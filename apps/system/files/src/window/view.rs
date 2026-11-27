@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
+use files_convert::{Codec, Compression, Quality};
 use files_core::{Location, SortKey, ViewMode};
 use rikka_file_operations::Resolution;
 
@@ -16,7 +17,9 @@ use crate::tab::Tab;
 use crate::tabs::Tabs;
 use crate::window::jobs::{self, Jobs};
 use crate::window::menus::{Menu, Menus, Shown};
-use crate::window::{Asking, Compressing, Converting, Dialog, TABS, WindowState, clipboard};
+use crate::window::{
+    Asking, Compressing, Converting, Dialog, TABS, VideoCompression, WindowState, clipboard,
+};
 use crate::wording;
 
 const MENU_KEY: &str = "files-menu";
@@ -329,6 +332,7 @@ fn dialog(dialog: &Dialog, key: u64) -> Vec<Element> {
         } => password_body(asking, typed, *wrong).build(),
         Dialog::Compress(sheet) => packing_body(sheet).build(),
         Dialog::Convert(sheet) => converting_body(sheet).build(),
+        Dialog::CompressVideo(sheet) => video_compression_body(sheet).build(),
     };
 
     let buttons = match dialog {
@@ -367,6 +371,7 @@ fn dialog(dialog: &Dialog, key: u64) -> Vec<Element> {
         )
         .build(),
         Dialog::Convert(_) => choice(tr!("files.convert.go"), false).build(),
+        Dialog::CompressVideo(_) => choice(tr!("files.compress-video.go"), false).build(),
     };
 
     frame::sheet(
@@ -445,11 +450,7 @@ fn converting_body(sheet: &Converting) -> impl View {
             row! {
                 text(tr!("files.convert.quality")).caption().muted().width(96.0);
                 segmented(sheet.quality)
-                    .segments([
-                        tr!("files.convert.quality-standard"),
-                        tr!("files.convert.quality-high"),
-                        tr!("files.convert.quality-best"),
-                    ])
+                    .segments(Quality::ALL.map(wording::quality))
                     .on_select(|window: &mut WindowState, index| window.convert_quality(index))
                     .grow(1.0);
             }
@@ -467,6 +468,60 @@ fn converting_body(sheet: &Converting) -> impl View {
             .gap(Space::SNUG)
             .align_items(Align::Center);
         }
+    }
+    .gap(Space::NORMAL)
+}
+
+fn video_compression_body(sheet: &VideoCompression) -> impl View {
+    let chosen = sheet.compression;
+    let quality = Quality::ALL
+        .iter()
+        .position(|quality| *quality == chosen.quality)
+        .unwrap_or_default();
+    let codec = Codec::ALL
+        .iter()
+        .position(|codec| *codec == chosen.codec)
+        .unwrap_or_default();
+    let size = Compression::SIZES
+        .iter()
+        .position(|scale| *scale == chosen.scale)
+        .unwrap_or_default();
+    column! {
+        text(tr!("files.compress-video.heading", count = sheet.sources.len())).semibold();
+        row! {
+            text(tr!("files.compress-video.quality")).caption().muted().width(96.0);
+            segmented(quality)
+                .segments(Quality::ALL.map(wording::quality))
+                .on_select(|window: &mut WindowState, index| window.compress_video_quality(index))
+                .grow(1.0);
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center);
+        row! {
+            text(tr!("files.compress-video.codec")).caption().muted().width(96.0);
+            segmented(codec)
+                .segments(Codec::ALL.map(Codec::name))
+                .on_select(|window: &mut WindowState, index| window.compress_video_codec(index))
+                .grow(1.0);
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center);
+        row! {
+            text(tr!("files.compress-video.size")).caption().muted().width(96.0);
+            combo(size)
+                .options(Compression::SIZES.iter().map(|scale| wording::scale(*scale)))
+                .on_select(|window: &mut WindowState, index| window.compress_video_size(index))
+                .grow(1.0);
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center);
+        row! {
+            text(tr!("files.compress-video.sound")).caption().muted().width(96.0);
+            switch(chosen.sound)
+                .on_toggle(|window: &mut WindowState, on: bool| window.compress_video_sound(on));
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center);
     }
     .gap(Space::NORMAL)
 }

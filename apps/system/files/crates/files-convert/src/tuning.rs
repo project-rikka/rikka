@@ -1,4 +1,5 @@
 use rikka_image::ColorScheme;
+use rikka_types::Choice;
 
 use crate::target::Target;
 
@@ -8,6 +9,22 @@ pub enum Quality {
     Standard,
     High,
     Best,
+}
+
+impl Quality {
+    pub const ALL: [Quality; 3] = [Quality::Standard, Quality::High, Quality::Best];
+}
+
+impl Choice for Quality {
+    const ALL: &'static [Quality] = &Quality::ALL;
+
+    fn slug(self) -> &'static str {
+        match self {
+            Quality::Standard => "standard",
+            Quality::High => "high",
+            Quality::Best => "best",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

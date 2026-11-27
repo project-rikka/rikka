@@ -1,4 +1,5 @@
 use files_convert::{Quality, Request, Target, Tuning};
+use files_core::Entry;
 use files_core::Location;
 use rikka_image::ColorScheme;
 use rikka_ui::theme;
@@ -8,20 +9,22 @@ use crate::window::jobs::After;
 use crate::window::{Converting, Dialog, WindowState};
 use crate::wording;
 
-pub(crate) const QUALITIES: [Quality; 3] = [Quality::Standard, Quality::High, Quality::Best];
-
 impl WindowState {
-    pub(super) fn conversions(&self) -> Vec<Target> {
+    pub(super) fn convertible_entries(&self) -> Option<Vec<&Entry>> {
         let tab = self.tabs.active();
-        if !tab.at().is_local() || !tab.folder_allows().create || tab.any_folder_selected() {
-            return Vec::new();
-        }
-        let entries = tab.selected_entries();
-        files_convert::offers(
-            entries
-                .iter()
-                .map(|entry| (entry.name.as_str(), &entry.mime)),
-        )
+        let allowed =
+            tab.at().is_local() && tab.folder_allows().create && !tab.any_folder_selected();
+        allowed.then(|| tab.selected_entries())
+    }
+
+    pub(super) fn conversions(&self) -> Vec<Target> {
+        self.convertible_entries().map_or_else(Vec::new, |entries| {
+            files_convert::offers(
+                entries
+                    .iter()
+                    .map(|entry| (entry.name.as_str(), &entry.mime)),
+            )
+        })
     }
 
     pub(super) fn convert_to(&mut self, target: Target) {
@@ -53,7 +56,7 @@ impl WindowState {
 
     pub(crate) fn convert_quality(&mut self, index: usize) {
         if let Some(Dialog::Convert(sheet)) = self.dialog.showing_mut() {
-            sheet.quality = index.min(QUALITIES.len() - 1);
+            sheet.quality = index.min(Quality::ALL.len() - 1);
         }
     }
 
@@ -70,7 +73,7 @@ impl WindowState {
         };
         let target = sheet.chosen();
         let tuning = Tuning {
-            quality: QUALITIES[sheet.quality],
+            quality: Quality::ALL[sheet.quality],
             scale: target.sizes().get(sheet.size).copied().unwrap_or_default(),
             scheme: shown_scheme(),
         };

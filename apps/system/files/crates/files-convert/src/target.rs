@@ -59,7 +59,7 @@ const PICTURE_SIZES: [Scale; 5] = [
     Scale::LongestSide(640),
 ];
 
-const MOVIE_SIZES: [Scale; 5] = [
+pub(crate) const MOVIE_SIZES: [Scale; 5] = [
     Scale::Original,
     Scale::ShortSide(2160),
     Scale::ShortSide(1080),

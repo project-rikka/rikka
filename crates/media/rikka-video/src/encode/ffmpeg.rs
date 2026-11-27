@@ -273,11 +273,7 @@ fn surfaces(
             Ok((avutil::AV_PIX_FMT_NV12, None))
         }
         EncoderBackend::Vaapi => {
-            let frames = vaapi_surfaces(size)?;
-            unsafe {
-                (*raw).pix_fmt = avutil::AV_PIX_FMT_VAAPI;
-                (*raw).hw_frames_ctx = frames.share()?.into_raw();
-            }
+            let frames = attach_vaapi(raw, size, avutil::AV_PIX_FMT_NV12)?;
             Ok((avutil::AV_PIX_FMT_NV12, Some(frames)))
         }
         EncoderBackend::VulkanVideo => Err(Error::Unsupported(
@@ -286,7 +282,20 @@ fn surfaces(
     }
 }
 
-fn vaapi_surfaces((width, height): (u32, u32)) -> Result<BufferRef> {
+pub(crate) fn attach_vaapi(
+    raw: *mut AVCodecContext,
+    size: (u32, u32),
+    format: AVPixelFormat,
+) -> Result<BufferRef> {
+    let frames = vaapi_surfaces(size, format)?;
+    unsafe {
+        (*raw).pix_fmt = avutil::AV_PIX_FMT_VAAPI;
+        (*raw).hw_frames_ctx = frames.share()?.into_raw();
+    }
+    Ok(frames)
+}
+
+fn vaapi_surfaces((width, height): (u32, u32), format: AVPixelFormat) -> Result<BufferRef> {
     let mut device = ptr::null_mut();
     let created = unsafe {
         avutil::av_hwdevice_ctx_create(
@@ -306,7 +315,7 @@ fn vaapi_surfaces((width, height): (u32, u32)) -> Result<BufferRef> {
     unsafe {
         let context = (*frames.as_ptr()).data.cast::<AVHWFramesContext>();
         (*context).format = avutil::AV_PIX_FMT_VAAPI;
-        (*context).sw_format = avutil::AV_PIX_FMT_NV12;
+        (*context).sw_format = format;
         (*context).width = width as i32;
         (*context).height = height as i32;
         (*context).initial_pool_size = SURFACES;

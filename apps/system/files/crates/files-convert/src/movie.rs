@@ -4,14 +4,14 @@ use std::time::Duration;
 use rikka_image::{Frame, GifWriter, Loops};
 use rikka_types::Flow;
 use rikka_video::{
-    EncodeSpeed, PixelSize, VideoCodec, VideoInfo, VideoTarget, convert, probe, sample,
+    AudioTarget, EncodeSpeed, PixelSize, VideoCodec, VideoInfo, VideoTarget, convert, probe, sample,
 };
 
 use crate::error::ConvertError;
 use crate::progress::Watch;
 use crate::sound::audio_target;
 use crate::target::{MovieFormat, SoundFormat};
-use crate::tuning::{Scale, Tuning};
+use crate::tuning::{Quality, Scale, Tuning};
 
 const ANIMATION_STEP: Duration = Duration::from_millis(100);
 
@@ -27,18 +27,34 @@ pub(crate) fn convert_movie(
         MovieFormat::Mp4 | MovieFormat::Mkv => (VideoCodec::H264, SoundFormat::Aac),
         MovieFormat::WebM => (VideoCodec::Vp9, SoundFormat::Opus),
     };
-    let mut target = VideoTarget::new(video)
-        .quality(tuning.quality.pick(65, 78, 90))
+    let target = VideoTarget::new(video)
+        .quality(movie_quality(tuning.quality))
         .speed(tuning.quality.pick(
             EncodeSpeed::Balanced,
             EncodeSpeed::Balanced,
             EncodeSpeed::Slow,
         ));
-    if let Some(side) = bound(tuning.scale, || Ok(probe(source)?))? {
-        target = target.with_max_size(PixelSize::new(side, side));
+    let audio = audio_target(sound, tuning.quality);
+    reencode(source, draft, target, tuning.scale, audio, watch)
+}
+
+pub(crate) const fn movie_quality(quality: Quality) -> u8 {
+    quality.pick(65, 78, 90)
+}
+
+pub(crate) fn reencode(
+    source: &Path,
+    draft: &Path,
+    mut video: VideoTarget,
+    scale: Scale,
+    audio: Option<AudioTarget>,
+    watch: &Watch,
+) -> Result<(), ConvertError> {
+    if let Some(side) = bound(scale, || Ok(probe(source)?))? {
+        video = video.with_max_size(PixelSize::new(side, side));
     }
-    let mut converting = convert(source, draft).video(target).subtitles();
-    if let Some(audio) = audio_target(sound, tuning.quality) {
+    let mut converting = convert(source, draft).video(video).subtitles();
+    if let Some(audio) = audio {
         converting = converting.audio(audio);
     }
     let watch = watch.clone();
