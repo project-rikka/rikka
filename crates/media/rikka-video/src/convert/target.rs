@@ -1,7 +1,7 @@
 use rikka_types::PixelSize;
 
 use crate::audio::AudioCodec;
-use crate::encode::{EncodeSpeed, RateControl, VideoCodec};
+use crate::encode::{EncodeSpeed, EncoderBackend, EncoderChoice, RateControl, VideoCodec};
 
 const STANDARD_QUALITY: u8 = 65;
 
@@ -12,6 +12,7 @@ pub struct VideoTarget {
     pub(crate) rate: RateControl,
     pub(crate) speed: EncodeSpeed,
     pub(crate) bounds: Option<(u32, u32)>,
+    pub(crate) backend: EncoderChoice,
     pub(crate) reencode: bool,
 }
 
@@ -22,6 +23,7 @@ impl VideoTarget {
             rate: RateControl::Quality(STANDARD_QUALITY),
             speed: EncodeSpeed::Balanced,
             bounds: None,
+            backend: EncoderChoice::Only(EncoderBackend::Software),
             reencode: false,
         }
     }
@@ -43,6 +45,11 @@ impl VideoTarget {
 
     pub fn with_max_size(mut self, size: PixelSize) -> Self {
         self.bounds = Some((size.width.max(2), size.height.max(2)));
+        self
+    }
+
+    pub fn backend(mut self, backend: impl Into<EncoderChoice>) -> Self {
+        self.backend = backend.into();
         self
     }
 

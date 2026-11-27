@@ -1,3 +1,5 @@
+mod batch;
+mod compress;
 mod error;
 mod job;
 mod kind;
@@ -13,6 +15,7 @@ mod tags;
 mod target;
 mod tuning;
 
+pub use compress::{Codec, Compress, Compression, compress, compressible};
 pub use job::{Request, convert};
 pub use offers::offers;
 pub use target::{ModelFormat, MovieFormat, PictureFormat, SoundFormat, Target};

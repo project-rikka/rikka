@@ -78,6 +78,13 @@ impl WindowState {
                 WindowState::show_compress,
             );
         }
+        if self.video_compressible() {
+            rows.command(
+                tr!("files.menu.compress-video"),
+                MaterialSymbol::COMPRESS,
+                WindowState::show_video_compression,
+            );
+        }
         let conversions = self.conversions();
         if !conversions.is_empty() {
             rows.branch(

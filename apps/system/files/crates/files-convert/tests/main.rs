@@ -1,3 +1,4 @@
+mod compress;
 mod models;
 mod offers;
 mod pictures;

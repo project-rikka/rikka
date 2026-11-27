@@ -1520,6 +1520,49 @@
           "name": "automount",
           "default": true,
           "summary": "Mount disks automatically when plugged in"
+        },
+        {
+          "name": "compress-codec",
+          "default": "h264",
+          "summary": "Video codec for compressed videos",
+          "constraint": {
+            "choices": [
+              "h264",
+              "hevc",
+              "av1"
+            ]
+          }
+        },
+        {
+          "name": "compress-quality",
+          "default": "best",
+          "summary": "Picture and sound quality for compressed videos",
+          "constraint": {
+            "choices": [
+              "standard",
+              "high",
+              "best"
+            ]
+          }
+        },
+        {
+          "name": "compress-size",
+          "default": 0,
+          "summary": "Short side of compressed videos in pixels, 0 keeps the original",
+          "constraint": {
+            "choices": [
+              0,
+              2160,
+              1080,
+              720,
+              480
+            ]
+          }
+        },
+        {
+          "name": "compress-sound",
+          "default": true,
+          "summary": "Keep sound in compressed videos"
         }
       ]
     },
