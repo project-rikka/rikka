@@ -39,7 +39,7 @@ impl Shell {
             Opening::NewTab => {
                 self.browser()
                     .edit()
-                    .open_tab(self.id(), Some(address), Placement::Top, true);
+                    .open_tab(self.id(), address, Placement::Top, true);
                 self.changed();
             }
             Opening::NewWindow => {

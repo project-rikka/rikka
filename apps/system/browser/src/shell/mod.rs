@@ -4,7 +4,6 @@ mod commands;
 mod context;
 mod editing;
 pub(crate) mod events;
-mod home;
 mod navigation;
 mod pages;
 mod sync;
@@ -28,7 +27,7 @@ use crate::model::Model;
 use crate::page::Live;
 use crate::sidebar::{Sidebar, titled};
 use crate::topbar::Address;
-use browser_model::{Placement, ProfileKey, Reopening, Row, TabId, Target, WindowId};
+use browser_model::{Placement, ProfileKey, Row, TabId, Target, WindowId};
 use browser_pages::Internal;
 
 const NARROWEST: f32 = 640.0;
@@ -48,8 +47,6 @@ pub(crate) struct Shell {
     lit: Option<TabId>,
     #[untracked]
     page_shown: Option<Internal>,
-    #[untracked]
-    later: Vec<Reopening>,
     engine_error: Tracked<Option<String>>,
     #[state]
     sidebar: Sidebar,
@@ -87,12 +84,10 @@ pub(crate) struct AdoptedSession {
 
 #[derive(Debug)]
 pub(crate) enum WindowContent {
-    Blank,
+    Start,
     Addresses(Vec<String>),
     Tab(TabId),
     Adopted(AdoptedSession),
-    Reopen(Reopening, Vec<String>),
-    Start(Vec<String>),
     Little(Option<ProfileKey>, crate::little::Little),
 }
 
@@ -114,9 +109,9 @@ pub(crate) fn window(
 }
 
 pub(crate) fn first_window(boot: Rc<Boot>, private: bool, content: WindowContent) -> Window<Shell> {
-    let style = match &content {
-        WindowContent::Start(_) if !private => WindowStyle::Main(boot.first_geometry()),
-        content => WindowStyle::for_content(content),
+    let style = match WindowStyle::for_content(&content) {
+        WindowStyle::Main(_) if !private => WindowStyle::Main(boot.first_geometry()),
+        style => style,
     };
     styled(
         Window::new(
@@ -165,7 +160,6 @@ impl Shell {
             shown: None,
             lit: None,
             page_shown: None,
-            later: Vec::new(),
             engine_error: Tracked::new(None),
             sidebar: Sidebar::new(),
             address: Address::new(),
@@ -182,7 +176,7 @@ impl Shell {
             claim: crate::default_browser::Claim::new(),
         };
         match content {
-            WindowContent::Blank => shell.open_blank(),
+            WindowContent::Start => shell.open_start_page(),
             WindowContent::Addresses(addresses) => shell.take_in(addresses),
             WindowContent::Tab(tab) => {
                 shell
@@ -196,52 +190,14 @@ impl Shell {
                     .edit()
                     .adopt_tab(id, live, address, Placement::Top, true);
             }
-            WindowContent::Reopen(reopening, addresses) => {
-                shell.reopen_into(Some(reopening), addresses)
-            }
-            WindowContent::Start(addresses) => {
-                let mut reopening = match private {
-                    true => Vec::new(),
-                    false => shell.browser.take_reopening().unwrap_or_default(),
-                }
-                .into_iter();
-                let first = reopening.next();
-                shell.later = reopening.collect();
-                shell.reopen_into(first, addresses);
-            }
             WindowContent::Little(profile, little) => shell.open_little(profile, little),
         }
         shell
     }
 
-    fn reopen_into(&mut self, reopening: Option<Reopening>, addresses: Vec<String>) {
-        if let Some(reopening) = reopening {
-            self.browser.edit().reopen_window(self.id, &reopening);
-        }
-        if !addresses.is_empty() {
-            self.take_in(addresses);
-        } else if self.model().active(self.id).is_none() {
-            self.open_blank();
-        }
-    }
-
-    fn open_blank(&mut self) {
-        self.browser
-            .edit()
-            .open_tab(self.id, None, Placement::Top, true);
-        self.address.begin(String::new());
-    }
-
     fn start(&mut self) {
-        for reopening in std::mem::take(&mut self.later) {
-            open_window(window(
-                &self.browser,
-                false,
-                WindowContent::Reopen(reopening, Vec::new()),
-            ));
-        }
         self.changed();
-        self.start_autosave();
+        self.start_archiving();
         self.watch_memory();
         self.attend_default_browser();
     }
@@ -261,7 +217,6 @@ impl Shell {
         let page = match model.active(self.id) {
             Some(tab_entry) => match &*tab_entry.internal {
                 Some(internal) => internal.title().to_string(),
-                None if tab_entry.is_blank() => tr!("browser.tab.new").to_string(),
                 None => titled(&tab_entry.meta.title, &tab_entry.meta.url),
             },
             None => tr!("browser.title").to_string(),
@@ -341,7 +296,7 @@ impl Shell {
     fn take_in(&mut self, addresses: Vec<String>) {
         let mut model = self.browser.edit();
         for address in addresses {
-            model.open_tab(self.id, Some(address), Placement::Top, true);
+            model.open_tab(self.id, address, Placement::Top, true);
         }
     }
 

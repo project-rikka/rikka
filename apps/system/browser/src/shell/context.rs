@@ -15,10 +15,10 @@ impl Shell {
             self.open_in_browser_window(url);
             return;
         }
-        let opened =
-            self.browser
-                .edit()
-                .open_tab(self.id, Some(url), Placement::After(opener), focus);
+        let opened = self
+            .browser
+            .edit()
+            .open_tab(self.id, url, Placement::After(opener), focus);
         if !focus && let Some(opened) = opened {
             match self.browser.activate(opened) {
                 Ok(Some(view)) => view.set_visible(false),

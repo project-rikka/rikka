@@ -22,7 +22,7 @@ impl Shell {
         self.light(active);
         self.show(active, &partners);
         self.wire();
-        self.prepare_page(active, &partners);
+        self.prepare_page(active);
         self.follow_fullscreen(active);
         self.listen();
         self.prune_pages();
@@ -47,7 +47,6 @@ impl Shell {
         }
         drop(model);
         self.lit = active;
-        self.browser.mark_session_dirty();
     }
 
     fn show(&mut self, active: Option<TabId>, partners: &[TabId]) {

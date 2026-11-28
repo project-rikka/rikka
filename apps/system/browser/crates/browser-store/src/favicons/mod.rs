@@ -209,7 +209,6 @@ pub(crate) fn collect_garbage(connection: &Connection) -> Result<()> {
             "DELETE FROM favicon_pages WHERE url NOT IN ( \
                  SELECT url FROM favorites \
                  UNION SELECT url FROM pinned_tabs \
-                 UNION SELECT url FROM session_tabs \
                  UNION SELECT url FROM archived_tabs \
                  UNION SELECT url FROM closed_tabs)",
         )?

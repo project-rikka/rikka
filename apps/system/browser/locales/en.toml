@@ -14,23 +14,6 @@ placeholder = "Search or enter address"
 title = "No open tabs"
 new-tab = "New Tab"
 
-[browser.tab]
-new = "New Tab"
-
-[browser.home]
-title = "Home"
-search = "Search {engine} or type a URL"
-search-box = "Search box"
-clock = "Clock and date"
-date = "{weekday}, {month} {day}"
-top-sites = "Top Sites"
-favorites = "Favorites"
-closed = "Recently Closed"
-open-in-tab = "Open in New Tab"
-open-in-window = "Open in New Window"
-hide = "Don't Show on Home"
-show-hidden = "Show Hidden Sites"
-
 [browser.sidebar]
 pinned = "Pinned"
 today = "Today"

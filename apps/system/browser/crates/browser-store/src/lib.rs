@@ -15,11 +15,11 @@ mod profiles;
 mod records;
 mod schema;
 mod sequence;
-mod session;
 mod spaces;
 mod store;
 mod time;
 mod url;
+mod window;
 mod writer;
 
 pub use archive::{ArchiveScope, ArchivedTab};
@@ -38,10 +38,7 @@ pub use pinned::{
 };
 pub use profiles::Profile;
 pub use records::{Restored, TabRecord};
-pub use session::{
-    Session, SessionSplit, SessionTab, SessionWindow, SpaceSession, SplitAxis, SplitMember,
-    WindowBounds,
-};
 pub use spaces::{Space, SpaceFields, SpaceIcon};
 pub use store::Store;
 pub use time::{TimeRange, Timestamp};
+pub use window::{WindowBounds, WindowState};

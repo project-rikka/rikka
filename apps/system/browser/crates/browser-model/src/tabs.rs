@@ -161,22 +161,6 @@ impl<L> Tab<L> {
         }
     }
 
-    pub fn is_blank(&self) -> bool {
-        self.internal.is_none() && self.meta.url.is_empty() && self.page().live().is_none()
-    }
-
-    pub fn shown_internal(&self) -> Option<Internal> {
-        match &*self.internal {
-            Some(internal) => Some(internal.clone()),
-            None if self.is_blank() => Some(Internal::Home),
-            None => None,
-        }
-    }
-
-    pub fn shows_home(&self) -> bool {
-        matches!(&*self.internal, Some(Internal::Home)) || self.is_blank()
-    }
-
     pub fn saved(&self) -> Saved {
         Saved {
             url: self.address(),

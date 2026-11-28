@@ -45,48 +45,14 @@ pub(super) const OBJECTS: &[&str] = &[
     )",
     r"CREATE INDEX pinned_tabs_space ON pinned_tabs(space_id, folder_id)",
     r"CREATE INDEX pinned_tabs_folder ON pinned_tabs(folder_id)",
-    r"CREATE TABLE session_windows (
-        position INTEGER PRIMARY KEY,
+    r"CREATE TABLE last_window (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
         active_space INTEGER REFERENCES spaces(id) ON DELETE SET NULL,
-        x INTEGER,
-        y INTEGER,
         width INTEGER,
         height INTEGER,
         maximized INTEGER NOT NULL
     )",
-    r"CREATE INDEX session_windows_space ON session_windows(active_space)",
-    r"CREATE TABLE session_spaces (
-        window_index INTEGER NOT NULL,
-        space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-        position INTEGER NOT NULL,
-        active_tab INTEGER,
-        PRIMARY KEY (window_index, space_id)
-    ) WITHOUT ROWID",
-    r"CREATE INDEX session_spaces_space ON session_spaces(space_id)",
-    r"CREATE TABLE session_tabs (
-        id INTEGER PRIMARY KEY,
-        window_index INTEGER NOT NULL,
-        space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-        pinned_id INTEGER REFERENCES pinned_tabs(id) ON DELETE SET NULL,
-        position INTEGER NOT NULL,
-        url TEXT NOT NULL,
-        title TEXT NOT NULL,
-        last_active INTEGER NOT NULL,
-        split_group INTEGER,
-        split_order INTEGER,
-        favorite_id INTEGER REFERENCES favorites(id) ON DELETE SET NULL
-    )",
-    r"CREATE INDEX session_tabs_space ON session_tabs(space_id)",
-    r"CREATE INDEX session_tabs_pinned ON session_tabs(pinned_id)",
-    r"CREATE INDEX session_tabs_favorite ON session_tabs(favorite_id)",
-    r"CREATE TABLE session_splits (
-        window_index INTEGER NOT NULL,
-        split_group INTEGER NOT NULL,
-        position INTEGER NOT NULL,
-        axis INTEGER NOT NULL,
-        shares BLOB NOT NULL,
-        PRIMARY KEY (window_index, split_group)
-    ) WITHOUT ROWID",
+    r"CREATE INDEX last_window_space ON last_window(active_space)",
     r"CREATE TABLE archived_tabs (
         id INTEGER PRIMARY KEY,
         space_id INTEGER NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,

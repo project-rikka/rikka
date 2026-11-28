@@ -75,9 +75,8 @@ impl Store {
     }
 
     pub fn remove_favorite(&self, id: FavoriteId) {
-        self.write(move |connection, state| {
+        self.write(move |connection, _| {
             connection.execute("DELETE FROM favorites WHERE id = ?1", [id])?;
-            state.session.invalidate();
             Ok(())
         });
     }

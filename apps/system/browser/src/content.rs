@@ -70,8 +70,8 @@ fn layered(base: Element, overlays: Vec<Element>) -> Element {
 }
 
 fn body(shell: &Shell, tab_entry: &Tab) -> Element {
-    if let Some(internal) = tab_entry.shown_internal() {
-        return internal::view(&internal, tab_entry.id).keyed(("internal", tab_entry.id));
+    if let Some(internal) = &*tab_entry.internal {
+        return internal::view(internal).keyed(("internal", tab_entry.id));
     }
     let active = shell
         .model()
