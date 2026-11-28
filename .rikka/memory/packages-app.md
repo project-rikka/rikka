@@ -16,6 +16,7 @@ tags: [application, nix]
 - Module integration is inferred from `optionsJSON` defaults. `Options::requirements(attribute, unfree)` returns `Suggestion`s (`Requirement::{Option, Group, Unfree}`, `recommended`) and suggests same-name `programs.*` modules, which replace list entries only when they guarantee the executable. Service modules are offered, not assumed.
 - Unfree enables `allowUnfree` and never silently disables it. The generated file is the only record.
 - Rows are `listing::Row` (catalog `Id`, described `Package` or unknown attribute) shared as `Arc<Vec<Row>>`; marks are a separate small map. Cells are self-painted in a lazy collection.
+- As on search.nixos.org, a package is identified everywhere by its attribute path (`_1password-gui`, `python313Packages.httpx`): rows and the detail title show it, and `pname` appears only as the detail's Name row, since many attributes share one `pname`.
 - `nixpkgs_search::Cancel` owns the running `nix` and the download token. Each app `CancelGuard` stops its run when renewed or dropped.
 - `nixpkgs-catalog` tests import `tests/packages.json` (brotli-compressed in the test). `nixpkgs-search` tests put a scripted `nix` first on `PATH` (`tests/support`) for lookups; nix tests take turns on one lock.
 - `manager/` holds window state: `Index::{Building(stage), Ready(catalog), Failed}`, `Backend` (nix for lookups), `Search` (query, found rows, nix descriptions), `ListingView` (listing, selection, selected package) and `view.rs`.

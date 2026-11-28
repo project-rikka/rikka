@@ -29,7 +29,6 @@ fn lookup_reads_every_field() {
     let ripgrep = package("ripgrep");
     assert_eq!(ripgrep.name, "ripgrep");
     assert_eq!(ripgrep.version, "15.2.0");
-    assert_eq!(ripgrep.set, None);
     assert_eq!(ripgrep.main_program.as_deref(), Some("rg"));
     assert_eq!(ripgrep.outputs, ["out"]);
     assert!(ripgrep.platforms.contains(&SYSTEM.to_owned()));
@@ -48,7 +47,6 @@ fn lookup_reads_every_field() {
         Some("pkgs/by-name/ri/ripgrep/package.nix:66")
     );
     let httpx = package("python3Packages.httpx");
-    assert_eq!(httpx.set.as_deref(), Some("python3Packages"));
     assert_eq!(httpx.name, "httpx");
 }
 
