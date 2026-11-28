@@ -51,6 +51,7 @@ pub(crate) fn release(workspace: &Path, bump: &Bump) -> Result<()> {
     source::require_published(workspace)?;
     let work = Work::new(workspace);
     let checkout = Checkout::fresh(&work.checkout)?;
+    dist::require_current_nixpkgs(workspace, checkout.root())?;
     let version = bump.apply(PRODUCT, checkout.release()?.version())?;
     let tagged = Tagged::new(SOURCE, version.tag());
     match tagged.state()? {

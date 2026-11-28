@@ -5,23 +5,21 @@ use anyhow::{Result, bail};
 
 use crate::host;
 
+const UPSTREAM: &str = "origin/main";
+
 pub(crate) fn require_published(workspace: &Path) -> Result<()> {
     let changed = host::output(git(workspace)?.args(["status", "--porcelain"]))?;
     if !changed.trim().is_empty() {
         bail!("the checkout has uncommitted changes; commit and push them before releasing");
     }
     host::run(git(workspace)?.args(["fetch", "--quiet", "origin"]))?;
-    let branches = host::output(git(workspace)?.args([
-        "branch",
-        "--remotes",
-        "--list",
-        "origin/*",
-        "--contains",
-        "HEAD",
-    ]))?;
-    if branches.trim().is_empty() {
+    let pushed = git(workspace)?
+        .args(["merge-base", "--is-ancestor", "HEAD", UPSTREAM])
+        .status()?
+        .success();
+    if !pushed {
         bail!(
-            "HEAD is on no branch of origin; push it before releasing so every build names a public revision"
+            "HEAD is not on {UPSTREAM}; push it before releasing so every build names a public revision"
         );
     }
     Ok(())

@@ -12,11 +12,6 @@ on:
       - website/package-lock.json
       - .github/workflows/rbe-image.yml
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      ref:
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -35,8 +30,6 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
 
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.ref }}
 
       - uses: cachix/install-nix-action@v31
         with:

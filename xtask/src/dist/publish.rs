@@ -12,6 +12,8 @@ const FLAKE_SOURCES: &str = "nix/dist";
 
 const TEMPLATES: &str = "templates";
 
+const WORKFLOWS: &str = ".github";
+
 const LOCK: &str = "flake.lock";
 
 const NIXPKGS: &str = "nixpkgs";
@@ -91,6 +93,7 @@ pub(crate) fn write_flake(workspace: &Path, release: &Release, into: &Path) -> R
         host::copy(&source, &into.join(name))?;
     }
     mirror(&sources.join(TEMPLATES), &into.join(TEMPLATES), &[])?;
+    mirror(&sources.join(WORKFLOWS), &into.join(WORKFLOWS), &[])?;
     write_lock(workspace, &into.join(LOCK))
 }
 
@@ -129,6 +132,26 @@ fn prune_assets(into: &Path, release: &mut Release) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn require_current_nixpkgs(workspace: &Path, into: &Path) -> Result<()> {
+    let published = into.join(LOCK);
+    if !published.exists() {
+        return Ok(());
+    }
+    if nixpkgs_modified(&published)? > nixpkgs_modified(&workspace.join(LOCK))? {
+        bail!(
+            "the distribution pins a newer nixpkgs than this checkout; merge the dependency update first"
+        );
+    }
+    Ok(())
+}
+
+fn nixpkgs_modified(lock: &Path) -> Result<u64> {
+    let locked: Value = read_json(lock)?;
+    locked
+        .pointer(&format!("/nodes/{NIXPKGS}/locked/lastModified"))
+        .and_then(Value::as_u64)
+        .with_context(|| format!("{} records no time for {NIXPKGS}", lock.display()))
+}
 fn write_lock(workspace: &Path, lock: &Path) -> Result<()> {
     let source = workspace.join(LOCK);
     let workspace_lock: Value = read_json(&source)?;
