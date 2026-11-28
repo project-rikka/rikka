@@ -1,12 +1,7 @@
 mod browser;
-mod edits;
-mod keys;
 mod location;
-mod locker_view;
-mod lockers;
 mod menus;
 mod row;
-mod still;
 mod transfer;
 pub(crate) mod view;
 
@@ -19,16 +14,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::stream::{self, StreamExt};
-use google_drive::{Changes, Error, File, Kind, Locker, Sealing, Storage, Thumbnail};
+use google_drive::{Changes, Error, File, Storage, Thumbnail};
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse};
 use rikka_ui::{DragAction, DragOffer, clipboard};
 
 use crate::session::Session;
 use browser::{Band, Browser, ITEMS, Rename, Thumbnails};
-use edits::Edits;
 use location::{Crumb, Location, Root};
-use lockers::{Form, Unlock};
 use row::{Column, Row, Sorting, ViewMode};
 use transfer::{Job, Transfer};
 
@@ -56,17 +49,6 @@ pub(crate) enum Menu {
 pub(crate) enum Asking {
     DeleteForever(Vec<String>),
     EmptyTrash,
-    Seal {
-        files: Vec<File>,
-        parent: String,
-        locker: String,
-    },
-}
-
-#[derive(Clone, Debug)]
-enum Delivery {
-    Items(Vec<String>),
-    Paths(Vec<PathBuf>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,22 +115,6 @@ pub(crate) struct DriveState {
     cursor: Option<String>,
     #[untracked]
     watched: bool,
-    #[untracked]
-    lockers: HashMap<String, Locker>,
-    #[untracked]
-    recalled: HashSet<String>,
-    #[untracked]
-    recalling: HashSet<String>,
-    #[untracked]
-    unlock: Unlock,
-    unlocked: Revision,
-    #[untracked]
-    form: Option<Form>,
-    formed: Revision,
-    #[untracked]
-    forms: u64,
-    #[untracked]
-    edits: Edits,
 }
 
 impl Default for DriveState {
@@ -187,15 +153,6 @@ impl Default for DriveState {
             visible: 0..0,
             cursor: None,
             watched: false,
-            lockers: HashMap::new(),
-            recalled: HashSet::new(),
-            recalling: HashSet::new(),
-            unlock: Unlock::default(),
-            unlocked: Revision::new(),
-            form: None,
-            formed: Revision::new(),
-            forms: 0,
-            edits: Edits::default(),
         }
     }
 }
@@ -280,7 +237,7 @@ impl DriveState {
     }
 
     pub(crate) fn takes_files(&self) -> bool {
-        self.location.folder().is_some() && self.locked().is_none()
+        self.location.folder().is_some()
     }
 
     pub(crate) fn browser(&self) -> Browser {
@@ -310,13 +267,10 @@ impl DriveState {
             DriveState::cursor_started,
         );
         spawn_blocking(
-            move || {
-                shelf.clear_private()?;
-                shelf.prune_opened(transfer::OPENED_BUDGET).map(drop)
-            },
+            move || shelf.prune_opened(transfer::OPENED_BUDGET),
             |pruned: google_drive::Result<()>| {
                 if let Err(error) = pruned {
-                    tracing::warn!("failed to tidy opened Drive files: {error}");
+                    tracing::warn!("failed to prune opened Drive files: {error}");
                 }
                 skip_view();
             },
@@ -332,23 +286,7 @@ impl DriveState {
         if let Some(transfer) = self.transfer.as_ref() {
             transfer.cancel.cancel();
         }
-        if let Some(session) = &self.session {
-            let shelf = session.shelf.clone();
-            spawn_blocking(
-                move || shelf.clear_private(),
-                |_: &mut DriveState, wiped: google_drive::Result<()>| {
-                    if let Err(error) = wiped {
-                        tracing::warn!("failed to wipe decrypted Drive files: {error}");
-                    }
-                    skip_view();
-                },
-            );
-        }
         *self = DriveState::default();
-    }
-
-    pub(crate) fn is_engaged(&self) -> bool {
-        self.asking().is_some() || self.form().is_some()
     }
 
     pub(crate) fn watch(&mut self, watched: bool) {
@@ -476,48 +414,16 @@ impl DriveState {
             return;
         };
         let file = row.file.clone();
-        match file.is_shortcut() && !file.is_native() {
-            true => self.follow_shortcut(&file),
-            false => self.open_file(file),
-        }
-    }
-
-    fn open_file(&mut self, file: File) {
         if file.is_folder() {
             self.go(self.location.entered(Crumb {
-                id: file.id.clone(),
-                locker: file.held_by().map(str::to_owned),
+                id: file.target_id().to_owned(),
                 name: file.name,
             }));
         } else if file.is_native() {
             self.open_in_browser(&file);
-        } else if file.is_locked() {
-            self.notify(tr!("google.drive.locker.locked").to_string());
         } else {
             self.enqueue(Job::Open(Box::new(file)));
         }
-    }
-
-    fn follow_shortcut(&mut self, shortcut: &File) {
-        let Some(session) = &self.session else {
-            return;
-        };
-        let drive = session.drive.clone();
-        let target = shortcut.target_id().to_owned();
-        let visits = self.visits;
-        spawn(
-            async move { drive.get(&target).await },
-            move |drive: &mut DriveState, resolved: google_drive::Result<File>| match resolved {
-                Ok(_) if drive.visits != visits => skip_view(),
-                Ok(target) => {
-                    drive.recall_keys(std::slice::from_ref(&target));
-                    if let Some(target) = drive.reveal(vec![target]).pop() {
-                        drive.open_file(target);
-                    }
-                }
-                Err(error) => drive.failed(&error),
-            },
-        );
     }
 
     pub(crate) fn open_selected(&mut self) {
@@ -555,7 +461,7 @@ impl DriveState {
             .selected()
             .into_iter()
             .map(|row| row.file.clone())
-            .filter(|file| !file.is_folder() && !file.is_locked())
+            .filter(|file| !file.is_folder())
             .collect();
         if files.is_empty() {
             return;
@@ -586,10 +492,6 @@ impl DriveState {
         let Some(parent) = self.location.folder().map(str::to_owned) else {
             return;
         };
-        if self.locked().is_some() {
-            return;
-        }
-        let locker = self.location.locker().map(str::to_owned);
         let window = window_identifier();
         spawn_blocking(
             move || {
@@ -605,7 +507,6 @@ impl DriveState {
                     drive.enqueue(Job::Upload {
                         paths,
                         parent: parent.clone(),
-                        locker: locker.clone(),
                     });
                 }
             },
@@ -613,74 +514,35 @@ impl DriveState {
     }
 
     pub(crate) fn dropped(&mut self, into: Option<usize>, offer: DragOffer, _: DragAction) {
-        let delivery = match offer.is_ours() && offer.offers(ITEMS) {
-            true => Delivery::Items(
-                offer
-                    .read(ITEMS)
-                    .map(|ids| {
-                        String::from_utf8_lossy(&ids)
-                            .lines()
-                            .map(str::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-            ),
-            false => Delivery::Paths(
-                offer
-                    .uris()
-                    .iter()
-                    .filter_map(|uri| rikka_open::uri_to_path(uri))
-                    .filter(|path| path.is_file())
-                    .collect(),
-            ),
+        let target = match into {
+            Some(index) => self
+                .rows
+                .get(index)
+                .map(|row| row.file.target_id().to_owned()),
+            None => self.location.folder().map(str::to_owned),
         };
-        let folder = match into {
-            Some(index) => match self.rows.get(index) {
-                Some(row) => row.file.clone(),
-                None => return,
-            },
-            None => {
-                let Some(folder) = self.location.folder().map(str::to_owned) else {
-                    return;
-                };
-                let locker = self.location.locker().map(str::to_owned);
-                return self.deliver(delivery, folder, locker);
-            }
+        let Some(target) = target else {
+            return;
         };
-        let Some(session) = self.session.as_ref().filter(|_| folder.is_shortcut()) else {
-            let locker = folder.held_by().map(str::to_owned);
-            return self.deliver(delivery, folder.id, locker);
-        };
-        let drive = session.drive.clone();
-        let target = folder.target_id().to_owned();
-        spawn(
-            async move { drive.get(&target).await },
-            move |drive: &mut DriveState, resolved: google_drive::Result<File>| match resolved {
-                Ok(folder) => {
-                    let locker = folder.held_by().map(str::to_owned);
-                    drive.deliver(delivery.clone(), folder.id, locker);
-                }
-                Err(error) => drive.failed(&error),
-            },
-        );
-    }
-
-    fn deliver(&mut self, delivery: Delivery, target: String, locker: Option<String>) {
-        match delivery {
-            Delivery::Items(ids) => self.relocate(ids, target, locker),
-            Delivery::Paths(paths) if paths.is_empty() => {}
-            Delivery::Paths(_)
-                if locker
-                    .as_ref()
-                    .is_some_and(|locker| !self.lockers.contains_key(locker)) =>
-            {
-                self.notify(tr!("google.drive.locker.locked").to_string());
-            }
-            Delivery::Paths(paths) => self.enqueue(Job::Upload {
+        if offer.is_ours() && offer.offers(ITEMS) {
+            let ids = offer
+                .read(ITEMS)
+                .map(|ids| String::from_utf8_lossy(&ids).into_owned())
+                .unwrap_or_default();
+            self.relocate(ids.lines().map(str::to_owned).collect(), target);
+            return;
+        }
+        let paths: Vec<PathBuf> = offer
+            .uris()
+            .iter()
+            .filter_map(|uri| rikka_open::uri_to_path(uri))
+            .filter(|path| path.is_file())
+            .collect();
+        if !paths.is_empty() {
+            self.enqueue(Job::Upload {
                 paths,
                 parent: target,
-                locker,
-            }),
+            });
         }
     }
 
@@ -689,24 +551,12 @@ impl DriveState {
         let (Some(session), Some(parent)) = (&self.session, self.location.folder()) else {
             return;
         };
-        let locker = match self.location.locker() {
-            Some(locker) => match self.lockers.get(locker) {
-                Some(locker) => Some(locker.clone()),
-                None => return,
-            },
-            None => None,
-        };
         let drive = session.drive.clone();
         let parent = parent.to_owned();
         let name = tr!("google.drive.new-folder.name").to_string();
         let era = self.era;
         spawn(
-            async move {
-                match locker {
-                    Some(locker) => locker.create_folder(&parent, &name).await,
-                    None => drive.create_folder(&parent, &name).await,
-                }
-            },
+            async move { drive.create_folder(&parent, &name).await },
             move |drive: &mut DriveState, created: google_drive::Result<File>| match created {
                 Ok(folder) if drive.era == era => {
                     let id = folder.id.clone();
@@ -733,9 +583,7 @@ impl DriveState {
         let Some(row) = self.rows.get(index) else {
             return;
         };
-        if row.file.is_locked()
-            || (!row.file.capabilities.can_rename && row.file.drive_id.is_none())
-        {
+        if !row.file.capabilities.can_rename && row.file.drive_id.is_none() {
             return;
         }
         self.renames += 1;
@@ -773,15 +621,9 @@ impl DriveState {
             return;
         }
         let drive = session.drive.clone();
-        let file = row.file.clone();
-        let locker = self.locker_of(&file).filter(|_| file.is_sealed()).cloned();
+        let id = row.file.id.clone();
         spawn(
-            async move {
-                vec![match locker {
-                    Some(locker) => locker.rename(&file, &name).await,
-                    None => drive.rename(&file.id, &name).await,
-                }]
-            },
+            async move { vec![drive.rename(&id, &name).await] },
             DriveState::changed,
         );
     }
@@ -850,39 +692,28 @@ impl DriveState {
     }
 
     pub(crate) fn answer(&mut self, confirmed: bool) {
-        let Some(asking) = self.asking.take().filter(|_| confirmed) else {
+        let (Some(asking), Some(session)) = (self.asking.take(), &self.session) else {
             return;
         };
-        let Some(session) = &self.session else {
+        if !confirmed {
             return;
-        };
-        let drive = session.drive.clone();
-        match asking {
-            Asking::Seal {
-                files,
-                parent,
-                locker,
-            } => self.enqueue(Job::Carry {
-                files,
-                from: None,
-                into: Some(locker),
-                parent,
-            }),
-            Asking::EmptyTrash => spawn(
-                async move { drive.empty_trash().await },
-                DriveState::settled,
-            ),
-            Asking::DeleteForever(ids) => spawn(
-                async move {
-                    every(ids.into_iter().map(|id| {
-                        let drive = &drive;
-                        async move { drive.delete(&id).await }
-                    }))
-                    .await
-                },
-                DriveState::settled,
-            ),
         }
+        let drive = session.drive.clone();
+        spawn(
+            async move {
+                match asking {
+                    Asking::EmptyTrash => drive.empty_trash().await,
+                    Asking::DeleteForever(ids) => {
+                        every(ids.into_iter().map(|id| {
+                            let drive = &drive;
+                            async move { drive.delete(&id).await }
+                        }))
+                        .await
+                    }
+                }
+            },
+            DriveState::settled,
+        );
     }
 
     fn trash(&mut self, ids: Vec<String>, trashed: bool) {
@@ -918,81 +749,32 @@ impl DriveState {
         );
     }
 
-    fn relocate(&mut self, ids: Vec<String>, target: String, locker: Option<String>) {
+    fn relocate(&mut self, ids: Vec<String>, target: String) {
         let Some(session) = self.session.clone() else {
             return;
         };
-        let moved: Vec<File> = self
+        let moved: Vec<(String, Vec<String>)> = self
             .rows
             .iter()
             .filter(|row| ids.contains(&row.file.id) && row.file.id != target)
-            .map(|row| row.file.clone())
+            .map(|row| (row.file.id.clone(), row.file.parents.clone()))
             .collect();
         if moved.is_empty() {
-            return;
-        }
-        let unknown = |locker: &String| !self.lockers.contains_key(locker);
-        if locker.as_ref().is_some_and(unknown) || moved.iter().any(File::is_locked) {
-            return self.notify(tr!("google.drive.locker.locked").to_string());
-        }
-        if locker.is_some()
-            && moved
-                .iter()
-                .any(|file| file.sealing() == Some(Sealing::Root))
-        {
-            return self.notify(tr!("google.drive.locker.nested").to_string());
-        }
-        let source = |file: &File| file.sealed_by().map(str::to_owned);
-        let (within, across): (Vec<File>, Vec<File>) =
-            moved.into_iter().partition(|file| source(file) == locker);
-        let mut sources: Vec<Option<String>> = across.iter().map(source).collect();
-        sources.sort();
-        sources.dedup();
-        for from in sources {
-            let files: Vec<File> = across
-                .iter()
-                .filter(|file| source(file) == from)
-                .cloned()
-                .collect();
-            match (&from, &locker) {
-                (None, Some(into)) => self.asking.set(Some(Asking::Seal {
-                    files,
-                    parent: target.clone(),
-                    locker: into.clone(),
-                })),
-                _ => self.enqueue(Job::Carry {
-                    files,
-                    from,
-                    into: locker.clone(),
-                    parent: target.clone(),
-                }),
-            }
-        }
-        if within.is_empty() {
             return;
         }
         let kept: Vec<File> = self
             .rows
             .iter()
-            .filter(|row| !within.iter().any(|file| file.id == row.file.id))
+            .filter(|row| !moved.iter().any(|(id, _)| *id == row.file.id))
             .map(|row| row.file.clone())
             .collect();
         self.arrange(kept);
         let drive = session.drive.clone();
-        let into = locker.and_then(|locker| self.lockers.get(&locker).cloned());
         spawn(
             async move {
-                every(within.into_iter().map(|file| {
-                    let (drive, into, target) = (&drive, &into, &target);
-                    async move {
-                        match into {
-                            Some(locker) => locker.relocate(&file, target).await.map(drop),
-                            None => drive
-                                .relocate(&file.id, &file.parents, target)
-                                .await
-                                .map(drop),
-                        }
-                    }
+                every(moved.into_iter().map(|(id, parents)| {
+                    let (drive, target) = (&drive, &target);
+                    async move { drive.relocate(&id, &parents, target).await.map(drop) }
                 }))
                 .await
             },
@@ -1054,15 +836,6 @@ impl DriveState {
             text,
             restores: Vec::new(),
             danger: true,
-            folder: None,
-        }));
-    }
-
-    fn inform(&mut self, text: String) {
-        self.notice.set(Some(Notice {
-            text,
-            restores: Vec::new(),
-            danger: false,
             folder: None,
         }));
     }
@@ -1139,8 +912,6 @@ impl DriveState {
     }
 
     fn arrange(&mut self, files: Vec<File>) {
-        let files = self.reveal(files);
-        self.recall_keys(&files);
         let chosen: HashSet<&str> = self
             .chosen
             .iter()
@@ -1256,62 +1027,41 @@ impl DriveState {
             return;
         }
         let known = self.thumbnails.borrow();
-        let files: Vec<(File, Option<Locker>)> = self
+        let files: Vec<File> = self
             .rows
             .get(self.visible.start.min(self.rows.len())..self.visible.end.min(self.rows.len()))
             .unwrap_or_default()
             .iter()
             .map(|row| &row.file)
+            .filter(|file| file.has_thumbnail && file.thumbnail_link.is_some())
             .filter(|file| !known.contains_key(&file.id) && !self.wanted.contains(&file.id))
-            .filter_map(|file| match file.is_sealed() {
-                true => {
-                    let pictured = matches!(file.kind(), Kind::Image | Kind::Video);
-                    let locker = self.locker_of(file).filter(|_| pictured)?;
-                    Some((file.clone(), Some(locker.clone())))
-                }
-                false => (file.has_thumbnail && file.thumbnail_link.is_some())
-                    .then(|| (file.clone(), None)),
-            })
+            .cloned()
             .collect();
         drop(known);
         if files.is_empty() {
             return;
         }
-        self.wanted
-            .extend(files.iter().map(|(file, _)| file.id.clone()));
+        self.wanted.extend(files.iter().map(|file| file.id.clone()));
         let drive = session.drive.clone();
         let shelf = session.shelf.clone();
         spawn(
             async move {
                 stream::iter(files)
-                    .map(|(file, locker)| {
+                    .map(|file| {
                         let (drive, shelf) = (&drive, &shelf);
                         async move {
-                            let held = locker.as_ref().map(|locker| locker.id().to_owned());
-                            let kept = match locker {
-                                Some(locker) => {
-                                    locker.metadata(&file, shelf).await.and_then(|metadata| {
-                                        match metadata.thumbnail {
-                                            Some(thumbnail) => {
-                                                shelf.reveal_thumbnail(&file, &thumbnail)
-                                            }
-                                            None => Ok(None),
-                                        }
-                                    })
-                                }
-                                None => match shelf.thumbnail(&file) {
-                                    Some(kept) => Ok(Some(kept)),
-                                    None => drive
-                                        .thumbnail(&file, THUMBNAIL)
-                                        .await
-                                        .and_then(|picture| shelf.keep_thumbnail(&file, &picture)),
-                                },
-                            };
+                            if let Some(kept) = shelf.thumbnail(&file) {
+                                return (file.id, Some(kept));
+                            }
+                            let kept = drive
+                                .thumbnail(&file, THUMBNAIL)
+                                .await
+                                .and_then(|picture| shelf.keep_thumbnail(&file, &picture));
                             match kept {
-                                Ok(kept) => (file.id, held, kept),
+                                Ok(kept) => (file.id, kept),
                                 Err(error) => {
                                     tracing::debug!("failed to fetch a Drive thumbnail: {error}");
-                                    (file.id, held, None)
+                                    (file.id, None)
                                 }
                             }
                         }
@@ -1320,42 +1070,25 @@ impl DriveState {
                     .collect::<Vec<_>>()
                     .await
             },
-            |drive: &mut DriveState, pictured: Vec<Pictured>| {
+            |drive: &mut DriveState, pictured: Vec<(String, Option<Thumbnail>)>| {
                 let mut thumbnails = drive.thumbnails.borrow_mut();
-                let mut stale = Vec::new();
-                for (id, held, thumbnail) in pictured {
-                    let locked = held.is_some_and(|locker| !drive.lockers.contains_key(&locker));
+                for (id, thumbnail) in pictured {
                     match thumbnail {
-                        Some(thumbnail) if locked => {
-                            drive.wanted.remove(&id);
-                            stale.push(thumbnail.path);
-                        }
                         Some(thumbnail) => {
                             thumbnails.insert(id, thumbnail);
                         }
-                        None => {}
+                        None => {
+                            drive.wanted.insert(id);
+                        }
                     }
                 }
                 drop(thumbnails);
-                if !stale.is_empty() {
-                    spawn_blocking(
-                        move || stale.iter().try_for_each(std::fs::remove_file),
-                        |_: &mut DriveState, removed: std::io::Result<()>| {
-                            if let Err(error) = removed {
-                                tracing::warn!("failed to remove a decrypted thumbnail: {error}");
-                            }
-                            skip_view();
-                        },
-                    );
-                }
                 drive.drawing.repaint();
                 skip_view();
             },
         );
     }
 }
-
-type Pictured = (String, Option<String>, Option<Thumbnail>);
 
 async fn every(
     actions: impl Iterator<Item = impl Future<Output = google_drive::Result<()>>>,

@@ -5,12 +5,10 @@ use google_account::{Endpoint, Grants, Master, Profile, SavedAccount};
 use google_drive::{Drive, Shelf};
 use google_mail::Mail;
 use google_passwords::{Seal, Server, Vault};
-use rikka_mime::Database;
 use rikka_net::Client;
 
 const DRIVE: &str = "drive";
 const MAIL: &str = "mail";
-const PRIVATE: &str = "google";
 
 #[derive(Clone, Debug)]
 pub(crate) struct Roots {
@@ -21,13 +19,11 @@ pub(crate) struct Roots {
 #[derive(Debug)]
 pub(crate) struct Session {
     pub(crate) key: String,
-    pub(crate) folder: PathBuf,
     pub(crate) profile: Profile,
     pub(crate) http: Client,
     pub(crate) mail: Mail,
     pub(crate) drive: Drive,
     pub(crate) shelf: Shelf,
-    pub(crate) types: Arc<Database>,
     pub(crate) vault: Vault,
     pub(crate) mail_cache: PathBuf,
 }
@@ -73,21 +69,12 @@ impl Session {
             seal,
         )
         .map_err(Failure::other)?;
-        let private = rikka_dirs::Paths::resolve()
-            .ok()
-            .and_then(|paths| paths.runtime_dir().map(Path::to_owned))
-            .map(|runtime| runtime.join(PRIVATE).join(&saved.key).join(DRIVE));
-        let types = tokio::task::spawn_blocking(Database::load)
-            .await
-            .map_err(Failure::other)?;
         Ok(Session {
-            folder: folder.to_owned(),
-            mail: Mail::google(http.clone(), Arc::clone(&grants)),
-            drive: Drive::google(http.clone(), grants),
-            shelf: Shelf::new(cache.join(DRIVE)).with_private(private),
-            types: Arc::new(types),
             key: saved.key,
             profile: saved.profile,
+            mail: Mail::google(http.clone(), Arc::clone(&grants)),
+            drive: Drive::google(http.clone(), grants),
+            shelf: Shelf::new(cache.join(DRIVE)),
             vault,
             mail_cache: cache.join(MAIL),
             http,

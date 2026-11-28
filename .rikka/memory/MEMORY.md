@@ -198,10 +198,6 @@
 
 - [Google application (rikka-google)](google-app.md) — apps/system/google: Gmail, Drive and Chrome Sync passwords in one native app; crates, sign-in, sections, state.
 
-## apps/system/google/crates/google-locker
-
-- [Drive end-to-end encryption (google-locker, google-drive Locker)](google-locker.md) — Encrypted Drive folders: key hierarchy, sealed file and name formats, Drive properties, Locker and carry APIs.
-
 ## apps/system/google/crates/google-sync
 
 - [Chrome Sync client (google-sync, google-nigori)](google-sync.md) — Sans-IO Chrome Sync engine for passwords: messages, Nigori encryption states, commit and conflict rules, fake server.
