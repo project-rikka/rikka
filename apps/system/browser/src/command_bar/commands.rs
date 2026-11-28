@@ -145,9 +145,14 @@ fn entries(shell: &Shell, model: &Model) -> Vec<Entry> {
                 "zoom actual",
             ),
             run(
-                Command::Print,
-                tr!("browser.command.print"),
-                "print save pdf",
+                Command::SavePage,
+                tr!("browser.command.save-page"),
+                "download save pdf print",
+            ),
+            run(
+                Command::Find,
+                tr!("browser.command.find"),
+                "find search page",
             ),
             run(
                 Command::ViewSource,

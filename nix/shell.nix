@@ -18,7 +18,8 @@ mkShell {
   ]
   ++ env.runtimeTools
   ++ env.bindingTools
-  ++ env.websiteTools;
+  ++ env.websiteTools
+  ++ [ env.geckoBuild ];
 
   env =
     env.shipped

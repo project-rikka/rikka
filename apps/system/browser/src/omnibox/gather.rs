@@ -1,8 +1,7 @@
 use std::time::SystemTime;
 
-use browser_store::ArchivedTab;
+use browser_store::{ArchivedTab, Place};
 use rikka_omnibox::{Candidate, Candidates};
-use rikka_web::HistoryItem;
 
 use crate::model::Model;
 use crate::omnibox::target::Target;
@@ -69,14 +68,13 @@ pub(crate) fn open(model: &Model, window: WindowId) -> Candidates<Target> {
     candidates
 }
 
-pub(crate) fn history(candidates: &mut Candidates<Target>, places: &[HistoryItem]) {
+pub(crate) fn history(candidates: &mut Candidates<Target>, places: &[Place]) {
     for place in places {
-        let mut candidate = Candidate::history(&place.url, &place.title)
+        let candidate = Candidate::history(&place.url, &place.title)
             .visits(place.visit_count)
-            .typed(place.typed_count);
-        if let Some(at) = place.last_visit_time {
-            candidate = candidate.last_visit(at);
-        }
+            .typed(place.typed_count)
+            .last_visit(SystemTime::from(place.last_visit))
+            .frecency(place.frecency as f64);
         push(candidates, candidate);
     }
 }
