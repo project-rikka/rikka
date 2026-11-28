@@ -1,4 +1,3 @@
-mod mach;
 mod patches;
 mod tree;
 mod upstream;
@@ -8,18 +7,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use self::mach::Mach;
-pub(crate) use self::mach::Profile;
 use self::patches::Patches;
 use self::tree::Tree;
 use self::upstream::Upstream;
-use crate::dist::{self, SYSTEM};
 use crate::host;
 use crate::mirror::{copy_changed, mirror};
 
-pub(crate) const ENGINE: &str = "engine/gecko";
-
-pub(crate) const PACKAGE: &str = "rikka-gecko";
+const ENGINE: &str = "engine/gecko";
 
 const WORK: &str = ".bazel/gecko";
 
@@ -28,8 +22,6 @@ const FIREFOX: &str = "firefox";
 const STAMP: &str = "applied";
 
 const PATCHES: &str = "patches";
-
-const MOZCONFIG: &str = "mozconfig";
 
 const PROJECT: &str = "rikka";
 
@@ -40,10 +32,7 @@ const VERSION_FILES: [&str; 2] = [
     "browser/config/version_display.txt",
 ];
 
-const REVISION_LENGTH: usize = 12;
-
 pub(crate) struct Engine {
-    workspace: PathBuf,
     source: PathBuf,
     work: PathBuf,
     tree: Tree,
@@ -55,7 +44,6 @@ impl Engine {
         let source = workspace.join(ENGINE);
         let work = work.unwrap_or_else(|| workspace.join(WORK));
         Engine {
-            workspace: workspace.to_owned(),
             tree: Tree::new(work.join(FIREFOX)),
             patches: Patches::new(source.join(PATCHES)),
             source,
@@ -81,28 +69,6 @@ impl Engine {
         }
         eprintln!("assembled Gecko in {}", self.tree.root().display());
         Ok(())
-    }
-
-    pub(crate) fn build(&self, profile: Profile) -> Result<()> {
-        self.built(profile).map(drop)
-    }
-
-    pub(crate) fn package(&self, profile: Profile, out: &Path) -> Result<PathBuf> {
-        let mach = self.built(profile)?;
-        mach.run(&["package"])?;
-        let upstream = Upstream::read(&self.source)?;
-        let stem = format!(
-            "{PACKAGE}-{}-{}-{SYSTEM}",
-            upstream.version,
-            self.revision()?
-        );
-        std::fs::create_dir_all(out)
-            .with_context(|| format!("failed to create {}", out.display()))?;
-        let staged = self.objdir(profile).join("dist").join(PACKAGE);
-        let packed = dist::pack_named(&staged, PACKAGE, &stem, out)?;
-        let archive = out.join(packed.file);
-        println!("{}", archive.display());
-        Ok(archive)
     }
 
     pub(crate) fn export_patches(&self) -> Result<()> {
@@ -151,22 +117,6 @@ impl Engine {
         Ok(())
     }
 
-    fn built(&self, profile: Profile) -> Result<Mach> {
-        self.assemble()?;
-        let mach = Mach::new(
-            self.tree.root(),
-            &self.source.join(MOZCONFIG),
-            &self.objdir(profile),
-            profile,
-        )?;
-        mach.run(&["build"])?;
-        Ok(mach)
-    }
-
-    fn objdir(&self, profile: Profile) -> PathBuf {
-        self.work.join(format!("obj-{}", profile.name()))
-    }
-
     fn stamp(&self) -> Result<Option<String>> {
         let path = self.work.join(STAMP);
         if !path.is_file() {
@@ -177,15 +127,5 @@ impl Engine {
 
     fn write_stamp(&self, stamp: &str) -> Result<()> {
         host::write(&self.work.join(STAMP), format!("{stamp}\n"))
-    }
-
-    fn revision(&self) -> Result<String> {
-        let mut command = host::clean_command(&host::require("git")?);
-        command.current_dir(&self.workspace).args([
-            "rev-parse",
-            &format!("--short={REVISION_LENGTH}"),
-            "HEAD",
-        ]);
-        Ok(host::output(&mut command)?.trim().to_owned())
     }
 }

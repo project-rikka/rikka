@@ -109,61 +109,74 @@ impl Component {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Distributed {
-    Asset,
-    Flake,
+pub(crate) enum Provision {
+    Flake {
+        variable: &'static str,
+    },
+    Asset {
+        variable: &'static str,
+    },
+    Built {
+        development: &'static str,
+        package: &'static str,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Shared {
     pub(crate) name: &'static str,
     pub(crate) library: &'static str,
-    pub(crate) variable: &'static str,
+    pub(crate) provision: Provision,
     pub(crate) found_by: &'static str,
     pub(crate) into: &'static str,
-    pub(crate) distributed: Distributed,
 }
 
 pub(crate) const SHARED: &[Shared] = &[
     Shared {
         name: "gecko",
         library: "//crates/web/rikka-web",
-        variable: "RIKKA_GECKO",
+        provision: Provision::Built {
+            development: "//engine/gecko:launcher",
+            package: "//engine/gecko:gecko",
+        },
         found_by: "RIKKA_GECKO_PATH",
         into: "lib/rikka-gecko",
-        distributed: Distributed::Flake,
     },
     Shared {
         name: "grammars",
         library: "//crates/foundation/rikka-grammars",
-        variable: "RIKKA_GRAMMARS",
+        provision: Provision::Asset {
+            variable: "RIKKA_GRAMMARS",
+        },
         found_by: "RIKKA_GRAMMAR_PATH",
         into: "lib/rikka/grammars",
-        distributed: Distributed::Asset,
     },
     Shared {
         name: "icon-fonts",
         library: "//crates/graphics/rikka-text",
-        variable: ICON_FONTS,
+        provision: Provision::Flake {
+            variable: ICON_FONTS,
+        },
         found_by: "RIKKA_ICON_FONT_PATH",
         into: "share/rikka/fonts",
-        distributed: Distributed::Flake,
     },
     Shared {
         name: "mesa",
         library: "//crates/graphics/rikka-gpu-drivers",
-        variable: "RIKKA_MESA",
+        provision: Provision::Flake {
+            variable: "RIKKA_MESA",
+        },
         found_by: "RIKKA_MESA_PATH",
         into: "lib/rikka-mesa",
-        distributed: Distributed::Flake,
     },
     Shared {
         name: "minecraft",
         library: "//apps/general/launcher/crates/launcher-install",
-        variable: "RIKKA_MINECRAFT",
+        provision: Provision::Flake {
+            variable: "RIKKA_MINECRAFT",
+        },
         found_by: "RIKKA_MINECRAFT_PATH",
         into: "lib/rikka-minecraft",
-        distributed: Distributed::Flake,
     },
 ];
 

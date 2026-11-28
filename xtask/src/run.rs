@@ -6,7 +6,7 @@ use rikka_instance::TAG_ENV;
 
 use crate::bazel::{self, Profile};
 use crate::components::COMPONENTS;
-use crate::shipped::{Contents, Program, SHARED};
+use crate::shipped::{Contents, Program, Provision, SHARED};
 use crate::{host, tree};
 
 const TAG: &str = "dev";
@@ -30,9 +30,10 @@ pub(crate) fn compositor(workspace: &Path, profile: Profile, arguments: &[String
     let staged = tree.with_extension(STAGED);
     host::reset_dir(&staged)?;
     let session = session();
-    let built = tree::build(workspace, profile, &session)?;
+    let shared = SHARED.iter().flat_map(tree::development_targets);
+    let built = bazel::build(workspace, profile, tree::targets(&session).chain(shared))?;
     let laid = tree::lay(workspace, &built, &session, &tree, &staged)?;
-    tree::link_shared(&staged)?;
+    tree::link_shared(&staged, &built)?;
     host::remove(&tree)?;
     std::fs::rename(&staged, &tree)
         .with_context(|| format!("failed to move {} to {}", staged.display(), tree.display()))?;
@@ -112,7 +113,26 @@ pub(crate) fn app(
             names.join(", ")
         );
     };
-    let built = bazel::build(workspace, profile, [application.target])?;
+    let mut used = Vec::new();
+    for shared in SHARED {
+        let needed = match shared.provision {
+            Provision::Built { .. } => {
+                bazel::depends_on(workspace, [application.target], shared.library)?
+            }
+            Provision::Flake { .. } | Provision::Asset { .. } => true,
+        };
+        if needed {
+            used.push(shared);
+        }
+    }
+    let shared = used
+        .iter()
+        .flat_map(|shared| tree::development_targets(shared));
+    let built = bazel::build(
+        workspace,
+        profile,
+        [application.target].into_iter().chain(shared),
+    )?;
     let program = built.program(application)?;
 
     println!("\n===== starting {} as {TAG} =====", program.display());
@@ -120,8 +140,8 @@ pub(crate) fn app(
 
     let mut command = host::clean_command(program);
     command.args(arguments).env(TAG_ENV, TAG);
-    for shared in SHARED {
-        command.env(shared.found_by, tree::supplied(shared.variable)?);
+    for shared in used {
+        command.env(shared.found_by, tree::development_path(shared, &built)?);
     }
     host::exec(&mut command)
 }

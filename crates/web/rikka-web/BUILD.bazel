@@ -49,6 +49,7 @@ rikka_test(
 
 rikka_test(
     name = "machine",
+    gecko = True,
     machine = True,
     deps = [
         ":rikka-web",

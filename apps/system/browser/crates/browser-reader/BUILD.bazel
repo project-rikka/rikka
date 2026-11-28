@@ -38,6 +38,7 @@ rikka_test(
         "tests/fixtures/index.html",
         "tests/fixtures/news.html",
     ],
+    gecko = True,
     machine = True,
     deps = [
         ":browser-reader",

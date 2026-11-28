@@ -5,32 +5,44 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::host;
+use crate::web;
 
-const PIN: &str = "upstream.toml";
+const PIN: &str = "upstream.json";
 
 const TAG_PREFIX: &str = "FIREFOX_";
 
 const TAG_SUFFIX: &str = "_RELEASE";
+
+const RELEASES: &str = "https://archive.mozilla.org/pub/firefox/releases";
+
+const CHECKSUMS: &str = "SHA256SUMS";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Upstream {
     pub(crate) repository: String,
     pub(crate) version: String,
     pub(crate) commit: String,
+    pub(crate) source: Source,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Source {
+    pub(crate) url: String,
+    pub(crate) sha256: String,
 }
 
 impl Upstream {
     pub(crate) fn read(engine: &Path) -> Result<Upstream> {
         let path = engine.join(PIN);
-        toml::from_str(&host::read(&path)?)
+        serde_json::from_str(&host::read(&path)?)
             .with_context(|| format!("failed to parse {}", path.display()))
     }
 
     pub(crate) fn write(&self, engine: &Path) -> Result<()> {
         let path = engine.join(PIN);
-        let text = toml::to_string(self)
+        let text = serde_json::to_string_pretty(self)
             .with_context(|| format!("failed to encode {}", path.display()))?;
-        host::write(&path, text)
+        host::write(&path, text + "\n")
     }
 
     pub(crate) fn tag(&self) -> String {
@@ -54,10 +66,12 @@ impl Upstream {
             return Ok(None);
         }
         let commit = self.peeled_commit(&tag_of(&newest.text))?;
+        let source = Source::released(&newest.text)?;
         Ok(Some(Upstream {
             repository: self.repository.clone(),
             version: newest.text,
             commit,
+            source,
         }))
     }
 
@@ -79,6 +93,24 @@ impl Upstream {
             Some(commit) => Ok(commit),
             None => bail!("{} has no tag {tag}", self.repository),
         }
+    }
+}
+
+impl Source {
+    fn released(version: &str) -> Result<Source> {
+        let file = format!("source/firefox-{version}.source.tar.xz");
+        let checksums = web::text(&format!("{RELEASES}/{version}/{CHECKSUMS}"))?;
+        let sha256 = checksums
+            .lines()
+            .find_map(|line| {
+                let (digest, name) = line.split_once("  ")?;
+                (name == file).then(|| digest.to_owned())
+            })
+            .with_context(|| format!("Firefox {version}'s {CHECKSUMS} lists no {file}"))?;
+        Ok(Source {
+            url: format!("{RELEASES}/{version}/{file}"),
+            sha256,
+        })
     }
 }
 

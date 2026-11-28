@@ -12,16 +12,23 @@ let
     else
       ./. + "/${artifact.file}";
 
+  packagers = {
+    "lib/rikka-gecko" = ./gecko.nix;
+  };
+
+  locations = lib.foldl' (
+    found: entry: found // lib.mapAttrs' (into: id: lib.nameValuePair id into) entry.links
+  ) { } (lib.attrValues release.components);
+
   assets = lib.mapAttrs (
     id: artifact:
-    pkgs.callPackage ./asset.nix {
+    pkgs.callPackage (packagers.${locations.${id} or ""} or ./asset.nix) {
       inherit id;
       src = fetched artifact;
     }
   ) release.assets;
 
   flake = {
-    gecko = "${pkgs.callPackage ./gecko.nix { }}/lib/rikka-gecko";
     icon-fonts = "${pkgs.callPackage ./icon-fonts.nix { }}/share/rikka/fonts";
     mesa = "${pkgs.mesa}";
     minecraft = "${pkgs.callPackage ./minecraft-runtime.nix { }}/lib/rikka-minecraft";

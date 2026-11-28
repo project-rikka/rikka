@@ -10,7 +10,7 @@ use crate::dist::about;
 use crate::dist::archive::{ARCHIVE_SUFFIX, pack_as, pack_named};
 use crate::dist::release::{Entry, Fragment, Packed, SYSTEM, Source, write_json};
 use crate::host;
-use crate::shipped::{Component, Contents, Distributed, PORTALS, SHARED, Shared};
+use crate::shipped::{Component, Contents, PORTALS, Provision, SHARED, Shared};
 use crate::tree::{self, Laid};
 
 const PREFIX: &str = "@out@";
@@ -101,10 +101,14 @@ fn pack_component(
     let mut assets = BTreeMap::new();
     let mut links = BTreeMap::new();
     for shared in used(workspace, component)? {
-        let name = match shared.distributed {
-            Distributed::Flake => shared.name.to_owned(),
-            Distributed::Asset => {
-                let packed = pack_asset(shared, stage, out)?;
+        let packed = match shared.provision {
+            Provision::Flake { .. } => None,
+            Provision::Asset { variable } => Some(pack_supplied(shared, variable, stage, out)?),
+            Provision::Built { package, .. } => Some(pack_built(workspace, shared, package, out)?),
+        };
+        let name = match packed {
+            None => shared.name.to_owned(),
+            Some(packed) => {
                 let id = packed
                     .file
                     .strip_suffix(ARCHIVE_SUFFIX)
@@ -192,13 +196,18 @@ fn used(workspace: &Path, component: &Component) -> Result<Vec<&'static Shared>>
     Ok(used)
 }
 
-fn pack_asset(shared: &Shared, stage: &Path, out: &Path) -> Result<Packed> {
+fn pack_supplied(shared: &Shared, variable: &str, stage: &Path, out: &Path) -> Result<Packed> {
     let folder = stage.join(shared.name);
-    for source in tree::listed(&tree::supplied(shared.variable)?)? {
+    for source in tree::listed(&tree::supplied(variable)?)? {
         let name = source.file_name().context("listed files have names")?;
         host::copy(&source, &folder.join(name))?;
     }
     pack_named(&folder, shared.name, shared.name, out)
+}
+
+fn pack_built(workspace: &Path, shared: &Shared, package: &str, out: &Path) -> Result<Packed> {
+    let built = bazel::build(workspace, Profile::Dev, [package])?;
+    pack_named(built.only(package)?, shared.name, shared.name, out)
 }
 
 fn relative(root: &Path, files: &[PathBuf]) -> Result<Vec<String>> {

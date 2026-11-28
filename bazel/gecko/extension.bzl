@@ -2,18 +2,16 @@
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
-_SOURCE = "https://archive.mozilla.org/pub/firefox/releases/{version}/source/firefox-{version}.source.tar.xz"
-
 def _firefox_impl(mctx):
     pins = [tag.file for module in mctx.modules for tag in module.tags.pin]
     if len(pins) != 1:
         fail("expected one firefox.pin tag, found {}".format(len(pins)))
-    pin = json.decode(mctx.read(pins[0]))
+    source = json.decode(mctx.read(pins[0]))["source"]
     http_file(
         name = "firefox_source",
-        urls = [_SOURCE.format(version = pin["version"])],
-        sha256 = pin["sha256"],
-        downloaded_file_path = "firefox-{}.source.tar.xz".format(pin["version"]),
+        urls = [source["url"]],
+        sha256 = source["sha256"],
+        downloaded_file_path = source["url"].rpartition("/")[2],
     )
     return mctx.extension_metadata(
         root_module_direct_deps = ["firefox_source"],
