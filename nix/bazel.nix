@@ -1,4 +1,5 @@
 {
+  callPackage,
   lib,
   stdenv,
   buildEnv,
@@ -161,11 +162,12 @@ let
   local = writeText "rikka-bazel-local.json" (
     builtins.toJSON {
       minecraft_library_path = lib.makeLibraryPath env.minecraftLibraries;
-      gecko = env.shipped.RIKKA_GECKO;
       minecraft_runtime = env.shipped.RIKKA_MINECRAFT;
       rust_analyzer = "${env.analyzerToolchain}";
     }
   );
+
+  gecko = callPackage ./gecko-toolchain.nix { };
 
   rbeImage =
     paths: environment:
@@ -191,15 +193,27 @@ let
     "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
     "RIKKA_BAZEL_LANGUAGES=${languages}"
   ];
+
+  geckoImage = rbeImage tools [
+    "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
+    "RIKKA_BAZEL_GECKO=${gecko}"
+  ];
 in
 {
-  inherit toolchain image languagesImage;
+  inherit
+    toolchain
+    image
+    languagesImage
+    geckoImage
+    ;
 
   environment = {
     RIKKA_BAZEL_TOOLCHAIN = "${toolchain}";
     RIKKA_BAZEL_LANGUAGES = "${languages}";
     RIKKA_BAZEL_LOCAL = "${local}";
+    RIKKA_BAZEL_GECKO = "${gecko}";
     RIKKA_RBE_IMAGE = "${registry}:${image.imageTag}";
     RIKKA_RBE_LANGUAGES_IMAGE = "${registry}:${languagesImage.imageTag}";
+    RIKKA_RBE_GECKO_IMAGE = "${registry}:${geckoImage.imageTag}";
   };
 }
