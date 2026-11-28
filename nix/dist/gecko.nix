@@ -37,6 +37,7 @@
   libxrandr,
   libxrender,
   libxscrnsaver,
+  onnxruntime,
   pango,
   pipewire,
   systemdLibs,
@@ -78,6 +79,7 @@ stdenv.mkDerivation {
     libxi
     libxrandr
     libxrender
+    onnxruntime.protobuf
     pango
     stdenv.cc.cc.lib
   ];

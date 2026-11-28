@@ -11,6 +11,7 @@ pub(crate) struct Toolchain {
     environment: BTreeMap<String, String>,
     pub(crate) libclang: PathBuf,
     pub(crate) wasi_sysroot: PathBuf,
+    pub(crate) onnx_runtime: PathBuf,
     pub(crate) runpath: String,
 }
 

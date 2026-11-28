@@ -1,0 +1,13 @@
+diff --git a/dom/base/PrefetchCandidates.h b/dom/base/PrefetchCandidates.h
+index 048ac6e..d360f5a 100644
+--- a/dom/base/PrefetchCandidates.h
++++ b/dom/base/PrefetchCandidates.h
+@@ -5,6 +5,8 @@
+ #ifndef mozilla_dom_PrefetchCandidates_h
+ #define mozilla_dom_PrefetchCandidates_h
+ 
++#include <cstdint>
++
+ #include "mozilla/UniquePtr.h"
+ #include "nsTArrayForwardDeclare.h"
+ 

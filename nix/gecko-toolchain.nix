@@ -66,6 +66,7 @@
   hicolor-icon-theme,
   librsvg,
   shared-mime-info,
+  onnxruntime,
 }:
 
 let
@@ -117,6 +118,7 @@ let
   description = {
     libclang = "${lib.getLib llvmPackagesBuildBuild.libclang}/lib";
     wasi_sysroot = "${wasiSysroot}";
+    onnx_runtime = "${lib.getLib onnxruntime}/lib";
     runpath = lib.concatStringsSep ":" [
       (lib.makeLibraryPath dlopened)
       "${addDriverRunpath.driverLink}/lib"
