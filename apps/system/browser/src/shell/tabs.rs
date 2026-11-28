@@ -30,7 +30,7 @@ impl Shell {
         if let Some(successor) = successor {
             self.browser.edit().select(self.id, successor);
         }
-        self.close_views(closing);
+        self.save_sessions(closing);
         self.changed();
     }
 
@@ -43,13 +43,13 @@ impl Shell {
 
     pub(crate) fn close_below(&mut self, tab: TabId) {
         let closing = self.browser.edit().close_below(self.id, tab);
-        self.close_views(closing);
+        self.save_sessions(closing);
         self.changed();
     }
 
     pub(crate) fn clear_today(&mut self) {
         let closing = self.browser.edit().clear_today(self.id);
-        self.close_views(closing);
+        self.save_sessions(closing);
         self.changed();
     }
 
@@ -87,11 +87,19 @@ impl Shell {
     }
 
     pub(crate) fn toggle_mute(&mut self, tab: TabId) {
-        let Some(view) = self.view_of(tab) else {
-            return;
+        let page = {
+            let mut model = self.browser.edit();
+            let Some(live) = model
+                .tab_mut(tab)
+                .and_then(|tab_entry| tab_entry.live_mut())
+            else {
+                return;
+            };
+            live.muted = !live.muted;
+            live.view.media(rikka_web::MediaCommand::Mute(live.muted));
+            live.view.page()
         };
-        view.set_muted(!view.page().muted);
-        self.follow(tab, &view.page());
+        self.follow(tab, &page);
     }
 
     pub(crate) fn copy_link(&mut self, tab: TabId) {

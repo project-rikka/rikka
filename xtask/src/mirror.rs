@@ -30,7 +30,7 @@ pub(crate) fn mirror(source: &Path, destination: &Path, kept: &[&str]) -> Result
     Ok(())
 }
 
-fn copy_changed(source: &Path, target: &Path) -> Result<()> {
+pub(crate) fn copy_changed(source: &Path, target: &Path) -> Result<()> {
     if same_contents(source, target)? {
         return Ok(());
     }

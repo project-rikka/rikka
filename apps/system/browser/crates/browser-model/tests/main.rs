@@ -1,4 +1,3 @@
-mod bookmarks;
 mod downloads;
-mod support;
+mod grants;
 mod tabs;

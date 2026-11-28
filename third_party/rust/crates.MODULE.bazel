@@ -349,7 +349,6 @@ crate.spec(
     features = [
         "ecdh",
         "ecdsa",
-        "pkcs8",
         "std",
     ],
     package = "p256",
@@ -503,7 +502,6 @@ crate.spec(
         "event",
         "fs",
         "mm",
-        "mount",
         "net",
         "param",
         "pipe",

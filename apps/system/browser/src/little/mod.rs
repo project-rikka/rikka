@@ -1,39 +1,35 @@
 mod route;
 mod view;
 
-pub(crate) use route::{Routing, routing, wants_little};
+pub(crate) use route::{Routing, opens_popup, routing, wants_little};
 pub(crate) use view::{caption_bar, view};
 
 use rikka_app::prelude::*;
+use rikka_web::Popup;
 
 use crate::command::Command;
+use crate::link::Opening;
 use crate::model::Model;
-use crate::page::{Live, Page};
-use crate::shell::{AdoptedSession, Shell, WindowContent, window};
-use browser_model::{Home, Placement, ProfileKey, Row, Saved, Target, WindowId};
+use crate::page::{AdoptedSession, Live, Page};
+use crate::shell::{Shell, WindowContent, window};
+use browser_model::{Home, ProfileKey, Row, TabId, Target, WindowId};
 use browser_pages::Internal;
 
 const WIDTH: f32 = 900.0;
 const HEIGHT: f32 = 640.0;
 const SMALLEST: f32 = 100.0;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct PopupSize {
-    pub(crate) width: Option<u32>,
-    pub(crate) height: Option<u32>,
-}
-
 #[derive(Debug)]
 pub(crate) enum Little {
     Handed(String),
-    Popup(AdoptedSession, PopupSize),
+    Popup(AdoptedSession, Option<Popup>),
 }
 
 impl Little {
     pub(crate) fn size(&self) -> (f32, f32) {
         let requested = match self {
-            Little::Popup(_, size) => *size,
-            Little::Handed(_) => PopupSize::default(),
+            Little::Popup(_, Some(popup)) => *popup,
+            _ => Popup::default(),
         };
         let width = requested.width.map_or(WIDTH, |width| width as f32);
         let height = requested
@@ -73,7 +69,7 @@ impl Shell {
             Little::Handed(address) => (address, Page::Unloaded),
             Little::Popup(AdoptedSession { live, address }, _) => (address, Page::Live(live)),
         };
-        let id = model.insert_tab(profile, Home::Today(None), Saved::new(address, ""));
+        let id = model.insert_linked_tab(profile, Home::Today(None), address);
         if let Some(tab_entry) = model.tab_mut(id) {
             tab_entry.set_page(page);
         }
@@ -111,25 +107,60 @@ impl Shell {
         }
     }
 
-    pub(crate) fn hand_to_browser(&mut self, live: Live, address: String, focus: bool) {
-        let private = self.private();
-        let Some(target) = self.browser_window(private) else {
-            let content = WindowContent::Adopted(AdoptedSession { live, address });
-            open_window(window(self.browser(), private, content));
-            return;
-        };
-        live.view.set_visible(false);
-        self.browser()
-            .edit()
-            .adopt_tab(target, live, address, Placement::Top, focus);
-        match focus {
-            true => self.raise(target, Shell::changed),
-            false => {
-                if let Some(sender) = self.browser().sender(target) {
-                    let _ = sender.send(Shell::changed);
-                }
-            }
+    pub(crate) fn little_link(&mut self, uri: &str, opening: Opening) -> bool {
+        if !self.little() || opening == Opening::Window {
+            return false;
         }
+        let private = self.private();
+        let uri = uri.to_owned();
+        match self.browser_window(private) {
+            Some(target) => self.raise(target, move |shell: &mut Shell| shell.open_aside(uri)),
+            None => open_window(window(
+                self.browser(),
+                private,
+                WindowContent::Addresses(vec![uri]),
+            )),
+        }
+        true
+    }
+
+    pub(crate) fn route_new_window(
+        &mut self,
+        opener: TabId,
+        live: Live,
+        address: &str,
+        opening: Opening,
+        popup: Option<Popup>,
+    ) -> Option<Live> {
+        if popup.is_some() || opens_popup(opening) || self.little() {
+            let profile = self.model().tab(opener).map(|tab_entry| tab_entry.profile);
+            let private = self.private();
+            let content = WindowContent::Little(
+                profile,
+                Little::Popup(
+                    AdoptedSession {
+                        live,
+                        address: address.to_owned(),
+                    },
+                    popup,
+                ),
+            );
+            open_window(window(self.browser(), private, content));
+            return None;
+        }
+        let peeking = {
+            let model = self.model();
+            model.tab(opener).is_some_and(|tab_entry| {
+                crate::peek::peeks_from(tab_entry.home)
+                    && opening == Opening::Here
+                    && crate::peek::crosses(&tab_entry.meta.url, address)
+            })
+        };
+        if peeking && !self.peek.holds(opener) {
+            self.peek_adopted(opener, live, address.to_owned());
+            return None;
+        }
+        Some(live)
     }
 
     pub(crate) fn move_into_browser(&mut self) {
@@ -174,17 +205,6 @@ impl Shell {
             request_window(WindowRequest::Close);
         }
         emptied
-    }
-
-    pub(crate) fn open_in_browser_window(&mut self, url: String) {
-        let private = self.private();
-        match self.browser_window(private) {
-            Some(target) => self.raise(target, move |shell: &mut Shell| shell.open_page(url)),
-            None => {
-                let content = WindowContent::Addresses(vec![url]);
-                open_window(window(self.browser(), private, content));
-            }
-        }
     }
 
     fn browser_window(&self, private: bool) -> Option<WindowId> {
