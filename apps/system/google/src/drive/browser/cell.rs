@@ -13,7 +13,6 @@ const TILE_TEXT: f32 = 12.0;
 const ROW_LINE: f32 = 17.0;
 const ROW_ICON: f32 = 20.0;
 const BADGE: f32 = 16.0;
-const STAR: Color = Color::rgb(0.98, 0.74, 0.02);
 
 pub(super) struct Cell {
     pub(super) browser: Rc<Browser>,
@@ -135,15 +134,15 @@ impl Cell {
                 continue;
             }
             let (start, width) = (widths.start(column), widths.at(column));
-            let starred = column == 0 && row.file.starred;
+            let marks = match column == 0 {
+                true => row.marks(),
+                false => Vec::new(),
+            };
             let gutter = match column == 0 {
                 true => GUTTER,
                 false => 0.0,
             };
-            let badge = match starred {
-                true => BADGE + 4.0,
-                false => 0.0,
-            };
+            let badge = marks.len() as f32 * (BADGE + 4.0);
             let room = width - COLUMN_PADDING * 2.0 - gutter - badge;
             let shown = fitted_line(&metrics.clone().content(content), room);
             let x = match which.right_aligned() {
@@ -161,14 +160,18 @@ impl Cell {
                 false => palette.text_muted,
             };
             ctx.draw_text(at, TextRun::new(shown.text.as_str(), ROW_TEXT), tone);
-            if starred {
-                let star = Rect::new(
-                    at.max_x() + 4.0,
+            for (order, mark) in marks.into_iter().enumerate() {
+                let place = Rect::new(
+                    at.max_x() + 4.0 + order as f32 * (BADGE + 4.0),
                     line.origin.y + (ROW - BADGE) / 2.0,
                     BADGE,
                     BADGE,
                 );
-                ctx.draw_icon(star, IconGlyph::from(MaterialSymbol::STAR).spec(14.0), STAR);
+                ctx.draw_icon(
+                    place,
+                    IconGlyph::from(mark.symbol()).spec(14.0),
+                    mark.tint(&palette),
+                );
             }
         }
     }
@@ -214,9 +217,18 @@ impl Cell {
                 row.tint(&palette),
             ),
         }
-        if row.file.starred {
-            let star = Rect::new(art.max_x() - BADGE - 8.0, art.min_y() + 2.0, BADGE, BADGE);
-            ctx.draw_icon(star, IconGlyph::from(MaterialSymbol::STAR).spec(14.0), STAR);
+        for (order, mark) in row.marks().into_iter().enumerate() {
+            let place = Rect::new(
+                art.max_x() - BADGE - 8.0,
+                art.min_y() + 2.0 + order as f32 * (BADGE + 2.0),
+                BADGE,
+                BADGE,
+            );
+            ctx.draw_icon(
+                place,
+                IconGlyph::from(mark.symbol()).spec(14.0),
+                mark.tint(&palette),
+            );
         }
         if self.editing() {
             return;
