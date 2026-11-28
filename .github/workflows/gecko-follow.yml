@@ -20,7 +20,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -36,11 +35,11 @@ jobs:
         id: follow
         run: |
           nix develop --command bazel run //xtask -- gecko follow --work "$RUNNER_TEMP/gecko" > "$RUNNER_TEMP/unresolved"
-          if git diff --quiet -- engine/gecko/upstream.toml; then
+          if git diff --quiet -- engine/gecko/upstream.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          version=$(sed -nE 's/^version = "(.+)"$/\1/p' engine/gecko/upstream.toml)
+          version=$(nix run nixpkgs#jq -- -r .version engine/gecko/upstream.json)
           {
             echo "changed=true"
             echo "version=$version"
@@ -68,7 +67,7 @@ jobs:
           git push -q origin "$BRANCH"
 
           body="$RUNNER_TEMP/body.md"
-          echo "Moves the Gecko engine onto Firefox $VERSION, carrying \`engine/gecko/patches\` over with a three-way merge; only patches whose change no longer applies as written are rewritten." > "$body"
+          echo "Moves the Gecko engine onto Firefox $VERSION, carrying \`engine/gecko/patches\` over with a three-way merge; only patches whose change no longer applies as written are rewritten. Check it with \`bazel build //engine/gecko\` before merging." > "$body"
           if (( UNRESOLVED )); then
             {
               echo
@@ -81,5 +80,4 @@ jobs:
             gh pr create --draft --head "$BRANCH" --title "Follow Firefox $VERSION" --body-file "$body"
           else
             gh pr create --head "$BRANCH" --title "Follow Firefox $VERSION" --body-file "$body"
-            gh workflow run gecko.yml --ref "$BRANCH"
           fi

@@ -11,6 +11,8 @@ _EDITION = "2024"
 
 _LINTS = Label("//bazel/rust:lints")
 
+_GECKO_LAUNCHER = Label("//engine/gecko:launcher")
+
 _DEVELOPMENT = [
     "-Copt-level=1",
     "-Cdebuginfo=line-tables-only",
@@ -160,7 +162,7 @@ def rikka_shared_library(name, soname, cranelift = True, **kwargs):
     kwargs = _layout(kwargs | {"rustc_flags": rustc_flags}, "src", "src/lib.rs")
     rust_shared_library(name = name, **_crate(kwargs, cranelift, linkage(executable = False, prefix = _LINK_ARG)))
 
-def rikka_test(name, gpu = False, machine = False, shared = False, limit = 60, **kwargs):
+def rikka_test(name, gpu = False, machine = False, gecko = False, shared = False, limit = 60, **kwargs):
     """A crate's test binary, run hermetically and remotely unless it needs this machine.
 
     Its sources are `tests/**/*.rs` with `tests/<name>.rs` as the crate root, and every other
@@ -174,6 +176,7 @@ def rikka_test(name, gpu = False, machine = False, shared = False, limit = 60, *
         name: target name.
         gpu: the tests need this machine's GPU; run them with `--config=gpu`.
         machine: the tests need input devices, a sound card or the session; run them with `--config=machine`.
+        gecko: the tests start Gecko, which `RIKKA_GECKO_PATH` names through the development launcher.
         shared: run every test in one process, one shard.
         limit: seconds each test may take.
         **kwargs: passed to `rust_test`.
@@ -181,6 +184,13 @@ def rikka_test(name, gpu = False, machine = False, shared = False, limit = 60, *
     kwargs = _layout(kwargs, "tests", "tests/" + name + ".rs")
     if "data" not in kwargs:
         kwargs = kwargs | {"data": native.glob(["tests/**"], allow_empty = True, exclude = ["tests/**/*.rs"])}
+    if gecko:
+        kwargs = kwargs | {
+            "data": kwargs["data"] + [str(_GECKO_LAUNCHER)],
+            "env": kwargs.get("env", {}) | {
+                "RIKKA_GECKO_PATH": "{}/{}".format(_GECKO_LAUNCHER.package, _GECKO_LAUNCHER.name),
+            },
+        }
     tags = kwargs.pop("tags", [])
     visibility = kwargs.pop("visibility", None)
     launcher_tags = tags + (_GPU_TAGS if gpu else []) + (_MACHINE_TAGS if machine else [])

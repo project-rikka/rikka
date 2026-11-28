@@ -46,6 +46,7 @@ rikka_test(
         "tests/fixtures/docs.html",
         "tests/fixtures/readme.html",
     ],
+    gecko = True,
     machine = True,
     deps = [
         ":browser-translate",

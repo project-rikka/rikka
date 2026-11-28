@@ -19,7 +19,6 @@ rikka_binary(
         "@crates//:sha1",
         "@crates//:sha2",
         "@crates//:tar",
-        "@crates//:toml",
         "@crates//:zstd",
     ],
 )

@@ -55,9 +55,9 @@ def _gecko_launcher_impl(ctx):
     if package.short_path != "{}/{}".format(ctx.label.package, PROGRAM):
         fail("{} must be the {} folder of this package".format(ctx.attr.engine.label, PROGRAM))
     environment = NIX["gecko_runtime_environment"]
-    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    launcher = ctx.actions.declare_file("{}/{}".format(ctx.label.name, PROGRAM))
     ctx.actions.write(
-        output = script,
+        output = launcher,
         content = _LAUNCHER.format(
             bash = NIX["bash"],
             environment = "\n".join(_exports("prefix", environment["prefix"]) + _exports("set", environment["set"])),
@@ -66,23 +66,15 @@ def _gecko_launcher_impl(ctx):
         ),
         is_executable = True,
     )
-    folder = ctx.actions.declare_directory(ctx.label.name)
-    ctx.actions.run_shell(
-        inputs = [script],
-        outputs = [folder],
-        command = 'cp "$1" "$2/$3" && chmod 755 "$2/$3"',
-        arguments = [script.path, folder.path, PROGRAM],
-        mnemonic = "GeckoLauncher",
-    )
     return [DefaultInfo(
-        files = depset([folder]),
-        runfiles = ctx.runfiles(files = [folder, package]),
+        files = depset([launcher]),
+        runfiles = ctx.runfiles(files = [launcher, package]),
     )]
 
 gecko_launcher = rule(
     implementation = _gecko_launcher_impl,
-    doc = """A folder holding `rikka-gecko`, which runs `engine` with the GTK environment the development
-    shell's libraries need; development runs and tests name this folder in `RIKKA_GECKO_PATH`.""",
+    doc = """`<name>/rikka-gecko`, which runs `engine` with the GTK environment the development shell's
+    libraries need; development runs and tests name its folder `<name>` in `RIKKA_GECKO_PATH`.""",
     attrs = {
         "engine": attr.label(allow_single_file = True, mandatory = True),
     },
