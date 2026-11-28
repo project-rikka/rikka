@@ -6,6 +6,7 @@ rikka_binary(
     deps = [
         "//apps/system/google/crates/google-account",
         "//apps/system/google/crates/google-drive",
+        "//apps/system/google/crates/google-locker",
         "//apps/system/google/crates/google-mail",
         "//apps/system/google/crates/google-passwords",
         "//crates/desktop/rikka-account-book",
@@ -17,6 +18,10 @@ rikka_binary(
         "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-net",
+        "//crates/foundation/rikka-watch",
+        "//crates/graphics/rikka-image",
+        "//crates/media/rikka-media",
+        "//crates/media/rikka-media-format",
         "//crates/ui/rikka-app",
         "//crates/ui/rikka-markdown",
         "//crates/ui/rikka-ui",
@@ -25,6 +30,8 @@ rikka_binary(
         "@crates//:futures-channel",
         "@crates//:futures-util",
         "@crates//:jiff",
+        "@crates//:tokio",
         "@crates//:tracing",
+        "@crates//:zeroize",
     ],
 )
