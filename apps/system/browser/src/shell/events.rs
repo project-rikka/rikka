@@ -39,7 +39,12 @@ impl Shell {
         let Some(tab_entry) = model.tab_mut(tab) else {
             return;
         };
+        let before = (
+            (*tab_entry.meta.url).clone(),
+            (*tab_entry.meta.title).clone(),
+        );
         tab_entry.meta.follow(page);
+        let moved = before.0 != *tab_entry.meta.url || before.1 != *tab_entry.meta.title;
         let fetch = match tab_entry.live_mut() {
             Some(live) if live.icon != page.favicon => {
                 live.icon.clone_from(&page.favicon);
@@ -67,6 +72,9 @@ impl Shell {
                     }
                 },
             );
+        }
+        if moved {
+            self.schedule_save();
         }
     }
 

@@ -19,6 +19,9 @@ pub(crate) fn open(model: &Model, window: WindowId) -> Candidates<Target> {
             let Some(tab_entry) = model.tab(tab) else {
                 continue;
             };
+            if tab_entry.is_blank() {
+                continue;
+            }
             let (url, title) = (tab_entry.address(), tab_entry.meta.title.as_str());
             push(
                 &mut candidates,

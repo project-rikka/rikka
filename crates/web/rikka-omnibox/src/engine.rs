@@ -87,8 +87,8 @@ impl SearchEngine {
     }
 
     #[must_use]
-    pub fn home_page(&self) -> Url {
-        Url::parse(&self.home).expect("home pages are validated")
+    pub fn home_host(&self) -> &str {
+        &self.home
     }
 
     #[must_use]
@@ -174,8 +174,8 @@ impl SearchEngineBuilder {
             _ => None,
         };
         let home = template::expand(search, "")
-            .map(|url| format!("{}/", url.origin().ascii_serialization()))
-            .ok_or_else(|| Error::InvalidTemplate(search.to_owned()))?;
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_default();
         Ok(SearchEngine {
             id: Cow::Owned(id.to_owned()),
             name: Cow::Owned(name.to_owned()),

@@ -9,6 +9,7 @@ pub(crate) trait Presented {
 impl Presented for Internal {
     fn title(&self) -> Label {
         match self {
+            Internal::Home => tr!("browser.home.title"),
             Internal::Settings(Some(Section::ClearData)) => tr!("browser.clear.title"),
             Internal::Settings(_) => tr!("browser.settings.title"),
             Internal::History => tr!("browser.history.title"),
@@ -21,6 +22,7 @@ impl Presented for Internal {
 
     fn symbol(&self) -> MaterialSymbol {
         match self {
+            Internal::Home => MaterialSymbol::HOME,
             Internal::Settings(_) => MaterialSymbol::SETTINGS,
             Internal::History => MaterialSymbol::HISTORY,
             Internal::Archive => MaterialSymbol::INVENTORY_2,

@@ -24,7 +24,6 @@ pub struct Model<L> {
     pub(crate) store: Store,
     pub(crate) window_ids: WindowIds,
     pub(crate) names: Names,
-    last_space: Option<SpaceId>,
 }
 
 impl<L: LivePage> Model<L> {
@@ -105,7 +104,6 @@ impl<L: LivePage> Model<L> {
             store,
             window_ids: WindowIds::default(),
             names,
-            last_space: loaded.last_window.and_then(|window| window.active_space),
         }
     }
 
@@ -180,8 +178,6 @@ impl<L: LivePage> Model<L> {
                 self.windows
                     .main()
                     .and_then(|main| self.windows.get(main)?.space())
-                    .or(self.last_space)
-                    .filter(|space| self.spaces.get(*space).is_some())
                     .unwrap_or_else(|| self.spaces.first()),
             ),
         };

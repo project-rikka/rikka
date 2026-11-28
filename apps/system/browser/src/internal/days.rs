@@ -40,6 +40,16 @@ pub(crate) fn day(date: Date, today: Date) -> String {
     .to_string()
 }
 
+pub(crate) fn weekday_and_date(date: Date) -> String {
+    tr!(
+        "browser.home.date",
+        weekday = &named("weekday", i64::from(date.weekday().to_monday_one_offset())),
+        month = &named("month", i64::from(date.month())),
+        day = &date.day().to_string()
+    )
+    .to_string()
+}
+
 fn named(kind: &str, at: i64) -> String {
     tr!(&format!("browser.{kind}.{at}")).to_string()
 }

@@ -7,7 +7,8 @@ use browser_model::{Placement, ProfileId, ProfileKey, TabId};
 use browser_pages::{Internal, Section};
 
 impl Shell {
-    pub(crate) fn prepare_page(&mut self, active: Option<TabId>) {
+    pub(crate) fn prepare_page(&mut self, active: Option<TabId>, partners: &[TabId]) {
+        self.prepare_home(active, partners);
         let internal = active.and_then(|tab| (*self.model().tab(tab)?.internal).clone());
         if internal == self.page_shown {
             return;
@@ -32,7 +33,7 @@ impl Shell {
             Some(Internal::Extensions | Internal::Settings(Some(Section::Extensions))) => {
                 self.list_extensions();
             }
-            Some(Internal::Settings(_) | Internal::Missing(_)) | None => {}
+            Some(Internal::Home | Internal::Settings(_) | Internal::Missing(_)) | None => {}
         }
     }
 
@@ -52,7 +53,7 @@ impl Shell {
             let mut model = self.browser.edit();
             let active = model.window(self.id).and_then(|layout| layout.active());
             let placement = active.map_or(Placement::Top, Placement::After);
-            model.open_tab(self.id, url, placement, true);
+            model.open_tab(self.id, Some(url), placement, true);
         }
         self.address.end();
         self.changed();
@@ -63,7 +64,7 @@ impl Shell {
             let mut model = self.browser.edit();
             let active = model.window(self.id).and_then(|layout| layout.active());
             let placement = active.map_or(Placement::Top, Placement::After);
-            model.open_tab(self.id, url, placement, false)
+            model.open_tab(self.id, Some(url), placement, false)
         };
         if let Some(tab) = opened
             && let Ok(Some(view)) = self.browser.activate(tab)

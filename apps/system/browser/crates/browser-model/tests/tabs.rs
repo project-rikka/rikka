@@ -7,12 +7,17 @@ fn opened_tabs_land_after_their_opener() {
     let mut model = model();
     let window = model.add_window(false);
     let first = model
-        .open_tab(window, "https://a.example/".into(), Placement::Top, true)
+        .open_tab(
+            window,
+            Some("https://a.example/".into()),
+            Placement::Top,
+            true,
+        )
         .expect("first tab");
     let third = model
         .open_tab(
             window,
-            "https://c.example/".into(),
+            Some("https://c.example/".into()),
             Placement::After(first),
             false,
         )
@@ -20,7 +25,7 @@ fn opened_tabs_land_after_their_opener() {
     let second = model
         .open_tab(
             window,
-            "https://b.example/".into(),
+            Some("https://b.example/".into()),
             Placement::After(first),
             false,
         )
@@ -39,7 +44,12 @@ fn closing_archives_tabs_and_hands_back_only_live_views() {
     let mut model = model();
     let window = model.add_window(false);
     let unloaded = model
-        .open_tab(window, "https://a.example/".into(), Placement::Top, true)
+        .open_tab(
+            window,
+            Some("https://a.example/".into()),
+            Placement::Top,
+            true,
+        )
         .expect("unloaded tab");
     let live = model
         .adopt_tab(

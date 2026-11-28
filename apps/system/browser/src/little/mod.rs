@@ -151,6 +151,15 @@ impl Shell {
             }
             None => {
                 let browser = std::rc::Rc::clone(self.browser());
+                if !private {
+                    for reopening in browser.take_reopening().unwrap_or_default() {
+                        open_window(window(
+                            &browser,
+                            false,
+                            WindowContent::Reopen(reopening, Vec::new()),
+                        ));
+                    }
+                }
                 open_window(window(&browser, private, WindowContent::Tab(tab)));
             }
         }

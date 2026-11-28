@@ -57,9 +57,9 @@ impl Shell {
                 }
             }
             Command::Print => self.print_page(),
-            Command::NewWindow => open_window(window(&self.browser, false, WindowContent::Start)),
+            Command::NewWindow => open_window(window(&self.browser, false, WindowContent::Blank)),
             Command::PrivateWindow => {
-                open_window(window(&self.browser, true, WindowContent::Start))
+                open_window(window(&self.browser, true, WindowContent::Blank))
             }
             Command::CloseWindow => self.close_window(),
             Command::Settings => self.open_settings(),

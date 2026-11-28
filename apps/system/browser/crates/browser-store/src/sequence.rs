@@ -45,8 +45,14 @@ impl Sequences {
             folder: issued("pinned_folders")?,
             pinned_tab: issued("pinned_tabs")?,
             archived_tab: issued("archived_tabs")?,
-            tab: Sequence(AtomicI64::new(0)),
-            split_group: Sequence(AtomicI64::new(0)),
+            tab: Sequence(AtomicI64::new(highest(
+                connection,
+                "SELECT max(id) FROM session_tabs",
+            )?)),
+            split_group: Sequence(AtomicI64::new(highest(
+                connection,
+                "SELECT max(split_group) FROM session_tabs",
+            )?)),
         })
     }
 }
