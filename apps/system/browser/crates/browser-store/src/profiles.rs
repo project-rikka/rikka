@@ -53,7 +53,11 @@ impl Store {
     }
 
     pub fn remove_profile(&self, id: ProfileId) -> Result<()> {
-        self.call(move |connection, _| remove(connection, id))
+        self.call(move |connection, state| {
+            remove(connection, id)?;
+            state.session.invalidate();
+            Ok(())
+        })
     }
 }
 

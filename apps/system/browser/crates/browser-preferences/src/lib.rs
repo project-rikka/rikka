@@ -1,9 +1,11 @@
 mod default_browser;
+mod home;
 mod memory;
 mod reading;
 mod search;
 mod translation;
 
+pub use home::HomePart;
 pub use memory::MemorySaver;
 pub use reading::{ReaderStyle, ReaderTheme};
 pub use search::CustomEngine;
@@ -144,6 +146,7 @@ impl Preferences {
         let schema = Schema::new(DOMAIN);
         let schema = reading::keys(search::keys(schema));
         let schema = memory::keys(schema);
+        let schema = home::keys(schema);
         let schema = default_browser::keys(schema);
         let schema = translation::keys(schema);
         schema

@@ -2,6 +2,7 @@ pub const SCHEME: &str = "rikka";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Internal {
+    Home,
     Settings(Option<Section>),
     History,
     Archive,
@@ -14,6 +15,7 @@ pub enum Internal {
 pub enum Section {
     Appearance,
     Tabs,
+    Home,
     Profiles,
     Search,
     DefaultBrowser,
@@ -26,9 +28,10 @@ pub enum Section {
 }
 
 impl Section {
-    pub const LISTED: [Section; 10] = [
+    pub const LISTED: [Section; 11] = [
         Section::Appearance,
         Section::Tabs,
+        Section::Home,
         Section::Profiles,
         Section::Search,
         Section::DefaultBrowser,
@@ -39,9 +42,10 @@ impl Section {
         Section::Chrome,
     ];
 
-    const ALL: [Section; 11] = [
+    const ALL: [Section; 12] = [
         Section::Appearance,
         Section::Tabs,
+        Section::Home,
         Section::Profiles,
         Section::Search,
         Section::DefaultBrowser,
@@ -58,6 +62,7 @@ impl Section {
         match self {
             Section::Appearance => "appearance",
             Section::Tabs => "tabs",
+            Section::Home => "home",
             Section::Profiles => "profiles",
             Section::Search => "search",
             Section::DefaultBrowser => "default-browser",
@@ -86,6 +91,7 @@ impl Internal {
         let rest = rest.trim_end_matches('/');
         let (page, section) = rest.split_once('/').unwrap_or((rest, ""));
         let known = match (page, section) {
+            ("home", "") => Some(Internal::Home),
             ("settings", "") => Some(Internal::Settings(None)),
             ("settings", slug) => Section::ALL
                 .into_iter()
@@ -103,6 +109,7 @@ impl Internal {
     #[must_use]
     pub fn address(&self) -> String {
         match self {
+            Internal::Home => format!("{SCHEME}://home"),
             Internal::Settings(None) => format!("{SCHEME}://settings"),
             Internal::Settings(Some(section)) => {
                 format!("{SCHEME}://settings/{}", section.slug())

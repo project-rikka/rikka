@@ -119,16 +119,12 @@ impl Core {
             "windows.getAll",
             vec![json!({ "populate": true, "windowTypes": ["normal", "popup", "devtools"] })],
             move |result| {
-                let Some(core) = this.upgrade() else {
+                let (Some(core), Ok(value)) = (this.upgrade(), result) else {
                     return;
                 };
-                match result.map(serde_json::from_value::<Vec<ChromeWindow>>) {
-                    Ok(Ok(windows)) => core.survey(windows, first),
-                    Ok(Err(error)) => tracing::warn!(%error, "malformed Chrome window list"),
-                    Err(error) => tracing::warn!(%error, "failed to list Chrome windows"),
-                }
-                if first {
-                    core.state().surveyed = true;
+                match serde_json::from_value::<Vec<ChromeWindow>>(value) {
+                    Ok(windows) => core.survey(windows, first),
+                    Err(error) => tracing::warn!(%error, "malformed Chrome window list"),
                 }
             },
         );
@@ -380,7 +376,7 @@ impl Core {
             self.own_tab(id, tab);
             return;
         }
-        let (opener, opener_window, opener_tab, info, surveyed) = {
+        let (opener, opener_window, opener_tab, info) = {
             let state = self.state();
             let opener = tab
                 .opener_tab_id
@@ -391,12 +387,8 @@ impl Core {
                 entry.and_then(|entry| entry.window),
                 entry.and_then(|entry| entry.tab),
                 state.window_info.get(&tab.window_id).copied(),
-                state.surveyed,
             )
         };
-        if opener.is_none() && !surveyed {
-            return;
-        }
         let in_opener_window = opener_window == Some(tab.window_id);
         let opening = match (in_opener_window, info.map(|info| info.kind)) {
             (true, _) if tab.active => Opening::ForegroundTab,

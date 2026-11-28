@@ -493,6 +493,36 @@
           "summary": "Sites whose tabs are never discarded"
         },
         {
+          "name": "home-clock",
+          "default": true,
+          "summary": "Show the clock and date on Home"
+        },
+        {
+          "name": "home-search",
+          "default": true,
+          "summary": "Show the search box on Home"
+        },
+        {
+          "name": "home-top-sites",
+          "default": true,
+          "summary": "Show top sites on Home"
+        },
+        {
+          "name": "home-favorites",
+          "default": true,
+          "summary": "Show favorites on Home"
+        },
+        {
+          "name": "home-recently-closed",
+          "default": true,
+          "summary": "Show recently closed tabs on Home"
+        },
+        {
+          "name": "home-hidden-sites",
+          "default": [],
+          "summary": "Addresses hidden from top sites on Home"
+        },
+        {
           "name": "check-default",
           "default": true,
           "summary": "Offer to make Browser the default browser when it starts"

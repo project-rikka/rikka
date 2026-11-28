@@ -14,6 +14,23 @@ placeholder = "検索またはアドレスを入力"
 title = "開いているタブはありません"
 new-tab = "新しいタブ"
 
+[browser.tab]
+new = "新しいタブ"
+
+[browser.home]
+title = "ホーム"
+search = "{engine} で検索、または URL を入力"
+search-box = "検索ボックス"
+clock = "時計と日付"
+date = "{month}{day}日（{weekday}）"
+top-sites = "よく見るサイト"
+favorites = "お気に入り"
+closed = "最近閉じたタブ"
+open-in-tab = "新しいタブで開く"
+open-in-window = "新しいウィンドウで開く"
+hide = "ホームに表示しない"
+show-hidden = "非表示にしたサイトを再表示"
+
 [browser.sidebar]
 pinned = "ピン留め"
 today = "今日"

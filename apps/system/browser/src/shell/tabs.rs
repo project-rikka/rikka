@@ -5,16 +5,11 @@ use browser_model::{Placement, Row, Slot, SpaceId, TabId, Target};
 
 impl Shell {
     pub(crate) fn new_tab(&mut self) {
-        self.open_start_page();
-        self.changed();
-    }
-
-    pub(super) fn open_start_page(&mut self) {
-        let start_page = self.browser.start_page();
         self.browser
             .edit()
-            .open_tab(self.id, start_page, Placement::Top, true);
+            .open_tab(self.id, None, Placement::Top, true);
         self.address.begin(String::new());
+        self.changed();
     }
 
     pub(crate) fn select(&mut self, tab: TabId) {

@@ -164,18 +164,20 @@ impl Store {
     }
 
     pub fn unpin_tab(&self, id: PinnedTabId) {
-        self.write(move |connection, _| {
+        self.write(move |connection, state| {
             connection.execute("DELETE FROM pinned_tabs WHERE id = ?1", [id])?;
+            state.session.invalidate();
             Ok(())
         });
     }
 
     pub fn remove_pinned_folder(&self, id: FolderId, removal: FolderRemoval) {
-        self.write(move |connection, _| {
+        self.write(move |connection, state| {
             if removal == FolderRemoval::KeepContents {
                 release_children(connection, id)?;
             }
             connection.execute("DELETE FROM pinned_folders WHERE id = ?1", [id])?;
+            state.session.invalidate();
             Ok(())
         });
     }

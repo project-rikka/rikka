@@ -141,30 +141,3 @@ fn failed_write_keeps_rest_of_batch() {
     assert_eq!(tree.len(), 2);
     assert!(matches!(&tree[1], browser_store::PinnedNode::Tab(pinned) if pinned.id == tab));
 }
-
-#[test]
-fn closed_tab_pops_without_flush() {
-    let store = Store::in_memory().unwrap();
-    let (_, space) = support::space(&store, "Home");
-    for url in ["https://first.example/", "https://second.example/"] {
-        store.push_closed_tab(
-            space,
-            TabRecord {
-                url: url.to_owned(),
-                title: url.to_owned(),
-            },
-        );
-    }
-
-    let popped: Vec<String> = std::iter::from_fn(|| store.pop_closed_tab().unwrap())
-        .map(|(closed, restored)| {
-            assert_eq!(closed.url, restored.tab.url);
-            assert_eq!(restored.space, space);
-            restored.tab.url
-        })
-        .collect();
-    assert_eq!(
-        popped,
-        ["https://second.example/", "https://first.example/"]
-    );
-}

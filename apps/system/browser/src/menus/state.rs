@@ -14,6 +14,7 @@ pub(crate) enum Subject {
     Pin(PinnedTabId),
     Folder(FolderId),
     Favorite(FavoriteId),
+    TopSite(String),
     Space(SpaceId),
     Main,
     ClearHistory,

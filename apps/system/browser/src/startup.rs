@@ -69,10 +69,8 @@ fn read(shape: &Sender<Option<Geometry>>) -> (Store, Loaded) {
 }
 
 fn first_geometry(store: &Store) -> Option<Geometry> {
-    let window = store
-        .last_window()
-        .inspect_err(|error| tracing::warn!(%error, "failed to read the last window"))
-        .ok()??;
+    let session = store.load_session().ok()?;
+    let window = session.windows.first()?;
     let bounds = window.bounds?;
     Some(Geometry {
         width: bounds.width,
