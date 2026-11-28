@@ -26,7 +26,6 @@ fn panel(shell: &Shell) -> Option<Element> {
         Subject::Pin(pin) => items::pin(&model, window, *pin),
         Subject::Folder(folder) => items::folder(&model, *folder),
         Subject::Favorite(favorite) => items::favorite(&model, window, *favorite),
-        Subject::TopSite(site) => crate::home::top_site_menu(shell, site),
         Subject::Space(space) => items::space(&model, *space),
         Subject::Main => items::main(shell.private()),
         Subject::ClearHistory => items::clear_history(),

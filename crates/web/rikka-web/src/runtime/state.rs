@@ -99,6 +99,7 @@ pub(crate) struct State {
     pub(crate) waiting: Vec<Waiting>,
     pub(crate) unclaimed: Vec<Unclaimed>,
     pub(crate) greeted: bool,
+    pub(crate) surveyed: bool,
     pub(crate) ended: bool,
     pub(crate) foreign: HashMap<WindowId, Vec<Box<dyn FnOnce() + Send>>>,
     pub(crate) page_scripts: HashSet<String>,

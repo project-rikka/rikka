@@ -29,7 +29,7 @@ impl Shell {
 
     pub(crate) fn quit_confirmed(&mut self) {
         self.browser.cancel_quit();
-        self.browser.freeze_session();
+        self.browser.freeze_last_window();
         for window in self.browser.windows() {
             if let Some(sender) = self.browser.sender(window) {
                 let _ = sender.send(|_: &mut Shell| request_window(WindowRequest::Close));

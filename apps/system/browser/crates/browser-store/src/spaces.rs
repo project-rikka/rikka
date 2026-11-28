@@ -115,9 +115,8 @@ impl Store {
     }
 
     pub fn remove_space(&self, id: SpaceId) {
-        self.write(move |connection, state| {
+        self.write(move |connection, _| {
             connection.execute("DELETE FROM spaces WHERE id = ?1", [id])?;
-            state.session.invalidate();
             Ok(())
         });
     }

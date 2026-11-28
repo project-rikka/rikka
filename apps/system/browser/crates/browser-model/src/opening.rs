@@ -1,7 +1,7 @@
 use browser_store::{Restored, TabRecord, Timestamp};
 
 use crate::page::{LivePage, Page};
-use crate::{Closed, Home, Model, ProfileKey, Reopening, Saved, Slot, TabId, WindowId};
+use crate::{Closed, Home, Model, ProfileKey, Saved, Slot, TabId, WindowId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placement {
@@ -19,11 +19,11 @@ impl<L: LivePage> Model<L> {
     pub fn open_tab(
         &mut self,
         window: WindowId,
-        address: Option<String>,
+        address: String,
         placement: Placement,
         focus: bool,
     ) -> Option<TabId> {
-        let saved = Saved::new(address.unwrap_or_default(), "");
+        let saved = Saved::new(address, "");
         self.place_new(window, saved, Page::Unloaded, placement, focus)
     }
 
@@ -87,10 +87,6 @@ impl<L: LivePage> Model<L> {
             self.fall_back(window, neighbour);
         }
         let saved = closed.saved();
-        let disposal = match closed.is_blank() {
-            true => Disposal::Discard,
-            false => disposal,
-        };
         match (closed.home, disposal, private) {
             (Home::Today(space), Disposal::Archive { .. }, true) => {
                 self.windows
@@ -201,92 +197,6 @@ impl<L: LivePage> Model<L> {
         Some(id)
     }
 
-    pub fn reopen_window(&mut self, window: WindowId, reopening: &Reopening) {
-        let Some(private) = self.windows.get(window).map(|layout| layout.private) else {
-            return;
-        };
-        if private {
-            return;
-        }
-        for space in &reopening.spaces {
-            let Some(profile) = self
-                .spaces
-                .get(space.space)
-                .map(|space_entry| space_entry.profile)
-            else {
-                continue;
-            };
-            for tab in &space.tabs {
-                let unopened = |model: &Model<L>, slot: Slot| {
-                    model
-                        .windows
-                        .get(window)
-                        .is_some_and(|layout| layout.tab_in_slot(slot).is_none())
-                };
-                let slot = tab
-                    .pinned
-                    .filter(|pin| self.pinned.pin(*pin).is_some())
-                    .map(Slot::Pinned)
-                    .or_else(|| {
-                        tab.favorite
-                            .filter(|favorite| self.favorites.find(*favorite).is_some())
-                            .map(Slot::Favorite)
-                    })
-                    .filter(|slot| unopened(self, *slot));
-                let home = match slot {
-                    Some(Slot::Pinned(pin)) => Home::Pinned(pin),
-                    Some(Slot::Favorite(favorite)) => Home::Favorite(favorite),
-                    None => Home::Today(Some(space.space)),
-                };
-                let mut tab_entry = crate::Tab::new(
-                    tab.id,
-                    ProfileKey::Persistent(profile),
-                    home,
-                    tab.saved.clone(),
-                );
-                tab_entry.last_active = tab.last_active;
-                self.tabs.insert(tab_entry);
-                let Some(layout) = self.windows.get_mut(window) else {
-                    return;
-                };
-                match slot {
-                    Some(slot) => layout.open_slot(slot, tab.id),
-                    None => {
-                        let at = layout.today(Some(space.space)).len();
-                        layout.insert_today(Some(space.space), at, tab.id);
-                    }
-                }
-            }
-            if let Some(active) = space.active
-                && let Some(layout) = self.windows.get_mut(window)
-                && layout.holds(active)
-            {
-                layout.remember_recent(Some(space.space), active);
-            }
-        }
-        let shown = reopening
-            .space
-            .filter(|space| self.spaces.get(*space).is_some())
-            .or_else(|| self.windows.get(window)?.space());
-        let Some(layout) = self.windows.get_mut(window) else {
-            return;
-        };
-        layout.set_space(shown);
-        layout.geometry = reopening.geometry;
-        let active = layout
-            .recent(shown)
-            .filter(|tab| layout.holds(*tab))
-            .or_else(|| layout.today(shown).first().copied());
-        layout.set_active(active);
-        let members: Vec<_> = reopening
-            .spaces
-            .iter()
-            .flat_map(|space| &space.tabs)
-            .filter_map(|tab| Some((tab.id, tab.split?)))
-            .collect();
-        self.restore_splits(window, &members, &reopening.splits);
-    }
-
     pub fn select(&mut self, window: WindowId, tab: TabId) {
         let Some(home) = self.tabs.get(tab).map(|tab_entry| tab_entry.home) else {
             return;
@@ -360,7 +270,7 @@ impl<L: LivePage> Model<L> {
             Some(_) => Placement::After(tab),
             None => Placement::Top,
         };
-        self.open_tab(window, Some(address), placement, true)
+        self.open_tab(window, address, placement, true)
     }
 
     fn neighbour(&self, window: WindowId, tab: TabId) -> Option<TabId> {

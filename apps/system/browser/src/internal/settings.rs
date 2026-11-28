@@ -18,7 +18,6 @@ pub(crate) fn view(section: Option<Section>) -> Element {
     let content = match shown {
         Section::Appearance => component(|shell: &Shell| shell, appearance),
         Section::Tabs => component(|shell: &Shell| shell, tabs),
-        Section::Home => component(|shell: &Shell| shell, crate::home::settings_view),
         Section::Profiles => component(|shell: &Shell| shell, profiles),
         Section::Privacy => component(|shell: &Shell| shell, privacy),
         Section::Performance => {
@@ -58,7 +57,6 @@ fn destination(section: Section, chosen: bool) -> Element {
     let (symbol, title) = match section {
         Section::Appearance => (MaterialSymbol::PALETTE, tr!("browser.settings.appearance")),
         Section::Tabs => (MaterialSymbol::TAB, tr!("browser.settings.tabs")),
-        Section::Home => (MaterialSymbol::HOME, tr!("browser.home.title")),
         Section::Profiles => (MaterialSymbol::PERSON, tr!("browser.settings.profiles")),
         Section::Privacy => (MaterialSymbol::PRIVACY_TIP, tr!("browser.settings.privacy")),
         Section::Performance => (MaterialSymbol::SPEED, tr!("browser.memory.section")),

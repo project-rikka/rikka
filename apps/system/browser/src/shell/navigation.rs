@@ -15,21 +15,15 @@ impl Shell {
     }
 
     pub(crate) fn go(&mut self, destination: String) {
-        let active = self.active_tab();
-        let tab = match active {
-            Some(tab) => tab,
+        match self.active_tab() {
+            Some(tab) => self.go_in(tab, destination),
             None => {
-                let opened = self
-                    .browser
+                self.browser
                     .edit()
-                    .open_tab(self.id, None, Placement::Top, true);
-                let Some(opened) = opened else {
-                    return;
-                };
-                opened
+                    .open_tab(self.id, destination, Placement::Top, true);
+                self.changed();
             }
-        };
-        self.go_in(tab, destination);
+        }
     }
 
     pub(crate) fn go_in(&mut self, tab: TabId, destination: String) {
@@ -59,7 +53,7 @@ impl Shell {
     pub(crate) fn open_internal(&mut self, internal: Internal) {
         self.browser
             .edit()
-            .open_tab(self.id, Some(internal.address()), Placement::Top, true);
+            .open_tab(self.id, internal.address(), Placement::Top, true);
         self.address.end();
         self.changed();
     }

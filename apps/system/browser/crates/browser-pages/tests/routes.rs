@@ -3,7 +3,6 @@ use browser_pages::{Internal, Section};
 #[test]
 fn internal_addresses_round_trip() {
     let cases = [
-        ("rikka://home", Internal::Home),
         ("rikka://settings", Internal::Settings(None)),
         (
             "rikka://settings/chrome",

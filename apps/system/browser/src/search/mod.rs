@@ -14,6 +14,13 @@ impl Browser {
         self.services().search.engines(self.preferences())
     }
 
+    pub(crate) fn start_page(&self) -> String {
+        self.search_engines()
+            .default_engine()
+            .home_page()
+            .to_string()
+    }
+
     pub(crate) fn suggester(&self) -> Option<Suggester> {
         self.services().search.suggester()
     }

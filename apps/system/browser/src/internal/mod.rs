@@ -16,12 +16,10 @@ use browser_pages::{Internal, Section};
 use rikka_app::prelude::*;
 
 use crate::shell::Shell;
-use browser_model::TabId;
 use route::Presented;
 
-pub(crate) fn view(internal: &Internal, tab: TabId) -> Element {
+pub(crate) fn view(internal: &Internal) -> Element {
     match internal {
-        Internal::Home => crate::home::view(tab),
         Internal::Settings(Some(Section::ClearData)) => settings::framed(
             Section::ClearData,
             component(|shell: &Shell| shell, clearing::view),

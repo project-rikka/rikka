@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use browser_preferences::Preferences;
-use browser_store::Store;
+use browser_store::{Store, WindowState};
 use rikka_app::Sender;
 use rikka_web::{Runtime, Session};
 
@@ -12,7 +12,7 @@ use crate::model::Model;
 use crate::page::{Live, Page};
 use crate::services::Services;
 use crate::shell::Shell;
-use browser_model::{Loaded, ProfileId, ProfileKey, Reopening, TabId, WindowId};
+use browser_model::{Loaded, ProfileId, ProfileKey, TabId, WindowId};
 
 #[derive(Debug)]
 pub(crate) struct Browser {
@@ -20,16 +20,15 @@ pub(crate) struct Browser {
     engines: RefCell<Engines>,
     preferences: Preferences,
     senders: RefCell<HashMap<WindowId, Sender<Shell>>>,
-    reopening: RefCell<Option<Vec<Reopening>>>,
     quitting: RefCell<Option<HashSet<WindowId>>>,
     focused: Cell<Option<WindowId>>,
-    session: Keeping,
+    last_window: Keeping,
     services: Services,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Keeping {
-    dirty: Cell<bool>,
+    saved: Cell<Option<WindowState>>,
     frozen: Cell<bool>,
 }
 
@@ -40,10 +39,12 @@ impl Browser {
             engines: RefCell::new(Engines::default()),
             preferences,
             senders: RefCell::new(HashMap::new()),
-            reopening: RefCell::new(Some(loaded.reopening())),
             quitting: RefCell::new(None),
             focused: Cell::new(None),
-            session: Keeping::default(),
+            last_window: Keeping {
+                saved: Cell::new(loaded.last_window),
+                frozen: Cell::new(false),
+            },
             services: Services::default(),
         })
     }
@@ -98,15 +99,10 @@ impl Browser {
         }
     }
 
-    pub(crate) fn take_reopening(&self) -> Option<Vec<Reopening>> {
-        self.reopening.borrow_mut().take()
-    }
-
     pub(crate) fn join(&self, window: WindowId, sender: Sender<Shell>) {
         self.senders.borrow_mut().insert(window, sender);
         if self.model().writes(window) {
-            self.session.frozen.set(false);
-            self.session.dirty.set(true);
+            self.last_window.frozen.set(false);
         }
     }
 
@@ -158,8 +154,7 @@ impl Browser {
                     .any(|layout| layout.id != window && model.writes(layout.id))
         };
         if last {
-            self.save_session();
-            self.session.frozen.set(true);
+            self.freeze_last_window();
         }
         if !self.quitting() {
             self.close_views(window);
@@ -170,7 +165,6 @@ impl Browser {
         }
         let mut model = self.edit();
         model.remove_window(window);
-        self.session.dirty.set(true);
         if !model.windows.iter().any(|layout| layout.private) {
             self.engines.borrow_mut().forget_private();
             self.services.chrome.forget(ProfileKey::Private);
@@ -215,22 +209,22 @@ impl Browser {
         }
     }
 
-    pub(crate) fn mark_session_dirty(&self) {
-        self.session.dirty.set(true);
-    }
-
-    pub(crate) fn save_session(&self) {
-        if self.session.frozen.get() || !self.session.dirty.replace(false) {
+    pub(crate) fn save_last_window(&self) {
+        if self.last_window.frozen.get() {
             return;
         }
         let model = self.model();
-        model.store().save_session(model.session());
+        let Some(window) = model.last_window() else {
+            return;
+        };
+        if self.last_window.saved.replace(Some(window)) != Some(window) {
+            model.store().save_window(window);
+        }
     }
 
-    pub(crate) fn freeze_session(&self) {
-        self.session.dirty.set(true);
-        self.save_session();
-        self.session.frozen.set(true);
+    pub(crate) fn freeze_last_window(&self) {
+        self.save_last_window();
+        self.last_window.frozen.set(true);
     }
 
     pub(crate) fn finish(&self) {

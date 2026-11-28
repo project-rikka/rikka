@@ -41,7 +41,6 @@ impl Face {
     pub(crate) fn from_tab(tab: &Tab, lit: bool) -> Face {
         let (title, symbol) = match &*tab.internal {
             Some(internal) => (internal.title().to_string(), internal.symbol()),
-            None if tab.is_blank() => (tr!("browser.tab.new").to_string(), MaterialSymbol::TAB),
             None => (
                 titled(&tab.meta.title, &tab.meta.url),
                 MaterialSymbol::PUBLIC,
@@ -59,7 +58,6 @@ impl Face {
             loading: *tab.meta.loading,
             sound: *tab.meta.sound,
             discarded: tab.internal.is_none()
-                && !tab.is_blank()
                 && tab.page().view().is_none_or(|view| view.page().discarded),
         }
     }
