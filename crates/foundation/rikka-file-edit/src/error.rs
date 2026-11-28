@@ -46,4 +46,13 @@ pub enum Error {
     NoEdits,
 }
 
+impl Error {
+    pub(crate) fn shows_current_anchors(&self) -> bool {
+        matches!(
+            self,
+            Error::StaleAnchor { .. } | Error::EchoedLine { .. } | Error::BrokenSyntax { .. }
+        )
+    }
+}
+
 pub type Result<T, E = Error> = std::result::Result<T, E>;

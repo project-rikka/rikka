@@ -4,7 +4,8 @@ use crate::anchor::{Anchor, starts_with_anchor};
 use crate::edit::Edit;
 use crate::error::{Error, Result};
 use crate::excerpt::Excerpt;
-use crate::text::{cut_line, lines_of};
+use crate::rebase::Earlier;
+use crate::text::{cut_line, split};
 
 const STALE_CONTEXT: usize = 2;
 const TAIL_LINES: usize = 3;
@@ -29,8 +30,9 @@ pub(crate) fn place<'a>(
     path: &str,
     edits: &'a [Edit],
     before: &[&str],
+    earlier: &[Earlier],
 ) -> Result<Vec<Placement<'a>>> {
-    check_anchors(path, edits, before)?;
+    check_anchors(path, edits, before, earlier)?;
     let mut placements = edits
         .iter()
         .enumerate()
@@ -41,7 +43,7 @@ pub(crate) fn place<'a>(
     Ok(placements)
 }
 
-fn check_anchors(path: &str, edits: &[Edit], before: &[&str]) -> Result<()> {
+fn check_anchors(path: &str, edits: &[Edit], before: &[&str], earlier: &[Earlier]) -> Result<()> {
     let mut stale: Vec<Anchor> = Vec::new();
     for anchor in edits.iter().flat_map(Edit::anchors) {
         if !anchor.matches(before) && !stale.contains(&anchor) {
@@ -53,10 +55,16 @@ fn check_anchors(path: &str, edits: &[Edit], before: &[&str]) -> Result<()> {
     }
 
     let count = before.len();
+    let earlier_of = |anchor: &Anchor| earlier.iter().find(|earlier| earlier.anchor == *anchor);
     let mut report: Vec<String> = stale
         .iter()
         .map(|anchor| match anchor.line() {
             _ if !anchor.is_tagged() => format!("`{anchor}` has no tag."),
+            _ if earlier_of(anchor).is_some() => {
+                format!(
+                    "`{anchor}` is from an earlier read, and the lines around it changed since."
+                )
+            }
             line if line > count => {
                 format!("`{anchor}` is past the end; the file has {count} lines.")
             }
@@ -65,11 +73,14 @@ fn check_anchors(path: &str, edits: &[Edit], before: &[&str]) -> Result<()> {
         .collect();
     let spans: Vec<Range<usize>> = stale
         .iter()
-        .map(|anchor| match anchor.line().min(count) {
-            line if line == anchor.line() => {
-                line.saturating_sub(1 + STALE_CONTEXT)..(line + STALE_CONTEXT).min(count)
+        .map(|anchor| {
+            let line = earlier_of(anchor).map_or(anchor.line(), |earlier| earlier.near);
+            match line.min(count) {
+                shown if shown == line => {
+                    shown.saturating_sub(1 + STALE_CONTEXT)..(shown + STALE_CONTEXT).min(count)
+                }
+                shown => shown.saturating_sub(TAIL_LINES)..shown,
             }
-            line => line.saturating_sub(TAIL_LINES)..line,
         })
         .collect();
     report.push(format!(
@@ -84,7 +95,10 @@ fn check_anchors(path: &str, edits: &[Edit], before: &[&str]) -> Result<()> {
 }
 
 fn placement<'a>(path: &str, index: usize, count: usize, edit: &'a Edit) -> Result<Placement<'a>> {
-    let lines = lines_of(edit.text());
+    let lines = match edit {
+        Edit::Replace { text, .. } if text.is_empty() => Vec::new(),
+        _ => split(edit.text()),
+    };
     if let Some((at, line)) = lines
         .iter()
         .enumerate()

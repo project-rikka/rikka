@@ -11,7 +11,7 @@ tags: [agent, ai]
 - `Ok(reply.failed())` fails while still passing `detail`.
 - `Reply::image` goes to the model only; `Reply::shown` goes to the model and rides on `Event::ToolFinished { shown }` for watchers.
 - `.without_vision()` (set by `rikka-thread` when the hired model's `ModelInfo::vision()` is false) replaces every picture, attached or in a tool result, with the `prompts/unseen.md` text in each request sent (`Inner::shown`, via `rikka_llm::Message::replacing_images`); the request itself and the stored thread keep the pictures.
-- Each parallel call gets exactly one result in one message.
+- Each parallel call gets exactly one result in one message. `Inner::run_tools` runs every call of a round at once (`join_all`), writes included, so an Edit and a read or formatter of the same file in one response race.
 - `Notices` is a mailbox: work holds a `PendingNotice` from `Notices::pending()`. Notices ride along with the next tool results or become a user message. `Notices::wait()` keeps the run open (subagents). `is_quiet()` (no pending guard held, nothing unread) has no gap between a post and its guard's release. A `Notice::held()` notice (or everything posted before `Notices::hold()`) is delivered but should start no run; apps wake on `is_waking()`.
 - `Interjections` (`.interjections(..)`) carry the person's mid-run messages: drained after each tool-results message (or after an answer, continuing the run) as separate user messages, each observed as `Event::Interjected { id }`; never drained once cancelled, and `withdraw(id)` succeeds only before the drain.
 - Subagents are one-string tools. Only their final answer enters the parent, but their cost counts.

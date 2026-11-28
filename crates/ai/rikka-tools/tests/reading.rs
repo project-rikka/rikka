@@ -27,6 +27,7 @@ async fn read_only_shell_allows_readers() {
         "cat notes.txt",
         "head -n 40 notes.txt src/a.rs",
         "sed -n '1,80p' notes.txt",
+        "cat -n notes.txt | sed -n '1,2p;5,$p'",
         r#"grep -rn "fn a" src"#,
         "rg --glob '*.rs' -t rust fn",
         "find src -type f -name '*.rs'",

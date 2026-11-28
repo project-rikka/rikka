@@ -1007,7 +1007,7 @@
 
 ## nix/dist
 
-- [Binary distribution (project-rikka/packages, nix/dist, release workflow)](distribution.md) — How Rikka ships prebuilt: portable builds, xtask release, the generated packages flake and its NixOS module.
+- [Binary distribution (project-rikka/packages, nix/dist, release workflow)](distribution.md) — How Rikka ships prebuilt: portable builds, xtask release, the packages flake, its NixOS module and weekly nixpkgs updat…
 
 ## sdk
 

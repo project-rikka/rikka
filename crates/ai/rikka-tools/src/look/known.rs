@@ -422,11 +422,12 @@ fn clustered(flag: &str, known: &str) -> bool {
 }
 
 fn is_range(script: &str) -> bool {
-    let Some(range) = script.strip_suffix('p') else {
-        return false;
-    };
-    !range.is_empty()
-        && range
-            .chars()
-            .all(|character| character.is_ascii_digit() || matches!(character, ',' | '$'))
+    script.split(';').all(|part| {
+        part.strip_suffix('p').is_some_and(|range| {
+            !range.is_empty()
+                && range
+                    .chars()
+                    .all(|character| character.is_ascii_digit() || matches!(character, ',' | '$'))
+        })
+    })
 }

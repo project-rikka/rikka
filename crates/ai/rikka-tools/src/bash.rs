@@ -135,10 +135,7 @@ impl Bash {
     }
 
     async fn anchored(&self, command: &str, output: String) -> std::result::Result<String, String> {
-        let Some(listing) = listing(command) else {
-            return Ok(output);
-        };
-        let listing = listing.except(self.logs.folder().display().to_string());
+        let listing = listing(command).except(self.logs.folder().display().to_string());
         let files = Arc::clone(&self.files);
         tokio::task::spawn_blocking(move || files.anchor(&listing, &output))
             .await
