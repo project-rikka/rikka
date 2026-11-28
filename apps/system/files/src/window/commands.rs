@@ -184,6 +184,7 @@ impl WindowState {
             }
             Some(Dialog::Compress(_)) => self.pack(),
             Some(Dialog::Convert(_)) => self.convert_chosen(),
+            Some(Dialog::CompressVideo(_)) => self.compress_video(),
             Some(Dialog::Password { .. }) => self.unlock(),
             _ => {}
         }

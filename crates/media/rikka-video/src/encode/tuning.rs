@@ -29,7 +29,7 @@ pub(crate) fn apply(raw: *mut AVCodecContext, encoder: Encoder, spec: &Spec) {
     }
     match (encoder.family, spec.rate) {
         (Some(family), RateControl::Quality(level)) => {
-            quality::apply(raw, family, level);
+            quality::apply(raw, family, spec.codec, level);
             quality::pace(raw, family, spec.speed);
         }
         (Some(family), RateControl::Default | RateControl::Bitrate(_)) => {

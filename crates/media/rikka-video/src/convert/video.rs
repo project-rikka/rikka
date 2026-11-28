@@ -3,13 +3,14 @@ use std::ptr;
 
 use rikka_ffmpeg::avcodec::{self, AVCodec};
 use rikka_ffmpeg::avformat::AVStream;
-use rikka_ffmpeg::avutil::{self, AVPixelFormat, AVRational};
-use rikka_ffmpeg::{CodecContext, Encoding, Frame, OutputContext, Packet, Raster, Sws};
+use rikka_ffmpeg::avutil::{self, AVFrame, AVPixelFormat, AVRational};
+use rikka_ffmpeg::{BufferRef, CodecContext, Encoding, Frame, OutputContext, Packet, Raster, Sws};
 
 use crate::convert::carry::{self, new_stream, output_time_base, shift};
 use crate::convert::target::VideoTarget;
 use crate::encode::{
-    EncoderBackend, Family, RateControl, VideoCodec, apply_quality, find_encoder, pace,
+    EncoderBackend, Family, RateControl, VideoCodec, apply_quality, attach_vaapi, find_encoder,
+    pace, refine, refines,
 };
 use crate::error::{Error, Result, check};
 use rikka_video_core::color;
@@ -21,11 +22,27 @@ const DEEP: [&str; 13] = [
     "64le",
 ];
 
+const DEEP_FORMATS: [AVPixelFormat; 4] = [
+    avutil::AV_PIX_FMT_YUV420P10LE,
+    avutil::AV_PIX_FMT_P010LE,
+    avutil::AV_PIX_FMT_YUV420P,
+    avutil::AV_PIX_FMT_NV12,
+];
+
+const SHALLOW_FORMATS: [AVPixelFormat; 2] = [avutil::AV_PIX_FMT_YUV420P, avutil::AV_PIX_FMT_NV12];
+
+const REFINED_FIRST: [bool; 2] = [true, false];
+
+const PLAIN: [bool; 1] = [false];
+
 pub(crate) struct VideoLane {
     decoder: Decoder,
     encoder: CodecContext,
+    backend: EncoderBackend,
     decoded: Frame,
     staged: Frame,
+    uploaded: Frame,
+    upload: Option<BufferRef>,
     packet: Packet,
     sws: Sws,
     size: (i32, i32),
@@ -70,72 +87,106 @@ impl VideoLane {
                     | avutil::AV_PIX_FMT_YUVJ422P
                     | avutil::AV_PIX_FMT_YUVJ444P
             );
-        let matrix = color::matrix(parameters.color_space, height as i32);
-        let deep = target.codec != VideoCodec::H264 && is_deep(source_format);
+        let shape = Shape {
+            width,
+            height,
+            deep: target.codec != VideoCodec::H264 && is_deep(source_format),
+            matrix: color::matrix(parameters.color_space, height as i32),
+            full_range,
+        };
 
         let mut last_error = None;
-        for encoder in EncoderBackend::Software.encoders(target.codec) {
-            let Some(codec) = find_encoder(encoder.name) else {
-                continue;
-            };
-            let attempt = open_encoder(
-                codec,
-                encoder.family,
-                Shape {
-                    width,
-                    height,
-                    deep,
-                    matrix,
-                    full_range,
-                },
-                stream,
-                output,
-                target,
-            );
-            match attempt {
-                Ok((context, format)) => {
-                    let created = new_stream(output)?;
-                    let index = unsafe {
-                        let copied = avcodec::avcodec_parameters_from_context(
-                            (*created).codecpar,
-                            context.as_ptr(),
-                        );
-                        check("avcodec_parameters_from_context(video)", copied)?;
-                        carry::describe(created, stream)?;
-                        carry::presentation(stream.codecpar, (*created).codecpar);
-                        carry::tag_for(output, created);
-                        (*created).index
+        for backend in target.backend.candidates(None) {
+            for encoder in backend.encoders(target.codec) {
+                let Some(codec) = find_encoder(encoder.name) else {
+                    continue;
+                };
+                let refinements: &[bool] = match encoder.family {
+                    Some(family) if refines(family) => &REFINED_FIRST,
+                    _ => &PLAIN,
+                };
+                for &refined in refinements {
+                    let setup = Setup {
+                        backend,
+                        family: encoder.family,
+                        refined,
+                        shape,
                     };
-                    return Ok(VideoLane {
-                        decoder,
-                        encoder: context,
-                        decoded: Frame::new()?,
-                        staged: Frame::new()?,
-                        packet: Packet::new()?,
-                        sws: Sws::bicubic(),
-                        size: (width as i32, height as i32),
-                        format,
-                        matrix,
-                        full_range,
-                        time_base: stream.time_base,
-                        index,
-                        to: stream.time_base,
-                        shift: shift(start_us, stream.time_base),
-                        last: None,
-                    });
-                }
-                Err(error) => {
-                    tracing::debug!("video encoder {} unavailable: {error}", encoder.name);
-                    last_error = Some(error);
+                    match open_encoder(codec, setup, stream, output, target) {
+                        Ok(opened) => {
+                            tracing::info!(
+                                "converting video to {width}x{height} with {} ({backend:?})",
+                                encoder.name
+                            );
+                            return VideoLane::opened(
+                                decoder, opened, backend, shape, stream, output, start_us,
+                            );
+                        }
+                        Err(error) => {
+                            tracing::debug!(
+                                refined,
+                                "video encoder {} unavailable: {error}",
+                                encoder.name
+                            );
+                            last_error = Some(error);
+                        }
+                    }
                 }
             }
         }
         Err(last_error.unwrap_or_else(|| {
             Error::Unsupported(format!(
-                "no software {} encoder is compiled into this FFmpeg",
+                "no {} encoder is compiled into this FFmpeg",
                 target.codec.stream_name()
             ))
         }))
+    }
+
+    fn opened(
+        decoder: Decoder,
+        opened: Opened,
+        backend: EncoderBackend,
+        shape: Shape,
+        stream: &AVStream,
+        output: &OutputContext,
+        start_us: i64,
+    ) -> Result<VideoLane> {
+        let created = new_stream(output)?;
+        let index = unsafe {
+            let copied = avcodec::avcodec_parameters_from_context(
+                (*created).codecpar,
+                opened.context.as_ptr(),
+            );
+            check("avcodec_parameters_from_context(video)", copied)?;
+            carry::describe(created, stream)?;
+            carry::presentation(stream.codecpar, (*created).codecpar);
+            carry::tag_for(output, created);
+            (*created).index
+        };
+        Ok(VideoLane {
+            decoder,
+            encoder: opened.context,
+            backend,
+            decoded: Frame::new()?,
+            staged: Frame::new()?,
+            uploaded: Frame::new()?,
+            upload: opened.upload,
+            packet: Packet::new()?,
+            sws: Sws::lanczos(),
+            size: (shape.width as i32, shape.height as i32),
+            format: opened.format,
+            matrix: shape.matrix,
+            full_range: shape.full_range,
+            time_base: stream.time_base,
+            index,
+            to: stream.time_base,
+            shift: shift(start_us, stream.time_base),
+            last: None,
+        })
+    }
+
+    pub(crate) fn backend(&self) -> EncoderBackend {
+        self.backend
     }
 
     pub(crate) fn update_time_base(&mut self, output: &OutputContext) {
@@ -179,23 +230,40 @@ impl VideoLane {
 
         let passes = self.decoded.format() == self.format
             && (self.decoded.width(), self.decoded.height()) == self.size;
-        let frame = match passes {
-            true => {
-                unsafe { (*self.decoded.as_mut_ptr()).pts = stamp };
-                self.decoded.as_ptr()
+        let sent = self.picture(passes).and_then(|frame| {
+            unsafe {
+                (*frame).pts = stamp;
+                (*frame).pict_type = avutil::AV_PICTURE_TYPE_NONE;
             }
-            false => {
-                self.stage(stamp)?;
-                self.staged.as_ptr()
-            }
-        };
-        unsafe { (*frame.cast_mut()).pict_type = avutil::AV_PICTURE_TYPE_NONE };
-        let sent = self.send(output, frame);
+            self.send(output, frame)
+        });
         self.decoded.unref();
         sent
     }
 
-    fn stage(&mut self, stamp: i64) -> Result<()> {
+    fn picture(&mut self, passes: bool) -> Result<*mut AVFrame> {
+        let source = match passes {
+            true => self.decoded.as_mut_ptr(),
+            false => {
+                self.stage()?;
+                self.staged.as_mut_ptr()
+            }
+        };
+        let Some(surfaces) = &self.upload else {
+            return Ok(source);
+        };
+        self.uploaded.unref();
+        let uploaded = self.uploaded.as_mut_ptr();
+        unsafe {
+            let got = avutil::av_hwframe_get_buffer(surfaces.as_ptr(), uploaded, 0);
+            check("av_hwframe_get_buffer(video)", got)?;
+            let transferred = avutil::av_hwframe_transfer_data(uploaded, source, 0);
+            check("av_hwframe_transfer_data(video)", transferred)?;
+        }
+        Ok(uploaded)
+    }
+
+    fn stage(&mut self) -> Result<()> {
         self.staged.unref();
         unsafe {
             let staged = self.staged.as_mut_ptr();
@@ -204,7 +272,6 @@ impl VideoLane {
             (*staged).height = self.size.1;
             let allocated = avutil::av_frame_get_buffer(staged, 0);
             check("av_frame_get_buffer(video)", allocated)?;
-            (*staged).pts = stamp;
             (*staged).colorspace = self.matrix;
             (*staged).color_range = match self.full_range {
                 true => avutil::AVCOL_RANGE_JPEG,
@@ -250,7 +317,7 @@ impl VideoLane {
         Ok(())
     }
 
-    fn send(&mut self, output: &mut OutputContext, frame: *const avutil::AVFrame) -> Result<()> {
+    fn send(&mut self, output: &mut OutputContext, frame: *const AVFrame) -> Result<()> {
         let (from, to, index) = (self.time_base, self.to, self.index);
         crate::encode::exchange(&self.encoder, frame, &mut self.packet, |packet| {
             packet.rescale(from, to);
@@ -269,22 +336,35 @@ struct Shape {
     full_range: bool,
 }
 
+#[derive(Clone, Copy)]
+struct Setup {
+    backend: EncoderBackend,
+    family: Option<Family>,
+    refined: bool,
+    shape: Shape,
+}
+
+struct Opened {
+    context: CodecContext,
+    format: AVPixelFormat,
+    upload: Option<BufferRef>,
+}
+
 fn open_encoder(
     codec: *const AVCodec,
-    family: Option<Family>,
-    shape: Shape,
+    setup: Setup,
     stream: &AVStream,
     output: &OutputContext,
     target: &VideoTarget,
-) -> Result<(CodecContext, AVPixelFormat)> {
+) -> Result<Opened> {
     let context = unsafe { CodecContext::alloc(codec) }?;
-    let format = pixel_format(&context, shape.deep);
+    let (format, upload) = surfaces(&context, setup.backend, setup.shape)?;
     let raw = context.as_ptr();
     let parameters = unsafe { &*stream.codecpar };
+    let shape = setup.shape;
     unsafe {
         (*raw).width = shape.width as i32;
         (*raw).height = shape.height as i32;
-        (*raw).pix_fmt = format;
         (*raw).time_base = stream.time_base;
         (*raw).framerate = frame_rate(stream);
         (*raw).sample_aspect_ratio = sample_aspect(stream);
@@ -301,9 +381,9 @@ fn open_encoder(
             (*raw).flags |= avcodec::AV_CODEC_FLAG_GLOBAL_HEADER;
         }
     }
-    match (family, target.rate) {
+    match (setup.family, target.rate) {
         (Some(family), RateControl::Quality(level)) => {
-            apply_quality(raw, family, level);
+            apply_quality(raw, family, target.codec, level);
             pace(raw, family, target.speed);
         }
         (Some(family), RateControl::Bitrate(bitrate)) => {
@@ -314,25 +394,58 @@ fn open_encoder(
         (None, RateControl::Bitrate(bitrate)) => unsafe { (*raw).bit_rate = bitrate as i64 },
         (None, _) => {}
     }
+    if let (true, Some(family)) = (setup.refined, setup.family) {
+        refine(raw, family);
+    }
     let status = unsafe { avcodec::avcodec_open2(raw, codec, ptr::null_mut()) };
     check("avcodec_open2(video)", status)?;
-    Ok((context, format))
+    Ok(Opened {
+        context,
+        format,
+        upload,
+    })
 }
 
-fn pixel_format(context: &CodecContext, deep: bool) -> AVPixelFormat {
+fn surfaces(
+    context: &CodecContext,
+    backend: EncoderBackend,
+    shape: Shape,
+) -> Result<(AVPixelFormat, Option<BufferRef>)> {
+    let raw = context.as_ptr();
+    match backend {
+        EncoderBackend::Vaapi => {
+            let format = match shape.deep {
+                true => avutil::AV_PIX_FMT_P010LE,
+                false => avutil::AV_PIX_FMT_NV12,
+            };
+            let frames = attach_vaapi(raw, (shape.width, shape.height), format)?;
+            Ok((format, Some(frames)))
+        }
+        EncoderBackend::Nvenc
+        | EncoderBackend::Amf
+        | EncoderBackend::Qsv
+        | EncoderBackend::VulkanVideo
+        | EncoderBackend::Software => {
+            let format = pixel_format(context, shape.deep)?;
+            unsafe { (*raw).pix_fmt = format };
+            Ok((format, None))
+        }
+    }
+}
+
+fn pixel_format(context: &CodecContext, deep: bool) -> Result<AVPixelFormat> {
     let Some(offered) = context.pixel_formats() else {
-        return avutil::AV_PIX_FMT_YUV420P;
+        return Ok(avutil::AV_PIX_FMT_YUV420P);
     };
     let preferred: &[AVPixelFormat] = match deep {
-        true => &[avutil::AV_PIX_FMT_YUV420P10LE, avutil::AV_PIX_FMT_YUV420P],
-        false => &[avutil::AV_PIX_FMT_YUV420P],
+        true => &DEEP_FORMATS,
+        false => &SHALLOW_FORMATS,
     };
     preferred
         .iter()
         .copied()
         .find(|format| offered.contains(format))
-        .or_else(|| offered.first().copied())
-        .unwrap_or(avutil::AV_PIX_FMT_YUV420P)
+        .ok_or_else(|| Error::Unsupported("the encoder takes no 4:2:0 pictures in memory".into()))
 }
 
 fn is_deep(format: AVPixelFormat) -> bool {

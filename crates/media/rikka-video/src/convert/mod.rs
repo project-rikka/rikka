@@ -11,6 +11,7 @@ use rikka_ffmpeg::avutil;
 use rikka_ffmpeg::{OutputContext, Packet};
 use rikka_types::Flow;
 
+use crate::encode::EncoderBackend;
 use crate::error::{Error, Result, check};
 use crate::same_file::same_file;
 use rikka_video_core::init;
@@ -43,6 +44,7 @@ pub enum Handling {
 pub struct Converted {
     pub video: Option<Handling>,
     pub audio: Option<Handling>,
+    pub encoder: Option<EncoderBackend>,
     pub duration: Option<Duration>,
 }
 
@@ -135,6 +137,7 @@ impl Converting {
         let mut converted = Converted {
             video: None,
             audio: None,
+            encoder: None,
             duration: source
                 .duration_us
                 .map(|micros| Duration::from_micros(micros.max(0) as u64)),
@@ -163,13 +166,10 @@ impl Converting {
                             Lane::Copy(CopiedStream::open(stream, output, source.start_us)?)
                         }
                         (true, false) => {
+                            let lane = VideoLane::open(stream, output, target, source.start_us)?;
                             converted.video = Some(Handling::Encoded);
-                            Lane::Video(Box::new(VideoLane::open(
-                                stream,
-                                output,
-                                target,
-                                source.start_us,
-                            )?))
+                            converted.encoder = Some(lane.backend());
+                            Lane::Video(Box::new(lane))
                         }
                         (false, _) if keeps => {
                             Lane::Copy(CopiedStream::open(stream, output, source.start_us)?)

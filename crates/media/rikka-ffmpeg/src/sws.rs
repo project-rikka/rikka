@@ -32,10 +32,6 @@ impl Sws {
         Self::filtered(swscale::SWS_BILINEAR)
     }
 
-    pub fn bicubic() -> Self {
-        Self::filtered(swscale::SWS_BICUBIC)
-    }
-
     pub fn exact() -> Self {
         Self::filtered(
             swscale::SWS_BICUBIC
@@ -43,6 +39,10 @@ impl Sws {
                 | swscale::SWS_FULL_CHR_H_INT
                 | swscale::SWS_FULL_CHR_H_INP,
         )
+    }
+
+    pub fn lanczos() -> Self {
+        Self::filtered(swscale::SWS_LANCZOS | swscale::SWS_ACCURATE_RND)
     }
 
     fn filtered(filter: c_int) -> Self {

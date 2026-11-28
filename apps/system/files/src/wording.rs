@@ -1,4 +1,4 @@
-use files_convert::{ModelFormat, MovieFormat, Scale, SoundFormat, Target};
+use files_convert::{ModelFormat, MovieFormat, Quality, Scale, SoundFormat, Target};
 use files_core::ViewMode;
 use files_drives::Volume;
 use files_places::{Group, Place, PlaceIcon};
@@ -266,6 +266,14 @@ fn sound(format: SoundFormat) -> &'static str {
         SoundFormat::Flac => "FLAC",
         SoundFormat::Alac => "M4A (ALAC)",
         SoundFormat::Wav => "WAV",
+    }
+}
+
+pub(crate) fn quality(quality: Quality) -> Label {
+    match quality {
+        Quality::Standard => tr!("files.convert.quality-standard"),
+        Quality::High => tr!("files.convert.quality-high"),
+        Quality::Best => tr!("files.convert.quality-best"),
     }
 }
 
