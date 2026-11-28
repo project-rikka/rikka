@@ -1,0 +1,90 @@
+name: refresh-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - flake.lock
+      - .bazelversion
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: refresh-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.branch.outputs.ref }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PINS: flake.lock .bazelversion
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Branch the latest release with main's dependencies
+        id: branch
+        run: |
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          main="$(git rev-parse --short origin/main)"
+          if git diff --quiet "$tag" origin/main -- $PINS; then
+            echo "$tag already has main's dependencies"
+            exit 0
+          fi
+          ref="refresh/$tag-$main"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$ref" "$tag"
+          git checkout origin/main -- $PINS
+          git commit --message "refresh $tag with the dependencies of main@$main"
+          git push origin "$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  images:
+    needs: prepare
+    if: needs.prepare.outputs.ref != ''
+    uses: ./.github/workflows/rbe-image.yml
+    with:
+      ref: ${{ needs.prepare.outputs.ref }}
+
+  release:
+    needs: [prepare, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Configure BuildBuddy and Git
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: |
+          printf 'BUILDBUDDY_API_KEY=%s\n' "$BUILDBUDDY_API_KEY" > .env
+          gh auth setup-git
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898283+github-actions[bot]@users.noreply.github.com"
+
+      - name: Check
+        run: nix develop --command bazel test --config=check //...
+
+      - name: Release
+        run: nix develop --command bazel run //xtask -- release --patch
