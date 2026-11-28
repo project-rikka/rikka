@@ -1,6 +1,8 @@
 {
+  lib,
   mkShell,
   callPackage,
+  bashNonInteractive,
   bazel_9,
   bazel-buildtools,
   rikka-fonts-conf,
@@ -18,8 +20,7 @@ mkShell {
   ]
   ++ env.runtimeTools
   ++ env.bindingTools
-  ++ env.websiteTools
-  ++ [ env.geckoBuild ];
+  ++ env.websiteTools;
 
   env =
     env.shipped
@@ -27,6 +28,7 @@ mkShell {
     // {
       FONTCONFIG_FILE = "${rikka-fonts-conf}";
       BAZEL_WRAPPER = "bazel/buildbuddy/wrapper";
+      BAZEL_SH = lib.getExe bashNonInteractive;
     };
 
   shellHook = ''

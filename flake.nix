@@ -30,8 +30,6 @@
           rikka-fonts = import ./nix/packages/fonts.nix final;
 
           rikka-fonts-conf = final.makeFontsConf { fontDirectories = final.rikka-fonts; };
-
-          rikka-gecko = final.callPackage ./nix/dist/gecko.nix { };
         }
       );
 
@@ -44,6 +42,7 @@
         {
           rbe-image = bazel.image;
           rbe-languages-image = bazel.languagesImage;
+          rbe-gecko-image = bazel.geckoImage;
           bazel-toolchain = bazel.toolchain;
         };
 
