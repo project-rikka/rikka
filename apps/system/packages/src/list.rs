@@ -18,7 +18,7 @@ const PAD: f32 = 14.0;
 const GAP: f32 = 10.0;
 const ICON: f32 = 20.0;
 const TRAILING: f32 = 120.0;
-const NAME: f32 = 13.5;
+const TITLE: f32 = 13.5;
 const SECONDARY: f32 = 12.0;
 const HOVERED: f32 = 0.05;
 const RULE: f32 = 1.0;
@@ -62,11 +62,19 @@ struct Row {
 }
 
 impl Row {
-    fn paint_name(&self, ctx: &mut PaintCtx<'_>, palette: &Palette, line: &Line<'_>, rect: Rect) {
-        let name = TextRun::new(line.name.to_owned(), NAME).medium().no_wrap();
-        let width = measure_text(&name, None).width;
+    fn paint_attribute(
+        &self,
+        ctx: &mut PaintCtx<'_>,
+        palette: &Palette,
+        line: &Line<'_>,
+        rect: Rect,
+    ) {
+        let attribute = TextRun::new(line.attribute.to_owned(), TITLE)
+            .medium()
+            .no_wrap();
+        let width = measure_text(&attribute, None).width;
         ctx.clipped(RoundedRect::new(rect, 0.0), |ctx| {
-            ctx.draw_text(rect, name, palette.ink(self.selected));
+            ctx.draw_text(rect, attribute, palette.ink(self.selected));
         });
 
         let x = rect.origin.x + width + GAP;
@@ -137,7 +145,7 @@ impl Widget for Row {
         let right = rect.max_x() - PAD - TRAILING;
         let (top, bottom) = (rect.origin.y + 10.0, rect.origin.y + 30.0);
 
-        self.paint_name(
+        self.paint_attribute(
             ctx,
             &palette,
             &line,
@@ -155,15 +163,6 @@ impl Widget for Row {
                 line.mark.tint(&palette),
                 &label,
                 Rect::new(right, top, TRAILING, 18.0),
-            );
-        }
-        let set = line.set;
-        if !set.is_empty() {
-            self.paint_trailing(
-                ctx,
-                palette.text_muted,
-                set,
-                Rect::new(right, bottom, TRAILING, 16.0),
             );
         }
     }

@@ -64,8 +64,7 @@ current = "正在运行"
 
 [packages.detail]
 unknown = "nixpkgs 中没有此属性。下次构建将失败。"
-attribute = "属性"
-set = "软件包集"
+name = "名称"
 licences = "许可证"
 main-program = "命令"
 outputs = "输出"

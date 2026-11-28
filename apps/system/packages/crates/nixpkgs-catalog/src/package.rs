@@ -5,7 +5,6 @@ use crate::team::Team;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Package {
     pub attribute: String,
-    pub set: Option<String>,
     pub name: String,
     pub version: String,
     pub description: String,

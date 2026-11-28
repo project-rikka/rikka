@@ -28,13 +28,6 @@ pub struct Entry<'a> {
     pub unfree: bool,
 }
 
-impl<'a> Entry<'a> {
-    #[must_use]
-    pub fn set(&self) -> Option<&'a str> {
-        self.attribute.rsplit_once('.').map(|(set, _)| set)
-    }
-}
-
 pub struct Catalog {
     release: String,
     platforms: Vec<String>,
@@ -160,7 +153,6 @@ impl Catalog {
         let detail: Detail = serde_json::from_slice(&bytes).map_err(Error::DetailsFormat)?;
         Ok(Package {
             attribute: entry.attribute.to_owned(),
-            set: entry.set().map(str::to_owned),
             name: entry.name.to_owned(),
             version: entry.version.to_owned(),
             description: entry.description.to_owned(),
