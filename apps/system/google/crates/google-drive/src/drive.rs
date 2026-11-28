@@ -1,11 +1,10 @@
-use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
 use google_account::{Grants, Service};
 use rikka_net::{
-    Body, Bytes, CancelToken, Client, Flow, Method, Overwrite, Progress, RequestBuilder, Response,
-    RetryPolicy, StatusCode, header,
+    Bytes, CancelToken, Client, Flow, Method, Overwrite, Progress, RequestBuilder, Response,
+    StatusCode, header,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -20,13 +19,6 @@ const UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3";
 const PAGE: &str = "200";
 const LISTED_AT_MOST: usize = 5000;
 const UPLOAD_LENGTH: &str = "X-Upload-Content-Length";
-const UPLOAD_TYPE: &str = "X-Upload-Content-Type";
-const MEDIA_TYPE: &str = "application/octet-stream";
-
-pub(crate) enum Media<'a> {
-    Create(Value),
-    Update { id: &'a str, metadata: Value },
-}
 
 #[derive(Clone, Debug)]
 pub struct Drive {
@@ -193,20 +185,16 @@ impl Drive {
             return self.shared_drives(page).await;
         }
         let query = scope.query();
-        self.page(&query.filter, query.order, page).await
-    }
-
-    async fn page(&self, filter: &str, order: Option<&str>, page: Option<&str>) -> Result<Page> {
         let fields = format!("nextPageToken,files({FIELDS})");
         let mut params = vec![
-            ("q", filter),
+            ("q", query.filter.as_str()),
             ("fields", fields.as_str()),
             ("pageSize", PAGE),
             ("spaces", "drive"),
             ("supportsAllDrives", "true"),
             ("includeItemsFromAllDrives", "true"),
         ];
-        if let Some(order) = order {
+        if let Some(order) = query.order {
             params.push(("orderBy", order));
         }
         if let Some(page) = page {
@@ -227,34 +215,20 @@ impl Drive {
     }
 
     pub async fn list_all(&self, scope: &Scope) -> Result<Vec<File>> {
-        self.collect(scope, LISTED_AT_MOST).await
-    }
-
-    pub(crate) async fn children(&self, folder: &str) -> Result<Vec<File>> {
-        self.collect(&Scope::Folder(folder.to_owned()), usize::MAX)
-            .await
-    }
-
-    async fn collect(&self, scope: &Scope, at_most: usize) -> Result<Vec<File>> {
         let mut files = Vec::new();
         let mut page = None;
         loop {
             let listed = self.list(scope, page.as_deref()).await?;
             files.extend(listed.files);
             page = listed.next;
-            if page.is_none() || files.len() >= at_most {
+            if page.is_none() || files.len() >= LISTED_AT_MOST {
                 return Ok(files);
             }
         }
     }
 
     pub async fn create_folder(&self, parent: &str, name: &str) -> Result<File> {
-        self.create_folder_with(json!({ "name": name, "parents": [parent] }))
-            .await
-    }
-
-    pub(crate) async fn create_folder_with(&self, mut body: Value) -> Result<File> {
-        body["mimeType"] = json!(FOLDER);
+        let body = json!({ "name": name, "mimeType": FOLDER, "parents": [parent] });
         self.call(|token| {
             self.http
                 .post(format!("{}/files", self.api))
@@ -263,49 +237,6 @@ impl Drive {
                 .json(&body)
         })
         .await
-    }
-
-    pub async fn get(&self, id: &str) -> Result<File> {
-        self.call(|token| {
-            self.http
-                .get(self.file(id))
-                .query(&[("fields", FIELDS), ("supportsAllDrives", "true")])
-                .bearer_auth(token)
-        })
-        .await
-    }
-
-    pub(crate) async fn generate_id(&self) -> Result<String> {
-        #[derive(Deserialize)]
-        struct Generated {
-            ids: Vec<String>,
-        }
-        let generated: Generated = self
-            .call(|token| {
-                self.http
-                    .get(format!("{}/files/generateIds", self.api))
-                    .query(&[("count", "1"), ("space", "drive"), ("type", "files")])
-                    .bearer_auth(token)
-            })
-            .await?;
-        generated
-            .ids
-            .into_iter()
-            .next()
-            .ok_or(Error::Malformed("no generated id"))
-    }
-
-    pub(crate) async fn find(&self, filter: &str) -> Result<Vec<File>> {
-        let mut found = Vec::new();
-        let mut page = None;
-        loop {
-            let listed = self.page(filter, None, page.as_deref()).await?;
-            found.extend(listed.files);
-            page = listed.next;
-            if page.is_none() {
-                return Ok(found);
-            }
-        }
     }
 
     pub async fn rename(&self, id: &str, name: &str) -> Result<File> {
@@ -359,13 +290,11 @@ impl Drive {
         if file.is_native() || file.is_folder() {
             return Err(Error::NotDownloadable);
         }
-        self.fetch(
-            &self.media_url(file.target_id()),
-            destination,
-            cancel,
-            progress,
-        )
-        .await
+        let url = format!(
+            "{}?alt=media&supportsAllDrives=true",
+            self.file(file.target_id())
+        );
+        self.fetch(&url, destination, cancel, progress).await
     }
 
     pub async fn export(
@@ -392,129 +321,18 @@ impl Drive {
         cancel: CancelToken,
         progress: impl Fn(Progress) + Clone + Send + 'static,
     ) -> Result<File> {
+        let length = std::fs::metadata(source)
+            .map_err(|source_error| Error::File {
+                path: source.to_owned(),
+                source: source_error,
+            })?
+            .len();
         let metadata = json!({ "name": name, "parents": [parent] });
-        let session = self
-            .open_session(
-                Method::POST,
-                format!("{}/files", self.upload),
-                &metadata,
-                length_of(source)?,
-                None,
-            )
-            .await?;
-        self.send_file(session, source, cancel, progress).await
-    }
-
-    pub async fn save(
-        &self,
-        file: &File,
-        source: &Path,
-        cancel: CancelToken,
-        progress: impl Fn(Progress) + Clone + Send + 'static,
-    ) -> Result<File> {
-        let session = self
-            .open_session(
-                Method::PATCH,
-                self.upload_file(&file.id),
-                &json!({}),
-                length_of(source)?,
-                None,
-            )
-            .await?;
-        self.send_file(session, source, cancel, progress).await
-    }
-
-    pub(crate) async fn send_media(
-        &self,
-        media: Media<'_>,
-        body: Body,
-        cancel: CancelToken,
-        progress: impl Fn(Progress) + Send + 'static,
-    ) -> Result<File> {
-        let length = body
-            .length()
-            .ok_or(Error::Malformed("a body without a length"))?;
-        let session = match media {
-            Media::Create(metadata) => {
-                self.open_session(
-                    Method::POST,
-                    format!("{}/files", self.upload),
-                    &metadata,
-                    length,
-                    Some(MEDIA_TYPE),
-                )
-                .await?
-            }
-            Media::Update { id, metadata } => {
-                self.open_session(
-                    Method::PATCH,
-                    self.upload_file(id),
-                    &metadata,
-                    length,
-                    Some(MEDIA_TYPE),
-                )
-                .await?
-            }
-        };
-        let token = self.grants.token(Service::Drive).await?;
-        let stored = self
-            .http
-            .put(session)
-            .header(header::CONTENT_TYPE, MEDIA_TYPE)
-            .bearer_auth(token.expose())
-            .body(body)
-            .cancel_token(cancel)
-            .retry(RetryPolicy::never())
-            .on_upload_progress(move |moved| {
-                progress(moved);
-                Flow::Continue
-            })
-            .send()
-            .await?;
-        Ok(accepted(stored).await?.json().await?)
-    }
-
-    pub(crate) async fn media(
-        &self,
-        id: &str,
-        range: Option<Range<u64>>,
-        cancel: CancelToken,
-    ) -> Result<Response> {
-        let url = self.media_url(id);
-        let response = self
-            .grants
-            .send(Service::Drive, |token| {
-                let request = self
-                    .http
-                    .get(url.as_str())
-                    .bearer_auth(token)
-                    .cancel_token(cancel.clone());
-                match &range {
-                    Some(range) => request.header(
-                        header::RANGE,
-                        format!("bytes={}-{}", range.start, range.end.saturating_sub(1)),
-                    ),
-                    None => request,
-                }
-            })
-            .await?;
-        accepted(response).await
-    }
-
-    async fn open_session(
-        &self,
-        method: Method,
-        url: String,
-        metadata: &Value,
-        length: u64,
-        media_type: Option<&str>,
-    ) -> Result<String> {
         let opened = self
             .grants
             .send(Service::Drive, |token| {
-                let request = self
-                    .http
-                    .request(method.clone(), url.as_str())
+                self.http
+                    .post(format!("{}/files", self.upload))
                     .query(&[
                         ("uploadType", "resumable"),
                         ("supportsAllDrives", "true"),
@@ -522,29 +340,16 @@ impl Drive {
                     ])
                     .header(UPLOAD_LENGTH, length.to_string())
                     .bearer_auth(token)
-                    .json(metadata);
-                match media_type {
-                    Some(media_type) => request.header(UPLOAD_TYPE, media_type),
-                    None => request,
-                }
+                    .json(&metadata)
             })
             .await?;
         let opened = accepted(opened).await?;
-        Ok(opened
+        let session = opened
             .headers()
             .get(header::LOCATION)
             .and_then(|location| location.to_str().ok())
             .ok_or(Error::Malformed("no upload session"))?
-            .to_owned())
-    }
-
-    async fn send_file(
-        &self,
-        session: String,
-        source: &Path,
-        cancel: CancelToken,
-        progress: impl Fn(Progress) + Clone + Send + 'static,
-    ) -> Result<File> {
+            .to_owned();
         let token = self.grants.token(Service::Drive).await?;
         let stored = self
             .http
@@ -649,12 +454,7 @@ impl Drive {
         })
     }
 
-    pub(crate) async fn patch(
-        &self,
-        id: &str,
-        body: &Value,
-        extra: &[(&str, &str)],
-    ) -> Result<File> {
+    async fn patch(&self, id: &str, body: &Value, extra: &[(&str, &str)]) -> Result<File> {
         let mut params = vec![("fields", FIELDS), ("supportsAllDrives", "true")];
         params.extend_from_slice(extra);
         self.call(|token| {
@@ -716,23 +516,6 @@ impl Drive {
     fn file(&self, id: &str) -> String {
         format!("{}/files/{id}", self.api)
     }
-
-    fn upload_file(&self, id: &str) -> String {
-        format!("{}/files/{id}", self.upload)
-    }
-
-    fn media_url(&self, id: &str) -> String {
-        format!("{}?alt=media&supportsAllDrives=true", self.file(id))
-    }
-}
-
-fn length_of(source: &Path) -> Result<u64> {
-    Ok(std::fs::metadata(source)
-        .map_err(|error| Error::File {
-            path: source.to_owned(),
-            source: error,
-        })?
-        .len())
 }
 
 async fn accepted(response: Response) -> Result<Response> {

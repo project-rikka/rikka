@@ -1,11 +1,10 @@
 use std::cmp::Ordering;
 
-use google_drive::{File, Kind, Sealing};
+use google_drive::{File, Kind};
 use rikka_app::prelude::*;
 use rikka_format::{format_bytes, format_timestamp, natural_cmp};
 
 const MILLIS: i64 = 1000;
-const STAR: Color = Color::rgb(0.98, 0.74, 0.02);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ViewMode {
@@ -33,12 +32,6 @@ pub(crate) struct Row {
     pub(crate) modified: String,
     pub(crate) kind: String,
     pub(crate) size: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mark {
-    Starred,
-    Encrypted,
 }
 
 impl Column {
@@ -117,10 +110,7 @@ impl Row {
                 .modified_time
                 .map(|millis| format_timestamp(millis / MILLIS))
                 .unwrap_or_default(),
-            kind: match file.is_locked() {
-                true => tr!("google.drive.kind.encrypted").to_string(),
-                false => kind_name(file.kind()).to_string(),
-            },
+            kind: kind_name(file.kind()).to_string(),
             size: match (file.size, file.is_folder() || file.is_native()) {
                 (Some(size), false) => format_bytes(size),
                 _ => String::new(),
@@ -138,25 +128,8 @@ impl Row {
         }
     }
 
-    pub(crate) fn marks(&self) -> Vec<Mark> {
-        let encrypted = self.file.held_by().is_some();
-        [
-            (self.file.starred, Mark::Starred),
-            (encrypted, Mark::Encrypted),
-        ]
-        .into_iter()
-        .filter_map(|(shown, mark)| shown.then_some(mark))
-        .collect()
-    }
-
     pub(crate) fn symbol(&self) -> MaterialSymbol {
-        if self.file.is_locked() {
-            return MaterialSymbol::LOCK;
-        }
         match self.file.kind() {
-            Kind::Folder if self.file.sealing() == Some(Sealing::Root) => {
-                MaterialSymbol::FOLDER_SPECIAL
-            }
             Kind::Folder if self.file.shared => MaterialSymbol::FOLDER_SHARED,
             Kind::Folder => MaterialSymbol::FOLDER,
             Kind::Document => MaterialSymbol::ARTICLE,
@@ -188,22 +161,6 @@ impl Row {
             Kind::Audio => palette.warning,
             Kind::Archive => Color::rgb(0.85, 0.71, 0.42),
             Kind::Site | Kind::Text | Kind::Other => palette.text_muted,
-        }
-    }
-}
-
-impl Mark {
-    pub(crate) fn symbol(self) -> MaterialSymbol {
-        match self {
-            Mark::Starred => MaterialSymbol::STAR,
-            Mark::Encrypted => MaterialSymbol::LOCK,
-        }
-    }
-
-    pub(crate) fn tint(self, palette: &Palette) -> Color {
-        match self {
-            Mark::Starred => STAR,
-            Mark::Encrypted => palette.text_muted,
         }
     }
 }

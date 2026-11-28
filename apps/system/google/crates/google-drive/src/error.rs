@@ -33,18 +33,6 @@ pub enum Error {
     #[error("this item has no file content to download")]
     NotDownloadable,
 
-    #[error("the encrypted folder has lost its key file")]
-    NoKeyfile,
-
-    #[error("there is no private folder for decrypted files")]
-    NoPrivateFolder,
-
-    #[error("this encrypted folder is locked")]
-    Locked,
-
-    #[error(transparent)]
-    Locker(#[from] google_locker::Error),
-
     #[error("failed to read {path}: {source}")]
     File {
         path: std::path::PathBuf,
@@ -53,12 +41,6 @@ pub enum Error {
 
     #[error(transparent)]
     Cache(#[from] rikka_account_book::Error),
-
-    #[error("failed to write {path}: {source}")]
-    Write {
-        path: std::path::PathBuf,
-        source: std::io::Error,
-    },
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

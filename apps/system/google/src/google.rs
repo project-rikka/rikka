@@ -157,7 +157,7 @@ impl Google {
     pub(crate) fn command(&mut self, command: Command) {
         let engaged = *self.stage != Stage::Ready
             || self.mail.composing().is_some()
-            || self.drive.is_engaged()
+            || self.drive.asking().is_some()
             || self.passwords.editing().is_some();
         if engaged {
             return skip_view();

@@ -2,7 +2,6 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use google_drive::Error;
-use google_locker::Error as LockerError;
 use rikka_app::prelude::*;
 use rikka_format::format_bytes;
 use rikka_ui::{DragAction, DragOffer};
@@ -12,7 +11,7 @@ use crate::desk::STAGE;
 use crate::drive::browser::accepted;
 use crate::drive::location::{Location, Origin, Root};
 use crate::drive::row::{Column, ViewMode};
-use crate::drive::{Asking, DriveState, Listing, Menu, locker_view, menus};
+use crate::drive::{Asking, DriveState, Listing, Menu, menus};
 
 const SIDEBAR: f32 = 216.0;
 const SEARCH: f32 = 220.0;
@@ -57,11 +56,6 @@ pub(crate) fn view(drive: &DriveState) -> Element {
                 tr!("google.drive.empty-trash.message"),
                 tr!("google.drive.menu.empty-trash"),
             ),
-            Asking::Seal { files, .. } => (
-                tr!("google.drive.seal.title"),
-                tr!("google.drive.seal.message", count = files.len()),
-                tr!("google.drive.seal.accept"),
-            ),
         };
         layers.extend(
             confirm_prompt(
@@ -75,9 +69,6 @@ pub(crate) fn view(drive: &DriveState) -> Element {
             .with_scrim(),
         );
     }
-    if let Some(form) = drive.form() {
-        layers.extend(locker_view::sheet(form));
-    }
     column_of(layers).fill().any()
 }
 
@@ -87,25 +78,6 @@ pub(crate) fn failure(error: &Error) -> String {
         Error::StorageFull => tr!("google.drive.failure.full").to_string(),
         Error::RateLimited => tr!("google.drive.failure.busy").to_string(),
         Error::NotDownloadable => tr!("google.drive.failure.no-content").to_string(),
-        Error::Locked => tr!("google.drive.locker.locked").to_string(),
-        Error::NoKeyfile => tr!("google.drive.failure.no-keyfile").to_string(),
-        Error::NoPrivateFolder => tr!("google.drive.failure.no-private").to_string(),
-        Error::Locker(error) => locker_failure(error),
-        other => other.to_string(),
-    }
-}
-
-pub(crate) fn locker_failure(error: &LockerError) -> String {
-    match error {
-        LockerError::Refused => tr!("google.drive.locker.refused").to_string(),
-        LockerError::Short { least } => {
-            tr!("google.drive.locker.short", least = *least).to_string()
-        }
-        LockerError::Tampered
-        | LockerError::Truncated
-        | LockerError::Overlong
-        | LockerError::Malformed(_)
-        | LockerError::Foreign => tr!("google.drive.failure.tampered").to_string(),
         other => other.to_string(),
     }
 }
@@ -169,7 +141,7 @@ fn bar(drive: &DriveState) -> impl View {
                 .keyed(anchor),
         )
     };
-    let bar = toolbar()
+    toolbar()
         .gap(Space::SNUG)
         .padding(Inset::xy(10.0, 8.0))
         .control_size(ControlSize::Medium)
@@ -194,15 +166,7 @@ fn bar(drive: &DriveState) -> impl View {
                 tr!("google.drive.menu.new"),
                 NEW_BUTTON,
             ),
-        ]));
-    match drive.is_unlocked_here() {
-        true => bar.group(tool_group([tool_item(
-            tool_button(MaterialSymbol::LOCK, tr!("google.drive.locker.lock"))
-                .control_size(ControlSize::Medium)
-                .on_press(DriveState::lock_here),
-        )])),
-        false => bar,
-    }
+        ]))
 }
 
 fn crumbs(location: &Location) -> Element {
@@ -288,11 +252,6 @@ fn sidebar(drive: &DriveState) -> impl View {
 
 fn listing(drive: &DriveState) -> Element {
     let content = match (drive.listing(), drive.count()) {
-        _ if drive.is_recalling() => container(spinner().extent(Length::px(24.0)))
-            .center()
-            .fill()
-            .any(),
-        _ if drive.locked().is_some() => locker_view::locked_page(drive.unlock_state()),
         (Listing::Loading, 0) => container(spinner().extent(Length::px(24.0)))
             .center()
             .fill()
