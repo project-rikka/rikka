@@ -1,4 +1,6 @@
-use google_drive::{File, Scope, Shelf};
+use std::os::unix::fs::PermissionsExt;
+
+use google_drive::{Error, File, Scope, Shelf};
 
 use crate::support::file;
 
@@ -36,9 +38,9 @@ fn opened_copies_follow_the_file_version() {
     let shelf = Shelf::new(folder.path());
     let mut file = parsed("a", "../../notes.txt");
 
-    let first = shelf.opened(&file, None);
+    let first = shelf.opened(&file, None).unwrap();
     file.version = Some(8);
-    let second = shelf.opened(&file, Some("pdf"));
+    let second = shelf.opened(&file, Some("pdf")).unwrap();
 
     assert!(first.starts_with(folder.path().join("opened").join("a-7")));
     assert!(second.starts_with(folder.path().join("opened").join("a-8")));
@@ -47,6 +49,32 @@ fn opened_copies_follow_the_file_version() {
         Some("pdf")
     );
     assert!(first.parent().unwrap().starts_with(folder.path()));
+}
+
+#[test]
+fn sealed_files_open_only_in_the_private_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let private = folder.path().join("private");
+    let mut file = parsed("a", "secret.txt");
+    file.properties
+        .insert("rikkaLocker".to_owned(), "locker-1".to_owned());
+    let shelf = Shelf::new(folder.path().join("cache"));
+
+    assert!(matches!(
+        shelf.opened(&file, None),
+        Err(Error::NoPrivateFolder)
+    ));
+    let shelf = shelf.with_private(Some(private.clone()));
+    let opened = shelf.opened(&file, None).unwrap();
+    assert!(opened.starts_with(private.join("locker-1")));
+    let mode = std::fs::metadata(private.join("locker-1"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o077, 0);
+
+    shelf.forget_locker("locker-1").unwrap();
+    assert!(!private.join("locker-1").exists());
 }
 
 #[test]
@@ -87,7 +115,7 @@ fn pruning_drops_what_exceeds_the_budget() {
     let folder = tempfile::tempdir().unwrap();
     let shelf = Shelf::new(folder.path());
     for id in ["a", "b", "c"] {
-        let path = shelf.opened(&parsed(id, "data.bin"), None);
+        let path = shelf.opened(&parsed(id, "data.bin"), None).unwrap();
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, vec![0_u8; 1000]).unwrap();
     }

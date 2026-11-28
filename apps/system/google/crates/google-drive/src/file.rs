@@ -1,13 +1,27 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 pub(crate) const FOLDER: &str = "application/vnd.google-apps.folder";
 const SHORTCUT: &str = "application/vnd.google-apps.shortcut";
 const NATIVE: &str = "application/vnd.google-apps.";
+pub(crate) const LOCKER: &str = "rikkaLocker";
+pub(crate) const ROLE: &str = "rikkaLockerRole";
+pub(crate) const HEADER: &str = "rikkaLockerHeader";
+pub(crate) const ROOT_ROLE: &str = "root";
+pub(crate) const KEYFILE_ROLE: &str = "keyfile";
 
 pub(crate) const FIELDS: &str = "id,name,mimeType,size,modifiedTime,createdTime,parents,starred,\
-    trashed,shared,ownedByMe,version,thumbnailLink,hasThumbnail,webViewLink,driveId,\
+    trashed,shared,ownedByMe,version,headRevisionId,thumbnailLink,hasThumbnail,webViewLink,driveId,properties,\
     owners(displayName),shortcutDetails(targetId,targetMimeType),\
     capabilities(canEdit,canRename,canTrash,canDelete,canAddChildren,canDownload,canMoveItemWithinDrive,canCopy)";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Sealing {
+    Root,
+    Keyfile,
+    Member,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -83,6 +97,8 @@ pub struct File {
     #[serde(default, with = "decimal")]
     pub version: Option<u64>,
     #[serde(default)]
+    pub head_revision_id: Option<String>,
+    #[serde(default)]
     pub thumbnail_link: Option<String>,
     #[serde(default)]
     pub has_thumbnail: bool,
@@ -96,6 +112,10 @@ pub struct File {
     pub shortcut_details: Option<Shortcut>,
     #[serde(default)]
     pub capabilities: Capabilities,
+    #[serde(default)]
+    pub properties: BTreeMap<String, String>,
+    #[serde(skip)]
+    pub revealed: bool,
 }
 
 impl File {
@@ -105,6 +125,52 @@ impl File {
             Some(shortcut) if !shortcut.target_id.is_empty() => &shortcut.target_id,
             _ => &self.id,
         }
+    }
+
+    #[must_use]
+    pub fn locker(&self) -> Option<&str> {
+        self.properties.get(LOCKER).map(String::as_str)
+    }
+
+    #[must_use]
+    pub fn sealing(&self) -> Option<Sealing> {
+        self.locker()?;
+        Some(match self.properties.get(ROLE).map(String::as_str) {
+            Some(ROOT_ROLE) => Sealing::Root,
+            Some(KEYFILE_ROLE) => Sealing::Keyfile,
+            _ => Sealing::Member,
+        })
+    }
+
+    #[must_use]
+    pub fn is_sealed(&self) -> bool {
+        self.sealing() == Some(Sealing::Member)
+    }
+
+    #[must_use]
+    pub fn sealed_by(&self) -> Option<&str> {
+        self.locker().filter(|_| self.is_sealed())
+    }
+
+    #[must_use]
+    pub fn held_by(&self) -> Option<&str> {
+        match self.sealing()? {
+            Sealing::Root | Sealing::Member => self.locker(),
+            Sealing::Keyfile => None,
+        }
+    }
+
+    #[must_use]
+    pub fn is_locked(&self) -> bool {
+        self.is_sealed() && !self.revealed
+    }
+
+    pub(crate) fn header_length(&self) -> Option<usize> {
+        self.properties
+            .get(HEADER)?
+            .parse()
+            .ok()
+            .filter(|length| *length <= google_locker::HEADER_LIMIT)
     }
 
     #[must_use]
