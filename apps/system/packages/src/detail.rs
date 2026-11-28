@@ -43,7 +43,7 @@ pub(crate) fn view(line: &Line<'_>, package: Option<&Package>, busy: bool) -> im
 
 fn header(line: &Line<'_>) -> impl View {
     column! {
-        text(line.name.to_owned()).title().semibold();
+        text(line.attribute.to_owned()).title().semibold();
         row! {
             if !line.version.is_empty() {
                 text(line.version.to_owned()).label().muted();
@@ -94,11 +94,10 @@ fn revert(attribute: String, busy: bool) -> Button {
         .on_press(move |manager: &mut Manager| manager.revert(&attribute))
 }
 
-fn metadata(found: &Package) -> impl View {
-    let mut rows: Vec<(Label, String)> =
-        vec![(tr!("packages.detail.attribute"), found.attribute.clone())];
-    if let Some(set) = &found.set {
-        rows.push((tr!("packages.detail.set"), set.clone()));
+fn metadata(found: &Package) -> Option<impl View> {
+    let mut rows: Vec<(Label, String)> = Vec::new();
+    if !found.name.is_empty() {
+        rows.push((tr!("packages.detail.name"), found.name.clone()));
     }
     if !found.licenses.is_empty() {
         rows.push((
@@ -124,8 +123,10 @@ fn metadata(found: &Package) -> impl View {
     if let Some(position) = &found.position {
         rows.push((tr!("packages.detail.definition"), position.clone()));
     }
-
-    card(details(rows))
+    if rows.is_empty() {
+        return None;
+    }
+    Some(card(details(rows)))
 }
 
 fn about(found: &Package) -> impl View {

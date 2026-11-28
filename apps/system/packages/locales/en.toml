@@ -64,8 +64,7 @@ current = "Running now"
 
 [packages.detail]
 unknown = "Not in nixpkgs. The next build will fail."
-attribute = "Attribute"
-set = "Package set"
+name = "Name"
 licences = "Licences"
 main-program = "Command"
 outputs = "Outputs"
