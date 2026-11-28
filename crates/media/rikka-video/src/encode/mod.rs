@@ -29,9 +29,11 @@ pub(crate) use backend::find_encoder;
 pub use backend::{EncoderBackend, EncoderChoice};
 pub use config::{EncoderConfig, Feed, KeyframeSpacing, ParameterSets, RateControl, VideoCodec};
 pub(crate) use config::{Latency, Spec};
-pub(crate) use ffmpeg::FfmpegCoder;
+pub(crate) use ffmpeg::{FfmpegCoder, attach_vaapi};
 pub use quality::EncodeSpeed;
-pub(crate) use quality::{Family, apply as apply_quality, pace, set as set_option};
+pub(crate) use quality::{
+    Family, apply as apply_quality, pace, refine, refines, set as set_option,
+};
 #[cfg(unix)]
 pub use rikka_vulkan_video::Imported;
 pub use sound::AudioEncoder;

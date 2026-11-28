@@ -1,5 +1,6 @@
 use std::ffi::CString;
 
+use crate::encode::config::VideoCodec;
 use crate::error::{Error, Result};
 use rikka_ffmpeg::avcodec::AVCodecContext;
 use rikka_ffmpeg::avutil;
@@ -16,6 +17,12 @@ pub enum EncodeSpeed {
 const QSCALE: i32 = rikka_ffmpeg::avcodec::AV_CODEC_FLAG_QSCALE;
 
 const QP2LAMBDA: i32 = rikka_ffmpeg::avcodec::FF_QP2LAMBDA;
+
+const QINDEX_PER_STEP: i32 = 4;
+
+const REFINED_B_FRAMES: i32 = 3;
+
+const LOOKAHEAD_FRAMES: &str = "32";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Family {
@@ -41,7 +48,12 @@ impl Family {
     }
 }
 
-pub(crate) fn apply(codec_ctx: *mut AVCodecContext, family: Family, quality: u8) {
+pub(crate) fn apply(
+    codec_ctx: *mut AVCodecContext,
+    family: Family,
+    codec: VideoCodec,
+    quality: u8,
+) {
     let options = unsafe { (*codec_ctx).priv_data };
     if options.is_null() {
         return;
@@ -51,7 +63,8 @@ pub(crate) fn apply(codec_ctx: *mut AVCodecContext, family: Family, quality: u8)
         unsafe { (*codec_ctx).bit_rate = 0 };
     }
 
-    let cq = constant_quality(family, quality).to_string();
+    let level = constant_quality(family, codec, quality);
+    let cq = level.to_string();
     match family {
         Family::X26x | Family::SvtAv1 | Family::Aom | Family::Vpx => set(options, "crf", &cq),
         Family::Rav1e | Family::Kvazaar => set(options, "qp", &cq),
@@ -66,7 +79,7 @@ pub(crate) fn apply(codec_ctx: *mut AVCodecContext, family: Family, quality: u8)
             }
         }
         Family::Qsv => unsafe {
-            (*codec_ctx).global_quality = constant_quality(family, quality) * QP2LAMBDA;
+            (*codec_ctx).global_quality = level * QP2LAMBDA;
             (*codec_ctx).flags |= QSCALE;
         },
         Family::Vaapi => {
@@ -112,24 +125,61 @@ const fn vpx_pace(speed: EncodeSpeed) -> (&'static str, i32) {
     }
 }
 
-#[must_use]
-fn constant_quality(family: Family, quality: u8) -> i32 {
-    let quality = quality.clamp(1, 100) as i32;
+pub(crate) fn refines(family: Family) -> bool {
+    matches!(family, Family::Nvenc | Family::Amf)
+}
+
+pub(crate) fn refine(codec_ctx: *mut AVCodecContext, family: Family) {
+    let options = unsafe { (*codec_ctx).priv_data };
+    if options.is_null() {
+        return;
+    }
     match family {
+        Family::Nvenc => {
+            unsafe { (*codec_ctx).max_b_frames = REFINED_B_FRAMES };
+            set(options, "rc-lookahead", LOOKAHEAD_FRAMES);
+            set(options, "spatial-aq", "1");
+            set(options, "temporal-aq", "1");
+            set(options, "multipass", "fullres");
+        }
+        Family::Amf => {
+            unsafe { (*codec_ctx).max_b_frames = REFINED_B_FRAMES };
+            set(options, "preanalysis", "1");
+        }
+        Family::X26x
+        | Family::SvtAv1
+        | Family::Rav1e
+        | Family::Aom
+        | Family::Vpx
+        | Family::Kvazaar
+        | Family::Qsv
+        | Family::Vaapi => {}
+    }
+}
+
+#[must_use]
+fn constant_quality(family: Family, codec: VideoCodec, quality: u8) -> i32 {
+    let quality = i32::from(quality.clamp(1, 100));
+    let narrow = (36 - quality * 20 / 100).clamp(1, 51);
+    let wide = (52 - quality * 26 / 100).clamp(1, 63);
+    let indexed = matches!(codec, VideoCodec::Av1 | VideoCodec::Vp9);
+    match family {
+        Family::Rav1e => (160 - quality * 80 / 100).clamp(1, 255),
+        Family::SvtAv1 | Family::Aom | Family::Vpx => wide,
+        Family::Nvenc if indexed => wide,
+        Family::Amf | Family::Qsv | Family::Vaapi if indexed => wide * QINDEX_PER_STEP,
         Family::X26x
         | Family::Kvazaar
         | Family::Nvenc
         | Family::Amf
         | Family::Qsv
-        | Family::Vaapi => (36 - quality * 20 / 100).clamp(1, 51),
-        Family::SvtAv1 | Family::Aom | Family::Vpx => (52 - quality * 26 / 100).clamp(1, 63),
-        Family::Rav1e => (160 - quality * 80 / 100).clamp(1, 255),
+        | Family::Vaapi => narrow,
     }
 }
 
 #[cfg(unix)]
 pub(crate) fn coded_qp(quality: u8) -> u8 {
-    constant_quality(Family::X26x, quality) as u8
+    constant_quality(Family::X26x, VideoCodec::H264, quality) as u8
 }
 
 #[must_use]

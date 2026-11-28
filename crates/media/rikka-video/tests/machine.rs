@@ -9,8 +9,9 @@ use rikka_renderer::{
 };
 use rikka_types::{Color, Flow, Rect};
 use rikka_video::{
-    EncoderConfig, Feed, Muxer, PacketConfig, Previewer, VideoCodec, VideoEncoder, VideoPackets,
-    first_frame, sample,
+    EncodeSpeed, EncoderBackend, EncoderChoice, EncoderConfig, Feed, Handling, Muxer, PacketConfig,
+    Previewer, VideoCodec, VideoEncoder, VideoPackets, VideoTarget, convert, first_frame, probe,
+    sample,
 };
 
 mod streaming;
@@ -26,6 +27,9 @@ const FRAMES: u32 = 12;
 const STEP: Duration = Duration::from_millis(100);
 const ROUNDING: i32 = 6;
 const QUALITY: u8 = 70;
+const FINEST: u8 = 100;
+const CONVERTED_QUALITY: u8 = 90;
+const CONVERTED_CODECS: [VideoCodec; 3] = [VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1];
 const MARGIN: u32 = 64;
 const MOVES: u32 = 20;
 const MIN_SHARPNESS: f64 = 30.0;
@@ -469,4 +473,51 @@ fn dmabuf_preview_keeps_colour_and_aspect() {
     let picture =
         rikka_image::Image::from_rgba8(preview.width, preview.height, preview.rgba).unwrap();
     assert_colour(&picture, (WIDTH / 8, HEIGHT / 8), FILL, "preview");
+}
+
+#[test]
+fn conversion_codes_on_hardware_encoders() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join("source.mp4");
+    let config = EncoderConfig::new(WIDTH, HEIGHT)
+        .frame_rate(10)
+        .backend(EncoderBackend::Software)
+        .speed(EncodeSpeed::Fastest)
+        .quality(FINEST);
+    let mut recorder = VideoEncoder::new(None, &source, config).expect("a software encoder");
+    for index in 0..FRAMES {
+        recorder
+            .push_frame(&detail_at(WIDTH, HEIGHT, shift(index)))
+            .expect("push frame");
+    }
+    recorder.finish().expect("finish");
+
+    for codec in CONVERTED_CODECS {
+        let path = folder.path().join(format!("{codec:?}.mp4"));
+        let converted = convert(&source, &path)
+            .video(
+                VideoTarget::new(codec)
+                    .quality(CONVERTED_QUALITY)
+                    .speed(EncodeSpeed::Slow)
+                    .backend(EncoderChoice::Auto)
+                    .reencode(),
+            )
+            .run()
+            .unwrap_or_else(|error| panic!("{codec:?}: {error}"));
+        let Some(backend) = converted.encoder.filter(|backend| backend.is_hardware()) else {
+            eprintln!("{codec:?} has no hardware encoder here; skipping");
+            continue;
+        };
+        assert_eq!(converted.video, Some(Handling::Encoded), "{codec:?}");
+        let info = probe(&path).expect("the converted clip probes");
+        assert_eq!((info.width, info.height), (WIDTH, HEIGHT), "{codec:?}");
+        let sharpness = psnr(
+            &last_picture(&path),
+            &detail_at(WIDTH, HEIGHT, shift(FRAMES - 1)),
+        );
+        assert!(
+            sharpness > MIN_SHARPNESS,
+            "{codec:?} via {backend:?} keeps only {sharpness:.1} dB"
+        );
+    }
 }

@@ -13,6 +13,7 @@ mod properties;
 mod search;
 mod strip;
 mod undo;
+mod video_compression;
 mod view;
 mod wallpaper;
 
@@ -20,6 +21,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 
+use files_config::Config;
 use files_core::{Entry, Location, SortKey, ViewMode};
 use files_vfs::Change;
 use rikka_app::prelude::*;
@@ -35,7 +37,7 @@ use crate::{frame, listing, wording};
 use jobs::Jobs;
 use menus::Menus;
 
-pub(crate) use dialog::{Asking, Compressing, Converting, Dialog};
+pub(crate) use dialog::{Asking, Compressing, Converting, Dialog, VideoCompression};
 pub(crate) use view::{strip, view};
 
 pub(crate) const TABS: &str = "rikka.files.tab";
@@ -51,6 +53,7 @@ pub(crate) struct WindowState {
     #[state]
     devices: Devices,
     pub(crate) dialog: frame::Shown<Dialog>,
+    config: Option<Config>,
     seeking: bool,
     sender: Sender<WindowState>,
     windows: Windows,
@@ -88,6 +91,7 @@ impl WindowState {
             menus: Menus::default(),
             devices,
             dialog: frame::Shown::default(),
+            config: None,
             seeking: false,
             sender,
             windows,

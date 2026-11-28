@@ -8,6 +8,8 @@ rikka_library(
         "//apps/system/files:__subpackages__",
     ],
     deps = [
+        "//apps/system/files/crates/files-convert",
+        "//crates/foundation/rikka-types",
         "//crates/session/rikka-settings",
     ],
 )

@@ -1,4 +1,4 @@
-use files_convert::Target;
+use files_convert::{Compression, Target};
 use files_core::Location;
 use files_drives::VolumeId;
 use rikka_ui::TextDocument;
@@ -22,6 +22,13 @@ pub(crate) enum Dialog {
     },
     Compress(Compressing),
     Convert(Converting),
+    CompressVideo(VideoCompression),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct VideoCompression {
+    pub(crate) sources: Vec<Location>,
+    pub(crate) compression: Compression,
 }
 
 #[derive(Clone, Debug)]
