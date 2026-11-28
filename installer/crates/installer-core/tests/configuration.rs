@@ -1,6 +1,6 @@
 use installer_core::{
-    Answers, Channel, Filesystem, GpuVendor, Kernel, LOCALES, PACKAGES_FLAKE, SECRETS_DIR, Secret,
-    Swap,
+    Answers, Filesystem, GpuVendor, KERNEL_PACKAGES, LOCALES, PACKAGES_FLAKE, RIKKA_NIXPKGS,
+    SECRETS_DIR, Secret, Swap,
 };
 use rikka_nix_edit::{AttrPath, Document, Expr};
 
@@ -45,7 +45,6 @@ fn variations() -> Vec<Answers> {
                 allow_unfree: flag(2) || encrypt,
                 nvidia: encrypt,
                 gpus: buses[index % buses.len()].clone(),
-                kernel: Kernel::ALL[index % Kernel::ALL.len()],
                 full_name: r#"Eldo "the ${escape}" Debug"#.to_owned(),
                 ..answers()
             }
@@ -93,7 +92,6 @@ fn rendered_nix_is_nixfmt_clean() {
             .expect("entry should be in the catalog"),
         filesystem: Filesystem::Ext4,
         swap: Swap::None,
-        kernel: Kernel::Default,
         ..answers()
     };
     for answers in [answers(), everything, plain] {
@@ -177,35 +175,18 @@ fn password_hashes_stay_private() {
 }
 
 #[test]
-fn flake_takes_nixpkgs_by_channel() {
-    for (channel, path, source) in [
-        (Channel::Unstable, "inputs.nixpkgs.follows", "rikka/nixpkgs"),
-        (
-            Channel::Stable,
-            "inputs.nixpkgs.url",
-            "github:NixOS/nixpkgs/nixos-26.05",
-        ),
-    ] {
-        let files = generated(&Answers {
-            channel,
-            release: "26.05".to_owned(),
-            ..answers()
-        });
-        let flake = Document::parse(file(&files, "flake.nix")).expect("output should parse as Nix");
-        assert_eq!(
-            flake.get::<String>("inputs.rikka.url"),
-            Ok(Some(PACKAGES_FLAKE.to_owned()))
-        );
-        assert_eq!(
-            flake.get::<String>(path),
-            Ok(Some(source.to_owned())),
-            "{channel:?}"
-        );
-        assert!(
-            file(&files, "flake.nix").contains("rikka.nixosModules.default"),
-            "{channel:?}"
-        );
-    }
+fn flake_follows_rikka_nixpkgs() {
+    let files = generated(&answers());
+    let flake = Document::parse(file(&files, "flake.nix")).expect("output should parse as Nix");
+    assert_eq!(
+        flake.get::<String>("inputs.rikka.url"),
+        Ok(Some(PACKAGES_FLAKE.to_owned()))
+    );
+    assert_eq!(
+        flake.get::<String>("inputs.nixpkgs.follows"),
+        Ok(Some(RIKKA_NIXPKGS.to_owned()))
+    );
+    assert!(file(&files, "flake.nix").contains("rikka.nixosModules.default"));
 }
 
 #[test]
@@ -291,25 +272,14 @@ fn nvidia_driver_matches_generation() {
 }
 
 #[test]
-fn boots_chosen_kernel() {
-    let cases = [
-        (Kernel::Default, None),
-        (Kernel::Latest, Some("pkgs.linuxPackages_latest")),
-        (Kernel::Zen, Some("pkgs.linuxPackages_zen")),
-    ];
-    for (kernel, expected) in cases {
-        let files = generated(&Answers {
-            kernel,
-            ..answers()
-        });
-        let boot =
-            Document::parse(file(&files, "rikka/boot.nix")).expect("output should parse as Nix");
-        assert_eq!(
-            boot.get::<AttrPath>("boot.kernelPackages"),
-            Ok(expected.map(|path| AttrPath::parse(path).expect("path"))),
-            "{kernel:?}"
-        );
-    }
+fn boots_latest_kernel() {
+    let files = generated(&answers());
+    let boot = Document::parse(file(&files, "rikka/boot.nix")).expect("output should parse as Nix");
+    let latest = AttrPath::parse(&format!("pkgs.{KERNEL_PACKAGES}")).expect("path");
+    assert_eq!(
+        boot.get::<AttrPath>("boot.kernelPackages"),
+        Ok(Some(latest))
+    );
 }
 
 #[test]

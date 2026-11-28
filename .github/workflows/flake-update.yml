@@ -1,0 +1,56 @@
+name: flake-update
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: flake-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BRANCH: flake-update
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Update the inputs
+        run: nix flake update 2>&1 | tee "$RUNNER_TEMP/update.log"
+
+      - name: Evaluate the flake
+        run: nix flake check --no-build
+
+      - name: Open or refresh the pull request
+        run: |
+          if git diff --quiet flake.lock; then
+            echo "flake.lock is current"
+            exit 0
+          fi
+          mesa="$(nix eval --raw --inputs-from . nixpkgs#mesa.version)"
+          kernel="$(nix eval --raw --inputs-from . nixpkgs#linuxPackages_latest.kernel.version)"
+          body="$(printf 'Mesa %s, linuxPackages_latest %s\n\n```\n%s\n```\n' \
+            "$mesa" "$kernel" "$(sed -n '/^•/,$p' "$RUNNER_TEMP/update.log")")"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit --message "update flake inputs" --message "$body" flake.lock
+          git push --force origin "$BRANCH"
+          if [ "$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null)" = OPEN ]; then
+            gh pr edit "$BRANCH" --body "$body"
+          else
+            gh pr create --head "$BRANCH" --title "Update flake inputs" --body "$body"
+          fi

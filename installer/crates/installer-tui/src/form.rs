@@ -26,8 +26,6 @@ pub enum FieldId {
     SetRootPassword,
     RootPassword,
     RootPasswordConfirm,
-    Channel,
-    Kernel,
     AllowUnfree,
     OpenSsh,
     SshPasswordAuth,

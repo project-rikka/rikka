@@ -5,42 +5,12 @@ use crate::{
     catalog::{Catalog, Offer},
     disk::Disk,
     gpu::{Gpu, GpuVendor, NvidiaDriver},
-    kernel::Kernel,
     keyboard::{KEYBOARDS, Keyboard},
     locale::{LOCALES, Locale},
     restore::{Restored, Start},
     secret::Secret,
     storage::{Filesystem, Swap},
 };
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Channel {
-    #[default]
-    Unstable,
-    Stable,
-}
-
-pub(crate) const RIKKA_NIXPKGS: &str = "rikka/nixpkgs";
-
-impl Channel {
-    pub const ALL: &'static [Channel] = &[Channel::Unstable, Channel::Stable];
-
-    #[must_use]
-    pub fn label(self, release: &str) -> String {
-        match self {
-            Self::Unstable => "unstable (the nixpkgs Rikka is built with)".to_owned(),
-            Self::Stable => format!("stable (nixos-{release})"),
-        }
-    }
-
-    #[must_use]
-    pub fn source(self, release: &str) -> String {
-        match self {
-            Self::Unstable => format!("follows {RIKKA_NIXPKGS}"),
-            Self::Stable => format!("github:NixOS/nixpkgs/nixos-{release}"),
-        }
-    }
-}
 
 #[derive(Clone, Debug)]
 pub struct Answers {
@@ -72,8 +42,6 @@ pub struct Answers {
     pub root_password: Secret,
     pub root_password_confirm: Secret,
 
-    pub channel: Channel,
-    pub kernel: Kernel,
     pub allow_unfree: bool,
     pub openssh: bool,
     pub ssh_password_auth: bool,
@@ -118,8 +86,6 @@ impl Default for Answers {
             root_password: Secret::new(),
             root_password_confirm: Secret::new(),
 
-            channel: Channel::default(),
-            kernel: Kernel::default(),
             allow_unfree: false,
             openssh: true,
             ssh_password_auth: false,
