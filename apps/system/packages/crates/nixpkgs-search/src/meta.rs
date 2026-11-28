@@ -6,7 +6,6 @@ use crate::error::Result;
 #[derive(Debug, Deserialize)]
 pub(crate) struct Meta {
     attribute: String,
-    set: String,
     name: String,
     version: String,
     description: String,
@@ -26,7 +25,6 @@ impl From<Meta> for Package {
     fn from(meta: Meta) -> Self {
         Self {
             attribute: meta.attribute,
-            set: named(meta.set),
             name: meta.name,
             version: meta.version,
             description: meta.description,

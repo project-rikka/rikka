@@ -19,10 +19,8 @@ pub(crate) type Marks = Arc<HashMap<String, Mark>>;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Line<'a> {
     pub(crate) attribute: &'a str,
-    pub(crate) name: &'a str,
     pub(crate) version: &'a str,
     pub(crate) description: &'a str,
-    pub(crate) set: &'a str,
     pub(crate) unfree: bool,
     pub(crate) mark: Mark,
 }
@@ -81,38 +79,28 @@ impl Listing {
                 let entry = self.catalog.as_ref()?.entry(*id);
                 Line {
                     attribute: entry.attribute,
-                    name: entry.name,
                     version: entry.version,
                     description: entry.description,
-                    set: entry.set().unwrap_or_default(),
                     unfree: entry.unfree,
                     mark: Mark::default(),
                 }
             }
             Row::Described(package) => Line {
                 attribute: &package.attribute,
-                name: &package.name,
                 version: &package.version,
                 description: &package.description,
-                set: package.set.as_deref().unwrap_or_default(),
                 unfree: package.unfree,
                 mark: Mark::default(),
             },
             Row::Unknown(attribute) => Line {
                 attribute,
-                name: "",
                 version: "",
                 description: "",
-                set: "",
                 unfree: false,
                 mark: Mark::default(),
             },
         };
         Some(Line {
-            name: match line.name {
-                "" => line.attribute,
-                name => name,
-            },
             mark: self.marks.get(line.attribute).copied().unwrap_or_default(),
             ..line
         })

@@ -95,9 +95,8 @@ fn lists_every_package_by_attribute() {
     assert_eq!(ripgrep.name, "ripgrep");
     assert_eq!(ripgrep.version, "15.2.0");
     assert!(ripgrep.description.contains("Silver Searcher"));
-    assert_eq!(ripgrep.set(), None);
     let httpx = catalog.entry(catalog.find("python313Packages.httpx").expect("listed"));
-    assert_eq!(httpx.set(), Some("python313Packages"));
+    assert_eq!(httpx.name, "httpx");
     assert!(
         catalog
             .entry(catalog.find("discord").expect("listed"))
@@ -136,7 +135,6 @@ fn details_match_nixpkgs_metadata() {
     assert_eq!(pebble.platforms, ["x86_64-linux"]);
     assert!(pebble.outputs.is_empty());
     assert_eq!(pebble.position, None);
-    assert_eq!(pebble.set.as_deref(), Some("chickenPackages_5.chickenEggs"));
 
     assert_eq!(labels(&package(&catalog, "aroccStdenv")), ["mit", "0BSD"]);
     assert_eq!(

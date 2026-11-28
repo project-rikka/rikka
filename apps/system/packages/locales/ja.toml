@@ -64,8 +64,7 @@ current = "実行中"
 
 [packages.detail]
 unknown = "nixpkgs にありません。次のビルドは失敗します。"
-attribute = "属性"
-set = "パッケージセット"
+name = "名前"
 licences = "ライセンス"
 main-program = "コマンド"
 outputs = "出力"

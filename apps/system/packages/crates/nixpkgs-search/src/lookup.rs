@@ -29,22 +29,21 @@ let
     name = value.shortName or value.github or "";
     scope = value.scope or "";
   };
-  reach = set: taken: parts:
+  reach = set: parts:
     let
       whole = builtins.concatStringsSep "." parts;
       here = builtins.head parts;
       rest = builtins.tail parts;
     in
-    if set ? ${whole} then { drv = set.${whole}; from = builtins.concatStringsSep "." taken; }
+    if set ? ${whole} then set.${whole}
     else if rest == [ ] then null
-    else if set ? ${here} && builtins.isAttrs set.${here} then reach set.${here} (taken ++ [ here ]) rest
+    else if set ? ${here} && builtins.isAttrs set.${here} then reach set.${here} rest
     else null;
   read = attribute:
-    let found = reach pkgs [ ] (lib.splitString "." attribute); in
-    if found == null || !(lib.isDerivation found.drv) then null else
-    let drv = found.drv; meta = drv.meta or { }; in {
+    let drv = reach pkgs (lib.splitString "." attribute); in
+    if drv == null || !(lib.isDerivation drv) then null else
+    let meta = drv.meta or { }; in {
       inherit attribute;
-      set = found.from;
       name = lib.getName drv;
       version = lib.getVersion drv;
       description = meta.description or "";
