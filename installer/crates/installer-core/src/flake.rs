@@ -1,10 +1,8 @@
 use rikka_nix_edit::{Document, Expr, Formals, Set};
 
-use crate::{
-    answers::{Answers, Channel, RIKKA_NIXPKGS},
-    catalog::PACKAGES_FLAKE,
-    error::Result,
-};
+use crate::{answers::Answers, catalog::PACKAGES_FLAKE, error::Result};
+
+pub const RIKKA_NIXPKGS: &str = "rikka/nixpkgs";
 
 const RIKKA_MODULE: &str = "rikka.nixosModules.default";
 
@@ -13,14 +11,9 @@ const SYSTEM: &str = "system";
 const HOST_NAME: &str = "system.config.networking.hostName";
 
 pub(crate) fn render(answers: &Answers) -> Result<String> {
-    let inputs = Set::new().bind("rikka.url", PACKAGES_FLAKE);
-    let inputs = match answers.channel {
-        Channel::Unstable => inputs.bind("nixpkgs.follows", RIKKA_NIXPKGS),
-        Channel::Stable => inputs.bind(
-            "nixpkgs.url",
-            format!("github:NixOS/nixpkgs/nixos-{}", answers.release),
-        ),
-    };
+    let inputs = Set::new()
+        .bind("rikka.url", PACKAGES_FLAKE)
+        .bind("nixpkgs.follows", RIKKA_NIXPKGS);
 
     let system = Expr::apply(
         Expr::reference("nixpkgs.lib.nixosSystem")?,

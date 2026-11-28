@@ -1,6 +1,5 @@
 use installer_core::{
-    Answers, Channel, Disk, Filesystem, KEYBOARDS, Kernel, LOCALES, Offer, PartitionPlan, Start,
-    Step, Strength,
+    Answers, Disk, Filesystem, KEYBOARDS, LOCALES, Offer, PartitionPlan, Start, Step, Strength,
 };
 
 use crate::form::{Choice, Field, FieldId, Form, Tone};
@@ -88,12 +87,6 @@ pub(crate) fn commit(
             answers.root_password_confirm = form.secret(FieldId::RootPasswordConfirm);
         }
         Step::System => {
-            if let Some(channel) = picked(Channel::ALL, form, FieldId::Channel) {
-                answers.channel = *channel;
-            }
-            if let Some(kernel) = picked(Kernel::ALL, form, FieldId::Kernel) {
-                answers.kernel = *kernel;
-            }
             answers.allow_unfree = form.is_checked(FieldId::AllowUnfree);
             answers.openssh = form.is_checked(FieldId::OpenSsh);
             answers.ssh_password_auth =
@@ -417,29 +410,11 @@ fn account(answers: &Answers) -> Vec<Field> {
 }
 
 fn system(answers: &Answers) -> Vec<Field> {
-    let channels = Channel::ALL
-        .iter()
-        .map(|channel| Choice::new(channel.label(&answers.release)))
-        .collect();
-
-    let mut fields = vec![
-        Field::choice(
-            FieldId::Channel,
-            "nixpkgs",
-            channels,
-            index_of(Channel::ALL, |channel| *channel == answers.channel),
-        ),
-        Field::choice(
-            FieldId::Kernel,
-            "Kernel",
-            Kernel::ALL
-                .iter()
-                .map(|kernel| Choice::new(kernel.label()))
-                .collect(),
-            index_of(Kernel::ALL, |kernel| *kernel == answers.kernel),
-        ),
-        Field::toggle(FieldId::OpenSsh, "OpenSSH server", answers.openssh),
-    ];
+    let mut fields = vec![Field::toggle(
+        FieldId::OpenSsh,
+        "OpenSSH server",
+        answers.openssh,
+    )];
 
     if answers.openssh {
         fields.push(Field::toggle(

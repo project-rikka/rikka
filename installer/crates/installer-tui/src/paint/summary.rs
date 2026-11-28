@@ -1,4 +1,7 @@
-use installer_core::{Answers, BASE_PACKAGES, Offer, PACKAGES_FLAKE, PartitionPlan, fcitx5_addons};
+use installer_core::{
+    Answers, BASE_PACKAGES, KERNEL_PACKAGES, Offer, PACKAGES_FLAKE, PartitionPlan, RIKKA_NIXPKGS,
+    fcitx5_addons,
+};
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
@@ -67,9 +70,9 @@ fn system(sheet: &mut Sheet<'_, '_, '_>, answers: &Answers) {
             false => "no login; sudo only",
         },
     );
-    sheet.row("nixpkgs", &answers.channel.source(&answers.release));
+    sheet.row("nixpkgs", &format!("unstable, follows {RIKKA_NIXPKGS}"));
     sheet.row("stateVersion", &answers.release);
-    sheet.row("Kernel", answers.kernel.label());
+    sheet.row("Kernel", KERNEL_PACKAGES);
     graphics(sheet, answers);
     sheet.row("OpenSSH", &ssh(answers, &sheet.glyphs()));
     sheet.row("Always on", "NetworkManager, firewall, flakes, weekly GC");
