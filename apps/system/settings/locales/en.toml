@@ -297,7 +297,6 @@ discord = "Discord"
 music = "Music"
 remote = "Remote Desktop"
 minecraft = "Minecraft"
-google = "Google"
 other = "Other apps"
 
 [settings.lock-screen]
