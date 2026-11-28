@@ -28,6 +28,10 @@ impl<'a> Mach<'a> {
                 "ac_add_options --with-wasi-sysroot={}",
                 utf8(&toolchain.wasi_sysroot)?
             ),
+            format!(
+                "ac_add_options --with-onnx-runtime={}",
+                utf8(&toolchain.onnx_runtime)?
+            ),
             String::new(),
         ]
         .join("\n");
