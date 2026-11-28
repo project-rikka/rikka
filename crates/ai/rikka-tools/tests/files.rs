@@ -77,6 +77,22 @@ async fn numbered_reads_anchor_edits() {
         .await
         .expect("the file is read");
     assert!(!plain.text().contains('#'), "{}", plain.text());
+
+    let counted = project
+        .call(
+            BASH,
+            json!({ "command": "cat -n src/a.rs | head -n 2; wc -l src/a.rs" }),
+        )
+        .await
+        .expect("the file is listed and counted");
+    assert!(
+        counted
+            .text()
+            .trim_start()
+            .starts_with(&format!("{}\t", anchor(excerpt, 1))),
+        "{}",
+        counted.text()
+    );
 }
 
 #[tokio::test]
@@ -108,6 +124,10 @@ async fn invalid_edit_writes_nothing() {
         ),
         (
             json!({ "path": "a.txt", "edits": [{ "lines": ["1"], "text": "x" }] }),
+            "`1` has no tag.",
+        ),
+        (
+            json!({ "path": "a.txt", "edits": [{ "lines": ["1#"], "text": "x" }] }),
             "`1` has no tag.",
         ),
     ] {

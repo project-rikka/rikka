@@ -1,7 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::anchor::Tag;
+use crate::eol::Returns;
 use crate::files::Files;
 use crate::text::Text;
 use crate::text_file::MAX_BYTES;
@@ -74,6 +75,7 @@ impl Files {
                 None => anchored.push_str(line),
             }
         }
+        sources.record_shown();
         anchored
     }
 }
@@ -84,6 +86,7 @@ struct Sources<'a> {
     excluded: Vec<PathBuf>,
     located: HashMap<PathBuf, Option<PathBuf>>,
     read: HashMap<PathBuf, Option<Text>>,
+    tagged: HashSet<PathBuf>,
 }
 
 struct Row<'a> {
@@ -127,6 +130,7 @@ impl<'a> Sources<'a> {
                 .collect(),
             located: HashMap::new(),
             read: HashMap::new(),
+            tagged: HashSet::new(),
         }
     }
 
@@ -168,7 +172,8 @@ impl<'a> Sources<'a> {
 
     fn holds(&mut self, path: &Path, row: &Row<'_>) -> bool {
         let files = self.files;
-        self.read
+        let holds = self
+            .read
             .entry(path.to_owned())
             .or_insert_with(|| {
                 let relative_path = files.relative_path(path);
@@ -179,7 +184,20 @@ impl<'a> Sources<'a> {
             })
             .as_ref()
             .and_then(|text| text.line(row.number))
-            .is_some_and(|line| line.strip_suffix('\r').unwrap_or(line) == row.content)
+            .is_some_and(|line| line.strip_suffix('\r').unwrap_or(line) == row.content);
+        if holds && !self.tagged.contains(path) {
+            self.tagged.insert(path.to_owned());
+        }
+        holds
+    }
+
+    fn record_shown(&self) {
+        for path in &self.tagged {
+            if let Some(Some(text)) = self.read.get(path) {
+                let (lines, _) = Returns::strip(text.lines());
+                self.files.shown.record(path, &lines);
+            }
+        }
     }
 }
 

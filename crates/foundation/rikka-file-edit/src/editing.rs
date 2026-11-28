@@ -9,6 +9,7 @@ use crate::excerpt::Excerpt;
 use crate::files::Files;
 use crate::history::History;
 use crate::placement;
+use crate::rebase::{self, Move};
 use crate::writer::{self, Precondition};
 
 #[derive(Debug)]
@@ -47,38 +48,62 @@ impl Files {
 
         let (bytes, text) = self.read_text(&path, &relative_path)?;
         let (before, returns) = Returns::strip(text.lines());
-        let placements = placement::place(&relative_path, &request.edits, &before)?;
-        let edited = Edited::apply(
-            &relative_path,
-            before,
-            &returns,
-            placements,
-            request.edits.len(),
-        );
+        let shown = |error: Error, lines: &[&str]| {
+            if error.shows_current_anchors() {
+                self.shown.record(&path, lines);
+            }
+            error
+        };
+
+        let rebase = rebase::rebase(&path, &request.edits, &before, &self.shown.versions(&path));
+        let edits = rebase.edits(&request.edits);
+        let placements = placement::place(&relative_path, edits, &before, rebase.earlier())
+            .map_err(|error| shown(error, &before))?;
+        let edited = Edited::apply(&relative_path, before, &returns, placements, edits.len());
         if edited.is_unchanged() {
             return Err(Error::Unchanged {
                 path: relative_path.clone(),
                 report: "The edits leave the file as it is.".to_owned(),
             });
         }
-        edited.check_echoes()?;
+        edited
+            .check_echoes()
+            .map_err(|error| shown(error, &edited.before))?;
         let result = text.with_exact_content(&edited.content(text.ends_with_newline()));
-        edited.check_syntax(&path, text.content(), result.content())?;
+        edited
+            .check_syntax(&path, text.content(), result.content())
+            .map_err(|error| shown(error, &edited.before))?;
 
         if let Some(history) = history {
             history.record(&path, Some(&bytes))?;
         }
         writer::write(&path, &result.render(), &Precondition::Exactly(&bytes))?;
+        self.shown.record(&path, &edited.after);
 
         let (before, after) = (edited.before.len(), edited.after.len());
         Ok(EditOutcome {
             summary: format!(
-                "ok {relative_path} ({after} lines, {:+})",
-                after as isize - before as isize
+                "ok {relative_path} ({after} lines, {:+}){}",
+                after as isize - before as isize,
+                moved(rebase.moves())
             ),
             excerpt: edited.excerpt_written(),
             change: edited.change(),
             path,
         })
     }
+}
+
+fn moved(moves: &[Move]) -> String {
+    if moves.is_empty() {
+        return String::new();
+    }
+    let listed: Vec<String> = moves
+        .iter()
+        .map(|moved| format!("{}→{}", moved.from, moved.to))
+        .collect();
+    format!(
+        ", anchors from an earlier read moved: {}",
+        listed.join(", ")
+    )
 }

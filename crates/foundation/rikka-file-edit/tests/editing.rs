@@ -29,7 +29,7 @@ fn edit_writes_file_and_reports_anchored_excerpt() {
 fn edits_anchor_in_file_before_call() {
     let five = "1\n2\n3\n4\n5\n";
     type Edits = fn(&Project) -> Vec<Edit>;
-    let cases: [(&str, Edits, &str); 9] = [
+    let cases: [(&str, Edits, &str); 10] = [
         (
             "one line",
             |p| vec![p.lines("a", 2, 2, "two")],
@@ -38,7 +38,7 @@ fn edits_anchor_in_file_before_call() {
         ("deletion", |p| vec![p.lines("a", 2, 4, "")], "1\n5\n"),
         (
             "after",
-            |p| vec![p.after("a", 2, "x\ny\n")],
+            |p| vec![p.after("a", 2, "x\ny")],
             "1\n2\nx\ny\n3\n4\n5\n",
         ),
         (
@@ -48,9 +48,14 @@ fn edits_anchor_in_file_before_call() {
         ),
         ("end", |p| vec![p.after("a", 5, "6")], "1\n2\n3\n4\n5\n6\n"),
         (
-            "blank line",
-            |p| vec![p.after("a", 1, "\n")],
+            "empty insertion",
+            |p| vec![p.after("a", 1, "")],
             "1\n\n2\n3\n4\n5\n",
+        ),
+        (
+            "trailing newline",
+            |p| vec![p.lines("a", 2, 2, "two\n"), p.before("a", 4, "x\n")],
+            "1\ntwo\n\n3\nx\n\n4\n5\n",
         ),
         (
             "original numbering",
@@ -93,8 +98,9 @@ fn edits_anchor_in_file_before_call() {
 #[test]
 fn rejected_edit_writes_nothing() {
     type Edits = fn(&Project) -> Vec<Edit>;
-    let cases: [(Edits, &str); 7] = [
+    let cases: [(Edits, &str); 8] = [
         (|_| vec![lines("2", "x")], "`2` has no tag."),
+        (|_| vec![lines("2#", "x")], "`2` has no tag."),
         (
             |_| vec![lines("9#ab", "x")],
             "`9#ab` is past the end; the file has 3 lines.",
@@ -150,53 +156,63 @@ fn stale_anchor_shows_current_anchors() {
     let numbers: String = (1..=20).map(|n| format!("{n}\n")).collect();
     project.write_file("a.txt", &numbers);
     let ten = project.at("a.txt", 10);
+    let unseen: rikka_file_edit::Anchor =
+        format!("10#{}", tag(&project.at("a.txt", 11).to_string()))
+            .parse()
+            .expect("a valid anchor");
 
-    project
-        .edit("a.txt", vec![project.after("a.txt", 3, "x\ny")])
-        .expect("it shifts the lines below");
-    let refused = project
-        .edit(
-            "a.txt",
-            vec![Edit::Replace {
-                first: ten,
-                last: ten,
-                text: "TEN".to_owned(),
-            }],
-        )
-        .expect_err("line 10 moved");
+    project.write_file("a.txt", &numbers.replace("\n10\n", "\nten\n"));
+    for (anchor, reason) in [
+        (
+            ten,
+            format!("`{ten}` is from an earlier read, and the lines around it changed since."),
+        ),
+        (
+            unseen,
+            format!("`{unseen}` is not line 10 as it reads now."),
+        ),
+    ] {
+        let refused = project
+            .edit(
+                "a.txt",
+                vec![Edit::Replace {
+                    first: anchor,
+                    last: anchor,
+                    text: "TEN".to_owned(),
+                }],
+            )
+            .expect_err(&reason);
 
-    assert!(
-        refused.starts_with("error: stale_anchor a.txt: nothing was written."),
-        "{refused}"
-    );
-    assert!(
-        refused.contains(&format!("`{ten}` is not line 10 as it reads now.")),
-        "{refused}"
-    );
-    for line in 9..=12 {
-        let current = project.at("a.txt", line).to_string();
         assert!(
-            refused.contains(&format!("{line:>6}#{}\t{}", tag(&current), line - 2)),
-            "line {line} in {refused}"
+            refused.starts_with("error: stale_anchor a.txt: nothing was written."),
+            "{refused}"
         );
+        assert!(refused.contains(&reason), "{refused}");
+        assert!(
+            refused.contains("Take anchors from these lines"),
+            "{refused}"
+        );
+        for line in 8..=12 {
+            let current = project.at("a.txt", line).to_string();
+            assert!(
+                refused.contains(&format!("{line:>6}#{}\t", tag(&current))),
+                "line {line} in {refused}"
+            );
+        }
     }
-    let moved = project.at("a.txt", 12);
-    assert!(
-        refused.contains("Take anchors from these lines"),
-        "{refused}"
-    );
 
+    let shown = project.at("a.txt", 10);
     project
         .edit(
             "a.txt",
             vec![Edit::Replace {
-                first: moved,
-                last: moved,
+                first: shown,
+                last: shown,
                 text: "TEN".to_owned(),
             }],
         )
         .expect("the shown anchor applies");
-    assert_eq!(project.read_file("a.txt").lines().nth(11), Some("TEN"));
+    assert_eq!(project.read_file("a.txt").lines().nth(9), Some("TEN"));
 }
 
 #[test]
@@ -249,7 +265,7 @@ fn edit_keeps_line_endings() {
         .edit(
             "windows.txt",
             vec![
-                project.lines("windows.txt", 2, 2, "TWO\r\nAND\r\n"),
+                project.lines("windows.txt", 2, 2, "TWO\r\nAND"),
                 project.lines("windows.txt", 1, 1, "ONE"),
             ],
         )
@@ -257,7 +273,7 @@ fn edit_keeps_line_endings() {
     project
         .edit(
             "unix.txt",
-            vec![project.lines("unix.txt", 2, 2, "TWO\r\nAND\n")],
+            vec![project.lines("unix.txt", 2, 2, "TWO\r\nAND")],
         )
         .expect("it is applied");
     project

@@ -33,4 +33,22 @@ impl Edit {
             Edit::InsertAfter { anchor, .. } | Edit::InsertBefore { anchor, .. } => vec![*anchor],
         }
     }
+
+    pub(crate) fn moved(&self, mut to: impl FnMut(Anchor) -> Option<Anchor>) -> Option<Edit> {
+        Some(match self {
+            Edit::Replace { first, last, text } => Edit::Replace {
+                first: to(*first)?,
+                last: to(*last)?,
+                text: text.clone(),
+            },
+            Edit::InsertAfter { anchor, text } => Edit::InsertAfter {
+                anchor: to(*anchor)?,
+                text: text.clone(),
+            },
+            Edit::InsertBefore { anchor, text } => Edit::InsertBefore {
+                anchor: to(*anchor)?,
+                text: text.clone(),
+            },
+        })
+    }
 }

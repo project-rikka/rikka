@@ -23,7 +23,7 @@ pub(crate) fn lines_of(text: &str) -> Vec<&str> {
     split(text.strip_suffix('\n').unwrap_or(text))
 }
 
-fn split(text: &str) -> Vec<&str> {
+pub(crate) fn split(text: &str) -> Vec<&str> {
     text.split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
         .collect()

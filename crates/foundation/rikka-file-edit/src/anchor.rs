@@ -83,6 +83,7 @@ impl FromStr for Anchor {
     fn from_str(text: &str) -> Result<Anchor, InvalidAnchor> {
         let invalid = || InvalidAnchor(text.to_owned());
         let (number, tag) = match text.trim().split_once(SEPARATOR) {
+            Some((number, "")) => (number, None),
             Some((number, tag)) => (number, Some(Tag::parse(tag).ok_or_else(invalid)?)),
             None => (text.trim(), None),
         };
