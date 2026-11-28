@@ -10,9 +10,10 @@
 
       inherit (release) system;
 
+      pkgs = nixpkgs.legacyPackages.${system};
+
       packages = import ./packages.nix {
-        pkgs = nixpkgs.legacyPackages.${system};
-        inherit release;
+        inherit pkgs release;
       };
 
       chrome =
@@ -61,34 +62,49 @@
         };
       };
 
-      checks.${system}.module =
-        (nixpkgs.lib.nixosSystem {
-          modules = [
-            self.nixosModules.default
-            ./templates/configuration/rikka
-            {
-              nixpkgs.hostPlatform = system;
-              boot.loader.systemd-boot.enable = true;
-              fileSystems."/" = {
-                device = "/dev/disk/by-label/nixos";
-                fsType = "ext4";
-              };
-              users.users.rikka.isNormalUser = true;
-              rikka = {
-                enable = true;
-                autologin.user = "rikka";
-                apps = builtins.mapAttrs (_: _: { enable = true; }) (
-                  nixpkgs.lib.filterAttrs (_: entry: entry.offer != "required") release.components
-                );
-                settings."rikka.windows".layout = "tiling";
-                locked."rikka.windows" = [ "layout" ];
-                users.rikka.settings."rikka.displays"."example-display".scale = 1.5;
-              };
-              system.stateVersion = nixpkgs.lib.trivial.release;
-            }
-          ];
-        }).config.system.build.toplevel;
+      checks.${system} = {
+        linked = pkgs.runCommand "rikka-linked" { nativeBuildInputs = [ pkgs.patchelf ]; } ''
+          unresolved=0
+          while IFS= read -r -d "" program; do
+            patchelf --print-interpreter "$program" > /dev/null 2>&1 || continue
+            if ${pkgs.glibc.bin}/bin/ldd -r "$program" 2>&1 | grep -E "not found|undefined symbol"; then
+              echo "unresolved: $program"
+              unresolved=1
+            fi
+          done < <(find ${toString (builtins.attrValues packages)} -type f -executable -print0)
+          [ "$unresolved" = 0 ]
+          touch "$out"
+        '';
 
-      formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt-tree;
+        module =
+          (nixpkgs.lib.nixosSystem {
+            modules = [
+              self.nixosModules.default
+              ./templates/configuration/rikka
+              {
+                nixpkgs.hostPlatform = system;
+                boot.loader.systemd-boot.enable = true;
+                fileSystems."/" = {
+                  device = "/dev/disk/by-label/nixos";
+                  fsType = "ext4";
+                };
+                users.users.rikka.isNormalUser = true;
+                rikka = {
+                  enable = true;
+                  autologin.user = "rikka";
+                  apps = builtins.mapAttrs (_: _: { enable = true; }) (
+                    nixpkgs.lib.filterAttrs (_: entry: entry.offer != "required") release.components
+                  );
+                  settings."rikka.windows".layout = "tiling";
+                  locked."rikka.windows" = [ "layout" ];
+                  users.rikka.settings."rikka.displays"."example-display".scale = 1.5;
+                };
+                system.stateVersion = nixpkgs.lib.trivial.release;
+              }
+            ];
+          }).config.system.build.toplevel;
+      };
+
+      formatter.${system} = pkgs.nixfmt-tree;
     };
 }

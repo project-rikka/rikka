@@ -1,0 +1,47 @@
+name: update
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+
+      - uses: actions/checkout@v5
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Update nixpkgs
+        run: nix flake update
+
+      - name: Check the released components against it
+        run: |
+          nix build --no-link .#checks.x86_64-linux.linked
+          nix eval --raw .#checks.x86_64-linux.module.drvPath
+
+      - name: Publish
+        run: |
+          if git diff --quiet flake.lock; then
+            echo "nixpkgs is current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit --message "update nixpkgs" flake.lock
+          git push
