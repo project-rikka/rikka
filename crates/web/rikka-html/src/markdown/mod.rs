@@ -7,28 +7,16 @@ mod text;
 mod walk;
 
 use crate::document::Document;
-use walk::Pictures;
 
 impl Document {
     #[must_use]
     pub fn to_markdown(&self) -> String {
-        block::render(&walk::blocks(self, Pictures::Dropped))
-    }
-
-    #[must_use]
-    pub fn to_markdown_with_pictures(
-        &self,
-        mut located: impl FnMut(&str) -> Option<String>,
-    ) -> String {
-        block::render(&block::locate(
-            walk::blocks(self, Pictures::Kept),
-            &mut located,
-        ))
+        block::render(&walk::blocks(self))
     }
 
     #[must_use]
     pub fn to_text(&self) -> String {
-        text::render(&walk::blocks(self, Pictures::Dropped))
+        text::render(&walk::blocks(self))
     }
 }
 
