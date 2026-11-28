@@ -35,7 +35,9 @@ fn selection_items(drive: &DriveState) -> Vec<MenuItem> {
             .on_press(DriveState::open_selected),
         menu_item(tr!("google.drive.menu.open-browser"))
             .icon(MaterialSymbol::LANGUAGE)
-            .enabled(any(|file| file.web_view_link.is_some()))
+            .enabled(any(|file| {
+                file.web_view_link.is_some() && !file.is_sealed()
+            }))
             .on_press(DriveState::browse_selected),
         menu_separator(),
         menu_item(tr!("google.drive.menu.download"))
@@ -59,7 +61,9 @@ fn selection_items(drive: &DriveState) -> Vec<MenuItem> {
         .on_press(move |drive: &mut DriveState| drive.star_selected(!starred)),
         menu_item(tr!("google.drive.menu.copy-link"))
             .icon(MaterialSymbol::LINK)
-            .enabled(any(|file| file.web_view_link.is_some()))
+            .enabled(any(|file| {
+                file.web_view_link.is_some() && !file.is_sealed()
+            }))
             .on_press(DriveState::copy_link),
         menu_separator(),
         menu_item(tr!("google.drive.menu.trash"))
@@ -88,6 +92,19 @@ fn folder_items(drive: &DriveState) -> Vec<MenuItem> {
                 .on_press(DriveState::ask_empty_trash),
         );
     }
+    if drive.is_unlocked_here() {
+        items.push(menu_separator());
+        items.push(
+            menu_item(tr!("google.drive.locker.renew-title"))
+                .icon(MaterialSymbol::PASSWORD)
+                .on_press(DriveState::ask_new_passphrase),
+        );
+        items.push(
+            menu_item(tr!("google.drive.locker.lock"))
+                .icon(MaterialSymbol::LOCK)
+                .on_press(DriveState::lock_here),
+        );
+    }
     items
 }
 
@@ -98,6 +115,10 @@ fn creation_items(drive: &DriveState) -> Vec<MenuItem> {
             .icon(MaterialSymbol::CREATE_NEW_FOLDER)
             .enabled(takes)
             .on_press(DriveState::new_folder),
+        menu_item(tr!("google.drive.menu.new-locker"))
+            .icon(MaterialSymbol::ENHANCED_ENCRYPTION)
+            .enabled(takes && drive.location().locker().is_none())
+            .on_press(DriveState::ask_new_locker),
         menu_item(tr!("google.drive.menu.upload"))
             .icon(MaterialSymbol::UPLOAD_FILE)
             .enabled(takes)

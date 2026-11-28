@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use google_mail::{Address, Attachment, DRAFT, Enclosure, Message, Outgoing};
 use rikka_app::prelude::*;
@@ -355,22 +356,20 @@ impl MailState {
         let forwarded = composing.forwarded.clone();
         let thread = composing.thread.clone();
         let draft = composing.draft.clone();
+        let types = Arc::clone(&session.types);
         let key = composing.key;
         spawn(
             async move {
                 let mut outgoing = outgoing;
-                if !files.is_empty() {
-                    let types = rikka_mime::Database::load();
-                    for picked in files {
-                        let content = std::fs::read(&picked.path)
-                            .map_err(|error| format!("{}: {error}", picked.path.display()))?;
-                        let mime = types.for_content(&content, &types.for_name(&picked.path));
-                        outgoing.enclosures.push(Enclosure {
-                            name: file_name(&picked.path),
-                            mime: mime.as_str().to_owned(),
-                            content,
-                        });
-                    }
+                for picked in files {
+                    let content = std::fs::read(&picked.path)
+                        .map_err(|error| format!("{}: {error}", picked.path.display()))?;
+                    let mime = types.for_content(&content, &types.for_name(&picked.path));
+                    outgoing.enclosures.push(Enclosure {
+                        name: file_name(&picked.path),
+                        mime: mime.as_str().to_owned(),
+                        content,
+                    });
                 }
                 for attachment in forwarded {
                     let content = mail

@@ -1,13 +1,16 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use futures_channel::mpsc::{UnboundedSender, unbounded};
-use google_drive::{Drive, Error, Export, File, Shelf};
+use google_drive::{Drive, Error, Export, File, Locker, Shelf};
+use google_locker::Thumbnail;
 use rikka_app::prelude::*;
 use rikka_dialog::ChooserResponse;
 use rikka_net::Progress;
 
+use crate::drive::still::thumbnail_of;
 use crate::drive::{DriveState, Notice};
 
 pub(super) const RUNNING: &str = "google-drive-transfer";
@@ -27,6 +30,17 @@ pub(crate) enum Job {
     Upload {
         paths: Vec<PathBuf>,
         parent: String,
+        locker: Option<String>,
+    },
+    Save {
+        file: Box<File>,
+        path: PathBuf,
+    },
+    Carry {
+        files: Vec<File>,
+        from: Option<String>,
+        into: Option<String>,
+        parent: String,
     },
 }
 
@@ -45,10 +59,23 @@ pub(super) enum Report {
 
 #[derive(Debug)]
 pub(super) enum Outcome {
-    Opened(PathBuf),
+    Opened {
+        path: PathBuf,
+        file: File,
+    },
     Downloaded(PathBuf, usize),
     Uploaded,
+    Saved {
+        path: PathBuf,
+        file: File,
+        conflicted: bool,
+    },
+    Carried {
+        left: usize,
+    },
 }
+
+struct Lockers<'a>(&'a HashMap<String, Locker>);
 
 impl PartialEq for Transfer {
     fn eq(&self, other: &Transfer) -> bool {
@@ -83,6 +110,16 @@ impl DriveState {
             self.transfer.set(None);
             return;
         };
+        let job = match job {
+            Job::Save { path, .. } => match self.edits.file(&path) {
+                Some(file) => Job::Save {
+                    file: Box::new(file.clone()),
+                    path,
+                },
+                None => return self.run_next(),
+            },
+            job => job,
+        };
         let cancel = CancelToken::new();
         let (reports, reported) = unbounded();
         self.transfer.set(Some(Transfer {
@@ -107,9 +144,10 @@ impl DriveState {
             },
         );
         let (drive, shelf) = (session.drive.clone(), session.shelf.clone());
+        let lockers = self.lockers.clone();
         spawn_keyed(
             RUNNING,
-            async move { run(&drive, &shelf, job, cancel, reports).await },
+            async move { run(&drive, &shelf, Lockers(&lockers), job, cancel, reports).await },
             |drive: &mut DriveState, outcome: google_drive::Result<Outcome>| {
                 drive.transferred(outcome);
             },
@@ -119,7 +157,9 @@ impl DriveState {
     fn transferred(&mut self, outcome: google_drive::Result<Outcome>) {
         cancel(PROGRESS);
         match outcome {
-            Ok(Outcome::Opened(path)) => {
+            Ok(Outcome::Opened { path, file }) => {
+                self.follow_edits(path.clone(), file);
+                self.prune_opened();
                 if let Err(error) = rikka_open::open(&path.to_string_lossy()) {
                     self.notify(error.to_string());
                 }
@@ -133,10 +173,44 @@ impl DriveState {
                 }));
             }
             Ok(Outcome::Uploaded) => self.refresh(),
+            Ok(Outcome::Saved {
+                path,
+                file,
+                conflicted,
+            }) => {
+                if conflicted {
+                    self.inform(
+                        tr!("google.drive.saved-aside", name = file.name.as_str()).to_string(),
+                    );
+                }
+                self.edits.saved(path, file);
+                self.refresh();
+            }
+            Ok(Outcome::Carried { left }) => {
+                if left > 0 {
+                    self.inform(tr!("google.drive.locker.left", count = left).to_string());
+                }
+                self.refresh();
+            }
             Err(error) if error.is_cancelled() => {}
             Err(error) => self.failed(&error),
         }
         self.run_next();
+    }
+}
+
+impl Lockers<'_> {
+    fn of(&self, file: &File) -> google_drive::Result<Option<&Locker>> {
+        match file.sealed_by() {
+            Some(locker) => self.0.get(locker).map(Some).ok_or(Error::Locked),
+            None => Ok(None),
+        }
+    }
+
+    fn named(&self, locker: Option<&str>) -> google_drive::Result<Option<&Locker>> {
+        locker
+            .map(|locker| self.0.get(locker).ok_or(Error::Locked))
+            .transpose()
     }
 }
 
@@ -154,6 +228,7 @@ pub(super) fn chosen_paths(chosen: rikka_dialog::Result<ChooserResponse>) -> Vec
 async fn run(
     drive: &Drive,
     shelf: &Shelf,
+    lockers: Lockers<'_>,
     job: Job,
     cancel: CancelToken,
     reports: UnboundedSender<Report>,
@@ -163,15 +238,27 @@ async fn run(
     };
     match job {
         Job::Open(file) => {
-            let destination = shelf.opened(&file, None);
+            let destination = shelf.opened(&file, None)?;
             if !destination.is_file() {
                 began(tr!("google.drive.opening", name = file.name.as_str()).to_string());
                 prepare(&destination)?;
-                drive
-                    .download(&file, &destination, cancel, meter(&reports))
-                    .await?;
+                match lockers.of(&file)? {
+                    Some(locker) => {
+                        locker
+                            .download(&file, &destination, cancel, meter(&reports))
+                            .await?;
+                    }
+                    None => {
+                        drive
+                            .download(&file, &destination, cancel, meter(&reports))
+                            .await?;
+                    }
+                }
             }
-            Ok(Outcome::Opened(destination))
+            Ok(Outcome::Opened {
+                path: destination,
+                file: *file,
+            })
         }
         Job::Download { files, folder, pdf } => {
             let count = files.len();
@@ -190,13 +277,18 @@ async fn run(
                 };
                 let name = rikka_format::unique_name(&name, |taken| folder.join(taken).exists());
                 let destination = folder.join(name);
-                match export {
-                    Some(export) => {
+                match (export, lockers.of(&file)?) {
+                    (Some(export), _) => {
                         drive
                             .export(&file, export, &destination, cancel.clone())
                             .await?;
                     }
-                    None => {
+                    (None, Some(locker)) => {
+                        locker
+                            .download(&file, &destination, cancel.clone(), meter(&reports))
+                            .await?;
+                    }
+                    (None, None) => {
                         drive
                             .download(&file, &destination, cancel.clone(), meter(&reports))
                             .await?;
@@ -205,20 +297,124 @@ async fn run(
             }
             Ok(Outcome::Downloaded(folder, count))
         }
-        Job::Upload { paths, parent } => {
+        Job::Upload {
+            paths,
+            parent,
+            locker,
+        } => {
+            let locker = lockers.named(locker.as_deref())?;
             for path in paths {
                 let name = path
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 began(tr!("google.drive.uploading", name = name.as_str()).to_string());
-                drive
-                    .upload(&path, &parent, &name, cancel.clone(), meter(&reports))
-                    .await?;
+                match locker {
+                    Some(locker) => {
+                        let thumbnail = thumbnail(&path).await;
+                        locker
+                            .upload(
+                                &path,
+                                &parent,
+                                &name,
+                                thumbnail,
+                                cancel.clone(),
+                                meter(&reports),
+                            )
+                            .await?;
+                    }
+                    None => {
+                        drive
+                            .upload(&path, &parent, &name, cancel.clone(), meter(&reports))
+                            .await?;
+                    }
+                }
             }
             Ok(Outcome::Uploaded)
         }
+        Job::Save { file, path } => {
+            began(tr!("google.drive.saving", name = file.name.as_str()).to_string());
+            let conflicted = drive.get(&file.id).await?.head_revision_id != file.head_revision_id;
+            let saved = match (lockers.of(&file)?, conflicted) {
+                (Some(locker), false) => {
+                    let thumbnail = thumbnail(&path).await;
+                    locker
+                        .save(&file, &path, thumbnail, cancel, meter(&reports))
+                        .await?
+                }
+                (Some(locker), true) => {
+                    let thumbnail = thumbnail(&path).await;
+                    locker
+                        .upload(
+                            &path,
+                            parent_of(&file)?,
+                            &aside_name(&file.name),
+                            thumbnail,
+                            cancel,
+                            meter(&reports),
+                        )
+                        .await?
+                }
+                (None, false) => drive.save(&file, &path, cancel, meter(&reports)).await?,
+                (None, true) => {
+                    drive
+                        .upload(
+                            &path,
+                            parent_of(&file)?,
+                            &aside_name(&file.name),
+                            cancel,
+                            meter(&reports),
+                        )
+                        .await?
+                }
+            };
+            Ok(Outcome::Saved {
+                path,
+                file: saved,
+                conflicted,
+            })
+        }
+        Job::Carry {
+            files,
+            from,
+            into,
+            parent,
+        } => {
+            let from = lockers.named(from.as_deref())?;
+            let into = lockers.named(into.as_deref())?;
+            let mut left = 0;
+            for file in files {
+                began(tr!("google.drive.moving", name = file.name.as_str()).to_string());
+                left += drive
+                    .carry(&file, from, into, &parent, cancel.clone(), meter(&reports))
+                    .await?
+                    .left;
+            }
+            Ok(Outcome::Carried { left })
+        }
     }
+}
+
+fn parent_of(file: &File) -> google_drive::Result<&str> {
+    file.parents
+        .first()
+        .map(String::as_str)
+        .ok_or(Error::Malformed("an item without a folder"))
+}
+
+async fn thumbnail(path: &Path) -> Option<Thumbnail> {
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || thumbnail_of(&path))
+        .await
+        .inspect_err(|error| tracing::warn!("failed to draw a thumbnail: {error}"))
+        .ok()
+        .flatten()
+}
+
+fn aside_name(name: &str) -> String {
+    let stem = rikka_format::name_stem(name);
+    let rest = name.get(stem.len()..).unwrap_or_default();
+    format!("{stem} ({}){rest}", tr!("google.drive.conflicted"))
 }
 
 fn prepare(destination: &Path) -> google_drive::Result<()> {
@@ -231,7 +427,7 @@ fn prepare(destination: &Path) -> google_drive::Result<()> {
     })
 }
 
-fn meter(reports: &UnboundedSender<Report>) -> impl Fn(Progress) + Clone + Send + 'static {
+fn meter(reports: &UnboundedSender<Report>) -> impl Fn(Progress) + Clone + Send + Sync + 'static {
     let reports = reports.clone();
     let last = Arc::new(AtomicU32::new(u32::MAX));
     move |progress: Progress| {

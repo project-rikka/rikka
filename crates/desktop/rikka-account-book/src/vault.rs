@@ -74,4 +74,9 @@ impl FolderSecret {
     pub async fn kept<T: DeserializeOwned>(&self) -> Result<Option<T>> {
         Ok(Secrets::unlocked().await?.lookup_json(&self.entry).await?)
     }
+
+    pub async fn forget(&self) -> Result<()> {
+        Secrets::unlocked().await?.remove(&self.entry).await?;
+        Ok(())
+    }
 }

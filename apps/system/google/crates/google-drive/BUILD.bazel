@@ -8,13 +8,19 @@ rikka_library(
     ],
     deps = [
         "//apps/system/google/crates/google-account",
+        "//apps/system/google/crates/google-locker",
         "//crates/desktop/rikka-account-book",
+        "//crates/desktop/rikka-mime",
         "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-net",
+        "@crates//:futures-util",
         "@crates//:jiff",
         "@crates//:serde",
         "@crates//:serde_json",
         "@crates//:thiserror",
+        "@crates//:tokio",
+        "@crates//:tracing",
     ],
 )
 
@@ -22,7 +28,9 @@ rikka_test(
     name = "main",
     deps = [
         ":google-drive",
+        "//apps/system/google/crates/google-locker",
         "//apps/system/google/crates/google-test-server",
+        "//crates/desktop/rikka-mime",
         "//crates/foundation/rikka-net",
         "@crates//:serde_json",
         "@crates//:tempfile",

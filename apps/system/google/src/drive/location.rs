@@ -15,6 +15,7 @@ pub(crate) enum Root {
 pub(crate) struct Crumb {
     pub(crate) id: String,
     pub(crate) name: String,
+    pub(crate) locker: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +107,25 @@ impl Location {
 
     pub(crate) fn is_trash(&self) -> bool {
         self.trail.is_empty() && self.origin == Origin::Root(Root::Trash)
+    }
+
+    pub(crate) fn locker(&self) -> Option<&str> {
+        self.trail.last()?.locker.as_deref()
+    }
+
+    pub(crate) fn holds(&self, locker: &str) -> bool {
+        self.trail
+            .iter()
+            .any(|crumb| crumb.locker.as_deref() == Some(locker))
+    }
+
+    pub(crate) fn outside(&self, locker: &str) -> Location {
+        let depth = self
+            .trail
+            .iter()
+            .position(|crumb| crumb.locker.as_deref() == Some(locker))
+            .unwrap_or(self.trail.len());
+        self.ancestor(depth)
     }
 
     pub(crate) fn entered(&self, crumb: Crumb) -> Location {
