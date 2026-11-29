@@ -7,6 +7,15 @@ use crate::scroll::place::{Place, ScrollPosition};
 use crate::scroll::reveal::Reveal;
 use crate::style::Axis;
 
+const LEAP: f32 = 48.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Following {
+    Pinned,
+    Leaping,
+    Gliding,
+}
+
 #[derive(Debug, Default)]
 pub struct Viewing {
     pub scroll: Scroll,
@@ -51,17 +60,20 @@ impl Viewing {
         }
     }
 
-    pub fn follow(&mut self, furthest: f32, flying: bool) {
+    pub fn follow(&mut self, furthest: f32, following: Following) {
         if furthest <= 0.0 {
             self.adrift = false;
         }
         if self.adrift {
             return;
         }
+        if following == Following::Leaping && furthest - self.scroll.target() > LEAP {
+            self.homing = true;
+        }
         if self.homing && bar::at_end(self.scroll.rendered(), furthest) {
             self.homing = false;
         }
-        match flying || self.homing {
+        match following == Following::Gliding || self.homing {
             true => self.scroll.aim(furthest),
             false => self.scroll.snap(furthest),
         }

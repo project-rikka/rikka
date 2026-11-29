@@ -2,7 +2,7 @@ use std::hash::Hash;
 
 use rikka_types::{Point, Rect, Size};
 use rikka_ui::scroll::bar::{self};
-use rikka_ui::scroll::{Place, ScrollPosition, Viewing};
+use rikka_ui::scroll::{Following, Place, ScrollPosition, Viewing};
 use rikka_ui::{
     Arranged, Axis, Behavior, Element, Event, EventCtx, Layout, Length, PaintCtx, Reveal, Style,
     Styled, View, Widget, hash_of,
@@ -129,7 +129,7 @@ impl Widget for Scrollable {
             .viewing
             .heed(self.place.as_ref(), furthest, bounds.height());
         if self.follow {
-            state.viewing.follow(furthest, true);
+            state.viewing.follow(furthest, Following::Gliding);
         }
         let offset = state.viewing.scroll.advance(ctx, Axis::Vertical, furthest);
         state.shown = ctx.snap(clamp_offset(offset, bounds, content));

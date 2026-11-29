@@ -5,4 +5,4 @@ mod viewing;
 
 pub use place::{Place, ScrollPosition};
 pub use reveal::Reveal;
-pub use viewing::Viewing;
+pub use viewing::{Following, Viewing};

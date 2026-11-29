@@ -495,7 +495,7 @@ pub fn transcript<C: Chat, V: View>(transcript: &Transcript, empty: impl FnOnce(
     .fill_width();
     column! {
         motion::swap(
-            LIST,
+            (LIST, thread),
             jump_to_end(list, &transcript.place)
                 .above(DOCK)
                 .grow(1.0)

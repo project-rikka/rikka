@@ -21,6 +21,12 @@ A high-performance Linux-only operating system built around its own Wayland comp
 - Layers are Bazel visibility: internal crates are visible only to `crates/`, `benchmarks/` and `xtask`; public crates are `//visibility:public` and also used by apps and system binaries; app-private crates only by their app. Apps and system binaries depend on public crates directly; there is no facade crate.
 - Everything targets Linux except `apps/general/` and the crates they reach, which also build for Windows: `--config=windows` (`//bazel/platforms:windows`) cross-compiles them on the same executors as `x86_64-pc-windows-gnullvm` with llvm-mingw (UCRT, toolchain runtime linked statically), and `NIX["windows_runtime"]` holds the DLLs and fonts a Windows install ships. Rust code splits platforms with `#[cfg(unix)]` / `#[cfg(windows)]`, each backend in its own module behind one API; Windows APIs come only from `@crates//:windows`. BUILD files pick platform deps with `select` on `@platforms//os:linux` / `@platforms//os:windows`, and a target that is Linux-only says `target_compatible_with = ["@platforms//os:linux"]`, so `bazel build --config=windows //...` skips it and everything above it. Tests run only on Linux; Windows code is checked by building with `--config=windows --config=check`. The other target is musl, for the static installer (`//bazel/platforms:linux_musl`).
 
+## Motion
+
+- Every interaction and every component animates. State changes crossfade. Changing values roll. Arriving items pop or unfold, and leaving ones leave as ghosts. Lists glide when they rearrange. Panes turn as pages. Selections slide as a pill. Popups pop from their anchor. Layout changes reshape. A new widget, view, app or shell feature is done only when each of its state changes moves.
+- Motion is Material 3 standard only, through `rikka_ui::motion` (also in `rikka_app::prelude`): code names its tokens, transitions and helpers (`swap`, `through`, `roll`, `mark`, `unfold`, `advance`, `reshape`, `orders_by`, `page_stack`, `collapsible`, `dismissible`, `PaintCtx::presence`), never durations, curves or springs. Apps keep no motion module or token of their own; missing vocabulary goes into the toolkit for everyone.
+- Direct manipulation (drags, drawing, scrubbing) follows the input without smoothing. Glass slides, never fades. Lazy collection cells carry no keyed transitions, because re-realization would replay them. Live media and web views are never faded.
+
 ## Commands
 
 | Task | Command |

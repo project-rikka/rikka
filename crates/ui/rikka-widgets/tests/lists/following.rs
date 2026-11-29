@@ -16,6 +16,7 @@ const SETTLED: usize = 40;
 const TAIL: usize = usize::MAX;
 const NOTCH: f32 = 48.0;
 const GROWTH: f32 = 6.0;
+const ANSWER: f32 = 400.0;
 const REACH: f32 = 800.0;
 
 fn height_of(id: usize) -> f32 {
@@ -219,4 +220,19 @@ fn shrunk_bottom_resumes_following() {
     if let Err(why) = talking.is_carried() {
         panic!("{why}");
     }
+}
+
+#[test]
+fn answer_glides_into_view() {
+    let mut talking = Talking::new();
+    talking.grows(ANSWER);
+    let first = talking.foot().expect("tail shown");
+    talking.rests();
+
+    assert!(
+        first > talking.bottom + 1.0 && talking.follows(),
+        "foot at {first} on the first frame, {:?} at rest, bottom {}",
+        talking.foot(),
+        talking.bottom
+    );
 }
