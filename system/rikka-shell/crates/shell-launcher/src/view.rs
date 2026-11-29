@@ -2,7 +2,7 @@ use rikka_theme::Corner;
 use rikka_types::{Key, Modifiers};
 use rikka_ui::{
     Align, Curve, DurationToken, Easing, Element, IconSource, Inset, Justify, Label, Length,
-    MaterialSymbol, Motion, Property, Space, Spring, Styled, TextStyled, View, fade, is_exiting,
+    MaterialSymbol, Motion, Property, Space, Styled, TextStyled, View, fade, is_exiting, motion,
     offset, palette, scale, text, tr,
 };
 use rikka_widgets::{
@@ -55,7 +55,7 @@ pub(crate) fn view(launcher: &Launcher) -> impl View {
                     .max_width(Length::portion(0.94))
                     .transition(
                         (fade() + scale(ENTER_FROM))
-                            .enter(Curve::Spring(Spring::DEFAULT_SPATIAL))
+                            .enter(motion::SWELL)
                             .exit(Motion::exit(EXIT_DURATION).curve(Property::Effects)),
                     );
             }

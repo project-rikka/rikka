@@ -404,7 +404,7 @@ fn offered(composer: &Composer) -> Option<Element> {
             .width(OFFERS)
             .build()
             .anchored(Anchor::above(FIELD).offset(0.0, -Space::TIGHT.px()))
-            .transition(pop()),
+            .transition(emerge()),
     )
 }
 

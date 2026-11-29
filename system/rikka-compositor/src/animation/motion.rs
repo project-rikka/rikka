@@ -8,7 +8,7 @@ use super::stepper::Stepper;
 use super::track::Track;
 use crate::render::Visual;
 
-const ENTRANCE: Curve = Curve::Spring(Spring::FAST_SPATIAL);
+const ENTRANCE: Curve = Curve::Spring(Spring::FAST_EXPRESSIVE);
 
 const REVEAL: Curve = Curve::Spring(Spring::DEFAULT_EFFECTS);
 
@@ -17,7 +17,7 @@ const DEPARTURE: Curve = Curve::Tween {
     duration: DurationToken::Short4,
 };
 
-const RESHAPE: Curve = Motion::Standard.curve(Property::Spatial);
+const RESHAPE: Curve = Motion::Expressive.curve(Property::Spatial);
 
 const RESTORE: Curve = Curve::Tween {
     easing: Easing::Emphasized,

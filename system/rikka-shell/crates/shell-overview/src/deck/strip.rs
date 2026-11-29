@@ -1,5 +1,5 @@
 use rikka_session::gestures::Axis;
-use rikka_ui::{Curve, DurationToken, Motion, PaintCtx, Property, Spring, is_exiting};
+use rikka_ui::{Curve, Motion, PaintCtx, Property, Spring, is_exiting};
 use shell_wallpaper::stage::lerp;
 
 use super::{Aim, Deck, DeckState};
@@ -10,7 +10,7 @@ const SPREAD: &str = "spread";
 
 const STRIP: &str = "strip";
 
-const ARRIVING: Curve = Motion::enter(DurationToken::Medium2).curve(Property::Spatial);
+const ARRIVING: Curve = Curve::Spring(Spring::SLOW_EXPRESSIVE);
 
 const DEPARTING: Curve = Motion::exit(EXIT_DURATION).curve(Property::Spatial);
 
@@ -70,7 +70,7 @@ impl Deck {
             false => ARRIVING,
         };
         ctx.progress(SPREAD, !is_exiting(), entering, DEPARTING)
-            .clamp(0.0, 1.0)
+            .max(0.0)
     }
 
     pub(super) fn focus(

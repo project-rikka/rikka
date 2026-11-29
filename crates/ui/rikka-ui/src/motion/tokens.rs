@@ -34,6 +34,10 @@ pub const UNVEIL: Curve = tween(Easing::StandardDecel, DurationToken::Medium3);
 
 pub const POP: Curve = Curve::Spring(Spring::new(0.9, 1000.0));
 
+pub const BOUNCE: Curve = Curve::Spring(Spring::FAST_EXPRESSIVE);
+
+pub const SWELL: Curve = Curve::Spring(Spring::DEFAULT_EXPRESSIVE);
+
 pub const MORPH: Curve = Curve::Spring(Spring::FAST_SPATIAL);
 
 pub const INDICATOR: Curve = Curve::Spring(Spring::new(1.0, 520.0));

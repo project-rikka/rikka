@@ -101,7 +101,7 @@ impl Widget for Overlay {
             let mut tools = Vec::new();
             if let Some(id) = state.ringed.filter(|_| ring_present > 0.0) {
                 let steady = self.selected.is_some() && !shot.moving && grabbed.is_none();
-                let tools_present = ctx.progress(TOOLS, steady, motion::POP, motion::POP_OUT);
+                let tools_present = ctx.progress(TOOLS, steady, motion::BOUNCE, motion::POP_OUT);
                 if let Some(selection) = shown.selection(id, fresh, ctx) {
                     ctx.with_opacity(ring_present, |ctx| shown.ring(selection.rect, ctx));
                     if tools_present > 0.0 {

@@ -1,7 +1,7 @@
 use rikka_types::{Key, PointerButton};
 use rikka_ui::{
     Action, Behavior, Corner, Element, Event, EventCtx, Inset, IntoHandler, Layout, Length,
-    PaintCtx, Quad, View, Widget, pop,
+    PaintCtx, Quad, View, Widget, emerge,
 };
 
 const PADDING: f32 = 12.0;
@@ -93,6 +93,6 @@ impl std::fmt::Debug for Popover {
 impl View for Popover {
     fn build(mut self) -> Element {
         let content = std::mem::replace(&mut self.content, Element::empty());
-        Element::with_children(self, vec![content]).transition(pop())
+        Element::with_children(self, vec![content]).transition(emerge())
     }
 }

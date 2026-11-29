@@ -4,7 +4,7 @@ use rikka_types::{Key, Modifiers};
 use rikka_ui::text::{TextStyled, text};
 use rikka_ui::{
     Anchor, Corner, Curve, DurationToken, Easing, Element, Handler, IntoHandler, Label, Space,
-    Spring, Styled, View, fade, palette, scale, tr,
+    Styled, View, fade, motion, palette, scale, tr,
 };
 
 use crate::blocks::container::{Container, container};
@@ -14,7 +14,6 @@ use crate::blocks::spacer::spacer;
 use crate::controls::button::button;
 
 const SHEET_FROM: f32 = 0.88;
-const ENTRANCE: Curve = Curve::Spring(Spring::DEFAULT_SPATIAL);
 const EXIT: Curve = Curve::Tween {
     easing: Easing::EmphasizedAccel,
     duration: DurationToken::Short4,
@@ -96,7 +95,7 @@ impl View for Sheet {
             None => self.panel,
         };
         let element = panel
-            .transition((fade() + scale(SHEET_FROM)).enter(ENTRANCE).exit(EXIT))
+            .transition((fade() + scale(SHEET_FROM)).enter(motion::SWELL).exit(EXIT))
             .build();
         self.placing
             .into_iter()

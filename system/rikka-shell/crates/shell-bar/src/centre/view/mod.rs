@@ -19,8 +19,8 @@ use rikka_settings::session::appearance::TaskbarPosition;
 use rikka_theme::Corner;
 use rikka_types::{Key, Modifiers, Point};
 use rikka_ui::{
-    Align, Curve, DurationToken, Inset, Justify, Motion, Property, Space, Spring, Styled, View,
-    fade, is_exiting, offset, palette, scale,
+    Align, DurationToken, Inset, Justify, Motion, Property, Space, Styled, View, fade, is_exiting,
+    motion, offset, palette, scale,
 };
 use rikka_widgets::{column, container, page_stack};
 use shell_feeds::Daemons;
@@ -48,7 +48,7 @@ pub(crate) fn view(centre: &Centre) -> impl View {
                     .width(centre::WIDTH)
                     .transition(
                         (fade() + scale(ENTER_FROM) + offset(placed.drop.x, placed.drop.y))
-                            .enter(Curve::Spring(Spring::DEFAULT_SPATIAL))
+                            .enter(motion::SWELL)
                             .exit(Motion::exit(EXIT_DURATION).curve(Property::Effects)),
                     );
             }

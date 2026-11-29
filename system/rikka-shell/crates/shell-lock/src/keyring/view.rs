@@ -39,7 +39,7 @@ pub(super) fn view(dialog: &Dialog) -> impl View {
                         .max_width(Length::portion(0.92))
                         .transition(
                             (fade() + scale(ENTER_FROM))
-                                .enter(rikka_ui::motion::POP)
+                                .enter(motion::SWELL)
                                 .exit(Motion::exit(EXIT_DURATION).curve(Property::Effects)),
                         );
                 }
