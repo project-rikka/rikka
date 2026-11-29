@@ -367,7 +367,7 @@ impl<'a> Panel<'a> {
 
         let lane = self.lane(furthest);
         let hovered = ctx.hovered();
-        ctx.popped(shown, pivot, |ctx| {
+        ctx.emerged(shown, pivot, |ctx| {
             ctx.draw_pane(
                 Quad::new(bounds)
                     .fill(palette.surface)
@@ -494,7 +494,7 @@ impl Listing {
         if std::mem::take(&mut self.unseen) {
             ctx.restart(OPEN);
         }
-        self.drawn = ctx.progress(OPEN, open, motion::POP, motion::POP_OUT);
+        self.drawn = ctx.progress(OPEN, open, motion::BOUNCE, motion::POP_OUT);
         self.drawn
     }
 

@@ -255,7 +255,7 @@ fn lock(code: Option<String>) -> Element {
                     .radius(Corner::Control)
                     .build()
                     .anchored(Anchor::above(MARK).offset(0.0, -4.0))
-                    .transition(pop()),
+                    .transition(emerge()),
             );
         }
         row_of(layers)

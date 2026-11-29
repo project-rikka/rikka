@@ -7,6 +7,7 @@ use crate::spring::Spring;
 pub enum Motion {
     #[default]
     Standard,
+    Expressive,
     Custom {
         easing: Easing,
         duration: DurationToken,
@@ -45,6 +46,10 @@ impl Motion {
         match self {
             Self::Standard => Curve::Spring(match property {
                 Property::Spatial => Spring::DEFAULT_SPATIAL,
+                Property::Effects => Spring::DEFAULT_EFFECTS,
+            }),
+            Self::Expressive => Curve::Spring(match property {
+                Property::Spatial => Spring::DEFAULT_EXPRESSIVE,
                 Property::Effects => Spring::DEFAULT_EFFECTS,
             }),
             Self::Custom { easing, duration } => Curve::Tween { easing, duration },

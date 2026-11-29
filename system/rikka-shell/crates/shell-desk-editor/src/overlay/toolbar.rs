@@ -43,7 +43,7 @@ impl Bar {
             false => Point::new(bar.center().x, bar.min_y()),
         };
         let mut tools = Vec::new();
-        ctx.popped(shown, pivot, |ctx| tools = self.paint(bar, theme, ctx));
+        ctx.emerged(shown, pivot, |ctx| tools = self.paint(bar, theme, ctx));
         tools
     }
 

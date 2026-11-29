@@ -124,12 +124,12 @@ impl Widget for Panel {
         let palette = palette();
         let origin = ctx.bounds().origin;
         let shape = RoundedRect::new(self.laid.panel.translate(origin), Corner::Window.radius());
-        let shown = ctx.progress("shown", !self.leaving, motion::POP, motion::POP_OUT);
+        let shown = ctx.progress("shown", !self.leaving, motion::BOUNCE, motion::POP_OUT);
         state.scroll = self.laid.scrolled_to(self.selected, state.scroll);
         state.scrolled = ctx.animate_curve("scroll", state.scroll, motion::SCROLL);
         let lift = Point::new(origin.x, origin.y - state.scrolled);
         let viewport = self.laid.viewport.translate(origin);
-        ctx.popped(shown, shape.rect.center(), |ctx| {
+        ctx.emerged(shown, shape.rect.center(), |ctx| {
             ctx.draw_quad(
                 Quad::new(shape.rect)
                     .fill(palette.surface)

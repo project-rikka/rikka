@@ -27,7 +27,7 @@ pub(crate) fn view(chat: &Chat) -> Option<Element> {
             .gap(Space::SNUG)
             .align_items(Align::Center)
             .build()
-            .transition(pop()),
+            .transition(emerge()),
     )
 }
 

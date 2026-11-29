@@ -3,7 +3,7 @@ use std::hash::Hash;
 use rikka_symbols::MaterialSymbol;
 use rikka_theme::Palette;
 use rikka_types::{Key, Modifiers};
-use rikka_ui::motion::pop;
+use rikka_ui::motion::emerge;
 use rikka_ui::search::{Action, Query, Rule, Search, Step};
 use rikka_ui::text::{Label, TextDocument, TextStyled, text};
 use rikka_ui::{
@@ -309,7 +309,7 @@ impl View for FindBar {
             Some(anchor) => panel.anchored(anchor),
             None => panel,
         };
-        panel.transition(pop())
+        panel.transition(emerge())
     }
 }
 

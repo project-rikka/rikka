@@ -263,6 +263,17 @@ pub const fn pop() -> Transition {
     symmetric(POPPED, motion::POP, motion::POP_OUT)
 }
 
+pub(crate) const EMERGED: Pose = Pose {
+    opacity: 0.0,
+    scale: 0.85,
+    about_anchor: true,
+    ..Pose::REST
+};
+
+pub const fn emerge() -> Transition {
+    symmetric(EMERGED, motion::BOUNCE, motion::POP_OUT)
+}
+
 pub const fn fade_through() -> Transition {
     Transition {
         arrive: faded(0.0, 0.92),

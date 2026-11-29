@@ -14,6 +14,9 @@ impl Spring {
     pub const FAST_SPATIAL: Self = Self::new(0.9, 1400.0);
     pub const DEFAULT_SPATIAL: Self = Self::new(0.9, 700.0);
     pub const SLOW_SPATIAL: Self = Self::new(0.9, 300.0);
+    pub const FAST_EXPRESSIVE: Self = Self::new(0.6, 800.0);
+    pub const DEFAULT_EXPRESSIVE: Self = Self::new(0.8, 380.0);
+    pub const SLOW_EXPRESSIVE: Self = Self::new(0.8, 200.0);
     pub const FAST_EFFECTS: Self = Self::new(1.0, 3800.0);
     pub const DEFAULT_EFFECTS: Self = Self::new(1.0, 1600.0);
     pub const SLOW_EFFECTS: Self = Self::new(1.0, 800.0);

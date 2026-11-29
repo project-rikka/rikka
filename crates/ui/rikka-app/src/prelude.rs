@@ -23,7 +23,7 @@ pub use rikka_ui::{
     TextColor, TextDocument, TextRole, TextRun, TextSpan, TextStyle, TextStyled, Tooltip,
     TooltipSide, Tracked, TrackedVec, Transition, Vector, VectorKey, VectorSource, Version,
     Versions, VideoController, VideoState, View, Watchers, Weight, Widget, WindowRequest, Wipe,
-    after, after_keyed, cancel, component, component_with, container_transform, env, every,
+    after, after_keyed, cancel, component, component_with, container_transform, emerge, env, every,
     every_keyed, fade, fade_scale, fade_through, fetch, fetch_blocking, font, local_state,
     measure_text, offset, palette, pop, request_frame, request_window, scale, scope, send_command,
     set_text_of, shared_axis_x, shared_axis_y, shared_axis_z, skip_view, slide, spawn,

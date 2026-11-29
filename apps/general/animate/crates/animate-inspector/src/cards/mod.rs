@@ -58,7 +58,7 @@ pub fn cards(desk: Desk<'_>) -> Option<Element> {
             .width(WIDTH)
             .build()
             .keyed(STACK)
-            .transition(pop())
+            .transition(emerge())
             .anchored(Anchor::new(CORNER, AnchorEdge::BelowEnd).offset(-EDGE, EDGE)),
     )
 }
