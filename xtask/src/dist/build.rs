@@ -96,7 +96,7 @@ fn pack_component(
         Path::new(PREFIX),
         &tree,
     )?;
-    refuse_store_paths(&laid)?;
+    refuse_store_paths(laid.files().map(Path::to_path_buf))?;
 
     let mut assets = BTreeMap::new();
     let mut links = BTreeMap::new();
@@ -156,12 +156,20 @@ fn pack_component(
     })
 }
 
-fn refuse_store_paths(laid: &Laid) -> Result<()> {
+fn refuse_store_paths(files: impl IntoIterator<Item = PathBuf>) -> Result<()> {
     let finder = memmem::Finder::new(STORE);
     let mut found = Vec::new();
-    for file in laid.files() {
-        let bytes =
-            std::fs::read(file).with_context(|| format!("failed to read {}", file.display()))?;
+    for file in files {
+        let metadata = std::fs::symlink_metadata(&file)
+            .with_context(|| format!("failed to inspect {}", file.display()))?;
+        let bytes = if metadata.is_symlink() {
+            std::fs::read_link(&file)
+                .with_context(|| format!("failed to read the link {}", file.display()))?
+                .into_os_string()
+                .into_encoded_bytes()
+        } else {
+            std::fs::read(&file).with_context(|| format!("failed to read {}", file.display()))?
+        };
         if finder.find(&bytes).is_some() {
             found.push(file.display().to_string());
         }
@@ -173,6 +181,33 @@ fn refuse_store_paths(laid: &Laid) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn entries_under(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut entries = Vec::new();
+    let mut folders = vec![root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let listing = std::fs::read_dir(&folder)
+            .with_context(|| format!("failed to read {}", folder.display()))?;
+        for entry in listing {
+            let entry = entry.with_context(|| format!("failed to read {}", folder.display()))?;
+            let kind = entry
+                .file_type()
+                .with_context(|| format!("failed to inspect {}", entry.path().display()))?;
+            if kind.is_dir() {
+                folders.push(entry.path());
+            } else {
+                entries.push(entry.path());
+            }
+        }
+    }
+    entries.sort();
+    Ok(entries)
+}
+
+fn pack_asset(folder: &Path, shared: &Shared, out: &Path) -> Result<Packed> {
+    refuse_store_paths(entries_under(folder)?)?;
+    pack_named(folder, shared.name, shared.name, out)
 }
 
 fn used(workspace: &Path, component: &Component) -> Result<Vec<&'static Shared>> {
@@ -202,12 +237,12 @@ fn pack_supplied(shared: &Shared, variable: &str, stage: &Path, out: &Path) -> R
         let name = source.file_name().context("listed files have names")?;
         host::copy(&source, &folder.join(name))?;
     }
-    pack_named(&folder, shared.name, shared.name, out)
+    pack_asset(&folder, shared, out)
 }
 
 fn pack_built(workspace: &Path, shared: &Shared, package: &str, out: &Path) -> Result<Packed> {
     let built = bazel::build(workspace, Profile::Dist, [package])?;
-    pack_named(built.only(package)?, shared.name, shared.name, out)
+    pack_asset(built.only(package)?, shared, out)
 }
 
 fn relative(root: &Path, files: &[PathBuf]) -> Result<Vec<String>> {
