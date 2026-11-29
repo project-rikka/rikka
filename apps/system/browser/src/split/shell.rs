@@ -1,3 +1,4 @@
+use browser_pages::Cause;
 use browser_store::SplitGroupId;
 use rikka_app::prelude::*;
 
@@ -7,32 +8,38 @@ use browser_model::Arrangement;
 use browser_model::{Home, PinnedItem, Placement, Row, Slot, TabId, Target};
 
 impl Shell {
+    pub(crate) fn open_in_split(&mut self, url: String) {
+        let anchor = self.focused_tab();
+        let opened = {
+            let mut model = self.browser().edit();
+            let placement = anchor.map_or(Placement::Top, Placement::After);
+            let opened = model.open_tab(self.id(), Some(url), placement, true);
+            if let Some(tab_entry) = opened.and_then(|tab| model.tab_mut(tab)) {
+                tab_entry.visit_tracker.set_cause(Cause::Link);
+            }
+            opened
+        };
+        if let (Some(anchor), Some(opened)) = (anchor, opened) {
+            self.refer(opened, anchor);
+            self.join_pane(anchor, opened, Arrangement::SideBySide, true);
+        }
+        self.changed();
+    }
+
     pub(crate) fn split_with_new_tab(&mut self) {
         let Some(anchor) = self.focused_tab() else {
             self.new_tab();
             return;
         };
-        let start_page = self.browser().start_page();
         let opened =
             self.browser()
                 .edit()
-                .open_tab(self.id(), start_page, Placement::After(anchor), true);
+                .open_tab(self.id(), None, Placement::After(anchor), true);
         if let Some(opened) = opened {
             self.join_pane(anchor, opened, Arrangement::SideBySide, true);
         }
         self.changed();
         self.focus_address();
-    }
-
-    pub(crate) fn open_link_in_split(&mut self, anchor: TabId, url: String) {
-        let opened = self
-            .browser()
-            .edit()
-            .open_tab(self.id(), url, Placement::After(anchor), true);
-        if let Some(opened) = opened {
-            self.join_pane(anchor, opened, Arrangement::SideBySide, true);
-        }
-        self.changed();
     }
 
     pub(crate) fn add_to_split(&mut self, tab: TabId) {
@@ -61,10 +68,12 @@ impl Shell {
 
     pub(crate) fn arrange_split(&mut self, group: SplitGroupId, arrangement: Arrangement) {
         self.browser().edit().arrange_split(group, arrangement);
+        self.schedule_save();
     }
 
     pub(crate) fn resize_split(&mut self, group: SplitGroupId, divider: usize, ratio: f32) {
         self.browser().edit().resize_split(group, divider, ratio);
+        self.schedule_save();
     }
 
     pub(crate) fn focus_pane(&mut self, tab: TabId) {
@@ -133,9 +142,14 @@ impl Shell {
     }
 
     fn join_pane(&mut self, anchor: TabId, tab: TabId, along: Arrangement, after: bool) -> bool {
-        self.browser()
+        let joined = self
+            .browser()
             .edit()
-            .split_beside(self.id(), anchor, tab, along, after)
+            .split_beside(self.id(), anchor, tab, along, after);
+        if joined {
+            self.schedule_save();
+        }
+        joined
     }
 
     fn pane_for(&mut self, row: Row, anchor: TabId) -> Option<TabId> {
@@ -158,7 +172,11 @@ impl Shell {
             Row::Pin(PinnedItem::Folder(_)) => return None,
             Row::Favorite(favorite) => {
                 let url = model.favorites.find(favorite)?.1.saved.url.clone();
-                model.open_tab(window, url, Placement::After(anchor), true)?
+                let opened = model.open_tab(window, Some(url), Placement::After(anchor), true)?;
+                if let Some(tab_entry) = model.tab_mut(opened) {
+                    tab_entry.visit_tracker.set_cause(Cause::Generated);
+                }
+                opened
             }
         };
         model.select(window, anchor);

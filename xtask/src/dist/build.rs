@@ -3,16 +3,15 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use memchr::memmem;
-use rikka_web_crx::Version;
 
 use crate::bazel::{self, Profile};
 use crate::components::COMPONENTS;
+use crate::dist::about;
 use crate::dist::archive::{ARCHIVE_SUFFIX, pack_as, pack_named};
 use crate::dist::release::{Entry, Fragment, Packed, SYSTEM, Source, write_json};
-use crate::dist::{about, extension};
 use crate::host;
-use crate::shipped::{Component, Contents, Distributed, PORTALS, SHARED, Shared};
-use crate::tree::{self, Laid};
+use crate::shipped::{Component, Contents, PORTALS, Provision, SHARED, Shared};
+use crate::tree;
 
 const PREFIX: &str = "@out@";
 
@@ -57,19 +56,6 @@ pub(crate) fn build(workspace: &Path, orders: &[Order], out: &Path) -> Result<Ve
     for order in orders {
         check_version(&order.version)?;
     }
-    let stamps = orders
-        .iter()
-        .map(|order| {
-            let ships_extensions = order
-                .component
-                .contents()
-                .iter()
-                .any(|contents| !contents.extensions.is_empty());
-            ships_extensions
-                .then(|| extension::stamp(workspace, &order.version))
-                .transpose()
-        })
-        .collect::<Result<Vec<_>>>()?;
     let parts: Vec<Contents> = orders
         .iter()
         .flat_map(|order| order.component.contents())
@@ -79,9 +65,9 @@ pub(crate) fn build(workspace: &Path, orders: &[Order], out: &Path) -> Result<Ve
 
     let stage = out.join(STAGE);
     let mut fragments = Vec::new();
-    for (order, stamp) in orders.iter().zip(stamps) {
+    for order in orders {
         host::reset_dir(&stage)?;
-        let fragment = pack_component(workspace, &built, order, stamp, &revision, &stage, out)?;
+        let fragment = pack_component(workspace, &built, order, &revision, &stage, out)?;
         write_json(&out.join(format!("{}.json", fragment.id)), &fragment)?;
         println!(
             "packed {} {} into {}",
@@ -97,7 +83,6 @@ fn pack_component(
     workspace: &Path,
     built: &bazel::BuildOutput,
     order: &Order,
-    stamp: Option<Version>,
     revision: &str,
     stage: &Path,
     out: &Path,
@@ -111,19 +96,19 @@ fn pack_component(
         Path::new(PREFIX),
         &tree,
     )?;
-    refuse_store_paths(&laid)?;
-    let extensions = match stamp {
-        Some(stamp) => extension::sign(&component.contents(), built, stamp, &tree)?,
-        None => Vec::new(),
-    };
+    refuse_store_paths(laid.files().map(Path::to_path_buf))?;
 
     let mut assets = BTreeMap::new();
     let mut links = BTreeMap::new();
     for shared in used(workspace, component)? {
-        let name = match shared.distributed {
-            Distributed::Flake => shared.name.to_owned(),
-            Distributed::Asset => {
-                let packed = pack_asset(shared, stage, out)?;
+        let packed = match shared.provision {
+            Provision::Flake { .. } => None,
+            Provision::Asset { variable } => Some(pack_supplied(shared, variable, stage, out)?),
+            Provision::Built { package, .. } => Some(pack_built(workspace, shared, package, out)?),
+        };
+        let name = match packed {
+            None => shared.name.to_owned(),
+            Some(packed) => {
                 let id = packed
                     .file
                     .strip_suffix(ARCHIVE_SUFFIX)
@@ -159,7 +144,6 @@ fn pack_component(
             .any(|contents| contents.data.iter().any(|data| data.into == PORTALS)),
         templates: relative(&tree, &laid.templates)?,
         links,
-        extensions,
         source: Source::Local {
             file: packed.file.clone(),
         },
@@ -172,12 +156,20 @@ fn pack_component(
     })
 }
 
-fn refuse_store_paths(laid: &Laid) -> Result<()> {
+fn refuse_store_paths(files: impl IntoIterator<Item = PathBuf>) -> Result<()> {
     let finder = memmem::Finder::new(STORE);
     let mut found = Vec::new();
-    for file in laid.files() {
-        let bytes =
-            std::fs::read(file).with_context(|| format!("failed to read {}", file.display()))?;
+    for file in files {
+        let metadata = std::fs::symlink_metadata(&file)
+            .with_context(|| format!("failed to inspect {}", file.display()))?;
+        let bytes = if metadata.is_symlink() {
+            std::fs::read_link(&file)
+                .with_context(|| format!("failed to read the link {}", file.display()))?
+                .into_os_string()
+                .into_encoded_bytes()
+        } else {
+            std::fs::read(&file).with_context(|| format!("failed to read {}", file.display()))?
+        };
         if finder.find(&bytes).is_some() {
             found.push(file.display().to_string());
         }
@@ -189,6 +181,33 @@ fn refuse_store_paths(laid: &Laid) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn entries_under(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut entries = Vec::new();
+    let mut folders = vec![root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let listing = std::fs::read_dir(&folder)
+            .with_context(|| format!("failed to read {}", folder.display()))?;
+        for entry in listing {
+            let entry = entry.with_context(|| format!("failed to read {}", folder.display()))?;
+            let kind = entry
+                .file_type()
+                .with_context(|| format!("failed to inspect {}", entry.path().display()))?;
+            if kind.is_dir() {
+                folders.push(entry.path());
+            } else {
+                entries.push(entry.path());
+            }
+        }
+    }
+    entries.sort();
+    Ok(entries)
+}
+
+fn pack_asset(folder: &Path, shared: &Shared, out: &Path) -> Result<Packed> {
+    refuse_store_paths(entries_under(folder)?)?;
+    pack_named(folder, shared.name, shared.name, out)
 }
 
 fn used(workspace: &Path, component: &Component) -> Result<Vec<&'static Shared>> {
@@ -212,13 +231,18 @@ fn used(workspace: &Path, component: &Component) -> Result<Vec<&'static Shared>>
     Ok(used)
 }
 
-fn pack_asset(shared: &Shared, stage: &Path, out: &Path) -> Result<Packed> {
+fn pack_supplied(shared: &Shared, variable: &str, stage: &Path, out: &Path) -> Result<Packed> {
     let folder = stage.join(shared.name);
-    for source in tree::listed(&tree::supplied(shared.variable)?)? {
+    for source in tree::listed(&tree::supplied(variable)?)? {
         let name = source.file_name().context("listed files have names")?;
         host::copy(&source, &folder.join(name))?;
     }
-    pack_named(&folder, shared.name, shared.name, out)
+    pack_asset(&folder, shared, out)
+}
+
+fn pack_built(workspace: &Path, shared: &Shared, package: &str, out: &Path) -> Result<Packed> {
+    let built = bazel::build(workspace, Profile::Dist, [package])?;
+    pack_asset(built.only(package)?, shared, out)
 }
 
 fn relative(root: &Path, files: &[PathBuf]) -> Result<Vec<String>> {

@@ -5,8 +5,8 @@ use anyhow::{Context, Result, bail};
 use rikka_instance::TAG_ENV;
 
 use crate::bazel::{self, Profile};
-use crate::components::{COMPONENTS, WEB_HOST};
-use crate::shipped::{Contents, Program, SHARED};
+use crate::components::COMPONENTS;
+use crate::shipped::{Contents, Program, Provision, SHARED};
 use crate::{host, tree};
 
 const TAG: &str = "dev";
@@ -16,8 +16,6 @@ const COMPOSITOR: &str = "rikka-compositor";
 const DATA_DIRS_ENV: &str = "XDG_DATA_DIRS";
 
 const DEFAULT_DATA_DIRS: &str = "/usr/local/share:/usr/share";
-
-const WEB_HOST_PATH_ENV: &str = "RIKKA_WEB_HOST_PATH";
 
 const SESSION_TREES: &str = ".bazel/session";
 
@@ -32,9 +30,10 @@ pub(crate) fn compositor(workspace: &Path, profile: Profile, arguments: &[String
     let staged = tree.with_extension(STAGED);
     host::reset_dir(&staged)?;
     let session = session();
-    let built = tree::build(workspace, profile, &session)?;
+    let shared = SHARED.iter().flat_map(tree::development_targets);
+    let built = bazel::build(workspace, profile, tree::targets(&session).chain(shared))?;
     let laid = tree::lay(workspace, &built, &session, &tree, &staged)?;
-    tree::link_shared(&staged)?;
+    tree::link_shared(&staged, &built)?;
     host::remove(&tree)?;
     std::fs::rename(&staged, &tree)
         .with_context(|| format!("failed to move {} to {}", staged.display(), tree.display()))?;
@@ -114,20 +113,35 @@ pub(crate) fn app(
             names.join(", ")
         );
     };
-    let built = bazel::build(workspace, profile, [application.target, WEB_HOST.target])?;
+    let mut used = Vec::new();
+    for shared in SHARED {
+        let needed = match shared.provision {
+            Provision::Built { .. } => {
+                bazel::depends_on(workspace, [application.target], shared.library)?
+            }
+            Provision::Flake { .. } | Provision::Asset { .. } => true,
+        };
+        if needed {
+            used.push(shared);
+        }
+    }
+    let shared = used
+        .iter()
+        .flat_map(|shared| tree::development_targets(shared));
+    let built = bazel::build(
+        workspace,
+        profile,
+        [application.target].into_iter().chain(shared),
+    )?;
     let program = built.program(application)?;
-    let web_host = built.program(&WEB_HOST)?;
 
     println!("\n===== starting {} as {TAG} =====", program.display());
     println!("  app id `{named}-{TAG}`; settings and data are shared with the installed {named}");
 
     let mut command = host::clean_command(program);
-    command
-        .args(arguments)
-        .env(TAG_ENV, TAG)
-        .env(WEB_HOST_PATH_ENV, web_host);
-    for shared in SHARED {
-        command.env(shared.found_by, tree::supplied(shared.variable)?);
+    command.args(arguments).env(TAG_ENV, TAG);
+    for shared in used {
+        command.env(shared.found_by, tree::development_path(shared, &built)?);
     }
     host::exec(&mut command)
 }

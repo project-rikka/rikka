@@ -1,24 +1,22 @@
 use std::future::Future;
 
-use crate::api::Cookie;
+use rikka_gecko_protocol::rikka::storage::Cookie;
+
 use crate::error::Result;
-use crate::opening::NewSessionRequest;
 use crate::process::profile::Profile;
 use crate::runtime::Runtime;
-use crate::script::UserScript;
-use crate::session::{Session, SessionSettings};
+use crate::session::{NewSessionRequest, Session, SessionSettings, UserContent};
 
 pub struct SignInPortal {
     session: Session,
 }
 
 impl SignInPortal {
-    pub fn open(url: &str, scripts: &[UserScript]) -> Result<SignInPortal> {
+    pub fn open(url: &str, content: UserContent) -> Result<SignInPortal> {
         let runtime = Runtime::builder().profile(Profile::Ephemeral).start()?;
-        for script in scripts {
-            runtime.register(script);
-        }
-        let session = runtime.session(SessionSettings::new().url(url))?;
+        let session = runtime.session(SessionSettings::new().private(true))?;
+        session.set_user_content(content);
+        session.load(url);
         Ok(SignInPortal { session })
     }
 
@@ -28,13 +26,21 @@ impl SignInPortal {
     }
 
     pub fn follow(&self, opening: NewSessionRequest) {
-        let url = opening.url.clone();
+        let uri = opening.uri.clone();
         opening.deny();
-        self.session.load(url);
+        self.session.load(uri);
     }
 
-    pub fn cookies(&self, url: &str) -> impl Future<Output = Result<Vec<Cookie>>> + Send + use<> {
-        self.session.runtime().storage().cookies(url)
+    pub fn cookies(&self, site: &str) -> impl Future<Output = Result<Vec<Cookie>>> + use<> {
+        let session = self.session.clone();
+        let site = site.to_owned();
+        async move {
+            session
+                .runtime()
+                .storage()
+                .cookies(site, &session.partition())
+                .await
+        }
     }
 }
 

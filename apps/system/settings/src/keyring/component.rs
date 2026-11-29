@@ -16,9 +16,9 @@ const APPS: [(&str, &str); 7] = [
     (schema::MCP, "settings.keyring.app.mcp"),
     (schema::DISCORD, "settings.keyring.app.discord"),
     (schema::MUSIC, "settings.keyring.app.music"),
+    (schema::PROTON, "settings.keyring.app.proton"),
     (schema::REMOTE, "settings.keyring.app.remote"),
     (schema::MINECRAFT, "settings.keyring.app.minecraft"),
-    (schema::GOOGLE, "settings.keyring.app.google"),
 ];
 
 #[derive(Debug, Default)]

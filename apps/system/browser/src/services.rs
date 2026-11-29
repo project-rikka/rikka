@@ -1,5 +1,6 @@
-use crate::chrome::Chrome;
 use crate::default_browser::DefaultBrowser;
+use crate::engine_settings::EngineBook;
+use crate::extensions::Extensions;
 use crate::page_services::PageServices;
 use crate::search::Searching;
 use crate::translate::Translations;
@@ -10,5 +11,6 @@ pub(crate) struct Services {
     pub(crate) page_services: PageServices,
     pub(crate) translations: Translations,
     pub(crate) default_browser: DefaultBrowser,
-    pub(crate) chrome: Chrome,
+    pub(crate) extensions: Extensions,
+    pub(crate) engine_settings: EngineBook,
 }

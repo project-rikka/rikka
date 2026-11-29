@@ -1,15 +1,28 @@
 use std::time::Duration;
 
-use browser_reader::{Article, Block, Error, Inline, Labels, Look, Result, extract, probe, render};
+use browser_reader::{
+    Article, Block, EXTRACT_SCRIPT, Inline, Labels, Look, PROBE_SCRIPT, parse, readable, render,
+};
 use futures_util::StreamExt;
-use rikka_web::{Event, Runtime, SessionSettings};
+use rikka_picture::SharedGpu;
+use rikka_test_renderer::TestRenderer;
+use rikka_web::{Event, Load, Runtime, RuntimeEvent, SessionSettings, World};
+use serde_json::Value;
 
-use crate::support::{PATIENCE, block_on, ready, served};
+const PATIENCE: Duration = Duration::from_secs(30);
+const STARTUP: Duration = Duration::from_secs(45);
+const WORLD: &str = "rikka-reader";
 
 struct Page {
-    readable: bool,
-    article: Result<Article>,
+    probe: Value,
+    extract: Value,
     took: Duration,
+}
+
+fn gpu() -> TestRenderer {
+    let renderer = rikka_test_renderer::renderer("browser-reader-test").expect("Vulkan 1.3 device");
+    SharedGpu::from_gpu(renderer.gpu()).publish();
+    renderer
 }
 
 fn based(html: &str, url: &str) -> String {
@@ -21,40 +34,63 @@ fn based(html: &str, url: &str) -> String {
 }
 
 fn read(html: &str, url: &str) -> Page {
-    let address = served(based(html, url));
-    let engine = Runtime::builder().start().expect("Chrome starts");
-    let page = block_on(async {
-        ready(&engine).await;
+    let _gpu = gpu();
+    let engine = Runtime::builder().start().expect("start installed engine");
+    let mut started = engine.events().expect("events not yet taken");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .expect("create tokio runtime");
+    let page = runtime.block_on(async {
+        tokio::time::timeout(STARTUP, async {
+            while let Some(event) = started.next().await {
+                match event {
+                    RuntimeEvent::Started { .. } => return,
+                    RuntimeEvent::Exited(exit) => panic!("engine exited: {exit:?}"),
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .expect("engine started in time");
         let view = engine
-            .session(SessionSettings::new().url(&address))
+            .session(SessionSettings::new())
             .expect("open session");
         let mut events = view.events().expect("events not yet taken");
-        tokio::time::timeout(PATIENCE, async {
+        view.load(Load::html(based(html, url)));
+        let loaded = tokio::time::timeout(PATIENCE, async {
             while let Some(event) = events.next().await {
                 match event {
-                    Event::Finished { url } if url == address => return,
+                    Event::PageStopped { success: true } => return,
+                    Event::PageStopped { success: false } => panic!("page load failed"),
                     Event::Closed(reason) => panic!("session closed: {reason:?}"),
+                    Event::LoadError(failure) => {
+                        panic!("page load failed: {:?}", failure.error)
+                    }
                     _ => {}
                 }
             }
             panic!("page events ended before load");
         })
-        .await
-        .expect("page loaded in time");
+        .await;
+        loaded.expect("page loaded in time");
+        let world = World::isolated(WORLD);
         let reading = std::time::Instant::now();
-        let readable = tokio::time::timeout(PATIENCE, probe(&view))
+        let probe = view
+            .evaluate(PROBE_SCRIPT, &world)
             .await
-            .expect("probe in time")
-            .expect("valid probe result");
-        let article = tokio::time::timeout(PATIENCE, extract(&view))
+            .expect("run probe script");
+        let extract = view
+            .evaluate(EXTRACT_SCRIPT, &world)
             .await
-            .expect("extraction in time");
+            .expect("run extraction script");
         Page {
-            readable,
-            article,
+            probe,
+            extract,
             took: reading.elapsed(),
         }
     });
+    drop(started);
     drop(engine);
     rikka_web::wait_for_closed_runtimes();
     page
@@ -116,8 +152,12 @@ fn news_article_keeps_story() {
         include_str!("fixtures/news.html"),
         "https://daily.example/2024/04/18/park",
     );
-    assert!(page.readable);
-    let article = page.article.unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        readable(&page.probe).expect("valid probe result"),
+        "{}",
+        page.probe
+    );
+    let article = parse(&page.extract).unwrap_or_else(|error| panic!("{error}: {}", page.extract));
     assert_eq!(
         article.title(),
         "City council approves the new riverside park"
@@ -205,8 +245,12 @@ fn portal_is_not_readable() {
         include_str!("fixtures/index.html"),
         "https://portal.example/",
     );
-    assert!(!page.readable);
-    assert!(matches!(page.article, Err(Error::NotReadable)));
+    assert!(
+        !readable(&page.probe).expect("valid probe result"),
+        "{}",
+        page.probe
+    );
+    assert!(parse(&page.extract).is_err(), "{}", page.extract);
 }
 
 #[test]
@@ -215,7 +259,7 @@ fn hostile_page_cannot_inject_markup() {
         include_str!("fixtures/hostile.html"),
         "https://hostile.example/story",
     );
-    let article = page.article.unwrap_or_else(|error| panic!("{error}"));
+    let article = parse(&page.extract).unwrap_or_else(|error| panic!("{error}: {}", page.extract));
     let html = render(&article, &Look::default(), &Labels::default());
     let body = &html[html.find("<body>").expect("body element")..];
     assert!(!html.contains("<script"), "{html}");
@@ -243,8 +287,8 @@ fn large_page_extracts_in_bounded_time() {
     );
     let page = read(&html, "https://long.example/read");
     assert!(page.took < Duration::from_secs(20));
-    assert!(page.readable);
-    let article = page.article.unwrap_or_else(|error| panic!("{error}"));
+    assert!(readable(&page.probe).expect("valid probe result"));
+    let article = parse(&page.extract).unwrap_or_else(|error| panic!("{error}"));
     assert!(article.blocks().len() > 1_000);
     assert!(!text_of(&article).contains("Navigation entry"));
 }

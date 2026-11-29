@@ -82,24 +82,31 @@ fn rejects_unknown_messages() {
 }
 
 #[test]
-fn watches_parse_and_commands_answer() {
-    let watch = Message::parse(&json!({
+fn translator_travels_only_to_frames_without_it() {
+    let watch = |translator: bool| match Message::parse(&json!({
         "kind": "watch",
         "top": false,
-        "session": 3,
-        "display": "bilingual",
-    }));
+        "session": null,
+        "display": null,
+        "translator": translator,
+    })) {
+        Ok(Message::Watch(watch)) => watch,
+        other => panic!("expected a watch, got {other:?}"),
+    };
+    let bare = watch(false);
+    let loaded = watch(true);
     assert_eq!(
-        watch.expect("watch message"),
-        Message::Watch(Watch {
+        bare,
+        Watch {
             top: false,
-            session: Some(3),
-            display: Some(Display::Bilingual),
-        })
+            session: None,
+            display: None,
+            translator: false,
+        }
     );
     assert!(matches!(
-        Message::parse(&json!({"kind": "watch"})),
-        Err(Error::Malformed("top"))
+        Message::parse(&json!({"kind": "watch", "top": true})),
+        Err(Error::Malformed("translator"))
     ));
 
     let translate = Command::Translate {
@@ -108,11 +115,16 @@ fn watches_parse_and_commands_answer() {
         display: Display::Replace,
         code: CodeMode::Comments,
     };
-    assert_eq!(
-        translate.answer(),
-        json!({"do": "translate", "session": 3, "to": "ja", "display": "replace", "code": "comments"})
+    let sent = translate.answer(&bare);
+    assert_eq!(sent["do"], "translate");
+    assert_eq!(sent["to"], "ja");
+    assert!(
+        sent["translator"]
+            .as_str()
+            .is_some_and(|source| source.starts_with("((host) =>"))
     );
-    assert_eq!(Command::Restore.answer(), json!({"do": "restore"}));
+    assert!(translate.answer(&loaded).get("translator").is_none());
+    assert!(Command::Restore.answer(&bare).get("translator").is_none());
 }
 
 #[test]

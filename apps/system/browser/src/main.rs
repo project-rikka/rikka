@@ -2,22 +2,26 @@ mod address;
 mod alerts;
 mod boot;
 mod browser;
-mod chrome;
 mod command;
 mod command_bar;
 mod content;
 mod corners;
 mod default_browser;
-mod devtools;
 mod downloads;
+mod engine_settings;
 mod engines;
 mod extensions;
 mod favicons;
+mod find;
 mod geometry;
 mod gestures;
+mod home;
+mod https;
 mod internal;
+mod interstitial;
 mod keys;
 mod launch;
+mod link;
 mod little;
 mod memory_saver;
 mod menus;
@@ -29,6 +33,7 @@ mod page_services;
 mod peek;
 mod reader;
 mod relay;
+mod requests;
 mod search;
 mod sections;
 mod services;
@@ -75,8 +80,12 @@ fn open_windows(boot: &Rc<Boot>, open: LaunchRequest) -> Vec<Window<Shell>> {
         return vec![shell::first_window(
             Rc::clone(boot),
             private,
-            seeded(addresses),
+            WindowContent::Start(addresses),
         )];
+    };
+    let seeded = |addresses: Vec<String>| match addresses.is_empty() {
+        true => WindowContent::Blank,
+        false => WindowContent::Addresses(addresses),
     };
     if kind == Kind::Main
         && let Some(sender) = browser
@@ -88,13 +97,25 @@ fn open_windows(boot: &Rc<Boot>, open: LaunchRequest) -> Vec<Window<Shell>> {
         let _ = sender.send(move |shell: &mut Shell| shell.open_addresses(addresses, token));
         return Vec::new();
     }
-    vec![shell::window(browser, private, seeded(addresses))]
-}
-
-fn seeded(addresses: Vec<String>) -> WindowContent {
-    match addresses.is_empty() {
-        true => WindowContent::Start,
-        false => WindowContent::Addresses(addresses),
+    if private {
+        return vec![shell::window(browser, true, seeded(addresses))];
+    }
+    match browser
+        .take_reopening()
+        .filter(|reopening| !reopening.is_empty())
+    {
+        Some(reopening) => {
+            let mut addresses = Some(addresses);
+            reopening
+                .into_iter()
+                .map(|window| {
+                    let content =
+                        WindowContent::Reopen(window, addresses.take().unwrap_or_default());
+                    shell::window(browser, false, content)
+                })
+                .collect()
+        }
+        None => vec![shell::window(browser, false, seeded(addresses))],
     }
 }
 

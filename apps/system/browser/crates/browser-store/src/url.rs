@@ -1,4 +1,9 @@
-fn authority(url: &str) -> Option<&str> {
+struct Parts<'a> {
+    authority: &'a str,
+    rest: &'a str,
+}
+
+fn split(url: &str) -> Option<Parts<'_>> {
     let (scheme, after) = url.split_once("://")?;
     if scheme.is_empty()
         || !scheme
@@ -8,12 +13,11 @@ fn authority(url: &str) -> Option<&str> {
         return None;
     }
     let end = after.find(['/', '?', '#']).unwrap_or(after.len());
-    let authority = &after[..end];
-    Some(
-        authority
-            .rsplit_once('@')
-            .map_or(authority, |(_, host)| host),
-    )
+    let (authority, rest) = after.split_at(end);
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    Some(Parts { authority, rest })
 }
 
 fn strip_port(authority: &str) -> &str {
@@ -28,6 +32,34 @@ fn strip_port(authority: &str) -> &str {
 }
 
 pub(crate) fn host(url: &str) -> Option<String> {
-    let host = strip_port(authority(url)?).trim_end_matches('.');
+    let parts = split(url)?;
+    let host = strip_port(parts.authority).trim_end_matches('.');
     (!host.is_empty()).then(|| host.to_ascii_lowercase())
+}
+
+pub(crate) fn key(url: &str) -> String {
+    match split(url) {
+        Some(parts) => {
+            let authority = parts.authority.to_ascii_lowercase();
+            let authority = authority.strip_prefix("www.").unwrap_or(&authority);
+            format!("{authority}{}", parts.rest)
+        }
+        None => url.to_owned(),
+    }
+}
+
+pub(crate) fn input_key(input: &str) -> String {
+    let input = input.trim();
+    if split(input).is_some() {
+        return key(input);
+    }
+    let end = input.find(['/', '?', '#']).unwrap_or(input.len());
+    let (authority, rest) = input.split_at(end);
+    let authority = authority.to_ascii_lowercase();
+    let authority = authority.strip_prefix("www.").unwrap_or(&authority);
+    format!("{authority}{rest}")
+}
+
+pub(crate) fn prefix_end(prefix: &str) -> String {
+    format!("{prefix}\u{10FFFF}")
 }

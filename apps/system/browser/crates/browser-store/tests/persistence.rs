@@ -1,4 +1,4 @@
-use browser_store::{Error, PinnedItem, PinnedPlace, Store, TabRecord};
+use browser_store::{Error, HistoryQuery, PinnedItem, PinnedPlace, Store, Transition, Visit};
 
 use crate::support;
 
@@ -26,13 +26,22 @@ fn drop_commits_queued_writes() {
     let profile = store.create_profile("Default");
     let clone = store.clone();
     for page in 0..50 {
-        clone.add_favorite(profile, format!("https://example.com/{page}"), "Page");
+        clone.record_visit(
+            profile,
+            Visit::new(format!("https://example.com/{page}"), Transition::Link),
+        );
     }
     drop(clone);
     drop(store);
 
     let store = Store::open(&path).unwrap();
-    assert_eq!(store.favorites(profile).unwrap().len(), 50);
+    assert_eq!(
+        store
+            .history(profile, &HistoryQuery::new(100))
+            .unwrap()
+            .len(),
+        50
+    );
 }
 
 #[test]
@@ -45,7 +54,7 @@ fn open_creates_missing_tables_and_indexes() {
     drop(store);
     rusqlite::Connection::open(&path)
         .unwrap()
-        .execute_batch("DROP TABLE profile_settings; DROP INDEX favorites_profile;")
+        .execute_batch("DROP TABLE profile_settings; DROP INDEX downloads_started;")
         .unwrap();
 
     let store = Store::open(&path).unwrap();
@@ -61,53 +70,40 @@ fn open_creates_missing_tables_and_indexes() {
 }
 
 #[test]
-fn open_recreates_mismatched_tables_and_drops_undeclared_ones() {
+fn open_recreates_mismatched_tables_and_their_dependents() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("browser.sqlite");
     let store = Store::open(&path).unwrap();
-    let (_, space) = support::space(&store, "Home");
+    let profile = store.create_profile("Work");
+    store.record_visit(
+        profile,
+        Visit::new("https://example.com/old", Transition::Link),
+    );
     store.flush().unwrap();
     drop(store);
     rusqlite::Connection::open(&path)
         .unwrap()
         .execute_batch(
             "PRAGMA foreign_keys = OFF;
-             DROP TABLE closed_tabs;
-             CREATE TABLE closed_tabs (id INTEGER PRIMARY KEY, space_id INTEGER NOT NULL,
-                 url TEXT NOT NULL, title TEXT NOT NULL, state BLOB, closed_at INTEGER NOT NULL);
-             INSERT INTO closed_tabs VALUES (1, 1, 'https://old.example/', 'Old', x'00', 0);
-             CREATE TABLE places (id INTEGER PRIMARY KEY, url TEXT NOT NULL);
-             CREATE VIRTUAL TABLE places_text USING fts5(url, content = 'places');",
+             DROP TABLE places;
+             CREATE TABLE places (id INTEGER PRIMARY KEY, url TEXT NOT NULL);",
         )
         .unwrap();
 
     let store = Store::open(&path).unwrap();
-    store.push_closed_tab(
-        space,
-        TabRecord {
-            url: "https://new.example/".to_owned(),
-            title: "New".to_owned(),
-        },
+    store.record_visit(
+        profile,
+        Visit::new("https://example.com/new", Transition::Link),
     );
     store.flush().unwrap();
     let urls: Vec<String> = store
-        .closed_tabs()
+        .history(profile, &HistoryQuery::new(10).text("example"))
         .unwrap()
         .into_iter()
-        .map(|closed| closed.url)
+        .map(|entry| entry.url)
         .collect();
-    assert_eq!(urls, ["https://new.example/"]);
-    assert_eq!(store.profiles().unwrap()[0].name, "Default");
-    drop(store);
-    let leftovers: i64 = rusqlite::Connection::open(&path)
-        .unwrap()
-        .query_row(
-            "SELECT count(*) FROM sqlite_schema WHERE name LIKE 'places%'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(leftovers, 0);
+    assert_eq!(urls, ["https://example.com/new"]);
+    assert_eq!(store.profiles().unwrap()[0].name, "Work");
 }
 
 #[test]
@@ -143,28 +139,23 @@ fn failed_write_keeps_rest_of_batch() {
 }
 
 #[test]
-fn closed_tab_pops_without_flush() {
+fn coalesced_writes_keep_order() {
     let store = Store::in_memory().unwrap();
-    let (_, space) = support::space(&store, "Home");
-    for url in ["https://first.example/", "https://second.example/"] {
-        store.push_closed_tab(
-            space,
-            TabRecord {
-                url: url.to_owned(),
-                title: url.to_owned(),
-            },
-        );
-    }
-
-    let popped: Vec<String> = std::iter::from_fn(|| store.pop_closed_tab().unwrap())
-        .map(|(closed, restored)| {
-            assert_eq!(closed.url, restored.tab.url);
-            assert_eq!(restored.space, space);
-            restored.tab.url
-        })
-        .collect();
-    assert_eq!(
-        popped,
-        ["https://second.example/", "https://first.example/"]
+    let profile = store.create_profile("Default");
+    store.record_visit(
+        profile,
+        Visit::new("https://example.com/", Transition::Link),
     );
+    store.set_title(profile, "https://example.com/", "Old");
+    store.delete_url(profile, "https://example.com/");
+    store.record_visit(
+        profile,
+        Visit::new("https://example.com/", Transition::Link),
+    );
+    store.set_title(profile, "https://example.com/", "New");
+    store.flush().unwrap();
+
+    let history = store.history(profile, &HistoryQuery::new(10)).unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].title, "New");
 }

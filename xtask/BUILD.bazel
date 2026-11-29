@@ -10,7 +10,6 @@ rikka_binary(
         "//crates/foundation/rikka-xml",
         "//crates/graphics/rikka-ltc",
         "//crates/graphics/rikka-symbols-scanner:lib",
-        "//crates/web/rikka-web-crx",
         "@crates//:anyhow",
         "@crates//:base64",
         "@crates//:clap",
