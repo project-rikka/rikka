@@ -24,7 +24,7 @@ use ahead::{Ahead, Heading};
 use cells::{Cells, Keys};
 use ride::{DriftState, Ride, Riders};
 use rider::Rider;
-use rikka_ui::scroll::{Place, ScrollPosition, Viewing, bar};
+use rikka_ui::scroll::{Following, Place, ScrollPosition, Viewing, bar};
 use shuffle::{Shuffle, Stage};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -482,6 +482,7 @@ pub struct CollectionState {
     retries: u8,
     frame: Option<Instant>,
     placing: bool,
+    steady: bool,
     revealed: Option<Seat>,
     reported: Option<(u64, Range<usize>)>,
     hovered: Option<usize>,
@@ -504,6 +505,13 @@ pub struct CollectionState {
 }
 
 impl CollectionState {
+    fn following(&self) -> Following {
+        match self.steady {
+            true => Following::Leaping,
+            false => Following::Pinned,
+        }
+    }
+
     fn furthest(&self, room: f32) -> f32 {
         bar::furthest(room, self.spans.content())
     }
@@ -518,6 +526,7 @@ impl CollectionState {
             self.anchor = Some((band, start));
         }
         self.placing = true;
+        self.steady = false;
     }
 
     fn publish(&mut self, place: Option<&Place>, room: f32, subject: u64) {
@@ -610,8 +619,9 @@ impl Widget for Collection {
         };
         state.adopt(self.props.place.as_ref(), self.props.subject);
         let furthest = state.furthest(room);
-        if self.props.follow && state.viewing.holds_end() {
-            state.viewing.scroll.snap(furthest);
+        if self.props.follow {
+            let following = state.following();
+            state.viewing.follow(furthest, following);
         }
         let standing = state.viewing.scroll.rendered().clamp(0.0, furthest);
         let aimed = state.viewing.scroll.target().clamp(0.0, furthest);
@@ -671,7 +681,11 @@ impl Widget for Collection {
         }
         let shed = rewidened && std::mem::take(&mut state.heading) != Heading::Unknown;
         state.breadth = breadth;
-        state.room = along.room(body);
+        let room = along.room(body);
+        if fresh || rewidened || (state.room - room).abs() > NUDGE {
+            state.steady = false;
+        }
+        state.room = room;
         if state.across != self.across(state) {
             state.spans.forget();
             return true;
@@ -706,6 +720,7 @@ impl Widget for Collection {
             state.anchor = None;
             state.viewing.opened();
             state.placing = true;
+            state.steady = false;
         }
         state.adopt(self.props.place.as_ref(), self.props.subject);
         state.pending = None;
@@ -751,7 +766,8 @@ impl Widget for Collection {
             .viewing
             .heed(self.props.place.as_ref(), furthest, state.room);
         if self.props.follow {
-            state.viewing.follow(furthest, false);
+            let following = state.following();
+            state.viewing.follow(furthest, following);
         }
 
         let offset = state.viewing.scroll.advance(ctx, along, furthest);
@@ -780,6 +796,7 @@ impl Widget for Collection {
         let holds = self.holds(state);
         if holds {
             state.retries = 0;
+            state.steady = true;
         } else if state.retries < RETRIES {
             state.retries += 1;
             ctx.request_build();
