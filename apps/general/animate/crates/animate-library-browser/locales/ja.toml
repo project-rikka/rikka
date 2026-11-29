@@ -5,6 +5,8 @@ name = "日本語"
 [animate.library]
 title = "ライブラリ"
 options = "ライブラリのオプション"
+show = "ライブラリを表示"
+hide = "ライブラリを隠す"
 open_folder = "フォルダを開く"
 add_folder = "{shelf}にフォルダを追加…"
 remove_folder = "フォルダを外す"

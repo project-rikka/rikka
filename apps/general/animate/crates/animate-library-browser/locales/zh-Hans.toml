@@ -5,6 +5,8 @@ name = "简体中文"
 [animate.library]
 title = "素材库"
 options = "素材库选项"
+show = "显示素材库"
+hide = "隐藏素材库"
 open_folder = "打开文件夹"
 add_folder = "向{shelf}添加文件夹…"
 remove_folder = "移除文件夹"

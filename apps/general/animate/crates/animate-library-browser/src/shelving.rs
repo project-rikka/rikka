@@ -47,6 +47,8 @@ impl std::fmt::Debug for Thumbnailing {
 }
 
 pub trait Shelving {
+    fn is_library_open(&self) -> bool;
+    fn toggle_library(&mut self);
     fn browser(&self) -> &Browser;
     fn browser_mut(&mut self) -> &mut Browser;
     fn catalog(&self) -> &Arc<Catalog>;

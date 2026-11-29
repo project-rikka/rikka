@@ -824,10 +824,6 @@
 
 - [Remote desktop wire format and transport (rikka-remote-wire, rikka-remote-link)](remote-protocol-transport.md) — rikka-remote-wire's messages/datagrams and PROTOCOL.md; rikka-remote-link's QUIC, FEC, congestion control, pacer.
 
-## crates/session/rikka-backup
-
-- [Backups, configuration repositories and restore](backup-restore.md) — rikka-age passphrase files, rikka-backup bundles, Settings Backup & Configuration pages, installer restore.
-
 ## crates/session/rikka-present
 
 - [Wayland surface presenter (rikka-present)](surface-presenter.md) — rikka-present draws a wl_surface into its own exported dmabufs with explicit sync, buckets and a viewport; no WSI.
@@ -994,7 +990,7 @@
 
 ## engine/gecko
 
-- [Gecko engine sources, builds and releases (engine/gecko, xtask gecko)](gecko-engine.md) — engine/gecko holds Firefox pin, patches and the rikka Gecko project; xtask gecko builds, CI attests, release gecko pins…
+- [Gecko engine sources and its Bazel build (engine/gecko, bazel/gecko)](gecko-engine.md) — engine/gecko pins Firefox, holds patches and the rikka project; Bazel builds it on a Firecracker Gecko executor.
 
 ## installer
 

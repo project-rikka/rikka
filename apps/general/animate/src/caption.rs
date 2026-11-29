@@ -1,4 +1,5 @@
 use animate_cast::Mode;
+use animate_library_browser::Shelving;
 use rikka_app::prelude::*;
 use rikka_widgets::row;
 

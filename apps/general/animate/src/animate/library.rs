@@ -103,17 +103,6 @@ impl Shelves {
 }
 
 impl Animate {
-    pub(crate) fn is_library_open(&self) -> bool {
-        self.shelves.open
-    }
-
-    pub(crate) fn toggle_library(&mut self) {
-        self.shelves.open = !self.shelves.open;
-        if !self.shelves.open {
-            self.end_preview();
-        }
-    }
-
     pub(crate) fn on_catalog(&mut self, catalog: Arc<Catalog>) {
         if let Some(previewed) = self.shelves.browser.previewed()
             && catalog.entry(previewed).is_none()
@@ -209,6 +198,19 @@ impl Animate {
 }
 
 impl Shelving for Animate {
+    fn is_library_open(&self) -> bool {
+        self.shelves.open
+    }
+
+    fn toggle_library(&mut self) {
+        with_animation(Motion::Emphasized, || {
+            self.shelves.open = !self.shelves.open;
+        });
+        if !self.shelves.open {
+            self.end_preview();
+        }
+    }
+
     fn browser(&self) -> &Browser {
         &self.shelves.browser
     }
