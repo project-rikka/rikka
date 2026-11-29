@@ -20,7 +20,8 @@ pub(crate) fn with_tooltip(subject: impl Hash, body: impl View, tip: impl Into<L
                         .radius(Corner::Item)
                         .max_width(240.0)
                         .build()
-                        .anchored(Anchor::above(mark).offset(0.0, -Space::TIGHT.px())),
+                        .anchored(Anchor::above(mark).offset(0.0, -Space::TIGHT.px()))
+                        .transition(pop()),
                 );
             }
             pointing(column_of(layers), move |pointed: Pointing| {

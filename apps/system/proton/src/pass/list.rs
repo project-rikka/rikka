@@ -1,14 +1,17 @@
 use std::sync::Arc;
 
-use proton_vaults::{Entry, ItemScope, ItemType, SortKey};
+use proton_vaults::{Entry, ItemType, SortKey};
 use rikka_app::prelude::*;
 use rikka_proton_pass::{ShareId, WifiSecurity};
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::pass::{Pass, Popup, marks, rows};
 use crate::{pane, wording};
 
 const ROW: f32 = 60.0;
+const SHELF: f32 = 36.0;
+const DIVIDER: f32 = 9.0;
 const SORT: &str = "proton-pass-sort";
 const NEW: &str = "proton-pass-new";
 
@@ -24,9 +27,42 @@ const OFFERED: [Option<ItemType>; 9] = [
     Some(ItemType::Custom),
 ];
 
+struct Shelved {
+    name: Label,
+    mark: (MaterialSymbol, Color),
+    count: usize,
+    share: Option<ShareId>,
+}
+
 pub(crate) fn vaults(vault: &Pass) -> impl View {
-    let chosen = vault.vaults().selected().cloned();
-    let scope = vault.vaults().scope();
+    let mut shelves: Vec<Option<Shelved>> = vec![Some(Shelved {
+        name: tr!("proton.pass.all-vaults"),
+        mark: (MaterialSymbol::SHIELD, palette().accent),
+        count: vault.vaults().all(),
+        share: None,
+    })];
+    shelves.extend(vault.vaults().vaults().iter().map(|item_vault| {
+        Some(Shelved {
+            name: Label::from(item_vault.name.as_str()),
+            mark: (
+                marks::symbol_of(item_vault.icon),
+                marks::shade_of(item_vault.color),
+            ),
+            count: vault.vaults().count(&item_vault.share),
+            share: Some(item_vault.share.clone()),
+        })
+    }));
+    shelves.push(None);
+    shelves.push(Some(Shelved {
+        name: tr!("proton.pass.trash"),
+        mark: (MaterialSymbol::DELETE, palette().text_muted),
+        count: vault.vaults().trashed(),
+        share: None,
+    }));
+    let shelves = Arc::new(shelves);
+    let reached = Arc::clone(&shelves);
+    let named = Arc::clone(&shelves);
+    let count = shelves.len();
 
     column! {
         container(
@@ -51,34 +87,23 @@ pub(crate) fn vaults(vault: &Pass) -> impl View {
         )
         .padding(Inset::xy(12.0, 12.0))
         .fill_width();
-        scrollable(
-            column! {
-                vault_leaf(
-                    tr!("proton.pass.all-vaults"),
-                    (MaterialSymbol::SHIELD, palette().accent),
-                    vault.vaults().all(),
-                    chosen.is_none() && scope == ItemScope::All,
-                    None,
-                );
-                column_of(vault.vaults().vaults().iter().map(|item_vault| {
-                    vault_leaf(
-                        Label::from(item_vault.name.as_str()),
-                        (marks::symbol_of(item_vault.icon), marks::shade_of(item_vault.color)),
-                        vault.vaults().count(&item_vault.share),
-                        chosen.as_ref() == Some(&item_vault.share),
-                        Some(item_vault.share.clone()),
-                    )
-                    .build()
-                }))
-                .gap(Space::HAIR)
-                .fill_width();
-                rule();
-                trashed(vault.vaults().trashed(), scope == ItemScope::Trash);
-            }
-            .gap(Space::HAIR)
-            .padding(Inset::xy(8.0, 0.0))
-            .fill_width(),
-        )
+        lazy_column(count, move |slot| match &shelves[slot.index] {
+            Some(shelved) => shelf(shelved, slot.selected).height(SHELF).build(),
+            None => container(rule()).center().height(DIVIDER).fill_width().build(),
+        })
+        .estimate(SHELF)
+        .gap(Space::HAIR)
+        .padding(Inset::xy(8.0, 0.0))
+        .selected(vault.shelf_at())
+        .lit(true)
+        .reachable(move |at| reached[at].is_some())
+        .named(move |at| match &named[at] {
+            Some(Shelved {
+                share: Some(share), ..
+            }) => hash_of(share),
+            _ => hash_of(("shelf", at.min(1), at + 1 == count)),
+        })
+        .on_select(|vault: &mut Pass, at: usize| vault.shelve(at))
         .grow(1.0)
         .fill_width();
     }
@@ -104,17 +129,14 @@ pub(crate) fn creations() -> Element {
         .anchored(Anchor::below(NEW).offset(0.0, 4.0))
 }
 
-fn leaf<Marker>(
-    name: Label,
-    (symbol, tint): (MaterialSymbol, Color),
-    chosen: bool,
-    trailing: impl View,
-    press: impl rikka_ui::IntoHandler<(), (), Marker>,
-) -> Container {
+fn shelf(shelved: &Shelved, chosen: bool) -> Container {
+    let (symbol, tint) = shelved.mark;
+    let editing = shelved.share.clone();
+
     container(
         row! {
             marks::badge(symbol, tint, 26.0);
-            text(name)
+            text(shelved.name.clone())
                 .label()
                 .color(match chosen {
                     true => palette().accent,
@@ -122,64 +144,22 @@ fn leaf<Marker>(
                 })
                 .no_wrap()
                 .grow(1.0);
-            trailing;
-        }
-        .gap(Space::SNUG)
-        .align_items(Align::Center)
-        .fill_width(),
-    )
-    .background(match chosen {
-        true => palette().accent.with_alpha(0.12),
-        false => Color::TRANSPARENT,
-    })
-    .radius(Corner::Item)
-    .padding(Inset::xy(8.0, 5.0))
-    .fill_width()
-    .on_press(press)
-}
-
-fn vault_leaf(
-    name: Label,
-    mark: (MaterialSymbol, Color),
-    count: usize,
-    chosen: bool,
-    share: Option<ShareId>,
-) -> Container {
-    let target = share.clone();
-
-    leaf(
-        name,
-        mark,
-        chosen,
-        row! {
-            if let Some(share) = target {
+            if let Some(share) = editing {
                 button(icon(MaterialSymbol::EDIT).extent(Length::px(13.0)))
                     .ghost()
                     .small()
                     .icon_only()
                     .on_press(move |vault: &mut Pass| vault.edit_vault(&share));
             }
-            text(wording::count(count)).caption().muted().no_wrap();
+            text(wording::count(shelved.count)).caption().muted().no_wrap();
         }
         .gap(Space::SNUG)
-        .align_items(Align::Center),
-        move |vault: &mut Pass| vault.choose(share.clone()),
+        .align_items(Align::Center)
+        .fill_width(),
     )
-}
-
-fn trashed(count: usize, chosen: bool) -> Container {
-    leaf(
-        tr!("proton.pass.trash"),
-        (MaterialSymbol::DELETE, palette().text_muted),
-        chosen,
-        text(wording::count(count)).caption().muted().no_wrap(),
-        move |vault: &mut Pass| {
-            vault.show(match chosen {
-                true => ItemScope::All,
-                false => ItemScope::Trash,
-            });
-        },
-    )
+    .padding(Inset::xy(8.0, 0.0))
+    .center()
+    .fill_width()
 }
 
 pub(crate) fn toolbar(vault: &Pass) -> impl View {
@@ -231,12 +211,21 @@ pub(crate) fn sorts(chosen: SortKey) -> Element {
 }
 
 pub(crate) fn view(vault: &Pass) -> Element {
+    page_stack(vault.shelf_at(), items(vault))
+        .named(vault.shelf_name())
+        .build()
+}
+
+fn items(vault: &Pass) -> Element {
     let entries = Arc::clone(vault.vaults().shown());
 
     if entries.is_empty() {
         return match vault.is_busy() {
-            true => pane::working(tr!("proton.pass.reading")).build(),
-            false => pane::nothing(MaterialSymbol::SHIELD_LOCK, tr!("proton.pass.empty")).build(),
+            true => motion::swap("reading", pane::working(tr!("proton.pass.reading"))),
+            false => motion::swap(
+                "empty",
+                pane::nothing(MaterialSymbol::SHIELD_LOCK, tr!("proton.pass.empty")),
+            ),
         };
     }
 
@@ -245,21 +234,29 @@ pub(crate) fn view(vault: &Pass) -> Element {
             .iter()
             .position(|entry| &entry.share == share && &entry.id == id)
     });
+    let named = Arc::clone(&entries);
 
-    lazy_column(entries.len(), move |slot| {
-        cell(&entries[slot.index], selected == Some(slot.index)).height(ROW)
-    })
-    .uniform(ROW)
-    .selected(selected)
-    .place(vault.place())
-    .on_select(|vault: &mut Pass, at: usize| vault.select(at))
-    .grow(1.0)
-    .fill_width()
-    .build()
+    motion::swap(
+        "items",
+        lazy_column(entries.len(), move |slot| {
+            cell(&entries[slot.index]).height(ROW)
+        })
+        .uniform(ROW)
+        .gap(Space::HAIR)
+        .padding(Inset::xy(6.0, 4.0))
+        .selected(selected)
+        .lit(true)
+        .named(move |at| hash_of((&named[at].share, &named[at].id)))
+        .orders_by((vault.vaults().sorted(), vault.vaults().filter()))
+        .place(vault.place())
+        .on_select(|vault: &mut Pass, at: usize| vault.select(at))
+        .grow(1.0)
+        .fill_width(),
+    )
 }
 
-fn cell(entry: &Entry, chosen: bool) -> Element {
-    let mut cell = rows::cell(&entry.title, subtitle(entry), tint(entry.item_type)).chosen(chosen);
+fn cell(entry: &Entry) -> Element {
+    let mut cell = rows::cell(&entry.title, subtitle(entry), tint(entry.item_type));
 
     if entry.pinned {
         cell = cell.mark(

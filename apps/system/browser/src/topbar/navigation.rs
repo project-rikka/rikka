@@ -64,9 +64,12 @@ fn tool(symbol: MaterialSymbol, enabled: bool) -> crate::widgets::GripView {
         false => palette().text_muted.with_alpha(0.5),
     };
     grip(
-        container(icon(symbol).extent(Length::px(GLYPH)).color(tint))
-            .center()
-            .fill(),
+        container(motion::mark(
+            symbol,
+            icon(symbol).extent(Length::px(GLYPH)).color(tint),
+        ))
+        .center()
+        .fill(),
     )
     .size(Length::px(SIDE), Length::px(SIDE))
 }

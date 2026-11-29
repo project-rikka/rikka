@@ -76,6 +76,7 @@ impl Cut {
 
     pub(crate) fn tune_export(&mut self, change: impl FnOnce(&mut Settings)) {
         if let Some(exporting) = draft_mut::<Exporting>(&mut self.sheet) {
+            motion::reshape();
             exporting.tune(change);
         }
     }

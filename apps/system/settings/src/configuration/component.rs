@@ -14,6 +14,16 @@ use crate::session::Session;
 
 const FOLLOWING: &str = "configuration-following";
 const READING: &str = "configuration-reading";
+const NO_CHANGES: &str = "settings-configuration-no-changes";
+const CHANGED_LIST: &str = "settings-configuration-changed";
+const SAVE_ALL: &str = "settings-configuration-save-all";
+const STAGED: &str = "settings-configuration-staged";
+const SAVE: &str = "settings-configuration-save";
+const NOTHING_DECLARED: &str = "settings-configuration-nothing-declared";
+const DECLARED_LIST: &str = "settings-configuration-declared";
+const LOCK: &str = "settings-configuration-lock";
+const REMOVING: &str = "settings-configuration-removing";
+const REMOVE: &str = "settings-configuration-remove";
 
 #[derive(Debug, Default)]
 pub(crate) struct Configuration {
@@ -53,12 +63,15 @@ impl Configuration {
         spawn_blocking_keyed(
             READING,
             values::survey,
-            |configuration: &mut Configuration, read: Result<Survey, String>| match read {
-                Ok(survey) => {
-                    configuration.survey = Some(survey);
-                    configuration.failure = None;
+            |configuration: &mut Configuration, read: Result<Survey, String>| {
+                motion::reshape();
+                match read {
+                    Ok(survey) => {
+                        configuration.survey = Some(survey);
+                        configuration.failure = None;
+                    }
+                    Err(reason) => configuration.failure = Some(reason),
                 }
-                Err(reason) => configuration.failure = Some(reason),
             },
         );
     }
@@ -68,6 +81,7 @@ impl Configuration {
         spawn_blocking(
             move || Values::connect(seam.as_ref())?.write(Write { id, value: None }),
             |configuration: &mut Configuration, reset: Result<(), String>| {
+                motion::reshape();
                 configuration.failure = reset.err();
                 configuration.read();
             },
@@ -122,6 +136,7 @@ impl Configuration {
         spawn_blocking(
             move || Values::connect(seam.as_ref())?.settle(&held),
             |configuration: &mut Configuration, settled: Result<(), String>| {
+                motion::reshape();
                 configuration.failure = settled.err();
                 configuration.read();
             },
@@ -147,7 +162,7 @@ pub(crate) fn view(configuration: &Configuration, pending: &Pending) -> impl Vie
     .gap(Space::ROOMY)
 }
 
-fn problems(survey: &Survey) -> Option<Container> {
+fn problems(survey: &Survey) -> Option<Element> {
     let first = survey.problems().first()?;
     let place = match &first.key {
         Some(key) => format!("{}/{key}", first.domain),
@@ -174,27 +189,37 @@ fn changes(survey: &Survey, account: &str, pending: &Pending) -> impl View {
         .map(|setting| setting.id.clone())
         .collect();
     let body: Element = match changed.is_empty() {
-        true => text(tr!("settings.configuration.no-changes"))
-            .caption()
-            .muted()
-            .build(),
+        true => motion::swap(
+            NO_CHANGES,
+            text(tr!("settings.configuration.no-changes"))
+                .caption()
+                .muted(),
+        ),
         false => column! {
             column_of(changed.iter().map(|setting| {
-                change(setting, staged(edited, account, setting), pending.busy())
+                motion::unfold(
+                    identifier(setting),
+                    change(setting, staged(edited, account, setting), pending.busy()),
+                )
             }))
             .gap(Space::SNUG);
             if !unstaged.is_empty() {
-                button(tr!("settings.configuration.save-all"))
-                    .primary()
-                    .enabled(!pending.busy())
-                    .on_press(move |settings: &mut crate::settings::Settings| {
-                        settings.declare_settings(&unstaged);
-                    })
-                    .align_self(Align::Start);
+                motion::unfold(
+                    SAVE_ALL,
+                    button(tr!("settings.configuration.save-all"))
+                        .primary()
+                        .enabled(!pending.busy())
+                        .on_press(move |settings: &mut crate::settings::Settings| {
+                            settings.declare_settings(&unstaged);
+                        })
+                        .align_self(Align::Start),
+                );
             }
         }
         .gap(Space::NORMAL)
-        .build(),
+        .build()
+        .keyed(CHANGED_LIST)
+        .transition(fade()),
     };
     section(tr!("settings.configuration.changes"), body)
 }
@@ -224,14 +249,17 @@ fn change(setting: &Setting, staged: bool, busy: bool) -> impl View {
         .gap(Space::TIGHT)
         .grow(1.0);
         if staged {
-            text(tr!("settings.configuration.staged")).caption().muted();
+            motion::swap(STAGED, text(tr!("settings.configuration.staged")).caption().muted());
         } else {
-            button(tr!("settings.configuration.save"))
-                .small()
-                .enabled(!busy)
-                .on_press(move |settings: &mut crate::settings::Settings| {
-                    settings.declare_settings(&chosen);
-                });
+            motion::swap(
+                SAVE,
+                button(tr!("settings.configuration.save"))
+                    .small()
+                    .enabled(!busy)
+                    .on_press(move |settings: &mut crate::settings::Settings| {
+                        settings.declare_settings(&chosen);
+                    }),
+            );
         }
         button(icon(MaterialSymbol::UNDO))
             .ghost()
@@ -248,17 +276,19 @@ fn change(setting: &Setting, staged: bool, busy: bool) -> impl View {
 fn declarations(survey: &Survey, account: &str, pending: &Pending) -> impl View {
     let declared: Vec<&Setting> = survey.declared().collect();
     let body: Element = match declared.is_empty() {
-        true => text(tr!("settings.configuration.nothing-declared"))
-            .caption()
-            .muted()
-            .build(),
-        false => column_of(
-            declared
-                .iter()
-                .map(|setting| declaration(setting, account, pending)),
-        )
+        true => motion::swap(
+            NOTHING_DECLARED,
+            text(tr!("settings.configuration.nothing-declared"))
+                .caption()
+                .muted(),
+        ),
+        false => column_of(declared.iter().map(|setting| {
+            motion::unfold(identifier(setting), declaration(setting, account, pending))
+        }))
         .gap(Space::SNUG)
-        .build(),
+        .build()
+        .keyed(DECLARED_LIST)
+        .transition(fade()),
     };
     section(tr!("settings.configuration.declared"), body)
 }
@@ -281,7 +311,7 @@ fn declaration(setting: &Setting, account: &str, pending: &Pending) -> impl View
     let id = setting.id.clone();
     row! {
         if source.is_locked() {
-            icon(MaterialSymbol::LOCK).color(palette().text_muted);
+            motion::swap(LOCK, icon(MaterialSymbol::LOCK).color(palette().text_muted));
         }
         column! {
             text(Label::from(identifier(setting))).label();
@@ -296,15 +326,18 @@ fn declaration(setting: &Setting, account: &str, pending: &Pending) -> impl View
         .gap(Space::TIGHT)
         .grow(1.0);
         if removing {
-            text(tr!("settings.configuration.removing")).caption().muted();
+            motion::swap(REMOVING, text(tr!("settings.configuration.removing")).caption().muted());
         } else if saved {
-            button(tr!("settings.configuration.remove"))
-                .small()
-                .ghost()
-                .enabled(!pending.busy())
-                .on_press(move |settings: &mut crate::settings::Settings| {
-                    settings.undeclare_setting(&id);
-                });
+            motion::swap(
+                REMOVE,
+                button(tr!("settings.configuration.remove"))
+                    .small()
+                    .ghost()
+                    .enabled(!pending.busy())
+                    .on_press(move |settings: &mut crate::settings::Settings| {
+                        settings.undeclare_setting(&id);
+                    }),
+            );
         }
     }
     .gap(Space::SNUG)

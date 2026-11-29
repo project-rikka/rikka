@@ -136,6 +136,11 @@ impl Vaults {
     }
 
     #[must_use]
+    pub fn filter(&self) -> &str {
+        &self.keyword
+    }
+
+    #[must_use]
     pub fn is_open(&self) -> bool {
         !self.vaults.is_empty()
     }

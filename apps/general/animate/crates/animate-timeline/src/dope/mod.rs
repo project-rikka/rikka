@@ -1,3 +1,4 @@
+mod arrivals;
 mod hit;
 mod hold;
 mod paint;

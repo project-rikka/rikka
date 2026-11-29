@@ -12,6 +12,9 @@ use crate::picker::{default_picker, value_picker};
 use crate::session::Session;
 
 const LOCALE: &str = "i18n.defaultLocale";
+const UNTRANSLATED: &str = "settings-language-untranslated";
+const PICKER: &str = "settings-language-picker";
+const REGION: &str = "settings-language-region";
 const MESSAGES: &str = "i18n.extraLocaleSettings.LC_MESSAGES";
 
 pub(crate) struct Language {
@@ -57,7 +60,7 @@ pub(crate) fn view(language: &Language, pending: &Pending) -> impl View {
         );
         desktop(language);
         if pending.unavailable().is_none() {
-            region(pending);
+            motion::unfold(REGION, region(pending));
         }
     }
     .gap(Space::ROOMY)
@@ -69,12 +72,17 @@ fn desktop(language: &Language) -> impl View {
     section(
         tr!("settings.language.desktop"),
         match languages.is_empty() {
-            true => text(tr!("settings.language.untranslated")).label().build(),
-            false => field(
-                tr!("settings.language.language"),
-                picker(language, &languages),
-            )
-            .build(),
+            true => motion::swap(
+                UNTRANSLATED,
+                text(tr!("settings.language.untranslated")).label(),
+            ),
+            false => motion::swap(
+                PICKER,
+                field(
+                    tr!("settings.language.language"),
+                    picker(language, &languages),
+                ),
+            ),
         },
     )
 }

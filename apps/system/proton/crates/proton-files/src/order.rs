@@ -4,7 +4,7 @@ use rikka_format::natural_cmp;
 
 use crate::entry::Entry;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SortKey {
     #[default]
     Name,

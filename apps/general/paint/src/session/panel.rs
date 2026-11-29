@@ -31,7 +31,7 @@ pub(crate) fn panel(tab: &Tab, session: &Session) -> Element {
         )
         .grow(1.0)
         .fill_width();
-        if let Some(refusal) = refusal {
+        collapsible(refusal.map(|refusal| {
             row! {
                 icon(MaterialSymbol::WARNING)
                     .extent(Length::px(GLYPH))
@@ -41,8 +41,9 @@ pub(crate) fn panel(tab: &Tab, session: &Session) -> Element {
             .gap(Space::SNUG)
             .centered()
             .padding(Space::NORMAL)
-            .fill_width();
-        }
+            .fill_width()
+        }))
+        .fill_width();
         rule();
         column! {
             if session.previews() {

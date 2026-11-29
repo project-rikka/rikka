@@ -18,11 +18,11 @@ pub(crate) fn panel(shell: &Shell) -> Element {
     let rows: Vec<Element> = downloads
         .items(profile)
         .take(SHOWN)
-        .map(|item| row(item).build().keyed(item.key))
+        .map(|item| motion::unfold(item.key, row(item)))
         .collect();
     let body = match rows.is_empty() {
-        true => text(tr!("browser.downloads.empty")).muted().any(),
-        false => column_of(rows).gap(Space::HAIR).fill_width().any(),
+        true => motion::swap("empty", text(tr!("browser.downloads.empty")).muted()),
+        false => motion::swap("rows", column_of(rows).gap(Space::HAIR).fill_width()),
     };
     column! {
         row! {
@@ -79,41 +79,39 @@ pub(crate) fn row(item: &DownloadItem) -> impl View {
     let running = !item.state.ended();
     let fraction = item.fraction();
     let retriable = item.web.is_some();
-    let close = glyph_button(MaterialSymbol::CLOSE, GLYPH)
-        .on_press(move |shell: &mut Shell| shell.forget_download(key))
-        .any();
+    let close = action(MaterialSymbol::CLOSE, move |shell: &mut Shell| {
+        shell.forget_download(key)
+    });
     let actions: Vec<Element> = match item.state {
-        DownloadPhase::Choosing => vec![
-            glyph_button(MaterialSymbol::CLOSE, GLYPH)
-                .on_press(move |shell: &mut Shell| shell.cancel_download(key))
-                .any(),
-        ],
+        DownloadPhase::Choosing => vec![action(MaterialSymbol::CLOSE, move |shell: &mut Shell| {
+            shell.cancel_download(key)
+        })],
         DownloadPhase::Running => vec![
-            glyph_button(MaterialSymbol::PAUSE, GLYPH)
-                .on_press(move |shell: &mut Shell| shell.pause_download(key))
-                .any(),
-            glyph_button(MaterialSymbol::CLOSE, GLYPH)
-                .on_press(move |shell: &mut Shell| shell.cancel_download(key))
-                .any(),
+            action(MaterialSymbol::PAUSE, move |shell: &mut Shell| {
+                shell.pause_download(key)
+            }),
+            action(MaterialSymbol::CLOSE, move |shell: &mut Shell| {
+                shell.cancel_download(key)
+            }),
         ],
         DownloadPhase::Paused => vec![
-            glyph_button(MaterialSymbol::PLAY_ARROW, GLYPH)
-                .on_press(move |shell: &mut Shell| shell.resume_download(key))
-                .any(),
-            glyph_button(MaterialSymbol::CLOSE, GLYPH)
-                .on_press(move |shell: &mut Shell| shell.cancel_download(key))
-                .any(),
+            action(MaterialSymbol::PLAY_ARROW, move |shell: &mut Shell| {
+                shell.resume_download(key)
+            }),
+            action(MaterialSymbol::CLOSE, move |shell: &mut Shell| {
+                shell.cancel_download(key)
+            }),
         ],
         DownloadPhase::Finished => vec![
-            glyph_button(MaterialSymbol::FOLDER_OPEN, GLYPH)
-                .on_press(move |shell: &mut Shell| shell.show_download_folder(key))
-                .any(),
+            action(MaterialSymbol::FOLDER_OPEN, move |shell: &mut Shell| {
+                shell.show_download_folder(key)
+            }),
             close,
         ],
         DownloadPhase::Failed | DownloadPhase::Cancelled if retriable => vec![
-            glyph_button(MaterialSymbol::REFRESH, GLYPH)
-                .on_press(move |shell: &mut Shell| shell.resume_download(key))
-                .any(),
+            action(MaterialSymbol::REFRESH, move |shell: &mut Shell| {
+                shell.resume_download(key)
+            }),
             close,
         ],
         DownloadPhase::Failed | DownloadPhase::Cancelled => vec![close],
@@ -128,7 +126,7 @@ pub(crate) fn row(item: &DownloadItem) -> impl View {
             icon(symbol).extent(Length::px(20.0)).color(palette().text_muted);
             column! {
                 text(item.name.clone()).label().no_wrap().min_width(0.0);
-                progress;
+                collapsible(progress).fill_width();
                 text(status(item)).caption().muted().no_wrap().min_width(0.0);
             }
             .gap(Space::HAIR)
@@ -147,4 +145,8 @@ pub(crate) fn row(item: &DownloadItem) -> impl View {
         body = body.on_press(move |shell: &mut Shell| shell.open_download(key));
     }
     body
+}
+
+fn action<M>(symbol: MaterialSymbol, press: impl IntoHandler<(), (), M>) -> Element {
+    motion::mark(symbol, glyph_button(symbol, GLYPH).on_press(press))
 }

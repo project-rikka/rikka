@@ -1,6 +1,7 @@
 use rikka_types::Rect;
 use rikka_ui::{
-    Align, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette, text,
+    Align, Inset, Label, Length, MaterialSymbol, Motion, Space, Styled, TextStyled, View, motion,
+    palette, text,
 };
 use rikka_widgets::{column, container, icon, row, spacer};
 use shell_kit::highlight_button;
@@ -78,7 +79,10 @@ impl View for Entry {
         let lines = column! {
             text(self.label).label().no_wrap();
             if let Some(detail) = self.detail {
-                text(detail).text_size(DETAIL).muted().no_wrap();
+                motion::swap(
+                    detail.clone(),
+                    text(detail).text_size(DETAIL).muted().no_wrap(),
+                );
             }
         }
         .gap(Space::HAIR)
@@ -86,7 +90,8 @@ impl View for Entry {
         let check = icon(MaterialSymbol::CHECK)
             .extent(Length::px(SYMBOL))
             .color(palette.accent)
-            .opacity(if self.checked { 1.0 } else { 0.0 });
+            .opacity(if self.checked { 1.0 } else { 0.0 })
+            .animate(Motion::Standard);
         let body = row! {
             spacer().width(INDENT * self.depth as f32).grow(0.0);
             check;

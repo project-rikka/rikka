@@ -6,8 +6,8 @@ use std::time::Duration;
 use rikka_symbols::MaterialSymbol;
 use rikka_ui::text::{TextStyled, text};
 use rikka_ui::{
-    Align, Element, Length, Setter, Space, View, after_keyed, clipboard, local_state, palette,
-    skip_view, tr,
+    Align, Element, Handler, IntoHandler, Length, Setter, Space, View, after_keyed, clipboard,
+    local_state, palette, skip_view, tr,
 };
 
 use crate::blocks::flex::row_of;
@@ -24,18 +24,25 @@ static COPIES: AtomicU64 = AtomicU64::new(0);
 pub struct CopyButton {
     text: Arc<str>,
     labeled: bool,
+    on_copy: Option<Handler>,
 }
 
 pub fn copy_button(text: impl Into<Arc<str>>) -> CopyButton {
     CopyButton {
         text: text.into(),
         labeled: false,
+        on_copy: None,
     }
 }
 
 impl CopyButton {
     pub fn labeled(mut self) -> Self {
         self.labeled = true;
+        self
+    }
+
+    pub fn on_copy<Marker>(mut self, on_copy: impl IntoHandler<(), (), Marker>) -> Self {
+        self.on_copy = Some(on_copy.into_handler());
         self
     }
 }
@@ -51,6 +58,7 @@ impl View for CopyButton {
         let CopyButton {
             text: copied,
             labeled,
+            on_copy,
         } = self;
         let idle = Confirmation {
             shown: false,
@@ -65,7 +73,13 @@ impl View for CopyButton {
                 };
                 let ink = palette().text_muted;
                 let glyph = icon(symbol).extent(Length::px(GLYPH)).color(ink);
-                let press = move || confirm(&copied, confirmation, &set);
+                let press = Handler::relaying(move |reach, ()| {
+                    confirm(&copied, confirmation, &set);
+                    match &on_copy {
+                        Some(on_copy) => on_copy.call(reach, ()),
+                        None => Some(()),
+                    }
+                });
                 match labeled {
                     true => button(
                         row_of([glyph.build(), text(label).color(ink).no_wrap().build()])

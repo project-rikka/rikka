@@ -2,6 +2,7 @@ use animate_cast::{MmdAxis, Skeleton};
 use animate_stage::{Projection, Space, project};
 use animate_ui::{centred, dotted};
 use rikka_app::prelude::*;
+use rikka_ui::motion;
 
 use crate::handles::{Handle, Layout, Offer, Row};
 
@@ -14,6 +15,9 @@ const NOTE: f32 = 11.5;
 const NOTE_LINE: f32 = 16.0;
 const GLYPH: f32 = 18.0;
 const DIMMED: f32 = 0.3;
+const SIGN: &str = "animate.handles.sign";
+const GROUND: &str = "animate.handles.ground";
+const INK: &str = "animate.handles.ink";
 
 const MOVABLE: Color = Color::rgb(0.25, 0.55, 1.0);
 const IK: Color = Color::rgb(1.0, 0.55, 0.1);
@@ -129,10 +133,15 @@ pub(super) fn paint_handles(
             Row::Slide => offer.allows(Handle::Slide(MmdAxis::X)),
         };
         let sign = layout.sign(row);
+        let ink = ctx.animate_curve(
+            (SIGN, matches!(row, Row::Turn)),
+            dimmed(palette.text, open),
+            motion::HOVER,
+        );
         ctx.draw_icon(
             Rect::from_center(sign.center(), Size::new(GLYPH, GLYPH)),
             IconGlyph::from(symbol).spec(GLYPH),
-            dimmed(palette.text, open),
+            ink,
         );
     }
     for handle in Layout::all() {
@@ -146,6 +155,7 @@ pub(super) fn paint_handles(
             (false, true) => palette.surface.scale_alpha(0.75),
             (false, false) => palette.surface.scale_alpha(0.35),
         };
+        let ground = ctx.animate_curve((GROUND, handle), ground, motion::HOVER);
         ctx.draw_quad(
             Quad::new(rect)
                 .fill(ground)
@@ -155,12 +165,13 @@ pub(super) fn paint_handles(
         match handle {
             Handle::Turn(axis) | Handle::Slide(axis) => {
                 let (letter, tint) = (axis.letter(), AXES[axis as usize]);
+                let ink = ctx.animate_curve((INK, handle), dimmed(tint, open), motion::HOVER);
                 centred(
                     ctx,
                     rect,
                     TextRun::new(letter, LETTER).weight(Weight::BOLD),
                     LETTER_LINE,
-                    dimmed(tint, open),
+                    ink,
                 );
             }
             Handle::Space => {

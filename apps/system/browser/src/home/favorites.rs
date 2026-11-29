@@ -34,4 +34,5 @@ fn favorite_tile(favorite: &Favorite, tab: TabId, store: &Store) -> Element {
         .aim(move |menus: &mut Menus| menus.aim(Subject::Favorite(id)))
         .build()
         .keyed(id)
+        .transition(pop())
 }

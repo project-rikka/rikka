@@ -571,11 +571,15 @@ fn instantiate(
     };
     let producer = producing(&instance, cx.producer);
     let scopes = instance.scopes.clone();
+    let enters = arriving || (env.carried && !parent_env.carried);
+    let arrivals = cx.arrivals;
+    cx.arrivals = arrivals && !enters;
     let children: Vec<Node> = cx.descend(&scopes, producer, |cx| {
         born.into_iter()
             .map(|child| create(cx, child, &env))
             .collect()
     });
+    cx.arrivals = arrivals;
     cx.layouts.set_children(node, &children);
     let mut last = node;
     for &child in &children {

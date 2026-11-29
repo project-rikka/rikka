@@ -130,7 +130,7 @@ impl Widget for Scrubber {
             );
         }
         let active = state.dragged.is_some() || (ctx.hovered() && self.seekable());
-        let head = ctx.animate_curve("head", f32::from(u8::from(active)), rikka_ui::motion::VALUE);
+        let head = ctx.animate_curve("head", f32::from(u8::from(active)), rikka_ui::motion::MORPH);
         if let Some(at) = at
             && head > 0.0
         {

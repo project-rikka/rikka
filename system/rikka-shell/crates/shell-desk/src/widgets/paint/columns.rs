@@ -1,5 +1,5 @@
 use rikka_types::{Color, Rect};
-use rikka_ui::{Layout, PaintCtx, Quad, Style, Widget};
+use rikka_ui::{Layout, PaintCtx, Quad, Style, Widget, motion};
 
 use crate::widgets::paint::track::track;
 
@@ -46,7 +46,8 @@ impl Widget for Columns {
         let width = pitch - gap;
         let round = (width / 2.0).min(2.0);
         let track = track(ctx);
-        for (index, value) in self.values.iter().enumerate() {
+        for (index, target) in self.values.iter().enumerate() {
+            let value = ctx.animate_curve(("value", index), *target, motion::GLIDE);
             let x = bounds.x() + pitch * index as f32 + gap / 2.0;
             ctx.draw_quad(
                 Quad::new(Rect::new(x, bounds.y(), width, bounds.height()))

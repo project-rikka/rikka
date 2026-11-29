@@ -145,35 +145,41 @@ pub(crate) fn world_sheet(launcher: &Launcher) -> Vec<Element> {
         return Vec::new();
     };
     let body = match &pick.worlds {
-        Load::Idle | Load::Loading => container(spinner().extent(Length::px(22.0)))
-            .center()
-            .padding(Inset::all(Space::ROOMY))
-            .fill_width()
-            .any(),
-        Load::Failed(error) => text(error.clone()).label().danger().any(),
-        Load::Ready(worlds) if worlds.is_empty() => text(tr!("launcher.discover.no-worlds"))
-            .label()
-            .muted()
-            .fill_width()
-            .any(),
-        Load::Ready(worlds) => column_of(worlds.iter().map(|world| {
-            let folder = world.folder.clone();
-            button(
-                row! {
-                    icon(MaterialSymbol::PUBLIC).extent(Length::px(18.0));
-                    text(world.name.clone()).label().no_wrap();
-                }
-                .gap(Space::SNUG)
-                .align_items(Align::Center),
-            )
-            .ghost()
-            .on_press(move |launcher: &mut Launcher| launcher.choose_world(folder.clone()))
-            .fill_width()
-            .any()
-        }))
-        .gap(Space::HAIR)
-        .fill_width()
-        .any(),
+        Load::Idle | Load::Loading => motion::swap(
+            "loading",
+            container(spinner().extent(Length::px(22.0)))
+                .center()
+                .padding(Inset::all(Space::ROOMY))
+                .fill_width(),
+        ),
+        Load::Failed(error) => motion::swap("failed", text(error.clone()).label().danger()),
+        Load::Ready(worlds) if worlds.is_empty() => motion::swap(
+            "empty",
+            text(tr!("launcher.discover.no-worlds"))
+                .label()
+                .muted()
+                .fill_width(),
+        ),
+        Load::Ready(worlds) => motion::swap(
+            "worlds",
+            column_of(worlds.iter().map(|world| {
+                let folder = world.folder.clone();
+                button(
+                    row! {
+                        icon(MaterialSymbol::PUBLIC).extent(Length::px(18.0));
+                        text(world.name.clone()).label().no_wrap();
+                    }
+                    .gap(Space::SNUG)
+                    .align_items(Align::Center),
+                )
+                .ghost()
+                .on_press(move |launcher: &mut Launcher| launcher.choose_world(folder.clone()))
+                .fill_width()
+                .any()
+            }))
+            .gap(Space::HAIR)
+            .fill_width(),
+        ),
     };
     sheet(
         column! {

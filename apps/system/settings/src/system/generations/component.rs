@@ -9,6 +9,10 @@ use crate::picker::value_picker;
 const LIMIT: &str = "boot.loader.systemd-boot.configurationLimit";
 
 const LIMITS: [&str; 5] = ["5", "10", "20", "50", "100"];
+const GENERATIONS: &str = "settings-generations";
+const RULE: &str = "settings-generations-rule";
+const CURRENT: &str = "settings-generations-current";
+const ROLLBACK: &str = "settings-generations-rollback";
 
 pub(crate) struct Generations {
     generations: Option<Result<Vec<Generation>, String>>,
@@ -20,6 +24,7 @@ impl Generations {
     }
 
     pub(crate) fn read(&mut self, listed: Result<Vec<Generation>, String>) {
+        motion::reshape();
         self.generations = Some(listed);
     }
 }
@@ -85,15 +90,17 @@ fn list(generations: &Generations, pending: &Pending) -> Element {
         column! {
             for (index, generation) in listed.iter().enumerate() {
                 if index > 0 {
-                    rule();
+                    motion::unfold((RULE, generation.number), rule());
                 }
-                entry(generation, pending);
+                motion::unfold(generation.number, entry(generation, pending));
             }
         }
         .gap(Space::NORMAL)
         .fill_width(),
     )
     .build()
+    .keyed(GENERATIONS)
+    .transition(fade())
 }
 
 pub(in crate::system) fn write_limit(pending: &mut Pending, limit: Option<&str>) {
@@ -128,15 +135,21 @@ fn entry(generation: &Generation, pending: &Pending) -> impl View {
         .gap(Space::HAIR)
         .grow(1.0);
         if generation.current {
-            text(tr!("settings.generations.current"))
-                .caption()
-                .color(TextColor::Success)
-                .no_wrap();
+            motion::swap(
+                CURRENT,
+                text(tr!("settings.generations.current"))
+                    .caption()
+                    .color(TextColor::Success)
+                    .no_wrap(),
+            );
         } else {
-            button(tr!("settings.generations.rollback"))
-                .ghost()
-                .enabled(!pending.busy())
-                .on_press(move |pending: &mut Pending| pending.rollback(number));
+            motion::swap(
+                ROLLBACK,
+                button(tr!("settings.generations.rollback"))
+                    .ghost()
+                    .enabled(!pending.busy())
+                    .on_press(move |pending: &mut Pending| pending.rollback(number)),
+            );
         }
     }
     .gap(Space::NORMAL)

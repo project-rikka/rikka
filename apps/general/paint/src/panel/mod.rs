@@ -21,7 +21,7 @@ const PANELS: [Panel; 2] = [Panel::Layers, Panel::History];
 
 pub(crate) fn side(paint: &Paint, tab: &Tab) -> Element {
     if let Some(session) = tab.session() {
-        return session::panel(tab, session);
+        return motion::swap("dialog", session::panel(tab, session));
     }
     let current = paint.panel();
     let at = PANELS
@@ -44,9 +44,11 @@ pub(crate) fn side(paint: &Paint, tab: &Tab) -> Element {
         page_stack(at, body).grow(1.0).fill_width();
     }
     .fill();
-    container(content)
-        .background(palette().surface)
-        .width(SIDE_PANEL)
-        .fill_height()
-        .any()
+    motion::swap(
+        "browser",
+        container(content)
+            .background(palette().surface)
+            .width(SIDE_PANEL)
+            .fill_height(),
+    )
 }

@@ -24,6 +24,8 @@ const TILE_BORDER: f32 = 2.0;
 
 const FOLLOWING: &str = "wallpapers";
 const REACHING: &str = "wallpapers-reaching";
+const EMPTY: &str = "settings-wallpapers-empty";
+const TILES: &str = "settings-wallpapers-tiles";
 
 pub(crate) struct Wallpapers {
     session: Option<Arc<SocketClient>>,
@@ -66,6 +68,7 @@ impl Wallpapers {
     }
 
     fn arrived(&mut self) {
+        motion::reshape();
         self.answered = true;
         self.reveal.settle();
     }
@@ -88,6 +91,7 @@ impl Wallpapers {
     }
 
     fn connected(&mut self, session: Result<Arc<SocketClient>, String>) {
+        motion::reshape();
         self.failure = None;
         match session {
             Ok(session) => {
@@ -113,6 +117,7 @@ impl Wallpapers {
     }
 
     fn read(&mut self, reply: Result<Payload, SeamError>) {
+        motion::reshape();
         match reply.and_then(|payload| payload.decode::<Vec<WallpaperEntry>>()) {
             Ok(listed) => self.listed = listed,
             Err(error) => self.failure = Some(error.to_string()),
@@ -128,6 +133,7 @@ impl Wallpapers {
         spawn_blocking(
             move || open_folder(&folder),
             |wallpapers: &mut Wallpapers, outcome: Result<(), String>| {
+                motion::reshape();
                 wallpapers.failure = outcome.err();
             },
         );
@@ -147,7 +153,10 @@ fn following(seam: &SeamClient) {
     stream_keyed(
         FOLLOWING,
         wallpaper::listings(seam),
-        |wallpapers: &mut Wallpapers, listed: Vec<WallpaperEntry>| wallpapers.listed = listed,
+        |wallpapers: &mut Wallpapers, listed: Vec<WallpaperEntry>| {
+            motion::reshape();
+            wallpapers.listed = listed;
+        },
     );
 }
 
@@ -170,16 +179,23 @@ pub(crate) fn view(wallpapers: &Wallpapers, showing: Option<&str>) -> impl View 
 
 fn tiles(wallpapers: &Wallpapers, showing: Option<&str>) -> Element {
     if wallpapers.listed.is_empty() {
-        return text(empty(wallpapers.folder.as_deref()))
-            .label()
-            .muted()
-            .build();
+        return motion::swap(
+            EMPTY,
+            text(empty(wallpapers.folder.as_deref())).label().muted(),
+        );
     }
-    row_of(wallpapers.listed.iter().map(|listed| tile(listed, showing)))
-        .wrap_items()
-        .gap(Space::NORMAL)
-        .fill_width()
-        .build()
+    row_of(
+        wallpapers
+            .listed
+            .iter()
+            .map(|listed| motion::unfold(listed.id.clone(), tile(listed, showing))),
+    )
+    .wrap_items()
+    .gap(Space::NORMAL)
+    .fill_width()
+    .build()
+    .keyed(TILES)
+    .transition(fade())
 }
 
 fn empty(folder: Option<&Path>) -> Label {

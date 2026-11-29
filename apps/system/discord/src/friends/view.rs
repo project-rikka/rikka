@@ -1,5 +1,6 @@
 use discord_core::{Bond, Friend, Picture, Status, UserId};
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use super::{Friends, Tab};
@@ -32,12 +33,11 @@ pub(crate) fn view(chat: &Chat) -> Element {
         Tab::Add => adding(friends),
         listed => listing(linked, listed),
     };
+    let answered = friends.outcome().and_then(|outcome| answer(outcome, tab));
     column! {
         header(tab);
-        if let Some(outcome) = friends.outcome() {
-            answer(outcome, tab);
-        }
-        body;
+        collapsible(answered).fill_width();
+        motion::swap(tab, body).grow(1.0).fill_width();
     }
     .fill()
     .any()
@@ -74,16 +74,18 @@ fn header(tab: Tab) -> impl View {
     .fill_width()
 }
 
-fn answer(outcome: &Result<(), String>, tab: Tab) -> Element {
+fn answer(outcome: &Result<(), String>, tab: Tab) -> Option<Element> {
     let (message, tint): (Label, Color) = match outcome {
         Ok(()) if tab == Tab::Add => (tr!("discord.friends.sent"), palette().success),
-        Ok(()) => return spacer().height(0.0).any(),
+        Ok(()) => return None,
         Err(trouble) => (trouble.clone().into(), palette().danger),
     };
-    container(text(message).caption().color(tint).fill_width())
-        .padding(Inset::xy(Space::ROOMY, Space::TIGHT))
-        .fill_width()
-        .any()
+    Some(
+        container(text(message).caption().color(tint).fill_width())
+            .padding(Inset::xy(Space::ROOMY, Space::TIGHT))
+            .fill_width()
+            .any(),
+    )
 }
 
 fn listing(linked: &LinkedAccount, tab: Tab) -> Element {
@@ -99,6 +101,10 @@ fn listing(linked: &LinkedAccount, tab: Tab) -> Element {
             .any();
     }
     let count = lines.len() as i64;
+    let names: Vec<_> = lines
+        .iter()
+        .map(|line| (line.key.clone(), line.user))
+        .collect();
     let heading = match tab {
         Tab::Online => tr!("discord.friends.online-count", count = count),
         Tab::Pending => tr!("discord.friends.pending-count", count = count),
@@ -106,10 +112,14 @@ fn listing(linked: &LinkedAccount, tab: Tab) -> Element {
         Tab::All | Tab::Add => tr!("discord.friends.all-count", count = count),
     };
     column! {
-        container(text(heading).caption().semibold().muted().no_wrap())
-            .padding(Inset::edges(Space::ROOMY, Space::ROOMY, Space::SNUG, Space::ROOMY))
-            .fill_width();
+        container(motion::roll(
+            count,
+            text(heading).caption().semibold().muted().no_wrap(),
+        ))
+        .padding(Inset::edges(Space::ROOMY, Space::ROOMY, Space::SNUG, Space::ROOMY))
+        .fill_width();
         lazy_column(lines.len(), move |slot| row_of_line(&lines[slot.index]))
+            .named(move |index| hash_of(&names[index]))
             .padding(Inset::xy(Space::SNUG, Space::NONE))
             .shows(tab)
             .grow(1.0)

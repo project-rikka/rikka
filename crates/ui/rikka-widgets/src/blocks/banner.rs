@@ -1,5 +1,6 @@
 use rikka_symbols::MaterialSymbol;
 use rikka_types::Color;
+use rikka_ui::motion::fade;
 use rikka_ui::text::{Label, TextStyled, text};
 use rikka_ui::{
     Align, Element, IconSource, IntoHandler, Length, Space, Style, Styled, View, palette,
@@ -89,6 +90,7 @@ impl View for Banner {
             .align_items(Align::Center)
             .styled(self.style)
             .build()
+            .transition(fade())
     }
 }
 

@@ -29,7 +29,23 @@ pub fn toggle<M>(label: Label, on: bool, set: impl IntoHandler<(bool,), (), M>) 
 }
 
 pub fn framed(parts: Vec<Element>) -> Element {
-    container(column_of(parts).gap(Space::TIGHT).fill_width())
+    surface(column_of(parts).gap(Space::TIGHT).fill_width())
+}
+
+pub fn folding(heading: Element, body: Option<Element>) -> Element {
+    let body = body.map(|body| container(body).fill_width());
+    surface(
+        column_of([
+            heading,
+            collapsible(body).lead(Space::TIGHT).fill_width().any(),
+        ])
+        .gap(Space::NONE)
+        .fill_width(),
+    )
+}
+
+fn surface(content: impl View) -> Element {
+    container(content)
         .background(palette().surface_variant)
         .radius(Corner::Item)
         .padding(Space::SNUG)
@@ -52,6 +68,13 @@ pub fn labelled(label: Label, control: impl View, trailing: Option<Element>) -> 
 
 pub fn glyph(symbol: MaterialSymbol) -> Button {
     button(icon(symbol).extent(Length::px(GLYPH)))
+        .icon_only()
+        .small()
+        .focusless()
+}
+
+pub fn fold(open: bool) -> Button {
+    button(twistie(open, GLYPH, palette().text))
         .icon_only()
         .small()
         .focusless()

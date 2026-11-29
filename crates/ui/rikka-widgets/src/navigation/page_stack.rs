@@ -23,11 +23,11 @@ const SHIFT: &str = "shift";
 const GOES: Duration = lasting(motion::TURN_OUT);
 
 const TURNED: Entrance = Entrance {
-    curve: motion::TURN_IN,
+    curve: motion::ARRIVAL,
     delay: motion::TURN_IN_DELAY.duration(),
     takes: motion::TURN_IN_DELAY
         .duration()
-        .saturating_add(lasting(motion::TURN_IN)),
+        .saturating_add(lasting(motion::ARRIVAL)),
 };
 
 const ROSE: Entrance = Entrance {

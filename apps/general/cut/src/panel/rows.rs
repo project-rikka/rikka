@@ -23,7 +23,10 @@ pub(crate) trait Apply<T>: Fn(&mut Cut, T) + Clone + 'static {}
 impl<T, F: Fn(&mut Cut, T) + Clone + 'static> Apply<T> for F {}
 
 fn styled<S: Adjustable, T: 'static>(set: impl Set<S, T>) -> impl Apply<T> {
-    move |cut: &mut Cut, value: T| cut.restyle(|styled: &mut S| set(styled, value))
+    move |cut: &mut Cut, value: T| {
+        motion::reshape();
+        cut.restyle(|styled: &mut S| set(styled, value))
+    }
 }
 
 fn previewed<S: Adjustable, T: 'static>(set: impl Set<S, T>) -> impl Apply<T> {
@@ -262,7 +265,7 @@ pub(crate) fn easing_row(
             thumbnail(easing, move |cut: &mut Cut| open(cut, anchor))
                 .build()
                 .keyed(key);
-            text(named).no_wrap();
+            motion::swap(named.to_string(), text(named).no_wrap());
         }
         .gap(Space::SNUG)
         .align_items(Align::Center),

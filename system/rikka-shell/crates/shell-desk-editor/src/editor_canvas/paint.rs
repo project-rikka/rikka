@@ -156,9 +156,12 @@ impl EditorCanvas {
                     if !rect.intersects(&shown) {
                         continue;
                     }
-                    let current = self.sheet.current == Some(index);
-                    let hovered = state.thumb == Some(index);
-                    draw_thumb(thumb, rect, output, current, hovered, theme, ctx);
+                    let standing = Standing {
+                        index,
+                        current: self.sheet.current == Some(index),
+                        hovered: state.thumb == Some(index),
+                    };
+                    draw_thumb(thumb, standing, rect, output, theme, ctx);
                     state.hits.thumbs.push((index, rect));
                 }
             });
@@ -166,12 +169,18 @@ impl EditorCanvas {
     }
 }
 
-fn draw_thumb(
-    thumb: &Thumb,
-    rect: Rect,
-    output: Rect,
+#[derive(Clone, Copy)]
+struct Standing {
+    index: usize,
     current: bool,
     hovered: bool,
+}
+
+fn draw_thumb(
+    thumb: &Thumb,
+    standing: Standing,
+    rect: Rect,
+    output: Rect,
     theme: &Theme,
     ctx: &mut PaintCtx<'_>,
 ) {
@@ -207,16 +216,27 @@ fn draw_thumb(
             );
         }
     });
-    let edge = match (current, hovered) {
-        (true, _) => Some(palette.accent),
-        (false, true) => Some(palette.text_muted),
-        _ => None,
-    };
-    if let Some(edge) = edge {
+    let chosen = ctx.animate_curve(
+        ("chosen", standing.index),
+        f32::from(u8::from(standing.current)),
+        motion::COLOR,
+    );
+    let lit = ctx.animate_curve(
+        ("lit", standing.index),
+        f32::from(u8::from(standing.hovered)),
+        motion::HOVER,
+    );
+    for (share, color) in [
+        (lit * (1.0 - chosen), palette.text_muted),
+        (chosen, palette.accent),
+    ] {
+        if share <= 0.0 {
+            continue;
+        }
         ctx.draw_quad(
             Quad::new(rect.inflate(RING_WIDTH))
                 .radius(THUMB_RADIUS + RING_WIDTH)
-                .stroke(RING_WIDTH, edge),
+                .stroke(RING_WIDTH, color.scale_alpha(share)),
         );
     }
 }

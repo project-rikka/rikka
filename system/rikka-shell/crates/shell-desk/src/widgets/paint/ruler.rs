@@ -1,5 +1,5 @@
 use rikka_types::{Point, Rect};
-use rikka_ui::{Family, Layout, PaintCtx, Quad, Style, TextAlign, TextRun, Widget};
+use rikka_ui::{Family, Layout, PaintCtx, Quad, Style, TextAlign, TextRun, Widget, motion};
 
 use crate::widgets::paint::track::track;
 
@@ -62,6 +62,7 @@ impl Widget for Ruler {
         if bounds.width() <= NOW {
             return;
         }
+        let through = ctx.animate_curve("through", self.through, motion::GLIDE);
         let accent = ctx.palette().accent;
         let ink = ctx.env().text_color;
         let span = bounds.width() - NOW;
@@ -73,14 +74,9 @@ impl Widget for Ruler {
                 .radius(LINE / 2.0),
         );
         ctx.draw_quad(
-            Quad::new(Rect::new(
-                start,
-                line - LINE / 2.0,
-                span * self.through,
-                LINE,
-            ))
-            .fill(accent)
-            .radius(LINE / 2.0),
+            Quad::new(Rect::new(start, line - LINE / 2.0, span * through, LINE))
+                .fill(accent)
+                .radius(LINE / 2.0),
         );
         for hour in 0..=HOURS {
             let at = hour as f32 / HOURS as f32;
@@ -89,7 +85,7 @@ impl Widget for Ruler {
                 true => (QUARTER, QUARTER_ALPHA),
                 false => (TICK, TICK_ALPHA),
             };
-            let tint = match at <= self.through {
+            let tint = match at <= through {
                 true => accent.scale_alpha(QUARTER_ALPHA.max(alpha)),
                 false => ink.scale_alpha(alpha),
             };
@@ -107,7 +103,7 @@ impl Widget for Ruler {
                 label(ctx, hour, x, line + NOW / 2.0 + LABEL_GAP);
             }
         }
-        ctx.draw_circle(Point::new(start + span * self.through, line), NOW, accent);
+        ctx.draw_circle(Point::new(start + span * through, line), NOW, accent);
     }
 
     fn same(&self, other: &Self) -> bool {

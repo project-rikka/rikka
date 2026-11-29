@@ -32,12 +32,19 @@ pub(crate) fn view(shell: &Shell) -> Element {
             }
             .grow(1.0)
             .min_width(0.0);
-            is_default.then(|| text(tr!("browser.search.default")).caption().muted());
+            is_default.then(|| {
+                motion::mark("default", text(tr!("browser.search.default")).caption().muted())
+            });
             (!is_default).then(|| {
-                button(text(tr!("browser.search.make-default")))
-                    .ghost()
-                    .small()
-                    .on_press(move |shell: &mut Shell| shell.browser().set_default_engine(&defaulting))
+                motion::mark(
+                    "make-default",
+                    button(text(tr!("browser.search.make-default")))
+                        .ghost()
+                        .small()
+                        .on_press(move |shell: &mut Shell| {
+                            shell.browser().set_default_engine(&defaulting)
+                        }),
+                )
             });
             custom.then(|| {
                 button(text(tr!("browser.search.edit")))
@@ -57,6 +64,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
         .fill_width()
         .build()
         .keyed(id)
+        .transition(fade() + offset(0.0, -8.0))
     });
     let editor = match shell.sections.engine.editing() {
         Some(_) => form(&shell.sections.engine),
@@ -68,6 +76,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
         }
         .any(),
     };
+    let editor = motion::swap(shell.sections.engine.editing().is_some(), editor);
     page([
         section(
             tr!("browser.search.title"),

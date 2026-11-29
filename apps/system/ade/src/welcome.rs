@@ -12,13 +12,15 @@ use crate::setup::Setup;
 const TILE: f32 = 84.0;
 const GLYPH: f32 = 30.0;
 const RECENTS: f32 = 380.0;
+const RECENTS_KEY: &str = "ade-welcome-recents";
+const SIGNED_OUT: &str = "ade-welcome-signed-out";
 
 pub(crate) fn view(setup: &Setup) -> impl View {
     container(
         column! {
             head(setup);
             if !setup.config.recents().is_empty() {
-                recents(setup);
+                motion::unfold(RECENTS_KEY, recents(setup));
             }
         }
         .gap(Space::ROOMY)
@@ -35,10 +37,13 @@ fn head(setup: &Setup) -> impl View {
         tile(MaterialSymbol::FOLDER_OPEN, tr!("ade.welcome.open"));
         text(tr!("ade.welcome.hint")).label().muted();
         if setup.llm.selected_account().is_none() {
-            notice(MaterialSymbol::KEY, tr!("ade.welcome.signed-out"), palette().warning)
-                .on_dismiss(tr!("ade.welcome.sign-in"), |ade: &mut Ade| {
-                    ade.open_settings(Section::Llm);
-                });
+            motion::unfold(
+                SIGNED_OUT,
+                notice(MaterialSymbol::KEY, tr!("ade.welcome.signed-out"), palette().warning)
+                    .on_dismiss(tr!("ade.welcome.sign-in"), |ade: &mut Ade| {
+                        ade.open_settings(Section::Llm);
+                    }),
+            );
         }
     }
     .gap(Space::ROOMY)
@@ -64,6 +69,7 @@ fn recents(setup: &Setup) -> impl View {
     let opening: Vec<PathBuf> = recents.to_vec();
     let rows = list(recents.iter().map(|project| {
         list_item(labels::file_name(project))
+            .keyed(project)
             .secondary(project.display().to_string())
             .icon(MaterialSymbol::FOLDER)
     }))

@@ -9,6 +9,10 @@ use rikka_ui::{
 
 use crate::controls::press::Press;
 use crate::controls::ripple::{engaged, state_layer};
+use crate::fade_in::fade_in;
+use crate::swap::Swap;
+
+const SYMBOL: &str = "symbol";
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub(crate) enum CaptionKind {
@@ -62,6 +66,7 @@ pub(crate) fn caption_button(caption: CaptionKind) -> CaptionButton {
 #[derive(Debug, Default)]
 pub(crate) struct CaptionButtonState {
     press: Press,
+    glyph: Swap<MaterialSymbol>,
 }
 
 impl Widget for CaptionButton {
@@ -97,14 +102,19 @@ impl Widget for CaptionButton {
         };
 
         let glyph = ctx.animate_curve("glyph", glyph, motion::HOVER);
-        if let Some(fill) = ctx.fade("fill", fill, motion::HOVER) {
+        if let Some(fill) = fade_in(ctx, "fill", fill, motion::HOVER) {
             ctx.draw_quad(Quad::new(ctx.bounds()).fill(fill));
         }
-        ctx.draw_icon(
-            ctx.bounds(),
-            IconSpec::new(self.caption.symbol().codepoint(), caption::GLYPH).weight(font::LIGHT),
-            glyph,
-        );
+        let bounds = ctx.bounds();
+        for (symbol, shown) in state.glyph.advance(ctx, SYMBOL, &self.caption.symbol()) {
+            ctx.popped(shown, bounds.center(), |ctx| {
+                ctx.draw_icon(
+                    bounds,
+                    IconSpec::new(symbol.codepoint(), caption::GLYPH).weight(font::LIGHT),
+                    glyph,
+                );
+            });
+        }
     }
 
     fn event(&self, state: &mut CaptionButtonState, event: &Event, ctx: &mut EventCtx<'_>) {

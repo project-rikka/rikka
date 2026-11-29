@@ -63,13 +63,16 @@ pub(crate) fn shape(art: &Art, clip: &Clip, keying: Keying) -> impl View {
         },
     ));
     if let Some(fill) = look.fill {
-        rows.push(colour_with(
-            wording::art_field(ArtField::Fill, false),
-            fill,
-            |graphic: &mut Graphic, color: Color| {
-                shaped(graphic, |_, _, _, look| look.fill = Some(color));
-            },
-            diamond(ArtField::Fill),
+        rows.push(motion::unfold(
+            "cut-fill",
+            colour_with(
+                wording::art_field(ArtField::Fill, false),
+                fill,
+                |graphic: &mut Graphic, color: Color| {
+                    shaped(graphic, |_, _, _, look| look.fill = Some(color));
+                },
+                diamond(ArtField::Fill),
+            ),
         ));
     }
     rows.push(switch_row(
@@ -82,30 +85,36 @@ pub(crate) fn shape(art: &Art, clip: &Clip, keying: Keying) -> impl View {
         },
     ));
     if let Some(pen) = look.outline {
-        rows.push(colour_with(
-            wording::art_field(ArtField::Stroke, false),
-            pen.color,
-            |graphic: &mut Graphic, color: Color| {
-                shaped(graphic, |_, _, _, look| {
-                    if let Some(pen) = &mut look.outline {
-                        pen.color = color;
-                    }
-                });
-            },
-            diamond(ArtField::Stroke),
+        rows.push(motion::unfold(
+            "cut-stroke",
+            colour_with(
+                wording::art_field(ArtField::Stroke, false),
+                pen.color,
+                |graphic: &mut Graphic, color: Color| {
+                    shaped(graphic, |_, _, _, look| {
+                        if let Some(pen) = &mut look.outline {
+                            pen.color = color;
+                        }
+                    });
+                },
+                diamond(ArtField::Stroke),
+            ),
         ));
-        rows.push(sliding_with(
-            wording::art_field(ArtField::StrokeWidth, false),
-            pen.width,
-            Scale::new(1.0..=WIDEST_LINE).unit(pixels),
-            |graphic: &mut Graphic, width: f32| {
-                shaped(graphic, |_, _, _, look| {
-                    if let Some(pen) = &mut look.outline {
-                        pen.width = width;
-                    }
-                });
-            },
-            diamond(ArtField::StrokeWidth),
+        rows.push(motion::unfold(
+            "cut-stroke-width",
+            sliding_with(
+                wording::art_field(ArtField::StrokeWidth, false),
+                pen.width,
+                Scale::new(1.0..=WIDEST_LINE).unit(pixels),
+                |graphic: &mut Graphic, width: f32| {
+                    shaped(graphic, |_, _, _, look| {
+                        if let Some(pen) = &mut look.outline {
+                            pen.width = width;
+                        }
+                    });
+                },
+                diamond(ArtField::StrokeWidth),
+            ),
         ));
     }
     group(tr!("cut.panel.shape"), rows)

@@ -1,6 +1,6 @@
 use rikka_mpris::Track;
 use rikka_theme::Corner;
-use rikka_ui::{Align, Element, Length, Space, Styled, TextStyled, View, palette, text};
+use rikka_ui::{Align, Element, Length, Space, Styled, TextStyled, View, motion, palette, text};
 use rikka_widgets::{column, icon, progress, row};
 use shell_activity::ActivityEvent;
 use shell_feeds::{cover, percent, waveform};
@@ -32,12 +32,13 @@ pub(crate) fn view(
 }
 
 fn playing(track: &Track, island: &Island) -> Element {
+    let title = track.title.clone();
     row! {
         COVER.seat().align_self(Align::Start);
         column! {
-            text(track.title.as_str()).bold().no_wrap();
+            motion::swap(title.clone(), text(title).bold().no_wrap());
             if let Some(artist) = track.artist() {
-                text(artist).muted().no_wrap();
+                motion::swap(artist.to_owned(), text(artist).muted().no_wrap());
             }
         }
         .gap(LINE / 2.0)
@@ -53,11 +54,12 @@ fn playing(track: &Track, island: &Island) -> Element {
 
 fn notice_row(notice: Notice) -> Element {
     let palette = palette();
+    let key = (notice.symbol, notice.title.clone());
     let mark = icon(notice.symbol)
         .extent(Length::px(SYMBOL))
         .filled()
         .color(tinted(notice.tone, palette));
-    match notice.level {
+    let line = match notice.level {
         Some(level) => row! {
             mark;
             column! {
@@ -82,6 +84,6 @@ fn notice_row(notice: Notice) -> Element {
     }
     .gap(Space::NORMAL)
     .align_items(Align::Center)
-    .fill_width()
-    .build()
+    .fill_width();
+    motion::swap(key, line)
 }

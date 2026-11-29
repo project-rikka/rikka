@@ -5,6 +5,7 @@ mod marking;
 mod paint;
 mod parts;
 mod sound;
+mod staging;
 mod strip;
 mod transition_spans;
 mod trimming;
@@ -38,6 +39,7 @@ use hit::{Hit, Part};
 use leveling::{Fading, Leveling, Rekeying};
 use marking::Marking;
 use paint::Scene;
+use staging::Staging;
 use transition_spans::{DropTarget, Grip};
 use trimming::{Trim, Trimming};
 
@@ -71,6 +73,7 @@ pub(crate) struct Disclosure {
 #[derive(Debug, Default)]
 pub(crate) struct PointerState {
     grab: Option<Grab>,
+    staging: Staging,
     arrival: Option<(Row, i64)>,
     arriving: Option<Option<Snap>>,
     drop_target: Option<DropTarget>,
@@ -568,11 +571,13 @@ impl Widget for Lanes {
 
     fn paint(&self, state: &mut PointerState, ctx: &mut PaintCtx<'_>) {
         let project = self.live.project_or(&self.project);
-        Scene {
+        state.staging.observe(&project, &self.selected);
+        let departed = Scene {
             project: &project,
             rows: &self.rows,
             scale: &self.scale,
             selected: &self.selected,
+            staging: &state.staging,
             edit_point: self.edit_point,
             offline: &self.offline,
             disclosure: self.disclosure,
@@ -582,6 +587,7 @@ impl Widget for Lanes {
             bounds: ctx.bounds(),
         }
         .paint(ctx, state.grab.as_ref(), state.arrival, state.drop_target);
+        state.staging.retire(&departed);
     }
 
     fn event(&self, state: &mut PointerState, event: &Event, ctx: &mut EventCtx<'_>) {

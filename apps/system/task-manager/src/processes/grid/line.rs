@@ -8,7 +8,7 @@ use crate::processes::column::Column;
 use crate::processes::grid::geometry::{
     self, CELL_PADDING, CHEVRON_SIZE, ICON_SIZE, INDENT_WIDTH, ROW_HEIGHT,
 };
-use crate::processes::grid::{Grid, HOVERED, RULE_WIDTH, padded, paint_cell};
+use crate::processes::grid::{Grid, RULE_WIDTH, padded, paint_cell};
 use crate::processes::row::{Row, RowKind};
 
 pub(crate) struct Line {
@@ -109,11 +109,6 @@ impl Widget for Line {
         }
 
         let selected = self.grid.selected == Some(row.pid);
-        if selected {
-            ctx.draw_quad(Quad::new(rect).fill(palette.selection));
-        } else if ctx.hovered() {
-            ctx.draw_quad(Quad::new(rect).fill(palette.overlay.with_alpha(HOVERED)));
-        }
 
         let text = TextRun::new("", env().font_size).no_wrap();
         let columns = geometry::columns(&self.grid.sizings, rect.size.width);
@@ -184,9 +179,5 @@ impl Widget for Line {
             }
             _ => {}
         }
-    }
-
-    fn behavior(&self, _state: &Self::State) -> Behavior {
-        Behavior::TRACKS_HOVER
     }
 }

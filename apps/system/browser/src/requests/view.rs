@@ -12,6 +12,8 @@ use browser_model::TabId;
 pub(crate) type Mark = (&'static str, TabId);
 
 const PAGE_TOP: &str = "rikka-browser-page-top";
+const INTERSTITIAL: &str = "rikka-browser-interstitial";
+const HUNG: &str = "rikka-browser-hung";
 const EDGE: f32 = 8.0;
 const HINT_DROP: f32 = 56.0;
 
@@ -39,11 +41,15 @@ pub(crate) fn framed(shell: &Shell, tab: TabId, page: Element) -> Element {
                 interstitial::view(problem, tab)
                     .position(0.0, 0.0)
                     .fill()
-                    .build(),
+                    .build()
+                    .keyed(INTERSTITIAL)
+                    .transition(fade()),
             );
         } else if tab_requests.failure.hung() {
             layers.push(
                 hung(tab)
+                    .keyed(HUNG)
+                    .transition(pop())
                     .anchored(Anchor::new(mark, AnchorEdge::Center).offset(0.0, HINT_DROP * 2.0)),
             );
         }

@@ -1,6 +1,8 @@
 use std::ops::Range;
+use std::rc::Rc;
 
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::hint::hint;
@@ -12,6 +14,8 @@ use crate::project::state::Project;
 pub(crate) const WIDTH: f32 = 560.0;
 const ROW: f32 = 28.0;
 const SHOWN: usize = 12;
+const NOTHING: &str = "ade-palette-nothing";
+const LIST: &str = "ade-palette-list";
 const GLYPH: f32 = 16.0;
 const FONT: f32 = 13.0;
 
@@ -40,21 +44,26 @@ pub(in crate::project) fn view(palette: &Palette) -> Element {
 fn choices(palette: &Palette) -> Element {
     let choices = palette.choices();
     if choices.is_empty() {
-        return hint(tr!("ade.palette.nothing")).any();
+        return motion::swap(NOTHING, hint(tr!("ade.palette.nothing")));
     }
     let height = choices.len().min(SHOWN) as f32 * ROW;
-    lazy_column(choices.len(), move |slot| choice_row(&choices[slot.index]))
-        .uniform(ROW)
-        .selected(Some(palette.chosen()))
-        .reveals(Some(palette.chosen()))
-        .lit(true)
-        .activates_on_press(true)
-        .on_activate(given(|project, index: usize| {
-            project.take_palette(Some(index))
-        }))
-        .height(height)
-        .fill_width()
-        .any()
+    let named = Rc::clone(&choices);
+    motion::swap(
+        LIST,
+        lazy_column(choices.len(), move |slot| choice_row(&choices[slot.index]))
+            .uniform(ROW)
+            .named(move |index| hash_of(named[index].path_match.path()))
+            .rearrange(Rearrange::Glide)
+            .selected(Some(palette.chosen()))
+            .reveals(Some(palette.chosen()))
+            .lit(true)
+            .activates_on_press(true)
+            .on_activate(given(|project, index: usize| {
+                project.take_palette(Some(index))
+            }))
+            .height(height)
+            .fill_width(),
+    )
 }
 
 fn spans(ranges: impl Iterator<Item = Range<usize>>) -> Vec<TextSpan> {

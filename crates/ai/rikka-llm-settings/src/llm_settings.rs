@@ -8,6 +8,8 @@ use crate::prelude::*;
 use crate::usage::Usage;
 
 const FOLLOW: &str = "llm-settings.follow";
+const UNAVAILABLE: &str = "llm-settings.notice.unavailable";
+const ACCOUNTS_ERROR: &str = "llm-settings.notice.accounts";
 
 #[derive(Debug, State)]
 pub struct LlmSettings {
@@ -39,6 +41,7 @@ impl LlmSettings {
                 FOLLOW,
                 changes,
                 |settings: &mut LlmSettings, announced: AccountsChanged| {
+                    motion::reshape();
                     settings.llm.apply_change(announced);
                 },
             );
@@ -56,6 +59,7 @@ pub fn llm_settings(settings: &LlmSettings) -> impl View {
     column! {
         settings.llm.unavailable().map(|reason| {
             notice(
+                UNAVAILABLE,
                 banner(tr!("llm-settings.unavailable", reason = reason))
                     .symbol(MaterialSymbol::CLOUD_OFF)
                     .tint(palette().warning),
@@ -63,7 +67,7 @@ pub fn llm_settings(settings: &LlmSettings) -> impl View {
         });
         settings.accounts
             .error()
-            .map(|message| notice(banner(message).tint(palette().warning)));
+            .map(|message| notice(ACCOUNTS_ERROR, banner(message).tint(palette().warning)));
         accounts::view(&settings.accounts, &settings.llm, &settings.usage);
         language::view(&settings.language);
     }

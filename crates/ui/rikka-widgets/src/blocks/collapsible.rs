@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 
 use rikka_types::{Point, Rect, Size};
-use rikka_ui::{Align, Behavior, Element, Layout, PaintCtx, Style, View, Widget, motion};
+use rikka_ui::{
+    Align, Behavior, Element, Inset, Layout, PaintCtx, Space, Style, View, Widget, motion,
+};
 
 use crate::blocks::springing::spring_height;
 
@@ -12,6 +14,8 @@ pub struct Collapsible {
     open: bool,
     #[debug]
     reveals: bool,
+    #[debug]
+    lead: Space,
     content: RefCell<Option<Element>>,
     #[style]
     style: Style,
@@ -21,6 +25,7 @@ pub fn collapsible<V: View>(content: Option<V>) -> Collapsible {
     Collapsible {
         open: content.is_some(),
         reveals: false,
+        lead: Space::NONE,
         content: RefCell::new(content.map(View::build)),
         style: Style::default(),
     }
@@ -29,6 +34,11 @@ pub fn collapsible<V: View>(content: Option<V>) -> Collapsible {
 impl Collapsible {
     pub fn reveals_on_open(mut self) -> Self {
         self.reveals = true;
+        self
+    }
+
+    pub fn lead(mut self, lead: impl Into<Space>) -> Self {
+        self.lead = lead.into();
         self
     }
 }
@@ -62,6 +72,7 @@ impl Widget for Collapsible {
             CollapsedContent {
                 content: RefCell::new(self.content.borrow_mut().take()),
                 inert: !self.open,
+                lead: self.lead,
             }
             .build(),
         ]
@@ -107,13 +118,20 @@ struct CollapsedContent {
     content: RefCell<Option<Element>>,
     #[debug]
     inert: bool,
+    #[debug]
+    lead: Space,
 }
 
 impl Widget for CollapsedContent {
     type State = ();
 
     fn layout(&self) -> Layout {
-        Layout::column().grow(1.0)
+        Layout::column().grow(1.0).padding(Inset::edges(
+            self.lead,
+            Space::NONE,
+            Space::NONE,
+            Space::NONE,
+        ))
     }
 
     fn keeps_children(&self) -> bool {

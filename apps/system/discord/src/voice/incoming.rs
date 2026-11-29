@@ -26,7 +26,8 @@ pub(crate) fn view(chat: &Chat) -> Option<Element> {
         column_of(ringing.into_iter().map(card))
             .gap(Space::SNUG)
             .align_items(Align::Center)
-            .any(),
+            .build()
+            .transition(pop()),
     )
 }
 

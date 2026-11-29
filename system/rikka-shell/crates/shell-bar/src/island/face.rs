@@ -32,7 +32,7 @@ impl Widget for Face {
 
     fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
         let (target, curve) = match self.shown {
-            true => (1.0, motion::FILL),
+            true => (1.0, motion::COLOR),
             false => (0.0, motion::HOVER),
         };
         let shown = ctx.animate_curve(SHOWN, target, curve).clamp(0.0, 1.0);

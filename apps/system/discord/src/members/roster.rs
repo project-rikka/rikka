@@ -35,7 +35,7 @@ struct MemberLine {
 
 pub(crate) fn view(linked: &LinkedAccount, channel: &Channel) -> Element {
     let Some(roster) = linked.roster(&channel.id) else {
-        return container(spinner()).center().fill().any();
+        return motion::swap("loading", container(spinner()).center().fill());
     };
     let space = channel.space.as_ref();
     let known: HashMap<usize, Line> = roster
@@ -55,14 +55,18 @@ pub(crate) fn view(linked: &LinkedAccount, channel: &Channel) -> Element {
         })
         .collect();
     let channel_id = channel.id;
-    lazy_column(roster.len as usize, move |slot| {
-        line(known.get(&slot.index).unwrap_or(&Line::Unknown))
-    })
-    .padding(Inset::xy(Space::SNUG, Space::SNUG))
-    .shows((linked.key().to_owned(), channel.id))
-    .on_visible(move |chat: &mut Chat, shown: Range<usize>| chat.view_roster(&channel_id, shown))
-    .fill()
-    .any()
+    motion::swap(
+        "roster",
+        lazy_column(roster.len as usize, move |slot| {
+            line(known.get(&slot.index).unwrap_or(&Line::Unknown))
+        })
+        .padding(Inset::xy(Space::SNUG, Space::SNUG))
+        .shows((linked.key().to_owned(), channel.id))
+        .on_visible(move |chat: &mut Chat, shown: Range<usize>| {
+            chat.view_roster(&channel_id, shown)
+        })
+        .fill(),
+    )
 }
 
 pub(crate) fn recipients(linked: &LinkedAccount, channel: &Channel) -> Element {

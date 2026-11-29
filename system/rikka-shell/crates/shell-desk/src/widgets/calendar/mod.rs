@@ -6,15 +6,17 @@ use desk_layout::{Calendar, Size, WidgetId};
 use jiff::civil::{Date, Weekday};
 use rikka_ui::{
     Align, Element, Justify, Length, MaterialSymbol, Space, Styled, TextAlign, TextRole,
-    TextStyled, View, palette, text,
+    TextStyled, View, motion, palette, text,
 };
-use rikka_widgets::{ControlSize, button, column, column_of, icon, row, row_of, spacer};
+use rikka_widgets::{
+    ControlSize, button, column, column_of, icon, page_stack, row, row_of, spacer,
+};
 use shell_feeds::{NameLength, dates, weekday};
 
 use crate::widgets::calendar::day::{Sheet, initials};
 use crate::widgets::calendar::region::Week;
 use crate::widgets::card::padded;
-use crate::widgets::kit::{Header, LINE, display, figures, header};
+use crate::widgets::kit::{Header, LINE, display, figures, header, rolled};
 use crate::widgets::live::Live;
 use crate::widgets::sources::Sources;
 
@@ -68,8 +70,8 @@ fn small(today: Date, week: Week) -> Element {
     padded(
         column! {
             weekday_of(today).trailing(dates::week(today));
-            display(today.day().to_string(), SMALL_DAY);
-            text(dates::month_of_year(today)).label().muted().no_wrap();
+            motion::roll(today.day(), display(today.day().to_string(), SMALL_DAY));
+            rolled(dates::month_of_year(today), |month| month.label().muted().no_wrap());
             spacer().grow(1.0);
             row_of(strip).fill_width();
         }
@@ -98,8 +100,8 @@ fn medium(today: Date, week: Week) -> Element {
         row! {
             column! {
                 weekday_of(today);
-                display(today.day().to_string(), MEDIUM_DAY);
-                text(dates::month(today)).label().muted().no_wrap();
+                motion::roll(today.day(), display(today.day().to_string(), MEDIUM_DAY));
+                rolled(dates::month(today), |month| month.label().muted().no_wrap());
                 spacer().grow(1.0);
                 figures(dates::week(today)).caption().faint().no_wrap();
             }
@@ -123,6 +125,7 @@ fn large(id: WidgetId, today: Date, week: Week, page: i32) -> Element {
         .subheading()
         .semibold()
         .no_wrap();
+    let index = month::index(shown);
     let title = match page != 0 {
         true => title.color(palette().accent),
         false => title,
@@ -155,7 +158,7 @@ fn large(id: WidgetId, today: Date, week: Week, page: i32) -> Element {
     padded(
         column! {
             row! {
-                button(title)
+                button(page_stack(index, title))
                     .ghost()
                     .control_size(ControlSize::Small)
                     .on_press(move |live: &mut Live| live.back_to_today(id));
@@ -171,7 +174,9 @@ fn large(id: WidgetId, today: Date, week: Week, page: i32) -> Element {
                 initials(week).grow(1.0).min_width(0.0);
             }
             .fill_width();
-            column_of(rows).grow(1.0).fill_width();
+            page_stack(index, column_of(rows).grow(1.0).fill_width())
+                .grow(1.0)
+                .fill_width();
         }
         .gap(Space::TIGHT)
         .justify(Justify::Start)

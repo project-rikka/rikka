@@ -302,8 +302,7 @@ impl Pass {
         }
     }
 
-    pub(crate) fn copied(&mut self, value: String) {
-        set_text_of(Selection::Clipboard, &value);
+    pub(crate) fn used(&mut self) {
         let clients = self.clients.clone();
         let Some((share, id)) = self.chosen.clone() else {
             return;

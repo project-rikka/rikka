@@ -3,12 +3,14 @@ mod control;
 mod controls;
 mod dragging;
 mod dsl;
+mod fade_in;
 mod lasting;
 mod lists;
 mod media;
 mod navigation;
 mod rows;
 mod sums;
+mod swap;
 mod text;
 
 pub use control::ControlSize;

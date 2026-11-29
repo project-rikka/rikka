@@ -15,10 +15,13 @@ pub(crate) fn view(chat: &Chat, channel: &ChannelId) -> Element {
         return spacer().any();
     };
     let body = match (channel_info.kind, channel_info.recipients.first()) {
-        (ChannelKind::Direct, Some(peer)) => {
-            profile::panel(chat, linked.key(), peer, WIDTH).unwrap_or_else(|| spacer().any())
+        (ChannelKind::Direct, Some(peer)) => motion::swap(
+            ("profile", *peer),
+            profile::panel(chat, linked.key(), peer, WIDTH).unwrap_or_else(|| spacer().any()),
+        ),
+        (ChannelKind::Group, _) => {
+            motion::swap("recipients", roster::recipients(linked, channel_info))
         }
-        (ChannelKind::Group, _) => roster::recipients(linked, channel_info),
         _ => roster::view(linked, channel_info),
     };
     container(body)

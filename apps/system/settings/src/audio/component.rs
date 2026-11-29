@@ -20,6 +20,12 @@ use crate::session::Session;
 use crate::spot_reveal::SpotReveal;
 
 const POLL: Duration = Duration::from_millis(60);
+const NOTHING: &str = "settings-audio-nothing";
+const DEVICES: &str = "settings-audio-devices";
+const IDLE: &str = "settings-audio-idle";
+const STREAMS: &str = "settings-audio-streams";
+const PORT: &str = "settings-audio-port";
+const PROFILE: &str = "settings-audio-profile";
 
 const POLLING: &str = "settings.audio.polling";
 const FOLLOWING: &str = "settings.audio.following";
@@ -123,6 +129,7 @@ impl Audio {
         self.volumes.retain(|id, _| graph.node(*id).is_some());
         self.graph = graph;
         if reshaped {
+            motion::reshape();
             self.shape.changed();
         }
         self.meter();
@@ -200,7 +207,7 @@ impl Audio {
         self.graph().nodes_of_kind(NodeKind::Sink).collect()
     }
 
-    fn notice(&self) -> Option<Container> {
+    fn notice(&self) -> Option<Element> {
         let unreachable = self.sound.as_ref().and_then(Sound::unavailable);
         error_notice(
             unreachable.as_deref(),
@@ -335,7 +342,7 @@ pub(crate) fn view(audio: &Audio) -> impl View {
 fn side(audio: &Audio, kind: NodeKind, empty: Label) -> Element {
     let devices: Vec<&Node> = audio.graph().nodes_of_kind(kind).collect();
     let Some(default_node) = audio.graph().default_node(kind) else {
-        return hint(empty).build();
+        return motion::swap(NOTHING, hint(empty));
     };
     let output = kind == NodeKind::Sink;
     column! {
@@ -357,6 +364,8 @@ fn side(audio: &Audio, kind: NodeKind, empty: Label) -> Element {
     }
     .gap(Space::SNUG)
     .build()
+    .keyed(DEVICES)
+    .transition(fade())
 }
 
 fn applications(audio: &Audio) -> Element {
@@ -367,12 +376,18 @@ fn applications(audio: &Audio) -> Element {
         .filter(|node| node.kind.is_stream())
         .collect();
     if streams.is_empty() {
-        return hint(tr!("settings.audio.nothing-playing")).build();
+        return motion::swap(IDLE, hint(tr!("settings.audio.nothing-playing")));
     }
     let sinks = audio.sinks();
-    column_of(streams.into_iter().map(|node| stream(node, &sinks)))
-        .gap(Space::ROOMY)
-        .build()
+    column_of(
+        streams
+            .into_iter()
+            .map(|node| motion::unfold(node.id, stream(node, &sinks))),
+    )
+    .gap(Space::ROOMY)
+    .build()
+    .keyed(STREAMS)
+    .transition(fade())
 }
 
 fn stream(node: &Node, sinks: &[&Node]) -> impl View {
@@ -443,14 +458,12 @@ fn fader_part(audio: &Audio, id: &u32) -> impl View {
         tr!("settings.audio.volume"),
         column! {
             row! {
-                button(
-                    icon(if muted {
+                button(icon(if muted {
                         MaterialSymbol::VOLUME_OFF
                     } else {
                         MaterialSymbol::VOLUME_UP
                     })
-                    .extent(Length::px(18.0)),
-                )
+                    .extent(Length::px(18.0)))
                 .ghost()
                 .icon_only()
                 .on_press(move |audio: &mut Audio| audio.volume(id, |volume| volume.muted_to(!muted)));
@@ -528,7 +541,9 @@ fn card(audio: &Audio, node: &Node, output: bool) -> Vec<Element> {
                     move |audio: &mut Audio, index: usize| audio.port(card, index, output),
                 ),
             )
-            .build(),
+            .build()
+            .keyed(PORT)
+            .transition(fade()),
         );
     }
 
@@ -552,7 +567,9 @@ fn card(audio: &Audio, node: &Node, output: bool) -> Vec<Element> {
                     move |audio: &mut Audio, index: usize| audio.profile(card, index),
                 ),
             )
-            .build(),
+            .build()
+            .keyed(PROFILE)
+            .transition(fade()),
         );
     }
     rows

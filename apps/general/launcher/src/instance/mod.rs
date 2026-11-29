@@ -118,19 +118,23 @@ fn play_area(launcher: &Launcher, id: &str) -> Element {
     let played = id.to_owned();
     let stopped = id.to_owned();
     match launcher.runs.activity(id) {
-        Activity::Idle => button(labelled(
-            MaterialSymbol::PLAY_ARROW,
-            tr!("launcher.action.play"),
-        ))
-        .primary()
-        .large()
-        .on_press(move |launcher: &mut Launcher| launcher.play(played.clone(), None))
-        .any(),
-        Activity::Running => button(labelled(MaterialSymbol::STOP, tr!("launcher.action.stop")))
-            .danger()
+        Activity::Idle => motion::swap(
+            "idle",
+            button(labelled(
+                MaterialSymbol::PLAY_ARROW,
+                tr!("launcher.action.play"),
+            ))
+            .primary()
             .large()
-            .on_press(move |launcher: &mut Launcher| launcher.stop(&stopped))
-            .any(),
+            .on_press(move |launcher: &mut Launcher| launcher.play(played.clone(), None)),
+        ),
+        Activity::Running => motion::swap(
+            "running",
+            button(labelled(MaterialSymbol::STOP, tr!("launcher.action.stop")))
+                .danger()
+                .large()
+                .on_press(move |launcher: &mut Launcher| launcher.stop(&stopped)),
+        ),
         Activity::Preparing(fraction) => {
             let detail = launcher.runs.progress(id).map(|progress| {
                 let mut line = stage_label(progress.stage).to_string();
@@ -146,26 +150,28 @@ fn play_area(launcher: &Launcher, id: &str) -> Element {
                 }
                 line
             });
-            row! {
-                column! {
-                    match fraction {
-                        Some(fraction) => progress(fraction).fill_width().any(),
-                        None => progress_indeterminate().fill_width().any(),
-                    };
-                    text(detail.unwrap_or_else(|| tr!("launcher.run.preparing").to_string()))
-                        .caption()
-                        .muted()
-                        .no_wrap();
+            motion::swap(
+                "preparing",
+                row! {
+                    column! {
+                        match fraction {
+                            Some(fraction) => progress(fraction).fill_width().any(),
+                            None => progress_indeterminate().fill_width().any(),
+                        };
+                        text(detail.unwrap_or_else(|| tr!("launcher.run.preparing").to_string()))
+                            .caption()
+                            .muted()
+                            .no_wrap();
+                    }
+                    .gap(Space::TIGHT)
+                    .width(Length::px(260.0));
+                    button(text(tr!("launcher.action.cancel")))
+                        .ghost()
+                        .on_press(move |launcher: &mut Launcher| launcher.stop(&stopped));
                 }
-                .gap(Space::TIGHT)
-                .width(Length::px(260.0));
-                button(text(tr!("launcher.action.cancel")))
-                    .ghost()
-                    .on_press(move |launcher: &mut Launcher| launcher.stop(&stopped));
-            }
-            .gap(Space::NORMAL)
-            .align_items(Align::Center)
-            .any()
+                .gap(Space::NORMAL)
+                .align_items(Align::Center),
+            )
         }
     }
 }
@@ -198,9 +204,12 @@ fn header(launcher: &Launcher, id: &str) -> Option<Element> {
                     chip(tr!("launcher.instance.minecraft", version = minecraft.as_str()), palette().accent);
                     chip(tr!("launcher.instance.fabric", version = loader.as_str()), palette().text_muted);
                     if outdated {
-                        chip(
-                            tr!("launcher.instance.update-pending", version = target.minecraft.as_str()),
-                            palette().warning,
+                        motion::mark(
+                            "outdated",
+                            chip(
+                                tr!("launcher.instance.update-pending", version = target.minecraft.as_str()),
+                                palette().warning,
+                            ),
                         );
                     }
                 }

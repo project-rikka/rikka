@@ -27,9 +27,12 @@ pub(super) fn prop(desk: Desk<'_>, role: PropRole) -> Option<Element> {
     parts.push(visible(desk, role, &prop, frame));
     if prop.kind.attaches() {
         let anchor = prop.motion.anchor_at(frame as f32).cloned();
-        parts.push(figure_row(desk, role, &prop, anchor.as_ref(), frame));
+        parts.push(motion::unfold(
+            "anchor-figure",
+            figure_row(desk, role, &prop, anchor.as_ref(), frame),
+        ));
         if let Some(anchor) = anchor {
-            parts.push(bone_row(desk, role, &anchor));
+            parts.push(motion::unfold("anchor-bone", bone_row(desk, role, &anchor)));
         }
     }
     Some(framed(parts))

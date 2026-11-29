@@ -24,9 +24,10 @@ pub(crate) fn view(shell: &Shell) -> Element {
     }
     let width = (PANEL - EDGE * 2.0 - GAP * (COLUMNS - 1) as f32) / COLUMNS as f32;
     let tiles = favorites.iter().map(|favorite| {
-        component_with(|shell: &Shell| shell, *favorite, tile)
-            .width(width)
-            .keyed(*favorite)
+        motion::mark(
+            *favorite,
+            component_with(|shell: &Shell| shell, *favorite, tile).width(width),
+        )
     });
     drop_list(
         DropLayout::Grid {

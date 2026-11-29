@@ -93,8 +93,11 @@ pub(crate) fn view(chat: &Chat, channel: &ChannelId) -> Element {
                 .on_press(move |chat: &mut Chat| chat.open_channel(&parent));
                 icon(MaterialSymbol::CHEVRON_RIGHT).extent(Length::px(18.0)).color(palette().text_muted);
             }
-            icon(symbol_of(channel_info.kind)).extent(Length::px(22.0)).color(palette().text_muted);
-            text(title).label().semibold().no_wrap().min_width(0.0);
+            motion::mark(
+                channel_info.id,
+                icon(symbol_of(channel_info.kind)).extent(Length::px(22.0)).color(palette().text_muted),
+            );
+            motion::swap(channel_info.id, text(title).label().semibold().no_wrap().min_width(0.0));
             if let Some(topic) = inline_topic {
                 rule_upright().height(Length::px(20.0));
                 container(text(topic).caption().muted().no_wrap().fill_width())
@@ -109,36 +112,48 @@ pub(crate) fn view(chat: &Chat, channel: &ChannelId) -> Element {
                 spacer().grow(1.0);
             }
             if let Some(thread) = unjoined {
-                button(text(tr!("discord.conversation.join-thread")).caption())
-                    .small()
-                    .secondary()
-                    .on_press(move |chat: &mut Chat| chat.join_thread(&thread));
+                motion::advance(
+                    "discord-header-join",
+                    button(text(tr!("discord.conversation.join-thread")).caption())
+                        .small()
+                        .secondary()
+                        .on_press(move |chat: &mut Chat| chat.join_thread(&thread)),
+                );
             }
             if private {
-                tool(MaterialSymbol::CALL, false)
-                    .on_press(move |chat: &mut Chat| chat.join_voice(&called));
+                motion::swap(
+                    "discord-header-call",
+                    tool(MaterialSymbol::CALL, false)
+                        .on_press(move |chat: &mut Chat| chat.join_voice(&called)),
+                );
             }
             if threaded {
                 tool(MaterialSymbol::FORUM, overlay_threads)
                     .on_press(|chat: &mut Chat| chat.show_threads())
                     .build()
-                    .keyed(THREADS);
+                    .keyed(THREADS)
+                    .transition(fade());
             }
             if guidelines {
                 tool(MaterialSymbol::INFO, overlay_topic)
                     .on_press(|overlay: &mut Overlay| overlay.toggle(Shown::Topic))
                     .build()
-                    .keyed(TOPIC);
+                    .keyed(TOPIC)
+                    .transition(fade());
             }
             if !forum {
                 tool(MaterialSymbol::PUSH_PIN, overlay_pins)
                     .on_press(|chat: &mut Chat| chat.show_pins())
                     .build()
-                    .keyed(PINS);
+                    .keyed(PINS)
+                    .transition(fade());
             }
             if !matches!(channel_info.kind, ChannelKind::Direct) {
-                tool(MaterialSymbol::GROUP, shown_members)
-                    .on_press(|conversation: &mut Conversation| conversation.toggle_members());
+                motion::swap(
+                    "discord-header-members",
+                    tool(MaterialSymbol::GROUP, shown_members)
+                        .on_press(|conversation: &mut Conversation| conversation.toggle_members()),
+                );
             }
         }
         .gap(Space::SNUG)

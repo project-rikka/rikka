@@ -39,10 +39,10 @@ pub(crate) fn problem_name(error: InputError) -> Label {
 
 fn problem_line(error: Option<InputError>) -> Option<Element> {
     error.map(|error| {
-        text(problem_name(error))
-            .caption()
-            .color(palette().danger)
-            .any()
+        motion::unfold(
+            "problem",
+            text(problem_name(error)).caption().color(palette().danger),
+        )
     })
 }
 
@@ -60,6 +60,7 @@ impl Shell {
             DnsOverHttps::Off => None,
         };
         let uri = uri.unwrap_or_else(|| Resolver::Cloudflare.uri().to_owned());
+        motion::reshape();
         change(self, |settings| settings.dns_over_https = mode.with(uri));
     }
 
@@ -67,11 +68,15 @@ impl Shell {
         let mode = DnsMode::of(&current(self).dns_over_https);
         match Resolver::ALL.get(at) {
             Some(resolver) => {
+                motion::reshape();
                 self.sections.web.choose_custom_resolver(false);
                 let uri = resolver.uri().to_owned();
                 change(self, |settings| settings.dns_over_https = mode.with(uri));
             }
-            None => self.sections.web.choose_custom_resolver(true),
+            None => {
+                motion::reshape();
+                self.sections.web.choose_custom_resolver(true);
+            }
         }
     }
 
@@ -83,6 +88,7 @@ impl Shell {
     }
 
     fn choose_proxy_mode(&mut self, mode: ProxyMode) {
+        motion::reshape();
         self.sections.web.choose_proxy_mode(mode);
         if let Some(proxy) = mode.immediate() {
             change(self, |settings| settings.proxy = proxy);
@@ -111,35 +117,41 @@ fn dns(shell: &Shell) -> Element {
         _ => Some(Resolver::ALL.len()),
     };
     let providers = (mode != DnsMode::Off).then(|| {
-        field(
-            tr!("browser.network.provider"),
-            combo(chosen)
-                .options(Resolver::ALL.map(Resolver::name))
-                .option(tr!("browser.network.custom"))
-                .on_select(|shell: &mut Shell, at: usize| shell.choose_resolver(at))
-                .width(CHOICE),
+        motion::unfold(
+            "providers",
+            field(
+                tr!("browser.network.provider"),
+                combo(chosen)
+                    .options(Resolver::ALL.map(Resolver::name))
+                    .option(tr!("browser.network.custom"))
+                    .on_select(|shell: &mut Shell, at: usize| shell.choose_resolver(at))
+                    .width(CHOICE),
+            ),
         )
     });
     let custom_field = (custom || (mode != DnsMode::Off && resolver.is_none())).then(|| {
-        column! {
-            row! {
-                text_field(&forms.resolver)
-                    .placeholder(tr!("browser.network.resolver-placeholder"))
-                    .error(forms.problem(Input::Resolver).is_some())
-                    .on_submit(|shell: &mut Shell| shell.apply_resolver())
-                    .grow(1.0);
-                button(text(tr!("browser.network.apply")))
-                    .secondary()
-                    .small()
-                    .on_press(|shell: &mut Shell| shell.apply_resolver());
+        motion::unfold(
+            "custom",
+            column! {
+                row! {
+                    text_field(&forms.resolver)
+                        .placeholder(tr!("browser.network.resolver-placeholder"))
+                        .error(forms.problem(Input::Resolver).is_some())
+                        .on_submit(|shell: &mut Shell| shell.apply_resolver())
+                        .grow(1.0);
+                    button(text(tr!("browser.network.apply")))
+                        .secondary()
+                        .small()
+                        .on_press(|shell: &mut Shell| shell.apply_resolver());
+                }
+                .gap(Space::SNUG)
+                .align_items(Align::Center)
+                .fill_width();
+                problem_line(forms.problem(Input::Resolver));
             }
-            .gap(Space::SNUG)
-            .align_items(Align::Center)
-            .fill_width();
-            problem_line(forms.problem(Input::Resolver));
-        }
-        .gap(Space::HAIR)
-        .fill_width()
+            .gap(Space::HAIR)
+            .fill_width(),
+        )
     });
     section(
         title(shell, tr!("browser.network.dns")),
@@ -232,6 +244,7 @@ fn proxy(shell: &Shell) -> Element {
         ),
         ProxyMode::System | ProxyMode::Direct | ProxyMode::Detect => None,
     };
+    let details = details.map(|details| motion::unfold(std::mem::discriminant(&mode), details));
     section(
         title(shell, tr!("browser.network.proxy")),
         column! {

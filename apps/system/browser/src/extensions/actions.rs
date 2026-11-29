@@ -58,6 +58,7 @@ fn button_of(tab: TabId, id: String, kind: ActionKind, action: &ExtensionAction)
         .on_press(move |shell: &mut Shell| shell.click_action(tab, id.clone(), kind))
         .build()
         .keyed(key)
+        .transition(pop())
 }
 
 pub(crate) fn actions(shell: &Shell, tab: TabId) -> Option<Element> {

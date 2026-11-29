@@ -109,6 +109,7 @@ impl Conversation {
 
     pub(crate) fn toggle_members(&mut self) {
         let shown = !*self.members_shown;
+        motion::reshape();
         self.members_shown.set(shown);
     }
 
@@ -179,6 +180,11 @@ pub(crate) fn view(chat: &Chat) -> Element {
         .any(),
         _ => return empty(linked, &location.scope),
     };
+    let body = column_of([body.transition(fade())])
+        .grow(1.0)
+        .fill_width()
+        .build()
+        .keyed((AREA, channel));
     column_of([
         column! {
             component_with(|chat: &Chat| chat, channel, header::view);

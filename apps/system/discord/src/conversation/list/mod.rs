@@ -22,6 +22,10 @@ pub(crate) use reading::{JumpTarget, Reading, Viewport};
 const ESTIMATE: f32 = 56.0;
 
 pub(crate) fn view(chat: &Chat, channel: &ChannelId) -> Element {
+    column_of([page(chat, channel)]).fill().any()
+}
+
+fn page(chat: &Chat, channel: &ChannelId) -> Element {
     let Some(linked) = chat.current() else {
         return spacer().fill().any();
     };
@@ -31,16 +35,18 @@ pub(crate) fn view(chat: &Chat, channel: &ChannelId) -> Element {
     let conversation = chat.conversation();
     let Some(timeline) = linked.timeline(channel) else {
         return match conversation.error_message() {
-            Some(error_message) => status_page(MaterialSymbol::ERROR, error_message.to_owned())
-                .tint(palette().danger)
-                .action(
-                    button(text(tr!("discord.conversation.dismiss")))
-                        .ghost()
-                        .on_press(|conversation: &mut Conversation| conversation.dismiss()),
-                )
-                .fill()
-                .any(),
-            None => container(spinner()).center().fill().any(),
+            Some(error_message) => motion::swap(
+                "error",
+                status_page(MaterialSymbol::ERROR, error_message.to_owned())
+                    .tint(palette().danger)
+                    .action(
+                        button(text(tr!("discord.conversation.dismiss")))
+                            .ghost()
+                            .on_press(|conversation: &mut Conversation| conversation.dismiss()),
+                    )
+                    .fill(),
+            ),
+            None => motion::swap("loading", container(spinner()).center().fill()),
         };
     };
     let reading = conversation.reading();
@@ -110,34 +116,37 @@ pub(crate) fn view(chat: &Chat, channel: &ChannelId) -> Element {
     .fill_width()
     .grow(1.0);
     let open = Handler::new(|overlay: &mut Overlay, at: Point| overlay.open_menu_at(at));
-    column! {
-        if let Some(error_message) = conversation.error_message() {
-            banner(error_message.to_owned())
-                .on_dismiss(tr!("discord.conversation.dismiss"), |conversation: &mut Conversation| {
-                    conversation.dismiss()
-                })
-                .fill_width();
-        }
-        if let Some(notice) = conversation.media().notice() {
-            notice_bar(notice);
-        }
-        jump_to_end(
-            row! {
-                spacer().width(0.0).fill_height().build().keyed(MARK);
-                context_area(list, open).grow(1.0).fill_height();
-            }
+    let error_banner = conversation.error_message().map(|error_message| {
+        banner(error_message.to_owned())
+            .on_dismiss(
+                tr!("discord.conversation.dismiss"),
+                |conversation: &mut Conversation| conversation.dismiss(),
+            )
+            .fill_width()
+    });
+    let notice = conversation.media().notice().map(notice_bar);
+    motion::swap(
+        "list",
+        column! {
+            collapsible(error_banner).fill_width();
+            collapsible(notice).fill_width();
+            jump_to_end(
+                row! {
+                    spacer().width(0.0).fill_height().build().keyed(MARK);
+                    context_area(list, open).grow(1.0).fill_height();
+                }
+                .grow(1.0)
+                .fill_width(),
+                reading.place(),
+            )
+            .unseen(fresh)
+            .more_beyond(!timeline.reached_newest())
+            .on_press(|chat: &mut Chat| chat.jump_to_present())
             .grow(1.0)
-            .fill_width(),
-            reading.place(),
-        )
-        .unseen(fresh)
-        .more_beyond(!timeline.reached_newest())
-        .on_press(|chat: &mut Chat| chat.jump_to_present())
-        .grow(1.0)
-        .fill_width();
-    }
-    .fill()
-    .any()
+            .fill_width();
+        }
+        .fill(),
+    )
 }
 
 #[derive(Clone)]

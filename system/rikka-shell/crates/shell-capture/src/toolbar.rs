@@ -4,8 +4,8 @@ use rikka_session::toplevels::{self, ToplevelsClient};
 use rikka_theme::Corner;
 use rikka_ui::{
     Align, Edge, Element, Inset, Label, Length, MaterialSymbol, Motion, Property, Space, State,
-    Styled, TextStyled, Transition, View, is_exiting, offset, palette, slide, spawn, stream, text,
-    tr,
+    Styled, TextStyled, Transition, View, Wipe, is_exiting, motion, offset, palette, slide, spawn,
+    stream, text, tr, wipe,
 };
 use rikka_widgets::{
     ButtonVariant, ControlSize, button, column, container, dropdown, icon, menu, menu_item, row_of,
@@ -31,6 +31,9 @@ const ICON: f32 = 20.0;
 const TARGETS: f32 = 140.0;
 
 const SIZE: ControlSize = ControlSize::Small;
+const AIMING: &str = "aiming";
+const SCANNING: &str = "scanning";
+const SPINNER: &str = "spinner";
 
 const BUTTON: f32 = SIZE.height();
 
@@ -118,7 +121,9 @@ fn stack(toolbar: &Toolbar) -> impl View {
     column! {
         bar(toolbar, aim);
         if toolbar.open && aim.mode != Mode::Scan {
-            container(list(aim)).padding(Inset::edges(0.0, 0.0, 0.0, UNDER));
+            container(list(aim))
+                .padding(Inset::edges(0.0, 0.0, 0.0, UNDER))
+                .transition(wipe(Wipe::Down));
         }
     }
     .gap(Space::TIGHT)
@@ -149,8 +154,8 @@ fn mode_button(mode: Mode, aim: Aim) -> impl View {
 fn bar(toolbar: &Toolbar, aim: Aim) -> impl View {
     let modes = Mode::ALL.map(|mode| mode_button(mode, aim).build());
     let aiming = match aim.mode {
-        Mode::Scan => status(toolbar),
-        _ => targets(toolbar.open, aim),
+        Mode::Scan => motion::swap(SCANNING, status(toolbar)),
+        _ => motion::swap(AIMING, targets(toolbar.open, aim)),
     };
     let row = row_of(modes)
         .push(rule_upright().height(DIVIDER_HEIGHT))
@@ -194,17 +199,17 @@ fn status(toolbar: &Toolbar) -> Element {
         false if decoded.codes.is_empty() && decoded.screened => tr!("shell.capture.scan.none"),
         false => tr!("shell.capture.scan.found", count = decoded.codes.len()),
     };
-    let spinning = looking.then(|| spinner().extent(Length::px(ICON)).build());
-    row_of(
-        spinning
-            .into_iter()
-            .chain([text(shown_text).label().no_wrap().build()]),
-    )
-    .gap(Space::TIGHT)
-    .align_items(Align::Center)
-    .padding(Inset::xy(GAP, 0.0))
-    .min_width(TARGETS)
-    .build()
+    let spinning = looking.then(|| motion::mark(SPINNER, spinner().extent(Length::px(ICON))));
+    let counted = motion::roll(
+        shown_text.as_str().to_owned(),
+        text(shown_text).label().no_wrap(),
+    );
+    row_of(spinning.into_iter().chain([counted]))
+        .gap(Space::TIGHT)
+        .align_items(Align::Center)
+        .padding(Inset::xy(GAP, 0.0))
+        .min_width(TARGETS)
+        .build()
 }
 
 fn list(aim: Aim) -> impl View {

@@ -1,17 +1,15 @@
-use rikka_ui::{Styled, TextRun, measure_text, palette};
+use rikka_ui::{Styled, TextRun, hash_of, measure_text, palette};
 use std::sync::Arc;
 
-use rikka_app::prelude::{
-    Behavior, Element, Event, EventCtx, Modifiers, PaintCtx, PointerButton, Quad, RoundedRect,
-    Widget, lazy_column,
-};
+use rikka_app::prelude::{Element, Inset, PaintCtx, RoundedRect, Space, Widget, lazy_column};
 use rikka_theme::Palette;
 use rikka_types::{Color, Rect};
-use rikka_ui::IconGlyph;
+use rikka_ui::{IconGlyph, motion as tokens};
 use rikka_widgets::Collection;
 
 use crate::listing::{Line, Listing};
 use crate::manager::Manager;
+use crate::mark::Mark;
 
 const ROW: f32 = 54.0;
 const PAD: f32 = 14.0;
@@ -20,8 +18,8 @@ const ICON: f32 = 20.0;
 const TRAILING: f32 = 120.0;
 const TITLE: f32 = 13.5;
 const SECONDARY: f32 = 12.0;
-const HOVERED: f32 = 0.05;
-const RULE: f32 = 1.0;
+const TINT: &str = "mark.tint";
+const POP: &str = "mark.pop";
 
 pub(crate) struct Packages {
     listing: Arc<Listing>,
@@ -36,10 +34,11 @@ impl Packages {
         }
     }
 
-    pub(crate) fn view(self) -> Collection {
+    pub(crate) fn view(self, ordering: Option<&str>, shown: usize) -> Collection {
         let count = self.listing.len();
         let selected = self.selected;
         let listing = self.listing;
+        let named = Arc::clone(&listing);
         lazy_column(count, move |slot| {
             Element::new(Row {
                 listing: Arc::clone(&listing),
@@ -50,8 +49,17 @@ impl Packages {
             .height(ROW)
         })
         .uniform(ROW)
-        .focus(selected)
-        .on_focus(|manager: &mut Manager, index: usize, _: Modifiers| manager.select(index))
+        .gap(Space::HAIR)
+        .padding(Inset::xy(6.0, 4.0))
+        .selected(selected)
+        .lit(true)
+        .named(move |at| match named.attribute(at) {
+            Some(attribute) => hash_of(attribute),
+            None => hash_of(("row", at)),
+        })
+        .orders_by(ordering)
+        .shows(shown)
+        .on_select(|manager: &mut Manager, index: usize| manager.select(index))
     }
 }
 
@@ -59,6 +67,11 @@ struct Row {
     listing: Arc<Listing>,
     index: usize,
     selected: bool,
+}
+
+#[derive(Default)]
+struct Seen {
+    mark: Option<Mark>,
 }
 
 impl Row {
@@ -103,6 +116,25 @@ impl Row {
             ctx.draw_text(placed, run, tint);
         });
     }
+
+    fn paint_mark(&self, seen: &mut Seen, ctx: &mut PaintCtx<'_>, line: &Line<'_>, rect: Rect) {
+        let target = line.mark.tint(&palette());
+        if seen.mark != Some(line.mark) {
+            match seen.mark {
+                Some(_) => ctx.restart(POP),
+                None => {
+                    ctx.jump(TINT, target);
+                    ctx.jump(POP, 1.0_f32);
+                }
+            }
+            seen.mark = Some(line.mark);
+        }
+        let tint = ctx.animate_curve(TINT, target, tokens::COLOR);
+        let shown = ctx.play(POP, tokens::POP);
+        ctx.popped(shown, rect.center(), |ctx| {
+            ctx.draw_icon(rect, IconGlyph::from(line.mark.symbol()).spec(ICON), tint);
+        });
+    }
 }
 
 fn secondary(text: &str) -> TextRun {
@@ -110,35 +142,20 @@ fn secondary(text: &str) -> TextRun {
 }
 
 impl Widget for Row {
-    type State = ();
+    type State = Seen;
 
-    fn paint(&self, (): &mut (), ctx: &mut PaintCtx<'_>) {
+    fn paint(&self, seen: &mut Seen, ctx: &mut PaintCtx<'_>) {
         let Some(line) = self.listing.line(self.index) else {
             return;
         };
         let palette = palette();
         let rect = ctx.bounds();
 
-        if self.selected {
-            ctx.draw_quad(Quad::new(rect).fill(palette.selection));
-        } else if ctx.hovered() {
-            ctx.draw_quad(Quad::new(rect).fill(palette.overlay.with_alpha(HOVERED)));
-        } else {
-            ctx.draw_quad(
-                Quad::new(Rect::new(
-                    rect.origin.x + PAD,
-                    rect.max_y() - RULE,
-                    (rect.size.width - PAD * 2.0).max(0.0),
-                    RULE,
-                ))
-                .fill(palette.outline),
-            );
-        }
-
-        ctx.draw_icon(
+        self.paint_mark(
+            seen,
+            ctx,
+            &line,
             Rect::new(rect.origin.x + PAD, rect.origin.y, ICON, rect.size.height),
-            IconGlyph::from(line.mark.symbol()).spec(ICON),
-            line.mark.tint(&palette),
         );
 
         let left = rect.origin.x + PAD + ICON + GAP;
@@ -165,23 +182,5 @@ impl Widget for Row {
                 Rect::new(right, top, TRAILING, 18.0),
             );
         }
-    }
-
-    fn event(&self, (): &mut (), event: &Event, ctx: &mut EventCtx<'_>) {
-        let Event::PointerPressed {
-            button: PointerButton::Primary,
-            ..
-        } = *event
-        else {
-            return;
-        };
-        ctx.request_focus();
-        let index = self.index;
-        ctx.run(move |manager: &mut Manager| manager.select(index));
-        ctx.set_handled();
-    }
-
-    fn behavior(&self, _state: &Self::State) -> Behavior {
-        Behavior::TRACKS_HOVER
     }
 }

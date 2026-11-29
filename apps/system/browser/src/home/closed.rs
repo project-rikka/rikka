@@ -64,4 +64,5 @@ fn closed_row(entry: &ClosedTab, tab: TabId, store: &Store, today: Date) -> Elem
     .fill_width()
     .build()
     .keyed(entry.id)
+    .transition(fade() + offset(0.0, -8.0))
 }

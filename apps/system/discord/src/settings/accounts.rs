@@ -7,7 +7,9 @@ use crate::chat::Chat;
 
 pub(super) fn view(chat: &Chat) -> Element {
     column! {
-        column_of(chat.accounts().all().iter().map(|saved| account(chat, saved)))
+        column_of(chat.accounts().all().iter().map(|saved| {
+            motion::unfold(saved.key.clone(), account(chat, saved))
+        }))
             .gap(Space::SNUG)
             .fill_width();
         button(
@@ -44,18 +46,21 @@ fn account(chat: &Chat, saved: &SavedAccount) -> Element {
         row! {
             column! {
                 text(saved.account.name.clone()).label().semibold().no_wrap();
-                text(below).caption().muted().no_wrap();
+                motion::swap(below.as_str().to_owned(), text(below).caption().muted().no_wrap());
             }
             .grow(1.0)
             .min_width(0.0);
             if !current {
-                button(text(tr!("discord.settings.switch")))
-                    .ghost()
-                    .small()
-                    .on_press(move |chat: &mut Chat| {
-                        chat.close_settings();
-                        chat.switch(&chosen);
-                    });
+                motion::swap(
+                    "switch",
+                    button(text(tr!("discord.settings.switch")))
+                        .ghost()
+                        .small()
+                        .on_press(move |chat: &mut Chat| {
+                            chat.close_settings();
+                            chat.switch(&chosen);
+                        }),
+                );
             }
             button(text(tr!("discord.accounts.sign-out")))
                 .danger()

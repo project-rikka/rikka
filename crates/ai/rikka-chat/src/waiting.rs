@@ -59,7 +59,7 @@ fn queued<C: Chat>(waiting: &QueuedAsk) -> Element {
     .radius(Corner::Control)
     .padding(Inset::edges(4.0, 4.0, 4.0, 10.0))
     .fill_width()
-    .transition(fade().enter(Curve::Spring(Spring::DEFAULT_SPATIAL)))
+    .transition(fade())
     .keyed(("chat-waiting", id))
 }
 

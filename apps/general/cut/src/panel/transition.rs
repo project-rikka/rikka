@@ -25,12 +25,15 @@ fn tuned<T: Copy + 'static>(
         move |cut: &mut Cut, value: T| {
             cut.preview_transition(|transition| previewed(transition, value))
         },
-        move |cut: &mut Cut, value: T| cut.retune_transition(|transition| set(transition, value)),
+        retuned(set),
     )
 }
 
 fn retuned<T: Copy + 'static>(set: impl Fn(&mut Transition, T) + Clone + 'static) -> impl Apply<T> {
-    move |cut: &mut Cut, value: T| cut.retune_transition(|transition| set(transition, value))
+    move |cut: &mut Cut, value: T| {
+        motion::reshape();
+        cut.retune_transition(|transition| set(transition, value))
+    }
 }
 
 pub(crate) fn settings(project: &Project, edit_point: EditPoint) -> Option<Element> {
@@ -41,7 +44,10 @@ pub(crate) fn settings(project: &Project, edit_point: EditPoint) -> Option<Eleme
         + transition_span.into.map_or(0, |clip| clip.length());
     let mut rows = vec![kinds(kind), length(transition.length(), room.max(2))];
     if transition_span.out.is_some() && transition_span.into.is_some() {
-        rows.push(alignment(transition.alignment_at_cut()));
+        rows.push(motion::unfold(
+            "cut-alignment",
+            alignment(transition.alignment_at_cut()),
+        ));
     }
     rows.push(easing_row(
         tr!("cut.transition.easing"),
@@ -50,29 +56,42 @@ pub(crate) fn settings(project: &Project, edit_point: EditPoint) -> Option<Eleme
         |cut: &mut Cut, anchor: Anchor| cut.open_transition_easing(anchor),
     ));
     if !kind.directions().is_empty() {
-        rows.push(compass(kind, transition.direction));
+        rows.push(motion::unfold(
+            "cut-direction",
+            compass(kind, transition.direction),
+        ));
     }
-    rows.extend(kind.knobs().iter().map(|knob| knob_row(&transition, *knob)));
+    rows.extend(kind.knobs().iter().map(|knob| {
+        motion::unfold(
+            (
+                "cut-knob",
+                wording::transition_knob(kind, *knob).to_string(),
+            ),
+            knob_row(&transition, *knob),
+        )
+    }));
     let sounding = [transition_span.out, transition_span.into]
         .into_iter()
         .flatten()
         .any(|clip| project.has_sound(clip));
     if sounding {
-        rows.push(toggle_row(
-            tr!("cut.transition.sound"),
-            transition.sound,
-            retuned(|transition: &mut Transition, on: bool| transition.sound = on),
+        rows.push(motion::unfold(
+            "cut-sound",
+            toggle_row(
+                tr!("cut.transition.sound"),
+                transition.sound,
+                retuned(|transition: &mut Transition, on: bool| transition.sound = on),
+            ),
         ));
     }
     let remove = glyph_button(MaterialSymbol::DELETE, GLYPH)
         .ghost()
         .on_press(Cut::remove_transition)
         .tooltip(tr!("cut.transition.remove"));
-    Some(
-        group_with(tr!("cut.transition.group"), Some(remove), rows)
-            .build()
-            .keyed(("cut-transition", edit_point)),
-    )
+    Some(motion::swap(
+        ("cut-transition", edit_point),
+        group_with(tr!("cut.transition.group"), Some(remove), rows),
+    ))
 }
 
 fn kinds(kind: TransitionKind) -> Element {

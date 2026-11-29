@@ -1,7 +1,7 @@
 use std::sync::{Arc, LazyLock};
 
 use rikka_types::Rect;
-use rikka_ui::{Align, IconSource, ImageSource, Length, View, palette};
+use rikka_ui::{Align, IconSource, ImageSource, Length, View, motion, palette};
 use rikka_widgets::{ControlSize, button, container, icon};
 use shell_kit::highlight_button;
 
@@ -13,6 +13,8 @@ use crate::tray;
 use crate::workspaces::Slots;
 
 const LOGO: f32 = 18.0;
+
+const CHEVRON: &str = "strip.chevron";
 
 static SNOWFLAKE: LazyLock<Arc<[u8]>> =
     LazyLock::new(|| Arc::from(*include_bytes!("../../assets/nix-snowflake.svg")));
@@ -62,7 +64,10 @@ fn tray(bar: &Bar) -> Option<impl View> {
     let shared = bar.shared();
     let unfolded = shared.fold.is_unfolded();
     let edge = bar.dock().edge();
-    shared.tray.read(|tray| tray::chevron(tray, unfolded, edge))
+    shared
+        .tray
+        .read(|tray| tray::chevron(tray, unfolded, edge))
+        .map(|chevron| motion::mark(CHEVRON, chevron))
 }
 
 fn indicators(bar: &Bar) -> impl View {
@@ -71,12 +76,15 @@ fn indicators(bar: &Bar) -> impl View {
     axis::line(
         axis,
         shelf.marks().into_iter().map(|(kind, mark)| {
-            highlight_button(
-                container(mark).padding(axis::padding(axis, INSET, DEPTH)),
-                move |bar: &mut Bar, at: Rect| bar.indicate(kind, at),
+            motion::mark(
+                kind,
+                highlight_button(
+                    container(mark).padding(axis::padding(axis, INSET, DEPTH)),
+                    move |bar: &mut Bar, at: Rect| bar.indicate(kind, at),
+                )
+                .pressed(shelf.is_open(kind))
+                .radius(RADIUS),
             )
-            .pressed(shelf.is_open(kind))
-            .radius(RADIUS)
         }),
     )
     .align_items(Align::Center)

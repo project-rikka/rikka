@@ -7,4 +7,5 @@ mod redrawing;
 mod scrim;
 mod segments;
 mod shaping;
+mod swapping;
 mod wrapping;

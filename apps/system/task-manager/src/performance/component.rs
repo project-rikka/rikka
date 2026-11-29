@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::column;
 
 use crate::performance::graph::Graph;
@@ -29,6 +30,48 @@ pub(crate) fn view(performance: &Performance) -> impl View {
         performance.pane();
     }
     .fill()
+}
+
+struct Card {
+    resource: Resource,
+    title: String,
+    summary: String,
+    colour: Color,
+    scale: f32,
+    samples: Rc<Vec<f32>>,
+}
+
+impl Card {
+    fn view(&self) -> Element {
+        let graph = Element::new(Graph {
+            samples: Rc::clone(&self.samples),
+            second: None,
+            scale: self.scale,
+            colour: self.colour,
+            ruled: false,
+        })
+        .width(MINI * 1.6)
+        .height(MINI);
+        let opened = self.resource.clone();
+        container(
+            row! {
+                graph;
+                column! {
+                    text(self.title.clone()).label().no_wrap();
+                    text(self.summary.clone()).caption().muted().no_wrap();
+                }
+                .gap(Space::HAIR)
+                .grow(1.0);
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center),
+        )
+        .padding(Inset::xy(8.0, 6.0))
+        .radius(Corner::Item)
+        .height(CARD)
+        .on_press(move |performance: &mut Performance| performance.open.set(opened.clone()))
+        .build()
+    }
 }
 
 impl Performance {
@@ -65,57 +108,37 @@ impl Performance {
     }
 
     fn list(&self) -> impl View {
+        let cards: Rc<[Card]> = self
+            .charts
+            .order()
+            .iter()
+            .filter_map(|resource| self.card(resource))
+            .collect();
+        let open = cards.iter().position(|card| card.resource == *self.open);
+        let (shown, named) = (Rc::clone(&cards), Rc::clone(&cards));
         row! {
-            scrollable(
-                column! {
-                    for resource in self.charts.order() {
-                        self.card(resource);
-                    }
-                }
+            lazy_column(cards.len(), move |slot| shown[slot.index].view())
+                .uniform(CARD)
                 .gap(Space::TIGHT)
-                .padding(Space::SNUG),
-            )
-            .width(LIST)
-            .fill_height();
+                .selected(open)
+                .lit(true)
+                .named(move |index| hash_of(&named[index].resource))
+                .padding(Space::SNUG)
+                .width(LIST)
+                .fill_height();
             rule_upright();
         }
     }
 
-    fn card(&self, resource: &Resource) -> Option<impl View> {
+    fn card(&self, resource: &Resource) -> Option<Card> {
         let monitor = self.monitor(resource)?;
-        let graph = Element::new(Graph {
-            samples: self.data(resource).samples(),
-            second: None,
-            scale: monitor.scale(),
+        Some(Card {
+            resource: resource.clone(),
+            title: monitor.title(),
+            summary: monitor.summary(),
             colour: monitor.colour(),
-            ruled: false,
-        })
-        .width(MINI * 1.6)
-        .height(MINI);
-
-        let opened = resource.clone();
-        let card = container(
-            row! {
-                graph;
-                column! {
-                    text(monitor.title()).label().no_wrap();
-                    text(monitor.summary()).caption().muted().no_wrap();
-                }
-                .gap(Space::HAIR)
-                .grow(1.0);
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center),
-        )
-        .padding(Inset::xy(8.0, 6.0))
-        .radius(Corner::Item)
-        .height(CARD)
-        .on_press(move |performance: &mut Performance| performance.open.set(opened.clone()));
-
-        Some(if *resource == *self.open {
-            card.background(palette().selection)
-        } else {
-            card
+            scale: monitor.scale(),
+            samples: self.data(resource).samples(),
         })
     }
 

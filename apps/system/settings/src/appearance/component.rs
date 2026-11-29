@@ -16,6 +16,7 @@ use crate::picker::picker;
 use crate::session::Session;
 
 const THEME: &str = "theme";
+const MATERIAL: &str = "settings-appearance-material";
 
 const INDICATORS: [(appearance::Indicator, &str); 2] = [
     (
@@ -168,7 +169,7 @@ pub(crate) fn view(appearance: &Appearance) -> impl View {
             indicators(appearance),
         );
         glass(appearance);
-        material(appearance);
+        material(appearance).map(|material| motion::unfold(MATERIAL, material));
         wallpaper_section(appearance);
         if appearance.theme_menu_open {
             themes::panel(&appearance.themes, appearance.theme_index());

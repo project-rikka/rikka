@@ -42,6 +42,7 @@ impl Walk<'_> {
             hovered: drawn.hovered,
             focused: drawn.focused,
             focus_within: drawn.focus_within,
+            departing: drawn.departing,
             clock: self.clock,
             animating: &mut animating,
             wake: &mut wake,

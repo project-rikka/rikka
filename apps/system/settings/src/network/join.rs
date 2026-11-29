@@ -8,6 +8,12 @@ use crate::typed::secret;
 
 const WIDE: f32 = 300.0;
 const REVEAL: f32 = 40.0;
+const NAMED: &str = "settings-join-named";
+const PASSPHRASE: &str = "settings-join-passphrase";
+const ACCOUNT: &str = "settings-join-account";
+const CERTIFICATE: &str = "settings-join-certificate";
+const PASSWORD: &str = "settings-join-password";
+const TUNNEL: &str = "settings-join-tunnel";
 
 const SECURITIES: [(Security, &str); 5] = [
     (Security::Open, "settings.network.security.open"),
@@ -157,29 +163,40 @@ impl JoinForm {
 pub(crate) fn view(form: &JoinForm) -> impl View {
     column! {
         if form.is_hidden() {
-            field(
-                tr!("settings.network.join.name"),
-                entry(&form.name, tr!("settings.network.join.name-hint")),
-            );
-            field(
-                tr!("settings.network.join.security"),
-                choose(&SECURITIES, form.security, |form: &mut JoinForm, security: Security| {
-                    form.security = security;
-                }),
+            motion::unfold(
+                NAMED,
+                column! {
+                    field(
+                        tr!("settings.network.join.name"),
+                        entry(&form.name, tr!("settings.network.join.name-hint")),
+                    );
+                    field(
+                        tr!("settings.network.join.security"),
+                        choose(&SECURITIES, form.security, |form: &mut JoinForm, security: Security| {
+                            motion::reshape();
+                            form.security = security;
+                        }),
+                    );
+                }
+                .gap(Space::SNUG)
+                .fill_width(),
             );
         }
         if form.security.needs_passphrase() {
-            field(
-                tr!("settings.network.join.passphrase"),
-                hidden(
-                    form,
-                    &form.passphrase,
-                    tr!("settings.network.join.passphrase-hint"),
+            motion::unfold(
+                PASSPHRASE,
+                field(
+                    tr!("settings.network.join.passphrase"),
+                    hidden(
+                        form,
+                        &form.passphrase,
+                        tr!("settings.network.join.passphrase-hint"),
+                    ),
                 ),
             );
         }
         if form.security.needs_account() {
-            account_rows(form);
+            motion::unfold(ACCOUNT, account_rows(form));
         }
         field(
             tr!("settings.network.join.shared"),
@@ -206,21 +223,29 @@ fn account_rows(form: &JoinForm) -> impl View {
         field(
             tr!("settings.network.eap.method"),
             choose(&METHODS, form.method, |form: &mut JoinForm, method: EapMethod| {
+                motion::reshape();
                 form.method = method;
             }),
         );
         if form.method.is_certificate() {
-            field(
-                tr!("settings.network.eap.certificate"),
-                entry(&form.certificate, tr!("settings.network.eap.file-hint")),
-            );
-            field(
-                tr!("settings.network.eap.private-key"),
-                entry(&form.private_key, tr!("settings.network.eap.file-hint")),
-            );
-            field(
-                tr!("settings.network.eap.key-password"),
-                hidden(form, &form.key_password, tr!("settings.network.eap.key-password")),
+            motion::unfold(
+                CERTIFICATE,
+                column! {
+                    field(
+                        tr!("settings.network.eap.certificate"),
+                        entry(&form.certificate, tr!("settings.network.eap.file-hint")),
+                    );
+                    field(
+                        tr!("settings.network.eap.private-key"),
+                        entry(&form.private_key, tr!("settings.network.eap.file-hint")),
+                    );
+                    field(
+                        tr!("settings.network.eap.key-password"),
+                        hidden(form, &form.key_password, tr!("settings.network.eap.key-password")),
+                    );
+                }
+                .gap(Space::SNUG)
+                .fill_width(),
             );
         }
         field(
@@ -228,33 +253,43 @@ fn account_rows(form: &JoinForm) -> impl View {
             entry(&form.identity, tr!("settings.network.eap.identity-hint")),
         );
         if !form.method.is_certificate() {
-            field(
-                tr!("settings.network.eap.password"),
-                hidden(form, &form.password, tr!("settings.network.eap.password")),
+            motion::unfold(
+                PASSWORD,
+                field(
+                    tr!("settings.network.eap.password"),
+                    hidden(form, &form.password, tr!("settings.network.eap.password")),
+                ),
             );
         }
         if form.method.is_tunnelled() {
-            field(
-                tr!("settings.network.eap.phase2"),
-                picker(
-                    form.method
-                        .inner()
-                        .iter()
-                        .position(|phase2| *phase2 == form.phase2),
-                    form.method
-                        .inner()
-                        .iter()
-                        .map(|phase2| Label::translated(inner_label(*phase2))),
-                    |form: &mut JoinForm, index: usize| {
-                        if let Some(phase2) = form.method.inner().get(index) {
-                            form.phase2 = *phase2;
-                        }
-                    },
-                ),
-            );
-            field(
-                tr!("settings.network.eap.anonymous"),
-                entry(&form.anonymous, tr!("settings.network.eap.anonymous-hint")),
+            motion::unfold(
+                TUNNEL,
+                column! {
+                    field(
+                        tr!("settings.network.eap.phase2"),
+                        picker(
+                            form.method
+                                .inner()
+                                .iter()
+                                .position(|phase2| *phase2 == form.phase2),
+                            form.method
+                                .inner()
+                                .iter()
+                                .map(|phase2| Label::translated(inner_label(*phase2))),
+                            |form: &mut JoinForm, index: usize| {
+                                if let Some(phase2) = form.method.inner().get(index) {
+                                    form.phase2 = *phase2;
+                                }
+                            },
+                        ),
+                    );
+                    field(
+                        tr!("settings.network.eap.anonymous"),
+                        entry(&form.anonymous, tr!("settings.network.eap.anonymous-hint")),
+                    );
+                }
+                .gap(Space::SNUG)
+                .fill_width(),
             );
         }
         field(

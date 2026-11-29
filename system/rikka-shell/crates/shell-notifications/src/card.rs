@@ -3,7 +3,7 @@ use rikka_theme::{Corner, Palette};
 use rikka_types::Color;
 use rikka_ui::{
     Align, Element, FontStyle, Handler, IconSource, Inset, IntoHandler, Length, MaterialSymbol,
-    Space, Styled, TextSpan, TextStyled, View, font, palette, text, tr,
+    Space, Styled, TextSpan, TextStyled, View, font, motion, palette, text, tr,
 };
 use rikka_widgets::{
     ButtonVariant, ControlSize, ImageFit, button, column, container, icon, image, progress,
@@ -18,6 +18,10 @@ const BORDER: f32 = 1.0;
 const CLOSE_ICON: f32 = 14.0;
 
 const ACTION_ICON: f32 = 16.0;
+
+const METER: &str = "card.meter";
+
+const ACTIONS: &str = "card.actions";
 
 #[must_use]
 pub fn card<'a, Marker>(
@@ -115,18 +119,21 @@ impl Card<'_> {
         let lines = column! {
             top(notification, &posted_at, on_close);
             if !notification.summary.is_empty() {
-                text(notification.summary.as_str())
-                    .label()
-                    .color(palette.text);
+                motion::swap(
+                    notification.summary.as_str(),
+                    text(notification.summary.as_str())
+                        .label()
+                        .color(palette.text),
+                );
             }
             if !notification.body.is_empty() {
-                prose(&notification.body, on_follow);
+                motion::swap(notification.body.text.as_str(), prose(&notification.body, on_follow));
             }
             if let Some(progress) = notification.progress {
-                meter(progress);
+                motion::swap(METER, meter(progress));
             }
             if let Some(on_act) = on_act {
-                actions(&look.buttons, &on_act);
+                motion::swap(ACTIONS, actions(&look.buttons, &on_act));
             }
         }
         .gap(Space::HAIR);

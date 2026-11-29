@@ -16,6 +16,19 @@ use crate::wording;
 const PICKER: f32 = 280.0;
 
 const SHOWN: usize = 40;
+const NONE: &str = "llm-settings.models.none";
+const ADDED: &str = "llm-settings.models.added";
+const EDITOR: &str = "llm-settings.models.editor";
+const PICKER_BODY: &str = "llm-settings.models.picker";
+const SEARCH: &str = "llm-settings.models.search";
+const PROBLEM: &str = "llm-settings.models.problem";
+const ASKING: &str = "llm-settings.models.asking";
+const UNLISTED: &str = "llm-settings.models.unlisted";
+const NOTHING: &str = "llm-settings.models.nothing";
+const OFFERS: &str = "llm-settings.models.offers";
+const MORE: &str = "llm-settings.models.more";
+const DONE: &str = "llm-settings.models.done";
+const ADD: &str = "llm-settings.models.add";
 
 #[derive(Debug)]
 pub(crate) struct Models {
@@ -55,6 +68,7 @@ impl Models {
     }
 
     pub(super) fn open(&mut self, account: &Account) {
+        motion::reshape();
         let id = account.id();
         self.open = Some(id);
         self.search.set_text("");
@@ -81,11 +95,13 @@ impl Models {
     }
 
     pub(super) fn close(&mut self) {
+        motion::reshape();
         self.open = None;
         self.editor = None;
     }
 
     pub(super) fn forget(&mut self, account: AccountId) {
+        motion::reshape();
         if self
             .offered
             .as_ref()
@@ -99,6 +115,7 @@ impl Models {
     }
 
     fn models_fetched(&mut self, account: AccountId, fetched: Result<Fetched, String>) {
+        motion::reshape();
         if self.fetching != Some(account) {
             return;
         }
@@ -122,6 +139,7 @@ impl Models {
     }
 
     fn pick(&mut self, account: &Account, id: &str, llm: &mut rikka_llm_accounts::Llm) {
+        motion::reshape();
         let Some(model) = self
             .offered(account.id())
             .and_then(|offered| offered.models.iter().find(|model| model.id() == id))
@@ -136,6 +154,7 @@ impl Models {
     }
 
     fn pick_typed(&mut self, account: AccountId) {
+        motion::reshape();
         let typed = self.typed.text();
         let id = typed.trim();
         if id.is_empty() {
@@ -150,6 +169,7 @@ impl Models {
     }
 
     fn edit(&mut self, account: AccountId, model: &ModelInfo) {
+        motion::reshape();
         self.editor = Some(ModelEditor::new(account, model));
     }
 
@@ -158,10 +178,12 @@ impl Models {
     }
 
     pub(super) fn close_editor(&mut self) {
+        motion::reshape();
         self.editor = None;
     }
 
     pub(super) fn save_editor(&mut self, llm: &mut rikka_llm_accounts::Llm) {
+        motion::reshape();
         let Some(editor) = self.editor.take() else {
             return;
         };
@@ -241,14 +263,14 @@ pub(crate) fn view(models: &Models, account: &Account) -> impl View {
     column! {
         heading(id, open);
         if account.models().is_empty() {
-            muted(tr!("llm-settings.models-none"));
+            motion::swap(NONE, muted(tr!("llm-settings.models-none")));
         } else {
-            added_models(account);
+            motion::swap(ADDED, added_models(account));
         }
         if let Some(editor) = editing {
-            model_editor::view(editor);
+            motion::unfold(EDITOR, model_editor::view(editor));
         } else if open {
-            picker(models, account);
+            motion::unfold(PICKER_BODY, picker(models, account));
         }
     }
     .gap(Space::SNUG)
@@ -264,46 +286,58 @@ fn picker(models: &Models, account: &Account) -> impl View {
 
     column! {
         if !unlisted {
-            text_field(&models.search)
-                .placeholder(tr!("llm-settings.models-search"))
-                .control_size(ControlSize::Small)
-                .on_change(|| {})
-                .fill_width();
+            motion::unfold(
+                SEARCH,
+                text_field(&models.search)
+                    .placeholder(tr!("llm-settings.models-search"))
+                    .control_size(ControlSize::Small)
+                    .on_change(|| {})
+                    .fill_width(),
+            );
         }
         if let Some(error) = &models.error {
-            text(tr!(
-                "llm-settings.models-unavailable",
-                provider = account.label(),
-                reason = error.as_str()
-            ))
-            .caption()
-            .color(TextColor::Warning);
+            motion::swap(
+                PROBLEM,
+                text(tr!(
+                    "llm-settings.models-unavailable",
+                    provider = account.label(),
+                    reason = error.as_str()
+                ))
+                .caption()
+                .color(TextColor::Warning),
+            );
         } else if models.fetching == Some(id) {
-            asking(tr!("llm-settings.models-asking"));
+            motion::swap(ASKING, asking(tr!("llm-settings.models-asking")));
         } else if unlisted {
-            muted(tr!("llm-settings.model.unlisted"));
+            motion::swap(UNLISTED, muted(tr!("llm-settings.model.unlisted")));
         } else if shown.is_empty() {
-            muted(tr!("llm-settings.models-nothing"));
+            motion::swap(NOTHING, muted(tr!("llm-settings.models-nothing")));
         } else {
-            list(shown.iter().map(|model| offer(model)))
-                .selected(None)
-                .control_size(ControlSize::Small)
-                .on_select(move |settings: &mut LlmSettings, index: usize| {
-                    let Some(model) = picked.get(index) else {
-                        return skip_view();
-                    };
-                    let Some(account) = settings.llm.account(id).cloned() else {
-                        return skip_view();
-                    };
-                    settings.accounts.models.pick(&account, model, &mut settings.llm);
-                })
-                .height(PICKER)
-                .fill_width();
+            motion::swap(
+                OFFERS,
+                list(shown.iter().map(|model| offer(model)))
+                    .selected(None)
+                    .control_size(ControlSize::Small)
+                    .on_select(move |settings: &mut LlmSettings, index: usize| {
+                        let Some(model) = picked.get(index) else {
+                            return skip_view();
+                        };
+                        let Some(account) = settings.llm.account(id).cloned() else {
+                            return skip_view();
+                        };
+                        settings.accounts.models.pick(&account, model, &mut settings.llm);
+                    })
+                    .height(PICKER)
+                    .fill_width(),
+            );
             if matched > shown.len() {
-                muted(tr!(
-                    "llm-settings.models-more",
-                    count = (matched - shown.len()) as i64
-                ));
+                motion::unfold(
+                    MORE,
+                    muted(tr!(
+                        "llm-settings.models-more",
+                        count = (matched - shown.len()) as i64
+                    )),
+                );
             }
         }
         if endpoint {
@@ -336,26 +370,32 @@ fn heading(account: AccountId, open: bool) -> impl View {
     row! {
         text(tr!("llm-settings.models")).label().medium().grow(1.0);
         if open {
-            button(tr!("llm-settings.models-done"))
-                .ghost()
-                .small()
-                .on_press(|settings: &mut LlmSettings| settings.accounts.models.close());
+            motion::swap(
+                DONE,
+                button(tr!("llm-settings.models-done"))
+                    .ghost()
+                    .small()
+                    .on_press(|settings: &mut LlmSettings| settings.accounts.models.close()),
+            );
         } else {
-            button(
-                row! {
-                    icon(MaterialSymbol::ADD).extent(Length::px(16.0));
-                    text(tr!("llm-settings.models-add")).caption();
-                }
-                .gap(Space::TIGHT)
-                .align_items(Align::Center),
-            )
-            .secondary()
-            .small()
-            .on_press(move |settings: &mut LlmSettings| {
-                if let Some(held) = settings.llm.account(account).cloned() {
-                    settings.accounts.models.open(&held);
-                }
-            });
+            motion::swap(
+                ADD,
+                button(
+                    row! {
+                        icon(MaterialSymbol::ADD).extent(Length::px(16.0));
+                        text(tr!("llm-settings.models-add")).caption();
+                    }
+                    .gap(Space::TIGHT)
+                    .align_items(Align::Center),
+                )
+                .secondary()
+                .small()
+                .on_press(move |settings: &mut LlmSettings| {
+                    if let Some(held) = settings.llm.account(account).cloned() {
+                        settings.accounts.models.open(&held);
+                    }
+                }),
+            );
         }
     }
     .gap(Space::SNUG)

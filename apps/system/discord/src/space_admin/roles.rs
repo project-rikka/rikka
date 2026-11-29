@@ -132,16 +132,19 @@ pub(super) fn view(admin: &SpaceAdmin, linked: &LinkedAccount, space: &SpaceId) 
     .gap(Space::SNUG)
     .width(LIST);
     let editor = match admin.role.as_ref() {
-        Some(edited) => editor(
-            admin,
-            linked,
-            space,
-            edited,
-            roles
-                .iter()
-                .any(|role| role.id == edited.draft.id && editable(role)),
+        Some(edited) => motion::swap(
+            edited.draft.id,
+            editor(
+                admin,
+                linked,
+                space,
+                edited,
+                roles
+                    .iter()
+                    .any(|role| role.id == edited.draft.id && editable(role)),
+            ),
         ),
-        None => hint(tr!("discord.admin.pick-role")),
+        None => motion::swap("none", hint(tr!("discord.admin.pick-role"))),
     };
     row! {
         list;
@@ -220,9 +223,15 @@ fn editor(
         false => *admin.role_tab,
     };
     let body = match tab {
-        RoleTab::Display => display(admin, linked, space, draft, editable && !managed),
-        RoleTab::Permissions => permissions(draft, editable),
-        RoleTab::Members => members(admin, linked, space, draft.id, editable && !managed),
+        RoleTab::Display => motion::swap(
+            "display",
+            display(admin, linked, space, draft, editable && !managed),
+        ),
+        RoleTab::Permissions => motion::swap("permissions", permissions(draft, editable)),
+        RoleTab::Members => motion::swap(
+            "members",
+            members(admin, linked, space, draft.id, editable && !managed),
+        ),
     };
     let at = tabs.iter().position(|known| *known == tab).unwrap_or(0);
     column! {
@@ -239,7 +248,7 @@ fn editor(
         .align_items(Align::Center)
         .fill_width();
         if !editable {
-            hint(tr!("discord.admin.role-above"));
+            motion::unfold("above", hint(tr!("discord.admin.role-above")));
         }
         tabs.iter()
             .fold(segmented(at), |choice, tab| choice.segment(tab.title()))

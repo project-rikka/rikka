@@ -85,7 +85,6 @@ impl From<Row> for Element {
             tint,
             below,
         } = row;
-        let copied = value;
         let toggled = key;
 
         container(
@@ -93,7 +92,7 @@ impl From<Row> for Element {
                 icon(symbol).extent(Length::px(ICON)).color(tint);
                 column! {
                     text(name).caption().muted().no_wrap();
-                    text(shown).label();
+                    motion::swap(revealed, text(shown).label());
                     if let Some(below) = below {
                         below;
                     }
@@ -114,11 +113,7 @@ impl From<Row> for Element {
                     .on_press(move |vault: &mut Pass| vault.reveal(toggled.clone()));
                 }
                 if copyable {
-                    button(icon(MaterialSymbol::CONTENT_COPY).extent(Length::px(ACTION)))
-                        .ghost()
-                        .small()
-                        .icon_only()
-                        .on_press(move |vault: &mut Pass| vault.copied(copied.clone()));
+                    copy_button(value).on_copy(|vault: &mut Pass| vault.used());
                 }
             }
             .gap(Space::SNUG)
@@ -166,7 +161,6 @@ pub(crate) struct Cell {
     initial: String,
     tint: Color,
     marks: Vec<Element>,
-    chosen: bool,
 }
 
 pub(crate) fn cell(title: &str, subtitle: String, tint: Color) -> Cell {
@@ -176,18 +170,12 @@ pub(crate) fn cell(title: &str, subtitle: String, tint: Color) -> Cell {
         initial: crate::wording::initial(title),
         tint,
         marks: Vec::new(),
-        chosen: false,
     }
 }
 
 impl Cell {
     pub(crate) fn mark(mut self, mark: impl View) -> Cell {
         self.marks.push(mark.build());
-        self
-    }
-
-    pub(crate) fn chosen(mut self, chosen: bool) -> Cell {
-        self.chosen = chosen;
         self
     }
 }
@@ -200,7 +188,6 @@ impl From<Cell> for Element {
             initial,
             tint,
             marks,
-            chosen,
         } = cell;
 
         container(
@@ -223,10 +210,6 @@ impl From<Cell> for Element {
             .align_items(Align::Center)
             .fill_width(),
         )
-        .background(match chosen {
-            true => palette().selection,
-            false => Color::TRANSPARENT,
-        })
         .padding(Inset::xy(12.0, 8.0))
         .fill_width()
         .build()
@@ -235,8 +218,6 @@ impl From<Cell> for Element {
 
 pub(crate) fn link(url: &str) -> Element {
     let target = url.to_owned();
-    let copied = url.to_owned();
-
     container(
         row! {
             icon(MaterialSymbol::LINK).extent(Length::px(ICON)).color(palette().accent);
@@ -246,11 +227,7 @@ pub(crate) fn link(url: &str) -> Element {
                 .small()
                 .icon_only()
                 .on_press(move || drop(rikka_open::open(&target)));
-            button(icon(MaterialSymbol::CONTENT_COPY).extent(Length::px(ACTION)))
-                .ghost()
-                .small()
-                .icon_only()
-                .on_press(move |vault: &mut Pass| vault.copied(copied.clone()));
+            copy_button(url.to_owned()).on_copy(|vault: &mut Pass| vault.used());
         }
         .gap(Space::SNUG)
         .align_items(Align::Center)
@@ -277,7 +254,7 @@ pub(crate) fn code(name: Label, uri: &str, now: jiff::Timestamp) -> Element {
             icon(MaterialSymbol::TIMER).extent(Length::px(ICON)).color(palette().accent);
             column! {
                 text(name).caption().muted().no_wrap();
-                text(display).heading().no_wrap();
+                motion::roll(display.clone(), text(display).heading().no_wrap());
             }
             .gap(Space::HAIR)
             .grow(1.0);
@@ -286,11 +263,7 @@ pub(crate) fn code(name: Label, uri: &str, now: jiff::Timestamp) -> Element {
                 gauge(code.remaining_fraction()).extent(Length::px(18.0));
             }
             if !copied.is_empty() {
-                button(icon(MaterialSymbol::CONTENT_COPY).extent(Length::px(ACTION)))
-                    .ghost()
-                    .small()
-                    .icon_only()
-                    .on_press(move |vault: &mut Pass| vault.copied(copied.clone()));
+                copy_button(copied).on_copy(|vault: &mut Pass| vault.used());
             }
         }
         .gap(Space::SNUG)

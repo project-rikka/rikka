@@ -17,6 +17,12 @@ const SERVERS: f32 = 320.0;
 const ZONES: f32 = 320.0;
 const YEAR: f32 = 88.0;
 const PART: f32 = 64.0;
+const SERVERS_FIELD: &str = "settings-date-servers";
+const MANUAL_HINT: &str = "settings-date-manual-hint";
+const ZONE_HINT: &str = "settings-date-zone-hint";
+const CHOOSER: &str = "settings-date-chooser";
+const NOTHING: &str = "settings-date-nothing";
+const ZONE_LIST: &str = "settings-date-zone-list";
 
 pub(crate) fn view(page: &DateTimePage, pending: &Pending) -> impl View {
     column! {
@@ -54,7 +60,7 @@ fn now(page: &DateTimePage, zone: &Option<String>) -> impl View {
         });
     card(
         column! {
-            text(spoken::clock(&local)).display().semibold();
+            motion::roll(spoken::clock(&local).to_string(), text(spoken::clock(&local)).display().semibold());
             text(spoken::long_date(&local)).body();
             zone.map(|zone| text(zone).label().muted());
             text(synced(page.state())).caption().muted();
@@ -86,15 +92,18 @@ fn time(page: &DateTimePage, pending: &Pending) -> impl View {
                 switch(automatic).on_toggle(component::set_synchronized),
             );
             if automatic {
-                field(
-                    tr!("settings.date-time.servers"),
-                    text_field(page.servers())
-                        .placeholder(tr!("settings.date-time.servers-default"))
-                        .error(!component::servers_typed_well(&typed))
-                        .on_change(|| {})
-                        .on_blur(|settings: &mut Settings| settings.commit_time_servers())
-                        .on_submit(|settings: &mut Settings| settings.commit_time_servers())
-                        .width(SERVERS),
+                motion::unfold(
+                    SERVERS_FIELD,
+                    field(
+                        tr!("settings.date-time.servers"),
+                        text_field(page.servers())
+                            .placeholder(tr!("settings.date-time.servers-default"))
+                            .error(!component::servers_typed_well(&typed))
+                            .on_change(|| {})
+                            .on_blur(|settings: &mut Settings| settings.commit_time_servers())
+                            .on_submit(|settings: &mut Settings| settings.commit_time_servers())
+                            .width(SERVERS),
+                    ),
                 );
             }
             manual(page);
@@ -144,7 +153,7 @@ fn manual(page: &DateTimePage) -> impl View {
         )
         .dimmed(!settable);
         if !settable {
-            text(tr!("settings.date-time.manual-hint")).caption().muted();
+            motion::unfold(MANUAL_HINT, text(tr!("settings.date-time.manual-hint")).caption().muted());
         }
     }
     .gap(Space::TIGHT)
@@ -184,10 +193,10 @@ fn zone(page: &DateTimePage, pending: &Pending) -> impl View {
             )
             .dimmed(automatic);
             if automatic {
-                text(tr!("settings.date-time.automatic-zone-hint")).caption().muted();
+                motion::unfold(ZONE_HINT, text(tr!("settings.date-time.automatic-zone-hint")).caption().muted());
             }
             if let Some(typed) = page.choosing().filter(|_| !automatic) {
-                chooser(page, typed);
+                motion::unfold(CHOOSER, chooser(page, typed));
             }
         }
         .gap(Space::SNUG)
@@ -214,23 +223,26 @@ fn chooser(page: &DateTimePage, typed: &TextDocument) -> impl View {
         .align_items(Align::Center)
         .fill_width();
         if offered.is_empty() {
-            text(tr!("settings.date-time.zone-nothing")).label().muted();
+            motion::swap(NOTHING, text(tr!("settings.date-time.zone-nothing")).label().muted());
         } else {
-            list(offered.iter().map(|zone| {
-                let place = match &zone.country {
-                    Some(country) => format!("{country} · {}", zone.name),
-                    None => zone.name.clone(),
-                };
-                list_item(zone.city.as_str())
-                    .secondary(place)
-                    .trailing(format!("{} · {}", zone.offset(now), zone.clock(now)))
-                    .keyed(zone.name.as_str())
-            }))
-            .selected(None)
-            .control_size(ControlSize::Small)
-            .on_select(|settings: &mut Settings, index: usize| settings.choose_zone(index))
-            .height(ZONES)
-            .fill_width();
+            motion::swap(
+                ZONE_LIST,
+                list(offered.iter().map(|zone| {
+                    let place = match &zone.country {
+                        Some(country) => format!("{country} · {}", zone.name),
+                        None => zone.name.clone(),
+                    };
+                    list_item(zone.city.as_str())
+                        .secondary(place)
+                        .trailing(format!("{} · {}", zone.offset(now), zone.clock(now)))
+                        .keyed(zone.name.as_str())
+                }))
+                .selected(None)
+                .control_size(ControlSize::Small)
+                .on_select(|settings: &mut Settings, index: usize| settings.choose_zone(index))
+                .height(ZONES)
+                .fill_width(),
+            );
         }
     }
     .gap(Space::SNUG)

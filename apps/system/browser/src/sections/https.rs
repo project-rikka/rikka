@@ -26,25 +26,26 @@ pub(crate) fn view(shell: &Shell) -> Element {
         .into_iter()
         .map(|host| {
             let forbidden = host.clone();
-            field(
+            motion::unfold(
                 host.clone(),
-                button(text(tr!("browser.https.remove")))
-                    .ghost()
-                    .small()
-                    .on_press(move |shell: &mut Shell| {
-                        if let Some(profile) = shell.persistent_profile() {
-                            shell.browser().forbid_http(profile, &forbidden);
-                            shell.sections.exceptions_changed();
-                        }
-                    }),
+                animated_position(field(
+                    host.clone(),
+                    button(text(tr!("browser.https.remove")))
+                        .ghost()
+                        .small()
+                        .on_press(move |shell: &mut Shell| {
+                            if let Some(profile) = shell.persistent_profile() {
+                                shell.browser().forbid_http(profile, &forbidden);
+                                shell.sections.exceptions_changed();
+                            }
+                        }),
+                )),
             )
-            .build()
-            .keyed(host)
         })
         .collect();
     let listed = match rows.is_empty() {
-        true => text(tr!("browser.https.no-exceptions")).muted().any(),
-        false => column_of(rows).gap(Space::TIGHT).fill_width().any(),
+        true => motion::swap("empty", text(tr!("browser.https.no-exceptions")).muted()),
+        false => motion::swap("rows", column_of(rows).gap(Space::TIGHT).fill_width()),
     };
     page([
         section(

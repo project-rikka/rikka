@@ -108,6 +108,7 @@ impl Pending {
     }
 
     pub(crate) fn discard(&mut self) {
+        motion::reshape();
         if let Some(draft) = &mut self.draft {
             draft.discard();
         }
@@ -118,10 +119,12 @@ impl Pending {
     }
 
     pub(crate) fn dismiss_refusal(&mut self) {
+        motion::reshape();
         self.rebuild.dismiss_refusal();
     }
 
     pub(crate) fn dismiss_overridden(&mut self) {
+        motion::reshape();
         self.overridden.clear();
     }
 
@@ -133,6 +136,7 @@ impl Pending {
     }
 
     pub(crate) fn apply(&mut self) -> bool {
+        motion::reshape();
         if self.rebuild.is_running() || !self.changed() {
             return false;
         }
@@ -161,6 +165,7 @@ impl Pending {
     }
 
     pub(crate) fn progress(&mut self, progress: Progress) -> bool {
+        motion::reshape();
         let Some(outcome) = self.rebuild.handle_progress(progress) else {
             return false;
         };
@@ -224,6 +229,7 @@ impl Pending {
         let Some(draft) = &mut self.draft else {
             return;
         };
+        motion::reshape();
         self.error = edit(draft.edited_mut(module))
             .err()
             .map(|error| error.to_string());

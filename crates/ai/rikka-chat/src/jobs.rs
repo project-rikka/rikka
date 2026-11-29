@@ -1,3 +1,5 @@
+use std::hash::Hash;
+
 use rikka_thread::{Job, Kind};
 
 use crate::chat::Chat;
@@ -5,6 +7,8 @@ use crate::models::named;
 use crate::prelude::*;
 use rikka_widgets::{column, row};
 
+const THREAD: &str = "chat-job-thread";
+const STOP: &str = "chat-job-stop";
 const GLYPH: f32 = 15.0;
 const CROSS: f32 = 13.0;
 const WIDEST: f32 = 320.0;
@@ -19,10 +23,10 @@ pub(crate) fn view<C: Chat>(jobs: &[Job], watching: Option<u64>) -> Option<Flex>
         return None;
     }
 
-    let thread = watching.map(|_| thread::<C>());
+    let thread = watching.map(|_| glided(THREAD, thread::<C>()));
     let chips = listed
         .into_iter()
-        .map(move |job| chip::<C>(job, watching).any());
+        .map(move |job| glided(job.id(), chip::<C>(job, watching)));
 
     Some(
         row_of(thread.into_iter().chain(chips))
@@ -51,6 +55,10 @@ fn thread<C: Chat>() -> Element {
     }
 }
 
+fn glided(key: impl Hash, view: impl View) -> Element {
+    gliding(view).keyed(key).transition(fade_scale())
+}
+
 fn chip<C: Chat>(job: &Job, watching: Option<u64>) -> impl View {
     let palette = palette();
     let id = job.id();
@@ -76,15 +84,18 @@ fn chip<C: Chat>(job: &Job, watching: Option<u64>) -> impl View {
             .gap(Space::NONE)
             .grow(1.0);
             if job.state().is_running() {
-                button(
-                    icon(MaterialSymbol::STOP_CIRCLE)
-                        .extent(Length::px(CROSS))
-                        .color(palette.text_muted),
-                )
-                .icon_only()
-                .ghost()
-                .small()
-                .on_press(C::stop_job().map(move |()| (id,)));
+                motion::mark(
+                    STOP,
+                    button(
+                        icon(MaterialSymbol::STOP_CIRCLE)
+                            .extent(Length::px(CROSS))
+                            .color(palette.text_muted),
+                    )
+                    .icon_only()
+                    .ghost()
+                    .small()
+                    .on_press(C::stop_job().map(move |()| (id,))),
+                );
             }
         }
         .gap(Space::SNUG)

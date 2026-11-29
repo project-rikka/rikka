@@ -19,6 +19,7 @@ pub(crate) struct Made {
 
 #[derive(Debug)]
 struct Writing {
+    key: u64,
     name: TextDocument,
     value: TextDocument,
     hidden: bool,
@@ -26,6 +27,7 @@ struct Writing {
 
 #[derive(Debug)]
 struct Sheet {
+    key: u64,
     name: TextDocument,
     fields: Vec<Writing>,
 }
@@ -109,6 +111,7 @@ impl Editor {
                 .groups
                 .iter()
                 .map(|group| Sheet {
+                    key: pane::fresh_key(),
                     name: TextDocument::new(&group.name),
                     fields: group.fields.iter().map(writing_from_field).collect(),
                 })
@@ -250,8 +253,10 @@ impl Editor {
     }
 
     pub(crate) fn add_field(&mut self, section: Where) {
+        motion::reshape();
         if let Some(fields) = self.writings(section) {
             fields.push(Writing {
+                key: pane::fresh_key(),
                 name: TextDocument::new(""),
                 value: TextDocument::new(""),
                 hidden: false,
@@ -260,6 +265,7 @@ impl Editor {
     }
 
     pub(crate) fn drop_field(&mut self, section: Where, at: usize) {
+        motion::reshape();
         if let Some(fields) = self.writings(section)
             && at < fields.len()
         {
@@ -274,13 +280,16 @@ impl Editor {
     }
 
     pub(crate) fn add_group(&mut self) {
+        motion::reshape();
         self.groups.push(Sheet {
+            key: pane::fresh_key(),
             name: TextDocument::new(""),
             fields: Vec::new(),
         });
     }
 
     pub(crate) fn drop_group(&mut self, at: usize) {
+        motion::reshape();
         if at < self.groups.len() {
             self.groups.remove(at);
         }
@@ -523,9 +532,10 @@ fn alias(editor: &Editor) -> Element {
         return Element::empty();
     }
     let Some(choices) = editor.choices.as_ref() else {
-        return pane::working(tr!("proton.pass.alias-reading"))
-            .height(64.0)
-            .build();
+        return motion::swap(
+            "reading",
+            pane::working(tr!("proton.pass.alias-reading")).height(64.0),
+        );
     };
     let prefix = editor.prefix();
     let suffix = editor.suffix().unwrap_or_default().to_owned();
@@ -679,7 +689,7 @@ fn fields(editor: &Editor) -> impl View {
 fn groups(editor: &Editor) -> impl View {
     column! {
         column_of(editor.groups.iter().enumerate().map(|(group, sheet)| {
-            column! {
+            motion::unfold(sheet.key, column! {
                 row! {
                     text_field(&sheet.name)
                         .placeholder(tr!("proton.pass.section-name"))
@@ -698,8 +708,7 @@ fn groups(editor: &Editor) -> impl View {
             }
             .gap(Space::SNUG)
             .padding(Inset::edges(0.0, 0.0, 0.0, 12.0))
-            .fill_width()
-            .build()
+            .fill_width())
         }))
         .gap(Space::NORMAL)
         .fill_width();
@@ -717,7 +726,7 @@ fn writings(editor: &Editor, section: Where, fields: &[Writing]) -> impl View {
 
     column! {
         column_of(fields.iter().enumerate().map(|(at, field)| {
-            row! {
+            motion::unfold(field.key, row! {
                 text_field(&field.name)
                     .placeholder(tr!("proton.pass.field-name"))
                     .control_size(ControlSize::Small)
@@ -746,8 +755,7 @@ fn writings(editor: &Editor, section: Where, fields: &[Writing]) -> impl View {
             }
             .gap(Space::SNUG)
             .align_items(Align::Center)
-            .fill_width()
-            .build()
+            .fill_width())
         }))
         .gap(Space::SNUG)
         .fill_width();
@@ -762,6 +770,7 @@ fn writings(editor: &Editor, section: Where, fields: &[Writing]) -> impl View {
 
 fn writing_from_field(field: &CustomField) -> Writing {
     Writing {
+        key: pane::fresh_key(),
         name: TextDocument::new(&field.name),
         value: TextDocument::new(&field.value),
         hidden: field.hidden,

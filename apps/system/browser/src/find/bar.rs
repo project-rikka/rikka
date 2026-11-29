@@ -8,6 +8,7 @@ use browser_model::TabId;
 
 const FIELD: f32 = 220.0;
 const TALLY: f32 = 64.0;
+const BAR: &str = "rikka-browser-find-bar";
 const GLYPH: f32 = 16.0;
 
 fn tool(symbol: MaterialSymbol, active: bool) -> Button {
@@ -81,14 +82,17 @@ pub(crate) fn bar(find: &Find, tab: TabId, options: FindOptions) -> Element {
     container(
         row! {
             field;
-            text(tally)
-                .caption()
-                .color(match missed {
-                    true => palette().danger,
-                    false => palette().text_muted,
-                })
-                .no_wrap()
-                .min_width(Length::px(TALLY));
+            motion::roll(
+                tally.clone(),
+                text(tally)
+                    .caption()
+                    .color(match missed {
+                        true => palette().danger,
+                        false => palette().text_muted,
+                    })
+                    .no_wrap()
+                    .min_width(Length::px(TALLY)),
+            );
             row_of(toggles).gap(Space::HAIR);
             tool(MaterialSymbol::KEYBOARD_ARROW_UP, false)
                 .enabled(!nothing)
@@ -105,5 +109,7 @@ pub(crate) fn bar(find: &Find, tab: TabId, options: FindOptions) -> Element {
     .background(palette().surface)
     .border(1.0, palette().outline.with_alpha(0.6))
     .radius(Corner::Panel)
-    .any()
+    .build()
+    .keyed(BAR)
+    .transition(pop())
 }

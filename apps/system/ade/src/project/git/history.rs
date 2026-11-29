@@ -12,15 +12,19 @@ use crate::project::git::state::Git;
 use crate::project::git::subject::Subject;
 
 const SECOND: u64 = 1_000;
+const EMPTY: &str = "ade-history-empty";
+const LIST: &str = "ade-history-list";
 
 pub(super) fn commits(git: &Git) -> Element {
     let history = git.history();
     if history.is_empty() {
-        return hint(match git.is_recalling() {
-            true => tr!("ade.git.recalling"),
-            false => tr!("ade.git.uncommitted"),
-        })
-        .any();
+        return motion::swap(
+            EMPTY,
+            hint(match git.is_recalling() {
+                true => tr!("ade.git.recalling"),
+                false => tr!("ade.git.uncommitted"),
+            }),
+        );
     }
 
     let open = match git.shown() {
@@ -30,17 +34,19 @@ pub(super) fn commits(git: &Git) -> Element {
     let selected = open.and_then(|open| history.iter().position(|commit| commit.oid() == open));
     let chosen: Arc<[Commit]> = Arc::clone(history);
 
-    list(history.iter().map(row_for))
-        .selected(selected)
-        .control_size(ControlSize::Small)
-        .on_select(at_git_given(move |git, index: usize| {
-            match chosen.get(index) {
-                Some(commit) => git.show(Subject::Commit(commit.oid().to_owned())),
-                None => skip_view(),
-            }
-        }))
-        .fill_width()
-        .any()
+    motion::swap(
+        LIST,
+        list(history.iter().map(row_for))
+            .selected(selected)
+            .control_size(ControlSize::Small)
+            .on_select(at_git_given(move |git, index: usize| {
+                match chosen.get(index) {
+                    Some(commit) => git.show(Subject::Commit(commit.oid().to_owned())),
+                    None => skip_view(),
+                }
+            }))
+            .fill_width(),
+    )
 }
 
 fn row_for(commit: &Commit) -> ListItem {

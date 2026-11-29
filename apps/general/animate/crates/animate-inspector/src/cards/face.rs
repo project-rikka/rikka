@@ -23,13 +23,16 @@ pub(super) fn face(desk: Desk<'_>, body: &Body, pose_sample: &PoseSample, tab: F
         .fill_width();
     let faces = desk.chosen_faces().cloned().unwrap_or_default();
     let weights = desk.current_morph_weights().unwrap_or_default();
-    let page = match tab {
-        FaceTab::Eyes => eyes::eyes(desk, body, &faces, pose_sample, &weights).any(),
-        FaceTab::Expression => {
-            expression::expression(desk.reach(), &faces, &weights, desk.controls().mood).any()
-        }
-        FaceTab::Mouth => mouth::mouth(desk.reach(), &faces, &weights).any(),
-    };
+    let page = motion::swap(
+        chosen,
+        match tab {
+            FaceTab::Eyes => eyes::eyes(desk, body, &faces, pose_sample, &weights).any(),
+            FaceTab::Expression => {
+                expression::expression(desk.reach(), &faces, &weights, desk.controls().mood).any()
+            }
+            FaceTab::Mouth => mouth::mouth(desk.reach(), &faces, &weights).any(),
+        },
+    );
     let body = column! {
         tabs;
         page;

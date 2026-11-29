@@ -10,6 +10,7 @@ use crate::notice::domain_notice;
 use crate::session::Session;
 
 const FIELD: f32 = 200.0;
+const CONFLICT: &str = "settings-shortcut-conflict";
 
 #[derive(Debug)]
 struct Conflict {
@@ -75,6 +76,7 @@ impl Shortcuts {
     }
 
     fn capture(&mut self, name: String, chord: Chord) {
+        motion::reshape();
         self.recording = None;
         match self.bindings.also_bound(chord, &name) {
             Some(held_by) => {
@@ -97,11 +99,13 @@ impl Shortcuts {
     }
 
     fn record(&mut self, name: String) {
+        motion::reshape();
         self.conflict = None;
         self.recording = Some(name);
     }
 
     fn clear(&mut self, name: &str) {
+        motion::reshape();
         self.conflict = None;
         self.bind(name, None);
     }
@@ -141,7 +145,7 @@ fn group_card(shortcuts: &Shortcuts, group: Option<Group>) -> impl View {
                     .as_ref()
                     .filter(|at| at.name == binding.name())
                 {
-                    warning(shortcuts, conflict);
+                    motion::unfold((binding.name().to_owned(), CONFLICT), warning(shortcuts, conflict));
                 }
             }
         }
@@ -202,7 +206,10 @@ fn warning(shortcuts: &Shortcuts, conflict: &Conflict) -> impl View {
                 button(text(tr!("settings.shortcuts.keep")))
                     .secondary()
                     .small()
-                    .on_press(|shortcuts: &mut Shortcuts| shortcuts.conflict = None);
+                    .on_press(|shortcuts: &mut Shortcuts| {
+                        motion::reshape();
+                        shortcuts.conflict = None;
+                    });
                 button(text(tr!("settings.shortcuts.replace")))
                     .small()
                     .on_press(|shortcuts: &mut Shortcuts| shortcuts.replace());

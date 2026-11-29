@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use launcher_instance::Screenshot;
 use rikka_app::prelude::*;
-use rikka_ui::Element;
+use rikka_ui::{Element, hash_of};
 use rikka_widgets::{column, row};
 
 use crate::format;
 use crate::launcher::{Confirm, Launcher};
-use crate::load::{Load, loading};
+use crate::load::{Load, loading_with};
 use crate::widgets::{icon_button, lift};
 
 const TILE: f32 = 280.0;
@@ -113,31 +113,40 @@ fn tile(shot: &Screenshot) -> Element {
 }
 
 pub(super) fn view(launcher: &Launcher) -> Element {
-    loading(
+    loading_with(
         &launcher.instance.screenshots.listed,
         |shots: &Rc<[Screenshot]>| {
             if shots.is_empty() {
-                return status_page(
-                    MaterialSymbol::PHOTO_LIBRARY,
-                    tr!("launcher.screenshots.empty"),
-                )
-                .fill()
-                .any();
+                return (
+                    "empty",
+                    status_page(
+                        MaterialSymbol::PHOTO_LIBRARY,
+                        tr!("launcher.screenshots.empty"),
+                    )
+                    .fill()
+                    .any(),
+                );
             }
             let shots = Rc::clone(shots);
+            let named = Rc::clone(&shots);
             let count = shots.len();
-            lazy_tiles(Length::px(TILE), count, move |slot| {
-                tile(&shots[slot.index])
-            })
-            .gap(Space::ROOMY)
-            .padding(Inset::edges(
-                Space::NONE,
-                Space::WIDE,
-                Space::WIDE,
-                Space::WIDE,
-            ))
-            .fill()
-            .any()
+            (
+                "tiles",
+                lazy_tiles(Length::px(TILE), count, move |slot| {
+                    tile(&shots[slot.index])
+                })
+                .named(move |at| hash_of(&named[at].path))
+                .rearrange(Rearrange::Glide)
+                .gap(Space::ROOMY)
+                .padding(Inset::edges(
+                    Space::NONE,
+                    Space::WIDE,
+                    Space::WIDE,
+                    Space::WIDE,
+                ))
+                .fill()
+                .any(),
+            )
         },
     )
 }

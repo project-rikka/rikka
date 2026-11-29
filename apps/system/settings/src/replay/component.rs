@@ -17,6 +17,14 @@ use crate::pending::Pending;
 use crate::picker::default_picker;
 use crate::session::Session;
 
+const PICTURE_SECTION: &str = "settings-replay-picture";
+const SOUND_SECTION: &str = "settings-replay-sound";
+const SUBJECT_FIELD: &str = "settings-replay-subject";
+const APPS_FIELD: &str = "settings-replay-apps";
+const LENGTH_FIELD: &str = "settings-replay-length";
+const MEMORY_FIELD: &str = "settings-replay-memory";
+const FOLDER_FIELD: &str = "settings-replay-folder";
+const MICROPHONE_FIELD: &str = "settings-replay-microphone-device";
 const SUBJECTS: [(&str, &str); 3] = [
     ("screen", "settings.replay.subjects.screen"),
     ("apps", "settings.replay.subjects.apps"),
@@ -79,10 +87,10 @@ pub(crate) fn view(replay: &Replay) -> impl View {
         );
         section(tr!("settings.replay.keeping"), keeping(replay));
         if on {
-            section(tr!("settings.replay.picture"), picture(replay));
+            motion::unfold(PICTURE_SECTION, section(tr!("settings.replay.picture"), picture(replay)));
         }
         if on {
-            section(tr!("settings.replay.sound"), sound(replay));
+            motion::unfold(SOUND_SECTION, section(tr!("settings.replay.sound"), sound(replay)));
         }
     }
     .gap(Space::ROOMY)
@@ -94,33 +102,48 @@ fn keeping(replay: &Replay) -> impl View {
     column! {
         flag_or(replay, tr!("settings.replay.enabled"), ENABLED, ENABLED_DEFAULT);
         if on {
-            choice(replay, tr!("settings.replay.subject"), SUBJECT, &SUBJECTS);
+            motion::unfold(
+                SUBJECT_FIELD,
+                choice(replay, tr!("settings.replay.subject"), SUBJECT, &SUBJECTS),
+            );
         }
         if on && subject == "apps" {
-            field(tr!("settings.replay.apps"), chosen_apps(&replay.apps));
+            motion::unfold(
+                APPS_FIELD,
+                field(tr!("settings.replay.apps"), chosen_apps(&replay.apps)),
+            );
         }
         if on {
-            Count {
-                key: LENGTH,
-                absent: LENGTH_DEFAULT,
-                range: span(&LENGTHS),
-            }
-            .field_in_steps(replay, tr!("settings.replay.length"), LENGTH_STEP, |seconds| {
-                rikka_format::format_duration(std::time::Duration::from_secs(seconds.unsigned_abs()))
-            });
+            motion::unfold(
+                LENGTH_FIELD,
+                Count {
+                    key: LENGTH,
+                    absent: LENGTH_DEFAULT,
+                    range: span(&LENGTHS),
+                }
+                .field_in_steps(replay, tr!("settings.replay.length"), LENGTH_STEP, |seconds| {
+                    rikka_format::format_duration(std::time::Duration::from_secs(seconds.unsigned_abs()))
+                }),
+            );
         }
         if on {
-            Count {
-                key: MEMORY,
-                absent: MEMORY_DEFAULT,
-                range: span(&MEMORIES),
-            }
-            .field_in_steps(replay, tr!("settings.replay.memory"), MEMORY_STEP, |mebibytes| {
-                tr!("settings.replay.memory-reading", count = mebibytes).to_string()
-            });
+            motion::unfold(
+                MEMORY_FIELD,
+                Count {
+                    key: MEMORY,
+                    absent: MEMORY_DEFAULT,
+                    range: span(&MEMORIES),
+                }
+                .field_in_steps(replay, tr!("settings.replay.memory"), MEMORY_STEP, |mebibytes| {
+                    tr!("settings.replay.memory-reading", count = mebibytes).to_string()
+                }),
+            );
         }
         if on {
-            field(tr!("settings.replay.folder"), folder(&replay.folder));
+            motion::unfold(
+                FOLDER_FIELD,
+                field(tr!("settings.replay.folder"), folder(&replay.folder)),
+            );
         }
     }
     .gap(Space::SNUG)
@@ -162,16 +185,19 @@ fn sound(replay: &Replay) -> impl View {
         flag_or(replay, tr!("settings.replay.desktop-sound"), SOUND, SOUND_DEFAULT);
         flag_or(replay, tr!("settings.replay.microphone"), MICROPHONE, MICROPHONE_DEFAULT);
         if microphone {
-            field(
-                tr!("settings.replay.microphone-device"),
-                default_picker(
-                    tr!("settings.capture.audio-device-default"),
-                    replay.devices.labels(kind),
-                    replay.devices.at(kind, &device),
-                    move |replay: &mut Replay, at: Option<usize>| {
-                        let named = replay.devices.named(kind, at);
-                        replay.domain.set(MICROPHONE_DEVICE, named);
-                    },
+            motion::unfold(
+                MICROPHONE_FIELD,
+                field(
+                    tr!("settings.replay.microphone-device"),
+                    default_picker(
+                        tr!("settings.capture.audio-device-default"),
+                        replay.devices.labels(kind),
+                        replay.devices.at(kind, &device),
+                        move |replay: &mut Replay, at: Option<usize>| {
+                            let named = replay.devices.named(kind, at);
+                            replay.domain.set(MICROPHONE_DEVICE, named);
+                        },
+                    ),
                 ),
             );
         }

@@ -2,7 +2,7 @@ use rikka_theme::Corner;
 use rikka_types::Color;
 use rikka_ui::{
     Align, Element, Handler, Inset, IntoHandler, Justify, Label, Length, MaterialSymbol, Space,
-    Styled, TextColor, TextStyled, View, palette, text,
+    Styled, TextColor, TextStyled, View, motion, palette, text,
 };
 use rikka_widgets::{
     ControlSize, Flex, button, column, column_of, container, icon, row_of, spacer,
@@ -11,6 +11,8 @@ use shell_kit::clip;
 
 use crate::centre::detail::Detail;
 use crate::centre::state::Centre;
+
+const CHECK: &str = "centre.check";
 
 pub(crate) const RADIUS: f32 = Corner::Panel.radius();
 
@@ -91,7 +93,7 @@ impl View for Line {
         let names = column! {
             text(self.title).label().no_wrap();
             if let Some(detail) = self.detail {
-                text(detail).caption().muted().no_wrap();
+                motion::swap(detail.clone(), text(detail).caption().muted().no_wrap());
             }
         };
 
@@ -134,11 +136,12 @@ pub(crate) fn choice<Marker>(
     let accent = palette().accent;
     let line = line(symbol, label).detail(detail).on_press(press);
     match chosen {
-        true => line.tint(accent).with(
+        true => line.tint(accent).with(motion::mark(
+            CHECK,
             icon(MaterialSymbol::CHECK)
                 .extent(Length::px(ICON))
                 .color(accent),
-        ),
+        )),
         false => line,
     }
     .build()
@@ -169,10 +172,13 @@ pub(crate) fn caption(label: Label) -> impl View {
 }
 
 pub(crate) fn refusal(reason: &str) -> impl View {
-    text(reason)
-        .caption()
-        .color(TextColor::Danger)
-        .margin(Inset::edges(2.0, INSET, 4.0, INSET))
+    motion::unfold(
+        reason.to_owned(),
+        text(reason)
+            .caption()
+            .color(TextColor::Danger)
+            .margin(Inset::edges(2.0, INSET, 4.0, INSET)),
+    )
 }
 
 pub(super) fn symbol_button<Marker>(

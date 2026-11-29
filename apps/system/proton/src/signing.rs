@@ -88,22 +88,27 @@ impl Signing {
 }
 
 pub(crate) fn view(signing: &Signing) -> Element {
+    let failure = signing.error.as_ref().map(|error| {
+        text(error.message().to_owned())
+            .caption()
+            .color(palette().danger)
+            .align(TextAlign::Center)
+            .fill_width()
+    });
+
     container(
         column! {
             icon(MaterialSymbol::SHIELD)
                 .extent(Length::px(38.0))
                 .color(palette().accent);
             text(tr!("proton.signing.title")).title().semibold();
-            container(body(signing)).width(CARD);
-            if let Some(error) = &signing.error {
-                container(
-                    text(error.message().to_owned())
-                        .caption()
-                        .color(palette().danger)
-                        .align(TextAlign::Center)
-                        .max_width(CARD),
-                );
-            }
+            container(
+                body(signing)
+                    .keyed(std::mem::discriminant(&signing.stage))
+                    .transition(shared_axis_x()),
+            )
+            .width(CARD);
+            collapsible(failure).width(CARD);
         }
         .gap(Space::NORMAL)
         .align_items(Align::Center),

@@ -4,12 +4,16 @@ mod marks;
 mod toolbar;
 
 use desk_layout::{Area, Layout, WidgetId};
-use rikka_types::{CornerRadii, RoundedRect};
-use rikka_ui::{Behavior, Element, Layout as Flow, Length, PaintCtx, View, Widget, theme};
+use rikka_types::{CornerRadii, Rect, RoundedRect};
+use rikka_ui::{Behavior, Element, Layout as Flow, Length, PaintCtx, View, Widget, motion, theme};
 use shell_kit::taskbar::Shape;
 
 use crate::editor_canvas::card_radius;
 use crate::session::Session;
+
+const HOVER_RING: &str = "hover-ring";
+const SELECTION_RING: &str = "selection-ring";
+const TOOLS: &str = "tools";
 
 pub(crate) struct Overlay {
     pub(crate) session: Session,
@@ -20,7 +24,11 @@ pub(crate) struct Overlay {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct OverlayState;
+pub(crate) struct OverlayState {
+    hover: Option<Rect>,
+    ringed: Option<WidgetId>,
+    selecting: bool,
+}
 
 impl Widget for Overlay {
     type State = OverlayState;
@@ -33,7 +41,7 @@ impl Widget for Overlay {
         Behavior::INERT
     }
 
-    fn paint(&self, _state: &mut OverlayState, ctx: &mut PaintCtx<'_>) {
+    fn paint(&self, state: &mut OverlayState, ctx: &mut PaintCtx<'_>) {
         let Some(shot) = self.session.shot() else {
             return;
         };
@@ -65,15 +73,53 @@ impl Widget for Overlay {
             theme: &theme,
         };
         ctx.with_opacity(shot.spread, |ctx| {
-            if let Some(hovered) = marks.hovered.and_then(|hovered| shown.hovered(hovered))
-                && Some(hovered) != self.selected
-            {
-                shown.hover_ring(hovered, ctx);
+            let hovering = marks
+                .hovered
+                .and_then(|hovered| shown.hovered(hovered))
+                .filter(|hovered| Some(*hovered) != self.selected)
+                .and_then(|hovered| shown.hover_rect(hovered));
+            if hovering.is_some() {
+                state.hover = hovering;
             }
-            let tools = match self.selected {
-                Some(id) => shown.selection(id, shot.card, marks.hovered, !shot.moving, ctx),
-                None => Vec::new(),
-            };
+            let present =
+                ctx.progress(HOVER_RING, hovering.is_some(), motion::HOVER, motion::HOVER);
+            if let Some(rect) = state.hover.filter(|_| present > 0.0) {
+                ctx.with_opacity(present, |ctx| shown.hover_ring(rect, ctx));
+            }
+
+            let fresh = !state.selecting && self.selected.is_some();
+            state.selecting = self.selected.is_some();
+            if self.selected.is_some() {
+                state.ringed = self.selected;
+            }
+            let ring_present = ctx.progress(
+                SELECTION_RING,
+                self.selected.is_some(),
+                motion::COLOR,
+                motion::COLOR,
+            );
+            let mut tools = Vec::new();
+            if let Some(id) = state.ringed.filter(|_| ring_present > 0.0) {
+                let steady = self.selected.is_some() && !shot.moving && grabbed.is_none();
+                let tools_present = ctx.progress(TOOLS, steady, motion::POP, motion::POP_OUT);
+                if let Some(selection) = shown.selection(id, fresh, ctx) {
+                    ctx.with_opacity(ring_present, |ctx| shown.ring(selection.rect, ctx));
+                    if tools_present > 0.0 {
+                        let bar = shown.bar(selection.widget, marks.hovered);
+                        let laid = bar.draw(
+                            selection.rect,
+                            shot.card,
+                            &selection.others,
+                            tools_present,
+                            &theme,
+                            ctx,
+                        );
+                        if steady {
+                            tools = laid;
+                        }
+                    }
+                }
+            }
             self.session.lay_tools(tools);
             guides::draw(&marks, shot.projection, &theme, ctx);
             if let Some(drag_preview) = marks.drag_preview {

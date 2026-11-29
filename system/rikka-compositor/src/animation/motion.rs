@@ -17,7 +17,7 @@ const DEPARTURE: Curve = Curve::Tween {
     duration: DurationToken::Short4,
 };
 
-const RESHAPE: Curve = Motion::Emphasized.curve(Property::Spatial);
+const RESHAPE: Curve = Motion::Standard.curve(Property::Spatial);
 
 const RESTORE: Curve = Curve::Tween {
     easing: Easing::Emphasized,

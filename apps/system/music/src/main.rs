@@ -24,6 +24,7 @@ mod sidebar;
 mod signal;
 mod signing;
 mod sound;
+mod track_names;
 mod widgets;
 mod wording;
 

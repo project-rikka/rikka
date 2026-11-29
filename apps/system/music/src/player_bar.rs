@@ -63,12 +63,15 @@ fn playing(music: &Music) -> Element {
         .and_then(|artist| artist.id.clone())
         .filter(|_| browsed);
     let via = music.player().via().map(|via| {
-        row! {
-            icon(mark(via.mark)).extent(Length::px(13.0)).color(palette().text_muted);
-            text(tr!("music.player.via", name = service(&via).as_str())).caption().muted().no_wrap();
-        }
-        .gap(Space::TIGHT)
-        .align_items(Align::Center)
+        motion::unfold(
+            "via",
+            row! {
+                icon(mark(via.mark)).extent(Length::px(13.0)).color(palette().text_muted);
+                text(tr!("music.player.via", name = service(&via).as_str())).caption().muted().no_wrap();
+            }
+            .gap(Space::TIGHT)
+            .align_items(Align::Center),
+        )
     });
     let track_target = TrackTarget {
         track: track.clone(),
@@ -192,8 +195,8 @@ fn extras(music: &Music) -> Element {
             .on_press(|music: &mut Music| music.toggle_queue());
         button(
             icon(loudness(volume))
-            .extent(Length::px(20.0))
-            .color(palette().text_muted),
+                .extent(Length::px(20.0))
+                .color(palette().text_muted),
         )
         .ghost()
         .icon_only()

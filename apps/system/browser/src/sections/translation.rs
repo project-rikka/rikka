@@ -117,7 +117,7 @@ fn rule_title(rule: Rule) -> Label {
 
 fn rule_list(rule: Rule, entries: Vec<String>) -> Element {
     if entries.is_empty() {
-        return text(tr!("browser.translate.none")).muted().any();
+        return motion::swap("none", text(tr!("browser.translate.none")).muted());
     }
     let symbol = match rule {
         Rule::AlwaysLanguage | Rule::NeverLanguage => MaterialSymbol::TRANSLATE,
@@ -140,6 +140,7 @@ fn rule_list(rule: Rule, entries: Vec<String>) -> Element {
                 .icon_only()
                 .small()
                 .on_press(move |shell: &mut Shell| {
+                    motion::reshape();
                     shell
                         .browser()
                         .preferences()
@@ -151,6 +152,7 @@ fn rule_list(rule: Rule, entries: Vec<String>) -> Element {
         .fill_width()
         .build()
         .keyed(entry)
+        .transition(fade() + offset(0.0, -8.0))
     });
-    column_of(rows).gap(Space::TIGHT).fill_width().any()
+    motion::swap("list", column_of(rows).gap(Space::TIGHT).fill_width())
 }

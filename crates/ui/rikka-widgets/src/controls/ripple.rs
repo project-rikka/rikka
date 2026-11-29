@@ -2,6 +2,7 @@ use rikka_types::{Color, Point, RoundedRect};
 use rikka_ui::{PaintCtx, Quad, motion};
 
 use crate::controls::press::Press;
+use crate::fade_in::fade_in;
 
 const RIPPLE_ALPHA: f32 = 0.10;
 
@@ -37,7 +38,7 @@ impl Ripple {
     ) {
         let down = interactive && press.is_down();
         let target = state_layer(ctx, interactive, down);
-        if let Some(fill) = ctx.fade("ripple.layer", target, motion::HOVER) {
+        if let Some(fill) = fade_in(ctx, "ripple.layer", target, motion::HOVER) {
             ctx.draw_quad(Quad::new(surface.rect).fill(fill).radius(surface.radii));
         }
 
@@ -107,7 +108,7 @@ impl Wave {
             ("ripple.alpha", self.id),
             if holding { 1.0 } else { 0.0 },
             if holding {
-                motion::PRESS
+                motion::HOVER
             } else {
                 motion::RIPPLE_FADE
             },

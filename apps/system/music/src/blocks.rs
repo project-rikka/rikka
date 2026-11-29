@@ -522,5 +522,5 @@ pub(crate) fn header(header: Header) -> Element {
 }
 
 pub(crate) fn waiting() -> Element {
-    container(spinner()).center().fill().any()
+    motion::swap("loading", container(spinner()).center().fill())
 }

@@ -2,7 +2,7 @@ use rikka_tray::{Entry, State, Toggle};
 use rikka_types::{Color, Key, Modifiers, Point, PointerButton, Rect};
 use rikka_ui::{
     Align, Anchor, AnchorEdge, Element, Inset, Label, Length, Space, Styled, TextStyled, View,
-    is_exiting, palette, text, theme, tr,
+    is_exiting, motion, palette, text, theme, tr,
 };
 use rikka_widgets::{MenuItem, column, container, icon, menu, menu_item, menu_separator, row};
 use shell_apps::AppIcons;
@@ -13,6 +13,8 @@ use crate::tray::flyout::open::Open;
 use crate::tray::flyout::state::Flyout;
 use crate::tray::flyout::{ICON, MENU, MENU_WIDTH, ROW, WIDTH};
 use crate::tray::look::{self, Look};
+
+const EMPTY: &str = "tray.empty";
 
 pub(crate) fn view(flyout: &Flyout) -> impl View {
     let tray = flyout.tray();
@@ -39,7 +41,7 @@ fn on_key(flyout: &mut Flyout, key: Key, _modifiers: Modifiers) -> bool {
 
 fn rows(flyout: &Flyout, tray: &State) -> Vec<Element> {
     match tray.items.is_empty() {
-        true => vec![empty().build()],
+        true => vec![motion::swap(EMPTY, empty())],
         false => (0..tray.items.len())
             .filter_map(|index| Some(line(flyout, index, flyout.look(index)?)))
             .collect(),
@@ -93,16 +95,15 @@ fn line(flyout: &Flyout, index: usize, look: &Look) -> Element {
         .fill_width()
         .on_hover(move |flyout: &mut Flyout, over: bool| flyout.hover(over.then_some(index)));
 
-    presses(styled)
+    let row = presses(styled)
         .on_press(
             move |flyout: &mut Flyout, button: PointerButton, at: Point| {
                 flyout.press(index, button, at);
                 true
             },
         )
-        .on_scroll(move |flyout: &mut Flyout, detents| flyout.scroll(index, detents))
-        .build()
-        .keyed((ROW, index))
+        .on_scroll(move |flyout: &mut Flyout, detents| flyout.scroll(index, detents));
+    motion::swap((ROW, index), row)
 }
 
 fn menus(flyout: &Flyout, tray: &State) -> Vec<Element> {

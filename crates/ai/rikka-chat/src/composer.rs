@@ -21,6 +21,12 @@ pub(crate) const DOCK: &str = "chat-dock";
 const FOOT: &str = "chat-foot";
 const BODY: &str = "chat-body";
 const DRAFT: &str = "chat-draft";
+const TROUBLE: &str = "chat-trouble";
+const JOBS: &str = "chat-jobs";
+const ATTACHED: &str = "chat-attached";
+const UNSEEN: &str = "chat-unseen";
+const STOP: &str = "chat-stop";
+const SEND: &str = "chat-send";
 
 const PANE: f32 = 20.0;
 const READING: f32 = 760.0;
@@ -243,8 +249,8 @@ impl<'a, C: Chat> Composer<'a, C> {
 
         container(
             column! {
-                error.map(trouble);
-                jobs::view::<C>(jobs, watching);
+                error.map(|error| motion::unfold((TROUBLE, error.reason().to_owned()), trouble(error)));
+                jobs::view::<C>(jobs, watching).map(|jobs| motion::unfold(JOBS, jobs));
                 waiting::view::<C>(waiting);
                 body.fill_width()
                     .transition((fade() + offset(0.0, RISE)).enter(ARRIVAL))
@@ -311,13 +317,16 @@ fn writing<C: Chat>(writing: Writing<'_>) -> impl View + use<C> {
     } = writing;
     let body = column! {
         if !attached.is_empty() {
-            match watching {
-                true => attachment::settled::<C>(attached),
-                false => attachment::strip::<C>(attached),
-            };
+            motion::unfold(
+                ATTACHED,
+                match watching {
+                    true => attachment::settled::<C>(attached),
+                    false => attachment::strip::<C>(attached),
+                },
+            );
         }
         if let Some(model) = unseen.filter(|_| !watching) {
-            attachment::unseen(model);
+            motion::unfold(UNSEEN, attachment::unseen(model));
         }
         text_editor(draft)
             .placeholder(C::placeholder())
@@ -409,13 +418,16 @@ pub fn outgoing_message<C: Chat>(
         let sending = !answering || !nothing;
         row! {
             if answering {
-                stop::<C>();
+                motion::mark(STOP, stop::<C>());
             }
             if sending {
-                button(icon(MaterialSymbol::ARROW_UPWARD).extent(Length::px(GLYPH)))
-                    .icon_only()
-                    .enabled(!nothing && !pending_attachments)
-                    .on_press(C::send());
+                motion::mark(
+                    SEND,
+                    button(icon(MaterialSymbol::ARROW_UPWARD).extent(Length::px(GLYPH)))
+                        .icon_only()
+                        .enabled(!nothing && !pending_attachments)
+                        .on_press(C::send()),
+                );
             }
         }
         .gap(Space::SNUG)

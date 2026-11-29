@@ -7,7 +7,6 @@ use crate::listing::{Line, Listing};
 #[derive(Debug, Default)]
 pub(super) struct ListingView {
     listing: Listing,
-    revision: u64,
     selected: Option<usize>,
     package: Option<Arc<Package>>,
 }
@@ -15,10 +14,6 @@ pub(super) struct ListingView {
 impl ListingView {
     pub(super) fn listing(&self) -> &Listing {
         &self.listing
-    }
-
-    pub(super) fn revision(&self) -> u64 {
-        self.revision
     }
 
     pub(super) fn selected(&self) -> Option<usize> {
@@ -40,7 +35,6 @@ impl ListingView {
             .and_then(|at| self.listing.attribute(at))
             .map(str::to_owned);
         self.listing = listing;
-        self.revision = self.revision.wrapping_add(1);
         self.selected = selected.and_then(|attribute| self.listing.position(&attribute));
         match self.selected {
             Some(at) => self.package = self.listing.package(at)?,

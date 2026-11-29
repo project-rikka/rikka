@@ -7,7 +7,10 @@ use rikka_app::prelude::*;
 use super::graph::hue;
 use super::outline::{LANE, Outline, SUMMARY};
 use crate::cut::Cut;
+use crate::timeline::appearing;
 
+const WASH: &str = "wash";
+const INK: &str = "ink";
 const NAME: f32 = 11.5;
 const NAME_LINE: f32 = 16.0;
 const INDENT: f32 = 14.0;
@@ -70,8 +73,14 @@ impl Widget for Names {
             let top = bounds.y() + Outline::lane_top(index) - SUMMARY;
             let row = Rect::new(bounds.x(), top, bounds.width(), LANE);
             let lit = self.is_lit(name);
-            if lit {
-                ctx.draw_quad(Quad::new(row).fill(palette.selection.scale_alpha(LIT)));
+            let rest = palette.selection.with_alpha(0.0);
+            let wanted = match lit {
+                true => palette.selection.scale_alpha(LIT),
+                false => rest,
+            };
+            let wash = appearing::tinted(ctx, (WASH, index), wanted, rest);
+            if wash.a > 0.0 {
+                ctx.draw_quad(Quad::new(row).fill(wash));
             }
             let mut left = bounds.x() + INDENT;
             if self.outline.graph {
@@ -89,6 +98,7 @@ impl Widget for Names {
                 true => palette.text_muted,
                 false => palette.text,
             };
+            let ink = appearing::tinted(ctx, (INK, index), ink, palette.text);
             let run = TextRun::new(name.label.clone(), NAME)
                 .no_wrap()
                 .ellipsized();

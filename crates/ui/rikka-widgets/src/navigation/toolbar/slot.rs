@@ -1,8 +1,9 @@
 use rikka_types::{Point, Rect};
-use rikka_ui::{Align, Behavior, Inset, Layout, Length, PaintCtx, Quad, Widget};
+use rikka_ui::{Align, Behavior, Inset, Layout, Length, PaintCtx, Quad, Widget, motion};
 
 const HAIRLINE: f32 = 1.0;
 const DIVIDER_HEIGHT: f32 = 20.0;
+const ARRIVAL: &str = "arrival";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Placement {
@@ -14,14 +15,32 @@ pub(super) enum Placement {
 #[derive(Debug, PartialEq)]
 pub(super) struct Slot {
     pub(super) placement: Placement,
+    pub(super) arriving: bool,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct SlotState {
+    painted: bool,
 }
 
 pub(super) fn divider_space(gap: f32) -> f32 {
     gap + HAIRLINE
 }
 
+impl Slot {
+    fn arrive(&self, state: &mut SlotState, ctx: &mut PaintCtx<'_>) {
+        if !std::mem::replace(&mut state.painted, true) {
+            ctx.jump(ARRIVAL, f32::from(u8::from(!self.arriving)));
+        }
+        let shown = ctx.progress(ARRIVAL, true, motion::POP, motion::POP_OUT);
+        if shown < 1.0 {
+            ctx.pop_subtree(shown, ctx.bounds().center());
+        }
+    }
+}
+
 impl Widget for Slot {
-    type State = ();
+    type State = SlotState;
 
     fn layout(&self) -> Layout {
         let layout = Layout::row().align_items(Align::Center);
@@ -38,7 +57,8 @@ impl Widget for Slot {
         }
     }
 
-    fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
+    fn paint(&self, state: &mut SlotState, ctx: &mut PaintCtx<'_>) {
+        self.arrive(state, ctx);
         let Placement::Fixed { divider: Some(_) } = self.placement else {
             return;
         };
@@ -53,7 +73,7 @@ impl Widget for Slot {
         ctx.draw_quad(Quad::new(line).fill(outline));
     }
 
-    fn behavior(&self, _state: &()) -> Behavior {
+    fn behavior(&self, _state: &SlotState) -> Behavior {
         match self.placement {
             Placement::Offstage { .. } => Behavior::INERT,
             Placement::Fixed { .. } | Placement::Flexible { .. } => Behavior::NONE,

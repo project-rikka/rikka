@@ -5,13 +5,14 @@ use std::sync::Arc;
 use jiff::{Timestamp, tz};
 use rikka_ui::{
     Element, Fetch, Label, Length, MaterialSymbol, Space, Styled, TextDocument, fetch_blocking,
-    local_state, tr,
+    hash_of, local_state, tr,
 };
-use rikka_widgets::{column, list_item, list_of, text_field};
+use rikka_widgets::{Rearrange, column, list_item, list_of, text_field};
 
 use crate::widgets::clock::{Offset, city, offset};
 
 const LISTED: &str = "desk.zones";
+const LOCAL: &str = "desk.zones.local";
 const ROOM: f32 = 248.0;
 const REGIONS: [&str; 9] = [
     "Africa/",
@@ -69,6 +70,7 @@ pub(super) fn zones(current: Option<String>, pick: Pick) -> Element {
             row.map(|index| listing.places[index].name.as_str()) == current.as_deref()
         });
         let (listed, chosen, named) = (Rc::clone(&rows), Rc::clone(&rows), Arc::clone(&listing));
+        let (ordered, known) = (Rc::clone(&rows), Arc::clone(&listing));
         let pick = Rc::clone(&pick);
         column! {
             text_field(&query).placeholder(tr!("shell.desk.widget.options.zone-search"));
@@ -85,6 +87,11 @@ pub(super) fn zones(current: Option<String>, pick: Pick) -> Element {
                     .trailing(Label::from(utc(place.offset))),
             })
             .selected(selected)
+            .named(move |index| match ordered[index] {
+                Some(at) => hash_of(&known.places[at].name),
+                None => hash_of(LOCAL),
+            })
+            .rearrange(Rearrange::Glide)
             .on_select(move |index: usize| {
                 if let Some(row) = chosen.get(index) {
                     pick(row.map(|at| named.places[at].name.clone()));

@@ -18,7 +18,7 @@ fn page(shell: &Shell, tab: &TabId) -> Element {
     let parts: Vec<Element> = HomePart::ALL
         .into_iter()
         .filter(|part| preferences.home_shows(*part))
-        .filter_map(|part| part_view(shell, part, tab))
+        .filter_map(|part| part_view(shell, part, tab).map(|view| motion::unfold(part, view)))
         .collect();
     let content = column_of(parts)
         .gap(Space::WIDE)

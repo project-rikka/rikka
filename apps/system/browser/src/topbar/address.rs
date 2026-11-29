@@ -125,20 +125,26 @@ pub(crate) fn view(shell: &Shell) -> Element {
     let chip = editing
         .then(|| shell.address().omnibox.chip().cloned())
         .flatten();
-    let body = match editing {
-        true => field(shell, chip.as_ref()),
-        false => shown(&address),
-    };
+    let body = motion::swap(
+        editing,
+        match editing {
+            true => field(shell, chip.as_ref()),
+            false => shown(&address),
+        },
+    );
     let reader = (readable || reading).then(|| {
-        tool(
-            corners,
-            MaterialSymbol::CHROME_READER_MODE,
-            match reading {
-                true => palette().accent,
-                false => palette().text_muted,
-            },
+        motion::mark(
+            "reader",
+            tool(
+                corners,
+                MaterialSymbol::CHROME_READER_MODE,
+                match reading {
+                    true => palette().accent,
+                    false => palette().text_muted,
+                },
+            )
+            .on_press(|shell: &mut Shell| shell.toggle_reader()),
         )
-        .on_press(|shell: &mut Shell| shell.toggle_reader())
     });
     let translate = tab
         .filter(|_| web && !editing)
@@ -158,27 +164,35 @@ pub(crate) fn view(shell: &Shell) -> Element {
                     })
                     .any(),
             };
-            tool_slot(corners, content)
+            tool_slot(corners, motion::mark(matches!(look, Tool::Busy), content))
                 .on_press(|shell: &mut Shell| shell.open_translate_popover())
                 .build()
                 .keyed(TRANSLATE)
+                .transition(pop())
         });
     let badge = ((zoom - 1.0).abs() > 0.001).then(|| {
-        button(text(format!("{:.0}%", zoom * 100.0)).caption())
-            .ghost()
-            .small()
-            .focusless()
-            .on_press(|shell: &mut Shell| shell.zoom(0))
+        let percent = format!("{:.0}%", zoom * 100.0);
+        motion::mark(
+            "zoom",
+            button(motion::roll(percent.clone(), text(percent).caption()))
+                .ghost()
+                .small()
+                .focusless()
+                .on_press(|shell: &mut Shell| shell.zoom(0)),
+        )
     });
     let chip_view = chip.map(|chip| {
-        container(
-            text(tr!("browser.omnibox.chip", engine = &chip.name))
-                .caption()
-                .medium(),
+        motion::mark(
+            "chip",
+            container(
+                text(tr!("browser.omnibox.chip", engine = &chip.name))
+                    .caption()
+                    .medium(),
+            )
+            .padding(Inset::xy(Space::SNUG, Space::HAIR))
+            .background(palette().accent.with_alpha(0.16))
+            .radius(corners.pill(HEIGHT, RADIUS)),
         )
-        .padding(Inset::xy(Space::SNUG, Space::HAIR))
-        .background(palette().accent.with_alpha(0.16))
-        .radius(corners.pill(HEIGHT, RADIUS))
     });
     let bar = container(
         row! {

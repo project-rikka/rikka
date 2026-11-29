@@ -18,6 +18,7 @@ fn shown(code: &str) -> String {
 }
 
 fn edit(shell: &Shell, listed: Listed, edit: impl FnOnce(&mut Vec<String>)) {
+    motion::reshape();
     change(shell, |settings| edit(listed(settings)));
 }
 
@@ -29,12 +30,13 @@ fn tool(symbol: MaterialSymbol) -> Button {
 }
 
 pub(crate) fn list(chosen: &[String], empty: Label, listed: Listed) -> Element {
-    let rows: Vec<Element> = chosen
-        .iter()
-        .enumerate()
-        .map(|(at, code)| {
-            let removed = code.clone();
-            row! {
+    let rows: Vec<Element> =
+        chosen
+            .iter()
+            .enumerate()
+            .map(|(at, code)| {
+                let removed = code.clone();
+                motion::unfold(code.clone(), animated_position(row! {
                 text(shown(code)).label().no_wrap().grow(1.0).min_width(0.0);
                 tool(MaterialSymbol::ARROW_UPWARD)
                     .enabled(at > 0)
@@ -51,10 +53,9 @@ pub(crate) fn list(chosen: &[String], empty: Label, listed: Listed) -> Element {
             .gap(Space::SNUG)
             .align_items(Align::Center)
             .fill_width()
-            .build()
-            .keyed(code.clone())
-        })
-        .collect();
+            ))
+            })
+            .collect();
     let offered: Vec<Language> = Language::all()
         .filter(|language| !chosen.iter().any(|code| code == language.tag()))
         .collect();
@@ -63,8 +64,8 @@ pub(crate) fn list(chosen: &[String], empty: Label, listed: Listed) -> Element {
         .map(|language| language.native_name())
         .collect();
     let listed_rows = match rows.is_empty() {
-        true => text(empty).muted().any(),
-        false => column_of(rows).gap(Space::TIGHT).fill_width().any(),
+        true => motion::swap("empty", text(empty).muted()),
+        false => motion::swap("rows", column_of(rows).gap(Space::TIGHT).fill_width()),
     };
     column! {
         listed_rows;

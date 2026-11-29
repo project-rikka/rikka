@@ -1,10 +1,13 @@
 use cut_project::Height;
 use rikka_app::prelude::*;
 
+use rikka_ui::motion;
+
 use crate::cut::Cut;
 
 pub(crate) const GRIP: f32 = 6.0;
 const LINE: f32 = 2.0;
+const SHOWN: &str = "shown";
 
 #[derive(Debug)]
 pub(crate) struct Sizing {
@@ -29,7 +32,9 @@ impl Widget for Sizing {
     type State = Pulling;
 
     fn paint(&self, state: &mut Pulling, ctx: &mut PaintCtx<'_>) {
-        if !ctx.hovered() && state.from.is_none() {
+        let wanted = ctx.hovered() || state.from.is_some();
+        let shown = ctx.progress(SHOWN, wanted, motion::HOVER, motion::HOVER);
+        if shown <= 0.0 {
             return;
         }
         let bounds = ctx.bounds();
@@ -40,7 +45,7 @@ impl Widget for Sizing {
                 bounds.width(),
                 LINE,
             ))
-            .fill(palette().accent),
+            .fill(palette().accent.scale_alpha(shown)),
         );
     }
 

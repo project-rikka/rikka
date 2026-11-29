@@ -7,13 +7,13 @@ use rikka_battery::{Charge, Reading};
 use rikka_types::Color;
 use rikka_ui::{
     Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextAlign, TextStyled, View,
-    palette, text, tr,
+    motion, palette, text, tr,
 };
 use rikka_widgets::{column, column_of, icon, row, spacer};
 use shell_feeds::{percent, symbols};
 
 use crate::widgets::card::padded;
-use crate::widgets::kit::{Header, LINE, display, figures, header};
+use crate::widgets::kit::{CONTENT, Header, LINE, counted, header, monospaced, rolled};
 use crate::widgets::paint::{segments, span};
 use crate::widgets::power::charges::{Charges, PowerDevice};
 use crate::widgets::power::labels::{condition, named};
@@ -32,6 +32,7 @@ const LEVEL_HEIGHT: f32 = 5.0;
 const PERCENT: f32 = 40.0;
 const ROWS: usize = 4;
 const LOW: f32 = 0.2;
+const BOLT_KEY: &str = "bolt";
 
 struct Cell {
     symbol: MaterialSymbol,
@@ -56,11 +57,14 @@ pub(crate) fn view(power: &Power, size: Size, sources: &Sources) -> Element {
         )
         .sized(size);
     }
-    match (size, charges.main) {
-        (Size::Small, _) => small(&cells[0], &charges),
-        (_, Some(main)) if cells.len() == 1 => alone(&cells[0], &main, &charges),
-        _ => listed(&cells),
-    }
+    motion::swap(
+        CONTENT,
+        match (size, charges.main) {
+            (Size::Small, _) => small(&cells[0], &charges),
+            (_, Some(main)) if cells.len() == 1 => alone(&cells[0], &main, &charges),
+            _ => listed(&cells),
+        },
+    )
 }
 
 fn machine(reading: &Reading) -> Cell {
@@ -112,8 +116,8 @@ fn small(cell: &Cell, charges: &Charges) -> Element {
         column! {
             media_header(cell);
             spacer().grow(1.0);
-            display(percent(cell.charge), SMALL_PERCENT);
-            status_label(cell, charges).map(|shown_text| text(shown_text).caption().muted().no_wrap());
+            counted(percent(cell.charge), SMALL_PERCENT);
+            status_label(cell, charges).map(|shown_text| rolled(shown_text, |status| status.caption().muted().no_wrap()));
             spacer().grow(1.0);
             segments(cell.charge, SMALL_CELLS, tint(cell))
                 .height(Length::px(CELL_HEIGHT))
@@ -140,14 +144,16 @@ fn alone(cell: &Cell, main: &Reading, charges: &Charges) -> Element {
             media_header;
             spacer().grow(1.0);
             row! {
-                display(percent(cell.charge), MEDIUM_PERCENT);
+                counted(percent(cell.charge), MEDIUM_PERCENT);
                 spacer().grow(1.0);
-                text(condition(main, charges.on_battery))
-                    .label()
-                    .muted()
-                    .align(TextAlign::End)
-                    .no_wrap()
-                    .shrink(1.0);
+                rolled(condition(main, charges.on_battery), |condition| {
+                    condition
+                        .label()
+                        .muted()
+                        .align(TextAlign::End)
+                        .no_wrap()
+                        .shrink(1.0)
+                });
             }
             .gap(Space::SNUG)
             .align_items(Align::End)
@@ -171,19 +177,24 @@ fn listed(cells: &[Cell]) -> Element {
             text(cell.name.clone()).label().no_wrap().shrink(1.0);
             spacer().grow(1.0);
             if cell.charging {
-                icon(MaterialSymbol::BOLT)
-                    .extent(Length::px(BOLT))
-                    .filled()
-                    .color(palette().success);
+                motion::mark(
+                    BOLT_KEY,
+                    icon(MaterialSymbol::BOLT)
+                        .extent(Length::px(BOLT))
+                        .filled()
+                        .color(palette().success),
+                );
             }
             span(0.0, cell.charge, tint(cell))
                 .width(Length::px(LEVEL))
                 .height(Length::px(LEVEL_HEIGHT));
-            figures(Label::from(percent(cell.charge)))
-                .label()
-                .align(TextAlign::End)
-                .no_wrap()
-                .width(Length::px(PERCENT));
+            rolled(percent(cell.charge), |shown| {
+                monospaced(shown)
+                    .label()
+                    .align(TextAlign::End)
+                    .no_wrap()
+                    .width(Length::px(PERCENT))
+            });
         }
         .gap(Space::SNUG)
         .align_items(Align::Center)

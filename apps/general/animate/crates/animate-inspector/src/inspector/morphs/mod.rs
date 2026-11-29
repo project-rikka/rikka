@@ -1,8 +1,9 @@
 mod bar;
 
 use animate_body::{Morph, MorphWeights, Panel, SidedMorph, group_sides};
+use animate_cast::Figure;
 use animate_motion::Morphs;
-use animate_ui::glyph;
+use animate_ui::{fold, glyph};
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 
@@ -41,15 +42,27 @@ impl Facts<'_> {
 
 pub(super) fn morphs(desk: Desk<'_>) -> Option<Element> {
     let figure = desk.chosen_figure()?;
-    if !desk.morphs_open() {
-        return Some(header(
-            desk.reach(),
-            false,
-            !desk.unregistered_morphs().is_empty(),
-        ));
-    }
-    let (weights, pending) = desk.morphs_now()?;
-    let header = header(desk.reach(), true, !pending.is_empty());
+    let (header, body) = match desk.morphs_open() {
+        false => (
+            header(desk.reach(), false, !desk.unregistered_morphs().is_empty()),
+            None,
+        ),
+        true => {
+            let (weights, pending) = desk.morphs_now()?;
+            (
+                header(desk.reach(), true, !pending.is_empty()),
+                Some(body(desk, figure, weights, pending)),
+            )
+        }
+    };
+    Some(
+        column_of([header, collapsible(body).fill_width().any()])
+            .fill_width()
+            .any(),
+    )
+}
+
+fn body(desk: Desk<'_>, figure: &Figure, weights: MorphWeights, pending: MorphWeights) -> Element {
     let listed: Vec<&Morph> = figure
         .faces
         .morphs()
@@ -57,15 +70,15 @@ pub(super) fn morphs(desk: Desk<'_>) -> Option<Element> {
         .filter(|morph| morph.panel().is_some())
         .collect();
     if listed.is_empty() {
-        return Some(
-            column! {
-                header;
-                text(tr!("animate.morph.none")).caption().muted();
-            }
-            .gap(Space::TIGHT)
+        return container(text(tr!("animate.morph.none")).caption().muted())
+            .padding(Inset::edges(
+                Space::TIGHT,
+                Space::NONE,
+                Space::NONE,
+                Space::NONE,
+            ))
             .fill_width()
-            .any(),
-        );
+            .any();
     }
     let panels: Vec<Panel> = Panel::ALL
         .into_iter()
@@ -116,36 +129,40 @@ pub(super) fn morphs(desk: Desk<'_>) -> Option<Element> {
         .control_size(ControlSize::Small)
         .fill_width();
     let list = match groups.is_empty() {
-        true => text(tr!("animate.morph.unfound")).caption().muted().any(),
-        false => column_of(groups.iter().flat_map(|sided| group(desk, &facts, sided)))
-            .gap(Space::TIGHT)
-            .fill_width()
-            .any(),
+        true => motion::swap(
+            "unfound",
+            text(tr!("animate.morph.unfound")).caption().muted(),
+        ),
+        false => motion::swap(
+            (index, searching),
+            column_of(groups.iter().flat_map(|sided| group(desk, &facts, sided)))
+                .gap(Space::TIGHT)
+                .fill_width(),
+        ),
     };
-    Some(
-        column! {
-            header;
-            tabs;
-            text_field(desk.morph_query())
-                .placeholder(tr!("animate.morph.search"))
-                .control_size(ControlSize::Small)
-                .fill_width();
-            list;
-        }
-        .gap(Space::TIGHT)
-        .fill_width()
-        .any(),
-    )
+    column! {
+        tabs;
+        text_field(desk.morph_query())
+            .placeholder(tr!("animate.morph.search"))
+            .control_size(ControlSize::Small)
+            .fill_width();
+        list;
+    }
+    .gap(Space::TIGHT)
+    .padding(Inset::edges(
+        Space::TIGHT,
+        Space::NONE,
+        Space::NONE,
+        Space::NONE,
+    ))
+    .fill_width()
+    .any()
 }
 
 fn header(reach: Reach, open: bool, pending: bool) -> Element {
-    let fold = button(
+    let title = button(
         row! {
-            icon(match open {
-                true => MaterialSymbol::EXPAND_MORE,
-                false => MaterialSymbol::CHEVRON_RIGHT,
-            })
-            .extent(Length::px(GLYPH));
+            twistie(open, GLYPH, palette().text);
             text(tr!("animate.morph.title")).bold().no_wrap();
         }
         .gap(Space::TIGHT)
@@ -154,9 +171,12 @@ fn header(reach: Reach, open: bool, pending: bool) -> Element {
     .ghost()
     .small()
     .focusless()
-    .on_press(reach.act(move |studio| studio.show_morphs(!open)));
+    .on_press(reach.act(move |studio| {
+        motion::reshape();
+        studio.show_morphs(!open);
+    }));
     row! {
-        fold;
+        title;
         spacer().grow(1.0);
         glyph(MaterialSymbol::RESTART_ALT)
             .ghost()
@@ -188,13 +208,13 @@ fn group(desk: Desk<'_>, facts: &Facts<'_>, sided: &SidedMorph<'_>) -> Vec<Eleme
     let hidden_pending = !expanded && sided.members().any(|morph| facts.pending(morph));
     let opener = name.clone();
     let expander = match sided.has_sides() {
-        true => glyph(match expanded {
-            true => MaterialSymbol::EXPAND_MORE,
-            false => MaterialSymbol::CHEVRON_RIGHT,
-        })
-        .ghost()
-        .on_press(desk.act(move |studio| studio.toggle_sides(&opener)))
-        .any(),
+        true => fold(expanded)
+            .ghost()
+            .on_press(desk.act(move |studio| {
+                motion::reshape();
+                studio.toggle_sides(&opener);
+            }))
+            .any(),
         false => spacer().any(),
     };
     let picked = match sided.whole {
@@ -226,20 +246,23 @@ fn group(desk: Desk<'_>, facts: &Facts<'_>, sided: &SidedMorph<'_>) -> Vec<Eleme
                 .flatten()
                 .map(|morph| {
                     let names = vec![morph.name().to_owned()];
-                    line(
-                        desk,
-                        Some(spacer().width(EXPANDER + INDENT).any()),
-                        Slot {
-                            label: morph.name().to_owned(),
-                            weight: facts.weights.weight(morph.name()),
-                            pending: facts.pending(morph),
-                            chosen: facts.chosen.as_deref() == Some(morph.name()),
-                            here: facts.here(morph),
-                            keyed: facts.keyed(morph),
-                            typing: facts.typed == Some(names.as_slice()),
-                            picked: Pick::Lane(morph.name().to_owned()),
-                            names,
-                        },
+                    motion::unfold(
+                        morph.name().to_owned(),
+                        line(
+                            desk,
+                            Some(spacer().width(EXPANDER + INDENT).any()),
+                            Slot {
+                                label: morph.name().to_owned(),
+                                weight: facts.weights.weight(morph.name()),
+                                pending: facts.pending(morph),
+                                chosen: facts.chosen.as_deref() == Some(morph.name()),
+                                here: facts.here(morph),
+                                keyed: facts.keyed(morph),
+                                typing: facts.typed == Some(names.as_slice()),
+                                picked: Pick::Lane(morph.name().to_owned()),
+                                names,
+                            },
+                        ),
                     )
                 }),
         );
@@ -290,26 +313,28 @@ fn line(desk: Desk<'_>, lead: Option<Element>, slot: Slot) -> Element {
         false => tr!("animate.tip.key"),
     });
     let value = match typing {
-        true => entry(desk),
+        true => motion::swap("entry", entry(desk)).grow(1.0),
         false => {
             let slid = names.clone();
-            Element::new(
-                MorphBar::new(
-                    label,
-                    weight,
-                    desk.act_with(move |studio, weight: f32| studio.set_morphs(&slid, weight)),
-                    desk.act(move |studio| match &picked {
-                        Pick::Lane(morph) => studio.choose_morph(morph),
-                        Pick::Open(name) => studio.toggle_sides(name),
-                    }),
-                    desk.act(move |studio| studio.type_morphs(names.clone(), weight)),
+            motion::swap(
+                "bar",
+                Element::new(
+                    MorphBar::new(
+                        label,
+                        weight,
+                        desk.act_with(move |studio, weight: f32| studio.set_morphs(&slid, weight)),
+                        desk.act(move |studio| match &picked {
+                            Pick::Lane(morph) => studio.choose_morph(morph),
+                            Pick::Open(name) => studio.toggle_sides(name),
+                        }),
+                        desk.act(move |studio| studio.type_morphs(names.clone(), weight)),
+                    )
+                    .pending(pending)
+                    .chosen(chosen),
                 )
-                .pending(pending)
-                .chosen(chosen),
+                .height(ROW)
+                .grow(1.0),
             )
-            .height(ROW)
-            .grow(1.0)
-            .any()
         }
     };
     row_of(lead.into_iter().chain([value, key]))

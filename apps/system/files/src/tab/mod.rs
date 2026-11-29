@@ -12,7 +12,7 @@ use files_core::{Entry, FolderKind, Location, SCHEME_TRASH, SortKey, Sorting, Vi
 use files_thumbs::Thumbnail;
 use files_vfs::{Capabilities, Change, Vfs, Watch};
 use rikka_i18n::tr;
-use rikka_ui::{Label, MaterialSymbol, Place, TextDocument, Watchers};
+use rikka_ui::{Label, MaterialSymbol, Place, TextDocument, Watchers, hash_of};
 use rikka_widgets::{ColumnWidths, Tab as Strip, tab};
 
 use crate::browser::{Band, Browser, Row};
@@ -57,6 +57,7 @@ pub(crate) struct Tab {
     focus: Option<usize>,
     mode: ViewMode,
     sorting: Sorting,
+    ordering: u64,
     show_hidden: bool,
     loading: bool,
     capabilities: Capabilities,
@@ -90,6 +91,7 @@ impl Tab {
             focus: None,
             mode: ViewMode::default(),
             sorting: Sorting::new(),
+            ordering: 0,
             show_hidden: false,
             loading: true,
             capabilities: Capabilities::read_only(),
@@ -319,6 +321,11 @@ impl Tab {
     }
 
     pub(crate) fn rebuild(&mut self, services: &Services) {
+        self.ordering = hash_of((
+            self.sorting,
+            self.show_hidden,
+            self.finding.query_revision(),
+        ));
         services
             .mime
             .set_language(&rikka_i18n::current_locale().to_string());
@@ -503,6 +510,7 @@ impl Tab {
             Rc::clone(&self.band),
         )
         .showing(self.mode, self.sorting)
+        .ordered(self.ordering)
         .chosen(Rc::clone(&self.chosen), self.focus)
         .renaming(self.renaming.showing(self))
     }

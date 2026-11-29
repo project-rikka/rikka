@@ -1,12 +1,12 @@
 use rikka_ui::{
-    Align, Element, Label, Length, MaterialSymbol, Space, Styled, Text, TextStyled, View, palette,
-    text, tr,
+    Align, Element, Label, Length, MaterialSymbol, Space, Styled, Text, TextStyled, View, motion,
+    palette, text, tr,
 };
 use rikka_weather::{ATTRIBUTION, Day, Now, Report, Temperature, TemperatureUnit};
 use rikka_widgets::{icon, row, row_of};
 use shell_feeds::{degrees, describe, percent, symbol};
 
-use crate::widgets::kit::{Header, display, figures, header};
+use crate::widgets::kit::{Header, display, figures, header, rolled};
 
 pub(super) const SMALL_TEXT: f32 = 10.0;
 
@@ -43,7 +43,8 @@ impl WeatherView<'_> {
     }
 
     pub(crate) fn temperature(&self, size: f32) -> Element {
-        display(self.degrees(self.now().temperature), size).build()
+        let degrees = self.degrees(self.now().temperature);
+        motion::roll(degrees.clone(), display(degrees, size))
     }
 
     pub(crate) fn sky(&self, size: f32) -> Element {
@@ -52,26 +53,21 @@ impl WeatherView<'_> {
     }
 
     pub(crate) fn condition(&self) -> Element {
-        text(describe(self.now().condition))
-            .label()
-            .medium()
-            .no_wrap()
-            .build()
+        rolled(describe(self.now().condition), |condition| {
+            condition.label().medium().no_wrap()
+        })
     }
 
     pub(crate) fn range(&self) -> Option<Element> {
         let today = self.today()?;
-        Some(
-            text(tr!(
+        Some(rolled(
+            tr!(
                 "shell.desk.widget.weather.high-low",
                 high = self.degrees(today.high).as_str(),
                 low = self.degrees(today.low).as_str(),
-            ))
-            .caption()
-            .muted()
-            .no_wrap()
-            .build(),
-        )
+            ),
+            |range| range.caption().muted().no_wrap(),
+        ))
     }
 
     pub(crate) fn details(&self) -> Element {
@@ -86,17 +82,19 @@ impl WeatherView<'_> {
         .into_iter()
         .flatten()
         .map(|(symbol, shown_text)| {
-            row! {
-                if let Some(symbol) = symbol {
-                    icon(symbol)
-                        .extent(Length::px(DETAIL))
-                        .color(palette().text_muted);
+            motion::roll(
+                shown_text.clone(),
+                row! {
+                    if let Some(symbol) = symbol {
+                        icon(symbol)
+                            .extent(Length::px(DETAIL))
+                            .color(palette().text_muted);
+                    }
+                    text(Label::from(shown_text)).caption().muted().no_wrap();
                 }
-                text(Label::from(shown_text)).caption().muted().no_wrap();
-            }
-            .gap(DETAIL_GAP)
-            .align_items(Align::Center)
-            .build()
+                .gap(DETAIL_GAP)
+                .align_items(Align::Center),
+            )
         });
         row_of(chips)
             .gap(Space::SNUG)

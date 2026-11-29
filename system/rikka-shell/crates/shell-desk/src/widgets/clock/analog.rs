@@ -61,11 +61,10 @@ fn small(reading: &Reading) -> Element {
 fn beside(reading: &Reading, diameter: f32, time: f32) -> Element {
     let big = diameter >= HERO;
     let media_header = reading.kicker_or(reading.week());
-    let dated = text(reading.long_date()).muted().no_wrap();
-    let dated = match big {
+    let dated = reading.long_date_with(|dated| match big {
         true => dated.subheading(),
         false => dated.label(),
-    };
+    });
     padded(
         row! {
             face(reading, diameter);

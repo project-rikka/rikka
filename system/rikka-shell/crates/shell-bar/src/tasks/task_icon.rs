@@ -33,7 +33,7 @@ impl Lift {
 
     fn curve(self) -> Curve {
         match self {
-            Lift::Pressed => motion::PRESS,
+            Lift::Pressed => motion::HOVER,
             Lift::Resting | Lift::Hovered => motion::LIFT,
         }
     }
@@ -86,7 +86,7 @@ impl Widget for TaskIcon {
             true => MINIMIZED,
             false => 1.0,
         };
-        let presence = ctx.animate_curve(PRESENCE, presence, motion::FILL);
+        let presence = ctx.animate_curve(PRESENCE, presence, motion::COLOR);
         let side = bounds.width().min(bounds.height()) * ICON_SHARE;
         let art = Rect::from_center(bounds.center(), Size::new(side, side));
         self.icon.paint(ctx, art, zoom, &palette(), presence);

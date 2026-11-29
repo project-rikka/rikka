@@ -2,7 +2,8 @@ use desk_layout::{Content, Kind, Spot, Widget, WidgetId};
 use rikka_types::Size;
 use rikka_ui::scroll::bar::LANE;
 use rikka_ui::{
-    Align, Element, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette, text, tr,
+    Align, Element, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion, palette, text,
+    tr,
 };
 use rikka_widgets::{
     ButtonVariant, ControlSize, button, column, column_of, container, icon, row, row_of,
@@ -20,6 +21,8 @@ use crate::stage::Editor;
 const SEARCH_GLYPH: f32 = 18.0;
 const SEARCH_HEIGHT: f32 = 38.0;
 const SAMPLE: WidgetId = WidgetId(0);
+const LISTING: &str = "listing";
+const NO_MATCH: &str = "no-match";
 const ROOM: f32 = PANEL_WIDTH - PADDING * 2.0 - LANE;
 
 pub(super) fn view(editor: &Editor) -> impl View {
@@ -29,23 +32,27 @@ pub(super) fn view(editor: &Editor) -> impl View {
         .filter(|kind| matches(*kind, search))
         .collect();
     let listing: Element = match shown.is_empty() {
-        true => nothing(
-            MaterialSymbol::SEARCH_OFF,
-            tr!("shell.desk.editor.no-match"),
-        )
-        .build(),
-        false => scrollable(
-            column_of(
-                shown
-                    .into_iter()
-                    .map(|kind| entry(editor, kind).build().keyed(kind as u64)),
+        true => motion::swap(
+            NO_MATCH,
+            nothing(
+                MaterialSymbol::SEARCH_OFF,
+                tr!("shell.desk.editor.no-match"),
+            ),
+        ),
+        false => motion::swap(
+            LISTING,
+            scrollable(
+                column_of(
+                    shown
+                        .into_iter()
+                        .map(|kind| motion::swap(kind as u64, entry(editor, kind))),
+                )
+                .gap(Space::WIDE)
+                .fill_width(),
             )
-            .gap(Space::WIDE)
-            .fill_width(),
-        )
-        .fill_width()
-        .grow(1.0)
-        .build(),
+            .fill_width()
+            .grow(1.0),
+        ),
     };
     column! {
         finder(editor);

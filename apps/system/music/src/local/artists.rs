@@ -58,7 +58,7 @@ pub(super) fn view(music: &Music, shelf: &Shelf) -> Element {
                         arrange.show_artist_grid(index == 1);
                     }),
             );
-            listing.grow(1.0).fill_width();
+            motion::swap(grid, listing.grow(1.0).fill_width());
         }
         .fill()
         .any()

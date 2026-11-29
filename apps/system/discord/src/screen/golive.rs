@@ -40,7 +40,7 @@ pub(crate) fn view(chat: &Chat) -> Option<Element> {
                 choice(tr!("discord.screen.frame-rate"), frame_rates(&setup));
                 choice(tr!("discord.screen.sound"), sounds(&setup));
                 if let SoundPick::Apps(chosen) = &setup.sound {
-                    apps(setup.apps.as_deref(), chosen);
+                    motion::unfold("apps", apps(setup.apps.as_deref(), chosen));
                 }
                 row! {
                     spacer().grow(1.0);

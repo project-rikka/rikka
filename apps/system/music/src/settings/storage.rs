@@ -32,7 +32,9 @@ pub(super) fn view(music: &Music) -> impl View {
             field(
                 tr!("music.settings.cache-used"),
                 row! {
-                    async_view(used, |size: &u64| text(format_bytes(*size)).label())
+                    async_view(used, |size: &u64| {
+                        motion::roll(format_bytes(*size), text(format_bytes(*size)).label())
+                    })
                         .loading(|| spinner().extent(Length::px(16.0)));
                     button(tr!("music.settings.cache-clear"))
                         .secondary()

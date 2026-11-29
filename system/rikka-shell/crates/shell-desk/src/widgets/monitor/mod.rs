@@ -7,12 +7,12 @@ pub(crate) use meters::named;
 use rikka_sysmon::Vitals;
 use rikka_ui::{
     Align, Element, Label, Length, MaterialSymbol, Space, Styled, Text, TextAlign, TextStyled,
-    View, palette, text, tr,
+    View, motion, palette, text, tr,
 };
 use rikka_widgets::{column, column_of, container, row, spacer};
 
 use crate::widgets::card::padded;
-use crate::widgets::kit::{Header, LINE, figures, header};
+use crate::widgets::kit::{CONTENT, Header, LINE, figures, header};
 use crate::widgets::live::Live;
 use crate::widgets::monitor::history::SAMPLES;
 use crate::widgets::monitor::meters::{MeterReading, gauged, uptime};
@@ -114,11 +114,14 @@ pub(crate) fn view(monitor: &Monitor, size: Size, sources: &Sources) -> Element 
                 gauged,
             })
             .collect();
-        Some(match size {
-            Size::Small => small(vitals, &meters),
-            Size::Medium => medium(vitals, &meters),
-            Size::Large | Size::ExtraLarge => large(vitals, &meters),
-        })
+        Some(motion::swap(
+            CONTENT,
+            match size {
+                Size::Small => small(vitals, &meters),
+                Size::Medium => medium(vitals, &meters),
+                Size::Large | Size::ExtraLarge => large(vitals, &meters),
+            },
+        ))
     });
     let drawn = drawn.unwrap_or_else(|| {
         quiet(

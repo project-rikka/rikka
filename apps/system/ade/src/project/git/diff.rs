@@ -22,7 +22,24 @@ const NUMBER: f32 = 34.0;
 
 const GUTTER: f32 = 10.0;
 
+const READING: &str = "ade-diff-reading";
+const FAILED: &str = "ade-diff-failed";
+const LINES: &str = "ade-diff-lines";
+
 pub(in crate::project) fn view(git: &Git, places: &Places) -> Element {
+    let key = (
+        git.standing() == Standing::Unversioned,
+        git.shown().map(|(subject, _)| subject.clone()),
+    );
+    column! {
+        motion::swap(key, pane(git, places));
+    }
+    .grow(1.0)
+    .fill_width()
+    .any()
+}
+
+fn pane(git: &Git, places: &Places) -> Element {
     if git.standing() == Standing::Unversioned {
         return nothing(tr!("ade.git.unversioned"));
     }
@@ -31,9 +48,9 @@ pub(in crate::project) fn view(git: &Git, places: &Places) -> Element {
     };
 
     let body = match patch {
-        None => nothing(tr!("ade.git.reading")),
-        Some(Err(content)) => error_message(content),
-        Some(Ok(_)) => lines(git, &places.diff, subject),
+        None => motion::swap(READING, nothing(tr!("ade.git.reading"))),
+        Some(Err(content)) => motion::swap(FAILED, error_message(content)),
+        Some(Ok(_)) => motion::swap(LINES, lines(git, &places.diff, subject)),
     };
 
     column! {

@@ -5,6 +5,7 @@ use animate_stage::{Lens, Spot};
 use animate_ui::{disc, stroke};
 use rikka_app::prelude::*;
 use rikka_model::glam::Vec3;
+use rikka_ui::motion;
 
 use crate::easy::drag::EasyDragState;
 use crate::easy::grasp::Grasping;
@@ -18,6 +19,12 @@ use crate::easy::style::{
     SNAPPED, TARGET, radius, square, tint,
 };
 use crate::wording;
+
+const FILL_KEY: &str = "animate.easy.fill";
+const RIM_KEY: &str = "animate.easy.rim";
+const LIT_KEY: &str = "animate.easy.lit";
+const CHOSEN_KEY: &str = "animate.easy.chosen";
+const NAMED_KEY: &str = "animate.easy.named";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Look {
@@ -57,6 +64,20 @@ fn control(ctx: &mut PaintCtx<'_>, control: &Control, look: Look, chosen: bool) 
         (Look::Resting, true) => (hue.scale_alpha(0.25), PINNED),
         (Look::Resting, false) => (hue.scale_alpha(0.25), hue),
     };
+    let fill = ctx.animate_curve((FILL_KEY, control.marker), fill, motion::HOVER);
+    let rim = ctx.animate_curve((RIM_KEY, control.marker), rim, motion::HOVER);
+    let lit = ctx.progress(
+        (LIT_KEY, control.marker),
+        look == Look::Lit,
+        motion::HOVER,
+        motion::HOVER,
+    );
+    let picked = ctx.progress(
+        (CHOSEN_KEY, control.marker),
+        chosen,
+        motion::COLOR,
+        motion::COLOR,
+    );
     let outline = match control.pinned {
         true => PIN_OUTLINE,
         false => CONTROL_OUTLINE,
@@ -73,12 +94,18 @@ fn control(ctx: &mut PaintCtx<'_>, control: &Control, look: Look, chosen: bool) 
         ctx.draw_quad(disc(control.at, size * PIN_DOT).fill(PINNED));
     }
     feature(ctx, control.marker, control.at, size, rim);
-    if look == Look::Lit {
-        ctx.draw_ring(Ring::new(control.at, (size + LIT_RING) * 2.0).stroke(LINE, Color::WHITE));
+    if lit > 0.0 {
+        ctx.with_opacity(lit, |ctx| {
+            ctx.draw_ring(
+                Ring::new(control.at, (size + LIT_RING) * 2.0).stroke(LINE, Color::WHITE),
+            );
+        });
     }
-    if chosen {
+    if picked > 0.0 {
         let reach = (size + CHOSEN_GAP) * 2.0;
-        ctx.draw_ring(Ring::new(control.at, reach).stroke(CONTROL_OUTLINE, Color::WHITE));
+        ctx.with_opacity(picked, |ctx| {
+            ctx.draw_ring(Ring::new(control.at, reach).stroke(CONTROL_OUTLINE, Color::WHITE));
+        });
     }
 }
 
@@ -181,8 +208,16 @@ pub(crate) fn paint(ctx: &mut PaintCtx<'_>, scene: &Scene, drag: &EasyDragState)
             let chosen = scene.part.is_some() && scene.part == part_of(marker_control.marker);
             control(ctx, marker_control, look, chosen && look == Look::Resting);
         }
-        if let Some(control) = highlighted.and_then(|marker| sight.find(marker)) {
-            name(ctx, control);
+        for marker_control in &sight.controls {
+            let shown = ctx.progress(
+                (NAMED_KEY, marker_control.marker),
+                highlighted == Some(marker_control.marker),
+                motion::HOVER,
+                motion::HOVER,
+            );
+            if shown > 0.0 {
+                ctx.with_opacity(shown, |ctx| name(ctx, marker_control));
+            }
         }
 
         if let Some((_, at)) = sight.gaze {

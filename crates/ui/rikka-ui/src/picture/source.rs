@@ -117,6 +117,16 @@ impl ImageSource {
         }
     }
 
+    pub(crate) fn is_still(&self) -> bool {
+        matches!(
+            self,
+            ImageSource::Path(_)
+                | ImageSource::Bytes(_)
+                | ImageSource::Vector(_)
+                | ImageSource::Rgba { .. }
+        )
+    }
+
     #[must_use]
     pub fn natural_size(&self) -> Option<Size> {
         match self {

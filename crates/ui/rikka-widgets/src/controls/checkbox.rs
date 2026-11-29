@@ -1,12 +1,12 @@
 use rikka_symbols::MaterialSymbol;
 use rikka_ui::{
     Action, Behavior, Element, Env, Event, EventCtx, IntoHandler, Layout, PaintCtx, Style, Styled,
-    View, Widget, motion,
+    View, Widget,
 };
 
 use crate::control::ControlSize;
 use crate::controls::choice;
-use crate::controls::mark::Mark;
+use crate::controls::mark::MarkMotion;
 use crate::controls::press::Press;
 use crate::controls::ripple::Ripple;
 
@@ -99,7 +99,7 @@ impl Checkbox {
 pub struct CheckboxState {
     press: Press,
     ripple: Ripple,
-    mark: Option<MaterialSymbol>,
+    mark: MarkMotion,
 }
 
 impl Widget for Checkbox {
@@ -120,19 +120,7 @@ impl Widget for Checkbox {
     fn paint(&self, state: &mut CheckboxState, ctx: &mut PaintCtx<'_>) {
         let active = self.is_active();
         let box_rect = choice::paint_row(ctx, &mut state.ripple, &state.press, self.size, active);
-
-        let mut mark = Mark::settled(self.state, ctx.theme(), box_rect.width(), self.enabled);
-        let (fill, radius) = (mark.fill, mark.radius);
-        mark.fill = ctx.animate_curve("fill", fill, motion::COLOR);
-        mark.radius = ctx.animate_curve("radius", radius, motion::MORPH);
-
-        if let Some(glyph) = mark.glyph {
-            state.mark = Some(glyph);
-        }
-        mark.glyph = state.mark;
-        let grown = if mark.marked { 1.0 } else { 0.0 };
-        mark.grown = ctx.animate_curve("glyph", grown, motion::TOGGLE);
-        mark.paint(ctx, box_rect);
+        state.mark.paint(ctx, self.state, box_rect, self.enabled);
     }
 
     fn event(&self, state: &mut CheckboxState, event: &Event, ctx: &mut EventCtx<'_>) {

@@ -14,26 +14,27 @@ const SEARCH: f32 = 420.0;
 const SEARCH_FLOOR: f32 = 180.0;
 
 pub(crate) fn view(music: &Music) -> impl View {
-    match music.stage() {
+    let content = match music.stage() {
         Stage::Ready => ready(music),
         Stage::Connecting | Stage::Choosing | Stage::Browser { .. } | Stage::Page(_) => {
             component(|music: &Music| music, signing::view)
+                .transition(fade())
+                .keyed("signing")
         }
-    }
-}
-
-fn ready(music: &Music) -> Element {
-    let content = match music.settings_open() {
-        true => component(|music: &Music| music, settings::view)
-            .transition(fade())
-            .keyed("settings"),
-        false => desk(music).transition(fade()).keyed("desk"),
     };
     column! {
         content;
     }
     .fill()
-    .any()
+}
+
+fn ready(music: &Music) -> Element {
+    match music.settings_open() {
+        true => component(|music: &Music| music, settings::view)
+            .transition(fade())
+            .keyed("settings"),
+        false => desk(music).transition(fade()).keyed("desk"),
+    }
 }
 
 fn desk(music: &Music) -> Element {
@@ -75,16 +76,24 @@ fn desk(music: &Music) -> Element {
 
 fn main(music: &Music) -> impl View {
     let (root, depth) = music.nav().trail_position();
+    let error = music.player().error_message().map(|message| {
+        banner(message.to_owned(), true, |player: &mut Player| {
+            player.dismiss()
+        })
+    });
+    let note = music.library().note().map(|note| {
+        banner(
+            note.message.clone(),
+            note.failed,
+            |library: &mut Library| library.dismiss(),
+        )
+    });
     column! {
-        if let Some(error_message) = music.player().error_message() {
-            banner(error_message.to_owned(), true, |player: &mut Player| player.dismiss());
-        }
+        collapsible(error).fill_width();
         page_stack((root, depth), component(|music: &Music| music, pages::view))
             .grow(1.0)
             .fill_width();
-        if let Some(note) = music.library().note() {
-            banner(note.message.clone(), note.failed, |library: &mut Library| library.dismiss());
-        }
+        collapsible(note).fill_width();
     }
     .fill()
 }
@@ -112,7 +121,6 @@ fn banner<M>(message: String, failed: bool, dismiss: impl IntoHandler<(), (), M>
     .background(tint.with_alpha(0.1))
     .radius(Corner::Panel)
     .margin(Inset::xy(Space::LOOSE, Space::SNUG))
-    .transition(fade())
 }
 
 pub(crate) fn caption_bar(music: &Music) -> Option<CaptionBar> {

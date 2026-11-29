@@ -1,3 +1,6 @@
+use std::time::Instant;
+
+use rikka_animation::Presence;
 use rikka_renderer::{
     Blur, GroupId, ImageSource, LayerId, Node, NodeId, Scene, Stroke, TextureId, Transform,
 };
@@ -68,6 +71,13 @@ pub(crate) struct PrimSlot {
     pub(crate) section: Option<u32>,
     pub(crate) part: Option<u64>,
     pub(crate) version: u64,
+    pub(crate) reveal: Option<Reveal>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Reveal {
+    presence: Presence,
+    at: Instant,
 }
 
 impl PrimSlot {
@@ -365,6 +375,7 @@ fn fresh(
         section: painted.section,
         part: painted.part,
         version,
+        reveal: None,
     }
 }
 
@@ -411,6 +422,11 @@ fn settle(
     if !reusable {
         sink.scene.remove(slot.node);
         slot.node = insert_prim(sink.scene, prim, resolved.texture(), placement);
+        if let Some(reveal) = slot.reveal {
+            sink.scene
+                .edit(slot.node)
+                .opacity(reveal.presence.progress());
+        }
     } else if slot.placement != placement {
         sink.scene
             .edit(slot.node)
@@ -901,7 +917,8 @@ fn update_in_place(
     }
 }
 
-pub(crate) fn refresh_images(sink: &mut Sink<'_>, slots: &mut [PrimSlot]) {
+pub(crate) fn refresh_images(sink: &mut Sink<'_>, slots: &mut [PrimSlot], now: Instant) -> bool {
+    let mut revealing = false;
     for slot in slots.iter_mut() {
         let Some(image) = slot.image else {
             continue;
@@ -929,6 +946,39 @@ pub(crate) fn refresh_images(sink: &mut Sink<'_>, slots: &mut [PrimSlot]) {
             sink.scene.remove(slot.node);
             slot.node = insert_prim(sink.scene, &prim, resolved.texture(), slot.placement);
         }
+        if slot.resolved == Resolved::Missing
+            && matches!(resolved, Resolved::Source(_))
+            && matches!(&slot.prim, Primitive::Image { source, .. } if source.is_still())
+        {
+            slot.reveal = Some(Reveal {
+                presence: Presence::HIDDEN,
+                at: now,
+            });
+            sink.scene.edit(slot.node).opacity(0.0);
+            revealing = true;
+        }
         slot.resolved = resolved;
     }
+    revealing
+}
+
+pub(crate) fn reveal_images(scene: &mut Scene, slots: &mut [PrimSlot], now: Instant) -> bool {
+    let mut revealing = false;
+    for slot in slots.iter_mut() {
+        let Some(reveal) = slot.reveal.as_mut() else {
+            continue;
+        };
+        reveal.presence.advance(
+            true,
+            crate::motion::ARRIVAL,
+            now.saturating_duration_since(reveal.at),
+        );
+        reveal.at = now;
+        scene.edit(slot.node).opacity(reveal.presence.progress());
+        match reveal.presence.is_resting() {
+            true => slot.reveal = None,
+            false => revealing = true,
+        }
+    }
+    revealing
 }

@@ -134,7 +134,7 @@ impl CoverTransition {
         let place = ctx.animate_curve(PLACE, place, curve);
         let rounding = ctx.animate_curve(ROUNDING, rounding, curve);
         let shown = ctx
-            .animate_curve(SHOWN, shown, motion::FILL)
+            .animate_curve(SHOWN, shown, motion::COLOR)
             .clamp(0.0, 1.0);
         if shown <= f32::EPSILON || place.width() < 1.0 || place.height() < 1.0 {
             if cover.is_none() {

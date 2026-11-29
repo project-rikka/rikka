@@ -147,25 +147,29 @@ impl Picture {
                 source,
                 extent,
                 proxy,
-            } => Element::new(Canvas {
-                source: source.clone(),
-                proxy: proxy.clone(),
-                extent: *extent,
-                zoom: self.zoom,
-            })
-            .grow(1.0),
-            PictureState::Fitted(path) => {
+            } => motion::swap(
+                "canvas",
+                Element::new(Canvas {
+                    source: source.clone(),
+                    proxy: proxy.clone(),
+                    extent: *extent,
+                    zoom: self.zoom,
+                })
+                .grow(1.0),
+            ),
+            PictureState::Fitted(path) => motion::swap(
+                "fitted",
                 container(image(path.as_ref()).fit(ImageFit::ScaleDown).fill())
                     .center()
-                    .grow(1.0)
-                    .build()
+                    .grow(1.0),
+            ),
+            PictureState::Flattening(_) => {
+                motion::swap("flattening", container(spinner()).center().grow(1.0))
             }
-            PictureState::Flattening(_) => container(spinner()).center().grow(1.0).build(),
-            PictureState::Failed(reason) => {
-                status_page(MaterialSymbol::BROKEN_IMAGE, reason.clone())
-                    .grow(1.0)
-                    .build()
-            }
+            PictureState::Failed(reason) => motion::swap(
+                "failed",
+                status_page(MaterialSymbol::BROKEN_IMAGE, reason.clone()).grow(1.0),
+            ),
         }
     }
 

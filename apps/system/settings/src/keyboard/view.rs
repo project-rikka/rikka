@@ -12,6 +12,13 @@ use crate::picker::value_picker;
 use crate::settings::Settings;
 
 const OFFERS: f32 = 320.0;
+const UNREADABLE: &str = "settings-keyboard-unreadable";
+const ADDING: &str = "settings-keyboard-adding";
+const CONSOLE: &str = "settings-keyboard-console";
+const IME_NONE: &str = "settings-keyboard-ime-none";
+const IME_CONFIGURE: &str = "settings-keyboard-ime-configure";
+const NOTHING: &str = "settings-keyboard-nothing";
+const OFFER_LIST: &str = "settings-keyboard-offers";
 
 pub(crate) fn view(keyboard: &Keyboard, pending: &Pending) -> impl View {
     column! {
@@ -50,15 +57,15 @@ fn input(keyboard: &Keyboard, pending: &Pending) -> impl View {
                 tr!("settings.keyboard.method-refused", reason = reason),
             )
         });
-        keyboard
-            .unreadable()
-            .map(|reason| text(reason.to_owned()).label().muted());
+        keyboard.unreadable().map(|reason| {
+            motion::unfold(UNREADABLE, text(reason.to_owned()).label().muted())
+        });
         if keyboard.adding().is_some() {
-            adding(keyboard, pending);
+            motion::swap(ADDING, adding(keyboard, pending));
         } else {
-            sources(keyboard);
+            sources(keyboard).transition(fade());
             if pending.unavailable().is_none() {
-                console::card(keyboard.layouts(), keyboard.keymaps(), pending);
+                motion::unfold(CONSOLE, console::card(keyboard.layouts(), keyboard.keymaps(), pending));
             }
         }
     }
@@ -73,7 +80,7 @@ fn sources(keyboard: &Keyboard) -> Element {
         tr!("settings.keyboard.sources"),
         column! {
             for (index, source) in sources.iter().enumerate() {
-                row_for(keyboard, index, source, last);
+                motion::unfold(keyboard.describe(source), row_for(keyboard, index, source, last));
             }
             spacer().height(4.0);
             footer(keyboard);
@@ -98,11 +105,14 @@ fn footer(keyboard: &Keyboard) -> impl View {
         .on_press(|keyboard: &mut Keyboard| keyboard.open_adding());
         spacer().grow(1.0);
         match keyboard.ime_unavailable() {
-            Some(_) => text(tr!("settings.keyboard.method-none")).caption().muted(),
-            None => button(tr!("settings.keyboard.configure"))
-                .ghost()
-                .small()
-                .on_press(component::configure),
+            Some(_) => motion::swap(IME_NONE, text(tr!("settings.keyboard.method-none")).caption().muted()),
+            None => motion::swap(
+                IME_CONFIGURE,
+                button(tr!("settings.keyboard.configure"))
+                    .ghost()
+                    .small()
+                    .on_press(component::configure),
+            ),
         }
     }
     .gap(Space::TIGHT)
@@ -177,16 +187,19 @@ fn adding(keyboard: &Keyboard, pending: &Pending) -> impl View {
                 .on_change(|| {})
                 .fill_width();
             if offers.is_empty() {
-                text(tr!("settings.keyboard.nothing")).label().muted();
+                motion::swap(NOTHING, text(tr!("settings.keyboard.nothing")).label().muted());
             } else {
-                list(catalogue::rows(keyboard, &offers))
-                    .selected(None)
-                    .control_size(ControlSize::Small)
-                    .on_select(|settings: &mut Settings, index: usize| {
-                        settings.choose_offer(index);
-                    })
-                    .height(OFFERS)
-                    .fill_width();
+                motion::swap(
+                    OFFER_LIST,
+                    list(catalogue::rows(keyboard, &offers))
+                        .selected(None)
+                        .control_size(ControlSize::Small)
+                        .on_select(|settings: &mut Settings, index: usize| {
+                            settings.choose_offer(index);
+                        })
+                        .height(OFFERS)
+                        .fill_width(),
+                );
             }
         }
         .gap(Space::NORMAL)

@@ -17,6 +17,9 @@ const NARROW: f32 = 120.0;
 const CODE: f32 = 200.0;
 const CODE_MODULE: u32 = 6;
 const REVEAL: f32 = 40.0;
+const FIXED: &str = "settings-detail-fixed";
+const SCRIPT: &str = "settings-detail-script";
+const CODE_IMAGE: &str = "settings-detail-code";
 
 const METERED: [(Metered, &str); 3] = [
     (Metered::Automatic, "settings.network.metered.automatic"),
@@ -276,6 +279,7 @@ fn identity(detail: &Detail) -> impl View {
                             .map(|(_, key)| Label::translated(key))
                             .chain(std::iter::once(tr!("settings.network.mac.fixed"))),
                         |detail: &mut Detail, index: usize| {
+                            motion::reshape();
                             detail.draft.address = match ADDRESSES.get(index) {
                                 Some((address, _)) => address.clone(),
                                 None => MacAddress::Fixed(detail.fixed.text()),
@@ -284,14 +288,17 @@ fn identity(detail: &Detail) -> impl View {
                     ),
                 );
                 if matches!(detail.draft.address, MacAddress::Fixed(_)) {
-                    field(
-                        tr!("settings.network.mac.fixed"),
-                        text_field(&detail.fixed)
-                            .placeholder(tr!("settings.network.mac.fixed-hint"))
-                            .on_change(|detail: &mut Detail| {
-                                detail.draft.address = MacAddress::Fixed(detail.fixed.text());
-                            })
-                            .width(WIDE),
+                    motion::unfold(
+                        FIXED,
+                        field(
+                            tr!("settings.network.mac.fixed"),
+                            text_field(&detail.fixed)
+                                .placeholder(tr!("settings.network.mac.fixed-hint"))
+                                .on_change(|detail: &mut Detail| {
+                                    detail.draft.address = MacAddress::Fixed(detail.fixed.text());
+                                })
+                                .width(WIDE),
+                        ),
                     );
                 }
             }
@@ -320,15 +327,18 @@ fn share(detail: &Detail) -> Option<impl View> {
                 ),
             );
             detail.code.as_ref().map(|code| {
-                container(
-                    image(code.clone())
-                        .fit(ImageFit::Contain)
-                        .width(CODE)
-                        .height(CODE),
+                motion::unfold(
+                    CODE_IMAGE,
+                    container(
+                        image(code.clone())
+                            .fit(ImageFit::Contain)
+                            .width(CODE)
+                            .height(CODE),
+                    )
+                    .radius(Corner::Item)
+                    .padding(Space::SNUG)
+                    .background(Color::rgb8(255, 255, 255)),
                 )
-                .radius(Corner::Item)
-                .padding(Space::SNUG)
-                .background(Color::rgb8(255, 255, 255))
             });
         }
         .gap(Space::SNUG)
@@ -345,22 +355,32 @@ fn proxy(detail: &Detail) -> impl View {
                 choose(
                     &PROXIES,
                     detail.draft.proxy.method,
-                    |detail: &mut Detail, method: ProxyMethod| detail.draft.proxy.method = method,
+                    |detail: &mut Detail, method: ProxyMethod| {
+                        motion::reshape();
+                        detail.draft.proxy.method = method;
+                    },
                 ),
             );
             if detail.draft.proxy.method == ProxyMethod::Script {
-                field(
-                    tr!("settings.network.proxy.script-url"),
-                    text_field(&detail.script)
-                        .placeholder(tr!("settings.network.proxy.script-hint"))
-                        .on_change(|| {})
-                        .width(WIDE),
-                );
-                field(
-                    tr!("settings.network.proxy.browser-only"),
-                    switch(detail.draft.proxy.browser_only).on_toggle(
-                        |detail: &mut Detail, on: bool| detail.draft.proxy.browser_only = on,
-                    ),
+                motion::unfold(
+                    SCRIPT,
+                    column! {
+                        field(
+                            tr!("settings.network.proxy.script-url"),
+                            text_field(&detail.script)
+                                .placeholder(tr!("settings.network.proxy.script-hint"))
+                                .on_change(|| {})
+                                .width(WIDE),
+                        );
+                        field(
+                            tr!("settings.network.proxy.browser-only"),
+                            switch(detail.draft.proxy.browser_only).on_toggle(
+                                |detail: &mut Detail, on: bool| detail.draft.proxy.browser_only = on,
+                            ),
+                        );
+                    }
+                    .gap(Space::SNUG)
+                    .fill_width(),
                 );
             }
         }

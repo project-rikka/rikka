@@ -6,7 +6,7 @@ mod inspector;
 use rikka_theme::Corner;
 use rikka_ui::{
     Edge, Element, Inset, Length, Motion, Property, Space, Styled, Transition, View, is_exiting,
-    offset, palette, slide,
+    motion, offset, palette, slide,
 };
 use rikka_widgets::{column, container};
 
@@ -15,14 +15,18 @@ use crate::editor_canvas::frame::{EDGE, PANEL_WIDTH};
 use crate::stage::Editor;
 
 const PADDING: f32 = 24.0;
+const GALLERY: &str = "gallery";
+const INSPECTOR: &str = "inspector";
 const BORDER: f32 = 1.0;
 
 pub(crate) fn view(editor: &Editor) -> Element {
     let rect = editor.panel();
     let card = (!is_exiting()).then(|| {
         let body = match editor.selected() {
-            Some(widget) => inspector::view(editor, &widget).any(),
-            None => gallery::view(editor).any(),
+            Some(widget) => {
+                motion::through((INSPECTOR, widget.id.0), inspector::view(editor, &widget))
+            }
+            None => motion::through(GALLERY, gallery::view(editor)),
         };
         let palette = palette();
         container(

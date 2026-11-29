@@ -27,7 +27,7 @@ use crate::runtime::reconcile::{
     teardown,
 };
 use crate::runtime::route::HitRoute;
-use crate::runtime::scene_sync::{Sink, refresh_images};
+use crate::runtime::scene_sync::{Sink, refresh_images, reveal_images};
 use crate::runtime::scroll_anchor::ScrollAnchors;
 use crate::runtime::table::{CULLED, DissolvedIsland, PAINT, Table, VISIT};
 use crate::runtime::tips::Tips;
@@ -105,6 +105,7 @@ pub(crate) struct UiTree {
     pub(super) arrangers: FxHashSet<Node>,
     hosting: FxHashSet<Node>,
     imaged: FxHashSet<Node>,
+    revealing: FxHashSet<Node>,
     active: Vec<u64>,
     wakes: FxHashMap<u64, Instant>,
     repaint_all: bool,
@@ -193,6 +194,7 @@ impl UiTree {
             arrangers: FxHashSet::default(),
             hosting: FxHashSet::default(),
             imaged: FxHashSet::default(),
+            revealing: FxHashSet::default(),
             active: Vec::new(),
             wakes: FxHashMap::default(),
             repaint_all: false,
@@ -834,7 +836,10 @@ impl UiTree {
         self.moved = moved;
         self.refresh_islands(scene);
         if self.images.take_stale() {
-            self.refresh_images(scene, resources);
+            self.refresh_images(scene, resources, clock.now);
+        }
+        if self.reveal_images(scene, clock.now) {
+            self.needs_frame = true;
         }
         let Some(root) = self.root else {
             return;
@@ -918,7 +923,12 @@ impl UiTree {
         }
     }
 
-    fn refresh_images(&mut self, scene: &mut Scene, resources: &mut dyn TextureResolver) {
+    fn refresh_images(
+        &mut self,
+        scene: &mut Scene,
+        resources: &mut dyn TextureResolver,
+        now: Instant,
+    ) {
         let nodes: Vec<Node> = self.imaged.iter().copied().collect();
         let mut sink = Sink {
             scene,
@@ -930,10 +940,20 @@ impl UiTree {
                 continue;
             }
             let instance = self.table.get_mut(node);
-            if instance.prims.iter().any(|slot| slot.image.is_some()) {
-                refresh_images(&mut sink, &mut instance.prims);
+            if instance.prims.iter().any(|slot| slot.image.is_some())
+                && refresh_images(&mut sink, &mut instance.prims, now)
+            {
+                self.revealing.insert(node);
             }
         }
+    }
+
+    fn reveal_images(&mut self, scene: &mut Scene, now: Instant) -> bool {
+        let table = &mut self.table;
+        self.revealing.retain(|&node| {
+            table.holds(node) && reveal_images(scene, &mut table.get_mut(node).prims, now)
+        });
+        !self.revealing.is_empty()
     }
 
     fn settle_walked(&mut self, walked: &mut WalkResult, root: Node, scene: &mut Scene) {

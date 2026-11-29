@@ -131,7 +131,7 @@ pub(super) fn stickers(admin: &SpaceAdmin, linked: &LinkedAccount, space: &Space
         column! {
             hint(tr!("discord.admin.sticker-hint"));
             if let Some(form) = upload_form(admin) {
-                form;
+                motion::unfold("form", form);
             } else {
                 button(text(tr!("discord.admin.upload-sticker")))
                     .primary()
@@ -187,7 +187,7 @@ pub(super) fn sounds(admin: &SpaceAdmin, linked: &LinkedAccount, space: &SpaceId
         column! {
             hint(tr!("discord.admin.sound-hint"));
             if let Some(form) = upload_form(admin) {
-                form;
+                motion::unfold("form", form);
             } else {
                 button(text(tr!("discord.admin.upload-sound")))
                     .primary()

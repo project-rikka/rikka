@@ -15,6 +15,16 @@ const REASON_HEIGHT: f32 = 168.0;
 
 const FIND_MARK: &str = "rikka-updates-find";
 
+const CONNECTING: &str = "connecting";
+const FAILED: &str = "failed";
+const EMPTY: &str = "empty";
+const READY: &str = "ready";
+const UNREADABLE: &str = "unreadable";
+const LOADING: &str = "loading";
+const TRANSCRIPT: &str = "transcript";
+const DETERMINATE: &str = "determinate";
+const INDETERMINATE: &str = "indeterminate";
+
 pub(crate) fn caption_bar(_: &Updates) -> Option<CaptionBar> {
     Some(
         caption()
@@ -30,30 +40,42 @@ pub(crate) fn caption_bar(_: &Updates) -> Option<CaptionBar> {
     )
 }
 
-pub(crate) fn view(updates: &Updates) -> Element {
+pub(crate) fn view(updates: &Updates) -> impl View {
+    container(page(updates)).fill()
+}
+
+fn page(updates: &Updates) -> Element {
     match updates.link() {
-        Link::Connecting => container(spinner().extent(Length::px(20.0)))
-            .center()
-            .fill()
-            .any(),
-        Link::Failed(reason) => status_page(
-            MaterialSymbol::CLOUD_OFF,
-            tr!("updates.unavailable", reason = reason),
-        )
-        .action(
-            button(text(tr!("updates.retry"))).on_press(|updates: &mut Updates| updates.start()),
-        )
-        .any(),
-        Link::Ready if updates.runs().is_empty() => {
-            status_page(MaterialSymbol::HISTORY, tr!("updates.empty")).any()
-        }
-        Link::Ready => row! {
-            sidebar(updates);
-            divider();
-            pane(updates);
-        }
-        .fill()
-        .any(),
+        Link::Connecting => motion::swap(
+            CONNECTING,
+            container(spinner().extent(Length::px(20.0)))
+                .center()
+                .fill(),
+        ),
+        Link::Failed(reason) => motion::swap(
+            FAILED,
+            status_page(
+                MaterialSymbol::CLOUD_OFF,
+                tr!("updates.unavailable", reason = reason),
+            )
+            .action(
+                button(text(tr!("updates.retry")))
+                    .on_press(|updates: &mut Updates| updates.start()),
+            ),
+        ),
+        Link::Ready if updates.runs().is_empty() => motion::swap(
+            EMPTY,
+            status_page(MaterialSymbol::HISTORY, tr!("updates.empty")),
+        ),
+        Link::Ready => motion::swap(
+            READY,
+            row! {
+                sidebar(updates);
+                divider();
+                pane(updates);
+            }
+            .fill(),
+        ),
     }
 }
 
@@ -64,6 +86,7 @@ fn sidebar(updates: &Updates) -> impl View {
         .map(|run| {
             let (symbol, tint) = describe::symbol(run);
             list_item(describe::title(run))
+                .keyed(run.id)
                 .secondary(describe::when(run))
                 .icon(symbol)
                 .tint(tint)
@@ -93,8 +116,13 @@ fn pane(updates: &Updates) -> Element {
         return spacer().grow(1.0).any();
     };
     column! {
-        header(run);
-        updates.notice().map(|notice| notice_strip(notice.clone()));
+        column! {
+            motion::swap(run.id, header(run));
+            collapsible(updates.notice().map(|notice| notice_strip(notice.clone())))
+                .lead(Space::NORMAL)
+                .fill_width();
+        }
+        .fill_width();
         transcript(updates.log());
     }
     .gap(Space::NORMAL)
@@ -113,7 +141,10 @@ fn header(run: &Run) -> impl View {
             column! {
                 row! {
                     text(describe::title(run)).title().semibold().no_wrap();
-                    text(describe::state(run)).caption().color(tint).no_wrap();
+                    motion::roll(
+                        describe::state(run).to_string(),
+                        text(describe::state(run)).caption().color(tint).no_wrap(),
+                    );
                 }
                 .gap(Space::SNUG)
                 .align_items(Align::Center);
@@ -138,21 +169,22 @@ fn header(run: &Run) -> impl View {
         .gap(Space::SNUG)
         .align_items(Align::Center)
         .fill_width();
-        if run.is_running() {
-            progress_block(run);
-        }
-        if let Some((reason, consequence)) = describe::failure(run) {
-            failure_block(reason, consequence);
-        }
+        collapsible(run.is_running().then(|| progress_block(run)))
+            .lead(Space::NORMAL)
+            .fill_width();
+        collapsible(
+            describe::failure(run).map(|(reason, consequence)| failure_block(reason, consequence)),
+        )
+        .lead(Space::NORMAL)
+        .fill_width();
     }
-    .gap(Space::NORMAL)
     .fill_width()
 }
 
 fn progress_block(run: &Run) -> impl View {
     let bar = match run.status.fraction() {
-        Some(fraction) => progress(fraction),
-        None => progress_indeterminate(),
+        Some(fraction) => motion::swap(DETERMINATE, progress(fraction).fill_width()),
+        None => motion::swap(INDETERMINATE, progress_indeterminate().fill_width()),
     };
     column! {
         row! {
@@ -163,7 +195,7 @@ fn progress_block(run: &Run) -> impl View {
         .gap(Space::SNUG)
         .align_items(Align::Center)
         .fill_width();
-        bar.fill_width();
+        bar;
     }
     .gap(Space::SNUG)
     .fill_width()
@@ -213,37 +245,43 @@ fn notice_strip(notice: Label) -> impl View {
 
 fn transcript(log: &Log) -> impl View {
     let body = match (log.failure(), log.document().is_empty()) {
-        (Some(reason), true) => status_page(
-            MaterialSymbol::WARNING,
-            tr!("updates.unreadable", reason = reason),
-        )
-        .any(),
-        (None, true) if log.is_loading() => container(spinner().extent(Length::px(20.0)))
-            .center()
-            .fill()
-            .any(),
-        _ => column_of([
-            find_mark(FIND_MARK),
-            jump_to_end(
-                text_editor(log.document())
-                    .read_only(true)
-                    .wrap(false)
-                    .gutter(true)
-                    .family(Family::parse(font::JETBRAINS_MONO))
-                    .search(log.search())
-                    .place(log.place())
-                    .fill(),
-                log.place(),
-            )
-            .fill()
-            .any(),
-            find_bar(log.search())
-                .on_action(|log: &mut Log, action: Action| log.find(action))
-                .anchored_to(FIND_MARK)
+        (Some(reason), true) => motion::swap(
+            UNREADABLE,
+            status_page(
+                MaterialSymbol::WARNING,
+                tr!("updates.unreadable", reason = reason),
+            ),
+        ),
+        (None, true) if log.is_loading() => motion::swap(
+            LOADING,
+            container(spinner().extent(Length::px(20.0)))
+                .center()
+                .fill(),
+        ),
+        _ => motion::swap(
+            TRANSCRIPT,
+            column_of([
+                find_mark(FIND_MARK),
+                jump_to_end(
+                    text_editor(log.document())
+                        .read_only(true)
+                        .wrap(false)
+                        .gutter(true)
+                        .family(Family::parse(font::JETBRAINS_MONO))
+                        .search(log.search())
+                        .place(log.place())
+                        .fill(),
+                    log.place(),
+                )
+                .fill()
                 .any(),
-        ])
-        .fill()
-        .any(),
+                find_bar(log.search())
+                    .on_action(|log: &mut Log, action: Action| log.find(action))
+                    .anchored_to(FIND_MARK)
+                    .any(),
+            ])
+            .fill(),
+        ),
     };
     container(body)
         .surface()

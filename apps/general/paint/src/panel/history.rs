@@ -10,7 +10,6 @@ use crate::tab::Tab;
 
 const ROW: f32 = 36.0;
 const GLYPH: f32 = 18.0;
-const CURRENT_TINT: f32 = 0.16;
 const UNDONE: f32 = 0.45;
 
 pub(crate) fn list(tab: &Tab) -> impl View {
@@ -28,15 +27,18 @@ pub(crate) fn list(tab: &Tab) -> impl View {
         .build()
     })
     .uniform(ROW)
+    .selected(Some(current))
+    .lit(true)
+    .focusable(false)
     .reveals(Some(current))
     .padding(Space::TIGHT)
     .fill()
 }
 
 fn entry(action: &Action, index: usize, current: usize, saved: bool) -> impl View {
-    let (fill, ink) = match index == current {
-        true => (palette().accent.scale_alpha(CURRENT_TINT), palette().accent),
-        false => (Color::TRANSPARENT, palette().text_muted),
+    let ink = match index == current {
+        true => palette().accent,
+        false => palette().text_muted,
     };
     let face = row! {
         icon(action::symbol(action)).extent(Length::px(GLYPH)).color(ink);
@@ -53,14 +55,14 @@ fn entry(action: &Action, index: usize, current: usize, saved: bool) -> impl Vie
     .fill_width();
     let face = container(face)
         .padding(Inset::xy(Space::SNUG, Space::TIGHT))
-        .background(fill)
         .radius(Corner::Item)
         .on_press(move |paint: &mut Paint| paint.revisit(index))
         .focusless()
         .height(ROW)
         .fill_width();
-    match index > current {
-        true => face.opacity(UNDONE).any(),
-        false => face.any(),
-    }
+    let undone = match index > current {
+        true => UNDONE,
+        false => 1.0,
+    };
+    face.opacity(undone).animate(Motion::Standard).any()
 }

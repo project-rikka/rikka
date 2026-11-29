@@ -20,14 +20,16 @@ const SEARCH_SIZE: f32 = 16.0;
 const SEARCH_CHARS: usize = 100;
 
 pub(crate) fn view(chat: &Chat, forum: &ChannelId) -> Element {
+    let error_banner = chat.conversation().error_message().map(|error_message| {
+        banner(error_message.to_owned())
+            .on_dismiss(
+                tr!("discord.conversation.dismiss"),
+                |conversation: &mut Conversation| conversation.dismiss(),
+            )
+            .fill_width()
+    });
     column! {
-        if let Some(error_message) = chat.conversation().error_message() {
-            banner(error_message.to_owned())
-                .on_dismiss(tr!("discord.conversation.dismiss"), |conversation: &mut Conversation| {
-                    conversation.dismiss()
-                })
-                .fill_width();
-        }
+        collapsible(error_banner).fill_width();
         column! {
             component_with(|chat: &Chat| chat, *forum, head);
             component_with(|chat: &Chat| chat, *forum, controls);
@@ -57,10 +59,14 @@ fn head(chat: &Chat, forum: &ChannelId) -> Element {
         return spacer().any();
     };
     let state = chat.conversation().forum();
-    match *state.writing {
-        true => compose::view(forum_info, settings, state),
-        false => search_bar(state, forum_info.abilities.contains(Abilities::SEND)),
-    }
+    let bar = match *state.writing {
+        true => motion::swap("compose", compose::view(forum_info, settings, state)),
+        false => motion::swap(
+            "search",
+            search_bar(state, forum_info.abilities.contains(Abilities::SEND)),
+        ),
+    };
+    column_of([bar]).fill_width().any()
 }
 
 fn listing(chat: &Chat, forum: &ChannelId) -> Element {
@@ -78,12 +84,15 @@ fn listing(chat: &Chat, forum: &ChannelId) -> Element {
         .collect();
     cards.sort_by_key(|card| !card.is_pinned());
     let narrowed = !state.searched.is_empty() || !state.filter.is_empty();
-    posts_view(
+    column_of([posts_view(
         &state.posts,
         cards,
         state.view.layout_in(settings),
         narrowed,
-    )
+    )])
+    .grow(1.0)
+    .fill_width()
+    .any()
 }
 
 fn search_bar(state: &Forum, can_post: bool) -> Element {
@@ -100,12 +109,15 @@ fn search_bar(state: &Forum, can_post: bool) -> Element {
                 .grow(1.0)
                 .min_width(0.0);
             if *state.typed {
-                button(icon(MaterialSymbol::CLOSE).extent(Length::px(18.0)))
-                    .icon_only()
-                    .ghost()
-                    .small()
-                    .focusless()
-                    .on_press(|chat: &mut Chat| chat.clear_search());
+                motion::mark(
+                    "clear",
+                    button(icon(MaterialSymbol::CLOSE).extent(Length::px(18.0)))
+                        .icon_only()
+                        .ghost()
+                        .small()
+                        .focusless()
+                        .on_press(|chat: &mut Chat| chat.clear_search()),
+                );
             }
             if can_post {
                 button(
@@ -168,31 +180,36 @@ fn controls(chat: &Chat, forum: &ChannelId) -> Element {
 fn posts_view(posts: &Posts, cards: Vec<Card>, layout: PostLayout, narrowed: bool) -> Element {
     match (&posts.error_message, cards.is_empty(), posts.loading) {
         (Some(error_message), true, _) => {
-            return container(
-                column! {
-                    status_page(MaterialSymbol::ERROR, error_message.clone())
-                        .tint(palette().danger);
-                    button(text(tr!("discord.forum.retry")))
-                        .secondary()
-                        .on_press(|chat: &mut Chat| chat.retry_posts());
-                }
-                .gap(Space::NORMAL)
-                .align_items(Align::Center),
-            )
-            .center()
-            .grow(1.0)
-            .fill_width()
-            .any();
+            return motion::swap(
+                "error",
+                container(
+                    column! {
+                        status_page(MaterialSymbol::ERROR, error_message.clone())
+                            .tint(palette().danger);
+                        button(text(tr!("discord.forum.retry")))
+                            .secondary()
+                            .on_press(|chat: &mut Chat| chat.retry_posts());
+                    }
+                    .gap(Space::NORMAL)
+                    .align_items(Align::Center),
+                )
+                .center()
+                .grow(1.0)
+                .fill_width(),
+            );
         }
         (None, true, true) => {
-            return container(spinner()).center().grow(1.0).fill_width().any();
+            return motion::swap(
+                "loading",
+                container(spinner()).center().grow(1.0).fill_width(),
+            );
         }
         (None, true, false) => {
             let (symbol, caption) = match narrowed {
                 true => (MaterialSymbol::SEARCH_OFF, tr!("discord.forum.no-results")),
                 false => (MaterialSymbol::FORUM, tr!("discord.forum.no-posts")),
             };
-            return status_page(symbol, caption).grow(1.0).any();
+            return motion::swap("empty", status_page(symbol, caption).grow(1.0));
         }
         _ => {}
     }
@@ -215,17 +232,19 @@ fn posts_view(posts: &Posts, cards: Vec<Card>, layout: PostLayout, narrowed: boo
             lazy_tiles(Length::px(TILE), count, move |slot| cell(slot.index)).gap(Space::NORMAL)
         }
     };
-    listed
-        .padding(Inset::edges(
-            Space::SNUG,
-            Space::ROOMY,
-            Space::ROOMY,
-            Space::ROOMY,
-        ))
-        .on_visible(|chat: &mut Chat, shown: Range<usize>| chat.posts_shown(shown))
-        .grow(1.0)
-        .fill_width()
-        .any()
+    motion::swap(
+        "posts",
+        listed
+            .padding(Inset::edges(
+                Space::SNUG,
+                Space::ROOMY,
+                Space::ROOMY,
+                Space::ROOMY,
+            ))
+            .on_visible(|chat: &mut Chat, shown: Range<usize>| chat.posts_shown(shown))
+            .grow(1.0)
+            .fill_width(),
+    )
 }
 
 fn tail_view(error_message: Option<String>) -> Element {

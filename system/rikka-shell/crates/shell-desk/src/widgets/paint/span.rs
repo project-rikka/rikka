@@ -1,5 +1,5 @@
 use rikka_types::{Color, Point, Rect};
-use rikka_ui::{Element, Layout, PaintCtx, Quad, Style, Styled, View, Widget};
+use rikka_ui::{Element, Layout, PaintCtx, Quad, Style, Styled, View, Widget, motion};
 
 use crate::widgets::paint::track::track;
 
@@ -46,15 +46,20 @@ impl Widget for Span {
         let round = bounds.height() / 2.0;
         let track = track(ctx);
         ctx.draw_quad(Quad::new(bounds).fill(track).radius(round));
-        let start = bounds.x() + bounds.width() * self.from;
-        let width = (bounds.width() * (self.to - self.from)).max(bounds.height());
+        let from = ctx.animate_curve("from", self.from, motion::GLIDE);
+        let to = ctx.animate_curve("to", self.to, motion::GLIDE);
+        let start = bounds.x() + bounds.width() * from;
+        let width = (bounds.width() * (to - from)).max(bounds.height());
         let start = start.min(bounds.max_x() - width);
         ctx.draw_quad(
             Quad::new(Rect::new(start, bounds.y(), width, bounds.height()))
                 .fill(self.color)
                 .radius(round),
         );
-        if let Some(mark) = self.mark {
+        let mark = self
+            .mark
+            .map(|mark| ctx.animate_curve("mark", mark, motion::GLIDE));
+        if let Some(mark) = mark {
             let reach = bounds.height() + MARK_RING * 2.0;
             let center = Point::new(
                 (bounds.x() + bounds.width() * mark)

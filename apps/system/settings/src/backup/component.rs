@@ -113,6 +113,7 @@ impl Backup {
     }
 
     pub(crate) fn include_sign_ins(&mut self, on: bool) {
+        motion::reshape();
         self.sign_ins = on;
     }
 
@@ -121,6 +122,7 @@ impl Backup {
             return;
         }
         self.work = Some(Work::Exporting);
+        motion::reshape();
         self.report = None;
         spawn(
             unlock(self.sign_ins),
@@ -128,6 +130,7 @@ impl Backup {
                 Ok(()) => backup.export(),
                 Err(reason) => {
                     backup.work = None;
+                    motion::reshape();
                     backup.report = Some(Report::Failed(reason));
                 }
             },
@@ -160,12 +163,16 @@ impl Backup {
                     Some(Ok(exported)) => {
                         backup.passphrase.reset("");
                         backup.confirm.reset("");
+                        motion::reshape();
                         backup.report = Some(Report::Exported {
                             path: exported.path,
                             moved: exported.moved,
                         });
                     }
-                    Some(Err(reason)) => backup.report = Some(Report::Failed(reason)),
+                    Some(Err(reason)) => {
+                        motion::reshape();
+                        backup.report = Some(Report::Failed(reason));
+                    }
                 }
             },
         );
@@ -188,11 +195,15 @@ impl Backup {
             |backup: &mut Backup, chosen: Option<Result<PathBuf, String>>| match chosen {
                 None => {}
                 Some(Ok(path)) => {
+                    motion::reshape();
                     backup.chosen = Some(path);
                     backup.opened = None;
                     backup.report = None;
                 }
-                Some(Err(reason)) => backup.report = Some(Report::Failed(reason)),
+                Some(Err(reason)) => {
+                    motion::reshape();
+                    backup.report = Some(Report::Failed(reason));
+                }
             },
         );
     }
@@ -206,6 +217,7 @@ impl Backup {
         }
         let passphrase = Zeroizing::new(self.unlock.text());
         self.work = Some(Work::Opening);
+        motion::reshape();
         self.report = None;
         spawn_blocking(
             move || work::open(&path, &passphrase).map(|bundle| Opened { path, bundle }),
@@ -214,15 +226,20 @@ impl Backup {
                 match opened {
                     Ok(opened) => {
                         backup.unlock.reset("");
+                        motion::reshape();
                         backup.opened = Some(opened);
                     }
-                    Err(reason) => backup.report = Some(Report::Failed(reason)),
+                    Err(reason) => {
+                        motion::reshape();
+                        backup.report = Some(Report::Failed(reason));
+                    }
                 }
             },
         );
     }
 
     pub(crate) fn forget_opened(&mut self) {
+        motion::reshape();
         self.opened = None;
         self.chosen = None;
     }
@@ -235,6 +252,7 @@ impl Backup {
             return;
         }
         self.work = Some(Work::Restoring);
+        motion::reshape();
         self.report = None;
         let needs_keyring = !opened.bundle.credentials.is_empty();
         spawn(
@@ -257,6 +275,7 @@ impl Backup {
         } = unlocking;
         if let Err(reason) = unlocked {
             self.work = None;
+            motion::reshape();
             self.report = Some(Report::Failed(reason));
             return;
         }
@@ -271,6 +290,7 @@ impl Backup {
 
     pub(crate) fn restored(&mut self, pending: &mut Pending, restored: Result<Restored, String>) {
         self.work = None;
+        motion::reshape();
         self.report = Some(match restored {
             Ok(restored) => {
                 self.opened = None;
@@ -301,11 +321,13 @@ impl Backup {
         }
         self.remember_repository();
         self.work = Some(Work::Publishing);
+        motion::reshape();
         self.report = None;
         spawn_blocking(
             move || work::publish(&account, &url),
             |backup: &mut Backup, published: Result<Published, String>| {
                 backup.work = None;
+                motion::reshape();
                 backup.report = Some(match published {
                     Ok(published) => Report::Published(published),
                     Err(reason) => Report::Failed(reason),
@@ -324,6 +346,7 @@ impl Backup {
         }
         self.remember_repository();
         self.work = Some(Work::Fetching);
+        motion::reshape();
         self.report = None;
         spawn_blocking(
             move || work::fetch(&account, &url),
@@ -335,6 +358,7 @@ impl Backup {
 
     pub(crate) fn fetched(&mut self, pending: &mut Pending, fetched: Result<Documents, String>) {
         self.work = None;
+        motion::reshape();
         self.report = Some(match fetched {
             Ok(documents) => Report::Fetched {
                 staged: stage(pending, documents),

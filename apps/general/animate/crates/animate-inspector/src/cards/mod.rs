@@ -15,6 +15,8 @@ use rikka_widgets::{column, row};
 
 use crate::{Card, Desk, Listed, Reach};
 
+const STACK: &str = "animate.cards.stack";
+
 pub const CORNER: &str = "animate.cards.corner";
 const WIDTH: f32 = 288.0;
 const EDGE: f32 = 12.0;
@@ -33,19 +35,19 @@ pub fn cards(desk: Desk<'_>) -> Option<Element> {
         (desk.card(), desk.chosen_body().cloned(), desk.sampled_now())
     {
         stack.push(match card {
-            Card::Face(tab) => face::face(desk, &body, &pose_sample, tab),
+            Card::Face(tab) => motion::unfold("face", face::face(desk, &body, &pose_sample, tab)),
             Card::Hand(side) => {
                 let hand_holds: Vec<Listed> = hands
                     .into_iter()
                     .filter(|listed| listed.hold.holder == Holder::Hand(side))
                     .collect();
-                hand::hand(desk, &pose_sample, side, &hand_holds)
+                motion::unfold("hand", hand::hand(desk, &pose_sample, side, &hand_holds))
             }
         });
     }
     if !pins.is_empty() {
         let pinned = frame(title(tr!("animate.hold.pins")), holds::holds(desk, &pins));
-        stack.push(pinned.build());
+        stack.push(motion::unfold("pins", pinned));
     }
     if stack.is_empty() {
         return None;
@@ -55,6 +57,8 @@ pub fn cards(desk: Desk<'_>) -> Option<Element> {
             .gap(Space::SNUG)
             .width(WIDTH)
             .build()
+            .keyed(STACK)
+            .transition(pop())
             .anchored(Anchor::new(CORNER, AnchorEdge::BelowEnd).offset(-EDGE, EDGE)),
     )
 }

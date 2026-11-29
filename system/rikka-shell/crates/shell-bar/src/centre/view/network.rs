@@ -1,7 +1,7 @@
 use rikka_network::{AccessPoint, Security, State as NetworkState};
 use rikka_ui::{
-    Align, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette,
-    text, tr,
+    Align, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
+    palette, text, tr,
 };
 use rikka_widgets::{
     ButtonVariant, ControlSize, Switch, button, column_of, icon, row, scrollable, switch,
@@ -17,6 +17,12 @@ use crate::centre::view::tile::{self, DETAIL, ICON, INSET};
 const LIST: f32 = tile::ROW * 6.0;
 
 const NETWORKS: &str = "centre.networks";
+
+const PASSPHRASE: &str = "centre.passphrase";
+
+const LOOKING: &str = "centre.looking";
+
+const LEAVE: &str = "centre.leave";
 
 pub(crate) fn pressable(network: &NetworkState) -> bool {
     network.radio().is_some() && !network.is_killed()
@@ -44,12 +50,10 @@ pub(crate) fn radio(network: &NetworkState) -> Switch {
 pub(crate) fn page(centre: &Centre, network: &NetworkState) -> Vec<Element> {
     let mut rows = Vec::new();
     if network.is_wireless_on() {
-        rows.push(
-            scrollable(column_of(networks(centre, &network.networks())))
-                .max_height(LIST)
-                .build()
-                .keyed(NETWORKS),
-        );
+        rows.push(motion::unfold(
+            NETWORKS,
+            scrollable(column_of(networks(centre, &network.networks()))).max_height(LIST),
+        ));
     }
     if let Some(error) = &network.error {
         rows.push(tile::refusal(&error.reason).build());
@@ -69,13 +73,16 @@ fn networks(centre: &Centre, event: &[&AccessPoint]) -> Vec<Element> {
     let joining_ap = centre.joining();
     let mut rows = Vec::new();
     for point in event {
-        rows.push(line(point));
+        rows.push(motion::swap(point.id.clone(), line(point)));
         if joining_ap == Some(&point.id) {
-            rows.push(passphrase(centre).build());
+            rows.push(motion::unfold(PASSPHRASE, passphrase(centre)));
         }
     }
     if rows.is_empty() {
-        rows.push(tile::caption(tr!("shell.centre.looking")).build());
+        rows.push(motion::swap(
+            LOOKING,
+            tile::caption(tr!("shell.centre.looking")),
+        ));
     }
     rows
 }
@@ -102,12 +109,13 @@ fn line(point: &AccessPoint) -> Element {
         );
     }
     if point.in_use {
-        line = line.with(
+        line = line.with(motion::mark(
+            LEAVE,
             button(text(tr!("shell.centre.leave")).text_size(DETAIL))
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
                 .on_press(|centre: &mut Centre| centre.daemons().network().leave()),
-        );
+        ));
     }
     line.build()
 }

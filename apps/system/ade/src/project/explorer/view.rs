@@ -32,6 +32,10 @@ const FONT: f32 = 13.0;
 const TOOL: f32 = 16.0;
 const MARK: &str = "ade-explorer-mark";
 const MENU: &str = "ade-explorer-menu";
+const JOB: &str = "ade-explorer-job";
+const NO_FILES: &str = "ade-explorer-no-files";
+const READING: &str = "ade-explorer-reading";
+const TREE: &str = "ade-explorer-tree";
 
 #[derive(Clone, Debug)]
 enum Line {
@@ -73,21 +77,19 @@ pub(in crate::project) fn view(workspace: &Workspace, place: &Place) -> Element 
     column! {
         header(workspace.root());
         for running in explorer.jobs() {
-            jobs::view(running);
+            motion::unfold((JOB, running.id()), jobs::view(running));
         }
-        if let Some(error_message) = explorer.error_message() {
-            container(
-                notice(MaterialSymbol::ERROR, error_message, palette().danger)
-                    .on_dismiss(tr!("ade.files.dismiss"), act(|project| {
-                        project.explore(|explorer, _| explorer.forget_trouble());
-                    })),
-            )
-            .padding(Inset::xy(0.0, 4.0))
-            .fill_width();
-        }
-        if let Some(erasing) = explorer.erasing() {
-            erasing_asked(erasing);
-        }
+        collapsible(explorer.error_message().map(|error_message| {
+                container(
+                    notice(MaterialSymbol::ERROR, error_message, palette().danger)
+                        .on_dismiss(tr!("ade.files.dismiss"), act(|project| {
+                            project.explore(|explorer, _| explorer.forget_trouble());
+                        })),
+                )
+                .padding(Inset::xy(0.0, 4.0))
+                .fill_width()
+            })).fill_width();
+        collapsible(explorer.erasing().map(erasing_asked)).fill_width();
         spacer().width(0.0).height(0.0).build().keyed(MARK);
         tree(workspace, place);
         if let Some(summoned) = explorer.menu() {
@@ -213,8 +215,8 @@ fn tree(workspace: &Workspace, place: &Place) -> Element {
     let lines: Rc<[Line]> = lines(workspace).into();
     if lines.is_empty() {
         return match workspace.tree().is_read() {
-            true => hint(tr!("ade.sidebar.no-files")).any(),
-            false => hint(tr!("ade.sidebar.reading")).any(),
+            true => motion::swap(NO_FILES, hint(tr!("ade.sidebar.no-files"))),
+            false => motion::swap(READING, hint(tr!("ade.sidebar.reading"))),
         };
     }
     let focus = explorer.selection().focus().and_then(|focus| {
@@ -265,7 +267,9 @@ fn tree(workspace: &Workspace, place: &Place) -> Element {
     .on_pointer(move |event, ctx, surface| pointing.event(event, ctx, surface))
     .grow(1.0)
     .fill_width()
-    .any()
+    .build()
+    .keyed(TREE)
+    .transition(fade())
 }
 
 fn name_of(line: &Line) -> u64 {

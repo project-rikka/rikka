@@ -118,7 +118,8 @@ pub(crate) fn bar(paint: &Paint, tab: &Tab) -> impl View {
         true => items.push(arranging(paint)),
         false => items,
     };
-    container(
+    container(motion::swap(
+        tool as usize,
         items
             .gap(Space::ROOMY)
             .align_items(Align::Center)
@@ -126,7 +127,7 @@ pub(crate) fn bar(paint: &Paint, tab: &Tab) -> impl View {
             .padding(Inset::xy(Space::NORMAL, Space::TIGHT))
             .min_height(HEIGHT)
             .fill_width(),
-    )
+    ))
     .background(palette().surface)
     .fill_width()
 }
@@ -384,16 +385,19 @@ fn sampling(lead: impl View, sampling: Sampling, last: Option<Color>) -> Flex {
             .width(SOURCES),
         );
         if let Some(color) = last {
-            labelled(tr!("paint.options.sampled"), row! {
-                container(spacer())
-                    .background(color)
-                    .border(1.0, palette().outline)
-                    .radius(Corner::Detail)
-                    .size(CHIP, CHIP);
-                text(wording::color(color)).caption().no_wrap();
-            }
-            .gap(Space::TIGHT)
-            .align_items(Align::Center));
+            motion::mark(
+                "sampled",
+                labelled(tr!("paint.options.sampled"), row! {
+                    container(spacer())
+                        .background(color)
+                        .border(1.0, palette().outline)
+                        .radius(Corner::Detail)
+                        .size(CHIP, CHIP);
+                    text(wording::color(color)).caption().no_wrap();
+                }
+                .gap(Space::TIGHT)
+                .align_items(Align::Center)),
+            );
         }
     }
 }

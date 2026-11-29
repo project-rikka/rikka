@@ -105,7 +105,12 @@ pub(super) fn view(admin: &ChannelAdmin, linked: &LinkedAccount) -> Element {
             }
             row! {
                 list;
-                container(grants(linked, settings, chosen)).grow(1.0).min_width(0.0);
+                container(motion::swap(
+                    format!("{chosen:?}"),
+                    grants(linked, settings, chosen),
+                ))
+                .grow(1.0)
+                .min_width(0.0);
             }
             .gap(Space::LOOSE)
             .fill_width();

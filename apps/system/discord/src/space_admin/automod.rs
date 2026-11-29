@@ -50,7 +50,7 @@ fn preset_label(preset: KeywordPreset) -> Label {
 
 pub(super) fn view(admin: &SpaceAdmin, linked: &LinkedAccount, space: &SpaceId) -> Element {
     if let Some(rule) = admin.rule.as_ref() {
-        return editor(admin, linked, space, rule);
+        return motion::swap("editor", editor(admin, linked, space, rule));
     }
     loading(&admin.rules, |rules| {
         let custom: Vec<&AutomodRule> = rules

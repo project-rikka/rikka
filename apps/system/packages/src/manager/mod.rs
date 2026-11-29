@@ -354,12 +354,19 @@ impl Manager {
         };
         spawn_blocking_keyed(
             SEARCHING,
-            move || search::found(&catalog, &text),
-            |manager: &mut Manager, found: Rows| {
-                manager.search.set_found(found);
+            move || {
+                let found = search::found(&catalog, &text);
+                (text, found)
+            },
+            |manager: &mut Manager, (text, found): (String, Rows)| {
+                manager.search.set_found(text, found);
                 manager.refresh_listing();
             },
         );
+    }
+
+    fn ordering(&self) -> Option<&str> {
+        (self.section == Section::Search).then(|| self.search.landed())
     }
 
     fn refresh_listing(&mut self) {
@@ -402,6 +409,7 @@ impl Manager {
     }
 
     pub(crate) fn select(&mut self, index: usize) {
+        motion::reshape();
         match self.listing_view.select(index) {
             Ok(true) => {}
             Ok(false) => skip_view(),
@@ -430,6 +438,7 @@ impl Manager {
             skip_view();
             return;
         }
+        motion::reshape();
         self.section = section;
         self.listing_view.deselect();
         self.refresh_listing();
@@ -439,26 +448,31 @@ impl Manager {
     }
 
     pub(crate) fn include(&mut self, attribute: &str) {
+        motion::reshape();
         self.plan.include(attribute);
         self.offer(&[attribute.to_owned()]);
         self.refresh_listing();
     }
 
     pub(crate) fn exclude(&mut self, attribute: &str) {
+        motion::reshape();
         self.plan.exclude(attribute);
         self.refresh_listing();
     }
 
     pub(crate) fn revert(&mut self, attribute: &str) {
+        motion::reshape();
         self.plan.revert(attribute);
         self.refresh_listing();
     }
 
     pub(crate) fn choose_app(&mut self, id: &str, on: bool) {
+        motion::reshape();
         self.plan.apps_mut().choose(id, on);
     }
 
     pub(crate) fn discard(&mut self) {
+        motion::reshape();
         self.plan.discard();
         self.refresh_listing();
     }

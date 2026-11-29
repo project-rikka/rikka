@@ -28,32 +28,48 @@ pub(super) fn card(desk: Desk<'_>, emitter: &Arc<Emitter>) -> Element {
         ),
     ];
     if emitter.shape.aims() {
-        parts.push(labelled(
-            tr!("animate.liquid.aim"),
-            aim_picker(desk.reach(), emitter.aim),
-            None,
+        parts.push(motion::unfold(
+            "aim",
+            labelled(
+                tr!("animate.liquid.aim"),
+                aim_picker(desk.reach(), emitter.aim),
+                None,
+            ),
         ));
     }
     if let Shape::Blob { size } = emitter.shape {
         let displayed_size = desk.controls().blob_draft.unwrap_or(size);
-        parts.push(labelled(
-            tr!("animate.liquid.blob_size"),
-            slider(displayed_size)
-                .range(Shape::BLOB_SIZES)
-                .control_size(ControlSize::Small)
-                .on_change(desk.act_with(move |studio, size: f32| studio.draft_blob(size)))
-                .on_commit(desk.act_with(move |studio, size: f32| studio.apply_blob(size)))
-                .fill_width()
-                .any(),
-            None,
+        parts.push(motion::unfold(
+            "blob",
+            labelled(
+                tr!("animate.liquid.blob_size"),
+                slider(displayed_size)
+                    .range(Shape::BLOB_SIZES)
+                    .control_size(ControlSize::Small)
+                    .on_change(desk.act_with(move |studio, size: f32| studio.draft_blob(size)))
+                    .on_commit(desk.act_with(move |studio, size: f32| studio.apply_blob(size)))
+                    .fill_width()
+                    .any(),
+                None,
+            ),
         ));
     }
     if let Shape::Surface { figure, materials } = &emitter.shape {
-        parts.extend(surface(desk, figure, materials));
+        parts.extend(
+            surface(desk, figure, materials)
+                .into_iter()
+                .enumerate()
+                .map(|(at, part)| motion::unfold(("surface", at), part)),
+        );
     }
     for setting in [EmitterSetting::Launch, EmitterSetting::Target] {
         if let Some(spot) = emitter.spot(setting).filter(|_| emitter.applies(setting)) {
-            parts.extend(attachment(desk, setting, spot));
+            parts.extend(
+                attachment(desk, setting, spot)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, part)| motion::unfold(("spot", setting as usize, at), part)),
+            );
         }
     }
     framed(parts)

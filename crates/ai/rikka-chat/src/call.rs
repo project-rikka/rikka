@@ -31,8 +31,7 @@ pub(crate) fn view<C: Chat>(call: &Call, context: &CallContext<'_>) -> Element {
 }
 
 pub(crate) fn arriving<C: Chat>(call: &Call, context: &CallContext<'_>) -> Element {
-    render::<C>(call, context, CallState::Arriving)
-        .transition((fade() + offset(0.0, RISE)).enter(Curve::Spring(Spring::DEFAULT_SPATIAL)))
+    render::<C>(call, context, CallState::Arriving).transition(fade() + offset(0.0, RISE))
 }
 
 fn render<C: Chat>(call: &Call, context: &CallContext<'_>, state: CallState) -> Element {

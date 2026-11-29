@@ -2,8 +2,8 @@ use rikka_llm::{Trouble, Window};
 use rikka_llm_accounts::{Reading, verification_label};
 use rikka_session::settings_app::{Link, Section};
 use rikka_ui::{
-    Align, Element, Inset, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette, text,
-    tr,
+    Align, Element, Inset, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
+    palette, text, tr,
 };
 use rikka_usage_bar::usage_bar;
 use rikka_widgets::{ControlSize, button, column, icon, row};
@@ -12,6 +12,8 @@ use crate::indicators::Shelf;
 use crate::indicators::parts::{entry, rule};
 use crate::indicators::usage::{Usage, UsageSource};
 
+const TROUBLE: &str = "usage.trouble";
+const WINDOW: &str = "usage.window";
 const INSET: f32 = 10.0;
 const REFRESH: f32 = 16.0;
 
@@ -52,6 +54,7 @@ fn header(usage: &Usage) -> impl View {
 fn account(usage: &Usage, metered: &UsageSource, shelf: &Shelf) -> Element {
     usage.with_reading(metered.account, |reading| {
         let windows = reading.map_or(&[] as &[Window], Reading::windows);
+        let asking = reading.is_some_and(Reading::is_pending);
         column! {
             row! {
                 text(metered.label.as_str()).label().medium().no_wrap();
@@ -60,17 +63,22 @@ fn account(usage: &Usage, metered: &UsageSource, shelf: &Shelf) -> Element {
             .gap(Space::SNUG)
             .align_items(Align::Center)
             .fill_width();
-            reading.and_then(Reading::error).map(|reported| trouble(reported, shelf));
-            for window in windows {
-                usage_bar(window).compact();
+            reading.and_then(Reading::error).map(|reported| {
+                motion::unfold(TROUBLE, trouble(reported, shelf))
+            });
+            for (index, window) in windows.iter().enumerate() {
+                motion::unfold((WINDOW, index), usage_bar(window).compact());
             }
             if windows.is_empty() && reading.is_none_or(|reading| reading.error().is_none()) {
-                text(match reading.is_some_and(Reading::is_pending) {
-                    true => tr!("shell.indicators.ai-usage.asking"),
-                    false => tr!("shell.indicators.ai-usage.unmetered"),
-                })
-                .caption()
-                .muted();
+                motion::swap(
+                    asking,
+                    text(match asking {
+                        true => tr!("shell.indicators.ai-usage.asking"),
+                        false => tr!("shell.indicators.ai-usage.unmetered"),
+                    })
+                    .caption()
+                    .muted(),
+                );
             }
         }
         .gap(Space::SNUG)

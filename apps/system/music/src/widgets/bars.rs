@@ -45,7 +45,7 @@ impl Widget for Bars {
         let color = ctx.palette().accent;
         let seconds = ctx.now().duration_since(state.born).as_secs_f32();
         let width = (bounds.width() - GAP * (BARS - 1) as f32) / BARS as f32;
-        let swing = ctx.animate_curve("swing", if self.playing { 1.0 } else { 0.0 }, motion::FILL);
+        let swing = ctx.animate_curve("swing", if self.playing { 1.0 } else { 0.0 }, motion::COLOR);
         for index in 0..BARS {
             let wave = ((seconds * SPEEDS[index] + PHASES[index]).sin() + 1.0) / 2.0;
             let height = bounds.height() * (REST + (1.0 - REST) * wave * swing);

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use music_blend::BlendId;
 use music_core::{AlbumPage, ArtistPage, Card, Catalog, Found, Home, Id, Playlist, Shelf, Track};
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::column;
 
 use crate::blocks::{
@@ -16,6 +17,7 @@ use crate::local;
 use crate::menus::Subject;
 use crate::music::Music;
 use crate::nav::Place;
+use crate::track_names::track_names;
 use crate::wording::{release, songs};
 
 const POPULAR: usize = 5;
@@ -30,6 +32,7 @@ pub(crate) enum Block {
     Heading(Label),
     Columns,
     Tracks {
+        names: Arc<[u64]>,
         list: Arc<[Track]>,
         span: Range<usize>,
         leading: Leading,
@@ -43,6 +46,7 @@ pub(crate) enum Block {
 impl Block {
     pub(crate) fn tracks(list: &Arc<[Track]>, leading: Leading) -> Block {
         Block::Tracks {
+            names: track_names(list),
             list: Arc::clone(list),
             span: 0..list.len(),
             leading,
@@ -62,6 +66,15 @@ impl Block {
         }
     }
 
+    fn name(&self, block: usize, row: usize) -> u64 {
+        match self {
+            Block::Tracks { names, span, .. } if span.start + row < names.len() => {
+                names[span.start + row]
+            }
+            _ => hash_of(("block", block, row)),
+        }
+    }
+
     fn view(&self, row: usize, first: bool, listening: &Listening) -> Element {
         match self {
             Block::Header(page_header) => header((**page_header).clone()),
@@ -72,6 +85,7 @@ impl Block {
                 span,
                 leading,
                 within,
+                ..
             } => track_row(list, span.start + row, *leading, within.as_ref(), listening),
             Block::Shelf(gallery) if row == 0 => gallery.heading(above(first)),
             Block::Shelf(gallery) => gallery.preview(listening),
@@ -98,7 +112,10 @@ pub(crate) fn page_of(blocks: Vec<Block>, listening: Listening) -> Element {
         })
         .collect();
     let rows = blocks.iter().map(Block::rows).sum();
-    lazy_column(rows, move |slot| {
+    let blocks = Rc::new(blocks);
+    let starts = Rc::new(starts);
+    let named = (Rc::clone(&blocks), Rc::clone(&starts));
+    let page = lazy_column(rows, move |slot| {
         let block = starts.partition_point(|start| *start <= slot.index) - 1;
         blocks[block].view(slot.index - starts[block], slot.index == 0, &listening)
     })
@@ -109,11 +126,27 @@ pub(crate) fn page_of(blocks: Vec<Block>, listening: Listening) -> Element {
         Space::WIDE,
         Space::LOOSE,
     ))
-    .fill()
-    .any()
+    .named(move |at| {
+        let (blocks, starts) = &named;
+        let block = starts.partition_point(|start| *start <= at) - 1;
+        blocks[block].name(block, at - starts[block])
+    })
+    .fill();
+    motion::swap("ready", page)
+}
+
+fn notice(key: &'static str, symbol: MaterialSymbol, message: impl Into<Label>) -> Element {
+    motion::swap(key, status_page(symbol, message).fill())
 }
 
 pub(crate) fn view(music: &Music) -> impl View {
+    column! {
+        shown(music);
+    }
+    .fill()
+}
+
+fn shown(music: &Music) -> Element {
     let listening = Listening::new(music);
     let Some(catalog) = music.catalog() else {
         return waiting();
@@ -145,11 +178,11 @@ pub(crate) fn view(music: &Music) -> impl View {
         | Place::Genres
         | Place::Folders
         | Place::Genre { .. }
-        | Place::Folder { .. } => {
-            status_page(MaterialSymbol::LIBRARY_MUSIC, tr!("music.local.missing"))
-                .fill()
-                .any()
-        }
+        | Place::Folder { .. } => notice(
+            "failed",
+            MaterialSymbol::LIBRARY_MUSIC,
+            tr!("music.local.missing"),
+        ),
     }
 }
 
@@ -160,7 +193,7 @@ pub(crate) fn fetched<T: Send + Sync + 'static>(
     container(
         async_view(fetch, ready)
             .loading(waiting)
-            .failed(|why| status_page(MaterialSymbol::CLOUD_OFF, why.to_owned()).fill()),
+            .failed(|why| notice("failed", MaterialSymbol::CLOUD_OFF, why.to_owned())),
     )
     .fill()
     .any()
@@ -208,9 +241,7 @@ fn shelved(shelf: &Shelf) -> Block {
 fn search(source: Source, query_text: String, listening: Listening) -> Element {
     let catalog = source.catalog;
     if query_text.is_empty() {
-        return status_page(MaterialSymbol::SEARCH, tr!("music.search.hint"))
-            .fill()
-            .any();
+        return notice("empty", MaterialSymbol::SEARCH, tr!("music.search.hint"));
     }
     let query = query_text.clone();
     let loading = fetch(
@@ -255,6 +286,7 @@ fn listed(header: Header, leading: Leading, within: Option<Within>) -> Vec<Block
         Block::Columns,
         Block::Tracks {
             span: 0..list.len(),
+            names: track_names(&list),
             list,
             leading,
             within,
@@ -265,9 +297,7 @@ fn listed(header: Header, leading: Leading, within: Option<Within>) -> Vec<Block
 fn liked(music: &Music, listening: Listening) -> Element {
     match music.library().songs() {
         Load::Loading => waiting(),
-        Load::Failed(why) => status_page(MaterialSymbol::CLOUD_OFF, why.clone())
-            .fill()
-            .any(),
+        Load::Failed(why) => notice("failed", MaterialSymbol::CLOUD_OFF, why.clone()),
         Load::Ready(list) => {
             let header = Header {
                 artwork: Default::default(),
@@ -295,7 +325,7 @@ fn playlist(music: &Music, id: &Id, listening: Listening) -> Element {
     let library = music.library();
     let page = match library.page(id) {
         Load::Loading => return waiting(),
-        Load::Failed(why) => return status_page(MaterialSymbol::CLOUD_OFF, why).fill().any(),
+        Load::Failed(why) => return notice("failed", MaterialSymbol::CLOUD_OFF, why),
         Load::Ready(page) => page,
     };
     let editable = library.can_edit(&page.playlist);
@@ -338,9 +368,11 @@ fn playlist(music: &Music, id: &Id, listening: Listening) -> Element {
 fn blend(music: &Music, id: &BlendId, listening: Listening) -> Element {
     let blends = music.blends();
     let Some(blend) = blends.find(id) else {
-        return status_page(MaterialSymbol::QUEUE_MUSIC, tr!("music.blend.gone"))
-            .fill()
-            .any();
+        return notice(
+            "failed",
+            MaterialSymbol::QUEUE_MUSIC,
+            tr!("music.blend.gone"),
+        );
     };
     let tracks: Arc<[Track]> = blend.tracks().into();
     let mut lines = vec![songs(tracks.len()).to_string()];

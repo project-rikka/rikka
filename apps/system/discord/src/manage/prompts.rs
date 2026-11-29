@@ -61,10 +61,13 @@ pub(super) fn mfa(manage: &Manage, ask: &MfaAsk, stage: &'static str) -> Vec<Ele
                 .fill_width();
         }
         if sms_waiting {
-            button(text(tr!("discord.mfa.send-sms")))
-                .secondary()
-                .enabled(!busy)
-                .on_press(|chat: &mut Chat| chat.send_mfa_sms());
+            motion::unfold(
+                "sms",
+                button(text(tr!("discord.mfa.send-sms")))
+                    .secondary()
+                    .enabled(!busy)
+                    .on_press(|chat: &mut Chat| chat.send_mfa_sms()),
+            );
         }
         text_field(manage.code_field())
             .placeholder(method_label(ask.method))
@@ -76,7 +79,10 @@ pub(super) fn mfa(manage: &Manage, ask: &MfaAsk, stage: &'static str) -> Vec<Ele
             .on_submit(|chat: &mut Chat| chat.submit_mfa())
             .fill_width();
         if let Some(error_message) = manage.error_message() {
-            text(error_message.to_owned()).caption().danger().fill_width();
+            motion::unfold(
+                "error",
+                text(error_message.to_owned()).caption().danger().fill_width(),
+            );
         }
     }
     .gap(Space::NORMAL)

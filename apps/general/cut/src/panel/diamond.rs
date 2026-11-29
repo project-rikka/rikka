@@ -1,5 +1,6 @@
 use cut_project::{ClipId, Property};
 use rikka_app::prelude::*;
+use rikka_ui::motion;
 
 use crate::cut::Cut;
 
@@ -9,6 +10,9 @@ const RADIUS: f32 = 4.0;
 const HOVER: f32 = 0.08;
 const UNREACHABLE: f32 = 0.4;
 const DIAMOND: &str = "cut-key";
+const HOVERED: &str = "hovered";
+const FILLING: &str = "filling";
+const TINT: &str = "tint";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mark {
@@ -43,10 +47,12 @@ impl Widget for Diamond {
     fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
         let palette = palette();
         let bounds = ctx.bounds();
-        if ctx.hovered() && self.reachable {
+        let hovered = ctx.hovered() && self.reachable;
+        let hover = ctx.progress(HOVERED, hovered, motion::HOVER, motion::HOVER);
+        if hover > 0.0 {
             ctx.draw_quad(
                 Quad::new(bounds)
-                    .fill(palette.text.scale_alpha(HOVER))
+                    .fill(palette.text.scale_alpha(HOVER * hover))
                     .radius(RADIUS),
             );
         }
@@ -59,6 +65,8 @@ impl Widget for Diamond {
             true => color,
             false => color.scale_alpha(UNREACHABLE),
         };
+        let fill = ctx.animate_curve(FILLING, fill, motion::COLOR);
+        let color = ctx.animate_curve(TINT, color, motion::COLOR);
         let glyph = Rect::from_center(bounds.center(), Size::new(GLYPH, GLYPH));
         ctx.draw_icon(
             glyph,

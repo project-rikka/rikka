@@ -7,28 +7,37 @@ use crate::manager::Manager;
 use crate::pane;
 
 pub(crate) fn view(apps: &Apps, busy: bool) -> Element {
-    let Some(distribution) = apps.distribution() else {
-        return container(status_page(
-            MaterialSymbol::APPS,
-            tr!("packages.empty.apps"),
-        ))
-        .center()
-        .fill()
-        .build();
+    let content = match apps.distribution() {
+        None => motion::swap(
+            "empty",
+            container(status_page(
+                MaterialSymbol::APPS,
+                tr!("packages.empty.apps"),
+            ))
+            .center()
+            .fill(),
+        ),
+        Some(distribution) => motion::swap(
+            "list",
+            scrollable(
+                container(
+                    column! {
+                        for component in distribution.components() {
+                            entry(component, apps, busy);
+                        }
+                    }
+                    .gap(Space::SNUG)
+                    .fill_width(),
+                )
+                .padding(Inset::xy(14.0, 12.0))
+                .fill_width(),
+            )
+            .fill(),
+        ),
     };
-    scrollable(
-        container(
-            column! {
-                for component in distribution.components() {
-                    entry(component, apps, busy);
-                }
-            }
-            .gap(Space::SNUG)
-            .fill_width(),
-        )
-        .padding(Inset::xy(14.0, 12.0))
-        .fill_width(),
-    )
+    column! {
+        content;
+    }
     .fill()
     .build()
 }

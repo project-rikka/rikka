@@ -35,6 +35,10 @@ const CLICKS: Choices = &[
 const NAME: f32 = 220.0;
 const FORMAT: f32 = 340.0;
 const CODE: f32 = 52.0;
+const EDITING: &str = "settings-color-picker-editing";
+const ADDING: &str = "settings-color-picker-adding";
+const PARAMETERS: &str = "settings-color-picker-parameters";
+const ERROR: &str = "settings-color-picker-error";
 
 pub(crate) struct ColorPicker {
     domain: Domain,
@@ -120,10 +124,12 @@ impl ColorPicker {
     }
 
     fn add(&mut self) {
+        motion::reshape();
         self.editing = Some(Editing::adding());
     }
 
     fn edit(&mut self, at: usize) {
+        motion::reshape();
         if let Some(format) = self.formats().get(at) {
             self.editing = Some(Editing::changing(at, format));
         }
@@ -136,12 +142,14 @@ impl ColorPicker {
     }
 
     fn explain(&mut self) {
+        motion::reshape();
         if let Some(editing) = &mut self.editing {
             editing.explained = !editing.explained;
         }
     }
 
     fn cancel(&mut self) {
+        motion::reshape();
         self.editing = None;
     }
 
@@ -223,12 +231,12 @@ fn listed(page: &ColorPicker, formats: &[Format]) -> impl View {
     column! {
         for (at, format) in formats.iter().enumerate() {
             match editing.filter(|editing| editing.at == Some(at)) {
-                Some(editing) => editor(editing).any(),
-                None => listed_row(at, format, count).any(),
+                Some(editing) => motion::swap((EDITING, at), editor(editing)),
+                None => motion::unfold(format.name.clone(), listed_row(at, format, count)),
             }
         }
         if let Some(editing) = editing.filter(|editing| editing.at.is_none()) {
-            editor(editing);
+            motion::unfold(ADDING, editor(editing));
         }
         row! {
             button(
@@ -328,14 +336,14 @@ fn editor(editing: &Editing) -> impl View {
                     .width(FORMAT),
             );
             text(example).caption().muted();
-            error.map(|error| text(error).caption().danger());
+            error.map(|error| motion::unfold(ERROR, text(error).caption().danger()));
             button(text(explaining))
                 .ghost()
                 .small()
                 .on_press(ColorPicker::explain)
                 .align_self(Align::Start);
             if editing.explained {
-                parameters();
+                motion::unfold(PARAMETERS, parameters());
             }
             row! {
                 spacer();

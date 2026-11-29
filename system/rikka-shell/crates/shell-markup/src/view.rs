@@ -1,7 +1,7 @@
 use rikka_types::{Color, Key, Modifiers, Size};
 use rikka_ui::{
-    Align, Element, Inset, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette, text,
-    tr,
+    Align, Element, Inset, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
+    palette, text, tr,
 };
 use rikka_widgets::{ControlSize, button, container, icon, row, row_of, segmented, spacer};
 use shell_kit::{
@@ -21,6 +21,10 @@ const SWATCH_BORDER: f32 = 2.0;
 
 const MIN_CANVAS: f32 = 220.0;
 const MAX_CANVAS: f32 = 620.0;
+
+const CANVAS: &str = "canvas";
+const LOADING: &str = "loading";
+const TROUBLE: &str = "trouble";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Chord {
@@ -161,28 +165,30 @@ fn inks(picked: Color, drawable: bool) -> impl View {
 
 fn drawing(editor: &Editor) -> Element {
     if let Some(trouble) = editor.trouble() {
-        return editor_error(trouble, MIN_CANVAS).build();
+        return motion::swap(TROUBLE, editor_error(trouble, MIN_CANVAS));
     }
     let Some(shown) = editor.shown() else {
-        return editor_loading(MIN_CANVAS).build();
+        return motion::swap(LOADING, editor_loading(MIN_CANVAS));
     };
 
     let natural = shown.natural();
-    container(
-        Canvas {
-            picture: shown.source.clone(),
-            natural,
-            sketch: editor.sketch(),
-            picked: editor.picked(),
-        }
-        .build()
-        .fill_width()
-        .fill_height(),
+    motion::swap(
+        CANVAS,
+        container(
+            Canvas {
+                picture: shown.source.clone(),
+                natural,
+                sketch: editor.sketch(),
+                picked: editor.picked(),
+            }
+            .build()
+            .fill_width()
+            .fill_height(),
+        )
+        .padding(Space::NORMAL)
+        .height(tall(natural))
+        .fill_width(),
     )
-    .padding(Space::NORMAL)
-    .height(tall(natural))
-    .fill_width()
-    .build()
 }
 
 fn tall(natural: Size) -> f32 {

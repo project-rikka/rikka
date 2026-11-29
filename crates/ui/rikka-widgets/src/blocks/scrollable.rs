@@ -137,7 +137,9 @@ impl Widget for Scrollable {
             subject: self.subject,
             ..state.viewing.scroll.stand(furthest, bounds.height())
         };
-        state.viewing.scroll.publish(self.place.as_ref(), stand);
+        if !ctx.departing() {
+            state.viewing.scroll.publish(self.place.as_ref(), stand);
+        }
         state
             .viewing
             .paint_bar(ctx, Axis::Vertical, bounds, content.height, offset);

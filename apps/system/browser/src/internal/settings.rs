@@ -47,15 +47,26 @@ pub(crate) fn view(section: Option<Section>) -> Element {
 }
 
 pub(crate) fn framed(shown: Section, content: Element) -> Element {
-    let lit = shown.listed_under();
-    let nav = column_of(Section::LISTED.map(|section| destination(section, section == lit)))
-        .gap(Space::HAIR)
-        .padding(Inset::all(Space::NORMAL))
-        .width(NAV)
-        .fill_height();
+    let lit = Section::LISTED
+        .iter()
+        .position(|section| *section == shown.listed_under());
+    let nav = lazy_column(Section::LISTED.len(), move |slot| {
+        destination(Section::LISTED[slot.index], slot.selected)
+    })
+    .gap(Space::HAIR)
+    .padding(Inset::all(Space::NORMAL))
+    .selected(lit)
+    .lit(true)
+    .on_select(|shell: &mut Shell, at: usize| {
+        if let Some(section) = Section::LISTED.get(at) {
+            shell.go(Internal::Settings(Some(*section)).address(), Cause::Typed)
+        }
+    })
+    .width(NAV)
+    .fill_height();
     row! {
         nav;
-        container(content.max_width(WIDEST).fill())
+        container(motion::swap(shown, content.max_width(WIDEST).fill()))
             .align_x(Align::Center)
             .grow(1.0)
             .fill_height();
@@ -104,14 +115,6 @@ fn destination(section: Section, chosen: bool) -> Element {
         .align_items(Align::Center),
     )
     .padding(Inset::xy(Space::NORMAL, Space::SNUG))
-    .radius(Corner::Panel)
-    .background(match chosen {
-        true => palette().accent.with_alpha(0.14),
-        false => Color::TRANSPARENT,
-    })
-    .on_press(move |shell: &mut Shell| {
-        shell.go(Internal::Settings(Some(section)).address(), Cause::Typed)
-    })
     .fill_width()
     .any()
 }
@@ -238,7 +241,8 @@ fn profiles(shell: &Shell) -> Element {
     let rows = model.profiles.list().iter().map(|profile| {
         let id = profile.id;
         let name = profile_name(&profile.name);
-        let control = match renaming == Some(Renaming::Profile(id)) {
+        let renaming_here = renaming == Some(Renaming::Profile(id));
+        let control = match renaming_here {
             true => crate::sidebar::rename_field(shell),
             false => row! {
                 rename_button(id, name.clone());
@@ -251,7 +255,8 @@ fn profiles(shell: &Shell) -> Element {
             .gap(Space::TIGHT)
             .any(),
         };
-        field(name, control).build().keyed(id)
+        let control = motion::swap(renaming_here, control);
+        motion::unfold(id, field(name, control))
     });
     page([section(
         tr!("browser.settings.profiles"),

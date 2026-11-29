@@ -124,6 +124,7 @@ impl WindowState {
 
     pub(crate) fn compress_format(&mut self, index: usize) {
         if let Some(Dialog::Compress(packing)) = self.dialog.showing_mut() {
+            motion::reshape();
             packing.format = index.min(files_archive::OFFERS.len() - 1);
         }
     }

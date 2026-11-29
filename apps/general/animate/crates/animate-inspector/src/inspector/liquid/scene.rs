@@ -72,16 +72,19 @@ pub(super) fn card(desk: Desk<'_>) -> Element {
         None,
     ));
     if let Some(drying) = drying {
-        parts.push(labelled(
-            tr!("animate.liquid.drying"),
-            tuned(
-                desk.reach(),
-                drying,
-                FluidSettings::DRYING_SECONDS,
-                1.0,
-                |settings, drying| settings.wetness = Wetness::On { drying },
+        parts.push(motion::unfold(
+            "drying",
+            labelled(
+                tr!("animate.liquid.drying"),
+                tuned(
+                    desk.reach(),
+                    drying,
+                    FluidSettings::DRYING_SECONDS,
+                    1.0,
+                    |settings, drying| settings.wetness = Wetness::On { drying },
+                ),
+                None,
             ),
-            None,
         ));
     }
     framed(parts)

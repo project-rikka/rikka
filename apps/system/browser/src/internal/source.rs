@@ -272,30 +272,35 @@ pub(crate) fn view(page: &SourcePage) -> Element {
     let language = page.language.and_then(Language::named);
     let wrap = *page.wrap;
     let body = match *page.status {
-        Status::Waiting => container(spinner().extent(Length::px(20.0)))
-            .center()
-            .fill()
-            .any(),
-        Status::Failed => {
-            status_page(MaterialSymbol::WARNING, tr!("browser.source.unreadable")).any()
-        }
-        Status::Ready => column_of([
-            find_mark(FIND_MARK),
-            text_editor(&page.document)
-                .read_only(true)
-                .wrap(wrap)
-                .gutter(true)
-                .language(language)
-                .search(&page.search)
-                .fill()
-                .any(),
-            find_bar(&page.search)
-                .on_action(|page: &mut SourcePage, action: Action| page.search.act(action))
-                .anchored_to(FIND_MARK)
-                .any(),
-        ])
-        .fill()
-        .any(),
+        Status::Waiting => motion::swap(
+            "waiting",
+            container(spinner().extent(Length::px(20.0)))
+                .center()
+                .fill(),
+        ),
+        Status::Failed => motion::swap(
+            "failed",
+            status_page(MaterialSymbol::WARNING, tr!("browser.source.unreadable")),
+        ),
+        Status::Ready => motion::swap(
+            "ready",
+            column_of([
+                find_mark(FIND_MARK),
+                text_editor(&page.document)
+                    .read_only(true)
+                    .wrap(wrap)
+                    .gutter(true)
+                    .language(language)
+                    .search(&page.search)
+                    .fill()
+                    .any(),
+                find_bar(&page.search)
+                    .on_action(|page: &mut SourcePage, action: Action| page.search.act(action))
+                    .anchored_to(FIND_MARK)
+                    .any(),
+            ])
+            .fill(),
+        ),
     };
     column! {
         row! {

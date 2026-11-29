@@ -290,15 +290,18 @@ pub(crate) fn page(shell: &Shell) -> Element {
         .collect();
     let failed = extensions.state().failed.clone();
     let listed = match installed.is_empty() {
-        true => text(tr!("browser.extensions.none")).muted().any(),
-        false => column_of(
-            installed
-                .iter()
-                .map(|extension| card(extension).keyed(extension.web_extension_id.clone())),
-        )
-        .gap(Space::NORMAL)
-        .fill_width()
-        .any(),
+        true => motion::swap("none", text(tr!("browser.extensions.none")).muted()),
+        false => motion::swap(
+            "cards",
+            column_of(installed.iter().map(|extension| {
+                motion::unfold(
+                    extension.web_extension_id.clone(),
+                    animated_position(card(extension)),
+                )
+            }))
+            .gap(Space::NORMAL)
+            .fill_width(),
+        ),
     };
     scrollable(
         column! {
@@ -311,12 +314,13 @@ pub(crate) fn page(shell: &Shell) -> Element {
             .align_items(Align::Center)
             .fill_width();
             text(tr!("browser.extensions.explained")).caption().muted().fill_width();
-            failed.map(|name| {
+            collapsible(failed.map(|name| {
                 text(tr!("browser.extensions.failed", name = &name))
                     .caption()
                     .color(palette().danger)
                     .fill_width()
-            });
+            }))
+            .fill_width();
             listed;
         }
         .gap(Space::WIDE)

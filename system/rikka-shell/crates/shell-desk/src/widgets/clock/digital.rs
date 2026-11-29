@@ -1,5 +1,5 @@
 use desk_layout::Size;
-use rikka_ui::{Element, Space, Styled, TextStyled, text};
+use rikka_ui::{Element, Space, Styled, TextStyled};
 use rikka_widgets::{column, spacer};
 
 use crate::widgets::card::padded;
@@ -66,7 +66,7 @@ fn medium(reading: &Reading) -> Element {
             media_header;
             spacer().grow(1.0);
             MEDIUM.drawn(reading);
-            text(reading.long_date()).label().muted().no_wrap();
+            reading.long_date_with(|dated| dated.label());
             spacer().grow(1.0);
             reading.day_ruler(false);
         }
@@ -77,11 +77,10 @@ fn medium(reading: &Reading) -> Element {
 
 fn large(reading: &Reading, digits: Digits, date: Option<f32>) -> Element {
     let media_header = reading.kicker_or(reading.week_and_day());
-    let dated = text(reading.long_date()).subheading().muted().no_wrap();
-    let dated = match date {
-        Some(size) => dated.text_size(size),
-        None => dated,
-    };
+    let dated = reading.long_date_with(|dated| match date {
+        Some(size) => dated.subheading().text_size(size),
+        None => dated.subheading(),
+    });
     padded(
         column! {
             media_header;

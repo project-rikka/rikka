@@ -27,11 +27,13 @@ use gesture::Grab;
 use graph::{Drawing, Plotting};
 use strips::Strips;
 
+use super::snapping;
+
 pub(crate) const KEY: &str = "cut-keys";
+pub(crate) const HEADER: &str = "cut-keys-header";
 
 const BAND: f32 = 0.16;
 const BAND_LINE: f32 = 1.0;
-const SNAP_LINE: f32 = 1.5;
 
 #[derive(Debug)]
 pub(crate) struct Keys {
@@ -91,36 +93,24 @@ impl Keys {
 
     fn paint_grab(&self, ctx: &mut PaintCtx<'_>, state: &PointerState, bounds: Rect) {
         let palette = palette();
-        match &state.grab {
-            Some(Grab::Banding(banding)) => {
-                let band = banding.band.rect();
-                ctx.draw_quad(
-                    Quad::new(Rect::new(
-                        bounds.x() + band.x(),
-                        bounds.y() + band.y(),
-                        band.width(),
-                        band.height(),
-                    ))
-                    .fill(palette.selection.scale_alpha(BAND))
-                    .stroke(BAND_LINE, palette.selection),
-                );
-            }
-            Some(Grab::Shifting(shift, _)) => {
-                if let Some(frame) = shift.snapped() {
-                    let x = bounds.x() + self.scale.x_of(frame as f64);
-                    ctx.draw_quad(
-                        Quad::new(Rect::new(
-                            x - SNAP_LINE / 2.0,
-                            bounds.y(),
-                            SNAP_LINE,
-                            bounds.height(),
-                        ))
-                        .fill(palette.warning),
-                    );
-                }
-            }
-            _ => {}
+        if let Some(Grab::Banding(banding)) = &state.grab {
+            let band = banding.band.rect();
+            ctx.draw_quad(
+                Quad::new(Rect::new(
+                    bounds.x() + band.x(),
+                    bounds.y() + band.y(),
+                    band.width(),
+                    band.height(),
+                ))
+                .fill(palette.selection.scale_alpha(BAND))
+                .stroke(BAND_LINE, palette.selection),
+            );
         }
+        let snapped = match &state.grab {
+            Some(Grab::Shifting(shift, _)) => shift.snapped(),
+            _ => None,
+        };
+        snapping::paint(ctx, bounds, &self.scale, snapped);
     }
 
     fn scroll(

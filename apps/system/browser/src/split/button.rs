@@ -2,13 +2,17 @@ use rikka_app::prelude::*;
 
 use crate::menus::{Menus, Subject};
 use crate::shell::Shell;
-use crate::widgets::grip;
+use crate::widgets::{grip, presence};
 
 const KEY: &str = "rikka-browser-split";
 const SIDE: f32 = 28.0;
 const GLYPH: f32 = 18.0;
 
 pub(crate) fn button(shell: &Shell) -> Element {
+    presence(visible(shell))
+}
+
+fn visible(shell: &Shell) -> Option<Element> {
     let model = shell.model();
     let shown = model.shown_split(shell.id()).is_some();
     let usable = shown
@@ -17,7 +21,7 @@ pub(crate) fn button(shell: &Shell) -> Element {
             .and_then(|layout| layout.active())
             .is_some_and(|tab| model.splittable_with(shell.id(), tab));
     if !usable {
-        return Element::empty();
+        return None;
     }
     let tint = match shown {
         true => palette().accent,
@@ -35,10 +39,9 @@ pub(crate) fn button(shell: &Shell) -> Element {
     .highlighted(shown)
     .aim(|menus: &mut Menus| menus.open_below(Subject::Split, KEY))
     .size(Length::px(SIDE), Length::px(SIDE));
-    match shown {
+    let pressed = match shown {
         true => gripped.on_press(|menus: &mut Menus| menus.open_below(Subject::Split, KEY)),
         false => gripped.on_press(|shell: &mut Shell| shell.split_with_new_tab()),
-    }
-    .build()
-    .keyed(KEY)
+    };
+    Some(pressed.build().keyed(KEY).transition(pop()))
 }

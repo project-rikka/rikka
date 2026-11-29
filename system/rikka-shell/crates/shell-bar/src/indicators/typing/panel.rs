@@ -2,8 +2,8 @@ use rikka_ime::{Property, StatusArea};
 use rikka_session::settings_app::{Link, Spot};
 use rikka_theme::Corner;
 use rikka_ui::{
-    Align, Inset, Justify, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette, text,
-    tr,
+    Align, Inset, Justify, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
+    palette, text, tr,
 };
 use rikka_widgets::{column, container, row};
 use shell_ime::InputMethods;
@@ -12,6 +12,9 @@ use crate::dropdown_panel::{ROW_DEPTH, ROW_INSET};
 use crate::indicators::Shelf;
 use crate::indicators::parts::{Entry, entry, heading, rule};
 use crate::indicators::typing::mark;
+
+const METHOD: &str = "typing.method";
+const MODE: &str = "typing.mode";
 
 const BADGE: f32 = 28.0;
 
@@ -23,7 +26,7 @@ pub(crate) fn view(methods: &InputMethods, shelf: &Shelf) -> impl View {
         if !area.input_methods.is_empty() {
             heading(tr!("shell.indicators.input-method.methods"));
             for method in &area.input_methods {
-                choice(methods, shelf, method, current);
+                motion::swap((METHOD, method.key.clone()), choice(methods, shelf, method, current));
             }
         }
         if area.actions().next().is_some() {
@@ -59,9 +62,15 @@ fn header(current: &Property) -> impl View {
             .radius(Corner::Item)
         });
         column! {
-            text(current.label.as_str()).label().medium().no_wrap();
+            motion::swap(
+                current.label.clone(),
+                text(current.label.as_str()).label().medium().no_wrap(),
+            );
             if !current.tip.is_empty() {
-                text(current.tip.as_str()).caption().muted().no_wrap();
+                motion::swap(
+                    current.tip.clone(),
+                    text(current.tip.as_str()).caption().muted().no_wrap(),
+                );
             }
         }
         .gap(Space::HAIR)
@@ -98,7 +107,7 @@ fn action_rows(
     column! {
         unfolding(methods, shelf, action, unfolded.is_some());
         for item in unfolded.unwrap_or_default() {
-            command(methods, shelf, item, tip);
+            motion::unfold((MODE, item.key.clone()), command(methods, shelf, item, tip));
         }
     }
     .gap(Space::HAIR)

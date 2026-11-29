@@ -10,6 +10,12 @@ use crate::session::Session;
 
 const FOLLOWING: &str = "keyring-following";
 const READING: &str = "keyring-reading";
+const STATE: &str = "settings-keyring-state";
+const ITEMS: &str = "settings-keyring-items";
+const UNLOCK: &str = "settings-keyring-unlock";
+const LOCKED_ITEMS: &str = "settings-keyring-locked-items";
+const EMPTY: &str = "settings-keyring-empty";
+const ITEM_LIST: &str = "settings-keyring-item-list";
 
 const APPS: [(&str, &str); 7] = [
     (schema::LLM, "settings.keyring.app.llm"),
@@ -41,7 +47,10 @@ impl Page for Keyring {
             following(async { Secrets::shared().await?.changes().await }),
             |keyring: &mut Keyring, change: Result<Change, String>| match change {
                 Ok(_) => keyring.read(),
-                Err(reason) => keyring.failure = Some(reason),
+                Err(reason) => {
+                    motion::reshape();
+                    keyring.failure = Some(reason);
+                }
             },
         );
     }
@@ -68,11 +77,15 @@ impl Keyring {
             },
             |keyring: &mut Keyring, read: rikka_secrets::Result<Read>| match read {
                 Ok(read) => {
+                    motion::reshape();
                     keyring.status = Some(read.status);
                     keyring.items = read.items;
                     keyring.failure = None;
                 }
-                Err(error) => keyring.failure = Some(error.to_string()),
+                Err(error) => {
+                    motion::reshape();
+                    keyring.failure = Some(error.to_string());
+                }
             },
         );
     }
@@ -82,7 +95,10 @@ impl Keyring {
             async move { Secrets::shared().await?.unlock().await },
             |keyring: &mut Keyring, unlocked: rikka_secrets::Result<()>| match unlocked {
                 Ok(()) | Err(rikka_secrets::Error::Dismissed) => keyring.read(),
-                Err(error) => keyring.failure = Some(error.to_string()),
+                Err(error) => {
+                    motion::reshape();
+                    keyring.failure = Some(error.to_string());
+                }
             },
         );
     }
@@ -92,7 +108,10 @@ impl Keyring {
             async move { Secrets::shared().await?.delete(&item).await },
             |keyring: &mut Keyring, deleted: rikka_secrets::Result<()>| match deleted {
                 Ok(()) => keyring.read(),
-                Err(error) => keyring.failure = Some(error.to_string()),
+                Err(error) => {
+                    motion::reshape();
+                    keyring.failure = Some(error.to_string());
+                }
             },
         );
     }
@@ -108,8 +127,8 @@ pub(crate) fn view(keyring: &Keyring) -> impl View {
             )
         });
         if let Some(status) = &keyring.status {
-            section(tr!("settings.keyring.keyring"), state(status));
-            section(tr!("settings.keyring.items"), items(status, &keyring.items));
+            motion::unfold(STATE, section(tr!("settings.keyring.keyring"), state(status)));
+            motion::unfold(ITEMS, section(tr!("settings.keyring.items"), items(status, &keyring.items)));
         }
     }
     .gap(Space::ROOMY)
@@ -123,7 +142,10 @@ fn state(status: &Status) -> impl View {
     column! {
         field(
             tr!("settings.keyring.state"),
-            text(state_named(status.state)).label().align(TextAlign::End),
+            motion::roll(
+                state_named(status.state).to_string(),
+                text(state_named(status.state)).label().align(TextAlign::End),
+            ),
         );
         field(
             tr!("settings.keyring.auto-unlock"),
@@ -136,10 +158,13 @@ fn state(status: &Status) -> impl View {
         );
         text(tr!("settings.keyring.auto-unlock-hint")).caption().muted();
         if locked {
-            button(tr!("settings.keyring.unlock"))
-                .primary()
-                .on_press(Keyring::unlock)
-                .align_self(Align::Start);
+            motion::unfold(
+                UNLOCK,
+                button(tr!("settings.keyring.unlock"))
+                    .primary()
+                    .on_press(Keyring::unlock)
+                    .align_self(Align::Start),
+            );
         }
     }
     .gap(Space::SNUG)
@@ -147,18 +172,23 @@ fn state(status: &Status) -> impl View {
 
 fn items(status: &Status, items: &[StoredItem]) -> Element {
     if status.state != KeyringState::Unlocked {
-        return text(tr!("settings.keyring.locked-items"))
-            .caption()
-            .muted()
-            .build();
+        return motion::swap(
+            LOCKED_ITEMS,
+            text(tr!("settings.keyring.locked-items")).caption().muted(),
+        );
     }
     if items.is_empty() {
-        return text(tr!("settings.keyring.empty"))
-            .caption()
-            .muted()
-            .build();
+        return motion::swap(EMPTY, text(tr!("settings.keyring.empty")).caption().muted());
     }
-    column_of(items.iter().map(item)).gap(Space::SNUG).build()
+    column_of(
+        items
+            .iter()
+            .map(|stored| motion::unfold((stored.label.as_str(), stored.modified), item(stored))),
+    )
+    .gap(Space::SNUG)
+    .build()
+    .keyed(ITEM_LIST)
+    .transition(fade())
 }
 
 fn item(stored: &StoredItem) -> impl View {

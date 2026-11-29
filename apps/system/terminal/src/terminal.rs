@@ -184,6 +184,7 @@ impl Terminal {
     fn close_pane(&mut self, group: u64) {
         let successor = self.panes.successor_of(group);
         self.shape.changed();
+        motion::reshape();
         if !self.panes.remove_group(group) {
             request_window(WindowRequest::Close);
             return;
@@ -197,6 +198,7 @@ impl Terminal {
     fn split_pane(&mut self, target: u64, side: Side, tab: Tab) {
         let group = self.next_node();
         let split = self.next_node();
+        motion::reshape();
         self.panes
             .split(target, side, split, Group::with_tab(group, tab));
         self.shape.changed();
@@ -329,7 +331,10 @@ impl Terminal {
                 };
                 self.active.set(next);
             }
-            Command::ResizePane(side) => return self.panes.nudge(active, side, RESIZE_STEP),
+            Command::ResizePane(side) => {
+                motion::reshape();
+                return self.panes.nudge(active, side, RESIZE_STEP);
+            }
             Command::Find => {
                 if let Some(tab) = self.active_tab() {
                     tab.open_find();
@@ -419,7 +424,9 @@ fn panes_view(panes: &Panes, top_groups: &[u64]) -> Element {
         Panes::Leaf(group) => {
             let id = group.id();
             let in_caption = top_groups.contains(&id);
-            component_with(|terminal: &Terminal| terminal, (id, in_caption), pane_part).keyed(id)
+            component_with(|terminal: &Terminal| terminal, (id, in_caption), pane_part)
+                .keyed(id)
+                .transition(fade())
         }
         Panes::Split(node) => {
             let id = node.id();

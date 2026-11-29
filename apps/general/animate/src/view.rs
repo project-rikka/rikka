@@ -145,6 +145,10 @@ fn dock(animate: &Animate) -> impl View {
         (false, DockTab::Timeline) => timeline(animate).any(),
         (false, DockTab::Nodes) => nodes(animate).any(),
     };
+    let content = motion::swap(
+        (dock.split, !dock.split && dock.tab == DockTab::Nodes),
+        content,
+    );
     column! {
         bar::bar(animate);
         container(content).grow(1.0).fill_width();

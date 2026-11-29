@@ -8,6 +8,9 @@ use crate::project::git::transferring::Transferring;
 use crate::project::git::{SMALL, at_git};
 
 const GLYPH: f32 = 16.0;
+const COMMIT: &str = "ade-git-commit";
+const OFFER: &str = "ade-git-offer";
+const RUNNING: &str = "ade-git-running";
 
 enum Primary {
     Commit,
@@ -32,9 +35,9 @@ impl Primary {
 
 pub(super) fn view(git: &Git) -> Element {
     match Primary::of(git) {
-        Primary::Commit => commit(git).any(),
-        Primary::Offer(transfer) => offer(git, transfer).any(),
-        Primary::Running(transferring) => running(git, transferring).any(),
+        Primary::Commit => motion::swap(COMMIT, commit(git)),
+        Primary::Offer(transfer) => motion::swap(OFFER, offer(git, transfer)),
+        Primary::Running(transferring) => motion::swap(RUNNING, running(git, transferring)),
     }
 }
 

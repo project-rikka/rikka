@@ -69,25 +69,30 @@ pub(super) fn view(chat: &Chat) -> Element {
             .and_then(|channel_info| channel_info.space)
     });
     let body = match overlay.pins() {
-        Listing::Loading => container(spinner()).center().fill().any(),
-        Listing::Failed(caption) => status_page(MaterialSymbol::ERROR, caption.clone())
-            .tint(palette().danger)
-            .fill()
-            .any(),
-        Listing::Ready(pinned) if pinned.is_empty() => status_page(
-            MaterialSymbol::PUSH_PIN,
-            tr!("discord.conversation.no-pins"),
-        )
-        .fill()
-        .any(),
+        Listing::Loading => motion::swap("loading", container(spinner()).center().fill()),
+        Listing::Failed(caption) => motion::swap(
+            "failed",
+            status_page(MaterialSymbol::ERROR, caption.clone())
+                .tint(palette().danger)
+                .fill(),
+        ),
+        Listing::Ready(pinned) if pinned.is_empty() => motion::swap(
+            "empty",
+            status_page(
+                MaterialSymbol::PUSH_PIN,
+                tr!("discord.conversation.no-pins"),
+            )
+            .fill(),
+        ),
         Listing::Ready(pinned) => {
             let rows: Vec<Element> = pinned
                 .iter()
                 .map(|message| row_of_pin(chat, space.as_ref(), message))
                 .collect();
-            scrollable(column_of(rows).gap(Space::SNUG).fill_width())
-                .fill()
-                .any()
+            motion::swap(
+                "rows",
+                scrollable(column_of(rows).gap(Space::SNUG).fill_width()).fill(),
+            )
         }
     };
     popover(

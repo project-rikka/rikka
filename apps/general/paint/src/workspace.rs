@@ -18,10 +18,12 @@ pub(crate) fn workspace(paint: &Paint, tab: &Tab) -> impl View {
             tools::rail(paint);
             rule_upright();
             column! {
-                if open {
+                collapsible(open.then(|| column! {
                     options::bar(paint, tab);
                     rule();
                 }
+                .fill_width()))
+                .fill_width();
                 container(stage(paint, tab)).grow(1.0).fill_width();
             }
             .grow(1.0)
@@ -43,31 +45,35 @@ pub(crate) fn workspace(paint: &Paint, tab: &Tab) -> impl View {
 
 fn stage(paint: &Paint, tab: &Tab) -> Element {
     match tab.phase() {
-        Phase::Opening => container(
-            column! {
-                spinner().extent(Length::px(SPINNER));
-                text(tr!("paint.stage.opening", name = &tab.name())).muted();
-            }
-            .gap(Space::NORMAL)
-            .align_items(Align::Center),
-        )
-        .center()
-        .fill()
-        .any(),
+        Phase::Opening => motion::swap(
+            "opening",
+            container(
+                column! {
+                    spinner().extent(Length::px(SPINNER));
+                    text(tr!("paint.stage.opening", name = &tab.name())).muted();
+                }
+                .gap(Space::NORMAL)
+                .align_items(Align::Center),
+            )
+            .center()
+            .fill(),
+        ),
         Phase::Failed(reason) => {
             let id = tab.id();
-            status_page(MaterialSymbol::BROKEN_IMAGE, reason.clone())
-                .tint(palette().danger)
-                .action(
-                    button(text(tr!("paint.command.close_tab")))
-                        .on_press(move |paint: &mut Paint| paint.close_tab(id)),
-                )
-                .fill()
-                .any()
+            motion::swap(
+                "failed",
+                status_page(MaterialSymbol::BROKEN_IMAGE, reason.clone())
+                    .tint(palette().danger)
+                    .action(
+                        button(text(tr!("paint.command.close_tab")))
+                            .on_press(move |paint: &mut Paint| paint.close_tab(id)),
+                    )
+                    .fill(),
+            )
         }
         Phase::Open(_) => {
             let canvas = Element::new(Canvas::new(paint, tab)).keyed(tab.id());
-            match tab.figure_menu() {
+            let content = match tab.figure_menu() {
                 Some(at) => column_of(vec![
                     canvas,
                     container(spacer())
@@ -80,7 +86,8 @@ fn stage(paint: &Paint, tab: &Tab) -> Element {
                 .fill()
                 .any(),
                 None => canvas,
-            }
+            };
+            motion::swap("open", container(content).fill())
         }
     }
 }

@@ -438,6 +438,7 @@ pub struct PaintCtx<'a> {
     pub(crate) hovered: bool,
     pub(crate) focused: bool,
     pub(crate) focus_within: bool,
+    pub(crate) departing: bool,
     pub(crate) clock: Clock,
     pub(crate) animating: &'a mut bool,
     pub(crate) wake: &'a mut Option<Instant>,
@@ -550,6 +551,10 @@ impl PaintCtx<'_> {
         self.focus_within
     }
 
+    pub fn departing(&self) -> bool {
+        self.departing
+    }
+
     pub fn now(&self) -> Instant {
         self.clock.now
     }
@@ -601,7 +606,7 @@ impl PaintCtx<'_> {
     pub fn steer<T: Animatable>(&mut self, key: impl Hash, target: T, grabbed: bool) -> T {
         let curve = match grabbed {
             true => crate::motion::DRAG,
-            false => crate::motion::VALUE,
+            false => crate::motion::MORPH,
         };
         self.animate_curve(key, target, curve)
     }
@@ -631,11 +636,24 @@ impl PaintCtx<'_> {
     }
 
     pub fn progress(&mut self, key: impl Hash, toward: bool, enter: Curve, exit: Curve) -> f32 {
+        let key = self.motion_key(key);
+        self.present(key, toward, enter, exit)
+    }
+
+    pub fn presence(&mut self, key: impl Hash, shown: bool, enter: Curve, exit: Curve) -> f32 {
+        let key = self.motion_key(key);
+        if !self.motions.holds(key) {
+            self.motions
+                .jump(key, f32::from(u8::from(shown)), self.clock);
+        }
+        self.present(key, shown, enter, exit)
+    }
+
+    fn present(&mut self, key: u64, toward: bool, enter: Curve, exit: Curve) -> f32 {
         let curve = match toward {
             true => enter,
             false => exit,
         };
-        let key = self.motion_key(key);
         let (progress, moving) = self.motions.present(key, toward, curve, self.clock);
         if moving {
             self.request_frame();

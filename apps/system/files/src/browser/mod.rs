@@ -52,6 +52,7 @@ pub(crate) struct Browser {
     focus: Option<usize>,
     mode: ViewMode,
     sorting: Sorting,
+    ordering: u64,
     rename: Option<Rename>,
     on_open: Option<Handler<(usize,)>>,
     on_open_tab: Option<Handler<(usize,)>>,
@@ -84,6 +85,7 @@ impl Browser {
             focus: None,
             mode: ViewMode::default(),
             sorting: Sorting::new(),
+            ordering: 0,
             rename: None,
             on_open: None,
             on_open_tab: None,
@@ -101,6 +103,12 @@ impl Browser {
     pub(crate) fn showing(mut self, mode: ViewMode, sorting: Sorting) -> Self {
         self.mode = mode;
         self.sorting = sorting;
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn ordered(mut self, ordering: u64) -> Self {
+        self.ordering = ordering;
         self
     }
 
@@ -239,6 +247,7 @@ impl View for Browser {
         });
         let browser = Rc::new(self);
         let (drawn, handled) = (Rc::clone(&browser), Rc::clone(&browser));
+        let named = Rc::clone(&browser.rows);
 
         let height = match mode {
             ViewMode::Details => ROW,
@@ -252,6 +261,8 @@ impl View for Browser {
             .element(height)
         })
         .uniform(height)
+        .named(move |at| named[at].id)
+        .orders_by(browser.ordering)
         .focus(focus)
         .autofocus(true)
         .takes_tab(renaming)
@@ -276,7 +287,8 @@ impl View for Browser {
                 .tiles(Length::px(TILE))
                 .gap(Space::ROOMY)
                 .padding(Space::NORMAL)
-                .build();
+                .build()
+                .transition(fade());
         }
 
         let sorted = Column::ALL
@@ -301,6 +313,7 @@ impl View for Browser {
         }
         .fill()
         .build()
+        .transition(fade())
     }
 }
 

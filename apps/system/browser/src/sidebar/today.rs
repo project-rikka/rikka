@@ -18,11 +18,14 @@ pub(crate) fn view(shell: &Shell) -> Element {
     let header = row! {
         text(tr!("browser.sidebar.today")).caption().muted().semibold().grow(1.0);
         (!tabs.is_empty()).then(|| {
-            button(text(tr!("browser.sidebar.clear")).caption())
-                .ghost()
-                .small()
-                .focusless()
-                .on_press(|shell: &mut Shell| shell.clear_today())
+            motion::mark(
+                "clear",
+                button(text(tr!("browser.sidebar.clear")).caption())
+                    .ghost()
+                    .small()
+                    .focusless()
+                    .on_press(|shell: &mut Shell| shell.clear_today()),
+            )
         });
     }
     .align_items(Align::Center)
@@ -36,15 +39,18 @@ pub(crate) fn view(shell: &Shell) -> Element {
     .fill_width();
     let entries = crate::split::Entries::collect(&model, shell.id()).shown;
     let rows = entries.iter().map(|entry| match *entry {
-        crate::split::Entry::Tab(tab) => {
-            animated_position(component_with(|shell: &Shell| shell, tab, line)).keyed(tab)
-        }
-        crate::split::Entry::Group(group) => animated_position(component_with(
-            |shell: &Shell| shell,
-            group,
-            crate::split::sidebar_line,
-        ))
-        .keyed(("split", group)),
+        crate::split::Entry::Tab(tab) => motion::unfold(
+            tab,
+            animated_position(component_with(|shell: &Shell| shell, tab, line)),
+        ),
+        crate::split::Entry::Group(group) => motion::unfold(
+            ("split", group),
+            animated_position(component_with(
+                |shell: &Shell| shell,
+                group,
+                crate::split::sidebar_line,
+            )),
+        ),
     });
     column! {
         new_tab();

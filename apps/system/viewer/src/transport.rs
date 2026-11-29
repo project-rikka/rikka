@@ -23,24 +23,31 @@ pub(crate) fn transport(playback: Playback) -> impl View {
         MaterialSymbol::PLAY_ARROW
     };
 
+    let total = playback
+        .duration
+        .map_or_else(|| String::from("--:--"), format_duration);
+
     row! {
         button(icon(glyph).extent(Length::px(20.0)))
-            .icon_only()
-            .enabled(!playback.dead)
-            .on_press(|screen: &mut Screen| screen.play_pause());
+        .icon_only()
+        .enabled(!playback.dead)
+        .on_press(|screen: &mut Screen| screen.play_pause());
         readout(format_duration(playback.position));
         scrubber(playback);
-        readout(
-            playback
-                .duration
-                .map_or_else(|| String::from("--:--"), format_duration),
-        );
+        motion::roll(total.clone(), readout(total));
         if let Some(volume) = playback.volume {
-            icon(MaterialSymbol::VOLUME_UP).extent(Length::px(18.0));
-            slider(volume)
-                .range(0.0..=1.0)
-                .on_change(|screen: &mut Screen, volume| screen.set_volume(volume))
-                .width(VOLUME_WIDTH);
+            motion::advance(
+                "volume",
+                row! {
+                    icon(MaterialSymbol::VOLUME_UP).extent(Length::px(18.0));
+                    slider(volume)
+                        .range(0.0..=1.0)
+                        .on_change(|screen: &mut Screen, volume| screen.set_volume(volume))
+                        .width(VOLUME_WIDTH);
+                }
+                .gap(Space::NORMAL)
+                .align_items(Align::Center),
+            );
         }
     }
     .gap(Space::NORMAL)

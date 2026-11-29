@@ -29,10 +29,13 @@ pub(super) fn key(desk: Desk<'_>) -> impl View {
         .gap(Space::TIGHT)
         .fill_width();
         if !unregistered.is_empty() {
-            labelled(
-                tr!("animate.easy.unregistered"),
-                text(unregistered.join(PARTS_APART)).caption().color(palette().accent),
-                None,
+            motion::unfold(
+                "unregistered",
+                labelled(
+                    tr!("animate.easy.unregistered"),
+                    text(unregistered.join(PARTS_APART)).caption().color(palette().accent),
+                    None,
+                ),
             );
         }
     }

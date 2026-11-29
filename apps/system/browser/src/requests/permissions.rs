@@ -267,5 +267,9 @@ pub(crate) fn prompt(tab_requests: &TabRequests, tab: TabId) -> Option<Element> 
     .border(1.0, palette().outline.with_alpha(0.6))
     .radius(Corner::Panel)
     .width(WIDTH);
-    Some(card.build().keyed(("rikka-browser-prompt", tab)))
+    Some(
+        card.build()
+            .keyed(("rikka-browser-prompt", tab))
+            .transition(pop()),
+    )
 }

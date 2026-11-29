@@ -103,6 +103,7 @@ impl Viewer {
         if visit == Navigation::Link && missing {
             return;
         }
+        motion::reshape();
         self.file = file;
         self.screen = Screen::open(&self.file);
         match visit {
@@ -131,16 +132,31 @@ fn linked(page: &Path, target: &str) -> Option<PathBuf> {
 }
 
 pub(crate) fn view(viewer: &Viewer) -> impl View {
+    let path = viewer.file.path();
     let mut stage = container(
         column! {
-            viewer.screen.stage();
+            page_stack(
+                viewer.neighbours.as_deref().map_or(0, Neighbours::index),
+                column! {
+                    viewer.screen.stage();
+                }
+                .grow(1.0)
+                .fill_width(),
+            )
+            .named(path)
+            .grow(1.0)
+            .fill_width();
             column! {
-                viewer.screen.controls();
+                viewer.screen.controls().map(|controls| {
+                    controls
+                        .keyed("controls")
+                        .transition(motion::drift(Edge::Bottom))
+                });
                 bar::status(
                     &viewer.file,
                     viewer.neighbours.as_deref(),
                     viewer.screen.unsaved(),
-                    viewer.screen.detail(),
+                    viewer.screen.detail().map(|detail| motion::swap(path, detail)),
                 );
             }
             .gap(Space::SNUG)

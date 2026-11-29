@@ -1,8 +1,9 @@
 use rikka_types::{Key, Modifiers, Point, PointerButton, Rect, Size};
+use rikka_ui::motion::indicator::Indicator;
 use rikka_ui::text::{Label, TextStyled, text};
 use rikka_ui::{
     Align, Behavior, Element, Env, Event, EventCtx, Inset, Layout, Length, PaintCtx, Quad, Style,
-    Styled, View, Widget, drop_panel,
+    Styled, View, Widget, drop_panel, motion,
 };
 
 use crate::control::ControlSize;
@@ -12,6 +13,7 @@ use crate::navigation::menu::{
 
 const DROP: f32 = 4.0;
 const TITLE_INSET: f32 = 3.0;
+const LIT: &str = "lit";
 
 #[must_use]
 pub struct MenuBar {
@@ -286,11 +288,27 @@ pub struct MenuBarState {
     titles: Vec<Rect>,
     dropped: Rect,
     cascade: Cascade,
+    lit: Indicator,
 }
 
 impl MenuBarState {
     fn title_at(&self, at: Point) -> Option<usize> {
         self.titles.iter().position(|title| title.contains(at))
+    }
+
+    fn title_between(&self, at: f32) -> Option<Rect> {
+        let last = self.titles.len().checked_sub(1)?;
+        let from = (at.floor().max(0.0) as usize).min(last);
+        let to = (from + 1).min(last);
+        let travel = (at - from as f32).clamp(0.0, 1.0);
+        let (from, to) = (self.titles[from], self.titles[to]);
+        let mix = |a: f32, b: f32| a + (b - a) * travel;
+        Some(Rect::new(
+            mix(from.x(), to.x()),
+            mix(from.y(), to.y()),
+            mix(from.width(), to.width()),
+            mix(from.height(), to.height()),
+        ))
     }
 }
 
@@ -331,14 +349,16 @@ impl Widget for MenuBar {
         state.titles.clear();
         state.titles.extend(titles);
 
-        let lit = match state.phase {
-            Phase::Open => Some((state.shown, ctx.theme().press_layer())),
-            Phase::Closed | Phase::Releasing => {
-                state.hovered.map(|menu| (menu, ctx.theme().hover_layer()))
-            }
+        let (lit, fill) = match state.phase {
+            Phase::Open => (Some(state.shown), ctx.theme().press_layer()),
+            Phase::Closed | Phase::Releasing => (state.hovered, ctx.theme().hover_layer()),
         };
-        if let Some((menu, fill)) = lit
-            && let Some(title) = state.titles.get(menu)
+        let place = lit
+            .filter(|menu| *menu < state.titles.len())
+            .map(|menu| (menu, menu as f32));
+        let shown = state.lit.resolve(ctx, LIT, place, fill, motion::INDICATOR);
+        if let Some((at, fill)) = shown
+            && let Some(title) = state.title_between(at)
         {
             let radius = self.size.radius();
             ctx.draw_quad(

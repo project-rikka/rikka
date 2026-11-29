@@ -26,7 +26,10 @@ pub(crate) fn status(cut: &Cut) -> impl View {
         .on_press(|cut: &mut Cut| Command::ProjectSettings.run(cut));
     let mut identity = Vec::new();
     if cut.is_busy() {
-        identity.push(tool_item(spinner().extent(Length::px(SPINNER))));
+        identity.push(tool_item(motion::swap(
+            "cut-busy",
+            spinner().extent(Length::px(SPINNER)),
+        )));
     }
     identity.push(tool_item(text(name).caption().muted().no_wrap()));
     toolbar()

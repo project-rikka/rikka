@@ -35,16 +35,19 @@ pub(crate) fn full(chat: &Chat) -> Option<Element> {
             row! {
                 identity(&look, NAME, None).grow(1.0).min_width(0.0);
                 if !look.me {
-                    button(
-                        row! {
-                            icon(MaterialSymbol::CHAT_BUBBLE).extent(Length::px(16.0));
-                            text(tr!("discord.profile.send-message")).label();
-                        }
-                        .gap(Space::TIGHT)
-                        .align_items(Align::Center),
-                    )
-                    .primary()
-                    .on_press(move |chat: &mut Chat| chat.message_user(&messaged.key, &messaged.user));
+                    motion::swap(
+                        "message",
+                        button(
+                            row! {
+                                icon(MaterialSymbol::CHAT_BUBBLE).extent(Length::px(16.0));
+                                text(tr!("discord.profile.send-message")).label();
+                            }
+                            .gap(Space::TIGHT)
+                            .align_items(Align::Center),
+                        )
+                        .primary()
+                        .on_press(move |chat: &mut Chat| chat.message_user(&messaged.key, &messaged.user)),
+                    );
                 }
             }
             .gap(Space::NORMAL)
@@ -58,10 +61,13 @@ pub(crate) fn full(chat: &Chat) -> Option<Element> {
                     })
                     .fill_width();
             }
-            scrollable(shown_tab(chat, &look, tab))
-                .shows(("discord-full-profile", &target, tab))
-                .height(ROOM)
-                .fill_width();
+            motion::swap(
+                tab,
+                scrollable(shown_tab(chat, &look, tab))
+                    .shows(("discord-full-profile", &target, tab))
+                    .height(ROOM)
+                    .fill_width(),
+            );
         }
         .gap(Space::NORMAL)
         .padding(Inset::edges(Space::SNUG, frame.inset, frame.inset, frame.inset))
@@ -117,11 +123,10 @@ fn shown_tab(chat: &Chat, look: &Look<'_>, tab: Tab) -> Element {
                 .fill_width()
                 .any()
         }
-        _ if look.profile.is_none() => container(spinner())
-            .center()
-            .height(ROOM)
-            .fill_width()
-            .any(),
+        _ if look.profile.is_none() => motion::swap(
+            "loading",
+            container(spinner()).center().height(ROOM).fill_width(),
+        ),
         Tab::Servers => listing(
             look.mutual_spaces().into_iter().map(space_row).collect(),
             tr!("discord.profile.no-mutual-servers"),
@@ -138,13 +143,15 @@ fn shown_tab(chat: &Chat, look: &Look<'_>, tab: Tab) -> Element {
 
 fn listing(rows: Vec<Element>, empty: Label) -> Element {
     if rows.is_empty() {
-        return container(text(empty).label().muted())
-            .center()
-            .height(ROOM)
-            .fill_width()
-            .any();
+        return motion::swap(
+            "empty",
+            container(text(empty).label().muted())
+                .center()
+                .height(ROOM)
+                .fill_width(),
+        );
     }
-    column_of(rows).gap(Space::HAIR).fill_width().any()
+    motion::swap("rows", column_of(rows).gap(Space::HAIR).fill_width())
 }
 
 fn space_row(space: &discord_core::Space) -> Element {

@@ -130,7 +130,10 @@ pub(crate) fn view(form: &VaultForm) -> Element {
         scrollable(
             column! {
                 row! {
-                    marks::badge(SYMBOLS[form.icon.min(SYMBOLS.len() - 1)], tint, PREVIEW);
+                    motion::mark(
+                        form.icon,
+                        marks::badge(SYMBOLS[form.icon.min(SYMBOLS.len() - 1)], tint, PREVIEW),
+                    );
                     pane::input(
                         tr!("proton.pass.vault-name"),
                         text_field(&form.name)

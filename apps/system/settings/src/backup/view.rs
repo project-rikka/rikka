@@ -11,6 +11,12 @@ use crate::keyring::app_named;
 use crate::notice::notice;
 
 const FIELD: f32 = 300.0;
+const SIGN_INS_MOVE: &str = "settings-backup-sign-ins-move";
+const MISMATCH: &str = "settings-backup-mismatch";
+const OPENED: &str = "settings-backup-opened";
+const CHOSEN: &str = "settings-backup-chosen";
+const HINT: &str = "settings-backup-hint";
+const HOLDS_SIGN_INS: &str = "settings-backup-holds-sign-ins";
 
 pub(crate) fn view(backup: &Backup) -> impl View {
     column! {
@@ -26,7 +32,7 @@ pub(crate) fn view(backup: &Backup) -> impl View {
     .gap(Space::ROOMY)
 }
 
-fn report(report: &Report) -> Container {
+fn report(report: &Report) -> Element {
     match report {
         Report::Exported { path, moved } => notice(
             MaterialSymbol::CHECK_CIRCLE,
@@ -87,7 +93,7 @@ fn export(backup: &Backup) -> impl View {
                 }),
             );
             if backup.sign_ins {
-                text(tr!("settings.backup.sign-ins-move")).caption().color(palette().warning);
+                motion::unfold(SIGN_INS_MOVE, text(tr!("settings.backup.sign-ins-move")).caption().color(palette().warning));
             }
             field(
                 tr!("settings.backup.passphrase"),
@@ -100,13 +106,13 @@ fn export(backup: &Backup) -> impl View {
                     .on_submit(Backup::save),
             );
             if mismatch {
-                text(tr!("settings.backup.mismatch")).caption().color(palette().danger);
+                motion::unfold(MISMATCH, text(tr!("settings.backup.mismatch")).caption().color(palette().danger));
             }
             row! {
                 button(icon(match backup.revealed {
-                    true => MaterialSymbol::VISIBILITY_OFF,
-                    false => MaterialSymbol::VISIBILITY,
-                }))
+                        true => MaterialSymbol::VISIBILITY_OFF,
+                        false => MaterialSymbol::VISIBILITY,
+                    }))
                 .ghost()
                 .icon_only()
                 .on_press(Backup::reveal)
@@ -132,7 +138,7 @@ fn export(backup: &Backup) -> impl View {
 
 fn restore(backup: &Backup) -> impl View {
     let body: Element = match (&backup.opened, &backup.chosen) {
-        (Some(opened), _) => contents(backup, &opened.bundle).build(),
+        (Some(opened), _) => motion::swap(OPENED, contents(backup, &opened.bundle)),
         (None, Some(path)) => column! {
             if backup.account.as_ref().is_ok_and(|account| account.dirs.pending() == *path) {
                 notice(MaterialSymbol::INSTALL_DESKTOP, palette().accent, tr!("settings.backup.waiting"));
@@ -161,7 +167,9 @@ fn restore(backup: &Backup) -> impl View {
         }
         .gap(Space::SNUG)
         .fill_width()
-        .build(),
+        .build()
+        .keyed(CHOSEN)
+        .transition(fade()),
         (None, None) => row! {
             text(tr!("settings.backup.restore-hint")).caption().muted().grow(1.0);
             button(tr!("settings.backup.choose"))
@@ -172,7 +180,9 @@ fn restore(backup: &Backup) -> impl View {
         .gap(Space::SNUG)
         .align_items(Align::Center)
         .fill_width()
-        .build(),
+        .build()
+        .keyed(HINT)
+        .transition(fade()),
     };
     section(tr!("settings.backup.restore"), body)
 }
@@ -211,7 +221,7 @@ fn contents(backup: &Backup, bundle: &Bundle) -> impl View {
         .caption()
         .muted();
         if !apps.is_empty() {
-            text(tr!("settings.backup.holds-sign-ins", apps = apps.as_str())).caption().muted();
+            motion::unfold(HOLDS_SIGN_INS, text(tr!("settings.backup.holds-sign-ins", apps = apps.as_str())).caption().muted());
         }
         text(tr!("settings.backup.replaces")).caption().color(palette().warning);
         row! {

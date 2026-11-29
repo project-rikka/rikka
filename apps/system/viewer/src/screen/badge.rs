@@ -1,11 +1,12 @@
 use rikka_app::prelude::{Behavior, Event, EventCtx, Key, PaintCtx, PointerButton, Widget};
 use rikka_types::Color;
-use rikka_ui::{IconGlyph, MaterialSymbol, palette};
+use rikka_ui::{IconGlyph, MaterialSymbol, motion, palette};
 use viewer_media::Step;
 
 use crate::screen::Screen;
 use crate::viewer::Viewer;
 
+const SHOWN: &str = "badge.shown";
 const SKIP: f32 = 5.0;
 const VOLUME_STEP: f32 = 0.05;
 
@@ -35,16 +36,19 @@ impl Widget for Badge {
                 palette.text_muted.with_alpha(RESTING_ALPHA),
             );
         }
-        if self.playing {
-            return;
-        }
-
-        ctx.draw_circle(bounds.center(), BADGE, Color::BLACK.with_alpha(BADGE_ALPHA));
-        ctx.draw_icon(
-            bounds,
-            IconGlyph::from(MaterialSymbol::PLAY_ARROW).spec(GLYPH),
-            Color::WHITE,
-        );
+        let target = match self.playing {
+            true => 0.0_f32,
+            false => 1.0,
+        };
+        let shown = ctx.animate_curve(SHOWN, target, motion::GLIDE);
+        ctx.popped(shown, bounds.center(), |ctx| {
+            ctx.draw_circle(bounds.center(), BADGE, Color::BLACK.with_alpha(BADGE_ALPHA));
+            ctx.draw_icon(
+                bounds,
+                IconGlyph::from(MaterialSymbol::PLAY_ARROW).spec(GLYPH),
+                Color::WHITE,
+            );
+        });
     }
 
     fn event(&self, (): &mut (), event: &Event, ctx: &mut EventCtx<'_>) {

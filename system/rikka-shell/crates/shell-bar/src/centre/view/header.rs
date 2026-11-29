@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use rikka_battery::{Charge, Reading};
 use rikka_ui::{
-    Align, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette,
-    text, tr,
+    Align, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
+    palette, text, tr,
 };
 use rikka_widgets::{column, icon, row, spacer};
 use shell_feeds::symbols;
@@ -26,33 +26,32 @@ pub(crate) fn view(readings: &Readings) -> Element {
     .align_items(Align::Center)
     .fill_width()
     .padding(Inset::xy(tile::PADDING, 0.0));
-    match &readings.power.error {
-        Some(refused) => column! {
-            line;
-            tile::refusal(&refused.reason)
-        }
-        .fill_width()
-        .build(),
-        None => line.build(),
+    column! {
+        line;
+        readings.power.error.as_ref().map(|refused| tile::refusal(&refused.reason))
     }
+    .fill_width()
+    .build()
 }
 
 fn readout(battery: &Reading) -> impl View {
     let palette = palette();
     let charge = (battery.charge * 100.0).round() as u8;
+    let battery_symbol = symbols::battery(battery);
+    let remaining = taskbar_visibility(battery);
     row! {
-        icon(symbols::battery(battery))
+        icon(battery_symbol)
             .extent(Length::px(tile::ICON))
             .color(match battery.state {
                 Charge::Charging => palette.success,
                 _ if battery.charge <= 0.1 => palette.danger,
                 _ => palette.text,
             });
-        text(format!("{charge}%")).label().medium();
-        text(taskbar_visibility(battery))
-            .text_size(tile::DETAIL)
-            .muted()
-            .no_wrap()
+        motion::roll(charge, text(format!("{charge}%")).label().medium());
+        motion::swap(
+            remaining.clone(),
+            text(remaining).text_size(tile::DETAIL).muted().no_wrap(),
+        )
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center)

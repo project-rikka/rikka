@@ -1,6 +1,8 @@
+use std::collections::HashSet;
+
 use files_core::Location;
 use rikka_app::prelude::{Event as Input, *};
-use rikka_ui::{Element, Handler, IntoHandler, View};
+use rikka_ui::{Element, Handler, IntoHandler, View, hash_of, motion};
 
 const HEIGHT: f32 = 30.0;
 const LINE: f32 = 17.0;
@@ -10,6 +12,8 @@ const SEPARATOR: f32 = 16.0;
 const CHEVRON: f32 = 15.0;
 const WIDEST: f32 = 220.0;
 const ELLIPSIS: &str = "…";
+const ARRIVED: &str = "arrived";
+const HOVERED: &str = "hovered";
 
 #[derive(Clone, Copy, Debug)]
 struct Hitbox {
@@ -26,6 +30,8 @@ struct Chip {
 #[derive(Debug, Default)]
 pub(crate) struct State {
     hitboxes: Vec<Hitbox>,
+    known: HashSet<u64>,
+    settled: bool,
     hovered: Option<usize>,
     cursor: Option<usize>,
 }
@@ -210,41 +216,64 @@ impl Widget for Crumbs {
         state.hovered = state.hovered.filter(|index| *index < chips.len());
         state.cursor = state.cursor.filter(|index| *index < chips.len());
 
+        let settled = std::mem::replace(&mut state.settled, true);
+        let keys: Vec<u64> = chips
+            .iter()
+            .map(|chip| match chip.hitbox.step {
+                Some(step) => hash_of(self.steps[step].as_str()),
+                None => hash_of(ELLIPSIS),
+            })
+            .collect();
         for (index, chip) in chips.iter().enumerate() {
-            let rect = chip.hitbox.rect;
-            if state.hovered == Some(index) {
-                ctx.draw_quad(
-                    Quad::new(rect)
-                        .fill(theme().hover_layer())
-                        .radius(Corner::Item),
-                );
+            let key = keys[index];
+            if state.known.insert(key) {
+                ctx.jump((ARRIVED, key), f32::from(u8::from(!settled)));
+                ctx.jump((HOVERED, key), 0.0);
             }
-            if state.cursor == Some(index) && ctx.focused() {
-                ctx.draw_quad(
-                    Quad::new(rect)
-                        .fill(Color::TRANSPARENT)
-                        .stroke(1.0, palette.accent)
-                        .radius(Corner::Item),
-                );
-            }
-            ctx.draw_text(
-                Rect::new(
-                    rect.origin.x + INSET,
-                    rect.origin.y + (HEIGHT - LINE) / 2.0,
-                    chip.label.width + 2.0,
-                    LINE,
-                ),
-                TextRun::new(chip.label.text.as_str(), LABEL),
-                palette.text,
+            let arrived = ctx.progress((ARRIVED, key), true, motion::ARRIVAL, motion::ARRIVAL);
+            let hover = ctx.progress(
+                (HOVERED, key),
+                state.hovered == Some(index),
+                motion::HOVER,
+                motion::HOVER,
             );
-            if index + 1 < chips.len() {
-                ctx.draw_icon(
-                    Rect::new(rect.max_x(), rect.origin.y, SEPARATOR, HEIGHT),
-                    IconGlyph::from(MaterialSymbol::CHEVRON_RIGHT).spec(CHEVRON),
-                    palette.text_muted,
+            let rect = chip.hitbox.rect;
+            ctx.with_opacity(arrived, |ctx| {
+                if hover > 0.0 {
+                    ctx.draw_quad(
+                        Quad::new(rect)
+                            .fill(theme().hover_layer().scale_alpha(hover))
+                            .radius(Corner::Item),
+                    );
+                }
+                if state.cursor == Some(index) && ctx.focused() {
+                    ctx.draw_quad(
+                        Quad::new(rect)
+                            .fill(Color::TRANSPARENT)
+                            .stroke(1.0, palette.accent)
+                            .radius(Corner::Item),
+                    );
+                }
+                ctx.draw_text(
+                    Rect::new(
+                        rect.origin.x + INSET,
+                        rect.origin.y + (HEIGHT - LINE) / 2.0,
+                        chip.label.width + 2.0,
+                        LINE,
+                    ),
+                    TextRun::new(chip.label.text.as_str(), LABEL),
+                    palette.text,
                 );
-            }
+                if index + 1 < chips.len() {
+                    ctx.draw_icon(
+                        Rect::new(rect.max_x(), rect.origin.y, SEPARATOR, HEIGHT),
+                        IconGlyph::from(MaterialSymbol::CHEVRON_RIGHT).spec(CHEVRON),
+                        palette.text_muted,
+                    );
+                }
+            });
         }
+        state.known.retain(|key| keys.contains(key));
     }
 
     fn event(&self, state: &mut State, event: &Input, ctx: &mut EventCtx<'_>) {

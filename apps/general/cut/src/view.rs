@@ -29,10 +29,12 @@ pub(crate) fn view(cut: &Cut) -> impl View {
     })
     .grow(1.0)
     .fill_width();
+    let notice = collapsible(cut.notice().map(|notice| {
+        banner(notice.clone()).on_dismiss(tr!("cut.notice.dismiss"), Cut::dismiss_notice)
+    }))
+    .fill_width();
     let body = column! {
-        if let Some(notice) = cut.notice() {
-            banner(notice.clone()).on_dismiss(tr!("cut.notice.dismiss"), Cut::dismiss_notice);
-        }
+        notice;
         studio;
         status::status(cut);
     }

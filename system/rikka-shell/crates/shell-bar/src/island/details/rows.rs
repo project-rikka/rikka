@@ -1,6 +1,8 @@
+use std::mem::discriminant;
+
 use rikka_ui::{
-    Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette, text,
-    tr,
+    Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
+    palette, text, tr,
 };
 use rikka_widgets::{ControlSize, button, icon, row, spacer};
 use shell_feeds::percent;
@@ -15,6 +17,14 @@ use crate::state::Bar;
 const SYMBOL: f32 = 20.0;
 
 pub(crate) fn row(live: &Live, island: &Island) -> Element {
+    let sensor = match live {
+        Live::Sensor { sensor, .. } => Some(*sensor),
+        _ => None,
+    };
+    motion::unfold((discriminant(live), sensor), describe(live, island))
+}
+
+fn describe(live: &Live, island: &Island) -> Element {
     match live {
         Live::Media(_) => Element::empty(),
         Live::Recording(_) => line(

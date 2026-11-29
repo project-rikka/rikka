@@ -4,7 +4,7 @@ use rikka_theme::Corner;
 use rikka_types::{Key, Modifiers, Rect};
 use rikka_ui::{
     Align, Anchor, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextColor,
-    TextStyled, View, local_state, palette, text, tr,
+    TextStyled, Transition, View, local_state, motion, offset, palette, scale, text, tr,
 };
 use rikka_widgets::{
     ButtonVariant, ControlSize, button, column, column_of, container, icon, row, scrollable, spacer,
@@ -24,6 +24,9 @@ const ADDRESS: f32 = 72.0;
 const WRITTEN: f32 = 168.0;
 const SIZE: ControlSize = ControlSize::Small;
 const HIDDEN: char = '•';
+const ARRIVAL_SCALE: f32 = 0.96;
+const ARRIVAL_LIFT: f32 = -8.0;
+const MISSED: &str = "missed";
 
 pub(crate) fn beside(area: Rect, panel: impl View) -> impl View {
     column! {
@@ -61,9 +64,10 @@ pub(crate) fn card(index: usize, code: &Code, trouble: Option<Unjoinable>) -> El
     )
     .build()
     .keyed(index)
+    .transition(arrival())
 }
 
-pub(crate) fn missed() -> impl View {
+pub(crate) fn missed() -> Element {
     panel(
         row! {
             icon(MaterialSymbol::SEARCH_OFF)
@@ -75,6 +79,13 @@ pub(crate) fn missed() -> impl View {
         .gap(Space::TIGHT)
         .align_items(Align::Center),
     )
+    .build()
+    .keyed(MISSED)
+    .transition(arrival())
+}
+
+fn arrival() -> Transition {
+    scale(ARRIVAL_SCALE) + offset(0.0, ARRIVAL_LIFT)
 }
 
 fn panel(content: impl View) -> impl View {
@@ -136,7 +147,10 @@ fn network_body(invitation: &Invitation, trouble: Option<Unjoinable>) -> Element
         text(invitation.ssid.name().into_owned()).heading();
         text(facts).caption().muted();
         (!invitation.passphrase.is_empty()).then(|| passphrase(invitation.passphrase.clone()));
-        trouble.map(|trouble| warned(unjoinable_label(trouble)).build())
+        trouble.map(|trouble| {
+            let label = unjoinable_label(trouble);
+            motion::unfold(label.as_str().to_owned(), warned(label))
+        })
     }
     .gap(Space::TIGHT)
     .build()
@@ -156,7 +170,7 @@ fn passphrase(secret: String) -> Element {
         };
         row! {
             text(tr!("shell.capture.scan.password")).caption().muted();
-            text(shown_text).body().grow(1.0);
+            motion::swap(shown, text(shown_text).body()).grow(1.0);
             button(icon(symbol).extent(Length::px(SMALL_ICON)))
                 .ghost()
                 .control_size(SIZE)

@@ -69,6 +69,7 @@ impl Users {
                 }
             },
             |users: &mut Users, opened: Option<Result<Opened, String>>| {
+                motion::reshape();
                 users.busy = false;
                 match opened {
                     None => {}
@@ -90,6 +91,7 @@ impl Users {
         spawn(
             async move { accounts.clear_icon().await },
             |users: &mut Users, cleared: rikka_accounts::Result<()>| {
+                motion::reshape();
                 users.busy = false;
                 match cleared {
                     Ok(()) => users.read(),
@@ -112,6 +114,7 @@ impl Users {
     }
 
     fn stop_cropping(&mut self) {
+        motion::reshape();
         self.cropping = None;
     }
 
@@ -140,6 +143,7 @@ impl Users {
             async move { accounts.set_icon(&file).await },
             |users: &mut Users, set: rikka_accounts::Result<()>| match set {
                 Ok(()) => {
+                    motion::reshape();
                     users.cropping = None;
                     users.read();
                 }
@@ -149,6 +153,7 @@ impl Users {
     }
 
     fn stop_saving(&mut self, report: Report) {
+        motion::reshape();
         if let Some(cropping) = &mut self.cropping {
             cropping.saving = false;
         }

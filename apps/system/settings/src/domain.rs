@@ -75,6 +75,7 @@ impl Domain {
         let Some(Ok(settings)) = &mut self.settings else {
             return false;
         };
+        motion::reshape();
         match announcement {
             Announcement::Changed(changed) => {
                 changed.user_values != *settings.user_values() && settings.apply_change(&changed)
@@ -139,6 +140,7 @@ impl Domain {
         let Some(Ok(settings)) = &mut self.settings else {
             return;
         };
+        motion::reshape();
         self.error = write(settings).err();
     }
 }

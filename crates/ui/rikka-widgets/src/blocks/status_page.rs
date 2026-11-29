@@ -1,5 +1,6 @@
 use rikka_text::Align as TextAlign;
 use rikka_types::Color;
+use rikka_ui::motion::fade;
 use rikka_ui::text::{Label, TextStyled, text};
 use rikka_ui::{Align, Element, IconSource, Length, Space, Style, Styled, View, palette};
 
@@ -66,6 +67,7 @@ impl View for StatusPage {
         .padding(Space::WIDE)
         .styled(self.style)
         .build()
+        .transition(fade())
     }
 }
 

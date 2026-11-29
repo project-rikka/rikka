@@ -63,7 +63,9 @@ impl Editing {
         state.down.heed(self.place.as_ref(), deepest, page);
         let down = state.down.advance(ctx, Axis::Vertical, deepest);
         let stand = state.down.stand(deepest, page);
-        state.down.publish(self.place.as_ref(), stand);
+        if !ctx.departing() {
+            state.down.publish(self.place.as_ref(), stand);
+        }
         let across = state.across.advance(
             ctx,
             Axis::Horizontal,

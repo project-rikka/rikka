@@ -12,6 +12,15 @@ const GLYPH: f32 = 18.0;
 const KEY: f32 = 0.4;
 const PORT: f32 = 96.0;
 
+const LINE: &str = "chat-form-line";
+const FOLDER: &str = "chat-form-folder";
+const VARIABLES: &str = "chat-form-variables";
+const URL: &str = "chat-form-url";
+const HEADERS: &str = "chat-form-headers";
+const FAULT: &str = "chat-form-fault";
+const TRIAL: &str = "chat-form-trial";
+const PAIR: &str = "chat-form-pair";
+
 pub(crate) fn form(draft: &Draft, checked: &Result<Server, Fault>) -> impl View {
     container(
         column! {
@@ -25,39 +34,54 @@ pub(crate) fn form(draft: &Draft, checked: &Result<Server, Fault>) -> impl View 
                     servers.choose(Kind::ALL.get(at).copied().unwrap_or_default());
                 });
             if draft.kind() == Kind::Command {
-                labelled(
-                    tr!("chat.servers.line"),
-                    entry(draft.line(), tr!("chat.servers.line-hint")),
+                motion::unfold(
+                    LINE,
+                    labelled(
+                        tr!("chat.servers.line"),
+                        entry(draft.line(), tr!("chat.servers.line-hint")),
+                    ),
                 );
-                labelled(
-                    tr!("chat.servers.folder"),
-                    entry(draft.folder(), tr!("chat.servers.folder-hint"))
-                        .trailing(glyph(MaterialSymbol::FOLDER_OPEN).on_press(Servers::browse)),
+                motion::unfold(
+                    FOLDER,
+                    labelled(
+                        tr!("chat.servers.folder"),
+                        entry(draft.folder(), tr!("chat.servers.folder-hint"))
+                            .trailing(glyph(MaterialSymbol::FOLDER_OPEN).on_press(Servers::browse)),
+                    ),
                 );
-                pairs(
-                    draft,
-                    tr!("chat.servers.variables"),
-                    tr!("chat.servers.variable-hint"),
-                    tr!("chat.servers.variable-add"),
+                motion::unfold(
+                    VARIABLES,
+                    pairs(
+                        draft,
+                        tr!("chat.servers.variables"),
+                        tr!("chat.servers.variable-hint"),
+                        tr!("chat.servers.variable-add"),
+                    ),
                 );
             } else {
-                labelled(
-                    tr!("chat.servers.url"),
-                    entry(draft.url(), tr!("chat.servers.url-hint")),
+                motion::unfold(
+                    URL,
+                    labelled(
+                        tr!("chat.servers.url"),
+                        entry(draft.url(), tr!("chat.servers.url-hint")),
+                    ),
                 );
-                pairs(
-                    draft,
-                    tr!("chat.servers.headers"),
-                    tr!("chat.servers.header-hint"),
-                    tr!("chat.servers.header-add"),
+                motion::unfold(
+                    HEADERS,
+                    pairs(
+                        draft,
+                        tr!("chat.servers.headers"),
+                        tr!("chat.servers.header-hint"),
+                        tr!("chat.servers.header-add"),
+                    ),
                 );
                 advanced(draft);
             }
             text(tr!("chat.servers.expanding")).caption().muted();
             if let Some(message) = faulted(checked) {
-                text(message).caption().danger();
+                motion::unfold((FAULT, message.to_string()), text(message).caption().danger());
             }
-            trial(draft.trial());
+            trial(draft.trial()).map(|trial| motion::unfold(TRIAL, trial));
             foot(draft, checked);
         }
         .gap(Space::NORMAL)
@@ -103,28 +127,31 @@ fn pairs(draft: &Draft, label: Label, hint: Label, add: Label) -> impl View {
     column! {
         text(label).caption().muted();
         for (at, pair) in draft.pairs().iter().enumerate() {
-            row! {
-                text_field(pair.key())
-                    .placeholder(hint.clone())
-                    .control_size(ControlSize::Small)
-                    .on_change(Servers::edited)
-                    .width(Length::portion(KEY));
-                text_field(pair.value())
-                    .placeholder(tr!("chat.servers.value-hint"))
-                    .control_size(ControlSize::Small)
-                    .secret(!pair.is_shown())
-                    .trailing(
-                        eye(pair.is_shown())
-                            .on_press(move |servers: &mut Servers| servers.toggle_pair(at)),
-                    )
-                    .on_change(Servers::edited)
-                    .grow(1.0);
-                glyph(MaterialSymbol::CLOSE)
-                    .on_press(move |servers: &mut Servers| servers.drop_pair(at));
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center)
-            .fill_width();
+            motion::unfold(
+                (PAIR, at),
+                row! {
+                    text_field(pair.key())
+                        .placeholder(hint.clone())
+                        .control_size(ControlSize::Small)
+                        .on_change(Servers::edited)
+                        .width(Length::portion(KEY));
+                    text_field(pair.value())
+                        .placeholder(tr!("chat.servers.value-hint"))
+                        .control_size(ControlSize::Small)
+                        .secret(!pair.is_shown())
+                        .trailing(
+                            eye(pair.is_shown())
+                                .on_press(move |servers: &mut Servers| servers.toggle_pair(at)),
+                        )
+                        .on_change(Servers::edited)
+                        .grow(1.0);
+                    glyph(MaterialSymbol::CLOSE)
+                        .on_press(move |servers: &mut Servers| servers.drop_pair(at));
+                }
+                .gap(Space::SNUG)
+                .align_items(Align::Center)
+                .fill_width(),
+            );
         }
         adding(add, Servers::add_pair);
     }
@@ -152,12 +179,7 @@ fn advanced(draft: &Draft) -> impl View {
         button(
             row! {
                 text(tr!("chat.servers.oauth")).caption().muted();
-                icon(match draft.is_advanced() {
-                    true => MaterialSymbol::EXPAND_LESS,
-                    false => MaterialSymbol::EXPAND_MORE,
-                })
-                .extent(Length::px(GLYPH))
-                .color(palette().text_muted);
+                twistie(draft.is_advanced(), GLYPH, palette().text_muted);
             }
             .gap(Space::HAIR)
             .align_items(Align::Center),
@@ -165,31 +187,34 @@ fn advanced(draft: &Draft) -> impl View {
         .ghost()
         .small()
         .on_press(Servers::unfold_advanced);
-        if draft.is_advanced() {
-            text(tr!("chat.servers.oauth-about")).caption().muted();
-            labelled(
-                tr!("chat.servers.client"),
-                entry(signing.client(), tr!("chat.servers.client-hint")),
-            );
-            row! {
-                labelled(
-                    tr!("chat.servers.secret"),
-                    entry(signing.secret(), tr!("chat.servers.secret-hint"))
-                        .secret(!signing.is_shown())
-                        .trailing(eye(signing.is_shown()).on_press(Servers::toggle_secret)),
-                )
-                .grow(1.0);
-                labelled(
-                    tr!("chat.servers.port"),
-                    entry(signing.port(), tr!("chat.servers.port-hint")).fill_width(),
-                )
-                .width(Length::px(PORT));
-            }
-            .gap(Space::SNUG)
-            .fill_width();
-        }
+        collapsible(draft.is_advanced().then(|| {
+                column! {
+                    text(tr!("chat.servers.oauth-about")).caption().muted();
+                    labelled(
+                        tr!("chat.servers.client"),
+                        entry(signing.client(), tr!("chat.servers.client-hint")),
+                    );
+                    row! {
+                        labelled(
+                            tr!("chat.servers.secret"),
+                            entry(signing.secret(), tr!("chat.servers.secret-hint"))
+                                .secret(!signing.is_shown())
+                                .trailing(eye(signing.is_shown()).on_press(Servers::toggle_secret)),
+                        )
+                        .grow(1.0);
+                        labelled(
+                            tr!("chat.servers.port"),
+                            entry(signing.port(), tr!("chat.servers.port-hint")).fill_width(),
+                        )
+                        .width(Length::px(PORT));
+                    }
+                    .gap(Space::SNUG)
+                    .fill_width();
+                }
+                .gap(Space::TIGHT)
+                .fill_width()
+            })).lead(Space::TIGHT).fill_width();
     }
-    .gap(Space::TIGHT)
     .fill_width()
 }
 

@@ -41,6 +41,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
         .fill_width()
         .build()
         .keyed(site)
+        .transition(fade() + offset(0.0, -8.0))
     });
     page([
         section(tr!("browser.memory.title"), saver),
@@ -86,6 +87,7 @@ fn add_exemption(shell: &mut Shell, draft: &TextDocument) {
     if !never.contains(&site) {
         never.push(site);
         never.sort();
+        motion::reshape();
         preferences.set_never_discarded(never);
     }
     draft.reset("");
@@ -95,6 +97,7 @@ fn forget(shell: &mut Shell, site: &str) {
     let preferences = shell.browser().preferences();
     let mut never = preferences.never_discarded();
     never.retain(|candidate| candidate != site);
+    motion::reshape();
     preferences.set_never_discarded(never);
 }
 

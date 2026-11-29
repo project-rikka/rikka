@@ -82,35 +82,45 @@ impl Dialog for Resize {
             true => {
                 let (width, height) = self.percent();
                 (
-                    form::percent(
-                        width,
-                        tune(|resize: &mut Resize, percent: f32| {
-                            resize.set_width(scaled_side(resize.from.0, percent));
-                        }),
-                    )
-                    .any(),
-                    form::percent(
-                        height,
-                        tune(|resize: &mut Resize, percent: f32| {
-                            resize.set_height(scaled_side(resize.from.1, percent));
-                        }),
-                    )
-                    .any(),
+                    motion::swap(
+                        "width-percent",
+                        form::percent(
+                            width,
+                            tune(|resize: &mut Resize, percent: f32| {
+                                resize.set_width(scaled_side(resize.from.0, percent));
+                            }),
+                        ),
+                    ),
+                    motion::swap(
+                        "height-percent",
+                        form::percent(
+                            height,
+                            tune(|resize: &mut Resize, percent: f32| {
+                                resize.set_height(scaled_side(resize.from.1, percent));
+                            }),
+                        ),
+                    ),
                 )
             }
             false => (
-                form::pixels(
-                    self.width,
-                    tune(|resize: &mut Resize, width: f32| resize.set_width(width.round() as u32)),
-                )
-                .any(),
-                form::pixels(
-                    self.height,
-                    tune(|resize: &mut Resize, height: f32| {
-                        resize.set_height(height.round() as u32);
-                    }),
-                )
-                .any(),
+                motion::swap(
+                    "width-pixels",
+                    form::pixels(
+                        self.width,
+                        tune(|resize: &mut Resize, width: f32| {
+                            resize.set_width(width.round() as u32);
+                        }),
+                    ),
+                ),
+                motion::swap(
+                    "height-pixels",
+                    form::pixels(
+                        self.height,
+                        tune(|resize: &mut Resize, height: f32| {
+                            resize.set_height(height.round() as u32);
+                        }),
+                    ),
+                ),
             ),
         };
         form_sheet(vec![

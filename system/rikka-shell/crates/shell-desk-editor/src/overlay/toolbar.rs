@@ -1,6 +1,6 @@
 use desk_layout::{Size, WidgetId};
 use rikka_theme::{Corner, Theme};
-use rikka_types::{Rect, Size as Extent};
+use rikka_types::{Point, Rect, Size as Extent};
 use rikka_ui::{IconGlyph, MaterialSymbol, PaintCtx, Quad, TextAlign, TextRun, motion};
 
 use crate::session::Tool;
@@ -33,11 +33,22 @@ impl Bar {
         ring: Rect,
         card: Rect,
         others: &[Rect],
+        shown: f32,
         theme: &Theme,
         ctx: &mut PaintCtx<'_>,
     ) -> Vec<(Tool, Rect)> {
-        let palette = theme.palette();
         let bar = self.place(ring, card, others);
+        let pivot = match bar.center().y < ring.center().y {
+            true => Point::new(bar.center().x, bar.max_y()),
+            false => Point::new(bar.center().x, bar.min_y()),
+        };
+        let mut tools = Vec::new();
+        ctx.popped(shown, pivot, |ctx| tools = self.paint(bar, theme, ctx));
+        tools
+    }
+
+    fn paint(&self, bar: Rect, theme: &Theme, ctx: &mut PaintCtx<'_>) -> Vec<(Tool, Rect)> {
+        let palette = theme.palette();
         ctx.draw_pane(
             Quad::new(bar)
                 .radius(RADIUS)

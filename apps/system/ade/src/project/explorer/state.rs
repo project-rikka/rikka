@@ -103,6 +103,7 @@ impl Explorer {
 
     pub(crate) fn track(&mut self, job: Job) -> u64 {
         self.started += 1;
+        motion::reshape();
         self.jobs.push(Running::new(self.started, job));
         self.started
     }
@@ -115,6 +116,7 @@ impl Explorer {
     }
 
     pub(crate) fn finish(&mut self, id: u64) {
+        motion::reshape();
         self.jobs.retain(|running| running.id() != id);
     }
 

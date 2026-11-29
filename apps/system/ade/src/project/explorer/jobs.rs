@@ -12,6 +12,8 @@ use crate::project::state::Project;
 
 const GLYPH: f32 = 14.0;
 const BAR: f32 = 72.0;
+const MEASURED: &str = "ade-job-measured";
+const WAITING: &str = "ade-job-waiting";
 
 pub(crate) struct Running {
     id: u64,
@@ -91,8 +93,11 @@ pub(crate) fn view(running: &Running) -> impl View {
             });
             spacer().grow(1.0);
             match running.measured {
-                true => live_progress(&running.filling, move || filled.get()).width(BAR),
-                false => spinner().extent(Length::px(GLYPH)),
+                true => motion::swap(
+                    MEASURED,
+                    live_progress(&running.filling, move || filled.get()).width(BAR),
+                ),
+                false => motion::swap(WAITING, spinner().extent(Length::px(GLYPH))),
             }
             button(text(tr!("ade.files.job.stop")).caption())
                 .ghost()
@@ -104,23 +109,25 @@ pub(crate) fn view(running: &Running) -> impl View {
         .gap(Space::SNUG)
         .align_items(Align::Center)
         .fill_width();
-        if let Some(question) = &running.question {
-            text(tr!("ade.files.conflict.exists", name = question.source.name()))
-                .caption()
-                .medium();
-            row! {
-                answer(id, tr!("ade.files.conflict.replace"), Resolution::Replace, false);
-                answer(id, tr!("ade.files.conflict.keep"), Resolution::Keep, false).secondary();
-            }
-            .gap(Space::TIGHT);
-            row! {
-                answer(id, tr!("ade.files.conflict.skip"), Resolution::Skip, false).ghost();
-                answer(id, tr!("ade.files.conflict.skip-all"), Resolution::Skip, true).ghost();
-            }
-            .gap(Space::TIGHT);
-        }
+        collapsible(running.question.as_ref().map(|question| {
+                column! {
+                    text(tr!("ade.files.conflict.exists", name = question.source.name()))
+                        .caption()
+                        .medium();
+                    row! {
+                        answer(id, tr!("ade.files.conflict.replace"), Resolution::Replace, false);
+                        answer(id, tr!("ade.files.conflict.keep"), Resolution::Keep, false).secondary();
+                    }
+                    .gap(Space::TIGHT);
+                    row! {
+                        answer(id, tr!("ade.files.conflict.skip"), Resolution::Skip, false).ghost();
+                        answer(id, tr!("ade.files.conflict.skip-all"), Resolution::Skip, true).ghost();
+                    }
+                    .gap(Space::TIGHT);
+                }
+                .gap(Space::TIGHT)
+            })).lead(Space::TIGHT).fill_width();
     }
-    .gap(Space::TIGHT)
     .padding(Inset::xy(6.0, 4.0))
     .fill_width()
 }

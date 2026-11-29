@@ -13,6 +13,12 @@ use crate::picker::picker;
 use crate::session::Session;
 
 const WIDE: f32 = 260.0;
+const PROMPT: &str = "settings-bluetooth-prompt";
+const KNOWN: &str = "settings-bluetooth-known";
+const NEARBY: &str = "settings-bluetooth-nearby";
+const ADAPTER: &str = "settings-bluetooth-adapter";
+const ALIAS: &str = "settings-bluetooth-alias";
+const DISCOVERABLE: &str = "settings-bluetooth-discoverable";
 const FOLLOWING: &str = "settings.bluetooth.following";
 const HEARING: &str = "settings.bluetooth.hearing";
 const REACHING: &str = "settings.bluetooth.reaching";
@@ -117,6 +123,7 @@ impl Bluetooth {
     }
 
     pub(super) fn send(&mut self, request: Request) {
+        motion::reshape();
         let Some(daemon) = &self.daemon else {
             return;
         };
@@ -213,6 +220,7 @@ impl Bluetooth {
     }
 
     fn follow(&mut self, snapshot: Snapshot) {
+        motion::reshape();
         self.snapshot = snapshot;
         if let Some(adapter) = self.adapter()
             && self.name.text() != adapter.alias
@@ -225,6 +233,7 @@ impl Bluetooth {
     }
 
     fn report(&mut self, event: Event) {
+        motion::reshape();
         match event {
             Event::Changed(_) => {}
             Event::Answered { action, error, .. } => {
@@ -311,18 +320,24 @@ fn body(bluetooth: &Bluetooth, adapter: &Adapter) -> impl View {
                     "settings.bluetooth.refused",
                 ),
             );
-            bluetooth
-                .prompt
-                .as_ref()
-                .map(|prompt| pairing::view(prompt, &bluetooth.typed, &bluetooth.snapshot));
+            bluetooth.prompt.as_ref().map(|prompt| {
+                motion::unfold(
+                    PROMPT,
+                    pairing::view(prompt, &bluetooth.typed, &bluetooth.snapshot),
+                )
+            });
             if adapter.powered {
-                devices::known(&bluetooth.snapshot, &adapter.id, waiting);
-                devices::nearby(
-                    &bluetooth.snapshot,
-                    &adapter.id,
-                    adapter.discovering,
-                    waiting,
-                    pairing,
+                devices::known(&bluetooth.snapshot, &adapter.id, waiting)
+                    .map(|known| motion::unfold(KNOWN, known));
+                motion::unfold(
+                    NEARBY,
+                    devices::nearby(
+                        &bluetooth.snapshot,
+                        &adapter.id,
+                        adapter.discovering,
+                        waiting,
+                        pairing,
+                    ),
                 );
             }
         }
@@ -341,37 +356,46 @@ fn radio(bluetooth: &Bluetooth, adapter: &Adapter) -> impl View {
                     .on_toggle(|bluetooth: &mut Bluetooth, on: bool| bluetooth.power(on)),
             );
             if bluetooth.snapshot.adapters.len() > 1 {
-                field(
-                    tr!("settings.bluetooth.adapter"),
-                    picker(
-                        bluetooth
-                            .snapshot
-                            .adapters
-                            .iter()
-                            .position(|listed| listed.id == adapter.id),
-                        bluetooth
-                            .snapshot
-                            .adapters
-                            .iter()
-                            .map(|listed| Label::from(listed.alias.as_str())),
-                        |bluetooth: &mut Bluetooth, index: usize| bluetooth.choose_adapter(index),
+                motion::unfold(
+                    ADAPTER,
+                    field(
+                        tr!("settings.bluetooth.adapter"),
+                        picker(
+                            bluetooth
+                                .snapshot
+                                .adapters
+                                .iter()
+                                .position(|listed| listed.id == adapter.id),
+                            bluetooth
+                                .snapshot
+                                .adapters
+                                .iter()
+                                .map(|listed| Label::from(listed.alias.as_str())),
+                            |bluetooth: &mut Bluetooth, index: usize| bluetooth.choose_adapter(index),
+                        ),
                     ),
                 );
             }
             if adapter.powered {
-                field(
-                    tr!("settings.bluetooth.name"),
-                    text_field(&bluetooth.name)
-                        .on_change(|| {})
-                        .on_submit(|bluetooth: &mut Bluetooth| bluetooth.rename())
-                        .on_blur(|bluetooth: &mut Bluetooth| bluetooth.rename())
-                        .width(WIDE),
+                motion::unfold(
+                    ALIAS,
+                    field(
+                        tr!("settings.bluetooth.name"),
+                        text_field(&bluetooth.name)
+                            .on_change(|| {})
+                            .on_submit(|bluetooth: &mut Bluetooth| bluetooth.rename())
+                            .on_blur(|bluetooth: &mut Bluetooth| bluetooth.rename())
+                            .width(WIDE),
+                    ),
                 );
-                field(
-                    tr!("settings.bluetooth.discoverable"),
-                    switch(adapter.discoverable).on_toggle(|bluetooth: &mut Bluetooth, on: bool| {
-                        bluetooth.discoverable(on);
-                    }),
+                motion::unfold(
+                    DISCOVERABLE,
+                    field(
+                        tr!("settings.bluetooth.discoverable"),
+                        switch(adapter.discoverable).on_toggle(|bluetooth: &mut Bluetooth, on: bool| {
+                            bluetooth.discoverable(on);
+                        }),
+                    ),
                 );
             }
         }

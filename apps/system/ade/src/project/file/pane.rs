@@ -18,6 +18,14 @@ const GLYPH: f32 = 14.0;
 const DOT: f32 = 8.0;
 
 const FIND: &str = "ade-file-find";
+const CHIP: &str = "ade-file-chip";
+const UNSAVED: &str = "ade-file-unsaved";
+const RELOAD: &str = "ade-file-reload";
+const SAVE: &str = "ade-file-save";
+const UNREADABLE: &str = "ade-file-unreadable";
+const FAILED: &str = "ade-file-failed";
+const READING: &str = "ade-file-reading";
+const READABLE: &str = "ade-file-readable";
 
 pub(in crate::project) fn view(viewer: &Viewer, root: &Path, git: &Git) -> Element {
     let Some(shown) = viewer.shown() else {
@@ -26,10 +34,12 @@ pub(in crate::project) fn view(viewer: &Viewer, root: &Path, git: &Git) -> Eleme
     column! {
         strip::view(viewer);
         rule();
-        if let Some(asking) = viewer.asking() {
-            closing_asked(asking, root);
-            rule();
-        }
+        collapsible(viewer.asking().map(|asking| {
+                column! {
+                    closing_asked(asking, root);
+                    rule();
+                }
+            })).fill_width();
         heading(shown, root, git);
         body(shown);
     }
@@ -72,22 +82,25 @@ fn closing_asked(shown: &Shown, root: &Path) -> impl View {
 fn heading(shown: &Shown, root: &Path, git: &Git) -> impl View {
     row! {
         if let Some(state) = git.changed().file(shown.path()) {
-            chip(state);
+            motion::swap((CHIP, state as u8), chip(state));
         }
         mono(named(shown.path(), root), CODE_FONT_SIZE - 1.0)
             .color(palette().text_muted)
             .no_wrap()
             .grow(1.0);
         if shown.is_unsaved() {
-            icon(MaterialSymbol::CIRCLE)
-                .extent(Length::px(DOT))
-                .color(palette().accent);
+            motion::mark(
+                UNSAVED,
+                icon(MaterialSymbol::CIRCLE)
+                    .extent(Length::px(DOT))
+                    .color(palette().accent),
+            );
         }
         if shown.is_stale() {
-            reload();
+            motion::swap(RELOAD, reload());
         }
         if shown.is_readable() {
-            save(shown);
+            motion::swap(SAVE, save(shown));
         }
     }
     .gap(Space::SNUG)
@@ -140,50 +153,58 @@ fn action(symbol: MaterialSymbol, label: Label) -> Button {
 
 fn body(shown: &Shown) -> Element {
     if !shown.is_readable() {
-        return container(match shown.error_message() {
-            Some(error_message) => {
-                warned(MaterialSymbol::ERROR, error_message, palette().danger).any()
-            }
-            None => hint(tr!("ade.file.reading")).any(),
-        })
-        .align_y(Align::Center)
-        .grow(1.0)
-        .fill_width()
-        .any();
+        return motion::swap(
+            UNREADABLE,
+            container(match shown.error_message() {
+                Some(error_message) => motion::swap(
+                    FAILED,
+                    warned(MaterialSymbol::ERROR, error_message, palette().danger),
+                ),
+                None => motion::swap(READING, hint(tr!("ade.file.reading"))),
+            })
+            .align_y(Align::Center)
+            .grow(1.0)
+            .fill_width(),
+        );
     }
 
-    column! {
-        find_mark(FIND);
-        if let Some(banner) = banner(shown) {
-            banner;
-            rule();
+    motion::swap(
+        READABLE,
+        column! {
+            find_mark(FIND);
+            collapsible(banner(shown).map(|banner| {
+                    column! {
+                        banner;
+                        rule();
+                    }
+                })).fill_width();
+            text_editor(shown.document())
+                .language(Language::from_path(shown.path()))
+                .family(Family::parse(font::JETBRAINS_MONO))
+                .font_size(CODE_FONT_SIZE)
+                .line_height((CODE_FONT_SIZE * LINE_HEIGHT_FACTOR).round())
+                .edits(shown.edits())
+                .place(shown.place())
+                .search(shown.search())
+                .wrap(false)
+                .code(true)
+                .autofocus(true)
+                .on_change(act(|project| project.viewer(|viewer, _| viewer.typed())))
+                .grow(1.0)
+                .fill_width()
+                .build()
+                .keyed(("ade-editor", shown.path()))
+                .transition(fade());
+            find_bar(shown.search())
+                .anchored_to(FIND)
+                .replaceable(true)
+                .on_action(given(|project, action: Action| {
+                    project.viewer(|viewer, _| viewer.find(action));
+                }));
         }
-        text_editor(shown.document())
-            .language(Language::from_path(shown.path()))
-            .family(Family::parse(font::JETBRAINS_MONO))
-            .font_size(CODE_FONT_SIZE)
-            .line_height((CODE_FONT_SIZE * LINE_HEIGHT_FACTOR).round())
-            .edits(shown.edits())
-            .place(shown.place())
-            .search(shown.search())
-            .wrap(false)
-            .code(true)
-            .autofocus(true)
-            .on_change(act(|project| project.viewer(|viewer, _| viewer.typed())))
-            .grow(1.0)
-            .fill_width()
-            .build()
-            .keyed(("ade-editor", shown.path()));
-        find_bar(shown.search())
-            .anchored_to(FIND)
-            .replaceable(true)
-            .on_action(given(|project, action: Action| {
-                project.viewer(|viewer, _| viewer.find(action));
-            }));
-    }
-    .grow(1.0)
-    .fill_width()
-    .any()
+        .grow(1.0)
+        .fill_width(),
+    )
 }
 
 fn banner(shown: &Shown) -> Option<Container> {

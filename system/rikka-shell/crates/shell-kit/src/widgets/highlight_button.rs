@@ -2,7 +2,7 @@ use rikka_theme::Corner;
 use rikka_types::{Color, PointerButton, Rect};
 use rikka_ui::{
     Align, Behavior, Element, Event, EventCtx, Handler, IntoHandler, Layout, Length, PaintCtx,
-    Quad, View, Widget, palette, theme,
+    Quad, View, Widget, motion, palette, theme,
 };
 
 const RADIUS: f32 = Corner::Item.radius();
@@ -68,13 +68,15 @@ impl Widget for HighlightButton {
     }
 
     fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
-        if !(ctx.hovered() || self.pressed) {
+        let lit = f32::from(u8::from(ctx.hovered() || self.pressed));
+        let share = ctx.animate_curve("lit", lit, motion::HOVER);
+        if share <= 0.0 {
             return;
         }
         let background = self.background.unwrap_or(palette().background);
         ctx.draw_quad(
             Quad::new(ctx.bounds())
-                .fill(theme().hovered(background))
+                .fill(background.mix(theme().hovered(background), share))
                 .radius(self.radius),
         );
     }

@@ -13,12 +13,15 @@ pub(super) fn sheet(job: &Job) -> Element {
     let frame = match job.phase() {
         Phase::Failed(error) => dialog(
             title,
-            text(animate_ui::error_chain(error))
-                .color(palette().danger)
-                .fill_width(),
+            motion::swap(
+                "failed",
+                text(animate_ui::error_chain(error))
+                    .color(palette().danger)
+                    .fill_width(),
+            ),
         )
         .accept(tr!("animate.export.close"), Animate::close_export),
-        Phase::Done(summary) => dialog(title, done(job, summary))
+        Phase::Done(summary) => dialog(title, motion::swap("done", done(job, summary)))
             .aside(
                 button(text(tr!("animate.export.show")))
                     .ghost()
@@ -27,7 +30,7 @@ pub(super) fn sheet(job: &Job) -> Element {
             .action(button(text(tr!("animate.export.play"))).on_press(Animate::play_export))
             .accept(tr!("animate.export.close"), Animate::close_export),
         Phase::Preparing | Phase::Rendering | Phase::Finishing | Phase::Cancelling => {
-            dialog(title, running(job)).action(
+            dialog(title, motion::swap("running", running(job))).action(
                 button(text(tr!("animate.output.cancel")))
                     .ghost()
                     .enabled(job.can_cancel())
@@ -61,7 +64,7 @@ fn screen(job: &Job) -> impl View {
     let previews = job
         .preview()
         .cloned()
-        .map(|preview| image(preview).fit(ImageFit::Contain).fill().build());
+        .map(|preview| motion::swap("preview", image(preview).fit(ImageFit::Contain).fill()));
     container(column_of(previews.into_iter().collect::<Vec<Element>>()).fill())
         .background(Color::BLACK)
         .radius(Corner::Item)

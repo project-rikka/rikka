@@ -414,6 +414,7 @@ impl Music {
 
     pub(crate) fn toggle_queue(&mut self) {
         let open = !*self.queue_open;
+        motion::reshape();
         self.queue_open.set(open);
     }
 

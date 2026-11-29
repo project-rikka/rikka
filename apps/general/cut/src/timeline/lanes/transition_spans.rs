@@ -4,12 +4,14 @@ use cut_project::{
     Clip, Edge, EditPoint, FrozenFrames, Project, TransitionAlignment, TransitionKind,
 };
 use rikka_app::prelude::*;
+use rikka_ui::motion;
 
 use crate::timeline::rows::{Row, Rows};
 use crate::timeline::scale::Scale;
 use crate::wording;
 
 pub(crate) const BAR: f32 = 14.0;
+const PICKED: &str = "picked";
 const INSET: f32 = 2.0;
 const NARROWEST: f32 = 8.0;
 const GRIP: f32 = 5.0;
@@ -207,14 +209,16 @@ pub(crate) fn paint_bars(
     for bar in bars {
         let rect = bar.rect.translate(origin);
         let picked = selected == Some(bar.edit_point);
-        let edge = match picked {
-            true => palette.accent,
-            false => palette.text.scale_alpha(0.6),
+        let key = (PICKED, bar.edit_point);
+        let pick = match (picked, ctx.is_animating(key)) {
+            (false, false) => 0.0,
+            _ => ctx.progress(key, picked, motion::COLOR, motion::COLOR),
         };
+        let edge = palette.text.scale_alpha(0.6).mix(palette.accent, pick);
         ctx.draw_quad(
             Quad::new(rect)
                 .fill(palette.surface.scale_alpha(FILL))
-                .stroke(if picked { 2.0 } else { 1.0 }, edge)
+                .stroke(1.0 + pick, edge)
                 .radius(Corner::Detail),
         );
         ctx.clipped(rect, |ctx| {

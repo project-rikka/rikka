@@ -21,12 +21,15 @@ pub(crate) fn settled<C: Chat>(attachments: &[Attachment]) -> Flex {
 }
 
 fn attachment_chips<C: Chat>(attachments: &[Attachment], removable: bool) -> Flex {
-    row_of(
-        attachments
-            .iter()
-            .enumerate()
-            .map(|(at, attached)| chip::<C>(at, attached, removable)),
-    )
+    row_of(attachments.iter().enumerate().map(|(at, attached)| {
+        let built = chip::<C>(at, attached, removable);
+        match removable {
+            true => gliding(built)
+                .keyed((attached.name().to_owned(), attached.data().len()))
+                .transition(fade_scale()),
+            false => built,
+        }
+    }))
     .gap(Space::SNUG)
     .align_items(Align::Start)
     .wrap_items()

@@ -30,6 +30,7 @@ use crate::pane;
 use crate::workspace::{ProductState, Workspace, WorkspaceId};
 
 const READING: &str = "drive.children";
+const FORGETTING: &str = "drive.forgetting";
 const THUMBING: &str = "drive.thumbs";
 const THUMBS_PER_WAVE: usize = 30;
 const WAVES_AT_ONCE: usize = 2;
@@ -51,6 +52,7 @@ pub(crate) struct Drive {
     thumbing: Option<LinkId>,
     waves: [bool; WAVES_AT_ONCE],
     transfers: Transfers,
+    leaving: HashSet<u64>,
     viewing: HashMap<LinkId, Viewing>,
     selected: Option<LinkId>,
     visible: Range<usize>,
@@ -85,6 +87,7 @@ impl Drive {
             thumbing: None,
             waves: [false; WAVES_AT_ONCE],
             transfers: Transfers::new(),
+            leaving: HashSet::new(),
             viewing: HashMap::new(),
             selected: None,
             visible: 0..0,
@@ -150,6 +153,10 @@ impl Drive {
 
     pub(crate) fn tile(&mut self, tiles: bool) {
         self.tiles = tiles;
+    }
+
+    pub(crate) fn is_leaving(&self, id: u64) -> bool {
+        self.leaving.contains(&id)
     }
 
     pub(crate) fn sort(&mut self, sorted: SortKey) {
@@ -366,7 +373,18 @@ impl Drive {
     }
 
     pub(crate) fn forget(&mut self, id: u64) {
-        self.transfers.forget(id);
+        if !self.leaving.insert(id) {
+            skip_view();
+            return;
+        }
+        self.after_keyed(
+            (FORGETTING, id),
+            Dismissible::DEPARTURE,
+            move |drive: &mut Drive| {
+                drive.leaving.remove(&id);
+                drive.transfers.forget(id);
+            },
+        );
     }
 
     fn chosen(&self) -> Option<&Entry> {

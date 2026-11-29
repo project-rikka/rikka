@@ -1,6 +1,6 @@
 use rikka_thread::OutputLog;
 
-use crate::card::{CARD_INSET, card, chevron};
+use crate::card::{CARD_INSET, card};
 use crate::mono::{CODE_FONT_SIZE, LINE_HEIGHT_FACTOR, mono};
 use crate::prelude::*;
 use crate::printed::PrintedDocuments;
@@ -75,9 +75,7 @@ fn command_view(command: &CommandCall<'_>, has_output: bool) -> impl View {
             .no_wrap();
         mono(command.command, CODE_FONT_SIZE).color(palette.text).grow(1.0);
         if has_output {
-            icon(chevron(open))
-                .extent(Length::px(CHEVRON_SIZE))
-                .color(palette.text_muted);
+            twistie(open, CHEVRON_SIZE, palette.text_muted);
         }
     }
     .gap(Space::SNUG)

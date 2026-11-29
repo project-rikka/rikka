@@ -76,7 +76,10 @@ pub(super) fn view(chat: &Chat, shown: &Dialog, stage: &'static str) -> Vec<Elem
     let body = column! {
         shaped.body;
         if let Some(error_message) = manage.error_message() {
-            text(error_message.to_owned()).caption().danger().fill_width();
+            motion::unfold(
+                "error",
+                text(error_message.to_owned()).caption().danger().fill_width(),
+            );
         }
     }
     .gap(Space::NORMAL)
@@ -385,8 +388,11 @@ fn invite_view(
             text(tr!("discord.manage.invite-hint")).caption().muted().fill_width();
             row! {
                 match &link {
-                    Some(link) => text(link.clone()).label().semibold().grow(1.0).min_width(0.0).any(),
-                    None => spinner().any(),
+                    Some(link) => motion::swap(
+                        "link",
+                        text(link.clone()).label().semibold().grow(1.0).min_width(0.0),
+                    ),
+                    None => motion::swap("pending", spinner()),
                 };
                 button(text(tr!("discord.manage.copy")))
                     .primary()
@@ -551,7 +557,7 @@ fn prune(
                 .gap(Space::HAIR)
                 .fill_width();
             }
-            text(summary).label().semibold().fill_width();
+            motion::roll(summary.as_str().to_owned(), text(summary).label().semibold().fill_width());
         }
         .gap(Space::SNUG)
         .fill_width()

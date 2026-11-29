@@ -95,9 +95,8 @@ impl Shell {
 
     pub(crate) fn toggle_sidebar(&mut self) {
         let preferences = self.browser.preferences();
-        with_animation(Motion::Emphasized, || {
-            preferences.set_sidebar_expanded(!preferences.sidebar_expanded());
-        });
+        motion::reshape();
+        preferences.set_sidebar_expanded(!preferences.sidebar_expanded());
     }
 
     pub(crate) fn step_space(&mut self, by: isize) {

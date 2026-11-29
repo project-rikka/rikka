@@ -67,10 +67,22 @@ pub(crate) fn framed(
     }
 }
 
-pub(crate) fn remote(url: Option<&str>, symbol: MaterialSymbol, side: f32, radius: f32) -> Element {
-    let source = url
-        .filter(|url| !url.is_empty())
+fn loaded(url: Option<&str>) -> Option<ImageSource> {
+    url.filter(|url| !url.is_empty())
         .and_then(|url| fetched(url).ready().cloned())
-        .map(ImageSource::Bytes);
-    framed(source, symbol, side, radius)
+        .map(ImageSource::Bytes)
+}
+
+pub(crate) fn remote(url: Option<&str>, symbol: MaterialSymbol, side: f32, radius: f32) -> Element {
+    framed(loaded(url), symbol, side, radius)
+}
+
+pub(crate) fn remote_swapping(
+    url: Option<&str>,
+    symbol: MaterialSymbol,
+    side: f32,
+    radius: f32,
+) -> Element {
+    let source = loaded(url);
+    motion::swap(source.is_some(), framed(source, symbol, side, radius))
 }

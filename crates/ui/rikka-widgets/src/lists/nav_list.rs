@@ -2,7 +2,9 @@ use std::rc::Rc;
 
 use rikka_types::{Color, Point, Rect, Size};
 use rikka_ui::text::{Label, TextRun};
-use rikka_ui::{Element, IconSource, Inset, Layout, Length, PaintCtx, Style, Styled, View, Widget};
+use rikka_ui::{
+    Element, IconSource, Inset, Layout, Length, PaintCtx, Style, Styled, View, Widget, motion,
+};
 
 use crate::control::ControlSize;
 use crate::lists::collection::{Collection, Lines, Props, Slot};
@@ -195,6 +197,7 @@ impl Widget for Entry {
             true => palette.on_selection,
             false => palette.text_muted,
         };
+        let foreground = ctx.animate_curve("foreground", foreground, motion::COLOR);
         let mut label_x = row.x() + inset;
         if let Some(icon) = &self.item.icon {
             let size = self.size.icon_size();

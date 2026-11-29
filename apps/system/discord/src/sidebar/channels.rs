@@ -2,7 +2,7 @@ use discord_core::{
     Abilities, Channel, ChannelId, ChannelKind, Picture, SpaceId, StreamKey, UserId, VoiceState,
 };
 use rikka_app::prelude::*;
-use rikka_ui::Handler;
+use rikka_ui::{Handler, hash_of};
 use rikka_widgets::row;
 
 use super::rows::{Look, ROW, kind_symbol, trailing_badge, unread_dot};
@@ -15,6 +15,9 @@ use crate::widgets::{avatar, context_area, live_badge, mark_of};
 const CATEGORY: f32 = 40.0;
 const VOICER: f32 = 30.0;
 const VOICER_AVATAR: f32 = 22.0;
+const CATEGORY_NAME: &str = "category";
+const CHANNEL_NAME: &str = "channel";
+const VOICER_NAME: &str = "voicer";
 
 #[derive(Clone, Debug)]
 enum Line {
@@ -38,6 +41,7 @@ struct ChannelLine {
     nsfw: bool,
     locked: bool,
     seats: Option<(usize, u32)>,
+    chosen: bool,
     joined: bool,
 }
 
@@ -54,13 +58,32 @@ struct VoicerLine {
     joined: bool,
 }
 
+impl Line {
+    fn name(&self) -> u64 {
+        match self {
+            Line::Category { id, .. } => hash_of((CATEGORY_NAME, id)),
+            Line::Channel(channel) => hash_of((CHANNEL_NAME, channel.id)),
+            Line::Voicer(voicer) => hash_of((VOICER_NAME, voicer.user)),
+        }
+    }
+
+    fn chosen(&self) -> bool {
+        matches!(self, Line::Channel(channel) if channel.chosen)
+    }
+}
+
 pub(crate) fn view(chat: &Chat, space: &SpaceId) -> Element {
     let Some(linked) = chat.current() else {
         return spacer().any();
     };
     let lines = lines(chat, linked, space);
+    let chosen = lines.iter().position(Line::chosen);
+    let names: Vec<u64> = lines.iter().map(Line::name).collect();
     lazy_column(lines.len(), move |slot| line(&lines[slot.index]))
         .padding(Inset::xy(Space::SNUG, Space::SNUG))
+        .selected(chosen)
+        .lit(true)
+        .named(move |index| names[index])
         .shows(*space)
         .fill_width()
         .grow(1.0)
@@ -173,6 +196,7 @@ fn channel_line(
             .user_limit
             .filter(|limit| *limit > 0 && channel.kind.is_voice())
             .map(|limit| (connected, limit)),
+        chosen: selected == Some(&channel.id),
         joined: false,
     }
 }
@@ -215,12 +239,7 @@ fn category(id: &ChannelId, name: &str, collapsed: bool, unread: bool) -> Elemen
     };
     let body = container(
         row! {
-            icon(match collapsed {
-                true => MaterialSymbol::CHEVRON_RIGHT,
-                false => MaterialSymbol::EXPAND_MORE,
-            })
-            .extent(Length::px(14.0))
-            .color(ink);
+            twistie(!collapsed, 14.0, ink);
             text(name.to_owned())
                 .caption()
                 .semibold()
@@ -305,7 +324,10 @@ fn channel_row(channel: &ChannelLine) -> Element {
                 false => Space::SNUG,
             },
         ))
-        .background(look.fill())
+        .background(match (channel.chosen, channel.joined) {
+            (false, true) => palette().text.with_alpha(0.1),
+            _ => Color::TRANSPARENT,
+        })
         .radius(Corner::Item)
         .on_press(move |chat: &mut Chat| match voice {
             true => chat.join_voice(&channel_id),

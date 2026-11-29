@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
 use rikka_app::prelude::*;
-use rikka_ui::Element;
+use rikka_ui::{Element, hash_of};
 use rikka_widgets::{column, row};
 
 use crate::accounts;
@@ -15,9 +16,56 @@ const DESTINATION: f32 = 40.0;
 const RECENT: usize = 6;
 const LOGO_SIZE: f32 = 36.0;
 const LOGO_RADIUS: f32 = 10.0;
+const HEADING: u64 = 1 << 32;
+const PAGES: [Page; 4] = [Page::Library, Page::Discover, Page::Skins, Page::Settings];
 
 static LOGO: LazyLock<Arc<[u8]>> =
     LazyLock::new(|| Arc::from(&include_bytes!(env!("RIKKA_LAUNCHER_LOGO"))[..]));
+
+struct Recent {
+    id: String,
+    name: String,
+    picture: Option<PathBuf>,
+    activity: Activity,
+}
+
+enum Entry {
+    Page(Page),
+    Heading,
+    Recent(Recent),
+}
+
+impl Launcher {
+    fn entries(&self) -> Vec<Entry> {
+        let mut entries: Vec<Entry> = PAGES.into_iter().map(Entry::Page).collect();
+        let recent: Vec<Entry> = self
+            .instances
+            .iter()
+            .take(RECENT)
+            .map(|instance| {
+                Entry::Recent(Recent {
+                    id: instance.id.clone(),
+                    name: instance.config.name.clone(),
+                    picture: instance.icon().map(Path::to_path_buf),
+                    activity: self.runs.activity(&instance.id),
+                })
+            })
+            .collect();
+        if !recent.is_empty() {
+            entries.push(Entry::Heading);
+            entries.extend(recent);
+        }
+        entries
+    }
+
+    fn pick_entry(&mut self, at: usize) {
+        match self.entries().into_iter().nth(at) {
+            Some(Entry::Page(page)) => self.go(page),
+            Some(Entry::Recent(recent)) => self.open_instance(recent.id),
+            Some(Entry::Heading) | None => {}
+        }
+    }
+}
 
 pub(crate) fn view(launcher: &Launcher) -> impl View {
     let current = match launcher.page {
@@ -25,21 +73,23 @@ pub(crate) fn view(launcher: &Launcher) -> impl View {
         Page::Instance => Page::Library,
         page => page,
     };
-    let recent: Vec<Element> = launcher
-        .instances
+    let opened = match launcher.page {
+        Page::Instance => launcher.selected.as_deref(),
+        _ => None,
+    };
+    let entries: Rc<[Entry]> = launcher.entries().into();
+    let selected = entries
         .iter()
-        .take(RECENT)
-        .map(|instance| {
-            recent_line(
-                instance.id.clone(),
-                instance.config.name.clone(),
-                instance.icon().map(Path::to_path_buf),
-                launcher.runs.activity(&instance.id),
-                launcher.page == Page::Instance
-                    && launcher.selected.as_deref() == Some(instance.id.as_str()),
-            )
-        })
-        .collect();
+        .position(
+            |entry| matches!(entry, Entry::Recent(recent) if Some(recent.id.as_str()) == opened),
+        )
+        .or_else(|| {
+            entries
+                .iter()
+                .position(|entry| matches!(entry, Entry::Page(page) if *page == current))
+        });
+    let named = Rc::clone(&entries);
+    let reached = Rc::clone(&entries);
     column! {
         row! {
             image(ImageSource::Bytes(Arc::clone(&LOGO)))
@@ -55,19 +105,24 @@ pub(crate) fn view(launcher: &Launcher) -> impl View {
         .gap(Space::SNUG)
         .align_items(Align::Center)
         .padding(Inset::edges(Space::SNUG, Space::SNUG, Space::ROOMY, Space::SNUG));
-        destination(MaterialSymbol::HOME, tr!("launcher.nav.library"), Page::Library, current);
-        destination(MaterialSymbol::EXPLORE, tr!("launcher.nav.discover"), Page::Discover, current);
-        destination(MaterialSymbol::CHECKROOM, tr!("launcher.nav.skins"), Page::Skins, current);
-        destination(MaterialSymbol::SETTINGS, tr!("launcher.nav.settings"), Page::Settings, current);
-        if !recent.is_empty() {
-            text(tr!("launcher.nav.recent"))
-                .caption()
-                .muted()
-                .semibold()
-                .margin(Inset::edges(Space::LOOSE, Space::SNUG, Space::TIGHT, Space::SNUG));
-        }
-        column_of(recent).gap(Space::HAIR).fill_width();
-        spacer().grow(1.0);
+        lazy_column(entries.len(), move |slot| match &entries[slot.index] {
+            Entry::Page(page) => destination(*page, current),
+            Entry::Heading => heading(),
+            Entry::Recent(recent) => recent_line(recent),
+        })
+        .gap(Space::HAIR)
+        .selected(selected)
+        .lit(true)
+        .named(move |at| match &named[at] {
+            Entry::Page(page) => *page as u64,
+            Entry::Heading => HEADING,
+            Entry::Recent(recent) => hash_of(&recent.id),
+        })
+        .reachable(move |at| !matches!(reached[at], Entry::Heading))
+        .activates_on_press(true)
+        .on_activate(|launcher: &mut Launcher, at: usize| launcher.pick_entry(at))
+        .grow(1.0)
+        .fill_width();
         accounts::sidebar_card(launcher);
     }
     .gap(Space::HAIR)
@@ -77,44 +132,65 @@ pub(crate) fn view(launcher: &Launcher) -> impl View {
     .background(palette().surface)
 }
 
-fn destination(symbol: MaterialSymbol, title: Label, page: Page, current: Page) -> Element {
+fn title(page: Page) -> Label {
+    match page {
+        Page::Library | Page::Instance => tr!("launcher.nav.library"),
+        Page::Discover | Page::Project => tr!("launcher.nav.discover"),
+        Page::Skins => tr!("launcher.nav.skins"),
+        Page::Settings => tr!("launcher.nav.settings"),
+    }
+}
+
+fn symbol(page: Page) -> MaterialSymbol {
+    match page {
+        Page::Library | Page::Instance => MaterialSymbol::HOME,
+        Page::Discover | Page::Project => MaterialSymbol::EXPLORE,
+        Page::Skins => MaterialSymbol::CHECKROOM,
+        Page::Settings => MaterialSymbol::SETTINGS,
+    }
+}
+
+fn heading() -> Element {
+    text(tr!("launcher.nav.recent"))
+        .caption()
+        .muted()
+        .semibold()
+        .margin(Inset::edges(
+            Space::LOOSE,
+            Space::SNUG,
+            Space::TIGHT,
+            Space::SNUG,
+        ))
+        .any()
+}
+
+fn destination(page: Page, current: Page) -> Element {
     let chosen = page == current;
     let tint = match chosen {
         true => palette().accent,
         false => palette().text,
     };
-    let glyph = icon(symbol).extent(Length::px(20.0)).color(tint);
+    let glyph = icon(symbol(page)).extent(Length::px(20.0)).color(tint);
     container(
         row! {
             match chosen {
                 true => glyph.filled(),
                 false => glyph,
             };
-            text(title).label().medium().color(tint).no_wrap();
+            text(title(page)).label().medium().color(tint).no_wrap();
         }
         .gap(Space::NORMAL)
         .align_items(Align::Center),
     )
     .padding(Inset::xy(Space::NORMAL, Space::SNUG))
     .radius(Corner::Panel)
-    .background(match chosen {
-        true => palette().accent.with_alpha(0.14),
-        false => Color::TRANSPARENT,
-    })
-    .on_press(move |launcher: &mut Launcher| launcher.go(page))
     .height(DESTINATION)
     .fill_width()
     .any()
 }
 
-fn recent_line(
-    id: String,
-    name: String,
-    picture: Option<PathBuf>,
-    activity: Activity,
-    chosen: bool,
-) -> Element {
-    let dot = match activity {
+fn recent_line(recent: &Recent) -> Element {
+    let dot = match recent.activity {
         Activity::Idle => None,
         Activity::Preparing(_) => Some(palette().warning),
         Activity::Running => Some(palette().success),
@@ -122,12 +198,15 @@ fn recent_line(
     container(
         row! {
             pictures::framed(
-                picture.map(|path| ImageSource::file(Arc::from(path.as_path()))),
+                recent
+                    .picture
+                    .as_deref()
+                    .map(|path| ImageSource::file(Arc::from(path))),
                 MaterialSymbol::SPORTS_ESPORTS,
                 24.0,
                 6.0,
             );
-            text(name).label().no_wrap().grow(1.0).min_width(0.0);
+            text(recent.name.clone()).label().no_wrap().grow(1.0).min_width(0.0);
             dot.map(|tint| {
                 container(spacer())
                     .background(tint)
@@ -140,11 +219,6 @@ fn recent_line(
     )
     .padding(Inset::xy(Space::NORMAL, Space::TIGHT))
     .radius(Corner::Item)
-    .background(match chosen {
-        true => palette().accent.with_alpha(0.10),
-        false => Color::TRANSPARENT,
-    })
-    .on_press(move |launcher: &mut Launcher| launcher.open_instance(id.clone()))
     .fill_width()
     .any()
 }

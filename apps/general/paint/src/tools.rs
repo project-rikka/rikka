@@ -1,4 +1,6 @@
 use rikka_app::prelude::*;
+use std::rc::Rc;
+
 use rikka_widgets::column;
 
 use crate::command::Command;
@@ -10,31 +12,43 @@ const RAIL: f32 = 52.0;
 const TILE: f32 = 40.0;
 const GLYPH: f32 = 22.0;
 const DIVIDER: f32 = 24.0;
+const PADDING: f32 = (RAIL - TILE) / 2.0;
+
+#[derive(Clone, Copy)]
+enum Slot {
+    Tool(Tool),
+    Divider,
+}
 
 pub(crate) fn rail(paint: &Paint) -> impl View {
-    let mut tiles = Vec::new();
+    let mut slots = Vec::new();
     let mut family = None;
     for tool in Tool::ALL {
         if family.is_some_and(|family| family != tool.family()) {
-            tiles.push(
-                rule()
-                    .width(DIVIDER)
-                    .margin(Inset::xy(Space::NONE, Space::TIGHT))
-                    .build(),
-            );
+            slots.push(Slot::Divider);
         }
         family = Some(tool.family());
-        tiles.push(tool_button(tool, paint.tool() == tool).build());
+        slots.push(Slot::Tool(tool));
     }
+    let current = paint.tool();
+    let selected = slots
+        .iter()
+        .position(|slot| matches!(slot, Slot::Tool(tool) if *tool == current));
+    let slots: Rc<[Slot]> = slots.into();
+    let reached = Rc::clone(&slots);
     container(
         column! {
-            scrollable(
-                column_of(tiles)
-                    .gap(Space::TIGHT)
-                    .padding(Space::SNUG)
-                    .align_items(Align::Center)
-                    .fill_width(),
-            )
+            lazy_column(slots.len(), move |at| match slots[at.index] {
+                Slot::Tool(tool) => tool_button(tool, tool == current),
+                Slot::Divider => divider(),
+            })
+            .selected(selected)
+            .lit(true)
+            .focusable(false)
+            .named(|at| at as u64)
+            .reachable(move |at| matches!(reached[at], Slot::Tool(_)))
+            .gap(Space::TIGHT)
+            .padding(Inset::xy(PADDING, Space::SNUG))
             .grow(1.0)
             .fill_width();
             swatches::swatches(paint.colors());
@@ -70,13 +84,31 @@ pub(crate) fn menu(paint: &Paint) -> Vec<MenuItem> {
     items
 }
 
-fn tool_button(tool: Tool, selected: bool) -> impl View {
-    tool_tile(tool.symbol(), GLYPH, selected)
+fn tool_button(tool: Tool, selected: bool) -> Element {
+    let ink = match selected {
+        true => palette().accent,
+        false => palette().text,
+    };
+    container(icon(tool.symbol()).extent(Length::px(GLYPH)).color(ink))
+        .center()
         .on_press(move |paint: &mut Paint| paint.pick(tool))
+        .focusless()
         .size(TILE, TILE)
         .tooltip(
             Command::Pick(tool)
                 .tooltip(tool.name())
                 .side(TooltipSide::After),
         )
+        .any()
+}
+
+fn divider() -> Element {
+    container(
+        rule()
+            .width(DIVIDER)
+            .margin(Inset::xy(Space::NONE, Space::TIGHT)),
+    )
+    .center()
+    .fill_width()
+    .any()
 }

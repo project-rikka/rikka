@@ -1,12 +1,13 @@
 use std::time::SystemTime;
 
 use rikka_ui::{
-    Align, Element, Label, Length, Space, Styled, TextAlign, TextStyled, View, palette, text, tr,
+    Align, Element, Length, Space, Styled, TextAlign, TextStyled, View, palette, text, tr,
 };
 use rikka_weather::Day;
 use rikka_widgets::{column_of, row};
 use shell_feeds::{NameLength, symbol, weekday};
 
+use crate::widgets::kit::rolled;
 use crate::widgets::paint::span;
 use crate::widgets::weather::parts::{WeatherView, chance, sky};
 
@@ -57,19 +58,21 @@ pub(crate) fn days(forecast_view: &WeatherView<'_>, shown: usize) -> Element {
             chance(day.precipitation_chance)
                 .align(TextAlign::End)
                 .width(Length::px(CHANCE));
-            text(Label::from(forecast_view.degrees(day.low)))
-                .label()
-                .muted()
-                .align(TextAlign::End)
-                .no_wrap()
-                .width(Length::px(DEGREES));
+            rolled(forecast_view.degrees(day.low), |low| {
+                low.label()
+                    .muted()
+                    .align(TextAlign::End)
+                    .no_wrap()
+                    .width(Length::px(DEGREES))
+            });
             range.height(Length::px(BAR)).grow(1.0);
-            text(Label::from(forecast_view.degrees(day.high)))
-                .label()
-                .medium()
-                .align(TextAlign::End)
-                .no_wrap()
-                .width(Length::px(DEGREES));
+            rolled(forecast_view.degrees(day.high), |high| {
+                high.label()
+                    .medium()
+                    .align(TextAlign::End)
+                    .no_wrap()
+                    .width(Length::px(DEGREES))
+            });
         }
         .gap(Space::SNUG)
         .align_items(Align::Center)

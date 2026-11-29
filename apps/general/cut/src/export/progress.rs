@@ -14,12 +14,15 @@ pub(crate) fn sheet(cut: &Cut, job: &Job) -> Vec<Element> {
     let frame = match job.phase() {
         Phase::Failed(trouble) => dialog(
             title,
-            text(trouble.to_string())
-                .color(palette().danger)
-                .fill_width(),
+            motion::swap(
+                "failed",
+                text(trouble.to_string())
+                    .color(palette().danger)
+                    .fill_width(),
+            ),
         )
         .accept(tr!("cut.export.close"), Cut::close_export),
-        Phase::Done(summary) => dialog(title, done(cut, summary))
+        Phase::Done(summary) => dialog(title, motion::swap("done", done(cut, summary)))
             .aside(
                 button(text(tr!("cut.export.show")))
                     .ghost()
@@ -31,7 +34,7 @@ pub(crate) fn sheet(cut: &Cut, job: &Job) -> Vec<Element> {
         | Phase::Rendering
         | Phase::Finishing
         | Phase::Cancelling
-        | Phase::Cancelled => dialog(title, running(cut, job)).action(
+        | Phase::Cancelled => dialog(title, motion::swap("running", running(cut, job))).action(
             button(text(tr!("cut.export.cancel")))
                 .ghost()
                 .enabled(job.can_cancel())
@@ -52,7 +55,7 @@ pub(crate) fn sheet(cut: &Cut, job: &Job) -> Vec<Element> {
 fn screen(cut: &Cut) -> impl View {
     let picture = cut
         .export_preview()
-        .map(|preview| image(preview).fit(ImageFit::Contain).fill().build());
+        .map(|preview| motion::swap("preview", image(preview).fit(ImageFit::Contain).fill()));
     container(column_of(picture.into_iter().collect::<Vec<Element>>()).fill())
         .background(Color::BLACK)
         .radius(Corner::Item)
@@ -82,7 +85,7 @@ fn running(cut: &Cut, job: &Job) -> impl View {
     }
     column! {
         screen(cut);
-        bar.fill_width();
+        motion::swap(steady, bar.fill_width());
         row! {
             text(wording::joined(&facts)).caption().grow(1.0);
             if let Some(backend) = job.backend() {

@@ -12,6 +12,8 @@ use crate::project::terminal::{self, Terminal};
 use crate::project::worktree;
 
 const MODELS: f32 = 260.0;
+const WORKTREE: &str = "ade-composer-worktree";
+const GAUGE: &str = "ade-composer-gauge";
 
 const NAMING: usize = 2;
 
@@ -87,10 +89,10 @@ fn controls(ade: &Ade) -> Element {
             models.trigger::<AdeChat>(project.picking_models(), MODELS);
         }
         if let Some(choosing) = project.choosing(&offers).as_ref() {
-            worktree::picker(choosing);
+            motion::swap(WORKTREE, worktree::picker(choosing));
         }
         spacer().grow(1.0);
-        gauge;
+        gauge.map(|gauge| motion::swap(GAUGE, gauge));
         outgoing_message::<AdeChat>(
             runner.is_some_and(Runner::is_shown_running),
             project.draft(),

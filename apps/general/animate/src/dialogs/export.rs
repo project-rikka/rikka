@@ -118,8 +118,14 @@ fn length(exporting: &Exporting) -> impl View {
 fn encoding(exporting: &Exporting) -> impl View {
     let encoding = exporting.encoding();
     let amount = match encoding.rate {
-        Rate::Quality => labelled(tr!("animate.export.quality"), quality(encoding.quality)).build(),
-        Rate::Bitrate => labelled(tr!("animate.export.bitrate"), bitrate(exporting)).build(),
+        Rate::Quality => motion::swap(
+            "quality",
+            labelled(tr!("animate.export.quality"), quality(encoding.quality)),
+        ),
+        Rate::Bitrate => motion::swap(
+            "bitrate",
+            labelled(tr!("animate.export.bitrate"), bitrate(exporting)),
+        ),
     };
     column! {
         heading(tr!("animate.export.encoding"));

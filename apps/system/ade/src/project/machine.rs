@@ -13,6 +13,7 @@ const LEAST: f32 = 150.0;
 const EDGE: f32 = 8.0;
 
 const SCREEN: &str = "ade-screen";
+const BODY: &str = "ade-screen-body";
 
 const GLYPH: f32 = 16.0;
 const SAID: f32 = 12.0;
@@ -61,7 +62,7 @@ pub(super) fn view(machine: &Machine, folded: bool, taking: bool) -> Option<Elem
     let pane = column! {
         heading(folded);
         if !folded {
-            body(machine, display, taking);
+            motion::unfold(BODY, body(machine, display, taking));
         }
     }
     .fill_width();
@@ -96,15 +97,15 @@ fn heading(folded: bool) -> impl View {
 
 fn body(machine: &Machine, display: Display, taking: bool) -> impl View {
     column! {
-        if machine.lost {
-            container(notice(
-                MaterialSymbol::VISIBILITY_OFF,
-                tr!("ade.machine.lost"),
-                palette().danger,
-            ))
-            .padding(Inset::xy(EDGE, 0.0))
-            .fill_width();
-        }
+        collapsible(machine.lost.then(|| {
+                container(notice(
+                    MaterialSymbol::VISIBILITY_OFF,
+                    tr!("ade.machine.lost"),
+                    palette().danger,
+                ))
+                .padding(Inset::xy(EDGE, 0.0))
+                .fill_width()
+            })).fill_width();
         match machine.lit {
             true => screen(machine, display, taking && !machine.lost),
             false => waiting(),

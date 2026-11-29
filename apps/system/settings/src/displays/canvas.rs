@@ -1,7 +1,12 @@
 use rikka_app::prelude::*;
+use rikka_ui::motion;
 use settings_displays::{Bounds, arrangement};
 
 const MARGIN: f32 = 16.0;
+const TILE_RECT: &str = "tile-rect";
+const TILE_FILL: &str = "tile-fill";
+const TILE_EDGE: &str = "tile-edge";
+const TILE_INK: &str = "tile-ink";
 pub(crate) const HEIGHT: f32 = 240.0;
 const RADIUS: f32 = Corner::Item.radius();
 const CHARACTER_WIDTH: f32 = 0.55;
@@ -129,12 +134,22 @@ impl Widget for Canvas {
                 .map(|bounds| (drag.index, bounds))
         });
 
+        let origin = bounds.origin;
         for (index, tile) in self.tiles.iter().enumerate() {
-            let placed = match dragging {
-                Some((drag, bounds)) if drag == index => bounds,
-                _ => tile.bounds,
+            let (placed, held) = match dragging {
+                Some((drag, bounds)) if drag == index => (bounds, true),
+                _ => (tile.bounds, false),
             };
-            self.paint_tile(ctx, tile, fit.to_canvas(placed));
+            let rest = fit.to_canvas(placed).translate(Point::ZERO - origin);
+            let key = (TILE_RECT, tile.number);
+            let seat = match held {
+                true => {
+                    ctx.jump(key, rest);
+                    rest
+                }
+                false => ctx.animate_curve(key, rest, motion::GLIDE),
+            };
+            self.paint_tile(ctx, tile, seat.translate(origin));
         }
     }
 
@@ -209,6 +224,9 @@ impl Canvas {
         } else {
             palette.outline
         };
+        let fill = ctx.animate_curve((TILE_FILL, tile.number), fill, motion::COLOR);
+        let ink = ctx.animate_curve((TILE_INK, tile.number), ink, motion::COLOR);
+        let edge = ctx.animate_curve((TILE_EDGE, tile.number), edge, motion::COLOR);
 
         ctx.draw_quad(
             Quad::new(rect)

@@ -8,6 +8,13 @@ use crate::notice::notice;
 use crate::picker::picker;
 
 const KINDS: f32 = 360.0;
+const READING: &str = "settings-defaults-reading";
+const CATALOGUE: &str = "settings-defaults-catalogue";
+const PICKED: &str = "settings-defaults-picked";
+const NONE: &str = "settings-defaults-none";
+const CHOOSER: &str = "settings-defaults-chooser";
+const NOTHING: &str = "settings-defaults-nothing";
+const KIND_LIST: &str = "settings-defaults-kinds";
 
 pub(crate) fn view(defaults: &Defaults) -> impl View {
     column! {
@@ -31,7 +38,9 @@ pub(crate) fn view(defaults: &Defaults) -> impl View {
             }
             .gap(Space::SNUG)
             .align_items(Align::Center)
-            .build(),
+            .build()
+            .keyed(READING)
+            .transition(fade()),
             Some(Err(reason)) => notice(
                 MaterialSymbol::CLOUD_OFF,
                 palette().warning,
@@ -46,7 +55,9 @@ pub(crate) fn view(defaults: &Defaults) -> impl View {
                 },
             )
             .fill_width()
-            .build(),
+            .build()
+            .keyed(CATALOGUE)
+            .transition(fade()),
         }
     }
     .gap(Space::ROOMY)
@@ -120,12 +131,15 @@ fn chooser<A, F>(
 ) -> impl View {
     row! {
         if choice.offered.is_empty() {
-            text(tr!("settings.defaults.none")).label().muted();
+            motion::swap(NONE, text(tr!("settings.defaults.none")).label().muted());
         } else {
-            picker(
-                choice.position(),
-                choice.offered.iter().map(|app| Label::from(app.name.as_str())),
-                choose,
+            motion::swap(
+                CHOOSER,
+                picker(
+                    choice.position(),
+                    choice.offered.iter().map(|app| Label::from(app.name.as_str())),
+                    choose,
+                ),
             );
         }
         button(icon(MaterialSymbol::RESTART_ALT))
@@ -146,20 +160,23 @@ fn kinds(defaults: &Defaults) -> impl View {
         .picked()
         .and_then(|picked| shown.iter().position(|kind| kind.mime == picked.mime));
     column! {
-        defaults.picked().map(picked);
+        defaults.picked().map(|kind| motion::unfold(PICKED, picked(kind)));
         text_field(defaults.search())
             .placeholder(tr!("settings.defaults.search"))
             .on_change(|| {})
             .fill_width();
         if shown.is_empty() {
-            text(tr!("settings.defaults.nothing")).label().muted();
+            motion::swap(NOTHING, text(tr!("settings.defaults.nothing")).label().muted());
         } else {
-            list(shown.iter().map(|kind| kind_row(kind)))
-                .selected(selected)
-                .control_size(ControlSize::Small)
-                .on_select(Defaults::pick)
-                .height(KINDS)
-                .fill_width();
+            motion::swap(
+                KIND_LIST,
+                list(shown.iter().map(|kind| kind_row(kind)))
+                    .selected(selected)
+                    .control_size(ControlSize::Small)
+                    .on_select(Defaults::pick)
+                    .height(KINDS)
+                    .fill_width(),
+            );
         }
     }
     .gap(Space::NORMAL)

@@ -4,7 +4,7 @@ use std::time::Duration;
 use overview_layout::{Spacing, arrange};
 use rikka_theme::Theme;
 use rikka_types::{CornerRadii, Point, Rect, RoundedRect, Size, WindowView};
-use rikka_ui::{Curve, PaintCtx, Quad, Spring, is_exiting, theme};
+use rikka_ui::{Curve, PaintCtx, Quad, Spring, is_exiting, motion, theme};
 use shell_wallpaper::stage::{CARD_RADIUS, RING_WIDTH, THUMB_RADIUS, draw_fitted_image, lerp_rect};
 
 use super::frame::{COLUMN_SPACING, Frame, ROW_SPACING, from_unit, unit_of};
@@ -16,6 +16,7 @@ const LIFT: f32 = 0.025;
 const SHRUNK: f32 = 0.88;
 const HELD_MOST: f32 = 320.0;
 const LOST: Duration = Duration::from_millis(600);
+const AIM_FILL: f32 = 0.28;
 
 const GLIDE: Curve = Curve::Spring(Spring::DEFAULT_SPATIAL);
 const LIFTING: Curve = Curve::Spring(Spring::new(1.0, 900.0));
@@ -80,6 +81,19 @@ impl Deck {
             let current = index == self.board.showing;
             let aimed = painting.target == Some(space.number);
             let hovered = state.drag.is_none() && state.over == Some(Spot::Thumb(space.number));
+            let tint = ctx.fade(
+                ("thumb-aim", space.number),
+                aimed.then(|| palette.accent.with_alpha(AIM_FILL)),
+                motion::HOVER,
+            );
+            let edge = if current || aimed {
+                Some(palette.accent)
+            } else if hovered {
+                Some(palette.text_muted)
+            } else {
+                None
+            };
+            let edge = ctx.fade(("thumb-edge", space.number), edge, motion::COLOR);
             ctx.with_opacity(spread, |ctx| {
                 ctx.draw_quad(
                     Quad::new(thumb)
@@ -90,8 +104,8 @@ impl Deck {
                     if let Some(picture) = &self.board.backdrop.wallpaper {
                         draw_fitted_image(ctx, thumb, picture);
                     }
-                    if aimed {
-                        ctx.draw_quad(Quad::new(thumb).fill(palette.accent.with_alpha(0.28)));
+                    if let Some(tint) = tint {
+                        ctx.draw_quad(Quad::new(thumb).fill(tint));
                     }
                     let shown = space
                         .panes
@@ -102,13 +116,6 @@ impl Deck {
                         ctx.draw_window(WindowView::new(Arc::clone(&pane.id), rect));
                     }
                 });
-                let edge = if current || aimed {
-                    Some(palette.accent)
-                } else if hovered {
-                    Some(palette.text_muted)
-                } else {
-                    None
-                };
                 if let Some(edge) = edge {
                     ctx.draw_quad(
                         Quad::new(thumb.inflate(RING_WIDTH))
@@ -201,6 +208,7 @@ impl Deck {
         } else {
             None
         };
+        let edge = ctx.fade(("card-edge", space.number), edge, motion::COLOR);
         if let Some(edge) = edge {
             ctx.draw_quad(
                 Quad::new(card.inflate(RING_WIDTH))

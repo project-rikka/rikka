@@ -12,16 +12,20 @@ pub(crate) const STAGE: &str = "paint-stage";
 pub(crate) const SIDE_PANEL: f32 = 296.0;
 
 pub(crate) fn view(paint: &Paint) -> impl View {
-    let body = match paint.active_tab() {
-        Some(tab) => workspace::workspace(paint, tab).any(),
-        None => start::page(paint).any(),
+    let (key, body) = match paint.active_tab() {
+        Some(tab) => ("workspace", workspace::workspace(paint, tab).any()),
+        None => ("start", start::page(paint).any()),
     };
+    let notice = paint.notice().map(|notice| {
+        container(motion::swap(
+            notice.to_string(),
+            banner(notice.clone()).on_dismiss(tr!("paint.notice.dismiss"), Paint::dismiss_notice),
+        ))
+        .fill_width()
+    });
     let workspace = column! {
-        if let Some(notice) = paint.notice() {
-            banner(notice.clone())
-                .on_dismiss(tr!("paint.notice.dismiss"), Paint::dismiss_notice);
-        }
-        container(body).grow(1.0).fill_width();
+        collapsible(notice).fill_width();
+        container(motion::swap(key, body)).grow(1.0).fill_width();
     }
     .fill()
     .build()

@@ -8,13 +8,17 @@ use crate::widgets::glyph_button;
 const GLYPH: f32 = 18.0;
 
 pub(crate) fn view(shell: &Shell) -> Element {
+    collapsible(banner(shell)).fill_width().any()
+}
+
+fn banner(shell: &Shell) -> Option<Container> {
     if !shell
         .browser()
         .services()
         .default_browser
         .prompted(shell.id())
     {
-        return Element::empty();
+        return None;
     }
     let attempt = shell.claim.attempt();
     let (symbol, tint, message) = match &attempt {
@@ -29,27 +33,28 @@ pub(crate) fn view(shell: &Shell) -> Element {
             tr!("browser.default.prompt"),
         ),
     };
-    container(
-        row! {
-            icon(symbol).extent(Length::px(GLYPH)).color(tint);
-            text(message).label().grow(1.0);
-            button(text(tr!("browser.default.make")))
-                .primary()
-                .small()
-                .enabled(attempt != Attempt::Making)
-                .on_press(|shell: &mut Shell| shell.make_default_browser());
-            button(text(tr!("browser.default.never-ask")))
-                .ghost()
-                .small()
-                .on_press(|shell: &mut Shell| shell.stop_asking_default());
-            glyph_button(MaterialSymbol::CLOSE, GLYPH)
-                .on_press(|shell: &mut Shell| shell.dismiss_default_prompt());
-        }
-        .gap(Space::SNUG)
-        .align_items(Align::Center),
+    Some(
+        container(
+            row! {
+                motion::mark(symbol, icon(symbol).extent(Length::px(GLYPH)).color(tint));
+                motion::swap(message.as_str().to_owned(), text(message).label().grow(1.0));
+                button(text(tr!("browser.default.make")))
+                    .primary()
+                    .small()
+                    .enabled(attempt != Attempt::Making)
+                    .on_press(|shell: &mut Shell| shell.make_default_browser());
+                button(text(tr!("browser.default.never-ask")))
+                    .ghost()
+                    .small()
+                    .on_press(|shell: &mut Shell| shell.stop_asking_default());
+                glyph_button(MaterialSymbol::CLOSE, GLYPH)
+                    .on_press(|shell: &mut Shell| shell.dismiss_default_prompt());
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center),
+        )
+        .padding(Inset::xy(Space::NORMAL, Space::SNUG))
+        .background(palette().surface)
+        .fill_width(),
     )
-    .padding(Inset::xy(Space::NORMAL, Space::SNUG))
-    .background(palette().surface)
-    .fill_width()
-    .any()
 }

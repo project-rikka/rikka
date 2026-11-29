@@ -155,14 +155,24 @@ pub(crate) fn caption_bar(manager: &Manager) -> Option<CaptionBar> {
         .align_items(Align::Center),
     );
     bar = match *manager.tab {
-        Tab::Processes => bar.center(scope(
-            |manager: &mut Manager| &mut manager.processes,
-            processes::search_field(&manager.processes),
-        )),
-        Tab::Details => bar.center(scope(
-            |manager: &mut Manager| &mut manager.details,
-            processes::search_field(&manager.details),
-        )),
+        Tab::Processes => bar.center(
+            scope(
+                |manager: &mut Manager| &mut manager.processes,
+                processes::search_field(&manager.processes),
+            )
+            .build()
+            .keyed(Tab::Processes.index())
+            .transition(fade()),
+        ),
+        Tab::Details => bar.center(
+            scope(
+                |manager: &mut Manager| &mut manager.details,
+                processes::search_field(&manager.details),
+            )
+            .build()
+            .keyed(Tab::Details.index())
+            .transition(fade()),
+        ),
         Tab::Performance => bar,
     };
     if let Some(error) = manager.error() {
@@ -174,7 +184,10 @@ pub(crate) fn caption_bar(manager: &Manager) -> Option<CaptionBar> {
                 text(error.clone()).caption().no_wrap();
             }
             .gap(Space::TIGHT)
-            .align_items(Align::Center),
+            .align_items(Align::Center)
+            .build()
+            .keyed(error.to_string())
+            .transition(fade()),
         );
     }
     Some(bar.into())

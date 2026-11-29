@@ -26,6 +26,7 @@ pub(super) fn view(shell: &Shell) -> Element {
         .aim(move |menus: &mut Menus| menus.aim(Subject::Space(id)))
         .build()
         .keyed(key_of(RailCell::Space(id)))
+        .transition(pop())
     });
     let adding = cell(
         glyph(MaterialSymbol::ADD, palette().text_muted),

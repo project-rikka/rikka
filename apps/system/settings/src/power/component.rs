@@ -56,7 +56,10 @@ impl Page for PowerPage {
         stream_keyed(
             FOLLOWING_POWER,
             daemons.power.changes(),
-            |page: &mut PowerPage, state: rikka_power::State| page.power = state,
+            |page: &mut PowerPage, state: rikka_power::State| {
+                motion::reshape();
+                page.power = state;
+            },
         );
         stream_keyed(
             FOLLOWING_BATTERY,
@@ -66,7 +69,10 @@ impl Page for PowerPage {
         stream_keyed(
             FOLLOWING_PROFILES,
             daemons.profiles.changes(),
-            |page: &mut PowerPage, state: rikka_power_profiles::State| page.profiles = state,
+            |page: &mut PowerPage, state: rikka_power_profiles::State| {
+                motion::reshape();
+                page.profiles = state;
+            },
         );
         self.read_history();
     }
@@ -138,6 +144,7 @@ impl PowerPage {
     }
 
     fn follow_battery(&mut self, state: rikka_battery::State) {
+        motion::reshape();
         if state.history != self.battery.history {
             self.history = Rc::new(state.history.clone());
             self.read_at = SystemTime::now();

@@ -47,6 +47,7 @@ fn site_tile(site: &Place, tab: TabId, store: &Store) -> Element {
     .aim(move |menus: &mut Menus| menus.aim(Subject::TopSite(place)))
     .build()
     .keyed(place)
+    .transition(pop())
 }
 
 pub(crate) fn menu(shell: &Shell, place: PlaceId) -> Entries {

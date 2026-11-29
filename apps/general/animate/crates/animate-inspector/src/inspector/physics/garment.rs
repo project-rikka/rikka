@@ -20,35 +20,43 @@ pub(super) fn garment(desk: Desk<'_>) -> Option<Element> {
         .focusless()
         .enabled(garment.detailed || !garment.tuning.is_neutral())
         .on_press(desk.act(move |studio| studio.reset_piece(key)));
-    let mut parts = vec![
-        row_of([
-            text(piece.name.clone()).bold().no_wrap().any(),
-            spacer().grow(1.0).any(),
-            reset.any(),
-        ])
-        .gap(Space::TIGHT)
-        .align_items(Align::Center)
-        .fill_width()
-        .any(),
-    ];
-    match desk.mode() {
-        Mode::Easy => parts.extend(knobs(desk, Tuned::Piece(key), &garment.tuning)),
+    let heading = row_of([
+        text(piece.name.clone()).bold().no_wrap().any(),
+        spacer().grow(1.0).any(),
+        reset.any(),
+    ])
+    .gap(Space::TIGHT)
+    .align_items(Align::Center)
+    .fill_width()
+    .any();
+    let body = match desk.mode() {
+        Mode::Easy => motion::swap(
+            "easy",
+            column_of(knobs(desk, Tuned::Piece(key), &garment.tuning).collect::<Vec<_>>())
+                .gap(Space::TIGHT)
+                .fill_width(),
+        ),
         Mode::Detail => {
+            let mut sections = Vec::new();
             for section in FieldSection::ALL {
-                parts.push(
+                sections.push(
                     text(wording::style_section(section))
                         .caption()
                         .bold()
                         .no_wrap()
                         .any(),
                 );
-                parts.extend(
+                sections.extend(
                     Field::for_section(section).map(|field| field_row(desk, key, &garment, field)),
                 );
             }
+            motion::swap("detail", column_of(sections).gap(Space::TIGHT).fill_width())
         }
-    }
-    Some(framed(parts))
+    };
+    Some(motion::unfold(
+        piece.name.clone(),
+        framed(vec![heading, body]),
+    ))
 }
 
 fn field_row(desk: Desk<'_>, key: PieceKey, garment: &Garment, field: Field) -> Element {
@@ -93,11 +101,10 @@ fn field_row(desk: Desk<'_>, key: PieceKey, garment: &Garment, field: Field) -> 
                 .any();
             let mut parts = vec![toggle];
             if let Some(value) = optional {
-                parts.push(
-                    container(number(desk, key, field, value, true))
-                        .grow(1.0)
-                        .any(),
-                );
+                parts.push(motion::unfold(
+                    "value",
+                    container(number(desk, key, field, value, true)).grow(1.0),
+                ));
             }
             labelled(
                 label,

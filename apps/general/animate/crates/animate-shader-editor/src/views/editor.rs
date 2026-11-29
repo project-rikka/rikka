@@ -28,22 +28,24 @@ const PROBLEMS_WIDTH: f32 = 360.0;
 pub fn node_editor(desk: Desk<'_>) -> impl View {
     let shader = desk.shader();
     let graph = match shader.graph() {
-        Some(_) => canvas_area(desk).any(),
-        None => status_page(MaterialSymbol::SHAPES, tr!("animate.shader.no_materials"))
-            .action(
-                button(text(tr!("animate.shader.new_material")))
-                    .small()
-                    .focusless()
-                    .on_press(desk.act(|studio| {
-                        studio.add_material(Starter::Empty);
-                    })),
-            )
-            .fill()
-            .any(),
+        Some(_) => motion::swap("graph", canvas_area(desk)),
+        None => motion::swap(
+            "none",
+            status_page(MaterialSymbol::SHAPES, tr!("animate.shader.no_materials"))
+                .action(
+                    button(text(tr!("animate.shader.new_material")))
+                        .small()
+                        .focusless()
+                        .on_press(desk.act(|studio| {
+                            studio.add_material(Starter::Empty);
+                        })),
+                )
+                .fill(),
+        ),
     };
     let body = match (shader.tab(), desk.slot_figure()) {
         (Tab::Material, Some(figure)) => row_of([
-            slots::slots(desk, figure),
+            motion::advance("slots", slots::slots(desk, figure)),
             rule_upright().any(),
             container(graph).grow(1.0).fill_height().any(),
         ])
@@ -51,34 +53,32 @@ pub fn node_editor(desk: Desk<'_>) -> impl View {
         .any(),
         _ => graph,
     };
-    let mut parts = vec![
+    let notice = shader.notice().map(|notice| {
+        container(
+            row_of([
+                text(notice.to_owned())
+                    .caption()
+                    .color(palette().danger)
+                    .grow(1.0)
+                    .any(),
+                glyph(MaterialSymbol::CLOSE)
+                    .ghost()
+                    .on_press(desk.act(|studio| studio.dismiss_notice()))
+                    .tooltip(tr!("animate.shader.dismiss")),
+            ])
+            .gap(Space::TIGHT)
+            .align_items(Align::Center)
+            .fill_width(),
+        )
+        .padding(Inset::xy(12.0, 4.0))
+        .fill_width()
+    });
+    let parts = vec![
         header(desk).any(),
         rule().any(),
         container(body).grow(1.0).fill_width().any(),
+        collapsible(notice).fill_width().any(),
     ];
-    if let Some(notice) = shader.notice() {
-        parts.push(
-            container(
-                row_of([
-                    text(notice.to_owned())
-                        .caption()
-                        .color(palette().danger)
-                        .grow(1.0)
-                        .any(),
-                    glyph(MaterialSymbol::CLOSE)
-                        .ghost()
-                        .on_press(desk.act(|studio| studio.dismiss_notice()))
-                        .tooltip(tr!("animate.shader.dismiss")),
-                ])
-                .gap(Space::TIGHT)
-                .align_items(Align::Center)
-                .fill_width(),
-            )
-            .padding(Inset::xy(12.0, 4.0))
-            .fill_width()
-            .any(),
-        );
-    }
     container(column_of(parts).fill())
         .background(palette().surface)
         .fill()
@@ -356,14 +356,17 @@ fn problems_chip(desk: Desk<'_>, at: &GraphRef) -> Element {
     let status = desk.status_of(at);
     let (label, color) = wording::status(&status);
     let failed = matches!(status, Status::Failed(_));
-    button(text(label).caption().color(color).no_wrap())
-        .ghost()
-        .small()
-        .focusless()
-        .enabled(failed)
-        .on_press(desk.act(|studio| studio.toggle_popup(Popup::Problems)))
-        .build()
-        .keyed(PROBLEMS)
+    button(motion::swap(
+        label.to_string(),
+        text(label).caption().color(color).no_wrap(),
+    ))
+    .ghost()
+    .small()
+    .focusless()
+    .enabled(failed)
+    .on_press(desk.act(|studio| studio.toggle_popup(Popup::Problems)))
+    .build()
+    .keyed(PROBLEMS)
 }
 
 fn problems_list(desk: Desk<'_>, at: &GraphRef) -> Option<Element> {
@@ -418,7 +421,8 @@ fn canvas_area(desk: Desk<'_>) -> impl View {
                         "animate-shader-graph",
                         format!("{at:?}"),
                         format!("{:?}", shader.scope()),
-                    )),
+                    ))
+                    .transition(fade()),
             );
         }
     }

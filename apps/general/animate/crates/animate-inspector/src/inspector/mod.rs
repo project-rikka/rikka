@@ -61,57 +61,94 @@ fn scrolled(body: Element) -> Element {
 }
 
 fn motion(desk: Desk<'_>) -> Element {
+    let (layout, body) = layout(desk);
+    motion::swap((layout, desk.subject()), body)
+}
+
+fn layout(desk: Desk<'_>) -> (&'static str, Element) {
     if let Some(placement) = desk
         .subject()
         .and_then(PropRole::of)
         .and_then(|role| prop::prop(desk, role))
     {
-        return column! {
-            placement;
-            rule();
-            detail(desk);
-        }
-        .gap(Space::SNUG)
-        .fill_width()
-        .any();
+        return (
+            "prop",
+            column! {
+                placement;
+                rule();
+                detail(desk);
+            }
+            .gap(Space::SNUG)
+            .fill_width()
+            .any(),
+        );
     }
     if desk.subject() == Some(Subject::Wind) {
-        return column! {
-            wind::wind(desk);
-            rule();
-            detail(desk);
-        }
-        .gap(Space::SNUG)
-        .fill_width()
-        .any();
+        return (
+            "wind",
+            column! {
+                wind::wind(desk);
+                rule();
+                detail(desk);
+            }
+            .gap(Space::SNUG)
+            .fill_width()
+            .any(),
+        );
     }
     if let Some(emitter) = desk.chosen_emitter() {
-        return column! {
-            liquid::liquid(desk, emitter);
-            rule();
+        return (
+            "liquid",
+            column! {
+                liquid::liquid(desk, emitter);
+                rule();
+                detail(desk);
+            }
+            .gap(Space::SNUG)
+            .fill_width()
+            .any(),
+        );
+    }
+    if desk.is_easy_mode() {
+        return ("easy", easy::easy(desk).any());
+    }
+    let styled = desk.automation().is_some().then(|| {
+        motion::unfold(
+            "style",
+            column! {
+                style::style(desk);
+                rule();
+            }
+            .gap(Space::SNUG)
+            .fill_width(),
+        )
+    });
+    let listed = morphs::morphs(desk).map(|morphs| {
+        motion::unfold(
+            "morphs",
+            column! {
+                morphs;
+                rule();
+            }
+            .gap(Space::SNUG)
+            .fill_width(),
+        )
+    });
+    (
+        "detail",
+        column! {
+            if let Some(styled) = styled {
+                styled;
+            }
+            if let Some(listed) = listed {
+                listed;
+            }
             detail(desk);
         }
         .gap(Space::SNUG)
         .fill_width()
-        .any();
-    }
-    if desk.is_easy_mode() {
-        return easy::easy(desk).any();
-    }
-    column! {
-        if desk.automation().is_some() {
-            style::style(desk);
-            rule();
-        }
-        if let Some(morphs) = morphs::morphs(desk) {
-            morphs;
-            rule();
-        }
-        detail(desk);
-    }
-    .gap(Space::SNUG)
-    .fill_width()
-    .any()
+        .any(),
+    )
 }
 
 fn detail(desk: Desk<'_>) -> impl View {

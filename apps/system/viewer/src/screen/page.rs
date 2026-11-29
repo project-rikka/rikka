@@ -166,24 +166,27 @@ impl Page {
 
     pub(crate) fn stage(&self) -> Element {
         if let Some(error) = &self.error {
-            return status_page(MaterialSymbol::ERROR, error.clone())
-                .grow(1.0)
-                .build();
+            return motion::swap(
+                "error",
+                status_page(MaterialSymbol::ERROR, error.clone()).grow(1.0),
+            );
         }
         if self.read.is_none() {
-            return container(spinner()).center().grow(1.0).build();
+            return motion::swap("loading", container(spinner()).center().grow(1.0));
         }
-        column! {
-            find_mark(FIND);
-            page_stack(self.at(), self.body()).grow(1.0).fill_width();
-            find_bar(&self.search)
-                .anchored_to(FIND)
-                .replaceable(!self.preview)
-                .on_action(|page: &mut Page, action| page.find(action));
-        }
-        .grow(1.0)
-        .fill_width()
-        .build()
+        motion::swap(
+            "content",
+            column! {
+                find_mark(FIND);
+                page_stack(self.at(), self.body()).grow(1.0).fill_width();
+                find_bar(&self.search)
+                    .anchored_to(FIND)
+                    .replaceable(!self.preview)
+                    .on_action(|page: &mut Page, action| page.find(action));
+            }
+            .grow(1.0)
+            .fill_width(),
+        )
     }
 
     fn at(&self) -> usize {
@@ -259,9 +262,12 @@ impl Page {
                 );
                 if !self.preview {
                     let (line, column) = self.document.caret_line_column();
-                    bar::detail(
-                        tr!("viewer.text.caret", line = line + 1, column = column + 1),
-                        palette.text_muted,
+                    motion::advance(
+                        "caret",
+                        bar::detail(
+                            tr!("viewer.text.caret", line = line + 1, column = column + 1),
+                            palette.text_muted,
+                        ),
                     );
                 }
                 if read.truncated {
@@ -286,26 +292,41 @@ impl Page {
         )
     }
 
-    fn state(&self) -> Option<impl View> {
+    fn state(&self) -> Option<Element> {
         let palette = palette();
         if self.saving {
-            return Some(bar::detail(tr!("viewer.text.saving"), palette.text_muted));
+            return Some(motion::swap(
+                "saving",
+                bar::detail(tr!("viewer.text.saving"), palette.text_muted),
+            ));
         }
         if self.document.is_modified() {
-            return Some(bar::detail(tr!("viewer.text.modified"), palette.warning));
+            return Some(motion::swap(
+                "modified",
+                bar::detail(tr!("viewer.text.modified"), palette.warning),
+            ));
         }
         match self.saved.as_ref()? {
-            Err(error) => Some(bar::detail(
-                tr!("viewer.text.unsaved", reason = error.to_string().as_str()),
-                palette.danger,
+            Err(error) => Some(motion::swap(
+                "unsaved",
+                bar::detail(
+                    tr!("viewer.text.unsaved", reason = error.to_string().as_str()),
+                    palette.danger,
+                ),
             )),
-            Ok(report) if report.lossy => Some(bar::detail(
-                tr!("viewer.text.lossy", encoding = report.encoding),
-                palette.warning,
+            Ok(report) if report.lossy => Some(motion::swap(
+                "lossy",
+                bar::detail(
+                    tr!("viewer.text.lossy", encoding = report.encoding),
+                    palette.warning,
+                ),
             )),
-            Ok(report) if report.encoding != self.read.as_ref()?.encoding => Some(bar::detail(
-                tr!("viewer.text.converted", encoding = report.encoding),
-                palette.warning,
+            Ok(report) if report.encoding != self.read.as_ref()?.encoding => Some(motion::swap(
+                "converted",
+                bar::detail(
+                    tr!("viewer.text.converted", encoding = report.encoding),
+                    palette.warning,
+                ),
             )),
             Ok(_) => None,
         }

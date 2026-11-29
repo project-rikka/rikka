@@ -8,7 +8,7 @@ use rikka_compositor_types::OutputId;
 use super::track::Track;
 use crate::render::{Leaving, Visual};
 
-const SWITCH: Curve = Motion::Emphasized.curve(Property::Spatial);
+const SWITCH: Curve = Motion::Standard.curve(Property::Spatial);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum SlidePosition {

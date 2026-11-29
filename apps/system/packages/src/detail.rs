@@ -49,7 +49,10 @@ fn header(line: &Line<'_>) -> impl View {
                 text(line.version.to_owned()).label().muted();
             }
             if let Some(label) = line.mark.label() {
-                pane::badge(label.to_string(), line.mark.tint(&palette()));
+                motion::mark(
+                    label.to_string(),
+                    pane::badge(label.to_string(), line.mark.tint(&palette())),
+                );
             }
             if line.unfree {
                 pane::badge(tr!("packages.detail.unfree").to_string(), palette().warning);
@@ -64,9 +67,9 @@ fn header(line: &Line<'_>) -> impl View {
 
 fn actions(line: &Line<'_>, busy: bool) -> impl View {
     row! {
-        choice(line, busy);
+        motion::swap(line.mark.is_included(), choice(line, busy));
         if line.mark.is_pending() {
-            revert(line.attribute.to_owned(), busy);
+            motion::unfold("revert", revert(line.attribute.to_owned(), busy));
         }
     }
     .gap(Space::SNUG)

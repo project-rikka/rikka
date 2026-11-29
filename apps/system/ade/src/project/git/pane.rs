@@ -16,6 +16,12 @@ use crate::project::git::subject::Subject;
 use crate::project::git::{SMALL, at_git, at_git_given, head, history, primary};
 use crate::project::places::Places;
 
+const READING: &str = "ade-git-reading";
+const UNVERSIONED: &str = "ade-git-unversioned";
+const REPOSITORY: &str = "ade-git-repository";
+const UNCHANGED: &str = "ade-git-unchanged";
+const CHANGES: &str = "ade-git-changes";
+
 const LINE: f32 = 18.0;
 const SHORTEST: f32 = 56.0;
 const TALLEST: f32 = 112.0;
@@ -25,22 +31,28 @@ pub(in crate::project) fn view(git: &Git, places: &Places) -> impl View {
     let showing = git.showing();
     column! {
         if standing == Standing::Asking {
-            hint(tr!("ade.git.reading"));
+            motion::swap(READING, hint(tr!("ade.git.reading")));
         } else if standing == Standing::Unversioned {
-            hint(tr!("ade.git.unversioned"));
+            motion::swap(UNVERSIONED, hint(tr!("ade.git.unversioned")));
         } else {
-            head::view(git);
-            looking(showing);
-            rule();
-            page_stack(showing.at(), shown(git, places, showing))
+            motion::swap(
+                REPOSITORY,
+                column! {
+                    head::view(git);
+                    looking(showing);
+                    rule();
+                    page_stack(showing.at(), shown(git, places, showing))
+                        .grow(1.0)
+                        .fill_width();
+                }
+                .gap(Space::SNUG)
                 .grow(1.0)
-                .fill_width();
+                .fill_width(),
+            );
         }
-        if let Some(error_message) = git.error_message() {
-            notice(MaterialSymbol::ERROR, error_message, palette().danger);
-        }
+        collapsible(git.error_message()
+                .map(|error_message| notice(MaterialSymbol::ERROR, error_message, palette().danger))).lead(Space::SNUG).fill_width();
     }
-    .gap(Space::SNUG)
     .grow(1.0)
     .fill_width()
 }
@@ -79,7 +91,7 @@ fn looking(showing: Showing) -> impl View {
 fn changes(git: &Git) -> Element {
     let changes = grouped(git.status().changes());
     if changes.is_empty() {
-        return hint(tr!("ade.git.unchanged")).any();
+        return motion::swap(UNCHANGED, hint(tr!("ade.git.unchanged")));
     }
 
     let open = match git.shown() {
@@ -90,22 +102,24 @@ fn changes(git: &Git) -> Element {
     let paths: Rc<[Option<PathBuf>]> = paths.into();
     let at = open.and_then(|open| paths.iter().position(|path| path.as_deref() == Some(open)));
 
-    column! {
-        all(git, changes.len());
-        list(items)
-            .selected(at)
-            .control_size(ControlSize::Small)
-            .on_select(at_git_given(move |git, index: usize| {
-                match paths.get(index).and_then(Option::clone) {
-                    Some(path) => git.show(Subject::File(path)),
-                    None => skip_view(),
-                }
-            }))
-            .fill_width();
-    }
-    .gap(Space::HAIR)
-    .fill_width()
-    .any()
+    motion::swap(
+        CHANGES,
+        column! {
+            all(git, changes.len());
+            list(items)
+                .selected(at)
+                .control_size(ControlSize::Small)
+                .on_select(at_git_given(move |git, index: usize| {
+                    match paths.get(index).and_then(Option::clone) {
+                        Some(path) => git.show(Subject::File(path)),
+                        None => skip_view(),
+                    }
+                }))
+                .fill_width();
+        }
+        .gap(Space::HAIR)
+        .fill_width(),
+    )
 }
 
 #[derive(Default)]

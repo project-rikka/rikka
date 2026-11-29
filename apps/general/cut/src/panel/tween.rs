@@ -11,24 +11,32 @@ pub(crate) fn tween(clip: &Clip, frame: i64) -> impl View {
     let moving = switch(tween.is_some())
         .control_size(ControlSize::Small)
         .enabled(clip.can_tween())
-        .on_toggle(|cut: &mut Cut, on: bool| cut.set_tween(on))
+        .on_toggle(|cut: &mut Cut, on: bool| {
+            motion::reshape();
+            cut.set_tween(on);
+        })
         .build();
     let rows = match tween {
         Some(tween) => vec![
-            endpoints(&tween, frame),
-            easing_row(
-                tr!("cut.tween.easing"),
-                (EASING, clip.id()),
-                tween.easing,
-                |cut: &mut Cut, anchor: Anchor| cut.open_tween_easing(anchor),
+            motion::unfold("cut-endpoints", endpoints(&tween, frame)),
+            motion::unfold(
+                "cut-easing",
+                easing_row(
+                    tr!("cut.tween.easing"),
+                    (EASING, clip.id()),
+                    tween.easing,
+                    |cut: &mut Cut, anchor: Anchor| cut.open_tween_easing(anchor),
+                ),
             ),
-            button(text(tr!("cut.tween.reverse")).no_wrap())
-                .small()
-                .ghost()
-                .focusless()
-                .on_press(Cut::reverse_tween)
-                .fill_width()
-                .build(),
+            motion::unfold(
+                "cut-reverse",
+                button(text(tr!("cut.tween.reverse")).no_wrap())
+                    .small()
+                    .ghost()
+                    .focusless()
+                    .on_press(Cut::reverse_tween)
+                    .fill_width(),
+            ),
         ],
         None => Vec::new(),
     };

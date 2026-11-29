@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use proton_codes::StoredCode;
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::codes::Codes;
@@ -49,24 +50,32 @@ pub(crate) fn view(codes: &Codes) -> Element {
 
     if filtered.is_empty() {
         return match codes.is_syncing() || codes.is_recalling() {
-            true => pane::working(tr!("proton.codes.reading")).build(),
-            false => pane::nothing(MaterialSymbol::PASSWORD, tr!("proton.codes.empty")).build(),
+            true => motion::swap("reading", pane::working(tr!("proton.codes.reading"))),
+            false => motion::swap(
+                "empty",
+                pane::nothing(MaterialSymbol::PASSWORD, tr!("proton.codes.empty")),
+            ),
         };
     }
 
     let now = codes.now();
+    let named = Arc::clone(&filtered);
 
-    lazy_column(filtered.len(), move |slot| {
-        cell(&filtered[slot.index], now).fill_width().height(ROW)
-    })
-    .uniform(ROW)
-    .place(codes.place())
-    .grow(1.0)
-    .fill_width()
-    .build()
+    motion::swap(
+        "codes",
+        lazy_column(filtered.len(), move |slot| {
+            cell(&filtered[slot.index], now).fill_width().height(ROW)
+        })
+        .uniform(ROW)
+        .named(move |at| hash_of(named[at].id()))
+        .orders_by(codes.store().filter())
+        .place(codes.place())
+        .grow(1.0)
+        .fill_width(),
+    )
 }
 
-fn cell(entry: &StoredCode, now: jiff::Timestamp) -> Element {
+fn cell(entry: &StoredCode, now: jiff::Timestamp) -> Container {
     let code = entry.code_at(now);
     let id = entry.id().to_owned();
     let editing = id.clone();
@@ -95,11 +104,7 @@ fn cell(entry: &StoredCode, now: jiff::Timestamp) -> Element {
             if let Some(code) = &code {
                 gauge(code.remaining_fraction()).width(46.0);
                 text(format!("{}s", code.remaining)).caption().muted().no_wrap();
-                button(icon(MaterialSymbol::CONTENT_COPY).extent(Length::px(15.0)))
-                    .ghost()
-                    .small()
-                    .icon_only()
-                    .on_press(move |codes: &mut Codes| codes.copy(&id));
+                copy_button(code.now.clone());
             }
             button(icon(MaterialSymbol::EDIT).extent(Length::px(15.0)))
                 .ghost()
@@ -118,5 +123,4 @@ fn cell(entry: &StoredCode, now: jiff::Timestamp) -> Element {
     )
     .padding(Inset::xy(16.0, 10.0))
     .fill_width()
-    .build()
 }

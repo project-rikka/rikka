@@ -54,6 +54,8 @@ pub(crate) struct PointerState {
     held_keys: HeldKeys,
     caret: Option<Rect>,
     menu: ContextMenu,
+    guides: Vec<guides::Guide>,
+    selection_seen: bool,
 }
 
 impl std::fmt::Debug for PointerState {

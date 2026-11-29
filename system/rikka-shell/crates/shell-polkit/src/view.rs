@@ -3,7 +3,7 @@ use rikka_theme::Corner;
 use rikka_types::{Key, Modifiers};
 use rikka_ui::{
     Align, Curve, DurationToken, Element, Justify, Label, Length, MaterialSymbol, Motion, Property,
-    Space, Spring, Styled, TextStyled, View, fade, is_exiting, palette, scale, text, tr,
+    Space, Spring, Styled, TextStyled, View, fade, is_exiting, motion, palette, scale, text, tr,
 };
 use rikka_widgets::{
     ControlSize, button, column, combo, container, icon, row, spacer, spinner, text_field,
@@ -25,6 +25,7 @@ const ENTER_FROM: f32 = 0.93;
 const ASKED: &str = "polkit.asked";
 const TROUBLE: &str = "polkit.trouble";
 const DETAILS: &str = "polkit.details";
+const DETAIL_BODY: &str = "polkit.detail-body";
 const ACTIONS: &str = "polkit.actions";
 
 pub(crate) const EXIT_DURATION: DurationToken = DurationToken::Short4;
@@ -66,11 +67,14 @@ fn panel(dialog: &Dialog, ask: &Ask) -> Element {
         heading(ask);
         who(ask);
         match &ask.question {
-            Some(question) => question_view(dialog, question).build().keyed(ASKED),
-            None => working().build().keyed(ASKED),
+            Some(question) => motion::swap(
+                (ASKED, Some(question.serial)),
+                question_view(dialog, question),
+            ),
+            None => motion::swap((ASKED, None::<u64>), working()),
         }
         if let Some(trouble) = trouble(ask) {
-            trouble.build().keyed(TROUBLE);
+            motion::unfold(TROUBLE, trouble);
         }
         details(dialog, ask).build().keyed(DETAILS);
         actions(ask).build().keyed(ACTIONS)
@@ -89,13 +93,14 @@ fn panel(dialog: &Dialog, ask: &Ask) -> Element {
 }
 
 fn heading(ask: &Ask) -> impl View {
+    let message = message(ask);
     row! {
         icon(MaterialSymbol::ENCRYPTED)
             .extent(Length::px(SYMBOL))
             .color(palette().accent);
         column! {
             text(tr!("shell.polkit.title")).heading().medium();
-            text(message(ask)).label().muted()
+            motion::swap(message.clone(), text(message).label().muted())
         }
         .gap(Space::TIGHT)
         .grow(1.0)
@@ -210,7 +215,9 @@ fn details(dialog: &Dialog, ask: &Ask) -> impl View {
         .on_press(move |dialog: &mut Dialog| dialog.show_details(!shown))
         .align_self(Align::Start);
         if shown {
-            container(
+            motion::unfold(
+                DETAIL_BODY,
+                container(
                 column! {
                     detail(tr!("shell.polkit.action"), Label::from(ask.action.as_str()));
                     for (key, value) in &ask.details {
@@ -222,7 +229,8 @@ fn details(dialog: &Dialog, ask: &Ask) -> impl View {
             .background(palette.surface_variant)
             .radius(RADIUS - PADDING / 2.0)
             .padding(Space::NORMAL)
-            .fill_width();
+            .fill_width(),
+            );
         }
     }
     .gap(Space::TIGHT)

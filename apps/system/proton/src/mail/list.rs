@@ -3,6 +3,7 @@ use std::sync::Arc;
 use proton_mailbox::Row;
 
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::mail::Mail;
@@ -11,6 +12,8 @@ use crate::{pane, wording};
 const ROW: f32 = 74.0;
 
 pub(crate) fn toolbar(mail: &Mail) -> impl View {
+    let unread = mail.is_unread_only();
+
     pane::toolbar(
         row! {
             text_field(mail.search())
@@ -20,14 +23,21 @@ pub(crate) fn toolbar(mail: &Mail) -> impl View {
                 .control_size(ControlSize::Small)
                 .on_change(|mail: &mut Mail| mail.look())
                 .grow(1.0);
-            button(icon(MaterialSymbol::MARK_EMAIL_UNREAD).extent(Length::px(15.0)))
-                .ghost()
-                .small()
-                .icon_only()
-                .on_press(|mail: &mut Mail| {
-                    let unread = !mail.is_unread_only();
-                    mail.only_unread(unread);
-                });
+            button(
+                icon(match unread {
+                    true => MaterialSymbol::MARK_EMAIL_UNREAD,
+                    false => MaterialSymbol::DRAFTS,
+                })
+                .extent(Length::px(15.0))
+                .color(match unread {
+                    true => palette().accent,
+                    false => palette().text,
+                }),
+            )
+            .ghost()
+            .small()
+            .icon_only()
+            .on_press(move |mail: &mut Mail| mail.only_unread(!unread));
             button(icon(MaterialSymbol::REFRESH).extent(Length::px(15.0)))
                 .ghost()
                 .small()
@@ -42,28 +52,55 @@ pub(crate) fn toolbar(mail: &Mail) -> impl View {
 }
 
 pub(crate) fn view(mail: &Mail) -> Element {
+    page_stack(mail.folder_at().unwrap_or_default(), rows(mail))
+        .named(mail.mailbox().shown().as_str())
+        .build()
+}
+
+fn rows(mail: &Mail) -> Element {
     let rows = Arc::clone(mail.mailbox().rows());
     let recipients = mail.mailbox().kind().shows_recipients();
 
     if rows.is_empty() {
         return match mail.is_busy() {
-            true => pane::working(tr!("proton.mail.reading-list")).build(),
-            false => pane::nothing(MaterialSymbol::INBOX, tr!("proton.mail.no-messages")).build(),
+            true => motion::swap("reading", pane::working(tr!("proton.mail.reading-list"))),
+            false => motion::swap(
+                "empty",
+                pane::nothing(MaterialSymbol::INBOX, tr!("proton.mail.no-messages")),
+            ),
         };
     }
 
     let selected = mail.selected();
     let count = rows.len();
+    let named = Arc::clone(&rows);
+    let more = mail.is_busy().then(|| {
+        container(
+            row! {
+                spinner().extent(Length::px(13.0));
+                text(tr!("proton.mail.reading-list")).caption().muted();
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center),
+        )
+        .padding(Space::SNUG)
+        .center()
+        .fill_width()
+    });
 
-    column! {
+    let listed = column! {
         lazy_column(count, move |slot| {
-            let row = &rows[slot.index];
-            cell(row, selected == Some(slot.index), recipients)
+            cell(&rows[slot.index], recipients)
                 .fill_width()
                 .height(ROW)
         })
         .uniform(ROW)
+        .gap(Space::HAIR)
+        .padding(Inset::xy(6.0, 4.0))
         .selected(selected)
+        .lit(true)
+        .named(move |at| hash_of(&named[at].id))
+        .orders_by(mail.mailbox().query())
         .place(mail.place())
         .shows(mail.mailbox().shown().as_str())
         .on_select(|mail: &mut Mail, at: usize| mail.select(at))
@@ -76,25 +113,13 @@ pub(crate) fn view(mail: &Mail) -> Element {
         })
         .grow(1.0)
         .fill_width();
-        if mail.is_busy() {
-            container(
-                row! {
-                    spinner().extent(Length::px(13.0));
-                    text(tr!("proton.mail.reading-list")).caption().muted();
-                }
-                .gap(Space::SNUG)
-                .align_items(Align::Center),
-            )
-            .padding(Space::SNUG)
-            .center()
-            .fill_width();
-        }
+        collapsible(more).fill_width();
     }
-    .fill()
-    .build()
+    .fill();
+    motion::swap("rows", listed)
 }
 
-fn cell(row: &Row, chosen: bool, recipients: bool) -> Element {
+fn cell(row: &Row, recipients: bool) -> Container {
     let ink = match row.unread {
         true => palette().text,
         false => palette().text_muted,
@@ -138,6 +163,7 @@ fn cell(row: &Row, chosen: bool, recipients: bool) -> Element {
                 text(subject).caption().color(ink).no_wrap().grow(1.0);
                 if row.starred {
                     icon(MaterialSymbol::STAR)
+                        .filled()
                         .extent(Length::px(13.0))
                         .color(palette().warning);
                 }
@@ -157,11 +183,6 @@ fn cell(row: &Row, chosen: bool, recipients: bool) -> Element {
         .gap(Space::TIGHT)
         .fill_width(),
     )
-    .background(match chosen {
-        true => palette().selection,
-        false => Color::TRANSPARENT,
-    })
     .padding(Inset::xy(12.0, 10.0))
     .fill_width()
-    .build()
 }

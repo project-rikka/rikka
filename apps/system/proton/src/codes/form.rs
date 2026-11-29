@@ -95,6 +95,7 @@ impl Form {
 
     fn choose_kind(&mut self, at: usize) {
         if let Some(kind) = Kind::ALL.get(at) {
+            motion::reshape();
             self.setup.kind = *kind;
         }
     }
@@ -163,15 +164,18 @@ pub(crate) fn view(form: &Form) -> Element {
                         .fill_width(),
                 );
                 if steam {
-                    kind(form);
+                    motion::unfold("steam", kind(form));
                 } else {
-                    pane::input(
-                        tr!("proton.codes.issuer"),
-                        text_field(&form.issuer)
-                            .placeholder(tr!("proton.codes.issuer"))
-                            .fill_width(),
+                    motion::unfold(
+                        "issuer",
+                        pane::input(
+                            tr!("proton.codes.issuer"),
+                            text_field(&form.issuer)
+                                .placeholder(tr!("proton.codes.issuer"))
+                                .fill_width(),
+                        ),
                     );
-                    advanced(form);
+                    motion::unfold("advanced", advanced(form));
                 }
                 pane::input(tr!("proton.codes.note"), pane::prose(&form.note, 60.0..=160.0));
                 row! {
@@ -197,24 +201,8 @@ fn advanced(form: &Form) -> impl View {
     let setup = &form.setup;
     let digits = setup.digits_offered();
     let periods = setup.periods_offered();
-
-    column! {
-        button(
-            row! {
-                text(tr!("proton.codes.advanced")).caption().semibold().no_wrap();
-                icon(match form.advanced {
-                    true => MaterialSymbol::EXPAND_LESS,
-                    false => MaterialSymbol::EXPAND_MORE,
-                })
-                .extent(Length::px(15.0));
-            }
-            .gap(Space::TIGHT)
-            .align_items(Align::Center),
-        )
-        .ghost()
-        .small()
-        .on_press(|form: &mut Form| form.unfold());
-        if form.advanced {
+    let tuning = form.advanced.then(|| {
+        column! {
             row! {
                 pane::input(
                     tr!("proton.codes.digits"),
@@ -253,8 +241,25 @@ fn advanced(form: &Form) -> impl View {
             );
             kind(form);
         }
+        .gap(Space::NORMAL)
+        .padding(Inset::edges(Space::NORMAL.px(), 0.0, 0.0, 0.0))
+        .fill_width()
+    });
+
+    column! {
+        button(
+            row! {
+                text(tr!("proton.codes.advanced")).caption().semibold().no_wrap();
+                twistie(form.advanced, 15.0, palette().text);
+            }
+            .gap(Space::TIGHT)
+            .align_items(Align::Center),
+        )
+        .ghost()
+        .small()
+        .on_press(|form: &mut Form| form.unfold());
+        collapsible(tuning).reveals_on_open().fill_width();
     }
-    .gap(Space::NORMAL)
     .fill_width()
 }
 

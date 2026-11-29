@@ -5,14 +5,16 @@ mod zone;
 
 use desk_layout::{Clock, Face, Size};
 use jiff::{Timestamp, Zoned};
-use rikka_ui::{Align, Element, Inset, Label, Length, Styled, TextStyled, View, palette, text, tr};
+use rikka_ui::{
+    Align, Element, Inset, Label, Length, Styled, Text, TextStyled, View, motion, palette, tr,
+};
 use rikka_widgets::row;
 use shell_feeds::{NameLength, dates, weekday};
 use shell_kit::{Period, WallClock};
 use zone::Resolved;
 pub(crate) use zone::{Offset, city, offset};
 
-use crate::widgets::kit::{Header, display, header};
+use crate::widgets::kit::{Header, display, header, rolled};
 use crate::widgets::paint::{Ruler, ruler};
 use crate::widgets::sources::Sources;
 
@@ -95,10 +97,6 @@ impl Reading {
         }
     }
 
-    fn long_date(&self) -> Label {
-        dates::long_date(self.zoned.date())
-    }
-
     fn through_day(&self) -> f32 {
         let seconds = i32::from(self.zoned.hour()) * 3600
             + i32::from(self.zoned.minute()) * 60
@@ -115,13 +113,16 @@ impl Reading {
     }
 
     fn time(&self, size: f32, seconds: f32) -> Element {
+        let hours = dates::time(self.zoned.hour(), self.zoned.minute());
         let shown = (self.seconds && seconds > 0.0).then(|| format!(":{:02}", self.zoned.second()));
         row! {
-            display(dates::time(self.zoned.hour(), self.zoned.minute()), size);
+            motion::roll(hours.clone(), display(hours, size));
             if let Some(shown) = shown {
-                display(shown, seconds)
-                    .color(palette().text_muted)
-                    .margin(Inset::exact(0.0, 0.0, (size - seconds) * DESCENT, 0.0));
+                motion::roll(
+                    shown.clone(),
+                    display(shown, seconds).color(palette().text_muted),
+                )
+                .margin(Inset::exact(0.0, 0.0, (size - seconds) * DESCENT, 0.0));
             }
         }
         .align_items(Align::End)
@@ -129,6 +130,12 @@ impl Reading {
     }
 
     fn date_line(&self) -> Element {
-        text(self.dateline()).label().muted().no_wrap().build()
+        rolled(self.dateline(), |line| line.label().muted().no_wrap())
+    }
+
+    fn long_date_with(&self, style: impl FnOnce(Text) -> Text) -> Element {
+        rolled(dates::long_date(self.zoned.date()), |date| {
+            style(date.muted().no_wrap())
+        })
     }
 }

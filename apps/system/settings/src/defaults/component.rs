@@ -78,10 +78,12 @@ impl Defaults {
     }
 
     pub(crate) fn pick(&mut self, index: usize) {
+        motion::reshape();
         self.picked = self.shown().get(index).map(|kind| kind.mime.clone());
     }
 
     pub(crate) fn unpick(&mut self) {
+        motion::reshape();
         self.picked = None;
     }
 
@@ -177,6 +179,7 @@ impl Defaults {
         spawn_blocking(
             move || change.apply(),
             |defaults: &mut Defaults, applied: Result<(), String>| {
+                motion::reshape();
                 defaults.failure = applied.err();
                 defaults.read();
             },
@@ -189,6 +192,7 @@ impl Defaults {
             READING,
             move || Catalogue::read(&mime_info),
             |defaults: &mut Defaults, read: Result<Catalogue, String>| {
+                motion::reshape();
                 defaults.catalogue = Some(read);
             },
         );

@@ -22,6 +22,9 @@ use crate::picker::{default_picker, picker};
 use crate::pointer::themes::{self, CursorTheme};
 use crate::session::Session;
 
+const SCROLL_BUTTON_GROUP: &str = "settings-pointer-scroll-button";
+const TAP_GROUP: &str = "settings-pointer-tap";
+const TAP_DRAG_LOCK: &str = "settings-pointer-tap-drag-lock";
 const ACCELERATION: Choices = &[
     ("adaptive", "settings.pointer.accel.adaptive"),
     ("flat", "settings.pointer.accel.flat"),
@@ -144,16 +147,22 @@ fn mouse(pointer: &Pointer) -> impl View {
             MOUSE_SCROLLING,
         );
         if pointer.domain.get::<String>(MOUSE_SCROLL_METHOD).as_deref() == Some("button") {
-            numbered(
-                tr!("settings.pointer.scroll-button"),
-                MOUSE_SCROLL_BUTTON,
-                pointer.count(MOUSE_SCROLL_BUTTON),
-                SCROLL_BUTTONS.map(|(button, key)| (button, Label::translated(key))),
-            );
-            flag(
-                pointer,
-                tr!("settings.pointer.scroll-button-lock"),
-                MOUSE_SCROLL_BUTTON_LOCK,
+            motion::unfold(
+                SCROLL_BUTTON_GROUP,
+                column! {
+                    numbered(
+                        tr!("settings.pointer.scroll-button"),
+                        MOUSE_SCROLL_BUTTON,
+                        pointer.count(MOUSE_SCROLL_BUTTON),
+                        SCROLL_BUTTONS.map(|(button, key)| (button, Label::translated(key))),
+                    );
+                    flag(
+                        pointer,
+                        tr!("settings.pointer.scroll-button-lock"),
+                        MOUSE_SCROLL_BUTTON_LOCK,
+                    );
+                }
+                .gap(Space::SNUG),
             );
         }
         degrees(pointer, tr!("settings.pointer.rotation"), MOUSE_ROTATION);
@@ -180,15 +189,24 @@ fn touchpad(pointer: &Pointer) -> impl View {
         flag(pointer, tr!("settings.pointer.left-handed"), TOUCHPAD_LEFT_HANDED);
         flag(pointer, tr!("settings.pointer.tap"), TOUCHPAD_TAP);
         if pointer.on(TOUCHPAD_TAP) {
-            flag(pointer, tr!("settings.pointer.tap-drag"), TOUCHPAD_TAP_DRAG);
-            if pointer.on(TOUCHPAD_TAP_DRAG) {
-                flag(pointer, tr!("settings.pointer.tap-drag-lock"), TOUCHPAD_TAP_DRAG_LOCK);
-            }
-            choice(
-                pointer,
-                tr!("settings.pointer.tap-buttons"),
-                TOUCHPAD_TAP_BUTTONS,
-                TAP_BUTTONS,
+            motion::unfold(
+                TAP_GROUP,
+                column! {
+                    flag(pointer, tr!("settings.pointer.tap-drag"), TOUCHPAD_TAP_DRAG);
+                    if pointer.on(TOUCHPAD_TAP_DRAG) {
+                        motion::unfold(
+                            TAP_DRAG_LOCK,
+                            flag(pointer, tr!("settings.pointer.tap-drag-lock"), TOUCHPAD_TAP_DRAG_LOCK),
+                        );
+                    }
+                    choice(
+                        pointer,
+                        tr!("settings.pointer.tap-buttons"),
+                        TOUCHPAD_TAP_BUTTONS,
+                        TAP_BUTTONS,
+                    );
+                }
+                .gap(Space::SNUG),
             );
         }
         choice(

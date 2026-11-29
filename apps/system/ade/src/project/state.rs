@@ -226,6 +226,7 @@ impl Project {
     }
 
     pub(super) fn fold_screen(&mut self, folded: bool) {
+        motion::reshape();
         self.folded.set(folded);
     }
 

@@ -49,6 +49,7 @@ impl Launcher {
             },
             |launcher: &mut Launcher, listed: Listed| match listed {
                 Ok((worlds, servers)) => {
+                    motion::reshape();
                     launcher.instance.worlds.listed = Load::Ready((worlds.worlds, servers));
                     if let Some(problem) = worlds.problems.first() {
                         launcher.fail(problem.to_string());
@@ -239,22 +240,25 @@ pub(super) fn view(launcher: &Launcher, id: &str) -> Element {
         &state.listed,
         |(worlds, servers): &(Vec<World>, Vec<Server>)| {
             let worlds: Vec<Element> = match worlds.is_empty() {
-                true => vec![text(tr!("launcher.worlds.no-worlds")).label().muted().any()],
+                true => vec![motion::swap(
+                    "no-worlds",
+                    text(tr!("launcher.worlds.no-worlds")).label().muted(),
+                )],
                 false => worlds
                     .iter()
-                    .map(|world| world_row(world, id, idle))
+                    .map(|world| motion::swap(("world", &world.folder), world_row(world, id, idle)))
                     .collect(),
             };
             let servers: Vec<Element> = match servers.is_empty() {
-                true => vec![
-                    text(tr!("launcher.worlds.no-servers"))
-                        .label()
-                        .muted()
-                        .any(),
-                ],
+                true => vec![motion::swap(
+                    "no-servers",
+                    text(tr!("launcher.worlds.no-servers")).label().muted(),
+                )],
                 false => servers
                     .iter()
-                    .map(|server| server_row(server, id, idle))
+                    .map(|server| {
+                        motion::swap(("server", &server.address), server_row(server, id, idle))
+                    })
                     .collect(),
             };
             column! {
