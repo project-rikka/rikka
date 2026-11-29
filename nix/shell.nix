@@ -1,8 +1,6 @@
 {
-  lib,
   mkShell,
   callPackage,
-  bashNonInteractive,
   bazel_9,
   bazel-buildtools,
   rikka-fonts-conf,
@@ -28,7 +26,6 @@ mkShell {
     // {
       FONTCONFIG_FILE = "${rikka-fonts-conf}";
       BAZEL_WRAPPER = "bazel/buildbuddy/wrapper";
-      BAZEL_SH = lib.getExe bashNonInteractive;
     };
 
   shellHook = ''

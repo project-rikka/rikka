@@ -11,7 +11,10 @@ fn builds_and_validates_custom_engines() {
         .unwrap();
     assert_eq!(engine.name(), "MDN");
     assert_eq!(engine.keyword(), "mdn");
-    assert_eq!(engine.home_host(), "developer.mozilla.org");
+    assert_eq!(
+        engine.home_page().as_str(),
+        "https://developer.mozilla.org/"
+    );
     assert!(!engine.is_builtin());
     assert_eq!(
         engine.search_url("array map").as_str(),
@@ -116,4 +119,25 @@ fn edits_engine_list() {
     engines.add(custom("z", "z")).unwrap();
     engines.remove("z").unwrap();
     assert_eq!(engines.default_engine().id(), "yahoo-japan");
+}
+
+#[test]
+fn builtin_engines_open_their_home_pages() {
+    let engines = SearchEngines::builtin();
+    let homes: Vec<(&str, String)> = engines
+        .iter()
+        .map(|engine| (engine.id(), engine.home_page().to_string()))
+        .collect();
+    assert_eq!(
+        homes,
+        [
+            ("google", "https://www.google.com/".to_owned()),
+            ("duckduckgo", "https://duckduckgo.com/".to_owned()),
+            ("bing", "https://www.bing.com/".to_owned()),
+            ("brave", "https://search.brave.com/".to_owned()),
+            ("startpage", "https://www.startpage.com/".to_owned()),
+            ("ecosia", "https://www.ecosia.org/".to_owned()),
+            ("yahoo-japan", "https://www.yahoo.co.jp/".to_owned()),
+        ]
+    );
 }

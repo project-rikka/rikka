@@ -12,8 +12,7 @@ use crate::error::{Error, Result};
 use crate::ids::{SplitGroupId, TabId};
 use crate::schema;
 use crate::sequence::Sequences;
-use crate::session::Session;
-use crate::writer::{CallOutcome, Coalesce, Message, SessionSlot, Writer, WriterState};
+use crate::writer::{CallOutcome, Coalesce, Message, Writer, WriterState};
 
 const IDLE_READERS: usize = 4;
 
@@ -27,7 +26,6 @@ struct Inner {
     messages: Sender<Message>,
     readers: Mutex<Vec<Connection>>,
     sequences: Sequences,
-    session: SessionSlot,
     writer: Option<JoinHandle<()>>,
 }
 
@@ -44,9 +42,8 @@ impl Store {
         let mut connection = location.open_writer()?;
         schema::prepare(&mut connection)?;
         let sequences = Sequences::load(&connection)?;
-        let session = SessionSlot::default();
         let (messages, inbox) = mpsc::channel();
-        let writer = Writer::new(connection, inbox, Arc::clone(&session));
+        let writer = Writer::new(connection, inbox);
         let writer = thread::Builder::new()
             .name("rikka-browser-store".into())
             .spawn(move || writer.run())
@@ -57,7 +54,6 @@ impl Store {
                 messages,
                 readers: Mutex::default(),
                 sequences,
-                session,
                 writer: Some(writer),
             }),
         })
@@ -67,13 +63,6 @@ impl Store {
         let (reply, answer) = mpsc::sync_channel(1);
         self.send(Message::Flush(reply))?;
         answer.recv().map_err(|_| Error::WriterStopped)?
-    }
-
-    pub(crate) fn queue_session(&self, session: Session) {
-        let previous = self.inner.session.lock().replace(session);
-        if previous.is_none() {
-            self.post(Message::Session);
-        }
     }
 
     #[must_use]

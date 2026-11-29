@@ -51,23 +51,6 @@ constraint_value(
     visibility = ["//visibility:public"],
 )
 
-constraint_setting(
-    name = "gecko",
-    default_constraint_value = ":with_gecko",
-)
-
-constraint_value(
-    name = "with_gecko",
-    constraint_setting = ":gecko",
-    visibility = ["//visibility:public"],
-)
-
-constraint_value(
-    name = "without_gecko",
-    constraint_setting = ":gecko",
-    visibility = ["//visibility:public"],
-)
-
 platform(
     name = "linux",
     constraint_values = [
@@ -94,10 +77,7 @@ platform(
 
 platform(
     name = "rbe",
-    constraint_values = [
-        ":without_gecko",
-        ":without_languages",
-    ],
+    constraint_values = [":without_languages"],
     exec_properties = {
         "OSFamily": "Linux",
         "container-image": "docker://" + NIX["image"],
@@ -110,30 +90,11 @@ platform(
 
 platform(
     name = "rbe_languages",
-    constraint_values = [":without_gecko"],
     exec_properties = {
         "OSFamily": "Linux",
         "container-image": "docker://" + NIX["languages_image"],
         "network": "off",
         "recycle-runner": "true",
-    },
-    parents = [":linux"],
-    visibility = ["//visibility:public"],
-)
-
-platform(
-    name = "rbe_gecko",
-    constraint_values = [":without_languages"],
-    exec_properties = {
-        "EstimatedCPU": "16",
-        "EstimatedFreeDiskBytes": "100GB",
-        "EstimatedMemory": "32GB",
-        "OSFamily": "Linux",
-        "container-image": "docker://" + NIX["gecko_image"],
-        "default-timeout": "3h",
-        "network": "off",
-        "recycle-runner": "false",
-        "workload-isolation-type": "firecracker",
     },
     parents = [":linux"],
     visibility = ["//visibility:public"],

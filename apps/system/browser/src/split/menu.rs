@@ -46,7 +46,6 @@ pub(crate) fn split_menu(model: &Model, window: WindowId) -> Entries {
             let tab_entry = model.tab(tab)?;
             let title = match &*tab_entry.internal {
                 Some(internal) => internal.title().to_string(),
-                None if tab_entry.is_blank() => tr!("browser.tab.new").to_string(),
                 None => titled(&tab_entry.meta.title, &tab_entry.meta.url),
             };
             Some(menu_item(title).on_press(move |shell: &mut Shell| shell.add_to_split(tab)))

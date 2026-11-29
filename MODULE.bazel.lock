@@ -207,7 +207,7 @@
   "moduleExtensions": {
     "//bazel/nix:extension.bzl%nix": {
       "general": {
-        "bzlTransitiveDigest": "7Kal/nffOHR55QNBshKGJM5wg81Kw8X6zAIIbFpSI7s=",
+        "bzlTransitiveDigest": "DH+Akk2iOsX2H07MoM4K9gfpL1Lq9l3ayrTFyZrPeaQ=",
         "usagesDigest": "QgFxQ2v/wdmZgMnP62C9elvCFfe3xMMAksf8icGE060=",
         "recordedInputs": [],
         "generatedRepoSpecs": {

@@ -1,15 +1,12 @@
-use rikka_sync::Mutex;
 use std::collections::HashMap;
 use std::mem;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, TransactionBehavior};
 
 use crate::error::{Error, Result};
-use crate::ids::{DownloadId, ProfileId};
-use crate::session::{Session, SessionCache};
+use crate::ids::ProfileId;
 
 const WRITE_BEHIND: Duration = Duration::from_secs(1);
 const MAX_BATCH: usize = 2048;
@@ -26,27 +23,21 @@ pub(crate) struct CallOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Coalesce {
-    Title(ProfileId, String),
     Favicon(String),
-    Zoom(ProfileId, String),
-    Download(DownloadId),
     ProfileSettings(ProfileId),
+    Window,
 }
 
 pub(crate) enum Message {
     Write(Job),
     Behind(Option<Coalesce>, Job),
     Call(Call),
-    Session,
     Flush(SyncSender<Result<()>>),
     Shutdown,
 }
 
-pub(crate) type SessionSlot = Arc<Mutex<Option<Session>>>;
-
 #[derive(Default)]
 pub(crate) struct WriterState {
-    pub(crate) session: SessionCache,
     failed: usize,
     first_failure: Option<Error>,
 }
@@ -73,7 +64,6 @@ impl WriterState {
 enum Entry {
     Job(Job),
     Call(Call),
-    Session,
 }
 
 #[derive(Default)]
@@ -104,7 +94,6 @@ impl Batch {
                 self.urgent = true;
                 self.entries.push(Some(Entry::Call(call)));
             }
-            Message::Session => self.entries.push(Some(Entry::Session)),
             Message::Flush(reply) => {
                 self.urgent = true;
                 self.flushes.push(reply);
@@ -128,20 +117,14 @@ impl Batch {
 pub(crate) struct Writer {
     connection: Connection,
     messages: Receiver<Message>,
-    session: SessionSlot,
     state: WriterState,
 }
 
 impl Writer {
-    pub(crate) fn new(
-        connection: Connection,
-        messages: Receiver<Message>,
-        session: SessionSlot,
-    ) -> Self {
+    pub(crate) fn new(connection: Connection, messages: Receiver<Message>) -> Self {
         Self {
             connection,
             messages,
-            session,
             state: WriterState::default(),
         }
     }
@@ -194,7 +177,6 @@ impl Writer {
         let mut deliveries = Vec::new();
         let committed = self.execute(batch.entries, &mut deliveries);
         if let Err(error) = &committed {
-            self.state.session.invalidate();
             self.state.fail(error.clone());
         }
         for deliver in deliveries {
@@ -249,18 +231,6 @@ impl Writer {
                         Err(error) => call(Err(error)),
                     };
                     deliveries.push(settle.deliver);
-                }
-                Entry::Session => {
-                    let session = self.session.lock().take();
-                    if let Some(session) = session {
-                        let cache = &mut state.session;
-                        let written =
-                            savepoint(&transaction, |c| crate::session::write(c, cache, &session));
-                        if let Err(error) = written {
-                            state.session.invalidate();
-                            state.fail(error);
-                        }
-                    }
                 }
             }
         }

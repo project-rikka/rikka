@@ -14,16 +14,6 @@ export FONTCONFIG_FILE="{fontconfig_file}"
 export XDG_DATA_DIRS="{xdg_data_dirs}"
 export SSL_CERT_FILE="{ssl_cert_file}"
 unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY DBUS_SESSION_BUS_ADDRESS
-for variable in $(compgen -e); do
-    case "$variable" in
-    RIKKA_*_PATH)
-        case "${!variable}" in
-        /*) ;;
-        *) export "$variable=$PWD/${!variable}" ;;
-        esac
-        ;;
-    esac
-done
 
 scratch="$(mktemp -d /tmp/rikka-test.XXXXXX)"
 trap 'rm -rf "$scratch"' EXIT

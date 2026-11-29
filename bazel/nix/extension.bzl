@@ -3,10 +3,8 @@
 _TOOLCHAIN = "RIKKA_BAZEL_TOOLCHAIN"
 _LANGUAGES = "RIKKA_BAZEL_LANGUAGES"
 _LOCAL = "RIKKA_BAZEL_LOCAL"
-_GECKO = "RIKKA_BAZEL_GECKO"
 _IMAGE = "RIKKA_RBE_IMAGE"
 _LANGUAGES_IMAGE = "RIKKA_RBE_LANGUAGES_IMAGE"
-_GECKO_IMAGE = "RIKKA_RBE_GECKO_IMAGE"
 
 _COMPILERS = ["rustc", "rustdoc", "clippy-driver"]
 
@@ -49,12 +47,6 @@ def _nix_repository_impl(rctx):
     images = {
         "image": _require(rctx, _IMAGE),
         "languages_image": _require(rctx, _LANGUAGES_IMAGE),
-        "gecko_image": _require(rctx, _GECKO_IMAGE),
-    }
-    gecko_toolchain = _require(rctx, _GECKO)
-    gecko = {
-        "gecko_toolchain": gecko_toolchain,
-        "gecko_runtime_environment": json.decode(rctx.read(gecko_toolchain))["runtime_environment"],
     }
     bash = nix["bash"]
     analyzer = local["rust_analyzer"]
@@ -74,7 +66,7 @@ def _nix_repository_impl(rctx):
     rctx.symlink("{}/lib/rustlib/src/rust".format(analyzer), "rust/src")
     rctx.file("rust/host_tools", "")
 
-    rctx.file("paths.bzl", "NIX = {}\n".format(json.encode_indent(nix | languages | local | images | gecko, indent = "    ")))
+    rctx.file("paths.bzl", "NIX = {}\n".format(json.encode_indent(nix | languages | local | images, indent = "    ")))
     rctx.template(
         "BUILD.bazel",
         Label("//bazel/nix:BUILD.nix.bazel"),

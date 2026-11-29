@@ -295,9 +295,9 @@ llm = "AI"
 mcp = "MCP servers"
 discord = "Discord"
 music = "Music"
-proton = "Proton"
 remote = "Remote Desktop"
 minecraft = "Minecraft"
+google = "Google"
 other = "Other apps"
 
 [settings.lock-screen]

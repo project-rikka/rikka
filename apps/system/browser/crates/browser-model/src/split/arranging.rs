@@ -1,8 +1,7 @@
-use browser_store::{SessionSplit, SplitGroupId, SplitMember};
+use browser_store::SplitGroupId;
 
 use crate::page::LivePage;
 use crate::split::group::{Arrangement, Group};
-use crate::split::saved;
 use crate::{Home, Model, SpaceId, TabId, WindowId};
 
 impl<L: LivePage> Model<L> {
@@ -216,57 +215,6 @@ impl<L: LivePage> Model<L> {
             .collect();
         for tab in shown {
             self.splits.follow_focus(tab);
-        }
-    }
-
-    pub fn split_member(&self, tab: TabId) -> Option<SplitMember> {
-        let group = self.splits.containing(tab)?;
-        Some(saved::member(group, group.position(tab)?))
-    }
-
-    pub fn window_splits(&self, window: WindowId) -> Vec<SessionSplit> {
-        self.splits
-            .all()
-            .filter(|group| group.window == window)
-            .map(saved::split)
-            .collect()
-    }
-
-    pub fn restore_splits(
-        &mut self,
-        window: WindowId,
-        members: &[(TabId, SplitMember)],
-        splits: &[SessionSplit],
-    ) {
-        for saved_group in saved::gathered(members, splits) {
-            let Some(space) = saved_group
-                .panes
-                .first()
-                .and_then(|tab| self.pane_space(window, *tab))
-            else {
-                continue;
-            };
-            let fits = saved_group.panes.len() >= 2
-                && saved_group.panes.len() <= crate::split::group::MOST_PANES
-                && saved_group
-                    .panes
-                    .iter()
-                    .all(|tab| self.pane_space(window, *tab) == Some(space));
-            if !fits || self.splits.get(saved_group.id).is_some() {
-                continue;
-            }
-            let first = saved_group.panes[0];
-            self.splits.add(
-                Group::new(
-                    saved_group.id,
-                    window,
-                    space,
-                    saved_group.arrangement,
-                    saved_group.panes,
-                )
-                .with_shares(&saved_group.shares),
-            );
-            self.gather_split(window, first);
         }
     }
 }

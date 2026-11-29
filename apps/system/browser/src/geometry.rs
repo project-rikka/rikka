@@ -22,7 +22,6 @@ impl WindowStyle {
                 let (width, height) = little.size();
                 WindowStyle::Little(width, height)
             }
-            WindowContent::Reopen(reopening, _) => WindowStyle::Main(reopening.geometry),
             _ => WindowStyle::Main(None),
         }
     }
