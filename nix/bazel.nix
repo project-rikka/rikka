@@ -2,6 +2,7 @@
   callPackage,
   lib,
   stdenv,
+  glibc,
   buildEnv,
   dockerTools,
   writeText,
@@ -170,7 +171,11 @@ let
   gecko = callPackage ./gecko-toolchain.nix { };
 
   rbeImage =
-    paths: environment:
+    {
+      paths,
+      environment,
+      root ? "",
+    }:
     dockerTools.streamLayeredImage {
       name = registry;
       contents = [
@@ -181,23 +186,37 @@ let
         mkdir -m 1777 tmp
         mkdir -p usr/bin
         ln -s ../../bin/env usr/bin/env
-      '';
+      ''
+      + root;
       config.Labels."org.opencontainers.image.source" = "https://github.com/project-rikka/rikka";
       config.Env = [ "PATH=/bin" ] ++ environment;
       maxLayers = 120;
     };
 
-  image = rbeImage tools [ "RIKKA_BAZEL_TOOLCHAIN=${toolchain}" ];
+  image = rbeImage {
+    paths = tools;
+    environment = [ "RIKKA_BAZEL_TOOLCHAIN=${toolchain}" ];
+  };
 
-  languagesImage = rbeImage languageTools [
-    "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
-    "RIKKA_BAZEL_LANGUAGES=${languages}"
-  ];
+  languagesImage = rbeImage {
+    paths = languageTools;
+    environment = [
+      "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
+      "RIKKA_BAZEL_LANGUAGES=${languages}"
+    ];
+  };
 
-  geckoImage = rbeImage tools [
-    "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
-    "RIKKA_BAZEL_GECKO=${gecko}"
-  ];
+  geckoImage = rbeImage {
+    paths = tools;
+    environment = [
+      "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
+      "RIKKA_BAZEL_GECKO=${gecko}"
+    ];
+    root = ''
+      mkdir -p lib64
+      ln -s ${glibc}/lib/ld-linux-x86-64.so.2 lib64/ld-linux-x86-64.so.2
+    '';
+  };
 in
 {
   inherit

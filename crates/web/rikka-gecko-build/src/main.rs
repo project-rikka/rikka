@@ -11,7 +11,7 @@ use std::process::ExitCode;
 
 use error::{Error, Result, io};
 use mach::Mach;
-use toolchain::Toolchain;
+use toolchain::{Linkage, Toolchain};
 use work::Work;
 
 const PACKAGE: &str = "dist/rikka-gecko";
@@ -21,6 +21,7 @@ struct Request {
     engine: PathBuf,
     toolchain: PathBuf,
     out: PathBuf,
+    linkage: Linkage,
 }
 
 impl Request {
@@ -29,25 +30,38 @@ impl Request {
         let mut engine = None;
         let mut toolchain = None;
         let mut out = None;
+        let mut linkage = None;
         let mut arguments = arguments.into_iter();
         while let Some(flag) = arguments.next() {
+            let value = arguments.next().ok_or(Error::Usage)?;
             let slot = match flag.to_str() {
                 Some("--source") => &mut source,
                 Some("--engine") => &mut engine,
                 Some("--toolchain") => &mut toolchain,
                 Some("--out") => &mut out,
+                Some("--linkage") => {
+                    linkage = Some(
+                        value
+                            .to_str()
+                            .and_then(Linkage::parse)
+                            .ok_or(Error::Usage)?,
+                    );
+                    continue;
+                }
                 _ => return Err(Error::Usage),
             };
-            let value = arguments.next().ok_or(Error::Usage)?;
             *slot = Some(absolute(Path::new(&value))?);
         }
-        match (source, engine, toolchain, out) {
-            (Some(source), Some(engine), Some(toolchain), Some(out)) => Ok(Request {
-                source,
-                engine,
-                toolchain,
-                out,
-            }),
+        match (source, engine, toolchain, out, linkage) {
+            (Some(source), Some(engine), Some(toolchain), Some(out), Some(linkage)) => {
+                Ok(Request {
+                    source,
+                    engine,
+                    toolchain,
+                    out,
+                    linkage,
+                })
+            }
             _ => Err(Error::Usage),
         }
     }
@@ -70,7 +84,12 @@ fn run() -> Result<()> {
     source::unpack(&toolchain, &work, &request.source)?;
     source::patch(&toolchain, &work, &request.engine.join("patches"))?;
     source::add_project(&work, &request.engine.join("rikka"))?;
-    let mach = Mach::new(&toolchain, &work, &request.engine.join("mozconfig"))?;
+    let mach = Mach::new(
+        &toolchain,
+        &work,
+        &request.engine.join("mozconfig"),
+        request.linkage,
+    )?;
     mach.run("build")?;
     mach.run("package")?;
     copy::copy_tree(&work.objdir().join(PACKAGE), &request.out)

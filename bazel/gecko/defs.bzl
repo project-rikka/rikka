@@ -17,6 +17,8 @@ def _gecko_build_impl(ctx):
     arguments.add("--engine", ctx.label.package)
     arguments.add("--toolchain", NIX["gecko_toolchain"])
     arguments.add("--out", package.path)
+    portable = ctx.attr._portable[platform_common.ConstraintValueInfo]
+    arguments.add("--linkage", "portable" if ctx.target_platform_has_constraint(portable) else "session")
     ctx.actions.run(
         executable = ctx.executable._build,
         arguments = [arguments],
@@ -30,7 +32,9 @@ def _gecko_build_impl(ctx):
 gecko_build = rule(
     implementation = _gecko_build_impl,
     doc = """Packages Gecko as `rikka-gecko/`: the Firefox source with this package's `patches/`, its `rikka/`
-    project and `mozconfig`, built by `mach` on an executor that carries the Gecko toolchain.""",
+    project and `mozconfig`, built by `mach` on an executor that carries the Gecko toolchain. Development builds
+    carry the dev shell's RUNPATH; portable builds (the `linux_portable` platform) carry none and the standard
+    interpreter, like `//bazel/config:linkage.bzl`.""",
     exec_compatible_with = GECKO,
     attrs = {
         "mozconfig": attr.label(allow_single_file = True, mandatory = True),
@@ -42,6 +46,7 @@ gecko_build = rule(
             executable = True,
             cfg = "exec",
         ),
+        "_portable": attr.label(default = "//bazel/platforms:portable"),
     },
 )
 
