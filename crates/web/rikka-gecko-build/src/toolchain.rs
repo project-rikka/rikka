@@ -6,13 +6,34 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result, io};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Linkage {
+    Session,
+    Portable,
+}
+
+impl Linkage {
+    pub(crate) fn parse(name: &str) -> Option<Linkage> {
+        match name {
+            "session" => Some(Linkage::Session),
+            "portable" => Some(Linkage::Portable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Linkages {
+    session: BTreeMap<String, String>,
+    portable: BTreeMap<String, String>,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct Toolchain {
     environment: BTreeMap<String, String>,
+    linkage: Linkages,
     pub(crate) libclang: PathBuf,
     pub(crate) wasi_sysroot: PathBuf,
-    pub(crate) onnx_runtime: PathBuf,
-    pub(crate) runpath: String,
 }
 
 impl Toolchain {
@@ -34,6 +55,13 @@ impl Toolchain {
             .env("LANG", "C.UTF-8")
             .env("TZ", "UTC");
         command
+    }
+
+    pub(crate) fn linkage(&self, linkage: Linkage) -> &BTreeMap<String, String> {
+        match linkage {
+            Linkage::Session => &self.linkage.session,
+            Linkage::Portable => &self.linkage.portable,
+        }
     }
 }
 

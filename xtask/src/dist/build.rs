@@ -206,7 +206,7 @@ fn pack_supplied(shared: &Shared, variable: &str, stage: &Path, out: &Path) -> R
 }
 
 fn pack_built(workspace: &Path, shared: &Shared, package: &str, out: &Path) -> Result<Packed> {
-    let built = bazel::build(workspace, Profile::Dev, [package])?;
+    let built = bazel::build(workspace, Profile::Dist, [package])?;
     pack_named(built.only(package)?, shared.name, shared.name, out)
 }
 
