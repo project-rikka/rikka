@@ -17,6 +17,7 @@
   gdk-pixbuf,
   glib,
   gtk3,
+  harfbuzz,
   libdrm,
   libgbm,
   libglvnd,
@@ -42,6 +43,7 @@
   pipewire,
   systemdLibs,
   vulkan-loader,
+  zlib,
   id,
   src,
 }:
@@ -69,6 +71,7 @@ stdenv.mkDerivation {
     gdk-pixbuf
     glib
     gtk3
+    harfbuzz
     libx11
     libxcb
     libxcomposite
@@ -82,6 +85,7 @@ stdenv.mkDerivation {
     onnxruntime.protobuf
     pango
     stdenv.cc.cc.lib
+    zlib
   ];
 
   appendRunpaths = [
