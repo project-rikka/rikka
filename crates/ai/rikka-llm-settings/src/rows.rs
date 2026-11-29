@@ -57,13 +57,11 @@ pub(crate) fn secret<M>(
             .on_blur(commit.clone())
             .on_submit(commit)
             .grow(1.0);
-        button(
-            icon(match revealed {
+        button(icon(match revealed {
                 true => MaterialSymbol::VISIBILITY_OFF,
                 false => MaterialSymbol::VISIBILITY,
             })
-            .extent(Length::px(18.0)),
-        )
+            .extent(Length::px(18.0)))
         .icon_only()
         .ghost()
         .on_press(reveal);

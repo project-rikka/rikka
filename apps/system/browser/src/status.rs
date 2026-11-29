@@ -8,6 +8,8 @@ use browser_model::TabId;
 const WIDEST: f32 = 480.0;
 const MARGIN: f32 = 6.0;
 const BELOW_POINTER: f32 = 20.0;
+const LINK: &str = "rikka-browser-hovered-link";
+const TIP: &str = "rikka-browser-page-tooltip";
 
 impl Shell {
     pub(crate) fn page_tooltip(&mut self, tab: TabId, tooltip: Option<Tooltip>) {
@@ -32,7 +34,9 @@ pub(crate) fn hovered(shell: &Shell, tab: TabId) -> Option<Element> {
                 .padding(Inset::all(MARGIN))
                 .fill(),
         )
-        .position(0.0, 0.0),
+        .position(0.0, 0.0)
+        .keyed(LINK)
+        .transition(fade()),
     )
 }
 
@@ -46,7 +50,7 @@ pub(crate) fn tooltip(shell: &Shell, tab: TabId, mark: Mark) -> Option<Element> 
         .max_width(WIDEST)
         .build();
     Some(
-        card.anchored(
+        card.keyed(TIP).transition(fade()).anchored(
             Anchor::new(mark, AnchorEdge::BelowStart)
                 .offset(tip.x as f32, tip.y as f32 + BELOW_POINTER),
         ),

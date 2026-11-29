@@ -22,8 +22,14 @@ pub(crate) fn view(page: &PowerPage, reading: Reading) -> impl View {
             row! {
                 icon(symbol(&reading)).extent(Length::px(36.0));
                 column! {
-                    text(percent(reading.charge)).title().semibold();
-                    text(condition(&reading)).label().muted();
+                    motion::roll(
+                        percent(reading.charge),
+                        text(percent(reading.charge)).title().semibold(),
+                    );
+                    motion::roll(
+                        condition(&reading).to_string(),
+                        text(condition(&reading)).label().muted(),
+                    );
                 }
                 .gap(Space::TIGHT);
                 spacer().grow(1.0);
@@ -124,7 +130,10 @@ pub(crate) fn peripherals(devices: &[Device]) -> impl View {
                     .label()
                     .no_wrap();
                     spacer().grow(1.0);
-                    text(device_charge(device)).label().muted();
+                    motion::roll(
+                        device_charge(device),
+                        text(device_charge(device)).label().muted(),
+                    );
                 }
                 .gap(Space::SNUG)
                 .align_items(Align::Center)

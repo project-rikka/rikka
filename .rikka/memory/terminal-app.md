@@ -17,3 +17,4 @@ tags: [application, terminal]
 - Font-size chords write `rikka.terminal` after a quiet period. The family defaults to JetBrains Mono via fontconfig.
 - Search is per tab on `Ctrl+Shift+F`, so programs keep `Ctrl+F`, and floats over the grid.
 - `opening.rs` reads a launch's `--dir=PATH` and `-e`/`--` command (also from a handed-off `LaunchRequest`); the window's first tab runs that command instead of the shell, matching the desktop entry's `X-TerminalArgExec=-e` and `X-TerminalArgDir=--dir=`.
+- Splits, closes and keyboard resizes call `motion::reshape()` before the change; each pane component fades in and out by group id.

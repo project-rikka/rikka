@@ -122,11 +122,12 @@ fn watched(chat: &Chat, viewing: &Viewing) -> Element {
         .fill()
         .any();
     if !viewing.paused {
-        return picture;
+        return motion::swap("picture", picture);
     }
-    column_of([picture, notice(tr!("discord.screen.paused"))])
-        .fill()
-        .any()
+    motion::swap(
+        "picture",
+        column_of([picture, notice(tr!("discord.screen.paused"))]).fill(),
+    )
 }
 
 fn own(chat: &Chat) -> Element {
@@ -141,28 +142,32 @@ fn own(chat: &Chat) -> Element {
         .fill()
         .any();
     match (sharing.paused, sharing.watched) {
-        (true, _) => column_of([picture, notice(tr!("discord.screen.paused"))])
-            .fill()
-            .any(),
-        (false, false) => column_of([picture, notice(tr!("discord.screen.nobody"))])
-            .fill()
-            .any(),
-        (false, true) => picture,
+        (true, _) => motion::swap(
+            "picture",
+            column_of([picture, notice(tr!("discord.screen.paused"))]).fill(),
+        ),
+        (false, false) => motion::swap(
+            "picture",
+            column_of([picture, notice(tr!("discord.screen.nobody"))]).fill(),
+        ),
+        (false, true) => motion::swap("picture", picture),
     }
 }
 
 fn waiting(caption: Label) -> Element {
-    container(
-        column! {
-            spinner();
-            text(caption).label().color(Color::WHITE.with_alpha(0.8));
-        }
-        .gap(Space::NORMAL)
-        .align_items(Align::Center),
+    motion::swap(
+        "waiting",
+        container(
+            column! {
+                spinner();
+                text(caption).label().color(Color::WHITE.with_alpha(0.8));
+            }
+            .gap(Space::NORMAL)
+            .align_items(Align::Center),
+        )
+        .center()
+        .fill(),
     )
-    .center()
-    .fill()
-    .any()
 }
 
 fn notice(caption: Label) -> Element {

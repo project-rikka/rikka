@@ -64,8 +64,8 @@ fn shelf_panel(desk: Desk<'_>) -> Element {
     let shelf = browser.shelf();
     let shown = browser.shown(desk.catalog());
     let body = match shown.is_empty() {
-        true => empty(desk, shelf),
-        false => grid(desk, shown),
+        true => motion::swap("empty", empty(desk, shelf)),
+        false => motion::swap(("grid", shelf), grid(desk, shown)),
     };
     container(
         column_of([
@@ -89,11 +89,11 @@ fn header(desk: Desk<'_>) -> Element {
     let shelf = desk.browser().shelf();
     let mut parts = vec![text(tr!("animate.library.title")).bold().grow(1.0).any()];
     if desk.catalog().pending() > 0 {
-        parts.push(
+        parts.push(motion::swap(
+            "pending",
             container(spinner().extent(Length::px(PENDING_SPINNER)))
-                .tooltip(tr!("animate.library.reading"))
-                .any(),
-        );
+                .tooltip(tr!("animate.library.reading")),
+        ));
     }
     if matches!(shelf, Shelf::Motions) {
         parts.push(performing(desk.performer()));
@@ -132,12 +132,14 @@ fn performing(performer: Option<Performer>) -> Element {
         ),
         None => tr!("animate.library.performed_by_mannequin"),
     };
-    text(label)
-        .caption()
-        .muted()
-        .no_wrap()
-        .max_width(WIDTH / 2.0)
-        .any()
+    motion::swap(
+        label.to_string(),
+        text(label)
+            .caption()
+            .muted()
+            .no_wrap()
+            .max_width(WIDTH / 2.0),
+    )
 }
 
 fn options(desk: Desk<'_>) -> Element {
@@ -201,6 +203,7 @@ fn options(desk: Desk<'_>) -> Element {
                 .selected(choice == size)
                 .on_press(desk.act(move |shelving| {
                     shelving.browser_mut().close_popup();
+                    motion::reshape();
                     shelving.set_thumbnail_size(choice);
                 })),
         );
@@ -263,10 +266,17 @@ fn search(desk: Desk<'_>) -> Element {
 fn folders(desk: Desk<'_>) -> Element {
     let browser = desk.browser();
     let folders = desk.catalog().shelf(browser.shelf()).folders();
-    if folders.is_empty() {
-        return spacer().height(Space::TIGHT.px()).any();
-    }
-    let chosen = browser.folder().cloned();
+    let chips = (!folders.is_empty()).then(|| chips(desk, folders));
+    column_of([
+        spacer().height(Space::TIGHT.px()).any(),
+        collapsible(chips).fill_width().any(),
+    ])
+    .fill_width()
+    .any()
+}
+
+fn chips(desk: Desk<'_>, folders: &[Arc<str>]) -> Element {
+    let chosen = desk.browser().folder().cloned();
     let reach = desk.reach();
     let listed: Rc<[Arc<str>]> = folders.into();
     let count = listed.len() + 1;
@@ -292,13 +302,8 @@ fn folders(desk: Desk<'_>) -> Element {
         )
     })
     .gap(Space::TIGHT)
-    .padding(Inset::edges(
-        Space::TIGHT.px(),
-        INSET,
-        Space::SNUG.px(),
-        INSET,
-    ))
-    .height(CHIP_HEIGHT + Space::TIGHT.px() + Space::SNUG.px())
+    .padding(Inset::edges(Space::NONE, INSET, Space::SNUG.px(), INSET))
+    .height(CHIP_HEIGHT + Space::SNUG.px())
     .fill_width()
     .any()
 }
@@ -392,12 +397,7 @@ fn loading(desk: Desk<'_>) -> Element {
             }
         }));
     row_of([
-        text(name)
-            .caption()
-            .no_wrap()
-            .grow(1.0)
-            .min_width(0.0)
-            .any(),
+        motion::swap(name.clone(), text(name).caption().no_wrap().min_width(0.0)).grow(1.0),
         load.any(),
     ])
     .gap(Space::SNUG)

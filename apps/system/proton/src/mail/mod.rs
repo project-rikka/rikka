@@ -115,6 +115,26 @@ impl Mail {
         self.read_page(0);
     }
 
+    pub(crate) fn folder_at(&self) -> Option<usize> {
+        let shown = self.mailbox.shown();
+        self.mailbox
+            .folders()
+            .iter()
+            .position(|folder| &folder.id == shown)
+    }
+
+    pub(crate) fn show_at(&mut self, at: usize) {
+        let Some(folder) = self
+            .mailbox
+            .folders()
+            .get(at)
+            .map(|folder| folder.id.clone())
+        else {
+            return;
+        };
+        self.show(folder);
+    }
+
     pub(crate) fn show(&mut self, folder: LabelId) {
         if self.mailbox.shown() == &folder {
             skip_view();
@@ -317,6 +337,13 @@ impl Mail {
     pub(crate) fn attached(&mut self, files: Vec<Attaching>) {
         match self.compose.as_mut() {
             Some(compose) => compose.took(files),
+            None => skip_view(),
+        }
+    }
+
+    pub(crate) fn forget_file(&mut self, key: u64) {
+        match self.compose.as_mut() {
+            Some(compose) => compose.forget_file(key),
             None => skip_view(),
         }
     }
@@ -559,7 +586,7 @@ impl Mail {
                 let listing = page_of(&client, &ask).await;
                 (ask, listing)
             },
-            |mail: &mut Mail, (ask, listing): (Ask, Result<Listing, Failure>)| {
+            move |mail: &mut Mail, (ask, listing): (Ask, Result<Listing, Failure>)| {
                 mail.loading = false;
                 match listing {
                     Ok(listing) => {
@@ -683,15 +710,45 @@ pub(crate) fn view(mail: &Mail) -> impl View {
 }
 
 fn body(mail: &Mail) -> Element {
+    let (at, page) = mail.page();
+    page_stack(at, content(mail))
+        .named(page)
+        .grow(1.0)
+        .fill_height()
+        .build()
+}
+
+fn content(mail: &Mail) -> Element {
     if let Some(compose) = mail.compose() {
         return compose::view(compose).build();
     }
-    if mail.is_opening() {
-        return pane::working(tr!("proton.mail.opening")).build();
+    match (mail.is_opening(), mail.reading()) {
+        (false, Some(reading)) => motion::swap("reading", reading::view(mail, reading)),
+        (true, _) => motion::swap("opening", pane::working(tr!("proton.mail.opening"))),
+        (false, None) => motion::swap(
+            "nothing",
+            pane::nothing(MaterialSymbol::MAIL, tr!("proton.mail.nothing-open")),
+        ),
     }
-    match mail.reading() {
-        Some(reading) => reading::view(mail, reading).build(),
-        None => pane::nothing(MaterialSymbol::MAIL, tr!("proton.mail.nothing-open")).build(),
+}
+
+#[derive(Hash)]
+enum Page {
+    Nothing,
+    Letter(RowId),
+    Compose,
+}
+
+impl Mail {
+    fn page(&self) -> ((usize, usize), Page) {
+        if self.compose.is_some() {
+            return ((1, 0), Page::Compose);
+        }
+        match (&self.selected, self.selected()) {
+            (Some(id), Some(at)) => ((0, at + 1), Page::Letter(id.clone())),
+            (Some(id), None) => ((0, 0), Page::Letter(id.clone())),
+            (None, _) => ((0, 0), Page::Nothing),
+        }
     }
 }
 

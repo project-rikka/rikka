@@ -23,11 +23,12 @@ pub(crate) fn sheet(relinking: &Relinking) -> Vec<Element> {
         scrollable(column_of(entries).gap(Space::NORMAL).fill_width())
             .max_height(LIST)
             .fill_width();
-        if let Some(note) = &relinking.note {
-            text(note.clone()).caption().muted().fill_width();
-        }
+        collapsible(relinking.note.as_ref().map(|note| {
+            text(note.clone()).caption().muted().fill_width()
+        }))
+        .lead(Space::ROOMY)
+        .fill_width();
     }
-    .gap(Space::ROOMY)
     .fill_width();
     dialog(tr!("cut.relink.title"), body)
         .summary(tr!("cut.relink.summary", count = relinking.entries.len()))
@@ -80,7 +81,7 @@ fn entry_row(entry: &Entry, busy: Option<Busy>) -> impl View {
                 .caption()
                 .muted()
                 .no_wrap();
-            status;
+            motion::swap(glyph, status);
         }
         .gap(Space::HAIR)
         .grow(1.0)

@@ -114,10 +114,16 @@ pub(crate) fn functions(desk: Desk<'_>, graph: &Graph) -> Element {
             );
         }
         for port in &function.inputs {
-            rows.push(port_line(desk, name, PortSide::Input, port));
+            rows.push(motion::unfold(
+                ("input", port.name.clone()),
+                port_line(desk, name, PortSide::Input, port),
+            ));
         }
         for port in &function.outputs {
-            rows.push(port_line(desk, name, PortSide::Output, port));
+            rows.push(motion::unfold(
+                ("output", port.name.clone()),
+                port_line(desk, name, PortSide::Output, port),
+            ));
         }
         let ty = types[chosen];
         let (inputs, outputs) = (name.clone(), name.clone());
@@ -154,14 +160,14 @@ pub(crate) fn functions(desk: Desk<'_>, graph: &Graph) -> Element {
             .fill_width()
             .any(),
         );
-        parts.push(
+        parts.push(motion::unfold(
+            ("function", name.clone()),
             container(column_of(rows).gap(Space::TIGHT).fill_width())
                 .padding(Inset::all(8.0))
                 .background(palette().surface_variant)
                 .radius(Corner::Control)
-                .fill_width()
-                .any(),
-        );
+                .fill_width(),
+        ));
     }
     column_of(parts).gap(Space::SNUG).fill_width().any()
 }

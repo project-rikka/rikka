@@ -1,9 +1,13 @@
 use rikka_ui::fetch::Fetch;
 use rikka_ui::text::{Label, TextStyled, text};
-use rikka_ui::{Align, Element, Styled, View};
+use rikka_ui::{Align, Element, Styled, View, motion};
 
 use crate::blocks::container::container;
 use crate::controls::spinner::spinner;
+
+const READY: &str = "async.ready";
+const LOADING: &str = "async.loading";
+const FAILED: &str = "async.failed";
 
 type Made = Box<dyn Fn() -> Element>;
 type Ready<T> = Box<dyn Fn(&T) -> Element>;
@@ -44,22 +48,28 @@ impl<T: 'static> AsyncView<T> {
 impl<T: 'static> View for AsyncView<T> {
     fn build(self) -> Element {
         match &self.fetch {
-            Fetch::Ready(value) => (self.ready)(value),
-            Fetch::Loading => match &self.loading {
-                Some(loading) => loading(),
-                None => container(spinner())
-                    .align_x(Align::Center)
-                    .align_y(Align::Center)
-                    .fill_width()
-                    .build(),
-            },
-            Fetch::Failed(why) => match &self.failed {
-                Some(failed) => failed(why),
-                None => text(Label::from(std::sync::Arc::clone(why)))
-                    .caption()
-                    .muted()
-                    .build(),
-            },
+            Fetch::Ready(value) => motion::swap(READY, (self.ready)(value)),
+            Fetch::Loading => motion::swap(
+                LOADING,
+                match &self.loading {
+                    Some(loading) => loading(),
+                    None => container(spinner())
+                        .align_x(Align::Center)
+                        .align_y(Align::Center)
+                        .fill_width()
+                        .build(),
+                },
+            ),
+            Fetch::Failed(why) => motion::swap(
+                FAILED,
+                match &self.failed {
+                    Some(failed) => failed(why),
+                    None => text(Label::from(std::sync::Arc::clone(why)))
+                        .caption()
+                        .muted()
+                        .build(),
+                },
+            ),
         }
     }
 }

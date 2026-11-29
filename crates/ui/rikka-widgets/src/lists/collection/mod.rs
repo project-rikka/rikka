@@ -104,6 +104,7 @@ pub(crate) struct Props {
     pub(crate) takes_tab: bool,
     pub(crate) lit: bool,
     pub(crate) rearrange: Rearrange,
+    pub(crate) ordering: Option<u64>,
 }
 
 impl Default for Props {
@@ -135,6 +136,7 @@ impl Default for Props {
             takes_tab: false,
             lit: false,
             rearrange: Rearrange::Ride,
+            ordering: None,
         }
     }
 }
@@ -497,6 +499,8 @@ pub struct CollectionState {
     generation: u64,
     keys: Keys,
     heading: Heading,
+    ordering: Option<u64>,
+    reordered: bool,
 }
 
 impl CollectionState {
@@ -586,6 +590,13 @@ impl Widget for Collection {
     }
 
     fn build(&self, state: &mut CollectionState) -> Vec<Element> {
+        state.reordered = match self.props.ordering {
+            Some(ordering) => state
+                .ordering
+                .replace(ordering)
+                .is_some_and(|was| was != ordering),
+            None => false,
+        };
         let across = self.across(state).max(1);
         let reflowed = std::mem::replace(&mut state.across, across) != across;
         let rearranged = self.carry(state, across, reflowed);
@@ -628,7 +639,7 @@ impl Widget for Collection {
         let built = self.cells();
         let cells = (window.start * across)..(window.end * across).min(self.count);
         state.keys.adopt(self.made, cells.clone());
-        if !self.rides() {
+        if !self.rides(state) {
             return self.gliding(state, &built, cells, known, rearranged, across);
         }
         let mut elements = self.riding(state, &built, cells);
@@ -748,7 +759,9 @@ impl Widget for Collection {
         if travel.abs() > NUDGE {
             state.heading = Heading::from_travel(travel);
         }
-        state.publish(self.props.place.as_ref(), state.room, self.props.subject);
+        if !ctx.departing() {
+            state.publish(self.props.place.as_ref(), state.room, self.props.subject);
+        }
         state.shift = ctx.snap(state.spans.top(state.window.start) - offset);
         state.anchor_at(offset);
 
@@ -904,8 +917,8 @@ impl Collection {
         }
         match state.reshuffle(bands, &name, self.props.follow) {
             Some(shuffle)
-                if self.rides()
-                    && self.props.rearrange == Rearrange::Ride
+                if self.rides(state)
+                    && self.rearrangement(state) == Rearrange::Ride
                     && !self.props.follow =>
             {
                 state.pending = Some(shuffle);
@@ -931,10 +944,17 @@ impl Collection {
         }
     }
 
-    fn rides(&self) -> bool {
+    fn rides(&self, state: &CollectionState) -> bool {
         self.props.named.is_some()
-            && self.props.rearrange != Rearrange::Glide
+            && self.rearrangement(state) != Rearrange::Glide
             && matches!(self.lines, Lines::Down | Lines::Across)
+    }
+
+    fn rearrangement(&self, state: &CollectionState) -> Rearrange {
+        match state.reordered {
+            true => Rearrange::Glide,
+            false => self.props.rearrange,
+        }
     }
 
     fn named_key(&self, name: u64) -> u64 {
@@ -1319,6 +1339,11 @@ macro_rules! collection_methods {
 
         pub fn rearrange(mut self, rearrange: $crate::Rearrange) -> Self {
             self.props.rearrange = rearrange;
+            self
+        }
+
+        pub fn orders_by(mut self, ordering: impl ::std::hash::Hash) -> Self {
+            self.props.ordering = Some(::rikka_ui::hash_of(ordering));
             self
         }
     };

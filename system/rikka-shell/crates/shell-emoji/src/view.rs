@@ -2,8 +2,8 @@ use rikka_emoji::Tone;
 use rikka_theme::{Corner, Palette};
 use rikka_types::{Choice, Key, Modifiers};
 use rikka_ui::{
-    Align, Element, Inset, Label, MaterialSymbol, Space, Styled, TextStyled, View, palette, text,
-    tr,
+    Align, Element, Inset, Label, MaterialSymbol, Space, Styled, TextStyled, View, fade, motion,
+    palette, text, tr,
 };
 use rikka_widgets::{
     ButtonVariant, ControlSize, button, column, container, lazy_grid, page_stack, row, segmented,
@@ -99,11 +99,12 @@ fn heading(picker: &Picker) -> impl View {
             button(text(tr!("shell.emoji.clear-recent")).caption())
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
-                .on_press(Picker::forget);
+                .on_press(Picker::forget)
+                .transition(fade());
         }
         spacer().grow(1.0);
         if picker.takes_tone() {
-            swatches(picker);
+            swatches(picker).transition(fade());
         }
     }
     .align_items(Align::Center)
@@ -214,7 +215,7 @@ fn naming(picker: &Picker) -> impl View {
     let named = picker.showing().map(|emoji| emoji.name).unwrap_or_default();
 
     row! {
-        text(named).caption().muted().no_wrap()
+        motion::swap(named, text(named).caption().muted().no_wrap())
     }
     .align_items(Align::Center)
     .padding(Inset::xy(INSET, 0.0))

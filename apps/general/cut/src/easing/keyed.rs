@@ -34,10 +34,11 @@ pub(super) fn keyed(clip: &Clip, keys: &[KeyRef], per_second: f64) -> Element {
     });
     let editor = first
         .as_ref()
-        .and_then(|key| Some(editor(id, key, &Segment::for_key(clip, key)?, per_second)));
+        .and_then(|key| Some(editor(id, key, &Segment::for_key(clip, key)?, per_second)))
+        .map(|editor| motion::unfold("cut-segment", editor));
     let smoothing = first
         .zip(timing)
-        .map(|(key, timing)| smoothing(id, key, timing.smooth));
+        .map(|(key, timing)| motion::unfold("cut-smoothing", smoothing(id, key, timing.smooth)));
     row! {
         column! {
             text(tr!("cut.easing.curves")).label().semibold();

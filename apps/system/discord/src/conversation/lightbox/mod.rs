@@ -175,11 +175,14 @@ pub(crate) fn view(chat: &Chat) -> Element {
 fn footer(gallery: &Gallery, notice: Option<Element>, zoomed: bool) -> Element {
     let about = column! {
         if let Some(description) = gallery.shot().description.clone() {
-            text(description)
-                .caption()
-                .muted()
-                .align(TextAlign::Center)
-                .max_width(SAYING);
+            motion::swap(
+                description.clone(),
+                text(description)
+                    .caption()
+                    .muted()
+                    .align(TextAlign::Center)
+                    .max_width(SAYING),
+            );
         }
         if gallery.count() > 1 {
             strip(gallery);
@@ -190,7 +193,7 @@ fn footer(gallery: &Gallery, notice: Option<Element>, zoomed: bool) -> Element {
     column! {
         hidden_while(zoomed, about).fill_width();
         if let Some(notice) = notice {
-            notice;
+            motion::unfold("notice", notice);
         }
     }
     .gap(Space::SNUG)

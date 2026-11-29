@@ -37,59 +37,72 @@ pub(crate) fn outline<S: Adjustable>(
         ),
     ];
     match shape {
-        Shape::Rectangle { radius } if radius > 0.0 => rows.push(sliding_with(
-            wording::art_field(ArtField::Corner, false),
-            radius,
-            Scale::new(1.0..=ROUNDEST).unit(pixels),
-            move |target: &mut S, value: f32| {
-                sized(target, &mut |shape, _, _| {
-                    *shape = Shape::Rectangle { radius: value }
-                });
-            },
-            diamond(ArtField::Corner),
+        Shape::Rectangle { radius } if radius > 0.0 => rows.push(motion::unfold(
+            "cut-corner",
+            sliding_with(
+                wording::art_field(ArtField::Corner, false),
+                radius,
+                Scale::new(1.0..=ROUNDEST).unit(pixels),
+                move |target: &mut S, value: f32| {
+                    sized(target, &mut |shape, _, _| {
+                        *shape = Shape::Rectangle { radius: value }
+                    });
+                },
+                diamond(ArtField::Corner),
+            ),
         )),
-        Shape::Polygon { sides } => rows.push(number(
-            tr!("cut.panel.sides"),
-            sides as f32,
-            Scale::new(Shape::FEWEST_SIDES as f32..=Shape::MAX_SIDES as f32),
-            move |target: &mut S, value: f32| {
-                sized(target, &mut |shape, _, _| {
-                    *shape = Shape::Polygon {
-                        sides: value.round() as u32,
-                    };
-                });
-            },
-        )),
-        Shape::Star { points, depth } => {
-            rows.push(number(
-                tr!("cut.panel.points"),
-                points as f32,
+        Shape::Polygon { sides } => rows.push(motion::unfold(
+            "cut-sides",
+            number(
+                tr!("cut.panel.sides"),
+                sides as f32,
                 Scale::new(Shape::FEWEST_SIDES as f32..=Shape::MAX_SIDES as f32),
                 move |target: &mut S, value: f32| {
                     sized(target, &mut |shape, _, _| {
-                        if let Shape::Star { depth, .. } = *shape {
-                            *shape = Shape::Star {
-                                points: value.round() as u32,
-                                depth,
-                            };
-                        }
+                        *shape = Shape::Polygon {
+                            sides: value.round() as u32,
+                        };
                     });
                 },
+            ),
+        )),
+        Shape::Star { points, depth } => {
+            rows.push(motion::unfold(
+                "cut-points",
+                number(
+                    tr!("cut.panel.points"),
+                    points as f32,
+                    Scale::new(Shape::FEWEST_SIDES as f32..=Shape::MAX_SIDES as f32),
+                    move |target: &mut S, value: f32| {
+                        sized(target, &mut |shape, _, _| {
+                            if let Shape::Star { depth, .. } = *shape {
+                                *shape = Shape::Star {
+                                    points: value.round() as u32,
+                                    depth,
+                                };
+                            }
+                        });
+                    },
+                ),
             ));
-            rows.push(sliding(
-                tr!("cut.panel.depth"),
-                depth * 100.0,
-                Scale::new(Shape::SHALLOWEST * 100.0..=Shape::DEEPEST * 100.0).unit(Unit::Percent),
-                move |target: &mut S, value: f32| {
-                    sized(target, &mut |shape, _, _| {
-                        if let Shape::Star { points, .. } = *shape {
-                            *shape = Shape::Star {
-                                points,
-                                depth: value / 100.0,
-                            };
-                        }
-                    });
-                },
+            rows.push(motion::unfold(
+                "cut-depth",
+                sliding(
+                    tr!("cut.panel.depth"),
+                    depth * 100.0,
+                    Scale::new(Shape::SHALLOWEST * 100.0..=Shape::DEEPEST * 100.0)
+                        .unit(Unit::Percent),
+                    move |target: &mut S, value: f32| {
+                        sized(target, &mut |shape, _, _| {
+                            if let Shape::Star { points, .. } = *shape {
+                                *shape = Shape::Star {
+                                    points,
+                                    depth: value / 100.0,
+                                };
+                            }
+                        });
+                    },
+                ),
             ));
         }
         Shape::Rectangle { .. } | Shape::Ellipse | Shape::Triangle => {}

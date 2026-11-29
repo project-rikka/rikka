@@ -1,5 +1,5 @@
 use rikka_bluetooth::{Device, State as BluetoothState};
-use rikka_ui::{Element, Label, View, tr};
+use rikka_ui::{Element, Label, View, motion, tr};
 use rikka_widgets::{ControlSize, Switch, switch};
 use shell_feeds::symbols;
 
@@ -7,6 +7,8 @@ use crate::centre::detail::Detail;
 use crate::centre::state::Centre;
 use crate::centre::view::quick::{Quick, quick};
 use crate::centre::view::tile;
+
+const NOTHING: &str = "centre.nothing-paired";
 
 pub(crate) fn tile(bluetooth: &BluetoothState) -> Quick {
     let here = bluetooth.radio().is_some();
@@ -36,7 +38,10 @@ pub(crate) fn page(bluetooth: &BluetoothState) -> Vec<Element> {
     if bluetooth.is_on() {
         let known = bluetooth.known();
         match known.is_empty() {
-            true => rows.push(tile::caption(tr!("shell.centre.nothing-paired")).build()),
+            true => rows.push(motion::swap(
+                NOTHING,
+                tile::caption(tr!("shell.centre.nothing-paired")),
+            )),
             false => rows.extend(known.into_iter().map(line)),
         }
     }
@@ -59,11 +64,14 @@ fn line(device: &Device) -> Element {
         .battery
         .map(|charge| Label::from(format!("{charge}%")));
     let (id, connected) = (device.id.clone(), device.connected);
-    tile::choice(
-        symbols::device(device.kind),
-        Label::from(device.title.as_str()),
-        detail,
-        connected,
-        move |centre: &mut Centre| centre.connect(&id, !connected),
+    motion::swap(
+        device.id.clone(),
+        tile::choice(
+            symbols::device(device.kind),
+            Label::from(device.title.as_str()),
+            detail,
+            connected,
+            move |centre: &mut Centre| centre.connect(&id, !connected),
+        ),
     )
 }

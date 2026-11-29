@@ -127,9 +127,13 @@ fn heading(vault: &Pass, opened: &OpenedItem, tint: Color) -> impl View {
             row! {
                 text(opened.title.clone()).title().semibold().grow(1.0);
                 if opened.pinned {
-                    icon(MaterialSymbol::PUSH_PIN)
-                        .extent(Length::px(14.0))
-                        .color(palette().text_muted);
+                    motion::mark(
+                        "pinned",
+                        icon(MaterialSymbol::PUSH_PIN)
+                            .filled()
+                            .extent(Length::px(14.0))
+                            .color(palette().text_muted),
+                    );
                 }
             }
             .gap(Space::TIGHT)
@@ -512,7 +516,7 @@ fn facts(vault: &Pass, opened: &OpenedItem) -> impl View {
         .gap(Space::SNUG)
         .align_items(Align::Center)
         .fill_width();
-        if vault.tells_more() {
+        collapsible(vault.tells_more().then(|| {
             card(
                 column! {
                     pane::fact(tr!("proton.pass.item-id"), opened.id.as_str().to_owned());
@@ -524,8 +528,10 @@ fn facts(vault: &Pass, opened: &OpenedItem) -> impl View {
                 .gap(Space::TIGHT)
                 .fill_width(),
             )
-            .fill_width();
-        }
+            .fill_width()
+        }))
+        .reveals_on_open()
+        .fill_width();
     }
     .gap(Space::SNUG)
     .fill_width()

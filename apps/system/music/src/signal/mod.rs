@@ -38,7 +38,8 @@ pub(crate) fn badge(music: &Music, mark: &'static str) -> Option<Element> {
             .on_press(|music: &mut Music| music.open_signal())
             .min_width(0.0)
             .build()
-            .keyed(mark),
+            .keyed(mark)
+            .transition(fade()),
     )
 }
 

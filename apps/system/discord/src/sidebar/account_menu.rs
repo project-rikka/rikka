@@ -55,7 +55,7 @@ fn status_entry(status: Status, chosen: bool) -> Element {
                 .size(Length::px(10.0), Length::px(10.0));
             text(status_label(status)).label().no_wrap().grow(1.0);
             if chosen {
-                icon(MaterialSymbol::CHECK).extent(Length::px(16.0)).color(palette().accent);
+                motion::mark("check", icon(MaterialSymbol::CHECK).extent(Length::px(16.0)).color(palette().accent));
             }
         }
         .gap(Space::NORMAL)
@@ -86,7 +86,7 @@ fn account(chat: &Chat, saved: &SavedAccount, current: bool) -> Element {
             .grow(1.0)
             .min_width(0.0);
             if current {
-                icon(MaterialSymbol::CHECK).extent(Length::px(16.0)).color(palette().accent);
+                motion::mark("check", icon(MaterialSymbol::CHECK).extent(Length::px(16.0)).color(palette().accent));
             }
         }
         .gap(Space::NORMAL)

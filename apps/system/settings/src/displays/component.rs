@@ -23,6 +23,7 @@ const POLL: Duration = Duration::from_secs(5);
 
 const POLLING: &str = "settings.displays.polling";
 const READING: &str = "settings.displays.reading";
+const HDR: &str = "settings-displays-hdr";
 const SCALES: [u32; 8] = [100, 125, 150, 175, 200, 225, 250, 300];
 
 enum Unavailable {
@@ -87,6 +88,7 @@ impl Displays {
     }
 
     fn edit(&mut self, change: impl FnOnce(&mut Monitor)) {
+        motion::reshape();
         let Some(index) = self.selected_index() else {
             return;
         };
@@ -139,6 +141,7 @@ impl Displays {
     }
 
     fn adopted(&mut self, store: Result<Store>) -> bool {
+        motion::reshape();
         let session = store.as_ref().map(Store::monitors).unwrap_or_default();
         let unchanged = self.store.is_ok() && store.is_ok() && session == self.session;
         self.store = store.map_err(Unavailable::Failed);
@@ -188,12 +191,14 @@ impl Displays {
     }
 
     fn move_to(&mut self, index: usize, position: (i32, i32)) {
+        motion::reshape();
         if let Some(monitor) = self.draft.get_mut(index) {
             monitor.position = position;
         }
     }
 
     fn discard(&mut self) {
+        motion::reshape();
         self.draft = self.session.clone();
         self.error = None;
     }
@@ -383,7 +388,7 @@ fn details(displays: &Displays, monitor: &Monitor) -> impl View {
             ),
         );
         if let Some(hdr) = monitor.hdr {
-            high_dynamic_range(hdr);
+            motion::unfold(HDR, high_dynamic_range(hdr));
         }
     }
     .gap(Space::SNUG)

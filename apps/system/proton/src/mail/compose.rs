@@ -8,8 +8,17 @@ use rikka_proton_mail::MessageId;
 use rikka_widgets::{column, row};
 
 use crate::mail::Mail;
-use crate::workspace::{WorkspaceId, landing};
+use crate::workspace::{WorkspaceId, landing, ticking};
 use crate::{pane, wording};
+
+const DROPPING: &str = "mail.compose.dropping";
+
+#[derive(Debug)]
+struct Attached {
+    key: u64,
+    file: Attaching,
+    leaving: bool,
+}
 
 #[derive(Debug, State)]
 pub(crate) struct Compose {
@@ -22,7 +31,7 @@ pub(crate) struct Compose {
     body: TextDocument,
     answering: Option<Answering>,
     id: Option<MessageId>,
-    files: Vec<Attaching>,
+    files: Vec<Attached>,
     copies: bool,
     busy: bool,
     error: ErrorBanner,
@@ -73,6 +82,7 @@ impl Compose {
     }
 
     pub(crate) fn show_copies(&mut self) {
+        motion::reshape();
         self.copies = !self.copies;
     }
 
@@ -97,13 +107,29 @@ impl Compose {
     }
 
     pub(crate) fn took(&mut self, files: Vec<Attaching>) {
-        self.files.extend(files);
+        self.files.extend(files.into_iter().map(|file| Attached {
+            key: pane::fresh_key(),
+            file,
+            leaving: false,
+        }));
     }
 
-    pub(crate) fn drop_file(&mut self, at: usize) {
-        if at < self.files.len() {
-            self.files.remove(at);
-        }
+    pub(crate) fn drop_file(&mut self, key: u64) {
+        let Some(attached) = self.files.iter_mut().find(|attached| attached.key == key) else {
+            return;
+        };
+        attached.leaving = true;
+        after_keyed(
+            (DROPPING, key),
+            Dismissible::DEPARTURE,
+            ticking(self.workspace_id, move |mail: &mut Mail| {
+                mail.forget_file(key)
+            }),
+        );
+    }
+
+    pub(crate) fn forget_file(&mut self, key: u64) {
+        self.files.retain(|attached| attached.key != key);
     }
 
     pub(crate) fn draft_id(&self) -> Option<MessageId> {
@@ -120,7 +146,12 @@ impl Compose {
             subject: self.subject.text(),
             body: self.body.text(),
             answering: self.answering.clone(),
-            files: self.files.clone(),
+            files: self
+                .files
+                .iter()
+                .filter(|attached| !attached.leaving)
+                .map(|attached| attached.file.clone())
+                .collect(),
         }
     }
 
@@ -250,20 +281,26 @@ fn fields(compose: &Compose, named: Vec<Label>) -> impl View {
         .align_items(Align::Center)
         .fill_width();
         if compose.copies {
-            row! {
-                text(tr!("proton.mail.cc")).caption().muted().width(56.0);
-                text_field(&compose.cc).control_size(ControlSize::Small).grow(1.0);
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center)
-            .fill_width();
-            row! {
-                text(tr!("proton.mail.bcc")).caption().muted().width(56.0);
-                text_field(&compose.bcc).control_size(ControlSize::Small).grow(1.0);
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center)
-            .fill_width();
+            motion::unfold(
+                "cc",
+                row! {
+                    text(tr!("proton.mail.cc")).caption().muted().width(56.0);
+                    text_field(&compose.cc).control_size(ControlSize::Small).grow(1.0);
+                }
+                .gap(Space::SNUG)
+                .align_items(Align::Center)
+                .fill_width(),
+            );
+            motion::unfold(
+                "bcc",
+                row! {
+                    text(tr!("proton.mail.bcc")).caption().muted().width(56.0);
+                    text_field(&compose.bcc).control_size(ControlSize::Small).grow(1.0);
+                }
+                .gap(Space::SNUG)
+                .align_items(Align::Center)
+                .fill_width(),
+            );
         }
         row! {
             text(tr!("proton.mail.subject")).caption().muted().width(56.0);
@@ -281,37 +318,45 @@ fn fields(compose: &Compose, named: Vec<Label>) -> impl View {
     .fill_width()
 }
 
-fn files(compose: &Compose) -> Option<Element> {
-    if compose.files.is_empty() {
-        return None;
-    }
-
-    Some(
-        column_of(compose.files.iter().enumerate().map(|(at, file)| {
-            row! {
-                icon(MaterialSymbol::ATTACH_FILE)
-                    .extent(Length::px(14.0))
-                    .color(palette().text_muted);
-                text(file.name.clone()).caption().no_wrap().grow(1.0);
-                text(wording::size(i64::try_from(file.size()).unwrap_or_default()))
-                    .caption()
-                    .muted();
-                button(icon(MaterialSymbol::CLOSE).extent(Length::px(13.0)))
-                    .ghost()
-                    .small()
-                    .icon_only()
-                    .on_press(move |compose: &mut Compose| compose.drop_file(at));
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center)
+fn files(compose: &Compose) -> Collapsible {
+    let listed = (!compose.files.is_empty()).then(|| {
+        column_of(compose.files.iter().map(|attached| {
+            let key = attached.key;
+            let file = &attached.file;
+            dismissible(
+                container(
+                    row! {
+                        icon(MaterialSymbol::ATTACH_FILE)
+                            .extent(Length::px(14.0))
+                            .color(palette().text_muted);
+                        text(file.name.clone()).caption().no_wrap().grow(1.0);
+                        text(wording::size(i64::try_from(file.size()).unwrap_or_default()))
+                            .caption()
+                            .muted();
+                        button(icon(MaterialSymbol::CLOSE).extent(Length::px(13.0)))
+                            .ghost()
+                            .small()
+                            .icon_only()
+                            .on_press(move |compose: &mut Compose| compose.drop_file(key));
+                    }
+                    .gap(Space::SNUG)
+                    .align_items(Align::Center)
+                    .fill_width(),
+                )
+                .padding(Inset::edges(0.0, 0.0, Space::TIGHT.px(), 0.0))
+                .fill_width(),
+            )
+            .arriving(true)
+            .dismissed(attached.leaving)
+            .on_dismiss(move |compose: &mut Compose| compose.drop_file(key))
             .fill_width()
             .build()
+            .keyed(key)
         }))
-        .gap(Space::TIGHT)
         .padding(Space::NORMAL)
         .fill_width()
-        .build(),
-    )
+    });
+    collapsible(listed).fill_width()
 }
 
 fn footer() -> impl View {

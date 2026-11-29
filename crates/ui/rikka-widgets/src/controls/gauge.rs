@@ -61,7 +61,7 @@ impl Widget for Gauge {
         let (ring, width) = Ring::inside(ctx.bounds(), THICKNESS_RATIO);
         ctx.draw_ring(ring.stroke(width, track));
 
-        let filled = ctx.animate_curve("filled", self.value, motion::FILL);
+        let filled = ctx.animate_curve("filled", self.value, motion::COLOR);
         if filled <= 0.0 {
             return;
         }

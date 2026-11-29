@@ -14,3 +14,4 @@ tags: [shell, emoji]
 - Recents live in `$XDG_STATE_HOME/rikka/emoji.json` (base emoji), written through `shell_kit::StateFile`.
 - Settings: `skin-tone`, `type`.
 - The grid is a fixed-column `list` up to eight rows. The field uses `leaves_arrows`, and Tab walks categories.
+- The clear button, tone swatches and the emoji name line (`motion::swap`) fade in and out as the tab, tone support and selection change.

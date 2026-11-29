@@ -3,7 +3,7 @@ use std::time::Duration;
 use rikka_mpris::{Control, Player, Track};
 use rikka_theme::Corner;
 use rikka_ui::{
-    Align, Justify, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette, text,
+    Align, Justify, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion, palette, text,
 };
 use rikka_widgets::{ControlSize, button, column, icon, row, slider};
 use shell_feeds::{cover, waveform};
@@ -29,13 +29,14 @@ pub(crate) fn cover_target(player: &Player) -> CoverTarget {
 pub(crate) fn card(player: &Player, island: &Island) -> impl View {
     let track = player.track.as_ref();
     let spectrum = player.is_playing().then(|| island.spectrum()).flatten();
+    let title = live::title(player);
     column! {
         row! {
             COVER.seat().align_self(Align::Start);
             column! {
-                text(live::title(player)).bold().no_wrap();
+                motion::swap(title.clone(), text(title).bold().no_wrap());
                 if let Some(artist) = track.and_then(Track::artist) {
-                    text(artist).muted().no_wrap();
+                    motion::swap(artist.to_owned(), text(artist).muted().no_wrap());
                 }
                 text(player.identity.as_str()).caption().faint().no_wrap();
             }

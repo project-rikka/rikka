@@ -3,12 +3,17 @@ use std::rc::Rc;
 
 use files_core::ViewMode;
 use rikka_app::prelude::{Event as Input, *};
-use rikka_ui::{Command, DRAG_SLOP, Element};
+use rikka_ui::{Command, DRAG_SLOP, Element, motion};
 
 use crate::browser::layout::{Column, ROW, TILE, TILE_ART, TILE_LINE, TILE_LINES};
 use crate::browser::{Browser, GUTTER, Rename, faded_tint, tint};
 
 const FIELD: ControlSize = ControlSize::Small;
+const CHOSEN: &str = "chosen";
+const HOVERED: &str = "hovered";
+const STRIPED: &str = "striped";
+const PICTURED: &str = "pictured";
+const AIMED: &str = "aimed";
 
 pub(crate) struct Cell {
     pub(crate) browser: Rc<Browser>,
@@ -18,6 +23,7 @@ pub(crate) struct Cell {
 #[derive(Debug, Default)]
 pub(crate) struct CellState {
     pressed: bool,
+    painted: bool,
     pending_drag: Option<PendingDrag>,
 }
 
@@ -91,7 +97,27 @@ impl Cell {
         }
     }
 
-    fn paint_row(&self, ctx: &mut PaintCtx<'_>) {
+    fn settle(&self, state: &mut CellState, ctx: &mut PaintCtx<'_>, selected: bool) {
+        if state.painted {
+            return;
+        }
+        state.painted = true;
+        ctx.jump(CHOSEN, f32::from(u8::from(selected)));
+        ctx.jump(HOVERED, 0.0);
+        ctx.jump(STRIPED, f32::from(u8::from(self.index % 2 == 1)));
+        ctx.jump(AIMED, 0.0);
+        ctx.jump(PICTURED, f32::from(u8::from(self.pictured())));
+    }
+
+    fn pictured(&self) -> bool {
+        self.browser
+            .thumbnails
+            .borrow()
+            .get(self.index)
+            .is_some_and(Option::is_some)
+    }
+
+    fn paint_row(&self, state: &mut CellState, ctx: &mut PaintCtx<'_>) {
         let Some(row) = self.browser.rows.get(self.index) else {
             return;
         };
@@ -100,13 +126,26 @@ impl Cell {
         let widths = &self.browser.widths;
         let metrics = TextRun::new("", 13.0).no_wrap();
         let selected = self.browser.chosen.contains(&self.index);
+        self.settle(state, ctx, selected);
 
-        if selected {
-            ctx.draw_quad(Quad::new(line).fill(palette.selection));
-        } else if self.index % 2 == 1 {
+        let striped = ctx.progress(STRIPED, self.index % 2 == 1, motion::COLOR, motion::COLOR);
+        let chosen = ctx.progress(CHOSEN, selected, motion::COLOR, motion::COLOR);
+        let hover = ctx.progress(
+            HOVERED,
+            ctx.hovered() && !selected,
+            motion::HOVER,
+            motion::HOVER,
+        );
+        if striped > 0.0 {
             let mut stripe = palette.surface_variant;
-            stripe.a *= 0.45;
+            stripe.a *= 0.45 * striped * (1.0 - chosen);
             ctx.draw_quad(Quad::new(line).fill(stripe));
+        }
+        if hover > 0.0 {
+            ctx.draw_quad(Quad::new(line).fill(ctx.theme().hover_layer().scale_alpha(hover)));
+        }
+        if chosen > 0.0 {
+            ctx.draw_quad(Quad::new(line).fill(palette.selection.scale_alpha(chosen)));
         }
         if self.browser.focus == Some(self.index) && ctx.focus_within() {
             ctx.draw_quad(
@@ -118,7 +157,7 @@ impl Cell {
 
         let colour = match row.hidden {
             true => palette.text_muted,
-            false => palette.ink(selected),
+            false => palette.ink(false).mix(palette.ink(true), chosen),
         };
         let icon = Rect::new(
             line.origin.x + COLUMN_PADDING,
@@ -162,20 +201,35 @@ impl Cell {
         }
     }
 
-    fn paint_tile(&self, ctx: &mut PaintCtx<'_>) {
+    fn paint_tile(&self, state: &mut CellState, ctx: &mut PaintCtx<'_>) {
         let Some(row) = self.browser.rows.get(self.index) else {
             return;
         };
         let palette = palette();
         let tile = ctx.bounds();
         let selected = self.browser.chosen.contains(&self.index);
+        self.settle(state, ctx, selected);
 
-        if selected {
+        let hover = ctx.progress(
+            HOVERED,
+            ctx.hovered() && !selected,
+            motion::HOVER,
+            motion::HOVER,
+        );
+        if hover > 0.0 {
             ctx.draw_quad(
                 Quad::new(tile)
-                    .fill(palette.selection)
+                    .fill(ctx.theme().hover_layer().scale_alpha(hover))
+                    .radius(Corner::Item),
+            );
+        }
+        let chosen = ctx.progress(CHOSEN, selected, motion::COLOR, motion::COLOR);
+        if chosen > 0.0 {
+            ctx.draw_quad(
+                Quad::new(tile)
+                    .fill(palette.selection.scale_alpha(chosen))
                     .radius(Corner::Item)
-                    .stroke(1.0, palette.accent),
+                    .stroke(1.0, palette.accent.scale_alpha(chosen)),
             );
         } else if self.browser.focus == Some(self.index) && ctx.focus_within() {
             ctx.draw_quad(
@@ -187,18 +241,25 @@ impl Cell {
         }
 
         let art = Rect::new(tile.origin.x, tile.origin.y + 6.0, TILE, TILE_ART);
-        {
-            let thumbnails = self.browser.thumbnails.borrow();
-            match thumbnails.get(self.index).and_then(Option::as_ref) {
-                Some(thumbnail) => ctx.draw_image(
-                    ImageFit::ScaleDown.place(art.inflate(-6.0), thumbnail.pixels()),
-                    thumbnail.shown(),
-                ),
-                None => ctx.draw_icon(
+        let pictured = ctx.progress(PICTURED, self.pictured(), motion::ARRIVAL, motion::ARRIVAL);
+        if pictured < 1.0 {
+            ctx.with_opacity(1.0 - pictured, |ctx| {
+                ctx.draw_icon(
                     art,
                     IconGlyph::from(row.symbol()).spec(52.0),
                     faded_tint(row, &palette),
-                ),
+                );
+            });
+        }
+        if pictured > 0.0 {
+            let thumbnails = self.browser.thumbnails.borrow();
+            if let Some(thumbnail) = thumbnails.get(self.index).and_then(Option::as_ref) {
+                ctx.with_opacity(pictured, |ctx| {
+                    ctx.draw_image(
+                        ImageFit::ScaleDown.place(art.inflate(-6.0), thumbnail.pixels()),
+                        thumbnail.shown(),
+                    );
+                });
             }
         }
         if row.linked {
@@ -222,7 +283,7 @@ impl Cell {
         );
         let colour = match row.hidden {
             true => palette.text_muted,
-            false => palette.ink(selected),
+            false => palette.ink(false).mix(palette.ink(true), chosen),
         };
         for (line, fitted) in wrapped.iter().enumerate() {
             let at = Rect::new(
@@ -267,7 +328,13 @@ impl Cell {
     }
 
     fn paint_aim(&self, ctx: &mut PaintCtx<'_>) {
-        if !self.browser.is_drop_target(self.index) {
+        let aimed = ctx.progress(
+            AIMED,
+            self.browser.is_drop_target(self.index),
+            motion::HOVER,
+            motion::HOVER,
+        );
+        if aimed <= 0.0 {
             return;
         }
         let accent = palette().accent;
@@ -277,8 +344,8 @@ impl Cell {
         };
         ctx.draw_quad(
             Quad::new(ctx.bounds())
-                .fill(accent.scale_alpha(0.16))
-                .stroke(2.0, accent)
+                .fill(accent.scale_alpha(0.16 * aimed))
+                .stroke(2.0, accent.scale_alpha(aimed))
                 .radius(radius),
         );
     }
@@ -315,11 +382,11 @@ impl Cell {
 impl Widget for Cell {
     type State = CellState;
 
-    fn paint(&self, _state: &mut CellState, ctx: &mut PaintCtx<'_>) {
+    fn paint(&self, state: &mut CellState, ctx: &mut PaintCtx<'_>) {
         self.browser.drawing.watch(ctx.handle());
         match self.browser.mode {
-            ViewMode::Details => self.paint_row(ctx),
-            ViewMode::Icons => self.paint_tile(ctx),
+            ViewMode::Details => self.paint_row(state, ctx),
+            ViewMode::Icons => self.paint_tile(state, ctx),
         }
         self.paint_aim(ctx);
     }

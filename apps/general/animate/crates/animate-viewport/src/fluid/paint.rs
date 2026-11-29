@@ -3,6 +3,7 @@ use animate_stage::{Aiming, Lens, Placed};
 use animate_ui::{disc, dotted};
 use rikka_app::prelude::*;
 use rikka_model::glam::Vec3;
+use rikka_ui::motion;
 
 use crate::fluid::gizmo::Gizmo;
 use crate::strokes::{basis, line, ring};
@@ -14,6 +15,8 @@ const PATH_DOT: f32 = 1.8;
 const PATH_STEP: f32 = 5.0;
 const HANDLE: f32 = 7.0;
 const HANDLE_LIT: f32 = 1.3;
+const SIZE: &str = "animate.fluid.handle.size";
+const FILL: &str = "animate.fluid.handle.fill";
 const OUTLINE: f32 = 1.5;
 const HALO: f32 = 1.5;
 const SNAP: f32 = 9.0;
@@ -83,13 +86,16 @@ fn handle(
         true => HANDLE * HANDLE_LIT,
         false => HANDLE,
     };
+    let launching = setting == EmitterSetting::Launch;
+    let size = ctx.animate_curve((SIZE, launching), size, motion::LIFT);
     ctx.draw_quad(disc(at, size + HALO).fill(Color::BLACK.scale_alpha(0.35)));
     let fill = match (setting, highlighted) {
         (EmitterSetting::Launch, true) => tint.scale_alpha(0.9),
         (EmitterSetting::Launch, false) => tint.scale_alpha(0.55),
         (_, true) => tint.scale_alpha(0.45),
-        (_, false) => Color::TRANSPARENT,
+        (_, false) => tint.with_alpha(0.0),
     };
+    let fill = ctx.animate_curve((FILL, launching), fill, motion::HOVER);
     ctx.draw_quad(disc(at, size).fill(fill).stroke(OUTLINE, tint));
     if setting == EmitterSetting::Target {
         ctx.draw_circle(at, OUTLINE, tint);

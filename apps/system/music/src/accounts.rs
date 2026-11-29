@@ -33,7 +33,7 @@ pub(crate) fn saved(music: &Music) -> impl View {
             )
             .map(|line| {
                 let current = line.key == current;
-                account(line, current)
+                motion::unfold(line.key.clone(), account(line, current))
             }),
     )
     .gap(Space::HAIR)
@@ -109,17 +109,23 @@ fn account(line: Line, current: bool) -> Element {
             .grow(1.0)
             .min_width(0.0);
             if current {
-                icon(MaterialSymbol::CHECK_CIRCLE)
-                    .extent(Length::px(20.0))
-                    .color(palette().accent)
-                    .filled();
+                motion::mark(
+                    "current",
+                    icon(MaterialSymbol::CHECK_CIRCLE)
+                        .extent(Length::px(20.0))
+                        .color(palette().accent)
+                        .filled(),
+                );
             }
             if line.forgettable {
                 button(icon(MaterialSymbol::LOGOUT).extent(Length::px(18.0)))
                     .ghost()
                     .icon_only()
                     .small()
-                    .on_press(move |music: &mut Music| music.forget(&forgotten));
+                    .on_press(move |music: &mut Music| {
+                        motion::reshape();
+                        music.forget(&forgotten)
+                    });
             }
         }
         .gap(Space::NORMAL)

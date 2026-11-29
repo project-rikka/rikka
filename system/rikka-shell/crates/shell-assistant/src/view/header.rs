@@ -1,12 +1,14 @@
 use rikka_types::Color;
 use rikka_ui::{
     Align, Inset, IntoHandler, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View,
-    palette, text, tr,
+    motion, palette, text, tr,
 };
 use rikka_widgets::{ControlSize, button, container, icon, row, spacer};
 
 use crate::panel::{Panel, Tab};
 
+const HOME: &str = "assistant.home";
+const BACK: &str = "assistant.back";
 const GLYPH: f32 = 18.0;
 const EDGE: f32 = 12.0;
 pub(crate) const GAP: f32 = 4.0;
@@ -14,26 +16,34 @@ pub(crate) const GAP: f32 = 4.0;
 pub(super) fn view(panel: &Panel) -> impl View {
     let palette = palette();
     let tab = panel.tab();
+    let heading = title(panel);
 
     let line = row! {
         match tab {
-            Tab::Conversation => icon(MaterialSymbol::AUTO_AWESOME)
-                .extent(Length::px(GLYPH))
-                .color(palette.accent)
-                .build(),
-            Tab::Threads | Tab::Servers => action(
-                MaterialSymbol::ARROW_BACK,
-                tr!("shell.assistant.back"),
-                |panel: &mut Panel| panel.show(Tab::Conversation),
-                palette.text_muted,
-            )
-            .build(),
+            Tab::Conversation => motion::mark(
+                HOME,
+                icon(MaterialSymbol::AUTO_AWESOME)
+                    .extent(Length::px(GLYPH))
+                    .color(palette.accent),
+            ),
+            Tab::Threads | Tab::Servers => motion::mark(
+                BACK,
+                action(
+                    MaterialSymbol::ARROW_BACK,
+                    tr!("shell.assistant.back"),
+                    |panel: &mut Panel| panel.show(Tab::Conversation),
+                    palette.text_muted,
+                ),
+            ),
         };
-        text(title(panel))
-            .caption()
-            .medium()
-            .color(palette.text)
-            .no_wrap();
+        motion::swap(
+            heading.clone(),
+            text(heading)
+                .caption()
+                .medium()
+                .color(palette.text)
+                .no_wrap(),
+        );
         spacer().grow(1.0);
         action(
             MaterialSymbol::ADD_COMMENT,

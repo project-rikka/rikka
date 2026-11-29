@@ -99,13 +99,13 @@ impl Dialog for ConvertProfile {
             .any(),
         ];
         if let Some(error) = &self.error {
-            rows.push(
+            rows.push(motion::swap(
+                ("error", error.to_string()),
                 text(error.clone())
                     .caption()
                     .color(palette().danger)
-                    .fill_width()
-                    .any(),
-            );
+                    .fill_width(),
+            ));
         }
         rows.push(labelled(
             tr!("paint.convert.intent"),

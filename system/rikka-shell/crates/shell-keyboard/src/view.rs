@@ -1,7 +1,7 @@
 use rikka_theme::Corner;
 use rikka_ui::{
     Curve, DurationToken, Element, Length, Motion, Property, Space, TextStyled, View, fade,
-    is_exiting, offset, palette, text,
+    is_exiting, motion, offset, palette, text,
 };
 use rikka_virtual_input::Cap;
 use rikka_widgets::{column, column_of, container, icon, row_of, spacer};
@@ -100,10 +100,8 @@ fn width(units: f32) -> f32 {
 fn face(slot: Slot, latches: &Latches) -> Element {
     match (slot.press, slot.face) {
         (Press::Types(Cap::Levels(plain, shifted)), _) => {
-            text(typed(plain, shifted, latches).to_string())
-                .heading()
-                .medium()
-                .build()
+            let typed = typed(plain, shifted, latches);
+            motion::swap(typed, text(typed.to_string()).heading().medium())
         }
         (_, Some(Face::Word(word))) => text(word).caption().medium().build(),
         (_, Some(Face::Symbol(symbol))) => icon(symbol).extent(Length::px(SYMBOL)).build(),

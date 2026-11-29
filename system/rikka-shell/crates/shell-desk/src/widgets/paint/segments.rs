@@ -1,5 +1,5 @@
 use rikka_types::{Color, Rect};
-use rikka_ui::{Layout, PaintCtx, Quad, Style, Widget};
+use rikka_ui::{Layout, PaintCtx, Quad, Style, Widget, motion};
 
 use crate::widgets::paint::track::track;
 
@@ -41,7 +41,8 @@ impl Widget for Segments {
             return;
         }
         let track = track(ctx);
-        let filled = self.level * self.count as f32;
+        let level = ctx.animate_curve("level", self.level, motion::GLIDE);
+        let filled = level * self.count as f32;
         for index in 0..self.count {
             let x = bounds.x() + (cell + GAP) * index as f32;
             let whole = Rect::new(x, bounds.y(), cell, bounds.height());

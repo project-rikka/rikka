@@ -129,6 +129,8 @@ const EXIT: Curve = Curve::Tween {
 
 const AXIS_TRAVEL: f32 = 30.0;
 
+const DRIFT_TRAVEL: f32 = 8.0;
+
 const fn symmetric(pose: Pose, enter: Curve, exit: Curve) -> Transition {
     Transition {
         arrive: pose,
@@ -204,6 +206,25 @@ pub const fn offset(x: f32, y: f32) -> Transition {
         },
         ENTER,
         EXIT,
+    )
+}
+
+pub const fn drift(from: Edge) -> Transition {
+    let nudge = match from {
+        Edge::Top => Point::new(0.0, -DRIFT_TRAVEL),
+        Edge::Bottom => Point::new(0.0, DRIFT_TRAVEL),
+        Edge::Leading => Point::new(-DRIFT_TRAVEL, 0.0),
+        Edge::Trailing => Point::new(DRIFT_TRAVEL, 0.0),
+    };
+    let faded = fade();
+    symmetric(
+        Pose {
+            opacity: 0.0,
+            nudge,
+            ..Pose::REST
+        },
+        faded.enter,
+        faded.exit,
     )
 }
 

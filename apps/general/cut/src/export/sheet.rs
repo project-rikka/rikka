@@ -17,17 +17,25 @@ pub(crate) fn sheet(cut: &Cut, exporting: &Exporting) -> Vec<Element> {
     let format = project.format();
     let settings = *exporting.settings();
     let ready = exporting.is_ready(project);
+    let target = Target::ALL
+        .iter()
+        .position(|candidate| *candidate == settings.target)
+        .unwrap_or(0);
+    let facts = facts(cut, exporting);
     let body = column! {
-        segmented(Target::ALL.iter().position(|target| *target == settings.target).unwrap_or(0))
+        segmented(target)
             .segments(Target::ALL.map(wording::target))
             .on_select(|cut: &mut Cut, selected: usize| {
                 cut.tune_export(|settings| settings.target = Target::ALL[selected]);
             })
             .fill_width();
-        flavour(&settings, format);
-        text(facts(cut, exporting)).caption().muted().fill_width();
-        location(exporting);
-        warnings(cut, exporting);
+        motion::swap(target, flavour(&settings, format));
+        motion::swap(facts.clone(), text(facts).caption().muted().fill_width());
+        column! {
+            location(exporting);
+            collapsible(warnings(cut, exporting)).fill_width();
+        }
+        .fill_width();
         unfold(exporting.details());
         collapsible(exporting.details().then(|| details::rows(cut, exporting)));
     }
@@ -191,23 +199,25 @@ fn warnings(cut: &Cut, exporting: &Exporting) -> Option<Element> {
         return None;
     };
     Some(
-        text(warning)
-            .caption()
-            .color(palette().danger)
-            .fill_width()
-            .build(),
+        container(motion::swap(
+            warning.to_string(),
+            text(warning).caption().color(palette().danger).fill_width(),
+        ))
+        .padding(Inset::edges(
+            Space::ROOMY,
+            Space::NONE,
+            Space::NONE,
+            Space::NONE,
+        ))
+        .fill_width()
+        .build(),
     )
 }
 
 fn unfold(open: bool) -> impl View {
     container(
         row! {
-            icon(match open {
-                true => MaterialSymbol::EXPAND_MORE,
-                false => MaterialSymbol::CHEVRON_RIGHT,
-            })
-            .extent(Length::px(GLYPH))
-            .color(palette().text_muted);
+            twistie(open, GLYPH, palette().text_muted);
             text(tr!("cut.export.details")).muted();
         }
         .gap(Space::TIGHT)

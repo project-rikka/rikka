@@ -17,6 +17,8 @@ use crate::users::password::PasswordForm;
 use crate::users::{cropping, name, password, profile};
 
 const CONNECTING: &str = "users-connecting";
+const CROPPING: &str = "settings-users-cropping";
+const PROFILE: &str = "settings-users-profile";
 const FOLLOWING: &str = "users-following";
 const READING: &str = "users-reading";
 const FACE: &str = "users-face";
@@ -146,6 +148,7 @@ impl Users {
     }
 
     pub(crate) fn dismiss(&mut self) {
+        motion::reshape();
         self.report = None;
     }
 
@@ -164,6 +167,7 @@ impl Users {
     }
 
     fn fail(&mut self, reason: String) {
+        motion::reshape();
         cancel(FOLLOWING);
         self.link = Link::Failed(reason);
     }
@@ -190,6 +194,7 @@ impl Users {
             CONNECTING,
             Accounts::current(),
             |users: &mut Users, linked: rikka_accounts::Result<Accounts>| {
+                motion::reshape();
                 users.link = match linked {
                     Ok(accounts) => Link::Ready(accounts),
                     Err(rikka_accounts::Error::Missing) => Link::Missing,
@@ -218,6 +223,7 @@ impl Users {
     }
 
     fn show(&mut self, account: Account) {
+        motion::reshape();
         let icon = account.icon.clone();
         self.account = Some(account);
         let Some(icon) = icon else {
@@ -252,7 +258,7 @@ pub(crate) fn view(users: &Users, pending: &Pending) -> impl View {
         profile::link_notice(users, pending);
         users.report.as_ref().map(profile::report_notice);
         match &users.cropping {
-            Some(cropping) => cropping::view(cropping).build(),
+            Some(cropping) => motion::swap(CROPPING, cropping::view(cropping)),
             None => column! {
                 profile::view(users);
                 if pending.unavailable().is_none() {
@@ -262,7 +268,9 @@ pub(crate) fn view(users: &Users, pending: &Pending) -> impl View {
             }
             .gap(Space::ROOMY)
             .fill_width()
-            .build(),
+            .build()
+            .keyed(PROFILE)
+            .transition(fade()),
         }
     }
     .gap(Space::ROOMY)

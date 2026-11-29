@@ -1,12 +1,12 @@
 use rikka_theme::Corner;
 use rikka_types::{Color, Key, Modifiers};
 use rikka_ui::{
-    Align, Element, ImageSource, Inset, IntoHandler, Label, Length, MaterialSymbol, Space, Styled,
-    TextColor, TextStyled, View, palette, text, tr,
+    Align, Axis, Element, ImageSource, Inset, IntoHandler, Label, Length, MaterialSymbol, Space,
+    Styled, TextColor, TextStyled, View, fade, motion, palette, text, tr,
 };
 use rikka_widgets::{
-    ButtonVariant, ControlSize, ImageFit, button, column, container, icon, image, row, scrollable,
-    spacer, text_field,
+    AnimatedPosition, ButtonVariant, ControlSize, ImageFit, button, column, container, icon, image,
+    row, scrollable, spacer, text_field,
 };
 use shell_kit::{clip, finder, nothing, popover};
 
@@ -24,6 +24,7 @@ const ACTION_ICON: f32 = 16.0;
 const ACTION_PADDING: f32 = 4.0;
 
 const ROWS: &str = "clipboard.rows";
+const TROUBLE: &str = "clipboard.trouble";
 
 pub(crate) fn view(picker: &Picker) -> impl View {
     let selected = picker.selected();
@@ -61,10 +62,13 @@ fn contents(picker: &Picker) -> impl View {
         heading(picker);
         search(picker);
         if let Some(trouble) = picker.trouble() {
-            container(text(trouble).caption().color(TextColor::Warning))
-                .padding(Inset::xy(INSET, ACTION_PADDING));
+            motion::unfold(
+                TROUBLE,
+                container(text(trouble).caption().color(TextColor::Warning))
+                    .padding(Inset::xy(INSET, ACTION_PADDING)),
+            );
         }
-        rows(picker).keyed(ROWS)
+        motion::swap((ROWS, picker.count() == 0), rows(picker))
     }
     .fill_width()
     .padding(Space::TIGHT);
@@ -85,7 +89,8 @@ fn heading(picker: &Picker) -> impl View {
             button(text(clearing(picker)).caption())
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
-                .on_press(Picker::clear);
+                .on_press(Picker::clear)
+                .transition(fade());
         }
     }
     .align_items(Align::Center)
@@ -118,7 +123,11 @@ fn rows(picker: &Picker) -> Element {
     }
     let list = column! {
         for (at, entry) in picker.shown().enumerate() {
-            clipping(entry, at, at == picker.selected()).build().keyed(entry.id);
+            AnimatedPosition::default()
+                .along(Axis::Vertical)
+                .holding(clipping(entry, at, at == picker.selected()))
+                .transition(fade())
+                .keyed(entry.id);
         }
     }
     .fill_width()

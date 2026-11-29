@@ -108,6 +108,7 @@ fn tuned<T: Copy + 'static>(
             cut.preview_animation_presets(|animation_presets| previewed(animation_presets, value))
         },
         move |cut: &mut Cut, value: T| {
+            motion::reshape();
             cut.change_animation_presets(|animation_presets| set(animation_presets, value))
         },
     )
@@ -136,16 +137,33 @@ fn rows(clip: &Clip, slot: PresetSlot, lettered: bool) -> Vec<Element> {
     let (Some(style), Some(animation_preset_moves)) = (style, moves) else {
         return rows;
     };
-    rows.push(span(slot, animation_preset_moves.span, clip.length()));
-    rows.push(easing(clip.id(), slot, animation_preset_moves.easing));
+    rows.push(motion::unfold(
+        (slot, "span"),
+        span(slot, animation_preset_moves.span, clip.length()),
+    ));
+    rows.push(motion::unfold(
+        (slot, "easing"),
+        easing(clip.id(), slot, animation_preset_moves.easing),
+    ));
     if let Some(scale) = Strength::for_style(style) {
-        rows.push(strength(slot, animation_preset_moves.strength, scale));
+        rows.push(motion::unfold(
+            (slot, "strength"),
+            strength(slot, animation_preset_moves.strength, scale),
+        ));
     }
     if directed(style) {
-        rows.push(compass(slot, animation_preset_moves.direction));
+        rows.push(motion::unfold(
+            (slot, "direction"),
+            compass(slot, animation_preset_moves.direction),
+        ));
     }
     if lettered {
-        rows.extend(letters(slot, animation_preset_moves.letters));
+        rows.extend(
+            letters(slot, animation_preset_moves.letters)
+                .into_iter()
+                .enumerate()
+                .map(|(at, row)| motion::unfold((slot, "letters", at), row)),
+        );
     }
     rows
 }
@@ -165,6 +183,7 @@ fn kinds(slot: PresetSlot, styles: &[PresetStyle], style: Option<PresetStyle>) -
         options,
         move |cut: &mut Cut, at: usize| {
             let selected = choices.get(at).copied().flatten();
+            motion::reshape();
             cut.change_animation_presets(|animation_presets| {
                 slot.begin(animation_presets, selected)
             });
@@ -252,6 +271,7 @@ fn letters(slot: PresetSlot, letters: Option<Letters>) -> Vec<Element> {
         tr!("cut.acts.letters"),
         letters.is_some(),
         move |cut: &mut Cut, on: bool| {
+            motion::reshape();
             cut.change_animation_presets(|animation_presets| {
                 slot.tune(animation_presets, |part| {
                     *part.letters() = on.then(|| Letters::new(Order::Forward));

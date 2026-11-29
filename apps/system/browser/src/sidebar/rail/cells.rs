@@ -37,6 +37,7 @@ pub(super) fn row(shell: &Shell, row: &Row) -> Element {
             face.discarded,
         ),
     };
+    let mark = motion::swap((face.loading, face.favicon.is_some()), mark);
     let mut gripped = cell(mark, face.title.clone())
         .highlighted(face.lit)
         .on_press(move |shell: &mut Shell| match opens {

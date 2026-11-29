@@ -5,12 +5,12 @@ use launcher_content::{Identified, Planned};
 use launcher_instance::{ContentFile, ContentKind, Instance, Place};
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
-use rikka_ui::Element;
+use rikka_ui::{Element, hash_of};
 use rikka_widgets::{column, row};
 
 use crate::kinds::{kind_label, kind_symbol};
 use crate::launcher::{Confirm, Launcher, Page};
-use crate::load::{Load, loading};
+use crate::load::{Load, loading_with};
 use crate::pictures;
 use crate::services::{scan, update};
 use crate::target;
@@ -454,19 +454,23 @@ pub(super) fn view(launcher: &Launcher, id: &str) -> Element {
             .width(Length::px(220.0));
         spacer().grow(1.0);
         match update_keys.is_empty() {
-            true => button(labelled(MaterialSymbol::UPDATE, tr!("launcher.content.check-updates")))
-                .ghost()
-                .loading(matches!(state.updates, Load::Loading))
-                .on_press(Launcher::check_updates)
-                .any(),
-            false => button(labelled(
-                MaterialSymbol::DOWNLOAD,
-                tr!("launcher.content.update-all", count = &update_keys.len().to_string()),
-            ))
-            .secondary()
-            .loading(state.updating)
-            .on_press(move |launcher: &mut Launcher| launcher.apply_updates(update_keys.clone()))
-            .any(),
+            true => motion::swap(
+                "check",
+                button(labelled(MaterialSymbol::UPDATE, tr!("launcher.content.check-updates")))
+                    .ghost()
+                    .loading(matches!(state.updates, Load::Loading))
+                    .on_press(Launcher::check_updates),
+            ),
+            false => motion::swap(
+                "update-all",
+                button(labelled(
+                    MaterialSymbol::DOWNLOAD,
+                    tr!("launcher.content.update-all", count = &update_keys.len().to_string()),
+                ))
+                .secondary()
+                .loading(state.updating)
+                .on_press(move |launcher: &mut Launcher| launcher.apply_updates(update_keys.clone())),
+            ),
         };
         button(labelled(MaterialSymbol::UPLOAD_FILE, tr!("launcher.content.import")))
             .ghost()
@@ -482,7 +486,7 @@ pub(super) fn view(launcher: &Launcher, id: &str) -> Element {
     let search = state.search.text().to_lowercase();
     let filter = state.filter;
     let instance = id.to_owned();
-    let list = loading(&state.files, move |files: &Rc<[Identified]>| {
+    let list = loading_with(&state.files, move |files: &Rc<[Identified]>| {
         let lines: Rc<[Line]> = files
             .iter()
             .filter(|identified| filter.is_none_or(|kind| identified.file.kind == kind))
@@ -490,22 +494,31 @@ pub(super) fn view(launcher: &Launcher, id: &str) -> Element {
             .filter(|line| search.is_empty() || line.title.to_lowercase().contains(&search))
             .collect();
         if lines.is_empty() {
-            return status_page(MaterialSymbol::EXTENSION, tr!("launcher.content.empty"))
-                .fill()
-                .any();
+            return (
+                "empty",
+                status_page(MaterialSymbol::EXTENSION, tr!("launcher.content.empty"))
+                    .fill()
+                    .any(),
+            );
         }
         let count = lines.len();
         let instance = instance.clone();
-        lazy_column(count, move |slot| row_view(&lines[slot.index], &instance))
-            .estimate(ROW)
-            .padding(Inset::edges(
-                Space::NONE,
-                Space::LOOSE,
-                Space::WIDE,
-                Space::LOOSE,
-            ))
-            .fill()
-            .any()
+        let named = Rc::clone(&lines);
+        (
+            "list",
+            lazy_column(count, move |slot| row_view(&lines[slot.index], &instance))
+                .estimate(ROW)
+                .named(move |at| hash_of(&named[at].key))
+                .orders_by((filter, &search))
+                .padding(Inset::edges(
+                    Space::NONE,
+                    Space::LOOSE,
+                    Space::WIDE,
+                    Space::LOOSE,
+                ))
+                .fill()
+                .any(),
+        )
     });
     column! {
         toolbar;

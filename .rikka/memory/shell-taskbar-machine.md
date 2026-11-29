@@ -21,3 +21,4 @@ tags: [shell, taskbar]
 - 802.1X and pairing forms go to Settings. CoverTransition mode toggles every radio. Volume is optimistic.
 - DND is a shared `Quiet` cell persisted in settings. No backlight or top-level sliders.
 - The clock lives only in the island's idle face. The control-centre header's `clock` helper formats only battery time.
+- Motion: `rikka_ui::motion` (`swap` fade, `roll` shared-axis Y, `mark` pop, `unfold` fade+rise) wraps keyed values: control-centre detail labels, battery percent, refusals, wifi/bluetooth/sound rows, status glyph slots, tray chevron and indicator marks. Glyph swaps in place are the `icon` widget's own; slot appearance is `mark`. Self-painted dots (bell unread, chevron attention) scale by `motion::LIFT`; the tray chevron cross-fades its two glyphs by `motion::COLOR`.

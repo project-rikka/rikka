@@ -5,9 +5,12 @@ use cut_project::{
 };
 use rikka_app::prelude::*;
 use rikka_timeline::{Tick, Ticks};
+use rikka_ui::motion;
 
 use crate::cut::Cut;
 use crate::live::LivePreview;
+use crate::timeline::appearing::{self, Band};
+use crate::timeline::flags::Flags;
 use crate::timeline::lanes::grab::frames;
 use crate::timeline::markers::{self, FLAG};
 use crate::timeline::scale::Scale;
@@ -30,6 +33,9 @@ const TICK: f32 = 1.0;
 const MARK: f32 = 3.0;
 const MARK_FILL: f32 = 0.35;
 const PAST_END: f32 = 0.05;
+const MARK_BAND: &str = "mark-band";
+const PIN_IN: &str = "pin-in";
+const PIN_OUT: &str = "pin-out";
 
 #[derive(Debug)]
 pub(crate) struct Ruler {
@@ -78,6 +84,7 @@ impl Dragging {
 #[derive(Debug, Default)]
 pub(crate) struct PointerState {
     scrubbing: bool,
+    flags: Flags,
     dragging: Option<Dragging>,
 }
 
@@ -149,49 +156,64 @@ impl Ruler {
     fn paint_marks(&self, ctx: &mut PaintCtx<'_>, bounds: Rect) {
         let accent = palette().accent;
         let Marks { mark_in, mark_out } = self.marks();
-        if mark_in.is_none() && mark_out.is_none() {
+        let span = (mark_in.is_some() || mark_out.is_some()).then(|| {
+            (
+                self.scale.x_of(mark_in.unwrap_or(0) as f64),
+                self.scale
+                    .x_of(mark_out.map_or(self.end().max(1), |out| out + 1) as f64),
+            )
+        });
+        let pinned_in = ctx.progress(PIN_IN, mark_in.is_some(), motion::HOVER, motion::HOVER);
+        let pinned_out = ctx.progress(PIN_OUT, mark_out.is_some(), motion::HOVER, motion::HOVER);
+        let Some(Band { left, right, shown }) = appearing::band(ctx, MARK_BAND, span) else {
             return;
-        }
-        let left = bounds.x() + self.scale.x_of(mark_in.unwrap_or(0) as f64);
-        let right = bounds.x()
-            + self
-                .scale
-                .x_of(mark_out.map_or(self.end().max(1), |out| out + 1) as f64);
+        };
+        let (left, right) = (bounds.x() + left, bounds.x() + right);
         let band = Rect::new(left, bounds.max_y() - MARK, (right - left).max(0.0), MARK);
-        ctx.draw_quad(Quad::new(band).fill(accent.scale_alpha(MARK_FILL)));
-        if mark_in.is_some() {
+        ctx.draw_quad(Quad::new(band).fill(accent.scale_alpha(MARK_FILL * shown)));
+        if pinned_in > 0.0 {
             ctx.draw_quad(
-                Quad::new(Rect::new(left, bounds.y(), MARK, bounds.height())).fill(accent),
+                Quad::new(Rect::new(left, bounds.y(), MARK, bounds.height()))
+                    .fill(accent.scale_alpha(pinned_in)),
             );
         }
-        if mark_out.is_some() {
+        if pinned_out > 0.0 {
             ctx.draw_quad(
-                Quad::new(Rect::new(right - MARK, bounds.y(), MARK, bounds.height())).fill(accent),
+                Quad::new(Rect::new(right - MARK, bounds.y(), MARK, bounds.height()))
+                    .fill(accent.scale_alpha(pinned_out)),
             );
         }
     }
 
-    fn paint_markers(&self, ctx: &mut PaintCtx<'_>, bounds: Rect, project: &Project) {
+    fn paint_markers(
+        &self,
+        ctx: &mut PaintCtx<'_>,
+        bounds: Rect,
+        project: &Project,
+        flags: &Flags,
+    ) -> Vec<MarkerId> {
         let ink = palette().text;
-        let placed: Vec<(f32, f32, &Marker)> = project
+        let top = bounds.y() + 1.0;
+        let placed: Vec<(MarkerId, f32, f32, &Marker)> = project
             .markers()
             .iter()
-            .map(|(_, marker)| {
+            .map(|(id, marker)| {
                 (
+                    id,
                     bounds.x() + self.scale.x_of(marker.at as f64),
                     bounds.x() + self.scale.x_of(marker.end() as f64),
                     marker,
                 )
             })
             .collect();
-        for (index, (x, end, marker)) in placed.iter().enumerate() {
-            let hue = markers::color(marker.color);
-            let top = bounds.y() + 1.0;
+        for (index, (id, x, end, marker)) in placed.iter().enumerate() {
+            let shown = flags.arrival(ctx, *id);
+            let hue = markers::color(marker.color).scale_alpha(shown);
             markers::paint_range(ctx, *x, *end, top + FLAG - 3.0, hue.scale_alpha(0.8));
             markers::paint_flag(ctx, *x, top, bounds.max_y(), hue);
             let room = placed
                 .get(index + 1)
-                .map_or(bounds.max_x(), |(next, _, _)| *next)
+                .map_or(bounds.max_x(), |(_, next, _, _)| *next)
                 - x
                 - FLAG
                 - NAME_GAP;
@@ -203,9 +225,27 @@ impl Ruler {
                 TextRun::new(marker.name.clone(), MARKER_NAME)
                     .no_wrap()
                     .ellipsized(),
-                ink,
+                ink.scale_alpha(shown),
             );
         }
+        let mut done = Vec::new();
+        for (id, marker) in flags.leaving() {
+            if project.markers().get(*id).is_some() {
+                done.push(*id);
+                continue;
+            }
+            let shown = flags.departure(ctx, *id);
+            if shown <= 0.0 {
+                done.push(*id);
+                continue;
+            }
+            let hue = markers::color(marker.color).scale_alpha(shown);
+            let x = bounds.x() + self.scale.x_of(marker.at as f64);
+            let end = bounds.x() + self.scale.x_of(marker.end() as f64);
+            markers::paint_range(ctx, x, end, top + FLAG - 3.0, hue.scale_alpha(0.8));
+            markers::paint_flag(ctx, x, top, bounds.max_y(), hue);
+        }
+        done
     }
 
     fn scrub(&self, ctx: &mut EventCtx<'_>, x: f32) {
@@ -264,7 +304,7 @@ impl Ruler {
 impl Widget for Ruler {
     type State = PointerState;
 
-    fn paint(&self, _state: &mut PointerState, ctx: &mut PaintCtx<'_>) {
+    fn paint(&self, state: &mut PointerState, ctx: &mut PaintCtx<'_>) {
         let bounds = ctx.bounds();
         self.scale.meet(bounds.width(), self.end());
         let palette = palette();
@@ -285,7 +325,12 @@ impl Widget for Ruler {
         }
         self.paint_ticks(ctx, bounds);
         self.paint_marks(ctx, bounds);
-        ctx.clipped(bounds, |ctx| self.paint_markers(ctx, bounds, &project));
+        state.flags.observe(project.markers());
+        let mut departed = Vec::new();
+        ctx.clipped(bounds, |ctx| {
+            departed = self.paint_markers(ctx, bounds, &project, &state.flags);
+        });
+        state.flags.retire(&departed);
         ctx.draw_quad(
             Quad::new(Rect::new(
                 bounds.x(),

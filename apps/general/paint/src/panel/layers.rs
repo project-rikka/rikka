@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use paint_document::{Layer, LayerId, LayerKind, Placement};
 use rikka_app::prelude::*;
-use rikka_ui::ImageSource;
+use rikka_ui::{ImageSource, hash_of};
 use rikka_widgets::{column, row};
 
 use super::grab::{Shape, grab};
@@ -17,7 +17,6 @@ const ROW: f32 = 50.0;
 const THUMBNAIL: f32 = 40.0;
 const INDENT: f32 = 16.0;
 const TOGGLE: f32 = 28.0;
-const ACTIVE_TINT: f32 = 0.16;
 const GLYPH: f32 = 20.0;
 const MARK: f32 = 2.0;
 const MENU: f32 = 240.0;
@@ -87,11 +86,17 @@ pub(crate) fn list(paint: &Paint, tab: &Tab) -> impl View {
             background: row.background,
         })
         .collect();
+    let active = rows.iter().position(|row| row.active_layer);
+    let named = Rc::clone(&ids);
     let rows: Rc<[Row]> = Rc::from(rows);
     let listed = lazy_column(rows.len(), move |slot| {
         layer_row(&rows[slot.index], slot.index, &ids, &shapes).build()
     })
     .uniform(ROW)
+    .selected(active)
+    .lit(true)
+    .focusable(false)
+    .named(move |at| hash_of(named[at]))
     .padding(Space::TIGHT)
     .grow(1.0)
     .fill_width();
@@ -195,10 +200,6 @@ fn layer_row(row: &Row, index: usize, ids: &Rc<[LayerId]>, shapes: &Rc<[Shape]>)
     .align_items(Align::Center)
     .fill_width();
     let palette = palette();
-    let tint = match row.active_layer {
-        true => palette.accent.scale_alpha(ACTIVE_TINT),
-        false => Color::TRANSPARENT,
-    };
     let mark = |lit: bool| {
         container(spacer())
             .background(match lit {
@@ -216,7 +217,6 @@ fn layer_row(row: &Row, index: usize, ids: &Rc<[LayerId]>, shapes: &Rc<[Shape]>)
     column! {
         mark(matches!(row.aim, Some(Placement::Above(_))));
         container(row_view)
-            .background(tint)
             .border(1.0, border)
             .radius(Corner::Item)
             .grow(1.0)
@@ -234,7 +234,7 @@ fn preview(row: &Row) -> Element {
         _ => None,
     };
     match (symbol, &row.thumbnail) {
-        (None, Some(source)) => thumbnail(source.clone(), THUMBNAIL).any(),
+        (None, Some(source)) => thumbnail(source.clone(), THUMBNAIL).build(),
         (symbol, _) => container(
             icon(symbol.unwrap_or(MaterialSymbol::IMAGE))
                 .extent(Length::px(GLYPH))
@@ -242,7 +242,7 @@ fn preview(row: &Row) -> Element {
         )
         .center()
         .size(THUMBNAIL, THUMBNAIL)
-        .any(),
+        .build(),
     }
 }
 

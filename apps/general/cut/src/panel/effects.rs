@@ -30,18 +30,19 @@ pub(crate) fn effects(cut: &Cut, clip: &Clip, keying: Keying, frame: i64) -> imp
         .fill_width()
         .build(),
     ];
-    rows.extend(
-        stack
+    rows.extend(stack.iter().enumerate().map(|(at, slot)| {
+        let nth = stack[..at]
             .iter()
-            .enumerate()
-            .map(|(at, slot)| card(clip.id(), at, stack.len(), slot, local, keying)),
-    );
+            .filter(|earlier| earlier.effect.kind() == slot.effect.kind())
+            .count();
+        card(clip.id(), (at, nth), stack.len(), slot, local, keying)
+    }));
     column_of(rows).gap(Space::SNUG).fill_width()
 }
 
 fn card(
     clip: ClipId,
-    at: usize,
+    (at, nth): (usize, usize),
     count: usize,
     slot: &EffectSlot,
     local: f64,
@@ -74,15 +75,10 @@ fn card(
         true => palette.text,
         false => palette.text.scale_alpha(OFF),
     };
-    local_state(true, move |open: bool, set| {
+    let held = local_state(true, move |open: bool, set| {
         let folding = container(
             row! {
-                icon(match open {
-                    true => MaterialSymbol::EXPAND_MORE,
-                    false => MaterialSymbol::CHEVRON_RIGHT,
-                })
-                .extent(Length::px(GLYPH))
-                .color(palette.text_muted);
+                twistie(open, GLYPH, palette.text_muted);
                 text(kind.name()).color(ink).no_wrap().grow(1.0);
             }
             .gap(Space::TIGHT)
@@ -117,20 +113,23 @@ fn card(
         .fill_width();
         container(
             column! {
-                header;
-                if open {
-                    rikka_effects_forms::form(&effect, &tuning);
-                }
-            }
-            .gap(Space::SNUG)
+                            header;
+                            collapsible(open.then(|| {
+                                container(rikka_effects_forms::form(&effect, &tuning))
+                                    .fill_width()
+                            }))
+            .lead(Space::SNUG)
+            .fill_width();
+                        }
+            .gap(Space::NONE)
             .fill_width(),
         )
         .background(palette.surface_variant)
         .radius(Corner::Item)
         .padding(Space::SNUG)
         .fill_width()
-    })
-    .keyed(("cut-effect", clip, at, kind))
+    });
+    motion::unfold(("cut-effect", clip, nth, kind), held)
 }
 
 pub(crate) fn adding() -> Element {

@@ -2,7 +2,7 @@ use files_convert::{Quality, Request, Target, Tuning};
 use files_core::Entry;
 use files_core::Location;
 use rikka_image::ColorScheme;
-use rikka_ui::theme;
+use rikka_ui::{motion, theme};
 
 use crate::window::archives::local;
 use crate::window::jobs::After;
@@ -49,6 +49,7 @@ impl WindowState {
 
     pub(crate) fn convert_format(&mut self, index: usize) {
         if let Some(Dialog::Convert(sheet)) = self.dialog.showing_mut() {
+            motion::reshape();
             sheet.target = index.min(sheet.targets.len() - 1);
             sheet.size = 0;
         }

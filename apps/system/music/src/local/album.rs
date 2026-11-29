@@ -7,6 +7,7 @@ use rikka_app::prelude::*;
 use crate::blocks::{Header, Leading, Listening};
 use crate::local::fresh::Shelf;
 use crate::pages::{Block, fetched, page_of};
+use crate::track_names::track_names;
 use crate::wording::{self, songs, span};
 
 struct Shown {
@@ -67,6 +68,7 @@ fn blocks(shown: &Shown) -> Vec<Block> {
     ];
     let rows = &shown.detail.tracks;
     let discs = album.discs > 1;
+    let names = track_names(&shown.tracks);
     let mut start = 0;
     while start < rows.len() {
         let disc = rows[start].disc;
@@ -79,6 +81,7 @@ fn blocks(shown: &Shown) -> Vec<Block> {
             blocks.push(Block::Heading(named));
         }
         blocks.push(Block::Tracks {
+            names: Arc::clone(&names),
             list: Arc::clone(&shown.tracks),
             span: start..end,
             leading: Leading::Number,

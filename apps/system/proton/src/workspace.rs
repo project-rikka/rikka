@@ -187,7 +187,7 @@ pub(crate) fn landing<P: ProductState, T: 'static>(
     }
 }
 
-fn ticking<P: ProductState>(
+pub(crate) fn ticking<P: ProductState>(
     workspace_id: WorkspaceId,
     apply: impl Fn(&mut P) + 'static,
 ) -> impl Fn(&mut Desk) + 'static {

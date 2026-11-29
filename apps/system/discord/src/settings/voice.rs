@@ -14,9 +14,12 @@ pub(super) fn view(chat: &Chat) -> Element {
     let settings = chat.voice_settings();
     let shown = chat.settings();
     let devices = match shown.devices() {
-        Some(Ok(listed)) => devices(&settings, &listed.inputs, &listed.outputs).any(),
-        Some(Err(error)) => text(error.clone()).caption().danger().any(),
-        None => spinner().any(),
+        Some(Ok(listed)) => motion::swap(
+            "devices",
+            devices(&settings, &listed.inputs, &listed.outputs),
+        ),
+        Some(Err(error)) => motion::swap("error", text(error.clone()).caption().danger()),
+        None => motion::swap("loading", spinner()),
     };
     column! {
         section(tr!("discord.settings.devices"), devices);
@@ -59,7 +62,7 @@ fn processing(chat: &Chat, settings: &VoiceSettings) -> impl View {
                 .width(CHOICE),
         );
         if let Some(status) = status {
-            status;
+            motion::unfold("krisp", status);
         }
         field(
             tr!("discord.settings.echo-cancellation"),
@@ -174,7 +177,10 @@ fn volume(value: f32, set: fn(&mut VoiceSettings, f32)) -> impl View {
                 chat.change_voice(|settings| set(settings, volume));
             })
             .width(SLIDER);
-        text(format!("{}%", (value * 100.0).round() as i64)).caption().muted().no_wrap();
+        motion::roll(
+            (value * 100.0).round() as i64,
+            text(format!("{}%", (value * 100.0).round() as i64)).caption().muted().no_wrap(),
+        );
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)
@@ -185,8 +191,11 @@ fn mode(chat: &Chat, settings: &VoiceSettings) -> impl View {
         InputMode::VoiceActivity {
             threshold_db,
             automatic,
-        } => (0, activity(threshold_db, automatic).any()),
-        InputMode::PushToTalk { release } => (1, talking(chat, release).any()),
+        } => (
+            0,
+            motion::swap("activity", activity(threshold_db, automatic)),
+        ),
+        InputMode::PushToTalk { release } => (1, motion::swap("talking", talking(chat, release))),
     };
     column! {
         segmented(chosen)
@@ -294,14 +303,18 @@ fn mic_test(settings: &Settings) -> impl View {
         text(tr!("discord.settings.mic-test-hint")).caption().muted().fill_width();
         row! {
             match testing {
-                true => button(text(tr!("discord.settings.stop-test")))
-                    .secondary()
-                    .on_press(|chat: &mut Chat| chat.stop_mic_test())
-                    .any(),
-                false => button(text(tr!("discord.settings.start-test")))
-                    .primary()
-                    .on_press(|chat: &mut Chat| chat.start_mic_test())
-                    .any(),
+                true => motion::swap(
+                    "stop",
+                    button(text(tr!("discord.settings.stop-test")))
+                        .secondary()
+                        .on_press(|chat: &mut Chat| chat.stop_mic_test()),
+                ),
+                false => motion::swap(
+                    "start",
+                    button(text(tr!("discord.settings.start-test")))
+                        .primary()
+                        .on_press(|chat: &mut Chat| chat.start_mic_test()),
+                ),
             };
             progress(level).color(palette().success).grow(1.0);
         }
@@ -313,7 +326,10 @@ fn mic_test(settings: &Settings) -> impl View {
             switch(settings.looping()).on_toggle(|settings: &mut Settings, _: bool| settings.toggle_loopback()),
         );
         if let Some(error_message) = settings.error_message() {
-            text(error_message.to_owned()).caption().danger().fill_width();
+            motion::unfold(
+                "failed",
+                text(error_message.to_owned()).caption().danger().fill_width(),
+            );
         }
     }
     .gap(Space::SNUG)

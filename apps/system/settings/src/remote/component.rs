@@ -30,6 +30,12 @@ const WATCHING: &str = "remote-watching";
 const LISTING: &str = "remote-listing";
 
 const BITRATE_STEP: i64 = 5;
+const ADDRESSES: &str = "settings-remote-addresses";
+const VIEWER: &str = "settings-remote-viewer";
+const CONNECTIONS: &str = "settings-remote-connections";
+const MEDIA: &str = "settings-remote-media";
+const STATE: &str = "settings-remote-state";
+const FIREWALL_CLOSED: &str = "settings-remote-firewall-closed";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Output {
@@ -75,6 +81,7 @@ impl Page for Remote {
                 })
             },
             |remote: &mut Remote, outputs: rikka_capture::Result<Vec<Output>>| {
+                motion::reshape();
                 remote.outputs = outputs.unwrap_or_default();
             },
         );
@@ -136,6 +143,7 @@ impl Remote {
     }
 
     pub(crate) fn reach(&mut self) {
+        motion::reshape();
         self.link = Link::Reaching;
         spawn_blocking_keyed(
             REACHING,
@@ -155,6 +163,7 @@ impl Remote {
     }
 
     fn reached(&mut self, reached: Result<Arc<SocketClient>, String>) {
+        motion::reshape();
         let connection = match reached {
             Ok(connection) => connection,
             Err(reason) => {
@@ -185,6 +194,7 @@ impl Remote {
     }
 
     fn answered(&mut self, reply: Result<Payload, SeamError>) {
+        motion::reshape();
         match reply.and_then(|payload| payload.decode::<RemoteStatus>()) {
             Ok(status) => self.show(status),
             Err(error) => self.failure = Some(error.to_string()),
@@ -192,12 +202,14 @@ impl Remote {
     }
 
     fn show(&mut self, shown: RemoteStatus) {
+        motion::reshape();
         if let Link::Following { status, .. } = &mut self.link {
             *status = Some(shown);
         }
     }
 
     fn lost(&mut self) {
+        motion::reshape();
         cancel(FOLLOWING);
         self.link = Link::Lost;
     }
@@ -210,6 +222,7 @@ impl Remote {
         spawn(
             method(&RemoteClient::new(connection.client())),
             |remote: &mut Remote, reply: Result<Payload, SeamError>| {
+                motion::reshape();
                 remote.failure = reply.err().map(|error| error.to_string());
             },
         );
@@ -227,16 +240,19 @@ pub(crate) fn view(remote: &Remote, pending: &Pending) -> impl View {
         link_notice(&remote.link);
         section(tr!("settings.remote.sharing"), sharing(remote));
         if on {
-            status::addresses(remote);
+            status::addresses(remote).map(|addresses| motion::unfold(ADDRESSES, addresses));
         }
         if on {
-            status::viewer(remote);
+            status::viewer(remote).map(|viewer| motion::unfold(VIEWER, viewer));
         }
         if on {
-            section(tr!("settings.remote.connections"), connections(remote, pending));
+            motion::unfold(
+                CONNECTIONS,
+                section(tr!("settings.remote.connections"), connections(remote, pending)),
+            );
         }
         if on {
-            section(tr!("settings.remote.media"), media(remote));
+            motion::unfold(MEDIA, section(tr!("settings.remote.media"), media(remote)));
         }
     }
     .gap(Space::ROOMY)
@@ -261,7 +277,7 @@ fn sharing(remote: &Remote) -> impl View {
     column! {
         flag_or(remote, tr!("settings.remote.enabled"), ENABLED, ENABLED_DEFAULT);
         if remote.is_on() {
-            status::state(remote);
+            status::state(remote).map(|state| motion::unfold(STATE, state));
         }
     }
     .gap(Space::SNUG)
@@ -301,9 +317,12 @@ fn firewall(opening: Opening, pending: &Pending) -> impl View {
                 .enabled(access != Access::Unknown && !pending.busy()),
         );
         (access == Access::Closed).then(|| {
-            text(tr!("settings.remote.firewall-closed", port = port.as_str()))
-                .caption()
-                .color(TextColor::Warning)
+            motion::unfold(
+                FIREWALL_CLOSED,
+                text(tr!("settings.remote.firewall-closed", port = port.as_str()))
+                    .caption()
+                    .color(TextColor::Warning),
+            )
         });
     }
     .gap(Space::TIGHT)

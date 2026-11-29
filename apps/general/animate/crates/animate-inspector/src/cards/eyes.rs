@@ -31,7 +31,7 @@ pub(super) fn eyes(
     let limits = desk.limits();
     column! {
         if let Some(first) = visible.first().copied() {
-            pads(desk.reach(), &pose, first, split, limits);
+            motion::swap(split, pads(desk.reach(), &pose, first, split, limits));
             row! {
                 container(toggle(
                     tr!("animate.gaze.each_eye"),
@@ -57,15 +57,21 @@ pub(super) fn eyes(
             .control_size(ControlSize::Small)
             .fill_width();
         if aimed {
-            labelled(
-                tr!("animate.gaze.weight"),
-                amount(desk.reach(), gaze.weight, |pose_sample, value| pose_sample.gaze.weight = value),
-                None,
+            motion::unfold(
+                "gaze-weight",
+                labelled(
+                    tr!("animate.gaze.weight"),
+                    amount(desk.reach(), gaze.weight, |pose_sample, value| pose_sample.gaze.weight = value),
+                    None,
+                ),
             );
-            labelled(
-                tr!("animate.gaze.head_follow"),
-                amount(desk.reach(), gaze.head_follow, |pose_sample, value| pose_sample.gaze.head_follow = value),
-                None,
+            motion::unfold(
+                "gaze-follow",
+                labelled(
+                    tr!("animate.gaze.head_follow"),
+                    amount(desk.reach(), gaze.head_follow, |pose_sample, value| pose_sample.gaze.head_follow = value),
+                    None,
+                ),
             );
         }
         column_of(Expression::BLINKS.into_iter().filter(available).map(|blink| {

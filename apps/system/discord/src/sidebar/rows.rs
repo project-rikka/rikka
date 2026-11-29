@@ -27,13 +27,6 @@ impl Look {
     pub(crate) fn bold(self) -> bool {
         !self.muted && (self.unseen.unread || self.unseen.mentions > 0)
     }
-
-    pub(crate) fn fill(self) -> Color {
-        match self.selected {
-            true => palette().text.with_alpha(0.1),
-            false => Color::TRANSPARENT,
-        }
-    }
 }
 
 pub(crate) fn kind_symbol(kind: ChannelKind) -> MaterialSymbol {

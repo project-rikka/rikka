@@ -139,15 +139,21 @@ fn action(tab: TabId, status: &TabStatus) -> Element {
         true => shell.show_original(tab),
         false => shell.start_translation(tab),
     };
+    let pressed_key = label.as_str().to_owned();
     let pressed = match restores {
         true => button(text(label)).secondary(),
         false => button(text(label)).primary(),
     };
     row! {
-        container(caption.map(|caption| text(caption).caption().color(tint)))
+        container(caption.map(|caption| {
+            motion::swap(
+                caption.as_str().to_owned(),
+                text(caption).caption().color(tint),
+            )
+        }))
             .grow(1.0)
             .min_width(0.0);
-        pressed.small().focusless().on_press(press);
+        motion::swap(pressed_key, pressed.small().focusless().on_press(press));
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)
@@ -243,18 +249,21 @@ fn rules(shell: &Shell, tab: TabId, language: Option<&Language>, site: Option<St
 
 fn rule_row(tab: TabId, rule: Rule, value: &str, label: Label, on: bool) -> Element {
     let value = value.to_owned();
-    row! {
-        text(label).label().grow(1.0).min_width(0.0);
-        switch(on)
-            .control_size(ControlSize::Small)
-            .on_toggle(move |shell: &mut Shell, on: bool| {
-                shell.translation_rule(tab, rule, &value, on);
-            });
-    }
-    .gap(Space::SNUG)
-    .align_items(Align::Center)
-    .fill_width()
-    .any()
+    let key = label.as_str().to_owned();
+    motion::unfold(
+        key,
+        row! {
+            text(label).label().grow(1.0).min_width(0.0);
+            switch(on)
+                .control_size(ControlSize::Small)
+                .on_toggle(move |shell: &mut Shell, on: bool| {
+                    shell.translation_rule(tab, rule, &value, on);
+                });
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center)
+        .fill_width(),
+    )
 }
 
 impl Shell {

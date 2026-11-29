@@ -138,7 +138,7 @@ impl Widget for Switch {
         let (track_target, knob_target) = self.colors(ctx.theme());
         let track_color = ctx.animate_curve("track", track_target, motion::COLOR);
         let knob_color = ctx.animate_curve("knob", knob_target, motion::COLOR);
-        let offset = ctx.animate_curve("offset", if self.on { 1.0 } else { 0.0 }, motion::VALUE);
+        let offset = ctx.animate_curve("offset", if self.on { 1.0 } else { 0.0 }, motion::MORPH);
         let stretch = ctx.animate_curve(
             "stretch",
             if down {
@@ -146,7 +146,7 @@ impl Widget for Switch {
             } else {
                 0.0
             },
-            if down { motion::PRESS } else { motion::MORPH },
+            if down { motion::HOVER } else { motion::MORPH },
         );
         let swell = ctx.animate_curve(
             "swell",

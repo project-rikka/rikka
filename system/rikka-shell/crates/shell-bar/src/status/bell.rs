@@ -1,10 +1,12 @@
 use rikka_text::IconSpec;
 use rikka_types::{Point, Rect, Size};
-use rikka_ui::{Element, Layout, Length, MaterialSymbol, PaintCtx, View, Widget, palette};
+use rikka_ui::{Element, Layout, Length, MaterialSymbol, PaintCtx, View, Widget, motion, palette};
 
 use crate::cluster::SYMBOL;
 
 const MARK: f32 = 3.5;
+
+const UNREAD: &str = "bell.unread";
 
 pub(crate) struct Bell {
     quiet: bool,
@@ -15,6 +17,11 @@ impl Bell {
     #[must_use]
     pub(crate) fn new(quiet: bool, unread: bool) -> Option<Bell> {
         (quiet || unread).then_some(Bell { quiet, unread })
+    }
+
+    #[must_use]
+    pub(crate) fn is_quiet(&self) -> bool {
+        self.quiet
     }
 
     fn symbol(&self) -> MaterialSymbol {
@@ -42,10 +49,12 @@ impl Widget for Bell {
             IconSpec::new(self.symbol().codepoint(), SYMBOL),
             palette.text,
         );
-        if self.unread {
+        let target = if self.unread { 1.0 } else { 0.0 };
+        let unread = ctx.animate_curve(UNREAD, target, motion::LIFT).max(0.0);
+        if unread > 0.0 {
             ctx.draw_circle(
                 Point::new(bounds.max_x(), bounds.y() + MARK),
-                MARK,
+                MARK * unread,
                 palette.accent,
             );
         }

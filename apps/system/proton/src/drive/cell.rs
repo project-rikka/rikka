@@ -6,10 +6,14 @@ use proton_files::{Entry, Thumb};
 use rikka_app::prelude::*;
 use rikka_media_format::{Format, Kind};
 use rikka_proton_drive::LinkId;
-use rikka_ui::{Element, ImageSource};
+use rikka_ui::{Element, ImageSource, motion};
 
 use crate::drive::layout::{Column, GUTTER, ROW, TILE, TILE_ART, TILE_LINE, TILE_LINES};
 use crate::wording;
+
+const CHOSEN: &str = "chosen";
+const HOVERED: &str = "hovered";
+const PICTURED: &str = "pictured";
 
 pub(crate) struct Shown {
     pub(crate) entries: Arc<Vec<Entry>>,
@@ -46,14 +50,6 @@ impl Cell {
         let widths = &self.shown.widths;
         let selected = self.shown.chosen == Some(self.index);
         text.settle(entry);
-
-        if selected {
-            ctx.draw_quad(Quad::new(line).fill(palette.selection));
-        } else if self.index % 2 == 1 {
-            let mut stripe = palette.surface_variant;
-            stripe.a *= 0.45;
-            ctx.draw_quad(Quad::new(line).fill(stripe));
-        }
 
         let (symbol, tint) = looks(entry, &palette);
         let icon = Rect::new(
@@ -100,29 +96,44 @@ impl Cell {
         let palette = palette();
         let tile = ctx.bounds();
         let selected = self.shown.chosen == Some(self.index);
+        let thumb = self.shown.thumbs.get(&entry.id);
 
-        if selected {
+        let hovered = ctx.hovered() && !selected;
+        let hover = ctx.presence(HOVERED, hovered, motion::HOVER, motion::HOVER);
+        if hover > 0.0 {
+            let mut layer = ctx.theme().hover_layer();
+            layer.a *= hover;
+            ctx.draw_quad(Quad::new(tile).fill(layer).radius(Corner::Item));
+        }
+        let chosen = ctx.presence(CHOSEN, selected, motion::COLOR, motion::COLOR);
+        if chosen > 0.0 {
             ctx.draw_quad(
                 Quad::new(tile)
-                    .fill(palette.selection)
+                    .fill(palette.selection.with_alpha(palette.selection.a * chosen))
                     .radius(Corner::Item)
-                    .stroke(1.0, palette.accent),
+                    .stroke(1.0, palette.accent.with_alpha(palette.accent.a * chosen)),
             );
         }
 
         let art = Rect::new(tile.origin.x, tile.origin.y + 6.0, TILE, TILE_ART);
-        match self.shown.thumbs.get(&entry.id) {
-            Some(thumb) => ctx.draw_image(
-                ImageFit::ScaleDown.place(art.inflate(-6.0), thumb.size()),
-                ImageSource::Bytes(Arc::clone(&thumb.bytes)),
-            ),
-            None => {
-                let (symbol, tint) = looks(entry, &palette);
+        let pictured = ctx.presence(PICTURED, thumb.is_some(), motion::ARRIVAL, motion::ARRIVAL);
+        let (symbol, tint) = looks(entry, &palette);
+        if pictured < 1.0 {
+            ctx.with_opacity(1.0 - pictured, |ctx| {
                 ctx.draw_icon(art, IconGlyph::from(symbol).spec(52.0), tint);
-            }
+            });
+        }
+        if let Some(thumb) = thumb {
+            ctx.with_opacity(pictured, |ctx| {
+                ctx.draw_image(
+                    ImageFit::ScaleDown.place(art.inflate(-6.0), thumb.size()),
+                    ImageSource::Bytes(Arc::clone(&thumb.bytes)),
+                );
+            });
         }
 
         text.settle(entry);
+        let ink = palette.ink(false).mix(palette.ink(true), chosen);
         for (line, fitted) in text.wrapped(entry).iter().enumerate() {
             let at = Rect::new(
                 tile.origin.x + (TILE - fitted.width) / 2.0,
@@ -130,11 +141,7 @@ impl Cell {
                 fitted.width + 2.0,
                 TILE_LINE,
             );
-            ctx.draw_text(
-                at,
-                TextRun::new(fitted.text.as_str(), 12.0),
-                palette.ink(selected),
-            );
+            ctx.draw_text(at, TextRun::new(fitted.text.as_str(), 12.0), ink);
         }
     }
 }

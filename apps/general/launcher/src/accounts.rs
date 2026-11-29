@@ -123,6 +123,7 @@ impl Launcher {
     }
 
     pub(crate) fn remove_account(&mut self, id: &str) {
+        motion::reshape();
         self.accounts.forget(id);
         self.save_accounts();
         self.skins = skins::Skins::default();
@@ -155,57 +156,68 @@ fn initial_avatar(name: &str, side: f32) -> Element {
 
 fn avatar(launcher: &Launcher, account: &Account, side: f32) -> Element {
     match skins::face(launcher, &account.id) {
-        Some(face) => container(image(face).fit(ImageFit::Cover).radius(6.0).fill())
-            .size(Length::px(side), Length::px(side))
-            .any(),
-        None => initial_avatar(&account.name, side),
+        Some(face) => motion::swap(
+            "face",
+            container(image(face).fit(ImageFit::Cover).radius(6.0).fill())
+                .size(Length::px(side), Length::px(side)),
+        ),
+        None => motion::swap("initial", initial_avatar(&account.name, side)),
     }
 }
 
 pub(crate) fn sidebar_card(launcher: &Launcher) -> Element {
     let active = launcher.accounts.active().cloned();
     let card = match &active {
-        Some(account) => container(
-            row! {
-                avatar(launcher, account, AVATAR);
-                column! {
-                    text(account.name.clone()).label().semibold().no_wrap().fill_width();
-                    text(tr!("launcher.accounts.microsoft")).caption().muted().no_wrap();
+        Some(account) => motion::swap(
+            account.id.clone(),
+            container(
+                row! {
+                    avatar(launcher, account, AVATAR);
+                    column! {
+                        text(account.name.clone()).label().semibold().no_wrap().fill_width();
+                        text(tr!("launcher.accounts.microsoft")).caption().muted().no_wrap();
+                    }
+                    .gap(Space::HAIR)
+                    .grow(1.0)
+                    .min_width(0.0);
+                    icon(match launcher.account_menu {
+                        true => MaterialSymbol::EXPAND_MORE,
+                        false => MaterialSymbol::EXPAND_LESS,
+                    })
+                    .extent(Length::px(18.0))
+                    .color(palette().text_muted);
                 }
-                .gap(Space::HAIR)
-                .grow(1.0)
-                .min_width(0.0);
-                icon(match launcher.account_menu {
-                    true => MaterialSymbol::EXPAND_MORE,
-                    false => MaterialSymbol::EXPAND_LESS,
-                })
-                .extent(Length::px(18.0))
-                .color(palette().text_muted);
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center),
-        )
-        .padding(Inset::all(Space::SNUG))
-        .radius(Corner::Panel)
-        .background(palette().surface_variant)
-        .on_press(Launcher::toggle_account_menu)
-        .fill_width()
-        .any(),
-        None => button(crate::widgets::labelled(
-            MaterialSymbol::LOGIN,
-            tr!("launcher.accounts.sign-in"),
-        ))
-        .primary()
-        .on_press(Launcher::begin_sign_in)
-        .fill_width()
-        .any(),
+                .gap(Space::SNUG)
+                .align_items(Align::Center),
+            )
+            .padding(Inset::all(Space::SNUG))
+            .radius(Corner::Panel)
+            .background(palette().surface_variant)
+            .on_press(Launcher::toggle_account_menu)
+            .fill_width(),
+        ),
+        None => motion::swap(
+            "sign-in",
+            button(crate::widgets::labelled(
+                MaterialSymbol::LOGIN,
+                tr!("launcher.accounts.sign-in"),
+            ))
+            .primary()
+            .on_press(Launcher::begin_sign_in)
+            .fill_width(),
+        ),
     };
     let menu = launcher.account_menu.then(|| {
         let mut entries: Vec<Element> = launcher
             .accounts
             .list()
             .iter()
-            .map(|account| account_line(launcher, account, active.as_ref()))
+            .map(|account| {
+                motion::swap(
+                    account.id.clone(),
+                    account_line(launcher, account, active.as_ref()),
+                )
+            })
             .collect();
         entries.push(
             button(crate::widgets::labelled(
@@ -217,17 +229,14 @@ pub(crate) fn sidebar_card(launcher: &Launcher) -> Element {
             .fill_width()
             .any(),
         );
-        column_of(entries)
-            .gap(Space::HAIR)
+        container(column_of(entries).gap(Space::HAIR).fill_width())
+            .padding(Inset::edges(0.0, 0.0, Space::SNUG, 0.0))
             .fill_width()
-            .transition(fade())
-            .any()
     });
     column! {
-        menu;
+        collapsible(menu).fill_width();
         card;
     }
-    .gap(Space::SNUG)
     .fill_width()
     .any()
 }
@@ -242,7 +251,10 @@ fn account_line(launcher: &Launcher, account: &Account, active: Option<&Account>
                 avatar(launcher, account, 24.0);
                 text(account.name.clone()).label().no_wrap().grow(1.0).min_width(0.0);
                 if chosen {
-                    icon(MaterialSymbol::CHECK).extent(Length::px(16.0)).color(palette().accent);
+                    motion::mark(
+                        "chosen",
+                        icon(MaterialSymbol::CHECK).extent(Length::px(16.0)).color(palette().accent),
+                    );
                 }
             }
             .gap(Space::SNUG)
@@ -274,63 +286,72 @@ pub(crate) fn sign_in_sheet(launcher: &Launcher) -> Vec<Element> {
     let Some(signing) = &launcher.signing else {
         return Vec::new();
     };
-    let body = match (&signing.code, &signing.error) {
-        (_, Some(error)) => column! {
-            text(error.clone()).label().danger().fill_width();
-            button(text(tr!("launcher.accounts.retry")))
-                .secondary()
-                .on_press(Launcher::begin_sign_in);
-        }
-        .gap(Space::NORMAL)
-        .fill_width()
-        .any(),
-        (None, None) => row! {
-            spinner().extent(Length::px(18.0));
-            text(tr!("launcher.accounts.contacting")).label().muted();
-        }
-        .gap(Space::SNUG)
-        .align_items(Align::Center)
-        .any(),
+    let (key, body) = match (&signing.code, &signing.error) {
+        (_, Some(error)) => (
+            "error",
+            column! {
+                text(error.clone()).label().danger().fill_width();
+                button(text(tr!("launcher.accounts.retry")))
+                    .secondary()
+                    .on_press(Launcher::begin_sign_in);
+            }
+            .gap(Space::NORMAL)
+            .fill_width()
+            .any(),
+        ),
+        (None, None) => (
+            "contacting",
+            row! {
+                spinner().extent(Length::px(18.0));
+                text(tr!("launcher.accounts.contacting")).label().muted();
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center)
+            .any(),
+        ),
         (
             Some(Prompt {
                 user_code: code,
                 url,
             }),
             None,
-        ) => column! {
-            text(tr!("launcher.accounts.step-open", url = url.as_str())).label().fill_width();
-            button(crate::widgets::labelled(
-                MaterialSymbol::OPEN_IN_NEW,
-                tr!("launcher.accounts.open-link"),
-            ))
-            .primary()
-            .on_press(Launcher::open_verification);
-            text(tr!("launcher.accounts.step-code")).label().fill_width();
-            container(
+        ) => (
+            "code",
+            column! {
+                text(tr!("launcher.accounts.step-open", url = url.as_str())).label().fill_width();
+                button(crate::widgets::labelled(
+                    MaterialSymbol::OPEN_IN_NEW,
+                    tr!("launcher.accounts.open-link"),
+                ))
+                .primary()
+                .on_press(Launcher::open_verification);
+                text(tr!("launcher.accounts.step-code")).label().fill_width();
+                container(
+                    row! {
+                        text(code.clone())
+                            .title()
+                            .bold()
+                            .family(Family::Monospace)
+                            .grow(1.0);
+                        copy_button(code.as_str());
+                    }
+                    .align_items(Align::Center),
+                )
+                .padding(Inset::xy(Space::ROOMY, Space::NORMAL))
+                .radius(Corner::Control)
+                .background(palette().surface_variant)
+                .fill_width();
                 row! {
-                    text(code.clone())
-                        .title()
-                        .bold()
-                        .family(Family::Monospace)
-                        .grow(1.0);
-                    copy_button(code.as_str());
+                    spinner().extent(Length::px(16.0));
+                    text(tr!("launcher.accounts.waiting")).caption().muted();
                 }
-                .align_items(Align::Center),
-            )
-            .padding(Inset::xy(Space::ROOMY, Space::NORMAL))
-            .radius(Corner::Control)
-            .background(palette().surface_variant)
-            .fill_width();
-            row! {
-                spinner().extent(Length::px(16.0));
-                text(tr!("launcher.accounts.waiting")).caption().muted();
+                .gap(Space::SNUG)
+                .align_items(Align::Center);
             }
-            .gap(Space::SNUG)
-            .align_items(Align::Center);
-        }
-        .gap(Space::NORMAL)
-        .fill_width()
-        .any(),
+            .gap(Space::NORMAL)
+            .fill_width()
+            .any(),
+        ),
     };
     sheet(
         column! {
@@ -341,7 +362,7 @@ pub(crate) fn sign_in_sheet(launcher: &Launcher) -> Vec<Element> {
             .gap(Space::SNUG)
             .align_items(Align::Center);
             text(tr!("launcher.accounts.sign-in-body")).caption().muted().fill_width();
-            body;
+            motion::swap(key, body);
             row! {
                 spacer().grow(1.0);
                 button(text(tr!("launcher.action.cancel")))

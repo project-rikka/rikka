@@ -13,19 +13,24 @@ pub(super) fn pieces(desk: Desk<'_>, figure: &Figure) -> Element {
     let mut parts = vec![text(tr!("animate.cloth.pieces")).bold().no_wrap().any()];
     let cloth = &figure.cloth;
     match (cloth.analysis(), cloth.error()) {
-        (_, Some(error)) => {
-            parts.push(text(animate_ui::error_chain(error)).caption().muted().any())
-        }
-        (Some(analysis), None) if analysis.pieces().is_empty() => {
-            parts.push(text(tr!("animate.cloth.bare")).caption().muted().any())
-        }
+        (_, Some(error)) => parts.push(motion::swap(
+            "error",
+            text(animate_ui::error_chain(error)).caption().muted(),
+        )),
+        (Some(analysis), None) if analysis.pieces().is_empty() => parts.push(motion::swap(
+            "bare",
+            text(tr!("animate.cloth.bare")).caption().muted(),
+        )),
         (Some(analysis), None) => parts.extend(analysis.pieces().iter().map(|piece| {
             let garment = Garment::new(cloth.cloth_settings(), piece);
-            row(
-                desk.reach(),
-                piece,
-                &garment,
-                desk.controls().piece == Some(piece.key),
+            motion::unfold(
+                piece.key,
+                row(
+                    desk.reach(),
+                    piece,
+                    &garment,
+                    desk.controls().piece == Some(piece.key),
+                ),
             )
         })),
         (None, None) => {}

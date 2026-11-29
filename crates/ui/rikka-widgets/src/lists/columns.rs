@@ -7,6 +7,7 @@ use rikka_ui::{
 };
 
 use crate::controls::grab::{Grab, GrabStep};
+use crate::swap::Swap;
 
 pub const COLUMN_PADDING: f32 = 10.0;
 
@@ -17,6 +18,8 @@ const GRIP: f32 = 4.0;
 const HEADING: f32 = 12.0;
 
 const MEASURE: f32 = 13.0;
+
+const ARROW: &str = "arrow";
 
 const SLACK: f32 = 18.0;
 
@@ -227,6 +230,7 @@ struct Resizing {
 pub struct ColumnHeaderState {
     grab: Grab<Resizing>,
     sized_for: f32,
+    arrow: Swap<Option<(usize, bool)>>,
 }
 
 impl Widget for ColumnHeader {
@@ -238,6 +242,12 @@ impl Widget for ColumnHeader {
         self.fit(shared_widths, ctx);
 
         ctx.draw_quad(Quad::new(header).fill(palette.surface));
+        let sorted = self.sorted.map(|index| (index, self.descending));
+        let arrows: Vec<((usize, bool), f32)> = shared_widths
+            .arrow
+            .advance(ctx, ARROW, &sorted)
+            .filter_map(|(arrow, shown)| arrow.map(|arrow| (arrow, shown)))
+            .collect();
         for (index, spec) in self.specs.iter().enumerate() {
             let start = self.widths.start(index);
             let width = self.widths.at(index);
@@ -252,18 +262,20 @@ impl Widget for ColumnHeader {
                 TextRun::new(spec.heading(), HEADING),
                 palette.text_muted,
             );
-            if self.sorted == Some(index) {
+            for &((_, descending), shown) in arrows.iter().filter(|((at, _), _)| *at == index) {
                 let arrow = Rect::new(
                     header.origin.x + start + width - 22.0,
                     header.origin.y + 6.0,
                     18.0,
                     18.0,
                 );
-                let symbol = match self.descending {
+                let symbol = match descending {
                     true => MaterialSymbol::ARROW_DOWNWARD,
                     false => MaterialSymbol::ARROW_UPWARD,
                 };
-                ctx.draw_icon(arrow, IconGlyph::from(symbol).spec(14.0), palette.accent);
+                ctx.popped(shown, arrow.center(), |ctx| {
+                    ctx.draw_icon(arrow, IconGlyph::from(symbol).spec(14.0), palette.accent);
+                });
             }
             if index + 1 < self.specs.len() {
                 let edge = Rect::new(

@@ -13,27 +13,47 @@ use crate::views::{functions, instances, parameters, payload};
 const PADDING: f32 = 12.0;
 
 pub fn node_properties(desk: Desk<'_>) -> impl View {
-    let body = match desk.shown() {
-        None => text(tr!("animate.shader.no_materials"))
-            .caption()
-            .muted()
-            .any(),
+    let (section, body) = match desk.shown() {
+        None => (
+            "none".to_owned(),
+            text(tr!("animate.shader.no_materials"))
+                .caption()
+                .muted()
+                .any(),
+        ),
         Some((at, graph)) => {
             let shader = desk.shader();
             let scope = shader.scope();
             let nodes: Vec<NodeId> = desk.selected_nodes().into_iter().collect();
             match (nodes.as_slice(), shader.selection().frames().next()) {
-                ([id], _) => node_section(desk, &at, graph, &scope, *id),
-                ([], Some(key)) => frame_section(desk, graph, &scope, key),
-                ([], None) => graph_section(desk, &at, graph),
-                (many, _) => text(tr!("animate.shader.many_selected", count = many.len()))
-                    .caption()
-                    .muted()
-                    .any(),
+                ([id], _) => (
+                    format!("{at:?}/{scope:?}/node/{id:?}"),
+                    node_section(desk, &at, graph, &scope, *id),
+                ),
+                ([], Some(key)) => (
+                    format!("{at:?}/{scope:?}/frame/{}", key.0),
+                    frame_section(desk, graph, &scope, key),
+                ),
+                ([], None) => (
+                    format!("{at:?}/{scope:?}/graph"),
+                    graph_section(desk, &at, graph),
+                ),
+                (many, _) => (
+                    "many".to_owned(),
+                    text(tr!("animate.shader.many_selected", count = many.len()))
+                        .caption()
+                        .muted()
+                        .any(),
+                ),
             }
         }
     };
-    scrollable(container(body).padding(Inset::all(PADDING)).fill_width()).fill()
+    scrollable(
+        container(motion::swap(section, body))
+            .padding(Inset::all(PADDING))
+            .fill_width(),
+    )
+    .fill()
 }
 
 fn node_section(

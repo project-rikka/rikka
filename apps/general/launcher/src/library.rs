@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use launcher_instance::{Instance, Listing};
 use rikka_app::prelude::*;
-use rikka_ui::Element;
+use rikka_ui::{Element, hash_of};
 use rikka_widgets::{column, row};
 
 use crate::format;
@@ -168,34 +168,41 @@ pub(crate) fn view(launcher: &Launcher) -> impl View {
             activity: launcher.runs.activity(&instance.id),
         })
         .collect();
+    let named = Rc::clone(&tiles);
     let body = match tiles.is_empty() {
-        true => status_page(
-            MaterialSymbol::SPORTS_ESPORTS,
-            tr!("launcher.library.empty"),
-        )
-        .action(
-            button(text(tr!("launcher.library.new")))
-                .primary()
-                .on_press(Launcher::begin_creating),
-        )
-        .grow(1.0)
-        .fill_width()
-        .any(),
+        true => motion::swap(
+            "empty",
+            status_page(
+                MaterialSymbol::SPORTS_ESPORTS,
+                tr!("launcher.library.empty"),
+            )
+            .action(
+                button(text(tr!("launcher.library.new")))
+                    .primary()
+                    .on_press(Launcher::begin_creating),
+            )
+            .grow(1.0)
+            .fill_width(),
+        ),
         false => {
             let count = tiles.len();
-            lazy_tiles(Length::px(CARD), count, move |slot| {
-                tile(&tiles[slot.index])
-            })
-            .gap(Space::ROOMY)
-            .padding(Inset::edges(
-                Space::NONE,
-                Space::WIDE,
-                Space::WIDE,
-                Space::WIDE,
-            ))
-            .grow(1.0)
-            .fill_width()
-            .any()
+            motion::swap(
+                "tiles",
+                lazy_tiles(Length::px(CARD), count, move |slot| {
+                    tile(&tiles[slot.index])
+                })
+                .named(move |at| hash_of(&named[at].id))
+                .rearrange(Rearrange::Glide)
+                .gap(Space::ROOMY)
+                .padding(Inset::edges(
+                    Space::NONE,
+                    Space::WIDE,
+                    Space::WIDE,
+                    Space::WIDE,
+                ))
+                .grow(1.0)
+                .fill_width(),
+            )
         }
     };
     column! {

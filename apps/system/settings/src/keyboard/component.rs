@@ -189,14 +189,17 @@ impl Keyboard {
     }
 
     pub(crate) fn open_adding(&mut self) {
+        motion::reshape();
         self.adding = Some(TextDocument::default());
     }
 
     pub(crate) fn close_adding(&mut self) {
+        motion::reshape();
         self.adding = None;
     }
 
     fn installed_read(&mut self, installed: Result<Installed, String>) {
+        motion::reshape();
         match installed {
             Ok(installed) => self.adopt(installed),
             Err(reason) => {

@@ -1,3 +1,5 @@
+mod appearing;
+mod flags;
 mod headers;
 pub(crate) mod keys;
 pub(crate) mod lanes;
@@ -9,6 +11,7 @@ mod ruler;
 mod scale;
 mod scrollbar;
 mod sizing;
+mod snapping;
 mod toolbar;
 
 use rikka_app::prelude::*;
@@ -79,7 +82,8 @@ pub(crate) fn timeline(cut: &Cut) -> impl View {
         if let Some((outline, top)) = keyed {
             keys::keys(cut, outline, top)
                 .position(0.0, top)
-                .fill_width();
+                .fill_width()
+                .transition(fade());
         }
         keys::pin(cut);
         if let Some(pointing) = cut.pointing() {
@@ -96,7 +100,11 @@ pub(crate) fn timeline(cut: &Cut) -> impl View {
             headers::headers(
                 project,
                 &rows,
-                outline.map(|outline| keys::header(cut, outline, headers::WIDTH)),
+                outline.map(|outline| {
+                    keys::header(cut, outline, headers::WIDTH)
+                        .keyed(keys::HEADER)
+                        .transition(fade())
+                }),
             );
             field;
         }

@@ -6,6 +6,7 @@ use crate::notice::{acting_notice, notice};
 use crate::pending::component::Pending;
 
 const SPINNER: f32 = 14.0;
+const DRAFT: &str = "settings-draft";
 
 pub(crate) fn panel(pending: &Pending, apply: Handler, discard: Handler) -> Option<Element> {
     if let Some(reason) = pending.unavailable() {
@@ -70,7 +71,7 @@ pub(crate) fn panel(pending: &Pending, apply: Handler, discard: Handler) -> Opti
         refusal.map(View::build),
         overridden.map(View::build),
         edit_error.map(View::build),
-        waiting.map(|waiting| card(waiting).build()),
+        waiting.map(|waiting| motion::unfold(DRAFT, card(waiting))),
     ]
     .into_iter()
     .flatten()

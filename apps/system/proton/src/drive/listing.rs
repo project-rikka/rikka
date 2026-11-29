@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use proton_files::{Direction, SortKey, State, Transfer};
 use rikka_app::prelude::*;
-use rikka_ui::Handler;
+use rikka_ui::{Handler, hash_of};
 use rikka_widgets::{Surface, column, row};
 
 use crate::drive::backdrop::backdrop;
@@ -104,21 +104,23 @@ fn crumbs(drive: &Drive) -> Element {
         .enumerate()
         .map(|(at, crumb)| {
             let last = at + 1 == drive.tree().depth();
-            row! {
-                if at > 0 {
-                    icon(MaterialSymbol::CHEVRON_RIGHT)
-                        .extent(Length::px(14.0))
-                        .color(palette().text_muted);
+            motion::advance(
+                &crumb.id,
+                row! {
+                    if at > 0 {
+                        icon(MaterialSymbol::CHEVRON_RIGHT)
+                            .extent(Length::px(14.0))
+                            .color(palette().text_muted);
+                    }
+                    button(text(crumb.name.clone()).caption().no_wrap())
+                        .ghost()
+                        .small()
+                        .enabled(!last)
+                        .on_press(move |drive: &mut Drive| drive.back_to(at + 1));
                 }
-                button(text(crumb.name.clone()).caption().no_wrap())
-                    .ghost()
-                    .small()
-                    .enabled(!last)
-                    .on_press(move |drive: &mut Drive| drive.back_to(at + 1));
-            }
-            .gap(Space::HAIR)
-            .align_items(Align::Center)
-            .build()
+                .gap(Space::HAIR)
+                .align_items(Align::Center),
+            )
         })
         .collect();
 
@@ -130,28 +132,38 @@ fn crumbs(drive: &Drive) -> Element {
 
 pub(crate) fn view(drive: &Drive) -> Element {
     let aside = Handler::new(|drive: &mut Drive, at: Point| drive.open_menu_aside(at));
+    let folder = drive.tree().crumbs().last().map(|crumb| crumb.id.clone());
+    let page = page_stack(drive.tree().depth(), body(drive))
+        .named(folder)
+        .fill()
+        .build();
 
     row! {
         sheet::mark();
-        backdrop(body(drive), aside).grow(1.0).fill_height();
+        backdrop(page, aside).grow(1.0).fill_height();
     }
     .grow(1.0)
     .fill_width()
     .build()
 }
+
 fn body(drive: &Drive) -> Element {
     let entries = Arc::clone(drive.tree().entries());
 
     if entries.is_empty() {
         return match drive.is_busy() {
-            true => pane::working(tr!("proton.drive.reading")).build(),
-            false => pane::nothing(MaterialSymbol::CLOUD, tr!("proton.drive.empty")).build(),
+            true => motion::swap("reading", pane::working(tr!("proton.drive.reading"))),
+            false => motion::swap(
+                "empty",
+                pane::nothing(MaterialSymbol::CLOUD, tr!("proton.drive.empty")),
+            ),
         };
     }
 
     let tiles = drive.shows_tiles();
     let chosen = drive.selected();
     let count = entries.len();
+    let named = Arc::clone(&entries);
     let shown = Rc::new(Shown {
         entries,
         thumbs: drive.thumbs().all(),
@@ -183,6 +195,9 @@ fn body(drive: &Drive) -> Element {
     .uniform(height)
     .selected(chosen)
     .focus(chosen)
+    .lit(!tiles)
+    .named(move |at| hash_of(&named[at].id))
+    .orders_by((drive.tree().sorted(), drive.tree().is_descending()))
     .place(drive.place())
     .shows(drive.tree().path())
     .on_select(|drive: &mut Drive, at: usize| drive.select(at))
@@ -193,33 +208,36 @@ fn body(drive: &Drive) -> Element {
     .fill_width();
 
     if tiles {
-        return list
-            .tiles(Length::px(TILE))
-            .gap(Space::ROOMY)
-            .padding(Space::NORMAL)
-            .build();
+        return motion::swap(
+            "tiles",
+            list.tiles(Length::px(TILE))
+                .gap(Space::ROOMY)
+                .padding(Space::NORMAL),
+        );
     }
 
     let sorted = Column::ALL
         .iter()
         .position(|column| column.sorted() == drive.tree().sorted());
 
-    column! {
-        column_header(Column::ALL.map(Column::spec), drive.widths())
-            .sorted(sorted, drive.tree().is_descending())
-            .gutter(GUTTER)
-            .on_sort(|drive: &mut Drive, at: usize| {
-                if let Some(column) = Column::ALL.get(at) {
-                    drive.sort(column.sorted());
-                }
-            })
-            .build()
-            .fill_width()
-            .height(COLUMN_HEADER);
-        list;
-    }
-    .fill()
-    .build()
+    motion::swap(
+        "rows",
+        column! {
+            column_header(Column::ALL.map(Column::spec), drive.widths())
+                .sorted(sorted, drive.tree().is_descending())
+                .gutter(GUTTER)
+                .on_sort(|drive: &mut Drive, at: usize| {
+                    if let Some(column) = Column::ALL.get(at) {
+                        drive.sort(column.sorted());
+                    }
+                })
+                .build()
+                .fill_width()
+                .height(COLUMN_HEADER);
+            list.padding(Inset::xy(4.0, 0.0));
+        }
+        .fill(),
+    )
 }
 
 struct Secondary {
@@ -259,12 +277,8 @@ impl Secondary {
     }
 }
 
-pub(crate) fn transfers(drive: &Drive) -> Option<Element> {
-    if drive.transfers().is_empty() {
-        return None;
-    }
-
-    Some(
+pub(crate) fn transfers(drive: &Drive) -> Collapsible {
+    let shown = (!drive.transfers().is_empty()).then(|| {
         column! {
             rule();
             column_of(
@@ -272,18 +286,17 @@ pub(crate) fn transfers(drive: &Drive) -> Option<Element> {
                     .transfers()
                     .all()
                     .iter()
-                    .map(|transfer| moving(transfer).build()),
+                    .map(|transfer| moving(transfer, drive.is_leaving(transfer.id))),
             )
-            .gap(Space::TIGHT)
             .padding(Space::SNUG)
             .fill_width();
         }
         .fill_width()
-        .build(),
-    )
+    });
+    collapsible(shown).fill_width()
 }
 
-fn moving(transfer: &Transfer) -> impl View {
+fn moving(transfer: &Transfer, leaving: bool) -> Element {
     let id = transfer.id;
     let (symbol, tint) = match (&transfer.state, transfer.direction) {
         (State::Failed(_), _) => (MaterialSymbol::ERROR, palette().danger),
@@ -301,23 +314,35 @@ fn moving(transfer: &Transfer) -> impl View {
         },
     };
 
-    row! {
-        icon(symbol).extent(Length::px(15.0)).color(tint);
-        text(transfer.name.clone()).caption().no_wrap().grow(1.0);
-        if transfer.is_running() {
-            match transfer.share() {
-                Some(share) => progress(share).width(120.0).build(),
-                None => progress_indeterminate().width(120.0).build(),
+    dismissible(
+        container(
+            row! {
+                icon(symbol).extent(Length::px(15.0)).color(tint);
+                text(transfer.name.clone()).caption().no_wrap().grow(1.0);
+                if transfer.is_running() {
+                    match transfer.share() {
+                        Some(share) => progress(share).width(120.0).build(),
+                        None => progress_indeterminate().width(120.0).build(),
+                    }
+                }
+                text(status).caption().muted().no_wrap();
+                button(icon(MaterialSymbol::CLOSE).extent(Length::px(13.0)))
+                    .ghost()
+                    .small()
+                    .icon_only()
+                    .on_press(move |drive: &mut Drive| drive.forget(id));
             }
-        }
-        text(status).caption().muted().no_wrap();
-        button(icon(MaterialSymbol::CLOSE).extent(Length::px(13.0)))
-            .ghost()
-            .small()
-            .icon_only()
-            .on_press(move |drive: &mut Drive| drive.forget(id));
-    }
-    .gap(Space::SNUG)
-    .align_items(Align::Center)
+            .gap(Space::SNUG)
+            .align_items(Align::Center)
+            .fill_width(),
+        )
+        .padding(Inset::edges(0.0, 0.0, Space::TIGHT.px(), 0.0))
+        .fill_width(),
+    )
+    .arriving(true)
+    .dismissed(leaving)
+    .on_dismiss(move |drive: &mut Drive| drive.forget(id))
     .fill_width()
+    .build()
+    .keyed(id)
 }

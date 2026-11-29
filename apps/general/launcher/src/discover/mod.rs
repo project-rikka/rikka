@@ -9,7 +9,7 @@ use launcher_content::{loaders, project_type};
 use launcher_instance::ContentKind;
 use launcher_modrinth::{Category, SearchHit, SearchQuery, SearchResults, SortIndex};
 use rikka_app::prelude::*;
-use rikka_ui::Element;
+use rikka_ui::{Element, hash_of};
 use rikka_widgets::{column, row};
 
 pub(crate) use install::{WorldPick, world_sheet};
@@ -27,6 +27,7 @@ const DEBOUNCE: Duration = Duration::from_millis(300);
 const ROW: f32 = 112.0;
 const ICON: f32 = 72.0;
 const SHOWN_CATEGORIES: usize = 3;
+const MORE: u64 = u64::MAX;
 const KIND_SWITCH: f32 = 560.0;
 const SORT: f32 = 190.0;
 
@@ -259,7 +260,7 @@ pub(crate) fn install_state(
     }
 }
 
-pub(crate) fn install_button(
+fn install_button(
     state: InstallState,
     project: String,
     kind: ContentKind,
@@ -288,6 +289,20 @@ pub(crate) fn install_button(
         })
         .any(),
     }
+}
+
+pub(crate) fn staged_install_button(
+    state: InstallState,
+    project: String,
+    kind: ContentKind,
+    version: Option<String>,
+) -> Element {
+    let stage = match state {
+        InstallState::Installed => "installed",
+        InstallState::Installing => "installing",
+        InstallState::NoTarget | InstallState::Available => "available",
+    };
+    motion::swap(stage, install_button(state, project, kind, version))
 }
 
 fn hit_card(hit: &SearchHit, kind: ContentKind, state: InstallState) -> Element {
@@ -340,42 +355,51 @@ fn hit_card(hit: &SearchHit, kind: ContentKind, state: InstallState) -> Element 
     .any()
 }
 
-fn categories(launcher: &Launcher) -> Option<Element> {
-    let catalog = launcher.discover.catalog.ready()?;
+fn categories(launcher: &Launcher) -> Collapsible {
     let kind = project_type(launcher.discover.kind);
-    let shown: Vec<(String, bool)> = catalog
-        .iter()
-        .filter(|category| category.project_type == kind && category.header == "categories")
-        .map(|category| {
-            (
-                category.name.clone(),
-                launcher.discover.categories.contains(&category.name),
-            )
+    let shown: Vec<(String, bool)> = launcher
+        .discover
+        .catalog
+        .ready()
+        .map(|catalog| {
+            catalog
+                .iter()
+                .filter(|category| category.project_type == kind && category.header == "categories")
+                .map(|category| {
+                    (
+                        category.name.clone(),
+                        launcher.discover.categories.contains(&category.name),
+                    )
+                })
+                .collect()
         })
-        .collect();
-    if shown.is_empty() {
-        return None;
-    }
-    Some(
-        row_of(shown.iter().map(|(name, chosen)| {
-            let toggled = name.clone();
-            let (fill, ink, edge) = match chosen {
-                true => (palette().accent, palette().on_accent, palette().accent),
-                false => (Color::TRANSPARENT, palette().text, palette().outline),
-            };
-            container(text(name.clone()).caption().medium().color(ink).no_wrap())
-                .padding(Inset::xy(Space::NORMAL, Space::TIGHT))
-                .radius(Corner::Control)
-                .background(fill)
-                .border(1.0, edge)
-                .on_press(move |launcher: &mut Launcher| launcher.toggle_category(toggled.clone()))
-                .any()
-        }))
-        .wrap_items()
-        .gap(Space::SNUG)
+        .unwrap_or_default();
+    collapsible((!shown.is_empty()).then(|| {
+        container(
+            row_of(shown.iter().map(|(name, chosen)| {
+                let toggled = name.clone();
+                let (fill, ink, edge) = match chosen {
+                    true => (palette().accent, palette().on_accent, palette().accent),
+                    false => (Color::TRANSPARENT, palette().text, palette().outline),
+                };
+                container(text(name.clone()).caption().medium().color(ink).no_wrap())
+                    .padding(Inset::xy(Space::NORMAL, Space::TIGHT))
+                    .radius(Corner::Control)
+                    .background(fill)
+                    .border(1.0, edge)
+                    .on_press(move |launcher: &mut Launcher| {
+                        launcher.toggle_category(toggled.clone())
+                    })
+                    .any()
+            }))
+            .wrap_items()
+            .gap(Space::SNUG)
+            .fill_width(),
+        )
+        .padding(Inset::edges(Space::NORMAL, 0.0, 0.0, 0.0))
         .fill_width()
-        .any(),
-    )
+    }))
+    .fill_width()
 }
 
 pub(crate) fn view(launcher: &Launcher) -> Element {
@@ -421,25 +445,28 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
                 }
             })
             .width(Length::px(KIND_SWITCH));
-        row! {
-            text_field(&discover.query)
-                .placeholder(tr!("launcher.discover.search", kind = kind_label(kind).to_string().as_str()))
-                .on_change(Launcher::query_changed)
-                .on_submit(|launcher: &mut Launcher| launcher.search(true))
-                .grow(1.0);
-            combo(SortIndex::ALL.iter().position(|sort| *sort == discover.sort))
-                .options(SortIndex::ALL.map(sort_label))
-                .on_select(|launcher: &mut Launcher, index: usize| {
-                    if let Some(sort) = SortIndex::ALL.get(index) {
-                        launcher.set_sort(*sort);
-                    }
-                })
-                .width(Length::px(SORT));
+        column! {
+            row! {
+                text_field(&discover.query)
+                    .placeholder(tr!("launcher.discover.search", kind = kind_label(kind).to_string().as_str()))
+                    .on_change(Launcher::query_changed)
+                    .on_submit(|launcher: &mut Launcher| launcher.search(true))
+                    .grow(1.0);
+                combo(SortIndex::ALL.iter().position(|sort| *sort == discover.sort))
+                    .options(SortIndex::ALL.map(sort_label))
+                    .on_select(|launcher: &mut Launcher, index: usize| {
+                        if let Some(sort) = SortIndex::ALL.get(index) {
+                            launcher.set_sort(*sort);
+                        }
+                    })
+                    .width(Length::px(SORT));
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center)
+            .fill_width();
+            categories(launcher);
         }
-        .gap(Space::SNUG)
-        .align_items(Align::Center)
         .fill_width();
-        categories(launcher);
     }
     .gap(Space::NORMAL)
     .padding(Inset::edges(Space::WIDE, Space::WIDE, Space::NORMAL, Space::WIDE))
@@ -448,25 +475,31 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
     let installed = launcher.installed_projects();
     let more = discover.more;
     let body = match &discover.results {
-        Load::Idle | Load::Loading => container(spinner().extent(Length::px(28.0)))
-            .center()
-            .fill()
-            .any(),
-        Load::Failed(error) => status_page(MaterialSymbol::CLOUD_OFF, error.clone())
-            .tint(palette().danger)
-            .action(
-                button(text(tr!("launcher.action.retry")))
-                    .secondary()
-                    .on_press(|launcher: &mut Launcher| launcher.search(true)),
+        Load::Idle | Load::Loading => motion::swap(
+            "loading",
+            container(spinner().extent(Length::px(28.0)))
+                .center()
+                .fill(),
+        ),
+        Load::Failed(error) => motion::swap(
+            "failed",
+            status_page(MaterialSymbol::CLOUD_OFF, error.clone())
+                .tint(palette().danger)
+                .action(
+                    button(text(tr!("launcher.action.retry")))
+                        .secondary()
+                        .on_press(|launcher: &mut Launcher| launcher.search(true)),
+                )
+                .fill(),
+        ),
+        Load::Ready(results) if results.hits.is_empty() => motion::swap(
+            "empty",
+            status_page(
+                MaterialSymbol::SEARCH_OFF,
+                tr!("launcher.discover.no-results"),
             )
-            .fill()
-            .any(),
-        Load::Ready(results) if results.hits.is_empty() => status_page(
-            MaterialSymbol::SEARCH_OFF,
-            tr!("launcher.discover.no-results"),
-        )
-        .fill()
-        .any(),
+            .fill(),
+        ),
         Load::Ready(results) => {
             let shown: Rc<[(SearchHit, InstallState)]> = results
                 .hits
@@ -480,29 +513,36 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
                 .collect();
             let has_more = (shown.len() as u32) < results.total;
             let count = shown.len() + usize::from(has_more);
-            lazy_column(count, move |slot| match shown.get(slot.index) {
-                Some((hit, state)) => hit_card(hit, kind, *state),
-                None => container(
-                    button(text(tr!("launcher.discover.more")))
-                        .secondary()
-                        .loading(more)
-                        .on_press(|launcher: &mut Launcher| launcher.search(false)),
-                )
-                .center()
-                .padding(Inset::all(Space::ROOMY))
-                .fill_width()
-                .any(),
-            })
-            .estimate(ROW)
-            .gap(Space::SNUG)
-            .padding(Inset::edges(
-                Space::NONE,
-                Space::WIDE,
-                Space::WIDE,
-                Space::WIDE,
-            ))
-            .fill()
-            .any()
+            let named = Rc::clone(&shown);
+            motion::swap(
+                "results",
+                lazy_column(count, move |slot| match shown.get(slot.index) {
+                    Some((hit, state)) => hit_card(hit, kind, *state),
+                    None => container(
+                        button(text(tr!("launcher.discover.more")))
+                            .secondary()
+                            .loading(more)
+                            .on_press(|launcher: &mut Launcher| launcher.search(false)),
+                    )
+                    .center()
+                    .padding(Inset::all(Space::ROOMY))
+                    .fill_width()
+                    .any(),
+                })
+                .estimate(ROW)
+                .named(move |at| match named.get(at) {
+                    Some((hit, _)) => hash_of(&hit.project_id),
+                    None => MORE,
+                })
+                .gap(Space::SNUG)
+                .padding(Inset::edges(
+                    Space::NONE,
+                    Space::WIDE,
+                    Space::WIDE,
+                    Space::WIDE,
+                ))
+                .fill(),
+            )
         }
     };
     column! {

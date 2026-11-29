@@ -34,9 +34,16 @@ pub(super) fn hand(
         .gap(Space::TIGHT)
         .fill_width();
         if !hand_holds.is_empty() {
-            rule();
-            heading(tr!("animate.hold.title"));
-            holds::holds(desk, hand_holds);
+            motion::unfold(
+                "holds",
+                column! {
+                    rule();
+                    heading(tr!("animate.hold.title"));
+                    holds::holds(desk, hand_holds);
+                }
+                .gap(Space::SNUG)
+                .fill_width(),
+            );
         }
     }
     .gap(Space::SNUG)

@@ -30,6 +30,7 @@ pub(crate) fn title(shell: &Shell) -> Element {
             .min_width(0.0)
             .any(),
     };
+    let name = motion::swap(renaming, name);
     row! {
         space_mark(&space.icon, MARK, palette().text);
         name;
@@ -79,6 +80,7 @@ pub(crate) fn switcher(shell: &Shell) -> Element {
             .focusless()
             .build()
             .keyed(id)
+            .transition(pop())
     });
     row! {
         row_of(spaces).gap(Space::TIGHT).align_items(Align::Center).grow(1.0).min_width(0.0);

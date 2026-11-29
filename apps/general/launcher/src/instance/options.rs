@@ -156,9 +156,8 @@ fn toggled_field(
 ) -> Element {
     column! {
         field(label, switch(on).on_toggle(toggle));
-        control;
+        collapsible(control).lead(Space::SNUG).fill_width();
     }
-    .gap(Space::SNUG)
     .fill_width()
     .any()
 }

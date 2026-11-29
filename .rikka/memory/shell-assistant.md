@@ -20,3 +20,4 @@ tags: [shell, agent]
 - Every fit goes through `Assistance::fit_assistant`: one fit runs at a time (the `fitting` flag), and a fresh refit (reply language or hub instruction differs from what the assistant was fitted with) is marked `refit_due` and taken only when idle; it is retried when a run ends. A fit finished while busy is dropped and marked due, so a live conversation's questions and jobs are never orphaned.
 - When a turn ends, the agent ring is removed. Store: `rikka-shell/assistant`.
 - Gaps: home folder only. No skills, memory or agents of its own.
+- Motion: the header's leading `motion::mark` pops between home and back and its title is a `motion::swap`; thread rows are keyed `AnimatedPosition` seats (kept rows glide, new and discarded rows fade).

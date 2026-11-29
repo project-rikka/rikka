@@ -1,5 +1,5 @@
 use rikka_sound::{Node, NodeKind, Snapshot, Volume};
-use rikka_ui::{Element, Inset, Label, MaterialSymbol, Styled, TextStyled, View, text, tr};
+use rikka_ui::{Element, Inset, Label, MaterialSymbol, Styled, TextStyled, View, motion, text, tr};
 use rikka_widgets::{Flex, column, slider};
 use shell_feeds::symbols;
 
@@ -7,6 +7,14 @@ use crate::centre::detail::Detail;
 use crate::centre::state::Centre;
 use crate::centre::view::quick::{Quick, quick};
 use crate::centre::view::tile::{self, DETAIL, ICON, INSET, ROW};
+
+const UNAVAILABLE: &str = "centre.unavailable";
+
+const STREAMS: &str = "centre.streams";
+
+const DEVICE: &str = "centre.device";
+
+const STREAM: &str = "centre.stream";
 
 struct Kind {
     device: NodeKind,
@@ -53,7 +61,10 @@ pub(crate) fn recording(graph: &Snapshot) -> Vec<Element> {
 
 fn page(graph: &Snapshot, kind: &Kind) -> Vec<Element> {
     let Some(node) = graph.default_node(kind.device) else {
-        return vec![tile::caption(tr!("shell.centre.unavailable")).build()];
+        return vec![motion::swap(
+            UNAVAILABLE,
+            tile::caption(tr!("shell.centre.unavailable")),
+        )];
     };
 
     let mut rows = vec![
@@ -64,7 +75,7 @@ fn page(graph: &Snapshot, kind: &Kind) -> Vec<Element> {
 
     let streams = streams(graph, kind);
     if !streams.is_empty() {
-        rows.push(tile::caption(tr!(kind.streams)).build());
+        rows.push(motion::swap(STREAMS, tile::caption(tr!(kind.streams))));
         rows.extend(streams);
     }
     rows
@@ -122,12 +133,15 @@ fn devices(graph: &Snapshot, kind: &Kind, chosen: &Node) -> Vec<Element> {
         .nodes_of_kind(device)
         .map(|node| {
             let name = node.name.clone();
-            tile::choice(
-                device_symbol(device),
-                Label::from(node.title.as_str()),
-                None,
-                node.id == chosen.id,
-                move |centre: &mut Centre| centre.daemons().sound().use_device(device, &name),
+            motion::swap(
+                (DEVICE, node.id),
+                tile::choice(
+                    device_symbol(device),
+                    Label::from(node.title.as_str()),
+                    None,
+                    node.id == chosen.id,
+                    move |centre: &mut Centre| centre.daemons().sound().use_device(device, &name),
+                ),
             )
         })
         .collect()
@@ -144,15 +158,17 @@ fn streams(graph: &Snapshot, kind: &Kind) -> Vec<Element> {
     graph
         .nodes_of_kind(kind.stream)
         .map(|node| {
-            column! {
-                text(node.title.as_str())
-                    .text_size(DETAIL)
-                    .muted()
-                    .no_wrap()
-                    .margin(Inset::edges(2.0, INSET, 0.0, INSET));
-                controls(kind, node).height(ROW - ICON / 2.0)
-            }
-            .build()
+            motion::swap(
+                (STREAM, node.id),
+                column! {
+                    text(node.title.as_str())
+                        .text_size(DETAIL)
+                        .muted()
+                        .no_wrap()
+                        .margin(Inset::edges(2.0, INSET, 0.0, INSET));
+                    controls(kind, node).height(ROW - ICON / 2.0)
+                },
+            )
         })
         .collect()
 }

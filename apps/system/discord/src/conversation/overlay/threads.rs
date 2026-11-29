@@ -134,25 +134,30 @@ pub(super) fn view(chat: &Chat) -> Element {
         .map(|(key, _)| key.clone())
         .unwrap_or_default();
     let body = match overlay.threads() {
-        Listing::Loading => container(spinner()).center().fill().any(),
-        Listing::Failed(caption) => status_page(MaterialSymbol::ERROR, caption.clone())
-            .tint(palette().danger)
-            .fill()
-            .any(),
-        Listing::Ready(threads) if threads.is_empty() => status_page(
-            MaterialSymbol::FORUM,
-            tr!("discord.conversation.no-threads"),
-        )
-        .fill()
-        .any(),
+        Listing::Loading => motion::swap("loading", container(spinner()).center().fill()),
+        Listing::Failed(caption) => motion::swap(
+            "failed",
+            status_page(MaterialSymbol::ERROR, caption.clone())
+                .tint(palette().danger)
+                .fill(),
+        ),
+        Listing::Ready(threads) if threads.is_empty() => motion::swap(
+            "empty",
+            status_page(
+                MaterialSymbol::FORUM,
+                tr!("discord.conversation.no-threads"),
+            )
+            .fill(),
+        ),
         Listing::Ready(threads) => {
             let rows: Vec<Element> = threads
                 .iter()
                 .map(|thread| thread_row(&key, thread))
                 .collect();
-            scrollable(column_of(rows).gap(Space::HAIR).fill_width())
-                .fill()
-                .any()
+            motion::swap(
+                "rows",
+                scrollable(column_of(rows).gap(Space::HAIR).fill_width()).fill(),
+            )
         }
     };
     popover(

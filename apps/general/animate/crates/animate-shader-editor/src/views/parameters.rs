@@ -188,7 +188,10 @@ pub(crate) fn parameters(desk: Desk<'_>, graph: &Graph) -> Element {
         );
     }
     for parameter in graph.parameters() {
-        parts.push(parameter_card(desk, parameter));
+        parts.push(motion::unfold(
+            ("parameter", parameter.name.clone()),
+            parameter_card(desk, parameter),
+        ));
     }
     column_of(parts).gap(Space::SNUG).fill_width().any()
 }
@@ -514,17 +517,22 @@ pub(crate) fn parameter_card(desk: Desk<'_>, parameter: &ParameterDecl) -> Eleme
         labelled(tr!("animate.shader.kind"), shape_combo, None),
     ];
     if let Some(texture_kind) = texture_kind {
-        rows.push(labelled(
-            tr!("animate.shader.texture_kind"),
-            texture_kind,
-            None,
+        rows.push(motion::unfold(
+            "texture-kind",
+            labelled(tr!("animate.shader.texture_kind"), texture_kind, None),
         ));
     }
     if let Some(default) = default_editor(desk.reach(), parameter) {
-        rows.push(labelled(tr!("animate.shader.default"), default, None));
+        rows.push(motion::unfold(
+            "default",
+            labelled(tr!("animate.shader.default"), default, None),
+        ));
     }
     if let Some(range) = range_editor(desk.reach(), parameter) {
-        rows.push(labelled(tr!("animate.shader.range"), range, None));
+        rows.push(motion::unfold(
+            "range",
+            labelled(tr!("animate.shader.range"), range, None),
+        ));
     }
     rows.push(labelled(
         tr!("animate.shader.group_name"),
@@ -550,26 +558,29 @@ pub(crate) fn parameter_card(desk: Desk<'_>, parameter: &ParameterDecl) -> Eleme
     ));
     rows.push(labelled(tr!("animate.shader.role"), role, None));
     if let ParameterKind::Enum { options } = &parameter.kind {
-        rows.push(labelled(
-            tr!("animate.shader.options"),
-            text_setting(
-                desk,
-                parameter,
-                "options",
-                Some(&options.join("|")),
-                |decl, text| ParameterDecl {
-                    kind: ParameterKind::Enum {
-                        options: text
-                            .unwrap_or_default()
-                            .split('|')
-                            .map(|option| option.trim().to_owned())
-                            .filter(|option| !option.is_empty())
-                            .collect(),
+        rows.push(motion::unfold(
+            "options",
+            labelled(
+                tr!("animate.shader.options"),
+                text_setting(
+                    desk,
+                    parameter,
+                    "options",
+                    Some(&options.join("|")),
+                    |decl, text| ParameterDecl {
+                        kind: ParameterKind::Enum {
+                            options: text
+                                .unwrap_or_default()
+                                .split('|')
+                                .map(|option| option.trim().to_owned())
+                                .filter(|option| !option.is_empty())
+                                .collect(),
+                        },
+                        ..decl
                     },
-                    ..decl
-                },
+                ),
+                None,
             ),
-            None,
         ));
     }
     rows.push(hints.any());

@@ -9,6 +9,9 @@ const ADDRESS: f32 = 176.0;
 const PREFIX: f32 = 68.0;
 const METRIC: f32 = 80.0;
 const WIDE: f32 = 300.0;
+const MANUAL: &str = "settings-ip-manual";
+const ADDRESS_ROW: &str = "settings-ip-address";
+const ROUTE_ROW: &str = "settings-ip-route";
 
 type Methods = &'static [(IpMethod, &'static str)];
 
@@ -139,6 +142,7 @@ impl IpForm {
     }
 
     fn add_address(&mut self) {
+        motion::reshape();
         self.addresses.push(AddressRow {
             address: TextDocument::new(""),
             prefix: TextDocument::new(self.default_prefix()),
@@ -146,12 +150,14 @@ impl IpForm {
     }
 
     fn drop_address(&mut self, row: usize) {
+        motion::reshape();
         if row < self.addresses.len() {
             self.addresses.remove(row);
         }
     }
 
     fn add_route(&mut self) {
+        motion::reshape();
         self.routes.push(RouteRow {
             destination: TextDocument::new(""),
             prefix: TextDocument::new(self.default_prefix()),
@@ -161,6 +167,7 @@ impl IpForm {
     }
 
     fn drop_route(&mut self, row: usize) {
+        motion::reshape();
         if row < self.routes.len() {
             self.routes.remove(row);
         }
@@ -176,14 +183,22 @@ pub(crate) fn view(form: &IpForm) -> impl View {
         field(
             tr!("settings.network.ip.method"),
             choose(form.methods(), form.method, |form: &mut IpForm, method: IpMethod| {
+                motion::reshape();
                 form.method = method;
             }),
         );
         if form.method.is_manual() {
-            address_rows(form);
-            field(
-                tr!("settings.network.ip.gateway"),
-                entry(&form.gateway, tr!("settings.network.ip.gateway-hint"), WIDE),
+            motion::unfold(
+                MANUAL,
+                column! {
+                    address_rows(form);
+                    field(
+                        tr!("settings.network.ip.gateway"),
+                        entry(&form.gateway, tr!("settings.network.ip.gateway-hint"), WIDE),
+                    );
+                }
+                .gap(Space::SNUG)
+                .fill_width(),
             );
         }
         field(
@@ -222,13 +237,13 @@ fn address_rows(form: &IpForm) -> impl View {
     column! {
         heading(tr!("settings.network.ip.addresses"));
         for (index, row) in form.addresses.iter().enumerate() {
-            row! {
+            motion::unfold((ADDRESS_ROW, index), row! {
                 entry(&row.address, tr!("settings.network.ip.address-hint"), ADDRESS);
                 entry(&row.prefix, tr!("settings.network.ip.prefix-hint"), PREFIX);
                 drop_button(move |form: &mut IpForm| form.drop_address(index));
             }
             .gap(Space::SNUG)
-            .align_items(Align::Center);
+            .align_items(Align::Center));
         }
         add_button(
             tr!("settings.network.ip.add-address"),
@@ -242,7 +257,7 @@ fn route_rows(form: &IpForm) -> impl View {
     column! {
         heading(tr!("settings.network.ip.routes"));
         for (index, row) in form.routes.iter().enumerate() {
-            row! {
+            motion::unfold((ROUTE_ROW, index), row! {
                 entry(&row.destination, tr!("settings.network.ip.destination-hint"), ADDRESS);
                 entry(&row.prefix, tr!("settings.network.ip.prefix-hint"), PREFIX);
                 entry(&row.next_hop, tr!("settings.network.ip.next-hop-hint"), ADDRESS);
@@ -250,7 +265,7 @@ fn route_rows(form: &IpForm) -> impl View {
                 drop_button(move |form: &mut IpForm| form.drop_route(index));
             }
             .gap(Space::SNUG)
-            .align_items(Align::Center);
+            .align_items(Align::Center));
         }
         add_button(tr!("settings.network.ip.add-route"), |form: &mut IpForm| form.add_route());
     }

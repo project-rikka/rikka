@@ -175,6 +175,7 @@ impl Servers {
     pub(crate) fn add(&mut self) {
         self.menu = None;
         if let Some(slot) = self.drafts.get_mut(self.scope) {
+            motion::reshape();
             slot.get_or_insert_with(Draft::blank);
         }
     }
@@ -190,12 +191,14 @@ impl Servers {
             return;
         };
         if let Some(slot) = self.drafts.get_mut(self.scope) {
+            motion::reshape();
             *slot = Some(Draft::from_server(&server));
         }
     }
 
     pub(crate) fn dismiss(&mut self) {
         if let Some(slot) = self.drafts.get_mut(self.scope) {
+            motion::reshape();
             *slot = None;
         }
         cancel((TRIAL, self.scope));
@@ -206,14 +209,17 @@ impl Servers {
     }
 
     pub(crate) fn choose(&mut self, kind: Kind) {
+        motion::reshape();
         self.alter(|draft| draft.choose(kind));
     }
 
     pub(crate) fn add_pair(&mut self) {
+        motion::reshape();
         self.alter(Draft::add_pair);
     }
 
     pub(crate) fn drop_pair(&mut self, at: usize) {
+        motion::reshape();
         self.alter(|draft| draft.drop_pair(at));
     }
 
@@ -226,6 +232,7 @@ impl Servers {
     }
 
     pub(crate) fn unfold_advanced(&mut self) {
+        motion::reshape();
         self.alter(Draft::unfold_advanced);
     }
 
@@ -303,6 +310,7 @@ impl Servers {
     pub(crate) fn remove(&mut self, name: &str) {
         self.menu = None;
         self.fold(name);
+        motion::reshape();
         self.change(self.scope, |catalog| {
             catalog.remove(name);
         });
@@ -372,6 +380,7 @@ impl Servers {
 
     pub(crate) fn unfold(&mut self, name: &str, offered: Offered) {
         let key = (name.to_owned(), offered);
+        motion::reshape();
         if !self.unfolded.remove(&key) {
             self.unfolded.insert(key);
         }

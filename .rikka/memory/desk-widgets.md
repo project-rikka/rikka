@@ -19,3 +19,4 @@ tags: [shell, widgets]
 - Notes edit a shared `TextDocument` per widget id, write back to `board.showing()` 600 ms after typing or on blur, and are reset from the board only when not being typed in.
 - Catalog keys live under `shell.desk.widget.*`; weekday names, sky symbols/conditions, `degrees` and `percent` are shared with the island through `shell-feeds`.
 - Apps are started with `rikka_open::spawn_detached` (`rikka-task-manager`, `rikka-settings`); Settings has no page argument.
+- Widget contents animate by data kind: discrete values (time, date, temperature, percentages, track text) `roll`; glyphs are `icon`s that animate themselves (`mark` only for a glyph that appears, e.g. the charging bolt); the month calendar steps by `page_stack` over a month index; states (loading, empty, content) `swap` under one `kit::CONTENT` key; the `paint/` marks glide to new values by `motion::GLIDE`; continuous telemetry text (monitor, scrubber time) stays still.

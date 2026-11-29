@@ -106,21 +106,25 @@ pub(crate) fn picker(
     let lines = Rc::new(lines);
     let shown = lines.clone();
     let body = match lines.is_empty() {
-        true => status_page(
-            MaterialSymbol::SEARCH,
-            tr!("discord.conversation.nothing-found"),
-        )
-        .fill()
-        .any(),
-        false => lazy_column(lines.len(), {
-            let picker_target = picker_target.clone();
-            move |slot| line(&shown[slot.index], &picker_target)
-        })
-        .gap(Space::HAIR)
-        .reveals(jumped)
-        .grow(1.0)
-        .fill_width()
-        .any(),
+        true => motion::swap(
+            "empty",
+            status_page(
+                MaterialSymbol::SEARCH,
+                tr!("discord.conversation.nothing-found"),
+            )
+            .fill(),
+        ),
+        false => motion::swap(
+            "lines",
+            lazy_column(lines.len(), {
+                let picker_target = picker_target.clone();
+                move |slot| line(&shown[slot.index], &picker_target)
+            })
+            .gap(Space::HAIR)
+            .reveals(jumped)
+            .grow(1.0)
+            .fill_width(),
+        ),
     };
     let tabs = match picker_target {
         PickerTarget::Composer => Some(
@@ -151,7 +155,7 @@ pub(crate) fn picker(
                 .on_change(|overlay: &mut Overlay| overlay.searched())
                 .fill_width();
             if let Some(groups) = groups {
-                groups;
+                motion::unfold("groups", groups);
             }
             body;
         }

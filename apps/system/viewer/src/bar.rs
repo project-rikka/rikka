@@ -14,13 +14,20 @@ pub(crate) fn status(
     stepping_blocked: bool,
     trailing: Option<Element>,
 ) -> impl View {
+    let description = file.media().map(describe);
     row! {
         if let Some(neighbours) = neighbours.filter(|neighbours| neighbours.count() > 1) {
-            navigation(neighbours, stepping_blocked);
+            motion::advance("navigation", navigation(neighbours, stepping_blocked));
         }
-        text(file.name()).label().medium().no_wrap();
-        if let Some(media) = file.media() {
-            detail(describe(media), palette().text_muted);
+        motion::roll(
+            file.name().to_owned(),
+            text(file.name()).label().medium().no_wrap(),
+        );
+        if let Some(description) = description {
+            motion::roll(
+                description.clone(),
+                detail(description, palette().text_muted),
+            );
         }
         spacer();
         trailing;
@@ -54,13 +61,12 @@ fn navigation(neighbours: &Neighbours, stepping_blocked: bool) -> impl View {
         )
     };
 
+    let position = format!("{} / {}", neighbours.index() + 1, neighbours.count());
+
     row! {
         step(MaterialSymbol::CHEVRON_LEFT, Step::Previous);
         step(MaterialSymbol::CHEVRON_RIGHT, Step::Next);
-        detail(
-            format!("{} / {}", neighbours.index() + 1, neighbours.count()),
-            palette().text_muted,
-        );
+        motion::roll(position.clone(), detail(position, palette().text_muted));
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center)

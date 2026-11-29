@@ -3,7 +3,7 @@ use rikka_app::prelude::*;
 use rikka_effects::{Scale, Unit};
 use rikka_figure::{Band, Lettering, Pen, Shadow, TextAlign};
 use rikka_figure_editing::{align_choice, font_choice};
-use rikka_widgets::{column, row};
+use rikka_widgets::row;
 
 use super::keys::Keying;
 use super::rows::{
@@ -92,13 +92,7 @@ fn writing(cut: &Cut, lettering: &Lettering, diamond: Diamonds<'_>) -> impl View
     group(
         tr!("cut.panel.text"),
         vec![
-            column! {
-                if let Some(editor) = editor {
-                    editor;
-                }
-            }
-            .fill_width()
-            .build(),
+            collapsible(editor).fill_width().build(),
             field(
                 tr!("cut.panel.font"),
                 font_choice(&lettering.font, |cut: &mut Cut, font: String| {
@@ -226,16 +220,26 @@ fn edges(lettering: &Lettering) -> impl View {
         let Some(pen) = outline else {
             continue;
         };
-        rows.push(colour(
-            tr!("cut.panel.color"),
-            pen.color,
-            move |graphic: &mut Graphic, color: Color| edged(graphic, at, |pen| pen.color = color),
+        rows.push(motion::unfold(
+            ("cut-edge-colour", at),
+            colour(
+                tr!("cut.panel.color"),
+                pen.color,
+                move |graphic: &mut Graphic, color: Color| {
+                    edged(graphic, at, |pen| pen.color = color)
+                },
+            ),
         ));
-        rows.push(sliding(
-            tr!("cut.panel.edge_width"),
-            pen.width,
-            Scale::new(1.0..=WIDEST_EDGE).unit(Unit::Pixels),
-            move |graphic: &mut Graphic, width: f32| edged(graphic, at, |pen| pen.width = width),
+        rows.push(motion::unfold(
+            ("cut-edge-width", at),
+            sliding(
+                tr!("cut.panel.edge_width"),
+                pen.width,
+                Scale::new(1.0..=WIDEST_EDGE).unit(Unit::Pixels),
+                move |graphic: &mut Graphic, width: f32| {
+                    edged(graphic, at, |pen| pen.width = width)
+                },
+            ),
         ));
     }
     group(tr!("cut.panel.edges"), rows)
@@ -256,33 +260,38 @@ fn shadow(lettering: &Lettering) -> impl View {
     )];
     if let Some(shadow) = lettering.shadow {
         let pixels = Unit::Pixels;
-        rows.extend([
-            colour(
-                tr!("cut.panel.color"),
-                shadow.color,
-                |graphic: &mut Graphic, color: Color| {
-                    shaded(graphic, |shadow| shadow.color = color)
-                },
-            ),
-            sliding(
-                tr!("cut.panel.blur"),
-                shadow.blur,
-                Scale::new(0.0..=BLURRIEST).unit(pixels).decimals(1),
-                |graphic: &mut Graphic, blur: f32| shaded(graphic, |shadow| shadow.blur = blur),
-            ),
-            sliding(
-                tr!("cut.panel.offset_x"),
-                shadow.offset.x,
-                Scale::new(-FARTHEST..=FARTHEST).unit(pixels).decimals(1),
-                |graphic: &mut Graphic, x: f32| shaded(graphic, |shadow| shadow.offset.x = x),
-            ),
-            sliding(
-                tr!("cut.panel.offset_y"),
-                shadow.offset.y,
-                Scale::new(-FARTHEST..=FARTHEST).unit(pixels).decimals(1),
-                |graphic: &mut Graphic, y: f32| shaded(graphic, |shadow| shadow.offset.y = y),
-            ),
-        ]);
+        rows.extend(
+            [
+                colour(
+                    tr!("cut.panel.color"),
+                    shadow.color,
+                    |graphic: &mut Graphic, color: Color| {
+                        shaded(graphic, |shadow| shadow.color = color)
+                    },
+                ),
+                sliding(
+                    tr!("cut.panel.blur"),
+                    shadow.blur,
+                    Scale::new(0.0..=BLURRIEST).unit(pixels).decimals(1),
+                    |graphic: &mut Graphic, blur: f32| shaded(graphic, |shadow| shadow.blur = blur),
+                ),
+                sliding(
+                    tr!("cut.panel.offset_x"),
+                    shadow.offset.x,
+                    Scale::new(-FARTHEST..=FARTHEST).unit(pixels).decimals(1),
+                    |graphic: &mut Graphic, x: f32| shaded(graphic, |shadow| shadow.offset.x = x),
+                ),
+                sliding(
+                    tr!("cut.panel.offset_y"),
+                    shadow.offset.y,
+                    Scale::new(-FARTHEST..=FARTHEST).unit(pixels).decimals(1),
+                    |graphic: &mut Graphic, y: f32| shaded(graphic, |shadow| shadow.offset.y = y),
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(at, row)| motion::unfold(("cut-shadow", at), row)),
+        );
     }
     group(tr!("cut.panel.shadow_group"), rows)
 }
@@ -302,27 +311,36 @@ fn band(lettering: &Lettering) -> impl View {
     )];
     if let Some(band) = lettering.band {
         let pixels = Unit::Pixels;
-        rows.extend([
-            colour(
-                tr!("cut.panel.color"),
-                band.color,
-                |graphic: &mut Graphic, color: Color| banded(graphic, |band| band.color = color),
-            ),
-            sliding(
-                tr!("cut.panel.padding"),
-                band.padding,
-                Scale::new(0.0..=FARTHEST).unit(pixels),
-                |graphic: &mut Graphic, padding: f32| {
-                    banded(graphic, |band| band.padding = padding)
-                },
-            ),
-            sliding(
-                tr!("cut.panel.corner"),
-                band.radius,
-                Scale::new(0.0..=ROUNDEST).unit(pixels),
-                |graphic: &mut Graphic, radius: f32| banded(graphic, |band| band.radius = radius),
-            ),
-        ]);
+        rows.extend(
+            [
+                colour(
+                    tr!("cut.panel.color"),
+                    band.color,
+                    |graphic: &mut Graphic, color: Color| {
+                        banded(graphic, |band| band.color = color)
+                    },
+                ),
+                sliding(
+                    tr!("cut.panel.padding"),
+                    band.padding,
+                    Scale::new(0.0..=FARTHEST).unit(pixels),
+                    |graphic: &mut Graphic, padding: f32| {
+                        banded(graphic, |band| band.padding = padding)
+                    },
+                ),
+                sliding(
+                    tr!("cut.panel.corner"),
+                    band.radius,
+                    Scale::new(0.0..=ROUNDEST).unit(pixels),
+                    |graphic: &mut Graphic, radius: f32| {
+                        banded(graphic, |band| band.radius = radius)
+                    },
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(at, row)| motion::unfold(("cut-band", at), row)),
+        );
     }
     group(tr!("cut.panel.band_group"), rows)
 }

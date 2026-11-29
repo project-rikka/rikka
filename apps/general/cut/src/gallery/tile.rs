@@ -1,6 +1,6 @@
 use cut_project::TransitionKind;
 use rikka_app::prelude::*;
-use rikka_ui::{DRAG_SLOP, DragActions, DragIcon, DragStart, Offer};
+use rikka_ui::{DRAG_SLOP, DragActions, DragIcon, DragStart, Offer, motion};
 
 use super::{MIME, TransitionPreviews, offered};
 use crate::cut::Cut;
@@ -13,6 +13,8 @@ const NAME_LINE: f32 = 18.0;
 const NAME_GAP: f32 = 2.0;
 const EDGE: f32 = 1.0;
 const HOVERED: f32 = 2.0;
+const HOVER: &str = "hover";
+const PICTURED: &str = "pictured";
 const PILL: Size = Size::new(150.0, 28.0);
 
 #[derive(Debug)]
@@ -26,6 +28,7 @@ pub(super) struct Tile {
 pub(super) struct PointerState {
     pressed: Option<Point>,
     hovering: bool,
+    painted: bool,
 }
 
 impl Tile {
@@ -88,21 +91,28 @@ impl Widget for Tile {
                 .fill(palette.surface_variant)
                 .radius(Corner::Detail),
         );
-        if let Some(source) = self.transition_previews.picture(self.kind) {
-            ctx.clipped(picture, |ctx| ctx.draw_image(picture, source));
+        let source = self.transition_previews.picture(self.kind);
+        if !state.painted {
+            state.painted = true;
+            ctx.jump(PICTURED, f32::from(u8::from(source.is_some())));
         }
-        let (width, edge) = match hovered {
-            true => (HOVERED, palette.accent),
-            false => (EDGE, palette.outline),
-        };
+        let pictured = ctx.progress(PICTURED, source.is_some(), motion::ARRIVAL, motion::ARRIVAL);
+        if let Some(source) = source {
+            ctx.with_opacity(pictured, |ctx| {
+                ctx.clipped(picture, |ctx| ctx.draw_image(picture, source))
+            });
+        }
+        let hover = ctx.progress(HOVER, hovered, motion::HOVER, motion::HOVER);
+        let width = EDGE + (HOVERED - EDGE) * hover;
+        let edge = palette.outline.mix(palette.accent, hover);
         ctx.draw_quad(
             Quad::new(picture)
                 .stroke(width, edge)
                 .radius(Corner::Detail),
         );
-        let ink = match self.ready || hovered {
+        let ink = match self.ready {
             true => palette.text,
-            false => palette.text_muted,
+            false => palette.text_muted.mix(palette.text, hover),
         };
         let name = wording::transition_kind(self.kind).to_string();
         let line = Rect::new(

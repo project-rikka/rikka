@@ -167,11 +167,15 @@ pub(crate) fn bar(animate: &Animate) -> impl View {
         )
         .spacer();
     let bar = match animate.notice() {
-        Some(notice) => bar.group(tool_group([notice_tool(notice.clone())])),
+        Some(notice) => bar.group(tool_group([notice_tool(notice.clone())]).keyed("notice")),
         None => bar,
     };
     let bar = match transport.volume() {
-        Some(volume) => bar.group(sound_tools(volume).priority(ToolPriority::Low)),
+        Some(volume) => bar.group(
+            sound_tools(volume)
+                .priority(ToolPriority::Low)
+                .keyed("sound"),
+        ),
         None => bar,
     };
     bar.group(
@@ -192,9 +196,10 @@ pub(crate) fn bar(animate: &Animate) -> impl View {
                 animate,
             ),
         ])
-        .priority(ToolPriority::Low),
+        .priority(ToolPriority::Low)
+        .keyed("zoom"),
     )
-    .group(dock_tools(animate))
+    .group(dock_tools(animate).keyed("dock"))
 }
 
 fn dock_tools(animate: &Animate) -> ToolGroup {
@@ -273,7 +278,11 @@ fn notice_tool(notice: Label) -> ToolItem {
         icon(MaterialSymbol::WARNING)
             .extent(Length::px(GLYPH))
             .color(danger);
-        text(notice.clone()).caption().color(danger).no_wrap().shrink(1.0);
+        motion::swap(
+            notice.to_string(),
+            text(notice.clone()).caption().color(danger).no_wrap(),
+        )
+        .shrink(1.0);
         tool_button(MaterialSymbol::CLOSE, tr!("animate.tip.dismiss")).on_press(dismiss);
     }
     .gap(Space::TIGHT)

@@ -76,16 +76,20 @@ pub(super) fn header(
     let rounded = CornerRadii::new(frame.corner, frame.corner, 0.0, 0.0);
     let backdrop = look.backdrop();
     let banner = match picture {
-        Some(bytes) => image(bytes)
-            .fit(ImageFit::Cover)
-            .radius(rounded)
-            .size(Length::FILL, Length::px(top))
-            .any(),
-        None => container(spacer())
-            .background(look.banner_color())
-            .radius(rounded)
-            .size(Length::FILL, Length::px(top))
-            .any(),
+        Some(bytes) => motion::swap(
+            "banner-image",
+            image(bytes)
+                .fit(ImageFit::Cover)
+                .radius(rounded)
+                .size(Length::FILL, Length::px(top)),
+        ),
+        None => motion::swap(
+            "banner-color",
+            container(spacer())
+                .background(look.banner_color())
+                .radius(rounded)
+                .size(Length::FILL, Length::px(top)),
+        ),
     };
     let ringed = frame.ringed();
     let mut face = container(avatar_with_status(
@@ -120,16 +124,16 @@ pub(super) fn header(
     }
     if let Some(mood) = look.presence.mood.as_ref().filter(|mood| !mood.is_empty()) {
         let left = frame.inset - frame.ring + ringed + Space::SNUG.px();
-        layers.push(
+        layers.push(motion::mark(
+            "mood",
             container(text(mood.clone()).caption().no_wrap())
                 .padding(Inset::xy(Space::NORMAL, Space::TIGHT))
                 .background(palette().surface_variant)
                 .border(1.0, palette().outline)
                 .radius(Corner::Control)
                 .max_width(frame.width - left - frame.inset)
-                .position(left, top + Space::SNUG.px())
-                .any(),
-        );
+                .position(left, top + Space::SNUG.px()),
+        ));
     }
     column_of(layers)
         .size(

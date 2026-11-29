@@ -15,7 +15,7 @@ const DEPARTURE: Curve = Curve::Tween {
     duration: DurationToken::Short3,
 };
 
-pub(crate) const TRAVEL: Curve = Motion::Emphasized.curve(Property::Spatial);
+pub(crate) const TRAVEL: Curve = Motion::Standard.curve(Property::Spatial);
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Fade {

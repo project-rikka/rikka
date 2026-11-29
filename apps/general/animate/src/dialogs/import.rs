@@ -16,10 +16,16 @@ pub(super) fn sheet(choosing: &Choosing, subject: Option<&str>, ready: bool) -> 
     };
     let mut rows: Vec<Element> = Vec::new();
     if choice.figure && !choice.clips.is_empty() {
-        rows.push(labelled(tr!("animate.import.use"), usage_picker(choosing, subject)).build());
+        rows.push(motion::unfold(
+            "use",
+            labelled(tr!("animate.import.use"), usage_picker(choosing, subject)),
+        ));
     }
     if !choice.clips.is_empty() {
-        rows.push(labelled(tr!("animate.import.motion"), clip_picker(choosing)).build());
+        rows.push(motion::unfold(
+            "motion",
+            labelled(tr!("animate.import.motion"), clip_picker(choosing)),
+        ));
     }
     let accept = match choosing.usage() {
         Usage::Figure { .. } => tr!("animate.import.add_figure"),

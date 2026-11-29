@@ -93,7 +93,11 @@ pub(crate) fn placement<S: HasPlacement>(
             let diamond = entry
                 .field()
                 .map(|field| keying.on(clip, Property::Placement(field)));
-            row::<S>(entry, placement, diamond)
+            let element = row::<S>(entry, placement, diamond);
+            match entry.field().is_some_and(|field| field.needs_three_d()) {
+                true => motion::unfold(("cut-placement", entry as u8), element),
+                false => element,
+            }
         })
         .collect();
     group_with(tr!("cut.panel.drawing"), Some(keying.group(clip)), rows)

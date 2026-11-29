@@ -12,6 +12,8 @@ use crate::window::undo::Journal;
 use crate::wording;
 
 const UPDATES: &str = "files-job-updates";
+const MEASURED: &str = "files-job-measured";
+const UNMEASURED: &str = "files-job-unmeasured";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Showing {
@@ -97,6 +99,7 @@ impl Jobs {
         self.counting.rebuild();
         self.filled.set(0.0);
         self.filling.repaint();
+        motion::reshape();
         self.showing.set(Some(Showing::from_snapshot(&snapshot)));
         stream_keyed(UPDATES, job.updates(), self.updated.clone());
         self.running = Some(job);
@@ -154,6 +157,7 @@ impl Jobs {
             self.showing.set(Some(Showing::from_snapshot(&snapshot)));
             return None;
         };
+        motion::reshape();
         self.showing.set(None);
         self.running = None;
         Some(Finished {
@@ -179,8 +183,11 @@ pub(crate) fn line(jobs: &Jobs) -> Flex {
     row! {
         live(&jobs.counting, move || text(counted.borrow().clone()).caption());
         match measured {
-            true => live_progress(&jobs.filling, move || filled.get()).width(160.0),
-            false => spinner().extent(Length::px(14.0)),
+            true => motion::swap(
+                MEASURED,
+                live_progress(&jobs.filling, move || filled.get()).width(160.0),
+            ),
+            false => motion::swap(UNMEASURED, spinner().extent(Length::px(14.0))),
         }
         button(text(tr!("files.job.cancel")).caption())
             .ghost()

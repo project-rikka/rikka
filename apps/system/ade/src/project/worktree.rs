@@ -12,6 +12,9 @@ use crate::notice::notice;
 use crate::project::act::{act, given, given_with_setup};
 
 const PICKER: f32 = 176.0;
+const FAILED: &str = "ade-worktree-failed";
+const TAKEN: &str = "ade-worktree-taken";
+const BASES: &str = "ade-worktree-bases";
 
 #[derive(Debug)]
 pub(crate) struct Offer {
@@ -154,7 +157,10 @@ pub(super) fn form(naming: &Naming<'_>) -> impl View {
             .fill_width();
         base(naming);
         if let Some(error_message) = making.error_message.as_deref() {
-            notice(MaterialSymbol::ERROR, error_message, palette().danger);
+            motion::unfold(
+                (FAILED, error_message.to_owned()),
+                notice(MaterialSymbol::ERROR, error_message, palette().danger),
+            );
         }
         onwards(making);
     }
@@ -164,16 +170,18 @@ pub(super) fn form(naming: &Naming<'_>) -> impl View {
 
 fn base(naming: &Naming<'_>) -> Element {
     if naming.taken {
-        return row! {
-            icon(MaterialSymbol::CALL_SPLIT)
-                .extent(Length::px(16.0))
-                .color(palette().text_muted);
-            text(tr!("ade.chat.worktree.taken")).caption().muted();
-        }
-        .gap(Space::SNUG)
-        .align_items(Align::Center)
-        .fill_width()
-        .any();
+        return motion::swap(
+            TAKEN,
+            row! {
+                icon(MaterialSymbol::CALL_SPLIT)
+                    .extent(Length::px(16.0))
+                    .color(palette().text_muted);
+                text(tr!("ade.chat.worktree.taken")).caption().muted();
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center)
+            .fill_width(),
+        );
     }
 
     let names: Rc<[String]> = naming
@@ -186,19 +194,21 @@ fn base(naming: &Naming<'_>) -> Element {
         .base()
         .and_then(|base| names.iter().position(|name| name == base));
 
-    combo(at)
-        .options(naming.bases.iter().map(based))
-        .placeholder(tr!("ade.chat.worktree.base"))
-        .control_size(ControlSize::Small)
-        .on_select(given(move |project, index: usize| match names.get(index) {
-            Some(name) => {
-                let name = name.clone();
-                project.making(move |making| making.set_base(name));
-            }
-            None => skip_view(),
-        }))
-        .fill_width()
-        .any()
+    motion::swap(
+        BASES,
+        combo(at)
+            .options(naming.bases.iter().map(based))
+            .placeholder(tr!("ade.chat.worktree.base"))
+            .control_size(ControlSize::Small)
+            .on_select(given(move |project, index: usize| match names.get(index) {
+                Some(name) => {
+                    let name = name.clone();
+                    project.making(move |making| making.set_base(name));
+                }
+                None => skip_view(),
+            }))
+            .fill_width(),
+    )
 }
 
 fn based(branch: &Branch) -> String {

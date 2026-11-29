@@ -1,9 +1,10 @@
 use files_core::{Entry, Family, Location};
 use rikka_format::format_bytes;
-use rikka_ui::MaterialSymbol;
+use rikka_ui::{MaterialSymbol, hash_of};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Row {
+    pub(crate) id: u64,
     pub(crate) at: Location,
     pub(crate) name: String,
     pub(crate) modified: String,
@@ -49,6 +50,7 @@ impl Row {
 
     pub(crate) fn build(entry: &Entry, kind: String) -> Self {
         Self {
+            id: hash_of(entry.location.as_str()),
             name: entry.name.clone(),
             modified: files_core::format::timestamp(entry.modified),
             kind,

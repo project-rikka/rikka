@@ -130,6 +130,7 @@ impl Codes {
     }
 
     pub(crate) fn write(&mut self) {
+        motion::reshape();
         self.form = Some(Form::new_id());
     }
 
@@ -137,10 +138,13 @@ impl Codes {
         let Some(cached) = self.store.get(id) else {
             return;
         };
-        self.form = Some(Form::from_code(cached));
+        let form = Form::from_code(cached);
+        motion::reshape();
+        self.form = Some(form);
     }
 
     pub(crate) fn close_form(&mut self) {
+        motion::reshape();
         self.form = None;
     }
 
@@ -193,6 +197,7 @@ impl Codes {
     }
 
     fn settle_form(&mut self) {
+        motion::reshape();
         self.form = None;
         self.keep_kept();
         self.sync();
@@ -202,17 +207,6 @@ impl Codes {
         self.store.remove(id);
         self.keep_kept();
         self.sync();
-    }
-
-    pub(crate) fn copy(&mut self, id: &str) {
-        let Some(code) = self
-            .store
-            .get(id)
-            .and_then(|cached| cached.code_at(self.now))
-        else {
-            return;
-        };
-        set_text_of(Selection::Clipboard, &code.now);
     }
 
     pub(crate) fn sync(&mut self) {
@@ -300,8 +294,14 @@ pub(crate) fn view(codes: &Codes) -> impl View {
         row! {
             list::view(codes).grow(1.0);
             if let Some(form) = codes.form() {
-                rule_upright();
-                form::view(form).width(pane::SIDEBAR + 160.0).fill_height();
+                row! {
+                    rule_upright();
+                    form::view(form).width(pane::SIDEBAR + 160.0).fill_height();
+                }
+                .fill_height()
+                .build()
+                .keyed(form.id().unwrap_or_default())
+                .transition(slide(Edge::Trailing));
             }
         }
         .grow(1.0);

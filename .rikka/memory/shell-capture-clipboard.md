@@ -25,3 +25,4 @@ tags: [shell, capture]
 - The search key is lowercased once and counted in the budget.
 - The picker is `shell_kit::popover` + `finder` + `nothing` (shared with emoji), placed by `SurfaceDesc::aimed` like emoji. Auto-paste types `Ctrl+V` after the overlay is gone.
 - Both need privileged `ext-data-control-v1`; without it, fail explicitly.
+- Clipboard rows are keyed `AnimatedPosition` seats by clipping id (kept rows glide, new and removed rows fade); list and empty states fade as keyed alternatives (`motion::swap`); the trouble line is `motion::unfold`.

@@ -35,6 +35,8 @@ use crate::system::{self, System};
 use crate::users::{self, Users};
 use crate::windows::{self, Windows};
 
+const PANEL: &str = "settings-panel";
+
 #[derive(State)]
 pub(crate) struct Settings {
     section: Section,
@@ -372,6 +374,7 @@ fn waiting(settings: &Settings) -> Option<Element> {
         Handler::new(|settings: &mut Settings| settings.apply()),
         Handler::new(|settings: &mut Settings| settings.discard()),
     )
+    .map(|panel| motion::unfold(PANEL, panel))
 }
 
 impl std::fmt::Debug for Settings {

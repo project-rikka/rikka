@@ -18,12 +18,17 @@ const CHECKBOXES: f32 = 294.0;
 pub(super) fn view(audio: &Audio) -> impl View {
     column! {
         toggle(audio);
-        if *audio.advanced {
-            section(tr!("settings.audio.clock"), clock(audio));
-            if let Some(sink) = audio.graph().sink() {
-                section(tr!("settings.audio.hardware"), hardware(audio, sink));
+        collapsible((*audio.advanced).then(|| {
+            column! {
+                section(tr!("settings.audio.clock"), clock(audio));
+                if let Some(sink) = audio.graph().sink() {
+                    section(tr!("settings.audio.hardware"), hardware(audio, sink));
+                }
             }
-        }
+            .gap(Space::ROOMY)
+            .fill_width()
+        }))
+        .fill_width();
     }
     .gap(Space::ROOMY)
 }
@@ -33,13 +38,7 @@ fn toggle(audio: &Audio) -> impl View {
     row! {
         button(
             row! {
-                icon(if showing {
-                    MaterialSymbol::EXPAND_LESS
-                } else {
-                    MaterialSymbol::EXPAND_MORE
-                })
-                .extent(Length::px(16.0))
-                .color(palette().text_muted);
+                twistie(showing, 16.0, palette().text_muted);
                 text(tr!("settings.audio.advanced")).caption().muted();
             }
             .gap(Space::TIGHT)

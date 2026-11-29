@@ -66,7 +66,7 @@ fn bar(name: String, space: SpaceId) -> Container {
     let mark = mark_of(("discord-space-header", space));
     container(
         row! {
-            text(name).label().semibold().no_wrap().grow(1.0).min_width(0.0);
+            motion::swap(name.clone(), text(name).label().semibold().no_wrap().grow(1.0).min_width(0.0));
             icon(MaterialSymbol::EXPAND_MORE).extent(Length::px(18.0));
         }
         .align_items(Align::Center)

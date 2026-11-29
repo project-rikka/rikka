@@ -1,11 +1,12 @@
 mod row;
 
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use files_core::Location;
 use rikka_app::prelude::{Event as Input, *};
-use rikka_ui::{Element, Handler, IntoHandler, View};
+use rikka_ui::{Element, Handler, IntoHandler, View, hash_of, motion};
 
 pub(crate) use row::{Intent, Row, rows};
 
@@ -19,10 +20,14 @@ const ACTION: f32 = 26.0;
 const LABEL: f32 = 13.0;
 const HEADING_LABEL: f32 = 11.0;
 const DRAG: f32 = 4.0;
+const SEAT: &str = "seat";
+const PRESENT: &str = "present";
 
 #[derive(Debug, Default)]
 pub(crate) struct State {
     busy_since: Option<Instant>,
+    known: HashSet<u64>,
+    settled: bool,
     highlights: Highlights,
     hovered: Option<usize>,
     on_action: bool,
@@ -181,6 +186,142 @@ impl Places {
             });
         Some(index.clamp(first, last))
     }
+
+    fn keys(&self) -> Vec<u64> {
+        let mut seen: HashMap<u64, usize> = HashMap::new();
+        self.rows
+            .iter()
+            .map(|row| {
+                let base = row.key();
+                let nth = seen.entry(base).or_default();
+                *nth += 1;
+                hash_of((base, *nth))
+            })
+            .collect()
+    }
+
+    fn glide(&self, state: &mut State, ctx: &mut PaintCtx<'_>, rects: &[Rect]) -> Vec<(Rect, f32)> {
+        let top = ctx.bounds().origin.y;
+        let settled = std::mem::replace(&mut state.settled, true);
+        let keys = self.keys();
+        let shown = keys
+            .iter()
+            .zip(rects)
+            .map(|(key, rect)| {
+                let rest = rect.origin.y - top;
+                if state.known.insert(*key) {
+                    ctx.jump((SEAT, *key), rest);
+                    ctx.jump((PRESENT, *key), f32::from(u8::from(!settled)));
+                }
+                let seat = ctx.animate_curve((SEAT, *key), rest, motion::GLIDE);
+                let presence =
+                    ctx.progress((PRESENT, *key), true, motion::ARRIVAL, motion::ARRIVAL);
+                let seated =
+                    Rect::new(rect.origin.x, top + seat, rect.size.width, rect.size.height);
+                (seated, presence)
+            })
+            .collect();
+        state.known.retain(|key| keys.contains(key));
+        shown
+    }
+
+    fn paint_entry(
+        &self,
+        state: &State,
+        ctx: &mut PaintCtx<'_>,
+        index: usize,
+        rect: Rect,
+        emphasis: f32,
+        busy: Duration,
+    ) {
+        let palette = palette();
+        let radius = Corner::Item.radius();
+        let metrics = TextRun::new("", LABEL).no_wrap();
+        let row = &self.rows[index];
+        if row.is_heading() {
+            let at = Rect::new(
+                rect.origin.x + INSET,
+                rect.max_y() - 16.0,
+                rect.size.width - INSET,
+                16.0,
+            );
+            ctx.draw_text(
+                at,
+                TextRun::new(row.label.as_str(), HEADING_LABEL),
+                palette.text_muted,
+            );
+            return;
+        }
+
+        if state.cursor == Some(index) && self.selected != Some(index) && ctx.focused() {
+            ctx.draw_quad(
+                Quad::new(rect)
+                    .fill(Color::TRANSPARENT)
+                    .stroke(1.0, palette.accent)
+                    .radius(radius),
+            );
+        }
+
+        let ink = if row.at.is_none() {
+            palette.text_muted
+        } else {
+            palette.text.mix(palette.on_selection, emphasis)
+        };
+        ctx.draw_icon(
+            Rect::new(
+                rect.origin.x + INSET,
+                rect.origin.y + (rect.size.height - ICON) / 2.0,
+                ICON,
+                ICON,
+            ),
+            IconGlyph::from(row.icon).spec(ICON),
+            ink,
+        );
+
+        let trailing = if self.managed { row.trailing() } else { None };
+        let reserved = if trailing.is_some() || row.busy {
+            ACTION + 4.0
+        } else {
+            INSET
+        };
+        let room = rect.size.width - INSET - ICON - GAP - reserved;
+        let shown = fitted_line(&metrics.clone().content(row.label.as_str()), room);
+        ctx.draw_text(
+            Rect::new(
+                rect.origin.x + INSET + ICON + GAP,
+                rect.origin.y + (rect.size.height - 17.0) / 2.0,
+                shown.width + 2.0,
+                17.0,
+            ),
+            TextRun::new(shown.text.as_str(), LABEL),
+            ink,
+        );
+
+        let Some(button) = self.action_rect(rect, index) else {
+            return;
+        };
+        if row.busy {
+            let beat = (busy.as_secs_f32() * 3.0).sin().mul_add(0.35, 0.55);
+            ctx.draw_icon(
+                button,
+                IconGlyph::from(MaterialSymbol::PROGRESS_ACTIVITY).spec(ICON),
+                palette.text_muted.scale_alpha(beat),
+            );
+            ctx.request_frame();
+            return;
+        }
+        let Some(symbol) = trailing else { return };
+        let hovered = state.hovered == Some(index);
+        if hovered && state.on_action {
+            ctx.draw_quad(Quad::new(button).fill(theme().press_layer()).radius(radius));
+        }
+        let lit = hovered || self.selected == Some(index);
+        ctx.draw_icon(
+            button,
+            IconGlyph::from(symbol).spec(16.0),
+            if lit { ink } else { palette.text_muted },
+        );
+    }
 }
 
 impl Widget for Places {
@@ -188,10 +329,10 @@ impl Widget for Places {
 
     fn paint(&self, state: &mut State, ctx: &mut PaintCtx<'_>) {
         let palette = palette();
-        let radius = Corner::Item.radius();
         let busy = ctx.now() - *state.busy_since.get_or_insert(ctx.now());
-        let metrics = TextRun::new("", LABEL).no_wrap();
         let rects = self.rects(ctx.bounds());
+        let shown = self.glide(state, ctx, &rects);
+        let seats: Vec<Rect> = shown.iter().map(|(seat, _)| *seat).collect();
         let dragging = state
             .pressed
             .as_ref()
@@ -203,98 +344,15 @@ impl Widget for Places {
         let lighting = state.highlights.paint(
             ctx,
             Axis::Vertical,
-            |index| rects[index],
+            |index| seats[index],
             self.selected,
             hovered,
         );
 
-        for (index, row) in self.rows.iter().enumerate() {
-            let rect = rects[index];
-            if row.is_heading() {
-                let at = Rect::new(
-                    rect.origin.x + INSET,
-                    rect.max_y() - 16.0,
-                    rect.size.width - INSET,
-                    16.0,
-                );
-                ctx.draw_text(
-                    at,
-                    TextRun::new(row.label.as_str(), HEADING_LABEL),
-                    palette.text_muted,
-                );
-                continue;
-            }
-
-            if state.cursor == Some(index) && self.selected != Some(index) && ctx.focused() {
-                ctx.draw_quad(
-                    Quad::new(rect)
-                        .fill(Color::TRANSPARENT)
-                        .stroke(1.0, palette.accent)
-                        .radius(radius),
-                );
-            }
-
-            let ink = if row.at.is_none() {
-                palette.text_muted
-            } else {
-                palette
-                    .text
-                    .mix(palette.on_selection, lighting.emphasis(rect))
-            };
-            ctx.draw_icon(
-                Rect::new(
-                    rect.origin.x + INSET,
-                    rect.origin.y + (rect.size.height - ICON) / 2.0,
-                    ICON,
-                    ICON,
-                ),
-                IconGlyph::from(row.icon).spec(ICON),
-                ink,
-            );
-
-            let trailing = if self.managed { row.trailing() } else { None };
-            let reserved = if trailing.is_some() || row.busy {
-                ACTION + 4.0
-            } else {
-                INSET
-            };
-            let room = rect.size.width - INSET - ICON - GAP - reserved;
-            let shown = fitted_line(&metrics.clone().content(row.label.as_str()), room);
-            ctx.draw_text(
-                Rect::new(
-                    rect.origin.x + INSET + ICON + GAP,
-                    rect.origin.y + (rect.size.height - 17.0) / 2.0,
-                    shown.width + 2.0,
-                    17.0,
-                ),
-                TextRun::new(shown.text.as_str(), LABEL),
-                ink,
-            );
-
-            let Some(button) = self.action_rect(rect, index) else {
-                continue;
-            };
-            if row.busy {
-                let beat = (busy.as_secs_f32() * 3.0).sin().mul_add(0.35, 0.55);
-                ctx.draw_icon(
-                    button,
-                    IconGlyph::from(MaterialSymbol::PROGRESS_ACTIVITY).spec(ICON),
-                    palette.text_muted.scale_alpha(beat),
-                );
-                ctx.request_frame();
-                continue;
-            }
-            let Some(symbol) = trailing else { continue };
-            let hovered = state.hovered == Some(index);
-            if hovered && state.on_action {
-                ctx.draw_quad(Quad::new(button).fill(theme().press_layer()).radius(radius));
-            }
-            let lit = hovered || self.selected == Some(index);
-            ctx.draw_icon(
-                button,
-                IconGlyph::from(symbol).spec(16.0),
-                if lit { ink } else { palette.text_muted },
-            );
+        for (index, (seat, presence)) in shown.iter().enumerate() {
+            ctx.with_opacity(*presence, |ctx| {
+                self.paint_entry(state, ctx, index, *seat, lighting.emphasis(*seat), busy);
+            });
         }
 
         if let (Some(pressed), Some(target)) = (state.pressed.as_ref(), state.target)

@@ -142,7 +142,7 @@ impl Widget for Body {
         let (target, curve) = match card.map(|card| edge.local(frame, card)) {
             Some(card) => (
                 Rect::new(card.x(), DEPTH, card.width(), card.max_y() - DEPTH),
-                motion::EMERGE,
+                motion::RESHAPE,
             ),
             None => (
                 Rect::new(near.x(), DEPTH, near.width(), 0.0),

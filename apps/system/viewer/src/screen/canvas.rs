@@ -1,4 +1,4 @@
-use rikka_ui::palette;
+use rikka_ui::{motion, palette};
 
 use rikka_app::prelude::{
     Behavior, Command, Event, EventCtx, ImageSource, Key, PaintCtx, PanZoom, PointerButton, Quad,
@@ -10,6 +10,7 @@ use viewer_media::{Extent, Step};
 use crate::screen::picture::{PROXY_SIDE, Picture, Proxy};
 use crate::viewer::Viewer;
 
+const GLIDE: &str = "canvas.glide";
 const STEP: f32 = 1.25;
 const MIN: f32 = 0.02;
 const MAX: f32 = 16.0;
@@ -27,6 +28,8 @@ pub(crate) struct CanvasState {
     pan_zoom: PanZoom,
     grab: Option<Point>,
     applied: Option<Zoom>,
+    drawn: Option<Rect>,
+    gliding: bool,
 }
 
 impl Default for CanvasState {
@@ -35,6 +38,8 @@ impl Default for CanvasState {
             pan_zoom: PanZoom::new(MIN, MAX),
             grab: None,
             applied: None,
+            drawn: None,
+            gliding: false,
         }
     }
 }
@@ -49,13 +54,24 @@ impl Widget for Canvas {
         if state.pan_zoom.show(extent) {
             state.applied = None;
         }
+        let revisiting = state.applied.is_some();
         if state.applied != Some(self.zoom) {
             state.applied = Some(self.zoom);
             state.pan_zoom.reset(self.zoom);
+            if let Some(was) = state.drawn.filter(|_| revisiting) {
+                ctx.jump(GLIDE, was);
+                state.gliding = true;
+            }
         }
 
         ctx.draw_quad(Quad::new(bounds).fill(palette().background));
-        let placed = state.pan_zoom.placed();
+        let mut placed = state.pan_zoom.placed();
+        if state.gliding {
+            let target = placed;
+            placed = ctx.animate_curve(GLIDE, target, motion::GLIDE);
+            state.gliding = placed != target;
+        }
+        state.drawn = Some(placed);
         let picture = Rect::from_origin_size(placed.origin + bounds.origin, placed.size);
         let on_screen_width = picture.width() * ctx.scale();
         ctx.clipped(RoundedRect::new(bounds, 0.0), |ctx| match &self.proxy {
@@ -85,6 +101,7 @@ impl Widget for Canvas {
                 ..
             } => {
                 ctx.request_focus();
+                state.gliding = false;
                 state.grab = Some(position);
                 ctx.capture_pointer();
             }
@@ -157,6 +174,7 @@ impl Canvas {
 }
 
 fn rescale(state: &mut CanvasState, ctx: &mut EventCtx<'_>, factor: f32, anchor: Option<Point>) {
+    state.gliding = false;
     if !state.pan_zoom.zoom_by(factor, anchor) {
         return;
     }

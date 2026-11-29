@@ -40,7 +40,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
             }
             PinnedItem::Tab(id) => component_with(|shell: &Shell| shell, (id, placed.depth), pin),
         };
-        animated_position(line).keyed(placed.item)
+        motion::unfold(placed.item, animated_position(line))
     });
     let folders = lines
         .iter()
@@ -110,14 +110,10 @@ fn folder(shell: &Shell, &(folder, depth): &(FolderId, usize)) -> Element {
             .min_width(0.0)
             .any(),
     };
-    let chevron = match folder_entry.open {
-        true => MaterialSymbol::EXPAND_MORE,
-        false => MaterialSymbol::CHEVRON_RIGHT,
-    };
     let symbol = folder_symbol(folder_entry.open);
     let body = row! {
         spacer().width(depth as f32 * INDENT);
-        icon(chevron).extent(Length::px(FAVICON)).color(palette().text_muted);
+        twistie(folder_entry.open, FAVICON, palette().text_muted);
         icon(symbol).extent(Length::px(FAVICON)).color(palette().text_muted);
         name;
     }

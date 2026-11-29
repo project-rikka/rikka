@@ -3,7 +3,7 @@ use rikka_theme::Corner;
 use rikka_types::{Key, Modifiers};
 use rikka_ui::{
     Align, Anchor, Element, Inset, Justify, Label, Length, MaterialSymbol, Space, Styled,
-    TextAlign, TextDocument, TextStyled, View, palette, text, tr,
+    TextAlign, TextDocument, TextStyled, View, motion, palette, text, tr,
 };
 use rikka_widgets::{
     ControlSize, ImageFit, TextEditor, button, column, combo, container, dropdown, icon, image,
@@ -43,6 +43,14 @@ const DROP: f32 = 6.0;
 const WRITTEN: &str = "translate.written";
 const READ: &str = "translate.read";
 const SAID: &str = "translate.said";
+const PICTURE: &str = "translate.picture";
+const TROUBLE: &str = "translate.trouble";
+const WORKING: &str = "translate.working";
+const STOP: &str = "translate.stop";
+const RUN: &str = "translate.run";
+const EFFORT: &str = "translate.effort";
+const NAMING: &str = "translate.naming";
+const CHOOSING: &str = "translate.choosing";
 const MODEL_TRIGGER: &str = "translate.model";
 const MODEL_PANEL: &str = "translate.model-panel";
 
@@ -113,16 +121,18 @@ fn side(translate: &Translate, side: Side) -> Element {
         .language_input()
         .filter(|language_input| language_input.side == side)
     {
-        return naming_field(language_input).build();
+        return motion::swap((NAMING, side == Side::Source), naming_field(language_input));
     }
 
     let offered = picker::offered(side, current);
-    combo(picker::at(&offered, current))
-        .options(picker::labels(&offered))
-        .control_size(ControlSize::Small)
-        .width(PICKER)
-        .on_select(move |translate: &mut Translate, index: usize| translate.chose(side, index))
-        .build()
+    motion::swap(
+        (CHOOSING, side == Side::Source),
+        combo(picker::at(&offered, current))
+            .options(picker::labels(&offered))
+            .control_size(ControlSize::Small)
+            .width(PICKER)
+            .on_select(move |translate: &mut Translate, index: usize| translate.chose(side, index)),
+    )
 }
 
 fn naming_field(language_input: &LanguageInput) -> impl View {
@@ -172,36 +182,39 @@ fn pane(inside: impl View) -> impl View {
 
 fn input(translate: &Translate) -> Element {
     let Some(picture) = translate.picture() else {
-        return prose(translate.input())
-            .placeholder(tr!("shell.translate.placeholder"))
-            .autofocus(true)
-            .on_change(Translate::typed)
-            .on_key(
-                |translate: &mut Translate, key: Key, modifiers: Modifiers| {
-                    let send_now = key == Key::Enter && modifiers.control;
-                    if send_now {
-                        translate.translate();
-                    }
-                    send_now
-                },
-            )
-            .build()
-            .keyed(WRITTEN);
+        return motion::swap(
+            WRITTEN,
+            prose(translate.input())
+                .placeholder(tr!("shell.translate.placeholder"))
+                .autofocus(true)
+                .on_change(Translate::typed)
+                .on_key(
+                    |translate: &mut Translate, key: Key, modifiers: Modifiers| {
+                        let send_now = key == Key::Enter && modifiers.control;
+                        if send_now {
+                            translate.translate();
+                        }
+                        send_now
+                    },
+                ),
+        );
     };
 
-    column! {
-        image(picture.shown.clone())
-            .fit(ImageFit::ScaleDown)
-            .max_height(PREVIEW)
-            .fill_width();
-        if !translate.read().is_empty() {
-            prose(translate.read()).read_only(true).build().keyed(READ);
+    motion::swap(
+        PICTURE,
+        column! {
+            image(picture.shown.clone())
+                .fit(ImageFit::ScaleDown)
+                .max_height(PREVIEW)
+                .fill_width();
+            if !translate.read().is_empty() {
+                prose(translate.read()).read_only(true).build().keyed(READ);
+            }
         }
-    }
-    .gap(Space::SNUG)
-    .fill_height()
-    .fill_width()
-    .build()
+        .gap(Space::SNUG)
+        .fill_height()
+        .fill_width(),
+    )
 }
 
 fn prose(document: &TextDocument) -> TextEditor {
@@ -214,17 +227,19 @@ fn prose(document: &TextDocument) -> TextEditor {
 
 fn translation_pane(translate: &Translate) -> Element {
     if let Some(trouble) = translate.trouble() {
-        return show_error(trouble).build();
+        return motion::swap(TROUBLE, show_error(trouble));
     }
     if translate.is_working() && translate.translation().is_empty() {
-        return column! {
-            spinner().extent(Length::px(ICON)).color(palette().accent)
-        }
-        .align_items(Align::Center)
-        .justify(Justify::Center)
-        .fill_height()
-        .fill_width()
-        .build();
+        return motion::swap(
+            WORKING,
+            column! {
+                spinner().extent(Length::px(ICON)).color(palette().accent)
+            }
+            .align_items(Align::Center)
+            .justify(Justify::Center)
+            .fill_height()
+            .fill_width(),
+        );
     }
 
     let shown = prose(translate.translation())
@@ -234,7 +249,7 @@ fn translation_pane(translate: &Translate) -> Element {
         true => shown.color(palette().text_muted),
         false => shown,
     };
-    shown.build().keyed(SAID)
+    motion::swap(SAID, shown)
 }
 
 fn show_error(trouble: &Error) -> impl View {
@@ -298,18 +313,18 @@ fn footing(translate: &Translate, picks: &ModelOptions) -> impl View {
 
 fn asking(translate: &Translate) -> Element {
     if translate.is_working() {
-        return button(labelled(
-            MaterialSymbol::STOP_CIRCLE,
-            tr!("shell.translate.stop"),
+        return button(motion::roll(
+            STOP,
+            labelled(MaterialSymbol::STOP_CIRCLE, tr!("shell.translate.stop")),
         ))
         .secondary()
         .control_size(ControlSize::Small)
         .on_press(Translate::stop)
         .build();
     }
-    button(labelled(
-        MaterialSymbol::TRANSLATE,
-        tr!("shell.translate.run"),
+    button(motion::roll(
+        RUN,
+        labelled(MaterialSymbol::TRANSLATE, tr!("shell.translate.run")),
     ))
     .primary()
     .control_size(ControlSize::Small)
@@ -374,11 +389,13 @@ fn efforts(picks: &ModelOptions) -> Element {
     if offered.is_empty() {
         return spacer().width(0.0).grow(0.0).build();
     }
-    combo(picks.selected_effort_index())
-        .options(offered.iter().copied().map(effort_label))
-        .placeholder(tr!("shell.translate.effort.name"))
-        .control_size(ControlSize::Small)
-        .width(EFFORTS)
-        .on_select(|translate: &mut Translate, index: usize| translate.effort(index))
-        .build()
+    motion::swap(
+        EFFORT,
+        combo(picks.selected_effort_index())
+            .options(offered.iter().copied().map(effort_label))
+            .placeholder(tr!("shell.translate.effort.name"))
+            .control_size(ControlSize::Small)
+            .width(EFFORTS)
+            .on_select(|translate: &mut Translate, index: usize| translate.effort(index)),
+    )
 }

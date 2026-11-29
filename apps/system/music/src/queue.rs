@@ -6,6 +6,7 @@ use crate::blocks::MediaLine;
 use crate::menus::{self, Subject, TrackContext, TrackTarget};
 use crate::music::Music;
 use crate::player::Player;
+use crate::track_names::track_names;
 use crate::widgets::bars;
 use crate::wording::length;
 
@@ -26,11 +27,12 @@ pub(crate) fn view(music: &Music) -> impl View {
 
 fn queue(player: &Player) -> Element {
     if player.now().is_none() {
-        return status_page(MaterialSymbol::QUEUE_MUSIC, tr!("music.queue.empty"))
-            .fill()
-            .any();
+        return motion::swap(
+            "empty",
+            status_page(MaterialSymbol::QUEUE_MUSIC, tr!("music.queue.empty")).fill(),
+        );
     }
-    column! {
+    let queued = column! {
         caption_of(tr!("music.queue.now"));
         component(|player: &Player| player, now_playing);
         caption_of(tr!("music.queue.next"));
@@ -38,30 +40,45 @@ fn queue(player: &Player) -> Element {
     }
     .gap(Space::TIGHT)
     .padding(Inset::xy(Space::SNUG, Space::NONE))
-    .fill()
-    .any()
+    .fill();
+    motion::swap("queue", queued)
 }
 
 fn now_playing(player: &Player) -> Element {
-    match player.now() {
-        Some(now) => entry(now, None, Some(player.playing())),
+    let current = match player.now() {
+        Some(now) => motion::swap(now.uri(), entry(now, None, Some(player.playing()))),
         None => Element::empty(),
+    };
+    column! {
+        current;
     }
+    .fill_width()
+    .any()
 }
 
 fn upcoming(player: &Player) -> Element {
     let listed = player.upcoming();
-    if listed.is_empty() {
-        return text(tr!("music.queue.end"))
-            .caption()
-            .muted()
-            .fill_width()
-            .any();
+    let content = match listed.is_empty() {
+        true => motion::swap(
+            "end",
+            text(tr!("music.queue.end")).caption().muted().fill_width(),
+        ),
+        false => {
+            let names = track_names(&listed);
+            motion::swap(
+                "list",
+                lazy_column(listed.len(), move |slot| {
+                    entry(&listed[slot.index], Some(slot.index), None)
+                })
+                .uniform(ENTRY)
+                .named(move |at| names[at])
+                .fill(),
+            )
+        }
+    };
+    column! {
+        content;
     }
-    lazy_column(listed.len(), move |slot| {
-        entry(&listed[slot.index], Some(slot.index), None)
-    })
-    .uniform(ENTRY)
     .fill()
     .any()
 }

@@ -217,24 +217,31 @@ impl std::fmt::Debug for Live {
 }
 
 pub(crate) fn view(live: &Live, fullscreen: bool) -> impl View {
-    match &live.phase {
-        Phase::Streaming => streaming(live, fullscreen).any(),
-        Phase::Connecting => centred(
-            column! {
-                spinner();
-                text(tr!("remote.connecting", host = live.host.name.as_str())).label();
-                button(tr!("remote.cancel"))
-                    .secondary()
-                    .on_press(Viewer::leave);
-            }
-            .gap(Space::NORMAL)
-            .align_items(Align::Center),
-        )
-        .any(),
-        Phase::Password(refused) => centred(sign_in(live, refused.as_ref())).any(),
-        Phase::Changed(seen) => centred(changed(live, *seen)).any(),
-        Phase::Ended(ending) => centred(ended(ending)).any(),
+    let (key, stage) = match &live.phase {
+        Phase::Streaming => ("streaming", streaming(live, fullscreen).any()),
+        Phase::Connecting => (
+            "connecting",
+            centred(
+                column! {
+                    spinner();
+                    text(tr!("remote.connecting", host = live.host.name.as_str())).label();
+                    button(tr!("remote.cancel"))
+                        .secondary()
+                        .on_press(Viewer::leave);
+                }
+                .gap(Space::NORMAL)
+                .align_items(Align::Center),
+            )
+            .any(),
+        ),
+        Phase::Password(refused) => ("password", centred(sign_in(live, refused.as_ref())).any()),
+        Phase::Changed(seen) => ("changed", centred(changed(live, *seen)).any()),
+        Phase::Ended(ending) => ("ended", centred(ended(ending)).any()),
+    };
+    column! {
+        motion::swap(key, stage);
     }
+    .fill()
 }
 
 fn centred(content: impl View) -> impl View {
@@ -262,8 +269,18 @@ fn sign_in(live: &Live, refused: Option<&Refused>) -> impl View {
         Refusal::WrongPassword | Refusal::UnknownToken => tr!("remote.sign-in.wrong"),
     });
     column! {
-        text(tr!("remote.sign-in.heading", host = live.host.name.as_str())).title();
-        problem.map(|problem| text(problem).caption().color(TextColor::Danger));
+        column! {
+            text(tr!("remote.sign-in.heading", host = live.host.name.as_str())).title();
+            collapsible(problem.map(|problem| {
+                motion::swap(
+                    problem.to_string(),
+                    text(problem).caption().color(TextColor::Danger),
+                )
+            }))
+            .lead(Space::NORMAL)
+            .fill_width();
+        }
+        .fill_width();
         column! {
             text(tr!("remote.sign-in.password", user = live.user.as_str())).label().muted();
             text_field(&live.password)
@@ -333,10 +350,9 @@ fn ended(ending: &Ending) -> impl View {
 }
 
 fn streaming(live: &Live, fullscreen: bool) -> impl View {
+    let bar = (!fullscreen).then(|| container(bar(live)).fill_width());
     column! {
-        if !fullscreen {
-            bar(live);
-        }
+        collapsible(bar).fill_width();
         screen(&live.feed, live.link.commands())
             .display(live.display)
             .cursor(live.cursor)

@@ -11,7 +11,7 @@ use crate::amendment::Amendment;
 use crate::attachment;
 use crate::call::{self, CallContext};
 use crate::call_summary::SummarizeCall;
-use crate::card::{CARD_INSET, card, chevron};
+use crate::card::{CARD_INSET, card};
 use crate::chat::Chat;
 use crate::composer::DOCK;
 use crate::expanded::Expanded;
@@ -31,6 +31,8 @@ const GUESS: f32 = 120.0;
 const SENT_RISE: f32 = 24.0;
 
 const ARRIVING: u64 = u64::MAX;
+const EMPTY: &str = "chat-transcript-empty";
+const LIST: &str = "chat-transcript-list";
 
 #[derive(State)]
 pub struct Transcript {
@@ -467,7 +469,12 @@ pub fn transcript<C: Chat, V: View>(transcript: &Transcript, empty: impl FnOnce(
     let tailing = *blocks.tailing;
     let count = settled_count + usize::from(tailing);
     if count == 0 {
-        return empty().any();
+        return column! {
+            motion::swap(EMPTY, empty());
+        }
+        .grow(1.0)
+        .fill_width()
+        .any();
     }
 
     let thread = blocks.finished.thread;
@@ -486,11 +493,18 @@ pub fn transcript<C: Chat, V: View>(transcript: &Transcript, empty: impl FnOnce(
     .place(&transcript.place)
     .grow(1.0)
     .fill_width();
-    jump_to_end(list, &transcript.place)
-        .above(DOCK)
-        .grow(1.0)
-        .fill_width()
-        .any()
+    column! {
+        motion::swap(
+            LIST,
+            jump_to_end(list, &transcript.place)
+                .above(DOCK)
+                .grow(1.0)
+                .fill_width(),
+        );
+    }
+    .grow(1.0)
+    .fill_width()
+    .any()
 }
 
 fn tail<C: Chat>(transcript: &Transcript) -> impl View + use<C> {
@@ -635,9 +649,7 @@ impl<C: Chat> TranscriptView<C> {
             let body = turn.body();
             let content = settled_turn::<C>(named, &turn, &body, &state, &found);
             let content = match sent {
-                true => content.transition(
-                    (fade() + offset(0.0, SENT_RISE)).enter(Curve::Spring(Spring::DEFAULT_SPATIAL)),
-                ),
+                true => content.transition(fade() + offset(0.0, SENT_RISE)),
                 false => content,
             };
             read(spot.lead, content)
@@ -867,28 +879,23 @@ fn bubble<C: Chat>(said: &str, given: &[Attachment], named: Named, found: &Found
 }
 
 fn summarised<C: Chat>(body: &Body, stamp: u64, open: bool, named: Named) -> Element {
-    let heading = container(aside(
-        MaterialSymbol::COMPRESS,
-        C::folded(),
-        Some(chevron(open)),
-    ))
-    .fill_width()
-    .on_press(move |transcript: &mut Transcript| transcript.toggle_summary(stamp))
-    .focusless();
+    let heading = container(aside(MaterialSymbol::COMPRESS, C::folded(), Some(open)))
+        .fill_width()
+        .on_press(move |transcript: &mut Transcript| transcript.toggle_summary(stamp))
+        .focusless();
 
     column! {
         heading;
-        if open {
-            card(
-                column! {
-                    markdown(body.text()).selectable(named).fill_width();
-                },
-                Inset::xy(CARD_INSET, 10.0),
-                palette().outline,
-            );
-        }
+        collapsible(open.then(|| {
+                card(
+                    column! {
+                        markdown(body.text()).selectable(named).fill_width();
+                    },
+                    Inset::xy(CARD_INSET, 10.0),
+                    palette().outline,
+                )
+            })).lead(Space::SNUG).fill_width();
     }
-    .gap(Space::SNUG)
     .fill_width()
     .any()
 }
@@ -897,17 +904,15 @@ fn noticed<C: Chat>() -> impl View {
     aside(MaterialSymbol::NOTIFICATIONS_ACTIVE, C::noticed(), None)
 }
 
-fn aside(symbol: MaterialSymbol, label: Label, after: Option<MaterialSymbol>) -> Flex {
+fn aside(symbol: MaterialSymbol, label: Label, after: Option<bool>) -> Flex {
     row! {
         rule().width(Length::HUG).grow(1.0);
         icon(symbol)
             .extent(Length::px(GLYPH))
             .color(palette().text_muted);
         text(label).caption().muted();
-        if let Some(after) = after {
-            icon(after)
-                .extent(Length::px(GLYPH))
-                .color(palette().text_muted);
+        if let Some(open) = after {
+            twistie(open, GLYPH, palette().text_muted);
         }
         rule().width(Length::HUG).grow(1.0);
     }

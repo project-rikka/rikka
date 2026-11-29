@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use browser_store::{ArchiveScope, ArchivedTab, ArchivedTabId, Store};
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::internal::days;
@@ -27,6 +28,7 @@ pub(crate) struct ArchivePage {
     search: TextDocument,
     #[untracked]
     items: Tracked<Arc<Vec<Arc<ArchivedTab>>>>,
+    landed: String,
     status: Tracked<Status>,
 }
 
@@ -36,6 +38,7 @@ impl ArchivePage {
             store: None,
             search: TextDocument::new(""),
             items: Tracked::new(Arc::new(Vec::new())),
+            landed: String::new(),
             status: Tracked::new(Status::Waiting),
         }
     }
@@ -62,17 +65,20 @@ impl ArchivePage {
                 if let Err(error) = store.flush() {
                     tracing::warn!(%error, "failed to save browsing data");
                 }
-                store.search_archive(ArchiveScope::Everywhere, &text, LISTED)
+                let found = store.search_archive(ArchiveScope::Everywhere, &text, LISTED);
+                (text, found)
             },
-            move |page: &mut ArchivePage, found: browser_store::Result<Vec<ArchivedTab>>| {
-                page.loaded(found);
+            move |page: &mut ArchivePage,
+                  (text, found): (String, browser_store::Result<Vec<ArchivedTab>>)| {
+                page.loaded(text, found);
             },
         );
     }
 
-    fn loaded(&mut self, found: browser_store::Result<Vec<ArchivedTab>>) {
+    fn loaded(&mut self, text: String, found: browser_store::Result<Vec<ArchivedTab>>) {
         match found {
             Ok(tabs) => {
+                self.landed = text;
                 self.items
                     .set(Arc::new(tabs.into_iter().map(Arc::new).collect()));
                 self.status.set(Status::Ready);
@@ -123,17 +129,21 @@ pub(crate) fn view(shell: &Shell) -> Element {
         return status_page(MaterialSymbol::INVENTORY_2, tr!("browser.archive.private")).any();
     }
     let body = match (*page.status, page.items.is_empty()) {
-        (Status::Failed, _) => {
-            status_page(MaterialSymbol::WARNING, tr!("browser.archive.unreadable")).any()
-        }
-        (Status::Waiting, true) => container(spinner().extent(Length::px(20.0)))
-            .center()
-            .fill()
-            .any(),
-        (Status::Ready, true) => {
-            status_page(MaterialSymbol::INVENTORY_2, tr!("browser.archive.empty")).any()
-        }
-        (_, false) => list(shell, page),
+        (Status::Failed, _) => motion::swap(
+            "failed",
+            status_page(MaterialSymbol::WARNING, tr!("browser.archive.unreadable")),
+        ),
+        (Status::Waiting, true) => motion::swap(
+            "waiting",
+            container(spinner().extent(Length::px(20.0)))
+                .center()
+                .fill(),
+        ),
+        (Status::Ready, true) => motion::swap(
+            "empty",
+            status_page(MaterialSymbol::INVENTORY_2, tr!("browser.archive.empty")),
+        ),
+        (_, false) => motion::swap("list", list(shell, page)),
     };
     container(
         column! {
@@ -164,6 +174,8 @@ fn list(shell: &Shell, page: &ArchivePage) -> Element {
         .map(|space| (space.id, space_name(&space.name)))
         .collect();
     let count = items.len();
+    let named = Arc::clone(&items);
+    let landed = page.landed.clone();
     lazy_column(count, move |slot| {
         let entry = &items[slot.index];
         let space = spaces
@@ -174,6 +186,8 @@ fn list(shell: &Shell, page: &ArchivePage) -> Element {
         archived(entry, space)
     })
     .uniform(ROW)
+    .named(move |at| hash_of(named[at].id))
+    .orders_by(landed)
     .grow(1.0)
     .fill_width()
     .any()

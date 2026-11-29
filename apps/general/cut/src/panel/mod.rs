@@ -161,13 +161,10 @@ fn properties(cut: &Cut, project: &Project, clip: &Clip, frame: i64) -> Option<E
             groups.push(effecting());
         }
     }
-    Some(
-        column_of(groups)
-            .gap(Space::ROOMY)
-            .fill_width()
-            .build()
-            .keyed(("cut-panel", clip.id())),
-    )
+    Some(motion::swap(
+        ("cut-panel", clip.id()),
+        column_of(groups).gap(Space::ROOMY).fill_width(),
+    ))
 }
 
 fn look(cut: &Cut, clip: &Clip, graphic: &Graphic, keying: Keying) -> Element {

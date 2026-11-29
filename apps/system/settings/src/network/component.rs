@@ -89,6 +89,7 @@ impl Network {
     }
 
     fn follow(&mut self, snapshot: Snapshot) {
+        motion::reshape();
         self.snapshot = snapshot;
         if !self.scanned && self.radio().is_some() {
             self.scanned = true;
@@ -97,6 +98,7 @@ impl Network {
     }
 
     fn report(&mut self, event: Event) {
+        motion::reshape();
         match event {
             Event::Changed(_) => skip_view(),
             Event::Answered { action, error } => {
@@ -157,8 +159,12 @@ impl Network {
             return;
         };
         self.send(Request::Scan(device));
+        motion::reshape();
         self.looking = true;
-        after(LOOKING, |network: &mut Network| network.looking = false);
+        after(LOOKING, |network: &mut Network| {
+            motion::reshape();
+            network.looking = false;
+        });
     }
 
     pub(super) fn back(&mut self) {

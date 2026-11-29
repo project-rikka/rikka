@@ -4,10 +4,13 @@ use animate_stage::{Lens, Vane};
 use animate_ui::{disc, stroke};
 use rikka_app::prelude::*;
 use rikka_model::glam::Vec3;
+use rikka_ui::motion;
 
 use crate::wind::grip::Grip;
 
 const WIND: Color = Color::rgb(0.55, 0.92, 0.8);
+const HANDLE_SIZE: &str = "animate.wind.handle.size";
+const HANDLE_FILL: &str = "animate.wind.handle.fill";
 const SHAFT: f32 = 2.4;
 const HEAD: f32 = 14.0;
 const HEAD_SPREAD: f32 = 0.45;
@@ -54,6 +57,8 @@ pub(crate) fn paint(ctx: &mut PaintCtx<'_>, vane: &Vane, frame: Rect, grip: &Gri
             true => WIND.scale_alpha(0.8),
             false => WIND.scale_alpha(0.35),
         };
+        let size = ctx.animate_curve(HANDLE_SIZE, size, motion::LIFT);
+        let fill = ctx.animate_curve(HANDLE_FILL, fill, motion::HOVER);
         ctx.draw_quad(disc(tip, size + OUTLINE).fill(Color::BLACK.scale_alpha(0.35)));
         ctx.draw_quad(disc(tip, size).fill(fill).stroke(OUTLINE, WIND));
     });

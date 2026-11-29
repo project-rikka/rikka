@@ -28,14 +28,17 @@ pub(super) fn rows(desk: Desk<'_>, emitter: &Emitter) -> Vec<Element> {
         ),
     ];
     if emitter.shape.flows() {
-        parts.push(labelled(
-            tr!("animate.liquid.duration"),
-            duration(desk.reach(), pour),
-            Some(to_playhead(
-                tr!("animate.liquid.end_here"),
-                pour.can_end_at(frame),
-                desk.act(move |studio| studio.end_pour_here()),
-            )),
+        parts.push(motion::unfold(
+            "duration",
+            labelled(
+                tr!("animate.liquid.duration"),
+                duration(desk.reach(), pour),
+                Some(to_playhead(
+                    tr!("animate.liquid.end_here"),
+                    pour.can_end_at(frame),
+                    desk.act(move |studio| studio.end_pour_here()),
+                )),
+            ),
         ));
     }
     parts.push(labelled(

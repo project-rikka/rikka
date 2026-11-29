@@ -8,11 +8,11 @@ use rikka_markdown::markdown;
 use rikka_ui::Element;
 use rikka_widgets::{column, row};
 
-use super::{InstallState, install_button, install_state};
+use super::{InstallState, install_state, staged_install_button};
 use crate::format;
 use crate::kinds::{kind_label, kind_symbol};
 use crate::launcher::{Launcher, Page};
-use crate::load::{Load, loading};
+use crate::load::{Load, loading, loading_with};
 use crate::pictures;
 use crate::target;
 use crate::widgets::{chip, icon_button, labelled, stat};
@@ -157,10 +157,12 @@ fn version_type(kind: VersionType) -> Element {
 }
 
 fn unavailable() -> Element {
-    button(text(tr!("launcher.project.incompatible")))
-        .secondary()
-        .enabled(false)
-        .any()
+    motion::swap(
+        "unavailable",
+        button(text(tr!("launcher.project.incompatible")))
+            .secondary()
+            .enabled(false),
+    )
 }
 
 fn link(symbol: MaterialSymbol, label: Label, url: Option<&String>) -> Option<Element> {
@@ -196,10 +198,10 @@ fn header(launcher: &Launcher, project: &Project, page: &ProjectPage) -> Element
     let shown = match (state, page.versions.ready(), kind) {
         (InstallState::Available, Some(_), Some(_)) if !compatible => unavailable(),
         (_, _, None) => unavailable(),
-        (_, _, Some(kind)) => install_button(state, project.id.clone(), kind, None),
+        (_, _, Some(kind)) => staged_install_button(state, project.id.clone(), kind, None),
     };
     row! {
-        pictures::remote(
+        pictures::remote_swapping(
             project.icon_url.as_deref(),
             kind.map_or(MaterialSymbol::EXTENSION, kind_symbol),
             ICON,
@@ -265,7 +267,7 @@ fn version_row(launcher: &Launcher, project: &Project, version: &Version) -> Ele
         .min_width(0.0);
         stat(MaterialSymbol::DOWNLOAD, format::count(version.downloads));
         match (state, content_kind(project.project_type)) {
-            (InstallState::Available | InstallState::NoTarget, Some(kind)) => install_button(
+            (InstallState::Available | InstallState::NoTarget, Some(kind)) => staged_install_button(
                 state,
                 project.id.clone(),
                 kind,
@@ -283,54 +285,72 @@ fn version_row(launcher: &Launcher, project: &Project, version: &Version) -> Ele
 
 fn section(launcher: &Launcher, project: &Project, page: &ProjectPage) -> Element {
     match page.section {
-        Section::Description => markdown(project.body.clone())
-            .on_link(|launcher: &mut Launcher, url: String| launcher.open_url(url))
-            .max_width(BODY)
-            .fill_width()
-            .any(),
-        Section::Versions => loading(&page.versions, |versions: &Rc<[Version]>| {
+        Section::Description => motion::swap(
+            "description",
+            markdown(project.body.clone())
+                .on_link(|launcher: &mut Launcher, url: String| launcher.open_url(url))
+                .max_width(BODY)
+                .fill_width(),
+        ),
+        Section::Versions => loading_with(&page.versions, |versions: &Rc<[Version]>| {
             match versions.is_empty() {
-                true => text(tr!("launcher.project.no-versions", version = target::rikka().minecraft.as_str()))
-                    .label()
-                    .muted()
+                true => (
+                    "empty",
+                    text(tr!("launcher.project.no-versions", version = target::rikka().minecraft.as_str()))
+                        .label()
+                        .muted()
+                        .any(),
+                ),
+                false => (
+                    "list",
+                    card(
+                        column_of(versions.iter().map(|version| version_row(launcher, project, version)))
+                            .gap(Space::HAIR)
+                            .fill_width(),
+                    )
                     .any(),
-                false => card(
-                    column_of(versions.iter().map(|version| version_row(launcher, project, version)))
-                        .gap(Space::HAIR)
-                        .fill_width(),
-                )
-                .any(),
+                ),
             }
         }),
         Section::Gallery => match project.gallery.is_empty() {
-            true => text(tr!("launcher.project.no-gallery")).label().muted().any(),
-            false => column_of(project.gallery.iter().map(|picture| {
-                let url = picture.url.clone();
-                column! {
-                    container(
-                        pictures::fetched(&url)
-                            .ready()
-                            .cloned()
-                            .map(|bytes| image(ImageSource::Bytes(bytes)).fit(ImageFit::Contain).fill().any())
-                            .unwrap_or_else(|| spinner().extent(Length::px(20.0)).any()),
-                    )
-                    .center()
-                    .background(palette().surface_variant)
-                    .radius(Corner::Panel)
-                    .clip_content()
-                    .height(Length::px(GALLERY_HEIGHT * 2.0))
-                    .fill_width();
-                    picture.title.as_ref().map(|title| text(title.clone()).label().semibold());
-                    picture.description.as_ref().map(|description| text(description.clone()).caption().muted());
-                }
-                .gap(Space::TIGHT)
-                .max_width(GALLERY * 3.0)
-                .fill_width()
-                .any()
-            }))
-            .gap(Space::LOOSE)
-            .fill_width()
-            .any(),
+            true => motion::swap(
+                "no-gallery",
+                text(tr!("launcher.project.no-gallery")).label().muted(),
+            ),
+            false => motion::swap(
+                "gallery",
+                column_of(project.gallery.iter().map(|picture| {
+                    let url = picture.url.clone();
+                    column! {
+                        container(
+                            match pictures::fetched(&url).ready().cloned() {
+                                Some(bytes) => motion::swap(
+                                    "image",
+                                    image(ImageSource::Bytes(bytes)).fit(ImageFit::Contain).fill(),
+                                ),
+                                None => motion::swap(
+                                    "loading",
+                                    spinner().extent(Length::px(20.0)),
+                                ),
+                            },
+                        )
+                        .center()
+                        .background(palette().surface_variant)
+                        .radius(Corner::Panel)
+                        .clip_content()
+                        .height(Length::px(GALLERY_HEIGHT * 2.0))
+                        .fill_width();
+                        picture.title.as_ref().map(|title| text(title.clone()).label().semibold());
+                        picture.description.as_ref().map(|description| text(description.clone()).caption().muted());
+                    }
+                    .gap(Space::TIGHT)
+                    .max_width(GALLERY * 3.0)
+                    .fill_width()
+                    .any()
+                }))
+                .gap(Space::LOOSE)
+                .fill_width(),
+            ),
         },
     }
 }

@@ -10,6 +10,7 @@ use crate::listing::{Row, Rows};
 pub(super) struct Search {
     query: TextDocument,
     found: Rows,
+    landed: String,
     everything: Option<Rows>,
     looked_up_attributes: Vec<String>,
     looked_up: bool,
@@ -22,6 +23,7 @@ impl Search {
         Self {
             query: TextDocument::new(""),
             found: Rows::default(),
+            landed: String::new(),
             everything: None,
             looked_up_attributes: Vec::new(),
             looked_up: false,
@@ -43,19 +45,26 @@ impl Search {
         &self.found
     }
 
+    pub(super) fn landed(&self) -> &str {
+        &self.landed
+    }
+
     pub(super) fn show_all(&mut self, catalog: &Catalog) {
         let everything = self
             .everything
             .get_or_insert_with(|| Arc::new(catalog.ids().map(Row::Cataloged).collect()));
         self.found = Arc::clone(everything);
+        self.landed.clear();
     }
 
     pub(super) fn reset(&mut self) {
         self.everything = None;
         self.found = Rows::default();
+        self.landed.clear();
     }
 
-    pub(super) fn set_found(&mut self, found: Rows) {
+    pub(super) fn set_found(&mut self, landed: String, found: Rows) {
+        self.landed = landed;
         self.found = found;
     }
 

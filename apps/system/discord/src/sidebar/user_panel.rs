@@ -37,8 +37,8 @@ pub(crate) fn view(chat: &Chat) -> Element {
                     row! {
                         avatar_with_status(picture.as_ref(), &name, FACE, status, ground);
                         column! {
-                            text(name.clone()).label().semibold().no_wrap();
-                            text(below).caption().muted().no_wrap();
+                            motion::swap(name.clone(), text(name.clone()).label().semibold().no_wrap());
+                            motion::swap(below.as_str().to_owned(), text(below).caption().muted().no_wrap());
                         }
                         .grow(1.0)
                         .min_width(0.0);

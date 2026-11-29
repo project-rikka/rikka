@@ -13,7 +13,7 @@ pub(crate) fn view(message: &MessageId, reactions: &[Reaction], reacting: bool) 
     }
     let mut chips: Vec<Element> = reactions
         .iter()
-        .map(|reaction| chip(message, reaction, reacting))
+        .map(|reaction| chip(message, reaction, reacting).keyed(&reaction.emoji))
         .collect();
     if reacting {
         let id = *message;

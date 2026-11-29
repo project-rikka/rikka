@@ -13,5 +13,5 @@ pub use easing::Easing;
 pub use frame_clock::FrameClock;
 pub use motion::{Curve, Motion};
 pub use presence::Presence;
-pub use scheme::{MotionScheme, Property, Speed};
+pub use scheme::Property;
 pub use spring::Spring;

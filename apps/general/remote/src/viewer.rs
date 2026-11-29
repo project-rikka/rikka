@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rikka_app::prelude::*;
 use rikka_remote_link::Pin;
@@ -17,6 +17,11 @@ use crate::tokens;
 const FOLDER: &str = "remote-viewer";
 const HOSTS: &str = "hosts.json";
 const LIST: f32 = 520.0;
+const DEPARTING: &str = "departing";
+const DEPARTURE: Duration = match motion::COLLAPSE {
+    Curve::Tween { duration, .. } => duration.duration(),
+    Curve::Spring(_) => panic!("departure must be a tween"),
+};
 
 #[derive(State)]
 pub(crate) struct Viewer {
@@ -28,6 +33,7 @@ pub(crate) struct Viewer {
     live: Option<Live>,
     device: String,
     fullscreen: bool,
+    leaving: Vec<String>,
 }
 
 impl Viewer {
@@ -56,6 +62,7 @@ impl Viewer {
             live: None,
             device,
             fullscreen: false,
+            leaving: Vec::new(),
         }
     }
 
@@ -219,7 +226,25 @@ impl Viewer {
         }
     }
 
+    fn dismiss(&mut self, address: &str) {
+        if self.leaving.iter().any(|leaving| leaving == address) {
+            return;
+        }
+        let address = address.to_owned();
+        self.leaving.push(address.clone());
+        after_keyed(
+            (DEPARTING, address.clone()),
+            DEPARTURE,
+            move |viewer: &mut Viewer| viewer.forget(&address),
+        );
+    }
+
+    fn is_leaving(&self, address: &str) -> bool {
+        self.leaving.iter().any(|leaving| leaving == address)
+    }
+
     fn forget(&mut self, address: &str) {
+        self.leaving.retain(|leaving| leaving != address);
         if let Some(host) = self.hosts.forget(address) {
             if let Some(pin) = host.pin {
                 spawn(tokens::forget(pin), |_: &mut Viewer, (): ()| {});
@@ -254,10 +279,14 @@ fn now() -> u64 {
 }
 
 pub(crate) fn view(viewer: &Viewer) -> impl View {
-    match &viewer.live {
-        Some(live) => live::view(live, viewer.fullscreen).any(),
-        None => hosts(viewer).any(),
+    let stage = match &viewer.live {
+        Some(live) => motion::through("session", live::view(live, viewer.fullscreen)),
+        None => motion::through("hosts", hosts(viewer)),
+    };
+    column! {
+        stage;
     }
+    .fill()
 }
 
 fn hosts(viewer: &Viewer) -> impl View {
@@ -279,16 +308,30 @@ fn hosts(viewer: &Viewer) -> impl View {
         .gap(Space::SNUG)
         .align_items(Align::Center)
         .fill_width();
-        viewer
-            .problem
-            .as_ref()
-            .map(|problem| text(problem.clone()).caption().color(TextColor::Danger));
-        if listed.is_empty() {
-            text(tr!("remote.hosts.empty")).label().muted();
+        column! {
+            collapsible(viewer.problem.as_ref().map(|problem| {
+                motion::swap(
+                    problem.clone(),
+                    text(problem.clone()).caption().color(TextColor::Danger),
+                )
+            }))
+            .lead(Space::NORMAL)
+            .fill_width();
+            collapsible(
+                listed
+                    .is_empty()
+                    .then(|| text(tr!("remote.hosts.empty")).label().muted()),
+            )
+            .lead(Space::NORMAL)
+            .fill_width();
+            column_of(
+                listed
+                    .iter()
+                    .map(|host| known(host, viewer.is_leaving(&host.address))),
+            )
+            .fill_width();
         }
-        for host in listed {
-            known(host);
-        }
+        .fill_width();
     }
     .gap(Space::NORMAL)
     .width(LIST);
@@ -303,9 +346,10 @@ fn hosts(viewer: &Viewer) -> impl View {
     .fill()
 }
 
-fn known(host: &Host) -> impl View {
+fn known(host: &Host, leaving: bool) -> Element {
     let opened = host.clone();
     let forgotten = host.address.clone();
+    let key = host.address.clone();
     let detail = match host.pin {
         Some(pin) => tr!(
             "remote.hosts.fingerprint",
@@ -313,7 +357,7 @@ fn known(host: &Host) -> impl View {
         ),
         None => tr!("remote.hosts.new"),
     };
-    row! {
+    let row = row! {
         icon(MaterialSymbol::CONNECTED_TV).color(palette().text_muted);
         column! {
             text(host.name.clone()).label().medium();
@@ -324,7 +368,7 @@ fn known(host: &Host) -> impl View {
         button(tr!("remote.hosts.forget"))
             .ghost()
             .small()
-            .on_press(move |viewer: &mut Viewer| viewer.forget(&forgotten));
+            .on_press(move |viewer: &mut Viewer| viewer.dismiss(&forgotten));
         button(tr!("remote.hosts.connect"))
             .secondary()
             .small()
@@ -332,5 +376,10 @@ fn known(host: &Host) -> impl View {
     }
     .gap(Space::NORMAL)
     .align_items(Align::Center)
-    .fill_width()
+    .fill_width();
+    collapsible((!leaving).then_some(row))
+        .lead(Space::NORMAL)
+        .fill_width()
+        .build()
+        .keyed(key)
 }

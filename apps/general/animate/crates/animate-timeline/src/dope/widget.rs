@@ -9,6 +9,7 @@ use rikka_timeline::{Band, KeyShift, Pick, ScrollTrack, paint_thumb, press};
 use rustc_hash::FxHashSet;
 
 use super::Names;
+use super::arrivals::Arrivals;
 use super::hit::{ids_at, key_near, lane_at, reading, row_keys};
 use super::hold::{self, HoldDrag};
 use super::paint::{self, Moving};
@@ -35,6 +36,7 @@ pub struct DopeState {
     lit: Option<Axis>,
     over: Option<Edge>,
     over_hold: Option<(HoldId, Edge)>,
+    arrivals: Arrivals,
 }
 
 #[derive(Clone, Debug)]
@@ -296,7 +298,8 @@ impl Widget for Dope {
                 hold: state.over_hold,
             },
         };
-        paint::sheet(ctx, &geometry, &board, &self.names, &moving);
+        let pops = state.arrivals.update(ctx, &board);
+        paint::sheet(ctx, &geometry, &board, &self.names, &moving, &pops);
         if let Some(Grab::Box { band, .. }) = &state.grab {
             paint::selection(ctx, &geometry, band.rect());
         }

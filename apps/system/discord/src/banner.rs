@@ -4,7 +4,11 @@ use rikka_widgets::row;
 
 use crate::chat::Chat;
 
-pub(crate) fn view(chat: &Chat) -> Option<Element> {
+pub(crate) fn view(chat: &Chat) -> Collapsible {
+    collapsible(shown(chat)).fill_width()
+}
+
+fn shown(chat: &Chat) -> Option<Element> {
     let linked = chat.current()?;
     let (symbol, tint, caption, again) = match linked.link() {
         LinkState::Online => return error_message(chat),
@@ -54,7 +58,6 @@ pub(crate) fn view(chat: &Chat) -> Option<Element> {
         .padding(Inset::xy(Space::NORMAL, Space::TIGHT))
         .background(tint.with_alpha(0.16))
         .fill_width()
-        .transition(fade())
         .any(),
     )
 }

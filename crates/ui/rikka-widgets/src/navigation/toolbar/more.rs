@@ -7,6 +7,7 @@ use rikka_ui::{
 
 use crate::control::ControlSize;
 use crate::controls::ripple::state_layer;
+use crate::fade_in::fade_in;
 use crate::navigation::menu::{Activation, ContextMenu, MenuItem};
 
 pub(super) struct More {
@@ -51,7 +52,7 @@ impl Widget for More {
         let bounds = ctx.bounds();
         let open = state.menu.is_open();
         let layer = state_layer(ctx, true, open);
-        if let Some(fill) = ctx.fade("layer", layer, motion::HOVER) {
+        if let Some(fill) = fade_in(ctx, "layer", layer, motion::HOVER) {
             ctx.draw_quad(Quad::new(bounds).fill(fill).radius(self.size.radius()));
         }
         let glyph = self.glyph();

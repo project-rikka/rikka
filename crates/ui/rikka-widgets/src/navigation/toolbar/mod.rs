@@ -9,6 +9,7 @@ use std::cell::RefCell;
 
 use rikka_ui::{
     Align, Arranged, Behavior, Element, Inset, Layout, Length, Space, Style, Styled, View, Widget,
+    hash_of,
 };
 
 use crate::blocks::flex::row_of;
@@ -40,6 +41,7 @@ enum Entry {
         priority: ToolPriority,
         gap: Option<f32>,
         overflow: Vec<MenuItem>,
+        key: Option<u64>,
     },
     Flexible {
         least: f32,
@@ -75,6 +77,7 @@ impl Toolbar {
                 priority: group.priority,
                 gap: group.gap,
                 overflow,
+                key: group.key,
             },
             content,
         )
@@ -208,6 +211,7 @@ pub struct ToolbarState {
     divided: Vec<bool>,
     room: f32,
     measures: Vec<Measure>,
+    slots: Option<Vec<u64>>,
 }
 
 impl Widget for Toolbar {
@@ -240,6 +244,7 @@ impl Widget for Toolbar {
         state.divided = fit::divided(&self.groups(), &state.hidden, self.divided);
         let mut fresh = self.contents.borrow_mut().take().map(Vec::into_iter);
         let mut children = Vec::with_capacity(self.entries.len() + 1);
+        let mut slots = Vec::with_capacity(self.entries.len());
         for (index, entry) in self.entries.iter().enumerate() {
             let content = fresh
                 .as_mut()
@@ -257,9 +262,26 @@ impl Widget for Toolbar {
                 (_, Some(content)) => Some(self.holder(entry, content)),
                 (_, None) => Some(Element::retained(CONTENT)),
             };
-            let slot = Element::with_children(Slot { placement }, child.into_iter().collect());
-            children.push(slot.keyed(index));
+            let (key, named) = match entry {
+                Entry::Group { key: Some(key), .. } => (hash_of(("group", *key)), true),
+                _ => (hash_of(("slot", index)), false),
+            };
+            let arriving = named
+                && state
+                    .slots
+                    .as_ref()
+                    .is_some_and(|known| !known.contains(&key));
+            slots.push(key);
+            let slot = Element::with_children(
+                Slot {
+                    placement,
+                    arriving,
+                },
+                child.into_iter().collect(),
+            );
+            children.push(slot.keyed(key));
         }
+        state.slots = Some(slots);
         let items = self.overflow(&state.hidden);
         if !items.is_empty() {
             children.push(

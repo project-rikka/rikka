@@ -1,5 +1,6 @@
 use discord_core::{Channel, ChannelId, ChannelKind, Picture, Status};
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use super::rows::{Look, ROW, trailing_badge, unread_dot};
@@ -10,6 +11,9 @@ use crate::widgets::{avatar, avatar_with_status};
 const DIRECT: f32 = 44.0;
 const DIRECT_AVATAR: f32 = 32.0;
 const HEADING: f32 = 36.0;
+const FRIENDS_NAME: &str = "friends";
+const HEADING_NAME: &str = "heading";
+const DIRECT_NAME: &str = "direct";
 
 #[derive(Clone, Debug)]
 enum Line {
@@ -33,13 +37,38 @@ pub(crate) fn view(chat: &Chat) -> Element {
     let Some(linked) = chat.current() else {
         return spacer().any();
     };
-    let lines = lines(linked, chat.sidebar().query());
+    let query = chat.sidebar().query();
+    let lines = lines(linked, query);
+    let chosen = lines.iter().position(Line::chosen);
+    let names: Vec<u64> = lines.iter().map(Line::name).collect();
     lazy_column(lines.len(), move |slot| line(&lines[slot.index]))
         .padding(Inset::xy(Space::SNUG, Space::SNUG))
+        .selected(chosen)
+        .lit(true)
+        .named(move |index| names[index])
+        .orders_by(query)
         .shows("home")
         .fill_width()
         .grow(1.0)
         .any()
+}
+
+impl Line {
+    fn name(&self) -> u64 {
+        match self {
+            Line::Friends { .. } => hash_of(FRIENDS_NAME),
+            Line::Heading => hash_of(HEADING_NAME),
+            Line::Direct(direct) => hash_of((DIRECT_NAME, direct.id)),
+        }
+    }
+
+    fn chosen(&self) -> bool {
+        match self {
+            Line::Friends { selected } => *selected,
+            Line::Heading => false,
+            Line::Direct(direct) => direct.look.selected,
+        }
+    }
 }
 
 fn lines(linked: &LinkedAccount, query: &str) -> Vec<Line> {
@@ -138,7 +167,6 @@ fn friends(selected: bool) -> Element {
         .fill_width(),
     )
     .padding(Inset::xy(Space::NORMAL, Space::NONE))
-    .background(look.fill())
     .radius(Corner::Item)
     .on_press(|chat: &mut Chat| chat.open_friends())
     .focusless()
@@ -167,10 +195,6 @@ fn direct_row(direct: &DirectLine) -> Element {
         title = match look.bold() {
             true => title.semibold(),
             false => title.medium(),
-        };
-        let fill = match (look.selected, hovered) {
-            (false, true) => palette().text.with_alpha(0.05),
-            _ => look.fill(),
         };
         row_of([
             unread_dot(look),
@@ -210,7 +234,6 @@ fn direct_row(direct: &DirectLine) -> Element {
                 .fill_width(),
             )
             .padding(Inset::xy(Space::SNUG, Space::NONE))
-            .background(fill)
             .radius(Corner::Item)
             .on_press(move |chat: &mut Chat| chat.open_channel(&to_open))
             .on_hover(move |inside: bool| {

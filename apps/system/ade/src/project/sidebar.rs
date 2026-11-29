@@ -12,6 +12,9 @@ use crate::project::tab::Tab;
 use crate::project::{explorer, git};
 
 const WIDTH: f32 = 268.0;
+const READING: &str = "ade-threads-reading";
+const EMPTY: &str = "ade-threads-empty";
+const LIST: &str = "ade-threads-list";
 const GLYPH: f32 = 18.0;
 
 pub(super) struct Line<'a> {
@@ -87,10 +90,10 @@ fn new() -> impl View {
 
 fn threads_list(threads: Option<&[Line<'_>]>, open: &str, place: &Place) -> Element {
     let Some(threads) = threads else {
-        return hint(tr!("ade.sidebar.reading")).any();
+        return motion::swap(READING, hint(tr!("ade.sidebar.reading")));
     };
     if threads.is_empty() {
-        return hint(tr!("ade.sidebar.no-threads")).any();
+        return motion::swap(EMPTY, hint(tr!("ade.sidebar.no-threads")));
     }
     let ids: Rc<[String]> = threads
         .iter()
@@ -98,17 +101,19 @@ fn threads_list(threads: Option<&[Line<'_>]>, open: &str, place: &Place) -> Elem
         .collect();
     let selected = ids.iter().position(|id| id == open);
 
-    list(threads.iter().map(row_for))
-        .selected(selected)
-        .on_select(given_with_setup(
-            move |project, setup, index: usize| match ids.get(index) {
-                Some(id) => project.choose(id.clone(), setup),
-                None => project.begin(setup),
-            },
-        ))
-        .place(place)
-        .fill()
-        .any()
+    motion::swap(
+        LIST,
+        list(threads.iter().map(row_for))
+            .selected(selected)
+            .on_select(given_with_setup(
+                move |project, setup, index: usize| match ids.get(index) {
+                    Some(id) => project.choose(id.clone(), setup),
+                    None => project.begin(setup),
+                },
+            ))
+            .place(place)
+            .fill(),
+    )
 }
 
 fn row_for(line: &Line<'_>) -> ListItem {

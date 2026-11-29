@@ -1,10 +1,15 @@
-use rikka_ui::{Align, Length, Space, Styled, TextAlign, TextStyled, View, palette, text, tr};
+use rikka_ui::{
+    Align, Length, Space, Styled, TextAlign, TextStyled, View, motion, palette, text, tr,
+};
 use rikka_weather::{ATTRIBUTION, TemperatureUnit};
 use rikka_widgets::{column, icon, row};
 use shell_feeds::degrees;
 
 use crate::island::forecast::Forecast;
 use crate::island::state::Island;
+
+const WEATHER: &str = "idle.weather";
+const SOURCE: &str = "idle.source";
 
 const TIME: f32 = 36.0;
 const SKY: f32 = 28.0;
@@ -16,25 +21,28 @@ pub(crate) fn view(island: &Island) -> impl View {
     column! {
         row! {
             column! {
-                text(clock.time()).text_size(TIME).light().no_wrap();
-                text(clock.long_date()).muted().no_wrap();
+                motion::roll(clock.time(), text(clock.time()).text_size(TIME).light().no_wrap());
+                motion::swap(clock.long_date(), text(clock.long_date()).muted().no_wrap());
             }
             .gap(LINE)
             .grow(1.0);
             if let Some(forecast) = island.forecast() {
-                weather(forecast, island.unit());
+                motion::unfold(WEATHER, weather(forecast, island.unit()));
             }
         }
         .gap(Space::NORMAL)
         .align_items(Align::Center)
         .fill_width();
         if island.forecast().is_some() {
-            text(ATTRIBUTION)
-                .caption()
-                .faint()
-                .align(TextAlign::End)
-                .no_wrap()
-                .fill_width();
+            motion::unfold(
+                SOURCE,
+                text(ATTRIBUTION)
+                    .caption()
+                    .faint()
+                    .align(TextAlign::End)
+                    .no_wrap()
+                    .fill_width(),
+            );
         }
     }
     .gap(Space::SNUG)
@@ -42,13 +50,14 @@ pub(crate) fn view(island: &Island) -> impl View {
 }
 
 fn weather(forecast: &Forecast, unit: TemperatureUnit) -> impl View {
+    let now = degrees(forecast.now, unit);
     column! {
         row! {
             icon(forecast.symbol())
                 .extent(Length::px(SKY))
                 .filled()
                 .color(palette().accent);
-            text(degrees(forecast.now, unit)).text_size(TEMPERATURE).no_wrap();
+            motion::roll(now.clone(), text(now).text_size(TEMPERATURE).no_wrap());
         }
         .gap(Space::SNUG)
         .align_items(Align::Center);

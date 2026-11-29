@@ -7,14 +7,17 @@ use rikka_types::{Color, Key, PointerButton, Rect};
 use rikka_ui::text::{Label, TextRun};
 use rikka_ui::{
     Action, Behavior, Element, Event, EventCtx, Handler, IconSource, IntoHandler, Layout, Length,
-    PaintCtx, Widget, hash_of,
+    PaintCtx, Widget, hash_of, motion,
 };
 
 use crate::control::ControlSize;
 use crate::controls::checkbox::CheckState;
-use crate::controls::mark::Mark;
+use crate::controls::mark::MarkMotion;
 use crate::controls::{choice, spinner};
+use crate::fade_in::fade_in;
+use crate::lists::twistie::paint_twistie;
 use crate::rows::{self, draw_cell};
+use crate::swap::Swap;
 
 const TWO_LINE: f32 = 1.5;
 const HEADER_HEIGHT: f32 = 0.85;
@@ -25,6 +28,11 @@ const CHEVRON_TARGET: f32 = 4.0;
 const ACTION_TARGET: f32 = 4.0;
 const CHECK_TARGET: f32 = 5.0;
 const TAG_GAP: f32 = 0.5;
+
+const ACTION: &str = "action";
+const ACTION_LAYER: &str = "action.layer";
+const ACTION_INK: &str = "action.ink";
+const LEADING: &str = "leading";
 
 #[derive(Clone, Debug, PartialEq)]
 struct Tag {
@@ -356,11 +364,19 @@ pub(crate) fn row(item: ListItem, metrics: Metrics, selected: bool) -> Element {
     .keyed(name)
 }
 
+#[derive(Clone, Debug, PartialEq)]
+enum Leading {
+    Busy,
+    Icon(IconSource),
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct RowState {
     hovered: bool,
     hot_action: bool,
     spun: Option<Instant>,
+    mark: MarkMotion,
+    leading: Swap<Leading>,
 }
 
 impl Row {
@@ -368,26 +384,86 @@ impl Row {
         self.item.on_action.is_set() && (state.hovered || self.selected)
     }
 
-    fn paint_action(&self, state: &RowState, ctx: &mut PaintCtx<'_>, row: Rect) -> Option<Rect> {
-        if !self.shows_action(state) {
+    fn paint_action(
+        &self,
+        state: &RowState,
+        ctx: &mut PaintCtx<'_>,
+        row: Rect,
+    ) -> Option<(Rect, f32)> {
+        if !self.item.on_action.is_set() {
             return None;
         }
         let glyph = self.item.action?;
         let target = self.metrics.action_rect(row, &self.item)?;
-        let palette = ctx.theme().palette();
-        if state.hot_action {
-            ctx.draw_circle(target.center(), target.width(), ctx.theme().hover_layer());
-        }
-        let color = match state.hot_action {
-            true => palette.text,
-            false => palette.text_muted,
+        let shows = self.shows_action(state);
+        let shown = ctx.presence(ACTION, shows, motion::HOVER, motion::HOVER);
+        let (layer, color) = {
+            let theme = ctx.theme();
+            let palette = theme.palette();
+            let color = match state.hot_action {
+                true => palette.text,
+                false => palette.text_muted,
+            };
+            (state.hot_action.then(|| theme.hover_layer()), color)
         };
-        ctx.draw_icon(
-            self.metrics.action_glyph_rect(row),
-            IconSpec::new(glyph.codepoint(), self.metrics.size.icon_size()),
-            color,
-        );
-        Some(target)
+        let layer = fade_in(ctx, ACTION_LAYER, layer, motion::HOVER);
+        let color = ctx.animate_curve(ACTION_INK, color, motion::COLOR);
+        if shown <= 0.0 {
+            return None;
+        }
+        ctx.with_opacity(shown, |ctx| {
+            if let Some(layer) = layer {
+                ctx.draw_circle(target.center(), target.width(), layer);
+            }
+            ctx.draw_icon(
+                self.metrics.action_glyph_rect(row),
+                IconSpec::new(glyph.codepoint(), self.metrics.size.icon_size()),
+                color,
+            );
+        });
+        Some((target, shown))
+    }
+
+    fn paint_leading(
+        &self,
+        state: &mut RowState,
+        ctx: &mut PaintCtx<'_>,
+        row: Rect,
+        meta_color: Color,
+    ) {
+        let leading = match (self.item.busy, &self.item.icon) {
+            (true, _) => Leading::Busy,
+            (false, Some(icon)) => Leading::Icon(icon.clone()),
+            (false, None) => {
+                state.leading.forget();
+                return;
+            }
+        };
+        let (accent, dimmed) = {
+            let theme = ctx.theme();
+            let dim = |color| theme.dim(color, !self.item.enabled);
+            (
+                dim(self.item.tint.unwrap_or(theme.palette().accent)),
+                self.item.tint.map(dim),
+            )
+        };
+        let track = meta_color.scale_alpha(spinner::TRACK_ALPHA);
+        let tint = dimmed.unwrap_or(meta_color);
+        let icon_size = self.metrics.size.icon_size();
+        let rect = self
+            .metrics
+            .glyph_rect(self.metrics.icon_x(row, &self.item), row);
+        let RowState {
+            leading: swap,
+            spun,
+            ..
+        } = state;
+        for (shown_leading, shown) in swap.advance(ctx, LEADING, &leading) {
+            ctx.popped(shown, rect.center(), |ctx| match shown_leading {
+                Leading::Busy => spinner::spun(ctx, spun, rect, accent, track),
+                Leading::Icon(icon) => ctx.draw_icon_source(rect, icon, icon_size, tint),
+            });
+        }
     }
 
     fn paint_ends(&self, ctx: &mut PaintCtx<'_>, row: Rect, x: f32, meta_color: Color) -> f32 {
@@ -463,57 +539,32 @@ impl Widget for Row {
             true => palette.on_selection,
             false => self.item.ink.unwrap_or(palette.text),
         };
-        let label_color = theme_dim(ink, ctx);
+        let label_color = ctx.animate_curve("label", theme_dim(ink, ctx), motion::COLOR);
         let meta_color = theme_dim(palette.text_muted, ctx);
         let font_size = self.metrics.size.font_size(ctx.theme());
-        let icon_size = self.metrics.size.icon_size();
 
         if let Some(check) = self.item.check {
             let box_rect = self.metrics.check_box(row);
-            let mark = Mark::settled(check, ctx.theme(), box_rect.width(), self.item.enabled);
-            mark.paint(ctx, box_rect);
+            state.mark.paint(ctx, check, box_rect, self.item.enabled);
         }
         if let Some(expanded) = self.item.expanded {
-            let glyph = match expanded {
-                true => MaterialSymbol::EXPAND_MORE,
-                false => MaterialSymbol::CHEVRON_RIGHT,
-            };
-            ctx.draw_icon(
-                self.metrics
-                    .glyph_rect(self.metrics.chevron_x(row, &self.item), row),
-                IconSpec::new(glyph.codepoint(), icon_size),
-                meta_color,
-            );
+            let rect = self
+                .metrics
+                .glyph_rect(self.metrics.chevron_x(row, &self.item), row);
+            paint_twistie(ctx, rect, expanded, meta_color);
         }
-        if self.item.busy {
-            let tint = self.item.tint.unwrap_or(palette.accent);
-            let track = meta_color.scale_alpha(spinner::TRACK_ALPHA);
-            let tint = theme_dim(tint, ctx);
-            spinner::spun(
-                ctx,
-                &mut state.spun,
-                self.metrics
-                    .glyph_rect(self.metrics.icon_x(row, &self.item), row),
-                tint,
-                track,
-            );
-        } else if let Some(icon) = &self.item.icon {
-            let tint = self
-                .item
-                .tint
-                .map_or(meta_color, |tint| theme_dim(tint, ctx));
-            ctx.draw_icon_source(
-                self.metrics
-                    .glyph_rect(self.metrics.icon_x(row, &self.item), row),
-                icon,
-                icon_size,
-                tint,
-            );
-        }
+        self.paint_leading(state, ctx, row, meta_color);
 
         let x = self.metrics.content_x(row, &self.item);
         let width = match self.paint_action(state, ctx, row) {
-            Some(occupied) => (occupied.min_x() - x).max(0.0),
+            Some((occupied, shown)) if shown >= 1.0 => (occupied.min_x() - x).max(0.0),
+            Some((occupied, shown)) => {
+                let mut ends = 0.0;
+                ctx.with_opacity(1.0 - shown, |ctx| {
+                    ends = self.paint_ends(ctx, row, x, meta_color);
+                });
+                ends.min((occupied.min_x() - x).max(0.0))
+            }
             None => self.paint_ends(ctx, row, x, meta_color),
         };
 

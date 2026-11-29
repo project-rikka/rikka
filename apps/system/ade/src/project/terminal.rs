@@ -23,6 +23,9 @@ const ACTION: f32 = 18.0;
 const GRID: &str = "ade-terminal";
 
 const FIND: &str = "ade-terminal-find";
+const FAILED: &str = "ade-terminal-failed";
+const IDLE: &str = "ade-terminal-idle";
+const RUNNING: &str = "ade-terminal-running";
 
 static OPENED: AtomicU64 = AtomicU64::new(0);
 
@@ -198,7 +201,10 @@ fn heading(terminal: &Terminal) -> impl View {
         icon(MaterialSymbol::TERMINAL)
             .extent(Length::px(GLYPH))
             .color(palette().text_muted);
-        text(title).caption().muted().grow(1.0);
+        motion::swap(
+            title.to_string(),
+            text(title).caption().muted().grow(1.0),
+        );
         button(icon(MaterialSymbol::RESTART_ALT).extent(Length::px(ACTION)))
             .icon_only()
             .ghost()
@@ -219,8 +225,10 @@ fn heading(terminal: &Terminal) -> impl View {
 fn body(terminal: &Terminal) -> Element {
     let shell = match &*terminal.started {
         Started::Running(shell) => shell,
-        Started::Failed(error_message) => return failed(error_message).any(),
-        Started::Nothing => return spacer().grow(1.0).any(),
+        Started::Failed(error_message) => {
+            return motion::swap(FAILED, failed(error_message));
+        }
+        Started::Nothing => return motion::swap(IDLE, spacer().grow(1.0)),
     };
 
     let session = Rc::clone(&shell.session);
@@ -256,7 +264,9 @@ fn body(terminal: &Terminal) -> Element {
     }
     .grow(1.0)
     .fill_width()
-    .any()
+    .build()
+    .keyed(RUNNING)
+    .transition(fade())
 }
 
 fn failed(error_message: &Arc<str>) -> impl View {

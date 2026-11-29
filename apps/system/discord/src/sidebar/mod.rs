@@ -5,6 +5,7 @@ mod header;
 mod rows;
 mod user_panel;
 
+use discord_core::{RailItem, SpaceId};
 use rikka_app::prelude::*;
 use rikka_widgets::column;
 
@@ -13,6 +14,8 @@ use crate::chat::Chat;
 pub(crate) use rows::kind_symbol;
 
 pub(crate) const WIDTH: f32 = 240.0;
+const HOME: usize = 0;
+const SPACES: usize = 1;
 
 #[derive(State)]
 pub(crate) struct Sidebar {
@@ -68,15 +71,46 @@ impl std::fmt::Debug for Sidebar {
     }
 }
 
+fn position_of(chat: &Chat, space: &SpaceId) -> usize {
+    let Some(linked) = chat.current() else {
+        return 0;
+    };
+    let mut before = 0;
+    for item in linked.rail() {
+        match item {
+            RailItem::Space(known) => {
+                if known.id == *space {
+                    return before;
+                }
+                before += 1;
+            }
+            RailItem::Folder { spaces, .. } => {
+                if let Some(inside) = spaces.iter().position(|known| known.id == *space) {
+                    return before + inside;
+                }
+                before += spaces.len();
+            }
+        }
+    }
+    0
+}
+
 pub(crate) fn view(chat: &Chat) -> impl View {
     let scope = chat.current().map(|linked| linked.location().scope.clone());
     let header = header::area(scope.as_ref());
-    let body = match scope {
-        Some(Scope::Space(space)) => component_with(|chat: &Chat| chat, space, channels::view)
-            .grow(1.0)
-            .any(),
-        _ => component(|chat: &Chat| chat, directs::view).grow(1.0).any(),
+    let (at, shown, body) = match scope {
+        Some(Scope::Space(space)) => (
+            (SPACES, position_of(chat, &space)),
+            Some(space),
+            component_with(|chat: &Chat| chat, space, channels::view).any(),
+        ),
+        _ => (
+            (HOME, 0),
+            None,
+            component(|chat: &Chat| chat, directs::view).any(),
+        ),
     };
+    let body = page_stack(at, body).named(shown).grow(1.0).fill_width();
     column! {
         header;
         body;

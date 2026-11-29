@@ -8,6 +8,13 @@ use crate::network::{format, strength};
 use crate::notice::notice;
 use crate::picker::picker;
 
+const CONNECTED: &str = "settings-wifi-connected";
+const NETWORKS: &str = "settings-wifi-networks";
+const ACTIONS: &str = "settings-wifi-actions";
+const HARDWARE_OFF: &str = "settings-wifi-hardware-off";
+const RADIO: &str = "settings-wifi-radio";
+const SCANNING: &str = "settings-wifi-scanning";
+
 pub(crate) fn view(
     snapshot: &Snapshot,
     radios: &[&Device],
@@ -19,9 +26,9 @@ pub(crate) fn view(
         radio_card(snapshot, radios, selected);
         if let Some(device) = selected {
             if snapshot.wireless.enabled {
-                connected(snapshot, device);
-                networks(snapshot, device, busy, looking);
-                actions(device);
+                connected(snapshot, device).map(|connected| motion::unfold(CONNECTED, connected));
+                motion::unfold(NETWORKS, networks(snapshot, device, busy, looking));
+                motion::unfold(ACTIONS, actions(device));
             }
         } else {
             notice(
@@ -48,17 +55,23 @@ fn radio_card(snapshot: &Snapshot, radios: &[&Device], selected: Option<&Device>
                     }),
             );
             if !snapshot.wireless.hardware {
-                text(tr!("settings.network.wireless.hardware-off"))
-                    .caption()
-                    .color(TextColor::Warning);
+                motion::unfold(
+                    HARDWARE_OFF,
+                    text(tr!("settings.network.wireless.hardware-off"))
+                        .caption()
+                        .color(TextColor::Warning),
+                );
             }
             if radios.len() > 1 {
-                field(
-                    tr!("settings.network.wireless.radio"),
-                    picker(
-                        selected.and_then(|selected| radios.iter().position(|radio| radio.id == selected.id)),
-                        radios.iter().map(|radio| Label::from(radio.title())),
-                        |network: &mut Network, index: usize| network.choose_radio(index),
+                motion::unfold(
+                    RADIO,
+                    field(
+                        tr!("settings.network.wireless.radio"),
+                        picker(
+                            selected.and_then(|selected| radios.iter().position(|radio| radio.id == selected.id)),
+                            radios.iter().map(|radio| Label::from(radio.title())),
+                            |network: &mut Network, index: usize| network.choose_radio(index),
+                        ),
                     ),
                 );
             }
@@ -123,7 +136,7 @@ fn networks(
                 text(tr!("settings.network.wireless.available")).body().semibold();
                 spacer();
                 if looking || busy == Some(Action::Scan) {
-                    spinner().extent(Length::px(16.0));
+                    motion::swap(SCANNING, spinner().extent(Length::px(16.0)));
                 }
                 button(icon(MaterialSymbol::REFRESH))
                     .ghost()
@@ -138,7 +151,7 @@ fn networks(
                     if !network.in_use {
                         let saved = network.saved.clone();
                         let inspected = network.saved.clone();
-                        button(
+                        motion::unfold(network.ssid.name().into_owned(), button(
                             row! {
                                 icon(strength::symbol(Bars::from_strength(network.strength), network.security))
                                     .extent(Length::px(20.0))
@@ -173,7 +186,7 @@ fn networks(
                             Some(uuid) => network.start(uuid.clone()),
                             None => network.join(index),
                         })
-                        .fill_width();
+                        .fill_width());
                     }
                 }
             }

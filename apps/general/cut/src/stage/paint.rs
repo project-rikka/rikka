@@ -2,6 +2,7 @@ use cut_project::{Format, Region, Viewpoint, Visual};
 use cut_render::{Overrides, Request};
 use rikka_app::prelude::*;
 use rikka_figure_editing::{paint_band, paint_dashed, paint_grips, paint_line, paint_loop};
+use rikka_ui::motion;
 
 use super::anchor::paint_anchor;
 use super::gesture::Gesture;
@@ -20,6 +21,8 @@ const MARGIN: f32 = 12.0;
 const MEMBER_ALPHA: f32 = 0.6;
 const DASH: f32 = 6.0;
 const GAP: f32 = 4.0;
+const GUIDES: &str = "guides";
+const SELECTION: &str = "selection";
 
 impl Stage {
     pub(super) fn paint_stage(&self, state: &mut PointerState, ctx: &mut PaintCtx<'_>) {
@@ -59,8 +62,11 @@ impl Stage {
             match self.framing(view_scale(view)) {
                 Some(framing) => framing.paint(ctx, &viewing),
                 None => {
-                    self.paint_ranges(state, ctx, &viewing, &items);
-                    self.paint_selected(state, ctx, &viewing, &items, view, &overrides);
+                    let shown = self.selection_shown(state, ctx);
+                    ctx.with_opacity(shown, |ctx| {
+                        self.paint_ranges(state, ctx, &viewing, &items);
+                        self.paint_selected(state, ctx, &viewing, &items, view, &overrides);
+                    });
                 }
             }
         }
@@ -155,20 +161,42 @@ impl Stage {
         }
     }
 
-    fn paint_guides(&self, state: &PointerState, ctx: &mut PaintCtx<'_>, viewing: &Viewing) {
-        let Some(Gesture::Manipulating(manipulating)) = &state.gesture else {
-            return;
+    fn paint_guides(&self, state: &mut PointerState, ctx: &mut PaintCtx<'_>, viewing: &Viewing) {
+        let live = match &state.gesture {
+            Some(Gesture::Manipulating(manipulating)) => manipulating.guides().to_vec(),
+            _ => Vec::new(),
         };
+        let shown = ctx.progress(GUIDES, !live.is_empty(), motion::HOVER, motion::HOVER);
+        if !live.is_empty() {
+            state.guides = live;
+        }
+        if shown <= 0.0 {
+            return;
+        }
         let format = self.format();
         let (width, height) = (format.width as f32, format.height as f32);
-        let color = palette().warning;
-        for guide in manipulating.guides() {
+        let color = palette().warning.scale_alpha(shown);
+        for guide in &state.guides {
             let (from, to) = match *guide {
                 Guide::Down(x) => (Point::new(x, 0.0), Point::new(x, height)),
                 Guide::Across(y) => (Point::new(0.0, y), Point::new(width, y)),
             };
             paint_line(ctx, viewing.to_screen(from), viewing.to_screen(to), color);
         }
+    }
+
+    fn selection_shown(&self, state: &mut PointerState, ctx: &mut PaintCtx<'_>) -> f32 {
+        let selected = !self.selected.is_empty();
+        if state.gesture.is_some() {
+            state.selection_seen = true;
+            ctx.jump(SELECTION, 1.0_f32);
+            return 1.0;
+        }
+        if !state.selection_seen {
+            state.selection_seen = true;
+            ctx.jump(SELECTION, f32::from(u8::from(selected)));
+        }
+        ctx.progress(SELECTION, selected, motion::HOVER, motion::HOVER)
     }
 
     fn paint_selected(

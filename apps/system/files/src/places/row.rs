@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use files_core::Location;
 use files_drives::{Actions, VolumeId};
 use files_places::{Group, PlaceIcon, Sidebar};
-use rikka_ui::MaterialSymbol;
+use rikka_ui::{MaterialSymbol, hash_of};
 
 use crate::devices::Command;
 use crate::wording;
@@ -57,6 +57,14 @@ pub(crate) struct Row {
 }
 
 impl Row {
+    pub(crate) fn key(&self) -> u64 {
+        hash_of((
+            self.is_heading(),
+            &self.label,
+            self.at.as_ref().map(Location::as_str),
+        ))
+    }
+
     pub(crate) fn is_heading(&self) -> bool {
         matches!(self.kind, Kind::Heading)
     }

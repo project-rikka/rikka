@@ -2,11 +2,12 @@ use rikka_format::RelativeTime;
 use rikka_theme::Corner;
 use rikka_thread::Summary;
 use rikka_ui::{
-    Align, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette,
-    text, tr,
+    Align, Axis, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View,
+    fade, palette, text, tr,
 };
 use rikka_widgets::{
-    ControlSize, button, column, column_of, container, icon, row, scrollable, spacer,
+    AnimatedPosition, ControlSize, button, column, column_of, container, icon, row, scrollable,
+    spacer,
 };
 
 use crate::assistance::listed;
@@ -23,9 +24,13 @@ pub(super) fn view(panel: &Panel) -> Element {
     }
 
     let open = shown.thread.id().to_owned();
-    let rows = listed
-        .iter()
-        .map(|summary| entry(summary, summary.id() == open));
+    let rows = listed.iter().map(|summary| {
+        AnimatedPosition::default()
+            .along(Axis::Vertical)
+            .holding(entry(summary, summary.id() == open))
+            .transition(fade())
+            .keyed(summary.id().to_owned())
+    });
 
     scrollable(
         column_of(rows)

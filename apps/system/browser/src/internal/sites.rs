@@ -198,29 +198,33 @@ fn site_card(site: &SiteSettings) -> Element {
     });
     let zoom = site.zoom.map(|zoom| {
         let host = host.clone();
-        field(
-            tr!(
-                "browser.site.zoom",
-                percent = &format!("{:.0}", zoom * 100.0)
+        motion::unfold(
+            "zoom",
+            field(
+                tr!(
+                    "browser.site.zoom",
+                    percent = &format!("{:.0}", zoom * 100.0)
+                ),
+                button(text(tr!("browser.site.reset")))
+                    .secondary()
+                    .small()
+                    .on_press(move |shell: &mut Shell| shell.reset_site_zoom(host.clone())),
             ),
-            button(text(tr!("browser.site.reset")))
-                .secondary()
-                .small()
-                .on_press(move |shell: &mut Shell| shell.reset_site_zoom(host.clone())),
         )
-        .any()
     });
     let http = site.https_only_exception.then(|| {
         let host = host.clone();
-        field(
-            tr!("browser.sites.http"),
-            switch(true).on_toggle(move |shell: &mut Shell, on: bool| {
-                if !on {
-                    shell.forbid_http_from_settings(host.clone());
-                }
-            }),
+        motion::unfold(
+            "http",
+            field(
+                tr!("browser.sites.http"),
+                switch(true).on_toggle(move |shell: &mut Shell, on: bool| {
+                    if !on {
+                        shell.forbid_http_from_settings(host.clone());
+                    }
+                }),
+            ),
         )
-        .any()
     });
     let reset = site.clone();
     section(
@@ -248,20 +252,27 @@ pub(crate) fn view(shell: &Shell) -> Element {
         return status_page(MaterialSymbol::TUNE, tr!("browser.sites.private")).any();
     }
     match (*entry.status, entry.sites.is_empty()) {
-        (Status::Failed, _) => {
-            status_page(MaterialSymbol::WARNING, tr!("browser.sites.unreadable")).any()
+        (Status::Failed, _) => motion::swap(
+            "failed",
+            status_page(MaterialSymbol::WARNING, tr!("browser.sites.unreadable")),
+        ),
+        (Status::Waiting, true) => motion::swap(
+            "waiting",
+            container(spinner().extent(Length::px(20.0)))
+                .center()
+                .fill(),
+        ),
+        (_, true) => motion::swap(
+            "empty",
+            status_page(MaterialSymbol::TUNE, tr!("browser.sites.empty")),
+        ),
+        (_, false) => {
+            motion::swap(
+                "list",
+                page(entry.sites.iter().map(|site| {
+                    motion::unfold(site.host.clone(), animated_position(site_card(site)))
+                })),
+            )
         }
-        (Status::Waiting, true) => container(spinner().extent(Length::px(20.0)))
-            .center()
-            .fill()
-            .any(),
-        (_, true) => status_page(MaterialSymbol::TUNE, tr!("browser.sites.empty")).any(),
-        (_, false) => page(
-            entry
-                .sites
-                .iter()
-                .map(|site| site_card(site).keyed(site.host.clone())),
-        )
-        .any(),
     }
 }

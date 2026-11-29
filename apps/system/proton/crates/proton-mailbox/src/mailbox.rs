@@ -22,12 +22,31 @@ impl Invalidation {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Query {
+    keyword: Option<String>,
+    unread: bool,
+}
+
+impl Query {
+    fn of(ask: &Ask) -> Query {
+        Query {
+            keyword: ask.keyword.clone(),
+            unread: ask.unread,
+        }
+    }
+
+    fn is_plain(&self) -> bool {
+        self.keyword.is_none() && !self.unread
+    }
+}
+
 #[derive(Debug)]
 pub struct Mailbox {
-    folders: Vec<Folder>,
+    folders: Arc<Vec<Folder>>,
     shown: LabelId,
     rows: Arc<Vec<Row>>,
-    plain: bool,
+    query: Query,
     listed: bool,
     folder_rows: HashMap<LabelId, Arc<Vec<Row>>>,
     page: u32,
@@ -38,10 +57,10 @@ impl Mailbox {
     #[must_use]
     pub fn new() -> Mailbox {
         Mailbox {
-            folders: Vec::new(),
+            folders: Arc::new(Vec::new()),
             shown: SystemLabel::Inbox.id(),
             rows: Arc::new(Vec::new()),
-            plain: true,
+            query: Query::default(),
             listed: false,
             folder_rows: HashMap::new(),
             page: 0,
@@ -50,8 +69,13 @@ impl Mailbox {
     }
 
     #[must_use]
-    pub fn folders(&self) -> &[Folder] {
+    pub fn folders(&self) -> &Arc<Vec<Folder>> {
         &self.folders
+    }
+
+    #[must_use]
+    pub fn query(&self) -> &Query {
+        &self.query
     }
 
     #[must_use]
@@ -74,13 +98,13 @@ impl Mailbox {
         if self.shown == folder {
             return;
         }
-        if self.plain && !self.rows.is_empty() {
+        if self.query.is_plain() && !self.rows.is_empty() {
             self.folder_rows
                 .insert(self.shown.clone(), Arc::clone(&self.rows));
         }
         self.rows = self.folder_rows.get(&folder).cloned().unwrap_or_default();
         self.shown = folder;
-        self.plain = true;
+        self.query = Query::default();
         self.listed = false;
         self.page = 0;
         self.more = !self.rows.is_empty();
@@ -120,7 +144,7 @@ impl Mailbox {
         self.rows.is_empty()
     }
     pub fn set_folders(&mut self, folders: Vec<Folder>) {
-        self.folders = folders;
+        self.folders = Arc::new(folders);
         if !self.folders.iter().any(|folder| folder.id == self.shown) {
             self.shown = SystemLabel::Inbox.id();
         }
@@ -129,7 +153,7 @@ impl Mailbox {
     pub fn apply_listing(&mut self, listing: Listing, ask: &Ask) {
         self.more = listing.more;
         self.page = ask.page;
-        self.plain = ask.keyword.is_none() && !ask.unread;
+        self.query = Query::of(ask);
         self.listed = true;
         match ask.is_first() {
             true => self.rows = Arc::new(listing.rows),
@@ -149,7 +173,7 @@ impl Mailbox {
             return false;
         }
         self.rows = Arc::new(rows);
-        self.plain = true;
+        self.query = Query::default();
         self.page = 0;
         self.more = true;
         true
@@ -207,8 +231,7 @@ impl Mailbox {
         };
         let counted = counts.is_some();
         for count in counts.unwrap_or_default() {
-            if let Some(folder) = self
-                .folders
+            if let Some(folder) = Arc::make_mut(&mut self.folders)
                 .iter_mut()
                 .find(|folder| &folder.id == count.label_id())
             {

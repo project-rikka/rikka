@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use rikka_theme::Corner;
 use rikka_types::{CursorShape, Point, PointerButton, Rect};
-use rikka_ui::{Element, Event, EventCtx, PaintCtx, Quad, View, Widget, palette};
+use rikka_ui::{Element, Event, EventCtx, PaintCtx, Quad, View, Widget, motion, palette};
 use rikka_video::Keyframes;
 
 use crate::cut::Cut;
@@ -30,6 +30,9 @@ const KEPT_ALPHA: f32 = 0.22;
 const DROPPED_ALPHA: f32 = 0.5;
 
 const REACH: f32 = 16.0;
+
+const START: &str = "start";
+const END: &str = "end";
 
 pub(super) struct Timeline {
     pub(crate) cut: Cut,
@@ -109,9 +112,28 @@ impl Timeline {
         }
     }
 
-    fn paint_handle(&self, ctx: &mut PaintCtx<'_>, track: Rect, at: Duration) {
+    fn seated(
+        &self,
+        ctx: &mut PaintCtx<'_>,
+        state: &TimelineState,
+        handle: Grab,
+        track: Rect,
+    ) -> f32 {
+        let (key, at) = match handle {
+            Grab::End => (END, self.cut.end()),
+            Grab::Start | Grab::Playhead => (START, self.cut.start()),
+        };
+        let across = self.across(track, at);
+        if state.grabbed == Some(handle) {
+            ctx.jump(key, across);
+            return across;
+        }
+        ctx.animate_curve(key, across, motion::GLIDE)
+    }
+
+    fn paint_handle(&self, ctx: &mut PaintCtx<'_>, track: Rect, across: f32) {
         let palette = palette();
-        let x = self.across(track, at) - HANDLE / 2.0;
+        let x = across - HANDLE / 2.0;
         let handle = Rect::new(x, track.min_y(), HANDLE, track.height());
         ctx.draw_quad(Quad::new(handle).fill(palette.accent).radius(HANDLE_RADIUS));
 
@@ -128,7 +150,7 @@ impl Timeline {
 impl Widget for Timeline {
     type State = TimelineState;
 
-    fn paint(&self, _state: &mut TimelineState, ctx: &mut PaintCtx<'_>) {
+    fn paint(&self, state: &mut TimelineState, ctx: &mut PaintCtx<'_>) {
         let track = self.track(ctx.bounds());
         if track.size.is_empty() {
             return;
@@ -141,10 +163,8 @@ impl Widget for Timeline {
         );
         self.paint_marks(ctx, track);
 
-        let (start, end) = (
-            self.across(track, self.cut.start()),
-            self.across(track, self.cut.end()),
-        );
+        let start = self.seated(ctx, state, Grab::Start, track);
+        let end = self.seated(ctx, state, Grab::End, track);
         let selection = Rect::new(start, track.min_y(), (end - start).max(0.0), track.height());
         ctx.draw_quad(
             Quad::new(selection)
@@ -160,8 +180,8 @@ impl Widget for Timeline {
                 .radius(PLAYHEAD_RADIUS),
         );
 
-        self.paint_handle(ctx, track, self.cut.start());
-        self.paint_handle(ctx, track, self.cut.end());
+        self.paint_handle(ctx, track, start);
+        self.paint_handle(ctx, track, end);
     }
 
     fn event(&self, state: &mut TimelineState, event: &Event, ctx: &mut EventCtx<'_>) {

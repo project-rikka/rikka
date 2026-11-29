@@ -4,6 +4,7 @@ use music_blend::Blend;
 use music_core::Playlist;
 use music_library::Progress;
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::row;
 
 use crate::blocks::MediaLine;
@@ -19,7 +20,7 @@ const ENTRY: f32 = 52.0;
 const HEADING: f32 = 44.0;
 const DESTINATION: f32 = 40.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Heading {
     Blends,
     Playlists,
@@ -36,6 +37,27 @@ enum Line {
     Failed(String),
 }
 
+impl Line {
+    fn name(&self) -> u64 {
+        match self {
+            Line::Destination(_, _, place) => hash_of(("destination", place)),
+            Line::Scanning(_) => hash_of("scanning"),
+            Line::Heading(heading) => hash_of(("heading", heading)),
+            Line::Blend(blend) => hash_of(("blend", blend.id())),
+            Line::Playlist(playlist) => hash_of(("playlist", &playlist.id)),
+            Line::Loading => hash_of("loading"),
+            Line::Failed(_) => hash_of("failed"),
+        }
+    }
+
+    fn is_reachable(&self) -> bool {
+        matches!(
+            self,
+            Line::Destination(..) | Line::Blend(_) | Line::Playlist(_)
+        )
+    }
+}
+
 pub(crate) fn view(music: &Music) -> impl View {
     let current = music.nav().current().clone();
     let origin = music.nav().origin().clone();
@@ -50,16 +72,28 @@ pub(crate) fn view(music: &Music) -> impl View {
     }
     let syncing = music.blends().any_syncing();
     let linked = music.has_links();
+    let selected = lines
+        .iter()
+        .position(|line| match line {
+            Line::Blend(blend) => current == Place::Blend(blend.id().clone()),
+            Line::Playlist(playlist) => current == Place::Playlist(playlist.id.clone()),
+            _ => false,
+        })
+        .or_else(|| {
+            lines
+                .iter()
+                .position(|line| matches!(line, Line::Destination(_, _, place) if *place == origin))
+        });
+    let names: Vec<u64> = lines.iter().map(Line::name).collect();
+    let reachable: Vec<bool> = lines.iter().map(Line::is_reachable).collect();
     lazy_column(lines.len(), move |slot| match &lines[slot.index] {
         Line::Destination(symbol, title, place) => {
-            destination(*symbol, title.clone(), place.clone(), &origin).any()
+            destination(*symbol, title.clone(), place.clone(), slot.selected).any()
         }
         Line::Scanning(progress) => scan_line(*progress).unwrap_or_else(Element::empty),
         Line::Heading(heading) => heading_line(*heading, syncing, linked),
-        Line::Blend(blend) => blend_entry(blend, current == Place::Blend(blend.id().clone())),
-        Line::Playlist(playlist) => {
-            playlist_entry(playlist, current == Place::Playlist(playlist.id.clone()))
-        }
+        Line::Blend(blend) => blend_entry(blend, slot.selected),
+        Line::Playlist(playlist) => playlist_entry(playlist, slot.selected),
         Line::Loading => container(spinner().extent(Length::px(18.0)))
             .center()
             .height(ENTRY)
@@ -72,6 +106,10 @@ pub(crate) fn view(music: &Music) -> impl View {
     })
     .estimate(ENTRY)
     .padding(Inset::xy(Space::SNUG, Space::SNUG))
+    .selected(selected)
+    .lit(true)
+    .named(move |at| names[at])
+    .reachable(move |at| reachable[at])
     .width(SIDEBAR)
     .fill_height()
 }
@@ -187,17 +225,14 @@ fn heading_line(heading: Heading, syncing: bool, linked: bool) -> Element {
 fn blend_entry(blend: &Blend, chosen: bool) -> Element {
     let id = blend.id().clone();
     let artwork = blend.artwork();
-    let body = entry(
-        MediaLine {
-            artwork: &artwork,
-            side: 38.0,
-            title: blend.name().to_owned(),
-            subtitle: songs(blend.len()).to_string(),
-            lit: chosen,
-            trailing: None,
-        },
-        chosen,
-    )
+    let body = entry(MediaLine {
+        artwork: &artwork,
+        side: 38.0,
+        title: blend.name().to_owned(),
+        subtitle: songs(blend.len()).to_string(),
+        lit: chosen,
+        trailing: None,
+    })
     .on_press(move |music: &mut Music| music.go(Place::Blend(id.clone())))
     .fill();
     menus::target(Subject::Blend(blend.id().clone()), body)
@@ -207,17 +242,14 @@ fn blend_entry(blend: &Blend, chosen: bool) -> Element {
 
 fn playlist_entry(playlist: &Playlist, chosen: bool) -> Element {
     let id = playlist.id.clone();
-    let body = entry(
-        MediaLine {
-            artwork: &playlist.artwork,
-            side: 38.0,
-            title: playlist.name.clone(),
-            subtitle: playlist.owner.clone(),
-            lit: chosen,
-            trailing: None,
-        },
-        chosen,
-    )
+    let body = entry(MediaLine {
+        artwork: &playlist.artwork,
+        side: 38.0,
+        title: playlist.name.clone(),
+        subtitle: playlist.owner.clone(),
+        lit: chosen,
+        trailing: None,
+    })
     .on_press(move |music: &mut Music| music.go(Place::Playlist(id.clone())))
     .fill();
     menus::target(Subject::Playlist(playlist.clone()), body)
@@ -225,18 +257,13 @@ fn playlist_entry(playlist: &Playlist, chosen: bool) -> Element {
         .fill_width()
 }
 
-fn entry(line: MediaLine<'_>, chosen: bool) -> Container {
+fn entry(line: MediaLine<'_>) -> Container {
     container(line.view())
         .padding(Inset::xy(Space::SNUG, Space::TIGHT))
         .radius(Corner::Item)
-        .background(match chosen {
-            true => palette().accent.with_alpha(0.12),
-            false => Color::TRANSPARENT,
-        })
 }
 
-fn destination(symbol: MaterialSymbol, title: Label, place: Place, current: &Place) -> impl View {
-    let chosen = *current == place;
+fn destination(symbol: MaterialSymbol, title: Label, place: Place, chosen: bool) -> impl View {
     let tint = match chosen {
         true => palette().accent,
         false => palette().text,
@@ -255,10 +282,6 @@ fn destination(symbol: MaterialSymbol, title: Label, place: Place, current: &Pla
     )
     .padding(Inset::xy(Space::NORMAL, Space::SNUG))
     .radius(Corner::Panel)
-    .background(match chosen {
-        true => palette().accent.with_alpha(0.14),
-        false => Color::TRANSPARENT,
-    })
     .on_press(move |music: &mut Music| music.root(place.clone()))
     .height(DESTINATION)
     .fill_width()

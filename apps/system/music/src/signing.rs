@@ -24,11 +24,14 @@ fn centered(music: &Music) -> Element {
             spacer().height(Space::SNUG.px());
             step(music);
             if let Some(error_message) = music.error_message() {
-                text(error_message.to_owned())
-                    .caption()
-                    .danger()
-                    .align(TextAlign::Center)
-                    .fill_width();
+                motion::unfold(
+                    "error",
+                    text(error_message.to_owned())
+                        .caption()
+                        .danger()
+                        .align(TextAlign::Center)
+                        .fill_width(),
+                );
             }
         }
         .gap(Space::SNUG)
@@ -41,6 +44,15 @@ fn centered(music: &Music) -> Element {
 }
 
 fn step(music: &Music) -> Element {
+    let key = match music.stage() {
+        Stage::Connecting | Stage::Ready | Stage::Page(_) => "connecting",
+        Stage::Choosing => "choosing",
+        Stage::Browser { .. } => "browser",
+    };
+    motion::swap(key, current(music))
+}
+
+fn current(music: &Music) -> Element {
     match music.stage() {
         Stage::Connecting | Stage::Ready | Stage::Page(_) => column! {
             spinner();

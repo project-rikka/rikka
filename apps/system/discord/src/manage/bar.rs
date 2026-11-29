@@ -42,6 +42,6 @@ pub(crate) fn unsaved_bar(
     .background(tint.with_alpha(0.9))
     .radius(Corner::Control)
     .fill_width()
-    .transition(fade())
+    .transition(fade() + offset(0.0, 8.0))
     .any()
 }

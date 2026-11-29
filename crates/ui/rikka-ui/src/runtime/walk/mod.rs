@@ -70,6 +70,7 @@ pub(crate) struct Context {
     pub(crate) offset: Point,
     pub(crate) frame: Frame,
     pub(crate) focus_within: bool,
+    pub(crate) departing: bool,
     pub(crate) stack: u64,
 }
 
@@ -85,6 +86,7 @@ impl Context {
             offset: Point::ZERO,
             frame: Frame::default(),
             focus_within: false,
+            departing: false,
             stack: 0,
         }
     }
@@ -95,6 +97,7 @@ impl Context {
             && self.bounded == last.bounded
             && self.layer == last.layer
             && self.focus_within == last.focus_within
+            && self.departing == last.departing
             && self.stack == last.stack
             && self.at() == last.at()
             && matches!((self.framed_loose(), last.framed_loose()), (Some(now), Some(was)) if now == was)
@@ -143,6 +146,7 @@ pub(crate) struct NodeGeometry {
     pub(crate) hovered: bool,
     pub(crate) focused: bool,
     pub(crate) focus_within: bool,
+    pub(crate) departing: bool,
     pub(crate) background: Option<Color>,
     pub(crate) children: u64,
     pub(crate) frame: Frame,

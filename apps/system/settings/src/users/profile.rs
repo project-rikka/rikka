@@ -11,6 +11,9 @@ use crate::users::component::{Link, Report, Users};
 const FACE: f32 = 88.0;
 const INITIAL: f32 = 0.42;
 const ACCOUNTS_DAEMON: &str = "services.accounts-daemon.enable";
+const REMOVE_PICTURE: &str = "settings-users-remove-picture";
+const PHOTO: &str = "settings-users-photo";
+const INITIAL_FACE: &str = "settings-users-initial";
 
 pub(crate) fn view(users: &Users) -> impl View {
     let editable = users.accounts().is_some() && !users.busy;
@@ -41,10 +44,13 @@ pub(crate) fn view(users: &Users) -> impl View {
                     .enabled(editable)
                     .on_press(Users::choose_picture);
                 if users.has_picture() {
-                    button(tr!("settings.users.remove-picture"))
-                        .ghost()
-                        .enabled(editable)
-                        .on_press(Users::remove_picture);
+                    motion::unfold(
+                        REMOVE_PICTURE,
+                        button(tr!("settings.users.remove-picture"))
+                            .ghost()
+                            .enabled(editable)
+                            .on_press(Users::remove_picture),
+                    );
                 }
             }
             .gap(Space::SNUG);
@@ -61,7 +67,9 @@ fn face(users: &Users) -> Element {
             .radius(round)
             .width(Length::px(FACE))
             .height(Length::px(FACE))
-            .build(),
+            .build()
+            .keyed(PHOTO)
+            .transition(fade()),
         None => container(
             text(Label::from(
                 users.who().map(Entry::initial).unwrap_or_default(),
@@ -75,7 +83,9 @@ fn face(users: &Users) -> Element {
         .radius(round)
         .width(Length::px(FACE))
         .height(Length::px(FACE))
-        .build(),
+        .build()
+        .keyed(INITIAL_FACE)
+        .transition(fade()),
     }
 }
 

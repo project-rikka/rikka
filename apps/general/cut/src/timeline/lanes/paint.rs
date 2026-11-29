@@ -9,6 +9,7 @@ use rikka_app::prelude::*;
 use super::hit::{self, DISCLOSURE};
 use super::parts::{self, Parts};
 use super::sound::Sound;
+use super::staging::Staging;
 use super::strip::{Requests, Strip};
 use super::transition_spans::{self, DropTarget};
 use super::trimming::Trimming;
@@ -16,11 +17,15 @@ use super::wave::{AudioLevel, Wave};
 use super::{Disclosure, wedges};
 use crate::live::LivePreview;
 use crate::media_previews::{Display, MediaPreviews};
+use crate::timeline::appearing::{self, Band};
 use crate::timeline::lanes::grab::{Grab, Moving};
 use crate::timeline::markers;
 use crate::timeline::rows::{Row, Rows};
 use crate::timeline::scale::Scale;
+use crate::timeline::snapping;
 use crate::wording;
+use rikka_ui::motion;
+use rikka_widgets::paint_twistie;
 
 const NAME: f32 = 11.5;
 const NAME_LINE: f32 = 16.0;
@@ -35,8 +40,10 @@ const GHOST: f32 = 0.5;
 const SHADE: f32 = 0.04;
 const LOCKED_SHADE: f32 = 0.12;
 const MARKED: f32 = 0.08;
+const MARKS: &str = "marks";
+const LANDING: &str = "landing";
+const LANDING_AT: &str = "landing-at";
 const LINE: f32 = 1.0;
-const SNAP_LINE: f32 = 1.5;
 const BAND: f32 = 0.16;
 const ARRIVAL: f32 = 2.0;
 const RANGE_HUE: f32 = 0.45;
@@ -53,6 +60,7 @@ pub(crate) struct Scene<'a> {
     pub(crate) rows: &'a Rows,
     pub(crate) scale: &'a Scale,
     pub(crate) selected: &'a BTreeSet<ClipId>,
+    pub(crate) staging: &'a Staging,
     pub(crate) edit_point: Option<EditPoint>,
     pub(crate) offline: &'a BTreeSet<MediaId>,
     pub(crate) disclosure: Option<Disclosure>,
@@ -101,7 +109,7 @@ impl Scene<'_> {
         grab: Option<&Grab>,
         arrival: Option<(Row, i64)>,
         drop_target: Option<DropTarget>,
-    ) {
+    ) -> Vec<ClipId> {
         let palette = palette();
         self.media_previews.watch();
         ctx.draw_quad(Quad::new(self.bounds).fill(palette.background));
@@ -157,12 +165,19 @@ impl Scene<'_> {
                     look,
                     animation_presets,
                 };
-                self.paint_body(ctx, body, bodied, Some(&mut painters));
+                let arrived = self.staging.arrival(ctx, clip.id());
+                match arrived < 1.0 {
+                    true => ctx.with_opacity(arrived, |ctx| {
+                        self.paint_body(ctx, body, bodied, Some(&mut painters))
+                    }),
+                    false => self.paint_body(ctx, body, bodied, Some(&mut painters)),
+                }
             }
         }
         if let Some(filmstrips) = self.media_previews.filmstrips() {
             painters.requests.submit(filmstrips);
         }
+        let departed = self.paint_leaving(ctx);
         self.paint_passages(ctx, grab);
         match grab {
             Some(Grab::Moving(moving)) if moving.has_moved() => self.paint_moving(ctx, moving),
@@ -177,21 +192,56 @@ impl Scene<'_> {
             }
             _ => {}
         }
-        if let Some((row, frame)) = arrival {
-            let x = self.bounds.x() + self.scale.x_of(frame as f64);
+        let snapped = match grab {
+            Some(Grab::Moving(moving)) if moving.has_moved() => moving.snapped,
+            Some(Grab::Trimming(trimming)) => trimming.snapped,
+            _ => None,
+        };
+        snapping::paint(ctx, self.bounds, self.scale, snapped);
+        let landing = arrival.map(|(row, frame)| {
+            let x = self.scale.x_of(frame as f64);
+            Rect::new(x - ARRIVAL / 2.0, row.top, ARRIVAL, row.height)
+        });
+        let landed = ctx.progress(LANDING, landing.is_some(), motion::HOVER, motion::HOVER);
+        if let Some(rect) = ctx
+            .hold(LANDING_AT, landing, motion::DRAG)
+            .filter(|_| landed > 0.0)
+        {
             ctx.draw_quad(
-                Quad::new(Rect::new(
-                    x - ARRIVAL / 2.0,
-                    self.bounds.y() + row.top,
-                    ARRIVAL,
-                    row.height,
-                ))
-                .fill(palette.accent),
+                Quad::new(rect.translate(self.origin())).fill(palette.accent.scale_alpha(landed)),
             );
         }
         if let Some(drop_target) = drop_target {
             transition_spans::paint_landing(ctx, self.origin(), drop_target);
         }
+        departed
+    }
+
+    fn paint_leaving(&self, ctx: &mut PaintCtx<'_>) -> Vec<ClipId> {
+        let mut done = Vec::new();
+        for leaving in self.staging.leaving() {
+            let id = leaving.clip();
+            let located = leaving.project().locate(id);
+            let (Some((index, clip)), true) = (located, self.project.locate(id).is_none()) else {
+                done.push(id);
+                continue;
+            };
+            let fade = self.staging.departure(ctx, id);
+            if fade <= 0.0 {
+                done.push(id);
+                continue;
+            }
+            let layer: &Layer = &leaving.project().layers()[index];
+            let body = self.body(&self.rows.layer_row(index), clip.start(), clip.end());
+            let bodied = ClipBody {
+                layer,
+                clip,
+                look: Look::Placed,
+                animation_presets: clip.animation_presets(),
+            };
+            ctx.with_opacity(fade, |ctx| self.paint_body(ctx, body, bodied, None));
+        }
+        done
     }
 
     fn origin(&self) -> Point {
@@ -262,15 +312,20 @@ impl Scene<'_> {
 
     fn paint_marks(&self, ctx: &mut PaintCtx<'_>) {
         let marks = self.project.marks();
-        if marks.mark_in.is_none() && marks.mark_out.is_none() {
+        let span = (marks.mark_in.is_some() || marks.mark_out.is_some()).then(|| {
+            let to = marks
+                .mark_out
+                .map_or(self.project.end().max(1) as f64, |out| (out + 1) as f64);
+            (
+                self.scale.x_of(marks.mark_in.unwrap_or(0) as f64),
+                self.scale.x_of(to),
+            )
+        });
+        let Some(Band { left, right, shown }) = appearing::band(ctx, MARKS, span) else {
             return;
-        }
-        let from = marks.mark_in.unwrap_or(0) as f64;
-        let to = marks
-            .mark_out
-            .map_or(self.project.end().max(1) as f64, |out| (out + 1) as f64);
-        let left = self.bounds.x() + self.scale.x_of(from).max(0.0);
-        let right = self.bounds.x() + self.scale.x_of(to).min(self.bounds.width());
+        };
+        let left = self.bounds.x() + left.max(0.0);
+        let right = self.bounds.x() + right.min(self.bounds.width());
         if right <= left {
             return;
         }
@@ -281,7 +336,7 @@ impl Scene<'_> {
                 right - left,
                 self.bounds.height(),
             ))
-            .fill(palette().accent.scale_alpha(MARKED)),
+            .fill(palette().accent.scale_alpha(MARKED * shown)),
         );
     }
 
@@ -324,13 +379,14 @@ impl Scene<'_> {
             Source::Footage { .. } => palette.success,
         };
         let selected = self.selected.contains(&clip.id());
+        let lit = self.staging.lit(ctx, clip.id(), selected);
         let factor = match (look, layer.is_shown()) {
             (Look::Lifted, _) => LIFTED,
             (Look::Ghost, _) => GHOST,
             (Look::Placed, false) => HIDDEN,
             (Look::Placed, true) => 1.0,
         };
-        let fill = hue.scale_alpha(if selected { SELECTED_FILL } else { FILL } * factor);
+        let fill = hue.scale_alpha((FILL + (SELECTED_FILL - FILL) * lit) * factor);
         let ink = palette.text.scale_alpha(factor);
         ctx.draw_quad(Quad::new(body).fill(fill).radius(Corner::Detail));
         let parts = Parts::layout(body, media.filter(|_| !offline && look != Look::Ghost));
@@ -341,15 +397,17 @@ impl Scene<'_> {
         for wedge in wedges::wedges(start, length, animation_presets) {
             wedges::paint(ctx, body, self.bounds.x(), self.scale, &wedge, ink);
         }
-        if selected && look == Look::Placed {
-            self.paint_keys(ctx, body, clip, ink);
-            if parts.picture.is_some() || parts.sound.is_some() {
-                ctx.draw_quad(
-                    Quad::new(body)
-                        .stroke(SELECTED_EDGE, palette.selection)
-                        .radius(Corner::Detail),
-                );
-            }
+        if lit > 0.0 && look == Look::Placed {
+            ctx.with_opacity(lit, |ctx| {
+                self.paint_keys(ctx, body, clip, ink);
+                if parts.picture.is_some() || parts.sound.is_some() {
+                    ctx.draw_quad(
+                        Quad::new(body)
+                            .stroke(SELECTED_EDGE, palette.selection)
+                            .radius(Corner::Detail),
+                    );
+                }
+            });
         }
         if look == Look::Placed {
             self.paint_clip_markers(ctx, &parts, clip);
@@ -363,18 +421,17 @@ impl Scene<'_> {
                 hit::disclosure(from, to).map(|(left, _)| (left, disclosure.open))
             });
         if let Some((left, open)) = disclosed {
-            let symbol = match open {
-                true => MaterialSymbol::ARROW_DROP_DOWN,
-                false => MaterialSymbol::ARROW_RIGHT,
-            };
-            ctx.draw_icon(
-                Rect::from_center(
-                    Point::new(self.bounds.x() + left + DISCLOSURE / 2.0, middle),
-                    Size::new(DISCLOSURE, DISCLOSURE),
-                ),
-                IconGlyph::from(symbol).spec(DISCLOSURE),
-                ink,
-            );
+            ctx.motion_scope(clip.id(), |ctx| {
+                paint_twistie(
+                    ctx,
+                    Rect::from_center(
+                        Point::new(self.bounds.x() + left + DISCLOSURE / 2.0, middle),
+                        Size::new(DISCLOSURE, DISCLOSURE),
+                    ),
+                    open,
+                    ink,
+                )
+            });
         }
 
         if body.width() - NAME_PAD * 2.0 < NAME {
@@ -548,11 +605,9 @@ impl Scene<'_> {
             let layer = &self.project.layers()[index];
             self.paint_body(ctx, body, ClipBody::ghost(layer, clip), None);
         }
-        self.paint_snap(ctx, moving.snapped);
     }
 
     fn paint_trimming(&self, ctx: &mut PaintCtx<'_>, trimming: &Trimming) {
-        self.paint_snap(ctx, trimming.snapped);
         let Some(clip) = trimming.trim.moving(self.project).first().copied() else {
             return;
         };
@@ -586,22 +641,6 @@ impl Scene<'_> {
                 .no_wrap()
                 .align(TextAlign::Center),
             palette.text,
-        );
-    }
-
-    fn paint_snap(&self, ctx: &mut PaintCtx<'_>, snapped: Option<i64>) {
-        let Some(frame) = snapped else {
-            return;
-        };
-        let x = self.bounds.x() + self.scale.x_of(frame as f64);
-        ctx.draw_quad(
-            Quad::new(Rect::new(
-                x - SNAP_LINE / 2.0,
-                self.bounds.y(),
-                SNAP_LINE,
-                self.bounds.height(),
-            ))
-            .fill(palette().warning),
         );
     }
 }

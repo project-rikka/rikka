@@ -22,8 +22,10 @@ pub(super) fn favorites(shell: &Shell) -> Element {
         .collect();
     let count = rows.len();
     let cells = rows.into_iter().map(|row| {
-        animated_position(component_with(|shell: &Shell| shell, row, cells::row))
-            .keyed(key_of(RailCell::Row(row)))
+        motion::mark(
+            key_of(RailCell::Row(row)),
+            animated_position(component_with(|shell: &Shell| shell, row, cells::row)),
+        )
     });
     let list = drop_list(
         DropLayout::Rows {
@@ -47,8 +49,10 @@ pub(super) fn pinned(shell: &Shell) -> Element {
     let lines = model.pinned.lines(space);
     let cells = lines.iter().map(|line| {
         let row = Row::Pin(line.item);
-        animated_position(component_with(|shell: &Shell| shell, row, cells::row))
-            .keyed(key_of(RailCell::Row(row)))
+        motion::mark(
+            key_of(RailCell::Row(row)),
+            animated_position(component_with(|shell: &Shell| shell, row, cells::row)),
+        )
     });
     let folders = lines.iter().map(|line| line.folder().is_some()).collect();
     let count = lines.len();
@@ -72,13 +76,15 @@ pub(super) fn today(shell: &Shell) -> Element {
     let cells = entries.into_iter().map(|entry| match entry {
         Entry::Tab(tab) => {
             let row = Row::Tab(tab);
-            animated_position(component_with(|shell: &Shell| shell, row, cells::row))
-                .keyed(key_of(RailCell::Row(row)))
+            motion::mark(
+                key_of(RailCell::Row(row)),
+                animated_position(component_with(|shell: &Shell| shell, row, cells::row)),
+            )
         }
-        Entry::Group(group) => {
-            animated_position(component_with(|shell: &Shell| shell, group, rail_cell))
-                .keyed(key_of(RailCell::Group(group)))
-        }
+        Entry::Group(group) => motion::mark(
+            key_of(RailCell::Group(group)),
+            animated_position(component_with(|shell: &Shell| shell, group, rail_cell)),
+        ),
     });
     drop_list(
         DropLayout::Rows {

@@ -4,7 +4,7 @@ use rikka_power::Action;
 use rikka_types::{Color, CornerRadii};
 use rikka_ui::{
     Align, Element, Family, Inset, Justify, Label, Length, MaterialSymbol, Motion, Space, Spring,
-    Styled, TextStyled, View, font, text, tr,
+    Styled, TextStyled, View, font, motion, text, tr,
 };
 use rikka_widgets::{
     ControlSize, ImageFit, button, column, column_of, container, icon, image, row, spacer, spinner,
@@ -26,6 +26,11 @@ const GLASS_EDGE: Color = Color::rgba(1.0, 1.0, 1.0, 0.22);
 const RING: Color = Color::rgba(1.0, 1.0, 1.0, 0.32);
 
 const DAY: &str = "%A, %-d %B";
+
+const CAPS: &str = "lock.caps";
+const CHECKING: &str = "lock.checking";
+const LAYOUT: &str = "lock.layout";
+const SENDING: &str = "lock.sending";
 
 const TOP: f32 = 0.11;
 const CLOCK: f32 = 128.0;
@@ -80,20 +85,27 @@ fn clock(guard: &Guard) -> Element {
         .now(Period::Minute)
         .to_zoned(TimeZone::system());
     let day = now.strftime(DAY).to_string();
+    let time = dates::time(now.hour(), now.minute());
     column! {
-        text(dates::time(now.hour(), now.minute()))
-            .family(Family::parse(font::INTER_DISPLAY))
-            .text_size(CLOCK)
-            .line_height(CLOCK_LINE)
-            .bold()
-            .color(INK)
-            .no_wrap();
-        text(Label::from(day))
-            .family(Family::parse(font::INTER_DISPLAY))
-            .text_size(DATE)
-            .semibold()
-            .color(INK)
-            .no_wrap();
+        motion::roll(
+            time.clone(),
+            text(time)
+                .family(Family::parse(font::INTER_DISPLAY))
+                .text_size(CLOCK)
+                .line_height(CLOCK_LINE)
+                .bold()
+                .color(INK)
+                .no_wrap(),
+        );
+        motion::roll(
+            day.clone(),
+            text(Label::from(day))
+                .family(Family::parse(font::INTER_DISPLAY))
+                .text_size(DATE)
+                .semibold()
+                .color(INK)
+                .no_wrap(),
+        );
     }
     .align_items(Align::Center)
     .build()
@@ -145,17 +157,22 @@ fn face(guard: &Guard, gate: &Gate) -> Element {
 fn field(guard: &Guard, gate: &Gate) -> Element {
     let question = gate.question();
     let trailing = match gate.is_checking() {
-        true => spinner().extent(Length::px(SUBMIT)).color(SOFT_INK).build(),
-        false => button(
-            icon(MaterialSymbol::ARROW_FORWARD)
-                .extent(Length::px(SUBMIT))
-                .color(INK),
-        )
-        .icon_only()
-        .ghost()
-        .control_size(ControlSize::Small)
-        .on_press(Guard::submit)
-        .build(),
+        true => motion::mark(
+            CHECKING,
+            spinner().extent(Length::px(SUBMIT)).color(SOFT_INK),
+        ),
+        false => motion::mark(
+            SENDING,
+            button(
+                icon(MaterialSymbol::ARROW_FORWARD)
+                    .extent(Length::px(SUBMIT))
+                    .color(INK),
+            )
+            .icon_only()
+            .ghost()
+            .control_size(ControlSize::Small)
+            .on_press(Guard::submit),
+        ),
     };
     let typing = text_field(gate.typed())
         .plain(true)
@@ -221,13 +238,22 @@ fn notes(guard: &Guard, gate: &Gate) -> Element {
     });
     column! {
         if let Some((label, ink)) = notice {
-            text(label).text_size(NOTE).medium().color(ink).no_wrap();
+            motion::unfold(
+                label.as_str().to_owned(),
+                text(label).text_size(NOTE).medium().color(ink).no_wrap(),
+            );
         }
         if typing.caps_lock {
-            note(MaterialSymbol::KEYBOARD_CAPSLOCK, tr!("shell.lock.caps-lock"));
+            motion::unfold(
+                CAPS,
+                note(MaterialSymbol::KEYBOARD_CAPSLOCK, tr!("shell.lock.caps-lock")),
+            );
         }
         if let Some(layout) = layout {
-            note(MaterialSymbol::KEYBOARD, Label::from(layout));
+            motion::unfold(
+                (LAYOUT, layout.clone()),
+                note(MaterialSymbol::KEYBOARD, Label::from(layout)),
+            );
         }
     }
     .gap(Space::TIGHT)

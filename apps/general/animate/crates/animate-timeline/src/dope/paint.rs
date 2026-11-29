@@ -12,8 +12,10 @@ use animate_ui::{LEFT_HAND_TINT, PIN_TINT, RIGHT_HAND_TINT};
 use rikka_app::prelude::*;
 use rikka_model::mmd::FRAMES_PER_SECOND;
 use rikka_timeline::{KeyGlyph, KeyShape, Ticks};
+use rikka_ui::motion;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::arrivals::{Pops, lane_of};
 use super::hit::row_keys;
 use super::{Names, hold, pour};
 use crate::layout::{self, Geometry, NAMES_WIDTH, Row};
@@ -55,6 +57,12 @@ const LINEAR: Color = Color::rgb(0.65, 0.65, 0.7);
 const STEP: Color = Color::rgb(0.75, 0.45, 1.0);
 const SETTLE: Color = Color::rgb(0.2, 0.8, 0.8);
 const LEADING_INSET: f32 = 0.12;
+const SELECTION: f32 = 0.55;
+const ARRIVING: f32 = 0.4;
+const OPENED: &str = "animate.dope.opened";
+const TWISTED: &str = "animate.dope.twisted";
+const CHOSEN_AT: &str = "animate.dope.chosen.at";
+const CHOSEN_SHOWN: &str = "animate.dope.chosen.shown";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Moving {
@@ -114,12 +122,13 @@ pub(crate) fn sheet(
     board: &Board,
     names: &Names,
     moving: &Moving,
+    pops: &Pops,
 ) {
     let palette = palette();
     let bounds = geometry.bounds;
     let keys = geometry.keys();
     ctx.draw_quad(Quad::new(keys).fill(palette.surface));
-    rows(ctx, geometry, board, names, moving);
+    rows(ctx, geometry, board, names, moving, pops);
     ruler(ctx, geometry, board.length);
     cached(ctx, geometry, &board.liquid);
     ctx.draw_quad(
@@ -151,6 +160,39 @@ pub(crate) fn selection(ctx: &mut PaintCtx<'_>, geometry: &Geometry, area: Rect)
                 .stroke(LINE, accent),
         );
     });
+}
+
+fn chosen_band(ctx: &mut PaintCtx<'_>, geometry: &Geometry, board: &Board) {
+    let target = board.chosen.and_then(|chosen| {
+        let at = board.rows.iter().position(|row| *row == chosen)?;
+        Some(Point::new(
+            layout::height(&board.rows[..at]),
+            chosen.height(),
+        ))
+    });
+    let present = ctx.presence(CHOSEN_SHOWN, target.is_some(), motion::COLOR, motion::COLOR);
+    let placed = match target {
+        Some(target) => {
+            if present <= 0.0 {
+                ctx.jump(CHOSEN_AT, target);
+            }
+            Some(ctx.animate_curve(CHOSEN_AT, target, motion::GLIDE))
+        }
+        None => ctx.hold::<Point>(CHOSEN_AT, None, motion::GLIDE),
+    };
+    if let Some(placed) = placed
+        && present > 0.0
+    {
+        let bounds = geometry.bounds;
+        let band = Rect::new(
+            bounds.x(),
+            geometry.top_at(placed.x),
+            bounds.width(),
+            placed.y,
+        );
+        let fill = palette().selection.scale_alpha(SELECTION);
+        ctx.with_opacity(present, |ctx| ctx.draw_quad(Quad::new(band).fill(fill)));
+    }
 }
 
 fn ruler(ctx: &mut PaintCtx<'_>, geometry: &Geometry, length: u32) {
@@ -227,6 +269,7 @@ fn rows(
     board: &Board,
     names: &Names,
     moving: &Moving,
+    pops: &Pops,
 ) {
     let palette = palette();
     let keys = geometry.keys();
@@ -241,7 +284,9 @@ fn rows(
     let metrics = TextRun::new("", TEXT).no_wrap();
     let (from, to) = geometry.frames_shown();
 
+    let mut reveals: FxHashMap<usize, f32> = FxHashMap::default();
     ctx.clipped(area, |ctx| {
+        chosen_band(ctx, geometry, board);
         let mut top = geometry.row_top(&board.rows, 0);
         for row in &board.rows {
             let height = row.height();
@@ -254,139 +299,182 @@ fn rows(
                 break;
             }
 
-            if board.chosen == Some(*row) {
-                ctx.draw_quad(Quad::new(band).fill(palette.selection.scale_alpha(0.55)));
+            if let Row::Group(index) = *row {
+                let group = &board.sheet.groups()[index];
+                if group.opens() && !group.kind.stays_open() {
+                    let open = board.open.contains(&index);
+                    let shown =
+                        ctx.presence((OPENED, index), open, motion::ARRIVAL, motion::ARRIVAL);
+                    reveals.insert(index, shown);
+                }
             }
-            ctx.draw_quad(
-                Quad::new(Rect::new(band.x(), band.max_y() - LINE, band.width(), LINE))
-                    .fill(palette.outline.scale_alpha(0.35)),
-            );
-
-            let numbered: Label;
-            let titled: std::borrow::Cow<'_, str>;
-            let (indent, glyph, name, ink): (f32, Option<MaterialSymbol>, &str, Color) = match *row
-            {
-                Row::Sound => (
-                    INSET,
-                    Some(MaterialSymbol::MUSIC_NOTE),
-                    names.sound.as_deref().unwrap_or_default(),
-                    palette.text,
-                ),
-                Row::Pour => (
-                    INSET,
-                    Some(MaterialSymbol::WATER_DROP),
-                    names.pour.as_str(),
-                    palette.text,
-                ),
-                Row::Hold(lane) => {
-                    let lane = board.sheet.holding()[lane].lane;
-                    numbered = names.hold_label(lane);
-                    let glyph = match lane {
-                        HoldLane::Hand(_) => MaterialSymbol::BACK_HAND,
-                        HoldLane::Pin(_) => MaterialSymbol::PUSH_PIN,
-                    };
-                    (INSET, Some(glyph), numbered.as_str(), palette.text)
-                }
-                Row::Group(index) => {
-                    let group = &board.sheet.groups()[index];
-                    let glyph = (group.opens() && !group.kind.stays_open()).then(|| {
-                        match board.open.contains(&index) {
-                            true => MaterialSymbol::EXPAND_MORE,
-                            false => MaterialSymbol::CHEVRON_RIGHT,
-                        }
-                    });
-                    let ink = match layout::is_muted(group) {
-                        true => palette.text_muted,
-                        false => palette.text,
-                    };
-                    titled = names.group_name(group);
-                    (INSET, glyph, &*titled, ink)
-                }
-                Row::Track(group, track) => {
-                    let owner = &board.sheet.groups()[group];
-                    let ink = match layout::is_muted(owner) {
-                        true => palette.text_muted,
-                        false => palette.text,
-                    };
-                    (INDENT, None, names.track_name(&owner.tracks[track]), ink)
-                }
+            let revealed = match *row {
+                Row::Track(group, _) => reveals.get(&group).copied().unwrap_or(1.0),
+                _ => 1.0,
             };
-            if let Some(glyph) = glyph {
-                ctx.draw_icon(
-                    Rect::new(
+            ctx.with_opacity(revealed, |ctx| {
+                ctx.draw_quad(
+                    Quad::new(Rect::new(band.x(), band.max_y() - LINE, band.width(), LINE))
+                        .fill(palette.outline.scale_alpha(0.35)),
+                );
+
+                let numbered: Label;
+                let titled: std::borrow::Cow<'_, str>;
+                let (indent, glyph, name, ink): (f32, Option<MaterialSymbol>, &str, Color) =
+                    match *row {
+                        Row::Sound => (
+                            INSET,
+                            Some(MaterialSymbol::MUSIC_NOTE),
+                            names.sound.as_deref().unwrap_or_default(),
+                            palette.text,
+                        ),
+                        Row::Pour => (
+                            INSET,
+                            Some(MaterialSymbol::WATER_DROP),
+                            names.pour.as_str(),
+                            palette.text,
+                        ),
+                        Row::Hold(lane) => {
+                            let lane = board.sheet.holding()[lane].lane;
+                            numbered = names.hold_label(lane);
+                            let glyph = match lane {
+                                HoldLane::Hand(_) => MaterialSymbol::BACK_HAND,
+                                HoldLane::Pin(_) => MaterialSymbol::PUSH_PIN,
+                            };
+                            (INSET, Some(glyph), numbered.as_str(), palette.text)
+                        }
+                        Row::Group(index) => {
+                            let group = &board.sheet.groups()[index];
+                            let glyph = (group.opens() && !group.kind.stays_open()).then(|| {
+                                match board.open.contains(&index) {
+                                    true => MaterialSymbol::EXPAND_MORE,
+                                    false => MaterialSymbol::CHEVRON_RIGHT,
+                                }
+                            });
+                            let ink = match layout::is_muted(group) {
+                                true => palette.text_muted,
+                                false => palette.text,
+                            };
+                            titled = names.group_name(group);
+                            (INSET, glyph, &*titled, ink)
+                        }
+                        Row::Track(group, track) => {
+                            let owner = &board.sheet.groups()[group];
+                            let ink = match layout::is_muted(owner) {
+                                true => palette.text_muted,
+                                false => palette.text,
+                            };
+                            (INDENT, None, names.track_name(&owner.tracks[track]), ink)
+                        }
+                    };
+                if let Row::Group(index) = *row
+                    && glyph.is_some()
+                {
+                    let open = ctx.presence(
+                        (TWISTED, index),
+                        board.open.contains(&index),
+                        motion::MORPH,
+                        motion::MORPH,
+                    );
+                    let rect = Rect::new(
                         band.x() + indent,
                         band.y() + (height - GLYPH) / 2.0,
                         GLYPH,
                         GLYPH,
+                    );
+                    ctx.with_opacity(1.0 - open, |ctx| {
+                        ctx.draw_icon(
+                            rect,
+                            IconGlyph::from(MaterialSymbol::CHEVRON_RIGHT).spec(GLYPH),
+                            palette.text_muted,
+                        );
+                    });
+                    ctx.with_opacity(open, |ctx| {
+                        ctx.draw_icon(
+                            rect,
+                            IconGlyph::from(MaterialSymbol::EXPAND_MORE).spec(GLYPH),
+                            palette.text_muted,
+                        );
+                    });
+                } else if let Some(glyph) = glyph {
+                    ctx.draw_icon(
+                        Rect::new(
+                            band.x() + indent,
+                            band.y() + (height - GLYPH) / 2.0,
+                            GLYPH,
+                            GLYPH,
+                        ),
+                        IconGlyph::from(glyph).spec(GLYPH),
+                        palette.text_muted,
+                    );
+                }
+                let text_left = band.x() + indent + GLYPH + 4.0;
+                let room = bounds.x() + NAMES_WIDTH - text_left - INSET;
+                let line = fitted_line(&metrics.clone().content(name), room);
+                let mut run = TextRun::new(line.text.as_str(), TEXT).no_wrap();
+                if matches!(row, Row::Group(_)) {
+                    run = run.medium();
+                }
+                ctx.draw_text(
+                    Rect::new(
+                        text_left,
+                        band.y() + (height - TEXT_LINE) / 2.0,
+                        line.width + 2.0,
+                        TEXT_LINE,
                     ),
-                    IconGlyph::from(glyph).spec(GLYPH),
-                    palette.text_muted,
+                    run,
+                    ink,
                 );
-            }
-            let text_left = band.x() + indent + GLYPH + 4.0;
-            let room = bounds.x() + NAMES_WIDTH - text_left - INSET;
-            let line = fitted_line(&metrics.clone().content(name), room);
-            let mut run = TextRun::new(line.text.as_str(), TEXT).no_wrap();
-            if matches!(row, Row::Group(_)) {
-                run = run.medium();
-            }
-            ctx.draw_text(
-                Rect::new(
-                    text_left,
-                    band.y() + (height - TEXT_LINE) / 2.0,
-                    line.width + 2.0,
-                    TEXT_LINE,
-                ),
-                run,
-                ink,
-            );
 
-            ctx.clipped(Rect::new(keys.x(), band.y(), keys.width(), height), |ctx| {
-                let (group, size, highlighted) = match *row {
-                    Row::Sound => {
-                        if let Some(peaks) = &board.peaks {
-                            wave(ctx, geometry, peaks, band);
+                ctx.clipped(Rect::new(keys.x(), band.y(), keys.width(), height), |ctx| {
+                    let (group, size, highlighted) = match *row {
+                        Row::Sound => {
+                            if let Some(peaks) = &board.peaks {
+                                wave(ctx, geometry, peaks, band);
+                            }
+                            return;
                         }
-                        return;
-                    }
-                    Row::Pour => {
-                        if let Some(pouring) = board.sheet.pouring() {
-                            pour(ctx, geometry, band, pouring, moving);
+                        Row::Pour => {
+                            if let Some(pouring) = board.sheet.pouring() {
+                                pour(ctx, geometry, band, pouring, moving);
+                            }
+                            return;
                         }
-                        return;
-                    }
-                    Row::Hold(lane) => {
-                        let row = &board.sheet.holding()[lane];
-                        holds(ctx, geometry, band, row, board.hold, moving);
-                        return;
-                    }
-                    Row::Group(index) => (
-                        &board.sheet.groups()[index],
-                        GROUP_KEY,
-                        palette.text.mix(palette.accent, 0.35),
-                    ),
-                    Row::Track(group, _) => (&board.sheet.groups()[group], KEY, palette.accent),
-                };
-                let tint = match layout::is_muted(group) {
-                    true => palette.text_muted,
-                    false => highlighted,
-                };
-                let tags = match *row {
-                    Row::Track(group, track) => {
-                        board.sheet.groups()[group].tracks[track].tags.as_slice()
-                    }
-                    Row::Group(_) | Row::Sound | Row::Pour | Row::Hold(_) => &[],
-                };
-                let strip = Strip {
-                    keys: row_keys(board, *row),
-                    tags,
-                    band,
-                    size,
-                    tint,
-                };
-                let picked = picked_on(board, &by_lane, *row);
-                strip.paint(ctx, geometry, (from, to), moving.shift(), |frame| {
-                    picked.contains(&frame)
+                        Row::Hold(lane) => {
+                            let row = &board.sheet.holding()[lane];
+                            holds(ctx, geometry, band, row, board.hold, moving);
+                            return;
+                        }
+                        Row::Group(index) => (
+                            &board.sheet.groups()[index],
+                            GROUP_KEY,
+                            palette.text.mix(palette.accent, 0.35),
+                        ),
+                        Row::Track(group, _) => (&board.sheet.groups()[group], KEY, palette.accent),
+                    };
+                    let tint = match layout::is_muted(group) {
+                        true => palette.text_muted,
+                        false => highlighted,
+                    };
+                    let tags = match *row {
+                        Row::Track(group, track) => {
+                            board.sheet.groups()[group].tracks[track].tags.as_slice()
+                        }
+                        Row::Group(_) | Row::Sound | Row::Pour | Row::Hold(_) => &[],
+                    };
+                    let strip = Strip {
+                        keys: row_keys(board, *row),
+                        tags,
+                        band,
+                        size,
+                        tint,
+                        lane: lane_of(board, *row),
+                        pops,
+                    };
+                    let picked = picked_on(board, &by_lane, *row);
+                    strip.paint(ctx, geometry, (from, to), moving.shift(), |frame| {
+                        picked.contains(&frame)
+                    });
                 });
             });
         }
@@ -536,6 +624,8 @@ struct Strip<'a> {
     band: Rect,
     size: f32,
     tint: Color,
+    lane: Option<u64>,
+    pops: &'a Pops,
 }
 
 impl Strip<'_> {
@@ -566,7 +656,17 @@ impl Strip<'_> {
                 true => PICKED,
                 false => self.tags.get(at).copied().map_or(self.tint, tinted),
             };
-            glyph.paint(ctx, Point::new(x, middle), self.size, tint);
+            let arrival = self
+                .lane
+                .map_or(1.0, |lane| self.pops.arrival((lane, *key)));
+            ctx.with_opacity(arrival, |ctx| {
+                glyph.paint(
+                    ctx,
+                    Point::new(x, middle),
+                    self.size * (ARRIVING + (1.0 - ARRIVING) * arrival),
+                    tint,
+                );
+            });
             if chosen && shift != 0 {
                 let shifted_x = geometry.x_of(*key as f32 + shift as f32);
                 glyph.paint(
@@ -575,6 +675,19 @@ impl Strip<'_> {
                     self.size,
                     PICKED.scale_alpha(SHIFTED),
                 );
+            }
+        }
+        if let Some(lane) = self.lane {
+            let glyph = KeyGlyph::whole(shape(None));
+            for (frame, shown) in self.pops.departures(lane) {
+                ctx.with_opacity(shown, |ctx| {
+                    glyph.paint(
+                        ctx,
+                        Point::new(geometry.x_of(frame as f32), middle),
+                        self.size * (ARRIVING + (1.0 - ARRIVING) * shown),
+                        self.tint,
+                    );
+                });
             }
         }
     }

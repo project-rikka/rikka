@@ -5,6 +5,7 @@ use crate::model::Tab;
 use crate::page::Page;
 use crate::requests::TabRequests;
 use crate::shell::Shell;
+use crate::widgets::presence;
 use crate::{gestures, internal, keys, peek};
 use browser_model::TabId;
 
@@ -73,7 +74,10 @@ fn layered(base: Element, overlays: Vec<Element>) -> Element {
 
 fn body(shell: &Shell, tab_entry: &Tab) -> Element {
     if let Some(internal) = tab_entry.shown_internal() {
-        return internal::view(&internal, tab_entry.id).keyed(("internal", tab_entry.id));
+        return motion::swap(
+            ("internal", tab_entry.id, std::mem::discriminant(&internal)),
+            internal::view(&internal, tab_entry.id),
+        );
     }
     let active = shell
         .model()
@@ -123,21 +127,25 @@ fn body(shell: &Shell, tab_entry: &Tab) -> Element {
 }
 
 pub(crate) fn progress(shell: &Shell) -> Element {
+    presence(loading_bar(shell)).fill_width().position(0.0, 0.0)
+}
+
+fn loading_bar(shell: &Shell) -> Option<Element> {
     let model = shell.model();
-    let Some(tab_entry) = model.active(shell.id()) else {
-        return Element::empty();
-    };
+    let tab_entry = model.active(shell.id())?;
     if !*tab_entry.meta.loading || tab_entry.internal.is_some() {
-        return Element::empty();
+        return None;
     }
     let done = tab_entry.meta.progress.clamp(0.08, 1.0);
-    container(spacer())
-        .background(palette().accent)
-        .height(PROGRESS)
-        .width(Length::portion(done))
-        .build()
-        .animate(Motion::Standard)
-        .position(0.0, 0.0)
+    Some(motion::swap(
+        "progress",
+        container(spacer())
+            .background(palette().accent)
+            .height(PROGRESS)
+            .width(Length::portion(done))
+            .build()
+            .animate(Motion::Standard),
+    ))
 }
 
 fn empty() -> Element {

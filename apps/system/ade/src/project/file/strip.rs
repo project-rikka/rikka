@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use rikka_app::prelude::{Event as Input, *};
+use rikka_ui::hash_of;
 use rikka_widgets::{MenuItem, menu_separator, row};
 
 use crate::labels;
@@ -34,10 +35,12 @@ pub(in crate::project) fn view(viewer: &Viewer) -> Element {
         .map(|(at, shown)| look(shown, viewer.active() == Some(at)))
         .collect();
     let drawn = Rc::clone(&looks);
+    let named = Rc::clone(&looks);
     let count = looks.len();
     rikka_widgets::column! {
         spacer().width(0.0).height(0.0).build().keyed(MARK);
         lazy_row(count, move |slot| tab_view(slot.index, &drawn[slot.index]))
+            .named(move |at| hash_of(&named[at].path))
             .estimate(160.0)
             .reveals(viewer.active())
             .activates_on_press(true)

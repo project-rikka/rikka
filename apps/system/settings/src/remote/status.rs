@@ -9,6 +9,10 @@ const GLYPH: f32 = 20.0;
 const ACTION_GLYPH: f32 = 14.0;
 const MEGABIT: f64 = 1_000_000.0;
 const BREAK_AFTER_COLON: &str = ":\u{200B}";
+const PROBLEM: &str = "settings-remote-problem";
+const FAILED: &str = "settings-remote-failed";
+const WATCHING: &str = "settings-remote-watching";
+const NOBODY: &str = "settings-remote-nobody";
 
 pub(crate) fn state(remote: &Remote) -> Option<impl View> {
     let palette = palette();
@@ -20,12 +24,18 @@ pub(crate) fn state(remote: &Remote) -> Option<impl View> {
     Some(
         column! {
             problem.map(|problem| {
-                banner(tr!("settings.remote.problem", reason = problem))
-                    .symbol(MaterialSymbol::WARNING)
-                    .tint(palette.warning)
+                motion::unfold(
+                    PROBLEM,
+                    banner(tr!("settings.remote.problem", reason = problem))
+                        .symbol(MaterialSymbol::WARNING)
+                        .tint(palette.warning),
+                )
             });
             failure.map(|reason| {
-                banner(tr!("settings.remote.failed", reason = reason)).tint(palette.danger)
+                motion::unfold(
+                    FAILED,
+                    banner(tr!("settings.remote.failed", reason = reason)).tint(palette.danger),
+                )
             });
         }
         .gap(Space::SNUG),
@@ -92,8 +102,8 @@ pub(crate) fn viewer(remote: &Remote) -> Option<impl View> {
     Some(section(
         tr!("settings.remote.viewer"),
         match &status.viewer {
-            Some(viewer) => watching(viewer).build(),
-            None => text(tr!("settings.remote.nobody")).label().muted().build(),
+            Some(viewer) => motion::swap(WATCHING, watching(viewer)),
+            None => motion::swap(NOBODY, text(tr!("settings.remote.nobody")).label().muted()),
         },
     ))
 }

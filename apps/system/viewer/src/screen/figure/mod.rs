@@ -98,12 +98,13 @@ impl Figure {
 
     pub(crate) fn stage(&self) -> Element {
         match &self.state {
-            State::Reading => container(spinner()).center().grow(1.0).build(),
-            State::Waiting(summary) => waiting(summary),
-            State::Ready(_) => self.ready_stage(),
-            State::Failed(reason) => status_page(MaterialSymbol::ERROR, reason.clone())
-                .grow(1.0)
-                .build(),
+            State::Reading => motion::swap("reading", container(spinner()).center().grow(1.0)),
+            State::Waiting(summary) => motion::swap("waiting", waiting(summary)),
+            State::Ready(_) => motion::swap("ready", self.ready_stage()),
+            State::Failed(reason) => motion::swap(
+                "failed",
+                status_page(MaterialSymbol::ERROR, reason.clone()).grow(1.0),
+            ),
         }
     }
 
@@ -120,10 +121,10 @@ impl Figure {
             .or_else(|| info.note.clone());
         Some(
             row! {
-                error.map(|error| bar::detail(error, palette.danger));
+                error.map(|error| motion::roll(error.to_string(), bar::detail(error, palette.danger)));
                 bar::detail(info.summary.clone(), palette.text_muted);
                 if info.animations.len() > 1 {
-                    picker(info);
+                    motion::advance("picker", picker(info));
                 }
                 bar::icon_button(
                     MaterialSymbol::FIT_SCREEN,
@@ -344,11 +345,10 @@ impl Drop for Figure {
     }
 }
 
-fn waiting(summary: &Label) -> Element {
+fn waiting(summary: &Label) -> impl View {
     status_page(MaterialSymbol::ANIMATION, summary.clone())
         .action(button(tr!("viewer.figure.choose")).on_press(|figure: &mut Figure| figure.pick()))
         .grow(1.0)
-        .build()
 }
 
 fn picker(info: &ModelInfo) -> impl View {

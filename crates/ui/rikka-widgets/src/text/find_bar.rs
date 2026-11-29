@@ -3,6 +3,7 @@ use std::hash::Hash;
 use rikka_symbols::MaterialSymbol;
 use rikka_theme::Palette;
 use rikka_types::{Key, Modifiers};
+use rikka_ui::motion::pop;
 use rikka_ui::search::{Action, Query, Rule, Search, Step};
 use rikka_ui::text::{Label, TextDocument, TextStyled, text};
 use rikka_ui::{
@@ -10,6 +11,7 @@ use rikka_ui::{
     Space, Style, Styled, View,
 };
 
+use crate::blocks::collapsible::collapsible;
 use crate::blocks::container::container;
 use crate::blocks::flex::{column_of, row_of};
 use crate::blocks::spacer::spacer;
@@ -290,22 +292,24 @@ impl View for FindBar {
                 .height(Length::px(0.0))
                 .build();
         }
-        let mut lines = vec![self.finding()];
-        if self.replaceable && self.search.is_replacing() {
-            lines.push(self.replacing());
-        }
+        let replacing = (self.replaceable && self.search.is_replacing()).then(|| self.replacing());
+        let lines = [
+            self.finding(),
+            collapsible(replacing).lead(Space::TIGHT).build(),
+        ];
 
-        let panel = container(column_of(lines).gap(Space::TIGHT))
+        let panel = container(column_of(lines))
             .background(self.palette.surface)
             .border(1.0, self.palette.outline)
             .radius(Corner::Panel)
             .padding(Inset::all(EDGE))
             .with_layout(self.style)
             .build();
-        match self.over {
+        let panel = match self.over {
             Some(anchor) => panel.anchored(anchor),
             None => panel,
-        }
+        };
+        panel.transition(pop())
     }
 }
 

@@ -24,26 +24,34 @@ fn centered(chat: &Chat) -> Element {
     let signing = chat.signing();
     let error_message = signing.error_message().or_else(|| chat.error_message());
     let progress = match signing.method() {
-        None => welcome(),
-        Some(_) => column! {
-            tabs_of(signing);
-            step(signing);
-        }
-        .gap(Space::NORMAL)
-        .align_items(Align::Center)
-        .fill_width()
-        .any(),
+        None => motion::swap("welcome", welcome()),
+        Some(_) => motion::swap(
+            "method",
+            column! {
+                tabs_of(signing);
+                step(signing);
+            }
+            .gap(Space::NORMAL)
+            .align_items(Align::Center)
+            .fill_width(),
+        ),
     };
     let body = column! {
         heading();
         progress;
         if let Some(error_message) = error_message {
-            text(error_message.to_owned()).caption().danger().align(TextAlign::Center).fill_width();
+            motion::unfold(
+                "error",
+                text(error_message.to_owned()).caption().danger().align(TextAlign::Center).fill_width(),
+            );
         }
         if chat.has_desk() {
-            button(text(tr!("discord.signing.cancel")))
-                .ghost()
-                .on_press(|chat: &mut Chat| chat.leave_sign_in());
+            motion::swap(
+                "cancel",
+                button(text(tr!("discord.signing.cancel")))
+                    .ghost()
+                    .on_press(|chat: &mut Chat| chat.leave_sign_in()),
+            );
         }
     }
     .gap(Space::NORMAL)
@@ -128,48 +136,61 @@ fn method_symbol(method: Method) -> MaterialSymbol {
 }
 
 fn step(signing: &Signing) -> Element {
-    match signing.step() {
-        Step::Starting => waiting(match signing.method() {
-            Some(Method::Browser) => tr!("discord.signing.opening-page"),
-            Some(Method::QrCode) | None => tr!("discord.signing.preparing-code"),
-        }),
-        Step::Code(picture) => column! {
-            image(picture.clone())
-                .fit(ImageFit::Contain)
-                .radius(Corner::Control.radius())
-                .size(Length::px(CODE), Length::px(CODE));
-            text(tr!("discord.signing.scan"))
-                .label()
-                .muted()
-                .align(TextAlign::Center)
-                .fill_width();
-        }
-        .gap(Space::NORMAL)
-        .align_items(Align::Center)
-        .fill_width()
-        .any(),
-        Step::Scanned { name, avatar: face } => column! {
-            avatar(face.as_ref(), name, SCANNED);
-            text(name.clone()).heading().semibold();
-            text(tr!("discord.signing.check-phone")).label().muted();
-        }
-        .gap(Space::SNUG)
-        .align_items(Align::Center)
-        .fill_width()
-        .any(),
-        Step::Page => waiting(tr!("discord.signing.opening-page")),
+    let (key, body) = match signing.step() {
+        Step::Starting => (
+            "starting",
+            waiting(match signing.method() {
+                Some(Method::Browser) => tr!("discord.signing.opening-page"),
+                Some(Method::QrCode) | None => tr!("discord.signing.preparing-code"),
+            }),
+        ),
+        Step::Code(picture) => (
+            "code",
+            column! {
+                image(picture.clone())
+                    .fit(ImageFit::Contain)
+                    .radius(Corner::Control.radius())
+                    .size(Length::px(CODE), Length::px(CODE));
+                text(tr!("discord.signing.scan"))
+                    .label()
+                    .muted()
+                    .align(TextAlign::Center)
+                    .fill_width();
+            }
+            .gap(Space::NORMAL)
+            .align_items(Align::Center)
+            .fill_width()
+            .any(),
+        ),
+        Step::Scanned { name, avatar: face } => (
+            "scanned",
+            column! {
+                avatar(face.as_ref(), name, SCANNED);
+                text(name.clone()).heading().semibold();
+                text(tr!("discord.signing.check-phone")).label().muted();
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center)
+            .fill_width()
+            .any(),
+        ),
+        Step::Page => ("page", waiting(tr!("discord.signing.opening-page"))),
         Step::Stopped => {
             let method = signing.method();
-            button(text(tr!("discord.signing.again")))
-                .secondary()
-                .on_press(move |chat: &mut Chat| {
-                    if let Some(method) = method {
-                        chat.sign_in_with(method);
-                    }
-                })
-                .any()
+            (
+                "stopped",
+                button(text(tr!("discord.signing.again")))
+                    .secondary()
+                    .on_press(move |chat: &mut Chat| {
+                        if let Some(method) = method {
+                            chat.sign_in_with(method);
+                        }
+                    })
+                    .any(),
+            )
         }
-    }
+    };
+    motion::swap(key, body)
 }
 
 fn waiting(caption: Label) -> Element {

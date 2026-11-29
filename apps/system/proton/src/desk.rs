@@ -15,6 +15,9 @@ use crate::workspace::{Workspace, WorkspaceId};
 use crate::{account, codes, drive, mail, pane, pass};
 
 const RAIL: f32 = 86.0;
+const LEAF: f32 = 60.0;
+const SIGNING: &str = "desk.signing";
+const SIGNED: &str = "desk.signed";
 const RENEWAL: &str = "desk.renewal";
 const EVENTS: &str = "desk.events";
 const FIRST_RENEWAL_RETRY: Duration = Duration::from_secs(2);
@@ -419,14 +422,15 @@ impl Desk {
     }
 
     fn rail(&self) -> impl View {
-        let chosen = self.product;
         row! {
-            container(
-                column_of(Product::ALL.map(|product| leaf(product, product == chosen).build()))
-                    .gap(Space::TIGHT)
-                    .align_items(Align::Center)
-                    .fill_width(),
-            )
+            lazy_column(Product::ALL.len(), |slot| {
+                leaf(Product::ALL[slot.index], slot.selected).height(LEAF)
+            })
+            .uniform(LEAF)
+            .gap(Space::TIGHT)
+            .selected(self.product.at())
+            .lit(true)
+            .on_select(|desk: &mut Desk, at: usize| desk.open(Product::ALL[at]))
             .padding(Inset::xy(6.0, 10.0))
             .width(RAIL)
             .fill_height();
@@ -446,15 +450,19 @@ impl Desk {
     }
 }
 
-fn leaf(product: Product, chosen: bool) -> impl View {
+fn leaf(product: Product, chosen: bool) -> Container {
     let tint = match chosen {
         true => palette().accent,
         false => palette().text_muted,
     };
+    let mark = icon(product.symbol()).extent(Length::px(20.0)).color(tint);
 
     container(
         column! {
-            icon(product.symbol()).extent(Length::px(20.0)).color(tint);
+            match chosen {
+                true => mark.filled(),
+                false => mark,
+            };
             text(product.title())
                 .caption()
                 .color(tint)
@@ -466,27 +474,25 @@ fn leaf(product: Product, chosen: bool) -> impl View {
         .align_items(Align::Center)
         .fill_width(),
     )
-    .background(match chosen {
-        true => palette().accent.with_alpha(0.12),
-        false => Color::TRANSPARENT,
-    })
-    .radius(Corner::Panel)
-    .padding(Inset::xy(4.0, 10.0))
+    .center()
+    .padding(Inset::xy(4.0, 0.0))
     .fill_width()
-    .on_press(move |desk: &mut Desk| desk.open(product))
 }
 
 pub(crate) fn view(desk: &Desk) -> impl View {
     column! {
         pane::error_banner(&desk.error, |desk: &mut Desk| &mut desk.error);
         if let Some(workspace) = &desk.workspace {
-            row! {
-                desk.rail();
-                page_stack(desk.product.at(), desk.body(workspace)).grow(1.0).fill_height();
-            }
-            .grow(1.0);
+            motion::through(
+                SIGNED,
+                row! {
+                    desk.rail();
+                    page_stack(desk.product.at(), desk.body(workspace)).grow(1.0).fill_height();
+                }
+                .grow(1.0),
+            );
         } else {
-            signing::view(desk.signing()).grow(1.0);
+            motion::through(SIGNING, signing::view(desk.signing()).grow(1.0));
         }
     }
     .fill()
@@ -506,7 +512,7 @@ pub(crate) fn caption_bar(desk: &Desk) -> Option<CaptionBar> {
         .leading(
             row! {
                 icon(MaterialSymbol::SHIELD).extent(Length::px(16.0)).color(palette().accent);
-                text(title).label().medium().no_wrap();
+                motion::swap(title.as_str().to_owned(), text(title).label().medium().no_wrap());
             }
             .gap(Space::SNUG)
             .align_items(Align::Center),

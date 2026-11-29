@@ -27,11 +27,12 @@ const STARTERS: [SpaceTemplate; 5] = [
 
 pub(crate) fn view(chat: &Chat) -> Option<Element> {
     let state = chat.space_sheet();
-    let body = match state.step()? {
-        Step::Choose => choose(),
-        Step::Customize(template) => customize(state, template),
-        Step::Join => join(state),
+    let (at, page) = match state.step()? {
+        Step::Choose => (0, choose()),
+        Step::Customize(template) => (1, customize(state, template)),
+        Step::Join => (2, join(state)),
     };
+    let body = page_stack(at, page);
     Some(
         sheet(
             container(body)
@@ -97,7 +98,7 @@ fn customize(state: &SpaceSheet, template: SpaceTemplate) -> Element {
         .gap(Space::TIGHT)
         .fill_width();
         if let Some(error_message) = state.error_message() {
-            failure(error_message);
+            motion::unfold("failure", failure(error_message));
         }
         footer(
             busy,
@@ -131,7 +132,7 @@ fn join(state: &SpaceSheet) -> Element {
         .gap(Space::TIGHT)
         .fill_width();
         if let Some(error_message) = state.error_message() {
-            failure(error_message);
+            motion::unfold("failure", failure(error_message));
         }
         column! {
             text(tr!("discord.space-sheet.invite-examples")).caption().semibold().muted();
@@ -194,24 +195,28 @@ fn choice(template: SpaceTemplate) -> Element {
 
 fn icon_picker(state: &SpaceSheet, busy: bool) -> Element {
     let face = match state.icon() {
-        Some(png) => image(png.clone())
-            .fit(ImageFit::Cover)
+        Some(png) => motion::swap(
+            "picked",
+            image(png.clone())
+                .fit(ImageFit::Cover)
+                .radius(FACE / 2.0)
+                .size(Length::px(FACE), Length::px(FACE)),
+        ),
+        None => motion::swap(
+            "empty",
+            container(
+                column! {
+                    icon(MaterialSymbol::PHOTO_CAMERA).extent(Length::px(24.0)).color(palette().text_muted);
+                    text(tr!("discord.space-sheet.upload")).caption().semibold().muted().no_wrap();
+                }
+                .gap(Space::HAIR)
+                .align_items(Align::Center),
+            )
+            .center()
+            .border(2.0, palette().outline)
             .radius(FACE / 2.0)
-            .size(Length::px(FACE), Length::px(FACE))
-            .any(),
-        None => container(
-            column! {
-                icon(MaterialSymbol::PHOTO_CAMERA).extent(Length::px(24.0)).color(palette().text_muted);
-                text(tr!("discord.space-sheet.upload")).caption().semibold().muted().no_wrap();
-            }
-            .gap(Space::HAIR)
-            .align_items(Align::Center),
-        )
-        .center()
-        .border(2.0, palette().outline)
-        .radius(FACE / 2.0)
-        .size(Length::px(FACE), Length::px(FACE))
-        .any(),
+            .size(Length::px(FACE), Length::px(FACE)),
+        ),
     };
     let badge = container(
         icon(MaterialSymbol::ADD)
@@ -246,7 +251,7 @@ fn footer(busy: bool, confirm: Element) -> impl View {
             .on_press(|state: &mut SpaceSheet| state.show(Step::Choose));
         spacer().grow(1.0);
         if busy {
-            spinner();
+            motion::swap("busy", spinner());
         }
         confirm;
     }

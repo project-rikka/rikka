@@ -1,3 +1,5 @@
+use std::mem::discriminant;
+
 use calc_engine::{Engine, Error};
 use rikka_app::prelude::*;
 use rikka_widgets::column;
@@ -7,6 +9,7 @@ const MIN_SIZE: f32 = 20.0;
 const FIT_CHARACTERS: f32 = 11.0;
 const EXPRESSION_HEIGHT: f32 = 18.0;
 const ANSWER_HEIGHT: f32 = 60.0;
+const VALUE: &str = "value";
 
 pub(crate) fn view(engine: &Engine) -> impl View {
     column! {
@@ -28,27 +31,33 @@ fn expression(engine: &Engine) -> impl View {
 }
 
 fn answer(engine: &Engine) -> impl View {
-    container(result_text(engine))
+    container(result(engine))
         .height(ANSWER_HEIGHT)
         .align_x(Align::End)
         .align_y(Align::Center)
 }
 
-fn result_text(engine: &Engine) -> Text {
+fn result(engine: &Engine) -> Element {
     if let Some(error) = engine.error() {
-        return text(message(error))
-            .title()
-            .color(TextColor::Danger)
-            .align(TextAlign::End);
+        return motion::swap(
+            discriminant(&error),
+            text(message(error))
+                .title()
+                .color(TextColor::Danger)
+                .align(TextAlign::End),
+        );
     }
 
     let display = engine.display();
     let size = size_for(display.chars().count());
-    text(display)
-        .text_size(size)
-        .semibold()
-        .align(TextAlign::End)
-        .no_wrap()
+    motion::swap(
+        VALUE,
+        text(display)
+            .text_size(size)
+            .semibold()
+            .align(TextAlign::End)
+            .no_wrap(),
+    )
 }
 
 fn message(error: Error) -> Label {

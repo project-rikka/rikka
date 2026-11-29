@@ -28,27 +28,33 @@ impl Music {
 
     pub(crate) fn stage(&self) -> Element {
         if let Sound::Unplayable(error) = &self.sound {
-            return status_page(
-                MaterialSymbol::VOLUME_OFF,
-                tr!(
-                    "viewer.audio.unplayable",
-                    reason = error.to_string().as_str()
-                ),
-            )
-            .grow(1.0)
-            .build();
+            return motion::swap(
+                "unplayable",
+                status_page(
+                    MaterialSymbol::VOLUME_OFF,
+                    tr!(
+                        "viewer.audio.unplayable",
+                        reason = error.to_string().as_str()
+                    ),
+                )
+                .grow(1.0),
+            );
         }
-        Element::new(Badge {
-            resting: Some(MaterialSymbol::MUSIC_NOTE),
-            playing: self.is_playing(),
-        })
-        .grow(1.0)
+        motion::swap(
+            "playing",
+            Element::new(Badge {
+                resting: Some(MaterialSymbol::MUSIC_NOTE),
+                playing: self.is_playing(),
+            })
+            .grow(1.0),
+        )
     }
 
     fn opened(screen: &mut Screen, path: &Path, opened: Opened) {
         let Some(music) = screen.music().filter(|music| music.path == path) else {
             return;
         };
+        motion::reshape();
         music.sound = Sound::from(opened);
         let heard = Arc::clone(&music.seen);
         if let Some(track) = music.sound.track_mut() {

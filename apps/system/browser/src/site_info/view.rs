@@ -65,20 +65,22 @@ pub(crate) fn capturing(capture: Capturing) -> Option<Element> {
         return None;
     }
     let glyphs = row_of(devices.into_iter().map(|symbol| {
-        icon(symbol)
-            .extent(Length::px(GLYPH))
-            .color(palette().danger)
-            .any()
+        motion::mark(
+            symbol,
+            icon(symbol)
+                .extent(Length::px(GLYPH))
+                .color(palette().danger),
+        )
     }))
     .gap(Space::HAIR);
-    Some(
+    Some(motion::mark(
+        "capturing",
         button(glyphs)
             .ghost()
             .small()
             .focusless()
-            .on_press(|shell: &mut Shell| shell.open_site_info())
-            .any(),
-    )
+            .on_press(|shell: &mut Shell| shell.open_site_info()),
+    ))
 }
 
 pub(crate) fn ask_name(ask: Ask) -> Label {
@@ -133,10 +135,10 @@ pub(crate) fn view(shell: &Shell, tab: TabId) -> Element {
     column! {
         text(host).label().semibold().no_wrap();
         connection(&security, shell.overlays.site.certificate_open());
-        capture_rows(tab, capture);
+        capture_rows(tab, capture).map(|rows| motion::unfold("capture", rows));
         permissions(shell, tab);
         data_row(shell, tab, clearing);
-        ((zoom - 1.0).abs() > 0.001).then(|| zoom_row(zoom));
+        ((zoom - 1.0).abs() > 0.001).then(|| motion::unfold("zoom", zoom_row(zoom)));
         persistent.then(settings_link);
     }
     .gap(Space::NORMAL)
@@ -214,7 +216,7 @@ fn connection(security: &Security, open: bool) -> Element {
                 .map(|problem| text(problem).caption().color(palette().danger).any()),
         )
         .gap(Space::HAIR);
-        certificate.filter(|_| open).map(details);
+        collapsible(certificate.filter(|_| open).map(details)).fill_width();
     }
     .gap(Space::SNUG)
     .fill_width()
@@ -371,7 +373,7 @@ fn data_row(shell: &Shell, tab: TabId, clearing: Clearing) -> Element {
     column! {
         text(tr!("browser.site.data")).caption().muted();
         row! {
-            text(summary).grow(1.0).min_width(0.0);
+            motion::swap(summary.as_str().to_owned(), text(summary).grow(1.0).min_width(0.0));
             button(text(tr!("browser.site.delete")))
                 .secondary()
                 .small()

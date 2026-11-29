@@ -3,6 +3,7 @@ use std::sync::Arc;
 use music_core::Track;
 use music_library::{Order, SongSort, Songs};
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::blocks::{Listening, UNAVAILABLE};
@@ -119,6 +120,7 @@ pub(super) fn view(music: &Music, shelf: &Shelf, listening: &Listening) -> Eleme
 fn table_of(table: &Table, sort: SongSort, order: Order, listening: &Listening) -> Element {
     let tracks = Arc::clone(&table.tracks);
     let rows = Arc::clone(&table.rows);
+    let named = Arc::clone(&table.rows);
     let (played, shuffled) = (Arc::clone(&tracks), Arc::clone(&tracks));
     let listening = listening.clone();
     let count = rows.len();
@@ -154,6 +156,8 @@ fn table_of(table: &Table, sort: SongSort, order: Order, listening: &Listening) 
         lazy_column(count, move |slot| line(&rows, &tracks, slot.index, &listening))
             .estimate(LINE)
             .padding(Inset::edges(Space::TIGHT, Space::LOOSE, Space::WIDE, Space::LOOSE))
+            .named(move |at| hash_of(named[at].id))
+            .rearrange(Rearrange::Glide)
             .grow(1.0)
             .fill_width();
     }

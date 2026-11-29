@@ -9,6 +9,8 @@ pub use labels::{
     anchor_label, emitter_setting_label, error_chain, finger_label, frame_clock,
     holding_hand_label, part_label, prop_setting_label, side_label, wind_setting_label,
 };
-pub use rows::{LABEL_WIDTH, choice, framed, glyph, heading, key_controls, labelled, toggle};
+pub use rows::{
+    LABEL_WIDTH, choice, fold, folding, framed, glyph, heading, key_controls, labelled, toggle,
+};
 
 pub static CATALOGS: &[(&str, &str)] = rikka_i18n::catalogs!();

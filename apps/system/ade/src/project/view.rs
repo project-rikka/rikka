@@ -69,9 +69,9 @@ pub(crate) fn heading() -> Element {
     component(
         |project: &Project| project,
         |project: &Project| {
-            project
-                .heading()
-                .map(|heading| text(heading).label().muted().no_wrap())
+            container(project.heading().map(|heading| {
+                motion::swap(heading.to_string(), text(heading).label().muted().no_wrap())
+            }))
         },
     )
 }
@@ -80,16 +80,19 @@ pub(crate) fn place() -> Element {
     component(
         |project: &Project| project,
         |project: &Project| {
-            project.place().map(|worktree| {
-                row! {
-                    icon(MaterialSymbol::CHEVRON_RIGHT)
-                        .extent(Length::px(14.0))
-                        .color(palette().text_muted);
-                    text(worktree).label().muted().no_wrap();
-                }
-                .gap(Space::SNUG)
-                .align_items(Align::Center)
-            })
+            container(project.place().map(|worktree| {
+                motion::swap(
+                    worktree.to_string(),
+                    row! {
+                        icon(MaterialSymbol::CHEVRON_RIGHT)
+                            .extent(Length::px(14.0))
+                            .color(palette().text_muted);
+                        text(worktree).label().muted().no_wrap();
+                    }
+                    .gap(Space::SNUG)
+                    .align_items(Align::Center),
+                )
+            }))
         },
     )
 }

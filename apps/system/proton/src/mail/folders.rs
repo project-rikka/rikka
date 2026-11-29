@@ -1,13 +1,20 @@
+use std::sync::Arc;
+
 use proton_mailbox::{Folder, Kind};
 use rikka_app::prelude::*;
 use rikka_proton_mail::LabelId;
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::mail::Mail;
 use crate::{pane, wording};
 
+const LEAF: f32 = 32.0;
+
 pub(crate) fn view(mail: &Mail) -> impl View {
-    let shown = mail.mailbox().shown().clone();
+    let folders = Arc::clone(mail.mailbox().folders());
+    let named = Arc::clone(&folders);
+    let chosen = mail.folder_at();
 
     column! {
         container(
@@ -25,17 +32,16 @@ pub(crate) fn view(mail: &Mail) -> impl View {
         )
         .padding(Inset::xy(12.0, 12.0))
         .fill_width();
-        scrollable(
-            column_of(
-                mail.mailbox()
-                    .folders()
-                    .iter()
-                    .map(|folder| leaf(folder, folder.id == shown).build()),
-            )
-            .gap(Space::HAIR)
-            .padding(Inset::xy(8.0, 0.0))
-            .fill_width(),
-        )
+        lazy_column(folders.len(), move |slot| {
+            leaf(&folders[slot.index], slot.selected).height(LEAF)
+        })
+        .uniform(LEAF)
+        .gap(Space::HAIR)
+        .padding(Inset::xy(8.0, 0.0))
+        .selected(chosen)
+        .lit(true)
+        .named(move |at| hash_of(&named[at].id))
+        .on_select(|mail: &mut Mail, at: usize| mail.show_at(at))
         .grow(1.0)
         .fill_width();
     }
@@ -43,13 +49,12 @@ pub(crate) fn view(mail: &Mail) -> impl View {
     .fill_height()
 }
 
-fn leaf(folder: &Folder, chosen: bool) -> impl View {
+fn leaf(folder: &Folder, chosen: bool) -> Container {
     let tint = match chosen {
         true => palette().accent,
         false => palette().text,
     };
-    let id = folder.id.clone();
-    let unread = folder.unread;
+    let unread = usize::try_from(folder.unread).unwrap_or_default();
 
     container(
         row! {
@@ -57,7 +62,7 @@ fn leaf(folder: &Folder, chosen: bool) -> impl View {
             icon(symbol(folder.kind)).extent(Length::px(16.0)).color(tint);
             text(named(folder)).label().color(tint).no_wrap().grow(1.0);
             if unread > 0 {
-                text(wording::count(usize::try_from(unread).unwrap_or_default()))
+                text(wording::count(unread))
                     .caption()
                     .color(match chosen {
                         true => palette().accent,
@@ -70,14 +75,9 @@ fn leaf(folder: &Folder, chosen: bool) -> impl View {
         .align_items(Align::Center)
         .fill_width(),
     )
-    .background(match chosen {
-        true => palette().accent.with_alpha(0.12),
-        false => Color::TRANSPARENT,
-    })
-    .radius(Corner::Item)
-    .padding(Inset::xy(10.0, 7.0))
+    .padding(Inset::xy(10.0, 0.0))
+    .center()
     .fill_width()
-    .on_press(move |mail: &mut Mail| mail.show(id.clone()))
 }
 
 pub(crate) fn named(folder: &Folder) -> Label {

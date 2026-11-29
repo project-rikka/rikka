@@ -17,6 +17,8 @@ use crate::pending::Pending;
 use crate::picker::{choose, default_picker};
 use crate::session::Session;
 
+const PICTURE_QUALITY_FIELD: &str = "settings-capture-picture-quality";
+const AUDIO_DEVICE_FIELD: &str = "settings-capture-audio-device";
 const PICTURE_FORMATS: [(&str, &str); 4] = [
     ("png", "settings.capture.formats.png"),
     ("jpeg", "settings.capture.formats.jpeg"),
@@ -126,11 +128,14 @@ fn pictures(capture: &Capture) -> impl View {
             &PICTURE_FORMATS,
         );
         if format != "png" {
-            quality(
-                capture,
-                tr!("settings.capture.picture-quality"),
-                PICTURE_QUALITY,
-                PICTURE_QUALITY_DEFAULT,
+            motion::unfold(
+                PICTURE_QUALITY_FIELD,
+                quality(
+                    capture,
+                    tr!("settings.capture.picture-quality"),
+                    PICTURE_QUALITY,
+                    PICTURE_QUALITY_DEFAULT,
+                ),
             );
         }
         flag_or(capture, tr!("settings.capture.picture-save"), PICTURE_SAVE, true);
@@ -201,16 +206,19 @@ fn videos(capture: &Capture) -> impl View {
             ),
         );
         if kind.is_some() {
-            field(
-                tr!("settings.capture.audio-device"),
-                default_picker(
-                    tr!("settings.capture.audio-device-default"),
-                    capture.devices.labels(kind),
-                    capture.devices.at(kind, &device),
-                    |capture: &mut Capture, at: Option<usize>| {
-                        let named = capture.devices.named(capture.audio_kind(), at);
-                        capture.domain.set(VIDEO_AUDIO_DEVICE, named);
-                    },
+            motion::unfold(
+                AUDIO_DEVICE_FIELD,
+                field(
+                    tr!("settings.capture.audio-device"),
+                    default_picker(
+                        tr!("settings.capture.audio-device-default"),
+                        capture.devices.labels(kind),
+                        capture.devices.at(kind, &device),
+                        |capture: &mut Capture, at: Option<usize>| {
+                            let named = capture.devices.named(capture.audio_kind(), at);
+                            capture.domain.set(VIDEO_AUDIO_DEVICE, named);
+                        },
+                    ),
                 ),
             );
         }

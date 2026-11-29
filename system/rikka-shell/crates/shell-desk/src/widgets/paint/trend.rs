@@ -1,5 +1,5 @@
 use rikka_types::{Color, Point};
-use rikka_ui::{Layout, PaintCtx, Style, Widget};
+use rikka_ui::{Layout, PaintCtx, Style, Widget, motion};
 
 use crate::widgets::paint::stroke::stroke;
 
@@ -39,7 +39,13 @@ impl Widget for Trend {
         if self.values.is_empty() || bounds.height() <= DOT {
             return;
         }
-        let pitch = bounds.width() / self.values.len() as f32;
+        let values: Vec<f32> = self
+            .values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| ctx.animate_curve(("point", index), *value, motion::GLIDE))
+            .collect();
+        let pitch = bounds.width() / values.len() as f32;
         let reach = bounds.height() - DOT;
         let point = |index: usize, value: f32| {
             Point::new(
@@ -47,7 +53,7 @@ impl Widget for Trend {
                 bounds.max_y() - DOT / 2.0 - reach * value,
             )
         };
-        for (index, pair) in self.values.windows(2).enumerate() {
+        for (index, pair) in values.windows(2).enumerate() {
             stroke(
                 ctx,
                 point(index, pair[0]),
@@ -56,7 +62,7 @@ impl Widget for Trend {
                 self.color,
             );
         }
-        for (index, value) in self.values.iter().enumerate() {
+        for (index, value) in values.iter().enumerate() {
             ctx.draw_circle(point(index, *value), DOT, self.color);
         }
     }

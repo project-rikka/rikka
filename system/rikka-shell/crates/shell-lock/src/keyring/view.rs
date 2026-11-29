@@ -2,8 +2,8 @@ use rikka_secrets::KeyringState;
 use rikka_theme::Corner;
 use rikka_types::{Key, Modifiers};
 use rikka_ui::{
-    Align, Curve, DurationToken, Element, Justify, Label, Length, MaterialSymbol, Motion, Property,
-    Space, Spring, Styled, TextStyled, View, fade, is_exiting, palette, scale, text, tr,
+    Align, DurationToken, Element, Justify, Label, Length, MaterialSymbol, Motion, Property, Space,
+    Styled, TextStyled, View, fade, is_exiting, motion, palette, scale, text, tr,
 };
 use rikka_widgets::{
     ControlSize, button, column, container, icon, row, spacer, spinner, text_field,
@@ -23,6 +23,9 @@ const ENTER_FROM: f32 = 0.93;
 
 const ASKED: &str = "keyring.asked";
 const ACTIONS: &str = "keyring.actions";
+const ASKING: &str = "keyring.asking";
+const RESETTING: &str = "keyring.resetting";
+const CHECKING: &str = "keyring.checking";
 
 pub(super) const EXIT_DURATION: DurationToken = DurationToken::Short4;
 
@@ -36,7 +39,7 @@ pub(super) fn view(dialog: &Dialog) -> impl View {
                         .max_width(Length::portion(0.92))
                         .transition(
                             (fade() + scale(ENTER_FROM))
-                                .enter(Curve::Spring(Spring::DEFAULT_SPATIAL))
+                                .enter(rikka_ui::motion::POP)
                                 .exit(Motion::exit(EXIT_DURATION).curve(Property::Effects)),
                         );
                 }
@@ -55,10 +58,10 @@ fn panel(dialog: &Dialog) -> Element {
     let panel = column! {
         heading(dialog);
         match dialog.phase() {
-            Phase::Resetting => resetting().build().keyed(ASKED),
-            _ => asking(dialog).build().keyed(ASKED),
+            Phase::Resetting => motion::swap((ASKED, RESETTING), resetting()),
+            _ => motion::swap((ASKED, ASKING), asking(dialog)),
         }
-        actions(dialog).build().keyed(ACTIONS)
+        motion::swap((ACTIONS, dialog.phase() == Phase::Resetting), actions(dialog))
     }
     .gap(Space::ROOMY)
     .padding(Space::LOOSE)
@@ -110,15 +113,15 @@ fn trouble(phase: Phase) -> Option<Element> {
     let palette = palette();
     let (symbol, color, said) = match phase {
         Phase::Checking => {
-            return Some(
+            return Some(motion::unfold(
+                CHECKING,
                 row! {
                     spinner().extent(Length::px(MARK)).color(palette.text_muted);
                     text(tr!("shell.keyring.checking")).caption().muted()
                 }
                 .gap(Space::TIGHT)
-                .align_items(Align::Center)
-                .build(),
-            );
+                .align_items(Align::Center),
+            ));
         }
         Phase::Refused => (
             MaterialSymbol::ERROR,
@@ -132,15 +135,15 @@ fn trouble(phase: Phase) -> Option<Element> {
         ),
         Phase::Asking | Phase::Resetting => return None,
     };
-    Some(
+    Some(motion::unfold(
+        said.as_str().to_owned(),
         row! {
             icon(symbol).extent(Length::px(MARK)).color(color);
             text(said).caption().color(color).grow(1.0)
         }
         .gap(Space::TIGHT)
-        .align_items(Align::Start)
-        .build(),
-    )
+        .align_items(Align::Start),
+    ))
 }
 
 fn resetting() -> impl View {

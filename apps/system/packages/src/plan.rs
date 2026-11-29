@@ -168,36 +168,51 @@ impl Plan {
                     .enabled(!busy)
                     .on_press(|manager: &mut Manager| manager.discard());
                 match work.running(Job::Apply) {
-                    Some(stage) => button(pane::working(stage)).primary().enabled(false),
-                    None => button(text(tr!("packages.action.apply")))
-                        .primary()
-                        .enabled(!busy)
-                        .on_press(|manager: &mut Manager| manager.apply()),
+                    Some(stage) => motion::swap(
+                        "working",
+                        button(pane::working(stage)).primary().enabled(false),
+                    ),
+                    None => motion::swap(
+                        "idle",
+                        button(text(tr!("packages.action.apply")))
+                            .primary()
+                            .enabled(!busy)
+                            .on_press(|manager: &mut Manager| manager.apply()),
+                    ),
                 };
             }
             .gap(Space::SNUG)
             .align_items(Align::Center)
             .fill_width();
             if !added.is_empty() {
-                changed(tr!("packages.plan.adding"), palette().accent, &added);
+                motion::unfold(
+                    "adding",
+                    changed(tr!("packages.plan.adding"), palette().accent, &added),
+                );
             }
             if !removed.is_empty() {
-                changed(tr!("packages.plan.removing"), palette().danger, &removed);
+                motion::unfold(
+                    "removing",
+                    changed(tr!("packages.plan.removing"), palette().danger, &removed),
+                );
             }
             if !rows.is_empty() {
-                text(tr!("packages.plan.settings"))
-                    .caption()
-                    .muted()
-                    .fill_width();
+                motion::unfold(
+                    "settings",
+                    text(tr!("packages.plan.settings"))
+                        .caption()
+                        .muted()
+                        .fill_width(),
+                );
                 for row in &rows {
-                    setting(row, busy);
+                    motion::unfold(row.requirement.key(), setting(row, busy));
                 }
             }
         }
         .gap(Space::SNUG)
         .fill_width();
 
-        Some(pane::panel(body).build())
+        Some(motion::unfold("plan", pane::panel(body)))
     }
 }
 
@@ -273,7 +288,7 @@ fn changed(title: Label, tint: Color, names: &[&str]) -> impl View {
     };
     row! {
         text(title).caption().color(tint).width(96.0).no_wrap();
-        text(detail).caption().color(palette().text).grow(1.0);
+        motion::swap(detail.clone(), text(detail).caption().color(palette().text)).grow(1.0);
     }
     .gap(Space::SNUG)
     .fill_width()

@@ -7,14 +7,14 @@ use desk_layout::{Media, Size};
 use rikka_mpris::{Control, Player, Track};
 use rikka_sound::Spectrum;
 use rikka_ui::{
-    Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, text, tr,
+    Align, Element, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion, tr,
 };
 use rikka_widgets::{column, row, spacer};
 use shell_feeds::art;
 use shell_kit::Period;
 
 use crate::widgets::card::{INNER, padded};
-use crate::widgets::kit::{Header, LINE, header};
+use crate::widgets::kit::{CONTENT, Header, LINE, header, rolled};
 use crate::widgets::live::Live;
 use crate::widgets::media::controls::{Deck, controls, play, remaining, times};
 use crate::widgets::media::scrubber::scrubber;
@@ -64,11 +64,14 @@ pub(crate) fn view(media: &Media, size: Size, sources: &Sources) -> Element {
         length,
         at: length.map_or(Duration::ZERO, |length| player.position_now().min(length)),
     };
-    match size {
-        Size::Small => small(&playing),
-        Size::Medium => medium(&playing),
-        Size::Large | Size::ExtraLarge => large(&playing),
-    }
+    motion::swap(
+        CONTENT,
+        match size {
+            Size::Small => small(&playing),
+            Size::Medium => medium(&playing),
+            Size::Large | Size::ExtraLarge => large(&playing),
+        },
+    )
 }
 
 impl Playing<'_> {
@@ -120,7 +123,8 @@ impl Playing<'_> {
     }
 
     fn cover(&self, side: f32) -> Element {
-        art(track(self.player), side, INNER)
+        let key = track(self.player).map(|track| (track.title.clone(), track.album.clone()));
+        motion::swap(key, art(track(self.player), side, INNER))
     }
 }
 
@@ -140,9 +144,9 @@ fn small(playing: &Playing<'_>) -> Element {
             .fill_width();
             spacer().grow(1.0);
             column! {
-                text(playing.title()).label().semibold().no_wrap();
+                rolled(playing.title(), |title| title.label().semibold().no_wrap());
                 if let Some(artist) = playing.artist() {
-                    text(artist).caption().muted().no_wrap();
+                    rolled(artist, |artist| artist.caption().muted().no_wrap());
                 }
             }
             .gap(LINE)
@@ -167,9 +171,9 @@ fn medium(playing: &Playing<'_>) -> Element {
             column! {
                 media_header;
                 column! {
-                    text(playing.title()).semibold().no_wrap();
+                    rolled(playing.title(), |title| title.semibold().no_wrap());
                     if let Some(artist) = playing.artist() {
-                        text(artist).label().muted().no_wrap();
+                        rolled(artist, |artist| artist.label().muted().no_wrap());
                     }
                 }
                 .gap(LINE)
@@ -196,12 +200,12 @@ fn large(playing: &Playing<'_>) -> Element {
                 column! {
                     playing.media_header();
                     spacer().grow(1.0);
-                    text(playing.title()).subheading().semibold().no_wrap();
+                    rolled(playing.title(), |title| title.subheading().semibold().no_wrap());
                     if let Some(artist) = playing.artist() {
-                        text(artist).muted().no_wrap();
+                        rolled(artist, |artist| artist.muted().no_wrap());
                     }
                     if let Some(album) = playing.album() {
-                        text(album).label().muted().no_wrap();
+                        rolled(album, |album| album.label().muted().no_wrap());
                     }
                 }
                 .gap(LINE)

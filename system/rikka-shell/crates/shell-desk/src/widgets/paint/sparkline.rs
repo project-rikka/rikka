@@ -1,5 +1,5 @@
 use rikka_types::{Color, Point, Rect};
-use rikka_ui::{Element, Layout, PaintCtx, Quad, Style, Styled, View, Widget};
+use rikka_ui::{Element, Layout, PaintCtx, Quad, Style, Styled, View, Widget, motion};
 
 use crate::widgets::paint::stroke::stroke;
 
@@ -84,8 +84,13 @@ impl Widget for Sparkline {
         let pitch = (bounds.width() - NOW / 2.0) / (self.room - 1) as f32;
         let first = self.room.saturating_sub(self.values.len());
         let reach = bounds.height() - LINE;
-        let points: Vec<Point> = self
+        let values: Vec<f32> = self
             .values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| ctx.animate_curve(("point", index), *value, motion::GLIDE))
+            .collect();
+        let points: Vec<Point> = values
             .iter()
             .enumerate()
             .map(|(index, value)| {

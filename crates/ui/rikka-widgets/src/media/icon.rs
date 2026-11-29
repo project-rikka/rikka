@@ -6,7 +6,11 @@ use rikka_ui::{
     IconSource, Ink, Layout, Length, MeasureSpec, PaintCtx, Style, TextShadow, Widget, motion,
 };
 
+use crate::swap::Swap;
+
 const DEFAULT_SIZE: f32 = 24.0;
+
+const SWAP: &str = "icon";
 
 const FILL_STEPS: f32 = 16.0;
 
@@ -94,18 +98,34 @@ impl Icon {
         }
     }
 
-    fn draw(&self, ctx: &mut PaintCtx<'_>, offset: Point, ink: Ink, fill: f32) {
+    fn draw(
+        &self,
+        ctx: &mut PaintCtx<'_>,
+        source: &IconSource,
+        offset: Point,
+        ink: Ink,
+        fill: f32,
+    ) {
         let bounds = ctx.bounds().translate(offset);
-        match &self.source {
+        match source {
             IconSource::Picture(picture) => ctx.draw_image(bounds, picture.clone()),
             IconSource::Mask(picture) => ctx.draw_mask(bounds, picture.clone(), ink),
             IconSource::Glyph(glyph) => ctx.draw_icon(bounds, self.spec(*glyph, fill), ink),
         }
     }
+
+    fn draw_shaded(&self, ctx: &mut PaintCtx<'_>, source: &IconSource, ink: Ink, fill: f32) {
+        if let Some(shadow) = self.shadow
+            && !matches!(source, IconSource::Picture(_))
+        {
+            self.draw(ctx, source, shadow.offset, Ink::Solid(shadow.color), fill);
+        }
+        self.draw(ctx, source, Point::ZERO, ink, fill);
+    }
 }
 
 impl Widget for Icon {
-    type State = ();
+    type State = Swap<IconSource>;
 
     fn layout(&self) -> Layout {
         Layout::DEFAULT.with(&self.style)
@@ -115,18 +135,21 @@ impl Widget for Icon {
         Some(MeasureSpec::Fixed(Size::new(self.size, self.size)))
     }
 
-    fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
+    fn paint(&self, swap: &mut Swap<IconSource>, ctx: &mut PaintCtx<'_>) {
         let fill = match self.source {
-            IconSource::Glyph(_) => quantize(ctx.animate_curve("fill", self.fill, motion::TOGGLE)),
+            IconSource::Glyph(_) => quantize(ctx.animate_curve("fill", self.fill, motion::MORPH)),
             _ => self.fill,
         };
-        if let Some(shadow) = self.shadow
-            && !matches!(self.source, IconSource::Picture(_))
-        {
-            self.draw(ctx, shadow.offset, Ink::Solid(shadow.color), fill);
-        }
         let ink = self.ink(ctx);
-        self.draw(ctx, Point::ZERO, ink, fill);
+        if !matches!(self.source, IconSource::Glyph(_)) {
+            swap.forget();
+            self.draw_shaded(ctx, &self.source, ink, fill);
+            return;
+        }
+        let pivot = ctx.bounds().center();
+        for (source, shown) in swap.advance(ctx, SWAP, &self.source) {
+            ctx.popped(shown, pivot, |ctx| self.draw_shaded(ctx, source, ink, fill));
+        }
     }
 
     fn same(&self, other: &Self) -> bool {

@@ -38,30 +38,36 @@ pub(crate) fn bar(tab: &Tab) -> impl View {
                 .shrink(1.0);
         }
         if tab.is_saving() {
-            row! {
-                spinner().extent(Length::px(SPINNER));
-                text(tr!("paint.status.saving"))
-                .caption()
-                .muted()
-                .no_wrap();
-            }
-            .gap(Space::TIGHT)
-            .align_items(Align::Center);
+            motion::advance(
+                "saving",
+                row! {
+                    spinner().extent(Length::px(SPINNER));
+                    text(tr!("paint.status.saving"))
+                    .caption()
+                    .muted()
+                    .no_wrap();
+                }
+                .gap(Space::TIGHT)
+                .align_items(Align::Center),
+            );
         }
         if let Some(error) = tab.error_message() {
-            row! {
-                icon(MaterialSymbol::BROKEN_IMAGE)
-                    .extent(Length::px(GLYPH))
-                    .color(palette().danger);
-                text(error.clone()).caption().no_wrap().shrink(1.0);
-            }
-            .gap(Space::TIGHT)
-            .align_items(Align::Center)
-            .shrink(1.0);
+            motion::advance(
+                "error",
+                row! {
+                    icon(MaterialSymbol::BROKEN_IMAGE)
+                        .extent(Length::px(GLYPH))
+                        .color(palette().danger);
+                    text(error.clone()).caption().no_wrap().shrink(1.0);
+                }
+                .gap(Space::TIGHT)
+                .align_items(Align::Center)
+                .shrink(1.0),
+            );
         }
         spacer().grow(1.0);
         if loaded {
-            zoom(tab.camera().clone());
+            motion::advance("zoom", zoom(tab.camera().clone()));
         }
     }
     .gap(Space::ROOMY)

@@ -15,7 +15,7 @@ use proton_session::ErrorBanner;
 use proton_vaults::{Draft, Entry, ItemScope, ItemType, OpenedItem, SortKey, Vaults};
 use rikka_app::prelude::*;
 use rikka_proton_pass::{ItemId, ShareId};
-use rikka_ui::Place;
+use rikka_ui::{Place, hash_of};
 use rikka_widgets::{column, row};
 
 use crate::clients::Clients;
@@ -197,6 +197,36 @@ impl Pass {
     pub(crate) fn show(&mut self, scope: ItemScope) {
         self.vaults.show(scope);
         self.close();
+    }
+
+    pub(crate) fn shelf_at(&self) -> usize {
+        let vaults = self.vaults.vaults();
+        if self.vaults.scope() == ItemScope::Trash {
+            return vaults.len() + 2;
+        }
+        self.vaults
+            .selected()
+            .and_then(|share| vaults.iter().position(|vault| &vault.share == share))
+            .map_or(0, |at| at + 1)
+    }
+
+    pub(crate) fn shelf_name(&self) -> u64 {
+        hash_of((
+            self.vaults.selected(),
+            self.vaults.scope() == ItemScope::Trash,
+        ))
+    }
+
+    pub(crate) fn shelve(&mut self, at: usize) {
+        let vaults = self.vaults.vaults();
+        match at {
+            0 => self.choose(None),
+            at if at <= vaults.len() => {
+                let share = vaults[at - 1].share.clone();
+                self.choose(Some(share));
+            }
+            _ => self.show(ItemScope::Trash),
+        }
     }
 
     pub(crate) fn sort(&mut self, sorted: SortKey) {
@@ -381,6 +411,15 @@ pub(crate) fn view(vault: &Pass) -> impl View {
 }
 
 fn body(vault: &Pass) -> Element {
+    let (at, page) = vault.page();
+    page_stack(at, content(vault))
+        .named(page)
+        .grow(1.0)
+        .fill_height()
+        .build()
+}
+
+fn content(vault: &Pass) -> Element {
     if let Some(form) = vault.form() {
         return vaults::view(form);
     }
@@ -391,13 +430,48 @@ fn body(vault: &Pass) -> Element {
         return history::view(history).build();
     }
     match vault.shown() {
-        Some(opened) => detail::view(vault, opened).build(),
+        Some(opened) => motion::swap("item", detail::view(vault, opened)),
         None => match vault.is_busy() && vault.chosen().is_some() {
-            true => pane::working(tr!("proton.pass.opening")).build(),
-            false => {
-                pane::nothing(MaterialSymbol::SHIELD_LOCK, tr!("proton.pass.nothing-open")).build()
-            }
+            true => motion::swap("opening", pane::working(tr!("proton.pass.opening"))),
+            false => motion::swap(
+                "nothing",
+                pane::nothing(MaterialSymbol::SHIELD_LOCK, tr!("proton.pass.nothing-open")),
+            ),
         },
+    }
+}
+
+#[derive(Hash)]
+enum Page {
+    Nothing,
+    Item(ShareId, ItemId),
+    Editor,
+    History,
+    Form,
+}
+
+impl Pass {
+    fn page(&self) -> ((usize, usize), Page) {
+        let at = self.chosen.as_ref().and_then(|(share, id)| {
+            self.vaults
+                .shown()
+                .iter()
+                .position(|entry| &entry.share == share && &entry.id == id)
+        });
+        let at = at.map_or(0, |at| at + 1);
+        if self.form.is_some() {
+            return ((1, 0), Page::Form);
+        }
+        if self.editor.is_some() {
+            return ((1, at), Page::Editor);
+        }
+        if self.history.is_some() {
+            return ((1, at), Page::History);
+        }
+        match &self.chosen {
+            Some((share, id)) => ((0, at), Page::Item(share.clone(), id.clone())),
+            None => ((0, 0), Page::Nothing),
+        }
     }
 }
 

@@ -169,6 +169,7 @@ impl Walk<'_> {
             hovered: self.table.has(node, ENTERED),
             focused,
             focus_within,
+            departing: context.departing,
             background,
             children: children_digest(self.layouts, node, instance.outputs.reads),
             frame: context.frame,
@@ -301,6 +302,7 @@ impl Walk<'_> {
                 offset,
                 frame,
                 focus_within,
+                departing: context.departing || instance.widget.freezes_children(),
                 stack,
             },
             force,
@@ -616,6 +618,7 @@ fn stale(was: &NodeGeometry, now: &NodeGeometry, instance: &Instance, behavior: 
         || was.hovered != now.hovered
         || was.focused != now.focused
         || was.focus_within != now.focus_within
+        || was.departing != now.departing
         || was.background != now.background
         || (reads & READS_VIEWPORT != 0 && was.viewport != now.viewport)
         || (reads & READS_CHILDREN != 0 && was.children != now.children)

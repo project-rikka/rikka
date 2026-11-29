@@ -83,7 +83,7 @@ pub(super) fn view(forum: &Channel, settings: &ForumSettings, state: &Forum) -> 
     let body = column! {
         head;
         if !state.uploads.is_empty() {
-            strip(state);
+            motion::unfold("strip", strip(state));
         }
         if !settings.tags.is_empty() {
             row! {
@@ -95,10 +95,16 @@ pub(super) fn view(forum: &Channel, settings: &ForumSettings, state: &Forum) -> 
             .fill_width();
         }
         if wants_tag {
-            text(tr!("discord.forum.tag-required")).caption().muted().fill_width();
+            motion::unfold(
+                "tag-required",
+                text(tr!("discord.forum.tag-required")).caption().muted().fill_width(),
+            );
         }
         if let Some(refused) = state.refused.as_deref() {
-            text(refused.to_owned()).caption().danger().fill_width();
+            motion::unfold(
+                "refused",
+                text(refused.to_owned()).caption().danger().fill_width(),
+            );
         }
         rule();
         row! {

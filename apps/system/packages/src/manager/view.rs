@@ -10,6 +10,15 @@ use crate::pane::{self, DETAIL};
 use crate::section::Section;
 use crate::{apps_page, detail, generations};
 
+#[derive(Clone, Copy, Hash)]
+enum Notice {
+    Indexing,
+    Failed,
+    Error,
+    NoMatch,
+    Empty,
+}
+
 const SIDEBAR: f32 = 196.0;
 const SEARCH: f32 = 340.0;
 const PROGRESS: f32 = 240.0;
@@ -42,19 +51,25 @@ pub(crate) fn caption_bar(manager: &Manager) -> Option<CaptionBar> {
         .trailing(
             row! {
                 match manager.work.running(Job::Update) {
-                    Some(stage) => button(pane::working(stage)).ghost().small().enabled(false),
-                    None => button(
-                        row! {
-                            icon(MaterialSymbol::SYSTEM_UPDATE_ALT).extent(Length::px(15.0));
-                            text(tr!("packages.action.update")).caption().no_wrap();
-                        }
-                        .gap(Space::TIGHT)
-                        .align_items(Align::Center),
-                    )
-                    .ghost()
-                    .small()
-                    .enabled(!manager.work.is_busy())
-                    .on_press(|manager: &mut Manager| manager.update_system()),
+                    Some(stage) => motion::swap(
+                        "working",
+                        button(pane::working(stage)).ghost().small().enabled(false),
+                    ),
+                    None => motion::swap(
+                        "idle",
+                        button(
+                            row! {
+                                icon(MaterialSymbol::SYSTEM_UPDATE_ALT).extent(Length::px(15.0));
+                                text(tr!("packages.action.update")).caption().no_wrap();
+                            }
+                            .gap(Space::TIGHT)
+                            .align_items(Align::Center),
+                        )
+                        .ghost()
+                        .small()
+                        .enabled(!manager.work.is_busy())
+                        .on_press(|manager: &mut Manager| manager.update_system()),
+                    ),
                 };
             }
             .gap(Space::TIGHT)
@@ -92,27 +107,50 @@ fn sidebar(manager: &Manager) -> impl View {
 }
 
 fn middle(manager: &Manager) -> Element {
-    if manager.section == Section::Apps {
-        return apps_page::view(manager.plan.apps(), manager.work.is_busy());
+    match manager.section {
+        Section::Apps => apps_page::view(manager.plan.apps(), manager.work.is_busy()),
+        Section::Generations => generations_page(manager),
+        Section::Search | Section::Installed => listing(manager),
     }
-    if manager.section == Section::Generations {
-        if manager.generations.is_empty() {
-            return container(notice(manager)).center().fill().build();
-        }
-        return generations::view(&manager.generations, &manager.work).build();
-    }
+}
 
+fn generations_page(manager: &Manager) -> Element {
+    let content = match manager.generations.is_empty() {
+        true => {
+            let (kind, page) = notice(manager);
+            motion::swap(kind, container(page).center().fill())
+        }
+        false => motion::swap(
+            "list",
+            generations::view(&manager.generations, &manager.work),
+        ),
+    };
+    column! {
+        content;
+    }
+    .fill()
+    .build()
+}
+
+fn listing(manager: &Manager) -> Element {
+    let content = match manager.listing_view.listing().is_empty() {
+        true => {
+            let (kind, page) = notice(manager);
+            motion::swap(kind, container(page).center().fill())
+        }
+        false => motion::swap(
+            "list",
+            Packages::new(
+                manager.listing_view.listing().clone(),
+                manager.listing_view.selected(),
+            )
+            .view(manager.ordering(), manager.section.at())
+            .fill(),
+        ),
+    };
     column! {
         bar(manager);
-        if manager.listing_view.listing().is_empty() {
-            container(notice(manager)).center().fill();
-        } else {
-            Packages::new(manager.listing_view.listing().clone(), manager.listing_view.selected())
-                .view()
-                .fill()
-                .build()
-                .keyed(manager.listing_view.revision());
-        }
+        content;
     }
     .fill()
     .build()
@@ -120,10 +158,13 @@ fn middle(manager: &Manager) -> Element {
 
 fn bar(manager: &Manager) -> impl View {
     let count = manager.listing_view.listing().len().to_string();
-    let found = text(tr!("packages.found", count = &count))
-        .caption()
-        .muted()
-        .no_wrap();
+    let found = motion::roll(
+        count.clone(),
+        text(tr!("packages.found", count = &count))
+            .caption()
+            .muted()
+            .no_wrap(),
+    );
     let mut bar = toolbar()
         .padding(Inset::xy(14.0, 8.0))
         .group(tool_group([tool_item(found)]).priority(ToolPriority::Pinned));
@@ -145,33 +186,43 @@ fn bar(manager: &Manager) -> impl View {
     bar
 }
 
-fn notice(manager: &Manager) -> StatusPage {
+fn notice(manager: &Manager) -> (Notice, StatusPage) {
     if manager.section == Section::Search
         && let Some(indexing) = indexing(&manager.index)
     {
         return indexing;
     }
     if let Some(error) = &manager.error {
-        return status_page(MaterialSymbol::ERROR, error.to_string()).tint(palette().danger);
+        return (
+            Notice::Error,
+            status_page(MaterialSymbol::ERROR, error.to_string()).tint(palette().danger),
+        );
     }
     let typed = match manager.section {
         Section::Search => manager.search.query_text(),
         _ => None,
     };
     match typed {
-        Some(query) => status_page(
-            MaterialSymbol::SEARCH_OFF,
-            tr!("packages.empty.search", query = &query),
+        Some(query) => (
+            Notice::NoMatch,
+            status_page(
+                MaterialSymbol::SEARCH_OFF,
+                tr!("packages.empty.search", query = &query),
+            ),
         ),
-        None => status_page(manager.section.symbol(), manager.section.empty()),
+        None => (
+            Notice::Empty,
+            status_page(manager.section.symbol(), manager.section.empty()),
+        ),
     }
 }
 
-fn indexing(index: &Index) -> Option<StatusPage> {
+fn indexing(index: &Index) -> Option<(Notice, StatusPage)> {
     let stage = match index {
         Index::Ready(_) => return None,
         Index::Failed(error) => {
-            return Some(
+            return Some((
+                Notice::Failed,
                 status_page(MaterialSymbol::ERROR, error.to_string())
                     .tint(palette().danger)
                     .action(
@@ -179,7 +230,7 @@ fn indexing(index: &Index) -> Option<StatusPage> {
                             .small()
                             .on_press(|manager: &mut Manager| manager.retry()),
                     ),
-            );
+            ));
         }
         Index::Building(stage) => *stage,
     };
@@ -209,7 +260,10 @@ fn indexing(index: &Index) -> Option<StatusPage> {
         Some(done) => progress(done),
         None => progress_indeterminate(),
     };
-    Some(status_page(MaterialSymbol::DOWNLOAD, detail).action(bar.width(PROGRESS)))
+    Some((
+        Notice::Indexing,
+        status_page(MaterialSymbol::DOWNLOAD, detail).action(bar.width(PROGRESS)),
+    ))
 }
 
 fn detail(manager: &Manager) -> Option<Element> {
@@ -227,13 +281,16 @@ fn detail(manager: &Manager) -> Option<Element> {
             .fill_height();
         }
         .fill_height()
-        .build(),
+        .build()
+        .keyed("detail")
+        .transition(motion::drift(Edge::Trailing)),
     )
 }
 
 fn unreachable(manager: &Manager) -> Option<Element> {
     let error = manager.backend.unavailable()?;
-    Some(
+    Some(motion::unfold(
+        "unreachable",
         pane::strip(
             MaterialSymbol::ERROR,
             palette().warning,
@@ -241,14 +298,14 @@ fn unreachable(manager: &Manager) -> Option<Element> {
             button(text(tr!("packages.action.retry")))
                 .small()
                 .on_press(|manager: &mut Manager| manager.retry()),
-        )
-        .build(),
-    )
+        ),
+    ))
 }
 
 fn refused(manager: &Manager) -> Option<Element> {
     let reason = manager.work.refusal()?.to_string();
-    Some(
+    Some(motion::unfold(
+        "refused",
         pane::strip(
             MaterialSymbol::ERROR,
             palette().danger,
@@ -257,12 +314,11 @@ fn refused(manager: &Manager) -> Option<Element> {
                 .ghost()
                 .small()
                 .on_press(|manager: &mut Manager| manager.dismiss_refusal()),
-        )
-        .build(),
-    )
+        ),
+    ))
 }
 
-fn panels(manager: &Manager) -> Option<Element> {
+fn panels(manager: &Manager) -> Collapsible {
     let panels: Vec<Element> = [
         unreachable(manager),
         refused(manager),
@@ -271,13 +327,10 @@ fn panels(manager: &Manager) -> Option<Element> {
     .into_iter()
     .flatten()
     .collect();
-    if panels.is_empty() {
-        return None;
-    }
-    Some(
+    let shown = (!panels.is_empty()).then(|| {
         container(column_of(panels).gap(Space::SNUG).fill_width())
             .padding(Inset::xy(14.0, 12.0))
             .fill_width()
-            .build(),
-    )
+    });
+    collapsible(shown).fill_width()
 }

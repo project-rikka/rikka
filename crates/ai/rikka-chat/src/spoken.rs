@@ -16,6 +16,8 @@ const SHORTEST: f32 = 42.0;
 const TALLEST: f32 = 320.0;
 const NAMED: usize = 3;
 const AMENDING: &str = "chat-amending";
+const ATTACHED: &str = "chat-amending-attached";
+const RESTORING: &str = "chat-amending-restoring";
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Amend {
@@ -43,9 +45,7 @@ pub(crate) fn person<C: Chat>(bubble: Element, text: &str, stamp: u64, allowed: 
     let text = text.to_owned();
     local_state(false, move |hovered: bool, set: Setter<bool>| {
         let actions = match hovered {
-            true => actions::<C>(&text, stamp, allowed)
-                .transition(fade().enter(Curve::Spring(Spring::DEFAULT_SPATIAL)))
-                .any(),
+            true => actions::<C>(&text, stamp, allowed).transition(fade()).any(),
             false => spacer().any(),
         };
         container(
@@ -132,11 +132,11 @@ pub(crate) fn editor<C: Chat>(
     container(
         column! {
             if !attached.is_empty() {
-                attachment::settled::<C>(attached);
+                motion::unfold(ATTACHED, attachment::settled::<C>(attached));
             }
             editor.fill_width().build().keyed((AMENDING, amending.stamp()));
             if !amending.paths().is_empty() {
-                restoring(amending, restores, ready);
+                motion::unfold(RESTORING, restoring(amending, restores, ready));
             }
             row! {
                 spacer().grow(1.0);

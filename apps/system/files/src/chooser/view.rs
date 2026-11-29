@@ -167,11 +167,12 @@ fn footer(dialog: &Dialog) -> impl View {
     column! {
         rule();
         column! {
-            if let Some(failure) = &dialog.tab.failure {
-                banner(failure.as_str())
+            collapsible(dialog.tab.failure.as_deref().map(|failure| {
+                banner(failure)
                     .on_dismiss(tr!("files.job.dismiss"), Dialog::dismiss)
-                    .fill_width();
-            }
+                    .fill_width()
+            }))
+            .fill_width();
             match dialog.ask.kind {
                 Kind::Save => row! {
                     text(tr!("files.chooser.name")).label().muted();

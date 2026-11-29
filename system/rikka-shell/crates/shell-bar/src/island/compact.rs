@@ -81,6 +81,13 @@ enum Middle {
     Date,
 }
 
+fn title(lead: Option<&Live>) -> Option<String> {
+    match lead {
+        Some(Live::Media(player)) => Some(live::title(player)),
+        _ => None,
+    }
+}
+
 impl Middle {
     fn of(lead: Option<&Live>) -> Middle {
         match lead {
@@ -180,7 +187,7 @@ fn content(island: &Island, lead: Option<&Live>, mode: Mode, axis: Axis) -> Elem
     let middle = (mode == Mode::Idle)
         .then(|| middle(island, lead, axis))
         .flatten()
-        .map(|middle| glide(axis, middle, settles(), Middle::of(lead)));
+        .map(|middle| glide(axis, middle, settles(), (Middle::of(lead), title(lead))));
     let trailing = lead.and_then(|live| {
         let trail = trailing(live, island, island.spectrum(), axis)?;
         Some(glide(

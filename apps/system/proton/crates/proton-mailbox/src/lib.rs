@@ -22,7 +22,7 @@ pub use draft::{Answering, Attaching, Draft, addresses, quoted};
 pub use error::{Error, Result};
 pub use folder::{Folder, Kind, arranged};
 pub use link::Link;
-pub use mailbox::{Invalidation, Mailbox};
+pub use mailbox::{Invalidation, Mailbox, Query};
 pub use opened::{MessageAttachment, OpenedMessage, OpenedThread, Verification};
 pub use ops::{
     Listing, attachment, cached_folders, cached_page, delete, discard_draft, folders, mark_read,

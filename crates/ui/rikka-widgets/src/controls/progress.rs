@@ -85,7 +85,7 @@ impl Widget for Progress {
         );
 
         let (start, end) = match self.value {
-            Some(value) => (0.0, ctx.animate_curve("filled", value, motion::FILL)),
+            Some(value) => (0.0, ctx.animate_curve("filled", value, motion::COLOR)),
             None => {
                 let phase = looped(ctx, &mut state.since, SWEEP);
                 (

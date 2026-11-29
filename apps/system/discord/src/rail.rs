@@ -384,7 +384,8 @@ fn tile(target: Target, face: Element, name: String, look: Look) -> Element {
                         .border(1.0, palette().outline)
                         .radius(Corner::Control)
                         .build()
-                        .anchored(Anchor::beside(anchor).offset(-Space::SNUG.px(), 8.0)),
+                        .anchored(Anchor::beside(anchor).offset(-Space::SNUG.px(), 8.0))
+                        .transition(pop()),
                 );
             }
             let target = target.clone();

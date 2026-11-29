@@ -27,6 +27,10 @@ impl Finding {
         self.contents = !self.contents;
     }
 
+    pub(crate) fn query_revision(&self) -> u64 {
+        self.searched
+    }
+
     pub(crate) fn query_changed(&mut self) -> bool {
         let written = self.text.revision();
         let changed = self.searched != written;

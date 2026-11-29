@@ -7,6 +7,7 @@ use browser_pages::Cause;
 use browser_store::{HistoryCursor, HistoryEntry, HistoryQuery, ProfileId, Store, VisitId};
 use jiff::civil::Date;
 use rikka_app::prelude::*;
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::internal::days;
@@ -244,12 +245,18 @@ pub(crate) fn view(page: &HistoryPage) -> Element {
             .on_change(|page: &mut HistoryPage| page.searched())
             .grow(1.0)
             .min_width(0.0);
-        if chosen > 0 {
-            button(text(tr!("browser.history.remove-chosen", count = &chosen.to_string())))
+        (chosen > 0).then(|| {
+            motion::mark(
+                "remove-chosen",
+                button(motion::roll(
+                    chosen,
+                    text(tr!("browser.history.remove-chosen", count = &chosen.to_string())),
+                ))
                 .secondary()
                 .small()
-                .on_press(|page: &mut HistoryPage| page.forget_chosen());
-        }
+                .on_press(|page: &mut HistoryPage| page.forget_chosen()),
+            )
+        });
         button(text(tr!("browser.history.clear")))
             .secondary()
             .small()
@@ -261,17 +268,21 @@ pub(crate) fn view(page: &HistoryPage) -> Element {
     .align_items(Align::Center)
     .fill_width();
     let body = match (page.status(), page.items().is_empty()) {
-        (Status::Failed, _) => {
-            status_page(MaterialSymbol::WARNING, tr!("browser.history.unreadable")).any()
-        }
-        (Status::Waiting, true) => container(spinner().extent(Length::px(20.0)))
-            .center()
-            .fill()
-            .any(),
-        (Status::Ready, true) => {
-            status_page(MaterialSymbol::HISTORY, tr!("browser.history.empty")).any()
-        }
-        (_, false) => list(page),
+        (Status::Failed, _) => motion::swap(
+            "failed",
+            status_page(MaterialSymbol::WARNING, tr!("browser.history.unreadable")),
+        ),
+        (Status::Waiting, true) => motion::swap(
+            "waiting",
+            container(spinner().extent(Length::px(20.0)))
+                .center()
+                .fill(),
+        ),
+        (Status::Ready, true) => motion::swap(
+            "empty",
+            status_page(MaterialSymbol::HISTORY, tr!("browser.history.empty")),
+        ),
+        (_, false) => motion::swap("list", list(page)),
     };
     container(
         column! {
@@ -293,6 +304,7 @@ fn list(page: &HistoryPage) -> Element {
     let items = Arc::clone(page.items());
     let chosen = page.chosen().clone();
     let count = items.len();
+    let named = Arc::clone(&items);
     lazy_column(count, move |slot| match &items[slot.index] {
         Item::Day(day) => container(text(day.to_string()).label().semibold())
             .padding(Inset::edges(
@@ -306,6 +318,10 @@ fn list(page: &HistoryPage) -> Element {
             .fill_width()
             .any(),
         Item::Visit(entry) => visit(entry, chosen.contains_key(&entry.visit)),
+    })
+    .named(move |at| match &named[at] {
+        Item::Day(day) => hash_of(("day", day.as_ref())),
+        Item::Visit(entry) => hash_of(("visit", entry.visit)),
     })
     .on_visible(|page: &mut HistoryPage, shown: Range<usize>| page.showing(shown))
     .grow(1.0)

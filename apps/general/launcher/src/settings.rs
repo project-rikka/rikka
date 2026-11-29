@@ -120,26 +120,30 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
     let memory = preferences.memory();
     let target = target::rikka();
     let java = match preferences.java_choice() {
-        JavaChoice::Managed => column! {
-            text(tr!("launcher.settings.java-managed")).label();
-            text(match cfg!(windows) {
-                true => tr!("launcher.settings.java-managed-windows"),
-                false => tr!("launcher.settings.java-managed-linux"),
-            })
-            .caption()
-            .muted()
-            .fill_width();
-        }
-        .gap(Space::HAIR)
-        .grow(1.0)
-        .any(),
-        JavaChoice::Custom(path) => column! {
-            text(tr!("launcher.settings.java-custom")).label();
-            text(path.display().to_string()).caption().muted().fill_width();
-        }
-        .gap(Space::HAIR)
-        .grow(1.0)
-        .any(),
+        JavaChoice::Managed => motion::swap(
+            "managed",
+            column! {
+                text(tr!("launcher.settings.java-managed")).label();
+                text(match cfg!(windows) {
+                    true => tr!("launcher.settings.java-managed-windows"),
+                    false => tr!("launcher.settings.java-managed-linux"),
+                })
+                .caption()
+                .muted()
+                .fill_width();
+            }
+            .gap(Space::HAIR)
+            .grow(1.0),
+        ),
+        JavaChoice::Custom(path) => motion::swap(
+            "custom",
+            column! {
+                text(tr!("launcher.settings.java-custom")).label();
+                text(path.display().to_string()).caption().muted().fill_width();
+            }
+            .gap(Space::HAIR)
+            .grow(1.0),
+        ),
     };
     let window = preferences
         .window
@@ -181,9 +185,12 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
                             .secondary()
                             .on_press(Launcher::choose_java);
                         if preferences.java.is_some() {
-                            button(text(tr!("launcher.settings.java-reset")))
-                                .ghost()
-                                .on_press(Launcher::use_managed_java);
+                            motion::swap(
+                                "reset",
+                                button(text(tr!("launcher.settings.java-reset")))
+                                    .ghost()
+                                    .on_press(Launcher::use_managed_java),
+                            );
                         }
                     }
                     .gap(Space::SNUG)
@@ -209,9 +216,8 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
                         tr!("launcher.settings.custom-window"),
                         switch(preferences.window.is_some()).on_toggle(Launcher::set_custom_window),
                     );
-                    window;
+                    collapsible(window).lead(Space::NORMAL).fill_width();
                 }
-                .gap(Space::NORMAL)
                 .fill_width(),
             );
         }

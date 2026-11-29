@@ -100,7 +100,7 @@ impl Processes {
     pub(crate) fn sort(&mut self, column: Column) {
         let sorting = self.sorting.toggled(column);
         self.sorting.set(sorting);
-        self.rebuild(Rearrange::Settle);
+        self.rebuild(Rearrange::Glide);
     }
 
     pub(crate) fn resize(&mut self, position: usize, width: f32) {
@@ -143,7 +143,7 @@ impl Processes {
         let revision = self.search.revision();
         if self.searched != revision {
             self.searched = revision;
-            self.rebuild(Rearrange::Settle);
+            self.rebuild(Rearrange::Glide);
         }
     }
 

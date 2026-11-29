@@ -10,3 +10,4 @@ tags: [application, calculator]
 - Typed arithmetic and units belong to the shell launcher's `fend-core` provider.
 - Errors are semantic (`calc_engine::Error`). Wording lives in `calculator.error.*` catalogs, while operator glyphs are not translated.
 - This is the smallest example of the State/handler authoring model.
+- The answer is a keyed fade between the value and each error kind; digits typed in place do not animate.

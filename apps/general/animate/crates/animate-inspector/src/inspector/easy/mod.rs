@@ -11,15 +11,22 @@ use crate::inspector::style::style;
 
 pub(super) fn easy(desk: Desk<'_>) -> impl View {
     let keying = match desk.chosen_morph() {
-        Some(_) => detail(desk).any(),
-        None => key::key(desk).any(),
+        Some(_) => motion::swap("curve", detail(desk)),
+        None => motion::swap("key", key::key(desk)),
     };
     column! {
         keying;
         rule();
         if let Some(morphs) = morphs(desk) {
-            morphs;
-            rule();
+            motion::unfold(
+                "morphs",
+                column! {
+                    morphs;
+                    rule();
+                }
+                .gap(Space::SNUG)
+                .fill_width(),
+            );
         }
         automation::automation(desk);
         rule();

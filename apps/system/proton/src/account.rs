@@ -133,7 +133,17 @@ pub(crate) fn view(account: &Account, config: &Config) -> impl View {
                         .secondary()
                         .on_press(|desk: &mut Desk| desk.clear_cache());
                     if account.cleared {
-                        text(tr!("proton.account.cleared")).caption().muted();
+                        motion::unfold(
+                            "cleared",
+                            row! {
+                                icon(MaterialSymbol::CHECK_CIRCLE)
+                                    .extent(Length::px(14.0))
+                                    .color(palette().success);
+                                text(tr!("proton.account.cleared")).caption().muted();
+                            }
+                            .gap(Space::TIGHT)
+                            .align_items(Align::Center),
+                        );
                     }
                     spacer().grow(1.0);
                 }

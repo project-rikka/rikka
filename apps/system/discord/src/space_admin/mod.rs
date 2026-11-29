@@ -226,17 +226,18 @@ impl std::fmt::Debug for SpaceAdmin {
 
 pub(crate) fn loading<T>(load: &Load<T>, shown: impl FnOnce(&T) -> Element) -> Element {
     match load {
-        None => container(spinner())
-            .center()
-            .fill_width()
-            .padding(Inset::all(Space::LOOSE))
-            .any(),
-        Some(Err(error_message)) => text(error_message.clone())
-            .caption()
-            .danger()
-            .fill_width()
-            .any(),
-        Some(Ok(value)) => shown(value),
+        None => motion::swap(
+            "loading",
+            container(spinner())
+                .center()
+                .fill_width()
+                .padding(Inset::all(Space::LOOSE)),
+        ),
+        Some(Err(error_message)) => motion::swap(
+            "failed",
+            text(error_message.clone()).caption().danger().fill_width(),
+        ),
+        Some(Ok(value)) => motion::swap("loaded", shown(value)),
     }
 }
 

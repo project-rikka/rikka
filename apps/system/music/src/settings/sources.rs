@@ -18,7 +18,7 @@ pub(super) fn view(music: &Music) -> impl View {
             );
             let (earlier, later) = (slug.clone(), slug.clone());
             row! {
-                text((at + 1).to_string()).label().muted().width(20.0);
+                motion::roll(at, text((at + 1).to_string()).label().muted().width(20.0));
                 icon(mark_of(music.providers(), slug)).extent(Length::px(20.0)).color(palette().accent);
                 text(name).label().medium().grow(1.0).min_width(0.0).no_wrap();
                 button(icon(MaterialSymbol::ARROW_UPWARD).extent(Length::px(18.0)))
@@ -26,19 +26,26 @@ pub(super) fn view(music: &Music) -> impl View {
                     .icon_only()
                     .small()
                     .enabled(at > 0)
-                    .on_press(move |music: &mut Music| music.move_service(&earlier, true));
+                    .on_press(move |music: &mut Music| {
+                        motion::reshape();
+                        music.move_service(&earlier, true)
+                    });
                 button(icon(MaterialSymbol::ARROW_DOWNWARD).extent(Length::px(18.0)))
                     .ghost()
                     .icon_only()
                     .small()
                     .enabled(at < last)
-                    .on_press(move |music: &mut Music| music.move_service(&later, false));
+                    .on_press(move |music: &mut Music| {
+                        motion::reshape();
+                        music.move_service(&later, false)
+                    });
             }
             .gap(Space::NORMAL)
             .align_items(Align::Center)
             .height(SOURCE)
             .fill_width()
             .build()
+            .keyed(slug.clone())
         }))
         .gap(Space::HAIR)
         .fill_width(),

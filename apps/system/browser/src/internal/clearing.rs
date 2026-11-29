@@ -246,12 +246,15 @@ pub(crate) fn view(shell: &Shell) -> Element {
         .enabled(kinds.any() && phase != Phase::Clearing)
         .on_press(|shell: &mut Shell| shell.clear_browsing_data());
     let done = (phase == Phase::Cleared).then(|| {
-        row! {
-            icon(MaterialSymbol::CHECK_CIRCLE).extent(Length::px(16.0)).color(palette().success);
-            text(tr!("browser.clear.done")).label().muted();
-        }
-        .gap(Space::SNUG)
-        .align_items(Align::Center)
+        motion::mark(
+            "done",
+            row! {
+                icon(MaterialSymbol::CHECK_CIRCLE).extent(Length::px(16.0)).color(palette().success);
+                text(tr!("browser.clear.done")).label().muted();
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center),
+        )
     });
     page([section(
         tr!("browser.clear.title"),

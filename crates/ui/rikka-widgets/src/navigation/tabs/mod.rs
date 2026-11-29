@@ -14,6 +14,7 @@ use rikka_ui::{
 use rikka_symbols::{IconGlyph, MaterialSymbol};
 
 use crate::control::ControlSize;
+use crate::fade_in::fade_in;
 use crate::lists::collection::KeyboardWalk;
 use crate::navigation::title_bar::CAPTION_HEIGHT;
 use crate::rows;
@@ -399,7 +400,7 @@ impl Tabs {
         if hot_close.is_some() {
             state.closing = hot_close;
         }
-        let close_layer = ctx.fade("close", hot_close.map(|_| hover_layer), motion::HOVER);
+        let close_layer = fade_in(ctx, "close", hot_close.map(|_| hover_layer), motion::HOVER);
 
         let inset = self.step().gap();
         let icon_size = self.step().icon_size();
@@ -514,7 +515,8 @@ fn paint_button(
             theme.dim(theme.palette().text_muted, spent),
         )
     };
-    if let Some(fill) = ctx.fade(key, (hot && !spent).then_some(layer), motion::HOVER) {
+    let color = ctx.animate_curve((key, "ink"), color, motion::COLOR);
+    if let Some(fill) = fade_in(ctx, key, (hot && !spent).then_some(layer), motion::HOVER) {
         ctx.draw_quad(Quad::new(rect).fill(fill).radius(radius));
     }
     let side = step.icon_size();

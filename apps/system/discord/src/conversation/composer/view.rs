@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use std::sync::Arc;
 
 use discord_core::{Abilities, Channel, ChannelId, ChannelKind, UploadSource};
@@ -5,7 +6,7 @@ use rikka_app::prelude::*;
 use rikka_ui::{DragAction, DragOffer, Element, ImageSource};
 use rikka_widgets::{column, row};
 
-use super::complete::Look;
+use super::complete::{Look, Offer};
 use super::uploads::{self, Attach, Pending};
 use super::{Composer, typing};
 use crate::account::LinkedAccount;
@@ -23,6 +24,7 @@ const WARN_WITHIN: usize = 200;
 const TILE: f32 = 132.0;
 const PREVIEW: f32 = 88.0;
 const OFFERS: f32 = 360.0;
+const OFFER: f32 = 32.0;
 
 pub(crate) fn sendable(channel: &Channel) -> bool {
     match channel.kind {
@@ -132,16 +134,31 @@ fn writing(linked: &LinkedAccount, channel: &Channel, composer: &Composer) -> El
     .gap(Space::TIGHT)
     .align_items(Align::End)
     .fill_width();
+    let reply = composer.reply().map(|reply| {
+        container(reply_bar(&reply.author, reply.mention))
+            .padding(Inset::edges(
+                Space::NONE,
+                Space::NONE,
+                Space::SNUG,
+                Space::NONE,
+            ))
+            .fill_width()
+    });
+    let uploads = (!composer.uploads().is_empty()).then(|| {
+        container(strip(composer))
+            .padding(Inset::edges(
+                Space::NONE,
+                Space::NONE,
+                Space::SNUG,
+                Space::NONE,
+            ))
+            .fill_width()
+    });
     let field = column! {
-        if let Some(reply) = composer.reply() {
-            reply_bar(&reply.author, reply.mention);
-        }
-        if !composer.uploads().is_empty() {
-            strip(composer);
-        }
+        collapsible(reply).fill_width();
+        collapsible(uploads).fill_width();
         line;
     }
-    .gap(Space::SNUG)
     .padding(Inset::xy(Space::SNUG, Space::TIGHT))
     .fill_width();
     let field = container(field)
@@ -150,28 +167,26 @@ fn writing(linked: &LinkedAccount, channel: &Channel, composer: &Composer) -> El
         .fill_width()
         .build()
         .keyed(FIELD);
-    let mut parts = Vec::new();
-    if let Some(refused) = composer.refused() {
-        parts.push(
-            banner(refused.to_owned())
-                .on_dismiss(
-                    tr!("discord.conversation.dismiss"),
-                    |composer: &mut Composer| composer.dismiss_refusal(),
-                )
-                .fill_width()
-                .any(),
-        );
-    }
-    parts.push(
+    let refused = composer.refused().map(|refused| {
+        banner(refused.to_owned())
+            .on_dismiss(
+                tr!("discord.conversation.dismiss"),
+                |composer: &mut Composer| composer.dismiss_refusal(),
+            )
+            .fill_width()
+    });
+    column! {
+        collapsible(refused).fill_width();
         drop_zone(field)
             .accepts(move |offer: &DragOffer| attaching.then(|| uploads::accepts(offer)).flatten())
             .on_drop(|chat: &mut Chat, offer: DragOffer, action: DragAction| {
                 chat.drop_into(Attach::Message, offer, action)
             })
-            .fill_width()
-            .any(),
-    );
-    column_of(parts).gap(Space::TIGHT).fill_width().any()
+            .fill_width();
+    }
+    .gap(Space::TIGHT)
+    .fill_width()
+    .any()
 }
 
 fn reply_bar(author: &str, mention: bool) -> Element {
@@ -217,7 +232,7 @@ fn strip(composer: &Composer) -> Element {
         composer
             .uploads()
             .iter()
-            .map(|pending| tile(composer, pending)),
+            .map(|pending| motion::mark(pending.id, tile(composer, pending))),
     )
     .gap(Space::SNUG)
     .wrap_items()
@@ -270,10 +285,13 @@ fn tile(composer: &Composer, pending: &Pending) -> Element {
         row! {
             preview(pending, PREVIEW);
             column! {
-                button(icon(match pending.upload.spoiler {
-                    true => MaterialSymbol::VISIBILITY,
-                    false => MaterialSymbol::VISIBILITY_OFF,
-                }).extent(Length::px(16.0)))
+                button(
+                    icon(match pending.upload.spoiler {
+                        true => MaterialSymbol::VISIBILITY,
+                        false => MaterialSymbol::VISIBILITY_OFF,
+                    })
+                    .extent(Length::px(16.0)),
+                )
                 .icon_only()
                 .ghost()
                 .small()
@@ -292,10 +310,13 @@ fn tile(composer: &Composer, pending: &Pending) -> Element {
         text(pending.upload.name.clone()).caption().no_wrap().fill_width();
         text(rikka_format::format_bytes(pending.upload.size)).caption().muted().no_wrap();
         if let Some(description) = described {
-            text_field(&description)
-                .placeholder(tr!("discord.conversation.description"))
-                .control_size(ControlSize::Small)
-                .fill_width();
+            motion::unfold(
+                "description",
+                text_field(&description)
+                    .placeholder(tr!("discord.conversation.description"))
+                    .control_size(ControlSize::Small)
+                    .fill_width(),
+            );
         }
     }
     .gap(Space::HAIR)
@@ -312,19 +333,28 @@ fn foot(linked: &LinkedAccount, channel: &Channel, composer: &Composer) -> Eleme
     let slowmode = channel.slowmode;
     row! {
         match typing::line(linked, &channel.id) {
-            Some(line) => line.grow(1.0).min_width(0.0).any(),
+            Some(line) => motion::swap("typing", line.grow(1.0).min_width(0.0)),
             None => spacer().grow(1.0).any(),
         };
         if slowmode > 0 {
             row! {
                 icon(MaterialSymbol::TIMER).extent(Length::px(14.0)).color(palette().text_muted);
-                text(match cooldown {
-                    0 => tr!("discord.conversation.slowmode", seconds = i64::from(slowmode)),
-                    left => tr!("discord.conversation.cooldown", seconds = i64::from(left)),
-                })
-                .caption()
-                .muted()
-                .no_wrap();
+                match cooldown {
+                    0 => motion::swap(
+                        "slowmode",
+                        text(tr!("discord.conversation.slowmode", seconds = i64::from(slowmode)))
+                            .caption()
+                            .muted()
+                            .no_wrap(),
+                    ),
+                    left => motion::roll(
+                        left,
+                        text(tr!("discord.conversation.cooldown", seconds = i64::from(left)))
+                            .caption()
+                            .muted()
+                            .no_wrap(),
+                    ),
+                };
             }
             .gap(Space::HAIR)
             .align_items(Align::Center);
@@ -356,68 +386,73 @@ fn foot(linked: &LinkedAccount, channel: &Channel, composer: &Composer) -> Eleme
 
 fn offered(composer: &Composer) -> Option<Element> {
     let offers = composer.offers()?;
-    let rows: Vec<Element> = offers
-        .rows
-        .iter()
-        .enumerate()
-        .map(|(index, offer)| {
-            let face = match &offer.look {
-                Look::Person(picture) => avatar(picture.as_ref(), &offer.label, 24.0),
-                Look::Role(color) => icon(MaterialSymbol::ALTERNATE_EMAIL)
-                    .extent(Length::px(20.0))
-                    .color(color.map_or(palette().text_muted, Color::hex))
-                    .any(),
-                Look::Everyone => icon(MaterialSymbol::GROUP)
-                    .extent(Length::px(20.0))
-                    .color(palette().text_muted)
-                    .any(),
-                Look::Channel(kind) => icon(crate::conversation::header::symbol_of(*kind))
-                    .extent(Length::px(20.0))
-                    .color(palette().text_muted)
-                    .any(),
-                Look::Glyph(glyph) => text(*glyph).text_size(Length::px(20.0)).no_wrap().any(),
-                Look::Custom(picture) => match pictures::fetched(picture, 24.0) {
-                    Some(bytes) => image(bytes)
-                        .fit(ImageFit::Contain)
-                        .size(Length::px(24.0), Length::px(24.0))
-                        .any(),
-                    None => spacer().size(Length::px(24.0), Length::px(24.0)).any(),
-                },
-            };
-            let lit = index == offers.picked;
-            container(
-                row! {
-                    face;
-                    text(offer.label.clone()).label().medium().no_wrap().min_width(0.0);
-                    spacer().grow(1.0);
-                    if let Some(detail) = &offer.detail {
-                        text(detail.clone()).caption().muted().no_wrap();
-                    }
-                }
-                .gap(Space::SNUG)
-                .align_items(Align::Center)
-                .fill_width(),
-            )
-            .padding(Inset::xy(Space::SNUG, Space::TIGHT))
-            .background(match lit {
-                true => palette().accent.with_alpha(0.18),
-                false => Color::TRANSPARENT,
-            })
-            .radius(Corner::Item)
-            .focusless()
-            .on_press(move |chat: &mut Chat| chat.take_offer(index))
-            .fill_width()
-            .any()
-        })
-        .collect();
+    let rows = Rc::new(offers.rows.clone());
+    let count = rows.len();
+    let list = lazy_column(count, move |slot| offer_row(&rows[slot.index], slot.index))
+        .uniform(OFFER)
+        .gap(Space::HAIR)
+        .selected(offers.picked)
+        .lit(true)
+        .height(OFFER * count as f32 + Space::HAIR.px() * count.saturating_sub(1) as f32)
+        .fill_width();
     Some(
-        container(column_of(rows).gap(Space::HAIR).fill_width())
+        container(list)
             .padding(Inset::all(Space::TIGHT))
             .background(palette().surface)
             .border(1.0, palette().outline)
             .radius(Corner::Control)
             .width(OFFERS)
             .build()
-            .anchored(Anchor::above(FIELD).offset(0.0, -Space::TIGHT.px())),
+            .anchored(Anchor::above(FIELD).offset(0.0, -Space::TIGHT.px()))
+            .transition(pop()),
     )
+}
+
+fn offer_face(look: &Look, label: &str) -> Element {
+    match look {
+        Look::Person(picture) => avatar(picture.as_ref(), label, 24.0),
+        Look::Role(color) => icon(MaterialSymbol::ALTERNATE_EMAIL)
+            .extent(Length::px(20.0))
+            .color(color.map_or(palette().text_muted, Color::hex))
+            .any(),
+        Look::Everyone => icon(MaterialSymbol::GROUP)
+            .extent(Length::px(20.0))
+            .color(palette().text_muted)
+            .any(),
+        Look::Channel(kind) => icon(crate::conversation::header::symbol_of(*kind))
+            .extent(Length::px(20.0))
+            .color(palette().text_muted)
+            .any(),
+        Look::Glyph(glyph) => text(*glyph).text_size(Length::px(20.0)).no_wrap().any(),
+        Look::Custom(picture) => match pictures::fetched(picture, 24.0) {
+            Some(bytes) => image(bytes)
+                .fit(ImageFit::Contain)
+                .size(Length::px(24.0), Length::px(24.0))
+                .any(),
+            None => spacer().size(Length::px(24.0), Length::px(24.0)).any(),
+        },
+    }
+}
+
+fn offer_row(offer: &Offer, index: usize) -> Element {
+    container(
+        row! {
+            offer_face(&offer.look, &offer.label);
+            text(offer.label.clone()).label().medium().no_wrap().min_width(0.0);
+            spacer().grow(1.0);
+            if let Some(detail) = &offer.detail {
+                text(detail.clone()).caption().muted().no_wrap();
+            }
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center)
+        .fill_width(),
+    )
+    .padding(Inset::xy(Space::SNUG, Space::NONE))
+    .center()
+    .focusless()
+    .on_press(move |chat: &mut Chat| chat.take_offer(index))
+    .height(OFFER)
+    .fill_width()
+    .any()
 }

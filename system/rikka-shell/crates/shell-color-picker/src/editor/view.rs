@@ -6,12 +6,12 @@ use rikka_theme::Corner;
 use rikka_types::{Color, Key, Modifiers, Point, PointerButton};
 use rikka_ui::{
     Align, Anchor, AnchorEdge, Element, Event, EventCtx, Handler, Inset, Length, MaterialSymbol,
-    Space, Styled, TextStyled, View, palette, text, tr,
+    Space, Styled, TextStyled, View, hash_of, motion, palette, text, tr,
 };
 use rikka_widgets::{
-    ControlSize, Surface, button, color_picker, column, column_of, container, icon, lazy_column,
-    menu, menu_header, menu_item, menu_separator, row, rule, rule_upright, scrollable, spacer,
-    status_page,
+    ControlSize, Surface, button, color_picker, column, column_of, container, copy_button, icon,
+    lazy_column, menu, menu_header, menu_item, menu_separator, row, rule, rule_upright, scrollable,
+    spacer, status_page,
 };
 use shell_kit::floating;
 
@@ -43,6 +43,8 @@ const MARK: &str = "color-picker.history-mark";
 const MENU_KEY: &str = "color-picker.history-menu";
 const CURRENT_KEY: &str = "color-picker.current";
 const TUNE_KEY: &str = "color-picker.tune";
+const EMPTY_KEY: &str = "color-picker.empty";
+const FILLED_KEY: &str = "color-picker.filled";
 
 pub(crate) fn view(editor: &Editor) -> impl View {
     floating(editor.spot(), window(editor), Editor::dismiss)
@@ -116,25 +118,28 @@ fn heading() -> impl View {
 
 fn body(editor: &Editor) -> Element {
     let Some(current) = editor.current() else {
-        return status_page(MaterialSymbol::COLORIZE, tr!("shell.color-picker.empty"))
-            .action(
+        return motion::swap(
+            EMPTY_KEY,
+            status_page(MaterialSymbol::COLORIZE, tr!("shell.color-picker.empty")).action(
                 button(text(tr!("shell.color-picker.pick")))
                     .primary()
                     .on_press(Editor::pick),
-            )
-            .build()
-            .height(BODY)
-            .fill_width();
+            ),
+        )
+        .height(BODY)
+        .fill_width();
     };
-    row! {
-        history(editor);
-        rule_upright();
-        bar(editor, current);
-        formats(editor, current)
-    }
-    .height(BODY)
-    .fill_width()
-    .build()
+    motion::swap(
+        FILLED_KEY,
+        row! {
+            history(editor);
+            rule_upright();
+            bar(editor, current);
+            formats(editor, current)
+        }
+        .height(BODY)
+        .fill_width(),
+    )
 }
 
 fn history(editor: &Editor) -> Element {
@@ -146,11 +151,14 @@ fn history(editor: &Editor) -> Element {
         editor.open_menu(index, at);
     });
     let drawn = Rc::clone(&colors);
+    let named = Rc::clone(&colors);
     let list = lazy_column(colors.len(), move |slot| {
         swatch(drawn[slot.index], chosen[slot.index])
     })
     .uniform(CELL)
     .selected(editor.focus())
+    .lit(true)
+    .named(move |index| hash_of(named[index]))
     .focus(editor.focus())
     .on_focus(Editor::focused)
     .on_pointer(move |event, ctx, surface| open_menu_on_click(&open_menu, event, ctx, surface))
@@ -297,12 +305,10 @@ fn tune(tuning: Rgb) -> Element {
 }
 
 fn formats(editor: &Editor, current: Rgb) -> Element {
-    let copied = editor.copied();
     let rows = editor
         .formats()
         .into_iter()
-        .enumerate()
-        .map(|(row, format)| format_row(row, &format, current, copied == Some(row)));
+        .map(|format| format_row(&format, current));
     scrollable(
         column_of(rows)
             .gap(Space::TIGHT)
@@ -314,27 +320,18 @@ fn formats(editor: &Editor, current: Rgb) -> Element {
     .build()
 }
 
-fn format_row(row: usize, format: &Format, current: Rgb, copied: bool) -> Element {
+fn format_row(format: &Format, current: Rgb) -> Element {
     let rendered = Template::parse(&format.format).render(current);
-    let copying = rendered.clone();
-    let symbol = match copied {
-        true => MaterialSymbol::CHECK,
-        false => MaterialSymbol::CONTENT_COPY,
-    };
     row! {
         column! {
             text(format.name.to_uppercase()).caption().muted().no_wrap();
-            text(rendered).no_wrap()
+            motion::roll(rendered.clone(), text(rendered.clone()).no_wrap())
         }
         .gap(Space::from(2.0))
         .grow(1.0)
         .shrink(1.0)
         .min_width(Length::px(0.0));
-        button(icon(symbol).extent(Length::px(SMALL_ICON)))
-            .ghost()
-            .control_size(ControlSize::Small)
-            .icon_only()
-            .on_press(move |editor: &mut Editor| editor.copy(row, copying.clone()))
+        copy_button(rendered)
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center)

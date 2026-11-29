@@ -12,6 +12,15 @@ use crate::rows::muted;
 use crate::signing::Signing;
 use crate::usage::{self, Usage};
 
+const NONE: &str = "llm-settings.none";
+const NEW_FORM: &str = "llm-settings.new-form";
+const FORM_RULE: &str = "llm-settings.form-rule";
+const RULE: &str = "llm-settings.rule";
+const CARD: &str = "llm-settings.card";
+const EDITING: &str = "llm-settings.editing";
+const ADD: &str = "llm-settings.add";
+const OFFER: &str = "llm-settings.offer";
+
 #[derive(Debug)]
 struct SignInError {
     backend: Backend,
@@ -64,6 +73,7 @@ impl Accounts {
     }
 
     pub(crate) fn begin(&mut self, backend: Backend) {
+        motion::reshape();
         if let Some(running) = &self.signing {
             running.stop();
         }
@@ -79,10 +89,12 @@ impl Accounts {
     }
 
     pub(crate) fn adding(&mut self, adding: bool) {
+        motion::reshape();
         self.adding = adding;
     }
 
     pub(crate) fn include(&mut self, index: usize, llm: &rikka_llm_accounts::Llm) {
+        motion::reshape();
         match self.offered(llm).get(index).copied() {
             Some(backend) => {
                 self.added.insert(backend);
@@ -93,16 +105,19 @@ impl Accounts {
     }
 
     pub(crate) fn edit_endpoint(&mut self, id: AccountId, llm: &rikka_llm_accounts::Llm) {
+        motion::reshape();
         if let Some(account) = llm.account(id) {
             self.form = Some(EndpointForm::editing(account));
         }
     }
 
     pub(crate) fn close_form(&mut self) {
+        motion::reshape();
         self.form = None;
     }
 
     pub(crate) fn save_form(&mut self, llm: &mut rikka_llm_accounts::Llm) {
+        motion::reshape();
         let Some(form) = self.form.as_mut() else {
             return;
         };
@@ -131,6 +146,7 @@ impl Accounts {
     }
 
     pub(crate) fn remove_endpoint(&mut self, id: AccountId, llm: &mut rikka_llm_accounts::Llm) {
+        motion::reshape();
         if self
             .form
             .as_ref()
@@ -143,6 +159,7 @@ impl Accounts {
     }
 
     pub(crate) fn sign_out(&mut self, backend: Backend, llm: &mut rikka_llm_accounts::Llm) {
+        motion::reshape();
         self.error = None;
         self.added.remove(&backend);
         llm.clear_credential(backend);
@@ -150,6 +167,7 @@ impl Accounts {
     }
 
     pub(crate) fn sign_in_step(&mut self, nth: u64, step: Step, llm: &mut rikka_llm_accounts::Llm) {
+        motion::reshape();
         if self.signing.as_ref().is_none_or(|signing| !signing.is(nth)) {
             return;
         }
@@ -220,18 +238,18 @@ pub(crate) fn view(accounts: &Accounts, llm: &rikka_llm_accounts::Llm, usage: &U
         column! {
             for (nth, account) in accounts_shown.iter().enumerate() {
                 if nth > 0 {
-                    rule();
+                    motion::unfold((RULE, account.id()), rule());
                 }
                 account_card(accounts, account, usage, llm);
             }
             if accounts_shown.is_empty() && !accounts.adding && accounts.form.is_none() {
-                muted(tr!("llm-settings.none"));
+                motion::unfold(NONE, muted(tr!("llm-settings.none")));
             }
             if let Some(form) = accounts.form.as_ref().filter(|form| form.edits().is_none()) {
                 if !accounts_shown.is_empty() {
-                    rule();
+                    motion::unfold(FORM_RULE, rule());
                 }
-                endpoint_form::view(form);
+                motion::unfold(NEW_FORM, endpoint_form::view(form));
             }
             footer(accounts, llm);
         }
@@ -251,9 +269,16 @@ fn account_card(
         .as_ref()
         .filter(|form| form.edits() == Some(account.id()))
     {
-        return endpoint_form::view(form).build();
+        return endpoint_form::view(form)
+            .build()
+            .keyed((EDITING, account.id()))
+            .transition(fade());
     }
     let backend = account.backend();
+    let waiting = accounts
+        .signing
+        .as_ref()
+        .is_some_and(|signing| Some(signing.backend()) == backend);
     card::view(
         account,
         Card {
@@ -267,6 +292,8 @@ fn account_card(
             usage: usage::view(usage, account),
         },
     )
+    .keyed((CARD, account.id(), waiting))
+    .transition(fade() + offset(0.0, -8.0))
 }
 
 fn footer(accounts: &Accounts, llm: &rikka_llm_accounts::Llm) -> Option<Element> {
@@ -286,7 +313,9 @@ fn footer(accounts: &Accounts, llm: &rikka_llm_accounts::Llm) -> Option<Element>
             .secondary()
             .small()
             .on_press(|settings: &mut LlmSettings| settings.accounts.adding(true))
-            .build(),
+            .build()
+            .keyed(ADD)
+            .transition(fade()),
         );
     }
 
@@ -317,7 +346,9 @@ fn footer(accounts: &Accounts, llm: &rikka_llm_accounts::Llm) -> Option<Element>
         }
         .gap(Space::SNUG)
         .fill_width()
-        .build(),
+        .build()
+        .keyed(OFFER)
+        .transition(fade()),
     )
 }
 

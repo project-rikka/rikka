@@ -7,9 +7,12 @@ use rikka_figure_editing::paint_line;
 use super::points::{self, KeyPoint};
 use super::{Curve, Plotting, hue, sample};
 use crate::cut::Plot;
+use crate::timeline::appearing;
 use crate::timeline::scale::Scale;
 
 const DIVISIONS: usize = 4;
+const FILL: &str = "key-fill";
+const EDGE: &str = "key-edge";
 const GRID: f32 = 0.5;
 const ZERO: f32 = 0.9;
 const THICKNESS: f32 = 1.5;
@@ -130,6 +133,10 @@ impl Drawing<'_> {
             true => (palette.accent, palette.accent),
             false => (palette.surface, hue(point.index)),
         };
+        let rest = (palette.surface, hue(point.index));
+        let tag = (point.index, point.frame);
+        let fill = appearing::tinted(ctx, (FILL, tag), fill, rest.0);
+        let line = appearing::tinted(ctx, (EDGE, tag), line, rest.1);
         ctx.draw_quad(
             Quad::new(Rect::from_center(
                 self.placed(point.at),

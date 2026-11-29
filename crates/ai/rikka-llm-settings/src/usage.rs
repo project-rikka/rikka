@@ -10,6 +10,11 @@ use crate::llm_settings::LlmSettings;
 use crate::notice::notice;
 use crate::rows::{asking, muted};
 
+const TROUBLE: &str = "llm-settings.usage.trouble";
+const BAR: &str = "llm-settings.usage.bar";
+const ASKING: &str = "llm-settings.usage.asking";
+const UNMETERED: &str = "llm-settings.usage.unmetered";
+
 #[derive(Debug, Default)]
 pub(crate) struct Usage {
     readings: Readings,
@@ -21,6 +26,7 @@ impl Usage {
             spawn(
                 gauging.run(),
                 |settings: &mut LlmSettings, gauged: UsageReport| {
+                    motion::reshape();
                     settings.usage.readings.record(gauged);
                 },
             );
@@ -40,14 +46,14 @@ pub(crate) fn view(usage: &Usage, account: &Account) -> Option<Element> {
         column! {
             heading();
             reading.and_then(Reading::error).map(trouble);
-            for window in windows {
-                usage_bar(window);
+            for (at, window) in windows.iter().enumerate() {
+                motion::unfold((BAR, at), usage_bar(window));
             }
             if windows.is_empty() {
                 if reading.is_some_and(Reading::is_pending) {
-                    asking(tr!("llm-settings.asking"));
+                    motion::swap(ASKING, asking(tr!("llm-settings.asking")));
                 } else {
-                    muted(tr!("llm-settings.unmetered"));
+                    motion::swap(UNMETERED, muted(tr!("llm-settings.unmetered")));
                 }
             }
         }
@@ -57,15 +63,18 @@ pub(crate) fn view(usage: &Usage, account: &Account) -> Option<Element> {
     )
 }
 
-fn trouble(trouble: &Trouble) -> Container {
+fn trouble(trouble: &Trouble) -> Element {
     let reported = banner(trouble.reason().to_owned()).tint(palette().warning);
-    notice(match trouble.verification_url() {
-        Some(url) => {
-            let url = url.to_owned();
-            reported.on_action(verification_label(), move || open_verification(&url))
-        }
-        None => reported,
-    })
+    notice(
+        TROUBLE,
+        match trouble.verification_url() {
+            Some(url) => {
+                let url = url.to_owned();
+                reported.on_action(verification_label(), move || open_verification(&url))
+            }
+            None => reported,
+        },
+    )
 }
 
 fn heading() -> impl View {

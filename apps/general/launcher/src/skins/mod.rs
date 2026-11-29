@@ -224,13 +224,15 @@ fn variant_label(variant: SkinVariant) -> Label {
 fn cape_tile(cape: Option<&Cape>, chosen: bool, busy: bool) -> Element {
     let picture = match cape {
         Some(cape) => match rendered(&cape.url, Part::Cape) {
-            Some(source) => image(source).fit(ImageFit::Contain).fill().any(),
-            None => spinner().extent(Length::px(18.0)).any(),
+            Some(source) => motion::swap("image", image(source).fit(ImageFit::Contain).fill()),
+            None => motion::swap("loading", spinner().extent(Length::px(18.0))),
         },
-        None => icon(MaterialSymbol::BLOCK)
-            .extent(Length::px(28.0))
-            .color(palette().text_muted)
-            .any(),
+        None => motion::swap(
+            "none",
+            icon(MaterialSymbol::BLOCK)
+                .extent(Length::px(28.0))
+                .color(palette().text_muted),
+        ),
     };
     let label = match cape {
         Some(cape) if !cape.alias.is_empty() => Label::from(cape.alias.clone()),
@@ -278,10 +280,13 @@ fn profile_view(profile: &Profile, busy: bool) -> Element {
         .map_or(SkinVariant::Classic, |skin| skin.variant);
     let preview = match &skin {
         Some(skin) => match rendered(&skin.url, Part::Body(skin.variant)) {
-            Some(source) => image(source).fit(ImageFit::Contain).fill().any(),
-            None => spinner().extent(Length::px(24.0)).any(),
+            Some(source) => motion::swap("image", image(source).fit(ImageFit::Contain).fill()),
+            None => motion::swap("loading", spinner().extent(Length::px(24.0))),
         },
-        None => icon(MaterialSymbol::PERSON).extent(Length::px(64.0)).any(),
+        None => motion::swap(
+            "none",
+            icon(MaterialSymbol::PERSON).extent(Length::px(64.0)),
+        ),
     };
     let active_cape = profile.active_cape().map(|cape| cape.id.clone());
     let capes: Rc<[Cape]> = profile.capes.clone().into();
@@ -337,14 +342,16 @@ fn profile_view(profile: &Profile, busy: bool) -> Element {
 
 pub(crate) fn view(launcher: &Launcher) -> Element {
     let body = match launcher.accounts.active() {
-        None => status_page(MaterialSymbol::CHECKROOM, tr!("launcher.skins.signed-out"))
-            .action(
-                button(text(tr!("launcher.accounts.sign-in")))
-                    .primary()
-                    .on_press(Launcher::begin_sign_in),
-            )
-            .fill()
-            .any(),
+        None => motion::swap(
+            "signed-out",
+            status_page(MaterialSymbol::CHECKROOM, tr!("launcher.skins.signed-out"))
+                .action(
+                    button(text(tr!("launcher.accounts.sign-in")))
+                        .primary()
+                        .on_press(Launcher::begin_sign_in),
+                )
+                .fill(),
+        ),
         Some(_) => loading(&launcher.skins.profile, |profile: &Profile| {
             profile_view(profile, launcher.skins.busy)
         }),

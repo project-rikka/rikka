@@ -129,11 +129,9 @@ impl Widget for Split {
             (palette.outline, palette.accent)
         };
         let lit = state.grab.is_held() || (state.hot && self.movable());
-        let grip = ctx.fade("grip", lit.then_some(accent), motion::HOVER);
-        let (thickness, fill) = match grip {
-            Some(fill) => (GRIP, fill),
-            None => (RULE, outline),
-        };
+        let grip = ctx.animate_curve("grip", f32::from(u8::from(lit)), motion::HOVER);
+        let thickness = RULE + (GRIP - RULE) * grip;
+        let fill = outline.mix(accent, grip);
         ctx.draw_quad(Quad::new(centred(gutter, self.axis, thickness)).fill(fill));
     }
 

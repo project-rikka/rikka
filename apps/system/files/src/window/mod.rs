@@ -382,10 +382,12 @@ impl WindowState {
     }
 
     pub(crate) fn fail(&mut self, reason: String) {
+        motion::reshape();
         self.tabs.active_mut().fail(reason);
     }
 
     pub(crate) fn dismiss_failure(&mut self) {
+        motion::reshape();
         self.tabs.active_mut().dismiss_failure();
     }
 

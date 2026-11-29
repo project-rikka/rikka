@@ -60,17 +60,28 @@ pub(crate) fn area(region: &Region, format: Format) -> impl View {
         height,
     } = region.area
     {
-        rows.extend(outline(shape, width, height, sized, &|_| None));
-        rows.push(sliding(
-            tr!("cut.panel.feather"),
-            region.feather,
-            Scale::new(Region::FEATHERS).unit(Unit::Pixels),
-            |region: &mut Region, feather: f32| region.feather = feather,
+        rows.extend(
+            outline(shape, width, height, sized, &|_| None)
+                .into_iter()
+                .enumerate()
+                .map(|(at, row)| motion::unfold(("cut-outline", at), row)),
+        );
+        rows.push(motion::unfold(
+            "cut-feather",
+            sliding(
+                tr!("cut.panel.feather"),
+                region.feather,
+                Scale::new(Region::FEATHERS).unit(Unit::Pixels),
+                |region: &mut Region, feather: f32| region.feather = feather,
+            ),
         ));
-        rows.push(switch_row(
-            tr!("cut.panel.inverted"),
-            region.inverted,
-            |region: &mut Region, on: bool| region.inverted = on,
+        rows.push(motion::unfold(
+            "cut-inverted",
+            switch_row(
+                tr!("cut.panel.inverted"),
+                region.inverted,
+                |region: &mut Region, on: bool| region.inverted = on,
+            ),
         ));
     }
     group(tr!("cut.panel.range"), rows)

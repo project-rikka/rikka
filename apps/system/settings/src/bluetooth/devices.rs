@@ -6,6 +6,11 @@ use rikka_bluetooth::{Action, AdapterId, Device, DeviceId, Request, Snapshot};
 use crate::bluetooth::component::Bluetooth;
 use crate::bluetooth::kind;
 
+const SCANNING: &str = "settings-bluetooth-scanning";
+const BATTERY: &str = "settings-bluetooth-battery";
+const WAITING: &str = "settings-bluetooth-waiting";
+const TOGGLE: &str = "settings-bluetooth-toggle";
+
 pub(crate) fn known(
     snapshot: &Snapshot,
     adapter: &AdapterId,
@@ -19,7 +24,7 @@ pub(crate) fn known(
         column! {
             text(tr!("settings.bluetooth.known")).body().semibold();
             for device in devices {
-                known_row(device, busy == Some(&device.id));
+                motion::unfold(device.address.clone(), known_row(device, busy == Some(&device.id)));
             }
         }
         .gap(Space::SNUG)
@@ -40,13 +45,13 @@ pub(crate) fn nearby(
                 text(tr!("settings.bluetooth.nearby")).body().semibold();
                 spacer();
                 if discovering {
-                    spinner().extent(Length::px(16.0));
+                    motion::swap(SCANNING, spinner().extent(Length::px(16.0)));
                 }
                 button(icon(if discovering {
-                    MaterialSymbol::PAUSE
-                } else {
-                    MaterialSymbol::REFRESH
-                }))
+                        MaterialSymbol::PAUSE
+                    } else {
+                        MaterialSymbol::REFRESH
+                    }))
                 .ghost()
                 .small()
                 .icon_only()
@@ -55,7 +60,10 @@ pub(crate) fn nearby(
             .gap(Space::SNUG)
             .align_items(Align::Center);
             for device in snapshot.nearby(adapter) {
-                nearby_row(device, busy == Some(&device.id) && pairing == Some(Action::Pair));
+                motion::unfold(
+                    device.address.clone(),
+                    nearby_row(device, busy == Some(&device.id) && pairing == Some(Action::Pair)),
+                );
             }
         }
         .gap(Space::SNUG)
@@ -109,18 +117,21 @@ fn known_row(device: &Device, waiting: bool) -> impl View {
                 .caption()
                 .muted();
                 if let Some(battery) = device.battery {
-                    row! {
-                        icon(kind::battery(battery))
-                            .extent(Length::px(14.0))
-                            .color(if battery < 15 {
-                                palette.danger
-                            } else {
-                                palette.text_muted
-                            });
-                        text(format!("{battery}%")).caption().muted();
-                    }
-                    .gap(Space::HAIR)
-                    .align_items(Align::Center);
+                    motion::unfold(
+                        BATTERY,
+                        row! {
+                            icon(kind::battery(battery))
+                                .extent(Length::px(14.0))
+                                .color(if battery < 15 {
+                                    palette.danger
+                                } else {
+                                    palette.text_muted
+                                });
+                            text(format!("{battery}%")).caption().muted();
+                        }
+                        .gap(Space::HAIR)
+                        .align_items(Align::Center),
+                    );
                 }
             }
             .gap(Space::SNUG)
@@ -134,14 +145,17 @@ fn known_row(device: &Device, waiting: bool) -> impl View {
             .icon_only()
             .on_press(move |bluetooth: &mut Bluetooth| bluetooth.inspect(inspected.clone()));
         if waiting {
-            spinner().extent(Length::px(18.0));
+            motion::swap(WAITING, spinner().extent(Length::px(18.0)));
         } else {
-            switch(device.connected).on_toggle(move |bluetooth: &mut Bluetooth, on: bool| {
-                bluetooth.send(match on {
-                    true => Request::Connect(id.clone()),
-                    false => Request::Disconnect(id.clone()),
-                });
-            });
+            motion::swap(
+                TOGGLE,
+                switch(device.connected).on_toggle(move |bluetooth: &mut Bluetooth, on: bool| {
+                    bluetooth.send(match on {
+                        true => Request::Connect(id.clone()),
+                        false => Request::Disconnect(id.clone()),
+                    });
+                }),
+            );
         }
     }
     .gap(Space::NORMAL)

@@ -131,10 +131,12 @@ impl DateTimePage {
     }
 
     pub(crate) fn open_chooser(&mut self) {
+        motion::reshape();
         self.choosing = Some(TextDocument::new(""));
     }
 
     pub(crate) fn close_chooser(&mut self) {
+        motion::reshape();
         self.choosing = None;
     }
 
@@ -193,6 +195,7 @@ impl DateTimePage {
     }
 
     fn follow(&mut self, state: rikka_timedate::State) {
+        motion::reshape();
         if self.state.ntp && !state.ntp {
             self.manual = None;
         }

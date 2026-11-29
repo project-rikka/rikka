@@ -5,8 +5,10 @@ use rikka_app::prelude::*;
 
 use super::marks::{self, Mark};
 use super::outline::{LANE, Lane, Outline, SUMMARY};
+use crate::timeline::appearing;
 use crate::timeline::scale::Scale;
 
+const TINT: &str = "tint";
 const GLYPH: f32 = 11.0;
 const SHADE: f32 = 0.07;
 const OUTSIDE: f32 = 0.5;
@@ -91,6 +93,11 @@ impl Strips<'_> {
         let palette = palette();
         let left = self.scale.first();
         let right = self.scale.frame_at(self.bounds.width());
+        let tag = match lane {
+            Lane::Summary => 0,
+            Lane::Property(index) => index + 1,
+            Lane::Graph => usize::MAX,
+        };
         for mark in marks::in_lane(self.clip, self.outline, lane) {
             if (mark.frame as f64) < left - 1.0 || (mark.frame as f64) > right + 1.0 {
                 continue;
@@ -100,6 +107,8 @@ impl Strips<'_> {
                 Share::Some => palette.accent.scale_alpha(PARTLY),
                 Share::None => palette.text,
             };
+            let key = (TINT, tag, mark.frame);
+            let color = appearing::tinted(ctx, key, color, palette.text);
             let center = Point::new(
                 self.bounds.x() + self.scale.x_of(mark.frame as f64),
                 self.bounds.y() + middle,

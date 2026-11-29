@@ -1,7 +1,7 @@
 use desk_layout::Size;
 use rikka_ui::{
     Align, Element, Justify, Label, Length, MaterialSymbol, Space, Styled, TextAlign, TextStyled,
-    palette, text,
+    motion, palette, text,
 };
 use rikka_widgets::{column, icon};
 
@@ -39,28 +39,32 @@ impl Quiet {
             Size::Medium | Size::Large | Size::ExtraLarge => SYMBOL,
         };
         let detail = self.detail.filter(|_| size != Size::Small);
-        padded(
-            column! {
-                icon(self.symbol)
-                    .extent(Length::px(symbol))
-                    .color(palette().text_muted);
-                text(self.title)
-                    .label()
-                    .medium()
-                    .align(TextAlign::Center)
-                    .fill_width();
-                if let Some(detail) = detail {
-                    text(detail)
-                        .caption()
-                        .muted()
+        let key = self.title.as_str().to_owned();
+        motion::swap(
+            key,
+            padded(
+                column! {
+                    icon(self.symbol)
+                        .extent(Length::px(symbol))
+                        .color(palette().text_muted);
+                    text(self.title)
+                        .label()
+                        .medium()
                         .align(TextAlign::Center)
                         .fill_width();
+                    if let Some(detail) = detail {
+                        text(detail)
+                            .caption()
+                            .muted()
+                            .align(TextAlign::Center)
+                            .fill_width();
+                    }
                 }
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center)
-            .justify(Justify::Center)
-            .fill(),
+                .gap(Space::SNUG)
+                .align_items(Align::Center)
+                .justify(Justify::Center)
+                .fill(),
+            ),
         )
     }
 }

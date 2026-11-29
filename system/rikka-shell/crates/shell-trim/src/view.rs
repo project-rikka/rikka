@@ -3,7 +3,8 @@ use std::time::Duration;
 use rikka_theme::Corner;
 use rikka_types::{Color, Key, Modifiers, Size};
 use rikka_ui::{
-    Align, Element, Inset, Length, MaterialSymbol, Space, Styled, TextStyled, View, text, tr,
+    Align, Element, Inset, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion, text,
+    tr,
 };
 use rikka_widgets::{ControlSize, ImageFit, button, column, container, icon, row, spacer, video};
 use shell_kit::{
@@ -17,6 +18,11 @@ use crate::timeline::{self, Timeline};
 
 const MIN_STAGE: f32 = 200.0;
 const MAX_STAGE: f32 = 460.0;
+
+const LOADING: &str = "loading";
+const STAGE: &str = "stage";
+const TIMELINE: &str = "timeline";
+const TROUBLE: &str = "trouble";
 
 pub(crate) fn view(editor: &Editor) -> impl View {
     editor_window(
@@ -91,62 +97,66 @@ fn tools(editor: &Editor) -> Element {
 
 fn stage(editor: &Editor) -> Element {
     if let Some(trouble) = editor.trouble() {
-        return editor_error(trouble, MIN_STAGE).build();
+        return motion::swap(TROUBLE, editor_error(trouble, MIN_STAGE));
     }
     let Some(preview) = editor.preview() else {
-        return editor_loading(MIN_STAGE).build();
+        return motion::swap(LOADING, editor_loading(MIN_STAGE));
     };
 
-    column! {
-        container(video(preview.video()).fit(ImageFit::Contain).fill())
-            .background(Color::BLACK)
-            .radius(Corner::Panel)
-            .fill_width()
-            .height(tall(preview.shape()));
-        track(editor)
-    }
-    .gap(Space::SNUG)
-    .padding(Space::NORMAL)
-    .fill_width()
-    .build()
+    motion::swap(
+        STAGE,
+        column! {
+            container(video(preview.video()).fit(ImageFit::Contain).fill())
+                .background(Color::BLACK)
+                .radius(Corner::Panel)
+                .fill_width()
+                .height(tall(preview.shape()));
+            track(editor)
+        }
+        .gap(Space::SNUG)
+        .padding(Space::NORMAL)
+        .fill_width(),
+    )
 }
 
 fn track(editor: &Editor) -> Element {
     let Some(cut) = editor.cut() else {
-        return editor_loading(timeline::HEIGHT).build();
+        return motion::swap(LOADING, editor_loading(timeline::HEIGHT));
     };
 
-    column! {
-        Timeline {
-            cut,
-            position: editor.preview().map(Preview::position).unwrap_or_default(),
-            keyframes: editor.keyframes().unwrap_or_default(),
-            enabled: editor.is_ready() && !editor.is_working(),
+    motion::swap(
+        TIMELINE,
+        column! {
+            Timeline {
+                cut,
+                position: editor.preview().map(Preview::position).unwrap_or_default(),
+                keyframes: editor.keyframes().unwrap_or_default(),
+                enabled: editor.is_ready() && !editor.is_working(),
+            }
+            .build()
+            .fill_width()
+            .height(timeline::HEIGHT);
+            row! {
+                text(spoken(cut.start()))
+                    .caption()
+                    .muted()
+                    .no_wrap();
+                spacer().grow(1.0);
+                text(spoken(cut.kept_duration()))
+                    .caption()
+                    .no_wrap();
+                spacer().grow(1.0);
+                text(spoken(cut.end()))
+                    .caption()
+                    .muted()
+                    .no_wrap()
+            }
+            .align_items(Align::Center)
+            .fill_width()
         }
-        .build()
-        .fill_width()
-        .height(timeline::HEIGHT);
-        row! {
-            text(spoken(cut.start()))
-                .caption()
-                .muted()
-                .no_wrap();
-            spacer().grow(1.0);
-            text(spoken(cut.kept_duration()))
-                .caption()
-                .no_wrap();
-            spacer().grow(1.0);
-            text(spoken(cut.end()))
-                .caption()
-                .muted()
-                .no_wrap()
-        }
-        .align_items(Align::Center)
-        .fill_width()
-    }
-    .gap(Space::TIGHT)
-    .fill_width()
-    .build()
+        .gap(Space::TIGHT)
+        .fill_width(),
+    )
 }
 
 fn tall(shape: Option<Size>) -> f32 {

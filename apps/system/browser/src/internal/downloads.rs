@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse};
+use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::downloads::item_row;
@@ -75,20 +76,26 @@ pub(crate) fn view(shell: &Shell) -> Element {
     .align_items(Align::Center)
     .fill_width();
     let body = match items.is_empty() {
-        true => status_page(MaterialSymbol::DOWNLOAD, tr!("browser.downloads.empty")).any(),
+        true => motion::swap(
+            "empty",
+            status_page(MaterialSymbol::DOWNLOAD, tr!("browser.downloads.empty")),
+        ),
         false => {
             let count = items.len();
-            lazy_column(count, move |slot| {
-                let item = &items[slot.index];
-                container(item_row(item))
-                    .height(ROW)
-                    .fill_width()
-                    .build()
-                    .keyed(item.key)
-            })
-            .grow(1.0)
-            .fill_width()
-            .any()
+            let keys: Vec<_> = items.iter().map(|item| item.key).collect();
+            let typed = page.typed.to_string();
+            motion::swap(
+                "list",
+                lazy_column(count, move |slot| {
+                    let item = &items[slot.index];
+                    container(item_row(item)).height(ROW).fill_width()
+                })
+                .uniform(ROW)
+                .named(move |at| hash_of(keys[at]))
+                .orders_by(typed)
+                .grow(1.0)
+                .fill_width(),
+            )
         }
     };
     container(

@@ -26,6 +26,11 @@ const MENU_KEY: &str = "files-menu";
 const DIALOG_KEY: &str = "files-dialog";
 const CONFLICT_KEY: &str = "files-conflict";
 const TOOLS_BUTTON: &str = "files-tools";
+const STATUS_JOB: &str = "files-status-job";
+const STATUS_FAILURE: &str = "files-status-failure";
+const PACK_PASSWORD: &str = "files-pack-password";
+const CONVERT_QUALITY: &str = "files-convert-quality";
+const CONVERT_SIZE: &str = "files-convert-size";
 const SORT_BUTTON: &str = "files-sort";
 
 pub(crate) fn view(window: &WindowState) -> Element {
@@ -252,15 +257,22 @@ fn listing(window: &WindowState) -> impl View {
 
 fn status(window: &WindowState) -> impl View {
     let line = match window.jobs.showing() {
-        Some(_) => jobs::line(&window.jobs),
+        Some(_) => motion::swap(
+            STATUS_JOB,
+            jobs::line(&window.jobs)
+                .gap(Space::NORMAL)
+                .align_items(Align::Center),
+        ),
         None => match &window.tabs.active().failure {
-            Some(failure) => row! {
+            Some(failure) => motion::swap(
+                STATUS_FAILURE,
                 banner(failure.as_str())
-                    .on_dismiss(tr!("files.job.dismiss"), WindowState::dismiss_failure);
-            },
-            None => row! {
-                text(window.summary()).caption();
-            },
+                    .on_dismiss(tr!("files.job.dismiss"), WindowState::dismiss_failure),
+            ),
+            None => {
+                let summary = window.summary();
+                motion::roll(summary.clone(), text(summary).caption())
+            }
         },
     };
 
@@ -268,7 +280,7 @@ fn status(window: &WindowState) -> impl View {
         rule();
         container(
             row! {
-                line.gap(Space::NORMAL).align_items(Align::Center);
+                line;
                 spacer().grow(1.0);
             }
             .align_items(Align::Center),
@@ -423,10 +435,13 @@ fn packing_body(sheet: &Compressing) -> impl View {
         .gap(Space::SNUG)
         .align_items(Align::Center);
         if format.supports_encryption() {
-            text_field(&sheet.password)
-                .placeholder(tr!("files.compress.password"))
-                .secret(true)
-                .fill_width();
+            motion::unfold(
+                PACK_PASSWORD,
+                text_field(&sheet.password)
+                    .placeholder(tr!("files.compress.password"))
+                    .secret(true)
+                    .fill_width(),
+            );
         }
     }
     .gap(Space::NORMAL)
@@ -447,26 +462,32 @@ fn converting_body(sheet: &Converting) -> impl View {
         .gap(Space::SNUG)
         .align_items(Align::Center);
         if target.is_lossy() {
-            row! {
-                text(tr!("files.convert.quality")).caption().muted().width(96.0);
-                segmented(sheet.quality)
-                    .segments(Quality::ALL.map(wording::quality))
-                    .on_select(|window: &mut WindowState, index| window.convert_quality(index))
-                    .grow(1.0);
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center);
+            motion::unfold(
+                CONVERT_QUALITY,
+                row! {
+                    text(tr!("files.convert.quality")).caption().muted().width(96.0);
+                    segmented(sheet.quality)
+                        .segments(Quality::ALL.map(wording::quality))
+                        .on_select(|window: &mut WindowState, index| window.convert_quality(index))
+                        .grow(1.0);
+                }
+                .gap(Space::SNUG)
+                .align_items(Align::Center),
+            );
         }
         if !sizes.is_empty() {
-            row! {
-                text(tr!("files.convert.size")).caption().muted().width(96.0);
-                combo(sheet.size)
-                    .options(sizes.iter().map(|scale| wording::scale(*scale)))
-                    .on_select(|window: &mut WindowState, index| window.convert_size(index))
-                    .grow(1.0);
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center);
+            motion::unfold(
+                CONVERT_SIZE,
+                row! {
+                    text(tr!("files.convert.size")).caption().muted().width(96.0);
+                    combo(sheet.size)
+                        .options(sizes.iter().map(|scale| wording::scale(*scale)))
+                        .on_select(|window: &mut WindowState, index| window.convert_size(index))
+                        .grow(1.0);
+                }
+                .gap(Space::SNUG)
+                .align_items(Align::Center),
+            );
         }
     }
     .gap(Space::NORMAL)

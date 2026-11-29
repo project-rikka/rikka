@@ -7,7 +7,7 @@ use rikka_compositor_desktop::WindowId;
 use super::stepper::Stepper;
 use super::track::Track;
 
-const ROUNDING: Curve = Motion::Emphasized.curve(Property::Spatial);
+const ROUNDING: Curve = Motion::Standard.curve(Property::Spatial);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Rounding {

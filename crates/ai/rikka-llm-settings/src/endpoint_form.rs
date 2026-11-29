@@ -8,6 +8,11 @@ use crate::llm_settings::LlmSettings;
 use crate::rows::asking;
 
 const WIRES: [Wire; 2] = [Wire::Completions, Wire::Responses];
+const PROBLEM: &str = "llm-settings.endpoint.problem";
+const HEADER: &str = "llm-settings.endpoint.header";
+const TESTING: &str = "llm-settings.endpoint.testing";
+const FAILED: &str = "llm-settings.endpoint.failed";
+const REACHED: &str = "llm-settings.endpoint.reached";
 
 #[derive(Debug)]
 pub(crate) struct EndpointForm {
@@ -98,6 +103,7 @@ impl EndpointForm {
     }
 
     pub(crate) fn filled(&mut self) -> Option<Filled> {
+        motion::reshape();
         match self.read() {
             Ok(filled) => {
                 self.problem = None;
@@ -154,6 +160,7 @@ impl EndpointForm {
     }
 
     fn checked(&mut self, nth: u64, outcome: Result<Checkup, String>) {
+        motion::reshape();
         if matches!(self.check, Check::Running(running) if running == nth) {
             self.check = Check::Done(outcome);
         }
@@ -209,13 +216,16 @@ pub(crate) fn view(form: &EndpointForm) -> impl View {
         );
         headers(form);
         form.problem.as_ref().map(|problem| {
-            text(match problem {
-                Problem::Unnamed => tr!("llm-settings.endpoint.unnamed"),
-                Problem::Address => tr!("llm-settings.endpoint.bad-address"),
-                Problem::Header(name) => tr!("llm-settings.endpoint.bad-header", name = name.as_str()),
-            })
-            .caption()
-            .color(TextColor::Warning)
+            motion::unfold(
+                PROBLEM,
+                text(match problem {
+                    Problem::Unnamed => tr!("llm-settings.endpoint.unnamed"),
+                    Problem::Address => tr!("llm-settings.endpoint.bad-address"),
+                    Problem::Header(name) => tr!("llm-settings.endpoint.bad-header", name = name.as_str()),
+                })
+                .caption()
+                .color(TextColor::Warning),
+            )
         });
         checked(&form.check);
         actions(form);
@@ -233,13 +243,11 @@ fn key(form: &EndpointForm) -> impl View {
             .control_size(ControlSize::Small)
             .on_change(|| {})
             .grow(1.0);
-        button(
-            icon(match revealed {
+        button(icon(match revealed {
                 true => MaterialSymbol::VISIBILITY_OFF,
                 false => MaterialSymbol::VISIBILITY,
             })
-            .extent(Length::px(18.0)),
-        )
+            .extent(Length::px(18.0)))
         .icon_only()
         .ghost()
         .on_press(move |settings: &mut LlmSettings| {
@@ -268,6 +276,7 @@ fn headers(form: &EndpointForm) -> impl View {
             .ghost()
             .small()
             .on_press(|settings: &mut LlmSettings| {
+                motion::reshape();
                 if let Some(form) = open_form(settings) {
                     form.headers.push(HeaderRow {
                         name: TextDocument::new(""),
@@ -279,7 +288,7 @@ fn headers(form: &EndpointForm) -> impl View {
         .align_items(Align::Center)
         .fill_width();
         for (at, header) in form.headers.iter().enumerate() {
-            row! {
+            motion::unfold((HEADER, at), row! {
                 text_field(&header.name)
                     .placeholder(tr!("llm-settings.endpoint.header-name"))
                     .control_size(ControlSize::Small)
@@ -294,6 +303,7 @@ fn headers(form: &EndpointForm) -> impl View {
                     .icon_only()
                     .ghost()
                     .on_press(move |settings: &mut LlmSettings| {
+                        motion::reshape();
                         if let Some(form) = open_form(settings)
                             && at < form.headers.len()
                         {
@@ -303,7 +313,7 @@ fn headers(form: &EndpointForm) -> impl View {
             }
             .gap(Space::TIGHT)
             .align_items(Align::Center)
-            .fill_width();
+            .fill_width());
         }
     }
     .gap(Space::TIGHT)
@@ -313,17 +323,22 @@ fn headers(form: &EndpointForm) -> impl View {
 fn checked(check: &Check) -> Option<Element> {
     let line = match check {
         Check::Idle => return None,
-        Check::Running(_) => return Some(asking(tr!("llm-settings.endpoint.testing")).build()),
+        Check::Running(_) => {
+            return Some(motion::swap(
+                TESTING,
+                asking(tr!("llm-settings.endpoint.testing")),
+            ));
+        }
         Check::Done(Err(reason)) => {
-            return Some(
+            return Some(motion::swap(
+                FAILED,
                 text(tr!(
                     "llm-settings.endpoint.failed",
                     reason = reason.as_str()
                 ))
                 .caption()
-                .color(TextColor::Warning)
-                .build(),
-            );
+                .color(TextColor::Warning),
+            ));
         }
         Check::Done(Ok(checkup)) => {
             let reached = match checkup.listing() {
@@ -341,7 +356,10 @@ fn checked(check: &Check) -> Option<Element> {
             }
         }
     };
-    Some(text(line).caption().color(TextColor::Accent).build())
+    Some(motion::swap(
+        REACHED,
+        text(line).caption().color(TextColor::Accent),
+    ))
 }
 
 fn actions(form: &EndpointForm) -> impl View {

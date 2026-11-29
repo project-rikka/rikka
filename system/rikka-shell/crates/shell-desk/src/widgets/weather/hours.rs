@@ -1,13 +1,11 @@
 use std::time::SystemTime;
 
-use rikka_ui::{
-    Align, Element, Label, Length, Space, Styled, TextAlign, TextStyled, View, palette, text, tr,
-};
+use rikka_ui::{Align, Element, Length, Space, Styled, TextAlign, TextStyled, View, palette, tr};
 use rikka_weather::Hour;
 use rikka_widgets::{column, column_of, row_of};
 use shell_feeds::symbol;
 
-use crate::widgets::kit::figures;
+use crate::widgets::kit::{monospaced, rolled};
 use crate::widgets::paint::trend;
 use crate::widgets::weather::parts::{SMALL_TEXT, WeatherView, chance, sky, wet};
 
@@ -43,19 +41,23 @@ pub(crate) fn hours(forecast_view: &WeatherView<'_>, chart: Chart) -> Element {
             ),
         };
         column! {
-            figures(when)
-                .text_size(SMALL_TEXT)
-                .muted()
-                .align(TextAlign::Center)
-                .no_wrap()
-                .fill_width();
+            rolled(when, |when| {
+                monospaced(when)
+                    .text_size(SMALL_TEXT)
+                    .muted()
+                    .align(TextAlign::Center)
+                    .no_wrap()
+                    .fill_width()
+            });
             sky(symbol(hour.condition, hour.daytime), SKY);
-            text(Label::from(forecast_view.degrees(hour.temperature)))
-                .caption()
-                .medium()
-                .align(TextAlign::Center)
-                .no_wrap()
-                .fill_width();
+            rolled(forecast_view.degrees(hour.temperature), |degrees| {
+                degrees
+                    .caption()
+                    .medium()
+                    .align(TextAlign::Center)
+                    .no_wrap()
+                    .fill_width()
+            });
         }
         .gap(Space::HAIR)
         .align_items(Align::Center)

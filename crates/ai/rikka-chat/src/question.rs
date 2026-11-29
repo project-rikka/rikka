@@ -6,6 +6,7 @@ use crate::question_form::{Pick, QuestionForm};
 use rikka_widgets::{column, row};
 
 const TALLEST: f32 = 280.0;
+const BACK: &str = "chat-question-back";
 
 pub(crate) fn view<C: Chat>(asking: &QuestionForm) -> impl View {
     let question = asking.question();
@@ -40,7 +41,10 @@ fn heading(question: &Question, at: usize, of: usize) -> impl View {
         }
         spacer().grow(1.0);
         if of > 1 {
-            text(format!("{} / {of}", at + 1)).caption().muted().no_wrap();
+            motion::roll(
+                at,
+                text(format!("{} / {of}", at + 1)).caption().muted().no_wrap(),
+            );
         }
     }
     .gap(Space::SNUG)
@@ -123,10 +127,13 @@ fn onwards<C: Chat>(asking: &QuestionForm) -> impl View {
             .on_press(C::stop());
         spacer().grow(1.0);
         if !asking.is_first() {
-            button(text(C::back()).caption())
-                .secondary()
-                .control_size(ControlSize::Small)
-                .on_press(C::go_back());
+            motion::mark(
+                BACK,
+                button(text(C::back()).caption())
+                    .secondary()
+                    .control_size(ControlSize::Small)
+                    .on_press(C::go_back()),
+            );
         }
         button(
             text(match asking.is_last() {

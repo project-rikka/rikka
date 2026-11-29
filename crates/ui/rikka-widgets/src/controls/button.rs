@@ -195,7 +195,7 @@ impl Widget for Button {
         let down = active && state.press.is_down();
 
         let fill = ctx.animate_curve("fill", skin.fill, motion::COLOR);
-        let release = if down { motion::PRESS } else { motion::MORPH };
+        let release = if down { motion::HOVER } else { motion::MORPH };
         let scale = ctx.animate_curve("scale", if down { PRESS_SCALE } else { 1.0 }, release);
         let resting = self.size.radius();
         let radius = ctx.animate_curve(

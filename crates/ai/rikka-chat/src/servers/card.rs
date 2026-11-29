@@ -43,12 +43,15 @@ pub(crate) fn card(server: &Server, servers: &Servers, titled: Titled) -> impl V
     column! {
         heading(server, colour(&status), servers);
         text(server.transport().to_string()).caption().muted().no_wrap();
-        match &status {
-            CardState::Reached(standing) => connected_row(name, standing, servers).any(),
-            CardState::Locked => signing(name, false).any(),
-            CardState::Signing => signing(name, true).any(),
-            other => text(status_label(other)).caption().color(colour(other)).any(),
-        }
+        motion::swap(
+            status_key(&status),
+            match &status {
+                CardState::Reached(standing) => connected_row(name, standing, servers).any(),
+                CardState::Locked => signing(name, false).any(),
+                CardState::Signing => signing(name, true).any(),
+                other => text(status_label(other)).caption().color(colour(other)).any(),
+            },
+        );
         if servers.shows_menu(name) {
             menu_panel(server, servers, titled);
         }
@@ -77,7 +80,7 @@ fn connected_row(name: &str, standing: &ServerStatus, servers: &Servers) -> Flex
             .wrap_items();
             for (kind, _, unfolded) in &offered {
                 if *unfolded {
-                    offers(&kind.listed(standing));
+                    motion::unfold((name.to_owned(), *kind), offers(&kind.listed(standing)));
                 }
             }
         }
@@ -114,6 +117,19 @@ fn card_state<'a>(server: &Server, servers: &'a Servers, titled: Titled) -> Card
         Some(trouble) => CardState::Failed(trouble),
         None if standing.is_started() => CardState::Reached(standing),
         None => CardState::Off,
+    }
+}
+
+fn status_key(status: &CardState<'_>) -> u8 {
+    match status {
+        CardState::Off => 0,
+        CardState::Wrong(_) => 1,
+        CardState::Overridden(_) => 2,
+        CardState::Untried => 3,
+        CardState::Signing => 4,
+        CardState::Locked => 5,
+        CardState::Failed(_) => 6,
+        CardState::Reached(_) => 7,
     }
 }
 
@@ -188,12 +204,7 @@ fn unfolding(name: &str, offered: Offered, count: usize, unfolded: bool) -> impl
             text(offered.counted(count))
                 .caption()
                 .color(colour);
-            icon(match unfolded {
-                true => MaterialSymbol::EXPAND_LESS,
-                false => MaterialSymbol::EXPAND_MORE,
-            })
-            .extent(Length::px(CHEVRON))
-            .color(colour);
+            twistie(unfolded, CHEVRON, colour);
         }
         .gap(Space::HAIR)
         .align_items(Align::Center),

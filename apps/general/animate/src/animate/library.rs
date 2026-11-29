@@ -203,7 +203,7 @@ impl Shelving for Animate {
     }
 
     fn toggle_library(&mut self) {
-        with_animation(Motion::Emphasized, || {
+        with_animation(Motion::Standard, || {
             self.shelves.open = !self.shelves.open;
         });
         if !self.shelves.open {

@@ -4,13 +4,13 @@ mod hours;
 mod parts;
 
 use desk_layout::{Size, Weather};
-use rikka_ui::{Align, Element, MaterialSymbol, Space, Styled, tr};
+use rikka_ui::{Align, Element, MaterialSymbol, Space, Styled, motion, tr};
 use rikka_weather::{Spot, State, WeatherError};
 use rikka_widgets::{column, row, spacer};
 use shell_kit::Period;
 
 use crate::widgets::card::padded;
-use crate::widgets::kit::LINE;
+use crate::widgets::kit::{CONTENT, LINE};
 use crate::widgets::quiet::quiet;
 use crate::widgets::sources::Sources;
 use crate::widgets::weather::hours::{Chart, hours};
@@ -49,11 +49,14 @@ pub(crate) fn view(options: &Weather, size: Size, sources: &Sources) -> Element 
         here: state.spot == Spot::Here,
         unit,
     };
-    match size {
-        Size::Small => small(&forecast_view),
-        Size::Medium => medium(&forecast_view),
-        Size::Large | Size::ExtraLarge => large(&forecast_view, options.air),
-    }
+    motion::swap(
+        CONTENT,
+        match size {
+            Size::Small => small(&forecast_view),
+            Size::Medium => medium(&forecast_view),
+            Size::Large | Size::ExtraLarge => large(&forecast_view, options.air),
+        },
+    )
 }
 
 fn absent(state: &State, size: Size) -> Element {

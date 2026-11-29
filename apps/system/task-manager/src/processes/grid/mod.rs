@@ -20,7 +20,6 @@ use header::Header;
 use line::Line;
 
 const LEADING: f32 = 1.4;
-const HOVERED: f32 = 0.05;
 const RULE_WIDTH: f32 = 1.0;
 
 pub(crate) struct Grid {
@@ -75,6 +74,8 @@ impl Grid {
         .named(move |index| named.snapshot.rows.get(index).map_or(0, Row::name))
         .rearrange(rearrange)
         .focus(focus)
+        .selected(focus)
+        .lit(true)
         .reachable(move |index| {
             reached
                 .table

@@ -7,6 +7,12 @@ use crate::rows::{self, indented};
 use crate::signing::Signing;
 use crate::wording;
 
+const DETAILS: &str = "llm-settings.details";
+const ENVIRONMENT: &str = "llm-settings.environment";
+const USAGE: &str = "llm-settings.usage";
+const MODELS: &str = "llm-settings.models";
+const IN_USE: &str = "llm-settings.in-use";
+
 pub(crate) struct Card<'a> {
     pub(crate) typed: Option<&'a TextDocument>,
     pub(crate) revealed: bool,
@@ -28,7 +34,7 @@ pub(crate) fn view(account: &Account, card: Card<'_>) -> Element {
     match details(account, card) {
         Some(under) => column! {
             head;
-            indented(under);
+            motion::unfold(DETAILS, indented(under));
         }
         .gap(Space::SNUG)
         .fill_width()
@@ -56,12 +62,15 @@ fn details(account: &Account, card: Card<'_>) -> Option<Element> {
                 },
             );
             if typed.is_empty() {
-                environment(backend);
+                environment(backend).map(|environment| motion::unfold(ENVIRONMENT, environment));
             }
         }
-        for beside in [card.usage, card.models].into_iter().flatten() {
+        for (key, beside) in [(USAGE, card.usage), (MODELS, card.models)]
+            .into_iter()
+            .filter_map(|(key, beside)| beside.map(|beside| (key, beside)))
+        {
             spacer().height(4.0);
-            beside;
+            motion::unfold(key, beside);
         }
     }
     .gap(Space::TIGHT)
@@ -220,7 +229,9 @@ fn header(
                 .caption()
                 .color(TextColor::Accent)
                 .no_wrap()
-                .build(),
+                .build()
+                .keyed(IN_USE)
+                .transition(fade()),
         );
     }
     beside.extend(actions);

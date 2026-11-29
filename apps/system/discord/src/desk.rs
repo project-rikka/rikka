@@ -13,23 +13,48 @@ use crate::{
 
 pub(crate) const BODY: &str = "discord-desk";
 
+const SIGN_IN: usize = 0;
+const CONNECTING: usize = 1;
+const DESK: usize = 2;
+const FULL: usize = 3;
+
+const FRIENDS: usize = 0;
+const CONVERSATION: usize = 1;
+const STAGE: usize = 2;
+
+const MEMBERS: &str = "discord-members";
+const MEMBERS_SHIFT: f32 = 24.0;
+
 pub(crate) fn view(chat: &Chat) -> Element {
-    match chat.stage() {
-        Stage::SignIn => component(|chat: &Chat| chat, signing::view).fill().any(),
-        Stage::Connecting => component(|chat: &Chat| chat, connecting).fill().any(),
-        Stage::Desk if chat.channel_admin().is_open() => {
-            component(|chat: &Chat| chat, channel_admin::view)
-                .fill()
-                .any()
-        }
-        Stage::Desk if chat.space_admin().is_open() => {
-            component(|chat: &Chat| chat, admin_desk).fill().any()
-        }
-        Stage::Desk if chat.settings().is_open() => {
-            component(|chat: &Chat| chat, settings::view).fill().any()
-        }
-        Stage::Desk => desk(chat),
-    }
+    let (rank, name, page) = match chat.stage() {
+        Stage::SignIn => (
+            SIGN_IN,
+            "sign-in",
+            component(|chat: &Chat| chat, signing::view).any(),
+        ),
+        Stage::Connecting => (
+            CONNECTING,
+            "connecting",
+            component(|chat: &Chat| chat, connecting).any(),
+        ),
+        Stage::Desk if chat.channel_admin().is_open() => (
+            FULL,
+            "channel-admin",
+            component(|chat: &Chat| chat, channel_admin::view).any(),
+        ),
+        Stage::Desk if chat.space_admin().is_open() => (
+            FULL,
+            "space-admin",
+            component(|chat: &Chat| chat, admin_desk).any(),
+        ),
+        Stage::Desk if chat.settings().is_open() => (
+            FULL,
+            "settings",
+            component(|chat: &Chat| chat, settings::view).any(),
+        ),
+        Stage::Desk => (DESK, "desk", component(|chat: &Chat| chat, desk).any()),
+    };
+    page_stack(rank, page.fill()).named(name).fill().any()
 }
 
 fn admin_desk(chat: &Chat) -> Element {
@@ -81,35 +106,57 @@ fn desk(chat: &Chat) -> Element {
 }
 
 fn region(chat: &Chat) -> Element {
+    let (at, page) = pane(chat);
+    page_stack(at, page).fill().any()
+}
+
+fn pane(chat: &Chat) -> (usize, Element) {
     if chat.screens().stage_shown() {
-        return component(|chat: &Chat| chat, screen::stage_view)
-            .fill()
-            .any();
+        return (
+            STAGE,
+            component(|chat: &Chat| chat, screen::stage_view)
+                .fill()
+                .any(),
+        );
     }
     let Some(linked) = chat.current() else {
-        return spacer().fill().any();
+        return (CONVERSATION, spacer().fill().any());
     };
     let location = linked.location();
     let Some(channel) = location.channel else {
         return match location.scope {
-            Scope::Home => component(|chat: &Chat| chat, friends::view).fill().any(),
-            Scope::Space(_) => component(|chat: &Chat| chat, conversation::view)
-                .fill()
-                .any(),
+            Scope::Home => (
+                FRIENDS,
+                component(|chat: &Chat| chat, friends::view).fill().any(),
+            ),
+            Scope::Space(_) => (
+                CONVERSATION,
+                component(|chat: &Chat| chat, conversation::view)
+                    .fill()
+                    .any(),
+            ),
         };
     };
     let listed = chat.conversation().members_shown()
         && linked.channel(&channel).is_some_and(|channel_info| {
             channel_info.kind.holds_messages() && channel_info.kind != ChannelKind::Voice
         });
-    row! {
-        component(|chat: &Chat| chat, conversation::view).grow(1.0).fill_height();
-        if listed {
-            component_with(|chat: &Chat| chat, channel, members::view);
+    let members = listed.then(|| {
+        container(component_with(|chat: &Chat| chat, channel, members::view))
+            .fill_height()
+            .build()
+            .keyed(MEMBERS)
+            .transition(fade() + offset(MEMBERS_SHIFT, 0.0))
+    });
+    (
+        CONVERSATION,
+        row! {
+            component(|chat: &Chat| chat, conversation::view).grow(1.0).fill_height();
+            members;
         }
-    }
-    .fill()
-    .any()
+        .fill()
+        .any(),
+    )
 }
 
 fn overlays(chat: &Chat) -> Element {

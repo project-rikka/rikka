@@ -84,15 +84,11 @@ fn actions(mail: &Mail, reading: &OpenedThread) -> impl View {
             }
             spacer().width(Space::SNUG.px());
             button(
-                icon(match starred {
-                    true => MaterialSymbol::STAR,
-                    false => MaterialSymbol::STAR_OUTLINE,
-                })
-                .extent(Length::px(15.0))
-                .color(match starred {
-                    true => palette().warning,
-                    false => palette().text_muted,
-                }),
+                match starred {
+                    true => icon(MaterialSymbol::STAR).filled().color(palette().warning),
+                    false => icon(MaterialSymbol::STAR_OUTLINE).color(palette().text_muted),
+                }
+                .extent(Length::px(15.0)),
             )
             .ghost()
             .small()

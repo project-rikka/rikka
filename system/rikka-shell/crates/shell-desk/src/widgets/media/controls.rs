@@ -6,7 +6,7 @@ use rikka_ui::{
     Align, Element, Justify, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View,
     palette, theme,
 };
-use rikka_widgets::{ControlSize, Icon, button, container, icon, row, spacer};
+use rikka_widgets::{ControlSize, button, container, icon, row, spacer};
 
 use crate::widgets::kit::figures;
 use crate::widgets::live::Live;
@@ -121,7 +121,12 @@ fn skip(player: &Player, symbol: MaterialSymbol, enabled: bool, control: Control
     )
 }
 
-fn press(player: &Player, glyph: Icon, enabled: bool, control: Control) -> rikka_widgets::Button {
+fn press(
+    player: &Player,
+    glyph: impl View,
+    enabled: bool,
+    control: Control,
+) -> rikka_widgets::Button {
     let id = player.id.clone();
     button(glyph)
         .icon_only()

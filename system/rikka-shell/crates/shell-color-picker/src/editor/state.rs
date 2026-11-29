@@ -1,12 +1,11 @@
 use std::collections::BTreeSet;
-use std::time::Duration;
 
 use rikka_color_formats::{Grouping, Rgb};
 use rikka_seam::Request;
 use rikka_session::settings_app::Section;
 use rikka_settings::session::color_picker::Format;
 use rikka_types::{Color, Modifiers, Point};
-use rikka_ui::{State, after_keyed, tr};
+use rikka_ui::{State, tr};
 use shell_kit::launch::Spawn;
 use shell_kit::{CLOSE, Spot, copy_to_clipboard};
 
@@ -14,10 +13,6 @@ use crate::CAPABILITY;
 use crate::editor::export::{self, Exporting, Strings};
 use crate::service::PICK;
 use crate::shared::Shared;
-
-const COPIED: &str = "color-picker.copied";
-
-const COPIED_FOR: Duration = Duration::from_millis(1500);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MenuAnchor {
@@ -34,7 +29,6 @@ pub(crate) struct Editor {
     chosen: BTreeSet<usize>,
     menu: Option<MenuAnchor>,
     tuning: Option<Rgb>,
-    copied: Option<usize>,
 }
 
 impl Editor {
@@ -53,7 +47,6 @@ impl Editor {
             chosen,
             menu: None,
             tuning: None,
-            copied: None,
         }
     }
 
@@ -90,11 +83,6 @@ impl Editor {
     #[must_use]
     pub(super) fn tuning(&self) -> Option<Rgb> {
         self.tuning
-    }
-
-    #[must_use]
-    pub(crate) fn copied(&self) -> Option<usize> {
-        self.copied
     }
 
     #[must_use]
@@ -169,14 +157,6 @@ impl Editor {
         self.anchor = 0;
         self.chosen = BTreeSet::from([0]);
         self.tuning = None;
-    }
-
-    pub(crate) fn copy(&mut self, row: usize, rendered_text: String) {
-        copy_to_clipboard(&rendered_text);
-        self.copied = Some(row);
-        after_keyed(COPIED, COPIED_FOR, |editor: &mut Editor| {
-            editor.copied = None
-        });
     }
 
     pub(super) fn copy_current(&mut self) {

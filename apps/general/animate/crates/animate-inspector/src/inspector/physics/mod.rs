@@ -5,7 +5,7 @@ mod tuning;
 
 use animate_cast::Figure;
 use animate_cloth::{Brush, Tool};
-use animate_ui::{framed, glyph, labelled};
+use animate_ui::{fold, folding, framed, labelled};
 use rikka_app::prelude::*;
 use rikka_physics_tailor::Quality;
 
@@ -17,11 +17,11 @@ const QUALITIES: [Quality; 3] = [Quality::Low, Quality::Medium, Quality::High];
 pub(super) fn physics(desk: Desk<'_>) -> Element {
     let mut parts = vec![simulation(desk)];
     if let Some(figure) = desk.chosen_figure() {
-        parts.push(header(desk, figure));
-        parts.extend(tuning::figure(desk));
-        parts.push(pieces::pieces(desk, figure));
+        parts.push(motion::unfold("header", header(desk, figure)));
+        parts.extend(tuning::figure(desk).map(|tuning| motion::unfold("tuning", tuning)));
+        parts.push(motion::unfold("pieces", pieces::pieces(desk, figure)));
         parts.extend(garment::garment(desk));
-        parts.push(painting(desk));
+        parts.push(motion::unfold("painting", painting(desk)));
     }
     column_of(parts).gap(Space::SNUG).fill_width().any()
 }
@@ -88,36 +88,30 @@ fn quality(desk: Desk<'_>) -> Element {
 
 fn painting(desk: Desk<'_>) -> Element {
     let open = desk.controls().painting;
-    let toggle = glyph(match open {
-        true => MaterialSymbol::EXPAND_MORE,
-        false => MaterialSymbol::CHEVRON_RIGHT,
-    })
-    .ghost()
-    .on_press(desk.act(move |studio| studio.show_painting(!open)));
+    let toggle = fold(open).ghost().on_press(desk.act(move |studio| {
+        motion::reshape();
+        studio.show_painting(!open);
+    }));
     let mut heading = vec![
         toggle.any(),
         text(tr!("animate.physics.painting")).bold().no_wrap().any(),
         spacer().grow(1.0).any(),
     ];
     if open {
-        heading.push(
+        heading.push(motion::swap(
+            "redetect",
             action(MaterialSymbol::RESTART_ALT, tr!("animate.cloth.redetect"))
                 .ghost()
-                .on_press(desk.act(move |studio| studio.redetect()))
-                .any(),
-        );
+                .on_press(desk.act(move |studio| studio.redetect())),
+        ));
     }
-    let mut parts = vec![
-        row_of(heading)
-            .gap(Space::TIGHT)
-            .align_items(Align::Center)
-            .fill_width()
-            .any(),
-    ];
-    if open {
-        parts.extend(brush(desk));
-    }
-    framed(parts)
+    let heading = row_of(heading)
+        .gap(Space::TIGHT)
+        .align_items(Align::Center)
+        .fill_width()
+        .any();
+    let body = open.then(|| column_of(brush(desk)).gap(Space::TIGHT).fill_width().any());
+    folding(heading, body)
 }
 
 fn brush(desk: Desk<'_>) -> Vec<Element> {
@@ -159,19 +153,25 @@ fn brush(desk: Desk<'_>) -> Vec<Element> {
         ),
     ];
     if current.tool == Tool::Spread {
-        parts.push(amount(
-            desk.reach(),
-            tr!("animate.cloth.spread"),
-            current.spread,
-            Brush::SPREADS,
-            |brush, value| brush.spread = value,
+        parts.push(motion::unfold(
+            "spread",
+            amount(
+                desk.reach(),
+                tr!("animate.cloth.spread"),
+                current.spread,
+                Brush::SPREADS,
+                |brush, value| brush.spread = value,
+            ),
         ));
-        parts.push(amount(
-            desk.reach(),
-            tr!("animate.cloth.strength"),
-            current.strength,
-            Brush::STRENGTHS,
-            |brush, value| brush.strength = value,
+        parts.push(motion::unfold(
+            "strength",
+            amount(
+                desk.reach(),
+                tr!("animate.cloth.strength"),
+                current.strength,
+                Brush::STRENGTHS,
+                |brush, value| brush.strength = value,
+            ),
         ));
     }
     parts

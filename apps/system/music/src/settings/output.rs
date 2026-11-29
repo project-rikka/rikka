@@ -75,10 +75,16 @@ pub(super) fn view(music: &Music) -> impl View {
                         .gap(Space::HAIR)
                         .fill_width();
                     if !exclusive.is_empty() {
-                        text(tr!("music.output.exclusive")).caption().muted().semibold();
-                        column_of(exclusive.into_iter().map(|choice| choice_row(choice, &chosen, &state)))
-                            .gap(Space::HAIR)
-                            .fill_width();
+                        motion::unfold(
+                            "exclusive-title",
+                            text(tr!("music.output.exclusive")).caption().muted().semibold(),
+                        );
+                        motion::unfold(
+                            "exclusive",
+                            column_of(exclusive.into_iter().map(|choice| choice_row(choice, &chosen, &state)))
+                                .gap(Space::HAIR)
+                                .fill_width(),
+                        );
                     }
                 }
                 .gap(Space::SNUG)
@@ -98,6 +104,8 @@ fn choice_row(choice: Choice, chosen: &Output, state: &Option<OutputState>) -> E
         (Some(OutputState::Exclusive(active)), Output::Exclusive(device)) if active == device
     );
     let output = choice.output;
+    let key = choice.title.clone();
+    let failed = choice.error_message.is_some();
     let detail = match &choice.error_message {
         Some(error_message) => text(error_message.clone())
             .caption()
@@ -105,7 +113,7 @@ fn choice_row(choice: Choice, chosen: &Output, state: &Option<OutputState>) -> E
             .no_wrap(),
         None => text(choice.detail).caption().muted().no_wrap(),
     };
-    container(
+    let face = container(
         row! {
             icon(choice.symbol).extent(Length::px(22.0)).color(match selected {
                 true => palette().accent,
@@ -113,19 +121,25 @@ fn choice_row(choice: Choice, chosen: &Output, state: &Option<OutputState>) -> E
             });
             column! {
                 text(choice.title).label().medium().no_wrap();
-                detail;
+                motion::swap(failed, detail);
             }
             .gap(Space::HAIR)
             .grow(1.0)
             .min_width(0.0);
             if playing {
-                text(tr!("music.output.playing")).caption().semibold().color(palette().accent).no_wrap();
+                motion::advance(
+                    "playing",
+                    text(tr!("music.output.playing")).caption().semibold().color(palette().accent).no_wrap(),
+                );
             }
             if selected {
-                icon(MaterialSymbol::CHECK_CIRCLE)
-                    .filled()
-                    .extent(Length::px(20.0))
-                    .color(palette().accent);
+                motion::mark(
+                    "selected",
+                    icon(MaterialSymbol::CHECK_CIRCLE)
+                        .filled()
+                        .extent(Length::px(20.0))
+                        .color(palette().accent),
+                );
             }
         }
         .gap(Space::NORMAL)
@@ -140,8 +154,8 @@ fn choice_row(choice: Choice, chosen: &Output, state: &Option<OutputState>) -> E
     })
     .on_press(move |music: &mut Music| music.set_output(output.clone()))
     .height(CHOICE)
-    .fill_width()
-    .any()
+    .fill_width();
+    motion::unfold(key, face)
 }
 
 fn capabilities(device: &Device) -> String {

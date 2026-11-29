@@ -2,7 +2,7 @@ use rikka_theme::Corner;
 use rikka_types::Color;
 use rikka_ui::{
     Align, Element, Handler, IntoHandler, Label, Length, MaterialSymbol, Space, Styled, TextStyled,
-    View, palette, text, tr,
+    View, motion, palette, text, tr,
 };
 use rikka_widgets::{column, container, icon, row};
 use shell_kit::clip;
@@ -21,6 +21,8 @@ const CHEVRON: f32 = 18.0;
 const TARGET: f32 = 24.0;
 
 const FADED: f32 = 0.38;
+
+const CHEVRON_KEY: &str = "centre.chevron";
 
 #[must_use]
 pub(super) fn quick(symbol: MaterialSymbol, title: Label) -> Quick {
@@ -101,7 +103,10 @@ impl View for Quick {
         };
         let names = column! {
             text(self.title).caption().medium().color(ink).no_wrap();
-            text(taskbar_visibility).caption().color(muted).no_wrap()
+            motion::swap(
+                taskbar_visibility.clone(),
+                text(taskbar_visibility).caption().color(muted).no_wrap(),
+            )
         };
         let here = self.here;
 
@@ -110,7 +115,7 @@ impl View for Quick {
                 icon(self.symbol).extent(Length::px(ICON)).color(ink);
                 clip(names);
                 if let Some(page) = self.opens.filter(|_| here) {
-                    chevron(page, muted);
+                    motion::mark(CHEVRON_KEY, chevron(page, muted));
                 }
             }
             .gap(Space::SNUG)

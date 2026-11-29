@@ -327,24 +327,23 @@ fn page(launcher: &Launcher) -> Element {
     page_stack(launcher.page as usize, content).fill().any()
 }
 
-fn notice(launcher: &Launcher) -> Option<Element> {
-    let notice = launcher.notice.as_ref()?;
-    let (symbol, tint) = match notice.failed {
-        true => (MaterialSymbol::ERROR, palette().danger),
-        false => (MaterialSymbol::CHECK_CIRCLE, palette().success),
-    };
-    Some(
-        container(
+fn notice(launcher: &Launcher) -> Collapsible {
+    let shown = launcher.notice.as_ref().map(|notice| {
+        let (symbol, tint) = match notice.failed {
+            true => (MaterialSymbol::ERROR, palette().danger),
+            false => (MaterialSymbol::CHECK_CIRCLE, palette().success),
+        };
+        container(motion::swap(
+            (notice.failed, notice.message.clone()),
             banner(notice.message.clone())
                 .symbol(symbol)
                 .tint(tint)
                 .on_dismiss(tr!("launcher.action.dismiss"), Launcher::dismiss),
-        )
+        ))
         .padding(Inset::xy(Space::LOOSE, Space::SNUG))
         .fill_width()
-        .transition(fade())
-        .any(),
-    )
+    });
+    collapsible(shown).fill_width()
 }
 
 fn confirm_sheet(launcher: &Launcher) -> Vec<Element> {

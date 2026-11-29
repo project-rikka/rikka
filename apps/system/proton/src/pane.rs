@@ -1,4 +1,5 @@
 use std::ops::RangeInclusive;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use proton_session::ErrorBanner;
 use rikka_app::prelude::*;
@@ -6,6 +7,11 @@ use rikka_widgets::{column, row};
 
 pub(crate) const SIDEBAR: f32 = 232.0;
 pub(crate) const LISTING: f32 = 372.0;
+
+pub(crate) fn fresh_key() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 pub(crate) fn input(label: impl Into<Label>, control: impl View) -> Flex {
     column! {
@@ -79,31 +85,35 @@ pub(crate) fn working(label: impl Into<Label>) -> Container {
 pub(crate) fn error_banner<T: 'static>(
     error: &ErrorBanner,
     of: fn(&mut T) -> &mut ErrorBanner,
-) -> Option<Container> {
-    let message = error.message()?;
-    Some(
+) -> Collapsible {
+    let shown = error.message().map(|message| {
         container(
-            row! {
-                icon(MaterialSymbol::ERROR)
-                    .extent(Length::px(16.0))
-                    .color(palette().danger);
-                text(message.to_owned()).caption().grow(1.0);
-                button(icon(MaterialSymbol::CLOSE).extent(Length::px(14.0)))
-                    .ghost()
-                    .small()
-                    .icon_only()
-                    .on_press(move |owner: &mut T| of(owner).clear());
-            }
-            .gap(Space::SNUG)
-            .align_items(Align::Center)
+            container(
+                row! {
+                    icon(MaterialSymbol::ERROR)
+                        .extent(Length::px(16.0))
+                        .color(palette().danger);
+                    motion::swap(message.to_owned(), text(message.to_owned()).caption())
+                        .grow(1.0);
+                    button(icon(MaterialSymbol::CLOSE).extent(Length::px(14.0)))
+                        .ghost()
+                        .small()
+                        .icon_only()
+                        .on_press(move |owner: &mut T| of(owner).clear());
+                }
+                .gap(Space::SNUG)
+                .align_items(Align::Center)
+                .fill_width(),
+            )
+            .background(palette().danger.with_alpha(0.12))
+            .radius(Corner::Panel)
+            .padding(Inset::xy(12.0, 6.0))
             .fill_width(),
         )
-        .background(palette().danger.with_alpha(0.12))
-        .radius(Corner::Panel)
         .padding(Inset::xy(12.0, 6.0))
-        .margin(Inset::xy(12.0, 6.0))
-        .fill_width(),
-    )
+        .fill_width()
+    });
+    collapsible(shown).fill_width()
 }
 
 pub(crate) fn badge(label: impl Into<Label>, tint: Color) -> Container {

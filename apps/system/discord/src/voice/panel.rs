@@ -9,7 +9,11 @@ use crate::widgets::live_badge;
 
 const MARK: &str = "discord-voice-privacy";
 
-pub(crate) fn view(chat: &Chat) -> Option<Element> {
+pub(crate) fn view(chat: &Chat) -> Collapsible {
+    collapsible(shown(chat)).fill_width()
+}
+
+fn shown(chat: &Chat) -> Option<Element> {
     let calls = chat.calls();
     let seat = calls.seat()?;
     let linked = chat.linked(&seat.key);
@@ -44,20 +48,21 @@ pub(crate) fn view(chat: &Chat) -> Option<Element> {
         Some(Privacy::EndToEnd { code }) => Some(code.clone()),
         _ => None,
     };
+    let live = calls.phase() == Phase::Live;
     let connected = row! {
         column! {
             row! {
                 icon(MaterialSymbol::SIGNAL_CELLULAR_ALT).extent(Length::px(16.0)).color(tint);
-                text(caption).label().semibold().no_wrap().color(tint);
+                motion::swap(caption.as_str().to_owned(), text(caption).label().semibold().no_wrap().color(tint));
                 if let Some(latency) = latency {
-                    text(latency).caption().muted().no_wrap();
+                    motion::swap("latency", text(latency).caption().muted().no_wrap());
                 }
             }
             .gap(Space::TIGHT)
             .align_items(Align::Center);
             row! {
                 if let Some(code) = code {
-                    lock(code);
+                    motion::mark("lock", lock(code));
                 }
                 text(place).caption().muted().no_wrap().grow(1.0).min_width(0.0);
             }
@@ -78,14 +83,19 @@ pub(crate) fn view(chat: &Chat) -> Option<Element> {
     .gap(Space::SNUG)
     .align_items(Align::Center)
     .fill_width();
+    let more = live.then(|| {
+        column! {
+            screen_row(chat);
+            collapsible(streams_row(chat)).fill_width();
+        }
+        .gap(Space::SNUG)
+        .fill_width()
+    });
     Some(
         container(
             column! {
                 connected;
-                if calls.phase() == Phase::Live {
-                    screen_row(chat);
-                    streams_row(chat);
-                }
+                collapsible(more).fill_width();
             }
             .gap(Space::SNUG)
             .fill_width(),
@@ -120,38 +130,46 @@ fn screen_row(chat: &Chat) -> Element {
     row! {
         share.build().keyed(screen::golive::MARK);
         if live {
-            button(
-                icon(match paused {
-                    true => MaterialSymbol::PLAY_ARROW,
-                    false => MaterialSymbol::PAUSE,
-                })
-                .extent(Length::px(18.0)),
-            )
-            .ghost()
-            .icon_only()
-            .small()
-            .focusless()
-            .on_press(move |chat: &mut Chat| chat.pause_sharing(!paused));
-        }
-        if showable {
-            button(icon(MaterialSymbol::TV).extent(Length::px(18.0)))
+            motion::swap(
+                "pause",
+                button(
+                    icon(match paused {
+                        true => MaterialSymbol::PLAY_ARROW,
+                        false => MaterialSymbol::PAUSE,
+                    })
+                    .extent(Length::px(18.0)),
+                )
                 .ghost()
                 .icon_only()
                 .small()
                 .focusless()
-                .on_press(|chat: &mut Chat| chat.show_stage(true));
+                .on_press(move |chat: &mut Chat| chat.pause_sharing(!paused)),
+            );
+        }
+        if showable {
+            motion::swap(
+                "stage",
+                button(icon(MaterialSymbol::TV).extent(Length::px(18.0)))
+                    .ghost()
+                    .icon_only()
+                    .small()
+                    .focusless()
+                    .on_press(|chat: &mut Chat| chat.show_stage(true)),
+            );
         }
         if let Some(sharing) = sharing {
             spacer().grow(1.0);
             match sharing.phase {
-                Showing::Live => row! {
-                    live_badge();
-                    text(sharing.viewers.len().to_string()).caption().muted().no_wrap();
-                }
-                .gap(Space::TIGHT)
-                .align_items(Align::Center)
-                .any(),
-                Showing::Choosing | Showing::Starting => spinner().any(),
+                Showing::Live => motion::swap(
+                    "live",
+                    row! {
+                        live_badge();
+                        motion::roll(sharing.viewers.len(), text(sharing.viewers.len().to_string()).caption().muted().no_wrap());
+                    }
+                    .gap(Space::TIGHT)
+                    .align_items(Align::Center),
+                ),
+                Showing::Choosing | Showing::Starting => motion::swap("starting", spinner()),
             };
         }
     }
@@ -179,11 +197,11 @@ fn streams_row(chat: &Chat) -> Option<Element> {
                 true => palette().accent,
                 false => palette().text,
             };
-            Some(
+            Some(motion::mark(
+                name.clone(),
                 wide(MaterialSymbol::TV, name.into(), tint)
-                    .on_press(move |chat: &mut Chat| chat.watch_stream(&account, key))
-                    .any(),
-            )
+                    .on_press(move |chat: &mut Chat| chat.watch_stream(&account, key)),
+            ))
         })
         .collect();
     (!shown.is_empty()).then(|| {
@@ -236,7 +254,8 @@ fn lock(code: Option<String>) -> Element {
                     .border(1.0, palette().outline)
                     .radius(Corner::Control)
                     .build()
-                    .anchored(Anchor::above(MARK).offset(0.0, -4.0)),
+                    .anchored(Anchor::above(MARK).offset(0.0, -4.0))
+                    .transition(pop()),
             );
         }
         row_of(layers)

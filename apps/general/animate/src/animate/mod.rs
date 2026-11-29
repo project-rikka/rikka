@@ -846,7 +846,7 @@ impl Animate {
     }
 
     pub(crate) fn toggle_inspector(&mut self) {
-        with_animation(rikka_ui::Motion::Emphasized, || {
+        with_animation(rikka_ui::Motion::Standard, || {
             self.inspecting = !self.inspecting;
         });
     }

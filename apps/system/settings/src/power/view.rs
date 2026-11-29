@@ -19,6 +19,14 @@ use crate::power::component::PowerPage;
 use crate::power::critical::{self, Critical, Level};
 
 const PROFILES: [Profile; 3] = [Profile::PowerSaver, Profile::Balanced, Profile::Performance];
+const BATTERY: &str = "settings-power-battery";
+const PERIPHERALS: &str = "settings-power-peripherals";
+const LOW_BATTERY: &str = "settings-power-low-battery";
+const SAVER: &str = "settings-power-saver";
+const SCREEN_OFF_ON_BATTERY: &str = "settings-power-screen-off-battery";
+const SUSPEND_ON_BATTERY: &str = "settings-power-suspend-battery";
+const SUSPEND_UNAVAILABLE: &str = "settings-power-suspend-unavailable";
+const HOLD: &str = "settings-power-hold";
 
 pub(crate) fn view(page: &PowerPage, pending: &Pending) -> impl View {
     let reading = page.battery().main;
@@ -45,16 +53,16 @@ pub(crate) fn view(page: &PowerPage, pending: &Pending) -> impl View {
                 tr!("settings.power.failed", reason = reason.as_str()),
             );
         }
-        reading.map(|reading| battery::view(page, reading));
+        reading.map(|reading| motion::unfold(BATTERY, battery::view(page, reading)));
         if !page.battery().devices.is_empty() {
-            battery::peripherals(&page.battery().devices);
+            motion::unfold(PERIPHERALS, battery::peripherals(&page.battery().devices));
         }
         mode(page, reading.is_some());
         screen(page, reading.is_some());
         sleep(page, reading.is_some());
         buttons(page, pending);
         if reading.is_some() {
-            low_battery(page, pending);
+            motion::unfold(LOW_BATTERY, low_battery(page, pending));
         }
     }
     .gap(Space::ROOMY)
@@ -90,21 +98,27 @@ fn mode(page: &PowerPage, has_battery: bool) -> Option<impl View> {
                 )
             });
             for hold in &profiles.holds {
-                text(tr!(
-                    "settings.power.hold",
-                    app = hold.application.as_str(),
-                    profile = profile_label(hold.profile).to_string().as_str(),
-                    reason = hold.reason.as_str(),
-                ))
-                .caption()
-                .muted();
+                motion::unfold(
+                    (HOLD, hold.application.as_str(), hold.reason.as_str()),
+                    text(tr!(
+                        "settings.power.hold",
+                        app = hold.application.as_str(),
+                        profile = profile_label(hold.profile).to_string().as_str(),
+                        reason = hold.reason.as_str(),
+                    ))
+                    .caption()
+                    .muted(),
+                );
             }
             if has_battery {
-                flag_or(
-                    page,
-                    tr!("settings.power.saver-on-low-battery"),
-                    SAVER_ON_LOW_BATTERY,
-                    SAVER_ON_LOW_BATTERY_DEFAULT,
+                motion::unfold(
+                    SAVER,
+                    flag_or(
+                        page,
+                        tr!("settings.power.saver-on-low-battery"),
+                        SAVER_ON_LOW_BATTERY,
+                        SAVER_ON_LOW_BATTERY_DEFAULT,
+                    ),
                 );
             }
         }
@@ -145,12 +159,15 @@ fn screen(page: &PowerPage, has_battery: bool) -> impl View {
                 spoken_minutes,
             );
             if has_battery {
-                Count {
-                    key: SCREEN_OFF_BATTERY,
-                    absent: SCREEN_OFF_BATTERY_DEFAULT,
-                    range: minutes.clone(),
-                }
-                .field(page, tr!("settings.power.screen-off-battery"), spoken_minutes);
+                motion::unfold(
+                    SCREEN_OFF_ON_BATTERY,
+                    Count {
+                        key: SCREEN_OFF_BATTERY,
+                        absent: SCREEN_OFF_BATTERY_DEFAULT,
+                        range: minutes.clone(),
+                    }
+                    .field(page, tr!("settings.power.screen-off-battery"), spoken_minutes),
+                );
             }
             flag_or(page, tr!("settings.power.dim"), DIM, DIM_DEFAULT);
         }
@@ -183,16 +200,22 @@ fn sleep(page: &PowerPage, has_battery: bool) -> impl View {
             )
             .dimmed(!suspends);
             if has_battery {
-                Count {
-                    key: SUSPEND_BATTERY,
-                    absent: SUSPEND_BATTERY_DEFAULT,
-                    range: minutes.clone(),
-                }
-                .field(page, tr!("settings.power.suspend-battery"), spoken_minutes)
-                .dimmed(!suspends);
+                motion::unfold(
+                    SUSPEND_ON_BATTERY,
+                    Count {
+                        key: SUSPEND_BATTERY,
+                        absent: SUSPEND_BATTERY_DEFAULT,
+                        range: minutes.clone(),
+                    }
+                    .field(page, tr!("settings.power.suspend-battery"), spoken_minutes)
+                    .dimmed(!suspends),
+                );
             }
             if !suspends {
-                text(tr!("settings.power.suspend-unavailable")).caption().muted();
+                motion::unfold(
+                    SUSPEND_UNAVAILABLE,
+                    text(tr!("settings.power.suspend-unavailable")).caption().muted(),
+                );
             }
         }
         .gap(Space::SNUG)

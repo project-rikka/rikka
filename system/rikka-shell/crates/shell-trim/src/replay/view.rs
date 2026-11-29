@@ -2,7 +2,7 @@ use rikka_session::replay::{BufferedSubject, Kind};
 use rikka_types::{Key, Modifiers};
 use rikka_ui::{
     Align, Element, Inset, Justify, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View,
-    palette, text, tr,
+    motion, palette, text, tr,
 };
 use rikka_widgets::{ControlSize, column, icon, list, list_item, scrollable};
 use shell_kit::{EDITOR_EDGE, EDITOR_ICON, editor_error, editor_loading, editor_window};
@@ -11,6 +11,12 @@ use crate::replay::chooser::{Chooser, Listing};
 
 const LEAST: f32 = 160.0;
 const MOST: f32 = 420.0;
+
+const EMPTY: &str = "empty";
+const FAILED: &str = "failed";
+const LISTED: &str = "listed";
+const LOADING: &str = "loading";
+const OFF: &str = "off";
 
 pub(crate) fn view(chooser: &Chooser) -> impl View {
     editor_window(
@@ -36,15 +42,21 @@ fn on_key(chooser: &mut Chooser, key: Key, _: Modifiers) -> bool {
 
 fn body(chooser: &Chooser) -> Element {
     let buffer = match chooser.listing() {
-        Listing::Asking => return editor_loading(LEAST).build(),
-        Listing::Failed(trouble) => return editor_error(trouble, LEAST).build(),
+        Listing::Asking => return motion::swap(LOADING, editor_loading(LEAST)),
+        Listing::Failed(trouble) => return motion::swap(FAILED, editor_error(trouble, LEAST)),
         Listing::Loaded(buffer) => buffer,
     };
     if !buffer.running {
-        return status_message(MaterialSymbol::VIDEOCAM_OFF, tr!("shell.replay.off"));
+        return motion::swap(
+            OFF,
+            status_message(MaterialSymbol::VIDEOCAM_OFF, tr!("shell.replay.off")),
+        );
     }
     if buffer.subjects.is_empty() {
-        return status_message(MaterialSymbol::HOURGLASS_EMPTY, tr!("shell.replay.empty"));
+        return motion::swap(
+            EMPTY,
+            status_message(MaterialSymbol::HOURGLASS_EMPTY, tr!("shell.replay.empty")),
+        );
     }
     let drafting = chooser.drafting();
     let rows = buffer.subjects.iter().map(|row_subject| {
@@ -72,21 +84,23 @@ fn body(chooser: &Chooser) -> Element {
                 chooser.choose(subject.clone());
             }
         });
-    let trouble = chooser
-        .trouble()
-        .map(|trouble| text(trouble.to_string()).caption().muted().build())
-        .unwrap_or_else(Element::empty);
-    column! {
-        scrollable(chosen).max_height(MOST);
-        trouble
-    }
-    .gap(Space::TIGHT)
-    .padding(Inset::xy(EDITOR_EDGE, Space::NORMAL.px()))
-    .fill_width()
-    .build()
+    let trouble = chooser.trouble().map(|trouble| {
+        let reason = trouble.to_string();
+        motion::unfold(reason.clone(), text(reason).caption().muted())
+    });
+    motion::swap(
+        LISTED,
+        column! {
+            scrollable(chosen).max_height(MOST);
+            trouble
+        }
+        .gap(Space::TIGHT)
+        .padding(Inset::xy(EDITOR_EDGE, Space::NORMAL.px()))
+        .fill_width(),
+    )
 }
 
-fn status_message(symbol: MaterialSymbol, shown_text: Label) -> Element {
+fn status_message(symbol: MaterialSymbol, shown_text: Label) -> impl View {
     column! {
         icon(symbol)
             .extent(Length::px(EDITOR_ICON))

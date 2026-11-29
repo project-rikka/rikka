@@ -112,7 +112,7 @@ impl Widget for Radio {
         let dot = ctx.animate_curve(
             "dot",
             if self.selected { edge * DOT_RATIO } else { 0.0 },
-            motion::TOGGLE,
+            motion::MORPH,
         );
         if dot > 0.0 {
             ctx.draw_circle(ring_rect.center(), dot, mark);

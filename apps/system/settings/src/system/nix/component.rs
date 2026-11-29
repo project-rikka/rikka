@@ -15,6 +15,8 @@ const FEATURES: &str = "nix.settings.experimental-features";
 const UPGRADE: &str = "system.autoUpgrade.enable";
 const UPGRADE_WHEN: &str = "system.autoUpgrade.dates";
 const ALLOW_REBOOT: &str = "system.autoUpgrade.allowReboot";
+const COLLECTING: &str = "settings-nix-collecting";
+const UPGRADING: &str = "settings-nix-upgrading";
 
 const FEATURES_OFFERED: [(&str, &str); 2] = [
     ("nix-command", "settings.nix.nix-command"),
@@ -87,27 +89,33 @@ fn store(pending: &Pending) -> impl View {
         column! {
             flag_field(pending, tr!("settings.nix.collect"), COLLECT);
             if collecting {
-                field(
-                    tr!("settings.nix.collect-when"),
-                    value_picker(
-                        tr!("settings.nix.unset"),
-                        labelled(&WHEN),
-                        pending.get::<String>(Module::Nix, COLLECT_WHEN).as_deref(),
-                        |pending: &mut Pending, when: Option<String>| {
-                            pending.write(Module::Nix, COLLECT_WHEN, when.as_deref());
-                        },
-                    ),
-                );
-                field(
-                    tr!("settings.nix.collect-keep"),
-                    value_picker(
-                        tr!("settings.nix.keep.reachable"),
-                        labelled(&KEEP),
-                        pending.get::<String>(Module::Nix, COLLECT_KEEP).as_deref(),
-                        |pending: &mut Pending, keep: Option<String>| {
-                            pending.write(Module::Nix, COLLECT_KEEP, keep.as_deref());
-                        },
-                    ),
+                motion::unfold(
+                    COLLECTING,
+                    column! {
+                        field(
+                            tr!("settings.nix.collect-when"),
+                            value_picker(
+                                tr!("settings.nix.unset"),
+                                labelled(&WHEN),
+                                pending.get::<String>(Module::Nix, COLLECT_WHEN).as_deref(),
+                                |pending: &mut Pending, when: Option<String>| {
+                                    pending.write(Module::Nix, COLLECT_WHEN, when.as_deref());
+                                },
+                            ),
+                        );
+                        field(
+                            tr!("settings.nix.collect-keep"),
+                            value_picker(
+                                tr!("settings.nix.keep.reachable"),
+                                labelled(&KEEP),
+                                pending.get::<String>(Module::Nix, COLLECT_KEEP).as_deref(),
+                                |pending: &mut Pending, keep: Option<String>| {
+                                    pending.write(Module::Nix, COLLECT_KEEP, keep.as_deref());
+                                },
+                            ),
+                        );
+                    }
+                    .gap(Space::SNUG),
                 );
             }
             flag_field(pending, tr!("settings.nix.optimise"), OPTIMISE);
@@ -131,15 +139,18 @@ fn upgrades(pending: &Pending) -> impl View {
         column! {
             flag_field(pending, tr!("settings.nix.upgrade"), UPGRADE);
             if upgrading {
-                field(
-                    tr!("settings.nix.upgrade-when"),
-                    value_picker(
-                        tr!("settings.nix.unset"),
-                        labelled(&WHEN),
-                        pending.get::<String>(Module::Nix, UPGRADE_WHEN).as_deref(),
-                        |pending: &mut Pending, when: Option<String>| {
-                            pending.write(Module::Nix, UPGRADE_WHEN, when.as_deref());
-                        },
+                motion::unfold(
+                    UPGRADING,
+                    field(
+                        tr!("settings.nix.upgrade-when"),
+                        value_picker(
+                            tr!("settings.nix.unset"),
+                            labelled(&WHEN),
+                            pending.get::<String>(Module::Nix, UPGRADE_WHEN).as_deref(),
+                            |pending: &mut Pending, when: Option<String>| {
+                                pending.write(Module::Nix, UPGRADE_WHEN, when.as_deref());
+                            },
+                        ),
                     ),
                 );
             }

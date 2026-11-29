@@ -19,6 +19,7 @@ impl Cut {
         let id = clip.id();
         let mut effects = clip.effects().to_vec();
         if change(&mut effects) {
+            motion::reshape();
             self.edit(Edit::Effects { clip: id, effects });
         }
     }

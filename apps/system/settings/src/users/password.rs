@@ -8,6 +8,9 @@ use crate::notice::notice;
 use crate::users::component::{Report, Users};
 
 const FIELD: f32 = 260.0;
+const CHANGE: &str = "settings-users-change-password";
+const EDITING: &str = "settings-users-editing-password";
+const HINT: &str = "settings-users-password-hint";
 
 #[derive(Debug)]
 pub(crate) struct PasswordForm {
@@ -97,12 +100,14 @@ impl Failure {
 
 impl Users {
     pub(crate) fn close_password(&mut self) {
+        motion::reshape();
         if let Some(form) = self.password.take() {
             form.wipe();
         }
     }
 
     fn open_password(&mut self) {
+        motion::reshape();
         self.report = None;
         self.password = Some(PasswordForm::new());
     }
@@ -136,6 +141,7 @@ impl Users {
     }
 
     fn password_changed(&mut self, changed: Result<(), PasswordError>, new: Zeroizing<String>) {
+        motion::reshape();
         match changed {
             Ok(()) => {
                 self.close_password();
@@ -179,14 +185,16 @@ pub(crate) fn view(form: Option<&PasswordForm>) -> impl View {
     section(
         tr!("settings.users.password"),
         match form {
-            None => field(
-                tr!("settings.users.password"),
-                button(tr!("settings.users.change-password"))
-                    .secondary()
-                    .on_press(Users::open_password),
-            )
-            .build(),
-            Some(form) => editing(form).build(),
+            None => motion::swap(
+                CHANGE,
+                field(
+                    tr!("settings.users.password"),
+                    button(tr!("settings.users.change-password"))
+                        .secondary()
+                        .on_press(Users::open_password),
+                ),
+            ),
+            Some(form) => motion::swap(EDITING, editing(form)),
         },
     )
 }
@@ -220,12 +228,14 @@ fn editing(form: &PasswordForm) -> impl View {
                 .error(confirm_typed && problem == Some(Problem::Mismatch))
                 .on_submit(Users::change_password),
         );
-        hint.map(|hint| text(hint).caption().color(palette().danger));
+        hint.map(|hint| {
+            motion::unfold(HINT, text(hint).caption().color(palette().danger))
+        });
         row! {
             button(icon(match form.revealed {
-                true => MaterialSymbol::VISIBILITY_OFF,
-                false => MaterialSymbol::VISIBILITY,
-            }))
+                    true => MaterialSymbol::VISIBILITY_OFF,
+                    false => MaterialSymbol::VISIBILITY,
+                }))
             .ghost()
             .icon_only()
             .enabled(!form.changing)

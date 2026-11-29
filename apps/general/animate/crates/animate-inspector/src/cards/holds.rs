@@ -10,9 +10,13 @@ const REACH: (f32, f32) = (0.01, 0.25);
 const EASE: (f32, f32) = (0.0, MAX_EASE as f32);
 
 pub(super) fn holds(desk: Desk<'_>, listed: &[Listed]) -> impl View {
-    column_of(listed.iter().map(|entry| hold(desk, entry).any()))
-        .gap(Space::SNUG)
-        .fill_width()
+    column_of(
+        listed
+            .iter()
+            .map(|entry| motion::unfold(entry.id, hold(desk, entry))),
+    )
+    .gap(Space::SNUG)
+    .fill_width()
 }
 
 fn hold(desk: Desk<'_>, listed: &Listed) -> impl View {
@@ -25,27 +29,32 @@ fn hold(desk: Desk<'_>, listed: &Listed) -> impl View {
         Holder::Pin { .. } => (MaterialSymbol::PUSH_PIN, tr!("animate.hold.pin")),
     };
     let action = match listed.holding {
-        true => button(text(tr!("animate.hold.release")).caption().no_wrap())
-            .small()
-            .secondary()
-            .focusless()
-            .on_press(desk.act(move |studio| {
-                if let Some(id) = studio.subject_figure() {
-                    studio.release_hold(id, hold);
-                }
-            }))
-            .any(),
-        false => button(icon(MaterialSymbol::DELETE).extent(Length::px(GLYPH)))
-            .icon_only()
-            .small()
-            .ghost()
-            .focusless()
-            .on_press(desk.act(move |studio| {
-                if let Some(id) = studio.subject_figure() {
-                    studio.drop_hold(id, hold);
-                }
-            }))
-            .tooltip(tr!("animate.tip.delete_hold")),
+        true => motion::swap(
+            "release",
+            button(text(tr!("animate.hold.release")).caption().no_wrap())
+                .small()
+                .secondary()
+                .focusless()
+                .on_press(desk.act(move |studio| {
+                    if let Some(id) = studio.subject_figure() {
+                        studio.release_hold(id, hold);
+                    }
+                })),
+        ),
+        false => motion::swap(
+            "delete",
+            button(icon(MaterialSymbol::DELETE).extent(Length::px(GLYPH)))
+                .icon_only()
+                .small()
+                .ghost()
+                .focusless()
+                .on_press(desk.act(move |studio| {
+                    if let Some(id) = studio.subject_figure() {
+                        studio.drop_hold(id, hold);
+                    }
+                }))
+                .tooltip(tr!("animate.tip.delete_hold")),
+        ),
     };
     column! {
         row_of([

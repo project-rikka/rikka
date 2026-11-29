@@ -97,7 +97,7 @@ impl Widget for Dial {
             if before.is_some_and(|before| before[index] > *angle) {
                 ctx.shift(("hand", index), -TAU);
             }
-            turned[index] = ctx.animate_curve(("hand", index), *angle, motion::VALUE);
+            turned[index] = ctx.animate_curve(("hand", index), *angle, motion::GLIDE);
         }
 
         draw_hand(ctx, center, radius, HOUR, turned[0], ink);
