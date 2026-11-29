@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::error::{Error, Result, io};
-use crate::toolchain::{Toolchain, run};
+use crate::toolchain::{Linkage, Toolchain, run};
 use crate::work::Work;
 
 const SOURCE_STAMP: &str = "sourcestamp.txt";
@@ -9,6 +9,7 @@ const SOURCE_STAMP: &str = "sourcestamp.txt";
 pub(crate) struct Mach<'a> {
     toolchain: &'a Toolchain,
     work: &'a Work,
+    linkage: Linkage,
     build_date: String,
 }
 
@@ -17,6 +18,7 @@ impl<'a> Mach<'a> {
         toolchain: &'a Toolchain,
         work: &'a Work,
         mozconfig: &Path,
+        linkage: Linkage,
     ) -> Result<Mach<'a>> {
         let generated = [
             format!(". \"{}\"", utf8(mozconfig)?),
@@ -28,10 +30,6 @@ impl<'a> Mach<'a> {
                 "ac_add_options --with-wasi-sysroot={}",
                 utf8(&toolchain.wasi_sysroot)?
             ),
-            format!(
-                "ac_add_options --with-onnx-runtime={}",
-                utf8(&toolchain.onnx_runtime)?
-            ),
             String::new(),
         ]
         .join("\n");
@@ -40,6 +38,7 @@ impl<'a> Mach<'a> {
         Ok(Mach {
             toolchain,
             work,
+            linkage,
             build_date: build_date(&work.firefox().join(SOURCE_STAMP))?,
         })
     }
@@ -53,7 +52,7 @@ impl<'a> Mach<'a> {
             .env("MOZ_OBJDIR", self.work.objdir())
             .env("MOZBUILD_STATE_PATH", self.work.state())
             .env("MOZ_BUILD_DATE", &self.build_date)
-            .env("LDFLAGS", format!("-Wl,-rpath,{}", self.toolchain.runpath))
+            .envs(self.toolchain.linkage(self.linkage))
             .arg("mach")
             .arg("--no-interactive")
             .arg(task))

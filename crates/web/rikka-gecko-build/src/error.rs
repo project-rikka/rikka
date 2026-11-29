@@ -5,7 +5,7 @@ use std::process::ExitStatus;
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
     #[error(
-        "usage: rikka-gecko-build --source <tarball> --engine <dir> --toolchain <json> --out <dir>"
+        "usage: rikka-gecko-build --source <tarball> --engine <dir> --toolchain <json> --out <dir> --linkage <session|portable>"
     )]
     Usage,
     #[error("failed to {action} {}: {source}", path.display())]
