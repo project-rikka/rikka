@@ -846,7 +846,9 @@ impl Animate {
     }
 
     pub(crate) fn toggle_inspector(&mut self) {
-        self.inspecting = !self.inspecting;
+        with_animation(rikka_ui::Motion::Emphasized, || {
+            self.inspecting = !self.inspecting;
+        });
     }
 
     pub(crate) fn is_physics_enabled(&self) -> bool {

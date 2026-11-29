@@ -1,4 +1,5 @@
 use animate_inspector::ClothEditing;
+use animate_library_browser::Shelving;
 use std::sync::LazyLock;
 
 use rikka_app::prelude::*;

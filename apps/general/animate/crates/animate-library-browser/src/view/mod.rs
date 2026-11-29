@@ -20,14 +20,46 @@ use crate::shelving::{Desk, Performer};
 use crate::thumbnail;
 
 pub const WIDTH: f32 = 284.0;
+const RAIL_WIDTH: f32 = 40.0;
 
 const MENU: &str = "animate.library.menu";
+const PANEL_FACE: &str = "animate.library.panel";
+const RAIL_FACE: &str = "animate.library.rail";
 const MENU_WIDTH: f32 = 260.0;
 const CHIP_HEIGHT: f32 = 24.0;
 const INSET: f32 = 12.0;
 const PENDING_SPINNER: f32 = 14.0;
 
 pub fn library(desk: Desk<'_>) -> impl View {
+    let (face, width) = match desk.is_library_open() {
+        true => (
+            shelf_panel(desk).transition(fade()).keyed(PANEL_FACE),
+            WIDTH,
+        ),
+        false => (rail(desk).transition(fade()).keyed(RAIL_FACE), RAIL_WIDTH),
+    };
+    container(face)
+        .background(palette().surface)
+        .clip_content()
+        .width(width)
+        .fill_height()
+}
+
+fn rail(desk: Desk<'_>) -> Element {
+    container(
+        glyph(MaterialSymbol::LEFT_PANEL_OPEN)
+            .ghost()
+            .on_press(desk.act(|shelving| shelving.toggle_library()))
+            .tooltip(tr!("animate.library.show")),
+    )
+    .padding(Inset::edges(INSET, Space::NONE, INSET, Space::NONE))
+    .align_x(Align::Center)
+    .width(RAIL_WIDTH)
+    .fill_height()
+    .any()
+}
+
+fn shelf_panel(desk: Desk<'_>) -> Element {
     let browser = desk.browser();
     let shelf = browser.shelf();
     let shown = browser.shown(desk.catalog());
@@ -48,9 +80,9 @@ pub fn library(desk: Desk<'_>) -> impl View {
         ])
         .fill(),
     )
-    .background(palette().surface)
     .width(WIDTH)
     .fill_height()
+    .any()
 }
 
 fn header(desk: Desk<'_>) -> Element {
@@ -73,6 +105,13 @@ fn header(desk: Desk<'_>) -> Element {
             .tooltip(tr!("animate.library.options"))
             .build()
             .keyed(MENU),
+    );
+    parts.push(
+        glyph(MaterialSymbol::LEFT_PANEL_CLOSE)
+            .ghost()
+            .on_press(desk.act(|shelving| shelving.toggle_library()))
+            .tooltip(tr!("animate.library.hide"))
+            .any(),
     );
     if desk.browser().popup() == Some(Popup::Menu) {
         parts.push(options(desk));

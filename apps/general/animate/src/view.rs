@@ -14,6 +14,7 @@ use crate::command::Command;
 use crate::{bar, dialogs};
 
 const URI_LIST: &str = "text/uri-list";
+const INSPECTOR: &str = "animate.inspector";
 
 pub(crate) fn view(animate: &Animate) -> impl View {
     let ratio = animate.split().clone();
@@ -29,23 +30,26 @@ pub(crate) fn view(animate: &Animate) -> impl View {
     })
     .fill();
     let body = row! {
-        if animate.is_library_open() {
-            animate_library_browser::library(animate_library_browser::Desk::new(
-                animate,
-                animate_library_browser::Reach::new(shelving),
-            ));
-            rule_upright();
-        }
+        animate_library_browser::library(animate_library_browser::Desk::new(
+            animate,
+            animate_library_browser::Reach::new(shelving),
+        ));
+        rule_upright();
         container(workspace).grow(1.0).fill_height();
         if animate.is_inspector_open() {
-            rule_upright();
-            inspector(Desk::new(animate, Reach::new(studio)), || {
-                animate_shader_editor::node_properties(animate_shader_editor::Desk::new(
-                    animate,
-                    animate_shader_editor::Reach::new(workshop),
-                ))
-                .any()
-            });
+            row! {
+                rule_upright();
+                inspector(Desk::new(animate, Reach::new(studio)), || {
+                    animate_shader_editor::node_properties(animate_shader_editor::Desk::new(
+                        animate,
+                        animate_shader_editor::Reach::new(workshop),
+                    ))
+                    .any()
+                });
+            }
+            .fill_height()
+            .transition(slide(Edge::Trailing))
+            .keyed(INSPECTOR);
         }
     }
     .fill();

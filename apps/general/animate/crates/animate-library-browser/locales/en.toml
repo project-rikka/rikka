@@ -5,6 +5,8 @@ name = "English"
 [animate.library]
 title = "Library"
 options = "Library Options"
+show = "Show Library"
+hide = "Hide Library"
 open_folder = "Open Folder"
 add_folder = "Add Folder to {shelf}…"
 remove_folder = "Remove Folder"

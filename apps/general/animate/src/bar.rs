@@ -1,4 +1,5 @@
 use animate_cast::Subject;
+use animate_library_browser::Shelving;
 use animate_timeline::{READOUT_WIDTH, Readout};
 use rikka_app::prelude::*;
 use rikka_widgets::row;
@@ -56,6 +57,7 @@ pub(crate) fn bar(animate: &Animate) -> impl View {
                         tr!("animate.command.library"),
                         animate,
                     )
+                    .checked(animate.is_library_open())
                     .into(),
                 subject_picker(animate),
                 Command::Add
