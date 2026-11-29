@@ -1,6 +1,7 @@
 mod about;
 mod archive;
 mod build;
+mod extension;
 mod publish;
 mod release;
 mod windows;

@@ -1,8 +1,6 @@
 {
-  callPackage,
   lib,
   stdenv,
-  glibc,
   buildEnv,
   dockerTools,
   writeText,
@@ -163,19 +161,14 @@ let
   local = writeText "rikka-bazel-local.json" (
     builtins.toJSON {
       minecraft_library_path = lib.makeLibraryPath env.minecraftLibraries;
+      chrome = env.chrome;
       minecraft_runtime = env.shipped.RIKKA_MINECRAFT;
       rust_analyzer = "${env.analyzerToolchain}";
     }
   );
 
-  gecko = callPackage ./gecko-toolchain.nix { };
-
   rbeImage =
-    {
-      paths,
-      environment,
-      root ? "",
-    }:
+    paths: environment:
     dockerTools.streamLayeredImage {
       name = registry;
       contents = [
@@ -186,53 +179,27 @@ let
         mkdir -m 1777 tmp
         mkdir -p usr/bin
         ln -s ../../bin/env usr/bin/env
-      ''
-      + root;
+      '';
       config.Labels."org.opencontainers.image.source" = "https://github.com/project-rikka/rikka";
       config.Env = [ "PATH=/bin" ] ++ environment;
       maxLayers = 120;
     };
 
-  image = rbeImage {
-    paths = tools;
-    environment = [ "RIKKA_BAZEL_TOOLCHAIN=${toolchain}" ];
-  };
+  image = rbeImage tools [ "RIKKA_BAZEL_TOOLCHAIN=${toolchain}" ];
 
-  languagesImage = rbeImage {
-    paths = languageTools;
-    environment = [
-      "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
-      "RIKKA_BAZEL_LANGUAGES=${languages}"
-    ];
-  };
-
-  geckoImage = rbeImage {
-    paths = tools;
-    environment = [
-      "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
-      "RIKKA_BAZEL_GECKO=${gecko}"
-    ];
-    root = ''
-      mkdir -p lib64
-      ln -s ${glibc}/lib/ld-linux-x86-64.so.2 lib64/ld-linux-x86-64.so.2
-    '';
-  };
+  languagesImage = rbeImage languageTools [
+    "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
+    "RIKKA_BAZEL_LANGUAGES=${languages}"
+  ];
 in
 {
-  inherit
-    toolchain
-    image
-    languagesImage
-    geckoImage
-    ;
+  inherit toolchain image languagesImage;
 
   environment = {
     RIKKA_BAZEL_TOOLCHAIN = "${toolchain}";
     RIKKA_BAZEL_LANGUAGES = "${languages}";
     RIKKA_BAZEL_LOCAL = "${local}";
-    RIKKA_BAZEL_GECKO = "${gecko}";
     RIKKA_RBE_IMAGE = "${registry}:${image.imageTag}";
     RIKKA_RBE_LANGUAGES_IMAGE = "${registry}:${languagesImage.imageTag}";
-    RIKKA_RBE_GECKO_IMAGE = "${registry}:${geckoImage.imageTag}";
   };
 }

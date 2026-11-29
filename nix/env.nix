@@ -11,6 +11,7 @@
   pkg-config,
   rustPlatform,
   wayland-scanner,
+  google-chrome,
   mesa,
   shader-slang,
   dbus,
@@ -99,6 +100,8 @@ rec {
     RIKKA_MESA = "${mesa}";
     RIKKA_MINECRAFT = "${minecraftRuntime}/lib/rikka-minecraft";
   };
+
+  chrome = lib.getExe' google-chrome "google-chrome-stable";
 
   runtimeTools = [
     dbus
