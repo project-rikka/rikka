@@ -8,7 +8,7 @@ pub(crate) const BUILTIN: [SearchEngine; 7] = [
         "https://www.google.com/search?q={searchTerms}&ie=UTF-8",
         "https://www.google.com/complete/search?client=chrome&ie=UTF-8&oe=UTF-8&q={searchTerms}",
         SuggestionFormat::Google,
-        "https://www.google.com/",
+        "www.google.com",
     ),
     SearchEngine::builtin(
         "duckduckgo",
@@ -17,7 +17,7 @@ pub(crate) const BUILTIN: [SearchEngine; 7] = [
         "https://duckduckgo.com/?q={searchTerms}",
         "https://duckduckgo.com/ac/?q={searchTerms}&type=list",
         SuggestionFormat::OpenSearch,
-        "https://duckduckgo.com/",
+        "duckduckgo.com",
     ),
     SearchEngine::builtin(
         "bing",
@@ -26,7 +26,7 @@ pub(crate) const BUILTIN: [SearchEngine; 7] = [
         "https://www.bing.com/search?q={searchTerms}",
         "https://www.bing.com/osjson.aspx?query={searchTerms}",
         SuggestionFormat::OpenSearch,
-        "https://www.bing.com/",
+        "www.bing.com",
     ),
     SearchEngine::builtin(
         "brave",
@@ -35,7 +35,7 @@ pub(crate) const BUILTIN: [SearchEngine; 7] = [
         "https://search.brave.com/search?q={searchTerms}",
         "https://search.brave.com/api/suggest?q={searchTerms}",
         SuggestionFormat::OpenSearch,
-        "https://search.brave.com/",
+        "search.brave.com",
     ),
     SearchEngine::builtin(
         "startpage",
@@ -44,7 +44,7 @@ pub(crate) const BUILTIN: [SearchEngine; 7] = [
         "https://www.startpage.com/sp/search?query={searchTerms}",
         "https://www.startpage.com/osuggestions?q={searchTerms}",
         SuggestionFormat::OpenSearch,
-        "https://www.startpage.com/",
+        "www.startpage.com",
     ),
     SearchEngine::builtin(
         "ecosia",
@@ -53,7 +53,7 @@ pub(crate) const BUILTIN: [SearchEngine; 7] = [
         "https://www.ecosia.org/search?q={searchTerms}",
         "https://ac.ecosia.org/autocomplete?q={searchTerms}&type=list",
         SuggestionFormat::OpenSearch,
-        "https://www.ecosia.org/",
+        "www.ecosia.org",
     ),
     SearchEngine::builtin(
         "yahoo-japan",
@@ -62,6 +62,6 @@ pub(crate) const BUILTIN: [SearchEngine; 7] = [
         "https://search.yahoo.co.jp/search?p={searchTerms}&ei=UTF-8",
         "https://search.yahooapis.jp/AssistSearchService/V2/webassistSearch?p={searchTerms}&output=iejson&appid=oQsoxcyxg66enp0TYoirkKoryq6rF8bK76mW0KYxZ0v0WPLtn.Lix6wy8F_LwGWHUII-",
         SuggestionFormat::OpenSearch,
-        "https://www.yahoo.co.jp/",
+        "www.yahoo.co.jp",
     ),
 ];

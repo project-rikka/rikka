@@ -1,14 +1,6 @@
 use crate::shipped::{
-    APPLICATIONS_DIRECTORY, About, ChromeExtension, Completion, Component, Contents, DataFile,
-    Library, Offer, PORTALS, Program, SymbolicIcon, data_file, icon, named, package,
-};
-
-pub(crate) const WEB_HOST: Program =
-    named("//system/rikka-web-host:rikka-web-host", "rikka-web-host");
-
-pub(crate) const WEB_EXTENSION: ChromeExtension = ChromeExtension {
-    target: "//system/rikka-web-host:extension",
-    into: "share/rikka/web",
+    APPLICATIONS_DIRECTORY, About, Completion, Component, Contents, DataFile, Library, Offer,
+    PORTALS, Program, SymbolicIcon, data_file, icon, named, package,
 };
 
 const MIME_PACKAGES: &str = "share/mime/packages";
@@ -116,16 +108,6 @@ pub(crate) const COMPONENTS: &[Component] = &[
         &[icon("rikka-music", "music_note")],
     ),
     application(
-        "google",
-        Offer::Selected,
-        &[named("//apps/system/google:rikka-google", "rikka-google")],
-        &[data_file(
-            "apps/system/google/rikka-google.desktop",
-            APPLICATIONS_DIRECTORY,
-        )],
-        &[icon("rikka-google", "account_circle")],
-    ),
-    application(
         "paint",
         Offer::Selected,
         &[named("//apps/general/paint:rikka-paint", "rikka-paint")],
@@ -175,6 +157,16 @@ pub(crate) const COMPONENTS: &[Component] = &[
             APPLICATIONS_DIRECTORY,
         )],
         &[icon("rikka-discord", "forum")],
+    ),
+    application(
+        "proton",
+        Offer::Offered,
+        &[named("//apps/system/proton:rikka-proton", "rikka-proton")],
+        &[data_file(
+            "apps/system/proton/rikka-proton.desktop",
+            APPLICATIONS_DIRECTORY,
+        )],
+        &[icon("rikka-proton", "shield_lock")],
     ),
     application(
         "remote-viewer",
@@ -243,7 +235,6 @@ const BASE: Component = Component {
     pam: &["rikka-lock"],
     session: Contents {
         programs: &[
-            WEB_HOST,
             named("//system/rikka-cast:rikka-portal-cast", "rikka-portal-cast"),
             named("//system/rikka-cli:rikka-cli", "rikka"),
             named(
@@ -340,7 +331,6 @@ const BASE: Component = Component {
             ),
             data_file("system/rikka-nixctl/rikka-nixctl.service.in", SYSTEM_UNITS),
         ],
-        extensions: &[WEB_EXTENSION],
         ..Contents::EMPTY
     },
 };

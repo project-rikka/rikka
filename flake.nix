@@ -22,7 +22,6 @@
       pkgs = import nixpkgs {
         inherit system;
         overlays = [ self.overlays.default ];
-        config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "google-chrome";
       };
     in
     {
@@ -43,6 +42,7 @@
         {
           rbe-image = bazel.image;
           rbe-languages-image = bazel.languagesImage;
+          rbe-gecko-image = bazel.geckoImage;
           bazel-toolchain = bazel.toolchain;
         };
 

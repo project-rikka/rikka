@@ -15,12 +15,6 @@
       packages = import ./packages.nix {
         inherit pkgs release;
       };
-
-      chrome =
-        (import nixpkgs {
-          inherit system;
-          config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "google-chrome";
-        }).google-chrome;
     in
     {
       packages.${system} = packages;
@@ -34,7 +28,7 @@
           ;
       }) release.components;
 
-      nixosModules.default = import ./module.nix { inherit release packages chrome; };
+      nixosModules.default = import ./module.nix { inherit release packages; };
 
       templates = {
         default = {

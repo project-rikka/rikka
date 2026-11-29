@@ -5,7 +5,8 @@ use anyhow::{Context, Result, bail};
 use crate::bazel::{self, BuildOutput, Profile};
 use crate::host;
 use crate::shipped::{
-    Contents, MATERIAL_FONT, MATERIAL_LISTING, SHARED, SYMBOLIC_ICON_DIRECTORY, Supplied,
+    Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SHARED, SYMBOLIC_ICON_DIRECTORY, Shared,
+    Supplied,
 };
 
 pub(crate) const BIN: &str = "bin";
@@ -38,6 +39,10 @@ impl Laid {
 }
 
 pub(crate) fn build(workspace: &Path, profile: Profile, parts: &[Contents]) -> Result<BuildOutput> {
+    bazel::build(workspace, profile, targets(parts))
+}
+
+pub(crate) fn targets(parts: &[Contents]) -> impl Iterator<Item = &'static str> + '_ {
     let programs = parts
         .iter()
         .flat_map(|part| part.programs)
@@ -54,19 +59,30 @@ pub(crate) fn build(workspace: &Path, profile: Profile, parts: &[Contents]) -> R
         .iter()
         .flat_map(|part| part.packages)
         .map(|package| package.target);
-    let extensions = parts
-        .iter()
-        .flat_map(|part| part.extensions)
-        .map(|extension| extension.target);
-    bazel::build(
-        workspace,
-        profile,
-        programs
-            .chain(completions)
-            .chain(libraries)
-            .chain(packages)
-            .chain(extensions),
-    )
+    programs.chain(completions).chain(libraries).chain(packages)
+}
+
+pub(crate) fn development_targets(shared: &Shared) -> Vec<&'static str> {
+    match shared.provision {
+        Provision::Flake { .. } | Provision::Asset { .. } => Vec::new(),
+        Provision::Built {
+            development,
+            package,
+        } => vec![development, package],
+    }
+}
+
+pub(crate) fn development_path(shared: &Shared, built: &BuildOutput) -> Result<PathBuf> {
+    match shared.provision {
+        Provision::Flake { variable } | Provision::Asset { variable } => supplied(variable),
+        Provision::Built { development, .. } => {
+            let launcher = built.only(development)?;
+            launcher
+                .parent()
+                .map(Path::to_owned)
+                .with_context(|| format!("{} has no folder", launcher.display()))
+        }
+    }
 }
 
 pub(crate) fn lay(
@@ -90,9 +106,9 @@ pub(crate) fn lay(
     Ok(laid)
 }
 
-pub(crate) fn link_shared(root: &Path) -> Result<()> {
+pub(crate) fn link_shared(root: &Path, built: &BuildOutput) -> Result<()> {
     for shared in SHARED {
-        host::symlink(&supplied(shared.variable)?, &root.join(shared.into))?;
+        host::symlink(&development_path(shared, built)?, &root.join(shared.into))?;
     }
     Ok(())
 }

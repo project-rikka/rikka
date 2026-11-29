@@ -12,9 +12,17 @@ let
     else
       ./. + "/${artifact.file}";
 
+  packagers = {
+    "lib/rikka-gecko" = ./gecko.nix;
+  };
+
+  locations = lib.foldl' (
+    found: entry: found // lib.mapAttrs' (into: id: lib.nameValuePair id into) entry.links
+  ) { } (lib.attrValues release.components);
+
   assets = lib.mapAttrs (
     id: artifact:
-    pkgs.callPackage ./asset.nix {
+    pkgs.callPackage (packagers.${locations.${id} or ""} or ./asset.nix) {
       inherit id;
       src = fetched artifact;
     }

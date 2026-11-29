@@ -116,6 +116,7 @@ fn header(tab_entry: &Tab, focused: bool) -> Element {
     let tab = tab_entry.id;
     let title = match &*tab_entry.internal {
         Some(internal) => internal.title().to_string(),
+        None if tab_entry.is_blank() => tr!("browser.tab.new").to_string(),
         None => titled(&tab_entry.meta.title, &tab_entry.meta.url),
     };
     let title = text(title).caption().no_wrap().grow(1.0).min_width(0.0);

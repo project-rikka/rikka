@@ -3,7 +3,7 @@ use std::collections::{HashMap, VecDeque};
 use browser_translators::{CodeMode, Command, Display, Engine, Watch};
 use rikka_languages::Language;
 use rikka_ui::Revision;
-use rikka_web::ScriptAsk;
+use rikka_web::ScriptReply;
 
 use crate::translate::failure::TranslateFailure;
 use browser_model::TabId;
@@ -67,7 +67,7 @@ pub(crate) struct PendingCommand {
 impl PendingCommand {
     pub(crate) fn send(self) {
         for watcher in self.watchers {
-            watcher.ask.respond(self.command.answer());
+            watcher.reply.send(self.command.answer(&watcher.frame));
         }
     }
 }
@@ -75,7 +75,7 @@ impl PendingCommand {
 #[derive(Debug)]
 struct Watcher {
     frame: Watch,
-    ask: ScriptAsk,
+    reply: ScriptReply,
 }
 
 #[derive(Debug)]
@@ -167,11 +167,16 @@ impl Tabs {
         }
     }
 
-    pub(crate) fn hold(&mut self, tab: TabId, frame: Watch, ask: ScriptAsk) -> Option<ScriptAsk> {
+    pub(crate) fn hold(
+        &mut self,
+        tab: TabId,
+        frame: Watch,
+        reply: ScriptReply,
+    ) -> Option<ScriptReply> {
         let Some(state) = self.tabs.get_mut(&tab) else {
-            return Some(ask);
+            return Some(reply);
         };
-        state.watchers.push_back(Watcher { frame, ask });
+        state.watchers.push_back(Watcher { frame, reply });
         if state.watchers.len() <= MAX_WATCHERS {
             return None;
         }
@@ -179,7 +184,7 @@ impl Tabs {
             .watchers
             .iter()
             .position(|watcher| !watcher.frame.top)?;
-        state.watchers.remove(oldest).map(|watcher| watcher.ask)
+        state.watchers.remove(oldest).map(|watcher| watcher.reply)
     }
 
     pub(crate) fn start(

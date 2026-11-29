@@ -173,11 +173,10 @@ impl State {
         match command {
             Command::Adopt {
                 view,
-                claim,
+                app_id,
                 shared,
-            } => self.adopt(view, claim, shared),
+            } => self.adopt(view, app_id, shared),
             Command::Forget(view) => self.forget(view),
-            Command::Reclaim { view, claim } => self.reclaim(view, claim),
             Command::Resize { view, size, scale } => self.resize(view, size, scale),
             Command::Visible { view, visible } => self.set_visible(view, visible),
             Command::Fullscreen { view, fullscreen } => self.set_fullscreen(view, fullscreen),
