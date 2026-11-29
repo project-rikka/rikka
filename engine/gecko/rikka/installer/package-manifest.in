@@ -18,7 +18,9 @@
 @BINPATH@/@DLL_PREFIX@xul@DLL_SUFFIX@
 @BINPATH@/@DLL_PREFIX@mozgtk@DLL_SUFFIX@
 @BINPATH@/@DLL_PREFIX@mozwayland@DLL_SUFFIX@
+#ifdef ONNX_RUNTIME
 @BINPATH@/@DLL_PREFIX@onnxruntime@DLL_SUFFIX@
+#endif
 @BINPATH@/gfxtest
 
 [rikka]

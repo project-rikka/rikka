@@ -66,7 +66,7 @@
   hicolor-icon-theme,
   librsvg,
   shared-mime-info,
-  onnxruntime,
+  gccForLibs,
 }:
 
 let
@@ -115,14 +115,29 @@ let
 
   schemas = package: "${package}/share/gsettings-schemas/${package.name}";
 
+  interpreter = "/lib64/ld-linux-x86-64.so.2";
+
   description = {
     libclang = "${lib.getLib llvmPackagesBuildBuild.libclang}/lib";
     wasi_sysroot = "${wasiSysroot}";
-    onnx_runtime = "${lib.getLib onnxruntime}/lib";
-    runpath = lib.concatStringsSep ":" [
-      (lib.makeLibraryPath dlopened)
-      "${addDriverRunpath.driverLink}/lib"
-    ];
+    linkage = {
+      session = {
+        LDFLAGS = "-Wl,-rpath,${
+          lib.concatStringsSep ":" [
+            (lib.makeLibraryPath dlopened)
+            "${addDriverRunpath.driverLink}/lib"
+          ]
+        }";
+      };
+      portable = {
+        LDFLAGS = "-Wl,--dynamic-linker=${interpreter}";
+        "NIX_DONT_SET_RPATH_${stdenv.cc.suffixSalt}" = "1";
+        LD_LIBRARY_PATH = lib.makeLibraryPath [
+          gccForLibs.lib
+          gccForLibs.libgcc
+        ];
+      };
+    };
     runtime_environment = {
       prefix = {
         XDG_DATA_DIRS = lib.concatStringsSep ":" [
