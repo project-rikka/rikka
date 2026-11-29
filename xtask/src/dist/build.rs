@@ -11,7 +11,7 @@ use crate::dist::archive::{ARCHIVE_SUFFIX, pack_as, pack_named};
 use crate::dist::release::{Entry, Fragment, Packed, SYSTEM, Source, write_json};
 use crate::host;
 use crate::shipped::{Component, Contents, PORTALS, Provision, SHARED, Shared};
-use crate::tree::{self, Laid};
+use crate::tree;
 
 const PREFIX: &str = "@out@";
 
