@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 
-use proton_vaults::{Entry, ItemType, SortKey};
+use proton_vaults::{Entry, ItemType, Logo, SortKey};
 use rikka_app::prelude::*;
 use rikka_proton_pass::{ShareId, WifiSecurity};
 use rikka_ui::hash_of;
@@ -235,11 +237,12 @@ fn items(vault: &Pass) -> Element {
             .position(|entry| &entry.share == share && &entry.id == id)
     });
     let named = Arc::clone(&entries);
+    let logos = vault.logos().all();
 
     motion::swap(
         "items",
         lazy_column(entries.len(), move |slot| {
-            cell(&entries[slot.index]).height(ROW)
+            cell(&entries[slot.index], &logos).height(ROW)
         })
         .uniform(ROW)
         .gap(Space::HAIR)
@@ -250,13 +253,15 @@ fn items(vault: &Pass) -> Element {
         .orders_by((vault.vaults().sorted(), vault.vaults().filter()))
         .place(vault.place())
         .on_select(|vault: &mut Pass, at: usize| vault.select(at))
+        .on_visible(|vault: &mut Pass, visible: Range<usize>| vault.showing(visible))
         .grow(1.0)
         .fill_width(),
     )
 }
 
-fn cell(entry: &Entry) -> Element {
-    let mut cell = rows::cell(&entry.title, subtitle(entry), tint(entry.item_type));
+fn cell(entry: &Entry, logos: &HashMap<String, Logo>) -> Element {
+    let logo = entry.domain().and_then(|domain| logos.get(&domain));
+    let mut cell = rows::cell(&entry.title, subtitle(entry), tint(entry.item_type)).logo(logo);
 
     if entry.pinned {
         cell = cell.mark(

@@ -8,6 +8,7 @@ use crate::draft::Draft;
 use crate::entry::Entry;
 use crate::error::{Error, Result};
 use crate::history::{HistoryEntry, history_entries};
+use crate::logo::Logo;
 use crate::opened::OpenedItem;
 use crate::store::Vault;
 
@@ -105,6 +106,10 @@ pub async fn history(
     Ok(history_entries(
         revisions.iter().map(OpenedItem::from_item).collect(),
     ))
+}
+
+pub async fn logo(client: &PassClient, domain: &str) -> Result<Option<Logo>> {
+    Ok(client.logo(domain).await?.and_then(Logo::decode))
 }
 
 pub async fn create_vault(

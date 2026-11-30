@@ -1,6 +1,7 @@
 use jiff::Timestamp;
 use rikka_proton_pass::{ItemFlags, ItemId, ItemLogin, ItemState, PassItem, ShareId};
 
+use crate::domain;
 use crate::item_type::ItemType;
 use crate::strength::Strength;
 
@@ -53,6 +54,11 @@ impl Entry {
             modified: response.modify_time(),
             used: response.last_use_time().unwrap_or_default(),
         }
+    }
+
+    #[must_use]
+    pub fn domain(&self) -> Option<String> {
+        domain::of(self.website.as_deref()?)
     }
 
     #[must_use]

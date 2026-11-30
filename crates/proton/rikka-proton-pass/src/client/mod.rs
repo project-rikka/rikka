@@ -12,6 +12,7 @@ mod import;
 mod invite;
 mod item;
 mod keyring;
+mod logo;
 mod member;
 mod moving;
 mod notification;

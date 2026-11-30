@@ -1,7 +1,9 @@
+use std::sync::Arc;
+
 use proton_session::Failure;
 use proton_vaults::{
     DecryptedItem, Draft, Entry, HistoryEntry, Recalled, Vault, alias_options, create_item,
-    create_vault, delete_items, delete_vault, history, load_cached, open_item, restore_items,
+    create_vault, delete_items, delete_vault, history, load_cached, logo, open_item, restore_items,
     set_monitored, set_pinned, sync_items, trash_items, update_item, update_vault, vaults,
 };
 use rikka_app::prelude::*;
@@ -18,6 +20,7 @@ impl Pass {
     pub(crate) fn refresh(&mut self) {
         let clients = self.clients.clone();
         self.loading = true;
+        self.logos.renew();
         let known: Vec<ShareId> = self
             .vaults
             .vaults()
@@ -189,6 +192,7 @@ impl Pass {
         let share = entry.share.clone();
         self.vaults.remove(&share, std::slice::from_ref(&entry.id));
         self.close();
+        self.want_logos();
 
         self.spawn(
             async move {
@@ -209,6 +213,7 @@ impl Pass {
 
         opened.pinned = pinned;
         self.vaults.set_pinned(&share, &id, pinned);
+        self.want_logos();
         self.spawn(
             async move {
                 let client = clients.pass()?;
@@ -297,6 +302,7 @@ impl Pass {
                     opened.pinned = unlocked.entry.pinned;
                 }
                 self.vaults.put(unlocked);
+                self.want_logos();
             }
             Err(reason) => self.error.set(reason),
         }
@@ -345,6 +351,7 @@ impl Pass {
         self.editor = None;
         self.chosen = Some((share.clone(), id.clone()));
         self.open(&share, &id);
+        self.want_logos();
     }
 
     pub(super) fn open(&mut self, share: &ShareId, id: &ItemId) {
@@ -371,6 +378,7 @@ impl Pass {
                 match result {
                     Ok(unlocked) => {
                         vault.vaults.put(unlocked);
+                        vault.want_logos();
                         if vault.chosen.as_ref() == Some(&item_key) {
                             vault.opened = vault.vaults.opened(&item_key.0, &item_key.1);
                         }
@@ -420,6 +428,7 @@ impl Pass {
             {
                 Ok((share, items)) => {
                     vault.vaults.synced(&share, items);
+                    vault.want_logos();
                     vault.reopen(&share);
                 }
                 Err(reason) => vault.error.set(reason),
@@ -439,6 +448,7 @@ impl Pass {
             |vault: &mut Pass, recalled: Option<Recalled>| {
                 if let Some(Recalled { vaults, lists }) = recalled {
                     vault.vaults.restore(vaults, lists);
+                    vault.want_logos();
                 }
                 vault.refresh();
             },
@@ -453,6 +463,43 @@ impl Pass {
             && fresh.revision != shown.revision
         {
             self.opened = Some(fresh);
+        }
+    }
+
+    pub(super) fn want_logos(&mut self) {
+        let shown = Arc::clone(self.vaults.shown());
+        let visible = self.visible.start.min(shown.len())..self.visible.end.min(shown.len());
+        let chosen = self
+            .chosen
+            .as_ref()
+            .and_then(|(share, id)| self.vaults.entry(share, id))
+            .and_then(Entry::domain);
+        let wanted = chosen
+            .into_iter()
+            .chain(shown[visible].iter().filter_map(|entry| entry.domain()));
+        self.logos.want(wanted);
+        self.fetch_logos();
+    }
+
+    fn fetch_logos(&mut self) {
+        let Ok(client) = self.clients.pass() else {
+            return;
+        };
+        while let Some(domain) = self.logos.start_fetch() {
+            let client = client.clone();
+            self.spawn(
+                async move {
+                    let fetched = logo(&client, &domain).await;
+                    (domain, fetched)
+                },
+                |vault: &mut Pass, (domain, fetched)| {
+                    let changed = vault.logos.land(domain, fetched);
+                    vault.fetch_logos();
+                    if !changed {
+                        skip_view();
+                    }
+                },
+            );
         }
     }
 }

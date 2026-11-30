@@ -8,6 +8,8 @@ rikka_library(
     ],
     deps = [
         "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-image",
         "//crates/proton/rikka-proton-api",
         "//crates/proton/rikka-proton-pass",
         "@crates//:futures-util",
@@ -15,6 +17,7 @@ rikka_library(
         "@crates//:rand",
         "@crates//:serde",
         "@crates//:thiserror",
+        "@crates//:url",
     ],
 )
 

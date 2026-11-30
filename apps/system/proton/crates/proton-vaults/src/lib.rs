@@ -1,5 +1,6 @@
 mod alias;
 mod decrypted_item;
+mod domain;
 mod draft;
 mod entry;
 mod error;
@@ -7,6 +8,8 @@ mod generator;
 mod history;
 mod identity;
 mod item_type;
+mod logo;
+mod logos;
 mod opened;
 mod ops;
 mod options;
@@ -24,11 +27,13 @@ pub use generator::{MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PasswordOptions, g
 pub use history::{Change, HistoryEntry};
 pub use identity::{IdentityField, IdentitySection};
 pub use item_type::ItemType;
+pub use logo::Logo;
+pub use logos::Logos;
 pub use opened::OpenedItem;
 pub use ops::{
     alias_options, colors, create_alias, create_item, create_vault, delete_items, delete_vault,
-    history, icons, open_item, restore_items, set_monitored, set_pinned, trash_items, update_item,
-    update_vault, vaults,
+    history, icons, logo, open_item, restore_items, set_monitored, set_pinned, trash_items,
+    update_item, update_vault, vaults,
 };
 pub use options::SortKey;
 pub use store::{ItemScope, Vault, Vaults};

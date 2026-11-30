@@ -14,3 +14,4 @@ tags: [proton, pass]
 - Secure links encrypt the link key with the item key and put it in the URL fragment as unpadded base64url; recipients use `SecureLinkViewer::new(api)`.
 - Also: extra password (SRP), SimpleLogin sync/settings/mailboxes/contacts, notifications, organization read and admin writes, breach monitor, bulk move (`item/share`, `item/folder`) and `item/import/batch`.
 - Batch sizes follow the web: invites and file adds 10, removals/moves/imports/pending aliases 100, file restores 50.
+- Website logos: `PassClient::logo(domain)` asks Proton's image proxy `core/v4/images/logo` (Size 64, Mode light, MaxScaleUpFactor 4); empty/204/400/404/422 mean no logo. Answers live sealed in the cache blob area `pass.logos` with their fetch time (found 7 days, missing 1 day); a failed refresh serves the stale answer.

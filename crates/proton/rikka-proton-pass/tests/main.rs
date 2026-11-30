@@ -5,6 +5,7 @@ mod extra_password;
 mod files;
 mod groups;
 mod invites;
+mod logos;
 mod organization;
 mod pass;
 mod secure_links;

@@ -7,6 +7,7 @@ use rikka_widgets::{column, row};
 
 pub(crate) const SIDEBAR: f32 = 232.0;
 pub(crate) const LISTING: f32 = 372.0;
+pub(crate) const AVATAR: f32 = 32.0;
 
 pub(crate) fn fresh_key() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -126,8 +127,8 @@ pub(crate) fn badge(label: impl Into<Label>, tint: Color) -> Container {
 pub(crate) fn avatar(initial: &str, tint: Color) -> Container {
     container(text(initial.to_owned()).caption().color(tint))
         .background(tint.with_alpha(0.18))
-        .radius(16.0)
-        .size(32.0, 32.0)
+        .radius(AVATAR / 2.0)
+        .size(AVATAR, AVATAR)
         .center()
 }
 
