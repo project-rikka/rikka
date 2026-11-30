@@ -39,7 +39,6 @@ backup = "バックアップと復元"
 
 [settings.appearance]
 theme = "テーマ"
-default = "システム既定"
 unavailable = "外観設定を利用できません: {reason}"
 refused = "テーマを変更できませんでした: {reason}"
 desktop = "デスクトップ"
@@ -58,11 +57,9 @@ bottom = "下"
 left = "左"
 right = "右"
 
-[settings.appearance.categories]
-dark = "ダーク"
+[settings.appearance.variants]
 light = "ライト"
-rikka = "Rikka"
-dynamic = "ダイナミック"
+dark = "ダーク"
 
 [settings.appearance.wallpapers]
 open = "壁紙フォルダを開く"
@@ -83,7 +80,6 @@ reach = "ぼかしの半径"
 opacity = "不透明度"
 
 [settings.appearance.material]
-title = "Material You"
 style = "配色"
 contrast = "コントラスト"
 tonal-spot = "トーナルスポット"

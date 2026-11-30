@@ -39,7 +39,6 @@ backup = "Backup & restore"
 
 [settings.appearance]
 theme = "Theme"
-default = "System default"
 unavailable = "Appearance settings unavailable: {reason}"
 refused = "Cannot change theme: {reason}"
 desktop = "Desktop"
@@ -58,11 +57,9 @@ bottom = "Bottom"
 left = "Left"
 right = "Right"
 
-[settings.appearance.categories]
-dark = "Dark"
+[settings.appearance.variants]
 light = "Light"
-rikka = "Rikka"
-dynamic = "Dynamic"
+dark = "Dark"
 
 [settings.appearance.wallpapers]
 open = "Open the wallpaper folder"
@@ -83,7 +80,6 @@ reach = "Blur radius"
 opacity = "Opacity"
 
 [settings.appearance.material]
-title = "Material You"
 style = "Palette"
 contrast = "Contrast"
 tonal-spot = "Tonal spot"

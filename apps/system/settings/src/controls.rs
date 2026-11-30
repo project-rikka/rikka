@@ -8,6 +8,8 @@ use crate::picker::choose;
 
 pub(crate) type Choices = &'static [(&'static str, &'static str)];
 
+const SEGMENT_WIDTH: f32 = 104.0;
+
 pub(crate) fn flag<P: DomainPage>(page: &P, label: Label, key: &'static str) -> Field {
     flag_or(page, label, key, false)
 }
@@ -38,6 +40,31 @@ pub(crate) fn choice<P: DomainPage>(
             page.domain().one_of(key, options),
             move |page: &mut P, value: &'static str| page.domain_mut().set(key, value),
         ),
+    )
+}
+
+pub(crate) fn segmented_choice<P: DomainPage>(
+    page: &P,
+    label: Label,
+    key: &'static str,
+    options: Choices,
+) -> Field {
+    let stored = page.domain().one_of(key, options);
+    field(
+        label,
+        segmented(
+            options
+                .iter()
+                .position(|(value, _)| *value == stored)
+                .unwrap_or_default(),
+        )
+        .segments(options.iter().map(|(_, name)| Label::translated(name)))
+        .on_select(move |page: &mut P, index: usize| {
+            if let Some((value, _)) = options.get(index) {
+                page.domain_mut().set(key, *value);
+            }
+        })
+        .width(SEGMENT_WIDTH * options.len() as f32),
     )
 }
 

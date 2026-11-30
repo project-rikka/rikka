@@ -6,7 +6,7 @@ use rikka_widgets::column;
 
 use crate::amount::{amount, dimmed_amount};
 use crate::appearance::component::Appearance;
-use crate::controls::{Choices, choice, flag_or};
+use crate::controls::{Choices, flag_or, segmented_choice};
 use crate::domain::DomainPage;
 
 const BACKGROUNDS: Choices = &[
@@ -29,17 +29,20 @@ const OPACITY_STEP: f32 = 0.05;
 
 const REACH_STEP: f32 = 4.0;
 
+pub(crate) fn background(appearance: &Appearance) -> impl View {
+    segmented_choice(
+        appearance,
+        tr!("settings.appearance.glass.background"),
+        appearance::BACKGROUND,
+        BACKGROUNDS,
+    )
+}
+
 pub(crate) fn glass(appearance: &Appearance) -> impl View {
     let dimmed = !blurs(appearance);
     section(
         tr!("settings.appearance.glass.title"),
         column! {
-            choice(
-                appearance,
-                tr!("settings.appearance.glass.background"),
-                appearance::BACKGROUND,
-                BACKGROUNDS,
-            );
             flag_or(
                 appearance,
                 tr!("settings.appearance.glass.blur"),
@@ -55,11 +58,7 @@ pub(crate) fn glass(appearance: &Appearance) -> impl View {
 }
 
 fn reach_row(appearance: &Appearance, dimmed: bool) -> impl View {
-    let reach = number(
-        appearance,
-        appearance::BLUR_RADIUS,
-        appearance::BLUR_RADIUS_DEFAULT,
-    );
+    let reach = appearance.number(appearance::BLUR_RADIUS, appearance::BLUR_RADIUS_DEFAULT);
     field(
         tr!("settings.appearance.glass.reach"),
         dimmed_amount(
@@ -79,7 +78,7 @@ fn reach_row(appearance: &Appearance, dimmed: bool) -> impl View {
 }
 
 fn opacity_row(appearance: &Appearance) -> impl View {
-    let opacity = number(appearance, appearance::OPACITY, appearance::OPACITY_DEFAULT);
+    let opacity = appearance.number(appearance::OPACITY, appearance::OPACITY_DEFAULT);
     field(
         tr!("settings.appearance.glass.opacity"),
         amount(
@@ -101,8 +100,4 @@ fn blurs(appearance: &Appearance) -> bool {
         .domain()
         .get(appearance::BLUR)
         .unwrap_or(appearance::BLUR_DEFAULT)
-}
-
-fn number(appearance: &Appearance, key: &str, absent: f64) -> f32 {
-    appearance.domain().get(key).unwrap_or(absent) as f32
 }

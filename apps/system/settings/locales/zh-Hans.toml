@@ -39,7 +39,6 @@ backup = "备份与恢复"
 
 [settings.appearance]
 theme = "主题"
-default = "系统默认"
 unavailable = "此会话无法更改外观：{reason}"
 refused = "无法更改主题：{reason}"
 desktop = "桌面"
@@ -58,11 +57,9 @@ bottom = "底部"
 left = "左侧"
 right = "右侧"
 
-[settings.appearance.categories]
-dark = "Dark"
-light = "Light"
-rikka = "Rikka"
-dynamic = "Dynamic"
+[settings.appearance.variants]
+light = "浅色"
+dark = "深色"
 
 [settings.appearance.wallpapers]
 open = "打开壁纸文件夹"
@@ -83,7 +80,6 @@ reach = "模糊范围"
 opacity = "不透明度"
 
 [settings.appearance.material]
-title = "Material You"
 style = "配色"
 contrast = "对比度"
 tonal-spot = "色调点"

@@ -737,6 +737,7 @@ impl Widget for Collection {
         state
             .viewing
             .swallows_next_reveal(std::mem::take(&mut state.placing));
+        let arriving = state.frame.is_none();
         if state.frame != Some(ctx.now()) {
             state.frame = Some(ctx.now());
             state.retries = 0;
@@ -752,6 +753,7 @@ impl Widget for Collection {
         if reveal_pending && let Some(seat) = revealing {
             match state.furthest(state.room) > 0.0 {
                 true => self.aim_at_band(state, seat.index / state.across.max(1), state.room),
+                false if arriving => {}
                 false => ctx.reveal(self.surface(state, body).cell(seat.index), Reveal::Nearest),
             }
         }

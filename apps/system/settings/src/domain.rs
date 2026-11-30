@@ -1,6 +1,6 @@
 use rikka_app::prelude::*;
 use rikka_settings::seam::{Announcement, Settings};
-use rikka_settings::{Error, Schema, Value};
+use rikka_settings::{Error, Schema, Store, Value};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -130,6 +130,10 @@ impl Domain {
 
     pub(crate) fn reset(&mut self, key: &str) {
         self.write(|settings| settings.reset(key));
+    }
+
+    pub(crate) fn store(&self) -> Option<&Store> {
+        self.adopted().map(Settings::store)
     }
 
     fn adopted(&self) -> Option<&Settings> {

@@ -8,10 +8,13 @@ const HOVER: (&str, &str) = ("highlights", "hover");
 
 const SELECTION: (&str, &str) = ("highlights", "selection");
 
+const CROSS: &str = "cross";
+
 #[derive(Debug, Default)]
 struct Fill {
     indicator: Indicator,
     shape: Option<(f32, Size)>,
+    across: Option<(usize, f32)>,
 }
 
 impl Fill {
@@ -23,16 +26,35 @@ impl Fill {
         target: Option<(usize, Rect)>,
         color: Color,
     ) -> Option<(Rect, Color)> {
-        if let Some((_, rect)) = target {
-            self.shape = Some((cross_coord(along, rect), rect.size));
+        if let Some((cell, rect)) = target {
+            let cross = cross_coord(along, rect);
+            match self.across {
+                None => ctx.jump((key, CROSS), cross),
+                Some((was, at)) if was == cell => ctx.shift((key, CROSS), cross - at),
+                Some(_) => {}
+            }
+            self.across = Some((cell, cross));
+            self.shape = Some((cross, rect.size));
         }
         let slot = target.map(|(cell, rect)| (cell, along.coord(rect.origin)));
-        let (position, tint) = self
+        let resolved = self
             .indicator
-            .resolve(ctx, key, slot, color, motion::INDICATOR)?;
+            .resolve(ctx, key, slot, color, motion::INDICATOR);
+        if resolved.is_none() {
+            self.across = None;
+        }
+        let (position, tint) = resolved?;
         let (cross, size) = self.shape?;
+        let cross = ctx.animate_curve((key, CROSS), cross, motion::INDICATOR);
         let origin = along.point(position, cross);
         Some((Rect::from_origin_size(origin, size), tint))
+    }
+
+    fn vanish(&mut self, ctx: &mut PaintCtx<'_>, key: impl Hash + Copy) {
+        self.indicator.vanish(ctx, key);
+        ctx.restart((key, CROSS));
+        self.shape = None;
+        self.across = None;
     }
 }
 
@@ -108,8 +130,8 @@ impl Highlights {
     }
 
     pub(crate) fn clear(&mut self, ctx: &mut PaintCtx<'_>) {
-        self.hover.indicator.vanish(ctx, HOVER);
-        self.selection.indicator.vanish(ctx, SELECTION);
+        self.hover.vanish(ctx, HOVER);
+        self.selection.vanish(ctx, SELECTION);
     }
 }
 

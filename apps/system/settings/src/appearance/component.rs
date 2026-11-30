@@ -1,21 +1,19 @@
 use rikka_app::prelude::*;
 use rikka_settings::session::appearance;
-use rikka_theme::{MaterialStyle, MaterialYou, ThemeRegistry};
+use rikka_theme::{MaterialYou, Theme, ThemeRegistry, Variant};
 use rikka_widgets::column;
 
-use crate::amount::amount;
-use crate::appearance::glass::glass;
-use crate::appearance::themes::{self, Installed, ThemeChoice};
+use crate::appearance::glass::{background, glass};
+use crate::appearance::material::material;
+use crate::appearance::themes::{self, Installed};
 use crate::appearance::wallpapers::{self, Wallpapers};
 use crate::controls::{Choices, choice, flag_or};
 use crate::domain::{Domain, domain_page};
 use crate::notice::domain_notice;
 use crate::page::Page;
 use crate::pending::Pending;
-use crate::picker::picker;
 use crate::session::Session;
 
-const THEME: &str = "theme";
 const MATERIAL: &str = "settings-appearance-material";
 
 const INDICATORS: [(appearance::Indicator, &str); 2] = [
@@ -48,19 +46,17 @@ const POSITIONS: Choices = &[
     ),
 ];
 
-const CONTRAST: std::ops::RangeInclusive<f32> = -1.0..=1.0;
-const CONTRAST_STEP: f32 = 0.1;
-
 #[derive(State)]
 pub(crate) struct Appearance {
     themes: Vec<Installed>,
-    theme_menu_open: bool,
+    tab: Option<Variant>,
     domain: Domain,
     wallpapers: Wallpapers,
 }
 
 impl Page for Appearance {
     fn opened(&mut self, _: &Pending, session: &Session) {
+        self.tab = None;
         self.domain.open::<Self>(session);
         self.wallpapers.watch();
     }
@@ -76,7 +72,7 @@ impl Appearance {
     pub(crate) fn new(installed: Option<&ThemeRegistry>) -> Self {
         Self {
             themes: themes::installed(installed),
-            theme_menu_open: false,
+            tab: None,
             domain: Domain::new(appearance::DOMAIN),
             wallpapers: Wallpapers::new(),
         }
@@ -86,29 +82,40 @@ impl Appearance {
         self.wallpapers.reveal();
     }
 
-    pub(super) fn set_theme_menu_open(&mut self, open: bool) {
-        self.theme_menu_open = open;
+    pub(super) fn show(&mut self, variant: Variant) {
+        self.tab = Some(variant);
     }
 
-    pub(super) fn pick(&mut self, pick: ThemeChoice) {
-        match pick {
-            ThemeChoice::Default => {
-                self.theme_menu_open = false;
-                self.domain.reset(THEME);
-            }
-            ThemeChoice::Category => self.theme_menu_open = true,
-            ThemeChoice::Theme(index) => {
-                self.theme_menu_open = false;
-                if let Some(slug) = self.themes.get(index).map(|theme| theme.slug.clone()) {
-                    self.domain.set(THEME, &slug);
-                }
-            }
+    pub(super) fn wear(&mut self, index: usize) {
+        match self.themes.get(index).map(Installed::slug) {
+            Some(Theme::LIGHT_SLUG) => self.domain.reset(appearance::THEME),
+            Some(slug) => self.domain.set(appearance::THEME, slug),
+            None => {}
         }
     }
 
-    fn theme_index(&self) -> Option<usize> {
-        let slug = self.domain.non_empty_string(THEME)?;
-        self.themes.iter().position(|theme| theme.slug == slug)
+    pub(super) fn number(&self, key: &str, absent: f64) -> f32 {
+        self.domain.get(key).unwrap_or(absent) as f32
+    }
+
+    fn shown(&self, worn: Option<&Installed>) -> Variant {
+        self.tab
+            .or_else(|| worn.map(Installed::variant))
+            .unwrap_or(Variant::Light)
+    }
+
+    fn worn(&self) -> Option<usize> {
+        let slug = self.domain.non_empty_string(appearance::THEME);
+        let slug = slug.as_deref().unwrap_or(Theme::LIGHT_SLUG);
+        self.themes.iter().position(|theme| theme.slug() == slug)
+    }
+
+    fn material(&self) -> MaterialYou {
+        self.domain
+            .store()
+            .map_or_else(MaterialYou::default, |store| {
+                rikka_appearance::Appearance::read(store).material()
+            })
     }
 
     fn showing(&self) -> Option<String> {
@@ -141,19 +148,6 @@ impl Appearance {
             appearance::Indicator::to_value(remaining),
         );
     }
-
-    fn style(&self) -> MaterialStyle {
-        self.domain
-            .non_empty_string(appearance::MATERIAL_STYLE)
-            .and_then(|slug| MaterialStyle::from_slug(&slug))
-            .unwrap_or_default()
-    }
-
-    fn contrast(&self) -> f32 {
-        self.domain
-            .get(appearance::MATERIAL_CONTRAST)
-            .unwrap_or(appearance::MATERIAL_CONTRAST_DEFAULT) as f32
-    }
 }
 
 pub(crate) fn view(appearance: &Appearance) -> impl View {
@@ -163,19 +157,34 @@ pub(crate) fn view(appearance: &Appearance) -> impl View {
             "settings.appearance.unavailable",
             "settings.appearance.refused",
         );
+        section(tr!("settings.appearance.theme"), theme(appearance));
+        glass(appearance);
         section(tr!("settings.appearance.desktop"), desktop(appearance));
         section(
             tr!("settings.appearance.indicators.title"),
             indicators(appearance),
         );
-        glass(appearance);
-        material(appearance).map(|material| motion::unfold(MATERIAL, material));
         wallpaper_section(appearance);
-        if appearance.theme_menu_open {
-            themes::panel(&appearance.themes, appearance.theme_index());
-        }
     }
     .gap(Space::ROOMY)
+}
+
+fn theme(appearance: &Appearance) -> impl View {
+    let worn = appearance.worn();
+    let worn_theme = worn.and_then(|index| appearance.themes.get(index));
+    let shown = appearance.shown(worn_theme);
+    let wears_material =
+        worn_theme.is_some_and(|theme| theme.is_material() && theme.variant() == shown);
+    let generated = appearance.material();
+    column! {
+        background(appearance);
+        themes::gallery(&appearance.themes, worn, shown, generated);
+        wears_material.then(|| {
+            motion::unfold(MATERIAL, material(appearance, generated, shown))
+        });
+    }
+    .gap(Space::NORMAL)
+    .fill_width()
 }
 
 fn wallpaper_section(appearance: &Appearance) -> Element {
@@ -187,10 +196,6 @@ fn wallpaper_section(appearance: &Appearance) -> Element {
 
 fn desktop(appearance: &Appearance) -> impl View {
     column! {
-        field(
-            tr!("settings.appearance.theme"),
-            themes::trigger(&appearance.themes, appearance.theme_index(), appearance.theme_menu_open),
-        );
         flag_or(
             appearance,
             tr!("settings.appearance.taskbar"),
@@ -225,55 +230,6 @@ fn indicators(appearance: &Appearance) -> impl View {
         }
     }
     .gap(Space::SNUG)
-}
-
-fn material(appearance: &Appearance) -> Option<impl View> {
-    if !appearance
-        .domain
-        .non_empty_string(THEME)
-        .is_some_and(|slug| MaterialYou::names(&slug))
-    {
-        return None;
-    }
-    let contrast = appearance.contrast();
-    Some(section(
-        tr!("settings.appearance.material.title"),
-        column! {
-            field(tr!("settings.appearance.material.style"), styles(appearance.style()));
-            field(
-                tr!("settings.appearance.material.contrast"),
-                amount(
-                    contrast,
-                    CONTRAST,
-                    CONTRAST_STEP,
-                    format!("{:.0}%", contrast * 100.0),
-                    |appearance: &mut Appearance, contrast: f32| {
-                        appearance
-                            .domain
-                            .set(appearance::MATERIAL_CONTRAST, f64::from(contrast));
-                    },
-                ),
-            );
-        }
-        .gap(Space::SNUG),
-    ))
-}
-
-fn styles(selected: MaterialStyle) -> impl View {
-    picker(
-        MaterialStyle::ALL
-            .iter()
-            .position(|style| *style == selected),
-        MaterialStyle::ALL.map(|style| {
-            Label::translated(&format!("settings.appearance.material.{}", style.slug()))
-        }),
-        move |appearance: &mut Appearance, index: usize| {
-            let style = MaterialStyle::ALL.get(index).copied().unwrap_or(selected);
-            appearance
-                .domain
-                .set(appearance::MATERIAL_STYLE, style.slug());
-        },
-    )
 }
 
 impl std::fmt::Debug for Appearance {

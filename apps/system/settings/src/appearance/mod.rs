@@ -1,5 +1,6 @@
 mod component;
 mod glass;
+mod material;
 mod themes;
 mod wallpapers;
 

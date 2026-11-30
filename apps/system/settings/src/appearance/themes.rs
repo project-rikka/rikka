@@ -1,42 +1,66 @@
+use std::rc::Rc;
+
 use rikka_app::prelude::*;
-use rikka_theme::{MaterialYou, Theme, ThemeRegistry, ThemeSpec, Variant};
+use rikka_theme::{MaterialYou, Palette, Theme, ThemeRegistry, ThemeSpec, Variant};
+use rikka_widgets::{column, row};
 
 use crate::appearance::component::Appearance;
 
-const TRIGGER: &str = "settings-theme";
+const TILE_WIDTH: f32 = 176.0;
+const PREVIEW_HEIGHT: f32 = 92.0;
+pub(super) const PREVIEW_BORDER: f32 = 1.0;
+pub(super) const PREVIEW_BORDER_ALPHA: f32 = 0.35;
+const WINDOW_WIDTH: f32 = 112.0;
+const LINE_HEIGHT: f32 = 6.0;
+const TITLE_LINE_WIDTH: f32 = 64.0;
+const BODY_LINE_WIDTH: f32 = 44.0;
+const PILL_WIDTH: f32 = 34.0;
+const PILL_HEIGHT: f32 = 12.0;
+
+const VARIANTS: [Variant; 2] = [Variant::Light, Variant::Dark];
 
 pub(super) struct Installed {
-    pub(super) slug: String,
+    slug: String,
     name: String,
-    category: Category,
+    family: Family,
+    variant: Variant,
+    palette: Palette,
+}
+
+impl Installed {
+    pub(super) fn slug(&self) -> &str {
+        &self.slug
+    }
+
+    pub(super) fn variant(&self) -> Variant {
+        self.variant
+    }
+
+    pub(super) fn is_material(&self) -> bool {
+        self.family == Family::Material
+    }
+
+    fn preview(&self, material: MaterialYou) -> Palette {
+        match self.family {
+            Family::Material => Theme::from_spec(&material.spec(self.variant)).opaque_palette(),
+            Family::Rikka | Family::Installed => self.palette,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Category {
+enum Family {
     Rikka,
-    Dark,
-    Light,
-    Dynamic,
+    Installed,
+    Material,
 }
 
-impl Category {
+impl Family {
     fn from_spec(spec: &ThemeSpec) -> Self {
         match spec.slug.as_str() {
             Theme::LIGHT_SLUG | Theme::DARK_SLUG => Self::Rikka,
-            MaterialYou::DARK_SLUG | MaterialYou::LIGHT_SLUG => Self::Dynamic,
-            _ => match spec.variant {
-                Variant::Dark => Self::Dark,
-                Variant::Light => Self::Light,
-            },
-        }
-    }
-
-    fn label(self) -> Label {
-        match self {
-            Self::Rikka => tr!("settings.appearance.categories.rikka"),
-            Self::Dark => tr!("settings.appearance.categories.dark"),
-            Self::Light => tr!("settings.appearance.categories.light"),
-            Self::Dynamic => tr!("settings.appearance.categories.dynamic"),
+            MaterialYou::DARK_SLUG | MaterialYou::LIGHT_SLUG => Self::Material,
+            _ => Self::Installed,
         }
     }
 }
@@ -48,63 +72,143 @@ pub(super) fn installed(registry: Option<&ThemeRegistry>) -> Vec<Installed> {
         .map(|spec| Installed {
             slug: spec.slug.clone(),
             name: spec.name.clone(),
-            category: Category::from_spec(spec),
+            family: Family::from_spec(spec),
+            variant: spec.variant,
+            palette: Theme::from_spec(spec).opaque_palette(),
         })
         .collect();
-    themes.sort_by_key(|theme| theme.category);
+    themes.sort_by_cached_key(|theme| (theme.family, theme.name.to_lowercase()));
     themes
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ThemeChoice {
-    Default,
-    Category,
-    Theme(usize),
+struct Tile {
+    index: usize,
+    name: String,
+    palette: Palette,
 }
 
-pub(super) fn trigger(themes: &[Installed], selected: Option<usize>, open: bool) -> Element {
-    dropdown(Some(selected.map_or(0, |index| index + 1)))
-        .options(
-            std::iter::once(tr!("settings.appearance.default"))
-                .chain(themes.iter().map(|theme| Label::from(theme.name.as_str()))),
-        )
-        .open(open)
-        .on_toggle(|appearance: &mut Appearance, open: bool| appearance.set_theme_menu_open(open))
-        .on_select(|appearance: &mut Appearance, index: usize| {
-            appearance.pick(
-                index
-                    .checked_sub(1)
-                    .map_or(ThemeChoice::Default, ThemeChoice::Theme),
-            );
-        })
-        .width(220.0)
-        .build()
-        .keyed(TRIGGER)
-}
-
-fn rows(themes: &[Installed], selected: Option<usize>) -> (Vec<MenuItem>, Vec<ThemeChoice>) {
-    let mut items =
-        vec![menu_item(tr!("settings.appearance.default")).selected(selected.is_none())];
-    let mut picks = vec![ThemeChoice::Default];
-    let mut listed = None;
-    for (index, theme) in themes.iter().enumerate() {
-        if listed != Some(theme.category) {
-            items.push(menu_header(theme.category.label()));
-            picks.push(ThemeChoice::Category);
-            listed = Some(theme.category);
-        }
-        items.push(menu_item(theme.name.as_str()).selected(selected == Some(index)));
-        picks.push(ThemeChoice::Theme(index));
+pub(super) fn gallery(
+    themes: &[Installed],
+    worn: Option<usize>,
+    shown: Variant,
+    material: MaterialYou,
+) -> impl View {
+    let at = VARIANTS
+        .iter()
+        .position(|variant| *variant == shown)
+        .unwrap_or_default();
+    column! {
+        segmented(at)
+            .segments(VARIANTS.map(label))
+            .on_select(|appearance: &mut Appearance, at: usize| {
+                if let Some(variant) = VARIANTS.get(at) {
+                    appearance.show(*variant);
+                }
+            })
+            .fill_width();
+        page_stack(at, column! { grid(themes, worn, shown, material); }.fill_width())
+            .fill_width();
     }
-    (items, picks)
+    .gap(Space::NORMAL)
+    .fill_width()
 }
 
-pub(super) fn panel(themes: &[Installed], selected: Option<usize>) -> Element {
-    let (items, picks) = rows(themes, selected);
-    menu()
-        .items(items)
-        .on_activate(move |appearance: &mut Appearance, row: usize| appearance.pick(picks[row]))
-        .on_dismiss(|appearance: &mut Appearance| appearance.set_theme_menu_open(false))
-        .build()
-        .anchored(Anchor::below(TRIGGER).offset(0.0, 4.0).match_target_width())
+fn label(variant: Variant) -> Label {
+    match variant {
+        Variant::Light => tr!("settings.appearance.variants.light"),
+        Variant::Dark => tr!("settings.appearance.variants.dark"),
+    }
+}
+
+fn grid(
+    themes: &[Installed],
+    worn: Option<usize>,
+    shown: Variant,
+    material: MaterialYou,
+) -> impl View {
+    let tiles: Rc<[Tile]> = themes
+        .iter()
+        .enumerate()
+        .filter(|(_, theme)| theme.variant == shown)
+        .map(|(index, theme)| Tile {
+            index,
+            name: theme.name.clone(),
+            palette: theme.preview(material),
+        })
+        .collect();
+    let selected = tiles.iter().position(|tile| Some(tile.index) == worn);
+    let drawn = Rc::clone(&tiles);
+    lazy_tiles(Length::px(TILE_WIDTH), tiles.len(), move |slot| {
+        tile(&drawn[slot.index], slot.selected)
+    })
+    .selected(selected)
+    .lit(true)
+    .gap(Space::SNUG)
+    .on_select(move |appearance: &mut Appearance, at: usize| {
+        if let Some(tile) = tiles.get(at) {
+            appearance.wear(tile.index);
+        }
+    })
+    .fill_width()
+}
+
+fn tile(tile: &Tile, selected: bool) -> impl View + use<> {
+    column! {
+        preview(tile.palette);
+        text(tile.name.as_str())
+            .label()
+            .no_wrap()
+            .color(palette().ink(selected));
+    }
+    .gap(Space::SNUG)
+    .padding(Space::SNUG)
+    .fill_width()
+}
+
+fn preview(colors: Palette) -> impl View {
+    container(window(colors))
+        .background(colors.background)
+        .border(
+            PREVIEW_BORDER,
+            colors.outline.with_alpha(PREVIEW_BORDER_ALPHA),
+        )
+        .radius(Corner::Item.nested(Space::SNUG.px()))
+        .center()
+        .fill_width()
+        .height(PREVIEW_HEIGHT)
+}
+
+fn window(colors: Palette) -> impl View {
+    container(
+        column! {
+            line(colors.text, TITLE_LINE_WIDTH);
+            line(colors.text_muted, BODY_LINE_WIDTH);
+            row! {
+                pill(colors.accent);
+                pill(colors.surface_variant);
+            }
+            .gap(Space::TIGHT);
+        }
+        .gap(Space::TIGHT),
+    )
+    .background(colors.surface)
+    .radius(Corner::Item)
+    .padding(Space::SNUG)
+    .width(WINDOW_WIDTH)
+}
+
+fn line(color: Color, width: f32) -> impl View {
+    container(spacer())
+        .background(color)
+        .radius(LINE_HEIGHT / 2.0)
+        .width(width)
+        .height(LINE_HEIGHT)
+}
+
+fn pill(color: Color) -> impl View {
+    container(spacer())
+        .background(color)
+        .radius(PILL_HEIGHT / 2.0)
+        .width(PILL_WIDTH)
+        .height(PILL_HEIGHT)
 }
