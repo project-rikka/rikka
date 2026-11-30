@@ -1,6 +1,6 @@
 use rikka_theme::Corner;
 use rikka_types::{CornerRadii, Rect, RoundedRect, Size};
-use rikka_ui::{ImageSource, PaintCtx};
+use rikka_ui::{Curve, DurationToken, ImageSource, Motion, PaintCtx, Property};
 use shell_kit::taskbar::Shape;
 
 pub const CARD_RADIUS: f32 = 22.0;
@@ -8,6 +8,12 @@ pub const CARD_RADIUS: f32 = 22.0;
 pub const THUMB_RADIUS: f32 = Corner::Item.radius();
 
 pub const RING_WIDTH: f32 = 2.0;
+
+pub const EXIT_DURATION: DurationToken = DurationToken::Medium1;
+
+pub const ARRIVING: Curve = Motion::enter(DurationToken::Medium2).curve(Property::Spatial);
+
+pub const DEPARTING: Curve = Motion::exit(EXIT_DURATION).curve(Property::Spatial);
 
 #[must_use]
 pub fn desktop(bounds: Rect, taskbar: Option<Shape>) -> RoundedRect {

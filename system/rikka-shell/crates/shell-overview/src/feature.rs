@@ -10,10 +10,11 @@ use shell_kit::{
     CLOSE, DesktopFrost, Feature, KeyboardMode, OPEN, PointerMode, Presence, PresenceService,
     Reach, Shell, SurfaceDesc, TOGGLE, appearance,
 };
+use shell_wallpaper::stage::EXIT_DURATION;
 
 use crate::desktop::Desktop;
 use crate::shared::Shared;
-use crate::stage::{self, Stage};
+use crate::stage::Stage;
 use crate::swipe::{SwipeState, Swipes};
 use crate::{CAPABILITY, view};
 
@@ -77,7 +78,7 @@ impl Feature for Overview {
             .watch(gestures::CAPABILITY, move |_, incoming| {
                 swiping.handle_swipe(incoming)
             })
-            .surface(frost.surface(presence.clone(), stage::EXIT_DURATION))
+            .surface(frost.surface(presence.clone(), EXIT_DURATION))
             .surface(
                 SurfaceDesc::per_output(move |place| Stage::new(shared.clone(), place), view::view)
                     .on_start(Stage::start)
@@ -86,7 +87,7 @@ impl Feature for Overview {
                     .keyboard(KeyboardMode::Exclusive)
                     .reach(reach)
                     .drives(frost.opacity())
-                    .animated(presence, stage::EXIT_DURATION),
+                    .animated(presence, EXIT_DURATION),
             )
     }
 }
