@@ -1,16 +1,17 @@
 use jiff::Timestamp;
 use proton_vaults::{
-    Card, CustomField, DecryptedItem, Draft, Entry, ItemType, OpenedItem, Ssh, Strength, Vault,
-    Vaults, Wifi,
+    Card, CustomField, DecryptedItem, Draft, Entry, ItemType, Location, OpenedItem, Ssh, Strength,
+    Vault, Vaults, Wifi,
 };
 use rikka_proton_pass::{
     Item, ItemContent, ItemFlags, ItemId, ItemLogin, Metadata, Passkey, ShareId,
 };
 
-fn entry(share: &str, id: &str, title: &str, item_type: ItemType) -> Entry {
+pub(crate) fn entry(share: &str, id: &str, title: &str, item_type: ItemType) -> Entry {
     Entry {
         share: ShareId::from(share),
         id: ItemId::from(id),
+        folder: None,
         item_type,
         title: title.to_owned(),
         subtitle: "person@proton.me".to_owned(),
@@ -27,17 +28,18 @@ fn entry(share: &str, id: &str, title: &str, item_type: ItemType) -> Entry {
     }
 }
 
-fn personal() -> Vault {
+pub(crate) fn personal() -> Vault {
     Vault {
         share: ShareId::from("vault-1"),
         name: "Personal".to_owned(),
         description: String::new(),
         icon: 2,
         color: 2,
+        writable: true,
     }
 }
 
-fn unlocked(id: &str, title: &str, password: &str) -> DecryptedItem {
+pub(crate) fn unlocked(id: &str, title: &str, password: &str) -> DecryptedItem {
     DecryptedItem {
         entry: entry("vault-1", id, title, ItemType::Login),
         opened: OpenedItem {
@@ -101,7 +103,7 @@ fn login(passkeys: usize) -> Item {
 
 #[test]
 fn builds_login_from_draft() {
-    let mut draft = Draft::fresh(ShareId::from("vault-1"), ItemType::Login);
+    let mut draft = Draft::fresh(Location::vault(ShareId::from("vault-1")), ItemType::Login);
     draft.title = "  Proton  ".to_owned();
     draft.username = "person".to_owned();
     draft.password = "secret".to_owned();

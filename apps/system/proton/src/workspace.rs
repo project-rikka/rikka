@@ -55,7 +55,7 @@ impl Workspace {
         Workspace {
             mail: Mail::new(clients.clone(), workspace_id, config),
             drive: Drive::new(clients.clone(), cache.clone(), workspace_id, config),
-            pass: Pass::new(clients.clone(), workspace_id),
+            pass: Pass::new(clients.clone(), &cache, workspace_id),
             codes: Codes::new(clients.clone(), cache, workspace_id),
             account: Account::new(clients.session().clone()),
             workspace_id,

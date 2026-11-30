@@ -108,11 +108,14 @@ impl PassClient {
         items: impl IntoIterator<Item = &'a PassItem>,
         target: &EncryptionKey,
     ) -> Result<Vec<(ItemId, Vec<ItemLatestKey>)>> {
-        stream::iter(items)
+        let reencryptions: Vec<_> = items
+            .into_iter()
             .map(|item| async move {
                 let keys = self.revision_item_keys(share, item.response()).await?;
                 Ok::<_, Error>((item.id().clone(), encrypt_item_keys(target, &keys)?))
             })
+            .collect();
+        stream::iter(reencryptions)
             .buffered(KEY_FETCH_CONCURRENCY)
             .try_collect()
             .await

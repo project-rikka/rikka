@@ -1,10 +1,11 @@
 use proton_session::{ErrorBanner, Failure};
 use proton_vaults::{
-    Card, CustomField, Draft, Group, IdentityField, IdentitySection, ItemType, MAX_PASSWORD_LENGTH,
-    MIN_PASSWORD_LENGTH, PasswordOptions, Ssh, Vault, Wifi, alias_prefix, generate_password,
+    Card, CustomField, Draft, Group, IdentityField, IdentitySection, ItemType, Location,
+    MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PasswordOptions, Ssh, Wifi, alias_prefix,
+    generate_password,
 };
 use rikka_app::prelude::*;
-use rikka_proton_pass::{AliasMailbox, AliasOptions, ShareId};
+use rikka_proton_pass::{AliasMailbox, AliasOptions};
 use rikka_widgets::{column, row};
 
 use crate::pane;
@@ -132,8 +133,10 @@ impl Editor {
         self.item_type == ItemType::Alias && self.is_new()
     }
 
-    pub(crate) fn move_to(&mut self, share: ShareId) {
-        self.origin.share = share;
+    pub(crate) fn move_to(&mut self, at: Location) -> bool {
+        let moved_vault = at.share != self.origin.share;
+        self.origin.place(at);
+        moved_vault
     }
 
     pub(crate) fn took_choices(&mut self, choices: AliasOptions) {
@@ -332,7 +335,7 @@ impl Editor {
     }
 }
 
-pub(crate) fn view(editor: &Editor, vaults: &[Vault]) -> impl View {
+pub(crate) fn view(editor: &Editor, spots: &[(Location, String)]) -> impl View {
     column! {
         pane::toolbar(
             row! {
@@ -363,8 +366,8 @@ pub(crate) fn view(editor: &Editor, vaults: &[Vault]) -> impl View {
         pane::error_banner(&editor.error, |editor: &mut Editor| &mut editor.error);
         scrollable(
             column! {
-                if editor.is_new() && vaults.len() > 1 {
-                    filed(editor, vaults);
+                if editor.is_new() && spots.len() > 1 {
+                    filed(editor, spots);
                 }
                 pane::input(
                     tr!("proton.pass.title"),
@@ -391,15 +394,14 @@ pub(crate) fn view(editor: &Editor, vaults: &[Vault]) -> impl View {
     .fill()
 }
 
-fn filed(editor: &Editor, vaults: &[Vault]) -> impl View {
-    let at = vaults
-        .iter()
-        .position(|vault| vault.share == editor.origin.share);
+fn filed(editor: &Editor, spots: &[(Location, String)]) -> impl View {
+    let here = editor.origin.location();
+    let at = spots.iter().position(|(spot, _)| *spot == here);
 
     pane::input(
-        tr!("proton.pass.vault"),
+        tr!("proton.pass.location"),
         combo(at)
-            .options(vaults.iter().map(|vault| vault.name.as_str()))
+            .options(spots.iter().map(|(_, name)| name.as_str()))
             .on_select(|vault: &mut Pass, at: usize| vault.file_in(at))
             .fill_width(),
     )

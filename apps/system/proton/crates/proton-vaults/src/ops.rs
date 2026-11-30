@@ -1,5 +1,5 @@
 use rikka_proton_pass::{
-    AliasOptions, ItemFlagsRequest, ItemId, ItemTarget, NewAlias, NewItem, PassClient, ShareId,
+    AliasOptions, ItemFlagsRequest, ItemId, ItemTarget, NewAlias, PassClient, ShareId,
     Vault as VaultContent, VaultColor, VaultDisplayPreferences, VaultIcon,
 };
 
@@ -26,9 +26,7 @@ pub async fn create_item(client: &PassClient, draft: &Draft) -> Result<Decrypted
     if !draft.is_ready() {
         return Err(Error::NoTitle);
     }
-    let item = client
-        .create_item(&draft.share, NewItem::new(draft.item()))
-        .await?;
+    let item = client.create_item(&draft.share, draft.new_item()).await?;
 
     Ok(DecryptedItem::from_item(&item))
 }
@@ -172,7 +170,7 @@ pub async fn create_alias(
         return Err(Error::NoSuffix);
     }
 
-    let alias = NewAlias::new(prefix.trim(), suffix, NewItem::new(draft.item()))
+    let alias = NewAlias::new(prefix.trim(), suffix, draft.new_item())
         .with_mailboxes(mailboxes.iter().copied());
     let item = client.create_alias(&draft.share, alias).await?;
 

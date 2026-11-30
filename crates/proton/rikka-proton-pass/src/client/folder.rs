@@ -13,6 +13,16 @@ use crate::pass_folder::PassFolder;
 impl PassClient {
     pub async fn folders(&self, share: &ShareId) -> Result<Vec<PassFolder>> {
         let responses = self.folder_responses(share).await?;
+        let folders = self.open_folders(share, responses.clone()).await?;
+        self.cache_folders(share, responses);
+        Ok(folders)
+    }
+
+    pub(crate) async fn open_folders(
+        &self,
+        share: &ShareId,
+        responses: Vec<FolderResponse>,
+    ) -> Result<Vec<PassFolder>> {
         let folder_keys = self.decrypt_all_folder_keys(share, &responses).await?;
         self.keyring
             .ring(share)

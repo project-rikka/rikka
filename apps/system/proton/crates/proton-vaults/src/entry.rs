@@ -1,14 +1,16 @@
 use jiff::Timestamp;
-use rikka_proton_pass::{ItemFlags, ItemId, ItemLogin, ItemState, PassItem, ShareId};
+use rikka_proton_pass::{FolderId, ItemFlags, ItemId, ItemLogin, ItemState, PassItem, ShareId};
 
 use crate::domain;
 use crate::item_type::ItemType;
+use crate::location::Location;
 use crate::strength::Strength;
 
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub share: ShareId,
     pub id: ItemId,
+    pub folder: Option<FolderId>,
     pub item_type: ItemType,
     pub title: String,
     pub subtitle: String,
@@ -38,6 +40,7 @@ impl Entry {
         Entry {
             share: item.share_id().clone(),
             id: item.id().clone(),
+            folder: item.folder_id().cloned(),
             item_type,
             title: item.name().to_owned(),
             subtitle: subtitle(item, item_type),
@@ -53,6 +56,14 @@ impl Entry {
             created: response.create_time(),
             modified: response.modify_time(),
             used: response.last_use_time().unwrap_or_default(),
+        }
+    }
+
+    #[must_use]
+    pub fn location(&self) -> Location {
+        Location {
+            share: self.share.clone(),
+            folder: self.folder.clone(),
         }
     }
 

@@ -110,7 +110,7 @@ impl From<Row> for Element {
                     .ghost()
                     .small()
                     .icon_only()
-                    .on_press(move |vault: &mut Pass| vault.reveal(toggled.clone()));
+                    .on_press(move |vault: &mut Pass| vault.reveal_field(toggled.clone()));
                 }
                 if copyable {
                     copy_button(value).on_copy(|vault: &mut Pass| vault.used());

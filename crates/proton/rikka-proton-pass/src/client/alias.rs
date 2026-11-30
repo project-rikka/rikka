@@ -31,7 +31,10 @@ impl PassClient {
             item,
         } = alias;
 
-        let parent = RotatedKey::from(self.latest_share_key(share).await?);
+        let parent: RotatedKey = match &item.folder {
+            Some(folder) => self.folder_key(share, folder).await?.into(),
+            None => self.latest_share_key(share).await?.into(),
+        };
         let request = CreateAliasRequest {
             prefix,
             signed_suffix,
