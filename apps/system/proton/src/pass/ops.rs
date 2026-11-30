@@ -1,13 +1,16 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use proton_session::Failure;
 use proton_vaults::{
-    DecryptedItem, Draft, Entry, HistoryEntry, Recalled, Vault, alias_options, create_item,
-    create_vault, delete_items, delete_vault, history, load_cached, logo, open_item, restore_items,
-    set_monitored, set_pinned, sync_items, trash_items, update_item, update_vault, vaults,
+    DecryptedItem, Draft, Entry, Expansion, HistoryEntry, Location, Recalled, Vault, alias_options,
+    create_item, create_vault, delete_items, delete_vault, history, load_cached, logo, open_item,
+    restore_items, set_monitored, set_pinned, sync_items, trash_items, update_item, update_vault,
+    vaults,
 };
 use rikka_app::prelude::*;
-use rikka_proton_pass::{AliasOptions, ItemId, ShareId, UserEvents};
+use rikka_proton_api::offload;
+use rikka_proton_pass::{AliasOptions, ItemId, ShareId, UserEventFolder, UserEvents};
 
 use crate::pass::Pass;
 use crate::pass::history::History;
@@ -21,6 +24,7 @@ impl Pass {
         let clients = self.clients.clone();
         self.loading = true;
         self.logos.renew();
+        self.check_access();
         let known: Vec<ShareId> = self
             .vaults
             .vaults()
@@ -29,6 +33,7 @@ impl Pass {
             .collect();
         for share in &known {
             self.read(share);
+            self.read_folders(share);
         }
 
         self.spawn_keyed(
@@ -45,8 +50,10 @@ impl Pass {
                         .map(|vault| vault.share.clone())
                         .collect();
                     vault.vaults.set_vaults(vaults);
+                    vault.prune_expansion();
                     for share in fresh {
                         vault.read(&share);
+                        vault.read_folders(&share);
                     }
                     vault.loading = false;
                 }
@@ -402,12 +409,21 @@ impl Pass {
             self.refresh();
             return;
         }
+        let filed: BTreeSet<&ShareId> = events
+            .folders_updated()
+            .iter()
+            .chain(events.folders_deleted())
+            .map(UserEventFolder::share_id)
+            .collect();
         if changed_shares.is_empty() {
             skip_view();
             return;
         }
         for share in &changed_shares {
             self.read(share);
+            if filed.contains(share) {
+                self.read_folders(share);
+            }
         }
     }
 
@@ -438,16 +454,27 @@ impl Pass {
 
     pub(super) fn recall(&mut self) {
         let clients = self.clients.clone();
+        let expanded = self.expanded.clone();
         self.loading = true;
 
         self.spawn(
             async move {
-                let client = clients.pass().ok()?;
-                load_cached(&client).await.ok().flatten()
+                let open = offload(move || expanded.read()).await.unwrap_or_default();
+                let recalled = match clients.pass() {
+                    Ok(client) => load_cached(&client).await.ok().flatten(),
+                    Err(_) => None,
+                };
+                (open, recalled)
             },
-            |vault: &mut Pass, recalled: Option<Recalled>| {
-                if let Some(Recalled { vaults, lists }) = recalled {
-                    vault.vaults.restore(vaults, lists);
+            |vault: &mut Pass, (open, recalled): (Vec<Location>, Option<Recalled>)| {
+                vault.expansion = Expansion::new(open);
+                if let Some(Recalled {
+                    vaults,
+                    lists,
+                    folders,
+                }) = recalled
+                {
+                    vault.vaults.restore(vaults, lists, folders);
                     vault.want_logos();
                 }
                 vault.refresh();

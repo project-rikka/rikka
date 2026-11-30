@@ -2,17 +2,19 @@ use std::fmt;
 
 use rikka_proton_pass::{
     Content, CustomSection, ExtraField, ExtraFieldContent, ExtraHiddenField, ExtraTextField,
-    ExtraValue, Item, ItemAlias, ItemContent, ItemCreditCard, ItemCustom, ItemId, ItemIdentity,
-    ItemLogin, ItemNote, ItemSshKey, ItemWifi, Metadata, ShareId,
+    ExtraValue, FolderId, Item, ItemAlias, ItemContent, ItemCreditCard, ItemCustom, ItemId,
+    ItemIdentity, ItemLogin, ItemNote, ItemSshKey, ItemWifi, Metadata, NewItem, ShareId,
 };
 
 use crate::item_type::ItemType;
+use crate::location::Location;
 use crate::opened::OpenedItem;
 use crate::values::{Card, CustomField, Group, Ssh, Wifi};
 
 #[derive(Clone)]
 pub struct Draft {
     pub share: ShareId,
+    pub folder: Option<FolderId>,
     pub id: Option<ItemId>,
     pub item_type: ItemType,
     pub title: String,
@@ -33,9 +35,10 @@ pub struct Draft {
 
 impl Draft {
     #[must_use]
-    pub fn fresh(share: ShareId, item_type: ItemType) -> Draft {
+    pub fn fresh(at: Location, item_type: ItemType) -> Draft {
         Draft {
-            share,
+            share: at.share,
+            folder: at.folder,
             id: None,
             item_type,
             title: String::new(),
@@ -59,6 +62,7 @@ impl Draft {
     pub fn from_opened(opened: &OpenedItem) -> Draft {
         Draft {
             share: opened.share.clone(),
+            folder: None,
             id: Some(opened.id.clone()),
             item_type: opened.item_type,
             title: opened.title.clone(),
@@ -94,6 +98,27 @@ impl Draft {
     #[must_use]
     pub fn is_new(&self) -> bool {
         self.id.is_none()
+    }
+
+    #[must_use]
+    pub fn location(&self) -> Location {
+        Location {
+            share: self.share.clone(),
+            folder: self.folder.clone(),
+        }
+    }
+
+    pub fn place(&mut self, at: Location) {
+        self.share = at.share;
+        self.folder = at.folder;
+    }
+
+    pub fn new_item(&self) -> NewItem {
+        let item = NewItem::new(self.item());
+        match &self.folder {
+            Some(folder) => item.in_folder(folder.clone()),
+            None => item,
+        }
     }
 
     #[must_use]
@@ -281,6 +306,7 @@ impl fmt::Debug for Draft {
         formatter
             .debug_struct("Draft")
             .field("share", &self.share)
+            .field("folder", &self.folder)
             .field("id", &self.id)
             .field("item_type", &self.item_type)
             .finish_non_exhaustive()

@@ -1,13 +1,19 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
-use rikka_proton_pass::{ItemId, Share, ShareId, ShareTarget, VaultColor, VaultIcon};
+use rikka_proton_pass::{
+    FolderId, ItemId, Share, ShareId, ShareRole, ShareTarget, VaultColor, VaultIcon,
+};
 
 use crate::decrypted_item::DecryptedItem;
 use crate::entry::Entry;
+use crate::folder::Folder;
+use crate::folder_tree::FolderTree;
+use crate::location::Location;
 use crate::opened::OpenedItem;
 use crate::options::SortKey;
+use crate::shelf::{Expansion, Shelf};
 
 #[derive(Clone, Debug)]
 pub struct Vault {
@@ -16,6 +22,7 @@ pub struct Vault {
     pub description: String,
     pub icon: i32,
     pub color: i32,
+    pub writable: bool,
 }
 
 impl Vault {
@@ -35,6 +42,7 @@ impl Vault {
                 .to_owned(),
             icon: vault.map_or(VaultIcon::Unspecified as i32, |vault| vault.icon() as i32),
             color: vault.map_or(VaultColor::Unspecified as i32, |vault| vault.color() as i32),
+            writable: share.role() != ShareRole::Viewer,
         })
     }
 }
@@ -50,12 +58,13 @@ pub enum ItemScope {
 pub struct Vaults {
     vaults: Vec<Vault>,
     listed: HashMap<ShareId, Listing>,
+    folders: HashMap<ShareId, FolderTree>,
     ordered: Vec<Indexed>,
     shown: Arc<Vec<Arc<Entry>>>,
     counts: HashMap<ShareId, usize>,
     all: usize,
     trashed: usize,
-    chosen: Option<ShareId>,
+    chosen: Option<Location>,
     scope: ItemScope,
     sorted: SortKey,
     keyword: String,
@@ -104,6 +113,30 @@ impl Indexed {
     }
 }
 
+enum Scope<'a> {
+    Everywhere,
+    Level(&'a Location),
+    Vault(&'a ShareId),
+    Below(&'a ShareId, HashSet<FolderId>),
+}
+
+impl Scope<'_> {
+    fn holds(&self, entry: &Entry) -> bool {
+        match self {
+            Scope::Everywhere => true,
+            Scope::Level(at) => entry.share == at.share && entry.folder == at.folder,
+            Scope::Vault(share) => &entry.share == *share,
+            Scope::Below(share, folders) => {
+                &entry.share == *share
+                    && entry
+                        .folder
+                        .as_ref()
+                        .is_some_and(|folder| folders.contains(folder))
+            }
+        }
+    }
+}
+
 impl Vaults {
     #[must_use]
     pub fn new() -> Vaults {
@@ -121,7 +154,7 @@ impl Vaults {
     }
 
     #[must_use]
-    pub fn selected(&self) -> Option<&ShareId> {
+    pub fn selected(&self) -> Option<&Location> {
         self.chosen.as_ref()
     }
 
@@ -145,22 +178,76 @@ impl Vaults {
         !self.vaults.is_empty()
     }
 
-    pub fn restore(&mut self, vaults: Vec<Vault>, lists: Vec<(ShareId, Vec<DecryptedItem>)>) {
+    #[must_use]
+    pub fn folders(&self, share: &ShareId) -> Option<&FolderTree> {
+        self.folders.get(share)
+    }
+
+    #[must_use]
+    pub fn folder(&self, at: &Location) -> Option<&Folder> {
+        self.folders.get(&at.share)?.get(at.folder.as_ref()?)
+    }
+
+    #[must_use]
+    pub fn path(&self, at: &Location) -> Vec<&Folder> {
+        match (self.folders.get(&at.share), at.folder.as_ref()) {
+            (Some(tree), Some(folder)) => tree.path(folder),
+            _ => Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn exists(&self, at: &Location) -> bool {
+        self.vault(&at.share).is_some()
+            && at.folder.as_ref().is_none_or(|folder| {
+                self.folders
+                    .get(&at.share)
+                    .is_some_and(|tree| tree.contains(folder))
+            })
+    }
+
+    #[must_use]
+    pub fn shelves(&self, expansion: &Expansion) -> Vec<Shelf> {
+        let mut shelves = Vec::new();
+        for vault in &self.vaults {
+            let at = Location::vault(vault.share.clone());
+            let tree = self.folders.get(&vault.share);
+            let nested = tree.is_some_and(|tree| tree.has_children(None));
+            let open = nested && expansion.is_open(&at);
+            shelves.push(Shelf {
+                at,
+                depth: 0,
+                nested,
+                open,
+            });
+            if let (true, Some(tree)) = (open, tree) {
+                shelve_folders(tree, None, 1, expansion, &mut shelves);
+            }
+        }
+        shelves
+    }
+
+    pub fn restore(
+        &mut self,
+        vaults: Vec<Vault>,
+        lists: Vec<(ShareId, Vec<DecryptedItem>)>,
+        folders: Vec<(ShareId, Vec<Folder>)>,
+    ) {
         for (share, items) in lists {
             self.listed.insert(share, Listing::from_items(items));
+        }
+        for (share, listed) in folders {
+            self.folders.insert(share, FolderTree::new(listed));
         }
         self.set_vaults(vaults);
     }
 
     pub fn set_vaults(&mut self, vaults: Vec<Vault>) {
-        self.listed
-            .retain(|share, _| vaults.iter().any(|vault| &vault.share == share));
-        if let Some(chosen) = &self.chosen
-            && !vaults.iter().any(|vault| &vault.share == chosen)
-        {
-            self.chosen = None;
-        }
+        let known = |share: &ShareId| vaults.iter().any(|vault| &vault.share == share);
+        self.listed.retain(|share, _| known(share));
+        self.folders.retain(|share, _| known(share));
         self.vaults = vaults;
+        self.keep_chosen();
         self.gathered();
     }
 
@@ -170,8 +257,63 @@ impl Vaults {
         self.gathered();
     }
 
-    pub fn select(&mut self, share: Option<ShareId>) {
-        self.chosen = share;
+    pub fn set_folders(&mut self, share: &ShareId, folders: Vec<Folder>) {
+        self.folders.insert(share.clone(), FolderTree::new(folders));
+        self.keep_chosen();
+        self.settle();
+    }
+
+    pub fn remove_folder(&mut self, at: &Location) {
+        let Some(folder) = at.folder.as_ref() else {
+            return;
+        };
+        let Some(tree) = self.folders.get_mut(&at.share) else {
+            return;
+        };
+        let removed = tree.remove(folder);
+        if let Some(listing) = self.listed.get_mut(&at.share) {
+            let gone: Vec<ItemId> = listing
+                .entries
+                .values()
+                .filter(|indexed| {
+                    indexed
+                        .entry
+                        .folder
+                        .as_ref()
+                        .is_some_and(|folder| removed.contains(folder))
+                })
+                .map(|indexed| indexed.entry.id.clone())
+                .collect();
+            for id in &gone {
+                listing.remove(id);
+            }
+        }
+        self.keep_chosen();
+        self.gathered();
+    }
+
+    pub fn add_folder(&mut self, folder: Folder) {
+        self.folders
+            .entry(folder.share.clone())
+            .or_default()
+            .insert(folder);
+    }
+
+    pub fn rename_folder(&mut self, at: &Location, name: &str) {
+        if let (Some(tree), Some(folder)) = (self.folders.get_mut(&at.share), at.folder.as_ref()) {
+            tree.rename(folder, name);
+        }
+    }
+
+    pub fn relocate(&mut self, share: &ShareId, ids: &[ItemId], folder: Option<&FolderId>) {
+        for id in ids {
+            self.amend(share, id, |entry| entry.folder = folder.cloned());
+        }
+        self.gathered();
+    }
+
+    pub fn select(&mut self, at: Option<Location>) {
+        self.chosen = at;
         self.scope = ItemScope::All;
         self.settle();
     }
@@ -233,6 +375,28 @@ impl Vaults {
     }
 
     #[must_use]
+    pub fn filed_in(&self, at: &Location) -> Vec<Arc<Entry>> {
+        self.listed.get(&at.share).map_or_else(Vec::new, |listing| {
+            listing
+                .entries
+                .values()
+                .filter(|indexed| !indexed.entry.trashed && indexed.entry.folder == at.folder)
+                .map(|indexed| Arc::clone(&indexed.entry))
+                .collect()
+        })
+    }
+
+    #[must_use]
+    pub fn has_filed(&self, at: &Location) -> bool {
+        self.listed.get(&at.share).is_some_and(|listing| {
+            listing
+                .entries
+                .values()
+                .any(|indexed| !indexed.entry.trashed && indexed.entry.folder == at.folder)
+        })
+    }
+
+    #[must_use]
     pub fn opened(&self, share: &ShareId, id: &ItemId) -> Option<OpenedItem> {
         let listing = self.listed.get(share)?;
         let entry = &listing.entries.get(id)?.entry;
@@ -281,6 +445,17 @@ impl Vaults {
         }
     }
 
+    fn keep_chosen(&mut self) {
+        let Some(chosen) = &self.chosen else {
+            return;
+        };
+        if self.vault(&chosen.share).is_none() {
+            self.chosen = None;
+        } else if !self.exists(chosen) {
+            self.chosen = Some(Location::vault(chosen.share.clone()));
+        }
+    }
+
     fn gathered(&mut self) {
         self.counts = self
             .listed
@@ -325,10 +500,28 @@ impl Vaults {
         self.ordered = ordered;
     }
 
+    fn scoped(&self) -> Scope<'_> {
+        let Some(at) = self
+            .chosen
+            .as_ref()
+            .filter(|_| self.scope == ItemScope::All)
+        else {
+            return Scope::Everywhere;
+        };
+        if self.keyword.is_empty() {
+            return Scope::Level(at);
+        }
+        match (&at.folder, self.folders.get(&at.share)) {
+            (None, _) => Scope::Vault(&at.share),
+            (Some(folder), Some(tree)) => Scope::Below(&at.share, tree.subtree(folder)),
+            (Some(folder), None) => Scope::Below(&at.share, HashSet::from([folder.clone()])),
+        }
+    }
+
     fn settle(&mut self) {
         let trash = self.scope == ItemScope::Trash;
         let keyword = self.keyword.as_str();
-        let chosen = self.chosen.as_ref();
+        let scope = self.scoped();
 
         let shown: Vec<Arc<Entry>> = self
             .ordered
@@ -336,12 +529,35 @@ impl Vaults {
             .filter(|indexed| {
                 let entry = &indexed.entry;
                 entry.trashed == trash
-                    && chosen.is_none_or(|share| &entry.share == share)
+                    && scope.holds(entry)
                     && (keyword.is_empty() || indexed.folded.contains(keyword))
             })
             .map(|indexed| Arc::clone(&indexed.entry))
             .collect();
         self.shown = Arc::new(shown);
+    }
+}
+
+fn shelve_folders(
+    tree: &FolderTree,
+    parent: Option<&FolderId>,
+    depth: usize,
+    expansion: &Expansion,
+    shelves: &mut Vec<Shelf>,
+) {
+    for folder in tree.children(parent) {
+        let at = folder.location();
+        let nested = tree.has_children(Some(&folder.id));
+        let open = nested && expansion.is_open(&at);
+        shelves.push(Shelf {
+            at,
+            depth,
+            nested,
+            open,
+        });
+        if open {
+            shelve_folders(tree, Some(&folder.id), depth + 1, expansion, shelves);
+        }
     }
 }
 
@@ -351,6 +567,7 @@ impl fmt::Debug for Vaults {
             .debug_struct("Vaults")
             .field("vaults", &self.vaults.len())
             .field("listed", &self.listed)
+            .field("folders", &self.folders.len())
             .field("shown", &self.shown.len())
             .field("chosen", &self.chosen)
             .field("scope", &self.scope)

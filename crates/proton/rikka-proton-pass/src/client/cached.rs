@@ -2,16 +2,18 @@ use futures_util::future::try_join_all;
 use rikka_proton_cache::{Cache, SINGLETON_ID, Table};
 use serde::{Deserialize, Serialize};
 
-use crate::api::{ItemRevision, ShareEventList, ShareKeyResponse, ShareResponse};
+use crate::api::{FolderResponse, ItemRevision, ShareEventList, ShareKeyResponse, ShareResponse};
 use crate::client::PassClient;
 use crate::error::Result;
 use crate::identifier::{EventId, ShareId};
+use crate::pass_folder::PassFolder;
 use crate::pass_item::PassItem;
 use crate::share::Share;
 
 const SHARES: Table<Vec<ShareResponse>> = Table::new("pass.shares");
 const SHARE_KEYS: Table<Vec<ShareKeyResponse>> = Table::new("pass.share-keys");
 const ITEMS: Table<CachedItems> = Table::new("pass.items");
+const FOLDERS: Table<Vec<FolderResponse>> = Table::new("pass.folders");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct CachedItems {
@@ -46,6 +48,16 @@ impl PassClient {
             return Ok(None);
         };
         Ok(Some(self.decrypt_items(share, cached.revisions).await?))
+    }
+
+    pub async fn cached_folders(&self, share: &ShareId) -> Result<Option<Vec<PassFolder>>> {
+        let Some(responses) = self
+            .cache()
+            .and_then(|cache| cache.get(&FOLDERS, share.as_str()))
+        else {
+            return Ok(None);
+        };
+        Ok(Some(self.open_folders(share, responses).await?))
     }
 
     pub async fn sync_items(&self, share: &ShareId) -> Result<Vec<PassItem>> {
@@ -158,8 +170,15 @@ impl PassClient {
         let mut batch = cache.batch();
         batch
             .remove(&SHARE_KEYS, share.as_str())
-            .remove(&ITEMS, share.as_str());
+            .remove(&ITEMS, share.as_str())
+            .remove(&FOLDERS, share.as_str());
         batch.commit();
+    }
+
+    pub(crate) fn cache_folders(&self, share: &ShareId, folders: Vec<FolderResponse>) {
+        if let Some(cache) = self.cache() {
+            cache.put(&FOLDERS, share.as_str(), folders);
+        }
     }
 
     fn stored_items(&self, share: &ShareId) -> Option<CachedItems> {

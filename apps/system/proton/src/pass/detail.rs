@@ -1,12 +1,14 @@
 use jiff::Timestamp;
-use proton_vaults::{Field, IdentityField, IdentitySection, ItemType, OpenedItem, Section, Value};
+use proton_vaults::{
+    Entry, Field, IdentityField, IdentitySection, ItemType, Location, OpenedItem, Section, Value,
+};
 use rikka_app::prelude::*;
 use rikka_proton_pass::ExtraField;
 use rikka_widgets::{column, row};
 
 use crate::pass::emblem::emblem;
 use crate::pass::rows::{self, Row};
-use crate::pass::{Pass, Popup, list};
+use crate::pass::{Pass, Popup, list, marks, sheet};
 use crate::{pane, wording};
 
 pub(crate) fn view(vault: &Pass, opened: &OpenedItem) -> impl View {
@@ -38,21 +40,31 @@ const MENU: &str = "proton-pass-item";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Deed {
     Pin,
+    Move,
     Watch,
     History,
     Trash,
 }
 
 impl Deed {
-    const ALL: [Deed; 4] = [Deed::Pin, Deed::Watch, Deed::History, Deed::Trash];
+    const ALL: [Deed; 5] = [
+        Deed::Pin,
+        Deed::Move,
+        Deed::Watch,
+        Deed::History,
+        Deed::Trash,
+    ];
 
-    fn item(self, opened: &OpenedItem, watched: bool) -> MenuItem {
+    fn item(self, opened: &OpenedItem, watched: bool, movable: bool) -> MenuItem {
         match self {
             Deed::Pin => menu_item(match opened.pinned {
                 true => tr!("proton.pass.unpin"),
                 false => tr!("proton.pass.pin"),
             })
             .icon(MaterialSymbol::PUSH_PIN),
+            Deed::Move => menu_item(tr!("proton.pass.move-to"))
+                .icon(MaterialSymbol::DRIVE_FILE_MOVE)
+                .enabled(movable),
             Deed::Watch => menu_item(match watched {
                 true => tr!("proton.pass.exclude"),
                 false => tr!("proton.pass.include"),
@@ -105,10 +117,14 @@ pub(crate) fn deeds(vault: &Pass, opened: &OpenedItem) -> Element {
     let watched = !vault
         .entry_of(&opened.share, &opened.id)
         .is_some_and(|entry| entry.is_excluded());
+    let movable = vault
+        .vaults()
+        .vault(&opened.share)
+        .is_some_and(|vault| vault.writable);
 
     menu()
         .items(Deed::ALL.map(|deed| {
-            deed.item(opened, watched)
+            deed.item(opened, watched, movable)
                 .on_press(move |vault: &mut Pass| vault.did(deed))
         }))
         .on_dismiss(|vault: &mut Pass| vault.popped(None))
@@ -117,10 +133,15 @@ pub(crate) fn deeds(vault: &Pass, opened: &OpenedItem) -> Element {
 }
 
 fn heading(vault: &Pass, opened: &OpenedItem, tint: Color) -> impl View {
-    let vault_name = vault
-        .vaults()
-        .vault(&opened.share)
-        .map(|vault| vault.name.clone());
+    let at = vault
+        .entry_of(&opened.share, &opened.id)
+        .map_or_else(|| Location::vault(opened.share.clone()), Entry::location);
+    let filed = vault.vaults().vault(&at.share).map(|item_vault| {
+        (
+            marks::symbol_of(item_vault.icon),
+            sheet::place(vault.vaults(), &at),
+        )
+    });
 
     row! {
         emblem(
@@ -149,12 +170,15 @@ fn heading(vault: &Pass, opened: &OpenedItem, tint: Color) -> impl View {
                     .extent(Length::px(13.0))
                     .color(palette().text_muted);
                 text(list::named(opened.item_type)).caption().muted().no_wrap();
-                if let Some(name) = vault_name {
+                if let Some((symbol, place)) = filed {
                     text("·").caption().muted();
-                    icon(MaterialSymbol::SHIELD_LOCK)
-                        .extent(Length::px(13.0))
-                        .color(palette().text_muted);
-                    text(name).caption().muted().no_wrap();
+                    icon(match at.is_vault() {
+                        true => symbol,
+                        false => MaterialSymbol::FOLDER,
+                    })
+                    .extent(Length::px(13.0))
+                    .color(palette().text_muted);
+                    motion::swap(place.clone(), text(place).caption().muted().no_wrap()).shrink(1.0);
                 }
             }
             .gap(Space::TIGHT)

@@ -1,21 +1,31 @@
+mod carry;
 mod detail;
 mod editor;
 mod emblem;
+mod filing;
 mod history;
 mod list;
 mod marks;
 mod ops;
 mod rows;
+mod sheet;
+mod shelves;
 mod vaults;
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use proton_session::ErrorBanner;
-use proton_vaults::{Draft, Entry, ItemScope, ItemType, Logo, Logos, OpenedItem, SortKey, Vaults};
+use proton_vaults::{
+    Draft, Entry, Expansion, FolderAccess, ItemScope, ItemType, Location, Logo, Logos, OpenedItem,
+    Shelf, SortKey, Vaults,
+};
 use rikka_app::prelude::*;
+use rikka_proton_cache::{Cache, SINGLETON_ID, Slot};
 use rikka_proton_pass::{ItemId, ShareId};
 use rikka_ui::{Place, hash_of};
 use rikka_widgets::{column, row};
@@ -24,18 +34,35 @@ use crate::clients::Clients;
 use crate::pane;
 use crate::pass::detail::Deed;
 use crate::pass::editor::Editor;
+use crate::pass::filing::EXPANDED;
 use crate::pass::history::History;
+use crate::pass::sheet::FolderSheet;
 use crate::pass::vaults::VaultForm;
 use crate::workspace::{ProductState, Workspace, WorkspaceId};
 
 const TICK: Duration = Duration::from_secs(1);
 const TICK_KEY: &str = "pass.tick";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Popup {
     New,
     Sort,
     Deeds,
+    Shelf(Location),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Row {
+    All,
+    Shelf(Shelf),
+    Divider,
+    Trash,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Lift {
+    index: usize,
+    at: Point,
 }
 
 #[derive(Debug, State)]
@@ -44,6 +71,10 @@ pub(crate) struct Pass {
     workspace_id: WorkspaceId,
     vaults: Vaults,
     logos: Logos,
+    access: Option<FolderAccess>,
+    expansion: Expansion,
+    expanded: Slot<Vec<Location>>,
+    lifting: Rc<Cell<Option<Lift>>>,
     visible: Range<usize>,
     chosen: Option<(ShareId, ItemId)>,
     opened: Option<OpenedItem>,
@@ -63,6 +94,8 @@ pub(crate) struct Pass {
     form: Option<VaultForm>,
     #[state]
     history: Option<History>,
+    #[state]
+    sheet: Option<FolderSheet>,
 }
 
 impl Pass {
@@ -70,12 +103,16 @@ impl Pass {
         self.clients = clients;
     }
 
-    pub(crate) fn new(clients: Clients, workspace_id: WorkspaceId) -> Pass {
+    pub(crate) fn new(clients: Clients, cache: &Cache, workspace_id: WorkspaceId) -> Pass {
         Pass {
             clients,
             workspace_id,
             vaults: Vaults::new(),
             logos: Logos::new(),
+            access: None,
+            expansion: Expansion::default(),
+            expanded: cache.slot(&EXPANDED, SINGLETON_ID),
+            lifting: Rc::default(),
             visible: 0..0,
             chosen: None,
             opened: None,
@@ -92,6 +129,7 @@ impl Pass {
             editor: None,
             form: None,
             history: None,
+            sheet: None,
         }
     }
 
@@ -149,6 +187,14 @@ impl Pass {
         self.history.as_ref()
     }
 
+    pub(crate) fn sheet(&self) -> Option<&FolderSheet> {
+        self.sheet.as_ref()
+    }
+
+    pub(crate) fn lifting(&self) -> &Rc<Cell<Option<Lift>>> {
+        &self.lifting
+    }
+
     pub(crate) fn entry_of(&self, share: &ShareId, id: &ItemId) -> Option<&Entry> {
         self.vaults.entry(share, id)
     }
@@ -157,8 +203,15 @@ impl Pass {
         self.popup = popup;
     }
 
-    pub(crate) fn is_popped(&self, popup: Popup) -> bool {
-        self.popup == Some(popup)
+    pub(crate) fn is_popped(&self, popup: &Popup) -> bool {
+        self.popup.as_ref() == Some(popup)
+    }
+
+    pub(crate) fn shelf_menu(&self) -> Option<&Location> {
+        match &self.popup {
+            Some(Popup::Shelf(at)) => Some(at),
+            _ => None,
+        }
     }
 
     pub(crate) fn tells_more(&self) -> bool {
@@ -206,14 +259,14 @@ impl Pass {
         self.revealed.contains(key)
     }
 
-    pub(crate) fn reveal(&mut self, key: String) {
+    pub(crate) fn reveal_field(&mut self, key: String) {
         if !self.revealed.remove(&key) {
             self.revealed.insert(key);
         }
     }
 
-    pub(crate) fn choose(&mut self, share: Option<ShareId>) {
-        self.vaults.select(share);
+    pub(crate) fn choose(&mut self, at: Option<Location>) {
+        self.vaults.select(at);
         self.close();
         self.want_logos();
     }
@@ -224,15 +277,40 @@ impl Pass {
         self.want_logos();
     }
 
-    pub(crate) fn shelf_at(&self) -> usize {
-        let vaults = self.vaults.vaults();
+    pub(crate) fn rows(&self) -> Vec<Row> {
+        let mut rows = vec![Row::All];
+        rows.extend(
+            self.vaults
+                .shelves(&self.expansion)
+                .into_iter()
+                .map(Row::Shelf),
+        );
+        rows.push(Row::Divider);
+        rows.push(Row::Trash);
+        rows
+    }
+
+    pub(crate) fn shelf_at(&self, rows: &[Row]) -> usize {
         if self.vaults.scope() == ItemScope::Trash {
-            return vaults.len() + 2;
+            return rows.len() - 1;
         }
-        self.vaults
-            .selected()
-            .and_then(|share| vaults.iter().position(|vault| &vault.share == share))
-            .map_or(0, |at| at + 1)
+        let Some(chosen) = self.vaults.selected() else {
+            return 0;
+        };
+        let ancestors = self
+            .vaults
+            .path(chosen)
+            .into_iter()
+            .rev()
+            .map(|folder| folder.location())
+            .chain(std::iter::once(Location::vault(chosen.share.clone())));
+        std::iter::once(chosen.clone())
+            .chain(ancestors)
+            .find_map(|at| {
+                rows.iter()
+                    .position(|row| matches!(row, Row::Shelf(shelf) if shelf.at == at))
+            })
+            .unwrap_or(0)
     }
 
     pub(crate) fn shelf_name(&self) -> u64 {
@@ -243,14 +321,11 @@ impl Pass {
     }
 
     pub(crate) fn shelve(&mut self, at: usize) {
-        let vaults = self.vaults.vaults();
-        match at {
-            0 => self.choose(None),
-            at if at <= vaults.len() => {
-                let share = vaults[at - 1].share.clone();
-                self.choose(Some(share));
-            }
-            _ => self.show(ItemScope::Trash),
+        match self.rows().into_iter().nth(at) {
+            Some(Row::All) => self.choose(None),
+            Some(Row::Shelf(shelf)) => self.choose(Some(shelf.at)),
+            Some(Row::Trash) => self.show(ItemScope::Trash),
+            Some(Row::Divider) | None => skip_view(),
         }
     }
 
@@ -286,30 +361,43 @@ impl Pass {
     }
 
     pub(crate) fn write(&mut self, item_type: ItemType) {
-        let Some(share) = self.where_to() else {
+        let Some(at) = self.where_to() else {
             return;
         };
         self.form = None;
-        self.editor = Some(Editor::from_draft(Draft::fresh(share.clone(), item_type)));
+        let share = at.share.clone();
+        self.editor = Some(Editor::from_draft(Draft::fresh(at, item_type)));
         if item_type == ItemType::Alias {
             self.ask_choices(share);
         }
     }
 
+    pub(crate) fn spots(&self) -> Vec<(Location, String)> {
+        let filing = self.folder_access().allowed;
+        let mut spots = Vec::new();
+        for vault in self.vaults.vaults().iter().filter(|vault| vault.writable) {
+            let at = Location::vault(vault.share.clone());
+            spots.push((at, vault.name.clone()));
+            let Some(tree) = self.vaults.folders(&vault.share).filter(|_| filing) else {
+                continue;
+            };
+            for (_, folder) in tree.walk() {
+                let at = folder.location();
+                spots.push((at.clone(), sheet::place(&self.vaults, &at)));
+            }
+        }
+        spots
+    }
+
     pub(crate) fn file_in(&mut self, at: usize) {
-        let Some(share) = self
-            .vaults
-            .vaults()
-            .get(at)
-            .map(|vault| vault.share.clone())
-        else {
+        let Some((spot, _)) = self.spots().into_iter().nth(at) else {
             return;
         };
         let Some(editor) = self.editor.as_mut() else {
             return;
         };
-        editor.move_to(share.clone());
-        if editor.needs_choices() {
+        let share = spot.share.clone();
+        if editor.move_to(spot) && editor.needs_choices() {
             self.ask_choices(share);
         }
     }
@@ -327,6 +415,7 @@ impl Pass {
     }
 
     pub(crate) fn edit_vault(&mut self, share: &ShareId) {
+        self.popup = None;
         let Some(vault) = self.vaults.vault(share) else {
             return;
         };
@@ -370,6 +459,7 @@ impl Pass {
         self.popup = None;
         match deed {
             Deed::Pin => self.pin(),
+            Deed::Move => self.begin_move(),
             Deed::Watch => self.watch(),
             Deed::History => self.show_history(),
             Deed::Trash => self.throw(),
@@ -380,13 +470,24 @@ impl Pass {
         self.history = None;
     }
 
-    fn where_to(&self) -> Option<ShareId> {
-        self.vaults.selected().cloned().or_else(|| {
-            self.vaults
-                .vaults()
-                .first()
-                .map(|vault| vault.share.clone())
-        })
+    fn where_to(&self) -> Option<Location> {
+        let writable =
+            |share: &ShareId| self.vaults.vault(share).is_some_and(|vault| vault.writable);
+        let filing = self.folder_access().allowed;
+        self.vaults
+            .selected()
+            .filter(|at| writable(&at.share))
+            .map(|at| match filing {
+                true => at.clone(),
+                false => Location::vault(at.share.clone()),
+            })
+            .or_else(|| {
+                self.vaults
+                    .vaults()
+                    .iter()
+                    .find(|vault| vault.writable)
+                    .map(|vault| Location::vault(vault.share.clone()))
+            })
     }
 
     fn entry(&self) -> Option<Entry> {
@@ -412,32 +513,43 @@ impl Pass {
 }
 
 pub(crate) fn view(vault: &Pass) -> impl View {
+    let rows = vault.rows();
+    let shelf = vault.shelf_at(&rows);
+
     row! {
-        list::vaults(vault);
+        shelves::view(vault, rows, shelf);
         rule_upright();
         column! {
             list::toolbar(vault);
             rule();
             pane::error_banner(&vault.error, |vault: &mut Pass| &mut vault.error);
-            list::view(vault).grow(1.0);
+            list::view(vault, shelf).grow(1.0);
         }
         .width(pane::LISTING)
         .fill_height();
         rule_upright();
         body(vault).grow(1.0).fill_height();
-        if vault.is_popped(Popup::New) {
+        if vault.is_popped(&Popup::New) {
             list::creations();
         }
-        if vault.is_popped(Popup::Sort) {
+        if vault.is_popped(&Popup::Sort) {
             list::sorts(vault.vaults().sorted());
         }
-        if vault.is_popped(Popup::Deeds)
+        if vault.is_popped(&Popup::Deeds)
             && let Some(opened) = vault.shown()
         {
             detail::deeds(vault, opened);
         }
+        if let Some(at) = vault.shelf_menu() {
+            shelves::shelf_menu(vault, at);
+        }
+        if let Some(shown) = vault.sheet() {
+            sheet::view(vault, shown);
+        }
     }
     .fill()
+    .build()
+    .keyed(sheet::STAGE)
 }
 
 fn body(vault: &Pass) -> Element {
@@ -454,7 +566,11 @@ fn content(vault: &Pass) -> Element {
         return vaults::view(form);
     }
     if let Some(editor) = vault.editor() {
-        return editor::view(editor, vault.vaults().vaults()).build();
+        let spots = match editor.is_new() {
+            true => vault.spots(),
+            false => Vec::new(),
+        };
+        return editor::view(editor, &spots).build();
     }
     if let Some(history) = vault.history() {
         return history::view(history).build();
