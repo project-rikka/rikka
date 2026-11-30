@@ -1,10 +1,9 @@
 use rikka_llm::wire::{self, Messages, Transport, listing};
 use rikka_llm::{Model, ModelInfo, Result};
-use rikka_llm_adapter::{Api, Keyed, KeyedConnection, Listing, Lookup};
+use rikka_llm_adapter::{Api, Keyed, KeyedConnection, Listing};
 
 const DEFAULT_VERSION: &str = "2026-10-21";
 const MODELS: &str = "https://api.anthropic.com/v1/models";
-const CATALOG: Lookup = Lookup::Exact("anthropic");
 
 pub type Anthropic = Keyed<AnthropicApi>;
 
@@ -87,7 +86,7 @@ pub(crate) fn listing(key: &str) -> Result<Listing> {
         .text("anthropic-version", DEFAULT_VERSION, "the API version")
         .build()?;
     let transport = Transport::new(wire::endpoint(MODELS)?, headers)?;
-    Ok(Listing::new(CATALOG, async move {
+    Ok(Listing::new(async move {
         listing::anthropic::models(&transport).await
     }))
 }

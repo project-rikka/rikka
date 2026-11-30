@@ -10,7 +10,7 @@ fn backend(id: &str) -> Backend {
 fn api_key_matches_keyed_backends() {
     let credential = Credential::keyed("notarealkey");
     assert!(backend("anthropic").holds(&credential));
-    assert!(backend("openai").holds(&credential));
+    assert!(backend("openrouter").holds(&credential));
     assert!(!backend("claude-code").holds(&credential));
 }
 

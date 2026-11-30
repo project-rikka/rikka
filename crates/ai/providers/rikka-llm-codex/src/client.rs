@@ -1,6 +1,6 @@
 use rikka_llm::wire::{self, Responses, ResponsesDialect, listing, random};
 use rikka_llm::{Meter, Model, Request};
-use rikka_llm_adapter::{Auth, Listing, Lookup, Result};
+use rikka_llm_adapter::{Auth, Listing, Result};
 use rikka_net::HeaderMap;
 
 use crate::allowance;
@@ -26,7 +26,6 @@ const AGENT: &str = concat!(
     ")"
 );
 const ORIGINATOR: &str = "codex-tui";
-const CATALOG: Lookup = Lookup::Exact("openai");
 
 pub(super) fn connect(auth: &Auth<'_, CodexCredentials>, model: &str) -> Result<Model> {
     let headers = wire::headers()
@@ -49,7 +48,7 @@ pub(super) fn listing(auth: &Auth<'_, CodexCredentials>) -> Result<Listing> {
         .set("originator", ORIGINATOR)
         .build()?;
     let transport = auth.transport(wire::endpoint(MODELS)?, headers)?;
-    Ok(Listing::new(CATALOG, async move {
+    Ok(Listing::new(async move {
         listing::codex::models(&transport).await
     }))
 }

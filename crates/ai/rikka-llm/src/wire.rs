@@ -7,7 +7,7 @@ pub use crate::cloud_code::CloudCode;
 pub use crate::completions::{Completions, CompletionsDialect};
 pub use crate::failure::translate;
 pub use crate::headers::{Headers, headers};
-pub use crate::listing::ListedModel;
+pub use crate::listing::{ListedModel, lineup};
 pub use crate::messages::Messages;
 pub use crate::provider::Call;
 pub use crate::responses::{Responses, ResponsesDialect};
@@ -18,7 +18,7 @@ pub mod random {
 }
 
 pub mod listing {
-    pub use crate::listing::{anthropic, cloud_code, codex, openai};
+    pub use crate::listing::{anthropic, cloud_code, codex};
 }
 
 pub type Reader = fn(&Value) -> Vec<Window>;

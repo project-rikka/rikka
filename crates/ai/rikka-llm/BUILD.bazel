@@ -27,6 +27,7 @@ rikka_test(
     deps = [
         ":rikka-llm",
         "//crates/ai/rikka-test-llm",
+        "@crates//:jiff",
         "@crates//:serde_json",
         "@crates//:tokio",
     ],

@@ -1,5 +1,5 @@
 use rikka_llm::Error;
-use rikka_llm_providers::{Anthropic, Endpoint, EndpointCredentials, OpenAi, OpenRouter};
+use rikka_llm_providers::{Anthropic, Endpoint, EndpointCredentials, OpenRouter};
 
 const KEY: &str = "notarealkey";
 
@@ -11,8 +11,8 @@ fn invalid_header_fails_at_build() {
             .header("a name with spaces", "value")
             .build()
             .expect_err("the name is not a header's"),
-        OpenAi::new(KEY)
-            .model("gpt-5.2")
+        OpenRouter::new(KEY)
+            .model("anthropic/claude-opus-5")
             .header("x-note", "a value with a \n in it")
             .build()
             .expect_err("the value is not a header's"),
@@ -25,7 +25,6 @@ fn invalid_header_fails_at_build() {
 fn model_is_required() {
     for error in [
         Anthropic::new(KEY).build().expect_err("no model was named"),
-        OpenAi::new(KEY).build().expect_err("no model was named"),
         OpenRouter::new(KEY)
             .build()
             .expect_err("no model was named"),

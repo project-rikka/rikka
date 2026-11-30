@@ -17,6 +17,7 @@ const COMPLETIONS: &str = "/chat/completions";
 const RESPONSES: &str = "/responses";
 const MODELS: &str = "/models";
 pub(crate) const VERSIONED: &str = "/v1";
+const OPENAI_HOST: &str = "api.openai.com";
 
 const LISTING_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -85,7 +86,7 @@ impl Endpoint {
             Wire::Responses => Responses::new(
                 Transport::new(self.under(RESPONSES)?, headers)?,
                 model,
-                ResponsesDialect::Compatible,
+                self.responses_dialect(),
             )
             .build(),
         })
@@ -144,6 +145,13 @@ impl Endpoint {
                 .response()
                 .await?;
             Ok(Checkup::new(listing, Some(named)))
+        }
+    }
+
+    fn responses_dialect(&self) -> ResponsesDialect {
+        match Url::parse(&self.base).is_ok_and(|url| url.host_str() == Some(OPENAI_HOST)) {
+            true => ResponsesDialect::OpenAi,
+            false => ResponsesDialect::Compatible,
         }
     }
 

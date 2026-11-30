@@ -15,5 +15,4 @@ pub use rikka_llm_anthropic::Anthropic;
 pub use rikka_llm_compatible::{
     Checkup, Endpoint, EndpointCredentials, Header, Listing, Offered, Wire,
 };
-pub use rikka_llm_openai::OpenAi;
 pub use rikka_llm_openrouter::OpenRouter;

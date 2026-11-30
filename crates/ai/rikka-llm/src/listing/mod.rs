@@ -1,7 +1,9 @@
 pub mod anthropic;
 pub mod cloud_code;
 pub mod codex;
-pub mod openai;
+mod lineup;
+
+pub use lineup::lineup;
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -167,12 +169,6 @@ fn output_tokens(value: &Value, field: &str) -> Option<u32> {
 
 fn efforts<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<Effort> {
     names.into_iter().filter_map(Effort::from_id).collect()
-}
-
-fn day_of_unix(seconds: i64) -> Option<Date> {
-    Timestamp::from_second(seconds)
-        .ok()
-        .map(|moment| moment.to_zoned(TimeZone::UTC).date())
 }
 
 fn day_of_rfc3339(text: &str) -> Option<Date> {

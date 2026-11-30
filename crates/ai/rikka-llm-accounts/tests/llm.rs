@@ -103,18 +103,17 @@ fn selection_survives_default_change() {
     let Some(mut llm) = desk.load() else {
         return;
     };
-    for name in ["anthropic", "openai"] {
-        llm.set_api_key(backend(name).into(), "notarealkey");
-    }
+    llm.set_api_key(backend("anthropic").into(), "notarealkey");
+    llm.set_credential(backend("antigravity"), antigravity("notarealtoken"));
     desk.write_settings(&listing(&[
         (
             "anthropic",
             &[("claude-opus-5-5", false), ("claude-sonnet-5-5", false)],
         ),
-        ("openai", &[("gpt-6.1-sol", false)]),
+        ("antigravity", &[("gemini-4-hydrogen", false)]),
     ]));
     let mut llm = desk.load().expect("the keyring kept running");
-    for name in ["anthropic", "openai"] {
+    for name in ["anthropic", "antigravity"] {
         let model = account(&llm, name).models()[0].id().to_owned();
         llm.set_model(backend(name).into(), &model);
     }
@@ -122,7 +121,7 @@ fn selection_survives_default_change() {
     llm.set_effort(Effort::High);
 
     let first = llm.selection().expect("selection should exist");
-    llm.select_account(backend("openai").into());
+    llm.select_account(backend("antigravity").into());
     llm.set_effort(Effort::Low);
     let second = llm.selection().expect("second selection should exist");
     let replacement = account(&llm, "anthropic").models()[1].id().to_owned();
@@ -130,7 +129,7 @@ fn selection_survives_default_change() {
 
     assert_eq!(first.account(), backend("anthropic").into());
     assert_eq!(first.effort(), Effort::High);
-    assert_eq!(second.account(), backend("openai").into());
+    assert_eq!(second.account(), backend("antigravity").into());
     assert_eq!(second.effort(), Effort::Low);
     assert_eq!(llm.selection().as_ref(), Some(&second));
     for selection in [&first, &second] {
@@ -159,8 +158,8 @@ fn missing_account_has_no_fallback() {
     };
     assert!(matches!(llm.connect(), Err(Error::Unconfigured)));
 
-    llm.set_api_key(backend("openai").into(), "notarealkey");
-    llm.select_account(backend("openai").into());
+    llm.set_api_key(backend("anthropic").into(), "notarealkey");
+    llm.select_account(backend("anthropic").into());
     let selection = Selection::new(backend("codex"), "gpt-5.3-codex", Effort::High);
     assert!(matches!(
         selection.connect(&llm),

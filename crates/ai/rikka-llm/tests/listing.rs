@@ -1,4 +1,4 @@
-use rikka_llm::wire::listing::{anthropic, cloud_code, codex, openai};
+use rikka_llm::wire::listing::{anthropic, cloud_code, codex};
 use rikka_llm::wire::{ListedModel, Transport, endpoint, headers};
 use rikka_llm::{Effort, Error, ServerTool, ThinkingOff};
 use rikka_test_llm::{Exchange, Reply, Server};
@@ -106,33 +106,6 @@ async fn anthropic_listing_follows_pages_and_reads_capabilities() {
     assert!(listed[1].is_deprecated());
     assert_eq!(listed[1].efforts(), None);
     assert_eq!(listed[1].server_tools(), None);
-}
-
-#[tokio::test]
-async fn openai_listing_reads_release_and_shutdown() {
-    let (_server, transport) = serving(|_| {
-        json!({
-            "object": "list",
-            "data": [
-                { "id": "gpt-6.1-sol", "created": 1_790_640_000, "owned_by": "openai", "shutdown_date": null },
-                { "id": "gpt-5.5", "created": 1_776_902_400, "owned_by": "openai", "shutdown_date": "2026-12-01" },
-                { "id": " ", "created": 1_776_902_400 }
-            ]
-        })
-    });
-
-    let listed = openai::models(&transport)
-        .await
-        .expect("listing should be read");
-
-    let ids: Vec<&str> = listed.iter().map(ListedModel::id).collect();
-    assert_eq!(ids, ["gpt-6.1-sol", "gpt-5.5"]);
-    assert_eq!(released(&listed[0]).as_deref(), Some("2026-09-29"));
-    assert!(!listed[0].is_deprecated() && listed[1].is_deprecated());
-    assert_eq!(
-        (listed[0].name(), listed[0].context(), listed[0].efforts()),
-        (None, None, None)
-    );
 }
 
 #[tokio::test]
@@ -288,7 +261,6 @@ async fn listing_without_its_models_is_malformed() {
 
     for listed in [
         anthropic::models(&transport).await,
-        openai::models(&transport).await,
         codex::models(&transport).await,
         cloud_code::models(&transport, "projects/42").await,
     ] {

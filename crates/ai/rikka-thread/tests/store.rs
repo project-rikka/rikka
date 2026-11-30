@@ -84,7 +84,7 @@ fn conversation_settings_survive_reopen() {
         ..Usage::default()
     });
     let mut second = going("two");
-    second.select(selection("openai", "gpt", Effort::Low));
+    second.select(selection("codex", "gpt", Effort::Low));
     store.keep(&first);
     store.keep(&second);
     drop(store);

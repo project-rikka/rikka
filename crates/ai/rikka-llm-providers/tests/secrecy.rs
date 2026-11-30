@@ -5,8 +5,7 @@ use rikka_llm_antigravity::AntigravityCredentials;
 use rikka_llm_claude_code::ClaudeCodeCredentials;
 use rikka_llm_codex::CodexCredentials;
 use rikka_llm_providers::{
-    Anthropic, Backend, Credential, Endpoint, EndpointCredentials, Header, OpenAi, OpenRouter,
-    Renewal,
+    Anthropic, Backend, Credential, Endpoint, EndpointCredentials, Header, OpenRouter, Renewal,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -60,7 +59,6 @@ fn credentials_are_stored_but_redacted() {
 fn api_key_is_redacted() {
     let builders = [
         format!("{:?}", Anthropic::new(SECRET).model("claude-opus-5")),
-        format!("{:?}", OpenAi::new(SECRET).model("gpt-5.2")),
         format!(
             "{:?}",
             OpenRouter::new(SECRET).model("anthropic/claude-opus-5")
@@ -73,7 +71,6 @@ fn api_key_is_redacted() {
 
     let models = [
         Anthropic::new(SECRET).model("claude-opus-5").build(),
-        OpenAi::new(SECRET).model("gpt-5.2").build(),
         OpenRouter::new(SECRET)
             .model("anthropic/claude-opus-5")
             .build(),

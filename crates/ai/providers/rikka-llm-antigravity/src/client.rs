@@ -2,7 +2,7 @@ use serde_json::json;
 
 use rikka_llm::wire::{self, CloudCode, listing, random};
 use rikka_llm::{Error, Meter, Model, ModelInfo};
-use rikka_llm_adapter::{Auth, Listing, Lookup, Result};
+use rikka_llm_adapter::{Auth, Listing, Result};
 
 use crate::allowance;
 use crate::auth::AntigravityCredentials;
@@ -13,7 +13,6 @@ const GENERATE: &str = "/v1internal:generateContent";
 const STREAM: &str = "/v1internal:streamGenerateContent?alt=sse";
 const MODELS: &str = "/v1internal:fetchAvailableModels";
 const QUOTA_SUMMARY: &str = "/v1internal:retrieveUserQuotaSummary";
-const CATALOG: Lookup = Lookup::Prefix(&["google", "anthropic", "openai"]);
 
 pub(super) fn connect(auth: &Auth<'_, AntigravityCredentials>, model: &ModelInfo) -> Result<Model> {
     let project = project(auth)?;
@@ -34,7 +33,7 @@ pub(super) fn listing(auth: &Auth<'_, AntigravityCredentials>) -> Result<Listing
     let project = project(auth)?;
     let headers = wire::headers().json().build()?;
     let transport = auth.transport(wire::endpoint_under(BASE_URL, MODELS)?, headers)?;
-    Ok(Listing::new(CATALOG, async move {
+    Ok(Listing::new(async move {
         hub::refresh().await;
         listing::cloud_code::models(&transport, &project).await
     }))

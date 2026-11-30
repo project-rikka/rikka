@@ -1,6 +1,6 @@
 use rikka_llm::wire::{self, Messages, listing};
 use rikka_llm::{Meter, Model, ModelInfo};
-use rikka_llm_adapter::{Auth, Listing, Lookup, Result};
+use rikka_llm_adapter::{Auth, Listing, Result};
 use serde_json::{Value, json};
 
 use crate::allowance;
@@ -14,7 +14,6 @@ const VERSION: &str = "2023-06-01";
 const AGENT: &str = "claude-cli/2.1.322 (external, cli)";
 const OAUTH_BETA: &str = "oauth-2025-04-20";
 const ACCEPTS: &str = "application/json, text/plain, */*";
-const CATALOG: Lookup = Lookup::Exact("anthropic");
 
 const IDENTITY: &str = "You are Claude Code, Anthropic's official CLI for Claude.";
 
@@ -43,7 +42,7 @@ pub(super) fn listing(auth: &Auth<'_, ClaudeCodeCredentials>) -> Result<Listing>
         .accept(ACCEPTS)
         .build()?;
     let transport = auth.transport(wire::endpoint(MODELS)?, headers)?;
-    Ok(Listing::new(CATALOG, async move {
+    Ok(Listing::new(async move {
         listing::anthropic::models(&transport).await
     }))
 }

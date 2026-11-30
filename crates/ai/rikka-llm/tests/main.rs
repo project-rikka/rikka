@@ -2,6 +2,7 @@ mod cloud_code;
 mod completions;
 mod deferral;
 mod failures;
+mod lineup;
 mod listing;
 mod messages;
 mod responses;
