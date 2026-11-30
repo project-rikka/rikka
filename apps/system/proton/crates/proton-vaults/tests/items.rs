@@ -193,3 +193,30 @@ fn debug_output_hides_secrets() {
         assert!(!output.contains("person@proton.me"), "{output}");
     }
 }
+
+#[test]
+fn logo_domain_comes_from_the_web_host() {
+    let websites = [
+        (
+            "https://accounts.Google.com/signin?next=1",
+            Some("accounts.google.com"),
+        ),
+        ("http://example.org:8080/path", Some("example.org")),
+        ("github.com", Some("github.com")),
+        ("  proton.me/mail  ", Some("proton.me")),
+        ("https://bücher.de", Some("xn--bcher-kva.de")),
+        ("https://example.com./", Some("example.com")),
+        ("android://com.example.app", None),
+        ("https://192.168.1.1/admin", None),
+        ("http://[::1]:3000", None),
+        ("http://localhost:3000", None),
+        ("mailto:person@proton.me", None),
+        ("", None),
+    ];
+
+    for (website, expected) in websites {
+        let mut login = entry("vault-1", "item-1", "Login", ItemType::Login);
+        login.website = Some(website.to_owned());
+        assert_eq!(login.domain().as_deref(), expected, "{website}");
+    }
+}

@@ -4,6 +4,7 @@ use rikka_app::prelude::*;
 use rikka_proton_pass::ExtraField;
 use rikka_widgets::{column, row};
 
+use crate::pass::emblem::emblem;
 use crate::pass::rows::{self, Row};
 use crate::pass::{Pass, Popup, list};
 use crate::{pane, wording};
@@ -122,7 +123,11 @@ fn heading(vault: &Pass, opened: &OpenedItem, tint: Color) -> impl View {
         .map(|vault| vault.name.clone());
 
     row! {
-        pane::avatar(&wording::initial(&opened.title), tint);
+        emblem(
+            &wording::initial(&opened.title),
+            tint,
+            vault.logo_of(&opened.share, &opened.id),
+        );
         column! {
             row! {
                 text(opened.title.clone()).title().semibold().grow(1.0);

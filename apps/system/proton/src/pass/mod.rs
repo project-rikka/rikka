@@ -1,5 +1,6 @@
 mod detail;
 mod editor;
+mod emblem;
 mod history;
 mod list;
 mod marks;
@@ -8,11 +9,12 @@ mod rows;
 mod vaults;
 
 use std::collections::HashSet;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
 use proton_session::ErrorBanner;
-use proton_vaults::{Draft, Entry, ItemScope, ItemType, OpenedItem, SortKey, Vaults};
+use proton_vaults::{Draft, Entry, ItemScope, ItemType, Logo, Logos, OpenedItem, SortKey, Vaults};
 use rikka_app::prelude::*;
 use rikka_proton_pass::{ItemId, ShareId};
 use rikka_ui::{Place, hash_of};
@@ -41,6 +43,8 @@ pub(crate) struct Pass {
     clients: Clients,
     workspace_id: WorkspaceId,
     vaults: Vaults,
+    logos: Logos,
+    visible: Range<usize>,
     chosen: Option<(ShareId, ItemId)>,
     opened: Option<OpenedItem>,
     search: TextDocument,
@@ -71,6 +75,8 @@ impl Pass {
             clients,
             workspace_id,
             vaults: Vaults::new(),
+            logos: Logos::new(),
+            visible: 0..0,
             chosen: None,
             opened: None,
             search: TextDocument::new(""),
@@ -104,6 +110,23 @@ impl Pass {
 
     pub(crate) fn vaults(&self) -> &Vaults {
         &self.vaults
+    }
+
+    pub(crate) fn logos(&self) -> &Logos {
+        &self.logos
+    }
+
+    pub(crate) fn logo_of(&self, share: &ShareId, id: &ItemId) -> Option<&Logo> {
+        let domain = self.vaults.entry(share, id)?.domain()?;
+        self.logos.get(&domain)
+    }
+
+    pub(crate) fn showing(&mut self, visible: Range<usize>) {
+        if self.visible != visible {
+            self.visible = visible;
+            self.want_logos();
+        }
+        skip_view();
     }
 
     pub(crate) fn shown(&self) -> Option<&OpenedItem> {
@@ -192,11 +215,13 @@ impl Pass {
     pub(crate) fn choose(&mut self, share: Option<ShareId>) {
         self.vaults.select(share);
         self.close();
+        self.want_logos();
     }
 
     pub(crate) fn show(&mut self, scope: ItemScope) {
         self.vaults.show(scope);
         self.close();
+        self.want_logos();
     }
 
     pub(crate) fn shelf_at(&self) -> usize {
@@ -232,11 +257,13 @@ impl Pass {
     pub(crate) fn sort(&mut self, sorted: SortKey) {
         self.popup = None;
         self.vaults.sort(sorted);
+        self.want_logos();
     }
 
     pub(crate) fn look(&mut self) {
         let query = self.search.text();
         self.vaults.set_filter(query);
+        self.want_logos();
     }
 
     pub(crate) fn select(&mut self, at: usize) {
@@ -255,6 +282,7 @@ impl Pass {
         self.close();
         self.chosen = Some((entry.share.clone(), entry.id.clone()));
         self.open(&entry.share, &entry.id);
+        self.want_logos();
     }
 
     pub(crate) fn write(&mut self, item_type: ItemType) {
@@ -322,6 +350,7 @@ impl Pass {
         self.vaults
             .set_trashed(&share, std::slice::from_ref(&id), true);
         self.close();
+        self.want_logos();
         self.act(entry, false);
     }
 
@@ -333,6 +362,7 @@ impl Pass {
         self.vaults
             .set_trashed(&share, std::slice::from_ref(&id), false);
         self.close();
+        self.want_logos();
         self.act(entry, true);
     }
 

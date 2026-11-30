@@ -1,11 +1,11 @@
 use proton_codes::code_at;
-use proton_vaults::Strength;
+use proton_vaults::{Logo, Strength};
 use rikka_app::prelude::*;
 use rikka_markdown::markdown;
 use rikka_widgets::{column, row};
 
-use crate::pane;
 use crate::pass::Pass;
+use crate::pass::emblem::emblem;
 
 const ICON: f32 = 16.0;
 const ACTION: f32 = 14.0;
@@ -160,6 +160,7 @@ pub(crate) struct Cell {
     subtitle: String,
     initial: String,
     tint: Color,
+    logo: Option<Logo>,
     marks: Vec<Element>,
 }
 
@@ -169,11 +170,17 @@ pub(crate) fn cell(title: &str, subtitle: String, tint: Color) -> Cell {
         subtitle,
         initial: crate::wording::initial(title),
         tint,
+        logo: None,
         marks: Vec::new(),
     }
 }
 
 impl Cell {
+    pub(crate) fn logo(mut self, logo: Option<&Logo>) -> Cell {
+        self.logo = logo.cloned();
+        self
+    }
+
     pub(crate) fn mark(mut self, mark: impl View) -> Cell {
         self.marks.push(mark.build());
         self
@@ -187,12 +194,13 @@ impl From<Cell> for Element {
             subtitle,
             initial,
             tint,
+            logo,
             marks,
         } = cell;
 
         container(
             row! {
-                pane::avatar(&initial, tint);
+                emblem(&initial, tint, logo.as_ref());
                 column! {
                     row! {
                         text(title).label().no_wrap().grow(1.0);
