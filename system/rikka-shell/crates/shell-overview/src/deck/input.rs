@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use rikka_types::{Key, Modifiers, Point, PointerButton, Rect, ScrollDelta};
 use rikka_ui::{DRAG_SLOP, Event, EventCtx, ScrollPhase, ScrollSource};
 
-use super::{Deck, DeckState, Hit, Lead};
+use super::{Aim, Deck, DeckState, Hit, Lead};
 use crate::stage::Stage;
 use crate::swipe::{self, Sampler};
 
@@ -292,23 +292,16 @@ impl Deck {
     }
 
     fn step(&self, state: &mut DeckState, step: i32, ctx: &mut EventCtx<'_>) {
-        if step == 0 {
-            return;
+        if let Some(number) = self.stepped(step) {
+            self.show(state, number, ctx);
         }
-        self.aim(state, step);
-        ctx.run(move |stage: &mut Stage| stage.step(step));
-        ctx.request_paint();
     }
 
     fn show(&self, state: &mut DeckState, number: usize, ctx: &mut EventCtx<'_>) {
-        if let Some(at) = self
-            .board
-            .spaces
-            .iter()
-            .position(|space| space.number == number)
-        {
-            self.aim(state, at as i32 - self.board.showing as i32);
-        }
+        state.aim = Some(Aim {
+            number,
+            from: self.showing_number(),
+        });
         ctx.run(move |stage: &mut Stage| stage.show(number));
         ctx.request_paint();
     }
