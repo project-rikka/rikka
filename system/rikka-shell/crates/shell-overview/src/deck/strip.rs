@@ -1,19 +1,96 @@
 use rikka_session::gestures::Axis;
-use rikka_ui::{Curve, PaintCtx, Spring, is_exiting};
+use rikka_ui::{Curve, PaintCtx, Spring, is_exiting, motion};
 use shell_wallpaper::stage::{ARRIVING, DEPARTING, lerp};
 
-use super::{Aim, Deck, DeckState};
+use super::{Aim, Anchor, Deck, DeckState, Membership};
 use crate::swipe::{OPENING, PASSING, SwipeState};
 
 const SPREAD: &str = "spread";
 
 const STRIP: &str = "strip";
 
+const WEIGHT: &str = "weight";
+
 pub(super) const SETTLE: Curve = Curve::Spring(Spring::new(1.0, 420.0));
 
 const OVERRUN: f32 = 0.25;
 
+pub(super) struct Slots {
+    weights: Vec<f32>,
+    centers: Vec<f32>,
+    total: f32,
+    first_listed: f32,
+    last_listed: f32,
+}
+
+impl Slots {
+    pub(super) fn weight(&self, index: usize) -> f32 {
+        self.weights.get(index).copied().unwrap_or(0.0)
+    }
+
+    pub(super) fn at(&self, index: usize) -> f32 {
+        self.centers.get(index).copied().unwrap_or(0.0)
+    }
+
+    pub(super) fn total(&self) -> f32 {
+        self.total
+    }
+
+    fn track(&self, at: f32) -> f32 {
+        at.clamp(self.first_listed - OVERRUN, self.last_listed + OVERRUN)
+    }
+
+    fn nearest(&self, at: f32) -> Option<usize> {
+        self.centers
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| (*a - at).abs().total_cmp(&(*b - at).abs()))
+            .map(|(index, _)| index)
+    }
+}
+
 impl Deck {
+    pub(super) fn slots(&self, state: &DeckState, ctx: &mut PaintCtx<'_>) -> Slots {
+        let spaces = &self.board.spaces;
+        let weights: Vec<f32> = spaces
+            .iter()
+            .map(|space| {
+                let key = (WEIGHT, space.number);
+                let listed = space.membership == Membership::Listed;
+                match state.born {
+                    true => ctx.progress(key, listed, motion::GLIDE, motion::GLIDE),
+                    false => ctx.presence(key, listed, motion::GLIDE, motion::GLIDE),
+                }
+            })
+            .collect();
+        let drawn = spaces
+            .iter()
+            .zip(&weights)
+            .filter(|(space, weight)| space.membership == Membership::Listed || **weight > 0.0)
+            .map(|(space, _)| space.number);
+        self.board.drawn.redraw(drawn);
+        let mut centers = Vec::with_capacity(weights.len());
+        let mut total = 0.0;
+        for weight in &weights {
+            centers.push(total + (weight - 1.0) / 2.0);
+            total += weight;
+        }
+        let mut listed = spaces
+            .iter()
+            .zip(&centers)
+            .filter(|(space, _)| space.membership == Membership::Listed)
+            .map(|(_, center)| *center);
+        let first_listed = listed.next().unwrap_or(0.0);
+        let last_listed = listed.next_back().unwrap_or(first_listed);
+        Slots {
+            weights,
+            centers,
+            total,
+            first_listed,
+            last_listed,
+        }
+    }
+
     pub(super) fn init_scroll(&self, state: &mut DeckState, swiped: &SwipeState) {
         if std::mem::replace(&mut state.born, true) {
             return;
@@ -71,84 +148,83 @@ impl Deck {
     pub(super) fn focus(
         &self,
         state: &mut DeckState,
+        slots: &Slots,
         swiped: &SwipeState,
         spread: f32,
         pitch: f32,
         ctx: &mut PaintCtx<'_>,
     ) -> f32 {
-        let board = &self.board;
-        self.rebase(state, ctx);
-        let last = board.spaces.len().saturating_sub(1) as f32;
-        let clamp_to_track = |at: f32| at.clamp(-OVERRUN, last + OVERRUN);
+        let output = &self.board.output;
+        self.reanchor(state, slots, ctx);
 
-        match swiped {
-            SwipeState::Tracking(track) if track.sideways_on(&board.output) => {
-                let start = started(state, track.id);
-                let at = clamp_to_track(start + track.passed());
+        if let SwipeState::Released(track) = swiped
+            && track.sideways_on(output)
+            && state.passed != Some(track.id)
+        {
+            state.passed = Some(track.id);
+            let start = started(state, track.id);
+            state.aim = self.stepped(track.step()).map(|number| Aim {
+                number,
+                from: self.showing_number(),
+            });
+            ctx.fling(
+                STRIP,
+                slots.track(start + track.passed()),
+                track.speed / PASSING,
+            );
+        }
+        let followed = match swiped {
+            SwipeState::Tracking(track) if track.sideways_on(output) => {
+                Some(slots.track(started(state, track.id) + track.passed()))
+            }
+            _ => state
+                .scrolling
+                .as_ref()
+                .map(|scrolling| slots.track(scrolling.start + scrolling.travel / pitch.max(1.0))),
+        };
+        let (at, shown) = match followed {
+            Some(at) => {
                 ctx.jump(STRIP, at);
-                state.focus = at;
-                return at;
+                (at, at)
             }
-            SwipeState::Released(track)
-                if track.sideways_on(&board.output) && state.passed != Some(track.id) =>
-            {
-                state.passed = Some(track.id);
-                let start = started(state, track.id);
-                let at = clamp_to_track(start + track.passed());
-                let aimed = (board.showing as i32 + track.step()).clamp(0, last as i32) as usize;
-                state.aim = Some(Aim {
-                    at: aimed,
-                    showing: board.showing,
-                });
-                ctx.fling(STRIP, at, track.speed / PASSING);
+            None => {
+                let target = slots.at(self.target(state));
+                let at = ctx.animate_curve(STRIP, target, SETTLE);
+                (at, lerp(target, at, spread))
             }
-            _ => {}
-        }
-        if let Some(scrolling) = &state.scrolling {
-            let at = clamp_to_track(scrolling.start + scrolling.travel / pitch.max(1.0));
-            ctx.jump(STRIP, at);
-            state.focus = at;
-            return at;
-        }
-        let target = state
-            .aim
-            .filter(|aim| aim.showing == board.showing)
-            .map_or(board.showing, |aim| aim.at) as f32;
-        let at = ctx.animate_curve(STRIP, target, SETTLE);
+        };
         state.focus = at;
-        lerp(target, at, spread)
-    }
-
-    pub(super) fn aim(&self, state: &mut DeckState, step: i32) {
-        let last = self.board.spaces.len().saturating_sub(1) as i32;
-        let at = (self.board.showing as i32 + step).clamp(0, last) as usize;
-        state.aim = Some(Aim {
-            at,
-            showing: self.board.showing,
+        state.anchor = slots.nearest(at).map(|index| Anchor {
+            number: self.board.spaces[index].number,
+            at: slots.at(index),
         });
+        shown
     }
 
-    fn rebase(&self, state: &mut DeckState, ctx: &mut PaintCtx<'_>) {
-        let numbers = self.board.spaces.iter().map(|space| space.number);
-        if state.listed.iter().copied().eq(numbers.clone()) {
-            return;
+    fn target(&self, state: &mut DeckState) -> usize {
+        let showing = self.showing_number();
+        if state.aim.is_some_and(|aim| aim.from != showing) {
+            state.aim = None;
         }
-        let old = std::mem::replace(&mut state.listed, numbers.collect());
-        if old.is_empty() {
-            return;
-        }
-        let near = state.focus.round().clamp(0.0, (old.len() - 1) as f32);
-        let Some(number) = old.get(near as usize) else {
+        state
+            .aim
+            .and_then(|aim| self.index_of(aim.number))
+            .unwrap_or(self.board.showing)
+    }
+
+    fn reanchor(&self, state: &mut DeckState, slots: &Slots, ctx: &mut PaintCtx<'_>) {
+        let Some(anchor) = state.anchor else {
             return;
         };
-        let Some(now) = state
-            .listed
+        let Some(index) = self
+            .board
+            .spaces
             .iter()
-            .position(|clamp_to_track| clamp_to_track == number)
+            .position(|space| space.number == anchor.number)
         else {
             return;
         };
-        let by = now as f32 - near;
+        let by = slots.at(index) - anchor.at;
         if by == 0.0 {
             return;
         }
@@ -160,7 +236,6 @@ impl Deck {
         if let Some(scrolling) = &mut state.scrolling {
             scrolling.start += by;
         }
-        state.aim = None;
     }
 }
 

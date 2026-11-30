@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ use shell_kit::{CLOSE, Placement, framed};
 use shell_wallpaper::{self as wallpaper, Media};
 
 use crate::CAPABILITY;
-use crate::deck::{Backdrop, Board, Cards, Pane, Space};
+use crate::deck::{Backdrop, Board, Cards, Drawn, Membership, Pane, Space};
 use crate::shared::Shared;
 use crate::swipe::{SwipeState, Swipes};
 
@@ -32,6 +32,7 @@ pub(crate) struct Stage {
     passing: Swipes,
     last_backdrop: Option<BackdropSnapshot>,
     cards: Cards,
+    drawn: Drawn,
     #[state]
     live: Live,
 }
@@ -56,6 +57,7 @@ impl Stage {
             passing: Swipes::default(),
             last_backdrop: None,
             cards: Cards::default(),
+            drawn: Drawn::default(),
             live,
         }
     }
@@ -72,6 +74,7 @@ impl Stage {
             |stage: &mut Stage, state: Spaces| stage.workspaces = state,
         );
         stream(gestures::swipes(&seam), Stage::swiped);
+        stream(self.drawn.departures(), |_: &mut Stage, ()| {});
         self.load_wallpaper();
     }
 
@@ -97,14 +100,8 @@ impl Stage {
         );
     }
 
-    pub(crate) fn step(&mut self, step: i32) {
-        let listed = self.listed();
-        let at = listed
-            .iter()
-            .position(|number| *number == self.showing())
-            .unwrap_or(0);
-        let target = (at as i32 + step).clamp(0, listed.len() as i32 - 1) as usize;
-        if let Some(number) = listed.get(target).copied() {
+    fn step(&mut self, step: i32) {
+        if let Some(number) = stepped(&self.listed(), self.showing(), step) {
             self.show(number);
         }
     }
@@ -139,10 +136,7 @@ impl Stage {
         if let SwipeState::Released(track) = self.passing.handle_swipe(swipe, true)
             && track.sideways_on(&self.place.name)
         {
-            let step = track.step();
-            if step != 0 {
-                self.step(step);
-            }
+            self.step(track.step());
         }
     }
 
@@ -183,16 +177,29 @@ impl Stage {
         listed(&occupied, self.showing())
     }
 
+    fn spaces(&self) -> BTreeMap<usize, Membership> {
+        let mut spaces: BTreeMap<usize, Membership> = self
+            .listed()
+            .into_iter()
+            .map(|number| (number, Membership::Listed))
+            .collect();
+        for number in self.drawn.numbers() {
+            spaces.entry(number).or_insert(Membership::Leaving);
+        }
+        spaces
+    }
+
     pub(crate) fn board(&self) -> Board {
         let showing = self.showing();
-        let listed = self.listed();
-        let spaces: Vec<Space> = listed
-            .iter()
-            .map(|number| Space {
-                number: *number,
+        let spaces: Vec<Space> = self
+            .spaces()
+            .into_iter()
+            .map(|(number, membership)| Space {
+                number,
+                membership,
                 panes: self
                     .own_toplevels()
-                    .filter(|window| window.workspace == *number)
+                    .filter(|window| window.workspace == number)
                     .map(|window| Pane {
                         id: Arc::from(window.id.as_str()),
                         real: toplevels::local(window, &self.place),
@@ -201,9 +208,9 @@ impl Stage {
                     .collect(),
             })
             .collect();
-        let showing_at = listed
+        let showing_at = spaces
             .iter()
-            .position(|number| *number == showing)
+            .position(|space| space.number == showing)
             .unwrap_or(0);
         Board {
             selected: self.chosen(&spaces[showing_at]),
@@ -217,6 +224,7 @@ impl Stage {
             swipes: self.shared.swipes.clone(),
             cards: self.cards.clone(),
             frost: self.shared.frost.clone(),
+            drawn: self.drawn.clone(),
         }
     }
 
@@ -268,6 +276,15 @@ fn listed(occupied: &BTreeSet<usize>, showing: usize) -> Vec<usize> {
         numbers.insert(last + 1);
     }
     numbers.into_iter().collect()
+}
+
+pub(crate) fn stepped(listed: &[usize], showing: usize, step: i32) -> Option<usize> {
+    let at = listed.iter().position(|number| *number == showing)?;
+    let target = (at as i32 + step).clamp(0, listed.len() as i32 - 1) as usize;
+    listed
+        .get(target)
+        .copied()
+        .filter(|number| *number != showing)
 }
 
 fn send_request(

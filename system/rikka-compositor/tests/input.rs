@@ -11,6 +11,7 @@ use rikka_session::agent::{
 };
 use rikka_session::pointer::{self, PointerMode};
 use rikka_session::shortcuts::Shortcut;
+use rikka_session::workspaces;
 use rikka_wayland::{Host, Serial, SerialKind};
 use rikka_wayland_client::wl_pointer::ButtonState;
 use rikka_wayland_client::wl_seat::WlSeat;
@@ -211,6 +212,55 @@ fn on_demand_layer_returns_focus_on_unmap() {
     client.until("keyboard focus on remaining window", |recorded| {
         recorded.shell.keyboard_on == Some(first)
     });
+}
+
+#[test]
+fn closing_layer_focuses_window_on_switched_workspace() {
+    let harness = Harness::full(EXTENT, &[]);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let first = mapped(&mut client, 1, (60, 60), GREEN);
+    let first_id = first.surface.id();
+    client.until("keyboard focus on window of workspace 1", |recorded| {
+        recorded.shell.keyboard_on == Some(first_id)
+    });
+
+    show_workspace(&harness, 3);
+    let third = mapped(&mut client, 2, (60, 60), GREEN);
+    let third_id = third.surface.id();
+    client.until("keyboard focus on window of workspace 3", |recorded| {
+        recorded.shell.keyboard_on == Some(third_id)
+    });
+    show_workspace(&harness, 1);
+    client.until("keyboard focus back on window of workspace 1", |recorded| {
+        recorded.shell.keyboard_on == Some(first_id)
+    });
+
+    let (overview, layer) = keyed_layer(&mut client, 3, Level::Overlay, Keys::Exclusive);
+    let overview_id = overview.id();
+    client.until("keyboard focus on overview", |recorded| {
+        recorded.shell.keyboard_on == Some(overview_id)
+    });
+    show_workspace(&harness, 2);
+    show_workspace(&harness, 3);
+    client.roundtrip();
+    assert_eq!(
+        client.received.shell.keyboard_on,
+        Some(overview_id),
+        "overview keeps focus across switches"
+    );
+    layer.destroy();
+    overview.destroy();
+    client.until("keyboard focus on window of workspace 3", |recorded| {
+        recorded.shell.keyboard_on == Some(third_id)
+    });
+}
+
+fn show_workspace(harness: &Harness, number: usize) {
+    let _: () = harness.ask(
+        Request::new(workspaces::CAPABILITY, workspaces::SHOW)
+            .encode(&serde_json::json!({ "number": number })),
+    );
 }
 
 #[test]

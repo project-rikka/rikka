@@ -12,6 +12,19 @@ use super::Windows;
 use crate::context::{WindowsCtx, WindowsRef, input_ref, person, windows_ref};
 
 impl Windows {
+    fn topmost_shown(&self, on: Option<OutputId>) -> Option<WindowId> {
+        self.desktop
+            .stacking()
+            .rev()
+            .filter(|window| {
+                self.desktop
+                    .window(*window)
+                    .is_some_and(|record| record.visibility().shown() && record.surface().is_some())
+            })
+            .find(|window| on.is_none_or(|on| self.output_of(*window) == Some(on)))
+            .map(|window| self.tiling.tiled_representative(window))
+    }
+
     pub(crate) fn exclusive_layer_surface(&self) -> Option<SurfaceId> {
         self.desktop
             .outputs()
@@ -168,8 +181,6 @@ impl WindowsCtx<'_> {
         if windows_ref!(self).layer_holds_focus() {
             return;
         }
-        let on_display =
-            |window: &WindowId| on.is_none_or(|on| self.windows.output_of(*window) == Some(on));
         let pointed = self
             .windows
             .rules()
@@ -177,20 +188,8 @@ impl WindowsCtx<'_> {
             .focus_follows_pointer()
             .then(|| input_ref!(self).pointed_window(self.cursor.position()))
             .flatten()
-            .filter(on_display);
-        let next = pointed.or_else(|| {
-            self.windows
-                .desktop
-                .stacking()
-                .rev()
-                .filter(|window| {
-                    self.windows.desktop.window(*window).is_some_and(|record| {
-                        record.visibility().shown() && record.surface().is_some()
-                    })
-                })
-                .find(on_display)
-                .map(|window| self.windows.tiling.tiled_representative(window))
-        });
+            .filter(|window| on.is_none_or(|on| self.windows.output_of(*window) == Some(on)));
+        let next = pointed.or_else(|| self.windows.topmost_shown(on));
         self.focus_window(next);
     }
 
@@ -209,7 +208,10 @@ impl WindowsCtx<'_> {
             return;
         }
         if !back.is_some_and(|back| self.give_back(back)) {
-            self.refocus(None);
+            let active = windows_ref!(self)
+                .active_output()
+                .filter(|output| self.windows.topmost_shown(Some(*output)).is_some());
+            self.refocus(active);
         }
     }
 

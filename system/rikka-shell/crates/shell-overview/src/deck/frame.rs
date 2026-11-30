@@ -31,15 +31,14 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    pub(super) fn new(bounds: Rect, taskbar: Option<Shape>, count: usize) -> Frame {
+    pub(super) fn new(bounds: Rect, taskbar: Option<Shape>, count: f32) -> Frame {
         let stage = desktop(bounds, taskbar);
         let reserved = stage.rect.min_y() - bounds.min_y();
         let aspect = aspect(bounds.size);
         let room = stage.rect;
 
         let mut tall = (room.height() * THUMB_SHARE).clamp(THUMB_LEAST, THUMB_MOST);
-        let across =
-            |tall: f32| count as f32 * tall * aspect + count.saturating_sub(1) as f32 * THUMB_GAP;
+        let across = |tall: f32| count * tall * aspect + (count - 1.0).max(0.0) * THUMB_GAP;
         let widest = (room.width() - THUMBS_SIDE * 2.0).max(1.0);
         if across(tall) > widest {
             tall *= widest / across(tall);
@@ -69,24 +68,28 @@ impl Frame {
         }
     }
 
-    pub(super) fn card(&self, from_focus: f32, spread: f32) -> Rect {
+    pub(super) fn card(&self, from_focus: f32, weight: f32, spread: f32) -> Rect {
         let spread_rect = lerp_rect(self.output, self.card, spread);
         let pitch = lerp(self.output.width(), self.card.width() + CARD_GAP, spread);
-        spread_rect.translate(Point::new(from_focus * pitch, 0.0))
+        scaled(
+            spread_rect.translate(Point::new(from_focus * pitch, 0.0)),
+            weight,
+        )
     }
 
     pub(super) fn pitch(&self) -> f32 {
         self.card.width() + CARD_GAP
     }
 
-    pub(super) fn thumb(&self, index: usize, spread: f32) -> Rect {
+    pub(super) fn thumb(&self, at: f32, weight: f32, spread: f32) -> Rect {
         let rise = (THUMBS_TOP + self.thumb.height) * (1.0 - spread);
-        Rect::new(
-            self.thumbs_x + index as f32 * (self.thumb.width + THUMB_GAP),
+        let thumb = Rect::new(
+            self.thumbs_x + at * (self.thumb.width + THUMB_GAP),
             self.stage.rect.min_y() + THUMBS_TOP - rise,
             self.thumb.width,
             self.thumb.height,
-        )
+        );
+        scaled(thumb, weight)
     }
 
     pub(super) fn windows_area(&self) -> Rect {
@@ -126,5 +129,12 @@ pub(super) fn from_unit(unit: Rect, card: Rect) -> Rect {
         card.min_y() + unit.min_y() * card.height(),
         unit.width() * card.width(),
         unit.height() * card.height(),
+    )
+}
+
+pub(super) fn scaled(rect: Rect, by: f32) -> Rect {
+    Rect::from_center(
+        rect.center(),
+        Size::new(rect.width() * by, rect.height() * by),
     )
 }

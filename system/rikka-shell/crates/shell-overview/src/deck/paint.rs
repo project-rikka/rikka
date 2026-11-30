@@ -7,10 +7,10 @@ use rikka_types::{CornerRadii, Point, Rect, RoundedRect, Size, WindowView};
 use rikka_ui::{Curve, PaintCtx, Quad, Spring, is_exiting, motion, theme};
 use shell_wallpaper::stage::{CARD_RADIUS, RING_WIDTH, THUMB_RADIUS, draw_fitted_image, lerp_rect};
 
-use super::frame::{COLUMN_SPACING, Frame, ROW_SPACING, from_unit, unit_of};
+use super::frame::{COLUMN_SPACING, Frame, ROW_SPACING, from_unit, scaled, unit_of};
 use super::input::Spot;
-use super::strip::SETTLE;
-use super::{Deck, DeckState, Hit, Hits, Pane, Space};
+use super::strip::{SETTLE, Slots};
+use super::{Deck, DeckState, Hit, Hits, Membership, Pane, Space};
 
 const LIFT: f32 = 0.025;
 const SHRUNK: f32 = 0.88;
@@ -23,6 +23,7 @@ const LIFTING: Curve = Curve::Spring(Spring::new(1.0, 900.0));
 
 struct Painting<'a> {
     frame: Frame,
+    slots: Slots,
     spread: f32,
     focus: f32,
     theme: &'a Theme,
@@ -39,10 +40,11 @@ impl Deck {
         let theme = theme().clone();
         board.swipes.watch(ctx.handle());
         let swiped = board.swipes.now();
+        let slots = self.slots(state, ctx);
         self.init_scroll(state, &swiped);
         let spread = self.spread(state, &swiped, ctx);
-        let frame = Frame::new(bounds, board.backdrop.taskbar, board.spaces.len());
-        let focus = self.focus(state, &swiped, spread, frame.pitch(), ctx);
+        let frame = Frame::new(bounds, board.backdrop.taskbar, slots.total());
+        let focus = self.focus(state, &slots, &swiped, spread, frame.pitch(), ctx);
         state.spread = spread;
         board.frost.set(&board.output, spread);
         state.settled = spread >= 1.0 && !is_exiting();
@@ -52,6 +54,7 @@ impl Deck {
         };
         let painting = Painting {
             frame,
+            slots,
             spread,
             focus,
             theme: &theme,
@@ -76,7 +79,13 @@ impl Deck {
         let palette = painting.theme.palette();
         let dragged = state.drag.as_ref().map(|drag| Arc::clone(&drag.id));
         for (index, space) in self.board.spaces.iter().enumerate() {
-            let thumb = painting.frame.thumb(index, spread);
+            let weight = painting.slots.weight(index);
+            if weight <= 0.0 {
+                continue;
+            }
+            let thumb = painting
+                .frame
+                .thumb(painting.slots.at(index), weight, spread);
             let shape = RoundedRect::new(thumb, CornerRadii::uniform(THUMB_RADIUS));
             let current = index == self.board.showing;
             let aimed = painting.target == Some(space.number);
@@ -94,7 +103,7 @@ impl Deck {
                 None
             };
             let edge = ctx.fade(("thumb-edge", space.number), edge, motion::COLOR);
-            ctx.with_opacity(spread, |ctx| {
+            ctx.with_opacity(spread * weight, |ctx| {
                 ctx.draw_quad(
                     Quad::new(thumb)
                         .radius(THUMB_RADIUS)
@@ -124,7 +133,9 @@ impl Deck {
                     );
                 }
             });
-            state.hits.thumbs.push((space.number, thumb));
+            if space.membership == Membership::Listed {
+                state.hits.thumbs.push((space.number, thumb));
+            }
         }
     }
 
@@ -138,11 +149,14 @@ impl Deck {
         let space = self.board.spaces.get(index)?;
         let frame = &painting.frame;
         let spread = painting.spread;
-        let card = frame.card(index as f32 - painting.focus, spread);
+        let weight = painting.slots.weight(index);
+        let card = frame.card(painting.slots.at(index) - painting.focus, weight, spread);
         let current = index == self.board.showing;
-        let shown = card.intersects(&frame.stage.rect);
+        let shown = weight > 0.0 && card.intersects(&frame.stage.rect);
         if shown {
-            self.draw_card(space, card, current, state, painting, ctx);
+            ctx.with_opacity(weight, |ctx| {
+                self.draw_card(space, card, current, state, painting, ctx);
+            });
         }
 
         let settled_card = frame.settled_card();
@@ -216,7 +230,9 @@ impl Deck {
                     .stroke(RING_WIDTH, edge),
             );
         }
-        state.hits.cards.push((space.number, card));
+        if space.membership == Membership::Listed {
+            state.hits.cards.push((space.number, card));
+        }
     }
 
     fn resting(&self, pane: &Pane, unit: Rect, card: Rect, painting: &Painting<'_>) -> Rect {
@@ -344,13 +360,6 @@ fn held_size(size: Size) -> Size {
     let largest = size.width.max(size.height).max(1.0);
     let shrink = (HELD_MOST / largest).min(1.0);
     Size::new(size.width * shrink, size.height * shrink)
-}
-
-fn scaled(rect: Rect, by: f32) -> Rect {
-    Rect::from_center(
-        rect.center(),
-        Size::new(rect.width() * by, rect.height() * by),
-    )
 }
 
 struct Placed<'p> {

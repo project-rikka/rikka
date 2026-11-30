@@ -1,4 +1,5 @@
 mod cards;
+mod drawn;
 mod frame;
 mod input;
 mod paint;
@@ -9,6 +10,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 pub(crate) use cards::Cards;
+pub(crate) use drawn::Drawn;
 use input::{Drag, Dropped, Press, Scrolling, Spot};
 use paint::DeckLayout;
 use rikka_types::{Point, Rect};
@@ -18,6 +20,7 @@ use rikka_ui::{
 use shell_kit::DesktopFrost;
 use shell_kit::taskbar::Shape;
 
+use crate::stage::stepped;
 use crate::swipe::Swipes;
 
 pub(crate) struct Board {
@@ -29,11 +32,19 @@ pub(crate) struct Board {
     pub(super) swipes: Swipes,
     pub(crate) cards: Cards,
     pub(crate) frost: DesktopFrost,
+    pub(crate) drawn: Drawn,
 }
 
 pub(crate) struct Space {
     pub(crate) number: usize,
+    pub(crate) membership: Membership,
     pub(crate) panes: Vec<Pane>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Membership {
+    Listed,
+    Leaving,
 }
 
 pub(super) struct Pane {
@@ -71,7 +82,7 @@ impl Deck {
 #[derive(Debug, Default)]
 pub(crate) struct DeckState {
     born: bool,
-    listed: Vec<usize>,
+    anchor: Option<Anchor>,
     homes: HashMap<Arc<str>, usize>,
     laid: HashMap<usize, DeckLayout>,
     hits: Hits,
@@ -103,8 +114,14 @@ enum Lead {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Aim {
-    at: usize,
-    showing: usize,
+    number: usize,
+    from: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Anchor {
+    number: usize,
+    at: f32,
 }
 
 #[derive(Debug, Default)]
@@ -152,6 +169,24 @@ impl Deck {
             .spaces
             .get(self.board.showing)
             .map_or(1, |space| space.number)
+    }
+
+    fn index_of(&self, number: usize) -> Option<usize> {
+        self.board
+            .spaces
+            .iter()
+            .position(|space| space.number == number && space.membership == Membership::Listed)
+    }
+
+    fn stepped(&self, step: i32) -> Option<usize> {
+        let listed: Vec<usize> = self
+            .board
+            .spaces
+            .iter()
+            .filter(|space| space.membership == Membership::Listed)
+            .map(|space| space.number)
+            .collect();
+        stepped(&listed, self.showing_number(), step)
     }
 
     fn lifted<'a>(&'a self, state: &'a DeckState) -> Option<&'a Arc<str>> {
