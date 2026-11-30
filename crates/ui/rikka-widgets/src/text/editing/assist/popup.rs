@@ -135,10 +135,10 @@ impl Editing {
         if std::mem::take(&mut completing.unseen) {
             ctx.restart(SHOWING);
         }
-        let shown = ctx.progress(SHOWING, true, motion::BOUNCE, motion::POP_OUT);
+        let shown = ctx.progress(SHOWING, true, motion::POP, motion::POP_OUT);
         let completing = &*completing;
         ctx.topmost(|ctx| {
-            ctx.emerged(shown, dropped.pivot(), |ctx| {
+            ctx.popped(shown, dropped.pivot(), |ctx| {
                 paint_panel(ctx, completing, rect, row, template);
             });
         });

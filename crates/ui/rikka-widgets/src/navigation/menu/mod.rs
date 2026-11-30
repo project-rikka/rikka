@@ -11,7 +11,7 @@ use rikka_types::{Key, Modifiers, PointerButton, Rect};
 use rikka_ui::text::Label;
 use rikka_ui::{
     Action, Behavior, Command, Element, Event, EventCtx, IconSource, IntoHandler, Layout, Length,
-    PaintCtx, Style, Styled, View, Widget, emerge, send_command, theme,
+    PaintCtx, Style, Styled, View, Widget, pop, send_command, theme,
 };
 
 use crate::control::ControlSize;
@@ -552,7 +552,7 @@ impl View for Menu {
         let menu = Element::new(self);
         match still {
             true => menu,
-            false => menu.transition(emerge()),
+            false => menu.transition(pop()),
         }
     }
 }

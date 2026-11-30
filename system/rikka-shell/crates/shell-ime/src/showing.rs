@@ -27,12 +27,12 @@ impl Widget for Showing {
 
     fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
         let bounds = ctx.bounds();
-        let shown = ctx.progress(SHOWN, self.open, motion::BOUNCE, motion::POP_OUT);
+        let shown = ctx.progress(SHOWN, self.open, motion::POP, motion::POP_OUT);
         let pivot = match self.positioner.is_flipped() {
             true => Point::new(bounds.x(), bounds.max_y()),
             false => bounds.origin,
         };
-        ctx.emerge_subtree(shown, pivot);
+        ctx.pop_subtree(shown, pivot);
     }
 }
 
