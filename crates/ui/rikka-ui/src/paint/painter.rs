@@ -881,15 +881,7 @@ impl PaintCtx<'_> {
     }
 
     pub fn pop_subtree(&mut self, shown: f32, pivot: Point) {
-        self.pose_subtree(POPPED, shown.clamp(0.0, 1.0), pivot);
-    }
-
-    pub fn emerge_subtree(&mut self, shown: f32, pivot: Point) {
-        self.pose_subtree(EMERGED, shown.max(0.0), pivot);
-    }
-
-    fn pose_subtree(&mut self, from: Pose, shown: f32, pivot: Point) {
-        let pose = from.toward_rest(shown, Size::ZERO);
+        let pose = POPPED.toward_rest(shown.clamp(0.0, 1.0), Size::ZERO);
         self.set_subtree_opacity(pose.opacity);
         if pose.scale != 1.0 {
             self.set_subtree_scale(pose.scale, pivot);

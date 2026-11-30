@@ -27,7 +27,7 @@ pub(crate) fn paint(ctx: &mut PaintCtx<'_>, bubble: &Bubble) {
             Some(Entrance::AtOnce) => ctx.jump(SHOWN, 1.0_f32),
             None => {}
         }
-        let shown = ctx.progress(SHOWN, bubble.open, motion::BOUNCE, motion::POP_OUT);
+        let shown = ctx.progress(SHOWN, bubble.open, motion::POP, motion::POP_OUT);
         if shown <= 0.0 {
             return;
         }
@@ -45,7 +45,7 @@ pub(crate) fn paint(ctx: &mut PaintCtx<'_>, bubble: &Bubble) {
             placed.rect().height(),
         );
         ctx.topmost(|ctx| {
-            ctx.emerged(shown, placed.pivot(), |ctx| words.draw(ctx, rect));
+            ctx.popped(shown, placed.pivot(), |ctx| words.draw(ctx, rect));
         });
     });
 }
