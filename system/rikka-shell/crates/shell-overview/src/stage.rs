@@ -6,9 +6,7 @@ use rikka_seam::{Payload, Request, SeamClient, SeamError};
 use rikka_session::gestures::{self, Swipe};
 use rikka_session::toplevels::{Toplevel, ToplevelsClient};
 use rikka_session::workspaces::{self, COUNT, State as Spaces, WorkspacesClient};
-use rikka_ui::{
-    DurationToken, Element, State, skip_view, spawn, spawn_blocking, stream, stream_keyed,
-};
+use rikka_ui::{Element, State, skip_view, spawn, spawn_blocking, stream, stream_keyed};
 use shell_desk::Scene;
 use shell_desk::widgets::{Live, Mode};
 use shell_kit::taskbar::Shape;
@@ -20,8 +18,6 @@ use crate::CAPABILITY;
 use crate::deck::{Backdrop, Board, Cards, Pane, Space};
 use crate::shared::Shared;
 use crate::swipe::{SwipeState, Swipes};
-
-pub(crate) const EXIT_DURATION: DurationToken = DurationToken::Medium1;
 
 const ARRIVING: &str = "overview.wallpaper";
 

@@ -44,7 +44,7 @@ impl Deck {
         let frame = Frame::new(bounds, board.backdrop.taskbar, board.spaces.len());
         let focus = self.focus(state, &swiped, spread, frame.pitch(), ctx);
         state.spread = spread;
-        board.frost.set(&board.output, spread.min(1.0));
+        board.frost.set(&board.output, spread);
         state.settled = spread >= 1.0 && !is_exiting();
         state.hits = Hits {
             pitch: frame.pitch(),
@@ -245,7 +245,7 @@ impl Deck {
         let lift = ctx.animate_curve(("lift", &*pane.id), if lifted { 1.0 } else { 0.0 }, LIFTING);
         let rect = scaled(rect, 1.0 + LIFT * lift);
         let opacity = match pane.minimized {
-            true => painting.spread.min(1.0),
+            true => painting.spread,
             false => 1.0,
         };
         ctx.draw_window(WindowView::new(Arc::clone(&pane.id), rect).opacity(opacity));

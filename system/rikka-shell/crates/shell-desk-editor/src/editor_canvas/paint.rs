@@ -4,14 +4,15 @@ use desk_layout::Projection;
 use rikka_theme::{Corner, Theme};
 use rikka_types::{CornerRadii, Rect, RoundedRect, Size, WindowView};
 use rikka_ui::{
-    Curve, DurationToken, Easing, IconGlyph, MaterialSymbol, Motion, PaintCtx, Property, Quad,
-    is_exiting, motion, theme,
+    Curve, DurationToken, Easing, IconGlyph, MaterialSymbol, PaintCtx, Quad, is_exiting, motion,
+    theme,
 };
-use shell_wallpaper::stage::{CARD_RADIUS, RING_WIDTH, THUMB_RADIUS, draw_fitted_image};
+use shell_wallpaper::stage::{
+    ARRIVING, CARD_RADIUS, DEPARTING, RING_WIDTH, THUMB_RADIUS, draw_fitted_image,
+};
 
 use super::frame::Frame;
 use super::{EditorCanvas, EditorCanvasState, Hits, Thumb};
-use crate::EXIT_DURATION;
 use crate::session::Shot;
 const SILHOUETTE: f32 = 0.5;
 const SILHOUETTE_LEAST: f32 = 1.5;
@@ -21,8 +22,6 @@ const WINDOWS_GONE: f32 = 0.5;
 const SPREAD: &str = "spread";
 const SCROLL: &str = "scroll";
 
-const ARRIVING: Curve = Motion::enter(DurationToken::Medium2).curve(Property::Spatial);
-const DEPARTING: Curve = Motion::exit(EXIT_DURATION).curve(Property::Spatial);
 const WALLPAPER_FADE: Curve = Curve::Tween {
     easing: Easing::Standard,
     duration: DurationToken::Medium4,

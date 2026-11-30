@@ -5,12 +5,12 @@ mod inspector;
 
 use rikka_theme::Corner;
 use rikka_ui::{
-    Edge, Element, Inset, Length, Motion, Property, Space, Styled, Transition, View, is_exiting,
-    motion, offset, palette, slide,
+    Edge, Element, Inset, Length, Space, Styled, Transition, View, is_exiting, motion, offset,
+    palette, slide,
 };
 use rikka_widgets::{column, container};
+use shell_wallpaper::stage::DEPARTING;
 
-use crate::EXIT_DURATION;
 use crate::editor_canvas::frame::{EDGE, PANEL_WIDTH};
 use crate::stage::Editor;
 
@@ -56,6 +56,5 @@ pub(crate) fn view(editor: &Editor) -> Element {
 }
 
 fn beyond_edge() -> Transition {
-    (slide(Edge::Trailing) + offset(EDGE, 0.0))
-        .exit(Motion::exit(EXIT_DURATION).curve(Property::Spatial))
+    (slide(Edge::Trailing) + offset(EDGE, 0.0)).exit(DEPARTING)
 }

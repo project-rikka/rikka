@@ -7,10 +7,11 @@ use shell_kit::{
     DesktopFrost, Feature, KeyboardMode, PointerMode, PresenceService, Reach, Shell, SurfaceDesc,
     TOGGLE,
 };
+use shell_wallpaper::stage::EXIT_DURATION;
 
 use crate::shared::Shared;
 use crate::stage::Editor;
-use crate::{EXIT_DURATION, view};
+use crate::view;
 
 #[derive(Debug)]
 pub struct DeskEditor {
