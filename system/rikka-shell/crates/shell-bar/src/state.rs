@@ -115,11 +115,6 @@ impl Bar {
         self.shared.open();
     }
 
-    pub(super) fn assist(&mut self) {
-        self.shared.assist();
-        skip_view();
-    }
-
     pub(crate) fn unfold(&mut self, chevron: Rect) {
         let opening = self.opening(chevron);
         self.shared.fold.unfold(opening);

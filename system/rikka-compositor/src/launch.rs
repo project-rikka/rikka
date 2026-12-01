@@ -6,12 +6,11 @@ use rikka_compositor_pixels::SHM_FORMATS;
 use rikka_compositor_reactor::Reactor;
 use rikka_compositor_seat::{SeatProtocols, Seats};
 use rikka_compositor_selection::SelectionProtocols;
-use rikka_compositor_server::{Client, DisplayHandle};
+use rikka_compositor_server::DisplayHandle;
 use rikka_compositor_shell::{
     ForeignToplevelList, LayerShell, SessionLock, Shell, XdgShell, XwaylandShell,
 };
 use rikka_compositor_surface::{SurfaceProtocols, Surfaces};
-use rikka_session::agent;
 use rikka_session::profile::Profile;
 
 use crate::animation::Animations;
@@ -194,9 +193,8 @@ impl Launch {
         };
         let bindings = Bindings::read(settings.as_ref(), backend.switches_vt());
         let mut seats = Seats::new();
-        let person = seats.add(&display, PERSON_SEAT, keymap.clone());
-        let helper = seats.add_carried(&display, agent::SEAT, keymap, person, Client::is_agent);
-        let input = Input::new(rules, bindings, person, helper);
+        let person = seats.add(&display, PERSON_SEAT, keymap);
+        let input = Input::new(rules, bindings, person);
 
         let syncobj = backend.syncobj_device();
         enable_gpu_protocols(&display, &mut surfaces, backend.renderer(), syncobj);
@@ -251,10 +249,6 @@ impl Launch {
         compositor.displays_detected();
         let name = compositor.socket_name().to_owned();
         compositor.session.seam.listen(&name);
-        compositor
-            .input
-            .agent
-            .listen(&compositor.core.display, &name);
         if sealed {
             lock_ctx!(compositor).set_session_locked();
             session_ctx!(compositor).await_locker(FIRST_LOCKER_TIMEOUT);

@@ -1,5 +1,5 @@
+use ade_chat::{AmendActions, Attached, Chat, Labels};
 use rikka_app::prelude::*;
-use rikka_chat::{AmendActions, Attached, Chat, Labels};
 use rikka_llm::Effort;
 use rikka_llm_accounts::Selection;
 

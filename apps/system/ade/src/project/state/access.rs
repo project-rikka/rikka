@@ -1,12 +1,12 @@
 use std::path::Path;
 use std::rc::Rc;
 
+use ade_chat::{Models, Picking, Transcript};
+use ade_mcp::Hub;
+use ade_thread::{Attachment, Summary, Thread};
 use rikka_app::prelude::*;
-use rikka_chat::{Models, Picking, Transcript};
 use rikka_llm::Trouble;
 use rikka_llm_accounts::{Llm, Selection};
-use rikka_mcp::Hub;
-use rikka_thread::{Attachment, Summary, Thread};
 
 use crate::project::places::Places;
 use crate::project::runner::Runner;

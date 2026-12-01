@@ -40,11 +40,6 @@ impl Deferred {
     }
 
     #[must_use]
-    pub fn is_introduced(&self, kit: &str) -> bool {
-        self.tools.lock().introduced.contains(kit)
-    }
-
-    #[must_use]
     pub fn introduce(&self, kit: &str) -> bool {
         self.tools.lock().introduced.insert(kit.to_owned())
     }

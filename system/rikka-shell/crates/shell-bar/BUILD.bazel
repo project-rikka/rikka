@@ -3,14 +3,10 @@ load("//bazel/rust:defs.bzl", "rikka_library")
 rikka_library(
     name = "shell-bar",
     target_compatible_with = ["@platforms//os:linux"],
-    compile_data = [
-        "assets/nix-snowflake.svg",
-    ],
     visibility = [
         "//system/rikka-shell:__subpackages__",
     ],
     deps = [
-        "//crates/ai/rikka-assist",
         "//crates/ai/rikka-llm",
         "//crates/ai/rikka-llm-accounts",
         "//crates/ai/rikka-usage-bar",

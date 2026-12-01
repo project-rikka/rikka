@@ -8,7 +8,7 @@ rikka_library(
     ],
     deps = [
         "//apps/system/ade/crates/ade-scope",
-        "//crates/ai/rikka-tools",
+        "//apps/system/ade/crates/ade-tools",
         "//crates/foundation/rikka-sync",
     ],
 )
@@ -18,7 +18,7 @@ rikka_test(
     deps = [
         ":ade-guide",
         "//apps/system/ade/crates/ade-scope",
-        "//crates/ai/rikka-tools",
+        "//apps/system/ade/crates/ade-tools",
         "@crates//:tempfile",
     ],
 )

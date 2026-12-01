@@ -10,7 +10,6 @@ pub(super) fn schema() -> Schema {
 pub(super) fn follow(shell: Shell) -> Shell {
     let mut catalogs = rikka_i18n::embedded!()
         .embedded(rikka_widgets::CATALOGS)
-        .embedded(rikka_chat::CATALOGS)
         .embedded(rikka_llm_accounts::CATALOGS)
         .embedded(rikka_usage_bar::CATALOGS)
         .embedded(rikka_color_formats::CATALOGS);

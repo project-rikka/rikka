@@ -1,7 +1,7 @@
 use rikka_compositor_geometry::{Logical, Point, Rect};
 use rikka_compositor_input::PointerRestrictions;
 use rikka_compositor_protocols::wl_output::WlOutput;
-use rikka_compositor_seat::{SeatId, VirtualPointerInput};
+use rikka_compositor_seat::VirtualPointerInput;
 
 use super::pending::{AbsoluteSource, Moved, PendingEvent};
 use super::translate::scaled;
@@ -11,13 +11,9 @@ use crate::state::Compositor;
 impl Compositor {
     pub(super) fn virtual_pointer(
         &mut self,
-        seat: SeatId,
         output: Option<&WlOutput>,
         input: VirtualPointerInput,
     ) {
-        if seat == self.input.agent.seat() {
-            return self.agent_pointer(output, input);
-        }
         match input {
             VirtualPointerInput::Motion { delta, time } => {
                 let to = self
@@ -59,10 +55,7 @@ impl Compositor {
     }
 }
 
-pub(crate) fn stretch(
-    area: Rect<i32, Logical>,
-    fraction: Point<f64, Logical>,
-) -> Point<f64, Logical> {
+fn stretch(area: Rect<i32, Logical>, fraction: Point<f64, Logical>) -> Point<f64, Logical> {
     let area = area.to_f64();
     Point::new(
         area.loc.x + fraction.x * area.size.w,

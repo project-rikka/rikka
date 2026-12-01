@@ -90,7 +90,6 @@ fn menus(animate: &Animate) -> MenuBar {
                     .selected(animate.is_library_open()),
                 entry(Command::Inspector, tr!("animate.command.inspector"))
                     .selected(animate.is_inspector_open()),
-                entry(Command::Assistant, tr!("animate.command.assistant")),
                 entry(Command::NodeDock, tr!("animate.command.node_dock"))
                     .selected(animate.dock().shows_nodes()),
                 entry(Command::SplitDock, tr!("animate.command.split_dock"))

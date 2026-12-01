@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ade_chat::{Attached, Builtin, Gathered, Picking, gather, invoked, mentioned, needs_mcp};
+use ade_thread::{Ask, Attachment, ConnectedModel, DeskEvent, Reply, RunOutcome, Thread};
 use rikka_app::prelude::*;
-use rikka_chat::{Attached, Builtin, Gathered, Picking, gather, invoked, mentioned, needs_mcp};
 use rikka_llm::Effort;
 use rikka_llm_accounts::{AccountId, Selection};
-use rikka_thread::{Ask, Attachment, ConnectedModel, DeskEvent, Reply, RunOutcome, Thread};
 
 use crate::labels;
 use crate::project::act::given_with_setup;
@@ -31,7 +31,7 @@ pub(super) enum StartError {
     Message(Arc<str>),
 }
 
-fn unready(error: &rikka_thread::Error) -> Arc<str> {
+fn unready(error: &ade_thread::Error) -> Arc<str> {
     tr!("ade.chat.unready", reason = &error.to_string()).into()
 }
 
@@ -239,7 +239,7 @@ impl Project {
             );
             return;
         }
-        let mentions = mentioned(ask.sent_text());
+        let mentions = self.named_paths(mentioned(ask.sent_text()));
         if mentions.is_empty() && self.is_running() {
             self.ask(setup, ask, Vec::new());
             return;
@@ -254,6 +254,7 @@ impl Project {
                 attached,
                 mentions,
             }) => {
+                let mentions = self.named_paths(mentions);
                 if mentions.is_empty() && self.is_running() {
                     self.sending.set(false);
                     self.asked(setup, ask, attached);
@@ -349,9 +350,11 @@ impl Project {
 
     pub(super) fn converse(&mut self, ask: Ask, setup: &Setup) -> Result<(), StartError> {
         let (id, hired) = self.prepare(setup)?;
+        let pointed = self.apps.mentioned(&mentioned(ask.text()));
         let Some(runner) = self.runners.get_mut(&id) else {
             return Err(StartError::Silent);
         };
+        let ask = runner.connecting(&pointed, ask);
         runner
             .ask(hired, ask)
             .map_err(|error| StartError::Message(unready(&error)))?;
@@ -423,11 +426,15 @@ impl Project {
             return Ok(());
         }
 
+        let connection = self.runners.get(thread).map_or_else(
+            || self.apps.connection(),
+            |runner| runner.connection().clone(),
+        );
         let Some(made) = self
             .workspaces
             .get(root)
             .and_then(Workspace::assistant)
-            .map(|assistant| assistant.fresh())
+            .map(|assistant| assistant.fresh(connection.shelf().clone()))
         else {
             return Err(StartError::Silent);
         };
@@ -445,7 +452,7 @@ impl Project {
         let Some(held) = self.threads.take(thread) else {
             return Err(StartError::Silent);
         };
-        let runner = Runner::open(held, fitted, self.store.clone(), &self.handle);
+        let runner = Runner::open(held, fitted, connection, self.store.clone(), &self.handle);
         self.runners.insert(thread.to_owned(), runner);
         Ok(())
     }
@@ -547,7 +554,7 @@ impl Project {
         &mut self,
         thread: &str,
         setup: &Setup,
-        begin: impl FnOnce(&mut Runner, ConnectedModel) -> rikka_thread::Result<bool>,
+        begin: impl FnOnce(&mut Runner, ConnectedModel) -> ade_thread::Result<bool>,
     ) -> Result<bool, Arc<str>> {
         let Some(runner) = self.runners.get_mut(thread) else {
             return Ok(false);

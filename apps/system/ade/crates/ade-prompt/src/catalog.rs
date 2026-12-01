@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::OnceLock;
 
+use ade_tools::Naming;
 use rikka_prompt::{Facts, Prompt};
-use rikka_tools::Naming;
 
 use crate::error::{Error, Result};
 
@@ -18,6 +18,7 @@ const SKILLS: &str = include_str!("../../../prompts/skills.md");
 const COMPACT: &str = include_str!("../../../prompts/compact.md");
 const INTERJECTED: &str = include_str!("../../../prompts/interjected.md");
 const SUBAGENT: &str = include_str!("../../../prompts/subagent.md");
+const APP: &str = include_str!("../../../prompts/app.md");
 
 const TOOLS: [(&str, &str); 2] = [
     (AGENT, include_str!("../../../prompts/tools/agent.md")),
@@ -34,6 +35,7 @@ pub struct Prompts {
     compact: Prompt,
     interjected: Prompt,
     subagent: Prompt,
+    app: Prompt,
     tools: BTreeMap<&'static str, Prompt>,
 }
 
@@ -53,12 +55,13 @@ impl Prompts {
             compact: Prompt::read("compact", COMPACT)?,
             interjected: Prompt::read("interjected", INTERJECTED)?,
             subagent: Prompt::read("subagent", SUBAGENT)?,
+            app: Prompt::read("app", APP)?,
             tools,
         })
     }
 
     pub fn facts(&self, project: &Path, language: &str) -> Result<Facts> {
-        let mut facts = rikka_tools::facts_for(language)?;
+        let mut facts = ade_tools::facts_for(language)?;
         facts.set("project", project.display().to_string());
         for (stem, prompt) in &self.tools {
             facts.set(format!("{stem}_tool"), prompt.name());
@@ -107,8 +110,13 @@ impl Prompts {
     }
 
     #[must_use]
+    pub fn app(&self) -> &Prompt {
+        &self.app
+    }
+
+    #[must_use]
     pub fn naming(&self) -> Naming {
-        let mut naming = rikka_tools::naming().clone();
+        let mut naming = ade_tools::naming().clone();
         for (stem, prompt) in &self.tools {
             naming = naming.with(stem, prompt.name());
         }

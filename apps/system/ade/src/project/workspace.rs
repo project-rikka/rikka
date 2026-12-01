@@ -5,10 +5,10 @@ use std::time::{Duration, Instant};
 
 use ade_command::Commands;
 use ade_paths::Paths;
+use ade_thread::Assistant;
 use ade_tree::{Entry, Tree};
 use ade_watch::Watch;
 use rikka_app::prelude::*;
-use rikka_thread::Assistant;
 
 use crate::project::QUIET;
 use crate::project::act::given;

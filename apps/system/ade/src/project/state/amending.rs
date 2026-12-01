@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ade_chat::{Attached, Gathered, gather, kept_attachments, mentioned, needs_mcp};
+use ade_thread::{Ask, Attachment, History, RewindReport, Speaker, Turn};
 use rikka_app::prelude::*;
-use rikka_chat::{Attached, Gathered, gather, kept_attachments, mentioned, needs_mcp};
-use rikka_thread::{Ask, Attachment, History, RewindReport, Speaker, Turn};
 
 use crate::project::act::{given, given_with_setup};
 use crate::project::attaching;
@@ -98,6 +98,9 @@ impl Project {
             return;
         }
         self.keep(&thread);
+        if let Some(runner) = self.runners.get(&thread) {
+            runner.reconnect();
+        }
 
         self.sending.set(true);
         let resending = Resending {
@@ -107,7 +110,7 @@ impl Project {
             restoring,
         };
         if !needs_mcp(&self.hub, &ask) {
-            let mentions = mentioned(ask.sent_text());
+            let mentions = self.named_paths(mentioned(ask.sent_text()));
             self.resend(
                 resending,
                 Ok(Gathered {
@@ -133,6 +136,10 @@ impl Project {
     }
 
     fn resend(&mut self, resending: Resending, gathered: Result<Gathered, String>) {
+        let gathered = gathered.map(|gathered| Gathered {
+            mentions: self.named_paths(gathered.mentions),
+            ..gathered
+        });
         let root = self.selected_root();
         spawn_blocking(
             move || {

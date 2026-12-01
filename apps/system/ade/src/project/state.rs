@@ -1,5 +1,6 @@
 mod access;
 mod amending;
+mod apps;
 mod conversing;
 mod mcp;
 mod offers;
@@ -14,13 +15,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ade_chat::{Draft, Drafts, Models, Offers, Picking, Transcript};
+use ade_mcp::Hub;
+use ade_thread::{Attachment, Store, Summary, Thread};
 use rikka_app::prelude::*;
-use rikka_chat::{Draft, Drafts, Models, Offers, Picking, Transcript};
+use rikka_assist::Apps;
 use rikka_llm::Trouble;
 use rikka_llm_accounts::Selection;
-use rikka_mcp::Hub;
 use rikka_terminal::Report;
-use rikka_thread::{Attachment, Store, Summary, Thread};
 use rikka_ui::search::Action;
 
 use crate::project::act::given_with_setup;
@@ -69,6 +71,8 @@ pub(crate) struct Project {
     #[untracked]
     hub: Hub,
     #[untracked]
+    apps: Apps,
+    #[untracked]
     instruction: String,
     #[untracked]
     unreached: BTreeSet<String>,
@@ -114,6 +118,7 @@ impl Project {
             workspaces: Tracked::default(),
             runners: Runners::default(),
             hub: crate::project::hub(Some(&root)),
+            apps: setup.apps.clone(),
             instruction: String::new(),
             unreached: BTreeSet::new(),
             troubles: Vec::new(),
@@ -137,7 +142,7 @@ impl Project {
             sending: Tracked::new(false),
             handle: handle.clone(),
             terminals: Terminals::new(handle),
-            transcript: Transcript::new(ToolCallLabels),
+            transcript: Transcript::new(ToolCallLabels::new(setup.apps.clone())),
             error_message: Tracked::new(None),
             minute: Tracked::new(0),
             here: canonical_path(&root),
@@ -413,7 +418,7 @@ fn recall(project: PathBuf) {
 
 fn kept_in(project: &Path) -> Result<PathBuf, String> {
     let home = rikka_dirs::data_home().ok_or_else(|| tr!("ade.chat.homeless").to_string())?;
-    Ok(home.join(THREADS).join(rikka_thread::named(project)))
+    Ok(home.join(THREADS).join(ade_thread::named(project)))
 }
 
 impl std::fmt::Debug for Project {

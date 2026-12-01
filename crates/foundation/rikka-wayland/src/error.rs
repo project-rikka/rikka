@@ -8,8 +8,6 @@ pub enum Error {
     NoGlobal(&'static str),
     #[error("no wl_seat")]
     NoSeat,
-    #[error("no seat named `{0}`")]
-    SeatNotFound(String),
     #[error("wayland protocol error: {0}")]
     Protocol(String),
     #[error(transparent)]

@@ -16,7 +16,7 @@ pub(crate) use capture_ref::{CaptureRef, capture_ref};
 pub(crate) use input::{InputCtx, input_ctx};
 pub(crate) use input_ref::{InputRef, input_ref};
 pub(crate) use lock::{LockCtx, lock_ctx};
-pub(crate) use parts::{agent_seat, parts, person, seat_parts, selection_parts};
+pub(crate) use parts::{parts, person, seat_parts, selection_parts};
 pub(crate) use session::{SessionCtx, session_ctx};
 pub(crate) use session_ref::{SessionRef, session_ref};
 pub(crate) use switcher::{SwitcherCtx, switcher_ctx};

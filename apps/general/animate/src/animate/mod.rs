@@ -431,11 +431,6 @@ impl Animate {
         skip_view();
     }
 
-    pub(crate) fn open_assistant(&mut self) {
-        assistant::open_assistant();
-        skip_view();
-    }
-
     pub(crate) fn load(&mut self, paths: Vec<PathBuf>) {
         self.load_as(paths, Placement::Figure);
     }

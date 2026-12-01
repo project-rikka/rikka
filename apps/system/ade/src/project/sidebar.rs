@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
+use ade_thread::Summary;
 use rikka_app::prelude::*;
-use rikka_thread::Summary;
 use rikka_widgets::{column, row};
 
 use crate::hint::hint;

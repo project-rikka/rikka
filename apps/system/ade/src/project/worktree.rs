@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ade_chat::question_chip;
 use ade_git::{Branch, Kind, Worktree};
 use rikka_app::prelude::*;
-use rikka_chat::question_chip;
 use rikka_widgets::{column, row};
 
 use crate::labels;

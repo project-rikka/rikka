@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ade_git::{Kind, Worktree};
+use ade_thread::Summary;
 use rikka_app::prelude::*;
-use rikka_thread::Summary;
 
 use crate::labels;
 use crate::project::act::given_with_setup;

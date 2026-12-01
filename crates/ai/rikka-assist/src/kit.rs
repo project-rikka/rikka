@@ -83,7 +83,7 @@ impl Kit {
             .iter()
             .map(|tool| Prompt::read(tool.stem, tool.document))
             .collect::<rikka_prompt::Result<Vec<Prompt>>>()?;
-        let mut facts = rikka_tool_docs::facts()?;
+        let mut facts = Facts::new();
         for (tool, prompt) in self.tools.iter().zip(&tools) {
             facts.set(
                 format!("{}_tool", tool.stem),

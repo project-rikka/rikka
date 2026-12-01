@@ -94,8 +94,7 @@ impl SwitcherCtx<'_> {
         let Some(seat) = self
             .seats
             .seat_id(seat)
-            .and_then(|wire| self.seats.issuer(wire, serial))
-            .filter(|seat| self.input.seats().contains(seat))
+            .filter(|seat| *seat == self.input.seat)
         else {
             return self.shell.dismiss_popup(popup);
         };

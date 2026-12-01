@@ -197,3 +197,28 @@ async fn registered_tool_runs_after_reveal() {
     );
     assert_eq!(requests.len(), 3);
 }
+
+#[tokio::test]
+async fn declared_shelf_tools_are_never_deferred() {
+    let script = Scripted::new();
+    script
+        .asks("Animate_Pose", json!({ "figure": "Miku" }))
+        .says("Posed.");
+
+    let connected = ToolKitSet::declared();
+    let servers = ToolKitSet::new();
+    let registry = ToolKitRegistry::new([connected.clone(), servers]);
+    connected
+        .replace([ToolKit::new("Animate").with_functions([Function::new(posing(), answer_pose)])]);
+
+    let outcome = with_toolkits(&script, &Deferred::new(), &registry)
+        .run("pose her")
+        .await
+        .expect("run should finish");
+
+    assert_eq!(outcome.text(), "Posed.");
+    assert_eq!(
+        declared(&script.requests()[0]),
+        pairs(&[("find_tool", false), ("Animate_Pose", false)])
+    );
+}

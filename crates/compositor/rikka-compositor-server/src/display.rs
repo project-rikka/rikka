@@ -175,7 +175,6 @@ impl<S: 'static> DisplayHandle<S> {
             credentials,
             privileged: options.privileged(),
             xwayland: options.is_xwayland(),
-            agent: options.is_agent(),
             security_context: options.context().cloned(),
             core: Rc::downgrade(core),
         });

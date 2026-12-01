@@ -330,57 +330,6 @@ casual = "カジュアル"
 polite = "丁寧"
 business = "ビジネス"
 
-[shell.assistant]
-title = "アシスタント"
-threads = "会話"
-new = "新しい会話"
-close = "閉じる"
-back = "会話に戻る"
-servers = "MCP サーバー"
-place = "アシスタント"
-untitled = "新しい会話"
-no-threads = "まだ何も聞かれていません"
-placeholder = "このデスクトップについて聞く"
-opening = "アシスタントを準備しています…"
-unready = "アシスタントを準備できませんでした"
-start = "ファイルやデスクトップ、画面上のことを聞いてください"
-working = "作業中…"
-noticed = "バックグラウンドジョブから結果が届きました"
-model = "モデル"
-reasoning = "思考"
-folded = "ここまでの会話を要約しました"
-folding = "会話を要約しています…"
-unfoldable = "要約する内容がまだありません。"
-busy = "会話を切り替える前に、実行中の作業を止めてください。"
-main = "メイン"
-rest = "…他 {count} 行"
-
-[shell.assistant.ask]
-written = "自分の言葉で答える"
-back = "戻る"
-next = "次へ"
-answer = "回答"
-stop = "中止"
-
-[shell.assistant.attach]
-chooser = "ファイルを添付"
-accept = "添付"
-pasted = "貼り付けた画像"
-dropped = "ドロップした画像"
-unreadable = "ドロップされたデータを読み取れませんでした。"
-rest = "他 {count} 件"
-refused = "添付できませんでした: {reason}"
-
-[shell.assistant.command.compact]
-hint = "[残したい内容]"
-about = "ここまでの会話を要約してコンテキストを空ける"
-
-[shell.assistant.span]
-now = "たった今"
-minutes = "{count}分"
-hours = "{count}時間"
-days = "{count}日"
-
 [shell.indicators.input-method]
 methods = "入力方式"
 modes = "モードとツール"

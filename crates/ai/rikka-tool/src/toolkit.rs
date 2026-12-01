@@ -61,15 +61,31 @@ impl ToolKit {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Loading {
+    #[default]
+    Deferred,
+    Declared,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ToolKitSet {
     kits: Arc<RwLock<Arc<[ToolKit]>>>,
+    loading: Loading,
 }
 
 impl ToolKitSet {
     #[must_use]
     pub fn new() -> ToolKitSet {
         ToolKitSet::default()
+    }
+
+    #[must_use]
+    pub fn declared() -> ToolKitSet {
+        ToolKitSet {
+            loading: Loading::Declared,
+            ..ToolKitSet::default()
+        }
     }
 
     pub fn replace(&self, kits: impl IntoIterator<Item = ToolKit>) {
@@ -80,6 +96,11 @@ impl ToolKitSet {
     #[must_use]
     pub fn kits(&self) -> Arc<[ToolKit]> {
         Arc::clone(&self.kits.read())
+    }
+
+    #[must_use]
+    pub fn loading(&self) -> Loading {
+        self.loading
     }
 }
 
@@ -100,6 +121,11 @@ impl ToolKitRegistry {
     #[must_use]
     pub fn new(sets: impl IntoIterator<Item = ToolKitSet>) -> ToolKitRegistry {
         sets.into_iter().collect()
+    }
+
+    #[must_use]
+    pub fn sets(&self) -> &[ToolKitSet] {
+        &self.sets
     }
 
     #[must_use]

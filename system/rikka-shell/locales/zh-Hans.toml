@@ -330,57 +330,6 @@ casual = "随意"
 polite = "礼貌"
 business = "商务"
 
-[shell.assistant]
-title = "助手"
-threads = "会话"
-new = "新建会话"
-close = "关闭"
-back = "返回对话"
-servers = "MCP 服务器"
-place = "助手"
-untitled = "新建会话"
-no-threads = "尚未提出任何问题"
-placeholder = "询问关于此桌面的事"
-opening = "正在准备助手…"
-unready = "助手未能就绪"
-start = "可以询问文件、桌面或屏幕上的任何内容"
-working = "处理中…"
-noticed = "后台任务已回报结果"
-model = "模型"
-reasoning = "思考"
-folded = "以上对话已归纳"
-folding = "正在归纳对话…"
-unfoldable = "还没有可归纳的内容。"
-busy = "切换对话前，请先停止仍在运行的工作。"
-main = "主对话"
-rest = "…另外 {count} 行"
-
-[shell.assistant.ask]
-written = "也可以用自己的话回答"
-back = "上一步"
-next = "下一步"
-answer = "回答"
-stop = "停止"
-
-[shell.assistant.attach]
-chooser = "附加文件"
-accept = "附加"
-pasted = "粘贴的图片"
-dropped = "拖放的图片"
-unreadable = "无法读取拖放的数据。"
-rest = "另有 {count} 项"
-refused = "未能附加：{reason}"
-
-[shell.assistant.command.compact]
-hint = "[需要保留的内容]"
-about = "归纳目前的对话以腾出上下文"
-
-[shell.assistant.span]
-now = "刚刚"
-minutes = "{count}分钟"
-hours = "{count}小时"
-days = "{count}天"
-
 [shell.indicators.input-method]
 methods = "输入法"
 modes = "模式和工具"

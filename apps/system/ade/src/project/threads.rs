@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
+use ade_thread::{Store, Summary, Thread};
 use rikka_app::prelude::*;
-use rikka_thread::{Store, Summary, Thread};
 
 #[derive(Debug, Default, State)]
 pub(crate) struct Threads {

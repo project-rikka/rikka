@@ -10,15 +10,6 @@ pub(crate) fn live_seat<A: Access>(state: &mut A, seat: Option<SeatId>) -> Optio
     seat.filter(|seat| state.seats().get(*seat).is_some())
 }
 
-pub(crate) fn root<A: Access>(state: &mut A, seat: SeatId) -> SeatId {
-    state.seats().carrier(seat).unwrap_or(seat)
-}
-
-pub(crate) fn selection_seat<A: Access>(state: &mut A, seat: Option<SeatId>) -> Option<SeatId> {
-    let seat = live_seat(state, seat)?;
-    Some(root(state, seat))
-}
-
 pub(crate) fn admits<S: SelectionHost>(
     state: &mut S,
     client: &Client,
@@ -33,7 +24,7 @@ pub(crate) fn admits<S: SelectionHost>(
     if !serial_not_before(issued, serial) {
         return false;
     }
-    let focused = state.seats().keyboard_clients(seat).contains(&client.id());
+    let focused = state.seats().keyboard_client(seat) == Some(client.id());
     let entry = state.selections().seat_mut(seat);
     let slot = entry.slot(kind);
     if slot.source.is_some() && !serial_not_before(serial, slot.serial) {

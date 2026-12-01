@@ -1,15 +1,15 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use ade_computer::Computer;
 use ade_guide::Nearby;
+use ade_mcp::Hub;
 use ade_memory::DESCRIBED;
-use ade_prompt::{AGENT, Facts, Prompts, SKILL};
-use rikka_agent::CompactionPrompts;
-use rikka_computer_use::ComputerUse;
+use ade_prompt::{AGENT, Facts, Prompt, Prompts, SKILL};
+use ade_thread::Assistant;
+use ade_tools::Toolbox;
+use rikka_agent::{CompactionPrompts, Function, ToolKit};
 use rikka_llm_accounts::Llm;
-use rikka_mcp::Hub;
-use rikka_thread::Assistant;
-use rikka_tools::Toolbox;
 
 use crate::project::catalogs::Catalogs;
 
@@ -25,10 +25,10 @@ pub(crate) enum AssemblyError {
     Skills(#[from] ade_skill::Error),
 
     #[error(transparent)]
-    Tools(#[from] rikka_tools::Error),
+    Tools(#[from] ade_tools::Error),
 
     #[error(transparent)]
-    Thread(#[from] rikka_thread::Error),
+    Thread(#[from] ade_thread::Error),
 }
 
 #[derive(Clone, Debug)]
@@ -61,7 +61,7 @@ pub(crate) fn assemble(
 
     let mut setup = assembly.hub.equip(
         Toolbox::builder(root)
-            .machine(ComputerUse::machine())
+            .machine(Computer::new())
             .web()
             .path_instructions(Arc::new(Nearby::new(root))),
     );
@@ -73,15 +73,29 @@ pub(crate) fn assemble(
     let mut briefing = standing.clone();
     briefing.push(prompts.subagent().body(&facts)?);
 
+    let app = prompts.app().clone();
     let mut making = Assistant::builder(setup.build()?)
         .interjection_lead(prompts.interjected().body(&facts)?)
         .compaction_prompts(CompactionPrompts::new(prompts.compact().body(&facts)?))
+        .connected_note(move |kit| connected_note(&app, kit))
         .subagents(briefing, prompts.tool(AGENT)?, &facts);
 
     for instruction in standing {
         making = making.instruction(instruction);
     }
     Ok(making.build()?)
+}
+
+fn connected_note(app: &Prompt, kit: &ToolKit) -> Option<String> {
+    let tools: Vec<&str> = kit.functions().iter().map(Function::name).collect();
+    let mut facts = Facts::new();
+    facts.set("app", kit.name());
+    facts.set("tools", tools.join(", "));
+    facts.set("instructions", kit.instructions().trim());
+    app.body(&facts)
+        .map(|note| note.trim().to_owned())
+        .inspect_err(|error| tracing::warn!("failed to render the {} note: {error}", kit.name()))
+        .ok()
 }
 
 fn standing(

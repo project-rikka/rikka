@@ -20,7 +20,7 @@ use crate::interjections::Interjections;
 use crate::notices::{Notice, Notices};
 use crate::outcome::Outcome;
 use rikka_tool::Function;
-use rikka_tool::{ToolKit, ToolKitRegistry};
+use rikka_tool::{Loading, ToolKit, ToolKitRegistry};
 
 const RESUME_LIMIT: u32 = 3;
 
@@ -335,14 +335,17 @@ impl Inner {
     }
 
     fn declared(&self) -> Vec<Tool> {
-        let kits = self.kits();
-        self.offering(&kits)
+        let shelves = self.shelves();
+        self.offering(&shelves)
             .into_iter()
             .map(|(function, deferred)| declared_tool(function, deferred))
             .collect()
     }
 
-    fn offering<'a>(&'a self, kits: &'a [ToolKit]) -> Vec<(&'a Function, bool)> {
+    fn offering<'a>(
+        &'a self,
+        shelves: &'a [(Arc<[ToolKit]>, Loading)],
+    ) -> Vec<(&'a Function, bool)> {
         let mut offering: Vec<(&Function, bool)> = self
             .functions
             .iter()
@@ -350,19 +353,26 @@ impl Inner {
             .collect();
         let mut named: HashSet<&str> = self.functions.iter().map(Function::name).collect();
 
-        for function in kits.iter().flat_map(ToolKit::functions) {
-            if named.insert(function.name()) {
-                offering.push((function, !self.deferred.is_revealed(function.name())));
+        for (kits, loading) in shelves {
+            for function in kits.iter().flat_map(ToolKit::functions) {
+                if named.insert(function.name()) {
+                    let deferred = *loading == Loading::Deferred
+                        && !self.deferred.is_revealed(function.name());
+                    offering.push((function, deferred));
+                }
             }
         }
 
         offering
     }
 
-    fn kits(&self) -> Arc<[ToolKit]> {
-        self.rack
-            .as_ref()
-            .map_or_else(|| Arc::from([]), ToolKitRegistry::kits)
+    fn shelves(&self) -> Vec<(Arc<[ToolKit]>, Loading)> {
+        self.rack.as_ref().map_or_else(Vec::new, |rack| {
+            rack.sets()
+                .iter()
+                .map(|set| (set.kits(), set.loading()))
+                .collect()
+        })
     }
 
     fn redeclare(&self, request: &mut Request) {
@@ -370,8 +380,8 @@ impl Inner {
             return;
         }
 
-        let kits = self.kits();
-        let offering = self.offering(&kits);
+        let shelves = self.shelves();
+        let offering = self.offering(&shelves);
         let same = offering.len() == request.tools().len()
             && offering
                 .iter()
@@ -380,7 +390,12 @@ impl Inner {
                     function.name() == tool.name() && *deferred == tool.is_deferred()
                 });
         if !same {
-            request.set_tools(self.declared());
+            request.set_tools(
+                offering
+                    .into_iter()
+                    .map(|(function, deferred)| declared_tool(function, deferred))
+                    .collect(),
+            );
         }
     }
 

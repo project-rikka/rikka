@@ -4,6 +4,7 @@ rikka_library(
     name = "ade-prompt",
     target_compatible_with = ["@platforms//os:linux"],
     compile_data = [
+        "//apps/system/ade:prompts/app.md",
         "//apps/system/ade:prompts/compact.md",
         "//apps/system/ade:prompts/environment.md",
         "//apps/system/ade:prompts/guides.md",
@@ -20,7 +21,7 @@ rikka_library(
     ],
     deps = [
         "//crates/ai/rikka-prompt",
-        "//crates/ai/rikka-tools",
+        "//apps/system/ade/crates/ade-tools",
         "@crates//:thiserror",
     ],
 )

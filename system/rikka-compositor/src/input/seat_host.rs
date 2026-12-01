@@ -21,27 +21,17 @@ impl SeatHost for Compositor {
     }
 
     fn filter_key(&mut self, keystroke: &Keystroke) -> KeyFilter {
-        match keystroke.seat == self.input.agent.seat() {
-            true => self.agent_keystroke(keystroke),
-            false => {
-                input_ctx!(self).person_active();
-                windows_ctx!(self).filter(keystroke)
-            }
-        }
+        input_ctx!(self).person_active();
+        windows_ctx!(self).filter(keystroke)
     }
 
     fn seat_event(&mut self, event: SeatEvent) {
         rikka_compositor_selection::seat_event(self, &event);
         match event {
-            SeatEvent::VirtualPointer {
-                seat,
-                output,
-                input,
-            } => self.virtual_pointer(seat, output.as_ref(), input),
-            SeatEvent::IdleInhibitors => switcher_ctx!(self).judge_idle_inhibitors(),
-            SeatEvent::Warp { seat, location } if seat == self.input.agent.seat() => {
-                input_ctx!(self).agent_warped(location);
+            SeatEvent::VirtualPointer { output, input, .. } => {
+                self.virtual_pointer(output.as_ref(), input);
             }
+            SeatEvent::IdleInhibitors => switcher_ctx!(self).judge_idle_inhibitors(),
             event if event_seat(&event) == Some(self.input.seat) => {
                 input_ctx!(self).person_event(event)
             }
@@ -53,7 +43,6 @@ impl SeatHost for Compositor {
 fn event_seat(event: &SeatEvent) -> Option<SeatId> {
     match event {
         SeatEvent::KeyboardFocus { seat, .. }
-        | SeatEvent::KeyboardPresented { seat }
         | SeatEvent::KeyboardGrab { seat, .. }
         | SeatEvent::TouchGrab { seat, .. }
         | SeatEvent::PointerGrab { seat, .. }

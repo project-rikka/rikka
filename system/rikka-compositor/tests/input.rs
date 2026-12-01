@@ -6,15 +6,11 @@ use std::time::Duration;
 use rikka_compositor::{Extent, Injected};
 use rikka_ime::{Caret, PanelAnchor};
 use rikka_seam::Request;
-use rikka_session::agent::{
-    AgentPlacement, CAPABILITY, Idle, PLACEMENT, SEAT, SHOW, WAIT_IDLE, WaitIdleRequest,
-};
 use rikka_session::pointer::{self, PointerMode};
 use rikka_session::shortcuts::Shortcut;
 use rikka_session::workspaces;
 use rikka_wayland::{Host, Serial, SerialKind};
 use rikka_wayland_client::wl_pointer::ButtonState;
-use rikka_wayland_client::wl_seat::WlSeat;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::zwlr_layer_shell_v1::Layer as Level;
 use rikka_wayland_client::zwlr_layer_surface_v1::{
@@ -31,7 +27,7 @@ use x11rb::rust_connection::RustConnection;
 use crate::common::client::{Client, Recorded};
 use crate::common::input::{A, Composed, P, PRESSED, Q, RELEASED, SUPER, Typed};
 use crate::common::shortcuts::Announced;
-use crate::common::{BTN_LEFT, Harness, PATIENCE, mapped, shows, tile};
+use crate::common::{BTN_LEFT, Harness, mapped, shows, tile};
 
 const EXTENT: Extent = Extent {
     width: 320,
@@ -43,7 +39,6 @@ const BLUE: [u8; 4] = [255, 0, 0, 255];
 const SHOWN_BLUE: [u8; 4] = [0, 0, 255, 255];
 const SHOWN_RED: [u8; 4] = [255, 0, 0, 255];
 const X11_RED: u32 = 0x00ff_0000;
-const IDLE_QUIET: Duration = Duration::from_millis(50);
 const X11_BLUE: u32 = 0x0000_00ff;
 const TILING: [(&str, &str); 1] = [("rikka.windows", "layout = \"tiling\"\n")];
 
@@ -527,116 +522,6 @@ fn visible_idle_inhibitor_prevents_idle() {
     client.until("session idle after inhibitor removed", |recorded| {
         recorded.input.idle == [true, false, true]
     });
-}
-
-#[test]
-fn agent_click_keeps_user_focus() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let _devices = client.devices();
-    assert_eq!(wl_seats(&client), 1, "ordinary clients see only seat-0");
-
-    let below = mapped(&mut client, 1, (60, 60), GREEN);
-    let above = mapped(&mut client, 2, (60, 60), GREEN);
-    let (below, above) = (below.surface.id(), above.surface.id());
-    client.until("user keyboard focus on newest window", |recorded| {
-        recorded.shell.keyboard_on == Some(above)
-    });
-
-    let mut driver = harness.agent_client();
-    assert_eq!(
-        wl_seats(&driver),
-        2,
-        "the agent socket shows the agent's seat"
-    );
-    let agent_seat = agent_seat(&mut driver);
-    let pointer = driver.virtual_pointer(Some(&agent_seat));
-    pointer.motion_absolute(1, 64, 64, 320, 240);
-    pointer.frame();
-    pointer.button(2, BTN_LEFT, ButtonState::Pressed);
-    pointer.button(3, BTN_LEFT, ButtonState::Released);
-    pointer.frame();
-    driver.roundtrip();
-    client.until("agent keyboard focus shown on clicked window", |recorded| {
-        recorded.shell.keyboard_on == Some(below)
-    });
-
-    harness.press(&[A]);
-    client.until("user key typed into user's window", |recorded| {
-        recorded.shell.keyboard_on == Some(above) && recorded.shell.keys == [A]
-    });
-
-    let placement: AgentPlacement = harness.ask(Request::new(CAPABILITY, PLACEMENT));
-    assert_eq!((placement.width, placement.height), (320, 240));
-    assert!((placement.x - 64.0).abs() < 1.0 && (placement.y - 64.0).abs() < 1.0);
-    assert!(!placement.visible);
-
-    let idle: Idle = harness.ask(
-        Request::new(CAPABILITY, WAIT_IDLE).encode(&WaitIdleRequest::new(IDLE_QUIET, PATIENCE)),
-    );
-    assert_eq!(idle, Idle::Quiescent);
-
-    harness.frame_where(move |snapshot| shows(snapshot, 64, 64, GREEN));
-    harness.ask::<()>(Request::new(CAPABILITY, SHOW).encode(&true));
-    harness.frame_where(move |snapshot| !shows(snapshot, 64, 64, GREEN));
-}
-
-#[test]
-fn person_and_agent_work_separate_clients_at_once() {
-    let harness = Harness::headless(EXTENT);
-    let mut first = harness.client();
-    let _first_devices = first.devices();
-    let first_window = mapped(&mut first, 1, (60, 60), GREEN);
-    let mut second = harness.client();
-    let _second_devices = second.devices();
-    let second_window = mapped(&mut second, 2, (60, 60), GREEN);
-    let (first_id, second_id) = (first_window.surface.id(), second_window.surface.id());
-    second.until("user keyboard focus on newest window", |recorded| {
-        recorded.shell.keyboard_on == Some(second_id)
-    });
-
-    let mut driver = harness.agent_client();
-    let agent_seat = agent_seat(&mut driver);
-    let pointer = driver.virtual_pointer(Some(&agent_seat));
-    let keyboard = driver.virtual_keyboard(&agent_seat);
-    pointer.motion_absolute(1, 64, 64, 320, 240);
-    pointer.frame();
-    pointer.button(2, BTN_LEFT, ButtonState::Pressed);
-    pointer.button(3, BTN_LEFT, ButtonState::Released);
-    pointer.frame();
-    keyboard.send_key(4, Q, PRESSED);
-    keyboard.send_key(5, Q, RELEASED);
-    driver.roundtrip();
-    harness.inject(&[Injected::PointerTo { x: 120.0, y: 120.0 }]);
-    harness.press(&[P]);
-
-    first.until("agent's pointer and key in first client", |recorded| {
-        recorded.shell.pointer_on == Some(first_id)
-            && recorded.shell.keyboard_on == Some(first_id)
-            && recorded.shell.keys == [Q]
-    });
-    second.until("user's pointer and key in second client", |recorded| {
-        recorded.shell.pointer_on == Some(second_id)
-            && recorded.shell.keyboard_on == Some(second_id)
-            && recorded.shell.keys == [P]
-    });
-}
-
-fn wl_seats(client: &Client) -> usize {
-    client
-        .globals()
-        .iter()
-        .filter(|global| &*global.interface == "wl_seat")
-        .count()
-}
-
-fn agent_seat(driver: &mut Client) -> WlSeat {
-    driver
-        .seats()
-        .into_iter()
-        .find(|seated| seated.name == SEAT)
-        .expect("agent socket shows the agent's seat")
-        .seat
 }
 
 #[test]

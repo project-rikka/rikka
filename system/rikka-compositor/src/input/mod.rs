@@ -43,9 +43,7 @@ pub(crate) use rules::{
     TouchpadRules, TouchpadScroll, TouchpadUse,
 };
 pub(crate) use seats::PERSON_SEAT;
-pub(crate) use virtual_pointer::stretch;
 
-use crate::agent::Agent;
 use crate::caret::Carets;
 use crate::settings::SessionSettings;
 use tablet::TabletDevices;
@@ -60,7 +58,6 @@ pub(crate) struct Input {
     pub(crate) grabs: Grabs,
     pub(crate) restrictions: PointerRestrictions,
     pub(crate) actions: Vec<KeyAction>,
-    pub(crate) agent: Agent,
     pub(crate) caret: Carets,
     pub(crate) popups: InputPopups,
     leds: Leds,
@@ -70,12 +67,7 @@ pub(crate) struct Input {
 }
 
 impl Input {
-    pub(crate) fn new(
-        rules: PointerRules,
-        bindings: Bindings,
-        person: SeatId,
-        agent: SeatId,
-    ) -> Self {
+    pub(crate) fn new(rules: PointerRules, bindings: Bindings, person: SeatId) -> Self {
         Self {
             rules,
             bindings,
@@ -84,7 +76,6 @@ impl Input {
             grabs: Grabs::default(),
             restrictions: PointerRestrictions::empty(),
             actions: Vec::new(),
-            agent: Agent::new(agent),
             caret: Carets::default(),
             popups: InputPopups::default(),
             leds: Leds::empty(),
@@ -96,10 +87,6 @@ impl Input {
 
     pub(crate) fn rules(&self) -> &PointerRules {
         &self.rules
-    }
-
-    pub(crate) fn seats(&self) -> [SeatId; 2] {
-        [self.seat, self.agent.seat()]
     }
 
     pub(crate) fn queue_event(&mut self, event: &InputEvent) {

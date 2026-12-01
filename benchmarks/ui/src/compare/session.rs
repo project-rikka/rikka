@@ -8,7 +8,6 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use futures_util::future::{self, Either};
 use rikka_seam::net::SocketClient;
-use rikka_session::agent;
 use rikka_session::toplevels::{self, Bounds, State, ToplevelsClient};
 use rikka_types::{Key, PointerButton};
 use rikka_virtual_input::{AbsolutePosition, Cap, Keyboard, Pointer, Seat};
@@ -16,7 +15,7 @@ use tempfile::TempDir;
 use ui_scene::monotonic_ns;
 
 use super::error::Error;
-use super::framework::{Display, InputSeat};
+use super::framework::Display;
 use super::process::children_named;
 use super::supervised::Supervised;
 
@@ -40,8 +39,7 @@ const SESSION_VARIABLES: [&str; 6] = [
 ];
 
 pub(crate) struct Session {
-    person: SeatInput,
-    agent: SeatInput,
+    input: SeatInput,
     seam: SocketClient,
     compositor: Supervised,
     root: TempDir,
@@ -56,17 +54,8 @@ struct SeatInput {
 }
 
 impl SeatInput {
-    fn person() -> Result<SeatInput, Error> {
-        SeatInput::new(Seat::connect().map_err(input_error)?)
-    }
-
-    fn agent() -> Result<SeatInput, Error> {
-        let socket = agent::socket_path()
-            .ok_or_else(|| Error::Input("no runtime directory for the agent socket".to_owned()))?;
-        SeatInput::new(Seat::connect_named(&socket, agent::SEAT).map_err(input_error)?)
-    }
-
-    fn new(seat: Seat) -> Result<SeatInput, Error> {
+    fn connect() -> Result<SeatInput, Error> {
+        let seat = Seat::connect().map_err(input_error)?;
         let pointer = seat.pointer().map_err(input_error)?;
         let keyboard = seat
             .keyboard([Cap::Named(Key::Escape)])
@@ -152,8 +141,7 @@ impl Session {
         let seam = SocketClient::from_env()
             .map_err(|error| Error::Compositor(format!("no session socket: {error}")))?;
         Ok(Session {
-            person: SeatInput::person()?,
-            agent: SeatInput::agent()?,
+            input: SeatInput::connect()?,
             seam,
             compositor: compositor_child,
             root,
@@ -188,7 +176,7 @@ impl Session {
         pids
     }
 
-    pub(crate) fn wait_for_window(&self, seat: InputSeat) -> Result<Shown, Error> {
+    pub(crate) fn wait_for_window(&self) -> Result<Shown, Error> {
         let shown = self.wait_for("the window to show", |state| {
             state
                 .toplevels
@@ -200,7 +188,6 @@ impl Session {
                 })
         })?;
         self.click(
-            seat,
             shown.bounds.x + shown.bounds.width / 2,
             shown.bounds.y + shown.bounds.height / 2,
         )?;
@@ -213,9 +200,9 @@ impl Session {
         })
     }
 
-    pub(crate) fn point(&self, seat: InputSeat, x: i32, y: i32) -> Result<(), Error> {
+    pub(crate) fn point(&self, x: i32, y: i32) -> Result<(), Error> {
         let clamp = |value: i32, extent: u32| value.clamp(0, extent as i32 - 1) as u32;
-        self.input(seat)
+        self.input
             .pointer
             .move_to(AbsolutePosition::new(
                 clamp(x, OUTPUT_WIDTH),
@@ -226,20 +213,13 @@ impl Session {
             .map_err(|error| Error::Input(error.to_string()))
     }
 
-    fn click(&self, seat: InputSeat, x: i32, y: i32) -> Result<(), Error> {
-        self.point(seat, x, y)?;
-        let pointer = &self.input(seat).pointer;
+    fn click(&self, x: i32, y: i32) -> Result<(), Error> {
+        self.point(x, y)?;
+        let pointer = &self.input.pointer;
         pointer
             .press(PointerButton::Primary)
             .and_then(|()| pointer.release(PointerButton::Primary))
             .map_err(|error| Error::Input(error.to_string()))
-    }
-
-    fn input(&self, seat: InputSeat) -> &SeatInput {
-        match seat {
-            InputSeat::Person => &self.person,
-            InputSeat::Agent => &self.agent,
-        }
     }
 
     fn wait_for<T>(

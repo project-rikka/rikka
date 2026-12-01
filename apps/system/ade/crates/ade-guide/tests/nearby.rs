@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use ade_guide::Nearby;
-use rikka_tools::PathInstructions as _;
+use ade_tools::PathInstructions as _;
 
 use crate::support::project;
 

@@ -119,8 +119,6 @@ fn menus(paint: &Paint) -> MenuBar {
                 menu_separator(),
                 entry(Command::NextTab, tr!("paint.command.next_tab")),
                 entry(Command::PreviousTab, tr!("paint.command.previous_tab")),
-                menu_separator(),
-                entry(Command::Assistant, tr!("paint.command.assistant")),
             ],
         )
         .menu(

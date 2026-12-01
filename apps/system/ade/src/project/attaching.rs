@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rikka_chat::{Attached, read_mentioned};
+use ade_chat::{Attached, read_mentioned};
 
 use crate::project::chat::AdeChat;
 

@@ -1,6 +1,6 @@
+use ade_chat::{Draft, mentioned};
+use ade_thread::Ask;
 use rikka_app::prelude::*;
-use rikka_chat::Draft;
-use rikka_thread::Ask;
 
 use crate::setup::Setup;
 
@@ -9,9 +9,11 @@ use super::conversing::StartError;
 
 impl Project {
     pub(super) fn interject(&mut self, ask: Ask) -> Result<(), StartError> {
+        let pointed = self.apps.mentioned(&mentioned(ask.text()));
         let Some(runner) = self.runner_mut() else {
             return Err(StartError::Silent);
         };
+        let ask = runner.connecting(&pointed, ask);
         runner
             .interject(ask)
             .map(|_| ())

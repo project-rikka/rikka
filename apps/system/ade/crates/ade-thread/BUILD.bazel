@@ -1,0 +1,52 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "ade-thread",
+    compile_data = [
+        "//apps/system/ade:prompts/diffed.md",
+        "//apps/system/ade:prompts/revised.md",
+    ],
+    visibility = [
+        "//apps/system/ade:__subpackages__",
+    ],
+    deps = [
+        "//crates/ai/rikka-agent",
+        "//crates/ai/rikka-llm",
+        "//crates/ai/rikka-llm-accounts",
+        "//crates/ai/rikka-prompt",
+        "//apps/system/ade/crates/ade-tools",
+        "//crates/foundation/rikka-file-edit",
+        "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
+        "@crates//:futures-channel",
+        "@crates//:futures-util",
+        "@crates//:imara-diff",
+        "@crates//:rustc-hash",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:thiserror",
+        "@crates//:tokio",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":ade-thread",
+        "//crates/ai/rikka-agent",
+        "//crates/ai/rikka-llm",
+        "//crates/ai/rikka-llm-accounts",
+        "//crates/ai/rikka-prompt",
+        "//crates/ai/rikka-test-llm",
+        "//apps/system/ade/crates/ade-tools",
+        "//crates/foundation/rikka-sync",
+        "@crates//:futures-util",
+        "@crates//:serde_json",
+        "@crates//:tempfile",
+        "@crates//:tokio",
+    ],
+)

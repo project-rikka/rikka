@@ -27,7 +27,7 @@ pub(crate) struct DragRequest {
 pub(crate) fn start<S: SelectionHost>(
     state: &mut S,
     device: &WlDataDevice,
-    wire: SeatId,
+    seat: SeatId,
     request: DragRequest,
 ) {
     let source = match &request.source {
@@ -46,9 +46,6 @@ pub(crate) fn start<S: SelectionHost>(
         None => None,
     };
     let client = device.client();
-    let Some(seat) = state.seats().issuer(wire, request.serial) else {
-        return refuse(&request);
-    };
     let dragging = state.selections().drags.contains_key(seat);
     let Some(grab) = implicit_grab(state, seat, request.serial, client)
         .filter(|_| !dragging && request.origin.client() == client)

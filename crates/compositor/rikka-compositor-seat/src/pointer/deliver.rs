@@ -6,7 +6,6 @@ use rikka_compositor_types::{AxisSource, Gesture, Press};
 use rikka_wayland_wire::ClientId;
 
 use crate::access::Access;
-use crate::carry::{self, Claim, Device};
 use crate::focus::{Focus, Focused};
 use crate::ids::SeatId;
 use crate::input::millis;
@@ -34,7 +33,7 @@ pub(crate) fn deliver_motion<A: Access>(state: &mut A, seat: SeatId, motion: &Mo
         return;
     };
     if entry.pointer.focused_surface() != target.map(|focus| focus.surface) {
-        change_focus(state, seat, target, Claim::Active);
+        change_focus(state, seat, target);
     }
     if let Some(focus) = target {
         move_within(state, seat, focus, motion);
@@ -51,51 +50,34 @@ fn move_within<A: Access>(state: &mut A, seat: SeatId, focus: Focus, motion: &Mo
     };
     focused.focus = focus;
     let client = focused.client();
-    if !carry::claim(state, seat, client, Device::Pointer, Claim::Active) {
-        return;
-    }
     let seats = state.seats();
     if seats.get(seat).is_none_or(|entry| locked(&entry.pointer)) {
         return;
     }
-    let wire = seats.wire(seat, client);
     let local = focus.local(motion.location);
-    for resource in pointers(seats, wire, client) {
+    for resource in pointers(seats, seat, client) {
         resource.motion(millis(motion.time), local.x, local.y);
     }
-    mark(seats, seat, wire, client);
+    mark(seats, seat, client);
 }
 
-pub(crate) fn change_focus<A: Access>(
-    state: &mut A,
-    seat: SeatId,
-    target: Option<Focus>,
-    claim: Claim,
-) {
+pub(crate) fn change_focus<A: Access>(state: &mut A, seat: SeatId, target: Option<Focus>) {
     let entered = target.and_then(|focus| {
         surface::resource(state, focus.surface).map(|surface| Focused { focus, surface })
     });
     let Some(entry) = state.seats().get(seat) else {
         return;
     };
-    let left = focused_client(&entry.pointer);
-    if let Some(client) = left
-        && state.seats().presents(seat, client, Device::Pointer)
-    {
-        conceal(state, seat, client, seat);
+    if let Some(client) = focused_client(&entry.pointer) {
+        leave(state, seat, client);
     }
     let joined = entered.as_ref().map(Focused::client);
     let Some(entry) = state.seats().seat_mut(seat) else {
         return;
     };
     entry.pointer.focused = entered;
-    if let Some(client) = left
-        && joined != Some(client)
-    {
-        carry::vacate(state, seat, client, Device::Pointer);
-    }
     if let Some(client) = joined {
-        carry::enter(state, seat, client, Device::Pointer, claim);
+        enter(state, seat, client);
     }
     show(
         state,
@@ -106,10 +88,9 @@ pub(crate) fn change_focus<A: Access>(
     );
 }
 
-pub(crate) fn reveal<A: Access>(state: &mut A, seat: SeatId, client: ClientId, actor: SeatId) {
+fn enter<A: Access>(state: &mut A, seat: SeatId, client: ClientId) {
     let serial = state.display().next_serial();
     let seats = state.seats();
-    let wire = seats.wire(seat, client);
     let Some(entry) = seats.get(seat) else {
         return;
     };
@@ -123,20 +104,18 @@ pub(crate) fn reveal<A: Access>(state: &mut A, seat: SeatId, client: ClientId, a
     };
     let local = focused.focus.local(pointer.location);
     let surface = focused.surface.clone();
-    for resource in pointers(seats, wire, client) {
+    for resource in pointers(seats, seat, client) {
         resource.enter(serial, &surface, local.x, local.y);
     }
-    seats.carry_serial(seat, wire, serial);
     if let Some(entry) = seats.seat_mut(seat) {
         entry.pointer.enter_serial = serial;
     }
-    mark(seats, actor, wire, client);
+    mark(seats, seat, client);
 }
 
-pub(crate) fn conceal<A: Access>(state: &mut A, seat: SeatId, client: ClientId, actor: SeatId) {
+fn leave<A: Access>(state: &mut A, seat: SeatId, client: ClientId) {
     let serial = state.display().next_serial();
     let seats = state.seats();
-    let wire = seats.wire(seat, client);
     let Some(surface) = seats
         .get(seat)
         .and_then(|entry| entry.pointer.focused.as_ref())
@@ -145,18 +124,10 @@ pub(crate) fn conceal<A: Access>(state: &mut A, seat: SeatId, client: ClientId, 
     else {
         return;
     };
-    for resource in pointers(seats, wire, client) {
+    for resource in pointers(seats, seat, client) {
         resource.leave(serial, &surface);
     }
-    seats.carry_serial(seat, wire, serial);
-    mark(seats, actor, wire, client);
-    show(
-        state,
-        seat,
-        CursorOwner::Pointer,
-        CursorImage::default(),
-        None,
-    );
+    mark(seats, seat, client);
 }
 
 pub(crate) fn refocus<A: Access>(state: &mut A, seat: SeatId) {
@@ -171,7 +142,7 @@ pub(crate) fn refocus<A: Access>(state: &mut A, seat: SeatId) {
     if pointer.focused_surface() == under.map(|focus| focus.surface) {
         return;
     }
-    change_focus(state, seat, under, Claim::Passive);
+    change_focus(state, seat, under);
     constraint::refresh(state, seat);
 }
 
@@ -194,7 +165,7 @@ pub(crate) fn deliver_warp<A: Access>(state: &mut A, seat: SeatId, motion: &Moti
     };
     if current.map(|focus| focus.surface) != target.map(|focus| focus.surface) {
         deactivate_constraints_except(state, seat, target.map(|focus| focus.surface));
-        change_focus(state, seat, target, Claim::Passive);
+        change_focus(state, seat, target);
         constraint::refresh(state, seat);
         deliver_frame(state, seat);
         return;
@@ -209,31 +180,28 @@ pub(crate) fn deliver_warp<A: Access>(state: &mut A, seat: SeatId, motion: &Moti
     let client = focused.client();
     let locked = locked(pointer);
     let seats = state.seats();
-    if seats.presents(seat, client, Device::Pointer) {
-        let wire = seats.wire(seat, client);
-        if let Some(entry) = seats.seat_mut(seat)
-            && let Some(index) = entry
-                .pointer
-                .unframed
-                .iter()
-                .position(|unframed| *unframed == (wire, client))
-        {
-            entry.pointer.unframed.remove(index);
-            for resource in pointers(seats, wire, client) {
-                resource.frame();
-            }
-        }
-        let local = focus.local(motion.location);
-        for resource in pointers(seats, wire, client) {
-            if resource.version() >= WARP_SINCE {
-                resource.warp(local.x, local.y);
-            } else if locked {
-                continue;
-            } else {
-                resource.motion(millis(motion.time), local.x, local.y);
-            }
+    if let Some(entry) = seats.seat_mut(seat)
+        && let Some(index) = entry
+            .pointer
+            .unframed
+            .iter()
+            .position(|unframed| *unframed == client)
+    {
+        entry.pointer.unframed.remove(index);
+        for resource in pointers(seats, seat, client) {
             resource.frame();
         }
+    }
+    let local = focus.local(motion.location);
+    for resource in pointers(seats, seat, client) {
+        if resource.version() >= WARP_SINCE {
+            resource.warp(local.x, local.y);
+        } else if locked {
+            continue;
+        } else {
+            resource.motion(millis(motion.time), local.x, local.y);
+        }
+        resource.frame();
     }
     constraint::refresh(state, seat);
 }
@@ -246,23 +214,15 @@ pub(crate) fn deliver_button<A: Access>(state: &mut A, seat: SeatId, button: &Bu
     else {
         return;
     };
-    let presented = match button.press {
-        Press::Pressed => carry::claim(state, seat, client, Device::Pointer, Claim::Active),
-        Press::Released => state.seats().presents(seat, client, Device::Pointer),
+    let pressed = match button.press {
+        Press::Pressed => ButtonState::Pressed,
+        Press::Released => ButtonState::Released,
     };
-    if presented {
-        let pressed = match button.press {
-            Press::Pressed => ButtonState::Pressed,
-            Press::Released => ButtonState::Released,
-        };
-        let seats = state.seats();
-        let wire = seats.wire(seat, client);
-        for resource in pointers(seats, wire, client) {
-            resource.button(serial, millis(button.time), button.code, pressed);
-        }
-        seats.carry_serial(seat, wire, serial);
-        mark(seats, seat, wire, client);
+    let seats = state.seats();
+    for resource in pointers(seats, seat, client) {
+        resource.button(serial, millis(button.time), button.code, pressed);
     }
+    mark(seats, seat, client);
     let Some(entry) = state.seats().get(seat) else {
         return;
     };
@@ -280,13 +240,9 @@ pub(crate) fn deliver_axis<A: Access>(state: &mut A, seat: SeatId, axis: &Axis) 
     else {
         return;
     };
-    if !carry::claim(state, seat, client, Device::Pointer, Claim::Active) {
-        return;
-    }
     let seats = state.seats();
-    let wire = seats.wire(seat, client);
     let time = millis(axis.time);
-    for resource in pointers(seats, wire, client) {
+    for resource in pointers(seats, seat, client) {
         if let Some(source) = axis.source {
             resource.axis_source(wire_source(source));
         }
@@ -297,7 +253,7 @@ pub(crate) fn deliver_axis<A: Access>(state: &mut A, seat: SeatId, axis: &Axis) 
             send_axis(resource, wire_axis, &motion, time);
         }
     }
-    mark(seats, seat, wire, client);
+    mark(seats, seat, client);
 }
 
 fn send_axis(pointer: &WlPointer, axis: WireAxis, motion: &AxisMotion, time: u32) {
@@ -342,8 +298,8 @@ pub(crate) fn deliver_frame<A: Access>(state: &mut A, seat: SeatId) {
         return;
     };
     let unframed = std::mem::take(&mut entry.pointer.unframed);
-    for (wire, client) in unframed {
-        for resource in pointers(seats, wire, client) {
+    for client in unframed {
+        for resource in pointers(seats, seat, client) {
             resource.frame();
         }
     }
@@ -357,13 +313,9 @@ pub(crate) fn deliver_relative<A: Access>(state: &mut A, seat: SeatId, motion: &
     else {
         return;
     };
-    if !seats.presents(seat, client, Device::Pointer) {
-        return;
-    }
-    let wire = seats.wire(seat, client);
     let micros = motion.time.as_micros() as u64;
     let (high, low) = ((micros >> 32) as u32, micros as u32);
-    if let Some(entry) = seats.get(wire) {
+    if let Some(entry) = seats.get(seat) {
         for relative in entry.pointer.relative.for_client(client) {
             relative.relative_motion(
                 high,
@@ -375,7 +327,7 @@ pub(crate) fn deliver_relative<A: Access>(state: &mut A, seat: SeatId, motion: &
             );
         }
     }
-    mark(seats, seat, wire, client);
+    mark(seats, seat, client);
 }
 
 pub(crate) fn deliver_gesture<A: Access>(
@@ -399,8 +351,7 @@ pub(crate) fn deliver_gesture<A: Access>(
         return;
     };
     let client = gesturing.client;
-    let wire = seats.wire(seat, client);
-    let Some(entry) = seats.get(wire) else {
+    let Some(entry) = seats.get(seat) else {
         return;
     };
     let pointer = &entry.pointer;
@@ -448,7 +399,7 @@ pub(crate) fn deliver_gesture<A: Access>(
     if ended && let Some(entry) = seats.seat_mut(seat) {
         entry.pointer.gesture = None;
     }
-    mark(seats, seat, wire, client);
+    mark(seats, seat, client);
 }
 
 fn begin_gesture<A: Access>(
@@ -466,12 +417,8 @@ fn begin_gesture<A: Access>(
     else {
         return;
     };
-    if !carry::claim(state, seat, client, Device::Pointer, Claim::Active) {
-        return;
-    }
     let seats = state.seats();
-    let wire = seats.wire(seat, client);
-    let (Some(entry), Some(wired)) = (seats.get(seat), seats.get(wire)) else {
+    let Some(entry) = seats.get(seat) else {
         return;
     };
     let Some(focused) = &entry.pointer.focused else {
@@ -479,7 +426,7 @@ fn begin_gesture<A: Access>(
     };
     let surface = focused.focus.surface;
     let wl = &focused.surface;
-    let pointer = &wired.pointer;
+    let pointer = &entry.pointer;
     match kind {
         GestureKind::Swipe => {
             for swipe in pointer.swipes.for_client(client) {
@@ -497,7 +444,6 @@ fn begin_gesture<A: Access>(
             }
         }
     }
-    seats.carry_serial(seat, wire, serial);
     let Some(entry) = seats.seat_mut(seat) else {
         return;
     };
@@ -506,7 +452,7 @@ fn begin_gesture<A: Access>(
         surface,
         client,
     });
-    entry.pointer.mark(wire, client);
+    entry.pointer.mark(client);
 }
 
 pub(crate) fn pointer_surface_gone<A: Access>(state: &mut A, seat: SeatId, surface: SurfaceId) {
@@ -532,9 +478,7 @@ pub(crate) fn pointer_surface_gone<A: Access>(state: &mut A, seat: SeatId, surfa
     if pointer.focused_surface() != Some(surface) {
         return;
     }
-    let client = pointer.focused.take().map(|focused| focused.client());
-    if let Some(client) = client {
-        carry::vacate(state, seat, client, Device::Pointer);
+    if pointer.focused.take().is_some() {
         deliver_frame(state, seat);
     }
     show(
@@ -553,10 +497,6 @@ pub(crate) fn introduce<A: Access>(state: &mut A, seat: SeatId, resource: WlPoin
         return;
     };
     entry.pointer.pointers.add(resource.clone());
-    let presenter = seats.presenter(seat, client, Device::Pointer);
-    let Some(entry) = seats.get(presenter) else {
-        return;
-    };
     let pointer = &entry.pointer;
     let Some(focused) = pointer
         .focused
@@ -570,15 +510,15 @@ pub(crate) fn introduce<A: Access>(state: &mut A, seat: SeatId, resource: WlPoin
     resource.frame();
 }
 
-fn pointers(seats: &Seats, wire: SeatId, client: ClientId) -> &[WlPointer] {
+fn pointers(seats: &Seats, seat: SeatId, client: ClientId) -> &[WlPointer] {
     seats
-        .get(wire)
+        .get(seat)
         .map_or(&[], |entry| entry.pointer.pointers.for_client(client))
 }
 
-fn mark(seats: &mut Seats, seat: SeatId, wire: SeatId, client: ClientId) {
+fn mark(seats: &mut Seats, seat: SeatId, client: ClientId) {
     if let Some(entry) = seats.seat_mut(seat) {
-        entry.pointer.mark(wire, client);
+        entry.pointer.mark(client);
     }
 }
 

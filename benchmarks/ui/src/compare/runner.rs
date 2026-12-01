@@ -6,7 +6,7 @@ use rikka_session::toplevels::Bounds;
 use ui_scene::{FRAME_INTERVAL, PROBE_ENV, ROW_HEIGHT, Recording, Scenario, monotonic_ns};
 
 use super::error::Error;
-use super::framework::{Display, Framework, InputSeat};
+use super::framework::{Display, Framework};
 use super::gpu::GpuProbe;
 use super::measurement::{Hover, Idle, Measurement, Startup, Steady};
 use super::process::{self, ProcessSample, Usage};
@@ -86,14 +86,13 @@ impl<'a> Runner<'a> {
         framework: Framework,
         scenario: Scenario,
     ) -> Result<Measurement, Error> {
-        let seat = framework.seat();
-        let shown = self.session.wait_for_window(seat)?;
+        let shown = self.session.wait_for_window()?;
         check_alive(launched)?;
         match scenario {
-            Scenario::Startup => self.startup(launched, framework, seat, shown),
-            Scenario::Hover => self.hover(launched, seat, shown),
+            Scenario::Startup => self.startup(launched, framework, shown),
+            Scenario::Hover => self.hover(launched, shown),
             Scenario::Cells { .. } | Scenario::Scroll => {
-                self.park_pointer(seat, shown.bounds)?;
+                self.park_pointer(shown.bounds)?;
                 std::thread::sleep(self.timing.warm_up);
                 let window = self.window(launched, |_, deadline| {
                     sleep_until(deadline);
@@ -130,14 +129,13 @@ impl<'a> Runner<'a> {
         &mut self,
         launched: &mut Launched,
         framework: Framework,
-        seat: InputSeat,
         shown: Shown,
     ) -> Result<Measurement, Error> {
         let first_frame = match framework.display() {
             Display::Wayland => shown.at,
             Display::X11 => first_frame_seen(launched)?,
         };
-        self.park_pointer(seat, shown.bounds)?;
+        self.park_pointer(shown.bounds)?;
         std::thread::sleep(SETTLE);
         check_alive(launched)?;
         let pid = launched.child.id();
@@ -149,18 +147,13 @@ impl<'a> Runner<'a> {
         }))
     }
 
-    fn hover(
-        &mut self,
-        launched: &mut Launched,
-        seat: InputSeat,
-        shown: Shown,
-    ) -> Result<Measurement, Error> {
+    fn hover(&mut self, launched: &mut Launched, shown: Shown) -> Result<Measurement, Error> {
         let start = hover_start(shown.bounds);
-        self.session.point(seat, start.0, start.1)?;
+        self.session.point(start.0, start.1)?;
         std::thread::sleep(self.timing.warm_up);
         let mut moves = 0usize;
         let window = self.window(launched, |session, deadline| {
-            moves = sweep(session, seat, shown.bounds, deadline)?;
+            moves = sweep(session, shown.bounds, deadline)?;
             Ok(())
         })?;
         check_alive(launched)?;
@@ -244,11 +237,10 @@ impl<'a> Runner<'a> {
         })
     }
 
-    fn park_pointer(&self, seat: InputSeat, bounds: Bounds) -> Result<(), Error> {
+    fn park_pointer(&self, bounds: Bounds) -> Result<(), Error> {
         match bounds.x > PARKING_CLEARANCE && bounds.y > PARKING_CLEARANCE {
-            true => self.session.point(seat, PARKING_MARGIN, PARKING_MARGIN),
+            true => self.session.point(PARKING_MARGIN, PARKING_MARGIN),
             false => self.session.point(
-                seat,
                 OUTPUT_WIDTH as i32 - PARKING_MARGIN,
                 OUTPUT_HEIGHT as i32 - PARKING_MARGIN,
             ),
@@ -296,12 +288,7 @@ fn hover_start(bounds: Bounds) -> (i32, i32) {
     )
 }
 
-fn sweep(
-    session: &Session,
-    seat: InputSeat,
-    bounds: Bounds,
-    deadline: Instant,
-) -> Result<usize, Error> {
+fn sweep(session: &Session, bounds: Bounds, deadline: Instant) -> Result<usize, Error> {
     let (x, top) = hover_start(bounds);
     let rows = ((bounds.height as f32 / ROW_HEIGHT) as i32 - 1).max(1);
     let started = Instant::now();
@@ -312,7 +299,7 @@ fn sweep(
             true => cycle,
             false => 2 * rows - cycle,
         };
-        session.point(seat, x, top + row * ROW_HEIGHT as i32)?;
+        session.point(x, top + row * ROW_HEIGHT as i32)?;
         moves += 1;
         sleep_until(started + HOVER_STEP * moves as u32);
     }

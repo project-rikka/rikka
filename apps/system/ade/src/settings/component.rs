@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
+use ade_chat::{Servers, servers};
+use ade_mcp::Hub;
 use rikka_app::prelude::*;
-use rikka_chat::{Servers, servers};
 use rikka_llm_settings::{LlmSettings, llm_settings};
-use rikka_mcp::Hub;
 
 use crate::project;
 use crate::settings::commands::{self, Commands};

@@ -4,7 +4,6 @@ use rikka_compositor_protocols::wl_keyboard::KeyState;
 use rikka_compositor_types::Press;
 
 use crate::access::Access;
-use crate::carry::{self, Claim, Device};
 use crate::event::SeatEvent;
 use crate::host::SeatHost;
 use crate::ids::{SeatId, VirtualKeyboardId};
@@ -44,16 +43,7 @@ pub(crate) fn key<S: SeatHost>(state: &mut S, seat: SeatId, mut key: Key) {
             .unwrap_or(Route::Host),
     };
     if key.press == Press::Pressed {
-        if route != Route::Host
-            && let Some(client) = entry.keyboard.focused_client()
-        {
-            carry::claim(state, seat, client, Device::Keyboard, Claim::Active);
-        }
-        let Some(xkb_state) = state
-            .seats()
-            .seat_mut(seat)
-            .and_then(|entry| entry.keyboard.xkb_state_mut(origin))
-        else {
+        let Some(xkb_state) = entry.keyboard.xkb_state_mut(origin) else {
             return;
         };
         xkb_state.hold(key.code, route);
@@ -225,21 +215,15 @@ fn deliver<A: Access>(state: &mut A, seat: SeatId, route: Route, key: &Key) {
         Route::Client => {
             let serial = state.display().next_serial();
             let seats = state.seats();
-            let Some(client) = seats
-                .get(seat)
-                .and_then(|entry| entry.keyboard.focused_client())
-                .filter(|client| seats.presents(seat, *client, Device::Keyboard))
-            else {
+            let Some(entry) = seats.get(seat) else {
                 return;
             };
-            let wire = seats.wire(seat, client);
-            let Some(wired) = seats.get(wire) else {
+            let Some(client) = entry.keyboard.focused_client() else {
                 return;
             };
-            for keyboard in wired.keyboard.keyboards.for_client(client) {
+            for keyboard in entry.keyboard.keyboards.for_client(client) {
                 keyboard.send_key(serial, millis(key.time), key.code, key_state(key.press));
             }
-            seats.carry_serial(seat, wire, serial);
         }
     }
 }

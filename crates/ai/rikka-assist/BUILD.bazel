@@ -8,7 +8,6 @@ rikka_library(
     deps = [
         "//crates/ai/rikka-prompt",
         "//crates/ai/rikka-tool",
-        "//crates/ai/rikka-tool-docs",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-watch",
         "//crates/session/rikka-seam",

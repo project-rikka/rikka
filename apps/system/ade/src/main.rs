@@ -18,7 +18,7 @@ fn main() -> rikka_app::Result<()> {
     App::new("rikka-ade")
         .i18n(
             rikka_i18n::embedded!()
-                .embedded(rikka_chat::CATALOGS)
+                .embedded(ade_chat::CATALOGS)
                 .embedded(rikka_llm_accounts::CATALOGS)
                 .embedded(rikka_llm_settings::CATALOGS)
                 .embedded(rikka_usage_bar::CATALOGS),

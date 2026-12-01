@@ -330,57 +330,6 @@ casual = "Casual"
 polite = "Polite"
 business = "Business"
 
-[shell.assistant]
-title = "Assistant"
-threads = "Conversations"
-new = "New conversation"
-close = "Close"
-back = "Back to the conversation"
-servers = "MCP servers"
-place = "Assistant"
-untitled = "New conversation"
-no-threads = "Nothing has been asked yet"
-placeholder = "Ask about this desktop"
-opening = "Opening the assistant…"
-unready = "The assistant could not be set up"
-start = "Ask about your files, your desktop, or anything on screen"
-working = "Working…"
-noticed = "A background job reported back"
-model = "Model"
-reasoning = "Reasoning"
-folded = "Earlier messages summarised"
-folding = "Summarising the conversation…"
-unfoldable = "Nothing to summarise yet."
-busy = "Stop the work still running before switching conversations."
-main = "Main"
-rest = "…and {count, plural, one {# more line} other {# more lines}}"
-
-[shell.assistant.ask]
-written = "Or say it in your own words"
-back = "Back"
-next = "Next"
-answer = "Answer"
-stop = "Stop"
-
-[shell.assistant.attach]
-chooser = "Attach files"
-accept = "Attach"
-pasted = "Pasted image"
-dropped = "Dropped image"
-unreadable = "The dropped data could not be read."
-rest = "and {count, plural, one {# more} other {# more}}"
-refused = "Not attached: {reason}"
-
-[shell.assistant.command.compact]
-hint = "[what to keep]"
-about = "Summarise the conversation so far to free up context"
-
-[shell.assistant.span]
-now = "now"
-minutes = "{count}m"
-hours = "{count}h"
-days = "{count}d"
-
 [shell.indicators.input-method]
 methods = "Input methods"
 modes = "Modes and tools"

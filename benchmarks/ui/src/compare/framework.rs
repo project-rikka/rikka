@@ -21,12 +21,6 @@ pub(crate) enum Display {
     X11,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum InputSeat {
-    Person,
-    Agent,
-}
-
 impl Framework {
     pub const ALL: [Framework; 7] = [
         Framework::Rikka,
@@ -63,14 +57,6 @@ impl Framework {
         match self {
             Framework::BuiGpu => Display::X11,
             _ => Display::Wayland,
-        }
-    }
-
-    #[must_use]
-    pub(crate) fn seat(self) -> InputSeat {
-        match self {
-            Framework::Gpui | Framework::GpuiFast => InputSeat::Agent,
-            _ => InputSeat::Person,
         }
     }
 

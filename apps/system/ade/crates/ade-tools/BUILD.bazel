@@ -1,0 +1,48 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "ade-tools",
+    target_compatible_with = ["@platforms//os:linux"],
+    compile_data = [
+        "//apps/system/ade:prompts/deferred.md",
+        "//apps/system/ade:prompts/tools/ask.md",
+        "//apps/system/ade:prompts/tools/bash.md",
+        "//apps/system/ade:prompts/tools/computer.md",
+        "//apps/system/ade:prompts/tools/edit.md",
+        "//apps/system/ade:prompts/tools/job.md",
+        "//apps/system/ade:prompts/tools/tool_search.md",
+        "//apps/system/ade:prompts/tools/tool_search_servers.md",
+        "//apps/system/ade:prompts/tools/view.md",
+        "//apps/system/ade:prompts/tools/write.md",
+    ],
+    visibility = [
+        "//apps/system/ade:__subpackages__",
+    ],
+    deps = [
+        "//crates/ai/rikka-agent",
+        "//crates/ai/rikka-llm",
+        "//crates/ai/rikka-prompt",
+        "//crates/foundation/rikka-file-edit",
+        "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
+        "@crates//:jiff",
+        "@crates//:rustix",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:thiserror",
+        "@crates//:tokio",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":ade-tools",
+        "//crates/ai/rikka-agent",
+        "//crates/ai/rikka-llm",
+        "@crates//:tempfile",
+        "@crates//:tokio",
+    ],
+)

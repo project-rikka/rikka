@@ -1,8 +1,6 @@
-use std::sync::{Arc, LazyLock};
-
 use rikka_types::Rect;
-use rikka_ui::{Align, IconSource, ImageSource, Length, View, motion, palette};
-use rikka_widgets::{ControlSize, button, container, icon};
+use rikka_ui::{Align, View, motion};
+use rikka_widgets::container;
 use shell_kit::highlight_button;
 
 use crate::axis;
@@ -12,26 +10,7 @@ use crate::status::{self, Status};
 use crate::tray;
 use crate::workspaces::Slots;
 
-const LOGO: f32 = 18.0;
-
 const CHEVRON: &str = "strip.chevron";
-
-static SNOWFLAKE: LazyLock<Arc<[u8]>> =
-    LazyLock::new(|| Arc::from(*include_bytes!("../../assets/nix-snowflake.svg")));
-
-#[must_use]
-pub(crate) fn logo() -> impl View {
-    let snowflake = ImageSource::vector(Arc::clone(&SNOWFLAKE));
-    button(
-        icon(IconSource::Mask(snowflake))
-            .extent(Length::px(LOGO))
-            .color(palette().accent),
-    )
-    .icon_only()
-    .ghost()
-    .control_size(ControlSize::Small)
-    .on_press(Bar::assist)
-}
 
 #[must_use]
 pub(crate) fn workspaces(bar: &Bar) -> impl View {

@@ -21,7 +21,7 @@ pub use reply::{Reply, ReplyParts};
 pub use schema::Schema;
 pub use tool::Tool;
 pub use tool_builder::ToolBuilder;
-pub use toolkit::{ToolKit, ToolKitRegistry, ToolKitSet};
+pub use toolkit::{Loading, ToolKit, ToolKitRegistry, ToolKitSet};
 pub use usage::Usage;
 
 pub use serde_json::{Value, json};

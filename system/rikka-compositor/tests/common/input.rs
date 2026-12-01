@@ -88,40 +88,7 @@ pub(crate) struct InputRecord {
     pub(crate) idle: Vec<bool>,
 }
 
-pub(crate) struct Seated {
-    pub(crate) name: String,
-    pub(crate) seat: wl_seat::WlSeat,
-}
-
 impl Client {
-    pub(crate) fn seats(&mut self) -> Vec<Seated> {
-        let offered: Vec<(u32, u32)> = self
-            .globals()
-            .iter()
-            .filter(|global| &*global.interface == "wl_seat")
-            .map(|global| (global.name, global.version.min(7)))
-            .collect();
-        let seats: Vec<(u32, wl_seat::WlSeat)> = offered
-            .into_iter()
-            .map(|(name, version)| (name, self.bind_seat(name, version)))
-            .collect();
-        self.roundtrip();
-        seats
-            .into_iter()
-            .map(|(tag, seat)| Seated {
-                name: self
-                    .received
-                    .input
-                    .seats
-                    .iter()
-                    .find(|(seat_tag, _)| *seat_tag == tag)
-                    .map(|(_, name)| name.clone())
-                    .unwrap_or_default(),
-                seat,
-            })
-            .collect()
-    }
-
     pub(crate) fn located_pointer(&mut self, seat: &wl_seat::WlSeat) -> wl_pointer::WlPointer {
         let pointer = seat.get_pointer().with_key(0u32);
         self.roundtrip();
@@ -231,10 +198,6 @@ impl Client {
         let notification = notifier.get_idle_notification(millis, seat);
         self.roundtrip();
         notification
-    }
-
-    fn bind_seat(&self, name: u32, version: u32) -> wl_seat::WlSeat {
-        self.bind::<wl_seat::WlSeat>(name, version).with_key(name)
     }
 }
 

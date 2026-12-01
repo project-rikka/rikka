@@ -102,8 +102,11 @@ fn app_tools_target_last_used_window() {
     session(folder.path());
     let working = tokio::runtime::Runtime::new().expect("tokio runtime should build");
 
-    let shelf = ToolKitSet::new();
-    let apps = Apps::watch_dir(shelf.clone(), &folder.path().join("assist"));
+    let apps = Apps::watch_dir(&folder.path().join("assist"));
+    let connection = apps.connection();
+    connection.set_kits(["animate"]);
+    let shelf = connection.shelf().clone();
+    let unconnected = apps.connection();
     let offering = || {
         Offering::new("Animate")
             .expect("kit name should be valid")
@@ -185,6 +188,23 @@ fn app_tools_target_last_used_window() {
     assert_eq!(running[0].kit(), "Animate");
     assert_eq!(running[0].title(), "アニメート");
     assert_eq!(running[0].about(), "Character animation");
+    let mentions = |words: &[&str]| {
+        words
+            .iter()
+            .map(|word| (*word).to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(apps.mentioned(&mentions(&["animate,", "nobody"])), running);
+    assert_eq!(apps.mentioned(&mentions(&["アニメート、"])), running);
+    assert!(
+        apps.mentioned(&mentions(&["animate.rs", "animate/src"]))
+            .is_empty(),
+        "paths that start with a kit's name name no app"
+    );
+    assert!(
+        unconnected.shelf().kits().is_empty(),
+        "a running app stays out of conversations that never connected it"
+    );
     let used = apps
         .used_tool("Animate_Pose")
         .expect("calls should be shown");

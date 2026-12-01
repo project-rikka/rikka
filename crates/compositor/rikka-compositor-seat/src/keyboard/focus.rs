@@ -3,7 +3,6 @@ use rikka_compositor_surface::SurfaceId;
 use rikka_wayland_wire::ClientId;
 
 use crate::access::Access;
-use crate::carry::{self, Claim, Device};
 use crate::event::SeatEvent;
 use crate::focus::KeyboardFocus;
 use crate::ids::SeatId;
@@ -46,10 +45,7 @@ pub(crate) fn set_focus<A: Access>(
     let withheld = withheld(state, seat);
     let left = target_client(state, seat);
     if old.is_some() {
-        if !withheld
-            && let Some(client) = left
-            && state.seats().presents(seat, client, Device::Keyboard)
-        {
+        if !withheld && let Some(client) = left {
             conceal(state, seat, client);
         }
         ime::focus_left(state, seat);
@@ -61,14 +57,9 @@ pub(crate) fn set_focus<A: Access>(
     entry.keyboard.focus = focus;
     entry.keyboard.target = target;
     entry.keyboard.entered = focus.filter(|_| !withheld).map(|_| serial);
-    if let Some(client) = left
-        && joined != Some(client)
-    {
-        carry::vacate(state, seat, client, Device::Keyboard);
-    }
     if let Some(focus) = focus {
         if !withheld && let Some(client) = joined {
-            carry::enter(state, seat, client, Device::Keyboard, Claim::Active);
+            reveal(state, seat, client);
         }
         ime::focus_entered(state, seat, focus.surface());
     }
@@ -80,18 +71,12 @@ pub(crate) fn withhold<A: Access>(state: &mut A, seat: SeatId) {
     if withheld(state, seat) {
         return;
     }
-    let client = target_client(state, seat);
-    if let Some(client) = client
-        && state.seats().presents(seat, client, Device::Keyboard)
-    {
+    if let Some(client) = target_client(state, seat) {
         conceal(state, seat, client);
     }
     if let Some(entry) = state.seats().seat_mut(seat) {
         entry.keyboard.withheld = true;
         entry.keyboard.entered = None;
-    }
-    if let Some(client) = client {
-        carry::vacate(state, seat, client, Device::Keyboard);
     }
 }
 
@@ -106,7 +91,8 @@ pub(crate) fn restore<A: Access>(state: &mut A, seat: SeatId) {
     entry.keyboard.withheld = false;
     entry.keyboard.entered = entry.keyboard.focus.map(|_| serial);
     if let Some(client) = target_client(state, seat) {
-        carry::enter(state, seat, client, Device::Keyboard, Claim::Active);
+        reveal(state, seat, client);
+        ime::enter_focus(state, seat);
     }
 }
 
@@ -155,22 +141,17 @@ pub(crate) fn refocus_after_destroy<A: Access>(state: &mut A, seat: SeatId, surf
         return;
     }
     ime::focus_left(state, seat);
-    let client = target_client(state, seat);
     if let Some(entry) = state.seats().seat_mut(seat) {
         entry.keyboard.focus = None;
         entry.keyboard.target = None;
         entry.keyboard.entered = None;
     }
-    if let Some(client) = client {
-        carry::vacate(state, seat, client, Device::Keyboard);
-    }
     state.report(SeatEvent::KeyboardFocus { seat, focus: None });
 }
 
-pub(crate) fn reveal<A: Access>(state: &mut A, seat: SeatId, client: ClientId) {
+fn reveal<A: Access>(state: &mut A, seat: SeatId, client: ClientId) {
     let serial = state.display().next_serial();
     let seats = state.seats();
-    let wire = seats.wire(seat, client);
     let Some(entry) = seats.get(seat) else {
         return;
     };
@@ -184,10 +165,7 @@ pub(crate) fn reveal<A: Access>(state: &mut A, seat: SeatId, client: ClientId) {
     };
     let pressed = pressed_array(&board.delivered());
     let modifiers = board.sent.modifiers;
-    let Some(wired) = seats.get(wire) else {
-        return;
-    };
-    for keyboard in wired.keyboard.keyboards.for_client(client) {
+    for keyboard in board.keyboards.for_client(client) {
         send_keymap(keyboard, &board.sent.keymap);
         keyboard.enter(serial, target, &pressed);
         keyboard.modifiers(
@@ -198,14 +176,11 @@ pub(crate) fn reveal<A: Access>(state: &mut A, seat: SeatId, client: ClientId) {
             modifiers.group,
         );
     }
-    seats.carry_serial(seat, wire, serial);
 }
 
-pub(crate) fn conceal<A: Access>(state: &mut A, seat: SeatId, client: ClientId) {
+fn conceal<A: Access>(state: &mut A, seat: SeatId, client: ClientId) {
     let serial = state.display().next_serial();
-    let seats = state.seats();
-    let wire = seats.wire(seat, client);
-    let (Some(entry), Some(wired)) = (seats.get(seat), seats.get(wire)) else {
+    let Some(entry) = state.seats().get(seat) else {
         return;
     };
     let Some(target) = entry
@@ -216,8 +191,7 @@ pub(crate) fn conceal<A: Access>(state: &mut A, seat: SeatId, client: ClientId) 
     else {
         return;
     };
-    for keyboard in wired.keyboard.keyboards.for_client(client) {
+    for keyboard in entry.keyboard.keyboards.for_client(client) {
         keyboard.leave(serial, target);
     }
-    seats.carry_serial(seat, wire, serial);
 }

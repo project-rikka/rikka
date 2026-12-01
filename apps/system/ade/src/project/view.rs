@@ -1,6 +1,6 @@
+use ade_chat::{Transcript, empty_state, transcript};
+use ade_thread::Thread;
 use rikka_app::prelude::*;
-use rikka_chat::{Transcript, empty_state, transcript};
-use rikka_thread::Thread;
 use rikka_types::{Key, Modifiers};
 use rikka_ui::search::{Action, Step};
 use rikka_widgets::{column, find_bar, find_mark, row};

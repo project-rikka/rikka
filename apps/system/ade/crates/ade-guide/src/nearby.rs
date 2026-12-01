@@ -2,7 +2,7 @@ use rikka_sync::Mutex;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use rikka_tools::PathInstructions;
+use ade_tools::PathInstructions;
 
 use crate::block::block;
 use crate::guide::RIKKA;

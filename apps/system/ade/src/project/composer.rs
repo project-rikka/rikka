@@ -1,7 +1,7 @@
+use ade_chat::{Composer, Offering, QuestionForm, attach, context_fill, outgoing_message};
+use ade_thread::{Attachment, Job, QueuedAsk, Summary, Thread};
 use rikka_app::prelude::*;
-use rikka_chat::{Composer, Offering, QuestionForm, attach, context_fill, outgoing_message};
 use rikka_llm::{ModelInfo, Trouble};
-use rikka_thread::{Attachment, Job, QueuedAsk, Summary, Thread};
 use rikka_widgets::row;
 
 use crate::ade::Ade;

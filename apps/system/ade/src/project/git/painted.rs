@@ -4,9 +4,9 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use ade_chat::Ink;
 use ade_git::Diff;
 use rikka_app::prelude::*;
-use rikka_chat::Ink;
 use rikka_syntax::Language;
 use rikka_theme::{Syntax, Token};
 
@@ -79,5 +79,5 @@ fn paint(diff: &Diff, colors: Syntax) -> Arc<[Arc<[TextSpan]>]> {
     if content > LONGEST {
         return Arc::default();
     }
-    rikka_chat::highlighted_code(Language::from_path(diff.path()), colors, &inked).into()
+    ade_chat::highlighted_code(Language::from_path(diff.path()), colors, &inked).into()
 }

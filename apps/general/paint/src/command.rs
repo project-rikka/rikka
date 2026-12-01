@@ -50,7 +50,6 @@ pub(crate) enum Command {
     NextSelection,
     Nudge { dx: i32, dy: i32 },
     SelectLayerPixels,
-    Assistant,
     NewImage,
     Layer(Layering),
     Clear,
@@ -377,14 +376,10 @@ const DEVELOPING: [(Modifiers, Key, Command); 14] = [
     (CONTROL_ALT, Key::Char('f'), Command::ReopenEffect),
 ];
 
-const ASSISTING: [(Modifiers, Key, Command); 1] =
-    [(Modifiers::CONTROL, Key::Char('k'), Command::Assistant)];
-
 static KEYMAP: LazyLock<ActionMap<Command>> = LazyLock::new(|| {
     BINDINGS
         .into_iter()
         .chain(DEVELOPING)
-        .chain(ASSISTING)
         .fold(ActionMap::new(), |map, (modifiers, key, command)| {
             map.bind(Chord::new(modifiers, key), command)
         })
@@ -469,7 +464,6 @@ impl Command {
             }
             Command::Nudge { dx, dy } => paint.move_selection((dx, dy)),
             Command::SelectLayerPixels => paint.select_layer_pixels(),
-            Command::Assistant => paint.open_assistant(),
             Command::NewImage => paint.begin_new_image(),
             Command::Layer(order) => paint.arrange(order),
             Command::Clear if paint.has_picks() => paint.delete_figures(),
@@ -527,7 +521,6 @@ impl Command {
                     || (paint.has_picks() && paint.tool().picks())
             }
             Command::SelectLayerPixels => paint.selects_layer(),
-            Command::Assistant => true,
             Command::NewImage => !unsaved_prompt,
             Command::Layer(order) => paint.can_arrange(order),
             Command::Clear => paint.has_picks() || paint.can_erase(),

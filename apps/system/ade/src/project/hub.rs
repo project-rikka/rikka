@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
+use ade_mcp::{Catalog, Hub, Place, Vault};
 use ade_scope::Scope;
 use rikka_app::prelude::*;
-use rikka_mcp::{Catalog, Hub, Place, Vault};
 
 const PERSONAL: &str = "personal";
 const PROJECT: &str = "project";

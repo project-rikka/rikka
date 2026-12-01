@@ -17,7 +17,7 @@ impl Shortcuts {
     pub(crate) fn on(host: &Host) -> Option<Shortcuts> {
         let display = host.display();
         let seat = display
-            .seat(None)
+            .seat()
             .inspect_err(|error| tracing::debug!("no seat for shortcut inhibitor: {error}"))
             .ok()?;
         let manager = display.bind_optional(1..=1)?;

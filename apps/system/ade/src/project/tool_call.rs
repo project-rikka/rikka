@@ -1,21 +1,33 @@
 use std::borrow::Cow;
 
+use ade_chat::{CallSummary, SummarizeCall};
+use ade_mcp::ToolCall;
 use ade_prompt::{AGENT, SKILL};
-use rikka_chat::{CallSummary, SummarizeCall};
+use ade_thread::Call;
+use ade_tools::ToolAction;
+use rikka_assist::{Apps, UsedTool};
 use rikka_format::truncate;
 use rikka_llm::Value;
-use rikka_mcp::ToolCall;
-use rikka_thread::Call;
-use rikka_tools::ToolAction;
 use rikka_ui::MaterialSymbol;
 
 const GIST: usize = 96;
 
-pub(crate) struct ToolCallLabels;
+pub(crate) struct ToolCallLabels {
+    apps: Apps,
+}
+
+impl ToolCallLabels {
+    pub(crate) fn new(apps: Apps) -> ToolCallLabels {
+        ToolCallLabels { apps }
+    }
+}
 
 impl SummarizeCall for ToolCallLabels {
     fn summarize<'a>(&self, call: &'a Call) -> CallSummary<'a> {
         let deed = classify(call.tool(), call.input());
+        if let Some(used) = self.apps.used_tool(call.tool()) {
+            return applied(&used, call.input(), deed);
+        }
         if let Some(called) = ToolCall::parse(call.tool(), call.input()) {
             return served(called, call.tool(), deed);
         }
@@ -26,6 +38,16 @@ impl SummarizeCall for ToolCallLabels {
             pictures: matches!(deed, ToolAction::View { .. }),
             action: deed,
         }
+    }
+}
+
+fn applied<'a>(used: &UsedTool, input: &Value, deed: ToolAction<'a>) -> CallSummary<'a> {
+    CallSummary {
+        name: format!("{} · {}", used.app(), used.tool()),
+        symbol: MaterialSymbol::WIDGETS,
+        gist: used.gist(input).map(|gist| shorten(&gist).into_owned()),
+        pictures: true,
+        action: deed,
     }
 }
 
@@ -51,7 +73,7 @@ fn symbol(deed: &ToolAction<'_>) -> MaterialSymbol {
     match deed {
         ToolAction::Tool { stem: AGENT, .. } => MaterialSymbol::HUB,
         ToolAction::Tool { stem: SKILL, .. } => MaterialSymbol::MENU_BOOK,
-        other => rikka_chat::symbol(other),
+        other => ade_chat::symbol(other),
     }
 }
 

@@ -12,10 +12,8 @@ use super::presenting::Presenting;
 use super::scenes::Stage;
 use super::staging::Staging;
 use super::throttle::HIDDEN_FRAME_INTERVAL;
-use crate::agent::Canvas;
 use crate::animation::{Fader, Scrim, StageContext};
-use crate::context::input_ctx;
-use crate::state::{Compositor, Parts};
+use crate::state::Parts;
 use crate::windows::{around, drawn_on, portrayed};
 
 impl Parts<'_> {
@@ -71,16 +69,11 @@ impl Parts<'_> {
             surfaces: self.surfaces,
             drawn,
             staging,
-            icon: self.selection.icon(self.input.seats()),
+            icon: self.selection.icon(self.input.seat),
             corners,
             locked,
         };
-        let scene = self.scenes.compose(output, stage, renderer);
-        self.input
-            .agent
-            .draw(scene, Canvas::Output(output.id()), output);
-        self.input.agent.frame_composed(output.id(), self.outputs);
-        Some(scene)
+        Some(self.scenes.compose(output, stage, renderer))
     }
 
     fn scrims(&self) -> Vec<Scrim> {
@@ -152,11 +145,6 @@ impl Parts<'_> {
 
     pub(crate) fn refreshed(&mut self, output: OutputId, next_presentation: Duration) {
         self.frames.refreshed(output, next_presentation);
-        if self.input.agent.frame_finished(output, self.outputs) {
-            self.core
-                .reactor
-                .idle(|compositor: &mut Compositor| input_ctx!(compositor).check_agent_idle());
-        }
     }
 
     pub(crate) fn covering(

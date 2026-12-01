@@ -58,11 +58,6 @@ impl Paint {
         skip_view();
     }
 
-    pub(crate) fn open_assistant(&mut self) {
-        assistant::open_assistant();
-        skip_view();
-    }
-
     fn seat_title(&self) -> String {
         match self.tabs.is_empty() {
             true => "No document".to_owned(),

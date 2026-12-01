@@ -1,10 +1,9 @@
-use rikka_assist::ASSISTANT;
-use rikka_seam::{Request, SeamClient};
+use rikka_seam::SeamClient;
 use rikka_tray::Tray;
 use shell_apps::Apps;
 use shell_feeds::{Daemons, Feeds, ScreenRecording};
+use shell_kit::Presence;
 use shell_kit::taskbar::TaskbarLayout;
-use shell_kit::{Presence, TOGGLE};
 use shell_notifications::{History, Quiet};
 
 use crate::indicators::Shelf;
@@ -33,10 +32,6 @@ pub(crate) struct Shared {
 impl Shared {
     pub(crate) fn open(&self) {
         self.centre.set(true);
-    }
-
-    pub(super) fn assist(&self) {
-        self.seam.notify(Request::new(ASSISTANT, TOGGLE));
     }
 
     pub(super) fn stop_recording(&self) {

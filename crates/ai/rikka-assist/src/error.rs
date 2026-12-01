@@ -15,9 +15,6 @@ pub enum Error {
     #[error("no desktop session to offer tools to")]
     Sessionless,
 
-    #[error("assistant is unreachable: {0}")]
-    Unreachable(String),
-
     #[error("failed to offer tools: {0}")]
     Unoffered(#[from] std::io::Error),
 

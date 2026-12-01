@@ -1,18 +1,21 @@
 mod calling;
+mod connection;
 mod gist;
 mod watch;
 
 use rikka_sync::{Mutex, MutexGuard};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use rikka_seam::SeamClient;
-use rikka_tool::{ToolKit, ToolKitSet};
+use rikka_tool::ToolKit;
 use rikka_watch::Watcher;
 use serde_json::Value;
 
 use crate::protocol::{Described, exposed};
+
+pub use connection::Connection;
 
 #[derive(Clone, Debug, Default)]
 pub struct Apps {
@@ -35,7 +38,6 @@ pub struct UsedTool {
 
 #[derive(Debug, Default)]
 struct Catalogue {
-    shelf: ToolKitSet,
     state: Mutex<CatalogueState>,
     watcher: Mutex<Option<Watcher>>,
 }
@@ -45,6 +47,7 @@ struct CatalogueState {
     reaching: HashSet<PathBuf>,
     running: Vec<Running>,
     used_tools: HashMap<String, UsedTool>,
+    connections: Vec<Weak<connection::Wanted>>,
 }
 
 #[derive(Debug)]
@@ -57,26 +60,17 @@ struct Running {
 
 impl Apps {
     #[must_use]
-    pub fn watch(shelf: ToolKitSet) -> Apps {
-        let apps = Apps::new(shelf);
+    pub fn watch() -> Apps {
+        let apps = Apps::default();
         watch::start(&apps.catalogue);
         apps
     }
 
     #[must_use]
-    pub fn watch_dir(shelf: ToolKitSet, folder: &Path) -> Apps {
-        let apps = Apps::new(shelf);
+    pub fn watch_dir(folder: &Path) -> Apps {
+        let apps = Apps::default();
         watch::start_in(&apps.catalogue, folder.to_path_buf());
         apps
-    }
-
-    fn new(shelf: ToolKitSet) -> Apps {
-        Apps {
-            catalogue: Arc::new(Catalogue {
-                shelf,
-                ..Catalogue::default()
-            }),
-        }
     }
 
     #[must_use]
@@ -90,8 +84,27 @@ impl Apps {
     }
 
     #[must_use]
+    pub fn mentioned(&self, mentions: &[String]) -> Vec<App> {
+        let running = self.running();
+        let mut pointed: Vec<App> = Vec::new();
+        for mention in mentions {
+            if let Some(app) = running.iter().find(|app| app.answers_to(mention))
+                && !pointed.contains(app)
+            {
+                pointed.push(app.clone());
+            }
+        }
+        pointed
+    }
+
+    #[must_use]
     pub fn used_tool(&self, tool: &str) -> Option<UsedTool> {
         self.catalogue.state().used_tools.get(tool).cloned()
+    }
+
+    #[must_use]
+    pub fn connection(&self) -> Connection {
+        Connection::new(&self.catalogue)
     }
 }
 
@@ -104,6 +117,7 @@ impl App {
             about: about.into(),
         }
     }
+
     #[must_use]
     pub fn kit(&self) -> &str {
         &self.kit
@@ -117,6 +131,12 @@ impl App {
     #[must_use]
     pub fn about(&self) -> &str {
         &self.about
+    }
+
+    #[must_use]
+    pub fn answers_to(&self, mention: &str) -> bool {
+        let named = mention.trim_end_matches(|letter: char| !letter.is_alphanumeric());
+        !named.is_empty() && (self.kit.eq_ignore_ascii_case(named) || self.title == named)
     }
 }
 
@@ -175,23 +195,14 @@ impl Catalogue {
             Some(at) => state.running[at] = running,
             None => state.running.push(running),
         }
-        self.restock(&state);
+        state.restock();
     }
 
     fn left(&self, path: &Path) {
         let mut state = self.state();
         state.reaching.remove(path);
         state.running.retain(|running| running.path != path);
-        self.restock(&state);
-    }
-
-    fn restock(&self, state: &CatalogueState) {
-        self.shelf.replace(
-            state
-                .running_apps()
-                .into_iter()
-                .map(|running| running.kit.clone()),
-        );
+        state.restock();
     }
 }
 
@@ -212,5 +223,20 @@ impl CatalogueState {
             running_apps.push(running);
         }
         running_apps
+    }
+
+    fn running_kits(&self) -> Vec<ToolKit> {
+        self.running_apps()
+            .into_iter()
+            .map(|running| running.kit.clone())
+            .collect()
+    }
+
+    fn restock(&mut self) {
+        self.connections.retain(|wanted| wanted.strong_count() > 0);
+        let kits = self.running_kits();
+        for wanted in self.connections.iter().filter_map(Weak::upgrade) {
+            wanted.restock(&kits);
+        }
     }
 }

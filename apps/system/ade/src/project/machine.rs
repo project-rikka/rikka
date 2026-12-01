@@ -1,6 +1,6 @@
+use ade_chat::chevron;
+use ade_computer::{Display, Status};
 use rikka_app::prelude::*;
-use rikka_chat::chevron;
-use rikka_computer::{Display, Status};
 use rikka_ui::Feed;
 use rikka_widgets::{column, row};
 

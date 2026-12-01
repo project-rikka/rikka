@@ -3,15 +3,16 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rikka_app::prelude::*;
-use rikka_chat::{QuestionForm, QuestionQueue};
-use rikka_computer::{Computer, Event};
-use rikka_computer_use::ComputerUse;
-use rikka_llm_accounts::{ConnectedModel, Llm};
-use rikka_thread::{
+use ade_chat::{QuestionForm, QuestionQueue};
+use ade_computer::{Computer, Event};
+use ade_thread::{
     Answer, Ask, Assistant, Desk, DeskEvent, Job, QueuedAsk, Replies, Reply, RunOutcome, Store,
     Subagent, Thread,
 };
+use rikka_agent::ToolKit;
+use rikka_app::prelude::*;
+use rikka_assist::{App, Connection};
+use rikka_llm_accounts::{ConnectedModel, Llm};
 use rikka_types::Modifiers;
 
 use crate::project::act::given;
@@ -24,6 +25,7 @@ pub(crate) struct Runner {
     root: PathBuf,
     built: u64,
     desk: Desk,
+    connection: Connection,
     machine: Tracked<Machine>,
     asks: Tracked<QuestionQueue>,
     running: Tracked<bool>,
@@ -48,6 +50,7 @@ impl Runner {
     pub(crate) fn open(
         thread: Thread,
         fitted: Fitted,
+        connection: Connection,
         store: Option<Store>,
         handle: &ProjectHandle,
     ) -> Runner {
@@ -65,6 +68,7 @@ impl Runner {
             root: PathBuf::new(),
             built: 0,
             desk,
+            connection,
             machine: Tracked::default(),
             asks: Tracked::default(),
             running: Tracked::new(false),
@@ -189,13 +193,73 @@ impl Runner {
         self.desk.connect(llm)
     }
 
-    pub(crate) fn ask(&mut self, hired: ConnectedModel, ask: Ask) -> rikka_thread::Result<()> {
-        let replies = self.desk.ask(hired, ask)?;
+    pub(crate) fn ask(&mut self, hired: ConnectedModel, ask: Ask) -> ade_thread::Result<()> {
+        let replies = self
+            .desk
+            .ask(hired, ask)
+            .inspect_err(|_| self.reconnect())?;
         self.say(replies);
         Ok(())
     }
 
-    pub(crate) fn wake(&mut self, hired: ConnectedModel) -> rikka_thread::Result<bool> {
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.connection
+    }
+
+    fn connected_apps(&self) -> Vec<String> {
+        let mut kits: Vec<String> = self
+            .desk
+            .thread()
+            .connected()
+            .iter()
+            .map(|kit| kit.to_string())
+            .collect();
+        for kit in self
+            .desk
+            .queued()
+            .iter()
+            .flat_map(|queued| queued.ask().connected())
+        {
+            if !kits.iter().any(|known| known.eq_ignore_ascii_case(kit)) {
+                kits.push(kit.clone());
+            }
+        }
+        kits
+    }
+
+    pub(crate) fn connecting(&self, pointed: &[App], ask: Ask) -> Ask {
+        let mut connected = self.connected_apps();
+        let fresh: Vec<String> = pointed
+            .iter()
+            .map(|app| app.kit().to_owned())
+            .filter(|kit| {
+                !connected
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(kit))
+            })
+            .collect();
+        if fresh.is_empty() {
+            return ask;
+        }
+        connected.extend(fresh.iter().cloned());
+        self.connection.set_kits(connected);
+        let kits: Vec<ToolKit> = fresh
+            .iter()
+            .filter_map(|kit| self.connection.kit(kit))
+            .collect();
+        let notes = kits
+            .iter()
+            .filter_map(|kit| self.desk.assistant()?.connected_note(kit))
+            .collect();
+        let names = kits.iter().map(|kit| kit.name().to_owned()).collect();
+        ask.connecting(names).with_context(notes)
+    }
+
+    pub(crate) fn reconnect(&self) {
+        self.connection.set_kits(self.connected_apps());
+    }
+
+    pub(crate) fn wake(&mut self, hired: ConnectedModel) -> ade_thread::Result<bool> {
         let Some(replies) = self.desk.wake(hired)? else {
             return Ok(false);
         };
@@ -203,11 +267,7 @@ impl Runner {
         Ok(true)
     }
 
-    pub(crate) fn compact(
-        &mut self,
-        hired: ConnectedModel,
-        focus: &str,
-    ) -> rikka_thread::Result<()> {
+    pub(crate) fn compact(&mut self, hired: ConnectedModel, focus: &str) -> ade_thread::Result<()> {
         let replies = self.desk.compact(hired, focus)?;
         self.say(replies);
         Ok(())
@@ -242,9 +302,9 @@ impl Runner {
     }
 
     pub(crate) fn interject(&mut self, ask: Ask) -> Result<u64, Ask> {
-        let id = self.desk.interject(ask)?;
+        let id = self.desk.interject(ask);
         self.mirror_desk();
-        Ok(id)
+        id
     }
 
     pub(crate) fn unqueue(&mut self, id: u64) -> Option<Ask> {
@@ -280,7 +340,7 @@ impl Runner {
             || self
                 .jobs
                 .iter()
-                .any(|job| job.kind() == rikka_thread::Kind::Agent && job.state().is_running())
+                .any(|job| job.kind() == ade_thread::Kind::Agent && job.state().is_running())
     }
 
     pub(crate) fn is_occupied(&self) -> bool {
@@ -334,6 +394,7 @@ impl Runner {
     fn mirror_desk(&mut self) {
         self.running.set(self.desk.is_answering());
         self.waiting.set(self.desk.queued().to_vec());
+        self.reconnect();
         let jobs = self.desk.jobs();
         let moved = jobs.len() != self.jobs.len()
             || std::iter::zip(jobs, self.jobs.iter()).any(|(job, shown)| {
@@ -357,10 +418,7 @@ impl Runner {
     }
 
     fn computer(&self) -> Option<&Computer> {
-        self.desk
-            .assistant()?
-            .machine()
-            .and_then(ComputerUse::computer_of)
+        self.desk.assistant()?.machine().and_then(Computer::of)
     }
 
     fn framed(&mut self) {

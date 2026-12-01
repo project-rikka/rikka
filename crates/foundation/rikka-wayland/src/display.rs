@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rikka_wayland_client::wl_callback::WlCallback;
 use rikka_wayland_client::wl_display::WlDisplay;
 use rikka_wayland_client::wl_registry::{self, WlRegistry};
-use rikka_wayland_client::wl_seat::{self, WlSeat};
+use rikka_wayland_client::wl_seat::WlSeat;
 use rikka_wayland_client::{Connection, Global, Proxy, Route};
 
 use crate::error::{Error, Result};
@@ -122,29 +122,14 @@ impl Display {
             .collect()
     }
 
-    pub fn seat(&self, name: Option<&str>) -> Result<WlSeat> {
-        let names = Arc::new(Mutex::new(Vec::new()));
-        let named = Arc::clone(&names);
-        let route = Route::tap::<WlSeat>(move |seat, event| {
-            if let wl_seat::Event::Name { name } = event {
-                named.lock().push((seat.id(), name));
-            }
-        });
-        let bound: Vec<WlSeat> = self.bind_all(&route, SEAT_VERSION);
-        let chosen = match name {
-            None => keep_one(bound, |index, _| index == 0).ok_or(Error::NoSeat)?,
-            Some(name) => {
-                self.roundtrip()?;
-                let wanted = names
-                    .lock()
-                    .iter()
-                    .find(|(_, seat_name)| seat_name == name)
-                    .map(|(seat, _)| *seat);
-                keep_one(bound, |_, seat| Some(seat.id()) == wanted)
-                    .ok_or_else(|| Error::SeatNotFound(name.to_owned()))?
-            }
-        };
-        Ok(chosen.via(&Route::discard()))
+    pub fn seat(&self) -> Result<WlSeat> {
+        let bound: Vec<WlSeat> = self.bind_all(&Route::discard(), SEAT_VERSION);
+        let mut seats = bound.into_iter();
+        let chosen = seats.next().ok_or(Error::NoSeat)?;
+        for other in seats.filter(|other| other.version() >= SEAT_RELEASE_SINCE_VERSION) {
+            other.release();
+        }
+        Ok(chosen)
     }
 
     #[must_use]
@@ -181,18 +166,6 @@ impl Display {
             .cloned()
             .collect()
     }
-}
-
-fn keep_one(seats: Vec<WlSeat>, keep: impl Fn(usize, &WlSeat) -> bool) -> Option<WlSeat> {
-    let mut chosen = None;
-    for (index, seat) in seats.into_iter().enumerate() {
-        if chosen.is_none() && keep(index, &seat) {
-            chosen = Some(seat);
-        } else if seat.version() >= SEAT_RELEASE_SINCE_VERSION {
-            seat.release();
-        }
-    }
-    chosen
 }
 
 impl std::fmt::Debug for Display {

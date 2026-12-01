@@ -3,8 +3,8 @@ use std::os::fd::{AsFd, OwnedFd};
 use rikka_compositor_desktop::WindowId;
 use rikka_compositor_geometry::{Buffer, Point, Rect, Size, Transform};
 use rikka_compositor_output::{
-    CaptureFailure, CaptureFrameId, CaptureRequest, CaptureSessionId, CaptureSource, Constraints,
-    CursorPlacement, FrameReady,
+    CaptureFailure, CaptureFrameId, CaptureRequest, CaptureSource, Constraints, CursorPlacement,
+    FrameReady,
 };
 use rikka_compositor_pixels::write_rows;
 use rikka_compositor_reactor::{Interest, Token};
@@ -15,10 +15,9 @@ use rikka_types::Rect as SceneRect;
 
 use super::Session;
 use super::subject::Subject;
-use crate::agent::{Agent, Canvas};
 use crate::context::{CaptureCtx, capture_ctx, capture_ref};
 use crate::cursor::Cursor;
-use crate::render::{Framing, Scenes, Stage, View, key_of, monotonic, with_client_spec};
+use crate::render::{Framing, Stage, View, key_of, monotonic, with_client_spec};
 use crate::state::Compositor;
 
 pub(super) struct Reading {
@@ -56,16 +55,6 @@ struct Painted {
     damage: Vec<SceneRect>,
     fence: Option<OwnedFd>,
     reads_back: bool,
-}
-
-fn forget_composed(
-    scenes: &mut Scenes,
-    agent: &mut Agent,
-    renderer: &mut Renderer,
-    session: CaptureSessionId,
-) {
-    scenes.forget_capture(session, renderer);
-    agent.forget(Canvas::Capture(session));
 }
 
 fn shown_output(request: &CaptureRequest<WindowId>, subject: &Subject) -> Option<OutputId> {
@@ -202,11 +191,10 @@ impl CaptureCtx<'_> {
         let renderer = self.backend.renderer();
         let captures = &self.captures;
         let scenes = &mut self.scenes;
-        let agent = &mut self.input.agent;
         self.capture.sessions.retain(|session, _| {
             let alive = captures.session(session).is_some();
             if !alive {
-                forget_composed(scenes, agent, renderer, session);
+                scenes.forget_capture(session, renderer);
             }
             alive
         });
@@ -441,7 +429,6 @@ impl CaptureCtx<'_> {
             scenes,
             surfaces,
             capture,
-            input,
             ..
         } = self;
         let renderer = backend.renderer();
@@ -452,7 +439,7 @@ impl CaptureCtx<'_> {
         else {
             return Drawing::Gone;
         };
-        forget_composed(scenes, &mut input.agent, renderer, request.session);
+        scenes.forget_capture(request.session, renderer);
         let Some(scene) = scenes.scene(output) else {
             return Drawing::Gone;
         };
@@ -470,7 +457,7 @@ impl CaptureCtx<'_> {
             framing,
             composed,
             icon,
-            screen,
+            ..
         } = subject;
         let CaptureCtx {
             backend,
@@ -479,8 +466,6 @@ impl CaptureCtx<'_> {
             surfaces,
             capture,
             windows,
-            input,
-            outputs,
             ..
         } = self;
         let renderer = backend.renderer();
@@ -506,13 +491,6 @@ impl CaptureCtx<'_> {
             },
             renderer,
         );
-        if let (Framing::Screen { .. }, Some(output)) =
-            (framing, screen.and_then(|screen| outputs.get(screen)))
-        {
-            input
-                .agent
-                .draw(scene, Canvas::Capture(request.session), output);
-        }
         if session.delivered && !scene.has_damage() {
             return Drawing::Unchanged;
         }

@@ -4,7 +4,6 @@ use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_types::Gesture;
 
 use crate::access::Access;
-use crate::carry::Claim;
 use crate::event::SeatEvent;
 use crate::grab_slot::GrabOutcome;
 use crate::host::SeatHost;
@@ -136,7 +135,7 @@ pub(crate) fn set_grab<A: Access>(
         state.pointer_grab_ended(previous);
     }
     if focus == GrabFocus::Clear {
-        change_focus(state, seat, None, Claim::Passive);
+        change_focus(state, seat, None);
         deliver_frame(state, seat);
     }
     state.report(SeatEvent::PointerGrab {

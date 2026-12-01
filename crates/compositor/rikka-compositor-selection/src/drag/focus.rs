@@ -5,7 +5,6 @@ use rikka_compositor_seat::{Focus, Motion, SeatId};
 use rikka_wayland_wire::ClientId;
 
 use crate::access::Access;
-use crate::admission::root;
 use crate::drag::feedback::Feedback;
 use crate::drag::foreign;
 use crate::drag::negotiate::renegotiate;
@@ -133,8 +132,6 @@ fn offerable_devices<A: Access>(
     if !eligible {
         return Vec::new();
     }
-    let wire = state.seats().wire(seat, client);
-    let shared = root(state, seat);
     let selections = state.selections();
     let taken: Vec<WlDataDevice> = selections
         .drags
@@ -144,12 +141,12 @@ fn offerable_devices<A: Access>(
         .flat_map(|target| target.devices.iter().cloned())
         .collect();
     selections
-        .seat_mut(shared)
+        .seat_mut(seat)
         .data_devices
         .for_client(client)
         .iter()
         .filter(|device| {
-            device.alive() && device.key::<SeatId>() == Some(wire) && !taken.contains(device)
+            device.alive() && device.key::<SeatId>() == Some(seat) && !taken.contains(device)
         })
         .cloned()
         .collect()

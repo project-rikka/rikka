@@ -1,10 +1,11 @@
 use rikka_compositor_protocols::wl_seat::WlSeat;
+use rikka_compositor_protocols::wl_surface::WlSurface;
+use rikka_wayland_wire::ClientId;
 use slotmap::SlotMap;
 
 use rikka_compositor_surface::SurfaceId;
 
 use crate::access::Queue;
-use crate::carry::Carrying;
 use crate::idle::Idle;
 use crate::ids::{SeatId, VirtualKeyboardId, VirtualPointerId};
 use crate::seat::Seat;
@@ -15,7 +16,6 @@ use crate::virtual_pointer::VirtualPointer;
 pub struct Seats {
     pub(crate) seats: SlotMap<SeatId, Seat>,
     pub(crate) primary: Option<SeatId>,
-    pub(crate) carrying: Carrying,
     pub(crate) virtual_keyboards: SlotMap<VirtualKeyboardId, VirtualKeyboard>,
     pub(crate) virtual_pointers: SlotMap<VirtualPointerId, VirtualPointer>,
     pub(crate) idle: Idle,
@@ -29,6 +29,15 @@ impl Seats {
 
     pub fn get(&self, seat: SeatId) -> Option<&Seat> {
         self.seats.get(seat)
+    }
+
+    pub fn keyboard_client(&self, seat: SeatId) -> Option<ClientId> {
+        self.seats
+            .get(seat)?
+            .keyboard
+            .target
+            .as_ref()
+            .map(WlSurface::client)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (SeatId, &Seat)> {

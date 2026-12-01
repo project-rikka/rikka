@@ -49,7 +49,6 @@ pub(crate) enum Command {
     ResetPose,
     Inspector,
     Library,
-    Assistant,
     SwitchMode,
     Pin,
     ReleaseHold,
@@ -64,7 +63,7 @@ const SHIFT_CONTROL: Modifiers = Modifiers {
     ..Modifiers::NONE
 };
 
-const BINDINGS: [(Modifiers, Key, Command); 34] = [
+const BINDINGS: [(Modifiers, Key, Command); 33] = [
     (Modifiers::CONTROL, Key::Char('o'), Command::Add),
     (Modifiers::NONE, Key::Space, Command::PlayPause),
     (Modifiers::NONE, Key::ArrowLeft, Command::StepBack),
@@ -94,7 +93,6 @@ const BINDINGS: [(Modifiers, Key, Command); 34] = [
     (Modifiers::NONE, Key::Enter, Command::Register),
     (Modifiers::CONTROL, Key::Char('i'), Command::Inspector),
     (Modifiers::CONTROL, Key::Char('l'), Command::Library),
-    (Modifiers::CONTROL, Key::Char('k'), Command::Assistant),
     (Modifiers::CONTROL, Key::Char('e'), Command::SwitchMode),
     (Modifiers::NONE, Key::Char('p'), Command::Pin),
     (Modifiers::NONE, Key::Char('g'), Command::ReleaseHold),
@@ -182,7 +180,6 @@ impl Command {
             Self::ResetPose => animate.reset_pose(),
             Self::Inspector => animate.toggle_inspector(),
             Self::Library => animate.toggle_library(),
-            Self::Assistant => animate.open_assistant(),
             Self::SwitchMode => animate.switch_mode(),
             Self::Pin => animate.pin_chosen(),
             Self::ReleaseHold => animate.release_holds(),
@@ -237,7 +234,6 @@ impl Command {
             | Self::GoToStart
             | Self::Inspector
             | Self::Library
-            | Self::Assistant
             | Self::SwitchMode
             | Self::NodeDock
             | Self::SplitDock

@@ -31,5 +31,7 @@ pub use rikka_llm::{
     Image, Media, Message, Model, Price, Reasoning, Reveal, Role, Schema, ServerTool, Source, Stop,
     Text, Tool, ToolChoice, ToolResult, ToolUse, Ttl, Usage, Value, Vendor, json,
 };
-pub use rikka_tool::{Answer, Function, Handler, Reply, ToolKit, ToolKitRegistry, ToolKitSet};
+pub use rikka_tool::{
+    Answer, Function, Handler, Loading, Reply, ToolKit, ToolKitRegistry, ToolKitSet,
+};
 pub use session::Session;

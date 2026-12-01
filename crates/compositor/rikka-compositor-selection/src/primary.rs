@@ -14,7 +14,7 @@ use rikka_compositor_seat::SeatId;
 use rikka_compositor_server::Client;
 
 use crate::access::Access;
-use crate::admission::{admits, live_seat, selection_seat};
+use crate::admission::{admits, live_seat};
 use crate::host::SelectionHost;
 use crate::ids::SourceId;
 use crate::kind::SelectionKind;
@@ -36,7 +36,7 @@ pub(crate) fn manager_request<A: Access>(
             id.set_key(source);
         }
         manager::Request::GetDevice { id, seat } => {
-            let Some(seat) = selection_seat(state, seat.key::<SeatId>()) else {
+            let Some(seat) = live_seat(state, seat.key::<SeatId>()) else {
                 return;
             };
             id.set_key(seat);

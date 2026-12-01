@@ -5,7 +5,6 @@ mod logging;
 use rikka_session::profile::Profile;
 use rikka_tray::Tray;
 use shell_apps::Apps;
-use shell_assistant::AssistantPanel;
 use shell_bar::Taskbar;
 use shell_capture::Capture;
 use shell_clipboard::ClipboardManager;
@@ -107,7 +106,6 @@ fn desktop() -> Shell {
         .feature(PolkitAgent::new())
         .feature(lockscreen)
         .feature(KeyringPrompt::new(session_lock))
-        .feature(AssistantPanel::new())
 }
 
 fn backdrop() -> Shell {

@@ -68,10 +68,6 @@ impl FrameScheduler {
         self.dispatch_this_turn();
     }
 
-    pub(crate) fn is_requested(&self, output: OutputId) -> bool {
-        self.every || self.named.contains(&output)
-    }
-
     pub(crate) fn input_arrived(&mut self) {
         self.dispatch_this_turn();
     }

@@ -1,10 +1,9 @@
 use std::os::fd::OwnedFd;
 
 use rikka_compositor_seat::{SeatEvent, SeatId};
-use rikka_wayland_wire::ClientId;
 
 use crate::access::Access;
-use crate::admission::{live_seat, selection_seat};
+use crate::admission::live_seat;
 use crate::error::{Error, Result};
 use crate::ids::CompositorSource;
 use crate::kind::SelectionKind;
@@ -19,7 +18,7 @@ pub fn set_compositor_selection<A: Access>(
     kind: SelectionKind,
     mime_types: MimeList,
 ) -> Result<CompositorSource> {
-    let seat = selection_seat(state, Some(seat)).ok_or(Error::UnknownSeat)?;
+    let seat = live_seat(state, Some(seat)).ok_or(Error::UnknownSeat)?;
     let record = SourceRecord::frozen(Origin::Compositor { seat, kind }, mime_types);
     let id = state.selections().sources.insert(record);
     let serial = state.display().serial();
@@ -28,7 +27,7 @@ pub fn set_compositor_selection<A: Access>(
 }
 
 pub fn clear_selection<A: Access>(state: &mut A, seat: SeatId, kind: SelectionKind) {
-    let Some(seat) = selection_seat(state, Some(seat)) else {
+    let Some(seat) = live_seat(state, Some(seat)) else {
         return;
     };
     let serial = state.display().serial();
@@ -42,7 +41,7 @@ pub fn request_data<A: Access>(
     mime_type: String,
     fd: OwnedFd,
 ) -> Result<()> {
-    let seat = selection_seat(state, Some(seat)).ok_or(Error::UnknownSeat)?;
+    let seat = live_seat(state, Some(seat)).ok_or(Error::UnknownSeat)?;
     let selections = state.selections();
     let source = selections
         .seat(seat)
@@ -75,31 +74,26 @@ pub fn request_drag_data<A: Access>(
 }
 
 pub fn seat_event<A: Access>(state: &mut A, event: &SeatEvent) {
-    if let SeatEvent::KeyboardFocus { seat, .. } | SeatEvent::KeyboardPresented { seat } = *event
-        && let Some(seat) = selection_seat(state, Some(seat))
+    if let SeatEvent::KeyboardFocus { seat, .. } = *event
+        && let Some(seat) = live_seat(state, Some(seat))
     {
         focus_changed(state, seat);
     }
 }
 
 fn focus_changed<A: Access>(state: &mut A, seat: SeatId) {
-    let clients = state.seats().keyboard_clients(seat);
+    let client = state.seats().keyboard_client(seat);
     let serial = state.display().serial();
     let entry = state.selections().seat_mut(seat);
-    entry
-        .focus
-        .retain(|focused| clients.contains(&focused.client));
-    let joined: Vec<ClientId> = clients
-        .into_iter()
-        .filter(|client| entry.focused_since(*client).is_none())
-        .collect();
-    entry.focus.extend(joined.iter().map(|client| Focused {
-        client: *client,
+    entry.focus.retain(|focused| client == Some(focused.client));
+    let Some(joined) = client.filter(|client| entry.focused_since(*client).is_none()) else {
+        return;
+    };
+    entry.focus.push(Focused {
+        client: joined,
         since: serial,
-    }));
-    for client in joined {
-        for kind in SelectionKind::ALL {
-            publish::announce_to(state, seat, kind, client);
-        }
+    });
+    for kind in SelectionKind::ALL {
+        publish::announce_to(state, seat, kind, joined);
     }
 }

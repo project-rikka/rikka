@@ -4,7 +4,6 @@ rikka_binary(
     name = "rikka-shell",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
-        "//crates/ai/rikka-chat",
         "//crates/ai/rikka-llm-accounts",
         "//crates/ai/rikka-usage-bar",
         "//crates/daemons/rikka-tray",
@@ -17,7 +16,6 @@ rikka_binary(
         "//crates/session/rikka-settings",
         "//crates/ui/rikka-widgets",
         "//system/rikka-shell/crates/shell-apps",
-        "//system/rikka-shell/crates/shell-assistant",
         "//system/rikka-shell/crates/shell-bar",
         "//system/rikka-shell/crates/shell-capture",
         "//system/rikka-shell/crates/shell-clipboard",

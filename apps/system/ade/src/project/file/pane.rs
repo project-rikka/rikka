@@ -1,8 +1,8 @@
 use std::path::Path;
 
+use ade_chat::{CARD_INSET, CODE_FONT_SIZE, LINE_HEIGHT_FACTOR, mono};
 use ade_git::State;
 use rikka_app::prelude::*;
-use rikka_chat::{CARD_INSET, CODE_FONT_SIZE, LINE_HEIGHT_FACTOR, mono};
 use rikka_syntax::Language;
 use rikka_ui::search::Action;
 use rikka_widgets::{column, find_bar, find_mark, row};

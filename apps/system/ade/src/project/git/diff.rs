@@ -2,9 +2,9 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ade_chat::{CARD_INSET, CODE_FONT_SIZE, CODE_ROW_HEIGHT, Ink, mono};
 use ade_git::{Change, Diff, Line, Patch, State};
 use rikka_app::prelude::*;
-use rikka_chat::{CARD_INSET, CODE_FONT_SIZE, CODE_ROW_HEIGHT, Ink, mono};
 use rikka_widgets::{column, row};
 
 use crate::hint::hint;
@@ -92,7 +92,7 @@ fn file(path: &Path, change: Option<&Change>, patch: Option<&Patch>) -> Element 
         }
         mono(title, CODE_FONT_SIZE).medium().color(palette().text).grow(1.0);
         if let Some(patch) = patch {
-            rikka_chat::diff_stat(patch.added(), patch.removed());
+            ade_chat::diff_stat(patch.added(), patch.removed());
         }
     }
     .gap(Space::SNUG)
@@ -185,7 +185,7 @@ fn titled(title: String, added: usize, removed: usize) -> Element {
     container(
         row! {
             mono(title, CODE_FONT_SIZE).medium().color(palette().text).grow(1.0);
-            rikka_chat::diff_stat(added, removed);
+            ade_chat::diff_stat(added, removed);
         }
         .gap(Space::SNUG)
         .align_items(Align::Center)
@@ -201,21 +201,21 @@ fn line_view(line: &Line, spans: Arc<[TextSpan]>) -> Element {
     let muted = palette().text_muted;
     match line {
         Line::Place(content) => {
-            rikka_chat::line(numbers(None, None, muted), content, Ink::Placed, spans)
+            ade_chat::line(numbers(None, None, muted), content, Ink::Placed, spans)
         }
-        Line::Added { content, at } => rikka_chat::line(
+        Line::Added { content, at } => ade_chat::line(
             numbers(None, Some(*at), muted),
             content,
             Ink::Arriving,
             spans,
         ),
-        Line::Removed { content, at } => rikka_chat::line(
+        Line::Removed { content, at } => ade_chat::line(
             numbers(Some(*at), None, muted),
             content,
             Ink::Leaving,
             spans,
         ),
-        Line::Context { content, was, at } => rikka_chat::line(
+        Line::Context { content, was, at } => ade_chat::line(
             numbers(Some(*was), Some(*at), muted),
             content,
             Ink::Kept,

@@ -14,11 +14,7 @@ impl WindowsCtx<'_> {
             return false;
         };
         let person = self.input.seat;
-        let issuer = self
-            .seats
-            .seat_id(seat)
-            .and_then(|wire| self.seats.issuer(wire, *serial));
-        issuer == Some(person)
+        self.seats.seat_id(seat) == Some(person)
             && self
                 .seats
                 .get(person)

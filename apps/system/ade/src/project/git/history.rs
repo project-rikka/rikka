@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
+use ade_chat::{CARD_INSET, CODE_FONT_SIZE, mono};
 use ade_git::Commit;
 use rikka_app::prelude::*;
-use rikka_chat::{CARD_INSET, CODE_FONT_SIZE, mono};
 use rikka_widgets::{column, row};
 
 use crate::hint::hint;

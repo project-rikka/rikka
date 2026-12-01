@@ -14,12 +14,6 @@ macro_rules! person {
     };
 }
 
-macro_rules! agent_seat {
-    ($host:expr) => {
-        $crate::context::seat_parts!($host).into_seat($host.input.agent.seat())
-    };
-}
-
 macro_rules! selection_parts {
     ($host:expr) => {
         rikka_compositor_selection::SelectionParts::new(
@@ -52,4 +46,4 @@ macro_rules! parts {
     };
 }
 
-pub(crate) use {agent_seat, parts, person, seat_parts, selection_parts};
+pub(crate) use {parts, person, seat_parts, selection_parts};

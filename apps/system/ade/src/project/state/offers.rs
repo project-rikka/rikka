@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use ade_paths::PathMatch;
-use rikka_app::prelude::*;
-use rikka_chat::{
+use ade_chat::{
     Attached, Builtin, DraftChange, OFFER_DWELL, Offer, Offering, argument_offers, invoked,
     prompt_offers, resource_offers,
 };
-use rikka_thread::Ask;
+use ade_paths::PathMatch;
+use ade_thread::Ask;
+use rikka_app::prelude::*;
 
 use crate::project::act::{act, given};
 use crate::project::chat::AdeChat;
@@ -133,14 +133,18 @@ impl Project {
             return;
         };
         let paths = self.workspaces.get(root).map(Workspace::paths);
+        let apps = self.app_offers(&query);
         let hub = self.hub.clone();
         let root = root.to_owned();
         spawn_blocking(
             move || {
                 let matches = paths.map_or_else(Vec::new, |paths| paths.matching(&query, OFFERS));
-                matches
-                    .iter()
-                    .map(|path_match: &PathMatch| Offer::path(path_match.path()))
+                apps.into_iter()
+                    .chain(
+                        matches
+                            .iter()
+                            .map(|path_match: &PathMatch| Offer::path(path_match.path())),
+                    )
                     .chain(resource_offers(&hub, &query))
                     .collect()
             },

@@ -17,19 +17,15 @@ pub struct Seat {
 
 impl Seat {
     pub fn connect() -> Result<Seat> {
-        Seat::new(Display::from_env()?, None)
+        Seat::new(Display::from_env()?)
     }
 
     pub fn connect_to(socket: &Path) -> Result<Seat> {
-        Seat::new(Display::connect_to(socket)?, None)
+        Seat::new(Display::connect_to(socket)?)
     }
 
-    pub fn connect_named(socket: &Path, seat: &str) -> Result<Seat> {
-        Seat::new(Display::connect_to(socket)?, Some(seat))
-    }
-
-    fn new(display: Display, name: Option<&str>) -> Result<Seat> {
-        let seat = display.seat(name)?;
+    fn new(display: Display) -> Result<Seat> {
+        let seat = display.seat()?;
         let host = Host::with_reader(display)?;
         Ok(Seat { host, seat })
     }

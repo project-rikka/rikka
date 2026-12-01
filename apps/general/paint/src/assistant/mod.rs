@@ -2,7 +2,7 @@ mod host;
 
 use std::sync::Arc;
 
-use paint_assistant::{KIT, ToolHost, functions, offering};
+use paint_assistant::{ToolHost, functions, offering};
 use rikka_app::Sender;
 use rikka_app::prelude::*;
 use rikka_assist::ToolRegistration;
@@ -20,18 +20,6 @@ pub(crate) fn seat(sender: Sender<Paint>, title: String) -> Option<ToolRegistrat
         )?)
     });
     seated
-        .inspect_err(|error| tracing::warn!(%error, "cannot offer window to desktop assistant"))
+        .inspect_err(|error| tracing::warn!(%error, "failed to offer window tools"))
         .ok()
-}
-
-pub(crate) fn open_assistant() {
-    spawn_blocking(
-        || rikka_assist::open_assistant(KIT.name()),
-        |_: &mut Paint, summoned: rikka_assist::Result<()>| {
-            if let Err(error) = summoned {
-                tracing::warn!(%error, "cannot open the desktop assistant");
-            }
-            skip_view();
-        },
-    );
 }

@@ -173,7 +173,7 @@ fn all(git: &Git, changed: usize) -> impl View {
                 git.tick_all(ticked.toggled())
             }))
             .grow(1.0);
-        rikka_chat::diff_stat(stat.added(), stat.removed());
+        ade_chat::diff_stat(stat.added(), stat.removed());
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)
@@ -192,7 +192,7 @@ fn row_for(change: &Change, git: &Git) -> ListItem {
         .icon(glyph(change.state()))
         .tint(tint(change.state(), palette()));
     match change.stat() {
-        Some(stat) => rikka_chat::diff_counts(stat.added(), stat.removed())
+        Some(stat) => ade_chat::diff_counts(stat.added(), stat.removed())
             .fold(item, |item, (label, color)| item.tag(label, color)),
         None => item,
     }
