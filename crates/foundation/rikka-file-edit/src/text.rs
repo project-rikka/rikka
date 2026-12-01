@@ -17,16 +17,25 @@ pub(crate) fn cut_line(line: &str, most: usize) -> Cow<'_, str> {
 
 #[must_use]
 pub(crate) fn lines_of(text: &str) -> Vec<&str> {
-    if text.is_empty() {
-        return Vec::new();
-    }
-    split(text.strip_suffix('\n').unwrap_or(text))
-}
-
-pub(crate) fn split(text: &str) -> Vec<&str> {
-    text.split('\n')
+    joined_lines(text)
+        .into_iter()
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
         .collect()
+}
+
+pub(crate) fn joined_lines(text: &str) -> Vec<&str> {
+    match text.is_empty() {
+        true => Vec::new(),
+        false => text
+            .strip_suffix('\n')
+            .unwrap_or(text)
+            .split('\n')
+            .collect(),
+    }
+}
+
+pub(crate) fn starts_line(text: &str, at: usize) -> bool {
+    at == 0 || text.as_bytes()[at - 1] == b'\n'
 }
 
 #[derive(Clone, Copy, Debug, thiserror::Error)]

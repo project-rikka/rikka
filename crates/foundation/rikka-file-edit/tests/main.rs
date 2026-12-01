@@ -1,9 +1,8 @@
 mod editing;
 mod history;
-mod listing;
 mod marks;
+mod matching;
 mod mistakes;
-mod rebasing;
 mod support;
 mod text;
 mod text_file;

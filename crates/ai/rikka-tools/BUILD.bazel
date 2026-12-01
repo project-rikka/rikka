@@ -11,7 +11,6 @@ rikka_library(
         "//crates/ai/rikka-llm",
         "//crates/ai/rikka-prompt",
         "//crates/ai/rikka-tool-docs",
-        "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-file-edit",
         "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-sync",

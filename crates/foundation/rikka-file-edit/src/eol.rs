@@ -1,6 +1,4 @@
-use std::ops::Range;
-
-use crate::placement::Site;
+use crate::diff::DiffHunk;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Eol {
@@ -39,23 +37,26 @@ impl Returns {
         (stripped, returns)
     }
 
-    pub(crate) fn extend_from(&mut self, source: &Returns, lines: Range<usize>) {
-        self.returned.extend_from_slice(&source.returned[lines]);
-    }
-
-    pub(crate) fn extend_replacing(
-        &mut self,
-        source: &Returns,
-        old: &Range<usize>,
-        site: Site,
-        count: usize,
-    ) {
-        let returned = |line: usize| source.returned.get(line).copied().unwrap_or(false);
-        self.returned.extend((0..count).map(|nth| match site {
-            Site::Lines => returned(old.start + nth.min(old.len() - 1)),
-            Site::After => returned(old.start - 1),
-            Site::Before => returned(old.start),
-        }));
+    pub(crate) fn carried(&self, hunks: &[DiffHunk]) -> Returns {
+        let returned = |line: usize| self.returned.get(line).copied().unwrap_or(false);
+        let mut carried = Returns::default();
+        let mut base = 0;
+        for hunk in hunks {
+            carried
+                .returned
+                .extend((base..hunk.base.start).map(returned));
+            carried
+                .returned
+                .extend((0..hunk.side.len()).map(|nth| match hunk.base.len() {
+                    0 => returned(hunk.base.start.saturating_sub(1)),
+                    count => returned(hunk.base.start + nth.min(count - 1)),
+                }));
+            base = hunk.base.end;
+        }
+        carried
+            .returned
+            .extend((base..self.returned.len()).map(returned));
+        carried
     }
 
     pub(crate) fn join(&self, lines: &[&str], newline: bool) -> String {

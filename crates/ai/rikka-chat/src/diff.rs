@@ -51,6 +51,35 @@ pub(crate) fn arriving<C: Labels>(path: &str, text: &str) -> Container {
     file::<C>(path.to_owned(), code::diff_stat(total, 0), rows)
 }
 
+pub(crate) fn replacing<C: Labels>(path: &str, edits: &[(String, &str)]) -> Container {
+    let mut rows = Rows::upto(BESIDE);
+    let language = Language::from_path(path);
+    let (mut added, mut removed) = (0, 0);
+    for (index, (old, new)) in edits.iter().enumerate() {
+        if index > 0 {
+            rows.push(rule);
+        }
+        let inked: Vec<(Ink, &str)> = old
+            .lines()
+            .map(|line| (Ink::Leaving, line))
+            .chain(new.lines().map(|line| (Ink::Arriving, line)))
+            .collect();
+        removed += old.lines().count();
+        added += new.lines().count();
+        let painted = code::highlighted_code(language, theme().syntax(), &inked);
+        for (&(ink, line), spans) in inked.iter().zip(painted) {
+            let line = line.to_owned();
+            let mark = match ink {
+                Ink::Leaving => "-",
+                _ => "+",
+            };
+            rows.push(move || marked(mark, &line, ink, spans.clone()));
+        }
+    }
+
+    file::<C>(path.to_owned(), code::diff_stat(added, removed), rows)
+}
+
 fn file<C: Labels>(title: String, stat: impl View, rows: Rows) -> Container {
     let body = rows.into_body::<C>(Some(TALLEST));
     card(

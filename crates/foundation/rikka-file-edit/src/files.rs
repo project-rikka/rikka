@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::shown::Shown;
 use crate::text::Text;
 
 use crate::error::{Error, Result};
@@ -16,7 +15,6 @@ use crate::writer::{self, Precondition};
 pub struct Files {
     workspace: Workspace,
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
-    pub(crate) shown: Shown,
 }
 
 #[derive(Debug)]
@@ -32,7 +30,6 @@ impl Files {
         Ok(Files {
             workspace: Workspace::open(project)?,
             locks: Mutex::new(HashMap::new()),
-            shown: Shown::default(),
         })
     }
 

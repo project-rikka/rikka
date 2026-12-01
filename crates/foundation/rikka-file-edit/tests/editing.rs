@@ -1,17 +1,14 @@
 use rikka_file_edit::{Edit, Line};
 
-use crate::support::{Project, anchor};
+use crate::support::Project;
 
 #[test]
-fn edit_writes_file_and_reports_anchored_excerpt() {
+fn edit_writes_file_and_reports_excerpt() {
     let project = Project::open();
     project.write_file("a.txt", "one\ntwo\nthree\nfour\nfive\n");
 
     let outcome = project
-        .apply(
-            "a.txt",
-            vec![project.lines("a.txt", 2, 3, "TWO\nTHREE\nEXTRA")],
-        )
+        .apply("a.txt", vec![Edit::new("two\nthree", "TWO\nTHREE\nEXTRA")])
         .expect("it is applied");
 
     assert_eq!(
@@ -19,121 +16,142 @@ fn edit_writes_file_and_reports_anchored_excerpt() {
         "one\nTWO\nTHREE\nEXTRA\nfour\nfive\n"
     );
     assert_eq!(outcome.summary, "ok a.txt (6 lines, +1)");
-    assert_eq!(
-        outcome.excerpt.to_string(),
-        project.listing("a.txt").trim_end()
-    );
+    assert_eq!(outcome.excerpt.to_string(), project.listing("a.txt"));
 }
 
 #[test]
-fn edits_anchor_in_file_before_call() {
-    let five = "1\n2\n3\n4\n5\n";
-    type Edits = fn(&Project) -> Vec<Edit>;
-    let cases: [(&str, Edits, &str); 10] = [
+fn edits_match_file_before_call() {
+    type Edits = fn() -> Vec<Edit>;
+    let cases: [(&str, Edits, &str); 7] = [
         (
             "one line",
-            |p| vec![p.lines("a", 2, 2, "two")],
+            || vec![Edit::new("2", "two")],
             "1\ntwo\n3\n4\n5\n",
         ),
-        ("deletion", |p| vec![p.lines("a", 2, 4, "")], "1\n5\n"),
         (
-            "after",
-            |p| vec![p.after("a", 2, "x\ny")],
+            "lines deleted",
+            || vec![Edit::new("2\n3\n4\n", "")],
+            "1\n5\n",
+        ),
+        (
+            "lines inserted",
+            || vec![Edit::new("2\n", "2\nx\ny\n")],
             "1\n2\nx\ny\n3\n4\n5\n",
         ),
         (
-            "before",
-            |p| vec![p.before("a", 1, "0")],
-            "0\n1\n2\n3\n4\n5\n",
-        ),
-        ("end", |p| vec![p.after("a", 5, "6")], "1\n2\n3\n4\n5\n6\n"),
-        (
-            "empty insertion",
-            |p| vec![p.after("a", 1, "")],
-            "1\n\n2\n3\n4\n5\n",
+            "end of file",
+            || vec![Edit::new("5", "5\n6")],
+            "1\n2\n3\n4\n5\n6\n",
         ),
         (
             "trailing newline",
-            |p| vec![p.lines("a", 2, 2, "two\n"), p.before("a", 4, "x\n")],
-            "1\ntwo\n\n3\nx\n\n4\n5\n",
+            || vec![Edit::new("2", "two\n")],
+            "1\ntwo\n\n3\n4\n5\n",
         ),
         (
-            "original numbering",
-            |p| {
+            "several in any order",
+            || {
                 vec![
-                    p.lines("a", 5, 5, "five"),
-                    p.after("a", 1, "a\nb\nc"),
-                    p.lines("a", 3, 4, ""),
+                    Edit::new("5", "five"),
+                    Edit::new("1\n", "1\na\nb\n"),
+                    Edit::new("3\n4\n", ""),
                 ]
             },
-            "1\na\nb\nc\n2\nfive\n",
+            "1\na\nb\n2\nfive\n",
         ),
         (
-            "around one range",
-            |p| {
-                vec![
-                    p.after("a", 3, "after"),
-                    p.lines("a", 2, 3, "two\nthree"),
-                    p.before("a", 2, "before"),
-                ]
-            },
-            "1\nbefore\ntwo\nthree\nafter\n4\n5\n",
-        ),
-        (
-            "same gap in call order",
-            |p| vec![p.after("a", 1, "x"), p.before("a", 2, "y")],
-            "1\nx\ny\n2\n3\n4\n5\n",
+            "touching edits",
+            || vec![Edit::new("2\n", "two\n"), Edit::new("3", "three")],
+            "1\ntwo\nthree\n4\n5\n",
         ),
     ];
     for (case, edits, became) in cases {
         let project = Project::open();
-        project.write_file("a", five);
+        project.write_file("a", "1\n2\n3\n4\n5\n");
 
-        project.apply("a", edits(&project)).expect(case);
+        project.apply("a", edits()).expect(case);
 
         assert_eq!(project.read_file("a"), became, "{case}");
     }
 }
 
 #[test]
+fn extents_choose_what_is_replaced() {
+    let cases: [(&str, &str, Edit, &str, &str); 3] = [
+        (
+            "inside a line",
+            "let x = compute(1, 2);\n",
+            Edit::new("compute(1, 2)", "compute(3)"),
+            "let x = compute(3);\n",
+            "ok a.txt (1 lines, +0)",
+        ),
+        (
+            "every occurrence",
+            "a(1);\nb();\na(2);\n",
+            Edit::new("a(", "z(").everywhere(),
+            "z(1);\nb();\nz(2);\n",
+            "ok a.txt (3 lines, +0); the edit replaced 2 occurrences",
+        ),
+        (
+            "through an end",
+            "fn a() {\n    one();\n    two();\n}\n\nfn b() {}\n",
+            Edit::new("fn a() {", "fn a() {}").through("two();\n}"),
+            "fn a() {}\n\nfn b() {}\n",
+            "ok a.txt (3 lines, -3)",
+        ),
+    ];
+    for (case, written, edit, became, summary) in cases {
+        let project = Project::open();
+        project.write_file("a.txt", written);
+
+        let reported = project.edit("a.txt", vec![edit]).expect(case);
+
+        assert_eq!(project.read_file("a.txt"), became, "{case}");
+        assert_eq!(reported, summary, "{case}");
+    }
+}
+
+#[test]
 fn rejected_edit_writes_nothing() {
-    type Edits = fn(&Project) -> Vec<Edit>;
-    let cases: [(Edits, &str); 8] = [
-        (|_| vec![lines("2", "x")], "`2` has no tag."),
-        (|_| vec![lines("2#", "x")], "`2` has no tag."),
+    type Edits = fn() -> Vec<Edit>;
+    let cases: [(Edits, &str); 10] = [
+        (|| vec![Edit::new("three", "x")], "error: no_match"),
         (
-            |_| vec![lines("9#ab", "x")],
-            "`9#ab` is past the end; the file has 3 lines.",
+            || vec![Edit::new("one", "x")],
+            "The edit's old_string occurs 2 times, at lines 1, 3.",
         ),
         (
-            |p| {
-                vec![Edit::Replace {
-                    first: p.at("a.txt", 3),
-                    last: p.at("a.txt", 1),
-                    text: "x".to_owned(),
-                }]
-            },
-            "error: reversed_range",
+            || vec![Edit::new("one\ntwo", "x"), Edit::new("two\none", "y")],
+            "Edits 1 and 2 both change line 2.",
         ),
         (
-            |p| vec![p.lines("a.txt", 1, 2, "x"), p.lines("a.txt", 2, 3, "y")],
-            "Edits 1 and 2 both reach line 2.",
-        ),
-        (
-            |p| vec![p.lines("a.txt", 1, 3, "x"), p.after("a.txt", 2, "y")],
-            "Edits 1 and 2 both reach line 2.",
-        ),
-        (
-            |p| vec![p.lines("a.txt", 2, 2, "     2#ab\ttwo")],
+            || vec![Edit::new("two", "     2\ttwo")],
             "error: listing_prefix",
         ),
-        (|p| vec![p.lines("a.txt", 2, 2, "two")], "error: unchanged"),
+        (
+            || vec![Edit::new("     2\ttwo", "TWO")],
+            "error: listing_prefix",
+        ),
+        (|| vec![Edit::new("two", "two")], "error: unchanged"),
+        (|| vec![Edit::new("", "x")], "error: empty_old_string"),
+        (
+            || vec![Edit::new("one", "x").through("o")],
+            "The edit's span fits 2 ways: old_string at lines 1, old_string_end after it at lines 2, 3.",
+        ),
+        (
+            || vec![Edit::new("two", "x").through("one\ntwo")],
+            "The edit's old_string_end does not occur after old_string: old_string is at lines 2, old_string_end at lines 1.",
+        ),
+        (
+            || vec![Edit::new("one", "x").everywhere(), Edit::new("zero", "y")],
+            "Edit 2's old_string is not in the file",
+        ),
     ];
     for (edits, reason) in cases {
         let project = Project::open();
         project.write_file("a.txt", "one\ntwo\none\n");
 
-        let refused = project.edit("a.txt", edits(&project)).expect_err(reason);
+        let refused = project.edit("a.txt", edits()).expect_err(reason);
 
         assert!(refused.contains(reason), "{reason} in {refused}");
         assert!(refused.contains("nothing was written"), "{refused}");
@@ -145,74 +163,42 @@ fn rejected_edit_writes_nothing() {
     let empty = project.edit("a.txt", Vec::new()).expect_err("no edits");
     assert!(empty.contains("error: empty"), "{empty}");
     let missing = project
-        .edit("nowhere.rs", vec![lines("1#ab", "x")])
+        .edit("nowhere.rs", vec![Edit::new("a", "b")])
         .expect_err("it is not there");
     assert!(missing.contains("not_found"), "{missing}");
 }
 
 #[test]
-fn stale_anchor_shows_current_anchors() {
+fn unmatched_edit_shows_closest_lines() {
     let project = Project::open();
-    let numbers: String = (1..=20).map(|n| format!("{n}\n")).collect();
-    project.write_file("a.txt", &numbers);
-    let ten = project.at("a.txt", 10);
-    let unseen: rikka_file_edit::Anchor =
-        format!("10#{}", tag(&project.at("a.txt", 11).to_string()))
-            .parse()
-            .expect("a valid anchor");
+    let numbered: String = (1..=20).map(|n| format!("line {n}\n")).collect();
+    project.write_file("a.txt", &numbered);
+    project.write_file("b.txt", "a\n\tb\n");
 
-    project.write_file("a.txt", &numbers.replace("\n10\n", "\nten\n"));
-    for (anchor, reason) in [
-        (
-            ten,
-            format!("`{ten}` is from an earlier read, and the lines around it changed since."),
-        ),
-        (
-            unseen,
-            format!("`{unseen}` is not line 10 as it reads now."),
-        ),
-    ] {
-        let refused = project
-            .edit(
-                "a.txt",
-                vec![Edit::Replace {
-                    first: anchor,
-                    last: anchor,
-                    text: "TEN".to_owned(),
-                }],
-            )
-            .expect_err(&reason);
-
-        assert!(
-            refused.starts_with("error: stale_anchor a.txt: nothing was written."),
-            "{refused}"
-        );
-        assert!(refused.contains(&reason), "{refused}");
-        assert!(
-            refused.contains("Take anchors from these lines"),
-            "{refused}"
-        );
-        for line in 8..=12 {
-            let current = project.at("a.txt", line).to_string();
-            assert!(
-                refused.contains(&format!("{line:>6}#{}\t", tag(&current))),
-                "line {line} in {refused}"
-            );
-        }
-    }
-
-    let shown = project.at("a.txt", 10);
-    project
+    let refused = project
         .edit(
             "a.txt",
-            vec![Edit::Replace {
-                first: shown,
-                last: shown,
-                text: "TEN".to_owned(),
-            }],
+            vec![Edit::new("line 10\nline 11 changed\nline 12", "x")],
         )
-        .expect("the shown anchor applies");
-    assert_eq!(project.read_file("a.txt").lines().nth(9), Some("TEN"));
+        .expect_err("it is not in the file");
+    let respaced = project
+        .edit("b.txt", vec![Edit::new("a\n    b", "a\nc")])
+        .expect_err("the indentation differs within it");
+
+    for expected in [
+        "error: no_match a.txt: nothing was written.\nThe edit's old_string is not in the file.",
+        "Its line 2 differs from line 11:\n  old_string: line 11 changed\n        file: line 11\n",
+        "Lines 10-12 read:\n",
+        "     8\tline 8\n",
+        "    14\tline 14\n",
+        "Copy old_string exactly from these lines.",
+    ] {
+        assert!(refused.contains(expected), "{expected} in {refused}");
+    }
+    assert!(
+        respaced.contains("  old_string: \"    b\"\n        file: \"\\tb\""),
+        "{respaced}"
+    );
 }
 
 #[test]
@@ -225,8 +211,8 @@ fn edit_excerpt_shows_context_lines() {
         .apply(
             "a.txt",
             vec![
-                project.lines("a.txt", 12, 12, "c\nd\ne\nf\ng\nh\ni"),
-                project.lines("a.txt", 26, 26, ""),
+                Edit::new("12\n", "c\nd\ne\nf\ng\nh\ni\n"),
+                Edit::new("26\n", ""),
             ],
         )
         .expect("it is applied");
@@ -235,13 +221,7 @@ fn edit_excerpt_shows_context_lines() {
         .excerpt
         .to_string()
         .lines()
-        .map(|row| match row.split_once('\t') {
-            Some((anchor, text)) => format!(
-                "{}\t{text}",
-                anchor.trim_start().split('#').next().unwrap_or_default()
-            ),
-            None => row.trim().to_owned(),
-        })
+        .map(|row| row.trim().to_owned())
         .collect();
     assert_eq!(
         shown,
@@ -260,40 +240,28 @@ fn edit_keeps_line_endings() {
     project.write_file("mixed.txt", "one\r\ntwo\nthree\r\nfour\n");
     project.write_file("open.txt", "one\ntwo");
     project.write_file("inserted.txt", "one\r\ntwo\nthree\r\n");
+    project.write_file("stray.txt", "a\r\r\nb\n");
 
-    project
-        .edit(
+    let edits: [(&str, Vec<Edit>); 6] = [
+        (
             "windows.txt",
-            vec![
-                project.lines("windows.txt", 2, 2, "TWO\r\nAND"),
-                project.lines("windows.txt", 1, 1, "ONE"),
-            ],
-        )
-        .expect("it is applied");
-    project
-        .edit(
-            "unix.txt",
-            vec![project.lines("unix.txt", 2, 2, "TWO\r\nAND")],
-        )
-        .expect("it is applied");
-    project
-        .edit(
+            vec![Edit::new("two", "TWO\r\nAND"), Edit::new("one", "ONE")],
+        ),
+        ("unix.txt", vec![Edit::new("two", "TWO\r\nAND")]),
+        (
             "mixed.txt",
-            vec![project.lines("mixed.txt", 1, 3, "ONE\nTWO\nTHREE")],
-        )
-        .expect("it is applied");
-    project
-        .edit("open.txt", vec![project.after("open.txt", 2, "three")])
-        .expect("it is applied");
-    project
-        .edit(
+            vec![Edit::new("one\ntwo\nthree", "ONE\nTWO\nTHREE")],
+        ),
+        ("open.txt", vec![Edit::new("two", "two\nthree")]),
+        (
             "inserted.txt",
-            vec![
-                project.after("inserted.txt", 1, "after"),
-                project.before("inserted.txt", 2, "before"),
-            ],
-        )
-        .expect("it is applied");
+            vec![Edit::new("one\n", "one\nafter\nbefore\n")],
+        ),
+        ("stray.txt", vec![Edit::new("b", "c")]),
+    ];
+    for (path, edits) in edits {
+        project.edit(path, edits).expect(path);
+    }
 
     assert_eq!(project.read_file("windows.txt"), "ONE\r\nTWO\r\nAND\r\n");
     assert_eq!(project.read_file("unix.txt"), "one\nTWO\nAND\n");
@@ -304,8 +272,9 @@ fn edit_keeps_line_endings() {
     assert_eq!(project.read_file("open.txt"), "one\ntwo\nthree");
     assert_eq!(
         project.read_file("inserted.txt"),
-        "one\r\nafter\r\nbefore\ntwo\nthree\r\n"
+        "one\r\nafter\r\nbefore\r\ntwo\nthree\r\n"
     );
+    assert_eq!(project.read_file("stray.txt"), "a\r\r\nc\n");
 }
 
 #[test]
@@ -318,8 +287,8 @@ fn change_reports_hunks() {
         .apply(
             "a.txt",
             vec![
-                project.lines("a.txt", 2, 2, "TWO"),
-                project.lines("a.txt", 16, 16, "SIXTEEN"),
+                Edit::new("\n2\n", "\nTWO\n"),
+                Edit::new("16\n", "SIXTEEN\n"),
             ],
         )
         .expect("it is applied");
@@ -343,14 +312,26 @@ fn change_reports_hunks() {
     );
 }
 
-fn lines(at: &str, text: &str) -> Edit {
-    Edit::Replace {
-        first: anchor(at),
-        last: anchor(at),
-        text: text.to_owned(),
-    }
-}
+#[test]
+fn parallel_edits_to_one_file_all_land() {
+    let project = Project::open();
+    let slots: String = (0..8).map(|n| format!("slot {n}\n")).collect();
+    project.write_file("a.txt", &slots);
 
-fn tag(anchor: &str) -> &str {
-    anchor.split_once('#').map_or("", |(_, tag)| tag)
+    std::thread::scope(|scope| {
+        for n in 0..8 {
+            let project = &project;
+            scope.spawn(move || {
+                project
+                    .edit(
+                        "a.txt",
+                        vec![Edit::new(format!("slot {n}\n"), format!("slot {n} done\n"))],
+                    )
+                    .expect("each edit finds its own line")
+            });
+        }
+    });
+
+    let done: String = (0..8).map(|n| format!("slot {n} done\n")).collect();
+    assert_eq!(project.read_file("a.txt"), done);
 }

@@ -1,4 +1,4 @@
-use rikka_file_edit::{Anchor, Edit, EditOutcome, EditRequest, Files, Listing};
+use rikka_file_edit::{Edit, EditOutcome, EditRequest, Files};
 
 pub(crate) struct Project {
     pub(crate) folder: tempfile::TempDir,
@@ -25,42 +25,12 @@ impl Project {
     }
 
     pub(crate) fn listing(&self, path: &str) -> String {
-        let numbered: String = self
-            .read_file(path)
-            .split_inclusive('\n')
+        self.read_file(path)
+            .lines()
             .enumerate()
             .map(|(index, line)| format!("{:>6}\t{line}", index + 1))
-            .collect();
-        self.files.anchor(&Listing::new().file(path), &numbered)
-    }
-
-    pub(crate) fn at(&self, path: &str, line: usize) -> Anchor {
-        let listing = self.listing(path);
-        let row = listing.lines().nth(line - 1).expect("the line is listed");
-        let (anchor, _) = row.trim_start().split_once('\t').expect("a numbered row");
-        anchor.parse().expect("the row is anchored")
-    }
-
-    pub(crate) fn lines(&self, path: &str, first: usize, last: usize, text: &str) -> Edit {
-        Edit::Replace {
-            first: self.at(path, first),
-            last: self.at(path, last),
-            text: text.to_owned(),
-        }
-    }
-
-    pub(crate) fn after(&self, path: &str, line: usize, text: &str) -> Edit {
-        Edit::InsertAfter {
-            anchor: self.at(path, line),
-            text: text.to_owned(),
-        }
-    }
-
-    pub(crate) fn before(&self, path: &str, line: usize, text: &str) -> Edit {
-        Edit::InsertBefore {
-            anchor: self.at(path, line),
-            text: text.to_owned(),
-        }
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     pub(crate) fn apply(&self, path: &str, edits: Vec<Edit>) -> Result<EditOutcome, String> {
@@ -72,8 +42,4 @@ impl Project {
     pub(crate) fn edit(&self, path: &str, edits: Vec<Edit>) -> Result<String, String> {
         self.apply(path, edits).map(|outcome| outcome.summary)
     }
-}
-
-pub(crate) fn anchor(text: &str) -> Anchor {
-    text.parse().expect("a valid anchor")
 }
