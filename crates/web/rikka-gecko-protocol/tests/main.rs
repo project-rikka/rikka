@@ -6,6 +6,7 @@ mod frame;
 mod history;
 mod media;
 mod navigation;
+mod packet;
 mod permission;
 mod print;
 mod progress;

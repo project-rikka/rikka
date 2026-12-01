@@ -9,7 +9,7 @@ use rikka_compositor_protocols::zwp_text_input_v3::{
 use crate::access::Access;
 use crate::event::SeatEvent;
 use crate::ids::SeatId;
-use crate::ime::composing::{self, Surrounding};
+use crate::ime::composing;
 use crate::surface;
 
 #[derive(Debug, Default)]
@@ -280,29 +280,6 @@ fn apply<A: Access>(state: &mut A, seat: SeatId, text_input: &ZwpTextInputV3, pe
             resource.content_type(hint, purpose);
         }
         resource.done();
-    }
-    if let Some(sent) = entry.ime.composing.sent.as_mut() {
-        let mut changed = false;
-        if let Some((text, cursor, anchor)) = pending.surrounding {
-            sent.surrounding = Some(Surrounding {
-                text,
-                cursor: cursor.max(0) as u32,
-                anchor: anchor.max(0) as u32,
-            });
-            changed = true;
-        }
-        if let Some((hint, purpose)) = pending.content {
-            sent.hint = hint;
-            sent.purpose = purpose;
-            changed = true;
-        }
-        if changed || pending.enable == Some(true) {
-            let sent = sent.clone();
-            state.report(SeatEvent::TextInput {
-                seat,
-                state: Some(sent),
-            });
-        }
     }
     composing::announce(state, seat);
 }

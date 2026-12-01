@@ -2,7 +2,7 @@ use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
 use rikka_input::DeviceEvent;
-use rikka_input::xkb::{self, KeyRepeat, Keystroke, SessionKeyboard};
+use rikka_input::xkb::{self, Keystroke};
 use rikka_types::{KeyboardState, Modifiers};
 use rikka_wayland_client::wl_keyboard::{self, KeyState, KeymapFormat, WlKeyboard};
 use rikka_wayland_client::wl_surface::WlSurface;
@@ -152,7 +152,6 @@ impl Keyboard {
                 *modifiers = modifiers_state;
             }
             wl_keyboard::Event::RepeatInfo { rate, delay } => {
-                SessionKeyboard::publish_repeat(KeyRepeat { rate, delay });
                 self.rate = rate_of(rate, delay);
             }
             _ => {}
@@ -171,13 +170,8 @@ impl Keyboard {
                     tracing::error!("keymap size exceeds address space");
                     return;
                 };
-                match unsafe { self.xkb.load(fd, size) } {
-                    Ok(()) => {
-                        if let Some(text) = self.xkb.keymap_text() {
-                            SessionKeyboard::publish_keymap(text);
-                        }
-                    }
-                    Err(error) => tracing::error!("{error}"),
+                if let Err(error) = unsafe { self.xkb.load(fd, size) } {
+                    tracing::error!("{error}");
                 }
             }
             Ok(KeymapFormat::NoKeymap) => {

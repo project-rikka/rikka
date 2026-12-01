@@ -30,8 +30,9 @@ pref("browser.hangNotification.waitPeriod", 10000);
 pref("network.android_doh.autoselect_enabled", false);
 pref("ui.key.menuAccessKeyFocuses", false);
 
-pref("gfx.webrender.compositor", false);
 pref("gfx.webrender.all", true);
+pref("layers.gpu-process.enabled", true);
+pref("layers.gpu-process.allow-headless", true);
 pref("media.hardware-video-decoding.enabled", true);
 pref("media.hardware-video-decoding-vulkan.enabled", true);
 pref("media.ffmpeg.vaapi.enabled", true);

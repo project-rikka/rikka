@@ -1,7 +1,7 @@
 use std::fs::OpenOptions;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::time::Instant;
 
 use drm::control::{Device as _, syncobj};
@@ -37,10 +37,7 @@ struct SyncobjHandle {
 
 impl RenderNode {
     pub(crate) fn open(major: u32, minor: u32) -> io::Result<RenderNode> {
-        let device = libc::makedev(major, minor);
-        let path = std::fs::read_dir("/dev/dri")?
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .find(|path| std::fs::metadata(path).is_ok_and(|meta| meta.rdev() == device))
+        let path = rikka_gpu::device_node(major, minor)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no node of the renderer"))?;
         let fd: OwnedFd = OpenOptions::new()
             .read(true)

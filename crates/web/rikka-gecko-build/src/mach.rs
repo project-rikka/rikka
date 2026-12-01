@@ -43,7 +43,15 @@ impl<'a> Mach<'a> {
         })
     }
 
-    pub(crate) fn run(&self, task: &str) -> Result<()> {
+    pub(crate) fn build(&self) -> Result<()> {
+        self.run(&["build", "--keep-going"])
+    }
+
+    pub(crate) fn package(&self) -> Result<()> {
+        self.run(&["package"])
+    }
+
+    fn run(&self, task: &[&str]) -> Result<()> {
         run(self
             .toolchain
             .command("python3", &self.work.home(), &self.work.temporary())
@@ -55,7 +63,7 @@ impl<'a> Mach<'a> {
             .envs(self.toolchain.linkage(self.linkage))
             .arg("mach")
             .arg("--no-interactive")
-            .arg(task))
+            .args(task))
     }
 }
 

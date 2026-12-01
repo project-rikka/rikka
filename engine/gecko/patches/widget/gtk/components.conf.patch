@@ -1,5 +1,5 @@
 diff --git a/widget/gtk/components.conf b/widget/gtk/components.conf
-index b9fc44db0..a8f82bb97 100644
+index f393cf7941..fe4782e206 100644
 --- a/widget/gtk/components.conf
 +++ b/widget/gtk/components.conf
 @@ -34,14 +34,14 @@ Classes = [
@@ -19,3 +19,16 @@ index b9fc44db0..a8f82bb97 100644
          'type': 'nsFilePicker',
          'headers': ['/widget/gtk/nsFilePicker.h'],
          'processes': ProcessSelector.MAIN_PROCESS_ONLY,
+@@ -91,9 +91,9 @@ Classes = [
+         'cid': '{0ba77e04-2adb-422f-af01-5a57b8013100}',
+         'contract_ids': ['@mozilla.org/widget/parent/dragservice;1'],
+         'singleton': True,
+-        'type': 'nsDragService',
+-        'headers': ['/widget/gtk/nsDragService.h'],
+-        'constructor': 'nsDragService::GetInstance',
++        'type': 'nsIDragService',
++        'headers': ['nsIDragService.h', '/widget/gtk/nsWidgetFactory.h'],
++        'constructor': 'CreateDragService',
+         'processes': ProcessSelector.MAIN_PROCESS_ONLY,
+     },
+     {

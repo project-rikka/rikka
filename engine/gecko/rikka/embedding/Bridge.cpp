@@ -89,6 +89,35 @@ Maybe<uint64_t> GetCallbackId(JSContext* aCx, JS::Handle<JSObject*> aObject) {
   return Some(uint64_t(number));
 }
 
+Maybe<double> GetNumber(JSContext* aCx, JS::Handle<JSObject*> aObject,
+                        const char* aName) {
+  JS::Rooted<JS::Value> value(aCx);
+  if (!GetValue(aCx, aObject, aName, &value) || !value.isNumber()) {
+    return Nothing();
+  }
+  return Some(value.toNumber());
+}
+
+Maybe<ViewOpening> GetViewOpening(JSContext* aCx,
+                                  JS::Handle<JSObject*> aMessage) {
+  JS::Rooted<JS::Value> value(aCx);
+  if (!GetValue(aCx, aMessage, "view", &value) || !value.isObject()) {
+    return Nothing();
+  }
+  JS::Rooted<JSObject*> view(aCx, &value.toObject());
+  Maybe<double> id = GetNumber(aCx, view, "id");
+  Maybe<double> width = GetNumber(aCx, view, "width");
+  Maybe<double> height = GetNumber(aCx, view, "height");
+  Maybe<double> scale = GetNumber(aCx, view, "scale");
+  if (!id || !width || !height || !scale || *id < 1 || *id > UINT32_MAX ||
+      *width < 1 || *width > UINT16_MAX || *height < 1 ||
+      *height > UINT16_MAX || !(*scale > 0)) {
+    return Nothing();
+  }
+  return Some(ViewOpening{uint32_t(*id), uint32_t(*width), uint32_t(*height),
+                          *scale});
+}
+
 bool GetBool(JSContext* aCx, JS::Handle<JSObject*> aObject, const char* aName) {
   JS::Rooted<JS::Value> value(aCx);
   return GetValue(aCx, aObject, aName, &value) && value.isBoolean() &&
@@ -562,8 +591,10 @@ void Bridge::HandleRelease(JSContext* aCx, JS::Handle<JSObject*> aMessage) {
 void Bridge::HandleOpen(JSContext* aCx, JS::Handle<JSObject*> aMessage) {
   nsAutoString window;
   JS::Rooted<JS::Value> init(aCx);
+  Maybe<ViewOpening> opening = GetViewOpening(aCx, aMessage);
   if (!GetString(aCx, aMessage, "window", window) || window.IsEmpty() ||
-      !GetValue(aCx, aMessage, "init", &init) || !init.isObject()) {
+      !GetValue(aCx, aMessage, "init", &init) || !init.isObject() ||
+      !opening) {
     NS_WARNING("Malformed open message");
     return;
   }
@@ -573,7 +604,7 @@ void Bridge::HandleOpen(JSContext* aCx, JS::Handle<JSObject*> aMessage) {
     JS_ClearPendingException(aCx);
     return;
   }
-  OpenWindow(window, initData, GetBool(aCx, aMessage, "private"));
+  OpenWindow(window, initData, GetBool(aCx, aMessage, "private"), *opening);
 }
 
 void Bridge::HandleClose(JSContext* aCx, JS::Handle<JSObject*> aMessage) {
@@ -601,7 +632,7 @@ Dispatcher* Bridge::Target(const nsACString& aTarget) const {
 }
 
 void Bridge::OpenWindow(const nsAString& aWindow, const nsAString& aInitData,
-                        bool aPrivate) {
+                        bool aPrivate, const ViewOpening& aOpening) {
   if (mWindows.Contains(aWindow)) {
     NS_WARNING("The embedder opened a window id twice");
     return;
@@ -623,14 +654,18 @@ void Bridge::OpenWindow(const nsAString& aWindow, const nsAString& aInitData,
   AppendUTF16toUTF8(aWindow, target);
   RefPtr<View> view = new View(new Dispatcher(target), aInitData);
 
-  nsAutoCString features("chrome,dialog=0,remote,resizable,titlebar=no");
+  nsAutoCString features("chrome,dialog=0,remote,resizable");
   if (aPrivate) {
     features.AppendLiteral(",private");
   }
 
   nsCOMPtr<mozIDOMWindowProxy> domWindow;
-  nsresult rv = watcher->OpenWindow(nullptr, url, aWindow, features, view,
-                                    getter_AddRefs(domWindow));
+  nsresult rv;
+  {
+    AutoViewOpening opening(aOpening);
+    rv = watcher->OpenWindow(nullptr, url, aWindow, features, view,
+                             getter_AddRefs(domWindow));
+  }
   if (NS_FAILED(rv) || !domWindow) {
     SendWindowMessage("closed", aWindow);
     return;

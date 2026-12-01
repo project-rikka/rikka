@@ -1,0 +1,22 @@
+diff --git a/gfx/thebes/gfxPlatformGtk.cpp b/gfx/thebes/gfxPlatformGtk.cpp
+index 720d9e6712..9ed7a9bbc2 100644
+--- a/gfx/thebes/gfxPlatformGtk.cpp
++++ b/gfx/thebes/gfxPlatformGtk.cpp
+@@ -36,6 +36,7 @@
+ #include "mozilla/dom/ContentChild.h"
+ #include "mozilla/gfx/2D.h"
+ #include "mozilla/gfx/Logging.h"
++#include "mozilla/rikka/Embedding.h"
+ #include "nsAppRunner.h"
+ #include "nsIGfxInfo.h"
+ #include "nsMathUtils.h"
+@@ -107,7 +108,8 @@ gfxPlatformGtk::gfxPlatformGtk() {
+   mIsX11Display = gfxPlatform::IsHeadless() ? false : GdkIsX11Display();
+   if (XRE_IsParentProcess()) {
+     InitX11EGLConfig();
+-    if (IsWaylandDisplay() || gfxConfig::IsEnabled(Feature::X11_EGL)) {
++    if (IsWaylandDisplay() || gfxConfig::IsEnabled(Feature::X11_EGL) ||
++        mozilla::rikka::IsEmbedding()) {
+       gfxVars::SetUseEGL(true);
+     }
+     InitDmabufConfig();

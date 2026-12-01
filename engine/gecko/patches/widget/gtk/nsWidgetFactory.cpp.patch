@@ -1,0 +1,46 @@
+diff --git a/widget/gtk/nsWidgetFactory.cpp b/widget/gtk/nsWidgetFactory.cpp
+index 66ff305cab..e2105c940e 100644
+--- a/widget/gtk/nsWidgetFactory.cpp
++++ b/widget/gtk/nsWidgetFactory.cpp
+@@ -14,6 +14,7 @@
+ #include "nsAppShell.h"
+ #include "nsAppShellSingleton.h"
+ #include "nsClipboard.h"
++#include "nsDragService.h"
+ #include "nsFilePicker.h"
+ #include "nsGTKToolkit.h"
+ #include "nsGtkKeyUtils.h"
+@@ -23,6 +24,7 @@
+ #include "nsSound.h"
+ #include "nsWidgetsCID.h"
+ #include "nsWindow.h"
++#include "mozilla/rikka/Embedding.h"
+ #if defined(MOZ_WAYLAND) && defined(MOZ_ENABLE_DBUS)
+ #  include "FileTransferPortal.h"
+ #endif
+@@ -37,7 +39,9 @@ using namespace mozilla::widget;
+ 
+ NS_IMPL_COMPONENT_FACTORY(nsIClipboard) {
+   nsCOMPtr<nsIClipboard> inst;
+-  if (gfxPlatform::IsHeadless()) {
++  if (rikka::IsEmbedding()) {
++    inst = rikka::CreateClipboard();
++  } else if (gfxPlatform::IsHeadless()) {
+     inst = new HeadlessClipboard();
+   } else {
+     auto clipboard = MakeRefPtr<nsClipboard>();
+@@ -50,6 +54,14 @@ NS_IMPL_COMPONENT_FACTORY(nsIClipboard) {
+   return inst.forget().downcast<nsISupports>();
+ }
+ 
++already_AddRefed<nsIDragService> CreateDragService() {
++  if (rikka::IsEmbedding()) {
++    return rikka::GetDragService();
++  }
++  nsCOMPtr<nsIDragService> service = nsDragService::GetInstance();
++  return service.forget();
++}
++
+ nsresult nsWidgetGtk2ModuleCtor() { return nsAppShellInit(); }
+ 
+ void nsWidgetGtk2ModuleDtor() {

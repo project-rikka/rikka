@@ -8,7 +8,7 @@ use rikka_compositor_seat::{
     KeyFilter, KeyboardFocus, Keymap, Keystroke, SeatEvent, SeatHost, SeatId, SeatMut,
     SeatProtocols, Seats,
 };
-use rikka_compositor_server::{ClientOptions, DisplayHandle};
+use rikka_compositor_server::{ClientOptions, DisplayHandle, SecurityContext};
 use rikka_compositor_surface::{Committed, SurfaceHost, SurfaceId, SurfaceProtocols, Surfaces};
 use rikka_compositor_types::Press;
 pub(crate) use rikka_test_display::PATIENCE;
@@ -189,7 +189,7 @@ impl Server {
     }
 
     pub(crate) fn connect_unprivileged(&self) -> Wayland {
-        self.connect_with(ClientOptions::new().unprivileged())
+        self.connect_with(ClientOptions::new().security_context(SecurityContext::default()))
     }
 
     fn connect_with(&self, options: ClientOptions) -> Wayland {

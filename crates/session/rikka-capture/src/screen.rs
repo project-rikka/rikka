@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -32,8 +31,6 @@ use crate::state::{
 };
 
 const MODIFIER_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
-
-const DRM_NODES: &str = "/dev/dri";
 
 const MEMFD_NAME: &str = "rikka-capture";
 
@@ -402,17 +399,11 @@ impl Screen {
 }
 
 fn drm_node(device: u64) -> Result<std::path::PathBuf> {
-    let nodes = std::fs::read_dir(DRM_NODES)
-        .map_err(|err| Error::Allocation(format!("{DRM_NODES}: {err}")))?;
-    for node in nodes.flatten() {
-        let path = node.path();
-        if std::fs::metadata(&path).is_ok_and(|node| node.rdev() == device) {
-            return Ok(path);
-        }
-    }
-    Err(Error::Allocation(format!(
-        "no device node is {device:#x}, which is where this session allocates a capture"
-    )))
+    rikka_gpu::device_node(rustix::fs::major(device), rustix::fs::minor(device)).ok_or_else(|| {
+        Error::Allocation(format!(
+            "no device node is {device:#x}, which is where this session allocates a capture"
+        ))
+    })
 }
 
 fn memfd(len: usize) -> Result<OwnedFd> {

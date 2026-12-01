@@ -90,8 +90,8 @@ fn run() -> Result<()> {
         &request.engine.join("mozconfig"),
         request.linkage,
     )?;
-    mach.run("build")?;
-    mach.run("package")?;
+    mach.build()?;
+    mach.package()?;
     copy::copy_tree(&work.objdir().join(PACKAGE), &request.out)
 }
 

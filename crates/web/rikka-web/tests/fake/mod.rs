@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use rikka_gecko_protocol::message::{Closed, Hello, Ready};
+use rikka_gecko_protocol::message::{Closed, Hello, Open, Ready};
 use rikka_gecko_protocol::{
     CallbackId, EmbedderMessage, EventMessage, GeckoMessage, PROTOCOL, Reply, Target, WindowId,
     read_frame, write_frame,
@@ -24,6 +24,10 @@ use serde_json::Value;
 
 use crate::support::PATIENCE;
 
+mod display;
+
+pub(crate) use display::FakeDisplay;
+
 const HANDOFF: &str = "handoff";
 
 static INSTALLED: OnceLock<PathBuf> = OnceLock::new();
@@ -32,11 +36,13 @@ static STARTING: Mutex<()> = Mutex::new(());
 pub(crate) struct FakeGecko {
     process: OwnedFd,
     stream: UnixStream,
+    display: OwnedFd,
 }
 
 struct Handoff {
     pid: Pid,
     channel: RawFd,
+    display: RawFd,
 }
 
 impl FakeGecko {
@@ -76,11 +82,25 @@ impl FakeGecko {
             pidfd_open(handoff.pid, PidfdFlags::empty()).expect("the fake engine can be watched");
         let channel = pidfd_getfd(&process, handoff.channel, PidfdGetfdFlags::empty())
             .expect("the fake engine's channel can be borrowed");
+        let display = pidfd_getfd(&process, handoff.display, PidfdGetfdFlags::empty())
+            .expect("the fake engine's display can be borrowed");
         let stream = UnixStream::from(channel);
         stream
             .set_read_timeout(Some(PATIENCE))
             .expect("a read timeout");
-        FakeGecko { process, stream }
+        FakeGecko {
+            process,
+            stream,
+            display,
+        }
+    }
+
+    pub(crate) fn display(&self) -> FakeDisplay {
+        FakeDisplay::new(
+            self.display
+                .try_clone()
+                .expect("the fake engine's display can be shared"),
+        )
     }
 
     pub(crate) fn send(&mut self, message: &GeckoMessage) {
@@ -149,8 +169,12 @@ impl FakeGecko {
     }
 
     pub(crate) fn opened(&mut self) -> WindowId {
+        self.opened_view().window
+    }
+
+    pub(crate) fn opened_view(&mut self) -> Open {
         self.receive_until(|message| match message {
-            EmbedderMessage::Open(open) => Some(open.window),
+            EmbedderMessage::Open(open) => Some(open),
             _ => None,
         })
     }
@@ -203,7 +227,7 @@ fn install() -> &'static Path {
         mkfifoat(CWD, &handoff, Mode::RUSR | Mode::WUSR).expect("the fake engine's handoff");
         let program = folder.join("rikka-gecko");
         let script = format!(
-            "#!/bin/sh\nprintf '%s %s\\n' \"$$\" \"$RIKKA_GECKO_CHANNEL\" > '{}'\nexec sleep 60\n",
+            "#!/bin/sh\nprintf '%s %s %s\\n' \"$$\" \"$RIKKA_GECKO_CHANNEL\" \"$RIKKA_GECKO_DISPLAY\" > '{}'\nexec sleep 60\n",
             handoff.display()
         );
         fs::write(&program, script).expect("the fake engine is written");
@@ -232,10 +256,10 @@ fn receive_handoff(reports: &OwnedFd) -> Handoff {
         }
     }
     let report = std::str::from_utf8(&report).expect("the handoff is text");
-    let (pid, channel) = report
-        .trim_end()
-        .split_once(' ')
-        .expect("the handoff names a process and a channel");
+    let fields: Vec<&str> = report.split_whitespace().collect();
+    let [pid, channel, display] = fields[..] else {
+        panic!("the handoff names a process, a channel and a display: {report}");
+    };
     Handoff {
         pid: pid
             .parse()
@@ -243,5 +267,6 @@ fn receive_handoff(reports: &OwnedFd) -> Handoff {
             .and_then(Pid::from_raw)
             .expect("the handoff names a process"),
         channel: channel.parse().expect("the handoff names a channel"),
+        display: display.parse().expect("the handoff names a display"),
     }
 }

@@ -18,7 +18,7 @@ use rikka_compositor_protocols::wl_output::WlOutput;
 use rikka_compositor_protocols::wl_pointer::WlPointer;
 use rikka_compositor_protocols::wl_seat::{self, WlSeat};
 use rikka_compositor_protocols::wl_surface::WlSurface;
-use rikka_compositor_server::{Client, ClientOptions, DisplayHandle};
+use rikka_compositor_server::{Client, ClientOptions, DisplayHandle, SecurityContext};
 use rikka_compositor_surface::{BufferContent, SurfaceHost, SurfaceId, SurfaceProtocols, Surfaces};
 use rikka_compositor_types::{Fourcc, OutputId};
 use rikka_test_display::{Display, Host, Notes};
@@ -254,7 +254,7 @@ impl Server {
     }
 
     pub(crate) fn connect_unprivileged(&self) -> Wayland {
-        self.connect_with(ClientOptions::new().unprivileged())
+        self.connect_with(ClientOptions::new().security_context(SecurityContext::default()))
     }
 
     fn connect_with(&self, options: ClientOptions) -> Wayland {

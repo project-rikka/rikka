@@ -80,12 +80,6 @@ impl Keyboard {
     }
 
     #[must_use]
-    pub fn keymap_text(&self) -> Option<String> {
-        let state = self.state.as_ref()?;
-        Some(state.get_keymap().get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1))
-    }
-
-    #[must_use]
     pub fn is_caps_locked(&self) -> bool {
         self.state.as_ref().is_some_and(|state| {
             state.mod_name_is_active(xkb::MOD_NAME_CAPS, xkb::STATE_MODS_LOCKED)

@@ -8,6 +8,7 @@
 #include "Channel.h"
 #include "Dispatcher.h"
 #include "View.h"
+#include "mozilla/rikka/Embedding.h"
 #include "nsCOMPtr.h"
 #include "nsIGeckoViewBridge.h"
 #include "nsIObserver.h"
@@ -29,7 +30,7 @@ class Bridge final : public nsIGeckoViewBridge,
   NS_DECL_NSIOBSERVER
   NS_FORWARD_NSIGECKOVIEWEVENTDISPATCHER(mRuntime->)
 
-  static constexpr uint32_t kProtocol = 1;
+  static constexpr uint32_t kProtocol = 2;
 
   static already_AddRefed<Bridge> GetSingleton();
   static already_AddRefed<Bridge> Get();
@@ -73,7 +74,7 @@ class Bridge final : public nsIGeckoViewBridge,
   void HandleClose(JSContext* aCx, JS::Handle<JSObject*> aMessage);
   Dispatcher* Target(const nsACString& aTarget) const;
   void OpenWindow(const nsAString& aWindow, const nsAString& aInitData,
-                  bool aPrivate);
+                  bool aPrivate, const ViewOpening& aOpening);
   void CloseWindow(const nsAString& aWindow);
   void WindowClosed(mozIDOMWindowProxy* aWindow);
   void WindowLoaded(nsPIDOMWindowOuter* aOuter);

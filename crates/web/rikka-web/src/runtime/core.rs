@@ -4,13 +4,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 
+use rikka_gecko_protocol::display::ViewId;
 use rikka_gecko_protocol::{GeckoMessage, PROTOCOL, Target, WindowId};
-use rikka_nested::{Event as NestedEvent, Nested, ViewId};
 use rikka_types::Size;
 
+use crate::display::{Display, DisplayEvent};
 use crate::error::{Error, Result};
 use crate::outbox::Outbox;
-use crate::process::supervise::{Exit, Watch};
+use crate::process::supervise::{Exit, Lifetime};
 use crate::runtime::dispatch;
 use crate::runtime::event::RuntimeEvent;
 use crate::runtime::handle::Runtime;
@@ -26,13 +27,13 @@ const UNSHOWN_VIEWPORT: Size = Size::new(1280.0, 720.0);
 #[derive(Debug)]
 pub(crate) struct RuntimeCore {
     pub(crate) link: Arc<Link>,
-    nested: Option<Nested>,
+    display: Option<Display>,
     pub(crate) outbox: Outbox<RuntimeEvent>,
     pub(crate) ephemeral: bool,
     sessions: Mutex<Sessions>,
     version: Mutex<Option<String>>,
     minted: AtomicU64,
-    watch: Mutex<Option<Watch>>,
+    pub(crate) lifetime: Arc<Lifetime>,
     threads: OwnedThreads,
 }
 
@@ -43,22 +44,24 @@ struct Sessions {
 }
 
 impl RuntimeCore {
-    pub(crate) fn new(link: Arc<Link>, nested: Nested, ephemeral: bool) -> RuntimeCore {
+    pub(crate) fn new(link: Arc<Link>, display: Display, ephemeral: bool) -> RuntimeCore {
         RuntimeCore {
             link,
-            nested: Some(nested),
+            display: Some(display),
             outbox: Outbox::default(),
             ephemeral,
             sessions: Mutex::new(Sessions::default()),
             version: Mutex::new(None),
             minted: AtomicU64::new(1),
-            watch: Mutex::new(None),
+            lifetime: Arc::new(Lifetime::default()),
             threads: OwnedThreads::default(),
         }
     }
 
-    pub(crate) fn add_watch(&self, watch: Watch) {
-        *self.watch.lock() = Some(watch);
+    pub(crate) fn set_gpu(&self, gpu: Option<rikka_picture::SharedGpu>) {
+        if let Some(display) = self.display.as_ref() {
+            display.set_gpu(gpu);
+        }
     }
 
     pub(crate) fn adopt_thread(&self, thread: JoinHandle<()>) {
@@ -86,12 +89,11 @@ impl RuntimeCore {
         let target = Target::Window(window.clone());
         core.link
             .listen(target, &session_dispatch::subscribed_events(&settings));
-        let nested = core
-            .nested
+        let display = core
+            .display
             .as_ref()
             .expect("the display lives until the runtime is dropped");
-        let view = nested.view(format!("rikka-view-{window}"));
-        view.resize(settings.viewport().unwrap_or(UNSHOWN_VIEWPORT), 1.0);
+        let view = display.view(settings.viewport().unwrap_or(UNSHOWN_VIEWPORT), 1.0);
         let init = settings.init();
         let session = Arc::new(SessionCore::new(
             window.clone(),
@@ -107,7 +109,7 @@ impl RuntimeCore {
                 .insert(window.clone(), Arc::downgrade(&session));
             sessions.views.insert(view.id(), window.clone());
         }
-        core.link.open(&window, &init);
+        core.link.open(&window, &init, view.opening());
         Ok(Session::new(session, Runtime(Arc::clone(core))))
     }
 
@@ -170,21 +172,20 @@ impl RuntimeCore {
         self.outbox.close();
     }
 
-    pub(crate) fn nested(&self, event: NestedEvent) {
+    pub(crate) fn display_event(&self, event: DisplayEvent) {
         match event {
-            NestedEvent::FullscreenRequested { view, fullscreen } => {
+            DisplayEvent::FullscreenRequested { view, fullscreen } => {
                 if let Some(session) = self.session_of(view) {
                     session.view.set_fullscreen(fullscreen);
                     session.change(|page| page.fullscreen = fullscreen);
                     session.outbox.send(Event::Fullscreen(fullscreen));
                 }
             }
-            NestedEvent::ActivationRequested { view } => {
+            DisplayEvent::FocusRequested { view } => {
                 if let Some(session) = self.session_of(view) {
                     session.outbox.send(Event::FocusRequested);
                 }
             }
-            _ => {}
         }
     }
 
@@ -216,15 +217,13 @@ impl RuntimeCore {
 impl Drop for RuntimeCore {
     fn drop(&mut self) {
         self.link.disconnect();
-        let nested = self.nested.take();
+        let display = self.display.take();
         let engine_threads = self.threads.take();
-        if let Some(watch) = self.watch.lock().take() {
-            watch.part(move || {
-                drop(nested);
-                for thread in engine_threads {
-                    threads::join(thread);
-                }
-            });
-        }
+        self.lifetime.part(move || {
+            drop(display);
+            for thread in engine_threads {
+                threads::join(thread);
+            }
+        });
     }
 }

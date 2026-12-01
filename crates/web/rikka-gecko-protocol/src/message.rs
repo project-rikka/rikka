@@ -4,9 +4,10 @@ use std::str::FromStr;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
+use crate::display::ViewId;
 use crate::event::{self, Event, ForEmbedder, ForGecko, Request};
 
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
@@ -248,9 +249,18 @@ impl Listen {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Open {
     pub window: WindowId,
+    pub view: ViewOpening,
     pub init: Value,
     #[serde(default)]
     pub private: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ViewOpening {
+    pub id: ViewId,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

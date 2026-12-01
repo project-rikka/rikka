@@ -1,0 +1,30 @@
+diff --git a/gfx/webrender_bindings/RenderCompositor.cpp b/gfx/webrender_bindings/RenderCompositor.cpp
+index f961f48581..53a9ba3026 100644
+--- a/gfx/webrender_bindings/RenderCompositor.cpp
++++ b/gfx/webrender_bindings/RenderCompositor.cpp
+@@ -16,6 +16,9 @@
+ #include "mozilla/webrender/RenderCompositorOGL.h"
+ #include "mozilla/webrender/RenderCompositorSWGL.h"
+ #include "mozilla/widget/CompositorWidget.h"
++#ifdef MOZ_WIDGET_GTK
++#  include "mozilla/rikka/RenderCompositorRikka.h"
++#endif
+ 
+ #ifdef MOZ_WIDGET_ANDROID
+ #  include "GLContextEGL.h"
+@@ -214,6 +217,15 @@ UniquePtr<RenderCompositor> RenderCompositor::Create(
+     return RenderCompositorSWGL::Create(aWidget, aError);
+   }
+ 
++#ifdef MOZ_WIDGET_GTK
++  if (aWidget->AsRikka()) {
++    if (aWidget->GetCompositorOptions().UseSoftwareWebRender()) {
++      return RenderCompositorSWGL::Create(aWidget, aError);
++    }
++    return rikka::RenderCompositorRikka::Create(aWidget, aError);
++  }
++#endif
++
+   if (aWidget->GetCompositorOptions().UseSoftwareWebRender()) {
+ #ifdef XP_DARWIN
+     // Mac uses NativeLayerCA

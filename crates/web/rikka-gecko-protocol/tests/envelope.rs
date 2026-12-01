@@ -1,6 +1,6 @@
 use rikka_gecko_protocol::geckoview::navigation::{LoadUri, OnLoadRequest, Stop};
 use rikka_gecko_protocol::geckoview::session::{InitData, Module, Settings};
-use rikka_gecko_protocol::message::{Close, Hello, Listen, Release, TargetError};
+use rikka_gecko_protocol::message::{Close, Hello, Listen, Release, TargetError, ViewOpening};
 use rikka_gecko_protocol::{
     CallbackId, EmbedderMessage, Event, EventMessage, GeckoMessage, Reply, Target, WindowId,
 };
@@ -135,10 +135,20 @@ fn writes_what_the_bridge_expects() {
             json!({"type": "close", "window": "a1"}),
         ),
         (
-            init.open(window("b2")).unwrap(),
+            init.open(
+                window("b2"),
+                ViewOpening {
+                    id: 3,
+                    width: 1280,
+                    height: 720,
+                    scale: 1.5,
+                },
+            )
+            .unwrap(),
             json!({
                 "type": "open",
                 "window": "b2",
+                "view": {"id": 3, "width": 1280, "height": 720, "scale": 1.5},
                 "private": true,
                 "init": {
                     "settings": {

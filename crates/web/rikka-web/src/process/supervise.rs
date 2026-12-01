@@ -23,6 +23,7 @@ pub enum Exit {
     Code(i32),
     Signal(i32),
     Unknown,
+    Unlaunched,
 }
 
 impl Exit {
@@ -87,10 +88,78 @@ impl Watch {
                 threads::join(self.thread);
                 teardown();
             }
-            None => {
-                let mut closing = CLOSING.lock();
-                closing.retain(|thread| !thread.is_finished());
-                closing.push(self.thread);
+            None => close_later(self.thread),
+        }
+    }
+}
+
+pub(crate) fn close_later(thread: JoinHandle<()>) {
+    let mut closing = CLOSING.lock();
+    closing.retain(|thread| !thread.is_finished());
+    closing.push(thread);
+}
+
+#[derive(Default)]
+enum Stage {
+    #[default]
+    Launching,
+    Abandoned(Teardown),
+    Watching(Watch),
+    Unlaunched,
+}
+
+#[derive(Default)]
+pub(crate) struct Lifetime(Mutex<Stage>);
+
+impl fmt::Debug for Lifetime {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Lifetime").finish_non_exhaustive()
+    }
+}
+
+impl Lifetime {
+    pub(crate) fn is_abandoned(&self) -> bool {
+        matches!(*self.0.lock(), Stage::Abandoned(_))
+    }
+
+    pub(crate) fn watch(&self, watch: Watch) {
+        let mut stage = self.0.lock();
+        match std::mem::take(&mut *stage) {
+            Stage::Abandoned(teardown) => {
+                drop(stage);
+                watch.part(teardown);
+            }
+            Stage::Launching | Stage::Watching(_) | Stage::Unlaunched => {
+                *stage = Stage::Watching(watch);
+            }
+        }
+    }
+
+    pub(crate) fn fail(&self) {
+        let mut stage = self.0.lock();
+        match std::mem::take(&mut *stage) {
+            Stage::Abandoned(teardown) => {
+                drop(stage);
+                teardown();
+            }
+            Stage::Launching | Stage::Watching(_) | Stage::Unlaunched => {
+                *stage = Stage::Unlaunched;
+            }
+        }
+    }
+
+    pub(crate) fn part(&self, teardown: impl FnOnce() + Send + 'static) {
+        let teardown: Teardown = Box::new(teardown);
+        let mut stage = self.0.lock();
+        match std::mem::take(&mut *stage) {
+            Stage::Watching(watch) => {
+                drop(stage);
+                watch.part(teardown);
+            }
+            Stage::Launching | Stage::Abandoned(_) => *stage = Stage::Abandoned(teardown),
+            Stage::Unlaunched => {
+                drop(stage);
+                teardown();
             }
         }
     }

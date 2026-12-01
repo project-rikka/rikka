@@ -4,7 +4,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::Sender;
 
 use rikka_gecko_protocol::geckoview::session::InitData;
-use rikka_gecko_protocol::message::{Close, Listen};
+use rikka_gecko_protocol::message::{Close, Listen, ViewOpening};
 use rikka_gecko_protocol::{
     CallbackId, EmbedderMessage, ForGecko, Reply, Request, Target, WindowId,
 };
@@ -98,8 +98,8 @@ impl Link {
         self.write(EmbedderMessage::Listen(Listen::new(target, events)));
     }
 
-    pub(crate) fn open(&self, window: &WindowId, init: &InitData) {
-        let message = match init.open(window.clone()) {
+    pub(crate) fn open(&self, window: &WindowId, init: &InitData, view: ViewOpening) {
+        let message = match init.open(window.clone(), view) {
             Ok(message) => message,
             Err(error) => {
                 tracing::error!(%error, "failed to encode window description");

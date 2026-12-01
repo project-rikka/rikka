@@ -1,0 +1,31 @@
+diff --git a/gfx/layers/ipc/CompositorBridgeParent.cpp b/gfx/layers/ipc/CompositorBridgeParent.cpp
+index 50529a8cfc..ca7b031867 100644
+--- a/gfx/layers/ipc/CompositorBridgeParent.cpp
++++ b/gfx/layers/ipc/CompositorBridgeParent.cpp
+@@ -64,6 +64,9 @@
+ #ifndef MOZ_WIDGET_UIKIT
+ #  include "mozilla/widget/HeadlessCompositorWidgetParent.h"
+ #endif
++#ifdef MOZ_WIDGET_GTK
++#  include "mozilla/rikka/RikkaCompositorWidgetParent.h"
++#endif
+ #include "nsCOMPtr.h"         // for already_AddRefed
+ #include "nsDebug.h"          // for NS_ASSERTION, etc
+ #include "nsISupportsImpl.h"  // for MOZ_COUNT_CTOR, etc
+@@ -1621,6 +1624,16 @@ CompositorBridgeParent::AllocPCompositorWidgetParent(
+   }
+ #  endif
+ 
++#  ifdef MOZ_WIDGET_GTK
++  if (aInitData.type() ==
++      CompositorWidgetInitData::TRikkaCompositorWidgetInitData) {
++    RefPtr widget = MakeRefPtr<rikka::RikkaCompositorWidgetParent>(
++        aInitData.get_RikkaCompositorWidgetInitData(), mOptions);
++    mWidget = widget;
++    return widget.forget();
++  }
++#  endif
++
+   RefPtr widget =
+       MakeRefPtr<widget::CompositorWidgetParent>(aInitData, mOptions);
+ 

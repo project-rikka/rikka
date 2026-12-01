@@ -15,7 +15,6 @@ pub struct SecurityContext {
 #[derive(Debug, Clone, Default)]
 #[must_use]
 pub struct ClientOptions {
-    unprivileged: bool,
     xwayland: bool,
     security_context: Option<SecurityContext>,
 }
@@ -23,11 +22,6 @@ pub struct ClientOptions {
 impl ClientOptions {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    pub fn unprivileged(mut self) -> Self {
-        self.unprivileged = true;
-        self
     }
 
     pub fn xwayland(mut self) -> Self {
@@ -41,7 +35,7 @@ impl ClientOptions {
     }
 
     pub(crate) fn privileged(&self) -> bool {
-        !self.unprivileged && self.security_context.is_none()
+        self.security_context.is_none()
     }
 
     pub(crate) fn is_xwayland(&self) -> bool {

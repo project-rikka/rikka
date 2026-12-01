@@ -9,7 +9,6 @@ use crate::access::SeatAccess;
 use crate::focus::KeyboardFocus;
 use crate::host::SeatHost;
 use crate::ids::{PadId, SeatId, TabletId, ToolId};
-use crate::ime::Composition;
 use crate::input::Key;
 use crate::keyboard::{self, Keymap, Repeat};
 use crate::pointer::{
@@ -173,14 +172,6 @@ impl<A: SeatAccess> SeatMut<'_, A> {
 
     pub fn place_input_popup(&mut self, popup: SurfaceId, at: Point<i32, Logical>) {
         ime::place_popup(held(&mut self.state), self.seat, popup, at);
-    }
-
-    pub fn serve_text_input(&mut self, served: bool) {
-        ime::serve_text_input(held(&mut self.state), self.seat, served);
-    }
-
-    pub fn compose(&mut self, composition: &Composition) {
-        ime::compose(held(&mut self.state), self.seat, composition);
     }
 
     pub fn activity(&mut self) {

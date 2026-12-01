@@ -1,0 +1,46 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+EXPORTS.mozilla.rikka += [
+    "Embedding.h",
+    "RenderCompositorRikka.h",
+    "RikkaCompositorWidget.h",
+    "RikkaCompositorWidgetParent.h",
+    "RikkaSurface.h",
+    "Wire.h",
+]
+
+SOURCES += [
+    "Embedding.cpp",
+    "RenderCompositorRikka.cpp",
+    "RikkaClipboard.cpp",
+    "RikkaCompositorWidget.cpp",
+    "RikkaCompositorWidgetParent.cpp",
+    "RikkaDragService.cpp",
+    "RikkaKeyboard.cpp",
+    "RikkaSurface.cpp",
+    "RikkaTextInput.cpp",
+    "RikkaTransfer.cpp",
+    "RikkaVsyncSource.cpp",
+    "RikkaWidget.cpp",
+    "Wire.cpp",
+]
+
+LOCAL_INCLUDES += [
+    "/gfx/gl",
+    "/gfx/thebes",
+    "/gfx/webrender_bindings",
+    "/layout/base",
+    "/layout/generic",
+    "/widget",
+    "/widget/gtk",
+]
+
+include("/ipc/chromium/chromium-config.mozbuild")
+
+CXXFLAGS += CONFIG["MOZ_GBM_CFLAGS"]
+CXXFLAGS += CONFIG["MOZ_LIBDRM_CFLAGS"]
+CXXFLAGS += CONFIG["MOZ_GTK3_CFLAGS"]
+
+FINAL_LIBRARY = "xul"

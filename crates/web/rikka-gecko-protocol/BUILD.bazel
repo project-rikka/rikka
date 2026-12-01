@@ -6,6 +6,7 @@ rikka_library(
         "//crates:__subpackages__",
     ],
     deps = [
+        "@crates//:bitflags",
         "@crates//:serde",
         "@crates//:serde_json",
         "@crates//:thiserror",
@@ -16,6 +17,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-gecko-protocol",
+        "@crates//:rustix",
         "@crates//:serde_json",
     ],
 )

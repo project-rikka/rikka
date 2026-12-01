@@ -120,19 +120,6 @@ fn set_selection_requires_focus_and_serial() {
             .is_none()
     }));
 
-    server.call(|state| state.trusted = true);
-    let allowed = a.data_source(&desk.manager, "allowed", &[TEXT]);
-    let serial = server.call(|state| state.display.serial());
-    desk.device.set_selection(Some(&allowed), serial);
-    a.roundtrip();
-    assert!(server.call(move |state| {
-        state
-            .selections
-            .current(seat_mut, SelectionKind::Clipboard)
-            .is_some()
-    }));
-    server.call(|state| state.trusted = false);
-
     let (client, window) = (a.client, desk.window.id);
     server.call(move |state| state.focus_keyboard(client, window));
     a.roundtrip();
@@ -151,17 +138,15 @@ fn set_selection_requires_focus_and_serial() {
     let fresh = a.data_source(&desk.manager, "fresh", &[TEXT]);
     desk.device.set_selection(Some(&fresh), entered);
     a.roundtrip();
-    assert_eq!(
-        a.received.data_source.last().map(String::as_str),
-        Some("cancelled")
-    );
-    assert_eq!(
-        a.received.data_source.len(),
-        3,
-        "the allowed source is replaced"
-    );
+    assert_eq!(a.received.data_source.len(), 2, "the fresh source is kept");
+    assert!(server.call(move |state| {
+        state
+            .selections
+            .current(seat_mut, SelectionKind::Clipboard)
+            .is_some()
+    }));
 
-    desk.device.set_selection(Some(&allowed), entered);
+    desk.device.set_selection(Some(&stale), entered);
     assert!(a.fails());
     server.expect("protocol error 1 on wl_data_device");
 }

@@ -95,6 +95,13 @@ impl SharedGpu {
     }
 
     #[cfg(unix)]
+    #[must_use]
+    pub fn render_node_path(&self) -> Option<std::path::PathBuf> {
+        let (major, minor) = self.render_node?;
+        rikka_gpu::device_node(major, minor)
+    }
+
+    #[cfg(unix)]
     pub fn publish(self) {
         if GPU.get().as_deref() != Some(&self) {
             GPU.set(Arc::new(self));

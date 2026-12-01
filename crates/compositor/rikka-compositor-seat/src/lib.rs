@@ -29,7 +29,6 @@ pub use event::{Caret, SeatEvent};
 pub use focus::{Focus, KeyboardFocus};
 pub use host::SeatHost;
 pub use ids::{PadId, SeatId, TabletId, ToolId, VirtualKeyboardId};
-pub use ime::{Composition, Surrounding, TextInputState};
 pub use input::{InputDevice, Key, KeySource};
 pub use keyboard::{
     KeyFilter, Keyboard, KeyboardGrab, Keymap, KeymapNames, Keystroke, Modifiers, Repeat,

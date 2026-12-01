@@ -1,6 +1,5 @@
 #[cfg(unix)]
 mod keyboard;
-mod session;
 
 use rikka_types::{Key, KeyLocation, Modifiers};
 use xkeysym::Keysym;
@@ -9,7 +8,6 @@ use crate::single::exactly_one;
 
 #[cfg(unix)]
 pub use keyboard::{Keyboard, Keystroke};
-pub use session::{KeyRepeat, SessionKeyboard};
 
 pub const SHIFT: u32 = 1 << 0;
 

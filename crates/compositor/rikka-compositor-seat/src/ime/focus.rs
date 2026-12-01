@@ -36,7 +36,7 @@ pub(crate) fn enter_focus<A: Access>(state: &mut A, seat: SeatId) {
     let Some(entry) = state.seats().seat_mut(seat) else {
         return;
     };
-    if entry.ime.entered || (entry.ime.method.is_none() && !entry.ime.host) {
+    if entry.ime.entered || entry.ime.method.is_none() {
         return;
     }
     let Some(focus) = entry.ime.focus else {

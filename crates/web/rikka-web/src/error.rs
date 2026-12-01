@@ -11,7 +11,7 @@ pub enum Error {
     #[error("failed to start Gecko engine: {0}")]
     Spawn(io::Error),
     #[error("failed to start engine display: {0}")]
-    Display(String),
+    Display(io::Error),
     #[error("engine exited")]
     EngineExited,
     #[error("session closed")]

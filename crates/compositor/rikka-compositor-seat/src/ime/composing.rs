@@ -1,4 +1,4 @@
-use rikka_compositor_protocols::zwp_text_input_v3::{ContentHint, ContentPurpose, ZwpTextInputV3};
+use rikka_compositor_protocols::zwp_text_input_v3::ZwpTextInputV3;
 use rikka_compositor_surface::SurfaceId;
 
 use crate::access::Access;
@@ -7,26 +7,10 @@ use crate::ids::SeatId;
 use crate::ime::Composition;
 use crate::ime::popup::announce_popups;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Surrounding {
-    pub text: String,
-    pub cursor: u32,
-    pub anchor: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TextInputState {
-    pub surface: SurfaceId,
-    pub surrounding: Option<Surrounding>,
-    pub hint: ContentHint,
-    pub purpose: ContentPurpose,
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct Composing {
     active: Option<(ZwpTextInputV3, SurfaceId)>,
     announced: Option<Caret>,
-    pub(crate) sent: Option<TextInputState>,
 }
 
 impl Composing {
@@ -56,14 +40,6 @@ pub(crate) fn begin<A: Access>(
     if let Some(method) = &entry.ime.method {
         method.resource.activate();
     }
-    if entry.ime.host {
-        entry.ime.composing.sent = Some(TextInputState {
-            surface,
-            surrounding: None,
-            hint: ContentHint::empty(),
-            purpose: ContentPurpose::Normal,
-        });
-    }
 }
 
 pub(crate) fn end<A: Access>(state: &mut A, seat: SeatId) {
@@ -76,9 +52,6 @@ pub(crate) fn end<A: Access>(state: &mut A, seat: SeatId) {
     if let Some(method) = &entry.ime.method {
         method.resource.deactivate();
         method.resource.done();
-    }
-    if entry.ime.composing.sent.take().is_some() {
-        state.report(SeatEvent::TextInput { seat, state: None });
     }
     announce(state, seat);
 }

@@ -1,0 +1,118 @@
+diff --git a/toolkit/xre/gfxtest/glxtest.cpp b/toolkit/xre/gfxtest/glxtest.cpp
+index 17709c0e9a..07a2dcaeac 100644
+--- a/toolkit/xre/gfxtest/glxtest.cpp
++++ b/toolkit/xre/gfxtest/glxtest.cpp
+@@ -106,6 +106,7 @@ typedef void* (*PFNEGLGETPROCADDRESS)(const char*);
+ #define EGL_OPENGL_ES_API 0x30A0
+ #define EGL_OPENGL_API 0x30A2
+ #define EGL_DEVICE_EXT 0x322C
++#define EGL_PLATFORM_DEVICE_EXT 0x313F
+ #define EGL_DRM_DEVICE_FILE_EXT 0x3233
+ #define EGL_DRM_RENDER_NODE_FILE_EXT 0x3377
+ 
+@@ -628,8 +629,48 @@ static bool get_egl_gl_status(EGLDisplay dpy,
+   return true;
+ }
+ 
++static EGLDisplay get_render_node_display(
++    PFNEGLGETPROCADDRESS eglGetProcAddress, const char* aRenderNode) {
++  typedef EGLBoolean (*PFNEGLQUERYDEVICESEXTPROC)(
++      EGLint max_devices, EGLDeviceEXT* devices, EGLint* num_devices);
++  typedef const char* (*PFNEGLQUERYDEVICESTRINGEXTPROC)(EGLDeviceEXT device,
++                                                        EGLint name);
++  typedef EGLDisplay (*PFNEGLGETPLATFORMDISPLAYEXTPROC)(
++      EGLenum platform, void* native_display, const EGLint* attrib_list);
++  PFNEGLQUERYDEVICESEXTPROC eglQueryDevicesEXT =
++      cast<PFNEGLQUERYDEVICESEXTPROC>(eglGetProcAddress("eglQueryDevicesEXT"));
++  PFNEGLQUERYDEVICESTRINGEXTPROC eglQueryDeviceStringEXT =
++      cast<PFNEGLQUERYDEVICESTRINGEXTPROC>(
++          eglGetProcAddress("eglQueryDeviceStringEXT"));
++  PFNEGLGETPLATFORMDISPLAYEXTPROC eglGetPlatformDisplayEXT =
++      cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(
++          eglGetProcAddress("eglGetPlatformDisplayEXT"));
++  if (!eglQueryDevicesEXT || !eglQueryDeviceStringEXT ||
++      !eglGetPlatformDisplayEXT) {
++    record_warning("libEGL missing device platform methods");
++    return nullptr;
++  }
++  EGLDeviceEXT devices[16];
++  EGLint count = 0;
++  if (!eglQueryDevicesEXT(16, devices, &count)) {
++    record_warning("eglQueryDevicesEXT failed");
++    return nullptr;
++  }
++  for (EGLint index = 0; index < count; index++) {
++    const char* node =
++        eglQueryDeviceStringEXT(devices[index], EGL_DRM_RENDER_NODE_FILE_EXT);
++    if (node && !strcmp(node, aRenderNode)) {
++      return eglGetPlatformDisplayEXT(EGL_PLATFORM_DEVICE_EXT, devices[index],
++                                      nullptr);
++    }
++  }
++  record_warning("no EGL device for %s", aRenderNode);
++  return nullptr;
++}
++
+ static bool get_egl_status(EGLNativeDisplayType native_dpy,
+-                           bool aLoadModifiers) {
++                           bool aLoadModifiers,
++                           const char* aRenderNode = nullptr) {
+   log("GLX_TEST: get_egl_status start\n");
+ 
+   EGLDisplay dpy = nullptr;
+@@ -677,7 +718,8 @@ static bool get_egl_status(EGLNativeDisplayType native_dpy,
+ 
+   log("GLX_TEST: get_egl_status eglGetDisplay()\n");
+ 
+-  dpy = eglGetDisplay(native_dpy);
++  dpy = aRenderNode ? get_render_node_display(eglGetProcAddress, aRenderNode)
++                    : eglGetDisplay(native_dpy);
+   if (!dpy) {
+     record_warning("libEGL no display");
+     return false;
+@@ -1057,12 +1099,28 @@ void wayland_egltest() {
+ }
+ #endif
+ 
+-int childgltest(bool aWayland) {
++static void render_node_egltest(const char* aRenderNode) {
++  log("GLX_TEST: render_node_egltest start\n");
++  if (!get_egl_status(nullptr, /* aLoadModifiers */ true, aRenderNode)) {
++    record_error("EGL test failed for %s", aRenderNode);
++  }
++  record_value("TEST_TYPE\nEGL\n");
++  log("GLX_TEST: render_node_egltest finished\n");
++}
++
++int childgltest(bool aWayland, const char* aRenderNode) {
+   log("GLX_TEST: childgltest start\n");
+ 
+   // Get a list of all GPUs from the PCI bus.
+   get_pci_status();
+ 
++  if (aRenderNode) {
++    render_node_egltest(aRenderNode);
++    record_flush();
++    log("GLX_TEST: childgltest finished\n");
++    return EXIT_SUCCESS;
++  }
++
+ #ifdef MOZ_WAYLAND
+   if (aWayland) {
+     wayland_egltest();
+@@ -1085,7 +1143,7 @@ int childgltest(bool aWayland) {
+ 
+ }  // extern "C"
+ 
+-int glxtest(bool aWayland, int aOutputFd) {
++int glxtest(bool aWayland, int aOutputFd, const char* aRenderNode) {
+   output_pipe = aOutputFd;
+   if (getenv("MOZ_AVOID_OPENGL_ALTOGETHER")) {
+     const char* msg = "ERROR\nMOZ_AVOID_OPENGL_ALTOGETHER envvar set";
+@@ -1097,5 +1155,5 @@ int glxtest(bool aWayland, int aOutputFd) {
+   if (!enable_logging) {
+     close_logging();
+   }
+-  return childgltest(aWayland);
++  return childgltest(aWayland, aRenderNode);
+ }

@@ -1,0 +1,22 @@
+diff --git a/widget/gtk/nsWidgetFactory.h b/widget/gtk/nsWidgetFactory.h
+index d93aa10818..839ad226ff 100644
+--- a/widget/gtk/nsWidgetFactory.h
++++ b/widget/gtk/nsWidgetFactory.h
+@@ -5,13 +5,17 @@
+ #ifndef widget_gtk_nsWidgetFactory_h
+ #define widget_gtk_nsWidgetFactory_h
+ 
++#include "mozilla/AlreadyAddRefed.h"
+ #include "nsID.h"
+ #include "nscore.h"
+ 
++class nsIDragService;
+ class nsISupports;
+ 
+ nsresult nsAppShellConstructor(const nsIID& iid, void** result);
+ 
++already_AddRefed<nsIDragService> CreateDragService();
++
+ nsresult nsWidgetGtk2ModuleCtor();
+ void nsWidgetGtk2ModuleDtor();
+ 

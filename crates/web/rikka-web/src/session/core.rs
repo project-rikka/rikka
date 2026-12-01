@@ -4,8 +4,8 @@ use std::sync::{Arc, Weak};
 
 use rikka_gecko_protocol::geckoview::session_state::{SessionState, SessionStateUpdate};
 use rikka_gecko_protocol::{Target, WindowId};
-use rikka_nested::View;
 
+use crate::display::View;
 use crate::outbox::Outbox;
 use crate::runtime::core::RuntimeCore;
 use crate::session::certificates::FailedCertificate;

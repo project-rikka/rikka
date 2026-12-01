@@ -1,0 +1,27 @@
+diff --git a/xpfe/appshell/AppWindow.cpp b/xpfe/appshell/AppWindow.cpp
+index f4a03d3955..cb675e229d 100644
+--- a/xpfe/appshell/AppWindow.cpp
++++ b/xpfe/appshell/AppWindow.cpp
+@@ -69,6 +69,9 @@
+ #include "mozilla/dom/LoadURIOptionsBinding.h"
+ #include "mozilla/intl/LocaleService.h"
+ #include "mozilla/EventDispatcher.h"
++#ifdef MOZ_WIDGET_GTK
++#  include "mozilla/rikka/Embedding.h"
++#endif
+ 
+ #ifdef XP_WIN
+ #  include "mozilla/PreXULSkeletonUI.h"
+@@ -183,7 +186,11 @@ nsresult AppWindow::Initialize(nsIAppWindow* aParent, nsIAppWindow* aOpener,
+                           DesktopIntSize(aInitialWidth, aInitialHeight));
+ 
+   // Create top level window
+-  if (gfxPlatform::IsHeadless()) {
++  bool headless = gfxPlatform::IsHeadless();
++#ifdef MOZ_WIDGET_GTK
++  headless = headless && !mozilla::rikka::IsEmbedding();
++#endif
++  if (headless) {
+     mWindow = nsIWidget::CreateHeadlessWidget();
+   } else {
+     mWindow = nsIWidget::CreateTopLevelWindow();

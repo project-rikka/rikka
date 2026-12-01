@@ -1,3 +1,4 @@
+mod display;
 mod downloads;
 mod error;
 mod extensions;

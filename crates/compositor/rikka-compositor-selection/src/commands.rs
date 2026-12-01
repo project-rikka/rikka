@@ -55,24 +55,6 @@ pub fn request_data<A: Access>(
     Ok(())
 }
 
-pub fn request_drag_data<A: Access>(
-    state: &mut A,
-    seat: SeatId,
-    mime_type: &str,
-    fd: OwnedFd,
-) -> Result<()> {
-    let seat = live_seat(state, Some(seat)).ok_or(Error::UnknownSeat)?;
-    let selections = state.selections();
-    let source = selections
-        .drags
-        .get(seat)
-        .and_then(|drag| drag.source)
-        .filter(|source| selections.sources.contains_key(*source))
-        .ok_or(Error::NoDrag)?;
-    source::deliver(state, source, mime_type, fd);
-    Ok(())
-}
-
 pub fn seat_event<A: Access>(state: &mut A, event: &SeatEvent) {
     if let SeatEvent::KeyboardFocus { seat, .. } = *event
         && let Some(seat) = live_seat(state, Some(seat))

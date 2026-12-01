@@ -1,0 +1,22 @@
+diff --git a/widget/gtk/PlatformWidgetTypes.ipdlh b/widget/gtk/PlatformWidgetTypes.ipdlh
+index aadfbd4b3b..d1fa172304 100644
+--- a/widget/gtk/PlatformWidgetTypes.ipdlh
++++ b/widget/gtk/PlatformWidgetTypes.ipdlh
+@@ -20,10 +20,17 @@ struct GtkCompositorWidgetInitData
+   LayoutDeviceIntSize InitialClientSize;
+ };
+ 
++struct RikkaCompositorWidgetInitData
++{
++  FileDescriptor Surface;
++  LayoutDeviceIntSize InitialClientSize;
++};
++
+ union CompositorWidgetInitData
+ {
+   GtkCompositorWidgetInitData;
+   HeadlessCompositorWidgetInitData;
++  RikkaCompositorWidgetInitData;
+ };
+ 
+ } // namespace widget

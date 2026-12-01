@@ -4,7 +4,6 @@ use rikka_compositor_surface::SurfaceId;
 
 use crate::focus::KeyboardFocus;
 use crate::ids::{SeatId, ToolId};
-use crate::ime::TextInputState;
 use crate::keyboard::{KeyboardGrab, Modifiers};
 use crate::pointer::{ConstraintState, CursorImage};
 use crate::virtual_pointer::VirtualPointerInput;
@@ -79,10 +78,6 @@ pub enum SeatEvent {
         seat: SeatId,
         output: Option<WlOutput>,
         input: VirtualPointerInput,
-    },
-    TextInput {
-        seat: SeatId,
-        state: Option<TextInputState>,
     },
     Modifiers {
         seat: SeatId,

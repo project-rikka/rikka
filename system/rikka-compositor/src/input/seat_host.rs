@@ -56,7 +56,6 @@ fn event_seat(event: &SeatEvent) -> Option<SeatId> {
         | SeatEvent::InputPopup { seat, .. }
         | SeatEvent::InputPopupGone { seat, .. }
         | SeatEvent::VirtualPointer { seat, .. }
-        | SeatEvent::TextInput { seat, .. }
         | SeatEvent::Modifiers { seat, .. } => Some(*seat),
         SeatEvent::IdleInhibitors => None,
     }

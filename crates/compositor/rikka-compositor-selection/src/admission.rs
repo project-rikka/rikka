@@ -17,9 +17,6 @@ pub(crate) fn admits<S: SelectionHost>(
     kind: SelectionKind,
     serial: u32,
 ) -> bool {
-    if state.trusts_selection(client, seat, kind) {
-        return true;
-    }
     let issued = state.display().serial();
     if !serial_not_before(issued, serial) {
         return false;

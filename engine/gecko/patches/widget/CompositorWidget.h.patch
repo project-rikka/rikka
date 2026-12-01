@@ -1,0 +1,26 @@
+diff --git a/widget/CompositorWidget.h b/widget/CompositorWidget.h
+index 9c24034d2b..37cdd3183c 100644
+--- a/widget/CompositorWidget.h
++++ b/widget/CompositorWidget.h
+@@ -28,6 +28,11 @@ namespace gfx {
+ class DrawTarget;
+ class SourceSurface;
+ }  // namespace gfx
++#ifdef MOZ_WIDGET_GTK
++namespace rikka {
++class RikkaCompositorWidget;
++}  // namespace rikka
++#endif
+ namespace widget {
+ 
+ class WinCompositorWidget;
+@@ -265,6 +270,9 @@ class CompositorWidget {
+   virtual GtkCompositorWidget* AsGTK() { return nullptr; }
+   virtual AndroidCompositorWidget* AsAndroid() { return nullptr; }
+   virtual CocoaCompositorWidget* AsCocoa() { return nullptr; }
++#ifdef MOZ_WIDGET_GTK
++  virtual rikka::RikkaCompositorWidget* AsRikka() { return nullptr; }
++#endif
+ 
+   /**
+    * Return the platform-specific delegate for the widget, if any.

@@ -6,10 +6,12 @@ use std::time::{Duration, Instant};
 
 use futures_channel::mpsc::UnboundedReceiver;
 use rikka_input::evdev;
+use rikka_picture::{SharedGpu, Tick};
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
 use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
-use rikka_ui::{Element, Event as UiEvent, Rendering, State, Styled, TypedUi};
+use rikka_ui::{Element, Event as UiEvent, Rendering, State, Styled, TypedUi, Ui};
+use rikka_ui_host::Resources;
 use rikka_web::{
     ChosenWith, DownloadState, DropdownItem, EditCommand, Event, InjectAt, Load, MessageHandler,
     PageState, Popup, Preferences, Prompt, Runtime, RuntimeEvent, Session, SessionSettings,
@@ -556,4 +558,87 @@ fn copying_keeps_the_engine_running() {
 
     let alive = block_on(session.evaluate("1 + 1", &World::Page)).expect("the engine still runs");
     assert_eq!(alive, json!(2));
+}
+
+const PAINTED: (u8, u8, u8) = (0x33, 0x66, 0xcc);
+const VIEW: Size = Size::new(320.0, 240.0);
+const PAINT_PATIENCE: Duration = Duration::from_secs(20);
+
+#[test]
+fn page_reaches_host_as_dmabuf_frames() {
+    let (_gpu_lock, mut renderer) = rikka_test_renderer::renderer("rikka-web-machine")
+        .expect("a GPU renderer")
+        .split();
+    let runtime = Runtime::builder()
+        .gpu(SharedGpu::from_gpu(renderer.gpu()))
+        .start()
+        .expect("the installed engine starts");
+    let mut runtime_events = runtime.events().expect("the first to ask takes the events");
+    next_matching_within(STARTUP, &mut runtime_events, |event| match event {
+        RuntimeEvent::Started { .. } => Some(()),
+        RuntimeEvent::Exited(exit) => panic!("the engine exited: {exit:?}"),
+        _ => None,
+    });
+    let session = runtime
+        .session(SessionSettings::new())
+        .expect("a session opens");
+    let mut events = session.events().expect("the first to ask takes the events");
+    loaded(
+        &session,
+        &mut events,
+        Load::html("<body style='margin:0;background:#3366cc'></body>"),
+    );
+    session.set_visible(true);
+
+    let mut ui = Ui::new(
+        Shown {
+            session: session.clone(),
+        },
+        shown,
+        Theme::dark(),
+    );
+    ui.set_viewport(VIEW, 1.0);
+    let mut scene = Scene::new();
+    let mut resources = Resources::new();
+    let mut target = renderer
+        .create_target(VIEW.width as u32, VIEW.height as u32)
+        .expect("a render target");
+    let mut pulses = Vec::new();
+    let mut imported = false;
+    let deadline = Instant::now() + PAINT_PATIENCE;
+    let center = loop {
+        let now = Instant::now();
+        assert!(now < deadline, "the page never reached the host");
+        let frame = resources.commit(renderer.as_ref());
+        for texture in &frame.updated {
+            scene.notify_texture_updated(*texture);
+        }
+        imported |= !frame.pulsed.is_empty();
+        ui.images_arrived(&frame.settled, !frame.updated.is_empty() || frame.repainted);
+        ui.render(
+            Rendering::new(&mut scene)
+                .with_time(now)
+                .resolving(&mut resources),
+        );
+        renderer
+            .draw(&mut scene, &mut target)
+            .expect("the host draws");
+        let tick = Tick {
+            at: Instant::now(),
+            period: FRAME,
+        };
+        ui.take_pulses(&mut pulses);
+        pulses.extend(frame.pulsed.into_iter().map(|(_, pulse)| pulse));
+        for pulse in pulses.drain(..) {
+            pulse.beat(tick);
+        }
+        let pixels = renderer.read_pixels(&mut target).expect("pixels read back");
+        let at = ((VIEW.height as usize / 2) * VIEW.width as usize + VIEW.width as usize / 2) * 4;
+        let center = (pixels[at], pixels[at + 1], pixels[at + 2]);
+        if imported && center == PAINTED {
+            break center;
+        }
+        std::thread::sleep(FRAME);
+    };
+    assert_eq!(center, PAINTED);
 }

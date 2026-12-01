@@ -25,7 +25,7 @@ const EVERYONE: [&str; 10] = [
 fn unprivileged_clients_see_shared_shell() {
     let server = Server::start();
     for options in [
-        ClientOptions::new().unprivileged(),
+        ClientOptions::new().security_context(SecurityContext::default()),
         ClientOptions::new().security_context(SecurityContext {
             sandbox_engine: Some("flatpak".into()),
             app_id: Some("org.example.App".into()),

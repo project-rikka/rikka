@@ -12,10 +12,10 @@ use rikka_compositor_seat::{
     SeatProtocols, Seats,
 };
 use rikka_compositor_selection::{
-    MimeList, SelectionEvent, SelectionHost, SelectionKind, SelectionProtocols, Selections,
-    SendDrag, SendSelection,
+    MimeList, SelectionEvent, SelectionHost, SelectionProtocols, Selections, SendDrag,
+    SendSelection,
 };
-use rikka_compositor_server::{Client, ClientId, ClientOptions, DisplayHandle};
+use rikka_compositor_server::{ClientId, ClientOptions, DisplayHandle, SecurityContext};
 use rikka_compositor_shell::{
     Shell, ShellEvent, ShellHost, TokenRequest, ToplevelEvent, ToplevelId, XdgShell,
 };
@@ -65,7 +65,6 @@ pub(crate) struct State {
     pub(crate) shell: Shell,
     pub(crate) selections: Selections,
     pub(crate) seat_mut: SeatId,
-    pub(crate) trusted: bool,
     pub(crate) events: Vec<SelectionEvent>,
     pub(crate) sent: Vec<String>,
     pub(crate) foreign: Vec<SurfaceId>,
@@ -177,10 +176,6 @@ impl SelectionHost for State {
         &mut self.selections
     }
 
-    fn trusts_selection(&mut self, _client: &Client, _seat: SeatId, _kind: SelectionKind) -> bool {
-        self.trusted
-    }
-
     fn send_selection(&mut self, request: SendSelection) {
         let mut file = std::fs::File::from(request.fd);
         write!(file, "compositor {}", request.mime_type).unwrap();
@@ -229,7 +224,6 @@ impl Server {
                 shell,
                 selections: Selections::new(),
                 seat_mut,
-                trusted: false,
                 events: Vec::new(),
                 sent: Vec::new(),
                 foreign: Vec::new(),
@@ -245,7 +239,7 @@ impl Server {
     }
 
     pub(crate) fn connect_unprivileged(&self) -> Wayland {
-        self.connect_with(ClientOptions::new().unprivileged())
+        self.connect_with(ClientOptions::new().security_context(SecurityContext::default()))
     }
 
     fn connect_with(&self, options: ClientOptions) -> Wayland {

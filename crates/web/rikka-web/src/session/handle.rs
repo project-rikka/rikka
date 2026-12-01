@@ -24,9 +24,9 @@ use rikka_gecko_protocol::rikka::user_content::{CallFunction, Evaluate};
 use rikka_gecko_protocol::rikka::view::{
     Download, PermitUnload, PrintToPdf, SetZoom, Snapshot as WireSnapshot, SnapshotRegion,
 };
-use rikka_nested::View;
 use serde_json::{Map, Value};
 
+use crate::display::View;
 use crate::error::{Error, Result};
 use crate::runtime::Runtime;
 use crate::session::certificates::{FailedCertificate, Trust};

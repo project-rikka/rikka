@@ -3,7 +3,7 @@ use std::fmt::Write;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::message::{EmbedderMessage, Open, WindowId};
+use crate::message::{EmbedderMessage, Open, ViewOpening, WindowId};
 
 int_enum! {
     pub enum UserAgentMode: u8 {
@@ -220,9 +220,14 @@ impl InitData {
         Self { settings, modules }
     }
 
-    pub fn open(&self, window: WindowId) -> Result<EmbedderMessage, serde_json::Error> {
+    pub fn open(
+        &self,
+        window: WindowId,
+        view: ViewOpening,
+    ) -> Result<EmbedderMessage, serde_json::Error> {
         Ok(EmbedderMessage::Open(Open {
             window,
+            view,
             init: serde_json::to_value(self)?,
             private: self.settings.use_private_mode,
         }))

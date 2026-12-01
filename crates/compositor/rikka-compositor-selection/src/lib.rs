@@ -18,9 +18,7 @@ mod selections;
 mod source;
 
 pub use access::{SelectionAccess, SelectionParts, flush};
-pub use commands::{
-    clear_selection, request_data, request_drag_data, seat_event, set_compositor_selection,
-};
+pub use commands::{clear_selection, request_data, seat_event, set_compositor_selection};
 pub use drag::{
     DragDevice, DragView, cancel_compositor_drag, drop_compositor_drag, foreign_drag_data,
     foreign_drag_status, foreign_drop_finished, move_compositor_drag, start_compositor_drag,

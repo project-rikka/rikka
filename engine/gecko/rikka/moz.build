@@ -9,6 +9,7 @@ DIRS += [
     "branding",
     "base",
     "embedding",
+    "widget",
     "components",
     "app",
 ]
