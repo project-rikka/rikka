@@ -1,5 +1,5 @@
 use crate::{
-    answers::Answers, catalog::PACKAGES_FLAKE, plan::PartitionPlan, restore::Start, step::Step,
+    answers::Answers, distribution::RIKKA_FLAKE, plan::PartitionPlan, restore::Start, step::Step,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,7 +136,7 @@ pub fn validate_step(answers: &Answers, step: Step) -> Vec<Problem> {
         Step::Apps => {
             if answers.catalog.is_empty() {
                 fail(format!(
-                    "The Rikka catalog could not be read from {PACKAGES_FLAKE}. Check the network \
+                    "The Rikka catalog could not be read from {RIKKA_FLAKE}. Check the network \
                      and start the installer again."
                 ));
             }

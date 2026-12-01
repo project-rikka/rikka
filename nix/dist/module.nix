@@ -10,6 +10,8 @@
 let
   cfg = config.rikka;
 
+  cache = import ./cache.nix;
+
   inherit (release) components;
 
   optional = lib.filterAttrs (_: entry: entry.offer != "required") components;
@@ -95,7 +97,7 @@ in
         example = "/home/alice/nixos/hosts/laptop/rikka";
         description = ''
           The directory inside the flake holding the modules Rikka writes, which this
-          configuration imports. `nix flake init -t github:project-rikka/packages#modules`
+          configuration imports. `nix flake init -t github:project-rikka/rikka#modules`
           run inside it creates them.
         '';
       };
@@ -172,6 +174,11 @@ in
           owner = "root";
           group = "root";
           capabilities = "cap_sys_nice+ep";
+        };
+
+        nix.settings = {
+          substituters = [ cache.substituter ];
+          trusted-public-keys = [ cache.publicKey ];
         };
 
         security.pam.services = lib.genAttrs (lib.concatMap (id: components.${id}.pam) chosen) (_: { });

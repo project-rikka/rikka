@@ -10,12 +10,14 @@ mod bazel;
 mod committed;
 mod components;
 mod dist;
+mod environment;
 mod ffmpeg_layout;
 mod gecko;
 mod host;
 mod ltc;
 mod minecraft;
 mod mirror;
+mod nix;
 mod public_suffix;
 mod release;
 mod run;
@@ -45,8 +47,9 @@ enum Task {
     )]
     Dist(DistTask),
     #[command(
-        about = "release a new version as a GitHub release of project-rikka/rikka and the \
-                 project-rikka/packages flake (needs write access to both)"
+        about = "release a new version: push its packages to the rikka Cachix cache, commit and \
+                 tag it on main and publish its Windows ZIPs as a GitHub release (needs \
+                 CACHIX_AUTH_TOKEN in .env and write access to project-rikka/rikka)"
     )]
     Release(BumpArgs),
     #[command(
@@ -107,20 +110,23 @@ enum Task {
 
 #[derive(Subcommand)]
 enum DistTask {
-    #[command(about = "build components portably and pack them with their release entries")]
+    #[command(
+        about = "build components portably, add them to the Nix store and write their release \
+                 entries"
+    )]
     Build {
         #[arg(required = true)]
         components: Vec<String>,
         #[arg(long, help = "the components' version")]
         version: String,
-        #[arg(long, help = "folder that receives the archives and the entries")]
+        #[arg(long, help = "folder that receives the entries and the store roots")]
         out: PathBuf,
     },
-    #[command(about = "merge packed components into a clone of the distribution flake")]
+    #[command(about = "merge built components into a checkout's nix/dist/release.json")]
     Publish {
-        #[arg(long, help = "folder holding the packed components")]
+        #[arg(long, help = "folder holding the built components' entries")]
         entries: PathBuf,
-        #[arg(long, help = "clone of the distribution flake to update")]
+        #[arg(long, help = "checkout of this repository to update")]
         into: PathBuf,
     },
     #[command(about = "build the portable Windows ZIP of every application that runs on Windows")]
@@ -220,11 +226,9 @@ fn main() -> Result<()> {
                 .collect::<Result<Vec<_>>>()?;
             dist::build(&workspace, &orders, &bazel::invoked_at(&out)?).map(drop)
         }
-        Task::Dist(DistTask::Publish { entries, into }) => dist::publish(
-            &workspace,
-            &bazel::invoked_at(&entries)?,
-            &bazel::invoked_at(&into)?,
-        ),
+        Task::Dist(DistTask::Publish { entries, into }) => {
+            dist::publish(&bazel::invoked_at(&entries)?, &bazel::invoked_at(&into)?)
+        }
         Task::Dist(DistTask::Windows { version, out }) => dist::windows(
             &workspace,
             Version::parse(&version)?,

@@ -7,8 +7,8 @@ use memchr::memmem;
 use crate::bazel::{self, Profile};
 use crate::components::COMPONENTS;
 use crate::dist::about;
-use crate::dist::archive::{ARCHIVE_SUFFIX, pack_as, pack_named};
-use crate::dist::release::{Entry, Fragment, Packed, SYSTEM, Source, write_json};
+use crate::dist::release::{Asset, Entry, Fragment, Link, write_json};
+use crate::dist::store::{self, Stored};
 use crate::host;
 use crate::shipped::{Component, Contents, PORTALS, Provision, SHARED, Shared};
 use crate::tree;
@@ -19,11 +19,42 @@ const STORE: &[u8] = b"/nix/store/";
 
 const STAGE: &str = ".stage";
 
+const PORTABLE: &str = "portable";
+
 pub(crate) const FILE_PREFIX: &str = "rikka-";
 
 pub(crate) struct Order {
     pub(crate) component: &'static Component,
     pub(crate) version: String,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Distribution {
+    pub(crate) fragments: Vec<Fragment>,
+    pub(crate) sources: BTreeMap<String, PathBuf>,
+}
+
+impl Distribution {
+    pub(crate) fn add_source(&mut self, pin: &str, path: &Path) -> Result<()> {
+        if let Some(present) = self.sources.insert(pin.to_owned(), path.to_owned()) {
+            bail!(
+                "the pin {pin} names both {} and {}",
+                present.display(),
+                path.display()
+            );
+        }
+        Ok(())
+    }
+}
+
+struct Builder<'a> {
+    workspace: &'a Path,
+    built: bazel::BuildOutput,
+    revision: String,
+    stage: PathBuf,
+    out: &'a Path,
+    assets: BTreeMap<&'static str, Stored>,
+    distribution: Distribution,
 }
 
 pub(crate) fn find(id: &str) -> Result<&'static Component> {
@@ -52,7 +83,7 @@ fn check_version(version: &str) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn build(workspace: &Path, orders: &[Order], out: &Path) -> Result<Vec<Fragment>> {
+pub(crate) fn build(workspace: &Path, orders: &[Order], out: &Path) -> Result<Distribution> {
     for order in orders {
         check_version(&order.version)?;
     }
@@ -60,100 +91,127 @@ pub(crate) fn build(workspace: &Path, orders: &[Order], out: &Path) -> Result<Ve
         .iter()
         .flat_map(|order| order.component.contents())
         .collect();
-    let built = tree::build(workspace, Profile::Dist, &parts)?;
-    let revision = revision(workspace)?;
-
-    let stage = out.join(STAGE);
-    let mut fragments = Vec::new();
+    let mut builder = Builder {
+        workspace,
+        built: tree::build(workspace, Profile::Dist, &parts)?,
+        revision: revision(workspace)?,
+        stage: out.join(STAGE),
+        out,
+        assets: BTreeMap::new(),
+        distribution: Distribution::default(),
+    };
     for order in orders {
-        host::reset_dir(&stage)?;
-        let fragment = pack_component(workspace, &built, order, &revision, &stage, out)?;
-        write_json(&out.join(format!("{}.json", fragment.id)), &fragment)?;
-        println!(
-            "packed {} {} into {}",
-            fragment.id, order.version, fragment.packed.file
-        );
-        fragments.push(fragment);
+        host::reset_dir(&builder.stage)?;
+        builder.component(order)?;
     }
-    host::remove(&stage)?;
-    Ok(fragments)
+    host::remove(&builder.stage)?;
+    Ok(builder.distribution)
 }
 
-fn pack_component(
-    workspace: &Path,
-    built: &bazel::BuildOutput,
-    order: &Order,
-    revision: &str,
-    stage: &Path,
-    out: &Path,
-) -> Result<Fragment> {
-    let component = order.component;
-    let tree = stage.join(component.id);
-    let laid = tree::lay(
-        workspace,
-        built,
-        &component.contents(),
-        Path::new(PREFIX),
-        &tree,
-    )?;
-    refuse_store_paths(laid.files().map(Path::to_path_buf))?;
+fn portable_name(stem: &str) -> String {
+    format!("{FILE_PREFIX}{stem}-{PORTABLE}")
+}
 
-    let mut assets = BTreeMap::new();
-    let mut links = BTreeMap::new();
-    for shared in used(workspace, component)? {
-        let packed = match shared.provision {
-            Provision::Flake { .. } => None,
-            Provision::Asset { variable } => Some(pack_supplied(shared, variable, stage, out)?),
-            Provision::Built { package, .. } => Some(pack_built(workspace, shared, package, out)?),
+impl Builder<'_> {
+    fn component(&mut self, order: &Order) -> Result<()> {
+        let component = order.component;
+        let tree = self.stage.join(component.id);
+        let laid = tree::lay(
+            self.workspace,
+            &self.built,
+            &component.contents(),
+            Path::new(PREFIX),
+            &tree,
+        )?;
+        refuse_store_paths(laid.files().map(Path::to_path_buf))?;
+
+        let mut links = BTreeMap::new();
+        for shared in used(self.workspace, component)? {
+            let link = match shared.provision {
+                Provision::Flake { .. } => Link::Flake(shared.name.to_owned()),
+                Provision::Asset { variable } => {
+                    self.asset(shared, |builder| builder.supplied(shared, variable))?
+                }
+                Provision::Built { package, .. } => {
+                    self.asset(shared, |builder| builder.packaged(package))?
+                }
+            };
+            links.insert(shared.into.to_owned(), link);
+        }
+
+        let name = portable_name(&format!("{}-{}", component.id, order.version));
+        let stored = store::add(&tree, &name, self.out)?;
+        self.distribution.add_source(component.id, &stored.path)?;
+        let described = about::describe(self.workspace, component)?;
+        let entry = Entry {
+            name: described.name,
+            summary: described.summary,
+            offer: component.offer,
+            version: order.version.clone(),
+            revision: self.revision.clone(),
+            pam: component
+                .pam
+                .iter()
+                .map(|&service| service.to_owned())
+                .collect(),
+            portal: component
+                .contents()
+                .iter()
+                .any(|contents| contents.data.iter().any(|data| data.into == PORTALS)),
+            templates: relative(&tree, &laid.templates)?,
+            links,
+            source: stored.artifact,
         };
-        let name = match packed {
-            None => shared.name.to_owned(),
-            Some(packed) => {
-                let id = packed
-                    .file
-                    .strip_suffix(ARCHIVE_SUFFIX)
-                    .unwrap_or(&packed.file)
-                    .to_owned();
-                assets.insert(id.clone(), packed);
-                id
-            }
+        let fragment = Fragment {
+            id: component.id.to_owned(),
+            entry,
         };
-        links.insert(shared.into.to_owned(), name);
+        write_json(&self.out.join(format!("{}.json", fragment.id)), &fragment)?;
+        println!(
+            "stored {} {} as {}",
+            component.id,
+            order.version,
+            stored.path.display()
+        );
+        self.distribution.fragments.push(fragment);
+        Ok(())
     }
 
-    let file = format!(
-        "{FILE_PREFIX}{}-{}-{SYSTEM}{ARCHIVE_SUFFIX}",
-        component.id, order.version
-    );
-    let packed = pack_as(&tree, component.id, &file, out)?;
-    let described = about::describe(workspace, component)?;
-    let entry = Entry {
-        name: described.name,
-        summary: described.summary,
-        offer: component.offer,
-        version: order.version.clone(),
-        revision: revision.to_owned(),
-        pam: component
-            .pam
-            .iter()
-            .map(|&service| service.to_owned())
-            .collect(),
-        portal: component
-            .contents()
-            .iter()
-            .any(|contents| contents.data.iter().any(|data| data.into == PORTALS)),
-        templates: relative(&tree, &laid.templates)?,
-        links,
-        source: Source::Local {
-            file: packed.file.clone(),
-        },
-    };
-    Ok(Fragment {
-        id: component.id.to_owned(),
-        packed,
-        entry,
-        assets,
-    })
+    fn asset(
+        &mut self,
+        shared: &'static Shared,
+        folder: impl FnOnce(&Self) -> Result<PathBuf>,
+    ) -> Result<Link> {
+        let stored = match self.assets.get(shared.name) {
+            Some(stored) => stored.clone(),
+            None => {
+                let folder = folder(self)?;
+                refuse_store_paths(entries_under(&folder)?)?;
+                let stored = store::add(&folder, &portable_name(shared.name), self.out)?;
+                self.distribution.add_source(shared.name, &stored.path)?;
+                self.assets.insert(shared.name, stored.clone());
+                stored
+            }
+        };
+        Ok(Link::Asset(Asset {
+            id: shared.name.to_owned(),
+            source: stored.artifact,
+        }))
+    }
+
+    fn supplied(&self, shared: &Shared, variable: &str) -> Result<PathBuf> {
+        let folder = self.stage.join(shared.name);
+        for source in tree::listed(&tree::supplied(variable)?)? {
+            let name = source.file_name().context("listed files have names")?;
+            host::copy(&source, &folder.join(name))?;
+        }
+        Ok(folder)
+    }
+
+    fn packaged(&self, package: &str) -> Result<PathBuf> {
+        let built = bazel::build(self.workspace, Profile::Dist, [package])?;
+        Ok(built.only(package)?.to_owned())
+    }
 }
 
 fn refuse_store_paths(files: impl IntoIterator<Item = PathBuf>) -> Result<()> {
@@ -205,11 +263,6 @@ fn entries_under(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(entries)
 }
 
-fn pack_asset(folder: &Path, shared: &Shared, out: &Path) -> Result<Packed> {
-    refuse_store_paths(entries_under(folder)?)?;
-    pack_named(folder, shared.name, shared.name, out)
-}
-
 fn used(workspace: &Path, component: &Component) -> Result<Vec<&'static Shared>> {
     let targets: Vec<&str> = component
         .contents()
@@ -231,20 +284,6 @@ fn used(workspace: &Path, component: &Component) -> Result<Vec<&'static Shared>>
     Ok(used)
 }
 
-fn pack_supplied(shared: &Shared, variable: &str, stage: &Path, out: &Path) -> Result<Packed> {
-    let folder = stage.join(shared.name);
-    for source in tree::listed(&tree::supplied(variable)?)? {
-        let name = source.file_name().context("listed files have names")?;
-        host::copy(&source, &folder.join(name))?;
-    }
-    pack_asset(&folder, shared, out)
-}
-
-fn pack_built(workspace: &Path, shared: &Shared, package: &str, out: &Path) -> Result<Packed> {
-    let built = bazel::build(workspace, Profile::Dist, [package])?;
-    pack_asset(built.only(package)?, shared, out)
-}
-
 fn relative(root: &Path, files: &[PathBuf]) -> Result<Vec<String>> {
     files
         .iter()
@@ -256,7 +295,7 @@ fn relative(root: &Path, files: &[PathBuf]) -> Result<Vec<String>> {
         .collect()
 }
 
-pub(crate) fn revision(workspace: &Path) -> Result<String> {
+fn revision(workspace: &Path) -> Result<String> {
     let mut command = host::clean_command(&host::require("git")?);
     command.current_dir(workspace).args(["rev-parse", "HEAD"]);
     Ok(host::output(&mut command)?.trim().to_owned())

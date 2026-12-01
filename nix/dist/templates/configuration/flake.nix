@@ -2,7 +2,7 @@
   description = "NixOS configuration with the Rikka desktop";
 
   inputs = {
-    rikka.url = "github:project-rikka/packages";
+    rikka.url = "github:project-rikka/rikka";
     nixpkgs.follows = "rikka/nixpkgs";
   };
 

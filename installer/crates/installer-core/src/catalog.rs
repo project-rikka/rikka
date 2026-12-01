@@ -4,8 +4,6 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 
-pub const PACKAGES_FLAKE: &str = "github:project-rikka/packages";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Offer {

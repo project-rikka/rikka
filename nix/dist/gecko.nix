@@ -5,7 +5,6 @@
   autoPatchelfHook,
   patchelfUnstable,
   wrapGAppsHook3,
-  zstd,
   adwaita-icon-theme,
   alsa-lib,
   atk,
@@ -57,7 +56,6 @@ stdenv.mkDerivation {
     autoPatchelfHook
     patchelfUnstable
     wrapGAppsHook3
-    zstd
   ];
 
   buildInputs = [

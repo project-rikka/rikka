@@ -17,7 +17,7 @@ fn flake_reports_nixpkgs_input() {
             r#"
 {{
   inputs = {{
-    rikka.url = "github:project-rikka/packages";
+    rikka.url = "github:project-rikka/rikka";
     {inputs}
   }};
 

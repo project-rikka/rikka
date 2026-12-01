@@ -2,6 +2,7 @@ mod answers;
 mod catalog;
 mod configuration;
 mod disk;
+mod distribution;
 mod error;
 mod flake;
 mod generated;
@@ -20,8 +21,9 @@ mod storage;
 mod validate;
 
 pub use answers::Answers;
-pub use catalog::{Catalog, Component, Offer, PACKAGES_FLAKE};
+pub use catalog::{Catalog, Component, Offer};
 pub use disk::{ByteSize, Disk, DiskKind};
+pub use distribution::{BINARY_CACHE, BinaryCache, RIKKA_FLAKE};
 pub use error::{Error, Result};
 pub use flake::RIKKA_NIXPKGS;
 pub use generated::{GeneratedFile, SECRETS_MODE, generate};

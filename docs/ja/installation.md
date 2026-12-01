@@ -1,8 +1,9 @@
 # Rikka のインストール
 
-Rikka は x86_64 マシン向けの NixOS 用デスクトップ環境です。ビルド済みのパッケージと
-NixOS モジュールを flake `github:project-rikka/packages` で配布しているため、
-NixOS の設定に組み込んでインストールします。
+Rikka は x86_64 マシン向けの NixOS 用デスクトップ環境です。NixOS モジュールを flake
+`github:project-rikka/rikka` で配布し、そのパッケージはバイナリキャッシュ
+`https://rikka.cachix.org` からビルド済みで届くため、NixOS の設定に組み込んで
+インストールします。
 
 インストール方法は 2 つあります。
 
@@ -61,7 +62,7 @@ flake が無効な環境では、手順 5 のリビルドで有効化される�
 ```sh
 cd /etc/nixos
 sudo nix --extra-experimental-features 'nix-command flakes' \
-  flake init -t github:project-rikka/packages
+  flake init -t github:project-rikka/rikka
 ```
 
 `configuration.nix` と同じ階層に `flake.nix` と `rikka/` が作成されます。これで
@@ -84,7 +85,7 @@ sudo nix --extra-experimental-features 'nix-command flakes' \
 ```nix
 inputs = {
   nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  rikka.url = "github:project-rikka/packages";
+  rikka.url = "github:project-rikka/rikka";
 };
 ```
 
@@ -98,7 +99,7 @@ Rikka のテンプレートモジュールを入れた `rikka/` ディレクト�
 ```sh
 sudo mkdir /etc/nixos/rikka
 cd /etc/nixos/rikka
-sudo nix flake init -t github:project-rikka/packages#modules
+sudo nix flake init -t github:project-rikka/rikka#modules
 ```
 
 次に、モジュールとディレクトリをシステムの `modules` に追加します。
@@ -148,12 +149,17 @@ cd /etc/nixos
 sudo git add flake.nix flake.lock rikka
 ```
 
-リビルドして再起動します。
+Rikka のパッケージはバイナリキャッシュにしかないため、初回のリビルドではキャッシュを
+コマンドラインで指定します。リビルドして再起動します。
 
 ```sh
-sudo nixos-rebuild switch --flake /etc/nixos
+sudo nixos-rebuild switch --flake /etc/nixos \
+  --option extra-substituters https://rikka.cachix.org \
+  --option extra-trusted-public-keys rikka.cachix.org-1:2xcLHbndKr7Wgm8QhuEwRiZ6mmsfVmbPF0j+dpM22ys=
 ```
 
+Rikka のモジュールがキャッシュを `nix.settings.substituters` と
+`nix.settings.trusted-public-keys` に追加するため、以降のリビルドにオプションは不要です。
 初回のビルドでは Rikka のパッケージと、そのビルドに使われた nixpkgs をダウンロード
 するため、完了まで時間がかかります。
 
@@ -171,7 +177,7 @@ rikka.configuration = {
 
 `modules` の既定値は `<flake>/rikka` で、flake ディレクトリ内にある必要があります。
 複数のマシンを管理する flake では、マシンごとにディレクトリを用意し、その中で
-`nix flake init -t github:project-rikka/packages#modules` を実行して各マシンの設定から
+`nix flake init -t github:project-rikka/rikka#modules` を実行して各マシンの設定から
 import します。Rikka が書き込むファイルの所有者はディレクトリの所有者と一致するため、
 ホームディレクトリ配下の設定ファイルの所有権はそのまま維持されます。
 
@@ -184,7 +190,7 @@ Rikka による NixOS 設定の自動編集を使わない場合は `rikka.confi
 
 ## nixpkgs の選び方
 
-Rikka のパッケージはビルド済みであり、`github:project-rikka/packages` が固定している
+Rikka のパッケージはビルド済みであり、`github:project-rikka/rikka` が固定している
 nixpkgs のリビジョンにリンクされています。システム側でどの nixpkgs を使っていても、
 Rikka 自体は常にそのライブラリを使用します。Mesa も同様で、AMD や Intel など Mesa で動く
 GPU では Rikka は自前の Mesa で描画し、システム側のものを使うのは NVIDIA の
@@ -205,7 +211,7 @@ GPU では Rikka は自前の Mesa で描画し、システム側のものを使
 オプション（任意）です。一覧は次のコマンドで確認できます。
 
 ```sh
-nix eval --json github:project-rikka/packages#catalog
+nix eval --json github:project-rikka/rikka#catalog
 ```
 
 `offer` が `required` 以外の項目がオプションアプリです。
@@ -295,6 +301,13 @@ sudo nixos-rebuild switch --flake /etc/nixos
 
 Rikka のみを更新したい場合は `sudo nix flake update rikka` を実行します。
 
+## project-rikka/packages からの移行
+
+Rikka は以前 flake `github:project-rikka/packages` で配布していましたが、現在は
+`github:project-rikka/rikka` へ転送するだけで、いずれ削除します。`flake.nix` の input を
+`rikka.url = "github:project-rikka/rikka";` に変更して `sudo nix flake update rikka` を実行し、
+[リビルド](#5-リビルド) のバイナリキャッシュのオプションを付けて一度リビルドします。
+
 ## Rikka の削除
 
 1. `rikka.enable`、`rikka.autologin.user` など、`rikka.*` のオプションをすべて削除します。
@@ -311,8 +324,14 @@ Rikka のみを更新したい場合は `sudo nix flake update rikka` を実行�
 
 **設定アプリに、ディレクトリが「does not hold Rikka's modules」と表示される**
 `rikka.configuration.modules` で指定したディレクトリに `default.nix` がありません。
-そのディレクトリ内で `nix flake init -t github:project-rikka/packages#modules` を実行し、
+そのディレクトリ内で `nix flake init -t github:project-rikka/rikka#modules` を実行し、
 モジュールを作成します。
+
+**リビルドが「… is published only in Rikka's binary cache」で失敗する**
+Nix が `https://rikka.cachix.org` を使っていません。[リビルド](#5-リビルド) のオプションを
+付けて一度リビルドすると、以降は Rikka のモジュールがキャッシュの設定を維持します。
+`nix.settings.trusted-users` に含まれないユーザーは substituter を追加できないため、
+root としてリビルドします。
 
 **リビルドが「path '…/rikka/default.nix' does not exist」で失敗する**
 ファイルは存在するものの Git の追跡対象になっていません。flake 内で `git add rikka` を

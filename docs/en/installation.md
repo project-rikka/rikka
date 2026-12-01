@@ -1,8 +1,9 @@
 # Installing Rikka
 
-Rikka is a desktop for NixOS on x86_64 machines. It ships as prebuilt packages and
-a NixOS module in the flake `github:project-rikka/packages`, so you install it by
-building it into your NixOS configuration.
+Rikka is a desktop for NixOS on x86_64 machines. It ships as a NixOS module in the
+flake `github:project-rikka/rikka` whose packages come prebuilt from the binary
+cache `https://rikka.cachix.org`, so you install it by building it into your NixOS
+configuration.
 
 You can install it in one of two ways:
 
@@ -61,7 +62,7 @@ to every `nix` command until the rebuild in step 5 enables flakes. Run:
 ```sh
 cd /etc/nixos
 sudo nix --extra-experimental-features 'nix-command flakes' \
-  flake init -t github:project-rikka/packages
+  flake init -t github:project-rikka/rikka
 ```
 
 This creates `flake.nix` and `rikka/` next to your `configuration.nix`. It also
@@ -84,7 +85,7 @@ In `flake.nix`, add the input:
 ```nix
 inputs = {
   nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  rikka.url = "github:project-rikka/packages";
+  rikka.url = "github:project-rikka/rikka";
 };
 ```
 
@@ -98,7 +99,7 @@ Initialize the `rikka/` directory with Rikka's template modules:
 ```sh
 sudo mkdir /etc/nixos/rikka
 cd /etc/nixos/rikka
-sudo nix flake init -t github:project-rikka/packages#modules
+sudo nix flake init -t github:project-rikka/rikka#modules
 ```
 
 Then add the module and the directory to your system's `modules`:
@@ -145,14 +146,19 @@ cd /etc/nixos
 sudo git add flake.nix flake.lock rikka
 ```
 
-Then rebuild and reboot:
+Rikka's packages exist only in its binary cache, so the first rebuild names the
+cache on the command line. Then rebuild and reboot:
 
 ```sh
-sudo nixos-rebuild switch --flake /etc/nixos
+sudo nixos-rebuild switch --flake /etc/nixos \
+  --option extra-substituters https://rikka.cachix.org \
+  --option extra-trusted-public-keys rikka.cachix.org-1:2xcLHbndKr7Wgm8QhuEwRiZ6mmsfVmbPF0j+dpM22ys=
 ```
 
-The first build downloads Rikka's packages and the nixpkgs revision they were
-built against, so it will take a while.
+The Rikka module adds the cache to `nix.settings.substituters` and
+`nix.settings.trusted-public-keys`, so later rebuilds need no options. The first
+build downloads Rikka's packages and the nixpkgs revision they were built against,
+so it will take a while.
 
 ## Configurations outside /etc/nixos
 
@@ -168,7 +174,7 @@ rikka.configuration = {
 
 `modules` defaults to `<flake>/rikka` and must live inside the flake. In a flake
 with multiple machines, give each machine its own directory, initialize it with
-`nix flake init -t github:project-rikka/packages#modules`, and import it from
+`nix flake init -t github:project-rikka/rikka#modules`, and import it from
 that machine's configuration. Files written by Rikka retain the directory's
 owner, so a configuration in your home directory stays yours.
 
@@ -184,7 +190,7 @@ won't modify any files. You do not need a `rikka/` directory in that case.
 ## Choosing nixpkgs
 
 Rikka's packages are prebuilt and linked against the nixpkgs revision pinned by
-`github:project-rikka/packages`. They always use those libraries, regardless of
+`github:project-rikka/rikka`. They always use those libraries, regardless of
 which nixpkgs your system uses. That includes Mesa: on AMD, Intel and other
 Mesa-driven GPUs Rikka draws with its own copy, and only NVIDIA's proprietary
 driver comes from your system.
@@ -204,7 +210,7 @@ The module always installs the Rikka desktop and its core apps. Additional apps
 are optional. To list them, run:
 
 ```sh
-nix eval --json github:project-rikka/packages#catalog
+nix eval --json github:project-rikka/rikka#catalog
 ```
 
 Every entry whose `offer` is not `required` is optional.
@@ -294,6 +300,14 @@ sudo nixos-rebuild switch --flake /etc/nixos
 
 Run `sudo nix flake update rikka` to update only Rikka.
 
+## Moving from project-rikka/packages
+
+Rikka used to be published as the flake `github:project-rikka/packages`, which now
+only forwards to `github:project-rikka/rikka` and will be removed. In `flake.nix`,
+change the input to `rikka.url = "github:project-rikka/rikka";`, run
+`sudo nix flake update rikka`, and rebuild once with the binary cache options from
+[Rebuild](#5-rebuild).
+
 ## Removing Rikka
 
 1. Delete `rikka.enable`, `rikka.autologin.user`, and any other `rikka.*` options.
@@ -310,7 +324,13 @@ module. Set the option and rebuild.
 
 **Settings says the directory "does not hold Rikka's modules".**
 The directory in `rikka.configuration.modules` has no `default.nix`. Create the
-modules with `nix flake init -t github:project-rikka/packages#modules` inside it.
+modules with `nix flake init -t github:project-rikka/rikka#modules` inside it.
+
+**The rebuild fails with "… is published only in Rikka's binary cache".**
+Nix is not using `https://rikka.cachix.org`. Rebuild once with the options from
+[Rebuild](#5-rebuild); the Rikka module keeps the cache configured from then on.
+A user who is not in `nix.settings.trusted-users` cannot add substituters, so run
+the rebuild as root.
 
 **The rebuild fails with "path '…/rikka/default.nix' does not exist".**
 The files exist, but Git isn't tracking them. Run `git add rikka` in the flake.

@@ -1,6 +1,6 @@
 use installer_core::{
-    Answers, BASE_PACKAGES, KERNEL_PACKAGES, Offer, PACKAGES_FLAKE, PartitionPlan, RIKKA_NIXPKGS,
-    fcitx5_addons,
+    Answers, BASE_PACKAGES, BINARY_CACHE, KERNEL_PACKAGES, Offer, PartitionPlan, RIKKA_FLAKE,
+    RIKKA_NIXPKGS, fcitx5_addons,
 };
 use ratatui::{
     layout::Rect,
@@ -88,7 +88,8 @@ fn configuration(sheet: &mut Sheet<'_, '_, '_>, answers: &Answers) {
         "Rikka",
         "/etc/nixos/rikka/{apps,boot,desktop,ime,nix,packages,system}.nix",
     );
-    sheet.row("Distribution", PACKAGES_FLAKE);
+    sheet.row("Distribution", RIKKA_FLAKE);
+    sheet.row("Binary cache", BINARY_CACHE.substituter);
     sheet.row("Apps", &apps(answers));
     sheet.row("Packages", &BASE_PACKAGES.join(" "));
     sheet.row("Login", &format!("Rikka on tty1 as {}", answers.username));

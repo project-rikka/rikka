@@ -46,8 +46,7 @@ impl fmt::Display for Version {
 }
 
 impl Bump {
-    pub(crate) fn apply(&self, subject: &str, published: Option<&str>) -> Result<Version> {
-        let published = published.map(Version::parse).transpose()?;
+    pub(crate) fn apply(&self, subject: &str, published: Option<Version>) -> Result<Version> {
         let next = match (self, published) {
             (Self::Exact(version), _) => *version,
             (_, None) => bail!("{subject} has no published version to bump; pass --version"),
@@ -67,9 +66,9 @@ impl Bump {
             },
         };
         if let Some(current) = published
-            && next < current
+            && next <= current
         {
-            bail!("{subject} is published at {current}; {next} would go back");
+            bail!("{subject} is published at {current}; {next} would not move it forward");
         }
         Ok(next)
     }

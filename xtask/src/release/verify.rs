@@ -1,50 +1,39 @@
-use std::path::Path;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use anyhow::Result;
 
-use crate::dist::{self, Fragment, Placement, Release};
+use crate::dist::{Release, SYSTEM};
 use crate::host;
+use crate::nix;
 
-const MODULE_CHECK: &str = "checks.x86_64-linux.module.drvPath";
-
-pub(crate) fn verify(
+pub(super) fn verify(
     workspace: &Path,
-    fragments: &[Fragment],
-    archives: &Path,
-    dir: &Path,
-) -> Result<()> {
-    host::reset_dir(dir)?;
-    let mut release = Release::empty();
-    dist::merge(
-        &mut release,
-        fragments,
-        Placement::Copied { from: archives },
-        dir,
+    commit: &str,
+    release: &Release,
+    installer: &str,
+) -> Result<Vec<PathBuf>> {
+    let flake = format!("git+file://{}?rev={commit}", workspace.display());
+    let packages: Vec<String> = release
+        .components
+        .keys()
+        .map(String::as_str)
+        .chain(release.installer.as_ref().map(|_| installer))
+        .map(|package| format!("{flake}#{package}"))
+        .collect();
+    println!("building every package of {commit}");
+    let built = host::output(
+        nix::command()?
+            .args(["build", "--no-link", "--print-out-paths"])
+            .args(&packages)
+            .stderr(Stdio::inherit()),
     )?;
-    dist::write_flake(workspace, &release, dir)?;
-
-    let flake = format!("path:{}", dir.display());
-    for fragment in fragments {
-        println!("verifying {}", fragment.id);
-        host::run(
-            nix()?
-                .args(["build", "--no-link"])
-                .arg(format!("{flake}#{}", fragment.id)),
-        )?;
-    }
     println!("evaluating a system with every component");
     host::run(
-        nix()?
+        nix::command()?
             .args(["eval", "--raw"])
-            .arg(format!("{flake}#{MODULE_CHECK}")),
+            .arg(format!("{flake}#checks.{SYSTEM}.module.drvPath")),
     )?;
     println!();
-    Ok(())
-}
-
-fn nix() -> Result<Command> {
-    let mut command = host::clean_command(&host::require("nix")?);
-    command.args(["--extra-experimental-features", "nix-command flakes"]);
-    Ok(command)
+    Ok(built.lines().map(PathBuf::from).collect())
 }

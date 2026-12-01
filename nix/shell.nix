@@ -5,6 +5,7 @@
   bashNonInteractive,
   bazel_9,
   bazel-buildtools,
+  cachix,
   rikka-fonts-conf,
 }:
 
@@ -17,6 +18,7 @@ mkShell {
     env.analyzerToolchain
     bazel_9
     bazel-buildtools
+    cachix
   ]
   ++ env.runtimeTools
   ++ env.bindingTools

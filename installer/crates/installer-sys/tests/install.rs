@@ -1,4 +1,4 @@
-use installer_core::{Answers, DiskKind, Filesystem};
+use installer_core::{Answers, BINARY_CACHE, DiskKind, Filesystem};
 use installer_sys::{DemoHost, Environment, Event, disks};
 
 use crate::support::{FailingHost, answers, encrypted, finished, position, run};
@@ -52,7 +52,11 @@ fn install_writes_disk_in_order() {
     );
     let installed = position(
         &journal,
-        "nixos-install --root /mnt --flake /mnt/etc/nixos#workstation --no-root-passwd --no-channel-copy",
+        &format!(
+            "nixos-install --root /mnt --flake /mnt/etc/nixos#workstation --no-root-passwd \
+             --no-channel-copy --option extra-substituters {} --option extra-trusted-public-keys {}",
+            BINARY_CACHE.substituter, BINARY_CACHE.public_key
+        ),
     );
     assert!(locked < installed, "{journal:#?}");
     assert!(

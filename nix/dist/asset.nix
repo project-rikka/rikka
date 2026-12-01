@@ -1,7 +1,6 @@
 {
   stdenv,
   autoPatchelfHook,
-  zstd,
   id,
   src,
 }:
@@ -11,10 +10,7 @@ stdenv.mkDerivation {
   version = "0";
   inherit src;
 
-  nativeBuildInputs = [
-    autoPatchelfHook
-    zstd
-  ];
+  nativeBuildInputs = [ autoPatchelfHook ];
 
   dontConfigure = true;
   dontBuild = true;

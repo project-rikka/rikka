@@ -3,7 +3,6 @@
   stdenv,
   addDriverRunpath,
   autoPatchelfHook,
-  zstd,
   runtime,
   id,
   entry,
@@ -16,10 +15,7 @@ stdenv.mkDerivation {
   inherit (entry) version;
   inherit src;
 
-  nativeBuildInputs = [
-    autoPatchelfHook
-    zstd
-  ];
+  nativeBuildInputs = [ autoPatchelfHook ];
 
   buildInputs = runtime.linked ++ [ stdenv.cc.cc.lib ];
 
@@ -62,6 +58,7 @@ stdenv.mkDerivation {
   meta = {
     description = entry.summary;
     homepage = "https://github.com/project-rikka/rikka";
+    license = lib.licenses.gpl3Plus;
     platforms = [ "x86_64-linux" ];
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };

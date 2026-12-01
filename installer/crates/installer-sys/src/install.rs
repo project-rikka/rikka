@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use installer_core::{
-    Answers, ByteSize, Filesystem, Location, PartitionPlan, PartitionRole, PartitionSpec,
-    SECRETS_DIR, SECRETS_MODE, Swap, TARGET_ROOT, generate,
+    Answers, BINARY_CACHE, ByteSize, Filesystem, Location, PartitionPlan, PartitionRole,
+    PartitionSpec, SECRETS_DIR, SECRETS_MODE, Swap, TARGET_ROOT, generate,
 };
 
 use rikka_backup::{HOME_STATE, PENDING};
@@ -335,14 +335,16 @@ impl Run<'_> {
             on_target(Location::standard().flake()),
             self.answers.hostname
         );
-        let command = Command::new("nixos-install").args([
-            "--root",
-            TARGET_ROOT,
-            "--flake",
-            &flake,
-            "--no-root-passwd",
-            "--no-channel-copy",
-        ]);
+        let command = Command::new("nixos-install")
+            .args([
+                "--root",
+                TARGET_ROOT,
+                "--flake",
+                &flake,
+                "--no-root-passwd",
+                "--no-channel-copy",
+            ])
+            .args(BINARY_CACHE.nix_options());
 
         self.log(format!("$ {command}"));
         self.log("Building the system; this can take a long time".to_owned());

@@ -1,7 +1,8 @@
 # 安装 Rikka
 
-Rikka 是一款面向 x86_64 架构 NixOS 的桌面环境。预构建的软件包和 NixOS 模块通过 flake
-`github:project-rikka/packages` 发布，因此只需将其构建进你的 NixOS 配置即可完成安装。
+Rikka 是一款面向 x86_64 架构 NixOS 的桌面环境。NixOS 模块通过 flake `github:project-rikka/rikka`
+发布，其软件包预先构建并由二进制缓存 `https://rikka.cachix.org` 提供，因此只需将其构建进你的
+NixOS 配置即可完成安装。
 
 安装方式有两种：
 
@@ -57,7 +58,7 @@ Rikka 是一款面向 x86_64 架构 NixOS 的桌面环境。预构建的软件�
 ```sh
 cd /etc/nixos
 sudo nix --extra-experimental-features 'nix-command flakes' \
-  flake init -t github:project-rikka/packages
+  flake init -t github:project-rikka/rikka
 ```
 
 该命令会在 `configuration.nix` 所在目录下创建 `flake.nix` 和 `rikka/`，同时完成了第 2、3 步的内容，
@@ -79,7 +80,7 @@ sudo nix --extra-experimental-features 'nix-command flakes' \
 ```nix
 inputs = {
   nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  rikka.url = "github:project-rikka/packages";
+  rikka.url = "github:project-rikka/rikka";
 };
 ```
 
@@ -92,7 +93,7 @@ inputs = {
 ```sh
 sudo mkdir /etc/nixos/rikka
 cd /etc/nixos/rikka
-sudo nix flake init -t github:project-rikka/packages#modules
+sudo nix flake init -t github:project-rikka/rikka#modules
 ```
 
 然后将模块和该目录加入系统的 `modules`：
@@ -137,13 +138,16 @@ cd /etc/nixos
 sudo git add flake.nix flake.lock rikka
 ```
 
-然后重新构建并重启：
+Rikka 的软件包只存在于其二进制缓存中，因此首次重新构建时需要在命令行中指定该缓存。然后重新构建并重启：
 
 ```sh
-sudo nixos-rebuild switch --flake /etc/nixos
+sudo nixos-rebuild switch --flake /etc/nixos \
+  --option extra-substituters https://rikka.cachix.org \
+  --option extra-trusted-public-keys rikka.cachix.org-1:2xcLHbndKr7Wgm8QhuEwRiZ6mmsfVmbPF0j+dpM22ys=
 ```
 
-首次构建需要下载 Rikka 的软件包以及构建它们所用的 nixpkgs 版本，因此会花费较长时间。
+Rikka 模块会把该缓存加入 `nix.settings.substituters` 和 `nix.settings.trusted-public-keys`，因此之后的重新构建
+无需这些选项。首次构建需要下载 Rikka 的软件包以及构建它们所用的 nixpkgs 版本，因此会花费较长时间。
 
 ## 位于 /etc/nixos 之外的配置
 
@@ -158,7 +162,7 @@ rikka.configuration = {
 ```
 
 `modules` 默认为 `<flake>/rikka`，且必须位于 flake 内部。如果一个 flake 管理多台机器，
-请为每台机器准备单独的目录，在其中运行 `nix flake init -t github:project-rikka/packages#modules`
+请为每台机器准备单独的目录，在其中运行 `nix flake init -t github:project-rikka/rikka#modules`
 进行初始化，再从该机器的配置中导入。Rikka 写入的文件会沿用目录的所有者，
 因此放在主目录下的配置仍归你所有。
 
@@ -171,7 +175,7 @@ rikka.configuration = {
 
 ## 选择 nixpkgs
 
-Rikka 的软件包是预构建的，链接的是 `github:project-rikka/packages` 所锁定的 nixpkgs 版本。
+Rikka 的软件包是预构建的，链接的是 `github:project-rikka/rikka` 所锁定的 nixpkgs 版本。
 无论你的系统使用哪个 nixpkgs，Rikka 始终使用这套库，Mesa 也不例外：在 AMD、Intel 等由 Mesa
 驱动的显卡上，Rikka 使用自带的 Mesa 进行绘制，只有 NVIDIA 专有驱动来自你的系统。
 
@@ -187,7 +191,7 @@ Rikka 的软件包是预构建的，链接的是 `github:project-rikka/packages`
 该模块始终会安装 Rikka 桌面及其核心应用，其他应用均为可选。运行以下命令查看列表：
 
 ```sh
-nix eval --json github:project-rikka/packages#catalog
+nix eval --json github:project-rikka/rikka#catalog
 ```
 
 凡是 `offer` 不为 `required` 的条目都是可选应用。
@@ -271,6 +275,12 @@ sudo nixos-rebuild switch --flake /etc/nixos
 
 如果只想更新 Rikka，请运行 `sudo nix flake update rikka`。
 
+## 从 project-rikka/packages 迁移
+
+Rikka 以前通过 flake `github:project-rikka/packages` 发布，它现在只转发到 `github:project-rikka/rikka`，
+之后将被删除。请把 `flake.nix` 中的 input 改为 `rikka.url = "github:project-rikka/rikka";`，运行
+`sudo nix flake update rikka`，并带上[重新构建](#5-重新构建)中的二进制缓存选项重新构建一次。
+
 ## 卸载 Rikka
 
 1. 删除 `rikka.enable`、`rikka.autologin.user` 以及其他所有 `rikka.*` 选项。
@@ -285,7 +295,12 @@ sudo nixos-rebuild switch --flake /etc/nixos
 
 **「设置」提示目录“does not hold Rikka's modules”。**
 `rikka.configuration.modules` 指定的目录中没有 `default.nix`。请在该目录中运行
-`nix flake init -t github:project-rikka/packages#modules` 生成模块。
+`nix flake init -t github:project-rikka/rikka#modules` 生成模块。
+
+**重新构建失败，提示“… is published only in Rikka's binary cache”。**
+Nix 没有使用 `https://rikka.cachix.org`。请带上[重新构建](#5-重新构建)中的选项重新构建一次，之后 Rikka
+模块会一直保持该缓存的设置。不在 `nix.settings.trusted-users` 中的用户无法添加 substituter，因此请以
+root 身份重新构建。
 
 **重新构建失败，提示“path '…/rikka/default.nix' does not exist”。**
 文件确实存在，但未被 Git 跟踪。请在 flake 中运行 `git add rikka`。

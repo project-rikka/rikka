@@ -1,4 +1,4 @@
-use installer_core::{ByteSize, Catalog, Disk, DiskKind, Gpu, GpuVendor, PACKAGES_FLAKE};
+use installer_core::{ByteSize, Catalog, Disk, DiskKind, Gpu, GpuVendor, RIKKA_FLAKE};
 use serde::{Deserialize, Deserializer, de};
 
 use crate::{
@@ -33,7 +33,7 @@ pub(crate) fn catalog(host: &dyn Host) -> Result<Catalog> {
     let output = host.capture(&Command::nix().args([
         "eval".to_owned(),
         "--json".to_owned(),
-        format!("{PACKAGES_FLAKE}#catalog"),
+        format!("{RIKKA_FLAKE}#catalog"),
     ]))?;
     Ok(Catalog::parse(&output)?)
 }

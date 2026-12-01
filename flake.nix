@@ -1,6 +1,13 @@
 {
   description = "Rikka -- a Wayland session with a modern UI";
 
+  nixConfig = {
+    extra-substituters = [ "https://rikka.cachix.org" ];
+    extra-trusted-public-keys = [
+      "rikka.cachix.org-1:2xcLHbndKr7Wgm8QhuEwRiZ6mmsfVmbPF0j+dpM22ys="
+    ];
+  };
+
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -23,6 +30,10 @@
         inherit system;
         overlays = [ self.overlays.default ];
       };
+
+      bazel = pkgs.callPackage ./nix/bazel.nix { env = pkgs.callPackage ./nix/env.nix { }; };
+
+      distribution = import ./nix/dist { inherit nixpkgs system; };
     in
     {
       overlays.default = nixpkgs.lib.composeExtensions rust-overlay.overlays.default (
@@ -35,16 +46,16 @@
 
       devShells.${system}.default = pkgs.callPackage ./nix/shell.nix { };
 
-      packages.${system} =
-        let
-          bazel = pkgs.callPackage ./nix/bazel.nix { env = pkgs.callPackage ./nix/env.nix { }; };
-        in
-        {
-          rbe-image = bazel.image;
-          rbe-languages-image = bazel.languagesImage;
-          rbe-gecko-image = bazel.geckoImage;
-          bazel-toolchain = bazel.toolchain;
-        };
+      packages.${system} = distribution.packages // {
+        rbe-image = bazel.image;
+        rbe-languages-image = bazel.languagesImage;
+        rbe-gecko-image = bazel.geckoImage;
+        bazel-toolchain = bazel.toolchain;
+      };
+
+      inherit (distribution) catalog nixosModules templates;
+
+      checks.${system} = distribution.checks;
 
       formatter.${system} = pkgs.nixfmt-tree;
     };

@@ -1,6 +1,6 @@
 use rikka_nix_edit::{Document, Expr, Formals, Set};
 
-use crate::{answers::Answers, catalog::PACKAGES_FLAKE, error::Result};
+use crate::{answers::Answers, distribution::RIKKA_FLAKE, error::Result};
 
 pub const RIKKA_NIXPKGS: &str = "rikka/nixpkgs";
 
@@ -12,7 +12,7 @@ const HOST_NAME: &str = "system.config.networking.hostName";
 
 pub(crate) fn render(answers: &Answers) -> Result<String> {
     let inputs = Set::new()
-        .bind("rikka.url", PACKAGES_FLAKE)
+        .bind("rikka.url", RIKKA_FLAKE)
         .bind("nixpkgs.follows", RIKKA_NIXPKGS);
 
     let system = Expr::apply(

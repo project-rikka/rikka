@@ -1,5 +1,5 @@
 use installer_core::{
-    Answers, Filesystem, GpuVendor, KERNEL_PACKAGES, LOCALES, PACKAGES_FLAKE, RIKKA_NIXPKGS,
+    Answers, Filesystem, GpuVendor, KERNEL_PACKAGES, LOCALES, RIKKA_FLAKE, RIKKA_NIXPKGS,
     SECRETS_DIR, Secret, Swap,
 };
 use rikka_nix_edit::{AttrPath, Document, Expr};
@@ -180,7 +180,7 @@ fn flake_follows_rikka_nixpkgs() {
     let flake = Document::parse(file(&files, "flake.nix")).expect("output should parse as Nix");
     assert_eq!(
         flake.get::<String>("inputs.rikka.url"),
-        Ok(Some(PACKAGES_FLAKE.to_owned()))
+        Ok(Some(RIKKA_FLAKE.to_owned()))
     );
     assert_eq!(
         flake.get::<String>("inputs.nixpkgs.follows"),

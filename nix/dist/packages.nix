@@ -5,28 +5,32 @@ let
 
   runtime = pkgs.callPackage ./runtime.nix { };
 
-  fetched =
-    artifact:
-    if artifact ? url then
-      pkgs.fetchurl { inherit (artifact) url hash; }
-    else
-      ./. + "/${artifact.file}";
+  portable = pkgs.callPackage ./portable.nix { };
 
   packagers = {
-    "lib/rikka-gecko" = ./gecko.nix;
+    gecko = {
+      package = ./gecko.nix;
+      license = lib.licenses.mpl20;
+    };
   };
 
-  locations = lib.foldl' (
-    found: entry: found // lib.mapAttrs' (into: id: lib.nameValuePair id into) entry.links
-  ) { } (lib.attrValues release.components);
+  tree = {
+    package = ./asset.nix;
+    license = lib.licenses.free;
+  };
 
-  assets = lib.mapAttrs (
-    id: artifact:
-    pkgs.callPackage (packagers.${locations.${id} or ""} or ./asset.nix) {
-      inherit id;
-      src = fetched artifact;
-    }
-  ) release.assets;
+  asset =
+    artifact:
+    let
+      packager = packagers.${artifact.id} or tree;
+    in
+    pkgs.callPackage packager.package {
+      inherit (artifact) id;
+      src = portable {
+        inherit artifact;
+        meta.license = packager.license;
+      };
+    };
 
   flake = {
     icon-fonts = "${pkgs.callPackage ./icon-fonts.nix { }}/share/rikka/fonts";
@@ -34,13 +38,28 @@ let
     minecraft = "${pkgs.callPackage ./minecraft-runtime.nix { }}/lib/rikka-minecraft";
   };
 
-  linked = name: flake.${name} or "${assets.${name}}";
+  linked = link: if link ? flake then flake.${link.flake} else "${asset link.asset}";
+
+  components = lib.mapAttrs (
+    id: entry:
+    pkgs.callPackage ./component.nix {
+      inherit id entry runtime;
+      src = portable {
+        artifact = entry.source;
+        meta.license = lib.licenses.gpl3Plus;
+      };
+      links = lib.mapAttrs (_: linked) entry.links;
+    }
+  ) release.components;
+
+  installer = portable {
+    artifact = release.installer;
+    meta = {
+      description = "The installer that sets up NixOS with Rikka on a disk";
+      homepage = "https://github.com/project-rikka/rikka/tree/main/installer";
+      license = lib.licenses.gpl3Plus;
+      mainProgram = "rikka-installer";
+    };
+  };
 in
-lib.mapAttrs (
-  id: entry:
-  pkgs.callPackage ./component.nix {
-    inherit id entry runtime;
-    src = fetched entry;
-    links = lib.mapAttrs (_: linked) entry.links;
-  }
-) release.components
+components // lib.optionalAttrs (release ? installer) { inherit installer; }
