@@ -28,6 +28,7 @@ fn strip(bar: &Bar) -> Element {
     let row = axis::line(
         axis,
         [
+            parts::logo().build(),
             parts::workspaces(bar).build(),
             spacer().grow(1.0).build(),
             parts::cluster(bar).build(),
