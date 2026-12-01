@@ -1,3 +1,673 @@
 {
-  "components": {}
+  "installer": {
+    "name": "rikka-installer-0.4.0",
+    "hash": "sha256-7xkp6hvuyo6GegrN07uf6pAowWiqk/UQmqy4DaZmlw0="
+  },
+  "components": {
+    "ade": {
+      "name": "ADE",
+      "summary": "Talk to a language model about a project",
+      "offer": "offered",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-ade-0.4.0-portable",
+        "hash": "sha256-QqnOnGPC/PiJ7UNYzN4bFRJNbKZQEDUR7ljkpxzLebM="
+      }
+    },
+    "animate": {
+      "name": "Animate",
+      "summary": "Play motions on 3D characters against a timeline with camera work and music",
+      "offer": "offered",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-animate-0.4.0-portable",
+        "hash": "sha256-pNIC+tO2U3n7jQtCJQDDqMQB1N9H5A01Uwmm55iTbp4="
+      }
+    },
+    "base": {
+      "name": "Rikka desktop",
+      "summary": "The compositor, shell, keyring, screen sharing and system services",
+      "offer": "required",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [
+        "rikka-lock"
+      ],
+      "portal": true,
+      "templates": [
+        "share/dbus-1/services/org.freedesktop.impl.portal.desktop.rikkacast.service",
+        "share/systemd/user/rikka-portal-cast.service",
+        "share/dbus-1/services/org.freedesktop.secrets.service",
+        "share/systemd/user/rikka-keyring.service",
+        "share/dbus-1/system-services/os.rikka.Boost1.service",
+        "lib/systemd/system/rikka-boost.service",
+        "share/dbus-1/system-services/os.rikka.Nix1.service",
+        "lib/systemd/system/rikka-nixctl.service"
+      ],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-base-0.4.0-portable",
+        "hash": "sha256-9dynOZhlw0jTWTEngqfG6B0m9XficmS6XT1DVIyB9Fo="
+      }
+    },
+    "browser": {
+      "name": "Browser",
+      "summary": "Browse the web",
+      "offer": "selected",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-gecko": {
+          "asset": {
+            "id": "gecko",
+            "name": "rikka-gecko-portable",
+            "hash": "sha256-O2OFb7w22addP/W3lQzaKNz81tc3Al3FUgbnz3rCXc4="
+          }
+        },
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-browser-0.4.0-portable",
+        "hash": "sha256-TpICXnfevcaGX+vMW9T0bj/Fbx+nL3XM8DgvFB/Nss4="
+      }
+    },
+    "calculator": {
+      "name": "Calculator",
+      "summary": "Work out a number",
+      "offer": "selected",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-calculator-0.4.0-portable",
+        "hash": "sha256-+MnaOFSAz1Ceuf3hF8SkBaYNwrkjhMURYhYAr3Lc27U="
+      }
+    },
+    "cut": {
+      "name": "Cut",
+      "summary": "Edit videos on a timeline",
+      "offer": "selected",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-cut-0.4.0-portable",
+        "hash": "sha256-3rx9qrSImGdtNOv+mESvo+PxOdcpDa+AkqaP5YjHlVc="
+      }
+    },
+    "discord": {
+      "name": "Discord",
+      "summary": "Talk with friends and communities on Discord",
+      "offer": "offered",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-gecko": {
+          "asset": {
+            "id": "gecko",
+            "name": "rikka-gecko-portable",
+            "hash": "sha256-O2OFb7w22addP/W3lQzaKNz81tc3Al3FUgbnz3rCXc4="
+          }
+        },
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-discord-0.4.0-portable",
+        "hash": "sha256-EN2qxnIdDbRqfB4Zr4hFwk53bBtG9I9HJgF0u5dfVWc="
+      }
+    },
+    "files": {
+      "name": "Files",
+      "summary": "Browse the files on this computer",
+      "offer": "required",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": true,
+      "templates": [
+        "share/dbus-1/services/org.freedesktop.impl.portal.desktop.rikkafiles.service",
+        "share/systemd/user/rikka-portal-files.service",
+        "share/thumbnailers/rikka-video.thumbnailer"
+      ],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-files-0.4.0-portable",
+        "hash": "sha256-Y4ls7RpWwIAOdfoJmJswO5/Bmfylb5TKTnzaSSshSXA="
+      }
+    },
+    "launcher": {
+      "name": "Rikka Launcher",
+      "summary": "Play Minecraft with mods from Modrinth",
+      "offer": "offered",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka-minecraft": {
+          "flake": "minecraft"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-launcher-0.4.0-portable",
+        "hash": "sha256-WVNheegG76tXMVBLYNw+ACxOlqFZVh5u/G1RwwNXNT0="
+      }
+    },
+    "music": {
+      "name": "Music",
+      "summary": "Play your music library and streaming services in high resolution",
+      "offer": "selected",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-gecko": {
+          "asset": {
+            "id": "gecko",
+            "name": "rikka-gecko-portable",
+            "hash": "sha256-O2OFb7w22addP/W3lQzaKNz81tc3Al3FUgbnz3rCXc4="
+          }
+        },
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-music-0.4.0-portable",
+        "hash": "sha256-3THiwf5llwVXl3YZFsDDvIWYzKOS5ToRKmhS8mwkgn8="
+      }
+    },
+    "packages": {
+      "name": "Packages",
+      "summary": "Find, install and remove the software on this machine",
+      "offer": "selected",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-packages-0.4.0-portable",
+        "hash": "sha256-amSBbHYPuZuJbfVdAN+xEAr5p6UG1k6HmONphc9ptCc="
+      }
+    },
+    "paint": {
+      "name": "Paint",
+      "summary": "Open, look at and edit pictures",
+      "offer": "selected",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-paint-0.4.0-portable",
+        "hash": "sha256-ep0TlETsObgEvsS8Zl1PHy5e+xvfQRWGnXXsafPRhpA="
+      }
+    },
+    "proton": {
+      "name": "Proton",
+      "summary": "Mail, Drive, Pass and Authenticator of a Proton account",
+      "offer": "offered",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-proton-0.4.0-portable",
+        "hash": "sha256-QziYEI/ckI1L6AZJgP1/qra61c5A1E3HaVfCrnUOTiQ="
+      }
+    },
+    "remote": {
+      "name": "Remote desktop server",
+      "summary": "Serves this session to Rikka Remote Viewer over QUIC",
+      "offer": "offered",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [
+        "rikka-remote"
+      ],
+      "portal": false,
+      "templates": [
+        "share/systemd/user/rikka-remote.service"
+      ],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        }
+      },
+      "source": {
+        "name": "rikka-remote-0.4.0-portable",
+        "hash": "sha256-yKHrBmRtCwGtR5xFpZaobnWuNFCnJaAV2q11qcRo6GY="
+      }
+    },
+    "remote-viewer": {
+      "name": "Remote Desktop",
+      "summary": "View and control another Rikka desktop",
+      "offer": "offered",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-remote-viewer-0.4.0-portable",
+        "hash": "sha256-eM+lgKjFdYoirMdLjbcj71qrauucn9OBsVfVarBgqJ0="
+      }
+    },
+    "replay": {
+      "name": "Instant replay",
+      "summary": "Keeps the last minutes of the screen in memory to save as a clip",
+      "offer": "offered",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [
+        "share/systemd/user/rikka-replay.service"
+      ],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        }
+      },
+      "source": {
+        "name": "rikka-replay-0.4.0-portable",
+        "hash": "sha256-ECxVlRMfgj7ipC1yjaPkDlr6K9d87zSaSfgANQsM5QA="
+      }
+    },
+    "sdk": {
+      "name": "Application SDK",
+      "summary": "librikka with C and C++ headers and Go, C#, Java and Python bindings",
+      "offer": "offered",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [
+        "lib/pkgconfig/rikka.pc"
+      ],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-sdk-0.4.0-portable",
+        "hash": "sha256-HP869FMiqOX4vrN+DksM7PKRtsJmh/KhfJmxxKaxACU="
+      }
+    },
+    "settings": {
+      "name": "Settings",
+      "summary": "Change how this desktop looks and behaves",
+      "offer": "required",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-settings-0.4.0-portable",
+        "hash": "sha256-EoZNTuJMTyMcMN4tvPx81X4VC6s5d1Hl4MyLiVp0P2M="
+      }
+    },
+    "task-manager": {
+      "name": "Task Manager",
+      "summary": "Watch what is running and what it is costing",
+      "offer": "selected",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-task-manager-0.4.0-portable",
+        "hash": "sha256-qCombHGjRUfz/SQ6/+oHzOJWxxMQIuunIiMoI7zEIB0="
+      }
+    },
+    "terminal": {
+      "name": "Terminal",
+      "summary": "Run a shell",
+      "offer": "required",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-terminal-0.4.0-portable",
+        "hash": "sha256-C2HrRnQUB9wmK7NLiR8WEgR3URdQ2B3inslBqOX0Cy0="
+      }
+    },
+    "updates": {
+      "name": "System Updates",
+      "summary": "Follow and review changes applied to this system",
+      "offer": "required",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-updates-0.4.0-portable",
+        "hash": "sha256-owa8gEangYJBLSkpr8oSgkno7n4OmcPlFj1htp/dQdA="
+      }
+    },
+    "viewer": {
+      "name": "Viewer",
+      "summary": "Take a quick look at pictures, sound, film, models and text",
+      "offer": "selected",
+      "version": "0.4.0",
+      "revision": "46482e09cee6c0bcdb558f6a2665bcfaddccf2aa",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-viewer-0.4.0-portable",
+        "hash": "sha256-y8MDe5jP47bp8NbuMHcBQvjZ31UaTaCifPqYOcLjEnc="
+      }
+    }
+  }
 }
