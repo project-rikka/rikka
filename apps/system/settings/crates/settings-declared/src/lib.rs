@@ -1,5 +1,5 @@
 mod declaration;
 mod survey;
 
-pub use declaration::{declares, expr, path};
-pub use survey::{Problem, Setting, SettingId, Survey};
+pub use declaration::{Declared, declare_changes, declared_in, hiding};
+pub use survey::{Setting, SettingId, Survey};

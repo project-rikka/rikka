@@ -13,6 +13,7 @@ rikka_library(
         "//crates/desktop/rikka-secrets",
         "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-fs",
+        "//crates/nix/rikka-nix",
         "//crates/session/rikka-backup",
         "//crates/session/rikka-settings",
         "@crates//:serde_json",

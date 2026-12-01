@@ -1,66 +1,29 @@
 use rikka_nix::{Document, Expr, Module};
-use rikka_settings::{Source, Value, Values};
-use settings_declared::{Setting, SettingId, declares, expr, path};
+use settings_declared::{Declared, declare_changes, declared_in, hiding};
 
-fn setting(domain: &str, instance: Option<&str>, key: &str, value: Value) -> Setting {
-    let name = match instance {
-        Some(instance) => format!("{instance}-{key}"),
-        None => key.to_owned(),
-    };
-    Setting {
-        id: SettingId {
-            domain: domain.to_owned(),
-            name,
-        },
-        instance: instance.map(str::to_owned),
-        key: key.to_owned(),
-        summary: None,
-        value: value.clone(),
-        source: Source::User,
-        user: Some(value),
-        beneath: Value::Bool(false),
-        beneath_source: Source::Default,
-    }
-}
+use crate::support::{Folders, id, put};
 
 #[test]
-fn declarations_land_under_the_users_settings() {
-    let place = Values::from([
-        ("name".to_owned(), Value::String("Kyoto".to_owned())),
-        ("latitude".to_owned(), Value::Float(35.01)),
-    ]);
-    let settings = [
-        setting(
-            "rikka.windows",
-            None,
-            "layout",
-            Value::String("tiling".to_owned()),
-        ),
-        setting("rikka.windows", None, "gap-inner", Value::Int(8)),
-        setting(
-            "rikka.displays",
-            Some("dell-u2720q-1a2b"),
-            "scale",
-            Value::Float(1.5),
-        ),
-        setting(
-            "rikka.ime",
-            None,
-            "sources",
-            Value::List(vec![
-                Value::String("keyboard-us".to_owned()),
-                Value::String("mozc".to_owned()),
-            ]),
-        ),
-        setting("rikka.weather", None, "place", Value::Table(place)),
-    ];
+fn changes_are_declared_under_the_users_settings_and_read_back() {
+    let folders = Folders::new();
+    put(
+        folders.user.path(),
+        "rikka.windows",
+        "layout = \"tiling\"\ngap = 8\nrecent = [\"a\"]\n",
+    );
+    put(
+        folders.user.path(),
+        "rikka.displays",
+        "dell-u2720q-1a2b-scale = 2.0\n",
+    );
+    let survey = folders.survey();
 
     let mut document = Module::Settings.blank();
-    for setting in &settings {
-        document
-            .set(path("alice", setting).unwrap(), expr(&setting.value))
-            .unwrap();
-    }
+    let declared = declare_changes(&mut document, "alice", &survey).unwrap();
+    assert_eq!(
+        declared, 2,
+        "values equal to the default and machine state are not declared"
+    );
     let text = document.to_string();
     rikka_test_nixfmt::assert_formatted(&text);
     assert!(
@@ -69,20 +32,46 @@ fn declarations_land_under_the_users_settings() {
     );
 
     let read = Document::parse(&text).unwrap();
-    for setting in &settings {
-        assert_eq!(
-            declares(&read, "alice", setting),
-            Some(expr(&setting.value)),
-            "{}",
-            setting.id.name
-        );
-        assert_eq!(declares(&read, "bob", setting), None);
-    }
+    let mut found = declared_in(&read, "alice", &survey).unwrap();
+    found.sort_by(|left, right| left.id.cmp(&right.id));
+    assert_eq!(
+        found,
+        [
+            Declared {
+                id: id("rikka.displays", "dell-u2720q-1a2b-scale"),
+                value: Expr::Float(2.0),
+            },
+            Declared {
+                id: id("rikka.windows", "layout"),
+                value: Expr::String("tiling".to_owned()),
+            },
+        ],
+        "values keep their kind"
+    );
+    assert!(declared_in(&read, "bob", &survey).unwrap().is_empty());
 }
 
 #[test]
-fn values_keep_their_kind() {
-    assert_eq!(expr(&Value::Float(2.0)), Expr::Float(2.0));
-    assert_eq!(expr(&Value::Int(2)), Expr::Int(2));
-    assert_eq!(expr(&Value::Bool(true)), Expr::Bool(true));
+fn only_declarations_in_effect_hide_behind_the_users_changes() {
+    let folders = Folders::new();
+    put(folders.person.path(), "rikka.windows", "gap = 4\n");
+    put(
+        folders.user.path(),
+        "rikka.windows",
+        "gap = 12\nlayout = \"tiling\"\n",
+    );
+    let survey = folders.survey();
+    let declared = [
+        Declared {
+            id: id("rikka.windows", "gap"),
+            value: Expr::Int(4),
+        },
+        Declared {
+            id: id("rikka.windows", "layout"),
+            value: Expr::String("floating".to_owned()),
+        },
+    ];
+
+    let hidden: Vec<_> = hiding(&survey, &declared).collect();
+    assert_eq!(hidden, [&id("rikka.windows", "gap")]);
 }

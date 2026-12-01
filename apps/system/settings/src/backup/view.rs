@@ -66,10 +66,14 @@ fn report(report: &Report) -> Element {
             palette().success,
             tr!("settings.backup.up-to-date"),
         ),
-        Report::Fetched { staged } => notice(
+        Report::Fetched { staged, settings } => notice(
             MaterialSymbol::CLOUD_DOWNLOAD,
             palette().success,
-            tr!("settings.backup.fetched", staged = *staged),
+            tr!(
+                "settings.backup.fetched",
+                staged = *staged,
+                settings = *settings
+            ),
         ),
         Report::Failed(reason) => notice(
             MaterialSymbol::ERROR,

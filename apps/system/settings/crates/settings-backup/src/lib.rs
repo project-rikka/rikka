@@ -1,6 +1,7 @@
 mod carried;
 mod config;
 mod credentials;
+mod declared;
 mod dirs;
 mod error;
 mod preferences;
@@ -13,6 +14,7 @@ use rikka_fs::Replace;
 use rikka_secrets::blocking::Secrets;
 
 pub use config::Config;
+pub use declared::declare_preferences;
 pub use dirs::Dirs;
 pub use error::{Error, Result};
 pub use preferences::preferences;

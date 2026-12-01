@@ -2,16 +2,10 @@ use std::collections::BTreeMap;
 
 use rikka_seam::SeamClient;
 use rikka_settings::seam::protocol;
-use rikka_settings::{Layers, Scope, Source, Value};
-use settings_declared::{SettingId, Survey};
+use rikka_settings::{Layers, Value};
+use settings_declared::{Declared, SettingId, Survey};
 
-use crate::configuration::catalog;
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Held {
-    pub(crate) id: SettingId,
-    pub(crate) value: Value,
-}
+use crate::backup::catalog;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Write {
@@ -21,7 +15,7 @@ pub(crate) struct Write {
 
 pub(crate) fn survey() -> Result<Survey, String> {
     let layers = Layers::resolve().map_err(|error| error.to_string())?;
-    Ok(Survey::read(catalog()?, &layers))
+    Survey::read(catalog()?, &layers).map_err(|error| error.to_string())
 }
 
 #[derive(Debug)]
@@ -41,13 +35,6 @@ impl<'a> Values<'a> {
             None => Vec::new(),
         };
         Ok(Values { seam, hosted })
-    }
-
-    pub(crate) fn write(&self, write: Write) -> Result<(), String> {
-        match self.write_all(vec![write]).pop() {
-            Some(failure) => Err(failure),
-            None => Ok(()),
-        }
     }
 
     pub(crate) fn write_all(&self, writes: Vec<Write>) -> Vec<String> {
@@ -87,28 +74,20 @@ impl<'a> Values<'a> {
         self.seam.is_some() && self.hosted.iter().any(|hosted| hosted == domain)
     }
 
-    pub(crate) fn settle(&self, held: &[Held]) -> Result<(), String> {
+    pub(crate) fn adopt(&self, declared: &[Declared]) -> Result<(), String> {
         if let Some(seam) = self.seam {
             seam.call(protocol::reload())
                 .blocking_wait()
                 .map_err(|error| error.to_string())?;
         }
         let survey = survey()?;
-        let repeats = held
-            .iter()
-            .filter(|held| {
-                survey.find(&held.id).is_some_and(|setting| {
-                    setting.user.as_ref() == Some(&held.value)
-                        && setting.beneath == held.value
-                        && setting.beneath_source == Source::Declared(Scope::User)
-                })
-            })
-            .map(|held| Write {
-                id: held.id.clone(),
+        let resets = settings_declared::hiding(&survey, declared)
+            .map(|id| Write {
+                id: id.clone(),
                 value: None,
             })
             .collect();
-        match self.write_all(repeats).first() {
+        match self.write_all(resets).first() {
             Some(failure) => Err(failure.clone()),
             None => Ok(()),
         }

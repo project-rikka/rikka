@@ -27,7 +27,6 @@ pub enum Section {
     Defaults,
     Llm,
     System,
-    Configuration,
     Backup,
 }
 
@@ -46,7 +45,7 @@ pub enum Link {
 }
 
 impl Section {
-    pub const ALL: [Section; 24] = [
+    pub const ALL: [Section; 23] = [
         Section::Users,
         Section::Appearance,
         Section::Windows,
@@ -69,7 +68,6 @@ impl Section {
         Section::Defaults,
         Section::Llm,
         Section::System,
-        Section::Configuration,
         Section::Backup,
     ];
 
@@ -98,7 +96,6 @@ impl Section {
             Section::Defaults => "default-apps",
             Section::Llm => "llm",
             Section::System => "system",
-            Section::Configuration => "configuration",
             Section::Backup => "backup",
         }
     }

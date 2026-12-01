@@ -4,11 +4,11 @@ use futures_util::{Stream, StreamExt};
 use rikka_llm::{Effort, Meter, Model, ModelInfo};
 use rikka_seam::Delivery;
 use rikka_settings::seam::{Announcement, Settings, protocol};
-use rikka_settings::{Key, Schema};
+use rikka_settings::{Key, Role, Schema};
 
 use crate::account::Account;
 use crate::account_id::AccountId;
-use crate::account_store::{self, AccountStore, BACKENDS, ENDPOINTS, Secret};
+use crate::account_store::{self, AccountStore, BACKENDS, ENDPOINTS, LISTINGS, Secret};
 use crate::error::{Error, Result};
 use crate::listing::{self, Listed};
 use crate::roster::ModelRoster;
@@ -535,6 +535,11 @@ impl Llm {
         Schema::new(DOMAIN)
             .summary("The models this desktop answers with")
             .key(Key::list(BACKENDS, []).summary("The model each backend answers with"))
+            .key(
+                Key::list(LISTINGS, [])
+                    .role(Role::State)
+                    .summary("The models each backend offered when it was last asked"),
+            )
             .key(
                 Key::list(ENDPOINTS, [])
                     .summary("The OpenAI-compatible endpoints the person added, and their models"),

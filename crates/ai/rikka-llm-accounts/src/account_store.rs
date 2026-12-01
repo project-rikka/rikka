@@ -14,6 +14,7 @@ use rikka_llm_providers::{
 };
 use rikka_secrets::blocking::Secrets;
 use rikka_secrets::{Entry, schema};
+use rikka_settings::Value;
 use rikka_settings::seam::Settings;
 use tokio::sync::Notify;
 
@@ -21,6 +22,7 @@ use crate::account::Account;
 use crate::account_id::{self, AccountId, Kind};
 
 pub(crate) const BACKENDS: &str = "backends";
+pub(crate) const LISTINGS: &str = "listings";
 pub(crate) const ENDPOINTS: &str = "endpoints";
 
 const BACKEND: &str = "backend";
@@ -46,12 +48,17 @@ pub(crate) struct Loaded {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct StoredBackend {
     backend: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     model: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     models: Vec<ModelInfo>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    listed: Option<u64>,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct StoredListing {
+    backend: String,
+    models: Vec<ModelInfo>,
+    listed: u64,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -113,6 +120,7 @@ impl AccountStore {
             let settings = self.lock();
             listed(
                 settings.read(BACKENDS).unwrap_or_default(),
+                settings.read(LISTINGS).unwrap_or_default(),
                 settings.read(ENDPOINTS).unwrap_or_default(),
             )
         };
@@ -151,17 +159,31 @@ impl AccountStore {
     }
 
     pub(crate) fn save(&self, accounts: &[Account]) {
-        let backends: Vec<StoredBackend> = accounts
-            .iter()
-            .filter_map(|account| {
-                Some(StoredBackend {
-                    backend: account.backend()?.id().to_owned(),
+        let mut backends = Vec::new();
+        let mut listings = Vec::new();
+        for account in accounts {
+            let Some(backend) = account.backend() else {
+                continue;
+            };
+            let custom = match account.has_custom_models() {
+                true => account.kept_models().to_vec(),
+                false => Vec::new(),
+            };
+            if !account.model().is_empty() || !custom.is_empty() {
+                backends.push(StoredBackend {
+                    backend: backend.id().to_owned(),
                     model: account.model().to_owned(),
+                    models: custom,
+                });
+            }
+            if let Some(listed) = account.listed() {
+                listings.push(StoredListing {
+                    backend: backend.id().to_owned(),
                     models: account.kept_models().to_vec(),
-                    listed: account.listed(),
-                })
-            })
-            .collect();
+                    listed,
+                });
+            }
+        }
         let endpoints: Vec<StoredEndpoint> = accounts
             .iter()
             .filter_map(|account| {
@@ -175,8 +197,9 @@ impl AccountStore {
             })
             .collect();
         let mut settings = self.lock();
-        settings.set_or_warn(BACKENDS, &backends);
-        settings.set_or_warn(ENDPOINTS, &endpoints);
+        keep_moved(&mut settings, BACKENDS, &backends);
+        keep_moved(&mut settings, LISTINGS, &listings);
+        keep_moved(&mut settings, ENDPOINTS, &endpoints);
     }
 
     pub(crate) fn renewal(&self) -> Renewal {
@@ -189,24 +212,57 @@ pub(crate) fn readable(settings: &Settings) -> Result<(), String> {
         .get::<Vec<StoredBackend>>(BACKENDS)
         .map_err(|error| format!("{BACKENDS}: {error}"))?;
     settings
+        .get::<Vec<StoredListing>>(LISTINGS)
+        .map_err(|error| format!("{LISTINGS}: {error}"))?;
+    settings
         .get::<Vec<StoredEndpoint>>(ENDPOINTS)
         .map_err(|error| format!("{ENDPOINTS}: {error}"))?;
     Ok(())
 }
 
-pub(crate) fn filled() -> Vec<Account> {
-    listed(Vec::new(), Vec::new())
+fn keep_moved(settings: &mut Settings, key: &str, value: &impl serde::Serialize) {
+    let written = Value::from(value).and_then(|value| {
+        match settings.value(key).is_ok_and(|current| *current == value) {
+            true => Ok(()),
+            false => settings.set_value(key, value),
+        }
+    });
+    if let Err(error) = written {
+        tracing::warn!("failed to write `{}/{key}`: {error}", settings.domain());
+    }
 }
 
-fn listed(backends: Vec<StoredBackend>, endpoints: Vec<StoredEndpoint>) -> Vec<Account> {
-    let mut stored: HashMap<Backend, StoredBackend> = backends
+pub(crate) fn filled() -> Vec<Account> {
+    listed(Vec::new(), Vec::new(), Vec::new())
+}
+
+fn listed(
+    backends: Vec<StoredBackend>,
+    listings: Vec<StoredListing>,
+    endpoints: Vec<StoredEndpoint>,
+) -> Vec<Account> {
+    let mut chosen: HashMap<Backend, StoredBackend> = backends
+        .into_iter()
+        .filter_map(|stored| Some((Backend::from_id(&stored.backend)?, stored)))
+        .collect();
+    let mut offered: HashMap<Backend, StoredListing> = listings
         .into_iter()
         .filter_map(|stored| Some((Backend::from_id(&stored.backend)?, stored)))
         .collect();
     Backend::all()
-        .map(|backend| match stored.remove(&backend) {
-            Some(kept) => Account::kept(backend, kept.model, kept.models, kept.listed),
-            None => Account::new(backend),
+        .map(|backend| {
+            let (model, custom) = chosen
+                .remove(&backend)
+                .map(|stored| (stored.model, stored.models))
+                .unwrap_or_default();
+            let listing = offered.remove(&backend);
+            match (backend.is_listed(), listing) {
+                (true, Some(listing)) => {
+                    Account::kept(backend, model, listing.models, Some(listing.listed))
+                }
+                (true, None) => Account::kept(backend, model, Vec::new(), None),
+                (false, _) => Account::kept(backend, model, custom, None),
+            }
         })
         .chain(
             endpoints

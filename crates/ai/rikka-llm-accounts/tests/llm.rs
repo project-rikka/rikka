@@ -1,5 +1,6 @@
 use rikka_llm::{Effort, ModelInfo};
 use rikka_llm_accounts::{Account, Credential, Error, Llm, Selection};
+use rikka_settings::Store;
 
 use crate::support::{Desk, backend};
 
@@ -19,11 +20,11 @@ fn listing(backends: &[(&str, &[(&str, bool)])]) -> String {
     let mut text = String::new();
     for (backend, models) in backends {
         text.push_str(&format!(
-            "[[backends]]\nbackend = \"{backend}\"\nlisted = {LISTED_AT}\n\n"
+            "[[listings]]\nbackend = \"{backend}\"\nlisted = {LISTED_AT}\n\n"
         ));
         for (id, superseded) in *models {
             text.push_str(&format!(
-                "[[backends.models]]\nid = \"{id}\"\nname = \"Named {id}\"\ncontext = 1000000\n\
+                "[[listings.models]]\nid = \"{id}\"\nname = \"Named {id}\"\ncontext = 1000000\n\
                  output = 128000\nvision = true\nefforts = [\"low\", \"high\"]\n\
                  superseded = {superseded}\n\n"
             ));
@@ -193,6 +194,46 @@ fn removed_backends_are_dropped_from_the_settings() {
     let settings = desk.settings_text();
     assert!(settings.contains("claude-opus-5-5"));
     assert!(!settings.contains("retired"), "{settings}");
+}
+
+#[test]
+fn listed_models_are_never_preferences() {
+    let desk = Desk::fresh();
+    if desk.load().is_none() {
+        return;
+    }
+    desk.write_settings(&listing(&[("claude-code", &[("claude-opus-5-5", false)])]));
+    let mut llm = desk.load().expect("the keyring kept running");
+    llm.set_model(backend("claude-code").into(), "claude-opus-5-5");
+    rikka_settings::flush_pending_writes();
+
+    let store = Store::open(Llm::schema()).expect("the settings could be read");
+    let preferences: Vec<String> = Llm::schema()
+        .keys()
+        .iter()
+        .filter(|key| key.is_preference())
+        .filter_map(|key| store.user_values().get(key.name()))
+        .map(ToString::to_string)
+        .collect();
+    assert!(
+        preferences
+            .iter()
+            .any(|value| value.contains("claude-opus-5-5")),
+        "the chosen model is a preference: {preferences:?}"
+    );
+    assert!(
+        !preferences
+            .iter()
+            .any(|value| value.contains("Named claude-opus-5-5")),
+        "the listing stays out of the preferences: {preferences:?}"
+    );
+
+    let read = desk.load().expect("the keyring kept running");
+    assert_eq!(
+        ids(account(&read, "claude-code").models()),
+        ["claude-opus-5-5"],
+        "the listing is still kept"
+    );
 }
 
 #[test]

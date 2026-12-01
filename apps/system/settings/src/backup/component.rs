@@ -3,12 +3,15 @@ use std::path::PathBuf;
 use rikka_app::prelude::*;
 use rikka_backup::{Bundle, EXTENSION};
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
+use rikka_nix::Outcome;
 use rikka_seam::SeamClient;
 use rikka_settings::seam::CAPABILITY;
 use settings_backup::{Config, Published};
+use settings_declared::Declared;
 use zeroize::Zeroizing;
 
-use crate::backup::work::{self, Account, Documents, Exported, Restored};
+use crate::backup::values::Values;
+use crate::backup::work::{self, Account, Documents, Exported, Fetched, Restored};
 use crate::page::Page;
 use crate::pending::Pending;
 use crate::session::Session;
@@ -27,7 +30,7 @@ pub(crate) enum Report {
     Exported { path: PathBuf, moved: usize },
     Restored { staged: usize, skipped: Vec<String> },
     Published(Published),
-    Fetched { staged: usize },
+    Fetched { staged: usize, settings: usize },
     Failed(String),
 }
 
@@ -57,6 +60,7 @@ pub(crate) struct Backup {
     pub(crate) opened: Option<Opened>,
     pub(crate) work: Option<Work>,
     pub(crate) report: Option<Report>,
+    adopting: Vec<Declared>,
 }
 
 impl Page for Backup {
@@ -96,6 +100,7 @@ impl Backup {
             opened: None,
             work: None,
             report: None,
+            adopting: Vec::new(),
         }
     }
 
@@ -350,21 +355,43 @@ impl Backup {
         self.report = None;
         spawn_blocking(
             move || work::fetch(&account, &url),
-            |settings: &mut crate::settings::Settings, fetched: Result<Documents, String>| {
+            |settings: &mut crate::settings::Settings, fetched: Result<Fetched, String>| {
                 settings.repository_fetched(fetched);
             },
         );
     }
 
-    pub(crate) fn fetched(&mut self, pending: &mut Pending, fetched: Result<Documents, String>) {
+    pub(crate) fn fetched(&mut self, pending: &mut Pending, fetched: Result<Fetched, String>) {
         self.work = None;
         motion::reshape();
         self.report = Some(match fetched {
-            Ok(documents) => Report::Fetched {
-                staged: stage(pending, documents),
-            },
+            Ok(fetched) => {
+                let settings = fetched.declared.len();
+                self.adopting = fetched.declared;
+                Report::Fetched {
+                    staged: stage(pending, fetched.documents),
+                    settings,
+                }
+            }
             Err(reason) => Report::Failed(reason),
         });
+    }
+
+    pub(crate) fn rebuild_finished(&mut self, pending: &Pending) {
+        if self.adopting.is_empty() || !matches!(pending.concluded(), Some(Outcome::Done { .. })) {
+            return;
+        }
+        let adopting = std::mem::take(&mut self.adopting);
+        let seam = self.seam.clone();
+        spawn_blocking(
+            move || Values::connect(seam.as_ref())?.adopt(&adopting),
+            |backup: &mut Backup, adopted: Result<(), String>| {
+                if let Err(reason) = adopted {
+                    motion::reshape();
+                    backup.report = Some(Report::Failed(reason));
+                }
+            },
+        );
     }
 }
 

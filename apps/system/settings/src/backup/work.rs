@@ -7,10 +7,10 @@ use rikka_nix::{Document, Module, Modules};
 use rikka_seam::SeamClient;
 use rikka_settings::Value;
 use settings_backup::{Dirs, Identity, Published, Repository};
-use settings_declared::SettingId;
+use settings_declared::{Declared, SettingId, declared_in};
 use zeroize::Zeroizing;
 
-use crate::configuration::{Values, Write, survey};
+use crate::backup::values::{Values, Write, survey};
 
 pub(crate) type Documents = BTreeMap<Module, Document>;
 
@@ -35,6 +35,12 @@ pub(crate) struct Exported {
 pub(crate) struct Restored {
     pub(crate) documents: Documents,
     pub(crate) skipped: Vec<String>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Fetched {
+    pub(crate) documents: Documents,
+    pub(crate) declared: Vec<Declared>,
 }
 
 impl Account {
@@ -168,14 +174,28 @@ pub(crate) fn restore(
 pub(crate) fn publish(account: &Account, url: &str) -> Result<Published, String> {
     let repository = Repository::new(account.dirs.state.join(CLONE));
     let message = format!("Rikka configuration of {}", host_name()?);
+    let mut modules = configured()?;
+    settings_backup::declare_preferences(&mut modules, &account.name, &survey()?)
+        .map_err(|error| error.to_string())?;
     repository
-        .publish(url, &configured()?, &message, &account.identity()?)
+        .publish(url, &modules, &message, &account.identity()?)
         .map_err(|error| error.to_string())
 }
 
-pub(crate) fn fetch(account: &Account, url: &str) -> Result<Documents, String> {
+pub(crate) fn fetch(account: &Account, url: &str) -> Result<Fetched, String> {
     let folder = tempfile::tempdir().map_err(|error| error.to_string())?;
     let configured =
         Repository::fetch(url, &folder.path().join(CHECKOUT)).map_err(|error| error.to_string())?;
-    Configured::documents(&configured, None, &account.name).map_err(|error| error.to_string())
+    let documents = Configured::documents(&configured, None, &account.name)
+        .map_err(|error| error.to_string())?;
+    let declared = match documents.get(&Module::Settings) {
+        Some(settings) => {
+            declared_in(settings, &account.name, &survey()?).map_err(|error| error.to_string())?
+        }
+        None => Vec::new(),
+    };
+    Ok(Fetched {
+        documents,
+        declared,
+    })
 }

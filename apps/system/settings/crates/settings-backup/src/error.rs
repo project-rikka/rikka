@@ -13,6 +13,8 @@ pub enum Error {
     Unnamed(PathBuf),
     #[error(transparent)]
     Backup(#[from] rikka_backup::Error),
+    #[error("configuration: {0}")]
+    Configuration(#[from] rikka_nix::Error),
     #[error("keyring: {0}")]
     Secrets(#[from] rikka_secrets::Error),
     #[error("{} does not read back as the backup just written", .0.display())]

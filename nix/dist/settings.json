@@ -1971,6 +1971,12 @@
           "summary": "The model each backend answers with"
         },
         {
+          "name": "listings",
+          "default": [],
+          "summary": "The models each backend offered when it was last asked",
+          "role": "state"
+        },
+        {
           "name": "endpoints",
           "default": [],
           "summary": "The OpenAI-compatible endpoints the person added, and their models"

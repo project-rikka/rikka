@@ -31,10 +31,6 @@ enum Origin {
 }
 
 impl Account {
-    pub(crate) fn new(backend: Backend) -> Account {
-        Account::kept(backend, String::new(), Vec::new(), None)
-    }
-
     pub(crate) fn kept(
         backend: Backend,
         model: String,
@@ -49,7 +45,7 @@ impl Account {
             },
             model,
             models,
-            listed: listed.filter(|_| backend.is_listed()),
+            listed,
         }
     }
 
