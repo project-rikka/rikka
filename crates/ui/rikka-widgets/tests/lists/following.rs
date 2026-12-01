@@ -17,6 +17,7 @@ const TAIL: usize = usize::MAX;
 const NOTCH: f32 = 48.0;
 const GROWTH: f32 = 6.0;
 const ANSWER: f32 = 400.0;
+const STEP: f32 = 30.0;
 const REACH: f32 = 800.0;
 
 fn height_of(id: usize) -> f32 {
@@ -172,6 +173,7 @@ impl Talking {
         for _ in 0..40 {
             self.streams();
         }
+        self.rests();
         match self.follows() {
             true => Ok(()),
             false => Err(format!(
@@ -223,16 +225,48 @@ fn shrunk_bottom_resumes_following() {
 }
 
 #[test]
-fn answer_glides_into_view() {
-    let mut talking = Talking::new();
-    talking.grows(ANSWER);
-    let first = talking.foot().expect("tail shown");
-    talking.rests();
+fn growth_glides_into_view() {
+    let failed: Vec<String> = [("an answer", ANSWER), ("a step", STEP)]
+        .into_iter()
+        .filter_map(|(name, growth)| {
+            let mut talking = Talking::new();
+            talking.rests();
+            talking.grows(growth);
+            let first = talking.foot().expect("tail shown");
+            talking.rests();
+            let glided = first > talking.bottom + 1.0 && talking.follows();
+            (!glided).then(|| {
+                format!(
+                    "{name}: foot at {first} on the first frame, {:?} at rest, bottom {}",
+                    talking.foot(),
+                    talking.bottom
+                )
+            })
+        })
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+}
 
+#[test]
+fn scrolling_up_mid_glide_moves_up() {
+    let mut talking = Talking::new();
+    talking.rests();
+    talking.grows(ANSWER);
+    talking.frame();
+    let (id, at) = talking.reading();
+    talking.scrolls(-NOTCH, ScrollSource::Wheel);
+    let mut lowest = at;
+    for _ in 0..SETTLE_FRAMES {
+        talking.frame();
+        let now = talking.at(id).expect("row shown");
+        assert!(
+            now >= at - 1.0,
+            "row {id} rose from {at} to {now} after scrolling up"
+        );
+        lowest = lowest.max(now);
+    }
     assert!(
-        first > talking.bottom + 1.0 && talking.follows(),
-        "foot at {first} on the first frame, {:?} at rest, bottom {}",
-        talking.foot(),
-        talking.bottom
+        lowest > at + 1.0,
+        "row {id} stayed at {at} after scrolling up"
     );
 }

@@ -507,7 +507,7 @@ pub struct CollectionState {
 impl CollectionState {
     fn following(&self) -> Following {
         match self.steady {
-            true => Following::Leaping,
+            true => Following::Gliding,
             false => Following::Pinned,
         }
     }

@@ -7,12 +7,9 @@ use crate::scroll::place::{Place, ScrollPosition};
 use crate::scroll::reveal::Reveal;
 use crate::style::Axis;
 
-const LEAP: f32 = 48.0;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Following {
     Pinned,
-    Leaping,
     Gliding,
 }
 
@@ -66,9 +63,6 @@ impl Viewing {
         }
         if self.adrift {
             return;
-        }
-        if following == Following::Leaping && furthest - self.scroll.target() > LEAP {
-            self.homing = true;
         }
         if self.homing && bar::at_end(self.scroll.rendered(), furthest) {
             self.homing = false;
@@ -139,6 +133,9 @@ impl Viewing {
     }
 
     pub fn nudged(&mut self, delta: f32, furthest: f32) -> bool {
+        if delta != 0.0 {
+            self.scroll.interrupt();
+        }
         let from = self.scroll.target().clamp(0.0, furthest);
         if self.scroll.nudge(delta, furthest) {
             self.steered(from, furthest);

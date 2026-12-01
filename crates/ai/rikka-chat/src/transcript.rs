@@ -179,8 +179,8 @@ enum Part {
     Whole,
     Said(usize),
     Call(usize, usize),
-    Noticed,
-    Text,
+    Noticed(usize, usize),
+    Text(usize),
     Waiting,
     Folding,
 }
@@ -190,6 +190,18 @@ struct Spot {
     turn: usize,
     part: Part,
     lead: f32,
+}
+
+impl Spot {
+    fn name(self) -> u64 {
+        let part = match self.part {
+            Part::Text(round) => Part::Said(round),
+            part => part,
+        };
+        let mut hasher = DefaultHasher::new();
+        (self.turn, part).hash(&mut hasher);
+        hasher.finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Hash)]
@@ -212,8 +224,8 @@ impl Named {
 #[derive(Debug, Default, State)]
 pub(crate) struct Blocks {
     finished: Tracked<Arc<SettledBlocks>>,
+    arrivals: Tracked<Arc<[Spot]>>,
     live: Tracked<Arc<Live>>,
-    tailing: Tracked<bool>,
     #[untracked]
     streamed: MarkdownStream,
     #[untracked]
@@ -230,7 +242,7 @@ struct SettledBlocks {
 
 #[derive(Debug, Default)]
 struct Live {
-    spots: Vec<Spot>,
+    spots: Arc<[Spot]>,
     rounds: Vec<Arc<Round>>,
 }
 
@@ -241,8 +253,7 @@ impl Blocks {
         if moved {
             self.revision += 1;
         }
-        let tailing = !self.live.spots.is_empty();
-        self.tailing.set(tailing);
+        self.arrivals.set(Arc::clone(&self.live.spots));
         moved
     }
 
@@ -265,13 +276,13 @@ impl Blocks {
         self.finished.thread == contents(thread)
             && turns.len() == self.finished.turns.len()
             && follows(&self.finished.turns, turns)
-            && self.live_spots(answer) == self.live.spots
+            && self.live_spots(answer)[..] == self.live.spots[..]
             && only_said_more(answer.rounds(), &self.live.rounds)
             && self.stream(answering)
     }
 
     fn is_empty(&self) -> bool {
-        self.finished.spots.is_empty() && !*self.tailing
+        self.finished.spots.is_empty() && self.arrivals.is_empty()
     }
 
     pub(crate) fn says(&self) -> Vec<Block> {
@@ -346,11 +357,11 @@ impl Blocks {
             return true;
         };
         let spots = self.live_spots(answer);
-        if spots == self.live.spots && !said_more(answer.rounds(), &self.live.rounds) {
+        if spots[..] == self.live.spots[..] && !said_more(answer.rounds(), &self.live.rounds) {
             return false;
         }
         *self.live = Arc::new(Live {
-            spots,
+            spots: spots.into(),
             rounds: answer.rounds().to_vec(),
         });
         true
@@ -466,8 +477,7 @@ impl TranscriptState {
 pub fn transcript<C: Chat, V: View>(transcript: &Transcript, empty: impl FnOnce() -> V) -> Element {
     let blocks = &transcript.blocks;
     let settled_count = blocks.finished.spots.len();
-    let tailing = *blocks.tailing;
-    let count = settled_count + usize::from(tailing);
+    let count = settled_count + blocks.arrivals.len();
     if count == 0 {
         return column! {
             motion::swap(EMPTY, empty());
@@ -480,16 +490,23 @@ pub fn transcript<C: Chat, V: View>(transcript: &Transcript, empty: impl FnOnce(
     let thread = blocks.finished.thread;
     let finding = &transcript.finding;
     let view = blocks.view::<C>(TranscriptState::new(transcript));
+    let names = Names {
+        settled: Arc::clone(&blocks.finished),
+        arrivals: Arc::clone(&blocks.arrivals),
+    };
 
-    let list = lazy_column(count, move |slot| match slot.index < settled_count {
-        true => view.block(slot.index),
-        false => component(|transcript: &Transcript| transcript, tail::<C>),
+    let list = lazy_column(count, move |slot| {
+        match slot.index.checked_sub(settled_count) {
+            None => view.block(slot.index),
+            Some(at) => component_with(|transcript: &Transcript| transcript, at, arrived::<C>),
+        }
     })
+    .named(move |index| names.name(index))
     .padding(Space::LOOSE)
     .estimate(GUESS)
     .follow(true)
     .shows(thread)
-    .reveals(finding.reveals().map(|block| block.min(settled_count)))
+    .reveals(finding.reveals().map(|block| block.min(count - 1)))
     .place(&transcript.place)
     .grow(1.0)
     .fill_width();
@@ -507,11 +524,26 @@ pub fn transcript<C: Chat, V: View>(transcript: &Transcript, empty: impl FnOnce(
     .any()
 }
 
-fn tail<C: Chat>(transcript: &Transcript) -> impl View + use<C> {
-    let arriving = transcript
+struct Names {
+    settled: Arc<SettledBlocks>,
+    arrivals: Arc<[Spot]>,
+}
+
+impl Names {
+    fn name(&self, index: usize) -> u64 {
+        let spot = match index.checked_sub(self.settled.spots.len()) {
+            None => self.settled.spots[index],
+            Some(at) => self.arrivals[at],
+        };
+        spot.name()
+    }
+}
+
+fn arrived<C: Chat>(transcript: &Transcript, at: &usize) -> Element {
+    transcript
         .blocks
-        .arriving::<C>(TranscriptState::new(transcript));
-    column_of(arriving.blocks().collect::<Vec<Element>>()).fill_width()
+        .arriving::<C>(TranscriptState::new(transcript))
+        .block(*at)
 }
 
 fn contents(thread: Option<&Thread>) -> u64 {
@@ -525,9 +557,9 @@ fn block(part: Part, turn: &Arc<Turn>) -> Block {
         Part::Whole if turn.speaker() == Speaker::User => {
             Says::Plain(Searched::Turn(Arc::clone(turn)))
         }
-        Part::Text => Says::Marked(Searched::Turn(Arc::clone(turn))),
+        Part::Text(_) => Says::Marked(Searched::Turn(Arc::clone(turn))),
         Part::Said(round) => Says::Marked(Searched::Round(Arc::clone(turn), round)),
-        Part::Whole | Part::Call(..) | Part::Noticed | Part::Waiting | Part::Folding => {
+        Part::Whole | Part::Call(..) | Part::Noticed(..) | Part::Waiting | Part::Folding => {
             Says::Nothing
         }
     };
@@ -572,7 +604,8 @@ fn turned(before: Option<usize>, spots: &mut Vec<Spot>, index: usize, turn: &Tur
                 turn.round_summaries().iter().copied().enumerate(),
             );
             if turn.spoke() {
-                spot(before, spots, index, Part::Text, ROUND);
+                let answered = turn.round_summaries().len();
+                spot(before, spots, index, Part::Text(answered), ROUND);
             }
         }
         _ => spot(before, spots, index, Part::Whole, TURN),
@@ -610,8 +643,8 @@ fn rounds_of(
         for at in 0..round.calls() {
             step(spots, Part::Call(index, at));
         }
-        for _ in 0..round.notices() {
-            step(spots, Part::Noticed);
+        for at in 0..round.notices() {
+            step(spots, Part::Noticed(index, at));
         }
     }
 }
@@ -682,10 +715,6 @@ impl<C> Clone for Arriving<C> {
 }
 
 impl<C: Chat> Arriving<C> {
-    fn blocks(&self) -> impl Iterator<Item = Element> + '_ {
-        (0..self.live.spots.len()).map(|at| self.block(at))
-    }
-
     fn block(&self, at: usize) -> Element {
         let Some(spot) = self.live.spots.get(at).copied() else {
             return spacer().any();
@@ -693,15 +722,11 @@ impl<C: Chat> Arriving<C> {
         let (marked, found) = self.state.marks.at(self.after + at);
         let named = Named::new(self.thread, spot);
         let arriving = self.clone();
-        let block = lazy(self.stamp(spot, marked), move || {
+        lazy(self.stamp(spot, marked), move || {
             read(spot.lead, arriving.content(named, &found))
         })
         .fill_width()
-        .build();
-        match spot.part {
-            Part::Call(..) => block.keyed(spot.part),
-            _ => block,
-        }
+        .any()
     }
 
     fn stamp(&self, spot: Spot, marked: u64) -> u64 {
@@ -725,7 +750,7 @@ impl<C: Chat> Arriving<C> {
                     self.state.expanded.holds(call.id()).hash(&mut hasher);
                 }
             }
-            Part::Whole | Part::Text | Part::Noticed | Part::Waiting | Part::Folding => {}
+            Part::Whole | Part::Text(_) | Part::Noticed(..) | Part::Waiting | Part::Folding => {}
         }
         hasher.finish()
     }
@@ -737,14 +762,14 @@ impl<C: Chat> Arriving<C> {
                 prose(streamed_markdown(&self.streamed), named, found)
             }
             Part::Said(round) => prose(markdown(round_text(rounds, round)), named, found),
-            Part::Noticed => noticed::<C>().any(),
+            Part::Noticed(..) => noticed::<C>().any(),
             Part::Call(round, at) => match called(rounds, round, at) {
                 Some(call) => call::arriving::<C>(call, &self.state.call_context()),
                 None => spacer().any(),
             },
             Part::Waiting => waiting(C::answering()).any(),
             Part::Folding => waiting(C::folding()).any(),
-            Part::Whole | Part::Text => spacer().any(),
+            Part::Whole | Part::Text(_) => spacer().any(),
         }
     }
 }
@@ -804,9 +829,9 @@ fn settled_turn<C: Chat>(
 ) -> Element {
     match named.part {
         Part::Whole => whole::<C>(turn, body, state, named, found),
-        Part::Text => prose(markdown(body.text()), named, found),
+        Part::Text(_) => prose(markdown(body.text()), named, found),
         Part::Said(round) => prose(markdown(round_text(body.rounds(), round)), named, found),
-        Part::Noticed => noticed::<C>().any(),
+        Part::Noticed(..) => noticed::<C>().any(),
         Part::Call(round, at) => match called(body.rounds(), round, at) {
             Some(call) => call::view::<C>(call, &state.call_context()),
             None => spacer().any(),
