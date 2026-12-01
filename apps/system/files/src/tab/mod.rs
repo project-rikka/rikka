@@ -35,6 +35,16 @@ pub(crate) struct Listed {
     pub(crate) kind: FolderKind,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LoadTicket(u64);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Loading {
+    Settled,
+    Quiet(LoadTicket),
+    Announced,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Preferred {
     view: Option<ViewMode>,
@@ -59,7 +69,9 @@ pub(crate) struct Tab {
     sorting: Sorting,
     ordering: u64,
     show_hidden: bool,
-    loading: bool,
+    loading: Loading,
+    loads: u64,
+    has_listing: bool,
     capabilities: Capabilities,
     selected: Capabilities,
     finding: Finding,
@@ -93,7 +105,9 @@ impl Tab {
             sorting: Sorting::new(),
             ordering: 0,
             show_hidden: false,
-            loading: true,
+            loading: Loading::Quiet(LoadTicket(0)),
+            loads: 0,
+            has_listing: false,
             capabilities: Capabilities::read_only(),
             selected: Capabilities::read_only(),
             finding: Finding::default(),
@@ -140,8 +154,12 @@ impl Tab {
         self.show_hidden
     }
 
-    pub(crate) fn is_loading(&self) -> bool {
-        self.loading
+    pub(crate) fn announces_loading(&self) -> bool {
+        self.loading == Loading::Announced
+    }
+
+    pub(crate) fn has_listing(&self) -> bool {
+        self.has_listing
     }
 
     pub(crate) fn folder_allows(&self) -> Capabilities {
@@ -198,7 +216,6 @@ impl Tab {
     }
 
     pub(crate) fn reset_for_navigation(&mut self) {
-        self.loading = true;
         self.failure = None;
         self.editing_path = false;
         self.renaming.end();
@@ -240,12 +257,23 @@ impl Tab {
         changed
     }
 
-    pub(crate) fn start_loading(&mut self) {
-        self.loading = true;
+    pub(crate) fn start_loading(&mut self) -> LoadTicket {
+        self.loads += 1;
+        let ticket = LoadTicket(self.loads);
+        self.loading = Loading::Quiet(ticket);
+        ticket
+    }
+
+    pub(crate) fn announce_loading(&mut self, ticket: LoadTicket) -> bool {
+        if self.loading != Loading::Quiet(ticket) {
+            return false;
+        }
+        self.loading = Loading::Announced;
+        true
     }
 
     pub(crate) fn stop_loading(&mut self) {
-        self.loading = false;
+        self.loading = Loading::Settled;
     }
 
     pub(crate) fn toggle_hidden(&mut self) {
@@ -301,7 +329,8 @@ impl Tab {
             .preferred
             .sorting
             .unwrap_or_else(|| listed.kind.sorting());
-        self.loading = false;
+        self.loading = Loading::Settled;
+        self.has_listing = true;
     }
 
     fn restore_selection(&mut self) {

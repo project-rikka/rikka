@@ -104,7 +104,8 @@ impl WindowState {
         self.devices.look();
     }
 
-    fn read(&self, id: u64) {
+    pub(super) fn read(&mut self, id: u64) {
+        self.start_loading(id);
         let Some(tab) = self.tabs.by_id(id) else {
             return;
         };
@@ -123,7 +124,7 @@ impl WindowState {
         if tab.go(to) {
             self.enter_folder(id);
         } else {
-            self.refresh(id);
+            self.read(id);
         }
     }
 
@@ -145,16 +146,24 @@ impl WindowState {
         self.read(id);
     }
 
-    fn refresh(&mut self, id: u64) {
+    fn start_loading(&mut self, id: u64) {
         let Some(tab) = self.tabs.by_id_mut(id) else {
             return;
         };
-        tab.start_loading();
-        self.read(id);
+        let ticket = tab.start_loading();
+        after(listing::LOADING_GRACE, move |window: &mut WindowState| {
+            let announced = window
+                .tabs
+                .by_id_mut(id)
+                .is_some_and(|tab| tab.announce_loading(ticket));
+            if !announced {
+                skip_view();
+            }
+        });
     }
 
     pub(crate) fn refresh_active(&mut self) {
-        self.refresh(self.tabs.active_id());
+        self.read(self.tabs.active_id());
     }
 
     fn changed(&mut self, id: u64, change: Change) {
@@ -173,7 +182,7 @@ impl WindowState {
             return;
         };
         match tab.settle() {
-            ChangeSet::Listing => self.refresh(id),
+            ChangeSet::Listing => self.read(id),
             ChangeSet::Entries(at) if at.is_empty() => {}
             ChangeSet::Entries(at) => listing::stat_entries(
                 &self.services,
@@ -283,7 +292,7 @@ impl WindowState {
         };
         if self.services.vfs.browses(&entry.location) {
             let at = entry.location.clone();
-            self.tabs.active_mut().start_loading();
+            self.start_loading(self.tabs.active_id());
             self.browse(at, None);
             return;
         }
@@ -393,8 +402,11 @@ impl WindowState {
 
     pub(crate) fn summary(&self) -> String {
         let tab = self.tabs.active();
-        if tab.is_loading() {
+        if tab.announces_loading() {
             return tr!("files.status.loading").to_string();
+        }
+        if !tab.has_listing() {
+            return String::new();
         }
         if tab.finding().is_running() {
             return tr!("files.status.searching", count = tab.finding().waiting()).to_string();

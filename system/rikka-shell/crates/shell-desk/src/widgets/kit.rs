@@ -3,7 +3,7 @@ use rikka_ui::{
     Align, Element, Family, Label, Length, MaterialSymbol, Space, Styled, Text, TextStyled, View,
     motion, palette, text,
 };
-use rikka_widgets::{icon, row, spacer};
+use rikka_widgets::{icon, odometer, row, spacer};
 
 pub(crate) const LINE: f32 = 2.0;
 pub(crate) const CONTENT: &str = "content";
@@ -102,7 +102,6 @@ pub(super) fn monospaced(shown: Text) -> Text {
 }
 
 #[must_use]
-pub(crate) fn counted(content: impl Into<Label>, size: f32) -> Element {
-    let content = content.into();
-    motion::roll(content.as_str().to_owned(), display(content, size))
+pub(crate) fn counted(content: &str, size: f32) -> Element {
+    odometer(content, |piece| display(piece, size)).build()
 }

@@ -10,8 +10,8 @@ use rikka_ui::{
 };
 use rikka_widgets::{
     ControlSize, Surface, button, color_picker, column, column_of, container, copy_button, icon,
-    lazy_column, menu, menu_header, menu_item, menu_separator, row, rule, rule_upright, scrollable,
-    spacer, status_page,
+    lazy_column, menu, menu_header, menu_item, menu_separator, odometer, row, rule, rule_upright,
+    scrollable, spacer, status_page,
 };
 use shell_kit::floating;
 
@@ -325,7 +325,7 @@ fn format_row(format: &Format, current: Rgb) -> Element {
     row! {
         column! {
             text(format.name.to_uppercase()).caption().muted().no_wrap();
-            motion::roll(rendered.clone(), text(rendered.clone()).no_wrap())
+            odometer(&rendered, |piece| text(piece).no_wrap())
         }
         .gap(Space::from(2.0))
         .grow(1.0)

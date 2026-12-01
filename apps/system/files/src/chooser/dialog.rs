@@ -85,7 +85,8 @@ impl Dialog {
         self.tab.refresh_thumbnails(&self.services);
     }
 
-    fn read(&self) {
+    fn read(&mut self) {
+        self.tab.start_loading();
         listing::read(
             &self.services,
             self.tab.at(),
@@ -95,7 +96,6 @@ impl Dialog {
     }
 
     pub(crate) fn refresh(&mut self) {
-        self.tab.start_loading();
         self.read();
     }
 

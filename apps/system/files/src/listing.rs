@@ -12,6 +12,7 @@ use crate::tab::{Listed, Tab};
 use crate::wording;
 
 pub(crate) const CHANGE_DEBOUNCE: Duration = Duration::from_millis(400);
+pub(crate) const LOADING_GRACE: Duration = Duration::from_millis(500);
 
 pub(crate) fn home() -> Location {
     rikka_dirs::home().map_or_else(|| Location::from_path("/"), Location::from_path)

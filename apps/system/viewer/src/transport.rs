@@ -34,7 +34,7 @@ pub(crate) fn transport(playback: Playback) -> impl View {
         .on_press(|screen: &mut Screen| screen.play_pause());
         readout(format_duration(playback.position));
         scrubber(playback);
-        motion::roll(total.clone(), readout(total));
+        odometer(&total, readout);
         if let Some(volume) = playback.volume {
             motion::advance(
                 "volume",

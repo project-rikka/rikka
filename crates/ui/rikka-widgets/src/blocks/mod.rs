@@ -12,6 +12,7 @@ pub(crate) mod flex;
 pub(crate) mod gliding;
 pub(crate) mod lazy;
 pub(crate) mod live;
+pub(crate) mod odometer;
 pub(crate) mod page;
 pub(crate) mod popover;
 pub(crate) mod resize_edges;

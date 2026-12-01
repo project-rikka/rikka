@@ -40,7 +40,7 @@ impl WindowState {
             }),
         );
         if !running {
-            self.refresh(id);
+            self.read(id);
             return;
         }
         self.tabs.active_mut().clear();

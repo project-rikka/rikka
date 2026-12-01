@@ -5,7 +5,7 @@ use rikka_ui::{
     Align, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
     palette, text, tr,
 };
-use rikka_widgets::{column, icon, row, spacer};
+use rikka_widgets::{column, icon, odometer, row, spacer};
 use shell_feeds::symbols;
 
 use crate::centre::state::Centre;
@@ -47,7 +47,7 @@ fn readout(battery: &Reading) -> impl View {
                 _ if battery.charge <= 0.1 => palette.danger,
                 _ => palette.text,
             });
-        motion::roll(charge, text(format!("{charge}%")).label().medium());
+        odometer(&format!("{charge}%"), |piece| text(piece).label().medium());
         motion::swap(
             remaining.clone(),
             text(remaining).text_size(tile::DETAIL).muted().no_wrap(),

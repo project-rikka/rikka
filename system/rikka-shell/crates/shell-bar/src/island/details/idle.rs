@@ -2,7 +2,7 @@ use rikka_ui::{
     Align, Length, Space, Styled, TextAlign, TextStyled, View, motion, palette, text, tr,
 };
 use rikka_weather::{ATTRIBUTION, TemperatureUnit};
-use rikka_widgets::{column, icon, row};
+use rikka_widgets::{column, icon, odometer, row};
 use shell_feeds::degrees;
 
 use crate::island::forecast::Forecast;
@@ -21,7 +21,7 @@ pub(crate) fn view(island: &Island) -> impl View {
     column! {
         row! {
             column! {
-                motion::roll(clock.time(), text(clock.time()).text_size(TIME).light().no_wrap());
+                odometer(&clock.time(), |piece| text(piece).text_size(TIME).light().no_wrap());
                 motion::swap(clock.long_date(), text(clock.long_date()).muted().no_wrap());
             }
             .gap(LINE)
@@ -57,7 +57,7 @@ fn weather(forecast: &Forecast, unit: TemperatureUnit) -> impl View {
                 .extent(Length::px(SKY))
                 .filled()
                 .color(palette().accent);
-            motion::roll(now.clone(), text(now).text_size(TEMPERATURE).no_wrap());
+            odometer(&now, |piece| text(piece).text_size(TEMPERATURE).no_wrap());
         }
         .gap(Space::SNUG)
         .align_items(Align::Center);

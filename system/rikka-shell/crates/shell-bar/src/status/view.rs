@@ -2,7 +2,7 @@ use rikka_types::Color;
 use rikka_ui::{
     Align, Axis, Length, MaterialSymbol, Space, TextStyled, View, motion, palette, text, theme,
 };
-use rikka_widgets::{container, icon};
+use rikka_widgets::{container, icon, odometer};
 use shell_feeds::{Daemons, percent, symbols};
 
 use crate::axis;
@@ -39,10 +39,9 @@ pub(crate) fn status(status: Status<'_>) -> impl View {
         axis::line(axis, [symbol(battery_symbol)])
             .extend(percentage.then(|| {
                 let charge = percent(battery.charge);
-                motion::roll(
-                    charge.clone(),
-                    text(charge).label().no_wrap().color(palette.text),
-                )
+                odometer(&charge, |piece| {
+                    text(piece).label().no_wrap().color(palette.text)
+                })
             }))
             .gap(Space::TIGHT)
             .align_items(Align::Center)
