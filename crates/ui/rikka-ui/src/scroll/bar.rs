@@ -227,6 +227,7 @@ pub struct Scroll {
     shifted: f32,
     impulse: f32,
     jumped: bool,
+    aiming: bool,
     mirrored: ScrollPosition,
 }
 
@@ -242,6 +243,7 @@ impl Scroll {
     pub fn aim(&mut self, offset: f32) {
         if offset != self.target {
             self.impulse = 0.0;
+            self.aiming = true;
         }
         self.target = offset;
     }
@@ -252,6 +254,13 @@ impl Scroll {
         self.shifted = 0.0;
         self.impulse = 0.0;
         self.jumped = true;
+        self.aiming = false;
+    }
+
+    pub fn interrupt(&mut self) {
+        if std::mem::take(&mut self.aiming) && self.target != self.rendered {
+            self.snap(self.rendered);
+        }
     }
 
     pub fn adopt(&mut self, place: Option<&Place>, subject: Option<u64>) -> Option<ScrollPosition> {
@@ -304,6 +313,7 @@ impl Scroll {
         let next = (self.target + travel).clamp(0.0, furthest);
         self.impulse += next - from;
         self.target = next;
+        self.aiming = false;
         next != from
     }
 
