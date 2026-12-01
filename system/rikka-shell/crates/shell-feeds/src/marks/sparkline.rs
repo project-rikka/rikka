@@ -1,7 +1,7 @@
 use rikka_types::{Color, Point, Rect};
 use rikka_ui::{Element, Layout, PaintCtx, Quad, Style, Styled, View, Widget, motion};
 
-use crate::widgets::paint::stroke::stroke;
+use crate::marks::stroke;
 
 const LINE: f32 = 1.5;
 const AREA_ALPHA: f32 = 0.16;
@@ -13,7 +13,7 @@ const GRID_LINES: usize = 4;
 const GRID_ALPHA: f32 = 0.06;
 
 #[derive(Debug)]
-pub(crate) struct Sparkline {
+pub struct Sparkline {
     values: Vec<f32>,
     room: usize,
     color: Color,
@@ -22,11 +22,7 @@ pub(crate) struct Sparkline {
 }
 
 #[must_use]
-pub(crate) fn sparkline(
-    values: impl IntoIterator<Item = f32>,
-    room: usize,
-    color: Color,
-) -> Sparkline {
+pub fn sparkline(values: impl IntoIterator<Item = f32>, room: usize, color: Color) -> Sparkline {
     Sparkline {
         values: values
             .into_iter()
@@ -41,7 +37,7 @@ pub(crate) fn sparkline(
 
 impl Sparkline {
     #[must_use]
-    pub(crate) fn gridded(mut self) -> Sparkline {
+    pub fn gridded(mut self) -> Sparkline {
         self.gridded = true;
         self
     }

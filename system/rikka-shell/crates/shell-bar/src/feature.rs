@@ -14,7 +14,9 @@ use shell_kit::{
 use shell_notifications::{History, Quiet};
 
 use crate::centre::{self, Centre};
-use crate::indicators::{self, Drawer, Shelf, Typing, Usage};
+use crate::indicators::{
+    self, Drawer, Indicators, Monitor, Outlook, Readout, Shelf, Typing, Usage,
+};
 use crate::rim::EXIT_DURATION;
 use crate::shared::Shared;
 use crate::state::Bar;
@@ -48,9 +50,16 @@ impl Feature for Taskbar {
         });
         let feeds = self.feeds;
         let usage = Usage::load();
+        let monitor = Monitor::default();
         let shelf = Shelf::new(
             shell.seam(),
-            indicators::all(Typing::new(self.methods), usage.clone()),
+            indicators::all(Indicators {
+                outlook: Outlook::new(feeds.clone()),
+                readouts: Readout::all(&monitor),
+                typing: Typing::new(self.methods),
+                usage: usage.clone(),
+            }),
+            monitor,
         );
         let shared = Shared {
             seam: shell.seam(),

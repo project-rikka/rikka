@@ -1,5 +1,46 @@
-use rikka_ui::{Label, MaterialSymbol, tr};
-use rikka_weather::{Condition, Temperature, TemperatureUnit};
+use rikka_ui::{Element, Label, Length, MaterialSymbol, View, palette, tr};
+use rikka_weather::{Condition, Day, Temperature, TemperatureUnit};
+use rikka_widgets::icon;
+
+const NARROWEST: f32 = 1.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TemperatureRange {
+    floor: f32,
+    spread: f32,
+}
+
+impl TemperatureRange {
+    #[must_use]
+    pub fn spanning<'a>(days: impl IntoIterator<Item = &'a Day>, now: Temperature) -> Self {
+        let (floor, ceiling) =
+            days.into_iter()
+                .fold((now.celsius(), now.celsius()), |(floor, ceiling), day| {
+                    (
+                        floor.min(day.low.celsius()),
+                        ceiling.max(day.high.celsius()),
+                    )
+                });
+        TemperatureRange {
+            floor,
+            spread: (ceiling - floor).max(NARROWEST),
+        }
+    }
+
+    #[must_use]
+    pub fn fraction(self, temperature: Temperature) -> f32 {
+        (temperature.celsius() - self.floor) / self.spread
+    }
+}
+
+#[must_use]
+pub fn sky(symbol: MaterialSymbol, size: f32) -> Element {
+    icon(symbol)
+        .extent(Length::px(size))
+        .filled()
+        .color(palette().accent)
+        .build()
+}
 
 #[must_use]
 pub fn symbol(condition: Condition, daytime: bool) -> MaterialSymbol {

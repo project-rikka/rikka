@@ -48,8 +48,16 @@ wallpaper = "壁纸"
 
 [settings.appearance.indicators]
 title = "任务栏指示器"
+weather = "天气"
+cpu = "CPU 占用"
+memory = "内存占用"
+gpu = "GPU 占用"
+temperature = "CPU 温度"
+disk = "磁盘占用"
+network = "网速"
 input-method = "输入法"
 ai-usage = "AI 用量"
+volume = "音量百分比"
 
 [settings.appearance.taskbar-positions]
 top = "顶部"

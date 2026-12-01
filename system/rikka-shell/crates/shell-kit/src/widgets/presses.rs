@@ -1,12 +1,13 @@
 use rikka_types::{Point, PointerButton};
 use rikka_ui::{
-    Element, Event, EventCtx, Handler, IntoHandler, Layout, Length, PaintCtx, View, Widget,
+    Element, Event, EventCtx, Handler, IntoHandler, Layout, PaintCtx, Style, Styled, View, Widget,
 };
 
 pub struct Presses {
     child: Element,
     on_press: Option<Handler<(PointerButton, Point), bool>>,
     on_scroll: Option<Handler<(f32,)>>,
+    style: Style,
 }
 
 pub fn presses(child: impl View) -> Presses {
@@ -14,6 +15,7 @@ pub fn presses(child: impl View) -> Presses {
         child: child.build(),
         on_press: None,
         on_scroll: None,
+        style: Style::default(),
     }
 }
 
@@ -43,7 +45,7 @@ impl Widget for Presses {
     type State = PressesState;
 
     fn layout(&self) -> Layout {
-        Layout::row().width(Length::FILL)
+        Layout::row().with(&self.style)
     }
 
     fn paint(&self, _state: &mut PressesState, _ctx: &mut PaintCtx<'_>) {}
@@ -87,6 +89,12 @@ impl Widget for Presses {
 impl std::fmt::Debug for Presses {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Presses").finish_non_exhaustive()
+    }
+}
+
+impl Styled for Presses {
+    fn style_mut(&mut self) -> &mut Style {
+        &mut self.style
     }
 }
 

@@ -95,6 +95,17 @@ impl Report {
     }
 
     #[must_use]
+    pub fn days_from(&self, at: SystemTime) -> &[Day] {
+        let date = self.local(at).date();
+        let first = self
+            .days
+            .iter()
+            .position(|day| day.date >= date)
+            .unwrap_or(self.days.len());
+        &self.days[first..]
+    }
+
+    #[must_use]
     pub fn hours_from(&self, at: SystemTime) -> &[Hour] {
         let hour = Duration::from_secs(3600);
         let first = self

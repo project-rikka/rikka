@@ -15,6 +15,7 @@ rikka_library(
         "//crates/daemons/rikka-power-profiles",
         "//crates/daemons/rikka-privacy",
         "//crates/daemons/rikka-sound",
+        "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-net",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-worker",

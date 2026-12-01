@@ -33,6 +33,7 @@ rikka_library(
         "//crates/session/rikka-seam",
         "//crates/session/rikka-session",
         "//crates/session/rikka-settings",
+        "//crates/status/rikka-sysmon",
         "//crates/status/rikka-weather",
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-widgets",

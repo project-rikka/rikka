@@ -309,7 +309,7 @@
             "input-method",
             "ai-usage"
           ],
-          "summary": "What the taskbar shows beside its status, by indicator name"
+          "summary": "What the taskbar shows beside its status, by indicator name; `volume` adds the level beside the speaker"
         },
         {
           "name": "material-source",

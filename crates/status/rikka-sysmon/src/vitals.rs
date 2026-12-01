@@ -50,13 +50,15 @@ impl Vitals {
             .max_by_key(|adapter| adapter.dedicated.map_or(0, |memory| memory.total))
     }
 
+    pub fn online_links(&self) -> impl Iterator<Item = &NetworkSample> {
+        self.networks.iter().filter(|link| {
+            link.up && matches!(link.kind, NetworkKind::Ethernet | NetworkKind::WiFi)
+        })
+    }
+
     #[must_use]
     pub fn traffic(&self) -> Traffic {
-        self.networks
-            .iter()
-            .filter(|link| {
-                link.up && matches!(link.kind, NetworkKind::Ethernet | NetworkKind::WiFi)
-            })
+        self.online_links()
             .fold(Traffic::default(), |sum, link| Traffic {
                 send: sum.send + link.send,
                 receive: sum.receive + link.receive,

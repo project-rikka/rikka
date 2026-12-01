@@ -4,7 +4,7 @@ use rikka_ui::{
 };
 use rikka_weather::{ATTRIBUTION, Day, Now, Report, Temperature, TemperatureUnit};
 use rikka_widgets::{icon, row, row_of};
-use shell_feeds::{degrees, describe, percent, symbol};
+use shell_feeds::{degrees, describe, percent, sky, symbol};
 
 use crate::widgets::kit::{Header, display, figures, header, rolled};
 
@@ -101,15 +101,6 @@ impl WeatherView<'_> {
             .align_items(Align::Center)
             .build()
     }
-}
-
-#[must_use]
-pub(crate) fn sky(symbol: MaterialSymbol, size: f32) -> Element {
-    icon(symbol)
-        .extent(Length::px(size))
-        .filled()
-        .color(palette().accent)
-        .build()
 }
 
 #[must_use]

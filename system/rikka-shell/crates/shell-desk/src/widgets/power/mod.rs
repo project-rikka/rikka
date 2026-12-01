@@ -10,11 +10,12 @@ use rikka_ui::{
     motion, palette, text, tr,
 };
 use rikka_widgets::{column, column_of, icon, row, spacer};
+use shell_feeds::marks::span;
 use shell_feeds::{percent, symbols};
 
 use crate::widgets::card::padded;
 use crate::widgets::kit::{CONTENT, Header, LINE, counted, header, monospaced, rolled};
-use crate::widgets::paint::{segments, span};
+use crate::widgets::paint::segments;
 use crate::widgets::power::charges::{Charges, PowerDevice};
 use crate::widgets::power::labels::{condition, named};
 use crate::widgets::quiet::quiet;

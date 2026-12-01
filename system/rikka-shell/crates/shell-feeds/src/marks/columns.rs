@@ -1,14 +1,14 @@
 use rikka_types::{Color, Rect};
 use rikka_ui::{Layout, PaintCtx, Quad, Style, Widget, motion};
 
-use crate::widgets::paint::track::track;
+use crate::marks::track;
 
 const GAP_SHARE: f32 = 0.3;
 const MAX_GAP: f32 = 3.0;
 const LEAST: f32 = 0.04;
 
 #[derive(Widget)]
-pub(crate) struct Columns {
+pub struct Columns {
     #[debug]
     values: Vec<f32>,
     color: Color,
@@ -17,7 +17,7 @@ pub(crate) struct Columns {
 }
 
 #[must_use]
-pub(crate) fn columns(values: impl IntoIterator<Item = f32>, color: Color) -> Columns {
+pub fn columns(values: impl IntoIterator<Item = f32>, color: Color) -> Columns {
     Columns {
         values: values
             .into_iter()

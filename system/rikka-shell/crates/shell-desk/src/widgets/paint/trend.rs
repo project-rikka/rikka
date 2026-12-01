@@ -1,7 +1,6 @@
 use rikka_types::{Color, Point};
 use rikka_ui::{Layout, PaintCtx, Style, Widget, motion};
-
-use crate::widgets::paint::stroke::stroke;
+use shell_feeds::marks::stroke;
 
 const LINE: f32 = 1.5;
 const DOT: f32 = 5.0;

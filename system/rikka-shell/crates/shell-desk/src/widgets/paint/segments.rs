@@ -1,7 +1,6 @@
 use rikka_types::{Color, Rect};
 use rikka_ui::{Layout, PaintCtx, Quad, Style, Widget, motion};
-
-use crate::widgets::paint::track::track;
+use shell_feeds::marks::track;
 
 const GAP: f32 = 2.0;
 const ROUND: f32 = 1.5;

@@ -48,8 +48,16 @@ wallpaper = "壁紙"
 
 [settings.appearance.indicators]
 title = "タスクバーのインジケーター"
+weather = "天気"
+cpu = "CPU 使用率"
+memory = "メモリー使用率"
+gpu = "GPU 使用率"
+temperature = "CPU 温度"
+disk = "ディスク使用率"
+network = "ネットワーク速度"
 input-method = "入力方式"
 ai-usage = "AI 使用量"
+volume = "音量の割合"
 
 [settings.appearance.taskbar-positions]
 top = "上"

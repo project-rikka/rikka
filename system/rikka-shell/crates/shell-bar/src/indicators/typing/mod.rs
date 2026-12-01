@@ -3,7 +3,7 @@ mod panel;
 
 use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
-use rikka_ui::{Element, View};
+use rikka_ui::{Axis, Element, View};
 use shell_ime::InputMethods;
 
 use crate::indicators::{Indicator, Kind, Shelf};
@@ -29,7 +29,7 @@ impl Indicator for Typing {
         self.methods.changes().boxed()
     }
 
-    fn mark(&self) -> Option<Element> {
+    fn mark(&self, _axis: Axis) -> Option<Element> {
         mark::badge(self.methods.status_area().current()?).map(View::build)
     }
 

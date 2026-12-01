@@ -1,15 +1,19 @@
-use rikka_types::Rect;
+use rikka_types::{Color, Rect};
 use rikka_ui::{
-    Align, Inset, Label, Length, MaterialSymbol, Motion, Space, Styled, TextStyled, View, motion,
-    palette, text,
+    Align, Family, Inset, Label, Length, MaterialSymbol, Motion, Space, Styled, TextStyled, View,
+    motion, palette, text,
 };
 use rikka_widgets::{column, container, icon, row, spacer};
+use shell_feeds::marks::sparkline;
+use shell_feeds::vitals::SAMPLES;
 use shell_kit::highlight_button;
 
 use crate::dropdown_panel::{DETAIL, ROW_DEPTH, ROW_INSET, ROW_RADIUS};
 
 const INDENT: f32 = 16.0;
 const SYMBOL: f32 = 18.0;
+const FACT_DEPTH: f32 = 3.0;
+const GRAPH: f32 = 52.0;
 
 #[must_use]
 pub(crate) fn heading(title: impl Into<Label>) -> impl View {
@@ -24,6 +28,26 @@ pub(crate) fn heading(title: impl Into<Label>) -> impl View {
 #[must_use]
 pub(crate) fn rule() -> impl View {
     rikka_widgets::rule().margin(Inset::xy(ROW_INSET, Space::TIGHT))
+}
+
+#[must_use]
+pub(crate) fn fact(label: impl Into<Label>, value: impl Into<Label>) -> impl View {
+    row! {
+        text(label).caption().muted().no_wrap().grow(1.0).shrink(1.0);
+        text(value).caption().family(Family::Monospace).no_wrap();
+    }
+    .gap(Space::SNUG)
+    .align_items(Align::Center)
+    .fill_width()
+    .padding(Inset::xy(ROW_INSET, FACT_DEPTH))
+}
+
+#[must_use]
+pub(crate) fn graph(trace: Vec<f32>, color: Color) -> impl View {
+    container(sparkline(trace, SAMPLES, color).gridded().fill())
+        .height(Length::px(GRAPH))
+        .fill_width()
+        .padding(Inset::xy(ROW_INSET, Space::TIGHT))
 }
 
 #[must_use]
