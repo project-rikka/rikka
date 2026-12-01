@@ -1,15 +1,18 @@
 use std::path::PathBuf;
 
+use crate::body::Body;
 use crate::change::Change;
-use crate::edit::Edit;
+use crate::edit::{Edit, subject};
 use crate::edited::Edited;
 use crate::eol::Returns;
 use crate::error::{Error, Result};
 use crate::excerpt::Excerpt;
 use crate::files::Files;
 use crate::history::History;
-use crate::placement;
-use crate::rebase::{self, Move};
+use crate::matching::{self, Found};
+use crate::rewrite;
+use crate::seam;
+use crate::text::joined_lines;
 use crate::writer::{self, Precondition};
 
 #[derive(Debug)]
@@ -48,62 +51,57 @@ impl Files {
 
         let (bytes, text) = self.read_text(&path, &relative_path)?;
         let (before, returns) = Returns::strip(text.lines());
-        let shown = |error: Error, lines: &[&str]| {
-            if error.shows_current_anchors() {
-                self.shown.record(&path, lines);
-            }
-            error
-        };
+        let body = Body::new(&before, text.ends_with_newline());
 
-        let rebase = rebase::rebase(&path, &request.edits, &before, &self.shown.versions(&path));
-        let edits = rebase.edits(&request.edits);
-        let placements = placement::place(&relative_path, edits, &before, rebase.earlier())
-            .map_err(|error| shown(error, &before))?;
-        let edited = Edited::apply(&relative_path, before, &returns, placements, edits.len());
+        let matched = matching::find(&relative_path, &body, &request.edits)?;
+        let replacements = rewrite::order(&relative_path, &body, matched.replacements)?;
+        seam::check_echoes(&relative_path, &body, &replacements, request.edits.len())?;
+        let rewritten = rewrite::apply(&body, &replacements);
+        let newline = text.ends_with_newline() || rewritten.ends_with('\n');
+
+        let edited = Edited::apply(&relative_path, before, &returns, joined_lines(&rewritten));
         if edited.is_unchanged() {
             return Err(Error::Unchanged {
                 path: relative_path.clone(),
                 report: "The edits leave the file as it is.".to_owned(),
             });
         }
-        edited
-            .check_echoes()
-            .map_err(|error| shown(error, &edited.before))?;
-        let result = text.with_exact_content(&edited.content(text.ends_with_newline()));
-        edited
-            .check_syntax(&path, text.content(), result.content())
-            .map_err(|error| shown(error, &edited.before))?;
+        let result = text.with_exact_content(&edited.content(newline));
+        edited.check_syntax(&path, text.content(), result.content())?;
 
         if let Some(history) = history {
             history.record(&path, Some(&bytes))?;
         }
         writer::write(&path, &result.render(), &Precondition::Exactly(&bytes))?;
-        self.shown.record(&path, &edited.after);
 
         let (before, after) = (edited.before.len(), edited.after.len());
         Ok(EditOutcome {
             summary: format!(
                 "ok {relative_path} ({after} lines, {:+}){}",
                 after as isize - before as isize,
-                moved(rebase.moves())
+                notes(&matched.found)
             ),
-            excerpt: edited.excerpt_written(),
+            excerpt: edited.excerpt_after(),
             change: edited.change(),
             path,
         })
     }
 }
 
-fn moved(moves: &[Move]) -> String {
-    if moves.is_empty() {
-        return String::new();
-    }
-    let listed: Vec<String> = moves
+fn notes(found: &[Found]) -> String {
+    let found_count = found.len();
+    found
         .iter()
-        .map(|moved| format!("{}→{}", moved.from, moved.to))
-        .collect();
-    format!(
-        ", anchors from an earlier read moved: {}",
-        listed.join(", ")
-    )
+        .enumerate()
+        .filter_map(|(index, found)| {
+            let replaced = found.replaced.map(|count| match count {
+                1 => "replaced 1 occurrence".to_owned(),
+                _ => format!("replaced {count} occurrences"),
+            });
+            let how = found.tier.describe().map(|how| format!("matched {how}"));
+            let parts: Vec<String> = replaced.into_iter().chain(how).collect();
+            let subject = subject(index, found_count);
+            (!parts.is_empty()).then(|| format!("; {subject} {}", parts.join(", ")))
+        })
+        .collect()
 }

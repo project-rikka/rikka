@@ -15,11 +15,14 @@ pub enum Error {
     #[error("error: concurrent_modification {0} changed during the write")]
     ConcurrentModification(String),
 
-    #[error("error: stale_anchor {path}: nothing was written.\n{report}")]
-    StaleAnchor { path: String, report: String },
+    #[error("error: empty_old_string {path}: nothing was written.\n{report}")]
+    EmptyOldString { path: String, report: String },
 
-    #[error("error: reversed_range {path}: nothing was written.\n{report}")]
-    ReversedRange { path: String, report: String },
+    #[error("error: no_match {path}: nothing was written.\n{report}")]
+    NoMatch { path: String, report: String },
+
+    #[error("error: ambiguous {path}: nothing was written.\n{report}")]
+    Ambiguous { path: String, report: String },
 
     #[error("error: overlap {path}: nothing was written.\n{report}")]
     Overlap { path: String, report: String },
@@ -44,15 +47,6 @@ pub enum Error {
 
     #[error("error: empty no edits given")]
     NoEdits,
-}
-
-impl Error {
-    pub(crate) fn shows_current_anchors(&self) -> bool {
-        matches!(
-            self,
-            Error::StaleAnchor { .. } | Error::EchoedLine { .. } | Error::BrokenSyntax { .. }
-        )
-    }
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

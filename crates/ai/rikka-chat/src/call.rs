@@ -79,7 +79,7 @@ fn render<C: Chat>(call: &Call, context: &CallContext<'_>, state: CallState) -> 
 fn changed<C: Chat>(path: &str, call: &Call) -> Element {
     match call.detail().and_then(SideEffect::file_change) {
         Some(change) => diff::changed::<C>(change).any(),
-        None => diff::arriving::<C>(path, &proposed(call.input())).any(),
+        None => diff::replacing::<C>(path, &proposed(call.input())).any(),
     }
 }
 
@@ -87,15 +87,21 @@ fn output_log(call: &Call) -> Option<&OutputLog> {
     call.detail().and_then(SideEffect::output_log)
 }
 
-fn proposed(input: &Value) -> String {
+fn proposed(input: &Value) -> Vec<(String, &str)> {
     input
         .get("edits")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|edit| edit.get("text")?.as_str())
-        .collect::<Vec<&str>>()
-        .join("\n")
+        .filter_map(|edit| {
+            let text = |field: &str| edit.get(field).and_then(Value::as_str);
+            let old = match (text("old_string")?, text("old_string_end")) {
+                (head, Some(end)) => format!("{head}\n…\n{end}"),
+                (head, None) => head.to_owned(),
+            };
+            Some((old, text("new_string").unwrap_or_default()))
+        })
+        .collect()
 }
 
 fn header(summary: &CallSummary<'_>) -> impl View {

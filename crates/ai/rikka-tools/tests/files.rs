@@ -4,95 +4,77 @@ use rikka_tools::{BASH, EDIT, VIEW, WRITE};
 use crate::support::Project;
 
 #[tokio::test]
-async fn numbered_reads_anchor_edits() {
+async fn numbered_reads_feed_edits() {
     let project = Project::open();
     project.holds("src/a.rs", "fn a() {\n    one();\n}\n");
 
     let listed = project
-        .call(
-            BASH,
-            json!({ "command": "cat -n src/a.rs | sed -n '1,3p'" }),
-        )
+        .call(BASH, json!({ "command": "cat -n src/a.rs" }))
         .await
         .expect("the file is listed");
+    assert_eq!(
+        listed.text(),
+        "     1\tfn a() {\n     2\t    one();\n     3\t}"
+    );
+
     let reply = project
         .call(
             EDIT,
             json!({
                 "path": "src/a.rs",
                 "edits": [
-                    { "lines": [anchor(listed.text(), 2)], "text": "    two();" },
-                    { "after": anchor(listed.text(), 3), "text": "\nfn b() {}" },
+                    { "old_string": "    one();", "new_string": "    two();" },
+                    { "old_string": "}\n", "new_string": "}\n\nfn b() {}\n" },
                 ],
             }),
         )
         .await
-        .expect("the listed anchors apply");
+        .expect("both edits apply");
     assert_eq!(
         project.read("src/a.rs"),
         "fn a() {\n    two();\n}\n\nfn b() {}\n"
     );
     assert!(
-        reply.text().starts_with("ok src/a.rs (5 lines, +2)\n"),
+        reply
+            .text()
+            .starts_with("ok src/a.rs (5 lines, +2)\n     1\tfn a() {\n     2\t    two();\n"),
         "{}",
         reply.text()
     );
 
-    let excerpt = reply
-        .text()
-        .split_once('\n')
-        .map_or("", |(_, excerpt)| excerpt);
-    let renamed = project
+    let ambiguous = project
         .call(
             EDIT,
             json!({
                 "path": "src/a.rs",
-                "edits": [{ "lines": [anchor(excerpt, 5)], "text": "fn c() {}" }],
+                "edits": [{ "old_string": "fn", "new_string": "pub fn" }],
             }),
         )
         .await
-        .expect("the result's anchors apply");
-    assert_eq!(
-        project.read("src/a.rs"),
-        "fn a() {\n    two();\n}\n\nfn c() {}\n"
-    );
-
-    let found = project
-        .call(
-            BASH,
-            json!({ "command": "cd src && grep -n -E 'two|c\\(' a.rs" }),
-        )
-        .await
-        .expect("the file is searched");
-    assert_eq!(
-        found.text(),
-        format!(
-            "{}:    two();\n{}:fn c() {{}}",
-            anchor(excerpt, 2),
-            anchor(renamed.text(), 5)
-        )
-    );
-    let plain = project
-        .call(BASH, json!({ "command": "cat src/a.rs" }))
-        .await
-        .expect("the file is read");
-    assert!(!plain.text().contains('#'), "{}", plain.text());
-
-    let counted = project
-        .call(
-            BASH,
-            json!({ "command": "cat -n src/a.rs | head -n 2; wc -l src/a.rs" }),
-        )
-        .await
-        .expect("the file is listed and counted");
+        .expect_err("the text occurs twice");
     assert!(
-        counted
-            .text()
-            .trim_start()
-            .starts_with(&format!("{}\t", anchor(excerpt, 1))),
-        "{}",
-        counted.text()
+        ambiguous.contains("occurs 2 times, at lines 1, 5."),
+        "{ambiguous}"
     );
+
+    let steps = [
+        (
+            json!({ "old_string": "fn a() {", "old_string_end": "two();\n}", "new_string": "fn a() {}" }),
+            "ok src/a.rs (3 lines, -2)\n",
+        ),
+        (
+            json!({ "old_string": "fn ", "new_string": "pub fn ", "replace_all": true }),
+            "ok src/a.rs (3 lines, +0); the edit replaced 2 occurrences\n",
+        ),
+    ];
+    for (edit, summary) in steps {
+        let reply = project
+            .call(EDIT, json!({ "path": "src/a.rs", "edits": [edit] }))
+            .await
+            .expect(summary);
+        assert!(reply.text().starts_with(summary), "{}", reply.text());
+    }
+    assert_eq!(project.read("src/a.rs"), "pub fn a() {}\n\npub fn b() {}\n");
 }
 
 #[tokio::test]
@@ -107,28 +89,20 @@ async fn invalid_edit_writes_nothing() {
             "unknown field `old_string`",
         ),
         (
-            json!({ "path": "a.txt", "edits": [{ "lines": ["1"] }] }),
-            "missing field `text`",
-        ),
-        (
-            json!({ "path": "a.txt", "edits": [{ "lines": ["1"], "after": "1", "text": "x" }] }),
-            "invalid edit 1: set exactly one of lines, after or before",
-        ),
-        (
-            json!({ "path": "a.txt", "edits": [{ "lines": ["1", "1", "1"], "text": "x" }] }),
-            "lines takes one anchor, or the first and last of a range",
-        ),
-        (
-            json!({ "path": "a.txt", "edits": [{ "before": "one", "text": "x" }] }),
-            "invalid anchor `one`",
+            json!({ "path": "a.txt", "edits": [{ "old_string": "one" }] }),
+            "missing field `new_string`",
         ),
         (
             json!({ "path": "a.txt", "edits": [{ "lines": ["1"], "text": "x" }] }),
-            "`1` has no tag.",
+            "unknown field `lines`",
         ),
         (
-            json!({ "path": "a.txt", "edits": [{ "lines": ["1#"], "text": "x" }] }),
-            "`1` has no tag.",
+            json!({ "path": "a.txt", "edits": [{ "old_string": "one", "new_string": "x", "old_string_end": "e", "replace_all": true }] }),
+            "invalid edit 1: old_string_end and replace_all cannot be set together",
+        ),
+        (
+            json!({ "path": "a.txt", "edits": [{ "old_string": "two", "new_string": "x" }] }),
+            "error: no_match a.txt: nothing was written.",
         ),
     ] {
         let refused = project
@@ -138,18 +112,6 @@ async fn invalid_edit_writes_nothing() {
         assert!(refused.contains(expected), "{expected} in {refused}");
         assert_eq!(project.read("a.txt"), "one\n");
     }
-}
-
-fn anchor(listing: &str, line: usize) -> String {
-    listing
-        .lines()
-        .find_map(|row| {
-            let (anchor, _) = row.trim_start().split_once(['\t', ':'])?;
-            anchor
-                .starts_with(&format!("{line}#"))
-                .then(|| anchor.to_owned())
-        })
-        .unwrap_or_else(|| panic!("line {line} is anchored in {listing}"))
 }
 
 #[tokio::test]
@@ -190,7 +152,7 @@ async fn writes_outside_project_are_rejected() {
         (WRITE, json!({ "path": "/tmp/escaped.txt", "content": "x" })),
         (
             EDIT,
-            json!({ "path": "../escaped.txt", "edits": [{ "lines": ["1#ab"], "text": "b" }] }),
+            json!({ "path": "../escaped.txt", "edits": [{ "old_string": "a", "new_string": "b" }] }),
         ),
     ] {
         let refused = project.call(stem, input).await.expect_err("it is outside");

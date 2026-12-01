@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rikka_agent::{Function, Reply};
-use rikka_file_edit::{Anchor, Edit, EditOutcome, EditRequest};
+use rikka_file_edit::{Edit, EditOutcome, EditRequest};
 use rikka_llm::{Schema, Tool, Value};
 use rikka_prompt::{Facts, Prompt};
 use serde::Deserialize;
@@ -12,10 +12,10 @@ use crate::path_instructions::PathInstructions;
 
 const PATH: &str = "path";
 const EDITS: &str = "edits";
-const LINES: &str = "lines";
-const AFTER: &str = "after";
-const BEFORE: &str = "before";
-const TEXT: &str = "text";
+const OLD_STRING: &str = "old_string";
+const NEW_STRING: &str = "new_string";
+const OLD_STRING_END: &str = "old_string_end";
+const REPLACE_ALL: &str = "replace_all";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,43 +27,23 @@ struct Args {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawEdit {
-    lines: Option<Vec<String>>,
-    after: Option<String>,
-    before: Option<String>,
-    text: String,
+    old_string: String,
+    new_string: String,
+    old_string_end: Option<String>,
+    #[serde(default)]
+    replace_all: bool,
 }
 
 impl RawEdit {
     fn into_edit(self) -> std::result::Result<Edit, String> {
-        let text = self.text;
-        match (self.lines, self.after, self.before) {
-            (Some(lines), None, None) => match lines.as_slice() {
-                [only] => {
-                    let line = anchor(only)?;
-                    Ok(Edit::Replace {
-                        first: line,
-                        last: line,
-                        text,
-                    })
-                }
-                [first, last] => Ok(Edit::Replace {
-                    first: anchor(first)?,
-                    last: anchor(last)?,
-                    text,
-                }),
-                _ => Err(format!(
-                    "{LINES} takes one anchor, or the first and last of a range"
-                )),
-            },
-            (None, Some(after), None) => Ok(Edit::InsertAfter {
-                anchor: anchor(&after)?,
-                text,
-            }),
-            (None, None, Some(before)) => Ok(Edit::InsertBefore {
-                anchor: anchor(&before)?,
-                text,
-            }),
-            _ => Err(format!("set exactly one of {LINES}, {AFTER} or {BEFORE}")),
+        let edit = Edit::new(self.old_string, self.new_string);
+        match (self.old_string_end, self.replace_all) {
+            (Some(_), true) => Err(format!(
+                "{OLD_STRING_END} and {REPLACE_ALL} cannot be set together"
+            )),
+            (Some(end), false) => Ok(edit.through(end)),
+            (None, true) => Ok(edit.everywhere()),
+            (None, false) => Ok(edit),
         }
     }
 }
@@ -96,19 +76,22 @@ pub(crate) fn declare(
 
 fn edits(prompt: &Prompt, facts: &Facts) -> Result<Schema> {
     let item = Schema::object()
-        .optional(
-            LINES,
-            Schema::array(Schema::string()).describe(prompt.param(LINES, facts)?),
+        .param(
+            OLD_STRING,
+            Schema::string().describe(prompt.param(OLD_STRING, facts)?),
+        )
+        .param(
+            NEW_STRING,
+            Schema::string().describe(prompt.param(NEW_STRING, facts)?),
         )
         .optional(
-            AFTER,
-            Schema::string().describe(prompt.param(AFTER, facts)?),
+            OLD_STRING_END,
+            Schema::string().describe(prompt.param(OLD_STRING_END, facts)?),
         )
         .optional(
-            BEFORE,
-            Schema::string().describe(prompt.param(BEFORE, facts)?),
+            REPLACE_ALL,
+            Schema::boolean().describe(prompt.param(REPLACE_ALL, facts)?),
         )
-        .param(TEXT, Schema::string().describe(prompt.param(TEXT, facts)?))
         .closed();
     Ok(Schema::array(item).describe(prompt.param(EDITS, facts)?))
 }
@@ -138,11 +121,6 @@ fn run(access: &FileAccess, input: Value) -> std::result::Result<Reply, String> 
         .map_err(|error| error.to_string())?;
 
     Ok(edit_reply(access.aside.as_ref(), outcome))
-}
-
-fn anchor(text: &str) -> std::result::Result<Anchor, String> {
-    text.parse()
-        .map_err(|error: rikka_file_edit::InvalidAnchor| error.to_string())
 }
 
 fn edit_reply(aside: &dyn PathInstructions, outcome: EditOutcome) -> Reply {

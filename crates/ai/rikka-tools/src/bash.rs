@@ -9,7 +9,6 @@ use serde::Deserialize;
 use crate::error::Result;
 use crate::jobs::Jobs;
 use crate::known;
-use crate::listing::listing;
 use crate::logs::{Log, Logs};
 use crate::look::look;
 use crate::machine::Machine;
@@ -127,19 +126,7 @@ impl Bash {
         kill_guard.disarm();
 
         let output = running.output(room);
-        let output = match (self.reach, builds) {
-            (Reach::Working, false) => self.anchored(&args.command, output).await?,
-            _ => output,
-        };
         Ok(command_reply(ended, &output, log, builds, room))
-    }
-
-    async fn anchored(&self, command: &str, output: String) -> std::result::Result<String, String> {
-        let listing = listing(command).except(self.logs.folder().display().to_string());
-        let files = Arc::clone(&self.files);
-        tokio::task::spawn_blocking(move || files.anchor(&listing, &output))
-            .await
-            .map_err(|error| format!("failed to anchor the output: {error}"))
     }
 }
 

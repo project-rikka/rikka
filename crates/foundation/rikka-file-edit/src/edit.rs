@@ -1,54 +1,61 @@
-use crate::anchor::Anchor;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    pub(crate) old: String,
+    pub(crate) new: String,
+    pub(crate) extent: Extent,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Edit {
-    Replace {
-        first: Anchor,
-        last: Anchor,
-        text: String,
-    },
-    InsertAfter {
-        anchor: Anchor,
-        text: String,
-    },
-    InsertBefore {
-        anchor: Anchor,
-        text: String,
-    },
+pub(crate) enum Extent {
+    Once,
+    Through(String),
+    Everywhere,
 }
 
 impl Edit {
-    pub(crate) fn text(&self) -> &str {
-        match self {
-            Edit::Replace { text, .. }
-            | Edit::InsertAfter { text, .. }
-            | Edit::InsertBefore { text, .. } => text,
+    #[must_use]
+    pub fn new(old: impl Into<String>, new: impl Into<String>) -> Edit {
+        Edit {
+            old: unix_lines(old.into()),
+            new: unix_lines(new.into()),
+            extent: Extent::Once,
         }
     }
 
-    pub(crate) fn anchors(&self) -> Vec<Anchor> {
-        match self {
-            Edit::Replace { first, last, .. } if first == last => vec![*first],
-            Edit::Replace { first, last, .. } => vec![*first, *last],
-            Edit::InsertAfter { anchor, .. } | Edit::InsertBefore { anchor, .. } => vec![*anchor],
+    #[must_use]
+    pub fn through(self, end: impl Into<String>) -> Edit {
+        Edit {
+            extent: Extent::Through(unix_lines(end.into())),
+            ..self
         }
     }
 
-    pub(crate) fn moved(&self, mut to: impl FnMut(Anchor) -> Option<Anchor>) -> Option<Edit> {
-        Some(match self {
-            Edit::Replace { first, last, text } => Edit::Replace {
-                first: to(*first)?,
-                last: to(*last)?,
-                text: text.clone(),
-            },
-            Edit::InsertAfter { anchor, text } => Edit::InsertAfter {
-                anchor: to(*anchor)?,
-                text: text.clone(),
-            },
-            Edit::InsertBefore { anchor, text } => Edit::InsertBefore {
-                anchor: to(*anchor)?,
-                text: text.clone(),
-            },
-        })
+    #[must_use]
+    pub fn everywhere(self) -> Edit {
+        Edit {
+            extent: Extent::Everywhere,
+            ..self
+        }
+    }
+}
+
+pub(crate) fn subject(index: usize, count: usize) -> String {
+    match count {
+        1 => "the edit".to_owned(),
+        _ => format!("edit {}", index + 1),
+    }
+}
+
+pub(crate) fn owner(index: usize, count: usize) -> String {
+    let subject = subject(index, count);
+    let mut characters = subject.chars();
+    let initial = characters.next().map(|first| first.to_ascii_uppercase());
+    format!("{}{}'s ", initial.unwrap_or_default(), characters.as_str())
+}
+
+fn unix_lines(text: String) -> String {
+    match text.contains('\r') {
+        true => text.replace("\r\n", "\n"),
+        false => text,
     }
 }

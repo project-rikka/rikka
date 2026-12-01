@@ -1,6 +1,6 @@
 use rikka_file_edit::Edit;
 
-use crate::support::{Project, anchor};
+use crate::support::Project;
 
 #[test]
 fn write_creates_parents_and_keeps_line_endings() {
@@ -32,13 +32,7 @@ fn rejects_paths_outside_workspace() {
 
     assert!(
         project
-            .edit(
-                "../escaped.rs",
-                vec![Edit::InsertAfter {
-                    anchor: anchor("1#ab"),
-                    text: "b".to_owned(),
-                }]
-            )
+            .edit("../escaped.rs", vec![Edit::new("a", "b")])
             .is_err()
     );
     assert!(project.files.write("../escaped.rs", "x").is_err());

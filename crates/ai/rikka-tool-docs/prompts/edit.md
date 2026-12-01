@@ -3,17 +3,18 @@ name = "Edit"
 
 [params]
 path = "Relative to the working folder."
-edits = "Changes to the file, each setting exactly one of `lines`, `after` or `before`; all apply or none do."
-lines = "Anchor of the one line to replace, or anchors of the first and last line of a range."
-after = "Anchor of the line the text goes after."
-before = "Anchor of the line the text goes before."
-text = "The new lines joined by `\\n`, without anchors; a trailing `\\n` adds an empty line. Empty `text` deletes a `lines` range, or inserts one empty line after or before."
+edits = "Replacements in this file, each matched against the file as it was before the call; all apply or none do."
+old_string = "Text to replace, exactly as in the file and without line-number prefixes: the fewest lines that occur only once."
+new_string = "What `old_string` becomes; empty deletes it."
+old_string_end = "Makes a span: everything from `old_string` through the end of this text is replaced, so a long block needs only its first and last lines. Exactly one span may fit."
+replace_all = "Replace every occurrence of `old_string` rather than exactly one."
 +++
 
-Changes lines of an existing file by their anchors; `{{write_tool}}` creates or replaces whole files.
+Replaces text in an existing file; `{{write_tool}}` creates or replaces whole files.
 
-- An anchor is a line number with its tag, like `12#ab`. Numbered rows of working-folder files in `{{bash_tool}}` output (`cat -n`, `rg -n`, `grep -n`) and every edit result print it before each line; copy number and tag together from one row. The tag is a hash of that line: never guess one or take it from a neighbouring row. A line you have not seen tagged, such as one read without numbers or in a file you just wrote, needs a numbered read first. Rows cut short or renumbered (`cut`, `sed -n … | cat -n`) carry no tag.
-- `text` is exactly what the lines become or what goes in: leave out the kept lines beside it, including an `after` or `before` line, and write every blank line the result needs.
-- Make every change to a file in one call. All its anchors refer to the file before the call, so edits never shift each other, but they may not overlap. After an edit, send anchors exactly as you were shown them, never with line numbers shifted by hand: anchors from an earlier listing are moved to where their lines went, and the result names the moves.
-- A refusal writes nothing and shows the lines involved with current anchors: a stale or mistyped anchor, overlapping edits, a kept line repeated, or new syntax errors. Fix the call from it; do not reread the file.
-- The result shows each changed place with two lines either side and fresh anchors; check every seam there. Line endings and byte-order mark are kept.
+- Copy `old_string` from a numbered read in `{{bash_tool}}` or from an edit result, leaving out each row's prefix (spaces, number, tab). Keep both strings small: the lines that change plus only what makes `old_string` unique, never unchanged padding before or after.
+- For a block longer than a few lines, give its first lines as `old_string` and its last lines as `old_string_end` instead of copying it whole.
+- Make every change to a file in one call, as several `edits`. Each is matched against the file before the call, so they never shift each other, but they may not overlap. Edits to different files can go in parallel calls.
+- Text that differs from the file only in trailing whitespace, indentation or typographic quotes, dashes and spaces still matches when it fits one place: the result names how, `new_string` is re-indented to the file, and lines left as they were keep the file's own text.
+- A refusal writes nothing and says why: text not found (with the closest lines and the first line that differs), found more than once (with their lines), overlapping edits, copied line numbers, a line beside the change repeated, or new syntax errors. Fix the call from it; do not reread the file.
+- The result shows each changed place with two lines either side; check every seam there. Line endings and byte-order mark are kept.

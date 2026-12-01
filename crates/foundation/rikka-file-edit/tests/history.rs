@@ -1,4 +1,4 @@
-use rikka_file_edit::{EditRequest, History};
+use rikka_file_edit::{Edit, EditRequest, History};
 
 use crate::support::Project;
 
@@ -22,7 +22,7 @@ fn rewind_restores_checkpoint_state() {
     recorded
         .edit(&EditRequest {
             path: "a.txt",
-            edits: vec![project.lines("a.txt", 1, 1, "three")],
+            edits: vec![Edit::new("two and a half", "three")],
         })
         .expect("edited");
     recorded
