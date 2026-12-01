@@ -5,6 +5,6 @@ name = "Skill"
 skill = "The exact name of a skill listed under Skills in your instructions."
 +++
 
-Loads a listed skill's instructions and the inventory of its supporting files. Load a skill before doing work it matches, none when none matches, and each at most once; never claim a skill you did not load.
+Loads a skill's instructions and the list of its supporting files. Load a skill before work it matches, each at most once; never claim one you did not load.
 
-- Supporting files are listed, not read, with paths relative to the skill folder. Read or run one only when the skill says to.
+- Supporting files are listed relative to the skill folder, not read; read or run one only when the skill says to.

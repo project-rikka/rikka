@@ -11,4 +11,4 @@ max_results = "Maximum word-search results; {{results}} by default."
 
 Loads the declarations of deferred tools, listed in your instructions, so they can be called for the rest of the conversation.
 
-Each connected MCP server keeps its tools here as one kit under its name. A server's instructions arrive in an `<instructions>` block the first time any of its tools loads; follow them while using it.
+Each connected MCP server is one kit under its name. Its instructions arrive in an `<instructions>` block when its first tool loads.
