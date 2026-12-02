@@ -171,13 +171,9 @@ public final class LegacyPick {
 
 	private static Vec3 eyePosition(Entity camera, float partialTicks) {
 		if (partialTicks == WHOLE_TICK && ServerVersion.atMost(ProtocolVersion.v1_16_4)) {
-			return new Vec3(camera.getX(), camera.getY() + camera.getEyeHeight(), camera.getZ());
+			return new Vec3(camera.getX(), camera.getEyeY(), camera.getZ());
 		}
-		return new Vec3(
-			camera.xo + (camera.getX() - camera.xo) * partialTicks,
-			camera.yo + (camera.getY() - camera.yo) * partialTicks + camera.getEyeHeight(),
-			camera.zo + (camera.getZ() - camera.zo) * partialTicks
-		);
+		return camera.getEyePosition(partialTicks);
 	}
 
 	private static Vec3 look(Entity camera, float partialTicks) {

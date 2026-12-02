@@ -51,6 +51,13 @@ public final class LegacyEyeHeight {
 		return feetY + of(entity, current);
 	}
 
+	public static double eyeY(Entity entity, double feetY, float current, float partialTicks) {
+		if (ServerVersion.atMost(ProtocolVersion.v1_7_6)) {
+			return feetY + current - (entity instanceof LegacyEyeDrop legacy ? legacy.rikka$eyeDrop(partialTicks) : 0.0F);
+		}
+		return feetY + of(entity, current);
+	}
+
 	private static float eyeDrop(Entity entity) {
 		return entity instanceof LegacyEyeDrop legacy ? legacy.rikka$eyeDrop() : 0.0F;
 	}

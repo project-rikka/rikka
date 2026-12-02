@@ -87,6 +87,9 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 	private float rikka$eyeDrop;
 
 	@Unique
+	private float rikka$eyeDropOld;
+
+	@Unique
 	private boolean rikka$sneakingReported;
 
 	@Unique
@@ -126,6 +129,16 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 	@Override
 	public float rikka$eyeDrop() {
 		return this.rikka$eyeDrop;
+	}
+
+	@Override
+	public float rikka$eyeDrop(float partialTicks) {
+		return Mth.lerp(partialTicks, this.rikka$eyeDropOld, this.rikka$eyeDrop);
+	}
+
+	@Inject(method = "tick", at = @At("HEAD"))
+	private void rikka$rememberEyeDrop(CallbackInfo callback) {
+		this.rikka$eyeDropOld = this.rikka$eyeDrop;
 	}
 
 	@Inject(method = "<init>", at = @At("RETURN"))

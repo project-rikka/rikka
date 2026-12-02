@@ -317,7 +317,7 @@ abstract class EntityMixin implements LegacyFluidCurrents {
 		if (!LegacyEyeHeight.appliesTo(self)) {
 			return eye;
 		}
-		return new Vec3(eye.x, LegacyEyeHeight.eyeY(self, Mth.lerp(partialTicks, self.yo, self.getY()), this.eyeHeight), eye.z);
+		return new Vec3(eye.x, LegacyEyeHeight.eyeY(self, Mth.lerp(partialTicks, self.yo, self.getY()), this.eyeHeight, partialTicks), eye.z);
 	}
 
 	@WrapOperation(
