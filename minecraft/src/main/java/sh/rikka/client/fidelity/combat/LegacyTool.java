@@ -18,8 +18,8 @@ public record LegacyTool(Kind kind, Tier tier) {
 		return this.tier.speed;
 	}
 
-	public boolean reaches(int level) {
-		return this.tier.level >= level;
+	public boolean reaches(Tier required) {
+		return this.tier.level >= required.level;
 	}
 
 	private static Map<Item, LegacyTool> tools() {

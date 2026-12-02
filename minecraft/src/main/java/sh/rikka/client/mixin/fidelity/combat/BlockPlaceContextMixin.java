@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import sh.rikka.client.fidelity.combat.LegacyBlockClasses;
+import sh.rikka.client.fidelity.movement.LegacyEyeHeight;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(BlockPlaceContext.class)
@@ -36,7 +37,7 @@ abstract class BlockPlaceContextMixin {
 		Player player = context.getPlayer();
 		BlockPos pos = context.getClickedPos();
 		if (rikka$nearColumn(player, pos)) {
-			double eyeY = player.getY() + player.getEyeHeight(player.getPose());
+			double eyeY = LegacyEyeHeight.placementEyeY(player);
 			if (eyeY - pos.getY() > VERTICAL_FACING_REACH) {
 				callback.setReturnValue(Direction.DOWN);
 				return;

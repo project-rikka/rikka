@@ -16,20 +16,15 @@ import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BaseTorchBlock;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.EndRodBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.LadderBlock;
-import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
-import net.minecraft.world.level.block.ShulkerBoxBlock;
-import net.minecraft.world.level.block.StainedGlassBlock;
-import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
 
@@ -72,21 +67,5 @@ public final class LegacyBlockClasses {
 			|| block instanceof CropBlock
 			|| block instanceof StemBlock
 			|| block instanceof NetherWartBlock;
-	}
-
-	public static boolean refusesAttachment(Block block) {
-		return block instanceof ShulkerBoxBlock
-			|| block instanceof LeavesBlock
-			|| block instanceof TrapDoorBlock
-			|| block instanceof StainedGlassBlock
-			|| block == Blocks.BEACON
-			|| block == Blocks.CAULDRON
-			|| block == Blocks.GLASS
-			|| block == Blocks.GLOWSTONE
-			|| block == Blocks.ICE
-			|| block == Blocks.SEA_LANTERN
-			|| block == Blocks.PISTON
-			|| block == Blocks.STICKY_PISTON
-			|| block == Blocks.PISTON_HEAD;
 	}
 }

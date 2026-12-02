@@ -8,7 +8,7 @@ import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import sh.rikka.client.fidelity.combat.LegacyBlockClasses;
+import sh.rikka.client.fidelity.collision.LegacyBlockProperties;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(LadderBlock.class)
@@ -19,6 +19,6 @@ abstract class LadderBlockMixin {
 			return survives;
 		}
 		BlockPos support = pos.relative(state.getValue(LadderBlock.FACING).getOpposite());
-		return !LegacyBlockClasses.refusesAttachment(level.getBlockState(support).getBlock());
+		return !LegacyBlockProperties.refusesAttachment(level.getBlockState(support).getBlock());
 	}
 }

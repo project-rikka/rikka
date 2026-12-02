@@ -18,9 +18,6 @@ public final class LegacyTools {
 	private static final float SWORD_ON_PLANTS = 1.5F;
 	private static final float SHEARS_ON_LEAVES = 15.0F;
 	private static final float SHEARS_ON_WOOL = 5.0F;
-	private static final int DIAMOND_LEVEL = 3;
-	private static final int IRON_LEVEL = 2;
-	private static final int STONE_LEVEL = 1;
 
 	private static final Set<Block> RAILS = blocks(Blocks.RAIL, Blocks.POWERED_RAIL, Blocks.DETECTOR_RAIL, Blocks.ACTIVATOR_RAIL);
 	private static final Set<Block> SHULKER_BOXES = union(blocks(Blocks.SHULKER_BOX), Set.copyOf(Blocks.DYED_SHULKER_BOX.asList()));
@@ -108,13 +105,13 @@ public final class LegacyTools {
 
 	private static boolean pickaxeHarvests(LegacyTool tool, Block block) {
 		if (NEEDS_DIAMOND.contains(block)) {
-			return tool.reaches(DIAMOND_LEVEL);
+			return tool.reaches(LegacyTool.Tier.DIAMOND);
 		}
 		if (NEEDS_IRON.contains(block)) {
-			return tool.reaches(IRON_LEVEL);
+			return tool.reaches(LegacyTool.Tier.IRON);
 		}
 		if (NEEDS_STONE.contains(block)) {
-			return tool.reaches(STONE_LEVEL);
+			return tool.reaches(LegacyTool.Tier.STONE);
 		}
 		return material(block) == LegacyMaterial.MINERAL;
 	}

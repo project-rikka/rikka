@@ -37,10 +37,6 @@ abstract class EntityFluidInteractionMixin implements LegacyFluidCurrents {
 	private static final float LEGACY_LAVA_BOX_SHRINK_HORIZONTAL = 0.1F;
 	@Unique
 	private static final float LEGACY_LAVA_BOX_SHRINK_VERTICAL = 0.4F;
-	@Unique
-	private static final float LEGACY_EYE_FLUID_OFFSET = 0.11111111F;
-	@Unique
-	private static final float LEGACY_EYE_FLUID_TOLERANCE = LEGACY_EYE_FLUID_OFFSET * 2.0F;
 
 	@Unique
 	private @Nullable Entity rikka$entity;
@@ -107,30 +103,6 @@ abstract class EntityFluidInteractionMixin implements LegacyFluidCurrents {
 	)
 	private float rikka$legacyEyeFluidHeight(FluidState fluid, BlockGetter level, BlockPos pos, Operation<Float> original) {
 		return ServerVersion.atMost(ProtocolVersion.v26_2) ? fluid.getHeight(level, pos) : original.call(fluid, level, pos);
-	}
-
-	@WrapOperation(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getEyeY()D"))
-	private double rikka$legacyEyeFluidOffset(Entity entity, Operation<Double> original) {
-		double eyeY = original.call(entity);
-		return ServerVersion.between(ProtocolVersion.v1_16, ProtocolVersion.v1_20_3) ? eyeY - LEGACY_EYE_FLUID_OFFSET : eyeY;
-	}
-
-	@Definition(id = "eyeY", local = @Local(type = double.class, name = "eyeY"))
-	@Definition(id = "fluidTopForCamera", local = @Local(type = double.class, name = "fluidTopForCamera"))
-	@Expression("eyeY <= fluidTopForCamera")
-	@ModifyExpressionValue(method = "update", at = @At("MIXINEXTRAS:EXPRESSION"))
-	private boolean rikka$legacyEyeInFluid(
-		boolean original,
-		@Local(name = "eyeY") double eyeY,
-		@Local(name = "fluidBottom") double fluidBottom,
-		@Local(name = "level") BlockGetter level,
-		@Local(name = "fluidState") FluidState fluidState,
-		@Local(name = "mutablePos") BlockPos.MutableBlockPos mutablePos
-	) {
-		if (!ServerVersion.atMost(ProtocolVersion.v1_15_2)) {
-			return original;
-		}
-		return eyeY <= fluidBottom + (fluidState.getHeight(level, mutablePos) + LEGACY_EYE_FLUID_TOLERANCE);
 	}
 
 	@Inject(method = "isInFluid", at = @At("RETURN"), cancellable = true)

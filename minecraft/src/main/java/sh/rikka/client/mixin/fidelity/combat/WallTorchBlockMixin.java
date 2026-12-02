@@ -8,7 +8,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.WallTorchBlock;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import sh.rikka.client.fidelity.combat.LegacyBlockClasses;
+import sh.rikka.client.fidelity.collision.LegacyBlockProperties;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(WallTorchBlock.class)
@@ -18,6 +18,6 @@ abstract class WallTorchBlockMixin {
 		if (!survives || !ServerVersion.atMost(ProtocolVersion.v1_14)) {
 			return survives;
 		}
-		return !LegacyBlockClasses.refusesAttachment(level.getBlockState(pos.relative(facing.getOpposite())).getBlock());
+		return !LegacyBlockProperties.refusesAttachment(level.getBlockState(pos.relative(facing.getOpposite())).getBlock());
 	}
 }
