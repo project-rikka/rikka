@@ -2,9 +2,9 @@ package sh.rikka.client.mods.visual;
 
 import net.minecraft.world.entity.HumanoidArm;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.EnumSetting;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.EnumSetting;
 
 public final class ForceMainHandMod extends Mod {
 	private static volatile @Nullable ForceMainHandMod active;

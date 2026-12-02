@@ -152,6 +152,11 @@ struct VulkanImage {
      * it shows them.
      */
     bool bottom_up{};
+    /**
+     * Whether it is an opaque frame whose alpha channel means nothing, as in most games, so the
+     * surface reads it as fully opaque; otherwise it holds premultiplied alpha.
+     */
+    bool opaque{};
 
     friend bool operator==(const VulkanImage&, const VulkanImage&) = default;
 };
@@ -718,11 +723,11 @@ struct Adopt {
 }
 
 [[nodiscard]] inline rk_vulkan_image convert(const VulkanImage& value) noexcept {
-    return { value.image, value.view, value.format, value.width, value.height, value.layout, value.bottom_up };
+    return { value.image, value.view, value.format, value.width, value.height, value.layout, value.bottom_up, value.opaque };
 }
 
 [[nodiscard]] inline VulkanImage convert(const rk_vulkan_image& value) noexcept {
-    return { value.image, value.view, value.format, value.width, value.height, value.layout, value.bottom_up };
+    return { value.image, value.view, value.format, value.width, value.height, value.layout, value.bottom_up, value.opaque };
 }
 
 inline void check(rk_status status) {

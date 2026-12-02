@@ -7,7 +7,7 @@
 	"environment": "client",
 	"entrypoints": {
 		"preLaunch": [
-			"sh.rikka.client.natives.NativeLibraries"
+			"sh.rikka.client.core.natives.NativeLibraries"
 		],
 		"client": [
 			"sh.rikka.client.RikkaClient"
@@ -17,8 +17,16 @@
 		"rikka.mixins.json",
 		"rikka.culling.mixins.json",
 		"rikka.entity.mixins.json",
+		"rikka.fidelity.collision.mixins.json",
+		"rikka.fidelity.combat.mixins.json",
+		"rikka.fidelity.items.mixins.json",
+		"rikka.fidelity.movement.mixins.json",
+		"rikka.fidelity.visual.mixins.json",
+		"rikka.fidelity.world.mixins.json",
 		"rikka.memory.mixins.json",
+		"rikka.protocol.mixins.json",
 		"rikka.scale.mixins.json",
+		"rikka.serverlist.mixins.json",
 		"rikka.simulation.mixins.json",
 		"rikka.terrain.mixins.json"
 	],

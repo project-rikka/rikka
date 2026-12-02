@@ -513,7 +513,7 @@ impl Painter {
                 texture: image.extent(),
                 turn: Transform::Normal,
                 scene: damage.viewport,
-                underlay: false,
+                underlay: None,
                 space: plan.space,
             };
             self.draw_scene(ctx, draw, frame_target, damage.pass)?;

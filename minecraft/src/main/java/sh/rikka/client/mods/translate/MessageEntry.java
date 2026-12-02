@@ -6,8 +6,8 @@ import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.translate.TranslationFailure;
-import sh.rikka.client.translate.markup.Segment;
+import sh.rikka.client.service.translate.TranslationFailure;
+import sh.rikka.client.service.translate.markup.Segment;
 
 final class MessageEntry {
 	private final int id;

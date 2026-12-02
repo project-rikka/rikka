@@ -20,7 +20,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkPhysicalDeviceFeatures2;
 import os.rikka.VulkanImage;
-import sh.rikka.client.mixin.VulkanDeviceAccessor;
+import sh.rikka.client.mixin.vulkan.VulkanDeviceAccessor;
 
 public final class RikkaVulkan {
 	public static final int API_VERSION = VK13.VK_API_VERSION_1_3;
@@ -86,6 +86,7 @@ public final class RikkaVulkan {
 			texture.getWidth(0),
 			texture.getHeight(0),
 			VK10.VK_IMAGE_LAYOUT_GENERAL,
+			true,
 			true
 		);
 	}

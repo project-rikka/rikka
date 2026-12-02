@@ -13,8 +13,9 @@ import os.rikka.EmbeddedSurfaceBuilder;
 import os.rikka.Embedding;
 import os.rikka.ThemeBackground;
 import sh.rikka.client.RikkaClient;
-import sh.rikka.client.config.Preferences;
-import sh.rikka.client.mixin.FrontendGpuDeviceAccessor;
+import sh.rikka.client.core.config.Preferences;
+import sh.rikka.client.mixin.vulkan.FrontendGpuDeviceAccessor;
+import sh.rikka.client.ui.hud.HudLayer;
 
 public final class RikkaUi {
 	private static @Nullable RikkaUi current;

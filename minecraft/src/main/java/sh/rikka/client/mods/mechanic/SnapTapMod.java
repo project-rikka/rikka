@@ -5,8 +5,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
 
 public final class SnapTapMod extends Mod {
 	private static volatile @Nullable SnapTapMod active;

@@ -12,13 +12,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.ColorSetting;
-import sh.rikka.client.setting.DoubleSetting;
-import sh.rikka.client.setting.EnumSetting;
-import sh.rikka.client.setting.IntSetting;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.ColorSetting;
+import sh.rikka.client.core.setting.DoubleSetting;
+import sh.rikka.client.core.setting.EnumSetting;
+import sh.rikka.client.core.setting.IntSetting;
 
 public final class ChunkBordersMod extends Mod {
 	private static final int CHUNK = SectionPos.SECTION_SIZE;

@@ -15,6 +15,7 @@ windows_zip(
 fabric_mod(
     name = "rikka",
     srcs = glob(["src/main/java/**/*.java"]),
+    jars = ["@minecraft//:protocol_translation"],
     natives = {":windows_natives": "natives/windows-x86_64.zip"},
     deps = ["//sdk/bindings/java"],
     resources = glob(["src/main/resources/**"]),

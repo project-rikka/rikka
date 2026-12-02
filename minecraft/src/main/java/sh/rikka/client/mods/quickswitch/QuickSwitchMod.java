@@ -10,15 +10,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.event.CancellableEvent;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.InputAction;
-import sh.rikka.client.events.KeyInputEvent;
-import sh.rikka.client.events.MouseInputEvent;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.KeybindSetting;
+import sh.rikka.client.core.event.CancellableEvent;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.InputAction;
+import sh.rikka.client.game.event.KeyInputEvent;
+import sh.rikka.client.game.event.MouseInputEvent;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.KeybindSetting;
 
 public final class QuickSwitchMod extends Mod {
 	private final Map<HotbarItem, KeybindSetting> binds = new EnumMap<>(HotbarItem.class);

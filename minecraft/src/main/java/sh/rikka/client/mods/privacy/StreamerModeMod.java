@@ -15,15 +15,15 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.DisconnectEvent;
-import sh.rikka.client.events.TickEvent;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.EnumSetting;
-import sh.rikka.client.setting.Setting;
-import sh.rikka.client.setting.StringSetting;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.DisconnectEvent;
+import sh.rikka.client.game.event.TickEvent;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.EnumSetting;
+import sh.rikka.client.core.setting.Setting;
+import sh.rikka.client.core.setting.StringSetting;
 
 public final class StreamerModeMod extends Mod {
 	private static final int NAME_LENGTH = 32;

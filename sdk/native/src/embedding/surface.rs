@@ -5,7 +5,7 @@ use std::sync::Arc;
 use ash::vk::{self, Handle};
 use rikka_app::Sender;
 use rikka_app::embedded::{Embedded, Embedding, SurfaceBackground, SurfaceId};
-use rikka_renderer::{ExternalImage, Transform};
+use rikka_renderer::{ExternalAlpha, ExternalImage, Transform};
 use rikka_ui::{Event, Handler, Size};
 
 use crate::abi::violation;
@@ -165,6 +165,7 @@ fn external_image(target: ffi::VulkanImage) -> ExternalImage {
         height,
         layout,
         bottom_up,
+        opaque,
     } = target;
     if image == 0 || view == 0 {
         violation("the target image or its view is NULL");
@@ -185,6 +186,10 @@ fn external_image(target: ffi::VulkanImage) -> ExternalImage {
         transform: match bottom_up {
             true => Transform::Flipped180,
             false => Transform::Normal,
+        },
+        alpha: match opaque {
+            true => ExternalAlpha::Opaque,
+            false => ExternalAlpha::Premultiplied,
         },
     }
 }

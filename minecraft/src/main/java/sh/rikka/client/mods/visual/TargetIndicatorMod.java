@@ -10,10 +10,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import org.jspecify.annotations.Nullable;
 import sh.rikka.client.RikkaClient;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.ColorSetting;
-import sh.rikka.client.setting.DoubleSetting;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.ColorSetting;
+import sh.rikka.client.core.setting.DoubleSetting;
 
 public final class TargetIndicatorMod extends Mod {
 	private static final int SEGMENTS = 48;

@@ -61,7 +61,7 @@ final class TerrainCache implements AutoCloseable {
 		this.dirty.clear();
 	}
 
-	void refresh(ClientLevel level, int centerX, int centerZ, int radius, int ceiling, TerrainColors colors) {
+	void refresh(ClientLevel level, int centerX, int centerZ, int radius, int ceiling) {
 		TerrainAtlas atlas = atlas();
 		if (level != this.level) {
 			this.level = level;
@@ -71,7 +71,7 @@ final class TerrainCache implements AutoCloseable {
 		if (this.dirty.size() > DIRTY_PRUNE_THRESHOLD) {
 			prune(centerX, centerZ, radius);
 		}
-		long key = (long) this.generation << 40 ^ (long) colors.ordinal() << 32 ^ (ceiling & 0xFFFFFFFFL);
+		long key = (long) this.generation << 32 ^ (ceiling & 0xFFFFFFFFL);
 		long deadline = Util.getNanos() + SCAN_BUDGET_NANOS;
 		ClientChunkCache chunks = level.getChunkSource();
 		for (int ring = 0; ring <= radius; ring++) {
@@ -79,7 +79,7 @@ final class TerrainCache implements AutoCloseable {
 				boolean edgeRow = dz == -ring || dz == ring;
 				int step = edgeRow ? 1 : ring * 2;
 				for (int dx = -ring; dx <= ring; dx += Math.max(step, 1)) {
-					if (!visit(level, chunks, atlas, centerX + dx, centerZ + dz, ceiling, colors, key, deadline)) {
+					if (!visit(level, chunks, atlas, centerX + dx, centerZ + dz, ceiling, key, deadline)) {
 						return;
 					}
 				}
@@ -94,7 +94,6 @@ final class TerrainCache implements AutoCloseable {
 		int chunkX,
 		int chunkZ,
 		int ceiling,
-		TerrainColors colors,
 		long key,
 		long deadline
 	) {
@@ -120,7 +119,7 @@ final class TerrainCache implements AutoCloseable {
 		}
 		LevelChunk north = chunks.getChunk(chunkX, chunkZ - 1, ChunkStatus.FULL, false);
 		LevelChunk west = chunks.getChunk(chunkX - 1, chunkZ, ChunkStatus.FULL, false);
-		atlas.write(chunkX, chunkZ, key, this.scanner.scan(level, chunk, north, west, ceiling, colors, this.palette));
+		atlas.write(chunkX, chunkZ, key, this.scanner.scan(level, chunk, north, west, ceiling, this.palette));
 		this.dirty.remove(pos);
 		return true;
 	}

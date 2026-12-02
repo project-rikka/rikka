@@ -50,7 +50,7 @@ import org.joml.Matrix4fStack;
 import org.joml.Vector4f;
 import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mixin.LevelExtractorInvoker;
+import sh.rikka.client.mixin.render.LevelExtractorInvoker;
 import sh.rikka.client.render.terrain.TerrainRenderer;
 import sh.rikka.client.render.terrain.TerrainView;
 

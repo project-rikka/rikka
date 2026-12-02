@@ -17,16 +17,16 @@ import org.jspecify.annotations.Nullable;
 import os.rikka.Element;
 import os.rikka.View;
 import sh.rikka.client.RikkaClient;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.ResourceReloadEvent;
-import sh.rikka.client.hud.style.HudLook;
-import sh.rikka.client.mod.HudCanvas;
-import sh.rikka.client.mod.OverlayHudMod;
-import sh.rikka.client.render.GuiMesh;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.DoubleSetting;
-import sh.rikka.client.setting.IntSetting;
-import sh.rikka.client.setting.ScreenPosition;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.ResourceReloadEvent;
+import sh.rikka.client.ui.hud.style.HudLook;
+import sh.rikka.client.core.mod.HudCanvas;
+import sh.rikka.client.core.mod.OverlayHudMod;
+import sh.rikka.client.render.gui.GuiMesh;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.DoubleSetting;
+import sh.rikka.client.core.setting.IntSetting;
+import sh.rikka.client.core.setting.ScreenPosition;
 
 public final class RearviewMod extends OverlayHudMod {
 	private static final float WIDTH = 256.0F;

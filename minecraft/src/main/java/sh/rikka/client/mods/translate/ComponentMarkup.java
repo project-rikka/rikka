@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSink;
 import net.minecraft.util.StringDecomposer;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.translate.markup.Segment;
+import sh.rikka.client.service.translate.markup.Segment;
 
 final class ComponentMarkup {
 	private ComponentMarkup() {

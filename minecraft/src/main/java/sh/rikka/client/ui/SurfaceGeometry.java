@@ -4,10 +4,10 @@ import com.mojang.blaze3d.platform.Window;
 import org.lwjgl.sdl.SDLError;
 import org.lwjgl.sdl.SDLVideo;
 import os.rikka.VulkanImage;
-import sh.rikka.client.mod.HudMod;
+import sh.rikka.client.core.mod.HudMod;
 
-record SurfaceGeometry(float width, float height, float scale, float guiScale) {
-	static SurfaceGeometry of(Window window, VulkanImage target, SurfaceScale scale) {
+public record SurfaceGeometry(float width, float height, float scale, float guiScale) {
+	public static SurfaceGeometry of(Window window, VulkanImage target, SurfaceScale scale) {
 		return switch (scale) {
 			case DISPLAY -> scaled(window, target, displayScale(window));
 			case HUD -> scaled(window, target, window.getGuiScale() / HudMod.UNITS_PER_GUI_PIXEL);

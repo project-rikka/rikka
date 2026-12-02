@@ -12,10 +12,10 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkBufferCopy;
 import org.lwjgl.vulkan.VkCommandBuffer;
-import sh.rikka.client.mixin.FrontendGpuDeviceAccessor;
-import sh.rikka.client.mixin.FrontendRenderPassAccessor;
-import sh.rikka.client.mixin.VulkanCommandEncoderInvoker;
-import sh.rikka.client.mixin.VulkanRenderPassAccessor;
+import sh.rikka.client.mixin.vulkan.FrontendGpuDeviceAccessor;
+import sh.rikka.client.mixin.vulkan.FrontendRenderPassAccessor;
+import sh.rikka.client.mixin.vulkan.VulkanCommandEncoderInvoker;
+import sh.rikka.client.mixin.vulkan.VulkanRenderPassAccessor;
 
 public final class VulkanCommands {
 	private static final long STAGING_ALIGNMENT = 4L;

@@ -57,10 +57,11 @@ internal static unsafe partial class Native
         public uint Height;
         public uint Layout;
         public byte BottomUp;
+        public byte Opaque;
 
-        public static VulkanImage From(global::Rikka.VulkanImage value) => new() { Image = value.Image, View = value.View, Format = value.Format, Width = value.Width, Height = value.Height, Layout = value.Layout, BottomUp = value.BottomUp ? (byte)1 : (byte)0 };
+        public static VulkanImage From(global::Rikka.VulkanImage value) => new() { Image = value.Image, View = value.View, Format = value.Format, Width = value.Width, Height = value.Height, Layout = value.Layout, BottomUp = value.BottomUp ? (byte)1 : (byte)0, Opaque = value.Opaque ? (byte)1 : (byte)0 };
 
-        public readonly global::Rikka.VulkanImage ToPublic() => new(Image, View, Format, Width, Height, Layout, BottomUp != 0);
+        public readonly global::Rikka.VulkanImage ToPublic() => new(Image, View, Format, Width, Height, Layout, BottomUp != 0, Opaque != 0);
     }
 
     [LibraryImport(Library, EntryPoint = "rk_string_free")]

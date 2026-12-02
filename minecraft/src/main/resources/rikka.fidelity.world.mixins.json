@@ -1,0 +1,46 @@
+{
+	"required": true,
+	"package": "sh.rikka.client.mixin.fidelity.world",
+	"plugin": "sh.rikka.client.fidelity.world.IncompatibleMixins",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"AccountProfileKeyPairManagerMixin",
+		"BlockBreakAckMixin",
+		"BossBarHealthMixin",
+		"CamelHuskMixin",
+		"ChatPacketsMixin",
+		"ClientCommonPacketListenerImplMixin",
+		"ClientHandshakePacketListenerImplMixin",
+		"ClientLevelMixin",
+		"ClientLocaleMixin",
+		"ClientPacketListenerMixin",
+		"CompressionDecoderMixin",
+		"ConnectScreenConnectorMixin",
+		"DownloadedPackSourceMixin",
+		"EntityLookupMixin",
+		"EntityMixin",
+		"GameModeCommandMixin",
+		"MinecraftMixin",
+		"MinecraftServicesUserApiServiceMixin",
+		"MouseHandlerAccessor",
+		"NamedTagLimiterMixin",
+		"OwnPlayerEntityDataMixin",
+		"PlainCompletionMixin",
+		"RecipeResetMixin",
+		"SDLEventHandlerMixin",
+		"SequenceAckMixin",
+		"ServerStatusPingerListenerMixin",
+		"ServerStatusPingerMixin",
+		"StringUtilMixin",
+		"TagLimiterMixin",
+		"TeleportEntityMixin",
+		"WolfHealthDataMixin",
+		"WolfHealthTrackerRegistrationMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

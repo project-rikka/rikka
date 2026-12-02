@@ -46,7 +46,7 @@ final class Native {
     static final long RECT_Y = RECT.byteOffset(MemoryLayout.PathElement.groupElement("y"));
     static final long RECT_WIDTH = RECT.byteOffset(MemoryLayout.PathElement.groupElement("width"));
     static final long RECT_HEIGHT = RECT.byteOffset(MemoryLayout.PathElement.groupElement("height"));
-    static final StructLayout VULKAN_IMAGE = MemoryLayout.structLayout(JAVA_LONG.withName("image"), JAVA_LONG.withName("view"), JAVA_INT.withName("format"), JAVA_INT.withName("width"), JAVA_INT.withName("height"), JAVA_INT.withName("layout"), JAVA_BOOLEAN.withName("bottom_up"), MemoryLayout.paddingLayout(7));
+    static final StructLayout VULKAN_IMAGE = MemoryLayout.structLayout(JAVA_LONG.withName("image"), JAVA_LONG.withName("view"), JAVA_INT.withName("format"), JAVA_INT.withName("width"), JAVA_INT.withName("height"), JAVA_INT.withName("layout"), JAVA_BOOLEAN.withName("bottom_up"), JAVA_BOOLEAN.withName("opaque"), MemoryLayout.paddingLayout(6));
     static final long VULKAN_IMAGE_IMAGE = VULKAN_IMAGE.byteOffset(MemoryLayout.PathElement.groupElement("image"));
     static final long VULKAN_IMAGE_VIEW = VULKAN_IMAGE.byteOffset(MemoryLayout.PathElement.groupElement("view"));
     static final long VULKAN_IMAGE_FORMAT = VULKAN_IMAGE.byteOffset(MemoryLayout.PathElement.groupElement("format"));
@@ -54,6 +54,7 @@ final class Native {
     static final long VULKAN_IMAGE_HEIGHT = VULKAN_IMAGE.byteOffset(MemoryLayout.PathElement.groupElement("height"));
     static final long VULKAN_IMAGE_LAYOUT = VULKAN_IMAGE.byteOffset(MemoryLayout.PathElement.groupElement("layout"));
     static final long VULKAN_IMAGE_BOTTOM_UP = VULKAN_IMAGE.byteOffset(MemoryLayout.PathElement.groupElement("bottom_up"));
+    static final long VULKAN_IMAGE_OPAQUE = VULKAN_IMAGE.byteOffset(MemoryLayout.PathElement.groupElement("opaque"));
 
     static final MethodHandle RK_STRING_FREE = downcall("rk_string_free", FunctionDescriptor.ofVoid(STRING));
     static final MethodHandle RK_VERSION = downcall("rk_version", FunctionDescriptor.of(JAVA_INT));
@@ -506,11 +507,12 @@ final class Native {
         segment.set(JAVA_INT, VULKAN_IMAGE_HEIGHT, value.height());
         segment.set(JAVA_INT, VULKAN_IMAGE_LAYOUT, value.layout());
         segment.set(JAVA_BOOLEAN, VULKAN_IMAGE_BOTTOM_UP, value.bottomUp());
+        segment.set(JAVA_BOOLEAN, VULKAN_IMAGE_OPAQUE, value.opaque());
         return segment;
     }
 
     static VulkanImage vulkanImage(MemorySegment segment) {
-        return new VulkanImage(segment.get(JAVA_LONG, VULKAN_IMAGE_IMAGE), segment.get(JAVA_LONG, VULKAN_IMAGE_VIEW), segment.get(JAVA_INT, VULKAN_IMAGE_FORMAT), segment.get(JAVA_INT, VULKAN_IMAGE_WIDTH), segment.get(JAVA_INT, VULKAN_IMAGE_HEIGHT), segment.get(JAVA_INT, VULKAN_IMAGE_LAYOUT), segment.get(JAVA_BOOLEAN, VULKAN_IMAGE_BOTTOM_UP));
+        return new VulkanImage(segment.get(JAVA_LONG, VULKAN_IMAGE_IMAGE), segment.get(JAVA_LONG, VULKAN_IMAGE_VIEW), segment.get(JAVA_INT, VULKAN_IMAGE_FORMAT), segment.get(JAVA_INT, VULKAN_IMAGE_WIDTH), segment.get(JAVA_INT, VULKAN_IMAGE_HEIGHT), segment.get(JAVA_INT, VULKAN_IMAGE_LAYOUT), segment.get(JAVA_BOOLEAN, VULKAN_IMAGE_BOTTOM_UP), segment.get(JAVA_BOOLEAN, VULKAN_IMAGE_OPAQUE));
     }
 
     static int modifiers(Set<Modifier> flags) {

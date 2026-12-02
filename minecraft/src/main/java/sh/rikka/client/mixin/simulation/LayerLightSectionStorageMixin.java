@@ -5,7 +5,7 @@ import net.minecraft.world.level.lighting.LayerLightSectionStorage;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import sh.rikka.client.simulation.light.SnapshotLayerStorage;
+import sh.rikka.client.performance.simulation.light.SnapshotLayerStorage;
 
 @Mixin(LayerLightSectionStorage.class)
 abstract class LayerLightSectionStorageMixin {

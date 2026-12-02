@@ -10,8 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import sh.rikka.client.RikkaClient;
-import sh.rikka.client.startup.ClassPreloader;
-import sh.rikka.client.startup.ServerKeyPairs;
+import sh.rikka.client.performance.startup.ClassPreloader;
+import sh.rikka.client.performance.startup.ServerKeyPairs;
 
 @Mixin(Main.class)
 abstract class MainMixin {

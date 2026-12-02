@@ -5,7 +5,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
-import sh.rikka.client.mixin.ChatComponentAccessor;
+import sh.rikka.client.mixin.chat.ChatComponentAccessor;
 
 final class ChatLines {
 	private ChatLines() {

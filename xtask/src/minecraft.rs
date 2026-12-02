@@ -14,9 +14,12 @@ const VERSION_MANIFEST: &str = "https://piston-meta.mojang.com/mc/game/version_m
 const FABRIC_LOADERS: &str = "https://meta.fabricmc.net/v2/versions/loader";
 const FABRIC_MAVEN: &str = "https://maven.fabricmc.net/";
 const MAVEN_CENTRAL: &str = "https://repo1.maven.org/maven2/";
+const VIAVERSION_MAVEN: &str = "https://repo.viaversion.com/";
 
 const FABRIC_LOADER: &str = "net.fabricmc:fabric-loader";
 const VINEFLOWER: &str = "org.vineflower:vineflower";
+const PROTOCOL_TRANSLATORS: [&str; 2] =
+    ["com.viaversion:viaversion-common", "net.raphimc:ViaLegacy"];
 const CLIENT: &str = "com.mojang:minecraft";
 const CLIENT_CLASSIFIER: &str = "client";
 
@@ -39,14 +42,24 @@ pub(crate) fn pin(workspace: &Path, request: Request) -> Result<()> {
     let minecraft = minecraft(request.minecraft.as_deref())?;
     let fabric_loader = fabric_loader(request.loader.as_deref())?;
     let vineflower = vineflower()?;
+    let protocol_translation = protocol_translation()?;
     println!(
-        "pinned Minecraft {}, Fabric Loader {} and Vineflower {}",
-        minecraft.version, fabric_loader.version, vineflower.version
+        "pinned Minecraft {}, Fabric Loader {}, Vineflower {} and {}",
+        minecraft.version,
+        fabric_loader.version,
+        vineflower.version,
+        protocol_translation
+            .libraries
+            .iter()
+            .map(|library| library.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
     );
     let lock = Lock {
         minecraft,
         fabric_loader,
         vineflower,
+        protocol_translation,
     };
     let path = workspace.join(LOCK);
     host::write(&path, format!("{}\n", serde_json::to_string_pretty(&lock)?))?;
@@ -59,6 +72,7 @@ struct Lock {
     minecraft: Minecraft,
     fabric_loader: FabricLoader,
     vineflower: Vineflower,
+    protocol_translation: ProtocolTranslation,
 }
 
 #[derive(Serialize)]
@@ -84,6 +98,11 @@ struct FabricLoader {
 struct Vineflower {
     version: String,
     jar: Artifact,
+}
+
+#[derive(Serialize)]
+struct ProtocolTranslation {
+    libraries: Vec<Artifact>,
 }
 
 #[derive(Serialize)]
@@ -493,21 +512,36 @@ fn loader_library(library: &LoaderLibrary) -> Result<Artifact> {
 }
 
 fn vineflower() -> Result<Vineflower> {
+    let version = maven_release(MAVEN_CENTRAL, VINEFLOWER)?;
+    let jar = maven_artifact(MAVEN_CENTRAL, &format!("{VINEFLOWER}:{version}"))?;
+    Ok(Vineflower { version, jar })
+}
+
+fn protocol_translation() -> Result<ProtocolTranslation> {
+    let libraries = PROTOCOL_TRANSLATORS
+        .iter()
+        .map(|module| {
+            let version = maven_release(VIAVERSION_MAVEN, module)?;
+            maven_artifact(VIAVERSION_MAVEN, &format!("{module}:{version}"))
+        })
+        .collect::<Result<_>>()?;
+    Ok(ProtocolTranslation { libraries })
+}
+
+fn maven_release(repository: &str, module: &str) -> Result<String> {
     let metadata_url = format!(
-        "{MAVEN_CENTRAL}{}/maven-metadata.xml",
-        VINEFLOWER.replace(['.', ':'], "/")
+        "{repository}{}/maven-metadata.xml",
+        module.replace(['.', ':'], "/")
     );
     let metadata = web::text(&metadata_url)?;
     let document = rikka_xml::parse(&metadata)
         .with_context(|| format!("unexpected metadata at {metadata_url}"))?;
-    let version = document
+    document
         .descendants()
         .find(|element| element.name() == "release")
         .map(|element| element.text().into_owned())
         .filter(|release| !release.is_empty())
-        .with_context(|| format!("no release in {metadata_url}"))?;
-    let jar = maven_artifact(MAVEN_CENTRAL, &format!("{VINEFLOWER}:{version}"))?;
-    Ok(Vineflower { version, jar })
+        .with_context(|| format!("no release in {metadata_url}"))
 }
 
 fn maven_artifact(repository: &str, name: &str) -> Result<Artifact> {

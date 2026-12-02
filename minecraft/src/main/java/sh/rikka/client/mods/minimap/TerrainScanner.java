@@ -39,7 +39,6 @@ final class TerrainScanner {
 		@Nullable LevelChunk north,
 		@Nullable LevelChunk west,
 		int ceiling,
-		TerrainColors colors,
 		TerrainPalette palette
 	) {
 		int baseX = chunk.getPos().getMinBlockX();
@@ -50,7 +49,7 @@ final class TerrainScanner {
 		}
 		for (int z = 0; z < CHUNK; z++) {
 			for (int x = 0; x < CHUNK; x++) {
-				column(level, chunk, baseX + x, baseZ + z, z * CHUNK + x, ceiling, colors, palette);
+				column(level, chunk, baseX + x, baseZ + z, z * CHUNK + x, ceiling, palette);
 			}
 		}
 		for (int z = 0; z < CHUNK; z++) {
@@ -64,7 +63,7 @@ final class TerrainScanner {
 		return this.pixels;
 	}
 
-	private void column(ClientLevel level, LevelChunk chunk, int x, int z, int index, int ceiling, TerrainColors colors, TerrainPalette palette) {
+	private void column(ClientLevel level, LevelChunk chunk, int x, int z, int index, int ceiling, TerrainPalette palette) {
 		this.liquid[index] = false;
 		int y = floorY(level, chunk, x, z, ceiling);
 		this.heights[index] = y;
@@ -81,7 +80,7 @@ final class TerrainScanner {
 		BlockState state = chunk.getBlockState(this.cursor);
 		FluidState fluid = state.getFluidState();
 		if (fluid.isEmpty()) {
-			this.pixels[index] = palette.color(colors, level, state, this.cursor);
+			this.pixels[index] = palette.color(level, state, this.cursor);
 			return;
 		}
 		int depth = 0;
@@ -93,13 +92,13 @@ final class TerrainScanner {
 			depth++;
 		} while (this.floor.getY() > level.getMinY() && !below.getFluidState().isEmpty());
 		BlockState surface = state.isFaceSturdy(level, this.cursor, Direction.UP) ? state : fluid.createLegacyBlock();
-		int top = palette.color(colors, level, surface, this.cursor);
+		int top = palette.color(level, surface, this.cursor);
 		if (surface == state) {
 			this.pixels[index] = top;
 			return;
 		}
 		this.liquid[index] = true;
-		int bottom = palette.color(colors, level, below, this.floor);
+		int bottom = palette.color(level, below, this.floor);
 		float opacity = Math.min(WATER_MAX_OPACITY, WATER_BASE_OPACITY + depth * WATER_OPACITY_PER_BLOCK);
 		this.pixels[index] = bottom == 0 ? top : ARGB.srgbLerp(opacity, bottom, top);
 	}

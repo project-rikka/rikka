@@ -2,9 +2,9 @@ package sh.rikka.client.mods.colorsaturation;
 
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.DoubleSetting;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.DoubleSetting;
 
 public final class ColorSaturationMod extends Mod {
 	private static volatile @Nullable ColorSaturationMod active;

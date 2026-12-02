@@ -73,6 +73,11 @@ public final class AnimationHooks {
 		return mod == null || !mod.sneakCamera() ? vanilla : SneakCamera.eyeHeight(mod, entity, previous, vanilla);
 	}
 
+	public static boolean animatesSneakCamera() {
+		OldAnimationsMod mod = OldAnimationsMod.active();
+		return mod != null && mod.sneakCamera();
+	}
+
 	public static boolean heartBlink(boolean blink) {
 		OldAnimationsMod mod = OldAnimationsMod.active();
 		return (mod == null || mod.heartFlash()) && blink;

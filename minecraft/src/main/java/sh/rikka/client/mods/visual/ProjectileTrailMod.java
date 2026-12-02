@@ -7,12 +7,12 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.TickEvent;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.EnumSetting;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.TickEvent;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.EnumSetting;
 
 public final class ProjectileTrailMod extends Mod {
 	private static final double PARTICLE_RANGE_SQR = 32.0 * 32.0;

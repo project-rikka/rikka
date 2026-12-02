@@ -10,7 +10,7 @@ import net.minecraft.server.packs.resources.IoSupplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import sh.rikka.client.resource.legacy.PackArchive;
+import sh.rikka.client.resource.legacy.archive.PackArchive;
 
 record LegacyPackRoot(Path content, byte[] metadata) {
 	private static final Logger LOGGER = LoggerFactory.getLogger(LegacyPackRoot.class);

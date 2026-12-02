@@ -5,8 +5,8 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.ResourceReloadEvent;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.ResourceReloadEvent;
 import sh.rikka.client.mods.boost.BoostFeature;
 
 public final class Skins implements AutoCloseable {

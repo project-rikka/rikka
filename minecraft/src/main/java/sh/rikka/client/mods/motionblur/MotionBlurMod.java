@@ -1,11 +1,11 @@
 package sh.rikka.client.mods.motionblur;
 
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.DoubleSetting;
-import sh.rikka.client.setting.EnumSetting;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.DoubleSetting;
+import sh.rikka.client.core.setting.EnumSetting;
 
 public final class MotionBlurMod extends Mod {
 	private static volatile @Nullable MotionBlurMod active;

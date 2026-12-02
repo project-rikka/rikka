@@ -2,10 +2,10 @@ package sh.rikka.client.mods.boost;
 
 import java.util.EnumMap;
 import java.util.Map;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
 import sh.rikka.client.mods.boost.scale.RenderScale;
-import sh.rikka.client.setting.BoolSetting;
+import sh.rikka.client.core.setting.BoolSetting;
 
 public final class BoostMod extends Mod {
 	private final Map<BoostFeature, BoolSetting> toggles = new EnumMap<>(BoostFeature.class);

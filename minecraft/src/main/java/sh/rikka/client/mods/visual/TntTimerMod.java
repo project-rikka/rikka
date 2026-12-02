@@ -7,11 +7,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.item.PrimedTnt;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.ColorSetting;
-import sh.rikka.client.setting.IntSetting;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.ColorSetting;
+import sh.rikka.client.core.setting.IntSetting;
 
 public final class TntTimerMod extends Mod {
 	private static final float TICKS_PER_SECOND = 20.0F;

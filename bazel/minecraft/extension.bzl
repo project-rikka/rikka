@@ -1,4 +1,4 @@
-"""Fetches what `minecraft/minecraft.lock.json` pins: jars as `@minecraft`, the client's assets as `@minecraft_assets`."""
+"""Fetches what `minecraft/minecraft.lock.json` pins: jars (game, loader, decompiler, protocol translators) as `@minecraft`, the client's assets as `@minecraft_assets`."""
 
 _ASSET_OBJECTS = "https://resources.download.minecraft.net/"
 
@@ -19,6 +19,8 @@ filegroup(name = "fabric_loader", srcs = {fabric_loader})
 filegroup(name = "fabric_loader_development", srcs = {fabric_loader_development})
 
 filegroup(name = "vineflower", srcs = {vineflower})
+
+filegroup(name = "protocol_translation", srcs = {protocol_translation})
 """
 
 _VERSIONS = """MINECRAFT = struct(
@@ -72,6 +74,7 @@ def _minecraft_repository_impl(rctx):
         "fabric_loader": [loader["jar"]] + loader["libraries"],
         "fabric_loader_development": loader["development_libraries"],
         "vineflower": [lock["vineflower"]["jar"]],
+        "protocol_translation": lock["protocol_translation"]["libraries"],
     })))
     rctx.file("versions.bzl", _VERSIONS.format(
         minecraft_version = repr(minecraft["version"]),

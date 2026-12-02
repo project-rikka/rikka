@@ -1,6 +1,6 @@
 package sh.rikka.client.ui;
 
-enum SurfaceScale {
+public enum SurfaceScale {
 	DISPLAY,
 	HUD
 }

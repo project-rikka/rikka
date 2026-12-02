@@ -38,6 +38,7 @@ class VulkanImage(ctypes.Structure):
         ("height", ctypes.c_uint32),
         ("layout", ctypes.c_uint32),
         ("bottom_up", ctypes.c_bool),
+        ("opaque", ctypes.c_bool),
     ]
 
 

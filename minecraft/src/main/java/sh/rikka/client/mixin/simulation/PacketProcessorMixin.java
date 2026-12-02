@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import sh.rikka.client.simulation.packet.ChunkPacketPacer;
-import sh.rikka.client.simulation.packet.PacedPacketProcessor;
+import sh.rikka.client.performance.simulation.packet.ChunkPacketPacer;
+import sh.rikka.client.performance.simulation.packet.PacedPacketProcessor;
 
 @Mixin(PacketProcessor.class)
 abstract class PacketProcessorMixin implements PacedPacketProcessor {

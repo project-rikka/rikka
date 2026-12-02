@@ -292,16 +292,16 @@
         "sha256": "1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab"
       },
       {
-        "name": "org.lwjgl:lwjgl-freetype:3.4.3",
-        "path": "org/lwjgl/lwjgl-freetype/3.4.3/lwjgl-freetype-3.4.3.jar",
-        "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl-freetype/3.4.3/lwjgl-freetype-3.4.3.jar",
-        "sha256": "b331b9d2a29c1b330c3887d33c14dab9d7eed3f763bb8f5ca559eec02d73f075"
+        "name": "org.lwjgl:lwjgl-freetype:3.4.3-mojang-2.15.0",
+        "path": "org/lwjgl/lwjgl-freetype/3.4.3-mojang-2.15.0/lwjgl-freetype-3.4.3-mojang-2.15.0.jar",
+        "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl-freetype/3.4.3-mojang-2.15.0/lwjgl-freetype-3.4.3-mojang-2.15.0.jar",
+        "sha256": "bc04687e8fd103456c45e4febd3f325b4d9703a01b3b6c642277a6f7287b1829"
       },
       {
-        "name": "org.lwjgl:lwjgl-freetype:3.4.3:natives-linux",
-        "path": "org/lwjgl/lwjgl-freetype/3.4.3/lwjgl-freetype-3.4.3-natives-linux.jar",
-        "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl-freetype/3.4.3/lwjgl-freetype-3.4.3-natives-linux.jar",
-        "sha256": "cbc702aa1d9c8fece6fe46a4e606c7c164eb7f0f7ca79f668dd95544db53fb2c"
+        "name": "org.lwjgl:lwjgl-freetype:3.4.3-mojang-2.15.0:natives-linux",
+        "path": "org/lwjgl/lwjgl-freetype/3.4.3-mojang-2.15.0/lwjgl-freetype-3.4.3-mojang-2.15.0-natives-linux.jar",
+        "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl-freetype/3.4.3-mojang-2.15.0/lwjgl-freetype-3.4.3-mojang-2.15.0-natives-linux.jar",
+        "sha256": "d9a30dec04dad96544ce98be8eff1c3887d0e0566abd57cc02e62de115200f74"
       },
       {
         "name": "org.lwjgl:lwjgl-jemalloc:3.4.3",
@@ -426,8 +426,8 @@
     ],
     "asset_index": {
       "id": "34",
-      "url": "https://piston-meta.mojang.com/v1/packages/331e5c80937c9cd79647ab34bdc1cbb5ef09f456/34.json",
-      "sha256": "21db2d168938023edceb1e96a677912eaf424ca935d420cb15bd90680fb00260"
+      "url": "https://piston-meta.mojang.com/v1/packages/68d5b466a6b00596cc86778190e8d175557cb739/34.json",
+      "sha256": "a8a22ac4245b9bba48b351d42542d2f358c8a76bb3a1dfec52c7f55174fa6ebc"
     }
   },
   "fabric_loader": {
@@ -494,5 +494,21 @@
       "url": "https://repo1.maven.org/maven2/org/vineflower/vineflower/1.12.0/vineflower-1.12.0.jar",
       "sha256": "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d"
     }
+  },
+  "protocol_translation": {
+    "libraries": [
+      {
+        "name": "com.viaversion:viaversion-common:5.12.3",
+        "path": "com/viaversion/viaversion-common/5.12.3/viaversion-common-5.12.3.jar",
+        "url": "https://repo.viaversion.com/com/viaversion/viaversion-common/5.12.3/viaversion-common-5.12.3.jar",
+        "sha256": "baae1443e63fb34b8b64ecd3c74277d5fda8ffd98562c16045237c63b6bdc3ef"
+      },
+      {
+        "name": "net.raphimc:ViaLegacy:3.1.0",
+        "path": "net/raphimc/ViaLegacy/3.1.0/ViaLegacy-3.1.0.jar",
+        "url": "https://repo.viaversion.com/net/raphimc/ViaLegacy/3.1.0/ViaLegacy-3.1.0.jar",
+        "sha256": "92ae9376c93aee611c891ba576576a0f501dd8d9c94b3b08f2a2e16a2d9c8e27"
+      }
+    ]
   }
 }

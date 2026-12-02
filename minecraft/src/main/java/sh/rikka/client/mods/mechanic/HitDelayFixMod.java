@@ -1,7 +1,7 @@
 package sh.rikka.client.mods.mechanic;
 
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
 
 public final class HitDelayFixMod extends Mod {
 	private static volatile boolean active;

@@ -205,15 +205,18 @@ class VulkanImage:
     #: Whether its rows run from the bottom up, as in images an OpenGL-style program flips when it
     #: shows them.
     bottom_up: bool
+    #: Whether it is an opaque frame whose alpha channel means nothing, as in most games, so the
+    #: surface reads it as fully opaque; otherwise it holds premultiplied alpha.
+    opaque: bool
 
 
 def _to_vulkan_image(value: VulkanImage) -> _native.VulkanImage:
     _runtime.expect(value, VulkanImage)
-    return _native.VulkanImage(value.image, value.view, value.format, value.width, value.height, value.layout, value.bottom_up)
+    return _native.VulkanImage(value.image, value.view, value.format, value.width, value.height, value.layout, value.bottom_up, value.opaque)
 
 
 def _from_vulkan_image(value: _native.VulkanImage) -> VulkanImage:
-    return VulkanImage(value.image, value.view, value.format, value.width, value.height, value.layout, value.bottom_up)
+    return VulkanImage(value.image, value.view, value.format, value.width, value.height, value.layout, value.bottom_up, value.opaque)
 
 
 class Status(enum.IntEnum):

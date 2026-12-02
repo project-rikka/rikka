@@ -1,6 +1,6 @@
 use ash::vk;
 use rikka_gpu::{ExternalDevice, ExternalHandles, HostSubmit};
-use rikka_renderer::{ExternalImage, Transform};
+use rikka_renderer::{ExternalAlpha, ExternalImage, Transform};
 
 pub(super) const SIDE: u32 = 64;
 
@@ -141,6 +141,7 @@ impl Host {
             height: SIDE,
             layout: vk::ImageLayout::GENERAL,
             transform: Transform::Normal,
+            alpha: ExternalAlpha::Premultiplied,
         }
     }
 

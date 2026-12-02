@@ -6,8 +6,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import sh.rikka.client.simulation.packet.ChunkPacketPacer;
-import sh.rikka.client.simulation.packet.PacedPacketProcessor;
+import sh.rikka.client.performance.simulation.packet.ChunkPacketPacer;
+import sh.rikka.client.performance.simulation.packet.PacedPacketProcessor;
 
 @Mixin(Minecraft.class)
 abstract class MinecraftMixin {

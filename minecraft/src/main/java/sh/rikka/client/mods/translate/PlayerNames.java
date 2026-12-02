@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.translate.markup.Protection;
+import sh.rikka.client.service.translate.markup.Protection;
 
 final class PlayerNames {
 	private @Nullable Protection protection;

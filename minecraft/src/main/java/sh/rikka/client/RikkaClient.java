@@ -6,23 +6,27 @@ import net.minecraft.client.Minecraft;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import sh.rikka.client.config.Preferences;
-import sh.rikka.client.config.ProfileManager;
-import sh.rikka.client.config.ServerProfiles;
-import sh.rikka.client.event.Event;
-import sh.rikka.client.event.EventBus;
-import sh.rikka.client.events.CombatTracker;
-import sh.rikka.client.events.KeyPresses;
-import sh.rikka.client.menu.MenuKeys;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.mod.ModKeybinds;
-import sh.rikka.client.mod.ModManager;
+import sh.rikka.client.core.config.Preferences;
+import sh.rikka.client.core.config.ProfileManager;
+import sh.rikka.client.core.config.ServerProfiles;
+import sh.rikka.client.core.event.Event;
+import sh.rikka.client.core.event.EventBus;
+import sh.rikka.client.fidelity.Fidelity;
+import sh.rikka.client.game.combat.CombatTracker;
+import sh.rikka.client.game.event.KeyPresses;
+import sh.rikka.client.ui.menu.MenuKeys;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.mod.ModKeybinds;
+import sh.rikka.client.core.mod.ModManager;
 import sh.rikka.client.mods.BuiltinMods;
-import sh.rikka.client.music.MusicKeys;
-import sh.rikka.client.music.MusicPlayer;
+import sh.rikka.client.mods.animation.LegacyServerAnimations;
+import sh.rikka.client.mods.animation.OldAnimationsMod;
+import sh.rikka.client.protocol.ProtocolTranslator;
+import sh.rikka.client.service.music.MusicKeys;
+import sh.rikka.client.service.music.MusicPlayer;
 import sh.rikka.client.render.skin.Skins;
-import sh.rikka.client.target.TargetTracker;
-import sh.rikka.client.ui.HudOverlays;
+import sh.rikka.client.game.combat.TargetTracker;
+import sh.rikka.client.ui.hud.HudOverlays;
 import sh.rikka.client.ui.RikkaUi;
 
 public final class RikkaClient implements ClientModInitializer {
@@ -31,6 +35,7 @@ public final class RikkaClient implements ClientModInitializer {
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
 	private static final String MUSIC_FOLDER = "music";
+	private static final String PROTOCOL_FOLDER = "protocol";
 	private static final EventBus EVENTS = new EventBus(RikkaClient::onListenerFailure);
 	private static final TargetTracker TARGETS = new TargetTracker();
 	private static final Skins SKINS = new Skins();
@@ -39,6 +44,7 @@ public final class RikkaClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		FabricLoader loader = FabricLoader.getInstance();
+		ProtocolTranslator.start(loader.getConfigDir().resolve(MOD_ID).resolve(PROTOCOL_FOLDER));
 		ModManager mods = new ModManager(EVENTS);
 		BuiltinMods.register(mods);
 		mods.lock();
@@ -53,6 +59,8 @@ public final class RikkaClient implements ClientModInitializer {
 		EVENTS.subscribe(new KeyPresses(new MenuKeys(preferences)));
 		EVENTS.subscribe(new KeyPresses(new MusicKeys(preferences, music)));
 		EVENTS.subscribe(new ServerProfiles(profiles));
+		EVENTS.subscribe(new LegacyServerAnimations(mods.get(OldAnimationsMod.class)));
+		Fidelity.subscribe(EVENTS);
 		services = new Services(mods, preferences, profiles, music);
 		LOGGER.info("{} initialized with profile {}", NAME, profiles.active());
 	}

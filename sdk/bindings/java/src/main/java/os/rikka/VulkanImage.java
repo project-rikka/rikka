@@ -13,5 +13,7 @@ package os.rikka;
  * @param layout The VkImageLayout it is in.
  * @param bottomUp Whether its rows run from the bottom up, as in images an OpenGL-style program
  * flips when it shows them.
+ * @param opaque Whether it is an opaque frame whose alpha channel means nothing, as in most
+ * games, so the surface reads it as fully opaque; otherwise it holds premultiplied alpha.
  */
-public record VulkanImage(long image, long view, int format, int width, int height, int layout, boolean bottomUp) {}
+public record VulkanImage(long image, long view, int format, int width, int height, int layout, boolean bottomUp, boolean opaque) {}

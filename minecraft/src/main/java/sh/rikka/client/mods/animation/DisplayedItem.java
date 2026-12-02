@@ -5,8 +5,8 @@ import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.world.item.ItemDisplayContext;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mixin.ItemStackRenderStateAccessor;
-import sh.rikka.client.mixin.LayerRenderStateAccessor;
+import sh.rikka.client.mixin.animation.ItemStackRenderStateAccessor;
+import sh.rikka.client.mixin.animation.LayerRenderStateAccessor;
 
 record DisplayedItem(ItemFamily family, Matrix4f display) {
 	static @Nullable DisplayedItem of(ItemStackRenderState state, ItemDisplayContext context) {

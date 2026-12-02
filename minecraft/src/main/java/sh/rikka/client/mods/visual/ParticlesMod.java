@@ -3,13 +3,13 @@ package sh.rikka.client.mods.visual;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.HitEvent;
-import sh.rikka.client.events.PacketEvent;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.EnumSetting;
-import sh.rikka.client.setting.IntSetting;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.HitEvent;
+import sh.rikka.client.game.event.PacketEvent;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.EnumSetting;
+import sh.rikka.client.core.setting.IntSetting;
 
 public final class ParticlesMod extends Mod {
 	private final EnumSetting<ParticleTrigger> criticals = choice("criticals", ParticleTrigger.NATURAL);

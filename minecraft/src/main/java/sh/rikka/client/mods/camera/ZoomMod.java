@@ -3,13 +3,13 @@ package sh.rikka.client.mods.camera;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.MouseScrollEvent;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.DefaultBind;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.DoubleSetting;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.MouseScrollEvent;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.DefaultBind;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.DoubleSetting;
 
 public final class ZoomMod extends Mod {
 	private static final Zoom ZOOM = new Zoom();

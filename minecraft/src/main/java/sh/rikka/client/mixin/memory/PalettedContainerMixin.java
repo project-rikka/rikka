@@ -10,8 +10,8 @@ import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import sh.rikka.client.memory.PalettedContainerAccess;
-import sh.rikka.client.memory.ZeroBitStorages;
+import sh.rikka.client.performance.memory.PalettedContainerAccess;
+import sh.rikka.client.performance.memory.ZeroBitStorages;
 
 @Mixin(PalettedContainer.class)
 abstract class PalettedContainerMixin {
