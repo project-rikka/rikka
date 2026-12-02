@@ -69,6 +69,6 @@ abstract class ChatScreenMixin {
 
 	@Unique
 	private boolean rikka$keepsAutomaticCompletion() {
-		return ServerVersion.newerThan(ProtocolVersion.v1_12_2) || !this.input.getValue().startsWith("/");
+		return ServerVersion.newerThan(ProtocolVersion.v1_12_2);
 	}
 }

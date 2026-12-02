@@ -7,24 +7,19 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.brigadier.ParseResults;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.time.Instant;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.inventory.BookViewScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.CommonListenerCookie;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.arguments.ArgumentSignatures;
-import net.minecraft.network.Connection;
 import net.minecraft.network.chat.LastSeenMessagesTracker;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket;
 import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -33,9 +28,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -48,22 +41,10 @@ abstract class ClientPacketListenerMixin {
 	private static final long UNSALTED = 0L;
 
 	@Shadow
-	@Final
-	@Mutable
-	private Set<PlayerInfo> listedPlayers;
-
-	@Shadow
 	private LastSeenMessagesTracker lastSeenMessages;
 
 	@Shadow
 	public abstract void handleSetSimulationDistance(ClientboundSetSimulationDistancePacket packet);
-
-	@Inject(method = "<init>", at = @At("RETURN"))
-	private void rikka$keepPlayerListOrder(Minecraft minecraft, Connection connection, CommonListenerCookie cookie, CallbackInfo callback) {
-		if (ServerVersion.atMost(ProtocolVersion.v1_19_1)) {
-			this.listedPlayers = new LinkedHashSet<>();
-		}
-	}
 
 	@WrapOperation(
 		method = "handleLogin",
@@ -90,7 +71,7 @@ abstract class ClientPacketListenerMixin {
 
 	@WrapWithCondition(method = "initializeChatSession", at = @At(value = "INVOKE", target = "Lorg/slf4j/Logger;warn(Ljava/lang/String;Ljava/lang/Object;)V"))
 	private boolean rikka$silenceMissingServicesKey(Logger logger, String message, Object name) {
-		return ServerVersion.atLeast(ProtocolVersion.v1_19_4);
+		return ServerVersion.atLeast(ProtocolVersion.v1_20_3);
 	}
 
 	@WrapWithCondition(method = "handlePlayerChat", at = @At(value = "INVOKE", target = "Lorg/slf4j/Logger;error(Ljava/lang/String;Ljava/lang/Object;)V"))
@@ -128,7 +109,7 @@ abstract class ClientPacketListenerMixin {
 		LevelLoadingScreen.Reason reason,
 		@Local(ordinal = 0) ResourceKey<Level> dimension
 	) {
-		return ServerVersion.atLeast(ProtocolVersion.v1_20_3) || dimension != Minecraft.getInstance().player.level().dimension();
+		return ServerVersion.atLeast(ProtocolVersion.v1_20_5) || dimension != Minecraft.getInstance().player.level().dimension();
 	}
 
 	@WrapWithCondition(
