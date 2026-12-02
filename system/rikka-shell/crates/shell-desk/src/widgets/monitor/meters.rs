@@ -1,17 +1,9 @@
-use std::time::Duration;
-
 use desk_layout::Meter;
 use rikka_format::format_bytes;
 use rikka_sysmon::Vitals;
 use rikka_ui::{Label, tr};
 use shell_feeds::percent;
-
-use crate::widgets::monitor::history::Trace;
-
-const DOWN: char = '\u{2193}';
-const UP: char = '\u{2191}';
-const KIBI: f32 = 1024.0;
-const UNITS: [&str; 5] = ["B", "K", "M", "G", "T"];
+use shell_feeds::vitals::{RECEIVE, SEND, Trace, brief_rate, celsius, rate, used_of};
 
 pub(super) struct MeterReading {
     pub(crate) meter: Meter,
@@ -75,16 +67,13 @@ pub(crate) fn gauged(meter: Meter, vitals: &Vitals) -> Option<MeterReading> {
         }
         Meter::Memory => {
             let memory = &vitals.memory;
-            let used = format_bytes(memory.used);
-            let total = format_bytes(memory.total);
-            let detail = tr!(
-                "shell.desk.widget.monitor.of",
-                used = used.as_str(),
-                total = total.as_str(),
-            );
             MeterReading {
                 brief: Some(Label::from(percent(memory.fraction()))),
-                ..gauged(Some(memory.fraction()), used, Some(detail))
+                ..gauged(
+                    Some(memory.fraction()),
+                    format_bytes(memory.used),
+                    Some(used_of(memory.used, memory.total)),
+                )
             }
         }
         Meter::Gpu => {
@@ -100,11 +89,14 @@ pub(crate) fn gauged(meter: Meter, vitals: &Vitals) -> Option<MeterReading> {
         Meter::Network => {
             let traffic = vitals.traffic();
             MeterReading {
-                brief: Some(Label::from(format!("{DOWN}{}", compact(traffic.receive)))),
+                brief: Some(Label::from(format!(
+                    "{RECEIVE}{}",
+                    brief_rate(traffic.receive)
+                ))),
                 ..gauged(
                     None,
-                    format!("{DOWN} {}/s", compact(traffic.receive)),
-                    Some(Label::from(format!("{UP} {}", rate(traffic.send)))),
+                    format!("{RECEIVE} {}/s", brief_rate(traffic.receive)),
+                    Some(Label::from(format!("{SEND} {}", rate(traffic.send)))),
                 )
             }
         }
@@ -127,10 +119,6 @@ pub(crate) fn gauged(meter: Meter, vitals: &Vitals) -> Option<MeterReading> {
     })
 }
 
-fn celsius(degrees: f32) -> String {
-    format!("{degrees:.0} °C")
-}
-
 #[must_use]
 pub(crate) fn named(meter: Meter) -> Label {
     match meter {
@@ -149,41 +137,5 @@ fn short(meter: Meter) -> Label {
         Meter::Gpu => tr!("shell.desk.widget.monitor.short.gpu"),
         Meter::Network => tr!("shell.desk.widget.monitor.short.network"),
         Meter::Disk => tr!("shell.desk.widget.monitor.short.disk"),
-    }
-}
-
-#[must_use]
-pub(crate) fn rate(per_second: f32) -> String {
-    format!("{}/s", format_bytes(per_second.max(0.0) as u64))
-}
-
-fn compact(per_second: f32) -> String {
-    let mut value = per_second.max(0.0);
-    let mut unit = 0;
-    while value >= KIBI && unit + 1 < UNITS.len() {
-        value /= KIBI;
-        unit += 1;
-    }
-    match value < 10.0 && unit > 0 {
-        true => format!("{value:.1}{}", UNITS[unit]),
-        false => format!("{value:.0}{}", UNITS[unit]),
-    }
-}
-
-#[must_use]
-pub(super) fn uptime(up: Duration) -> Label {
-    let minutes = up.as_secs() / 60;
-    let (days, hours, minutes) = (minutes / 1440, minutes / 60 % 24, minutes % 60);
-    match days {
-        0 => tr!(
-            "shell.desk.widget.monitor.up-hours",
-            hours = hours,
-            minutes = minutes,
-        ),
-        _ => tr!(
-            "shell.desk.widget.monitor.up-days",
-            days = days,
-            hours = hours,
-        ),
     }
 }

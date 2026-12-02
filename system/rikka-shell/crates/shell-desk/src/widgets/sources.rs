@@ -6,10 +6,10 @@ use desk_layout::WidgetId;
 use rikka_mpris::Player;
 use rikka_weather::TemperatureUnit;
 use shell_feeds::Feeds;
+use shell_feeds::vitals::History;
 use shell_kit::Feed;
 
 use crate::widgets::audio_capture::AudioCapture;
-use crate::widgets::monitor::History;
 use crate::widgets::note::Drafts;
 use crate::widgets::photos::Shelf;
 use crate::widgets::power::Charging;

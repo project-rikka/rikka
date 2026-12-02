@@ -1,7 +1,6 @@
 use rikka_types::{Point, Rect};
 use rikka_ui::{Family, Layout, PaintCtx, Quad, Style, TextAlign, TextRun, Widget, motion};
-
-use crate::widgets::paint::track::track;
+use shell_feeds::marks::track;
 
 const HOURS: usize = 24;
 const LINE: f32 = 2.0;

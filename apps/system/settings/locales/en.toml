@@ -47,8 +47,16 @@ wallpaper = "Wallpaper"
 
 [settings.appearance.indicators]
 title = "Taskbar indicators"
+weather = "Weather"
+cpu = "Processor usage"
+memory = "Memory usage"
+gpu = "Graphics usage"
+temperature = "Processor temperature"
+disk = "Disk usage"
+network = "Network speed"
 input-method = "Input method"
 ai-usage = "AI usage"
+volume = "Volume level"
 
 [settings.appearance.taskbar-positions]
 top = "Top"

@@ -1,12 +1,13 @@
 use std::sync::{Arc, LazyLock};
 
 use rikka_types::Rect;
-use rikka_ui::{Align, IconSource, ImageSource, Length, Styled, View, motion, palette};
+use rikka_ui::{Align, Element, IconSource, ImageSource, Length, Styled, View, motion, palette};
 use rikka_widgets::{ControlSize, container, icon};
 use shell_kit::highlight_button;
 
 use crate::axis;
-use crate::cluster::{DEPTH, INSET, RADIUS};
+use crate::cluster::{CAPSULE_GAP, DEPTH, INSET, RADIUS};
+use crate::indicators::Kind;
 use crate::state::Bar;
 use crate::status::{self, Status};
 use crate::tray;
@@ -48,15 +49,17 @@ pub(crate) fn workspaces(bar: &Bar) -> impl View {
 #[must_use]
 pub(crate) fn cluster(bar: &Bar) -> impl View {
     let axis = bar.dock().axis();
+    let shared = bar.shared();
     axis::line(axis, tray(bar))
-        .push(indicators(bar))
+        .extend(indicators(bar))
         .push(status::status(Status {
-            daemons: &bar.shared().daemons,
+            daemons: &shared.daemons,
             bell: bar.bell(),
-            percentage: bar.shared().percentage.is_shown(),
-            hovered: bar.is_hovered(),
+            percentage: shared.percentage.is_shown(),
+            volume_level: shared.shelf.shows(Kind::Volume),
             axis,
         }))
+        .gap(CAPSULE_GAP)
         .align_items(Align::Center)
 }
 
@@ -70,12 +73,14 @@ fn tray(bar: &Bar) -> Option<impl View> {
         .map(|chevron| motion::mark(CHEVRON, chevron))
 }
 
-fn indicators(bar: &Bar) -> impl View {
+fn indicators(bar: &Bar) -> Vec<Element> {
     let shelf = &bar.shared().shelf;
     let axis = bar.dock().axis();
-    axis::line(
-        axis,
-        shelf.marks().into_iter().map(|(kind, mark)| {
+    let capsule = palette().surface;
+    shelf
+        .marks(axis)
+        .into_iter()
+        .map(|(kind, mark)| {
             motion::mark(
                 kind,
                 highlight_button(
@@ -83,9 +88,9 @@ fn indicators(bar: &Bar) -> impl View {
                     move |bar: &mut Bar, at: Rect| bar.indicate(kind, at),
                 )
                 .pressed(shelf.is_open(kind))
+                .filled(capsule)
                 .radius(RADIUS),
             )
-        }),
-    )
-    .align_items(Align::Center)
+        })
+        .collect()
 }

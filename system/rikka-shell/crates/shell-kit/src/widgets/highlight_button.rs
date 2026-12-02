@@ -12,8 +12,25 @@ pub struct HighlightButton {
     pressed: bool,
     wide: bool,
     radius: f32,
-    background: Option<Color>,
+    ground: Ground,
     on_press: Handler<(Rect,)>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+enum Ground {
+    #[default]
+    Bare,
+    Over(Color),
+    Filled(Color),
+}
+
+impl Ground {
+    fn base(self) -> Color {
+        match self {
+            Ground::Bare => palette().background,
+            Ground::Over(color) | Ground::Filled(color) => color,
+        }
+    }
 }
 
 pub fn highlight_button<Marker>(
@@ -25,7 +42,7 @@ pub fn highlight_button<Marker>(
         pressed: false,
         wide: false,
         radius: RADIUS,
-        background: None,
+        ground: Ground::Bare,
         on_press: on_press.into_handler(),
     }
 }
@@ -51,7 +68,13 @@ impl HighlightButton {
 
     #[must_use]
     pub fn on_background(mut self, background: Color) -> Self {
-        self.background = Some(background);
+        self.ground = Ground::Over(background);
+        self
+    }
+
+    #[must_use]
+    pub fn filled(mut self, fill: Color) -> Self {
+        self.ground = Ground::Filled(fill);
         self
     }
 }
@@ -70,10 +93,10 @@ impl Widget for HighlightButton {
     fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
         let lit = f32::from(u8::from(ctx.hovered() || self.pressed));
         let share = ctx.animate_curve("lit", lit, motion::HOVER);
-        if share <= 0.0 {
+        if share <= 0.0 && !matches!(self.ground, Ground::Filled(_)) {
             return;
         }
-        let background = self.background.unwrap_or(palette().background);
+        let background = self.ground.base();
         ctx.draw_quad(
             Quad::new(ctx.bounds())
                 .fill(background.mix(theme().hovered(background), share))
@@ -112,6 +135,7 @@ impl std::fmt::Debug for HighlightButton {
         f.debug_struct("HighlightButton")
             .field("pressed", &self.pressed)
             .field("wide", &self.wide)
+            .field("ground", &self.ground)
             .finish_non_exhaustive()
     }
 }

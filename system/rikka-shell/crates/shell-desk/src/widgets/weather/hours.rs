@@ -3,11 +3,11 @@ use std::time::SystemTime;
 use rikka_ui::{Align, Element, Length, Space, Styled, TextAlign, TextStyled, View, palette, tr};
 use rikka_weather::Hour;
 use rikka_widgets::{column, column_of, row_of};
-use shell_feeds::symbol;
+use shell_feeds::{sky, symbol};
 
 use crate::widgets::kit::{monospaced, rolled};
 use crate::widgets::paint::trend;
-use crate::widgets::weather::parts::{SMALL_TEXT, WeatherView, chance, sky, wet};
+use crate::widgets::weather::parts::{SMALL_TEXT, WeatherView, chance, wet};
 
 const SKY: f32 = 18.0;
 

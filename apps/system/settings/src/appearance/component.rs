@@ -16,17 +16,6 @@ use crate::session::Session;
 
 const MATERIAL: &str = "settings-appearance-material";
 
-const INDICATORS: [(appearance::Indicator, &str); 2] = [
-    (
-        appearance::Indicator::InputMethod,
-        "settings.appearance.indicators.input-method",
-    ),
-    (
-        appearance::Indicator::AiUsage,
-        "settings.appearance.indicators.ai-usage",
-    ),
-];
-
 const POSITIONS: Choices = &[
     (
         appearance::TASKBAR_TOP,
@@ -132,7 +121,7 @@ impl Appearance {
         self.domain
             .get::<Vec<String>>(appearance::TASKBAR_INDICATORS)
             .map_or_else(
-                || appearance::Indicator::ALL.to_vec(),
+                || appearance::Indicator::DEFAULT.to_vec(),
                 |value| appearance::Indicator::parse_list(&value),
             )
     }
@@ -213,13 +202,28 @@ fn desktop(appearance: &Appearance) -> impl View {
     .gap(Space::SNUG)
 }
 
+fn indicator_label(indicator: appearance::Indicator) -> &'static str {
+    match indicator {
+        appearance::Indicator::Weather => "settings.appearance.indicators.weather",
+        appearance::Indicator::Cpu => "settings.appearance.indicators.cpu",
+        appearance::Indicator::Memory => "settings.appearance.indicators.memory",
+        appearance::Indicator::Gpu => "settings.appearance.indicators.gpu",
+        appearance::Indicator::Temperature => "settings.appearance.indicators.temperature",
+        appearance::Indicator::Disk => "settings.appearance.indicators.disk",
+        appearance::Indicator::Network => "settings.appearance.indicators.network",
+        appearance::Indicator::InputMethod => "settings.appearance.indicators.input-method",
+        appearance::Indicator::AiUsage => "settings.appearance.indicators.ai-usage",
+        appearance::Indicator::Volume => "settings.appearance.indicators.volume",
+    }
+}
+
 fn indicators(appearance: &Appearance) -> impl View {
     let dimmed = !appearance.taskbar();
     let shown = appearance.indicators();
     column! {
-        for (indicator, label) in INDICATORS {
+        for indicator in appearance::Indicator::ALL {
             field(
-                Label::translated(label),
+                Label::translated(indicator_label(indicator)),
                 switch(shown.contains(&indicator)).on_toggle(
                     move |appearance: &mut Appearance, on: bool| {
                         appearance.show_indicator(indicator, on);

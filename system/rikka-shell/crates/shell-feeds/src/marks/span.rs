@@ -1,12 +1,12 @@
 use rikka_types::{Color, Point, Rect};
 use rikka_ui::{Element, Layout, PaintCtx, Quad, Style, Styled, View, Widget, motion};
 
-use crate::widgets::paint::track::track;
+use crate::marks::track;
 
 const MARK_RING: f32 = 2.0;
 
 #[derive(Debug)]
-pub(crate) struct Span {
+pub struct Span {
     from: f32,
     to: f32,
     mark: Option<f32>,
@@ -15,7 +15,7 @@ pub(crate) struct Span {
 }
 
 #[must_use]
-pub(crate) fn span(from: f32, to: f32, color: Color) -> Span {
+pub fn span(from: f32, to: f32, color: Color) -> Span {
     let (from, to) = (from.clamp(0.0, 1.0), to.clamp(0.0, 1.0));
     Span {
         from: from.min(to),
@@ -28,7 +28,7 @@ pub(crate) fn span(from: f32, to: f32, color: Color) -> Span {
 
 impl Span {
     #[must_use]
-    pub(crate) fn marked(mut self, at: f32) -> Span {
+    pub fn marked(mut self, at: f32) -> Span {
         self.mark = Some(at.clamp(0.0, 1.0));
         self
     }

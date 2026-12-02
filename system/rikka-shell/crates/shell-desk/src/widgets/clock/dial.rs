@@ -5,9 +5,8 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use rikka_types::{Color, Point};
 use rikka_ui::{Element, Layout, Length, PaintCtx, View, Widget, motion};
+use shell_feeds::marks::stroke;
 use shell_kit::{Period, WallClock};
-
-use crate::widgets::paint::stroke;
 
 const FINE_MARKS: f32 = 150.0;
 const FACE_ALPHA: f32 = 0.05;

@@ -71,18 +71,55 @@ impl Choice for TaskbarPosition {
     }
 }
 
+pub const INDICATOR_WEATHER: &str = "weather";
+
+pub const INDICATOR_CPU: &str = "cpu";
+
+pub const INDICATOR_MEMORY: &str = "memory";
+
+pub const INDICATOR_GPU: &str = "gpu";
+
+pub const INDICATOR_TEMPERATURE: &str = "temperature";
+
+pub const INDICATOR_DISK: &str = "disk";
+
+pub const INDICATOR_NETWORK: &str = "network";
+
 pub const INDICATOR_INPUT_METHOD: &str = "input-method";
 
 pub const INDICATOR_AI_USAGE: &str = "ai-usage";
 
+pub const INDICATOR_VOLUME: &str = "volume";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Indicator {
+    Weather,
+    Cpu,
+    Memory,
+    Gpu,
+    Temperature,
+    Disk,
+    Network,
     InputMethod,
     AiUsage,
+    Volume,
 }
 
 impl Indicator {
-    pub const ALL: [Indicator; 2] = [Indicator::InputMethod, Indicator::AiUsage];
+    pub const ALL: [Indicator; 10] = [
+        Indicator::Weather,
+        Indicator::Cpu,
+        Indicator::Memory,
+        Indicator::Gpu,
+        Indicator::Temperature,
+        Indicator::Disk,
+        Indicator::Network,
+        Indicator::InputMethod,
+        Indicator::AiUsage,
+        Indicator::Volume,
+    ];
+
+    pub const DEFAULT: [Indicator; 2] = [Indicator::InputMethod, Indicator::AiUsage];
 
     #[must_use]
     pub fn parse(text: &str) -> Option<Indicator> {
@@ -94,8 +131,16 @@ impl Indicator {
     #[must_use]
     pub fn slug(self) -> &'static str {
         match self {
+            Indicator::Weather => INDICATOR_WEATHER,
+            Indicator::Cpu => INDICATOR_CPU,
+            Indicator::Memory => INDICATOR_MEMORY,
+            Indicator::Gpu => INDICATOR_GPU,
+            Indicator::Temperature => INDICATOR_TEMPERATURE,
+            Indicator::Disk => INDICATOR_DISK,
+            Indicator::Network => INDICATOR_NETWORK,
             Indicator::InputMethod => INDICATOR_INPUT_METHOD,
             Indicator::AiUsage => INDICATOR_AI_USAGE,
+            Indicator::Volume => INDICATOR_VOLUME,
         }
     }
 
@@ -188,9 +233,12 @@ pub fn schema() -> Schema {
         .key(
             Key::list(
                 TASKBAR_INDICATORS,
-                Indicator::ALL.map(|indicator| Value::String(indicator.slug().to_owned())),
+                Indicator::DEFAULT.map(|indicator| Value::String(indicator.slug().to_owned())),
             )
-            .summary("What the taskbar shows beside its status, by indicator name"),
+            .summary(
+                "What the taskbar shows beside its status, by indicator name; `volume` adds the \
+                 level beside the speaker",
+            ),
         )
         .key(
             Key::string(MATERIAL_SOURCE, UNSET)

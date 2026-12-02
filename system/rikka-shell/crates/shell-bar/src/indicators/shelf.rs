@@ -3,13 +3,13 @@ use std::rc::Rc;
 
 use futures_util::{Stream, StreamExt};
 use rikka_seam::SeamClient;
-use rikka_ui::Element;
+use rikka_ui::{Axis, Element};
 use rikka_worker::Observable;
 use shell_kit::Presence;
 use shell_kit::launch::Spawn;
 
 use crate::dropdown_panel::Opening;
-use crate::indicators::{Indicator, Kind};
+use crate::indicators::{Indicator, Kind, Monitor};
 
 #[derive(Clone)]
 pub(crate) struct Shelf(Rc<Inner>);
@@ -17,6 +17,7 @@ pub(crate) struct Shelf(Rc<Inner>);
 struct Inner {
     seam: SeamClient,
     all: Vec<Rc<dyn Indicator>>,
+    monitor: Monitor,
     shown: RefCell<Vec<Kind>>,
     open: Cell<Option<Kind>>,
     opening: Cell<Option<Opening>>,
@@ -26,12 +27,12 @@ struct Inner {
 
 impl Shelf {
     #[must_use]
-    pub(crate) fn new(seam: SeamClient, all: Vec<Rc<dyn Indicator>>) -> Shelf {
-        let shown = all.iter().map(|indicator| indicator.kind()).collect();
+    pub(crate) fn new(seam: SeamClient, all: Vec<Rc<dyn Indicator>>, monitor: Monitor) -> Shelf {
         Shelf(Rc::new(Inner {
             seam,
             all,
-            shown: RefCell::new(shown),
+            monitor,
+            shown: RefCell::new(Kind::DEFAULT.to_vec()),
             open: Cell::new(None),
             opening: Cell::new(None),
             presence: Presence::default(),
@@ -49,9 +50,24 @@ impl Shelf {
     }
 
     #[must_use]
-    pub(crate) fn marks(&self) -> Vec<(Kind, Element)> {
+    pub(crate) fn shows(&self, kind: Kind) -> bool {
+        self.0.shown.borrow().contains(&kind)
+    }
+
+    #[must_use]
+    pub(crate) fn monitor(&self) -> &Monitor {
+        &self.0.monitor
+    }
+
+    #[must_use]
+    pub(crate) fn samples_vitals(&self) -> bool {
+        self.shown().any(|indicator| indicator.samples_vitals())
+    }
+
+    #[must_use]
+    pub(crate) fn marks(&self, axis: Axis) -> Vec<(Kind, Element)> {
         self.shown()
-            .filter_map(|indicator| Some((indicator.kind(), indicator.mark()?)))
+            .filter_map(|indicator| Some((indicator.kind(), indicator.mark(axis)?)))
             .collect()
     }
 
@@ -110,7 +126,10 @@ impl Shelf {
                 .all
                 .iter()
                 .map(|indicator| indicator.changes())
-                .chain([self.0.changed.changes().boxed()]),
+                .chain([
+                    self.0.changed.changes().boxed(),
+                    self.0.monitor.changes().boxed(),
+                ]),
         )
     }
 

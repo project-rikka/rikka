@@ -1,8 +1,6 @@
-mod history;
 mod meters;
 
 use desk_layout::{Meter, Monitor, Size};
-pub(crate) use history::History;
 pub(crate) use meters::named;
 use rikka_sysmon::Vitals;
 use rikka_ui::{
@@ -10,13 +8,13 @@ use rikka_ui::{
     View, motion, palette, text, tr,
 };
 use rikka_widgets::{column, column_of, container, row, spacer};
+use shell_feeds::marks::{columns, span, sparkline};
+use shell_feeds::vitals::{SAMPLES, uptime};
 
 use crate::widgets::card::padded;
 use crate::widgets::kit::{CONTENT, Header, LINE, figures, header};
 use crate::widgets::live::Live;
-use crate::widgets::monitor::history::SAMPLES;
-use crate::widgets::monitor::meters::{MeterReading, gauged, uptime};
-use crate::widgets::paint::{columns, span, sparkline};
+use crate::widgets::monitor::meters::{MeterReading, gauged};
 use crate::widgets::quiet::quiet;
 use crate::widgets::sources::Sources;
 

@@ -9,7 +9,7 @@ use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use rikka_llm_accounts::{AccountId, AccountsChanged, Llm, Reading, Readings, UsageReport};
 use rikka_seam::Delivery;
-use rikka_ui::{Element, View, spawn};
+use rikka_ui::{Axis, Element, View, spawn};
 use rikka_worker::Observable;
 
 use crate::indicators::{Indicator, Kind, Shelf};
@@ -117,7 +117,7 @@ impl Indicator for Usage {
         self.0.changed.changes().boxed()
     }
 
-    fn mark(&self) -> Option<Element> {
+    fn mark(&self, _axis: Axis) -> Option<Element> {
         if !self.has_metered() {
             return None;
         }

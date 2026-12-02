@@ -96,6 +96,7 @@ fn line(flyout: &Flyout, index: usize, look: &Look) -> Element {
         .on_hover(move |flyout: &mut Flyout, over: bool| flyout.hover(over.then_some(index)));
 
     let row = presses(styled)
+        .fill_width()
         .on_press(
             move |flyout: &mut Flyout, button: PointerButton, at: Point| {
                 flyout.press(index, button, at);
