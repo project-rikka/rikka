@@ -262,12 +262,12 @@ pub(crate) fn code(name: Label, uri: &str, now: jiff::Timestamp) -> Element {
             icon(MaterialSymbol::TIMER).extent(Length::px(ICON)).color(palette().accent);
             column! {
                 text(name).caption().muted().no_wrap();
-                motion::roll(display.clone(), text(display).heading().no_wrap());
+                odometer(&display, |piece| text(piece).heading().no_wrap());
             }
             .gap(Space::HAIR)
             .grow(1.0);
             if let Some(code) = &current {
-                text(format!("{}", code.remaining)).caption().muted().no_wrap();
+                odometer(&code.remaining.to_string(), |piece| text(piece).caption().muted().no_wrap());
                 gauge(code.remaining_fraction()).extent(Length::px(18.0));
             }
             if !copied.is_empty() {

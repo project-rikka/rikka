@@ -271,7 +271,7 @@ fn status(window: &WindowState) -> impl View {
             ),
             None => {
                 let summary = window.summary();
-                motion::roll(summary.clone(), text(summary).caption())
+                motion::swap(summary.clone(), text(summary).caption())
             }
         },
     };

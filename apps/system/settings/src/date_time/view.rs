@@ -60,7 +60,7 @@ fn now(page: &DateTimePage, zone: &Option<String>) -> impl View {
         });
     card(
         column! {
-            motion::roll(spoken::clock(&local).to_string(), text(spoken::clock(&local)).display().semibold());
+            odometer(&spoken::clock(&local), |piece| text(piece).display().semibold());
             text(spoken::long_date(&local)).body();
             zone.map(|zone| text(zone).label().muted());
             text(synced(page.state())).caption().muted();

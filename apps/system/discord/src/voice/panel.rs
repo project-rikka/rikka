@@ -164,7 +164,7 @@ fn screen_row(chat: &Chat) -> Element {
                     "live",
                     row! {
                         live_badge();
-                        motion::roll(sharing.viewers.len(), text(sharing.viewers.len().to_string()).caption().muted().no_wrap());
+                        odometer(&sharing.viewers.len().to_string(), |piece| text(piece).caption().muted().no_wrap());
                     }
                     .gap(Space::TIGHT)
                     .align_items(Align::Center),

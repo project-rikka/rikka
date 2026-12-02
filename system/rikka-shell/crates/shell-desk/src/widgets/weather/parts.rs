@@ -3,7 +3,7 @@ use rikka_ui::{
     palette, text, tr,
 };
 use rikka_weather::{ATTRIBUTION, Day, Now, Report, Temperature, TemperatureUnit};
-use rikka_widgets::{icon, row, row_of};
+use rikka_widgets::{icon, odometer, row, row_of};
 use shell_feeds::{degrees, describe, percent, symbol};
 
 use crate::widgets::kit::{Header, display, figures, header, rolled};
@@ -44,7 +44,7 @@ impl WeatherView<'_> {
 
     pub(crate) fn temperature(&self, size: f32) -> Element {
         let degrees = self.degrees(self.now().temperature);
-        motion::roll(degrees.clone(), display(degrees, size))
+        odometer(&degrees, |piece| display(piece, size)).build()
     }
 
     pub(crate) fn sky(&self, size: f32) -> Element {
@@ -80,17 +80,18 @@ impl WeatherView<'_> {
             now.uv_index.map(|uv| (None, format!("UV {uv:.0}"))),
         ]
         .into_iter()
-        .flatten()
-        .map(|(symbol, shown_text)| {
-            motion::roll(
-                shown_text.clone(),
+        .enumerate()
+        .filter_map(|(kind, chip)| chip.map(|chip| (kind, chip)))
+        .map(|(kind, (symbol, shown_text))| {
+            motion::swap(
+                kind,
                 row! {
                     if let Some(symbol) = symbol {
                         icon(symbol)
                             .extent(Length::px(DETAIL))
                             .color(palette().text_muted);
                     }
-                    text(Label::from(shown_text)).caption().muted().no_wrap();
+                    odometer(&shown_text, |piece| text(piece).caption().muted().no_wrap());
                 }
                 .gap(DETAIL_GAP)
                 .align_items(Align::Center),

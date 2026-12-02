@@ -177,10 +177,9 @@ fn volume(value: f32, set: fn(&mut VoiceSettings, f32)) -> impl View {
                 chat.change_voice(|settings| set(settings, volume));
             })
             .width(SLIDER);
-        motion::roll(
-            (value * 100.0).round() as i64,
-            text(format!("{}%", (value * 100.0).round() as i64)).caption().muted().no_wrap(),
-        );
+        odometer(&format!("{}%", (value * 100.0).round() as i64), |piece| {
+            text(piece).caption().muted().no_wrap()
+        });
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)

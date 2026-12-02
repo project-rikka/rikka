@@ -5,10 +5,8 @@ mod zone;
 
 use desk_layout::{Clock, Face, Size};
 use jiff::{Timestamp, Zoned};
-use rikka_ui::{
-    Align, Element, Inset, Label, Length, Styled, Text, TextStyled, View, motion, palette, tr,
-};
-use rikka_widgets::row;
+use rikka_ui::{Align, Element, Inset, Label, Length, Styled, Text, TextStyled, View, palette, tr};
+use rikka_widgets::{odometer, row};
 use shell_feeds::{NameLength, dates, weekday};
 use shell_kit::{Period, WallClock};
 use zone::Resolved;
@@ -116,12 +114,9 @@ impl Reading {
         let hours = dates::time(self.zoned.hour(), self.zoned.minute());
         let shown = (self.seconds && seconds > 0.0).then(|| format!(":{:02}", self.zoned.second()));
         row! {
-            motion::roll(hours.clone(), display(hours, size));
+            odometer(&hours, |piece| display(piece, size));
             if let Some(shown) = shown {
-                motion::roll(
-                    shown.clone(),
-                    display(shown, seconds).color(palette().text_muted),
-                )
+                odometer(&shown, |piece| display(piece, seconds).color(palette().text_muted))
                 .margin(Inset::exact(0.0, 0.0, (size - seconds) * DESCENT, 0.0));
             }
         }

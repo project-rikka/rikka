@@ -116,7 +116,7 @@ fn small(cell: &Cell, charges: &Charges) -> Element {
         column! {
             media_header(cell);
             spacer().grow(1.0);
-            counted(percent(cell.charge), SMALL_PERCENT);
+            counted(&percent(cell.charge), SMALL_PERCENT);
             status_label(cell, charges).map(|shown_text| rolled(shown_text, |status| status.caption().muted().no_wrap()));
             spacer().grow(1.0);
             segments(cell.charge, SMALL_CELLS, tint(cell))
@@ -144,7 +144,7 @@ fn alone(cell: &Cell, main: &Reading, charges: &Charges) -> Element {
             media_header;
             spacer().grow(1.0);
             row! {
-                counted(percent(cell.charge), MEDIUM_PERCENT);
+                counted(&percent(cell.charge), MEDIUM_PERCENT);
                 spacer().grow(1.0);
                 rolled(condition(main, charges.on_battery), |condition| {
                     condition

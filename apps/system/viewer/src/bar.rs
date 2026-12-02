@@ -66,7 +66,7 @@ fn navigation(neighbours: &Neighbours, stepping_blocked: bool) -> impl View {
     row! {
         step(MaterialSymbol::CHEVRON_LEFT, Step::Previous);
         step(MaterialSymbol::CHEVRON_RIGHT, Step::Next);
-        motion::roll(position.clone(), detail(position, palette().text_muted));
+        odometer(&position, |piece| detail(piece, palette().text_muted));
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center)
