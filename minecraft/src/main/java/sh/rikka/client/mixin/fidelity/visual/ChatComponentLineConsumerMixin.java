@@ -15,6 +15,6 @@ abstract class ChatComponentLineConsumerMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/chat/GuiMessage$Line;tag()Lnet/minecraft/client/multiplayer/chat/GuiMessageTag;")
 	)
 	private @Nullable GuiMessageTag rikka$withoutIndicator(@Nullable GuiMessageTag tag) {
-		return ServerVersion.atMost(ProtocolVersion.v1_18_2) ? null : tag;
+		return ServerVersion.olderThan(ProtocolVersion.v1_19_1) ? null : tag;
 	}
 }

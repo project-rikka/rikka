@@ -27,4 +27,12 @@ abstract class LevelExtractorMixin {
 	private double rikka$viewDistanceScaling(double scale) {
 		return ServerVersion.atMost(ProtocolVersion.v1_8) ? UNSCALED_VIEW_DISTANCE : scale;
 	}
+
+	@ModifyExpressionValue(
+		method = "isEntityVisible",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiledAndVisible(Lnet/minecraft/core/BlockPos;J)Z")
+	)
+	private boolean rikka$visibleBeforeSectionCompiled(boolean compiled) {
+		return compiled || ServerVersion.olderThan(ProtocolVersion.v1_18_2);
+	}
 }

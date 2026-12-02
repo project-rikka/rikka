@@ -13,6 +13,6 @@ import sh.rikka.client.protocol.ServerVersion;
 abstract class ChatComponentMixin {
 	@ModifyVariable(method = "addMessage", at = @At("HEAD"), argsOnly = true)
 	private @Nullable GuiMessageTag rikka$withoutIndicator(@Nullable GuiMessageTag tag) {
-		return ServerVersion.atMost(ProtocolVersion.v1_18_2) ? null : tag;
+		return ServerVersion.olderThan(ProtocolVersion.v1_19_1) ? null : tag;
 	}
 }
