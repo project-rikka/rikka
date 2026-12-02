@@ -2,12 +2,12 @@ package sh.rikka.client.mods.weather;
 
 import net.minecraft.world.level.biome.Biome;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.DoubleSetting;
-import sh.rikka.client.setting.EnumSetting;
-import sh.rikka.client.setting.IntSetting;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.DoubleSetting;
+import sh.rikka.client.core.setting.EnumSetting;
+import sh.rikka.client.core.setting.IntSetting;
 
 public final class WeatherChangerMod extends Mod {
 	private static final double MIN_INTENSITY = 0.05;

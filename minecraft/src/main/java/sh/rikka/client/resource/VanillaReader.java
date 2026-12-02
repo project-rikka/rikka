@@ -8,8 +8,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.IoSupplier;
-import sh.rikka.client.resource.legacy.Assets;
-import sh.rikka.client.resource.legacy.Vanilla;
+import sh.rikka.client.resource.legacy.conversion.Assets;
+import sh.rikka.client.resource.legacy.conversion.Vanilla;
 
 final class VanillaReader implements Vanilla.Reader {
 	private final PackResources resources;

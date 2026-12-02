@@ -1,9 +1,9 @@
 package sh.rikka.client.mods.visual;
 
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.DoubleSetting;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.DoubleSetting;
 
 public final class FullbrightMod extends Mod {
 	private static final double MIN_GAMMA = 1.0;

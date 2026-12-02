@@ -23,13 +23,13 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import sh.rikka.client.RikkaClient;
-import sh.rikka.client.translate.Languages;
-import sh.rikka.client.translate.Translated;
-import sh.rikka.client.translate.TranslationFailure;
-import sh.rikka.client.translate.TranslationQueue;
-import sh.rikka.client.translate.Urgency;
-import sh.rikka.client.translate.markup.Markup;
-import sh.rikka.client.translate.markup.Segment;
+import sh.rikka.client.service.translate.Languages;
+import sh.rikka.client.service.translate.Translated;
+import sh.rikka.client.service.translate.TranslationFailure;
+import sh.rikka.client.service.translate.TranslationQueue;
+import sh.rikka.client.service.translate.Urgency;
+import sh.rikka.client.service.translate.markup.Markup;
+import sh.rikka.client.service.translate.markup.Segment;
 
 final class IncomingTranslations {
 	static final Identifier BUTTON = Identifier.fromNamespaceAndPath(RikkaClient.MOD_ID, "translate");

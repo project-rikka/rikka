@@ -2,10 +2,10 @@ package sh.rikka.client.mods.visual;
 
 import java.time.LocalTime;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.DoubleSetting;
-import sh.rikka.client.setting.EnumSetting;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.DoubleSetting;
+import sh.rikka.client.core.setting.EnumSetting;
 
 public final class TimeChangerMod extends Mod {
 	private static final long TICKS_PER_DAY = 24000L;

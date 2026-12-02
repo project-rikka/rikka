@@ -6,7 +6,7 @@ import net.minecraft.util.CryptException;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import sh.rikka.client.startup.ServerKeyPairs;
+import sh.rikka.client.performance.startup.ServerKeyPairs;
 
 @Mixin(MinecraftServer.class)
 abstract class MinecraftServerMixin {

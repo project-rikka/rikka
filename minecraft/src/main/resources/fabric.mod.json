@@ -7,7 +7,7 @@
 	"environment": "client",
 	"entrypoints": {
 		"preLaunch": [
-			"sh.rikka.client.natives.NativeLibraries"
+			"sh.rikka.client.core.natives.NativeLibraries"
 		],
 		"client": [
 			"sh.rikka.client.RikkaClient"

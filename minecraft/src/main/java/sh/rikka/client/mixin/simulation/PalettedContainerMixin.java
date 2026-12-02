@@ -11,8 +11,8 @@ import net.minecraft.world.level.chunk.PalettedContainer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import sh.rikka.client.simulation.chunk.PaletteHistogram;
-import sh.rikka.client.simulation.chunk.PaletteReencoder;
+import sh.rikka.client.performance.simulation.chunk.PaletteHistogram;
+import sh.rikka.client.performance.simulation.chunk.PaletteReencoder;
 
 @Mixin(PalettedContainer.class)
 abstract class PalettedContainerMixin {

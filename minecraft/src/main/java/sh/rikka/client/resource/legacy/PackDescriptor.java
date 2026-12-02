@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import sh.rikka.client.resource.legacy.archive.PackArchive;
+import sh.rikka.client.resource.legacy.conversion.Text;
 
 public record PackDescriptor(JsonObject json, int format) {
 	public static final String PACK_META = "pack.mcmeta";

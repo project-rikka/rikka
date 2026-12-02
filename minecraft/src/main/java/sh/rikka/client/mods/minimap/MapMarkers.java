@@ -12,9 +12,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3x2fStack;
-import sh.rikka.client.mod.HudCanvas;
-import sh.rikka.client.mod.HudMod;
-import sh.rikka.client.render.GuiMesh;
+import sh.rikka.client.core.mod.HudCanvas;
+import sh.rikka.client.core.mod.HudMod;
+import sh.rikka.client.render.gui.GuiMesh;
 
 final class MapMarkers {
 	private static final float DOT_RADIUS = 2.4F;

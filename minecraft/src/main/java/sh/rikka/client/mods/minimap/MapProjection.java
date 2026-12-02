@@ -1,7 +1,7 @@
 package sh.rikka.client.mods.minimap;
 
 import net.minecraft.util.Mth;
-import sh.rikka.client.render.GuiMesh;
+import sh.rikka.client.render.gui.GuiMesh;
 
 record MapProjection(
 	float centerX,

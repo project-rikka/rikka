@@ -3,9 +3,9 @@ package sh.rikka.client.mods.translate;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import sh.rikka.client.RikkaClient;
-import sh.rikka.client.setting.LanguageSetting;
-import sh.rikka.client.translate.Languages;
-import sh.rikka.client.translate.TranslationFailure;
+import sh.rikka.client.core.setting.LanguageSetting;
+import sh.rikka.client.service.translate.Languages;
+import sh.rikka.client.service.translate.TranslationFailure;
 
 final class Texts {
 	private static final String PREFIX = RikkaClient.MOD_ID + ".mod." + ChatTranslateMod.ID + ".";

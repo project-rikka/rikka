@@ -3,7 +3,7 @@ package sh.rikka.client.mods.weather;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
-import sh.rikka.client.mixin.LevelWeatherAccessor;
+import sh.rikka.client.mixin.weather.LevelWeatherAccessor;
 
 public final class WeatherHooks {
 	private static final WeatherBlend BLEND = new WeatherBlend();

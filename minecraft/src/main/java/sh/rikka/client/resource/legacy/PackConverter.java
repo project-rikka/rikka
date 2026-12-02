@@ -11,6 +11,16 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import sh.rikka.client.resource.legacy.archive.PackArchive;
+import sh.rikka.client.resource.legacy.conversion.Asset;
+import sh.rikka.client.resource.legacy.conversion.Assets;
+import sh.rikka.client.resource.legacy.conversion.Conversion;
+import sh.rikka.client.resource.legacy.conversion.Documents;
+import sh.rikka.client.resource.legacy.conversion.Renaming;
+import sh.rikka.client.resource.legacy.conversion.Text;
+import sh.rikka.client.resource.legacy.conversion.Vanilla;
+import sh.rikka.client.resource.legacy.data.NameNormalization;
+import sh.rikka.client.resource.legacy.raster.ImageDecoder;
 
 public final class PackConverter {
 	private static final Logger LOGGER = LoggerFactory.getLogger(PackConverter.class);

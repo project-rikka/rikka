@@ -1,8 +1,8 @@
 package sh.rikka.client.mods.item;
 
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
 
 public final class Items2DMod extends Mod {
 	private static volatile @Nullable Items2DMod active;

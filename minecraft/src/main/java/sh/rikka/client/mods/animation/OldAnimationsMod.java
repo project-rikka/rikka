@@ -7,14 +7,14 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.TickEvent;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.DoubleSetting;
-import sh.rikka.client.setting.EnumSetting;
-import sh.rikka.client.setting.RegistrySetSetting;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.TickEvent;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.DoubleSetting;
+import sh.rikka.client.core.setting.EnumSetting;
+import sh.rikka.client.core.setting.RegistrySetSetting;
 
 public final class OldAnimationsMod extends Mod {
 	private static final double MAX_SNEAK_DEPTH = 0.35;

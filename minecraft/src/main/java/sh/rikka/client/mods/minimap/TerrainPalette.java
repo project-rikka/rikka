@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.MapColor;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.mixin.SpriteContentsAccessor;
+import sh.rikka.client.mixin.render.SpriteContentsAccessor;
 
 final class TerrainPalette {
 	private static final long MODEL_SEED = 42L;

@@ -20,7 +20,7 @@ import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkPhysicalDeviceFeatures2;
 import os.rikka.VulkanImage;
-import sh.rikka.client.mixin.VulkanDeviceAccessor;
+import sh.rikka.client.mixin.vulkan.VulkanDeviceAccessor;
 
 public final class RikkaVulkan {
 	public static final int API_VERSION = VK13.VK_API_VERSION_1_3;

@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import sh.rikka.client.simulation.light.LightSectionLedger;
-import sh.rikka.client.simulation.light.LightSectionSnapshot;
-import sh.rikka.client.simulation.light.SnapshotLayerStorage;
+import sh.rikka.client.performance.simulation.light.LightSectionLedger;
+import sh.rikka.client.performance.simulation.light.LightSectionSnapshot;
+import sh.rikka.client.performance.simulation.light.SnapshotLayerStorage;
 
 @Mixin(DataLayerStorageMap.class)
 abstract class DataLayerStorageMapMixin implements SnapshotLayerStorage {

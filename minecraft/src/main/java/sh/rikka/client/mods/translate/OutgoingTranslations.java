@@ -14,14 +14,14 @@ import net.minecraft.util.StringUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import sh.rikka.client.translate.Languages;
-import sh.rikka.client.translate.Translated;
-import sh.rikka.client.translate.TranslationFailure;
-import sh.rikka.client.translate.TranslationFailure.Reason;
-import sh.rikka.client.translate.TranslationQueue;
-import sh.rikka.client.translate.Urgency;
-import sh.rikka.client.translate.markup.Markup;
-import sh.rikka.client.translate.markup.Segment;
+import sh.rikka.client.service.translate.Languages;
+import sh.rikka.client.service.translate.Translated;
+import sh.rikka.client.service.translate.TranslationFailure;
+import sh.rikka.client.service.translate.TranslationFailure.Reason;
+import sh.rikka.client.service.translate.TranslationQueue;
+import sh.rikka.client.service.translate.Urgency;
+import sh.rikka.client.service.translate.markup.Markup;
+import sh.rikka.client.service.translate.markup.Segment;
 
 final class OutgoingTranslations {
 	private static final Logger LOGGER = LoggerFactory.getLogger(OutgoingTranslations.class);

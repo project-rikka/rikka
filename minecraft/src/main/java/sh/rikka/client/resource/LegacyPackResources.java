@@ -14,12 +14,12 @@ import net.minecraft.server.packs.resources.IoSupplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import sh.rikka.client.resource.legacy.Asset;
-import sh.rikka.client.resource.legacy.Assets;
-import sh.rikka.client.resource.legacy.PackArchive;
+import sh.rikka.client.resource.legacy.conversion.Asset;
+import sh.rikka.client.resource.legacy.conversion.Assets;
+import sh.rikka.client.resource.legacy.archive.PackArchive;
 import sh.rikka.client.resource.legacy.PackConverter;
 import sh.rikka.client.resource.legacy.PackDescriptor;
-import sh.rikka.client.resource.legacy.Vanilla;
+import sh.rikka.client.resource.legacy.conversion.Vanilla;
 
 final class LegacyPackResources extends AbstractPackMetadataResources implements PackResources {
 	private static final Logger LOGGER = LoggerFactory.getLogger(LegacyPackResources.class);

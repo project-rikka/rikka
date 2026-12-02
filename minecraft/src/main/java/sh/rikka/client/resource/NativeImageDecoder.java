@@ -2,8 +2,8 @@ package sh.rikka.client.resource;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
-import sh.rikka.client.resource.legacy.ImageDecoder;
-import sh.rikka.client.resource.legacy.Raster;
+import sh.rikka.client.resource.legacy.raster.ImageDecoder;
+import sh.rikka.client.resource.legacy.raster.Raster;
 
 final class NativeImageDecoder implements ImageDecoder {
 	static final NativeImageDecoder INSTANCE = new NativeImageDecoder();

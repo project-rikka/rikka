@@ -8,12 +8,12 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Blocks;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.HitEvent;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.IntSetting;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.HitEvent;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.IntSetting;
 
 public final class BloodParticleMod extends Mod {
 	private static final float SOUND_VOLUME = 4.0F;

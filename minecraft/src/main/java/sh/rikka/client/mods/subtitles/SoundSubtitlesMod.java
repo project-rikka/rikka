@@ -11,15 +11,15 @@ import os.rikka.Element;
 import os.rikka.Justification;
 import os.rikka.TransitionStyle;
 import os.rikka.View;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.TickEvent;
-import sh.rikka.client.hud.style.HudLook;
-import sh.rikka.client.mod.HudMod;
-import sh.rikka.client.setting.Anchor;
-import sh.rikka.client.setting.BoolSetting;
-import sh.rikka.client.setting.DoubleSetting;
-import sh.rikka.client.setting.IntSetting;
-import sh.rikka.client.setting.ScreenPosition;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.TickEvent;
+import sh.rikka.client.ui.hud.style.HudLook;
+import sh.rikka.client.core.mod.HudMod;
+import sh.rikka.client.core.setting.Anchor;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.DoubleSetting;
+import sh.rikka.client.core.setting.IntSetting;
+import sh.rikka.client.core.setting.ScreenPosition;
 
 public final class SoundSubtitlesMod extends HudMod {
 	private static final float ROW_HEIGHT = 22.0F;

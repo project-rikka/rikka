@@ -5,12 +5,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.util.ARGB;
-import sh.rikka.client.event.EventHandler;
-import sh.rikka.client.events.TickEvent;
-import sh.rikka.client.mixin.OverlayTextureAccessor;
-import sh.rikka.client.mod.Category;
-import sh.rikka.client.mod.Mod;
-import sh.rikka.client.setting.ColorSetting;
+import sh.rikka.client.core.event.EventHandler;
+import sh.rikka.client.game.event.TickEvent;
+import sh.rikka.client.mixin.render.OverlayTextureAccessor;
+import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.ColorSetting;
 
 public final class HitColorMod extends Mod {
 	private static final int VANILLA_OVERLAY = 0xB2FF0000;

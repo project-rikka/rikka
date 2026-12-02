@@ -4,8 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.world.entity.Entity;
-import sh.rikka.client.setting.EnumSetting;
-import sh.rikka.client.setting.IntSetting;
+import sh.rikka.client.core.setting.EnumSetting;
+import sh.rikka.client.core.setting.IntSetting;
 
 record ParticleChannel(EnumSetting<ParticleTrigger> trigger, IntSetting amount, ParticleOptions particle) {
 	void emit(int entityId, ParticleTrigger cause) {

@@ -34,7 +34,7 @@ import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
-import sh.rikka.client.mixin.VulkanRenderPassAccessor;
+import sh.rikka.client.mixin.vulkan.VulkanRenderPassAccessor;
 import sh.rikka.client.mods.boost.BoostFeature;
 import sh.rikka.client.render.vulkan.ComputePipeline;
 import sh.rikka.client.render.vulkan.DeviceBuffer;
