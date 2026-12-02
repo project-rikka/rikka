@@ -1,6 +1,18 @@
 package sh.rikka.client.fidelity.combat;
 
+import net.minecraft.world.level.block.AbstractBannerBlock;
+import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.AbstractSkullBlock;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.BrewingStandBlock;
+import net.minecraft.world.level.block.CakeBlock;
+import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.SignBlock;
+import net.minecraft.world.level.block.StemBlock;
+import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BaseTorchBlock;
 import net.minecraft.world.level.block.Block;
@@ -40,6 +52,26 @@ public final class LegacyBlockClasses {
 			|| block instanceof TripWireHookBlock
 			|| block instanceof LadderBlock
 			|| block instanceof ScaffoldingBlock;
+	}
+
+	public static boolean placedBySpecialItem(Block block) {
+		return block instanceof DoorBlock
+			|| block instanceof BedBlock
+			|| block instanceof SignBlock
+			|| block instanceof AbstractBannerBlock
+			|| block instanceof AbstractSkullBlock
+			|| block instanceof RedstoneWireBlock
+			|| block instanceof SugarCaneBlock
+			|| block instanceof CocoaBlock
+			|| block instanceof CakeBlock
+			|| block instanceof DiodeBlock
+			|| block instanceof BrewingStandBlock
+			|| block instanceof AbstractCauldronBlock
+			|| block instanceof FlowerPotBlock
+			|| block instanceof TripWireBlock
+			|| block instanceof CropBlock
+			|| block instanceof StemBlock
+			|| block instanceof NetherWartBlock;
 	}
 
 	public static boolean refusesAttachment(Block block) {

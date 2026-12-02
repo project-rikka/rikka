@@ -14,6 +14,7 @@ import sh.rikka.client.protocol.ServerVersion;
 abstract class AbstractHorseMixin {
 	@WrapOperation(method = "fedFood", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/animal/equine/AbstractHorse;handleEating(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;)Z"))
 	private boolean rikka$consumeFoodOnClient(AbstractHorse horse, Player player, ItemStack stack, Operation<Boolean> original) {
-		return ServerVersion.atMost(ProtocolVersion.v1_20_2) || original.call(horse, player, stack);
+		boolean ate = original.call(horse, player, stack);
+		return ate || ServerVersion.atMost(ProtocolVersion.v1_20_2);
 	}
 }

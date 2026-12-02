@@ -29,7 +29,8 @@ abstract class SignBlockMixin {
 			callback.setReturnValue(InteractionResult.SUCCESS);
 		} else if (ServerVersion.atMost(ProtocolVersion.v1_19_4)) {
 			ItemStack held = player.getItemInHand(hand);
-			boolean applies = (held.getItem() instanceof DyeItem || held.is(Items.GLOW_INK_SAC) || held.is(Items.INK_SAC)) && player.mayBuild();
+			boolean inkSac = (held.is(Items.GLOW_INK_SAC) || held.is(Items.INK_SAC)) && ServerVersion.newerThan(ProtocolVersion.v1_16_4);
+			boolean applies = (held.getItem() instanceof DyeItem || inkSac) && player.mayBuild();
 			callback.setReturnValue(applies ? InteractionResult.SUCCESS : InteractionResult.CONSUME);
 		}
 	}
