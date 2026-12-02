@@ -3,14 +3,19 @@
 	"package": "sh.rikka.client.mixin.protocol",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"ClientCommonPacketListenerImplMixin",
+		"ClientConfigurationPacketListenerImplMixin",
+		"ClientPacketListenerMixin",
 		"ConnectScreenConnectorMixin",
 		"ConnectScreenInvoker",
 		"ConnectionInitializerMixin",
 		"ConnectionMixin",
 		"MultiPlayerGameModeMixin",
+		"ProtocolSwapHandlerMixin",
 		"ServerDataMixin",
 		"ServerStatusListenerMixin",
-		"ServerStatusPingerMixin"
+		"ServerStatusPingerMixin",
+		"UnconfiguredPipelineHandlerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
