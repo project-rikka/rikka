@@ -27,7 +27,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import sh.rikka.client.fidelity.combat.EmulatedPackets;
 import sh.rikka.client.fidelity.combat.LegacyItemPick;
-import sh.rikka.client.fidelity.combat.LegacyPick;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(Minecraft.class)
@@ -100,12 +99,12 @@ abstract class MinecraftMixin {
 
 	@WrapOperation(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isWithinEntityInteractionRange(Lnet/minecraft/world/entity/Entity;D)Z"))
 	private boolean rikka$interactWithPickedEntity(LocalPlayer player, Entity entity, double buffer, Operation<Boolean> original) {
-		return LegacyPick.applies() || original.call(player, entity, buffer);
+		return ServerVersion.atMost(ProtocolVersion.v1_21_9) || original.call(player, entity, buffer);
 	}
 
 	@WrapOperation(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/border/WorldBorder;isWithinBounds(Lnet/minecraft/core/BlockPos;)Z"))
 	private boolean rikka$interactBeyondWorldBorder(WorldBorder border, BlockPos pos, Operation<Boolean> original) {
-		return ServerVersion.atMost(ProtocolVersion.v1_12_2) || original.call(border, pos);
+		return ServerVersion.atMost(ProtocolVersion.v1_17_1) || original.call(border, pos);
 	}
 
 	@ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/InteractionResult$Success;swingSource()Lnet/minecraft/world/InteractionResult$SwingSource;", ordinal = 0))

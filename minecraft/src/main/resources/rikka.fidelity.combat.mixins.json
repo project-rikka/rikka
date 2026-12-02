@@ -47,6 +47,7 @@
 		"NameTagItemMixin",
 		"NoteBlockMixin",
 		"PlayerMixin",
+		"ProjectileMixin",
 		"RedstoneWireBlockMixin",
 		"RespawnAnchorBlockMixin",
 		"ShelfBlockMixin",

@@ -3,8 +3,6 @@ package sh.rikka.client.fidelity.movement;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.protocols.v1_21_11to26_1.Protocol1_21_11To26_1;
-import com.viaversion.viaversion.protocols.v1_21_11to26_1.storage.ProtocolStorables26_1;
 import com.viaversion.viaversion.protocols.v1_21_4to1_21_5.packet.ServerboundPackets1_21_5;
 import com.viaversion.viaversion.protocols.v1_21_5to1_21_6.Protocol1_21_5To1_21_6;
 import com.viaversion.viaversion.protocols.v1_21_11to26_1.packet.ServerboundPackets26_1;
@@ -44,7 +42,6 @@ public final class LegacyInputPackets {
 			| (input.sprint() ? SPRINT : 0);
 		PacketWrapper packet = PacketWrapper.create(ServerboundPackets1_21_5.PLAYER_INPUT, user);
 		packet.write(Types.BYTE, (byte) flags);
-		rememberSneaking(user, input.shift());
 		packet.scheduleSendToServer(Protocol1_21_5To1_21_6.class);
 	}
 
@@ -68,13 +65,6 @@ public final class LegacyInputPackets {
 		PacketWrapper packet = PacketWrapper.create(ServerboundPackets26_1.ACCEPT_TELEPORTATION, user);
 		packet.write(Types.VAR_INT, teleportId);
 		packet.scheduleSendToServer(Protocol26_2To26_3.class);
-	}
-
-	private static void rememberSneaking(UserConnection user, boolean sneaking) {
-		user.getChannel().eventLoop().execute(() -> {
-			ProtocolStorables26_1 storables = user.storables(Protocol1_21_11To26_1.class);
-			storables.setSneaking(sneaking);
-		});
 	}
 
 	private static @Nullable UserConnection user() {

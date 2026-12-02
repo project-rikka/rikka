@@ -2,6 +2,7 @@ package sh.rikka.client.mixin.camera;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -11,6 +12,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import sh.rikka.client.fidelity.visual.LegacyCamera;
 import sh.rikka.client.mods.animation.AnimationHooks;
 import sh.rikka.client.mods.camera.CameraHooks;
 
@@ -36,16 +38,21 @@ abstract class CameraMixin {
 		method = "alignWithEntity",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getViewYRot(F)F")
 	)
-	private float rikka$viewYRot(float vanilla) {
-		return CameraHooks.viewYRot(this.entity, vanilla);
+	private float rikka$viewYRot(float vanilla, @Local(argsOnly = true) float partialTicks) {
+		return CameraHooks.viewYRot(this.entity, LegacyCamera.yaw(this.entity, partialTicks, vanilla));
 	}
 
 	@ModifyExpressionValue(
 		method = "alignWithEntity",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getViewXRot(F)F")
 	)
-	private float rikka$viewXRot(float vanilla) {
-		return CameraHooks.viewXRot(this.entity, vanilla);
+	private float rikka$viewXRot(float vanilla, @Local(argsOnly = true) float partialTicks) {
+		return CameraHooks.viewXRot(this.entity, LegacyCamera.pitch(this.entity, partialTicks, vanilla));
+	}
+
+	@ModifyExpressionValue(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;lerp(FFF)F"))
+	private float rikka$eyeHeight(float smoothed) {
+		return LegacyCamera.followsEyeHeightInstantly() && !AnimationHooks.animatesSneakCamera() ? this.entity.getEyeHeight() : smoothed;
 	}
 
 	@ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
