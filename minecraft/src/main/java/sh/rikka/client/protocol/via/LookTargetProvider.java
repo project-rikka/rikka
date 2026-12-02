@@ -6,12 +6,13 @@ import com.viaversion.viaversion.protocols.v1_12_2to1_13.provider.PlayerLookTarg
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import org.jspecify.annotations.Nullable;
 
 final class LookTargetProvider extends PlayerLookTargetProvider {
 	@Override
 	public @Nullable BlockPosition getPlayerLookTarget(UserConnection connection) {
-		if (Minecraft.getInstance().hitResult instanceof BlockHitResult hit) {
+		if (Minecraft.getInstance().hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
 			BlockPos position = hit.getBlockPos();
 			return new BlockPosition(position.getX(), position.getY(), position.getZ());
 		}
