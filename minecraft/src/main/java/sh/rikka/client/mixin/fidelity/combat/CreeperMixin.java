@@ -22,11 +22,12 @@ abstract class CreeperMixin {
 		return ServerVersion.atMost(ProtocolVersion.v1_19_1) ? SoundEvents.FLINTANDSTEEL_USE : sound;
 	}
 
-	@Inject(method = "mobInteract", at = @At(value = "FIELD", target = "Lnet/minecraft/world/InteractionResult;SUCCESS:Lnet/minecraft/world/InteractionResult$Success;", opcode = Opcodes.GETSTATIC))
+	@Inject(method = "mobInteract", at = @At(value = "FIELD", target = "Lnet/minecraft/world/InteractionResult;SUCCESS:Lnet/minecraft/world/InteractionResult$Success;", opcode = Opcodes.GETSTATIC), cancellable = true)
 	private void rikka$swingWhenIgniting(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> callback) {
 		Creeper creeper = (Creeper) (Object) this;
 		if (creeper.level().isClientSide() && ServerVersion.atMost(ProtocolVersion.v1_14_4)) {
 			player.swing(hand, player.getItemInHand(hand).getInteractAnimation(), false);
+			callback.setReturnValue(InteractionResult.PASS);
 		}
 	}
 }
