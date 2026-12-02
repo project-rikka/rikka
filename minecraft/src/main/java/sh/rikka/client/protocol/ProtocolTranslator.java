@@ -18,10 +18,11 @@ import java.util.function.Supplier;
 import net.minecraft.SharedConstants;
 import net.minecraft.network.Connection;
 import net.minecraft.network.HandlerNames;
-import net.raphimc.vialegacy.ViaLegacyPlatformImpl;
+import net.raphimc.vialegacy.api.LegacyProtocolVersion;
 import sh.rikka.client.RikkaClient;
 import sh.rikka.client.protocol.netty.NoReadFlowControlHandler;
 import sh.rikka.client.protocol.via.RikkaPlatformLoader;
+import sh.rikka.client.protocol.via.RikkaViaLegacyPlatform;
 import sh.rikka.client.protocol.via.RikkaViaPlatform;
 
 public final class ProtocolTranslator {
@@ -31,8 +32,9 @@ public final class ProtocolTranslator {
 	private static final String LOADER_THREAD = "Rikka Protocol Loader";
 	private static final ScopedValue<ProtocolVersion> CONNECTING = ScopedValue.newInstance();
 	private static final CompletableFuture<Void> READY = new CompletableFuture<>();
+	private static final List<ProtocolVersion> LEGACY_NAMES = LegacyProtocolVersion.PROTOCOLS;
 	private static final List<ProtocolVersion> SUPPORTED = ProtocolVersion.getProtocols().stream()
-		.filter(ProtocolTranslator::isSupported)
+		.filter(version -> !LEGACY_NAMES.contains(version) && isSupported(version))
 		.sorted((left, right) -> right.compareTo(left))
 		.toList();
 
@@ -50,7 +52,7 @@ public final class ProtocolTranslator {
 					new NoopInjector(),
 					null,
 					new RikkaPlatformLoader(),
-					ViaLegacyPlatformImpl::new
+					RikkaViaLegacyPlatform::new
 				);
 				READY.complete(null);
 			} catch (Throwable failure) {
@@ -106,6 +108,19 @@ public final class ProtocolTranslator {
 		pipeline.addBefore(HandlerNames.INBOUND_CONFIG, ViaDecodeHandler.NAME, new ViaDecodeHandler(user));
 		pipeline.addBefore(HandlerNames.ENCODER, ViaEncodeHandler.NAME, new ViaEncodeHandler(user));
 		pipeline.addAfter(ViaDecodeHandler.NAME, NoReadFlowControlHandler.NAME, new NoReadFlowControlHandler());
+	}
+
+	public static ProtocolVersion serverVersion(Channel channel) {
+		ProtocolVersion version = channel.attr(ConnectionAttributes.SERVER_VERSION).get();
+		return version == null ? NATIVE : version;
+	}
+
+	public static ProtocolVersion serverVersion(Connection connection) {
+		return ((TranslatedConnection) connection).rikka$serverVersion();
+	}
+
+	public static boolean switchesPhasesOnMainThread(ProtocolVersion version) {
+		return version.olderThanOrEqualTo(ProtocolVersion.v1_20_3);
 	}
 
 	public static void compressionEnabled(Connection connection, Channel channel) {

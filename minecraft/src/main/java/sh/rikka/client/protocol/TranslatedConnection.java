@@ -12,4 +12,6 @@ public interface TranslatedConnection {
 	@Nullable UserConnection rikka$user();
 
 	void rikka$setUser(UserConnection user);
+
+	void rikka$setAutoRead(boolean autoRead);
 }

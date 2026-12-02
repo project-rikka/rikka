@@ -22,6 +22,7 @@ public final class OldAnimationsMod extends Mod {
 	private static final double SNEAK_DEPTH_STEP = 0.01;
 	private static volatile @Nullable OldAnimationsMod active;
 
+	private final BoolSetting followServerVersion = bool("follow_server_version", true);
 	private final BoolSetting swordBlocking = bool("sword_blocking", true);
 	private final RegistrySetSetting<Item> blockingItems = registrySet("blocking_items", BuiltInRegistries.ITEM, swords())
 		.visibleWhen(this.swordBlocking::get);
@@ -77,6 +78,10 @@ public final class OldAnimationsMod extends Mod {
 		if (this.punchBlocks.get()) {
 			BlockPunch.tick(minecraft);
 		}
+	}
+
+	boolean followsServerVersion() {
+		return this.followServerVersion.get();
 	}
 
 	boolean blocksWith(ItemStack stack) {

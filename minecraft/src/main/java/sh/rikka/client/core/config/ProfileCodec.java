@@ -32,7 +32,7 @@ final class ProfileCodec {
 		JsonObject modsObject = child(document, MODS);
 		for (Mod mod : mods) {
 			JsonObject modObject = child(modsObject, mod.id());
-			modObject.addProperty(ENABLED, persistsEnabled(mod) && mod.isEnabled());
+			modObject.addProperty(ENABLED, persistsEnabled(mod) && mod.isEnabled() && !mod.isEngaged());
 			encode(mod.controls(), modObject);
 			encode(mod.settings(), child(modObject, SETTINGS));
 		}

@@ -60,4 +60,9 @@ abstract class ConnectionMixin implements TranslatedConnection {
 	public void rikka$setUser(UserConnection user) {
 		this.rikka$user = user;
 	}
+
+	@Override
+	public void rikka$setAutoRead(boolean autoRead) {
+		this.channel.config().setAutoRead(autoRead);
+	}
 }
