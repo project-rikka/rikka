@@ -2,6 +2,7 @@ package sh.rikka.client.ui.serverlist;
 
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import sh.rikka.client.RikkaClient;
 import sh.rikka.client.protocol.VersionChoice;
 
@@ -15,7 +16,7 @@ public final class Labels {
 		return I18n.get(PREFIX + suffix, arguments);
 	}
 
-	public static Component component(String suffix, Object... arguments) {
+	public static MutableComponent component(String suffix, Object... arguments) {
 		return Component.translatable(PREFIX + suffix, arguments);
 	}
 
