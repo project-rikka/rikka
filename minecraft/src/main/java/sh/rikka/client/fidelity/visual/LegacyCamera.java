@@ -4,6 +4,7 @@ import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
 import sh.rikka.client.fidelity.combat.LegacyViewRotation;
+import sh.rikka.client.mods.animation.AnimationHooks;
 import sh.rikka.client.protocol.ServerVersion;
 
 public final class LegacyCamera {
@@ -39,7 +40,13 @@ public final class LegacyCamera {
 		return ServerVersion.atMost(ProtocolVersion.v26_1) ? LEGACY_SLEEPING_LIFT : vanilla;
 	}
 
-	public static boolean followsEyeHeightInstantly() {
-		return ServerVersion.atMost(ProtocolVersion.v1_12_2);
+	public static float eyeHeight(Entity entity, float partialTicks, float smoothed) {
+		if (ServerVersion.newerThan(ProtocolVersion.v1_12_2) || AnimationHooks.animatesSneakCamera()) {
+			return smoothed;
+		}
+		if (ServerVersion.atMost(ProtocolVersion.v1_7_6) && entity instanceof LegacyCameraDrop drop) {
+			return entity.getEyeHeight() - drop.rikka$cameraDrop(partialTicks);
+		}
+		return entity.getEyeHeight();
 	}
 }

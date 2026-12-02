@@ -12,15 +12,21 @@ public final class LegacyTabList {
 	public static final int SCORE_GAP = 5;
 	public static final int PING_WIDTH = 12;
 
+	private static final int DEFAULT_MAX_PLAYERS = 20;
 	private static final int MAX_ROWS = 20;
 	private static final int TOTAL_WIDTH = 300;
 	private static final int MAX_COLUMN_WIDTH = 150;
 	private static final Comparator<PlayerInfo> JOIN_ORDER = Comparator.comparingInt(info -> ((LegacyTabEntry) info).rikka$tabIndex());
 	private static final AtomicInteger NEXT_INDEX = new AtomicInteger();
 
-	private static volatile int maxPlayers;
+	private static volatile int maxPlayers = DEFAULT_MAX_PLAYERS;
 
 	private LegacyTabList() {
+	}
+
+	public static void reset() {
+		NEXT_INDEX.set(0);
+		maxPlayers = DEFAULT_MAX_PLAYERS;
 	}
 
 	public static int nextIndex() {

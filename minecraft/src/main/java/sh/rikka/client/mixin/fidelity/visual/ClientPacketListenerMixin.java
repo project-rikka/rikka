@@ -16,6 +16,11 @@ import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(ClientPacketListener.class)
 abstract class ClientPacketListenerMixin {
+	@Inject(method = "<init>", at = @At("RETURN"))
+	private void rikka$connected(CallbackInfo callback) {
+		LegacyTabList.reset();
+	}
+
 	@Inject(method = "handleLogin", at = @At("RETURN"))
 	private void rikka$joined(ClientboundLoginPacket packet, CallbackInfo callback) {
 		LegacyTabList.setMaxPlayers(packet.maxPlayers());
