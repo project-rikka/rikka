@@ -47,6 +47,7 @@ final class ConnectionRules {
 	private static final int MASKS = 16;
 	private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
 	private static final int[] SIDE_BITS = {NORTH, EAST, SOUTH, WEST};
+	private static final ProtocolVersion FACE_SOLID_FROM = ProtocolVersion.v1_12;
 	private static final VoxelShape[] FENCE_OUTLINES = fenceOutlines();
 	private static final VoxelShape[] FENCE_COLLISIONS = fenceCollisions();
 	private static final VoxelShape[] PANE_OUTLINES = paneOutlines(false);
@@ -95,13 +96,14 @@ final class ConnectionRules {
 	}
 
 	private static int connections(ProtocolVersion version, BlockState self, BlockGetter level, BlockPos pos, Kind kind) {
+		boolean checksFace = version.newerThanOrEqualTo(FACE_SOLID_FROM);
 		int mask = 0;
 		for (int index = 0; index < SIDES.length; index++) {
 			Direction side = SIDES[index];
 			BlockPos neighborPos = pos.relative(side);
 			BlockState neighbor = level.getBlockState(neighborPos);
 			Direction neighborFace = side.getOpposite();
-			boolean faceSolid = neighbor.isFaceSturdy(level, neighborPos, neighborFace);
+			boolean faceSolid = checksFace && neighbor.isFaceSturdy(level, neighborPos, neighborFace);
 			boolean connects = switch (kind) {
 				case FENCE -> LegacyConnections.fence(version, self, neighbor, faceSolid, neighborFace, false);
 				case WALL -> LegacyConnections.wall(version, neighbor, faceSolid, neighborFace, false);
@@ -215,24 +217,13 @@ final class ConnectionRules {
 	}
 
 	private static StateShapes pane(ProtocolVersion version, BlockState state, boolean outlineEra, boolean legacy) {
-		StateShapes shapes;
-		VoxelShape visual;
-		if (outlineEra) {
-			int stateMask = stateMask(
-				state.getValue(CrossCollisionBlock.NORTH),
-				state.getValue(CrossCollisionBlock.EAST),
-				state.getValue(CrossCollisionBlock.SOUTH),
-				state.getValue(CrossCollisionBlock.WEST)
-			);
-			VoxelShape[] outlines = legacy ? PANE_OUTLINES_1_8 : PANE_OUTLINES;
-			VoxelShape[] collisions = legacy ? PANE_COLLISIONS_1_8 : PANE_COLLISIONS;
-			shapes = connected(version, state, Kind.PANE, stateMask, outlines, collisions);
-			visual = collisions[stateMask];
-		} else {
-			shapes = StateShapes.visual(LegacyShapes.modernCollision(state));
-			visual = null;
+		if (!outlineEra) {
+			return StateShapes.visual(LegacyShapes.modernCollision(state));
 		}
-		return visual == null ? shapes : shapes.withVisual(visual);
+		int stateMask = fenceStateMask(state);
+		VoxelShape[] outlines = legacy ? PANE_OUTLINES_1_8 : PANE_OUTLINES;
+		VoxelShape[] collisions = legacy ? PANE_COLLISIONS_1_8 : PANE_COLLISIONS;
+		return connected(version, state, Kind.PANE, stateMask, outlines, collisions).withVisual(collisions[stateMask]);
 	}
 
 	private static VoxelShape[] paneOutlines(boolean legacy) {

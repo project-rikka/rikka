@@ -2,7 +2,6 @@ package sh.rikka.client.fidelity.visual;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.animal.Animal;
 import sh.rikka.client.fidelity.combat.LegacyViewRotation;
 import sh.rikka.client.fidelity.movement.LegacyEyeDrop;
 import sh.rikka.client.mods.animation.AnimationHooks;
@@ -18,23 +17,14 @@ public final class LegacyCamera {
 		if (!LegacyViewRotation.applies()) {
 			return vanilla;
 		}
-		if (ServerVersion.atLeast(ProtocolVersion.v1_13)) {
-			return LegacyViewRotation.pitch(entity, partialTicks);
-		}
-		return entity.xRotO + (entity.getXRot() - entity.xRotO) * partialTicks;
+		return LegacyViewRotation.cameraPitch(entity, partialTicks);
 	}
 
 	public static float yaw(Entity entity, float partialTicks, float vanilla) {
 		if (!LegacyViewRotation.applies()) {
 			return vanilla;
 		}
-		if (ServerVersion.atLeast(ProtocolVersion.v1_13)) {
-			return LegacyViewRotation.yaw(entity, partialTicks);
-		}
-		if (entity instanceof Animal animal && ServerVersion.newerThan(ProtocolVersion.v1_7_6)) {
-			return animal.yHeadRotO + (animal.yHeadRot - animal.yHeadRotO) * partialTicks;
-		}
-		return entity.yRotO + (entity.getYRot() - entity.yRotO) * partialTicks;
+		return LegacyViewRotation.cameraYaw(entity, partialTicks);
 	}
 
 	public static float sleepingLift(float vanilla) {

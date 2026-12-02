@@ -58,11 +58,10 @@ public final class LegacyConnections {
 			return !fenceException12(neighbor) && faceSolid || sameFence || gate;
 		}
 		boolean anyGate = neighbor.getBlock() instanceof FenceGateBlock;
-		boolean bareFence = neighbor.getBlock() instanceof FenceBlock && neighbor.is(Blocks.NETHER_BRICK_FENCE) == self.is(Blocks.NETHER_BRICK_FENCE);
 		if (version.newerThan(ProtocolVersion.v1_7_6)) {
-			return !neighbor.is(Blocks.BARRIER) && (bareFence || anyGate || opaqueMaterial(neighbor) && fullCube(neighbor) && !gourd(neighbor));
+			return !neighbor.is(Blocks.BARRIER) && (sameFence || anyGate || opaqueMaterial(neighbor) && fullCube(neighbor) && !gourd(neighbor));
 		}
-		return bareFence || anyGate || opaqueMaterial(neighbor) && fullCube(neighbor) && !gourd(neighbor);
+		return sameFence || anyGate || opaqueMaterial(neighbor) && fullCube(neighbor) && !gourd(neighbor);
 	}
 
 	public static boolean wall(ProtocolVersion version, BlockState neighbor, boolean faceSolid, Direction neighborFace, boolean modern) {

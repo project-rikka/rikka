@@ -5,6 +5,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.phys.Vec3;
 import sh.rikka.client.protocol.ServerVersion;
 
@@ -41,6 +42,23 @@ public final class LegacyViewRotation {
 		return partialTicks == WHOLE_TICK ? entity.getYRot() : interpolate(partialTicks, entity.yRotO, entity.getYRot());
 	}
 
+	public static float cameraPitch(Entity entity, float partialTicks) {
+		if (ServerVersion.atLeast(ProtocolVersion.v1_13)) {
+			return pitch(entity, partialTicks);
+		}
+		return lerp(partialTicks, entity.xRotO, entity.getXRot());
+	}
+
+	public static float cameraYaw(Entity entity, float partialTicks) {
+		if (ServerVersion.atLeast(ProtocolVersion.v1_13)) {
+			return yaw(entity, partialTicks);
+		}
+		if (entity instanceof Animal animal && ServerVersion.newerThan(ProtocolVersion.v1_7_6)) {
+			return lerp(partialTicks, animal.yHeadRotO, animal.yHeadRot);
+		}
+		return lerp(partialTicks, entity.yRotO, entity.getYRot());
+	}
+
 	public static Vec3 direction(float pitch, float yaw) {
 		if (ServerVersion.atLeast(ProtocolVersion.v1_13)) {
 			return Entity.calculateViewVector(pitch, yaw);
@@ -53,6 +71,10 @@ public final class LegacyViewRotation {
 	}
 
 	private static float interpolate(float partialTicks, float previous, float current) {
-		return ServerVersion.atMost(ProtocolVersion.v1_21) ? previous + (current - previous) * partialTicks : Mth.rotLerp(partialTicks, previous, current);
+		return ServerVersion.atMost(ProtocolVersion.v1_21) ? lerp(partialTicks, previous, current) : Mth.rotLerp(partialTicks, previous, current);
+	}
+
+	private static float lerp(float partialTicks, float previous, float current) {
+		return previous + (current - previous) * partialTicks;
 	}
 }

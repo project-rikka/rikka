@@ -17,12 +17,14 @@ public final class LegacyUnicodeFont {
 
 	private static Language checked;
 	private static boolean unicodeLanguage;
+	private static volatile boolean refreshedActive;
 
 	public static boolean active() {
 		return ServerVersion.atMost(ProtocolVersion.v1_12_2) && isUnicodeLanguage(Language.getInstance());
 	}
 
 	public static void refresh() {
+		refreshedActive = active();
 		Minecraft minecraft = Minecraft.getInstance();
 		((MinecraftInvoker) minecraft).rikka$updateFontOptions();
 		minecraft.resizeGui();
@@ -30,7 +32,9 @@ public final class LegacyUnicodeFont {
 
 	@EventHandler
 	private void onServerVersion(ServerVersionEvent event) {
-		refresh();
+		if (active() != refreshedActive) {
+			refresh();
+		}
 	}
 
 	private static synchronized boolean isUnicodeLanguage(Language language) {

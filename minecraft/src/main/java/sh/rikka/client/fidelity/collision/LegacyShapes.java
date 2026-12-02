@@ -71,21 +71,11 @@ public final class LegacyShapes {
 	}
 
 	static boolean hasCollision(BlockState state) {
-		ShapeTable current = table;
-		ProtocolVersion version = ServerVersion.current();
-		if (current.version() != version) {
-			current = rebuild(version);
-		}
-		return current.hasCollision(state);
+		return ModernShapes.COLLIDABLES.get(Block.BLOCK_STATE_REGISTRY.getId(state));
 	}
 
 	static boolean hasFullOutline(BlockState state) {
-		ShapeTable current = table;
-		ProtocolVersion version = ServerVersion.current();
-		if (current.version() != version) {
-			current = rebuild(version);
-		}
-		return current.hasFullOutline(state);
+		return ModernShapes.FULL_OUTLINES.get(Block.BLOCK_STATE_REGISTRY.getId(state));
 	}
 
 	static VoxelShape modernOutline(BlockState state) {
@@ -121,37 +111,35 @@ public final class LegacyShapes {
 			ModernRules.register(book);
 			ContextRules.register(book);
 			SelectionRules.register(book);
-			return book.build(fullOutlines(), collidables());
+			return book.build();
 		});
 		table = built;
 		return built;
 	}
 
-	private static BitSet fullOutlines() {
-		BitSet full = new BitSet();
-		for (Block block : BuiltInRegistries.BLOCK) {
-			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
-				if (Block.isShapeFullBlock(state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty()))) {
-					full.set(Block.BLOCK_STATE_REGISTRY.getId(state));
-				}
-			}
-		}
-		return full;
-	}
-
-	private static BitSet collidables() {
-		BitSet collidable = new BitSet();
-		for (Block block : BuiltInRegistries.BLOCK) {
-			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
-				if (!state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty()).isEmpty()) {
-					collidable.set(Block.BLOCK_STATE_REGISTRY.getId(state));
-				}
-			}
-		}
-		return collidable;
-	}
-
 	private static <T> T bypass(Supplier<T> action) {
 		return ScopedValue.where(BYPASSING, Boolean.TRUE).call(action::get);
+	}
+
+	private static final class ModernShapes {
+		private static final BitSet FULL_OUTLINES = new BitSet();
+		private static final BitSet COLLIDABLES = new BitSet();
+
+		static {
+			for (Block block : BuiltInRegistries.BLOCK) {
+				for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+					int id = Block.BLOCK_STATE_REGISTRY.getId(state);
+					if (Block.isShapeFullBlock(modernOutline(state))) {
+						FULL_OUTLINES.set(id);
+					}
+					if (!modernCollision(state).isEmpty()) {
+						COLLIDABLES.set(id);
+					}
+				}
+			}
+		}
+
+		private ModernShapes() {
+		}
 	}
 }

@@ -2,7 +2,6 @@ package sh.rikka.client.fidelity.collision;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
-import java.util.BitSet;
 import java.util.function.Function;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Block;
@@ -49,7 +48,7 @@ final class ShapeBook {
 		}
 	}
 
-	ShapeTable build(BitSet fullOutlines, BitSet collidables) {
-		return new ShapeTable(this.version, this.shapes, fullOutlines, collidables);
+	ShapeTable build() {
+		return new ShapeTable(this.version, this.shapes);
 	}
 }

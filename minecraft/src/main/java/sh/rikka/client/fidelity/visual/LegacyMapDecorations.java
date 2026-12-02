@@ -2,7 +2,9 @@ package sh.rikka.client.fidelity.visual;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import net.minecraft.resources.Identifier;
 import sh.rikka.client.RikkaClient;
 import sh.rikka.client.protocol.ServerVersion;
@@ -25,14 +27,20 @@ public final class LegacyMapDecorations {
 		}
 
 		for (Era era : ERAS) {
-			if (ServerVersion.atMost(era.last()) && era.sprites().contains(vanilla.getPath())) {
-				return Identifier.fromNamespaceAndPath(RikkaClient.MOD_ID, era.directory() + vanilla.getPath());
+			if (ServerVersion.atMost(era.last())) {
+				Identifier legacy = era.sprites().get(vanilla.getPath());
+				if (legacy != null) {
+					return legacy;
+				}
 			}
 		}
 
 		return vanilla;
 	}
 
-	private record Era(String directory, ProtocolVersion last, Set<String> sprites) {
+	private record Era(ProtocolVersion last, Map<String, Identifier> sprites) {
+		Era(String directory, ProtocolVersion last, Set<String> paths) {
+			this(last, paths.stream().collect(Collectors.toUnmodifiableMap(path -> path, path -> Identifier.fromNamespaceAndPath(RikkaClient.MOD_ID, directory + path))));
+		}
 	}
 }
