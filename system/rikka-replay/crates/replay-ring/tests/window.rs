@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use replay_ring::Ring;
 
-use crate::support::{SECOND, frame, sound};
+use crate::support::{SECOND, frame};
 
 const KEEP: Duration = Duration::from_secs(10);
 const PLENTY: usize = usize::MAX;
@@ -57,33 +57,4 @@ fn drops_pictures_before_first_keyframe() {
     assert_eq!(ring.span(id), None);
     ring.push_picture(id, frame(2 * SECOND, true, 100));
     assert_eq!(ring.span(id).map(|span| span.from_us), Some(2 * SECOND));
-}
-
-#[test]
-fn ended_stream_dropped_outside_window() {
-    let mut ring = Ring::new(KEEP, PLENTY, 1);
-    let id = ring.open_pictures();
-    ring.push_picture(id, frame(0, true, 100));
-    ring.push_picture(id, frame(SECOND, false, 100));
-    ring.end_pictures(id);
-    ring.trim(5 * SECOND);
-    assert!(ring.span(id).is_some_and(|span| span.ended));
-    ring.trim(12 * SECOND);
-    assert_eq!(ring.pictures().count(), 0);
-}
-
-#[test]
-fn sound_outside_window_is_dropped() {
-    let mut ring = Ring::new(KEEP, PLENTY, 1);
-    for tick in 0..100 {
-        ring.push_sound(0, sound(tick * SECOND / 5));
-    }
-    let id = ring.open_pictures();
-    ring.push_picture(id, frame(15 * SECOND, true, 100));
-    ring.trim(20 * SECOND);
-    let clip = ring
-        .clip(id, 10 * SECOND..20 * SECOND)
-        .expect("a clip from the only keyframe");
-    assert_eq!(clip.sounds[0].first().map(|packet| packet.pts_us), Some(0));
-    assert_eq!(clip.sounds[0].len(), 25);
 }

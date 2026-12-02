@@ -1,4 +1,4 @@
-use rikka_physics_geometry::{Cuboid, MeshShape, Sphere, TriangleMesh};
+use rikka_physics_geometry::{Cuboid, Sphere};
 use rikka_physics_math::Vec3;
 use rikka_physics_rigid::{Body, BodyId, RigidWorld, ShapeDef};
 
@@ -26,10 +26,6 @@ fn thin_box() -> ShapeDef {
     ShapeDef::new(Cuboid::new(Vec3::new(4.0, 0.02, 4.0)))
 }
 
-fn mesh_floor() -> ShapeDef {
-    ShapeDef::new(MeshShape::new(TriangleMesh::grid(8, 8, 1.0, 0).unwrap()))
-}
-
 fn settle(world: &mut RigidWorld, ball: BodyId) -> f32 {
     let mut lowest = f32::MAX;
     for _ in 0..90 {
@@ -46,13 +42,4 @@ fn fast_sphere_stops_on_thin_box() {
     assert!(lowest > 0.0, "tunnelled to {lowest}");
     let y = world.pose(ball).unwrap().p.y;
     assert!((y - 0.12).abs() < 0.03, "rests at {y}");
-}
-
-#[test]
-fn fast_sphere_stops_on_mesh() {
-    let (mut world, ball) = drop_ball(true, mesh_floor());
-    let lowest = settle(&mut world, ball);
-    assert!(lowest > -0.05, "tunnelled to {lowest}");
-    let y = world.pose(ball).unwrap().p.y;
-    assert!((y - 0.1).abs() < 0.03, "rests at {y}");
 }

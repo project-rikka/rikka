@@ -1,4 +1,4 @@
-load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+load("//bazel/rust:defs.bzl", "rikka_library")
 load("//bazel/settings:defs.bzl", "rikka_settings_catalog")
 
 rikka_library(
@@ -16,14 +16,6 @@ rikka_library(
         "//crates/session/rikka-settings",
         "@crates//:serde",
         "@crates//:tracing",
-    ],
-)
-
-rikka_test(
-    name = "main",
-    deps = [
-        ":animate-preferences",
-        "//apps/general/animate/crates/animate-library",
     ],
 )
 

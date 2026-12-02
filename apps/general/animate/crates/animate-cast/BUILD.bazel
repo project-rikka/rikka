@@ -34,7 +34,6 @@ rikka_test(
     deps = [
         ":animate-cast",
         "//apps/general/animate/crates/animate-prop",
-        "//crates/foundation/rikka-types",
         "//crates/model/rikka-model",
     ],
 )

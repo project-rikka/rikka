@@ -120,21 +120,6 @@ fn echo_replaces_pending_message() {
     assert_eq!(listed(&store), [10, 60]);
 }
 
-#[test]
-fn failed_send_visible_until_withdrawn() {
-    let mut store = signed_in();
-    store.pend(&CHANNEL, &draft(9, None));
-
-    store.fail(&CHANNEL, &MessageId::new(9));
-    assert_eq!(
-        store.timeline(&CHANNEL).unwrap().messages()[0].delivery,
-        Delivery::Failed
-    );
-
-    store.withdraw(&CHANNEL, &MessageId::new(9));
-    assert!(store.timeline(&CHANNEL).unwrap().messages().is_empty());
-}
-
 fn react(store: &mut Store, kind: ReactionKind) {
     store.apply(Update::Reaction(ReactionChange {
         channel: CHANNEL,

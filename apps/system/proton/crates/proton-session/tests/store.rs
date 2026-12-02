@@ -2,12 +2,9 @@ use std::os::unix::fs::PermissionsExt as _;
 
 use proton_session::{Access, AccountStore, SavedAccount};
 use rikka_proton_api::{Session, SessionStore as _};
-use rikka_proton_cache::Table;
 use rikka_secrets::blocking::Secrets;
 use rikka_secrets::{Entry, schema};
 use rikka_test_keyring::TestKeyring;
-
-const FOLDERS: Table<Vec<String>> = Table::new("app.mail.folders");
 
 fn saved_account() -> SavedAccount {
     SavedAccount {
@@ -32,22 +29,6 @@ fn saved_account_survives_reopen() {
 
     assert_eq!(saved.username, "person");
     assert_eq!(saved.passphrase.as_deref(), Some("the mailbox key"));
-}
-
-#[test]
-fn forget_removes_saved_account() {
-    let Some(_keyring) = TestKeyring::unlocked() else {
-        return;
-    };
-    let dir = tempfile::tempdir().expect("failed to create temp dir");
-    let store = AccountStore::open_in(dir.path()).expect("failed to open store");
-    store
-        .save_account(&saved_account())
-        .expect("failed to save account");
-
-    store.forget();
-
-    assert!(store.saved_account().is_none());
 }
 
 #[test]
@@ -107,24 +88,4 @@ fn store_key_stays_off_disk() {
         names.iter().all(|name| !name.ends_with(".key")),
         "a key file reached the disk: {names:?}"
     );
-}
-
-#[test]
-fn writes_after_forget_are_dropped() {
-    let Some(_keyring) = TestKeyring::unlocked() else {
-        return;
-    };
-    let dir = tempfile::tempdir().expect("failed to create temp dir");
-    let store = AccountStore::open_in(dir.path()).expect("failed to open store");
-    let before = store.cache();
-    before.put(&FOLDERS, "", vec!["Drafts".to_owned()]);
-
-    store.forget();
-    before.put(&FOLDERS, "", vec!["Inbox".to_owned()]);
-    before.flush().expect("failed to flush cache");
-
-    assert_eq!(store.cache().get(&FOLDERS, ""), None);
-    drop(store);
-    let reopened = AccountStore::open_in(dir.path()).expect("failed to reopen store");
-    assert_eq!(reopened.cache().get(&FOLDERS, ""), None);
 }

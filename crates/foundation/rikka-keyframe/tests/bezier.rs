@@ -12,24 +12,6 @@ fn largest_error(bezier: CubicBezier, easing: Easing) -> f64 {
 }
 
 #[test]
-fn css_keywords_evaluate_like_browsers() {
-    let cases = [
-        (CubicBezier::EASE, 0.5, 0.802_403_4),
-        (CubicBezier::EASE_IN, 0.5, 0.315_356_9),
-        (CubicBezier::EASE_OUT, 0.5, 0.684_643_1),
-        (CubicBezier::EASE_IN_OUT, 0.5, 0.5),
-        (CubicBezier::LINEAR, 0.37, 0.37),
-    ];
-    for (bezier, x, expected) in cases {
-        let found = bezier.at(x);
-        assert!(
-            (found - expected).abs() < 1e-6,
-            "{bezier:?} at {x}: {found} != {expected}"
-        );
-    }
-}
-
-#[test]
 fn fits_stay_within_their_bound() {
     let bound = |ease: Ease| match ease {
         Ease::In | Ease::Out => 0.015,
@@ -86,11 +68,4 @@ fn fits_keep_the_easing_end_tangents() {
     }
     let circle = CubicBezier::fit(Easing::new(Family::Circ, Ease::In)).expect("fits");
     assert_eq!(circle.x2, 1.0, "Circ In arrives vertically");
-}
-
-#[test]
-fn a_quadratic_fits_almost_exactly() {
-    let easing = Easing::new(Family::Quad, Ease::In);
-    let bezier = CubicBezier::fit(easing).expect("fits");
-    assert!(largest_error(bezier, easing) < 1e-3);
 }

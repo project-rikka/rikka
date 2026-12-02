@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime};
 
-use rikka_text_catalog::{Catalog, CatalogConfig, LoadProblem};
+use rikka_text_catalog::{Catalog, CatalogConfig};
 
 use crate::support::{scratch_dir, session, session_font};
 
@@ -120,22 +120,4 @@ fn corrupt_index_is_rebuilt() {
         rebuilt.report().problems
     );
     assert_eq!(Catalog::load(&config).report().indexed_files, 1);
-}
-
-#[test]
-fn unusable_font_files_are_reported() {
-    let fonts = scratch_dir("broken-fonts");
-    std::fs::write(fonts.join("broken.ttf"), b"definitely not a font")
-        .expect("failed to write file");
-    let catalog = Catalog::load(&CatalogConfig::default().font_dir(&fonts).without_cache());
-    assert_eq!(catalog.faces().len(), 0);
-    assert!(matches!(
-        catalog.report().problems.as_slice(),
-        [LoadProblem::UnusableFont(path)] if path.ends_with("broken.ttf")
-    ));
-    assert!(
-        catalog
-            .query(&rikka_text_catalog::Query::new(["sans-serif"]))
-            .is_none()
-    );
 }

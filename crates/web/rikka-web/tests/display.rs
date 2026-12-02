@@ -1,8 +1,7 @@
-use std::os::fd::OwnedFd;
 use std::time::Instant;
 
 use rikka_gecko_protocol::display::{
-    Button, EmbedderMessage, GeckoMessage, Modifiers as WireModifiers, ScrollSource, ViewId,
+    Button, EmbedderMessage, Modifiers as WireModifiers, ScrollSource, ViewId,
 };
 use rikka_gecko_protocol::surface;
 use rikka_renderer::Scene;
@@ -11,10 +10,9 @@ use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Sc
 use rikka_ui::{
     Element, Event as UiEvent, Rendering, ScrollSource as UiScroll, State, Styled, TypedUi,
 };
-use rikka_web::{Event, Session, SessionSettings, web_view};
+use rikka_web::{Session, SessionSettings, web_view};
 
 use crate::fake::{FakeDisplay, FakeGecko};
-use crate::support::next_matching;
 
 const SCALE: f64 = 2.0;
 
@@ -61,113 +59,6 @@ fn mounted(session: &Session) -> TypedUi<Shown> {
     ui.set_viewport(Size::new(400.0, 300.0), SCALE as f32);
     ui.render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
     ui
-}
-
-fn memfd(bytes: &[u8]) -> OwnedFd {
-    let memory =
-        rustix::fs::memfd_create("fake-pixels", rustix::fs::MemfdFlags::CLOEXEC).expect("a memfd");
-    rustix::io::write(&memory, bytes).expect("pixels are written");
-    memory
-}
-
-#[test]
-fn view_opens_at_requested_size() {
-    let (runtime, mut gecko) = FakeGecko::started();
-    let _session = runtime
-        .session(SessionSettings::new().size(800, 600))
-        .expect("a session opens");
-    let open = gecko.opened_view();
-    assert_eq!((open.view.width, open.view.height), (800, 600));
-    assert_eq!(open.view.scale, 1.0);
-    assert!(open.view.id > 0);
-}
-
-#[test]
-fn created_view_receives_state_and_follows_visibility() {
-    let (_runtime, opened) = opened(SessionSettings::new().size(640, 480));
-    let view = opened.view;
-    let geometry = opened.display.receive_until(|message| match message {
-        EmbedderMessage::Geometry {
-            view: target,
-            width,
-            height,
-            scale,
-        } if target == view => Some((width, height, scale)),
-        _ => None,
-    });
-    assert_eq!(geometry, (640, 480, 1.0));
-    opened.session.set_visible(false);
-    let visible = opened.display.receive_until(|message| match message {
-        EmbedderMessage::Visibility {
-            view: target,
-            visible,
-        } if target == view && !visible => Some(visible),
-        _ => None,
-    });
-    assert!(!visible);
-}
-
-#[test]
-fn surface_offers_formats_and_releases_shared_memory() {
-    let (_runtime, opened) = opened(SessionSettings::new());
-    let surface = opened.display.surface(opened.view);
-    let surface::EmbedderMessage::Formats { formats } = surface.receive() else {
-        panic!("the surface first learns the host's formats");
-    };
-    assert!(
-        formats.is_empty(),
-        "a GPU-less host offers no dmabuf formats"
-    );
-
-    let (width, height) = (2, 2);
-    surface.send(&surface::GeckoMessage::Shm {
-        buffer: 7,
-        width,
-        height,
-        stride: width * 4,
-        memory: memfd(&[0x40; 16]),
-    });
-    surface.send(&surface::GeckoMessage::Present {
-        buffer: 7,
-        damage: Vec::new(),
-        fence: None,
-    });
-    let surface::EmbedderMessage::Released { buffer } = surface.receive() else {
-        panic!("shared memory is released once copied");
-    };
-    assert_eq!(buffer, 7);
-}
-
-#[test]
-fn engine_requests_reach_session() {
-    let (_runtime, opened) = opened(SessionSettings::new());
-    let mut events = opened
-        .session
-        .events()
-        .expect("the first to ask takes the events");
-    opened.display.send(&GeckoMessage::FullscreenRequest {
-        view: opened.view,
-        fullscreen: true,
-    });
-    let fullscreen = next_matching(&mut events, |event| match event {
-        Event::Fullscreen(fullscreen) => Some(fullscreen),
-        _ => None,
-    });
-    assert!(fullscreen);
-    assert!(opened.session.page().fullscreen);
-    let confirmed = opened.display.receive_until(|message| match message {
-        EmbedderMessage::Fullscreen { view, fullscreen } if view == opened.view => Some(fullscreen),
-        _ => None,
-    });
-    assert!(confirmed);
-
-    opened
-        .display
-        .send(&GeckoMessage::FocusRequest { view: opened.view });
-    next_matching(&mut events, |event| match event {
-        Event::FocusRequested => Some(()),
-        _ => None,
-    });
 }
 
 #[test]

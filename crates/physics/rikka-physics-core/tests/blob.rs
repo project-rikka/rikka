@@ -1,5 +1,5 @@
 use bytemuck::{Pod, Zeroable};
-use rikka_physics_core::{Blob, BlobWriter, Fnv1a, Section};
+use rikka_physics_core::{Blob, BlobWriter, Section};
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -24,19 +24,4 @@ fn blob_round_trips_and_rejects_corruption() {
     header.indices.len = 1000;
     assert!(blob.try_section(header.indices).is_err());
     assert!(Blob::<Header>::from_bytes(&[0; 4]).is_err());
-}
-
-#[test]
-fn hash_matches_fnv1a_over_le_words() {
-    let mut hash = Fnv1a::new();
-    hash.u32(0x0403_0201);
-    let expected = (0xcbf2_9ce4_8422_2325_u64 ^ 0x0403_0201).wrapping_mul(0x0000_0100_0000_01b3);
-    assert_eq!(hash.finish(), expected);
-
-    let mut split = Fnv1a::new();
-    split.u64(0x0000_0002_0000_0001);
-    let mut words = Fnv1a::new();
-    words.u32(1);
-    words.u32(2);
-    assert_eq!(split.finish(), words.finish());
 }

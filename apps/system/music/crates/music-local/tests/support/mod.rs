@@ -1,25 +1,14 @@
 use std::future::Future;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::tag::{ItemKey, ItemValue, Tag, TagExt, TagItem, TagType};
-use music_core::{
-    AlbumRef, Artwork, AudioCache, Connection, Credit, Id, Kind, Mark, Providers, Roots, Service,
-    Track,
-};
+use music_core::{AudioCache, Connection, Providers, Roots};
 use music_library::Library;
 use music_local::Local;
 use rikka_hifi::{Hifi, Identity};
 use rikka_image::{Image, Png};
-
-pub(crate) const STREAMING: Service = Service {
-    slug: "spotify",
-    name: "Spotify",
-    mark: Mark::Symbol('\u{e030}'),
-    kind: Kind::Streaming,
-};
 
 pub(crate) struct Fixture {
     dir: tempfile::TempDir,
@@ -27,7 +16,7 @@ pub(crate) struct Fixture {
 }
 
 pub(crate) struct Opened {
-    pub(crate) library: Library,
+    _library: Library,
     pub(crate) local: Connection,
 }
 
@@ -91,7 +80,10 @@ impl Fixture {
         let local = block(registered.resume(&self.dir.path().join("account")))
             .expect("local music links")
             .expect("local music is always there");
-        Opened { library, local }
+        Opened {
+            _library: library,
+            local,
+        }
     }
 }
 
@@ -157,24 +149,4 @@ pub(crate) fn tagged<'a>(
         (ItemKey::TrackArtist, artist),
         (ItemKey::AlbumTitle, album),
     ]
-}
-
-pub(crate) fn streaming(title: &str, artist: &str, seconds: u64) -> Track {
-    Track {
-        service: STREAMING,
-        id: Id::new(format!("spotify-{title}")),
-        name: title.to_owned(),
-        artists: vec![Credit {
-            id: None,
-            name: artist.to_owned(),
-        }],
-        album: AlbumRef::default(),
-        artwork: Artwork::default(),
-        duration: Duration::from_secs(seconds),
-        explicit: false,
-        playable: true,
-        number: 0,
-        fidelity: None,
-        isrc: None,
-    }
 }

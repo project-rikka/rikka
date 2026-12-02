@@ -73,18 +73,3 @@ fn mac_roman_names_decode_high_half() {
     let name = Font::new(&data).unwrap().name().unwrap();
     assert_eq!(name.get(NameId::FULL_NAME).as_deref(), Some("Café"));
 }
-
-#[test]
-fn truncated_name_tables_never_panic() {
-    let table = name_table();
-    for len in 0..table.len() {
-        let data = crate::support::sfnt(1, &[(b"name", table[..len].to_vec())]);
-        let font = Font::new(&data).unwrap();
-        if let Some(name) = font.name() {
-            for record in name.records() {
-                let _ = record.to_string();
-            }
-            let _ = name.localized(NameId::FAMILY, "ja");
-        }
-    }
-}

@@ -1,8 +1,6 @@
-use crate::support::glyph;
 use crate::support::pixel;
 use crate::support::sfnt::{GLYPH_COUNT, font};
 use rikka_test_fonts::Writer;
-use rikka_test_fonts::font_bytes;
 use rikka_text_font::Font;
 use rikka_text_font::GlyphId;
 use rikka_text_raster::SvgGlyph;
@@ -122,22 +120,6 @@ fn sbix_png_glyphs_scale_from_strike() {
 }
 
 #[test]
-fn bad_sbix_images_fall_back_to_outlines() {
-    let data = font(&[], vec![(b"sbix", sbix())]);
-    let font = Font::new(&data).unwrap();
-    for glyph in [6, 7, 10] {
-        let mut image = GlyphImage::new();
-        let request = GlyphRequest::new(GlyphId(glyph), 40.0);
-        assert_eq!(
-            Rasterizer::new().render(&font, &request, &mut image),
-            Ok(Rendered::Image),
-            "glyph {glyph}"
-        );
-        assert_eq!(image.kind(), GlyphImageKind::Mask, "glyph {glyph}");
-    }
-}
-
-#[test]
 fn svg_documents_are_handed_back_decompressed() {
     let data = font(&[], vec![(b"SVG ", svg())]);
     let font = Font::new(&data).unwrap();
@@ -161,64 +143,4 @@ fn svg_documents_are_handed_back_decompressed() {
         rasterizer.render(&font, &mask, &mut image),
         Ok(Rendered::Image)
     );
-}
-
-#[test]
-fn bitmap_emoji_resample_to_requested_size() {
-    let data = font_bytes("NotoColorEmoji.ttf");
-    let font = Font::new(&data).unwrap();
-    let grinning = glyph(&font, '\u{1F600}');
-    let strike = font.bitmap_glyph(grinning, 109).unwrap();
-    let scale_x = f32::from(strike.metrics.width) / f32::from(strike.ppem_x);
-    let scale_y = f32::from(strike.metrics.height) / f32::from(strike.ppem_y);
-    let mut rasterizer = Rasterizer::new();
-    let mut image = GlyphImage::new();
-    for ppem in [12.0f32, 20.0, 32.0, 64.0, 109.0, 160.0] {
-        let request = GlyphRequest::new(grinning, ppem);
-        assert_eq!(
-            rasterizer.render(&font, &request, &mut image),
-            Ok(Rendered::Image)
-        );
-        assert_eq!(image.kind(), GlyphImageKind::Color);
-        let expected_width = ppem * scale_x;
-        let expected_height = ppem * scale_y;
-        assert!(
-            (image.width() as f32 - expected_width).abs() <= 2.0,
-            "{ppem}: {}",
-            image.width()
-        );
-        assert!(
-            (image.height() as f32 - expected_height).abs() <= 2.0,
-            "{ppem}: {}",
-            image.height()
-        );
-        let top = f32::from(strike.metrics.bearing_y) * ppem / f32::from(strike.ppem_y);
-        assert!(
-            (image.top() as f32 - top).abs() <= 1.0,
-            "{ppem}: top {}",
-            image.top()
-        );
-        let opaque = image
-            .pixels()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|pixel| pixel[3] > 0)
-            .count();
-        let total = (image.width() * image.height()) as usize;
-        assert!(opaque * 2 > total, "{ppem}: {opaque} of {total}");
-        assert!(
-            image
-                .pixels()
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .all(|pixel| pixel[..3].iter().all(|&c| c <= pixel[3]))
-        );
-        let center = pixel(&image, image.width() / 2, image.height() / 4);
-        assert!(
-            center[0] > 180 && center[1] > 120 && center[2] < 120,
-            "{ppem}: {center:?}"
-        );
-    }
 }

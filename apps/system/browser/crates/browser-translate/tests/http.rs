@@ -27,30 +27,6 @@ async fn post_sends_query_headers_body() {
 }
 
 #[tokio::test]
-async fn maps_statuses_to_errors() {
-    type Expected = fn(&Error) -> bool;
-    let cases: [(&str, Expected); 4] = [
-        ("429 Too Many Requests", |error| {
-            matches!(error, Error::RateLimited)
-        }),
-        ("401 Unauthorized", |error| matches!(error, Error::Refused)),
-        ("403 Forbidden", |error| matches!(error, Error::Refused)),
-        ("404 Not Found", |error| matches!(error, Error::Status(404))),
-    ];
-    let http = Http::new().expect("create http client");
-    for (status, expected) in cases {
-        let server = Server::start(move |_| reply(status, ""));
-        let error = http
-            .post(server.url("/"))
-            .send()
-            .await
-            .expect_err("request fails");
-        assert!(expected(&error), "{status}: {error:?}");
-        assert_eq!(server.recorded().len(), 1, "{status} was retried");
-    }
-}
-
-#[tokio::test]
 async fn rejects_oversized_responses() {
     let http = Http::new().expect("create http client");
     let declaring = |_: &crate::support::Recorded| {

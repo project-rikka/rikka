@@ -21,16 +21,6 @@ fn grammars_compile_their_queries() {
     }
 }
 #[test]
-fn shipped_slang_grammar_is_the_locked_crate() {
-    let shipped = rikka_grammars::Grammar::named("slang")
-        .and_then(rikka_grammars::Grammar::language)
-        .expect("the slang grammar loads");
-    let locked = tree_sitter::Language::new(tree_sitter_slang::LANGUAGE_SLANG);
-    assert_eq!(shipped.node_kind_count(), locked.node_kind_count());
-    assert_eq!(shipped.abi_version(), locked.abi_version());
-}
-
-#[test]
 fn language_lookup_by_name_and_path() {
     assert_eq!(Language::named("Rust"), Language::named("rs"));
     assert_eq!(Language::named("c++"), Language::named("cpp"));

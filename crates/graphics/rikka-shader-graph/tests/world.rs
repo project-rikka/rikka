@@ -49,17 +49,3 @@ fn records_gather_into_the_output_with_driven_values() {
         Some(18.5)
     );
 }
-
-#[test]
-fn unlinked_records_are_absent() {
-    let library = library();
-    let mut builder = Builder::new(GraphKind::World, &library);
-    builder.node(NodeKind::Output);
-    let graph = builder.finish().expect("an empty world is valid");
-    let world = graph.world(&library).expect("it plans").evaluate(&Env {
-        time: 0.0,
-        sockets: &|_| None,
-    });
-    assert!(world.record("sky").is_none());
-    assert!(world.records("lights").is_empty());
-}

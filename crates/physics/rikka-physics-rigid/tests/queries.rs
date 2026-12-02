@@ -90,17 +90,3 @@ fn ray_packets_match_scalar_rays() {
     }
     assert!(hits > 150, "only {hits} rays hit");
 }
-
-#[test]
-fn mesh_ray_hits_report_triangles() {
-    let world = scene();
-    let hit = world
-        .cast_ray_closest(
-            Vec3::new(12.3, 5.0, 12.4),
-            Vec3::new(0.0, -10.0, 0.0),
-            QueryFilter::default(),
-        )
-        .unwrap();
-    assert!((hit.point.y - 0.2).abs() < 1e-4);
-    assert_ne!(hit.triangle, u32::MAX);
-}

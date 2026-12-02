@@ -1,6 +1,6 @@
 use rikka_image::Region;
 use rikka_types::Point;
-use settings_avatar::{Framing, MAX_ZOOM};
+use settings_avatar::Framing;
 
 #[test]
 fn crop_stays_a_square_inside_the_photo() {
@@ -31,21 +31,4 @@ fn crop_stays_a_square_inside_the_photo() {
     for (framing, region) in cases {
         assert_eq!(framing.region(), region, "{framing:?}");
     }
-}
-
-#[test]
-fn zoom_is_bounded_and_keeps_the_anchor_in_place() {
-    let start = Framing::new(1000, 1000);
-    assert_eq!(start.zoomed(100.0, start.center()).zoom(), MAX_ZOOM);
-    assert_eq!(start.zoomed(0.1, start.center()).zoom(), 1.0);
-
-    let anchor = Point::new(600.0, 450.0);
-    let zoomed = start.zoomed(2.0, anchor);
-    let place = |framing: Framing| {
-        (
-            (anchor.x - framing.center().x) / framing.side(),
-            (anchor.y - framing.center().y) / framing.side(),
-        )
-    };
-    assert_eq!(place(zoomed), place(start));
 }

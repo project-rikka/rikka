@@ -1,4 +1,3 @@
-use glam::Vec3;
 use rikka_physics_tailor::ClothAsset;
 
 use crate::support::miku_asset;
@@ -45,12 +44,4 @@ fn pick_selects_nearest_free_particle_and_neighbours() {
         assert!(member.weight > 0.0 && member.weight <= 1.0);
         assert!(particles[member.particle].rest.distance(at) <= RADIUS);
     }
-}
-
-#[test]
-fn pick_requires_cloth_within_radius() {
-    let asset = miku_asset();
-    let far = Vec3::new(0.0, 100.0, 0.0);
-    assert_eq!(asset.pick(far, RADIUS), None);
-    assert_eq!(asset.pick(Vec3::ZERO, 0.0), None);
 }

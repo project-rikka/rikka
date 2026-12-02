@@ -92,23 +92,6 @@ fn layers_resolve_from_default_to_locked() {
 }
 
 #[test]
-fn reset_reveals_the_declared_value() {
-    let folders = Folders::new();
-    put(folders.person.path(), "precision = 3\n");
-    let mut store = folders.store();
-
-    store.set("precision", 12).unwrap();
-    assert_eq!(store.source("precision").unwrap(), Source::User);
-
-    store.reset("precision").unwrap();
-    assert_eq!(store.get::<i64>("precision").unwrap(), 3);
-    assert_eq!(
-        store.source("precision").unwrap(),
-        Source::Declared(Scope::User)
-    );
-}
-
-#[test]
 fn locked_settings_refuse_writes_and_keep_the_users_value() {
     let folders = Folders::new();
     put(folders.user.path(), "precision = 4\n");

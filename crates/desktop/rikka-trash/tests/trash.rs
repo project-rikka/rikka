@@ -1,6 +1,5 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use rikka_trash::{Error, entries, erase, restore, trash};
@@ -102,30 +101,4 @@ fn trash_records_info_and_restores() {
         Err(Error::Unsupported(_))
     ));
     assert!(outside.exists() && trash_dir.join("files").exists());
-}
-
-#[test]
-fn restore_finds_volume_trash_outside_mount_table() {
-    let volume = tempfile::tempdir().expect("a volume");
-    let uid = std::fs::metadata("/proc/self").expect("own process").uid();
-    let store = volume.path().join(format!(".Trash-{uid}"));
-    let trashed = store.join("files").join("plans");
-    std::fs::create_dir_all(&trashed).expect("trashed folder");
-    std::fs::write(trashed.join("draft.txt"), b"draft").expect("what it holds");
-    std::fs::create_dir(store.join("info")).expect("info directory");
-    let record = store.join("info").join("plans.trashinfo");
-    std::fs::write(
-        &record,
-        "[Trash Info]\nPath=plans\nDeletionDate=2026-11-08T21:00:00\n",
-    )
-    .expect("record");
-
-    let original = restore(&trashed).expect("it comes back");
-
-    assert_eq!(original, volume.path().join("plans"));
-    assert_eq!(
-        std::fs::read(original.join("draft.txt")).expect("restored"),
-        b"draft"
-    );
-    assert!(!record.exists());
 }

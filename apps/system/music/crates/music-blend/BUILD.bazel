@@ -29,7 +29,6 @@ rikka_test(
         "//apps/system/music/crates/music-core",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-worker",
-        "@crates//:futures-util",
         "@crates//:serde_json",
         "@crates//:tempfile",
     ],

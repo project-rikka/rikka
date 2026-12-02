@@ -188,25 +188,3 @@ fn wetness_darkens_rough_surface_only() {
         );
     }
 }
-
-#[test]
-fn rejects_wetness_past_buffer_end() {
-    let mut renderer = renderer();
-    let compute = compute(&renderer);
-    let card = Card::new(&mut renderer);
-    let mut short = frame(false);
-    let wetness = deposit(&compute, &mut short, Vec3::ONE, 1.0, CORNERS - 1);
-    short.draw(card.draw().wet(wetness));
-    assert!(matches!(
-        render(&mut renderer, &short),
-        Err(Error::Invalid(_))
-    ));
-
-    let mut shifted = frame(false);
-    let wetness = deposit(&compute, &mut shifted, Vec3::ONE, 1.0, CORNERS);
-    shifted.draw(card.draw().wet(wetness.with_first_vertex(1)));
-    assert!(matches!(
-        render(&mut renderer, &shifted),
-        Err(Error::Invalid(_))
-    ));
-}

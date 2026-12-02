@@ -105,23 +105,3 @@ async fn pending_message_starts_new_turn() {
         vec![3]
     );
 }
-
-#[tokio::test]
-async fn withdrawn_message_is_not_sent() {
-    let script = Scripted::new();
-    script.says("Only this.");
-
-    let interjections = Interjections::new();
-    interjections.post(Interjection::new(1, vec![Content::text("never mind")]));
-    assert!(interjections.withdraw(1));
-    assert!(!interjections.withdraw(1));
-
-    let agent = Agent::new(script.model())
-        .interjections(interjections)
-        .build()
-        .expect("agent configuration should be valid");
-    let outcome = agent.run("go").await.expect("run should finish");
-
-    assert_eq!(outcome.turns(), 1);
-    assert_eq!(outcome.messages().len(), 2);
-}

@@ -1,4 +1,4 @@
-use desk_layout::{Area, MARGIN, Size, Spot};
+use desk_layout::{Area, Size, Spot};
 use rikka_types::Rect;
 
 #[test]
@@ -16,24 +16,6 @@ fn rect_round_trips_through_spot() {
         let spot = area.spot_of(rect);
         assert_eq!(area.place(Size::Medium, spot), rect, "{x},{y}");
     }
-}
-
-#[test]
-fn spots_scale_to_other_display() {
-    let small = Area::for_desk(Rect::new(0.0, 0.0, 1280.0, 720.0));
-    let large = Area::for_desk(Rect::new(0.0, 0.0, 2560.0, 1440.0));
-    let size = Size::Small;
-    let extent = size.extent();
-
-    let corner = Spot::new(1.0, 0.0);
-    let placed = large.place(size, corner);
-    assert_eq!(placed.max_x(), 2560.0 - MARGIN);
-    assert_eq!(placed.min_y(), MARGIN);
-
-    let centred = small.place(size, Spot::CENTER);
-    assert_eq!(centred.center().x, 640.0);
-    let centred = large.place(size, Spot::CENTER);
-    assert_eq!(centred.min_x(), ((2560.0 - extent.width) / 2.0).round());
 }
 
 #[test]

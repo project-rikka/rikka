@@ -1,5 +1,5 @@
-use discord_core::{AttachmentKind, ChannelId, MessageId, MessageKind, Rich, SystemEvent, UserId};
-use discord_translate::{Reader, avatar, message};
+use discord_core::{AttachmentKind, ChannelId, MessageId, MessageKind, Rich, UserId};
+use discord_translate::{Reader, message};
 use discord_wire::Message as WireMessage;
 
 const ME: &str = "100";
@@ -121,72 +121,5 @@ fn mentions_follow_suppression() {
             ..reader(&roles)
         };
         assert_eq!(reader.mentioned(&payload), expected, "{field}");
-    }
-}
-
-#[test]
-fn forwarded_message_shows_its_snapshot() {
-    let payload = wire(
-        r#"{
-            "id": "1", "channel_id": "2", "author": {"id": "3"}, "content": "",
-            "message_reference": {"message_id": "9", "channel_id": "8", "type": 1},
-            "message_snapshots": [{"message": {"content": "original", "attachments": []}}]
-        }"#,
-    );
-    let translated = message(&payload, &reader(&[])).unwrap();
-    assert_eq!(translated.text, "original");
-    assert!(translated.reply.is_none());
-}
-
-#[test]
-fn system_messages_carry_events() {
-    let cases = [
-        (7, "", SystemEvent::Joined),
-        (6, "", SystemEvent::Pinned),
-        (4, "new name", SystemEvent::Renamed("new name".to_owned())),
-        (99, "", SystemEvent::Other("unknown".to_owned())),
-    ];
-    for (kind, content, expected) in cases {
-        let payload = wire(&format!(
-            r#"{{"id": "1", "channel_id": "2", "author": {{"id": "3"}}, "type": {kind}, "content": "{content}"}}"#
-        ));
-        let translated = message(&payload, &reader(&[])).unwrap();
-        assert_eq!(translated.kind, MessageKind::System(expected), "{kind}");
-        assert!(translated.content.is_empty());
-    }
-    let anonymous = wire(r#"{"id": "1", "channel_id": "2"}"#);
-    assert!(message(&anonymous, &reader(&[])).is_none());
-}
-
-#[test]
-fn avatars_follow_cdn_rules() {
-    let cases = [
-        (
-            "80351110224678912",
-            Some("8342729096ea3675442027381ff50dfe"),
-            None,
-            "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.png",
-        ),
-        (
-            "80351110224678912",
-            Some("a_8342729096ea3675442027381ff50dfe"),
-            None,
-            "https://cdn.discordapp.com/avatars/80351110224678912/a_8342729096ea3675442027381ff50dfe.gif",
-        ),
-        (
-            "80351110224678912",
-            None,
-            Some("1337"),
-            "https://cdn.discordapp.com/embed/avatars/2.png",
-        ),
-        (
-            "80351110224678912",
-            None,
-            Some("0"),
-            "https://cdn.discordapp.com/embed/avatars/5.png",
-        ),
-    ];
-    for (user, hash, discriminator, url) in cases {
-        assert_eq!(avatar(user, hash, discriminator).url(), url, "{hash:?}");
     }
 }

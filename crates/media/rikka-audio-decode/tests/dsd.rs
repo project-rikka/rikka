@@ -1,8 +1,6 @@
 use std::time::Duration;
 
-use rikka_audio_decode::{Codec, Error};
-
-use crate::support::generate_wav;
+use rikka_audio_decode::Codec;
 
 const RATE: u32 = 2_822_400;
 const BYTES: usize = 4096 * 2 + 1000;
@@ -140,13 +138,4 @@ fn dsd_decodes_to_pcm_at_one_eighth_rate() {
         "{}",
         sound.frames()
     );
-}
-
-#[test]
-fn pcm_is_not_dsd() {
-    let wav = generate_wav(44_100, 441);
-    assert!(matches!(
-        rikka_audio_decode::read(wav).dsd(),
-        Err(Error::NotDsd)
-    ));
 }

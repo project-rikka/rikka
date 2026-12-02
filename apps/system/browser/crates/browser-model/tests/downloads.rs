@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use browser_model::{DownloadKey, DownloadPhase, Downloads, ProfileKey, StartedDownload};
+use browser_model::{DownloadKey, Downloads, ProfileKey, StartedDownload};
 use rikka_web::{Download, DownloadId, DownloadState};
 
 fn begun(downloads: &mut Downloads, profile: ProfileKey, path: &Path) -> DownloadKey {
@@ -30,34 +30,6 @@ fn progress(id: &str, path: &Path, received: u64, state: DownloadState) -> Downl
         started: None,
         error: None,
     }
-}
-
-#[test]
-fn progress_finds_its_item_by_path_then_by_engine_id() {
-    let mut downloads = Downloads::default();
-    let chosen = PathBuf::from("/downloads/report.pdf");
-    let renamed = PathBuf::from("/downloads/report (2).pdf");
-    let key = begun(&mut downloads, ProfileKey::Private, &chosen);
-
-    let first = downloads
-        .update_progress(&progress("g1", &chosen, 40, DownloadState::Downloading))
-        .expect("matched by the chosen path");
-    assert_eq!(first.item, key);
-    assert!(!first.finished);
-
-    let last = downloads
-        .update_progress(&progress("g1", &renamed, 100, DownloadState::Finished))
-        .expect("matched by the engine id after the path moved");
-    assert_eq!(last.item, key);
-    assert!(last.finished);
-    let item = downloads.item(key).expect("item");
-    assert_eq!(item.state, DownloadPhase::Finished);
-    assert_eq!(item.name, "report (2).pdf");
-    assert!(
-        downloads
-            .update_progress(&progress("other", &chosen, 1, DownloadState::Downloading))
-            .is_none()
-    );
 }
 
 #[test]

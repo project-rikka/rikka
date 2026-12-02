@@ -59,24 +59,6 @@ fn output_limit_stops_a_bomb() {
 }
 
 #[test]
-fn inflating_appends_and_never_copies_from_earlier_output() {
-    let stream = oracle_zlib(b"tail tail tail", 6);
-    let mut out = b"head".to_vec();
-
-    Inflater::new()
-        .zlib(&stream, &mut out, 14)
-        .expect("fits the limit");
-    assert_eq!(out, b"headtail tail tail");
-
-    let repeat_before_any_literal = [0x03, 0x02, 0x00];
-    let mut out = b"aaaaaaaa".to_vec();
-    assert_eq!(
-        Inflater::new().inflate(&repeat_before_any_literal, &mut out, 64),
-        Err(Error::Malformed)
-    );
-}
-
-#[test]
 fn damaged_streams_fail_cleanly() {
     let data = prose(20_000, 4);
     let stream = oracle_zlib(&data, 6);

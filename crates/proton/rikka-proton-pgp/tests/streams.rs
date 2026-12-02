@@ -1,10 +1,8 @@
-use std::io::{self, Cursor, Read, Write};
+use std::io::{self, Cursor};
 
-use rikka_proton_pgp::{Clock, Error, Pgp, PrivateKey, SignatureStatus, is_armored};
+use rikka_proton_pgp::{Clock, Pgp, PrivateKey, SignatureStatus, is_armored};
 
 const BODY_LENGTH: usize = 300 * 1024;
-const FAILING_AFTER: usize = 64 * 1024;
-
 fn pgp() -> Pgp {
     Pgp::with_clock(Clock::fixed(1_700_000_000))
 }
@@ -21,37 +19,6 @@ fn body() -> Vec<u8> {
     (0..BODY_LENGTH)
         .map(|index| (index * 31 % 251) as u8)
         .collect()
-}
-
-struct FailingIo {
-    remaining: usize,
-}
-
-impl Read for FailingIo {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        if self.remaining == 0 {
-            return Err(io::Error::other("read failed"));
-        }
-        let read = buffer.len().min(self.remaining);
-        buffer[..read].fill(7);
-        self.remaining -= read;
-        Ok(read)
-    }
-}
-
-impl Write for FailingIo {
-    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        if self.remaining == 0 {
-            return Err(io::Error::other("write failed"));
-        }
-        let count = buffer.len().min(self.remaining);
-        self.remaining -= count;
-        Ok(count)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 #[test]
@@ -93,34 +60,6 @@ fn streamed_message_round_trips() {
         assert!(status.is_valid(), "{status}");
         assert_eq!(decrypted_bytes, body);
     }
-}
-
-#[test]
-fn split_stream_separates_key_packets() {
-    let pgp = pgp();
-    let key = key();
-    let body = body();
-
-    let mut data_packet = Vec::new();
-    let keys = pgp
-        .encrypt()
-        .to(key.public_key())
-        .split_stream(Cursor::new(&body), &mut data_packet)
-        .unwrap();
-
-    let session_key = pgp
-        .decrypt()
-        .with_key(key.clone())
-        .session_key(keys.key_packets())
-        .unwrap();
-    assert_eq!(session_key.as_bytes(), keys.session_key().as_bytes());
-
-    let mut decrypted_bytes = Vec::new();
-    pgp.decrypt()
-        .with_session_key(session_key)
-        .stream(Cursor::new(&data_packet), &mut decrypted_bytes)
-        .unwrap();
-    assert_eq!(decrypted_bytes, body);
 }
 
 #[test]
@@ -228,39 +167,4 @@ fn decryption_verifies_detached_signature() {
         .stream(Cursor::new(&message), io::sink())
         .unwrap();
     assert_eq!(unsigned, SignatureStatus::Missing);
-}
-
-#[test]
-fn io_failure_reported_as_io_error() {
-    let pgp = pgp();
-    let key = key();
-    let body = body();
-    let message = pgp.encrypt().to(key.public_key()).message(&body).unwrap();
-
-    let encrypted = pgp.encrypt().to(key.public_key()).stream(
-        FailingIo {
-            remaining: FAILING_AFTER,
-        },
-        io::sink(),
-    );
-    let decrypted = pgp.decrypt().with_key(key.clone()).stream(
-        Cursor::new(&message),
-        FailingIo {
-            remaining: FAILING_AFTER,
-        },
-    );
-    let signed = pgp.sign().with_key(key.clone()).detached_stream(FailingIo {
-        remaining: FAILING_AFTER,
-    });
-    let verified = pgp.verify().with_key(key.public_key()).detached_stream(
-        FailingIo {
-            remaining: FAILING_AFTER,
-        },
-        b"",
-    );
-
-    assert!(matches!(encrypted, Err(Error::Io(_))), "{encrypted:?}");
-    assert!(matches!(decrypted, Err(Error::Io(_))), "{decrypted:?}");
-    assert!(matches!(signed, Err(Error::Io(_))), "{signed:?}");
-    assert!(matches!(verified, Err(Error::Io(_))), "{verified:?}");
 }

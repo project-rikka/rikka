@@ -28,13 +28,11 @@ rikka_library(
 
 rikka_test(
     name = "main",
-    gpu = True,
     deps = [
         ":rikka-terminal",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-renderer",
-        "//crates/graphics/rikka-test-renderer",
         "//crates/graphics/rikka-theme",
         "//crates/ui/rikka-ui",
     ],

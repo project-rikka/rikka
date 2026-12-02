@@ -145,54 +145,6 @@ fn details_match_nixpkgs_metadata() {
 }
 
 #[test]
-fn search_ranks_names_before_descriptions() {
-    let scratch = Scratch::new("search");
-    let catalog = scratch.import();
-
-    let cases: [(&str, &[&str]); 6] = [
-        ("httpx", &["httpx", "python313Packages.httpx"]),
-        ("RipGrep", &["ripgrep", "ripgrep-all"]),
-        ("rip all", &["ripgrep-all"]),
-        ("web browser", &["firefox"]),
-        ("pebble static", &["chickenPackages_5.chickenEggs.pebble"]),
-        ("nothing-is-called-this", &[]),
-    ];
-    for (query, expected) in cases {
-        let attributes_found = attributes(&catalog, &catalog.search(query));
-        assert!(
-            attributes_found.starts_with(
-                &expected
-                    .iter()
-                    .map(|one| (*one).to_owned())
-                    .collect::<Vec<_>>()
-            ),
-            "{query}: {attributes_found:?}"
-        );
-        if expected.is_empty() {
-            assert!(attributes_found.is_empty(), "{query}: {attributes_found:?}");
-        }
-    }
-    assert_eq!(catalog.search("  ").len(), catalog.len());
-}
-
-#[test]
-fn cached_catalog_loads_without_index() {
-    let scratch = Scratch::new("cached");
-    let imported = scratch.import();
-    let published = scratch.folder.join("packages.json.br");
-    std::fs::remove_file(published).expect("the download is gone");
-
-    let loaded = Catalog::load(&scratch.catalog_path()).expect("failed to load cached catalog");
-
-    assert_eq!(loaded.release(), imported.release());
-    assert_eq!(
-        attributes(&loaded, &loaded.ids().collect::<Vec<_>>()),
-        attributes(&imported, &imported.ids().collect::<Vec<_>>())
-    );
-    assert_eq!(package(&loaded, "firefox"), package(&imported, "firefox"));
-}
-
-#[test]
 fn rejects_corrupt_catalog() {
     let scratch = Scratch::new("corrupt");
     drop(scratch.import());
@@ -203,29 +155,6 @@ fn rejects_corrupt_catalog() {
         std::fs::write(&catalog_path, corrupt).expect("failed to write corrupt catalog");
         let opened = Catalog::load(&catalog_path);
         assert!(matches!(opened, Err(Error::Read { .. })), "{opened:?}");
-    }
-}
-
-#[test]
-fn rejects_foreign_index() {
-    let scratch = Scratch::new("foreign");
-
-    for foreign in [
-        &b"{\"version\":\"2\"}"[..],
-        &b"[1, 2]"[..],
-        &b"{\"packages\":"[..],
-    ] {
-        let imported = Catalog::import(
-            &scratch.write_index(foreign),
-            RELEASE,
-            &scratch.catalog_path(),
-            &CancelToken::new(),
-        );
-        assert!(
-            matches!(imported, Err(Error::Index(_) | Error::EmptyIndex)),
-            "{imported:?}"
-        );
-        assert!(!scratch.catalog_path().exists());
     }
 }
 

@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@nix//:paths.bzl", "NIX")
+load("//bazel/platforms:defs.bzl", "CROSS")
 load("//bazel/rust:defs.bzl", "rikka_binary", "rikka_shared_library")
 
 _WINDOWS = "@platforms//os:windows"
@@ -85,6 +86,7 @@ def _windows_resource_impl(ctx):
 
 windows_resource = rule(
     implementation = _windows_resource_impl,
+    exec_compatible_with = CROSS,
     doc = "A COFF object holding an executable's manifest and version information, or a library's version.",
     attrs = {
         "file_name": attr.string(mandatory = True, doc = "the built file's name, such as `rikka-paint.exe`"),
@@ -325,6 +327,7 @@ def _windows_zip_impl(ctx):
 windows_zip = rule(
     implementation = _windows_zip_impl,
     cfg = _to_windows,
+    exec_compatible_with = CROSS,
     doc = """A portable Windows distribution as a deterministic ZIP, built for Windows from any platform.
 
     The program sits at the archive root and each library in its folder, the DLLs they load beside

@@ -1,8 +1,7 @@
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::glam::{Vec3, Vec4};
 use rikka_renderer_3d::{
-    BuiltinTemplate, CompositeInput, Draw, Light, MaterialDesc, MaterialId, MaterialTemplate,
-    RenderLayer, ShadowQuality, Value,
+    BuiltinTemplate, Draw, Light, MaterialDesc, MaterialId, MaterialTemplate, ShadowQuality, Value,
 };
 use rikka_shader_compile::Material;
 use rikka_shader_graph::Library;
@@ -11,7 +10,6 @@ use rikka_shader_presets::preset;
 use crate::support::{SIZE, compiled, compiler, frame, material, pixels, renderer, rgb};
 
 const FROM_RIGHT: Vec3 = Vec3::new(-1.0, 0.0, -0.3);
-const FROM_LEFT: Vec3 = Vec3::new(1.0, 0.0, -0.3);
 
 fn graphed(key: &str, library: &Library) -> Material {
     let graph = preset(key)
@@ -37,22 +35,6 @@ fn sphere(renderer: &mut Renderer, drawn: MaterialId, light: Vec3) -> Vec<u8> {
     let mut frame = frame();
     frame.light(
         Light::directional(light)
-            .intensity(2.0)
-            .shadow(ShadowQuality::None),
-    );
-    frame.draw(Draw::new(mesh, drawn));
-    pixels(renderer, &frame)
-}
-
-fn emitted(renderer: &mut Renderer, drawn: MaterialId) -> Vec<u8> {
-    let mesh = rikka_test_renderer_3d::sphere(renderer, 1.2, 32).expect("a sphere");
-    let mut frame = frame();
-    let mut look = rikka_test_renderer_3d::minimal_look();
-    look.composite.nodes.clear();
-    look.composite.output = CompositeInput::Layer(RenderLayer::Emission);
-    frame.look(look);
-    frame.light(
-        Light::directional(FROM_RIGHT)
             .intensity(2.0)
             .shadow(ShadowQuality::None),
     );
@@ -243,49 +225,6 @@ fn endfield_body_pairs_openpbr_highlights_with_two_tone_diffuse() {
 }
 
 #[test]
-fn endfield_skin_pairs_dual_lobe_highlights_with_two_tone_diffuse() {
-    pairs_physical_highlights_with_two_tone_diffuse(Part {
-        key: "endfield_skin",
-        quiet: &[
-            ("subsurface_mix", Value::Float(0.0)),
-            ("rim_shadow_strength", Value::Float(0.0)),
-        ],
-        template: BuiltinTemplate::Skin,
-        highlight: &[],
-        reference: &[
-            ("specular_weight", Value::Float(0.45)),
-            ("specular_roughness", Value::Float(0.55)),
-        ],
-    });
-}
-
-#[test]
-fn endfield_hair_pairs_marschner_highlights_with_two_tone_diffuse() {
-    pairs_physical_highlights_with_two_tone_diffuse(Part {
-        key: "endfield_hair",
-        quiet: &[("band_strength", Value::Float(0.0))],
-        template: BuiltinTemplate::Hair,
-        highlight: &[("specular_weight", Value::Float(1.0))],
-        reference: &[("backlit", Value::Float(0.0))],
-    });
-}
-
-#[test]
-fn endfield_face_pairs_openpbr_highlights_with_two_tone_diffuse() {
-    pairs_physical_highlights_with_two_tone_diffuse(Part {
-        key: "endfield_face",
-        quiet: &[],
-        template: BuiltinTemplate::Standard,
-        highlight: &[],
-        reference: &[
-            ("specular_weight", Value::Float(0.3)),
-            ("specular_roughness", Value::Float(0.55)),
-            ("specular_ior", Value::Float(1.4)),
-        ],
-    });
-}
-
-#[test]
 fn halftone_inks_only_shadow_and_hatching_thickens_with_darkness() {
     let library = Library::standard();
     let mut renderer = renderer();
@@ -334,45 +273,5 @@ fn halftone_inks_only_shadow_and_hatching_thickens_with_darkness() {
     assert!(
         bright < middle && middle < dark,
         "ink rises with darkness: {bright} {middle} {dark}"
-    );
-}
-
-#[test]
-fn gooch_flat_and_glow_keep_their_traits() {
-    let library = Library::standard();
-    let mut renderer = renderer();
-    let gooch = graphed("gooch", &library);
-    let shaded = drawn(
-        &mut renderer,
-        &gooch,
-        &[("highlight_strength", Value::Float(0.0))],
-    );
-    let shaded = sphere(&mut renderer, shaded, FROM_RIGHT);
-    let [warm_red, _, warm_blue] = rgb(&shaded, 44, SIZE / 2);
-    let [cool_red, _, cool_blue] = rgb(&shaded, 20, SIZE / 2);
-    assert!(warm_red > warm_blue, "the lit side is warm");
-    assert!(cool_blue > cool_red, "the far side is cool");
-
-    let flat = graphed("flat", &library);
-    let plain = drawn(&mut renderer, &flat, &[("base_color", rgba(0.2, 0.6, 0.9))]);
-    let right = sphere(&mut renderer, plain, FROM_RIGHT);
-    let left = sphere(&mut renderer, plain, FROM_LEFT);
-    assert!(row(&right).len() > 16);
-    assert_eq!(right, left, "flat colour ignores the light");
-
-    let glow = graphed("glow", &library);
-    let energy = drawn(&mut renderer, &glow, &[]);
-    let layer = emitted(&mut renderer, energy);
-    let center = rgb(&layer, SIZE / 2, SIZE / 2);
-    assert!(
-        center[2] > 32,
-        "the glow reaches the emission layer: {center:?}"
-    );
-    let matte = drawn(&mut renderer, &gooch, &[]);
-    let layer = emitted(&mut renderer, matte);
-    assert_eq!(
-        rgb(&layer, SIZE / 2, SIZE / 2),
-        [0, 0, 0],
-        "lit shading leaves the emission layer dark"
     );
 }

@@ -3,6 +3,7 @@ mod budget;
 mod codecs;
 mod ffmpeg;
 mod fixtures;
+mod gradient;
 mod loader;
 mod malformed;
 mod support;

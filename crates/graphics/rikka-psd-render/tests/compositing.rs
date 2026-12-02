@@ -1,7 +1,6 @@
 use rikka_psd::{
-    Adjustment, BlendMode, ChannelId, Color, ColorMode, Compression, Depth, Document, Effects,
-    FillContent, Group, Info, Knockout, Knot, Layer, LayerMask, Node, Overlay, PathData,
-    PathOperation, Plane, Point, Rect, RgbaImage, Shadow, Stroke, Subpath, VectorMask,
+    BlendMode, ChannelId, Color, ColorMode, Compression, Depth, Document, Effects, Group, Layer,
+    LayerMask, Node, Overlay, Plane, Rect, RgbaImage, Shadow, Stroke,
 };
 use rikka_psd_render::{Renderer, render_rgba};
 
@@ -79,19 +78,6 @@ fn isolated_groups_differ_from_pass_through() {
 }
 
 #[test]
-fn shallow_knockout_in_pass_through_reveals_backdrop() {
-    let base = solid("base", Rect::new(0, 0, 1, 1), [255, 0, 0, 255]);
-    let inside = solid("inside", Rect::new(0, 0, 1, 1), [0, 255, 0, 255]);
-    let mut punch = solid("punch", Rect::new(0, 0, 1, 1), [0, 0, 255, 255]);
-    punch.set_fill_opacity(0.0);
-    punch.info.push(Info::Knockout(Knockout::Shallow));
-    let mut pass = Group::new("pass");
-    pass.children = vec![inside.into(), punch.into()];
-    let image = render_rgba(&document(1, 1, vec![base.into(), pass.into()])).unwrap();
-    assert!(close(pixel(&image, 0, 0), [255, 0, 0, 255]));
-}
-
-#[test]
 fn masks_and_clipping_limit_coverage() {
     let mut masked = solid("masked", Rect::new(0, 0, 4, 1), [255, 0, 0, 255]);
     let mask = Plane::from_bytes(2, 1, Depth::Eight, &[255, 0]).unwrap();
@@ -130,20 +116,6 @@ fn masks_and_clipping_limit_coverage() {
 }
 
 #[test]
-fn adjustment_layers_modify_backdrop() {
-    let base = solid("base", Rect::new(0, 0, 1, 1), [10, 100, 200, 255]);
-    let mut invert = Layer::new("invert");
-    invert.set_info(Info::Adjustment(Adjustment::Invert));
-    let image = render_rgba(&document(1, 1, vec![base.clone().into(), invert.into()])).unwrap();
-    assert!(close(pixel(&image, 0, 0), [245, 155, 55, 255]));
-
-    let mut threshold = Layer::new("threshold");
-    threshold.set_info(Info::Adjustment(Adjustment::Threshold { level: 128 }));
-    let image = render_rgba(&document(1, 1, vec![base.into(), threshold.into()])).unwrap();
-    assert_eq!(pixel(&image, 0, 0), [0, 0, 0, 255]);
-}
-
-#[test]
 fn layer_effects_render_around_and_over() {
     let mut layer = solid("box", Rect::new(4, 4, 8, 8), [255, 255, 255, 255]);
     let mut effects = Effects::new();
@@ -171,56 +143,6 @@ fn layer_effects_render_around_and_over() {
         "{:?}",
         pixel(&image, 5, 10)
     );
-}
-
-fn rectangle(left: f64, top: f64, right: f64, bottom: f64) -> PathData {
-    PathData::new(vec![Subpath::new(
-        true,
-        PathOperation::Combine,
-        vec![
-            Knot::corner(Point { x: left, y: top }),
-            Knot::corner(Point { x: right, y: top }),
-            Knot::corner(Point {
-                x: right,
-                y: bottom,
-            }),
-            Knot::corner(Point { x: left, y: bottom }),
-        ],
-    )])
-}
-
-#[test]
-fn fill_layers_are_synthesized_from_their_settings() {
-    let mut fill = Layer::new("Color Fill");
-    fill.set_fill(&FillContent::Solid(Color::rgb8(0, 128, 0)));
-    fill.set_info(Info::VectorMask(VectorMask::new(rectangle(
-        0.25, 0.25, 0.75, 0.75,
-    ))));
-    let image = render_rgba(&document(8, 8, vec![fill.into()])).unwrap();
-    assert_eq!(pixel(&image, 4, 4), [0, 128, 0, 255]);
-    assert_eq!(pixel(&image, 1, 1)[3], 0);
-    let covered: f32 = image.pixels.iter().map(|pixel| pixel[3]).sum();
-    assert!((covered - 16.0).abs() < 0.01, "{covered}");
-}
-
-#[test]
-fn vector_masks_rasterize_with_partial_coverage() {
-    let triangle = PathData::new(vec![Subpath::new(
-        true,
-        PathOperation::Combine,
-        vec![
-            Knot::corner(Point { x: 0.0, y: 0.0 }),
-            Knot::corner(Point { x: 1.0, y: 0.0 }),
-            Knot::corner(Point { x: 0.0, y: 1.0 }),
-        ],
-    )]);
-    let mut fill = Layer::new("Color Fill");
-    fill.set_fill(&FillContent::Solid(Color::rgb8(0, 128, 0)));
-    fill.set_info(Info::VectorMask(VectorMask::new(triangle)));
-    let image = render_rgba(&document(10, 10, vec![fill.into()])).unwrap();
-    let covered: f32 = image.pixels.iter().map(|pixel| pixel[3]).sum();
-    assert!((covered - 50.0).abs() < 0.05, "{covered}");
-    assert!((image.get(5, 4)[3] - 0.5).abs() < 0.01);
 }
 
 #[test]

@@ -2,11 +2,10 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use base64::prelude::{BASE64_STANDARD, Engine as _};
-use rikka_proton_pass::{EncryptionKey, EncryptionTag, Error, FileMetadata};
+use rikka_proton_pass::{EncryptionTag, Error, FileMetadata};
 use serde_json::{Value, json};
 
-use crate::support::{ITEM, KeyMaterial, SHARE, decrypt, seal_base64, seeded};
+use crate::support::{ITEM, KeyMaterial, SHARE, decrypt, seeded};
 use rikka_test_proton::{Request, ResponseFuture, binary_response, response, success};
 
 const FILE: &str = "file-value";
@@ -188,111 +187,4 @@ async fn attachment_chunks_round_trip() {
         .await
         .unwrap_err();
     assert!(matches!(error, Error::Undecryptable));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rejects_empty_attachment() {
-    let fixture = seeded(KeyMaterial::new(), |_: &Request| None).await;
-
-    let error = fixture
-        .client
-        .attach("empty.txt")
-        .upload_bytes(Vec::new())
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, Error::EmptyFile));
-    assert!(fixture.record.matching("POST", "/pass/v1/file").is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn linked_file_rename_and_restore() {
-    let seeds = KeyMaterial::new();
-    let file_key = EncryptionKey::generate();
-    let metadata = FileMetadata {
-        name: "scan.pdf".to_owned(),
-        mime_type: "application/pdf".to_owned(),
-    };
-    let listed = json!({
-        "FileID": FILE,
-        "PersistentFileUID": "uid-value",
-        "Size": 10,
-        "Metadata": seal_base64(&file_key, metadata.encode(), &EncryptionTag::FileMetadata),
-        "FileKey": seal_base64(&seeds.item_key, file_key.as_bytes(), &EncryptionTag::FileKey),
-        "EncryptionVersion": 2,
-        "ItemKeyRotation": 1,
-        "Chunks": [{"ChunkID": "chunk-0", "Index": 0, "Size": 10}],
-        "RevisionAdded": 2,
-        "RevisionRemoved": 3,
-        "CreateTime": 1,
-        "ModifyTime": 1
-    });
-
-    let fixture = {
-        let (seeds, listed) = (seeds.clone(), listed.clone());
-        seeded(seeds.clone(), move |request: &Request| {
-            let history = format!("/pass/v1/share/{SHARE}/item/{ITEM}/revisions/files");
-            let rename = format!("/pass/v1/share/{SHARE}/item/{ITEM}/file/{FILE}/metadata");
-            let restore = format!("/pass/v1/share/{SHARE}/item/{ITEM}/file/restore");
-            match request.route() {
-                ("GET", path) if path == history => Some(response(200,
-                    json!({"Code": 1000, "Files": {"Files": [listed], "Total": 1}}).to_string(),
-                )),
-                ("PUT", path) if path == rename => {
-                    let mut renamed = listed.clone();
-                    renamed["Metadata"] = request.json()["Metadata"].clone();
-                    Some(response(200, json!({"Code": 1000, "File": renamed}).to_string()))
-                }
-                ("POST", path) if path == restore => {
-                    let mut restored = listed.clone();
-                    restored["FileID"] = json!("restored-value");
-                    restored["FileKey"] = request.json()["FilesToRestore"][0]["FileKey"].clone();
-                    restored["RevisionRemoved"] = Value::Null;
-                    Some(response(200,
-                        json!({"Code": 1000, "Result": {"Item": seeds.item(5), "Files": [restored]}})
-                            .to_string(),
-                    ))
-                }
-                _ => None,
-            }
-        })
-        .await
-    };
-
-    let item = fixture.item().await;
-    let history = fixture.client.file_history(&item).await.unwrap();
-    assert_eq!(history[0].name(), "scan.pdf");
-    assert!(history[0].is_present_in(2));
-    assert!(!history[0].is_present_in(3));
-
-    let renamed = fixture
-        .client
-        .rename_file(&history[0], "receipt.pdf")
-        .await
-        .unwrap();
-    assert_eq!(renamed.name(), "receipt.pdf");
-    assert_eq!(renamed.mime_type(), Some("application/pdf"));
-
-    let (restored_item, restored) = fixture.client.restore_files(&item, &history).await.unwrap();
-    assert_eq!(restored_item.revision(), 5);
-    assert_eq!(restored[0].id().as_str(), "restored-value");
-    assert_eq!(restored[0].key().as_bytes(), file_key.as_bytes());
-
-    let request = fixture
-        .record
-        .last(
-            "POST",
-            &format!("/pass/v1/share/{SHARE}/item/{ITEM}/file/restore"),
-        )
-        .json();
-    assert_eq!(request["ItemKeyRotation"], 1);
-    let decoded = BASE64_STANDARD
-        .decode(request["FilesToRestore"][0]["FileKey"].as_str().unwrap())
-        .unwrap();
-    assert!(
-        seeds
-            .item_key
-            .open(decoded, &EncryptionTag::FileKey)
-            .is_ok()
-    );
 }

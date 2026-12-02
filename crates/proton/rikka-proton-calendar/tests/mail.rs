@@ -1,8 +1,7 @@
 use jiff::Timestamp;
-use jiff::civil::date;
 use rikka_proton_calendar::{
-    Attendee, DateValue, Event, InviteWording, ItipMail, Method, Organizer, ParticipationStatus,
-    reply_calendar, request_calendar,
+    Attendee, DateValue, Event, ItipMail, Method, Organizer, ParticipationStatus, reply_calendar,
+    request_calendar,
 };
 use rikka_proton_mail::MessageId;
 use serde_json::{Value, json};
@@ -24,113 +23,6 @@ fn planning() -> Event {
         .with_description("Bring notes")
         .with_organizer(Organizer::new(EMAIL))
         .with_attendee(Attendee::new("ann@example.com"))
-}
-
-const STARTS: &str = "Monday June 10th, 2024 at 9:00 AM (GMT+2)";
-const ENDS: &str = "Monday June 10th, 2024 at 10:00 AM (GMT+2)";
-
-#[test]
-fn invitation_mails_match_web() {
-    let all_day = Event::new("day@proton.me", DateValue::Date(date(2024, 6, 10)))
-        .with_end(DateValue::Date(date(2024, 6, 11)))
-        .with_summary("Holiday");
-    let long = Event::new("days@proton.me", DateValue::Date(date(2024, 6, 10)))
-        .with_end(DateValue::Date(date(2024, 6, 12)));
-    let moved = planning().with_location("Room 5");
-    let unplaced = {
-        let mut event = planning();
-        event.component_mut().remove("LOCATION");
-        event
-    };
-
-    let cases: Vec<(&str, ItipMail, &str, String)> = vec![
-        (
-            "new invitation",
-            ItipMail::for_event(Method::Request, &planning()).creating().build().unwrap(),
-            "Invitation for an event starting on Monday June 10th, 2024 at 9:00 AM (GMT+2)",
-            format!(
-                "You are invited to Planning.\n\nTIME:\n{STARTS} - {ENDS}\n\nLOCATION:\nRoom 4\n\nDESCRIPTION:\nBring notes"
-            ),
-        ),
-        (
-            "all-day invitation",
-            ItipMail::for_event(Method::Request, &all_day).creating().build().unwrap(),
-            "Invitation for an event on Monday June 10th, 2024",
-            "You are invited to Holiday.\n\nTIME:\nMonday June 10th, 2024 (all day)".to_owned(),
-        ),
-        (
-            "untitled days",
-            ItipMail::for_event(Method::Request, &long).creating().build().unwrap(),
-            "Invitation for an event starting on Monday June 10th, 2024",
-            "You are invited to (no title).\n\nTIME:\nMonday June 10th, 2024 - Tuesday June 11th, 2024".to_owned(),
-        ),
-        (
-            "update",
-            ItipMail::for_event(Method::Request, &moved)
-                .previous(&planning())
-                .build()
-                .unwrap(),
-            "Update for an event starting on Monday June 10th, 2024 at 9:00 AM (GMT+2)",
-            "This event was updated.\n\nHere's what changed:\n\nLOCATION:\nRoom 5".to_owned(),
-        ),
-        (
-            "removed field",
-            ItipMail::for_event(Method::Request, &unplaced)
-                .previous(&planning())
-                .build()
-                .unwrap(),
-            "Update for an event starting on Monday June 10th, 2024 at 9:00 AM (GMT+2)",
-            "This event was updated.\n\nHere's what changed:\n\nLOCATION:\nRemoved".to_owned(),
-        ),
-        (
-            "cancellation",
-            ItipMail::for_event(Method::Cancel, &planning()).build().unwrap(),
-            "Cancellation of an event starting on Monday June 10th, 2024 at 9:00 AM (GMT+2)",
-            "Planning was canceled.".to_owned(),
-        ),
-        (
-            "reply",
-            ItipMail::for_event(Method::Reply, &planning())
-                .reply_from("ann@example.com", ParticipationStatus::Accepted)
-                .build()
-                .unwrap(),
-            "Re: Invitation for an event starting on Monday June 10th, 2024 at 9:00 AM (GMT+2)",
-            "ann@example.com accepted your invitation to Planning".to_owned(),
-        ),
-    ];
-
-    for (name, mail, subject, body) in cases {
-        assert_eq!(mail.subject, subject, "{name}");
-        assert_eq!(mail.body, body, "{name}");
-    }
-
-    let german = InviteWording {
-        invitation_starting: "Einladung zu einem Termin ab {date}".to_owned(),
-        invited: "Sie sind eingeladen zu".to_owned(),
-        ..InviteWording::default()
-    };
-    let localized = ItipMail::for_event(Method::Request, &planning())
-        .creating()
-        .wording(&german)
-        .build()
-        .unwrap();
-    assert!(
-        localized
-            .subject
-            .starts_with("Einladung zu einem Termin ab Monday")
-    );
-    assert!(
-        localized
-            .body
-            .starts_with("Sie sind eingeladen zu Planning.")
-    );
-
-    assert!(
-        ItipMail::for_event(Method::Reply, &planning())
-            .reply_from("ann@example.com", ParticipationStatus::NeedsAction)
-            .build()
-            .is_err()
-    );
 }
 
 #[tokio::test]

@@ -1,23 +1,26 @@
 use glam::{Vec2, Vec3};
 use rikka_polymesh::{Domain, Polymesh, ordered};
 
+use serde::Deserialize;
+
 use crate::support::build;
 
 pub(crate) const POSITION_SCALE: f32 = 1.0e4;
 pub(crate) const NORMAL_TOLERANCE: f32 = 2.0e-4;
 
+#[derive(Deserialize)]
 pub(crate) struct MeshData {
-    pub(crate) positions: &'static [[f32; 3]],
-    pub(crate) edges: &'static [[u32; 2]],
-    pub(crate) faces: &'static [&'static [u32]],
-    pub(crate) uvs: &'static [[f32; 2]],
-    pub(crate) materials: &'static [i32],
-    pub(crate) groups: &'static [&'static [(u32, f32)]],
-    pub(crate) seams: &'static [[u32; 2]],
-    pub(crate) sharp_edges: &'static [[u32; 2]],
-    pub(crate) creases: &'static [([u32; 2], f32)],
-    pub(crate) bevel_weights: &'static [([u32; 2], f32)],
-    pub(crate) flat_faces: &'static [usize],
+    positions: Vec<[f32; 3]>,
+    edges: Vec<[u32; 2]>,
+    faces: Vec<Vec<u32>>,
+    uvs: Vec<[f32; 2]>,
+    materials: Vec<i32>,
+    groups: Vec<Vec<(u32, f32)>>,
+    seams: Vec<[u32; 2]>,
+    sharp_edges: Vec<[u32; 2]>,
+    creases: Vec<([u32; 2], f32)>,
+    bevel_weights: Vec<([u32; 2], f32)>,
+    flat_faces: Vec<usize>,
 }
 
 type Key = [i64; 3];
@@ -34,15 +37,15 @@ impl MeshData {
     pub(crate) fn build(&self, groups: &[&str]) -> Polymesh {
         let mut mesh = build(
             self.positions.iter().copied().map(Vec3::from).collect(),
-            self.edges,
-            self.faces,
+            &self.edges,
+            &self.faces,
         );
         if !self.uvs.is_empty() {
             mesh.add_uv_map("UVMap", self.uvs.iter().copied().map(Vec2::from).collect());
             mesh.uv_maps.set_active("UVMap");
         }
         if !self.materials.is_empty() {
-            mesh.material_indices_mut().copy_from_slice(self.materials);
+            mesh.material_indices_mut().copy_from_slice(&self.materials);
         }
         for name in groups {
             mesh.vertex_groups.add(*name);
@@ -61,23 +64,23 @@ impl MeshData {
                 .position(|&edge| ordered(edge) == ordered(pair))
                 .expect("flagged edge exists")
         };
-        for &pair in self.seams {
+        for &pair in &self.seams {
             let edge = edge_index(&mesh, pair);
             mesh.uv_seams_mut()[edge] = true;
         }
-        for &pair in self.sharp_edges {
+        for &pair in &self.sharp_edges {
             let edge = edge_index(&mesh, pair);
             mesh.sharp_edges_mut()[edge] = true;
         }
-        for &(pair, value) in self.creases {
+        for &(pair, value) in &self.creases {
             let edge = edge_index(&mesh, pair);
             mesh.edge_creases_mut()[edge] = value;
         }
-        for &(pair, value) in self.bevel_weights {
+        for &(pair, value) in &self.bevel_weights {
             let edge = edge_index(&mesh, pair);
             mesh.edge_bevel_weights_mut()[edge] = value;
         }
-        for &face in self.flat_faces {
+        for &face in &self.flat_faces {
             mesh.sharp_faces_mut()[face] = true;
         }
         mesh
@@ -229,27 +232,27 @@ pub(crate) fn assert_mesh(mesh: &Polymesh, expected: &MeshData) {
     );
     let mut edges = edge_keys(mesh, Some(&vec![true; mesh.edge_count()]));
     edges.dedup();
-    let mut expected_edges = expected_edge_keys(expected, expected.edges);
+    let mut expected_edges = expected_edge_keys(expected, &expected.edges);
     expected_edges.dedup();
     assert_eq!(edges, expected_edges, "edges");
     assert_eq!(
         edge_keys(mesh, mesh.uv_seams()),
-        expected_edge_keys(expected, expected.seams),
+        expected_edge_keys(expected, &expected.seams),
         "seams"
     );
     assert_eq!(
         edge_keys(mesh, mesh.sharp_edges()),
-        expected_edge_keys(expected, expected.sharp_edges),
+        expected_edge_keys(expected, &expected.sharp_edges),
         "sharp edges"
     );
     assert_eq!(
         edge_values(mesh, mesh.edge_creases()),
-        expected_edge_values(expected, expected.creases),
+        expected_edge_values(expected, &expected.creases),
         "creases"
     );
     assert_eq!(
         edge_values(mesh, mesh.edge_bevel_weights()),
-        expected_edge_values(expected, expected.bevel_weights),
+        expected_edge_values(expected, &expected.bevel_weights),
         "bevel weights"
     );
     let mut flat: Vec<Vec<(Key, Option<[i64; 2]>)>> = (0..mesh.face_count())
@@ -322,7 +325,7 @@ pub(crate) fn assert_mesh(mesh: &Polymesh, expected: &MeshData) {
 
 pub(crate) fn assert_order(mesh: &Polymesh, expected: &MeshData) {
     assert_eq!(mesh.point_count(), expected.positions.len(), "point count");
-    for (point, (actual, wanted)) in mesh.positions.iter().zip(expected.positions).enumerate() {
+    for (point, (actual, wanted)) in mesh.positions.iter().zip(&expected.positions).enumerate() {
         assert!(
             actual.abs_diff_eq(Vec3::from(*wanted), 1.0e-5),
             "point {point}: {actual} != {wanted:?}"
@@ -339,7 +342,7 @@ pub(crate) fn assert_order(mesh: &Polymesh, expected: &MeshData) {
     if !expected.uvs.is_empty() {
         let uvs = mesh.uv_map("UVMap").expect("the UV map survives");
         assert_eq!(uvs.len(), expected.uvs.len(), "corner count");
-        for (corner, (actual, wanted)) in uvs.iter().zip(expected.uvs).enumerate() {
+        for (corner, (actual, wanted)) in uvs.iter().zip(&expected.uvs).enumerate() {
             assert!(
                 actual.abs_diff_eq(Vec2::from(*wanted), 1.0e-5),
                 "corner {corner}: {actual} != {wanted:?}"
@@ -382,7 +385,7 @@ pub(crate) fn assert_corner_normals(
     }
     let mut wanted: Vec<(FaceKey, usize, Vec3)> = Vec::new();
     let mut corner = 0;
-    for points in expected.faces {
+    for points in &expected.faces {
         let corners: Vec<(Key, Option<[i64; 2]>)> = points
             .iter()
             .map(|&point| (key(expected.position(point)), None))

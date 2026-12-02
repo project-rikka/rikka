@@ -17,7 +17,6 @@ rikka_test(
     name = "main",
     deps = [
         ":ade-command",
-        "//apps/system/ade/crates/ade-scope",
         "@crates//:tempfile",
     ],
 )

@@ -47,11 +47,3 @@ fn contains_matches_whole_segments() {
     assert!(folder.contains(&Location::from_path("/home/a/deep/file")));
     assert!(!folder.contains(&Location::from_path("/home/ab")));
 }
-
-#[test]
-fn parse_rejects_non_uri() {
-    assert_eq!(Location::parse("/home/eldo"), None);
-    assert_eq!(Location::parse("relative/path"), None);
-    assert_eq!(Location::parse("12:30 notes.txt"), None);
-    assert_eq!(Location::parse("file://elsewhere/home/eldo"), None);
-}

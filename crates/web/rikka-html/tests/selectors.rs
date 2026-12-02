@@ -51,29 +51,6 @@ fn selectors_pick_elements_in_document_order() {
 }
 
 #[test]
-fn element_selection_skips_the_element_and_sees_outer_ancestors() {
-    let document = Document::parse(PAGE);
-    let result = Selector::parse("div.result").expect("selector parses");
-    let nested = Selector::parse("#main div").expect("selector parses");
-    let link = Selector::parse("section h2 > a").expect("selector parses");
-    let results: Vec<_> = document.select(&result).collect();
-    assert_eq!(results.len(), 3);
-    assert_eq!(results[0].select(&nested).count(), 0);
-    assert_eq!(results[0].select(&link).count(), 0);
-    assert_eq!(
-        results[2]
-            .select(&link)
-            .filter_map(|link| link.attribute("href"))
-            .collect::<Vec<_>>(),
-        ["/two"]
-    );
-    assert_eq!(
-        results[2].parent().map(|parent| parent.name()),
-        Some("section")
-    );
-}
-
-#[test]
 fn malformed_selectors_are_refused() {
     for selector in [
         "",

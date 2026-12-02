@@ -1,10 +1,12 @@
 """Exposes the development shell's Nix toolchain to Bazel as the `@nix` repository."""
 
 _TOOLCHAIN = "RIKKA_BAZEL_TOOLCHAIN"
+_CROSS = "RIKKA_BAZEL_CROSS"
 _LANGUAGES = "RIKKA_BAZEL_LANGUAGES"
 _LOCAL = "RIKKA_BAZEL_LOCAL"
 _GECKO = "RIKKA_BAZEL_GECKO"
 _IMAGE = "RIKKA_RBE_IMAGE"
+_CROSS_IMAGE = "RIKKA_RBE_CROSS_IMAGE"
 _LANGUAGES_IMAGE = "RIKKA_RBE_LANGUAGES_IMAGE"
 _GECKO_IMAGE = "RIKKA_RBE_GECKO_IMAGE"
 
@@ -17,7 +19,7 @@ exec {target} "$@"
 """
 
 _COMPILER_WRAPPER = """#!{bash}
-arguments=()
+arguments=({sysroot})
 skip=
 for argument in "$@"; do
     if [ -n "$skip" ]; then
@@ -39,15 +41,17 @@ def _require(rctx, name):
         fail("{} is unset; run Bazel inside `nix develop`".format(name))
     return value
 
-def _wrap(rctx, template, bash, name, target):
-    rctx.file(name, template.format(bash = bash, target = target), executable = True)
+def _wrap(rctx, template, bash, name, target, sysroot = ""):
+    rctx.file(name, template.format(bash = bash, target = target, sysroot = sysroot), executable = True)
 
 def _nix_repository_impl(rctx):
     nix = json.decode(rctx.read(_require(rctx, _TOOLCHAIN)))
+    cross = json.decode(rctx.read(_require(rctx, _CROSS)))
     languages = json.decode(rctx.read(_require(rctx, _LANGUAGES)))
     local = json.decode(rctx.read(_require(rctx, _LOCAL)))
     images = {
         "image": _require(rctx, _IMAGE),
+        "cross_image": _require(rctx, _CROSS_IMAGE),
         "languages_image": _require(rctx, _LANGUAGES_IMAGE),
         "gecko_image": _require(rctx, _GECKO_IMAGE),
     }
@@ -60,7 +64,9 @@ def _nix_repository_impl(rctx):
     analyzer = local["rust_analyzer"]
 
     for tool in _COMPILERS:
-        _wrap(rctx, _COMPILER_WRAPPER, bash, "rust/bin/" + tool, "{}/bin/{}".format(nix["rust"], tool))
+        target = "{}/bin/{}".format(nix["rust"], tool)
+        _wrap(rctx, _COMPILER_WRAPPER, bash, "rust/bin/" + tool, target)
+        _wrap(rctx, _COMPILER_WRAPPER, bash, "rust_cross/bin/" + tool, target, "--sysroot=" + cross["rust_cross"])
     for tool in _TOOLS:
         _wrap(rctx, _WRAPPER, bash, "rust/bin/" + tool, "{}/bin/{}".format(nix["rust"], tool))
     _wrap(rctx, _WRAPPER, bash, "rust/bin/rust-analyzer", "{}/bin/rust-analyzer".format(analyzer))
@@ -74,7 +80,7 @@ def _nix_repository_impl(rctx):
     rctx.symlink("{}/lib/rustlib/src/rust".format(analyzer), "rust/src")
     rctx.file("rust/host_tools", "")
 
-    rctx.file("paths.bzl", "NIX = {}\n".format(json.encode_indent(nix | languages | local | images | gecko, indent = "    ")))
+    rctx.file("paths.bzl", "NIX = {}\n".format(json.encode_indent(nix | cross | languages | local | images | gecko, indent = "    ")))
     rctx.template(
         "BUILD.bazel",
         Label("//bazel/nix:BUILD.nix.bazel"),

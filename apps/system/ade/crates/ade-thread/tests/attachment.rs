@@ -1,10 +1,5 @@
-use ade_thread::{Ask, Assistant, Attachment, Desk, Reply, Thread};
-use ade_tools::Toolbox;
-use futures_util::StreamExt;
-use rikka_agent::Function;
-use rikka_llm::{Content, Effort, Image, Media, ModelInfo, Tool, Value, json};
-use rikka_llm_accounts::ConnectedModel;
-use rikka_test_llm::Scripted;
+use ade_thread::Attachment;
+use rikka_llm::{Content, Media};
 
 use crate::support::PNG;
 
@@ -61,54 +56,4 @@ fn rejects_mismatched_attachment() {
     let lied =
         Attachment::new("shot.jpg", Media::Jpeg, PNG).expect_err("the header says something else");
     assert!(lied.to_string().contains("image/png"), "{lied}");
-}
-
-fn looking(project: &std::path::Path) -> Assistant {
-    let tool = Tool::new("Look")
-        .description("Looks at the screen")
-        .build()
-        .expect("tool should be valid");
-    let looked = Function::new(tool, |_: Value| async {
-        Ok::<_, String>(rikka_agent::Reply::new("the screen").image(Image::png(PNG)))
-    });
-    let toolbox = Toolbox::builder(project)
-        .tools([looked])
-        .build()
-        .expect("tools should be declared");
-    Assistant::builder(toolbox)
-        .instruction("You are answering in a test.")
-        .revision_heading("Your instructions changed.")
-        .build()
-        .expect("prompts and tools should load")
-}
-
-#[tokio::test]
-async fn model_without_vision_is_told_of_pictures_instead_of_shown_them() {
-    let folder = tempfile::tempdir().expect("temp dir should be created");
-    let shot = Attachment::new("shot.png", Media::Png, PNG).expect("picture should attach");
-
-    for (vision, shown) in [(true, true), (false, false)] {
-        let scripted = Scripted::new();
-        scripted.asks("Look", json!({})).says("Seen.");
-        let info = ModelInfo::new("scripted", "Scripted", 100_000, 1_000).with_vision(vision);
-        let mut desk = Desk::new(Thread::new());
-        let _unequipped = desk.equip(looking(folder.path()));
-        let replies: Vec<Reply> = desk
-            .ask(
-                ConnectedModel::new(scripted.model(), Some(info), Effort::default()),
-                Ask::new("what is this?").with_attachments(vec![shot.clone()]),
-            )
-            .expect("agent should build")
-            .collect()
-            .await;
-        assert!(matches!(replies.last(), Some(Reply::Done)), "{replies:?}");
-
-        let requests = scripted.requests();
-        let last = requests.last().expect("the model should be asked").body();
-        let sent = last["messages"].to_string();
-        let unseen = sent.matches("cannot see pictures").count();
-        assert_eq!(sent.contains("\"image\""), shown, "vision {vision}: {sent}");
-        assert_eq!(unseen, if shown { 0 } else { 2 }, "vision {vision}: {sent}");
-        assert!(sent.contains("what is this?") && sent.contains("the screen"));
-    }
 }

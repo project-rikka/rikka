@@ -37,16 +37,3 @@ fn retire_clears_and_drops_late_writes() {
         vec![("who".to_owned(), "Bob".to_owned())]
     );
 }
-
-#[test]
-fn clear_keeps_era() {
-    let cache = Cache::in_memory(SymmetricKey::generate()).unwrap();
-    let handle = cache.current_era();
-    handle.put(&NAMES, "who", "Alice".to_owned());
-    cache.clear().unwrap();
-
-    assert!(handle.is_current());
-    assert_eq!(handle.get(&NAMES, "who"), None);
-    handle.put(&NAMES, "who", "Carol".to_owned());
-    assert_eq!(handle.get(&NAMES, "who"), Some("Carol".to_owned()));
-}

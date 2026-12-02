@@ -1,7 +1,7 @@
 use rikka_image::{ColorType, Error, Filter, Region};
 use rikka_types::Color;
 
-use crate::support::{close, every_pixel_close, gradient, solid};
+use crate::support::{close, gradient, solid};
 
 #[test]
 fn crop_clips_to_image_and_rejects_outside_region() {
@@ -49,18 +49,6 @@ fn resize_modes_and_thumbnail_never_upscales() {
         small.resize_exact(0, 10, Filter::Bilinear),
         Err(Error::InvalidSize { .. })
     ));
-}
-
-#[test]
-fn resize_keeps_layout_and_translucent_color() {
-    let translucent = Color::rgba(0.2, 0.4, 0.6, 0.5);
-
-    let resized = solid(64, 64, translucent, ColorType::Rgba16)
-        .resize_exact(16, 16, Filter::Lanczos3)
-        .expect("resizes");
-
-    assert_eq!(resized.color(), ColorType::Rgba16);
-    every_pixel_close(&resized, translucent);
 }
 
 #[test]

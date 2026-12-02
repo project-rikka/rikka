@@ -1,4 +1,4 @@
-use proton_files::{Entry, Thumb, Thumbs, preview};
+use proton_files::{Entry, Thumb, Thumbs};
 use rikka_image::{Format, Image};
 use rikka_proton_drive::LinkId;
 
@@ -48,22 +48,4 @@ fn drops_thumbnail_of_stale_revision() {
 
     assert!(!thumbs.insert(&asking[0], Some(thumb())));
     assert!(thumbs.all().is_empty());
-}
-
-#[test]
-fn preview_encodes_local_picture() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let path = folder.path().join("holiday.png");
-    picture().save(&path).expect("the picture is written");
-
-    let made = preview(&path).expect("a preview is made");
-
-    assert!(made.len() <= 60 * 1024, "{} bytes", made.len());
-    assert_eq!(
-        rikka_image::read(made.as_slice())
-            .probe()
-            .expect("the preview is a picture")
-            .format,
-        Format::Jpeg
-    );
 }

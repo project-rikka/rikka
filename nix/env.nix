@@ -5,16 +5,16 @@
   pkgsCross,
   rust-bin,
   stdenv,
+  symlinkJoin,
   mold-unwrapped,
   cmake,
   perl,
   pkg-config,
-  rustPlatform,
   wayland-scanner,
   mesa,
   shader-slang,
   dbus,
-  git,
+  gitMinimal,
   libsecret,
   nixfmt,
   shared-mime-info,
@@ -55,28 +55,40 @@ rec {
     inherit (pkgsCross.ucrt64) spirv-tools;
   };
 
-  rustToolchain =
+  rustPinned = (lib.importTOML ../rust-toolchain.toml).toolchain;
+
+  rustRelease = rust-bin.nightly.${lib.removePrefix "nightly-" rustPinned.channel};
+
+  rustAggregate =
     extensions:
     (rust-bin.fromRustupToolchainFile ../rust-toolchain.toml).override {
-      extensions = (lib.importTOML ../rust-toolchain.toml).toolchain.components ++ extensions;
-      targets = [
-        muslTarget
-        windowsTarget
-      ];
+      extensions = rustPinned.components ++ extensions;
     };
 
-  toolchain = rustToolchain [ ];
+  toolchain = callPackage ./packages/rust-toolchain.nix { aggregate = rustAggregate [ ]; };
 
-  analyzerToolchain = rustToolchain [
+  crossToolchain = symlinkJoin {
+    name = "rikka-rust-cross-${toolchain.version}";
+    paths = [
+      toolchain
+    ]
+    ++ map (target: rustRelease._components.${target}.rust-std) [
+      muslTarget
+      windowsTarget
+    ];
+  };
+
+  analyzerToolchain = rustAggregate [
     "rust-analyzer"
     "rust-src"
   ];
+
+  rustBindings = callPackage ./packages/pipewire-bindings.nix { };
 
   nativeBuildInputs = [
     cmake
     perl
     pkg-config
-    rustPlatform.bindgenHook
     wayland-scanner
   ];
 
@@ -102,11 +114,11 @@ rec {
 
   runtimeTools = [
     dbus
-    git
+    gitMinimal
     libsecret
     nixfmt
     shared-mime-info
-    xwayland
+    (xwayland.override { libdecor = null; })
   ];
 
   bindings = {

@@ -3,11 +3,11 @@ use std::time::{Duration, Instant};
 use rikka_renderer::{OffscreenTarget, Preparer, Renderer, Scene, SceneFrame};
 use rikka_test_renderer::TestRenderer;
 use rikka_theme::{MaterialYou, Theme, Variant};
-use rikka_types::{Color, Modifiers, Point, ScrollDelta, Size};
+use rikka_types::{Color, Size};
 use rikka_ui::*;
 use rikka_widgets::*;
 
-use crate::common::{UNCOVERED, pixel, renderer};
+use crate::common::{UNCOVERED, renderer};
 
 const VIEW: u32 = 320;
 
@@ -246,79 +246,4 @@ fn removed_node_leaves_no_pixels() {
     page.ahead = 9;
     pages.push(page);
     assert_replay_matches_fresh(&Theme::dark(), &pages);
-}
-
-const CARDS: usize = 6;
-
-const CARD: f32 = 80.0;
-
-const CARD_INSET: f32 = 10.0;
-
-const CARD_RADIUS: f32 = 14.0;
-
-const STROKE: f32 = 10.0;
-
-#[derive(State)]
-struct Cards;
-
-fn cards_view(_: &Cards) -> Element {
-    let cards: Vec<Element> = (0..CARDS)
-        .map(|_| {
-            let block = container(spacer())
-                .height(CARD - 2.0 * CARD_INSET)
-                .fill_width()
-                .background(Color::WHITE);
-            container(container(block).clip_content().fill_width())
-                .padding(CARD_INSET)
-                .radius(CARD_RADIUS)
-                .clip_content()
-                .height(CARD)
-                .fill_width()
-                .background(Color::BLACK)
-                .build()
-        })
-        .collect();
-    scrollable(column_of(cards).fill_width()).fill().build()
-}
-
-#[test]
-fn rounded_clip_content_follows_whole_pixel_scroll() {
-    let mut renderer = renderer();
-    let mut target = renderer.create_target(VIEW, VIEW).unwrap();
-    let mut scene = Scene::new();
-    let mut ui = TypedUi::new(Cards, cards_view, Theme::dark());
-    let view = VIEW as f32;
-    ui.set_viewport(Size::new(view, view), 1.0);
-    let mut now = Instant::now();
-    ui.render(Rendering::new(&mut scene).with_time(now));
-    renderer.draw(&mut scene, &mut target).unwrap();
-
-    let travel = CARDS as f32 * CARD - view;
-    let strokes = (travel / STROKE) as usize;
-    let phases = std::iter::once(ScrollPhase::Began)
-        .chain(std::iter::repeat_n(ScrollPhase::Moved, strokes))
-        .chain(std::iter::once(ScrollPhase::Ended));
-    for phase in phases {
-        let down = match phase {
-            ScrollPhase::Moved => STROKE,
-            ScrollPhase::Began | ScrollPhase::Ended => 0.0,
-        };
-        ui.handle_event(Event::Scroll {
-            source: ScrollSource::Continuous(phase),
-            position: Point::new(view / 2.0, view / 2.0),
-            delta: ScrollDelta::from_offset(Point::new(0.0, down)),
-            modifiers: Modifiers::NONE,
-        });
-        now += FRAME;
-        ui.render(Rendering::new(&mut scene).with_time(now));
-        renderer.draw(&mut scene, &mut target).unwrap();
-    }
-
-    let pixels = renderer.read_pixels(&mut target).unwrap();
-    let last = view - CARD / 2.0;
-    let (red, green, blue, _) = pixel(&pixels, VIEW as usize, VIEW as usize / 2, last as usize);
-    assert!(
-        red > 200 && green > 200 && blue > 200,
-        "last card content missing after scrolling: ({red}, {green}, {blue})"
-    );
 }

@@ -29,7 +29,6 @@ rikka_test(
         "//crates/desktop/rikka-secrets",
         "//crates/desktop/rikka-test-keyring",
         "//crates/proton/rikka-proton-api",
-        "//crates/proton/rikka-proton-cache",
         "//crates/proton/rikka-proton-client",
         "//crates/proton/rikka-proton-pgp",
         "//crates/proton/rikka-test-proton",

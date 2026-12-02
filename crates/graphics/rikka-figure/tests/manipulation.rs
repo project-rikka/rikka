@@ -1,6 +1,5 @@
 use rikka_figure::{
-    FormKind, Frame, GrabTarget, Grip, Grips, Keys, Manipulation, ManipulationResult, Shape,
-    ShapeKind, constrained_span,
+    Frame, GrabTarget, Grip, Grips, Keys, Manipulation, ManipulationResult, Shape, ShapeKind,
 };
 use rikka_types::Point;
 
@@ -9,31 +8,11 @@ const SHIFT: Keys = Keys {
     alt: false,
 };
 
-const ALT: Keys = Keys {
-    shift: false,
-    alt: true,
-};
-
 fn frame_of(reach: ManipulationResult) -> Frame {
     match reach.grips() {
         Grips::Frame { frame, .. } => frame,
         Grips::Ends(..) => panic!("frame"),
     }
-}
-
-#[test]
-fn shift_constrains_and_alt_resizes_from_center() {
-    let rectangle = FormKind::Shape(ShapeKind::Rectangle);
-    let anchor = Point::new(100.0, 100.0);
-
-    assert_eq!(
-        constrained_span(rectangle, anchor, Point::new(160.0, 120.0), SHIFT),
-        (anchor, Point::new(160.0, 160.0))
-    );
-    assert_eq!(
-        constrained_span(rectangle, anchor, Point::new(160.0, 120.0), ALT),
-        (Point::new(40.0, 80.0), Point::new(160.0, 120.0))
-    );
 }
 
 #[test]

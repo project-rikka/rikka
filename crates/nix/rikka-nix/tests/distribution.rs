@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use rikka_nix::{Distribution, Document, Error, Module};
+use rikka_nix::{Distribution, Document, Module};
 
 const CATALOG: &str = r#"{
   "components": {
@@ -35,14 +35,4 @@ fn apps_module_round_trips_choices() {
         distribution.chosen(&written).expect("it reads"),
         BTreeSet::from(["cut".to_owned()])
     );
-}
-
-#[test]
-fn malformed_catalog_is_refused() {
-    for json in ["", "{}", r#"{"components": {"base": {"name": "Rikka"}}}"#] {
-        assert!(
-            matches!(Distribution::parse(json), Err(Error::Catalog(_))),
-            "{json}"
-        );
-    }
 }

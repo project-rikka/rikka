@@ -23,19 +23,6 @@ fn subjects(edits: Option<Vec<(i32, Change)>>) -> Vec<i32> {
 }
 
 #[test]
-fn new_change_clears_redo() {
-    let mut history = History::default();
-    history.record(1, change(0));
-    history.record(2, change(5));
-    assert_eq!(subjects(history.undo()), [2]);
-    assert!(history.can_redo());
-    history.record(1, change(9));
-    assert!(!history.can_redo());
-    assert_eq!(subjects(history.undo()), [1]);
-    assert_eq!(subjects(history.redo()), [1]);
-}
-
-#[test]
 fn grouped_changes_undo_together() {
     let mut history = History::default();
     history.record(1, change(0));

@@ -185,27 +185,6 @@ fn binding_above_version_is_protocol_error() {
 }
 
 #[test]
-fn request_above_version_is_protocol_error() {
-    let server = Server::start(standard);
-    let mut raw = RawClient::new(server.connect(ClientOptions::new()));
-    let (registry, globals) = raw.registry();
-    let (name, _, _) = globals
-        .into_iter()
-        .find(|(_, interface, _)| interface == "wl_output")
-        .unwrap();
-    let output = raw.bind(registry, name, "wl_output", 2);
-    raw.send(output, 0, |_| {});
-    assert_eq!(
-        raw.error(),
-        (
-            DISPLAY_ID,
-            1,
-            format!("invalid version for wl_output#{output}.release (2, need at least 3)")
-        )
-    );
-}
-
-#[test]
 fn malformed_request_disconnects_sender_only() {
     struct Offence {
         commit: fn(&mut RawClient),

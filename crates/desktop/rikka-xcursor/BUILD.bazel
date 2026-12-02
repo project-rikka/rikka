@@ -16,6 +16,5 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-xcursor",
-        "@crates//:tempfile",
     ],
 )

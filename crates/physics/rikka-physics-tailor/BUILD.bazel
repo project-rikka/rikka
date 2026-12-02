@@ -21,8 +21,24 @@ rikka_test(
     name = "main",
     compile_data = [
         "//crates/model/rikka-mmd:assets/mmd/miku.pmx",
+    ],
+    deps = [
+        ":rikka-physics-tailor",
+        "//crates/model/rikka-humanoid",
+        "//crates/model/rikka-mmd",
+        "//crates/model/rikka-model-core",
+        "//crates/model/rikka-vrm",
+        "@crates//:tempfile",
+    ],
+)
+
+rikka_test(
+    name = "large",
+    compile_data = [
+        "//crates/model/rikka-mmd:assets/mmd/miku.pmx",
         "//crates/model/rikka-vrm:assets/avatar.vrm",
     ],
+    large = True,
     deps = [
         ":rikka-physics-tailor",
         "//crates/model/rikka-humanoid",

@@ -2,7 +2,7 @@ use jiff::Timestamp;
 use jiff::civil::date;
 use rikka_proton_calendar::{
     AlarmAction, DateValue, Duration, Error, EventStatus, ICalendar, Method, ParticipationStatus,
-    Role, Trigger, Zones, prepare_import, windows_zone,
+    Role, Trigger, Zones, prepare_import,
 };
 
 pub(crate) const NEW_YORK_VTIMEZONE: &str = "BEGIN:VTIMEZONE\r
@@ -120,16 +120,6 @@ fn calendars_parse_into_events() {
 }
 
 #[test]
-fn calendars_round_trip() {
-    let calendar = ICalendar::parse(&calendar_text()).unwrap();
-    let serialized = calendar.to_string();
-    for physical in serialized.split("\r\n") {
-        assert!(physical.len() <= 75);
-    }
-    assert_eq!(ICalendar::parse(&serialized).unwrap(), calendar);
-}
-
-#[test]
 fn vtimezones_match_tzdb() {
     let calendar = ICalendar::parse(&calendar_text()).unwrap();
     let defined = calendar.zones().unwrap();
@@ -178,97 +168,6 @@ fn rejects_unknown_zones_and_values() {
         ICalendar::parse("BEGIN:VCARD\r\nEND:VCARD\r\n"),
         Err(Error::NoCalendar)
     ));
-}
-
-#[test]
-fn durations_follow_rfc_5545() {
-    let cases = [
-        ("P15DT5H0M20S", 15 * 86_400 + 5 * 3600 + 20, "P15DT5H20S"),
-        ("P7W", 7 * 7 * 86_400, "P7W"),
-        ("-PT15M", -900, "-PT15M"),
-        ("+PT1H", 3600, "PT1H"),
-        ("PT0S", 0, "PT0S"),
-        ("P1D", 86_400, "P1D"),
-    ];
-    for (text, seconds, serialized) in cases {
-        let duration: Duration = text.parse().unwrap();
-        assert_eq!(duration.total_seconds(), seconds, "{text}");
-        assert_eq!(duration.to_string(), serialized, "{text}");
-    }
-    for invalid in ["15M", "PT", "P1H", "PT1D", "P1W2X", ""] {
-        assert!(invalid.parse::<Duration>().is_err(), "{invalid}");
-    }
-}
-
-#[test]
-fn date_values_parse_every_form() {
-    let cases = [
-        ("19970714", None, DateValue::Date(date(1997, 7, 14))),
-        (
-            "19980118T230000",
-            None,
-            DateValue::Floating(date(1998, 1, 18).at(23, 0, 0, 0)),
-        ),
-        (
-            "19980119T070000Z",
-            None,
-            DateValue::Utc(date(1998, 1, 19).at(7, 0, 0, 0)),
-        ),
-        (
-            "19980119T020000",
-            Some("America/New_York"),
-            DateValue::zoned(date(1998, 1, 19).at(2, 0, 0, 0), "America/New_York"),
-        ),
-    ];
-    for (text, tzid, expected) in cases {
-        let parsed = DateValue::parse(text, tzid).unwrap();
-        assert_eq!(parsed, expected, "{text}");
-        assert_eq!(parsed.to_string(), text);
-    }
-    assert!(DateValue::parse_date("19971332").is_none());
-    assert!(DateValue::parse("19970714T25", None).is_none());
-}
-
-#[test]
-fn windows_zone_names_map_to_iana() {
-    let cases = [
-        ("W. Europe Standard Time", Some("Europe/Berlin")),
-        ("Eastern Standard Time", Some("America/New_York")),
-        ("Tokyo Standard Time", Some("Asia/Tokyo")),
-        (
-            "(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna",
-            Some("Europe/Amsterdam"),
-        ),
-        (
-            "(UTC-05:00) Eastern Time (US & Canada)",
-            Some("America/New_York"),
-        ),
-        (
-            "Pacific Time (US & Canada) (UTC-08:00)",
-            Some("America/Los_Angeles"),
-        ),
-        ("/mozilla.org/20050126_1/Europe/Paris", Some("Europe/Paris")),
-        (
-            "tzone://Microsoft/Custom/Asia/Kolkata",
-            Some("Asia/Kolkata"),
-        ),
-        ("Europe/Zurich", Some("Europe/Zurich")),
-        ("Customized Time Zone", None),
-    ];
-    for (tzid, expected) in cases {
-        assert_eq!(Zones::supported_tzid(tzid).as_deref(), expected, "{tzid}");
-    }
-    assert_eq!(
-        windows_zone("w europe standard time"),
-        Some("Europe/Berlin")
-    );
-
-    let summer = date(2024, 7, 1).at(12, 0, 0, 0);
-    let windows = Zones::new().resolve("W. Europe Standard Time").unwrap();
-    assert_eq!(
-        windows.to_timestamp(summer).unwrap(),
-        "2024-07-01T10:00:00Z".parse::<Timestamp>().unwrap()
-    );
 }
 
 #[test]

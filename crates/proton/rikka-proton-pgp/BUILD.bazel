@@ -28,6 +28,5 @@ rikka_test(
         ":rikka-proton-pgp",
         "//crates/proton/rikka-test-proton",
         "@crates//:base64",
-        "@crates//:proton-rpgp",
     ],
 )

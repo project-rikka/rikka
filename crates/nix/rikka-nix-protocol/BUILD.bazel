@@ -20,6 +20,5 @@ rikka_test(
     deps = [
         ":rikka-nix-protocol",
         "//crates/nix/rikka-nix-log",
-        "//crates/nix/rikka-nixos-layout",
     ],
 )

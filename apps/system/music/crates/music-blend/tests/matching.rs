@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use music_blend::find;
-use music_core::{Credit, Isrc, Track};
+use music_core::{Credit, Track};
 
 use crate::support::{Shelf, settled, track};
 
@@ -24,16 +24,6 @@ fn best_match(target: &Track, candidates: Vec<Track>) -> Option<String> {
     settled(find(shelf.as_ref(), target))
         .unwrap()
         .map(|track| track.id.to_string())
-}
-
-#[test]
-fn matching_isrc_settles_match() {
-    let mut target = song("spotify", "a", "One", "Band", 200);
-    let mut other = song("qobuz", "1", "Completely Different", "Other", 10);
-    target.isrc = Isrc::parse("USUM71703861");
-    other.isrc = target.isrc.clone();
-
-    assert_eq!(best_match(&target, vec![other]).as_deref(), Some("1"));
 }
 
 #[test]

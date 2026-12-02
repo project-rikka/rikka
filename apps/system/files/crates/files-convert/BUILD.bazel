@@ -30,14 +30,10 @@ rikka_test(
     deps = [
         ":files-convert",
         "//apps/system/files/crates/files-vfs",
-        "//crates/desktop/rikka-mime",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-image",
         "//crates/media/rikka-audio-decode",
-        "//crates/media/rikka-video",
-        "//crates/model/rikka-model",
         "@crates//:crc32fast",
-        "@crates//:lofty",
         "@crates//:tempfile",
     ],
 )

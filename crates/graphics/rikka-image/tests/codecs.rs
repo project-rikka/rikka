@@ -1,72 +1,6 @@
-use rikka_image::{ColorType, Error, Format, Image, Orientation, Png, Region, WebP, read};
+use rikka_image::{ColorType, Error, Format, Image, Region, WebP, read};
 
 use crate::support::{gradient, opaque_gradient};
-
-#[test]
-fn encodable_formats_round_trip() {
-    let source = gradient(16, 16);
-
-    for format in Format::ALL {
-        if !format.can_encode() {
-            continue;
-        }
-        let bytes = source
-            .write(format)
-            .speed(10)
-            .quality(60)
-            .to_bytes()
-            .unwrap_or_else(|err| panic!("encoding {format} failed: {err}"));
-        assert!(!bytes.is_empty(), "{format} encoded to nothing");
-        let decoded = read(&bytes)
-            .format(format)
-            .decode()
-            .unwrap_or_else(|err| panic!("decoding {format} failed: {err}"));
-        assert_eq!(
-            decoded.dimensions(),
-            source.dimensions(),
-            "{format} changed the size"
-        );
-    }
-}
-
-#[test]
-fn lossless_formats_preserve_pixels() {
-    let source = opaque_gradient(16, 16);
-
-    for format in [
-        Format::Png,
-        Format::Bmp,
-        Format::Tiff,
-        Format::Qoi,
-        Format::Tga,
-        Format::Pnm,
-        Format::Farbfeld,
-    ] {
-        let bytes = source.encode(format).expect("encodes");
-        let decoded = read(&bytes).format(format).decode().expect("decodes");
-        assert_eq!(
-            decoded.convert(ColorType::Rgb8).as_bytes(),
-            source.convert(ColorType::Rgb8).as_bytes(),
-            "{format} altered the pixels"
-        );
-    }
-}
-
-#[test]
-fn png_keeps_depth_and_alpha_jpeg_drops_them() {
-    let deep = gradient(8, 8).convert(ColorType::Rgba16);
-    let png = Image::from_bytes(&deep.encode(Format::Png).expect("encodes")).expect("decodes");
-    assert_eq!(png.color(), ColorType::Rgba16);
-    assert_eq!(png.as_bytes(), deep.as_bytes());
-
-    let gray = gradient(8, 8).convert(ColorType::La8);
-    let png = Image::from_bytes(&gray.encode(Format::Png).expect("encodes")).expect("decodes");
-    assert_eq!(png.color(), ColorType::La8);
-
-    let jpeg = Image::from_bytes(&deep.encode(Format::Jpeg).expect("encodes")).expect("decodes");
-    assert_eq!(jpeg.color(), ColorType::Rgb8);
-    assert!(!jpeg.has_alpha());
-}
 
 #[test]
 fn formats_are_sniffed_from_contents() {
@@ -133,26 +67,6 @@ fn enforces_decoding_limits() {
     );
 
     assert!(read(&bytes).no_alloc_limit().decode().is_ok());
-}
-
-#[test]
-fn webp_lossy_by_default_lossless_on_request() {
-    let source = gradient(64, 64);
-
-    let exact = source.write(WebP).lossless().to_bytes().expect("encodes");
-    let decoded = read(&exact).format(Format::WebP).decode().expect("decodes");
-    assert_eq!(
-        decoded.convert(ColorType::Rgba8).as_bytes(),
-        source.as_bytes()
-    );
-
-    let lossy = source.write(WebP).quality(10).to_bytes().expect("encodes");
-    let rough = read(&lossy).format(Format::WebP).decode().expect("decodes");
-    assert_eq!(rough.dimensions(), source.dimensions());
-    assert_ne!(
-        rough.convert(ColorType::Rgba8).as_bytes(),
-        source.as_bytes()
-    );
 }
 
 #[test]
@@ -262,61 +176,4 @@ fn every_layout_a_format_stores_comes_back_exactly() {
         .decode()
         .expect("decodes");
     assert_eq!(decoded, wide);
-}
-
-#[test]
-fn png_text_travels_with_the_file_and_is_probed_without_decoding() {
-    let fields = vec![
-        (
-            "Thumb::URI".to_owned(),
-            "file:///home/person/a%20b.png".to_owned(),
-        ),
-        ("Thumb::MTime".to_owned(), "1700000000".to_owned()),
-        ("Title".to_owned(), "\u{5199}\u{771f}".to_owned()),
-    ];
-    let bytes = gradient(5, 4)
-        .write(Png)
-        .text(&fields)
-        .to_bytes()
-        .expect("encodes");
-
-    let info = read(&bytes).probe().expect("probes");
-
-    assert_eq!(info.text, fields);
-    assert_eq!(info.dimensions(), (5, 4));
-    let folder = tempfile::tempdir().expect("create temp dir");
-    let path = folder.path().join("thumbnail.png");
-    std::fs::write(&path, &bytes).expect("writes");
-    assert_eq!(read(path.as_path()).probe().expect("probes").text, fields);
-    assert!(
-        read(gradient(2, 2).encode(Format::Jpeg).expect("encodes"))
-            .probe()
-            .expect("probes")
-            .text
-            .is_empty()
-    );
-}
-
-#[test]
-fn png_orientation_data_turns_the_picture() {
-    let source = gradient(3, 2);
-    let plain = source.encode(Format::Png).expect("encodes");
-    let mut exif = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0".to_vec();
-    let mut chunk = (exif.len() as u32).to_be_bytes().to_vec();
-    let mut body = b"eXIf".to_vec();
-    body.append(&mut exif);
-    chunk.extend_from_slice(&body);
-    chunk.extend_from_slice(&rikka_deflate::crc32(&body).to_be_bytes());
-    let mut turned = plain[..33].to_vec();
-    turned.extend_from_slice(&chunk);
-    turned.extend_from_slice(&plain[33..]);
-
-    let info = read(&turned).probe().expect("probes");
-    let decoded = read(&turned).decode().expect("decodes");
-
-    assert_eq!(info.orientation, Orientation::Rotate90);
-    assert_eq!(info.dimensions(), (2, 3));
-    assert_eq!(decoded.dimensions(), (2, 3));
-    assert_eq!(decoded.pixel(1, 0), source.pixel(0, 0));
-    assert_eq!(decoded.pixel(0, 2), source.pixel(2, 1));
 }

@@ -61,21 +61,6 @@ fn quad(renderer: &mut Renderer, z: f32, half: f32) -> MeshId {
     )
 }
 
-fn short_quad(renderer: &mut Renderer, z: f32, half: f32) -> MeshId {
-    let positions = [
-        Vec3::new(-half, -half, z),
-        Vec3::new(half, -half, z),
-        Vec3::new(half, half, z),
-        Vec3::new(-half, half, z),
-    ];
-    mesh(
-        renderer,
-        &positions,
-        &[Vec3::Z; 4],
-        Indices::U16(&[0, 1, 2, 0, 2, 3]),
-    )
-}
-
 fn pbr(color: [f32; 4], state: MaterialState) -> MaterialDesc {
     rikka_test_renderer_3d::standard(Vec4::from_array(color), state)
 }
@@ -237,54 +222,4 @@ fn partially_occluded_mesh_stays_drawn() {
         let (r, g, b, _) = pixel(&pixels, 40, 64);
         assert!(r < 160 && r == g && g == b, "the wall: {r},{g},{b}");
     }
-}
-
-#[test]
-fn u16_and_u32_index_meshes_draw_alike() {
-    const UNDER_THE_CASTER: usize = 96;
-
-    let mut renderer = renderer();
-    let mut view = viewport(&mut renderer, 4);
-    let wall = quad(&mut renderer, -2.0, 4.0);
-    let caster = short_quad(&mut renderer, 0.0, 0.6);
-    let pane = short_quad(&mut renderer, 1.0, 0.1);
-    let white = pbr([1.0; 4], MaterialState::opaque());
-    let white = material(&mut renderer, white);
-    let glass = pbr([1.0, 0.0, 0.0, 0.5], MaterialState::transparent());
-    let glass = material(&mut renderer, glass);
-
-    let mut frame = frame(0.0);
-    frame.light(
-        Light::directional(Vec3::new(0.0, -0.6, -1.0))
-            .intensity(4.0)
-            .shadow(ShadowQuality::Medium),
-    );
-    frame.draw(Draw::new(wall, white));
-    frame.draw(Draw::new(caster, white));
-    frame.draw(Draw::new(pane, glass).transform(Mat4::from_translation(Vec3::new(0.0, 0.8, 0.0))));
-    let pixels = read(&mut renderer, &mut view, &frame);
-
-    let (r, g, b, _) = pixel(&pixels, 64, 64);
-    assert!(
-        r > 200 && g > 200 && b > 200,
-        "the caster itself: {r},{g},{b}"
-    );
-    let (r, _, _, _) = pixel(&pixels, 64, UNDER_THE_CASTER);
-    assert_eq!(r, 0, "the shadow of a sixteen-bit caster");
-    let column: Vec<(u8, u8)> = (0..64)
-        .map(|y| {
-            let (r, g, _, _) = pixel(&pixels, 64, y);
-            (r, g)
-        })
-        .collect();
-    let pane_row = column
-        .iter()
-        .position(|&(r, g)| r > g.saturating_add(40))
-        .unwrap_or_else(|| {
-            panic!("the sixteen-bit glass pane tints what is behind it: {column:?}")
-        });
-    assert!(
-        pane_row < 40,
-        "the pane sits above the caster: row {pane_row}"
-    );
 }

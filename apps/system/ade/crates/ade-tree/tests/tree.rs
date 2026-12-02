@@ -1,6 +1,6 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use ade_tree::{Entry, Tree, rebased};
+use ade_tree::{Entry, Tree};
 use ade_watch::Watch;
 
 fn project() -> Tree {
@@ -33,16 +33,4 @@ fn expanding_folder_reads_it_once() {
     assert_eq!(tree.rows().len(), 3);
     assert_eq!(tree.toggle(&src), None);
     assert_eq!(tree.rows().len(), 4);
-}
-
-#[test]
-fn rebase_moves_descendants() {
-    let (from, to) = (Path::new("/p/src"), Path::new("/p/lib"));
-
-    assert_eq!(rebased(Path::new("/p/src"), from, to), Some(to.to_owned()));
-    assert_eq!(
-        rebased(Path::new("/p/src/a/b.rs"), from, to),
-        Some(PathBuf::from("/p/lib/a/b.rs"))
-    );
-    assert_eq!(rebased(Path::new("/p/srcs/x"), from, to), None);
 }

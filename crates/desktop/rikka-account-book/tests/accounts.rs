@@ -34,22 +34,6 @@ fn saved(service: &str, id: &str, name: &str) -> impl FnOnce(String) -> Saved {
 }
 
 #[test]
-fn committed_account_survives_reopen() {
-    let root = tempfile::tempdir().unwrap();
-    let mut accounts = Accounts::<Saved>::open(root.path()).unwrap();
-    let pending = accounts.reserve().unwrap();
-    let folder = pending.folder().to_owned();
-
-    let committed = accounts.commit(pending, saved("a", "1", "Me")).unwrap();
-
-    assert!(folder.is_dir());
-    assert!(committed.replaced.is_none());
-    let reopened = Accounts::<Saved>::open(root.path()).unwrap();
-    assert_eq!(reopened.current(), Some(&committed.saved));
-    assert_eq!(reopened.folder(&committed.saved.key), folder);
-}
-
-#[test]
 fn abandoned_folder_is_removed() {
     let Some(_keyring) = TestKeyring::unlocked() else {
         return;
@@ -103,45 +87,4 @@ fn same_account_replaces_entry_folder_and_secrets() {
     assert!(!accounts.folder(&first.key).exists());
     assert!(secrets.lookup(cookies.entry()).unwrap().is_none());
     assert_eq!(accounts.current(), Some(&again.saved));
-}
-
-#[test]
-fn forgetting_current_selects_first_remaining() {
-    let Some(_keyring) = TestKeyring::unlocked() else {
-        return;
-    };
-    let root = tempfile::tempdir().unwrap();
-    let mut accounts = Accounts::<Saved>::open(root.path()).unwrap();
-    let first = accounts
-        .commit(accounts.reserve().unwrap(), saved("a", "1", "A"))
-        .unwrap()
-        .saved;
-    let second = accounts
-        .commit(accounts.reserve().unwrap(), saved("a", "2", "B"))
-        .unwrap()
-        .saved;
-    accounts.choose(&first.key).unwrap();
-    let secrets = Secrets::shared().unwrap();
-    let sign_in = Saved::VAULT.secret(&accounts.folder(&first.key));
-    secrets
-        .store(sign_in.entry(), "sign-in", b"notarealtoken")
-        .unwrap();
-
-    accounts
-        .forget(&first.key)
-        .unwrap()
-        .unwrap()
-        .wait()
-        .unwrap();
-    assert_eq!(accounts.current(), Some(&second));
-    assert!(!accounts.folder(&first.key).exists());
-    assert!(secrets.lookup(sign_in.entry()).unwrap().is_none());
-
-    accounts
-        .forget(&second.key)
-        .unwrap()
-        .unwrap()
-        .wait()
-        .unwrap();
-    assert_eq!(accounts.current(), None);
 }

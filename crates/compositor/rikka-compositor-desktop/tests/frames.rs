@@ -1,4 +1,4 @@
-use rikka_compositor_desktop::{Drawn, Frame, Hit, SceneLayers, Target, WindowId};
+use rikka_compositor_desktop::{Frame, Hit, SceneLayers, Target, WindowId};
 use rikka_compositor_shell::PopupParent;
 
 use crate::common::{World, point, rect};
@@ -22,37 +22,6 @@ fn hit(world: &World, x: f64, y: f64) -> Option<Hit> {
     world
         .desktop
         .hit_under(&world.trees, point(x, y), |_| SceneLayers::ALL)
-}
-
-#[test]
-fn frame_keeps_content_below_the_title() {
-    let mut world = World::new(10);
-    let output = world.output(rect(0, 0, 1920, 1080));
-    let window = framed(&mut world);
-    let record = world.desktop.window(window).expect("the window");
-
-    assert_eq!(record.geometry(), rect(100, 100, 200, 190));
-    assert_eq!(record.content(), rect(100, 140, 200, 150));
-    assert!(
-        world
-            .drawn(output, SceneLayers::ALL)
-            .iter()
-            .any(|drawn| matches!(
-                drawn,
-                Drawn::Surface { target: Target::Window(drawn), location, .. }
-                    if *drawn == window && *location == rect(100, 140, 0, 0).loc
-            ))
-    );
-
-    world
-        .desktop
-        .window_mut(window)
-        .expect("the window")
-        .set_frame(Frame::NONE);
-    assert_eq!(
-        world.desktop.window(window).expect("the window").geometry(),
-        rect(100, 100, 200, 150)
-    );
 }
 
 #[test]
@@ -100,10 +69,13 @@ fn frame_answers_hits_its_surface_misses() {
 }
 
 #[test]
-fn popups_open_from_the_content() {
+fn frame_keeps_content_and_popups_below_the_title() {
     let mut world = World::new(10);
     world.output(rect(0, 0, 1920, 1080));
     let window = framed(&mut world);
+    let record = world.desktop.window(window).expect("the window");
+    assert_eq!(record.geometry(), rect(100, 100, 200, 190));
+    assert_eq!(record.content(), rect(100, 140, 200, 150));
     let menu = world.popup(
         PopupParent::Toplevel(world.toplevel_of(window)),
         rect(10, 20, 50, 50),

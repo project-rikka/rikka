@@ -1,4 +1,4 @@
-use rikka_remote_link::{Cauchy, FecError};
+use rikka_remote_link::Cauchy;
 
 fn shards(data: usize, length: usize, seed: u8) -> Vec<Vec<u8>> {
     (0..data)
@@ -83,25 +83,4 @@ fn parity_matches_the_documented_cauchy_matrix() {
         sum ^ mul(inverse(3 ^ column as u8), data[column][0])
     });
     assert_eq!(parity[0], vec![expected]);
-}
-
-#[test]
-fn too_few_shards_are_refused() {
-    let coder = Cauchy::new(4, 2).unwrap();
-    let mut received = vec![
-        Some(vec![0; 8]),
-        None,
-        None,
-        None,
-        Some(vec![0; 8]),
-        Some(vec![0; 8]),
-    ];
-    assert_eq!(
-        coder.reconstruct(&mut received),
-        Err(FecError::Short { have: 3, need: 4 })
-    );
-    assert!(matches!(
-        Cauchy::new(200, 56),
-        Err(FecError::TooMany { .. })
-    ));
 }

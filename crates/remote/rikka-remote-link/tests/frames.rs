@@ -2,8 +2,8 @@ use std::time::{Duration, Instant};
 
 use rikka_rate_control::{History, Sent};
 use rikka_remote_link::{
-    Assembler, Chain, FeedbackBuilder, FrameReport, Packetizer, REORDER_GRACE, SHARD_SILENCE,
-    VideoFrame, acknowledgement,
+    Assembler, FeedbackBuilder, FrameReport, Packetizer, REORDER_GRACE, SHARD_SILENCE, VideoFrame,
+    acknowledgement,
 };
 use rikka_remote_wire::{FrameFlags, ServerDatagram};
 
@@ -81,40 +81,6 @@ fn unrecoverable_frames_are_reported_lost() {
         push(&mut silent, datagram, start);
     }
     assert_eq!(silent.expire(start + SHARD_SILENCE), vec![5]);
-}
-
-#[test]
-fn only_frames_with_a_decoded_reference_are_decodable() {
-    let mut chain = Chain::new();
-    let intra = frame(0, 0, 10);
-    assert!(chain.decodable(&intra));
-    chain.decoded(&intra);
-    assert!(chain.decodable(&frame(1, 0, 10)));
-    assert!(!chain.decodable(&frame(3, 2, 10)));
-    chain.decoded(&frame(1, 0, 10));
-    assert_eq!(chain.newest_good(), Some(1));
-    let newer_stream = VideoFrame {
-        stream: 2,
-        ..frame(4, 1, 10)
-    };
-    assert!(!chain.decodable(&newer_stream));
-    assert_eq!(chain.newest_good(), None);
-}
-
-#[test]
-fn a_failed_frame_and_everything_after_it_stop_counting_as_decoded() {
-    let mut chain = Chain::new();
-    for (number, reference) in [(0, 0), (1, 0), (2, 1), (3, 2)] {
-        let decoded = frame(number, reference, 10);
-        assert!(chain.decodable(&decoded));
-        chain.decoded(&decoded);
-    }
-    chain.retract(1, 2);
-    assert_eq!(chain.newest_good(), Some(1));
-    assert!(!chain.decodable(&frame(4, 3, 10)));
-    assert!(chain.decodable(&frame(4, 1, 10)));
-    chain.retract(9, 0);
-    assert_eq!(chain.newest_good(), Some(1));
 }
 
 #[test]

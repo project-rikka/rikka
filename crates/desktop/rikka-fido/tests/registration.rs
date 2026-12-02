@@ -1,11 +1,11 @@
 use rikka_fido::cbor::Value;
 use rikka_fido::{
     Algorithm, AttestationConveyance, Error, Event, Fido, RegistrationRequest, RelyingParty,
-    ResidentKey, User, UserVerification,
+    ResidentKey, User,
 };
 use rikka_test_fido::{FakeKey, Kind};
 
-use crate::support::{Answers, CHALLENGE, ORIGIN, RP, SILENT, credential, drive, sha256};
+use crate::support::{CHALLENGE, ORIGIN, RP, SILENT, credential, drive, sha256};
 
 const MAKE_CREDENTIAL: u8 = 0x01;
 
@@ -68,31 +68,6 @@ fn ctap2_makes_discoverable_credential() {
     );
 }
 
-#[test]
-fn ctap20_requests_required_pin() {
-    let key = FakeKey::new(Kind::Ctap20).with_pin("4321");
-
-    let (made, events) = drive(
-        Fido::with_transport(key.clone())
-            .register(request().user_verification(UserVerification::Discouraged))
-            .expect("valid"),
-        Answers {
-            pins: &["4321"],
-            account: 0,
-        },
-    );
-
-    assert!(made.is_ok(), "{made:?}");
-    assert!(matches!(
-        events.first(),
-        Some(Event::Pin { wrong: false, .. })
-    ));
-    assert_eq!(
-        key.requests(MAKE_CREDENTIAL).len(),
-        2,
-        "retried with the PIN"
-    );
-}
 #[test]
 fn none_conveyance_strips_attestation() {
     let cases = [

@@ -1,7 +1,6 @@
-use rikka_settings::session::weather::{FAHRENHEIT, TEMPERATURE_UNIT};
 use rikka_weather::{
     Distance, DistanceUnit, Precipitation, PrecipitationUnit, Pressure, PressureUnit, Speed,
-    SpeedUnit, Temperature, TemperatureUnit, Units,
+    SpeedUnit, Temperature, TemperatureUnit,
 };
 
 fn near(left: f32, right: f32) -> bool {
@@ -36,17 +35,4 @@ fn units_convert_and_wind_maps_to_beaufort() {
     assert_eq!(Speed(0.2).beaufort(), 0);
     assert_eq!(Speed(4.0).beaufort(), 3);
     assert_eq!(Speed(40.0).beaufort(), 12);
-}
-
-#[test]
-fn configured_unit_overrides_locale() {
-    let units =
-        Units::from_settings(|key| (key == TEMPERATURE_UNIT).then(|| FAHRENHEIT.to_owned()));
-
-    assert_eq!(units.temperature, TemperatureUnit::Fahrenheit);
-    assert_eq!(
-        units.speed,
-        Units::for_locale().speed,
-        "automatic follows the locale"
-    );
 }

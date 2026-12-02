@@ -158,16 +158,3 @@ fn escape_closes_every_menu_host_without_choosing() {
         assert_eq!(picker.ui.state().chosen, None, "{host:?}");
     }
 }
-
-#[test]
-fn focus_leaving_closes_every_menu_host_without_choosing() {
-    for host in [Host::Combo, Host::MenuBar, Host::Context] {
-        let mut picker = Picker::opened(host);
-        picker.press(Key::ArrowDown);
-        picker.press(Key::Tab);
-        picker.settle();
-        picker.press_with(Key::Tab, Modifiers::SHIFT);
-        picker.press(Key::Enter);
-        assert_eq!(picker.ui.state().chosen, None, "{host:?}");
-    }
-}

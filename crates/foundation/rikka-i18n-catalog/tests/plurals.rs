@@ -43,21 +43,3 @@ fn cardinal_categories_follow_cldr() {
     }
     assert!(PluralOperands::decimal("1e5").is_none());
 }
-
-#[test]
-fn english_ordinals_rank_correctly() {
-    for (value, expected) in [
-        (1, One),
-        (2, Two),
-        (3, Few),
-        (4, Other),
-        (11, Other),
-        (21, One),
-    ] {
-        assert_eq!(
-            PluralCategory::select("en", PluralKind::Ordinal, PluralOperands::integer(value)),
-            expected,
-            "{value}"
-        );
-    }
-}

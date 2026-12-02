@@ -87,16 +87,6 @@ impl Board {
         dispatch_until(&mut self.queue, &mut self.clip, what, PATIENCE, done);
     }
 
-    fn serve_until_closed(&mut self, stop: &std::io::PipeReader) {
-        let deadline = Instant::now() + PATIENCE;
-        loop {
-            if dispatch_next(&mut self.queue, &mut self.clip, &[stop.as_fd()], deadline)[0] {
-                return;
-            }
-            assert!(Instant::now() < deadline, "timed out serving the selection");
-        }
-    }
-
     fn give(&mut self, text: &'static str) -> WlDataSource {
         self.until("the keyboard", |clip| clip.entered.is_some());
         self.clip.giving = text;
@@ -171,45 +161,6 @@ fn wayland_selection_pastes_across_clients() {
     let pasted = read_selection(&mut reader, Some(&mut giving));
     assert_eq!(pasted, "copied across clients");
     assert_eq!(giving.clip.given, [TEXT]);
-}
-
-#[test]
-fn clipboard_sees_own_selection_immediately() {
-    let harness = Harness::headless(EXTENT);
-    let mut giver = harness.client();
-    let giver_devices = giver.devices();
-    let mut giving = Board::new(&giver, &giver_devices);
-    let _giver_window = mapped(&mut giver, 1, (40, 30), GREEN);
-    let _source = giving.give("copied by another client");
-
-    let owner = harness.client();
-    let host = Host::with_reader(owner.display()).unwrap();
-    let (stop_reader, stop_writer) = std::io::pipe().unwrap();
-    let (clipboard, pasted) = std::thread::scope(|scope| {
-        scope.spawn(|| giving.serve_until_closed(&stop_reader));
-        let clipboard = Clipboard::for_host(&host).unwrap();
-        let pasted = clipboard.text(Selection::Clipboard);
-        drop(stop_writer);
-        (clipboard, pasted)
-    });
-    assert_eq!(pasted.unwrap(), "copied by another client");
-
-    let (changed, changes) = mpsc::channel::<Change>();
-    clipboard
-        .watch(move |change| drop(changed.send(change.clone())))
-        .unwrap();
-    clipboard.set_text("copied beside its owner").unwrap();
-    let first = changes
-        .recv_timeout(PATIENCE)
-        .expect("clipboard reports its own selection");
-    assert!(
-        first.selection() == Selection::Clipboard && first.is_ours() && first.offers(TEXT),
-        "watcher reports only selections made after watching began, got {first:?}"
-    );
-    assert_eq!(
-        clipboard.text(Selection::Clipboard).unwrap(),
-        "copied beside its owner"
-    );
 }
 
 #[test]

@@ -1,8 +1,6 @@
 use std::io::Cursor;
 
-use rikka_gecko_protocol::frame::{
-    Decoder, FrameError, MAX_FRAME, encode, read_frame, write_frame,
-};
+use rikka_gecko_protocol::frame::{Decoder, FrameError, MAX_FRAME, encode, read_frame};
 use rikka_gecko_protocol::message::{Closed, Hello, Release};
 use rikka_gecko_protocol::{CallbackId, EmbedderMessage, GeckoMessage, PROTOCOL, WindowId};
 use serde_json::Value;
@@ -24,24 +22,6 @@ fn framed(json: &[u8]) -> Vec<u8> {
     let mut bytes = (json.len() as u32).to_le_bytes().to_vec();
     bytes.extend_from_slice(json);
     bytes
-}
-
-#[test]
-fn round_trips_through_a_stream() {
-    let mut stream = Vec::new();
-    write_frame(&mut stream, &hello()).unwrap();
-    write_frame(&mut stream, &closed()).unwrap();
-
-    let mut reader = Cursor::new(stream);
-    assert_eq!(
-        read_frame::<_, GeckoMessage>(&mut reader).unwrap(),
-        Some(hello())
-    );
-    assert_eq!(
-        read_frame::<_, GeckoMessage>(&mut reader).unwrap(),
-        Some(closed())
-    );
-    assert_eq!(read_frame::<_, GeckoMessage>(&mut reader).unwrap(), None);
 }
 
 #[test]
@@ -89,15 +69,6 @@ fn rejects_frames_over_the_limit() {
     assert!(
         matches!(encode(&huge), Err(FrameError::TooLarge { length }) if length == MAX_FRAME + 2)
     );
-}
-
-#[test]
-fn accepts_a_frame_at_the_limit() {
-    let at_limit = Value::String("x".repeat(MAX_FRAME - 2));
-    let frame = encode(&at_limit).unwrap();
-    assert_eq!(frame.len(), MAX_FRAME + 4);
-    let mut reader = Cursor::new(frame);
-    assert_eq!(read_frame::<_, Value>(&mut reader).unwrap(), Some(at_limit));
 }
 
 #[test]

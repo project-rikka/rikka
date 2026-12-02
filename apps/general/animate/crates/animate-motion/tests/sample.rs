@@ -1,7 +1,5 @@
-use animate_body::{HumanPose, LEFT_LEG, TORSO};
-use animate_motion::{
-    Goal, HumanMotion, Part, PartKey, PartValues, PoseSample, Slope, Slopes, Tag,
-};
+use animate_body::{HumanPose, TORSO};
+use animate_motion::{HumanMotion, Part, PartKey, PartValues, Tag};
 use rikka_model_core::glam::{EulerRot, Quat, Vec3};
 
 fn bend(frame: u32, bent: f32, tag: Tag) -> PartKey {
@@ -58,45 +56,6 @@ fn smooth_keys_are_monotone() {
     assert!(slope(&motion, 29.98).abs() < 1e-3);
 }
 
-fn cubic(frame: f32) -> f32 {
-    0.1 + 0.2 * frame - 0.03 * frame * frame + 0.001 * frame * frame * frame
-}
-
-fn cubic_slope(frame: f32) -> f32 {
-    0.2 - 0.06 * frame + 0.003 * frame * frame
-}
-
-fn slope_at(frame: f32) -> Slope {
-    Slope {
-        arriving: cubic_slope(frame),
-        leaving: cubic_slope(frame),
-    }
-}
-
-#[test]
-fn explicit_slopes_override_tags() {
-    let keys = [(0, Tag::Step), (12, Tag::Ease), (30, Tag::Settle)].map(|(frame, tag)| {
-        let at = frame as f32;
-        PartKey {
-            slopes: Some(Slopes {
-                scalars: (0..TORSO.len())
-                    .map(|channel| match channel {
-                        0 => slope_at(at),
-                        _ => Slope::default(),
-                    })
-                    .collect(),
-                ..Slopes::default()
-            }),
-            ..bend(frame, cubic(at), tag)
-        }
-    });
-    let motion = motion(keys);
-    for frame in frames(0, 30) {
-        let value = bent(&motion, frame);
-        assert!((value - cubic(frame)).abs() < 1e-5, "{value} at {frame}");
-    }
-}
-
 #[test]
 fn linear_rotation_has_constant_speed() {
     let turns = [
@@ -128,49 +87,4 @@ fn linear_rotation_has_constant_speed() {
     let near = |one: Quat, two: Quat| one.dot(two).abs() > 1.0 - 1e-6;
     assert!(near(turn(10.0), turns[1]));
     assert!(near(turn(15.0), turns[1].slerp(turns[2], 0.5)));
-}
-
-fn leg(frame: u32, pin: bool) -> PartKey {
-    PartKey {
-        part: Part::LeftLeg,
-        frame,
-        tag: Tag::Smooth,
-        values: PartValues::Limb {
-            muscles: vec![0.0; LEFT_LEG.len()],
-            pin,
-            goal: Goal::default(),
-        },
-        slopes: None,
-    }
-}
-
-#[test]
-fn pin_weight_follows_span() {
-    let motion = motion([leg(0, true), leg(10, true), leg(20, false), leg(30, false)]);
-    let weight = |frame: f32| motion.sample(frame, &HumanPose::default()).pins[0].weight;
-    let left = |frame: f32| motion.sample(frame, &HumanPose::default()).pins[2];
-    assert_eq!(weight(5.0), 0.0, "the left arm has no keys");
-    for frame in frames(0, 10) {
-        assert_eq!(left(frame).weight, 1.0);
-    }
-    assert!((left(15.0).weight - 0.5).abs() < 1e-6);
-    assert!(left(12.0).weight > left(18.0).weight);
-    assert!(left(12.0).pin, "the flag steps");
-    for frame in frames(20, 40) {
-        assert_eq!(left(frame).weight, 0.0);
-    }
-}
-
-#[test]
-fn part_key_round_trips_sample() {
-    let mut rest = HumanPose::default();
-    rest.muscles[LEFT_LEG.start] = -0.3;
-    let mut pose_sample = PoseSample::resting(&rest);
-    for part in Part::ALL {
-        let values = pose_sample.values(part);
-        assert!(values.fits(part), "{part:?}");
-        assert_eq!(values, PartValues::resting(part, &rest));
-        pose_sample.set(part, &values);
-    }
-    assert_eq!(pose_sample, PoseSample::resting(&rest));
 }

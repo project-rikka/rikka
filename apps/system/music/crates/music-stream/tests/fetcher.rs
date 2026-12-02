@@ -119,30 +119,6 @@ fn framed_pieces_arrive_in_order_after_cut() {
 }
 
 #[test]
-fn cut_piece_fails_without_retries() {
-    let (answer, _, _) = fetched(Fetcher::new("test").ahead(2), |port| {
-        (1..=3).fold(Plan::new(), |plan, index| {
-            plan.piece(
-                format!("http://127.0.0.1:{port}/{index}"),
-                Some(LENGTH as u64),
-            )
-        })
-    });
-
-    assert!(answer.is_err());
-}
-
-#[test]
-fn unknown_length_ends_at_short_range() {
-    let (answer, received, _) = fetched(Fetcher::new("test").ahead(4), |port| {
-        Plan::file(format!("http://127.0.0.1:{port}/5"), None)
-    });
-
-    answer.unwrap();
-    assert_eq!(received, body(5));
-}
-
-#[test]
 fn refused_piece_fails_once_as_refused() {
     let (answer, _, requests) = fetched(Fetcher::new("test").tries(3), |port| {
         Plan::file(

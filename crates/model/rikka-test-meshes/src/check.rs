@@ -2,7 +2,7 @@ use rikka_mesh_edit::EditMesh;
 use rikka_polymesh::Polymesh;
 
 #[must_use]
-pub fn is_finite(mesh: &EditMesh) -> bool {
+pub(crate) fn is_finite(mesh: &EditMesh) -> bool {
     mesh.verts().all(|vert| mesh.position(vert).is_finite())
         && (0..mesh.key_blocks().len()).all(|key| {
             let positions = mesh.key_positions(key);
@@ -10,7 +10,7 @@ pub fn is_finite(mesh: &EditMesh) -> bool {
         })
 }
 
-pub fn check(mesh: &EditMesh, finite: bool) -> Result<(), String> {
+pub(crate) fn check(mesh: &EditMesh, finite: bool) -> Result<(), String> {
     mesh.validate()
         .map_err(|error| format!("invalid edit mesh: {error}"))?;
     if finite && !is_finite(mesh) {

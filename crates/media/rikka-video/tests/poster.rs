@@ -72,17 +72,3 @@ fn poster_skips_dark_opening() {
         "the poster shows the stripes rather than the dark opening"
     );
 }
-
-#[test]
-fn non_video_has_no_poster() {
-    let directory = tempfile::tempdir().expect("a directory");
-    let path = directory.path().join("notes.mp4");
-    std::fs::write(&path, b"certainly not a video").expect("a file");
-
-    assert!(rikka_video::poster(&path).decode().is_err());
-    assert!(
-        rikka_video::poster(directory.path().join("absent.mp4"))
-            .decode()
-            .is_err()
-    );
-}

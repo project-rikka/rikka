@@ -26,11 +26,6 @@ rikka_library(
 
 rikka_test(
     name = "main",
-    compile_data = [
-        "tests/fixtures/blob.html",
-        "tests/fixtures/docs.html",
-        "tests/fixtures/readme.html",
-    ],
     deps = [
         ":browser-translate",
         "//crates/foundation/rikka-languages",
@@ -41,11 +36,7 @@ rikka_test(
 
 rikka_test(
     name = "machine",
-    compile_data = [
-        "tests/fixtures/blob.html",
-        "tests/fixtures/docs.html",
-        "tests/fixtures/readme.html",
-    ],
+    compile_data = ["tests/fixtures/readme.html"],
     gecko = True,
     machine = True,
     deps = [

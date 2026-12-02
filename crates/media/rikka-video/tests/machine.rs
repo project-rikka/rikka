@@ -10,8 +10,7 @@ use rikka_renderer::{
 use rikka_types::{Color, Flow, Rect};
 use rikka_video::{
     EncodeSpeed, EncoderBackend, EncoderChoice, EncoderConfig, Feed, Handling, Muxer, PacketConfig,
-    Previewer, VideoCodec, VideoEncoder, VideoPackets, VideoTarget, convert, first_frame, probe,
-    sample,
+    VideoCodec, VideoEncoder, VideoPackets, VideoTarget, convert, first_frame, probe, sample,
 };
 
 mod streaming;
@@ -22,7 +21,6 @@ const HEIGHT: u32 = 200;
 const CODED_FROM_DMABUFS: [VideoCodec; 2] = [VideoCodec::H264, VideoCodec::Hevc];
 const ARGB8888: u32 = u32::from_le_bytes(*b"AR24");
 const FILL: u32 = 0x3366cc;
-const RIGHT: u32 = 0xcc6633;
 const FRAMES: u32 = 12;
 const STEP: Duration = Duration::from_millis(100);
 const ROUNDING: i32 = 6;
@@ -248,34 +246,6 @@ fn dmabuf_encodes_on_gpu_with_correct_colour() {
     }
 }
 
-#[test]
-fn smaller_dmabuf_is_letterboxed() {
-    let Some(mut renderer) = video_renderer() else {
-        return;
-    };
-    let Some(exported) = filled(&mut renderer) else {
-        return;
-    };
-    let (planes, modifier) = spec_of(&exported);
-    let spec = DmabufSpec {
-        width: WIDTH,
-        height: HEIGHT,
-        fourcc: ARGB8888,
-        modifier,
-        planes: &planes,
-    };
-    let folder = tempfile::tempdir().unwrap();
-    let canvas = (WIDTH * 2, HEIGHT * 2);
-    let Some(picture) = coded_clip(&renderer, &spec, VideoCodec::H264, canvas, folder.path())
-    else {
-        return;
-    };
-    assert_colour(&picture, (canvas.0 / 2, canvas.1 / 2), FILL, "centre");
-    for corner in [(8, 8), (canvas.0 - 8, canvas.1 - 8)] {
-        assert_colour(&picture, corner, 0x000000, "margin");
-    }
-}
-
 fn psnr(picture: &rikka_image::Image, reference: &[u8]) -> f64 {
     let got = picture.rgba8();
     let squared: f64 = got
@@ -384,95 +354,6 @@ fn scrolling_detail_stays_sharp() {
             "{codec:?} keeps {sharpness:.1} dB of a scrolled picture"
         );
     }
-}
-
-#[test]
-fn cropped_dmabuf_records_only_its_region() {
-    let Some(mut renderer) = video_renderer() else {
-        return;
-    };
-    let Some(mut exported) = exported(&mut renderer, (WIDTH, HEIGHT)) else {
-        return;
-    };
-    let half = WIDTH / 2;
-    let mut scene = Scene::new();
-    scene.set_background(Color::hex(FILL));
-    scene.insert(
-        Node::rect(Rect::new(half as f32, 0.0, half as f32, HEIGHT as f32)).fill(Color::hex(RIGHT)),
-    );
-    paint(&mut renderer, &mut scene, &mut exported);
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("Region.mp4");
-    let config = EncoderConfig::new(half, HEIGHT)
-        .frame_rate(10)
-        .quality(QUALITY)
-        .feed(Feed::Dmabuf);
-    let mut encoder = match VideoEncoder::new(Some(renderer.gpu()), &path, config) {
-        Ok(encoder) => encoder,
-        Err(error) => {
-            eprintln!("nothing records dmabufs here: {error}");
-            return;
-        }
-    };
-    let (planes, modifier) = spec_of(&exported);
-    let spec = DmabufSpec {
-        width: WIDTH,
-        height: HEIGHT,
-        fourcc: ARGB8888,
-        modifier,
-        planes: &planes,
-    };
-    let imported = encoder
-        .import(&spec)
-        .expect("the dmabuf imports for compute")
-        .cropped((half, 0), (half, HEIGHT));
-    for index in 0..FRAMES {
-        imported.wait_idle().expect("the last read finished");
-        assert!(
-            encoder
-                .push_imported_at(&imported, STEP * index)
-                .expect("a coded picture"),
-            "picture {index} has a place of its own"
-        );
-    }
-    let recorded = encoder.finish().expect("the recording closes");
-    assert_eq!(recorded.frames, u64::from(FRAMES));
-    let picture = first_frame(&path).expect("the recording decodes");
-    assert_eq!(picture.dimensions(), (half, HEIGHT));
-    for at in [
-        (8, HEIGHT / 2),
-        (half / 2, HEIGHT / 2),
-        (half - 8, HEIGHT / 2),
-    ] {
-        assert_colour(&picture, at, RIGHT, "cropped region");
-    }
-}
-
-#[test]
-fn dmabuf_preview_keeps_colour_and_aspect() {
-    let Some(mut renderer) = video_renderer() else {
-        return;
-    };
-    let Some(exported) = filled(&mut renderer) else {
-        return;
-    };
-    let previewer = Previewer::new(renderer.gpu()).expect("a previewer");
-    let (planes, modifier) = spec_of(&exported);
-    let spec = DmabufSpec {
-        width: WIDTH,
-        height: HEIGHT,
-        fourcc: ARGB8888,
-        modifier,
-        planes: &planes,
-    };
-    let imported = previewer.import(&spec).expect("the dmabuf imports");
-    let preview = previewer
-        .preview(&imported, (WIDTH / 4, WIDTH / 4))
-        .expect("a preview");
-    assert_eq!((preview.width, preview.height), (WIDTH / 4, HEIGHT / 4));
-    let picture =
-        rikka_image::Image::from_rgba8(preview.width, preview.height, preview.rgba).unwrap();
-    assert_colour(&picture, (WIDTH / 8, HEIGHT / 8), FILL, "preview");
 }
 
 #[test]

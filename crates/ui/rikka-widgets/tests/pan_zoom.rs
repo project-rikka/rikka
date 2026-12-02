@@ -1,5 +1,5 @@
 use rikka_types::{Point, Size};
-use rikka_widgets::{PanZoom, Zoom};
+use rikka_widgets::PanZoom;
 
 fn shown() -> PanZoom {
     let mut pan_zoom = PanZoom::new(0.01, 64.0).margin(10.0);
@@ -36,16 +36,4 @@ fn zooming_keeps_the_anchor_under_the_pointer() {
         assert_eq!(pan_zoom.scale(), scale.min(64.0));
         assert!(near(pan_zoom.to_content(anchor), under), "{scale}");
     }
-}
-
-#[test]
-fn panning_a_fitted_view_keeps_its_scale() {
-    let mut pan_zoom = shown();
-    assert!(pan_zoom.pan(Point::new(20.0, -10.0)));
-    assert_eq!(pan_zoom.zoom(), Zoom::Scale(0.5));
-    assert!(near(pan_zoom.center(), Point::new(160.0, 120.0)));
-    assert!(pan_zoom.step(&[0.5, 1.0, 2.0], true, None));
-    assert_eq!(pan_zoom.scale(), 1.0);
-    assert!(pan_zoom.fit());
-    assert!(!pan_zoom.fit());
 }

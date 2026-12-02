@@ -3,11 +3,6 @@ use std::path::Path;
 use files_convert::{Request, Target, Tuning, convert};
 use files_vfs::Outcome;
 use rikka_image::ColorScheme;
-use rikka_mime::MimeType;
-
-pub(crate) fn mime(essence: &str) -> MimeType {
-    MimeType::parse(essence).expect("valid media type")
-}
 
 pub(crate) fn converted(sources: &[&Path], target: Target, suffix: &str) -> Outcome {
     converted_in(sources, target, ColorScheme::Light, suffix)

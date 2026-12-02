@@ -72,7 +72,7 @@ pub fn minimal_look() -> Look {
     look
 }
 
-pub fn minimal_composite() -> Composite {
+fn minimal_composite() -> Composite {
     let mut composite = Composite::new();
     composite.push(Exposure::default());
     composite.push(Grade::default());

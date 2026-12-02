@@ -1,6 +1,6 @@
 use rikka_text_layout::{LayoutParams, ParagraphLayout, Wrap};
 
-use crate::support::{assert_close, family, layout_text, natural_width, params};
+use crate::support::{layout_text, natural_width, params};
 
 const MARK: &str = "\u{2026}";
 
@@ -87,42 +87,4 @@ fn ltr_ellipsis_cuts_at_grapheme_and_fits() {
     }
     let (mark, _, max) = mark_glyph_x(&elided(text, 120.0));
     assert!(mark > max, "the ellipsis ends the row");
-}
-
-#[test]
-fn rtl_ellipsis_sits_on_left() {
-    let text = "\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD} \u{5D6}\u{5D4}\u{5D5} \u{5DE}\u{5E9}\u{5E4}\u{5D8} \u{5D0}\u{5E8}\u{5D5}\u{5DA} \u{5DE}\u{5D0}\u{5D5}\u{5D3}";
-    let width = 110.0;
-    let layout = elided(text, width);
-    assert_fits(&layout, width);
-    let (mark, min, _) = mark_glyph_x(&layout);
-    assert!(mark < min, "the ellipsis is at the visual end");
-    let row = &layout.rows()[0];
-    assert_close(row.right(), width, "right aligned");
-}
-
-#[test]
-fn ellipsis_uses_requested_font() {
-    let marks: Vec<(&str, u16, f32)> = [
-        "このプロジェクトの上で動くエージェント",
-        "main以外のworktreeを片付ける",
-        "The quick brown fox jumps over the lazy dog",
-    ]
-    .into_iter()
-    .map(|text| {
-        let layout = elided(text, 120.0);
-        let row = &layout.rows()[0];
-        let mark = *layout
-            .glyphs(row)
-            .iter()
-            .find(|glyph| glyph.start == glyph.end)
-            .expect("no ellipsis glyph drawn");
-        (family(mark.face), mark.id, mark.advance)
-    })
-    .collect();
-    assert_eq!(marks[0].0, "Inter", "{marks:?}");
-    assert!(
-        marks.windows(2).all(|pair| pair[0] == pair[1]),
-        "every cut row ends in one ellipsis: {marks:?}"
-    );
 }

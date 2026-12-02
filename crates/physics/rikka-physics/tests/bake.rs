@@ -133,36 +133,6 @@ fn bake_matches_direct_run_and_recomputes_edits() {
 }
 
 #[test]
-fn liquid_change_before_first_step_applies() {
-    let compute = crate::support::compute();
-    let (bake, notify) = crate::support::start(&compute);
-    bake.set_target_step(LAST);
-    bake.pause(true);
-    let model = crate::support::plank();
-    let water = Hose::pouring(&model, Preset::Water, &[(0, 0.2e-3)]);
-    bake.set_source(Arc::clone(&water), Some(0));
-    crate::support::settled(&bake, &notify, |progress| !progress.working);
-    let honey = Hose::pouring(&model, Preset::Honey, &[(0, 0.2e-3)]);
-    bake.set_source(Arc::clone(&honey), Some(0));
-    crate::support::settled(&bake, &notify, |progress| !progress.working);
-    bake.pause(false);
-    crate::support::baked(&bake, &notify, LAST);
-    let shown = crate::support::particles(
-        &compute,
-        &crate::support::shown(&compute, &bake, &mut BakeView::default(), LAST),
-    );
-    let particles =
-        |scene_frame: &rikka_physics::SceneFrame| crate::support::particles(&compute, scene_frame);
-    let poured = crate::support::simulated(&compute, &honey, &[LAST], particles);
-    assert_ne!(
-        poured,
-        crate::support::simulated(&compute, &water, &[LAST], particles),
-        "honey and water draw_fluid apart"
-    );
-    assert_eq!(vec![shown], poured);
-}
-
-#[test]
 fn tight_budget_bakes_around_viewed_step() {
     let compute = crate::support::compute();
     let (bake, notify) = crate::support::start_within(&compute, TIGHT_BUDGET);

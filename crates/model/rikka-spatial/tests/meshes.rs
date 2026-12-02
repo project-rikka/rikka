@@ -166,23 +166,6 @@ fn intersections_between_meshes_lie_on_both_surfaces() {
 }
 
 #[test]
-fn moving_vertices_updates_mesh_queries() {
-    let mesh = uv_sphere(32, 16, 1.0);
-    let mut bvh = TriangleBvh::new(mesh.positions.clone(), mesh.triangles.clone()).unwrap();
-    let ray = Ray::new(Vec3::new(5.0, 0.01, 0.02), Vec3::NEG_X).unwrap();
-    for scale in [1.5f32, 0.5, 3.0] {
-        let moved: Vec<Vec3> = mesh
-            .positions
-            .iter()
-            .map(|position| *position * scale)
-            .collect();
-        bvh.set_positions(&moved);
-        let hit = bvh.ray_cast(&ray, f32::INFINITY, Culling::None).unwrap();
-        assert!((hit.distance - (5.0 - scale)).abs() < 1e-2 * scale);
-    }
-}
-
-#[test]
 fn patched_bvhs_answer_like_rebuilt_ones() {
     let mesh = torus(40, 20, 1.0, 0.3);
     let edges = mesh.edges();

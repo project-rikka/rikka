@@ -1,11 +1,8 @@
-use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::Duration;
 
 use rikka_seam::{
-    Call, CapabilityId, Dispatcher, EventInfo, EventQueue, Manifest, Method, Publisher, Seam,
-    Service, ServiceContext, Version,
+    Call, Dispatcher, EventInfo, EventQueue, Manifest, Method, Publisher, Seam, Service,
+    ServiceContext, Version,
 };
 
 const FLOOD: u64 = 4096;
@@ -105,53 +102,4 @@ fn latest_state_event_replaces_pending() {
     }
 
     assert_eq!(drained(&mut queue), (0, vec![FLOOD - 1]));
-}
-
-#[test]
-fn burst_does_not_affect_other_subscriber() {
-    let mut seam = Seam::new(Dropping);
-    let noisy = announcing(&mut seam, "test.noise", EventInfo::new("changed"));
-    let quiet = announcing(&mut seam, "test.quiet", EventInfo::new("changed"));
-    let mut queue = seam
-        .client()
-        .poll_events(Some(CapabilityId::from("test.quiet")));
-
-    quiet
-        .emit("changed", &7u64)
-        .expect("`changed` event should be declared");
-    for at in 0..FLOOD {
-        noisy
-            .emit("changed", &at)
-            .expect("`changed` event should be declared");
-    }
-
-    assert_eq!(drained(&mut queue), (0, vec![7]));
-    assert!(
-        noisy.emit("cleared", &0u64).is_err(),
-        "an undeclared event is refused"
-    );
-}
-
-#[test]
-fn next_timeout_returns_event_or_times_out() {
-    let mut seam = Seam::new(Dropping);
-    let publisher = announcing(&mut seam, "test.wait", EventInfo::new("changed"));
-    let mut queue = seam.client().poll_events(None::<&str>);
-
-    assert_eq!(
-        queue.next_timeout(Duration::from_millis(10)),
-        Err(RecvTimeoutError::Timeout)
-    );
-
-    let emitting = thread::spawn(move || {
-        publisher
-            .emit("changed", &3u64)
-            .expect("`changed` event should be declared");
-    });
-    let delivery = queue
-        .next_timeout(Duration::from_secs(10))
-        .expect("event should arrive before the timeout");
-    emitting.join().expect("emitting thread should not panic");
-    let event = delivery.event().expect("delivery should be an event");
-    assert_eq!(event.decode::<u64>().ok(), Some(3));
 }

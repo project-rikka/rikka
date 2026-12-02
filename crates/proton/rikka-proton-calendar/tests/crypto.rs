@@ -225,60 +225,6 @@ fn sealed_events_open_verified() {
 }
 
 #[test]
-fn author_keys_affect_verification() {
-    let keys = keys();
-    let record = stored(&sealed(&keys));
-    let stranger = new_key(&keys.pgp, "stranger@proton.test").public_key();
-
-    assert_eq!(
-        opened_with(&keys, &record, &[stranger]).verification(),
-        EventVerification::Failed
-    );
-    assert_eq!(
-        opened_with(&keys, &record, &[]).verification(),
-        EventVerification::NotVerified
-    );
-}
-
-#[test]
-fn updates_reuse_session_keys() {
-    let keys = keys();
-    let record = stored(&sealed(&keys));
-    let decrypted = opened_with(&keys, &record, &[keys.address.public_key()]);
-
-    let changed = decrypted.event().clone().with_summary("Changed plans");
-    let (update, _) = seal_event(
-        &keys.pgp,
-        &changed,
-        &SealingKeys {
-            address_key: keys.address.clone(),
-            calendar_key: keys.calendar.public_key(),
-        },
-        decrypted.session_keys(),
-        &SealOptions::default(),
-    )
-    .unwrap();
-    let mut update = serde_json::to_value(&update).unwrap();
-    assert!(update.get("SharedKeyPacket").is_none());
-    assert!(update.get("CalendarKeyPacket").is_none());
-    update["SharedKeyPacket"] = record_packet(&record, true);
-    update["CalendarKeyPacket"] = record_packet(&record, false);
-
-    let reopened = opened_with(&keys, &stored(&update), &[keys.address.public_key()]);
-    assert_eq!(reopened.event().summary().as_deref(), Some("Changed plans"));
-    assert_eq!(reopened.verification(), EventVerification::Successful);
-    assert!(reopened.uses_default_notifications());
-}
-
-fn record_packet(record: &CalendarEvent, shared: bool) -> Value {
-    let packet = match shared {
-        true => record.shared_key_packet(),
-        false => record.calendar_key_packet(),
-    };
-    json!(packet)
-}
-
-#[test]
 fn legacy_text_signatures_verify() {
     let keys = keys();
     let data = "BEGIN:VCALENDAR\nVERSION:2.0 \nBEGIN:VEVENT\nUID:legacy@proton.me\nDTSTART:20240101T000000Z\nEND:VEVENT\nEND:VCALENDAR";

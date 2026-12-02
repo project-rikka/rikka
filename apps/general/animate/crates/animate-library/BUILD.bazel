@@ -35,7 +35,6 @@ rikka_test(
     ],
     deps = [
         ":animate-library",
-        "//crates/foundation/rikka-fs",
         "@crates//:tempfile",
     ],
 )

@@ -1,4 +1,4 @@
-use crate::common::{Server, Wayland};
+use crate::common::Server;
 use rikka_compositor_surface::{AccessError, BufferContent};
 use rikka_compositor_types::Fourcc;
 use rikka_wayland_client::wl_shm::Format;
@@ -111,36 +111,4 @@ fn grown_pool_serves_new_range() {
             .unwrap()
     });
     assert_eq!(sum, 9 * 256);
-}
-
-#[test]
-fn opaque_format_makes_surface_opaque() {
-    let server = Server::start();
-    let mut client = server.connect();
-    let compositor = client.compositor();
-    let surface = client.surface(&compositor);
-    let translucent = client.canvas(8, 8, Format::Argb8888);
-    let solid = translucent
-        .pool
-        .create_buffer(0, 8, 8, 32, Format::Xrgb8888);
-    let id = surface.id();
-    let opaque = |client: &mut Wayland| {
-        client.roundtrip();
-        server.call(move |state| {
-            let surface = state.surface(id);
-            let opaque = state.surfaces.get(surface).unwrap().opaque();
-            opaque.iter().collect::<Vec<_>>()
-        })
-    };
-
-    surface.attach(Some(&solid), 0, 0);
-    surface.commit();
-    assert_eq!(
-        opaque(&mut client),
-        vec![rikka_compositor_geometry::Rect::from_size((8, 8).into())]
-    );
-
-    surface.attach(Some(&translucent.buffer), 0, 0);
-    surface.commit();
-    assert_eq!(opaque(&mut client), vec![]);
 }

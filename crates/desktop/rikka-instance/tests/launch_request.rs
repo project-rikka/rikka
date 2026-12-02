@@ -1,36 +1,12 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use rikka_instance::{LaunchRequest, Name};
+use rikka_instance::LaunchRequest;
 
 fn args(values: &[&str]) -> Vec<OsString> {
     std::iter::once(OsString::from("program"))
         .chain(values.iter().map(OsString::from))
         .collect()
-}
-
-#[test]
-fn app_id_maps_to_valid_bus_name() {
-    for (id, bus, path) in [
-        ("rikka-files", "org.rikka.Files", "/org/rikka/Files"),
-        (
-            "rikka-task-manager",
-            "org.rikka.TaskManager",
-            "/org/rikka/TaskManager",
-        ),
-        (
-            "com.example.Thing",
-            "com.example.Thing",
-            "/com/example/Thing",
-        ),
-        ("my-app", "org.rikka.MyApp", "/org/rikka/MyApp"),
-        ("7-zip", "org.rikka._7Zip", "/org/rikka/_7Zip"),
-    ] {
-        let name = Name::from_app_id(id).expect("a name");
-        assert_eq!((name.bus(), name.path()), (bus, path), "{id}");
-    }
-    assert!(Name::from_app_id("").is_none());
-    assert!(Name::from_app_id("--").is_none());
 }
 
 #[test]

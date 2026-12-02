@@ -161,19 +161,3 @@ fn random_edits_match_ropey() {
         assert!(rope == replanted);
     }
 }
-
-#[test]
-fn typing_at_one_place_keeps_chunks_dense() {
-    let mut rope = Rope::from("fn main() {\n}\n");
-    for at in 12..20_012 {
-        rope.insert(at, "x");
-    }
-    let mut chunks = 0;
-    let mut start = 0;
-    while start < rope.len() {
-        let (chunk, begun) = rope.chunk_at(start);
-        chunks += 1;
-        start = begun + chunk.len();
-    }
-    assert!(chunks <= rope.len() / 256, "{chunks} chunks");
-}

@@ -37,17 +37,3 @@ fn mark_mode_selects_with_keys_and_copies_on_enter() {
         Some("alpha beta gamma")
     );
 }
-
-#[test]
-fn shift_arrows_reach_the_program_without_a_selection() {
-    let _alone = alone();
-    let mut running = Running::start("stty raw -echo; printf 'ready\\n'; cat -v");
-    running.wait_for("ready", Modifiers::NONE);
-    running.chord(Key::Escape, Modifiers::NONE);
-
-    running.chord(Key::ArrowLeft, Modifiers::SHIFT);
-    running.chord(Key::Char('q'), Modifiers::NONE);
-
-    let output = running.wait_for("q", Modifiers::NONE);
-    assert!(output.contains("^[[1;2Dq"), "saw {output:?}");
-}

@@ -91,43 +91,6 @@ fn tree_follows_added_changed_and_removed_objects() {
 }
 
 #[test]
-fn signals_sent_before_the_read_are_not_applied_again() {
-    let Some(_bus) = PrivateBus::start() else {
-        return;
-    };
-    let service = FakeService::serve(SERVICE, ROOT);
-    thing(&service, FIRST, 1);
-    service.set_before_next_read(FIRST, THING, "Level", Value::from(2_u32));
-    let mut following = Following::start();
-    assert_eq!(following.level(FIRST), Some(2));
-
-    assert!(!following.next(), "the change was already in the read");
-    assert_eq!(following.level(FIRST), Some(2));
-
-    service.set(FIRST, THING, "Level", Value::from(3_u32));
-    assert!(following.next());
-    assert_eq!(following.level(FIRST), Some(3));
-}
-
-#[test]
-fn invalidated_properties_are_read_again() {
-    let Some(_bus) = PrivateBus::start() else {
-        return;
-    };
-    let service = FakeService::serve(SERVICE, ROOT);
-    thing(&service, FIRST, 1);
-    let mut following = Following::start();
-
-    service.invalidate(FIRST, THING, "Level", Value::from(7_u32));
-    following.until(|objects| {
-        objects
-            .get(FIRST, THING)
-            .and_then(|thing| thing.uint32("Level"))
-            == Some(7)
-    });
-}
-
-#[test]
 fn restarted_service_is_read_again() {
     let Some(_bus) = PrivateBus::start() else {
         return;

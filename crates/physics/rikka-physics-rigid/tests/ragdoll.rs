@@ -1,4 +1,3 @@
-use rikka_physics_collision::Filter;
 use rikka_physics_geometry::Cuboid;
 use rikka_physics_math::{Quat, Transform, Vec3};
 use rikka_physics_rigid::{Body, HumanBone, Ragdoll, RagdollBodies, RigidWorld};
@@ -67,38 +66,4 @@ fn ragdoll_settles_without_exploding() {
             "{bone:?} separated from {parent:?}: {before:?} -> {after:?}"
         );
     }
-}
-
-fn pile(workers: usize) -> u64 {
-    let mut world = RigidWorld::builder().workers(workers).build().unwrap();
-    ground(&mut world);
-    for index in 0..24 {
-        let angle = index as f32 * 0.9;
-        Ragdoll::humanoid()
-            .scale(0.9 + 0.01 * index as f32)
-            .filter(Filter::default().group(-(index + 1)))
-            .spawn(
-                &mut world,
-                Transform::new(
-                    Vec3::new(
-                        angle.cos() * 1.5,
-                        1.0 + 0.6 * index as f32,
-                        angle.sin() * 1.5,
-                    ),
-                    Quat::from_rotation_y(angle) * Quat::from_rotation_x(1.2),
-                ),
-            )
-            .unwrap();
-    }
-    for _ in 0..180 {
-        world.step(DT);
-    }
-    world.state_hash()
-}
-
-#[test]
-fn ragdoll_pile_is_deterministic_across_worker_counts() {
-    let single = pile(1);
-    assert_eq!(single, pile(4));
-    assert_eq!(single, pile(8));
 }

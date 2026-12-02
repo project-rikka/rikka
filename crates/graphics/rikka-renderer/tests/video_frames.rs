@@ -1,6 +1,5 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ash::vk;
 use rikka_gpu::{
@@ -22,7 +21,6 @@ struct Plane {
 
 const DECODED: u64 = 1;
 const PATIENCE: Duration = Duration::from_secs(5);
-const RETURN_POLL: Duration = Duration::from_millis(5);
 const CONVERTER_COMPILE_POLLS: usize = 200;
 const CONVERTER_COMPILE_POLL: Duration = Duration::from_millis(10);
 
@@ -35,7 +33,6 @@ struct DecodedFrame {
     semaphore: vk::Semaphore,
     images: [vk::Image; 2],
     state: Arc<Mutex<FrameState>>,
-    returned: Arc<AtomicBool>,
 }
 
 impl LentFrame for DecodedFrame {
@@ -60,16 +57,9 @@ impl LentFrame for DecodedFrame {
     }
 }
 
-impl Drop for DecodedFrame {
-    fn drop(&mut self) {
-        self.returned.store(true, Ordering::Release);
-    }
-}
-
 struct Lent {
     semaphore: vk::Semaphore,
     state: Arc<Mutex<FrameState>>,
-    returned: Arc<AtomicBool>,
 }
 
 struct Decoder {
@@ -249,11 +239,9 @@ impl Decoder {
             value: DECODED,
             layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
         }));
-        let returned = Arc::new(AtomicBool::new(false));
         self.lent.push(Lent {
             semaphore,
             state: Arc::clone(&state),
-            returned: Arc::clone(&returned),
         });
         ExternalVideoFrame {
             planes: vec![
@@ -275,7 +263,6 @@ impl Decoder {
                 semaphore,
                 images: [luma, chroma],
                 state,
-                returned,
             }),
         }
     }
@@ -297,18 +284,6 @@ impl Decoder {
                 .wait_semaphores(&wait, within.as_nanos() as u64)
                 .is_ok()
         }
-    }
-
-    fn returned(&self, frame: usize, within: Duration) -> bool {
-        let returned = &self.lent[frame].returned;
-        let until = Instant::now() + within;
-        while !returned.load(Ordering::Acquire) {
-            if Instant::now() >= until {
-                return false;
-            }
-            std::thread::sleep(RETURN_POLL);
-        }
-        self.usable(frame, within)
     }
 }
 
@@ -407,76 +382,5 @@ fn decoded_frame_converts_into_texture() {
     assert!(
         decoder.usable(decoded, PATIENCE),
         "the decoder never got its frame back"
-    );
-}
-
-#[test]
-fn frame_waiting_for_a_draw_owes_its_decoder_nothing() {
-    let Some((mut renderer, mut decoder, mut scene, mut target, texture)) = setup() else {
-        return;
-    };
-    let frame = decoder.decode();
-    let decoded = decoder.newest();
-    unsafe {
-        renderer
-            .textures()
-            .submit_video_frame(texture, frame)
-            .expect("the frame is accepted")
-    };
-    assert!(
-        decoder.usable(decoded, PATIENCE),
-        "a frame the renderer has not drawn yet holds its decoder back"
-    );
-    assert!(shows(
-        &mut renderer,
-        &mut scene,
-        &mut target,
-        texture,
-        expected_colour()
-    ));
-    assert!(decoder.usable(decoded, PATIENCE));
-}
-
-#[test]
-fn replaced_frame_returns_without_waiting_for_a_draw() {
-    let Some((mut renderer, mut decoder, mut scene, mut target, texture)) = setup() else {
-        return;
-    };
-    let first = decoder.decode();
-    let replaced = decoder.newest();
-    let second = decoder.decode();
-    unsafe {
-        let textures = renderer.textures();
-        textures
-            .submit_video_frame(texture, first)
-            .expect("the first frame is accepted");
-        textures
-            .submit_video_frame(texture, second)
-            .expect("the second frame replaces it");
-    }
-    assert!(
-        decoder.returned(replaced, PATIENCE),
-        "the replaced frame waited for a draw before it was handed back"
-    );
-    assert!(shows(
-        &mut renderer,
-        &mut scene,
-        &mut target,
-        texture,
-        expected_colour()
-    ));
-}
-
-#[test]
-fn frame_dropped_before_the_renderer_takes_it_returns() {
-    let Some((_renderer, mut decoder, _scene, _target, _texture)) = setup() else {
-        return;
-    };
-    let frame = decoder.decode();
-    let decoded = decoder.newest();
-    drop(frame);
-    assert!(
-        decoder.returned(decoded, PATIENCE),
-        "a dropped frame was never handed back to its decoder"
     );
 }

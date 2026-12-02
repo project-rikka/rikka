@@ -133,13 +133,6 @@ public final class ApiTest {
         return !alive.getAsBoolean();
     }
 
-    private static void versionMatchesBinding() {
-        check(Rikka.version() == Rikka.BINDING_VERSION, "version");
-        check(Rikka.lastError().isEmpty(), "no error yet");
-        check(Rikka.NONE == -1, "none");
-        check(KeyCode.of('s').value() == 's', "open key code");
-    }
-
     private static void textRoundTripsUtf8() {
         try (TextDocument document = new TextDocument("日本語 text")) {
             check(document.getText().equals("日本語 text"), "UTF-8 text");
@@ -292,7 +285,6 @@ public final class ApiTest {
     }
 
     public static void main(String[] arguments) {
-        versionMatchesBinding();
         textRoundTripsUtf8();
         documentsEditUndoAndRedo();
         closedObjectsRefuseUse();

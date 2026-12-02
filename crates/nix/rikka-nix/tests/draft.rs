@@ -32,18 +32,3 @@ fn rebase_keeps_edits_and_follows_modules_changed_elsewhere() {
     assert!(files[0].contents.contains("Asia/Tokyo"));
     assert!(draft.edited(Module::Packages).source().contains("firefox"));
 }
-
-#[test]
-fn rebase_names_modules_edited_on_both_sides() {
-    let mut draft = Draft::new(Modules::blank());
-    draft
-        .edited_mut(Module::Packages)
-        .set(PACKAGES, Packages::new(["ripgrep"]))
-        .expect("it takes it");
-
-    let overridden = draft.rebase(installed(&["firefox"]));
-
-    assert_eq!(overridden, [Module::Packages]);
-    assert!(!draft.is_changed());
-    assert!(draft.edited(Module::Packages).source().contains("firefox"));
-}

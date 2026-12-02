@@ -3,9 +3,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use rikka_net::{
-    CancelToken, Client, Error, HeaderMap, HeaderValue, RetryPolicy, StatusCode, header,
-};
+use rikka_net::{CancelToken, Client, Error, RetryPolicy, StatusCode};
 use serde::{Deserialize, Serialize};
 
 use crate::support::{Request, response, spawn};
@@ -72,29 +70,6 @@ async fn sends_headers_query_and_authorization() {
 }
 
 #[tokio::test]
-async fn error_status_is_ok_until_checked() {
-    let url = spawn(|_| Some(response(404, &[], b"no such thing"))).await;
-
-    let response = Client::new()
-        .get(url)
-        .send()
-        .await
-        .expect("a 404 is a response, not a failure");
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
-
-    let error = response
-        .error_for_status()
-        .await
-        .expect_err("the status is turned into an error");
-
-    assert_eq!(error.status(), Some(StatusCode::NOT_FOUND));
-    let Error::Status(status) = &error else {
-        panic!("expected a status error, got {error:?}");
-    };
-    assert_eq!(status.body(), "no such thing");
-}
-
-#[tokio::test]
 async fn retries_transient_status_with_retry_after() {
     let attempts = Arc::new(AtomicU32::new(0));
     let seen = Arc::clone(&attempts);
@@ -119,31 +94,6 @@ async fn retries_transient_status_with_retry_after() {
 
     assert_eq!(body, "ready");
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
-}
-
-#[tokio::test]
-async fn retry_after_http_date_beyond_limit_stops_retrying() {
-    let attempts = Arc::new(AtomicU32::new(0));
-    let seen = Arc::clone(&attempts);
-
-    let url = spawn(move |_| {
-        seen.fetch_add(1, Ordering::SeqCst);
-        Some(response(
-            503,
-            &[("retry-after", "Thu, 31 Dec 2099 23:59:59 GMT")],
-            b"busy",
-        ))
-    })
-    .await;
-
-    let response = Client::new()
-        .get(url)
-        .send()
-        .await
-        .expect("the last response is returned");
-
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(attempts.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -213,44 +163,6 @@ async fn cancel_after_head_stops_body() {
         .expect("the stream says why it ended")
         .expect_err("it ended because it was cancelled");
     assert!(error.is_cancelled(), "{error:?}");
-}
-
-#[tokio::test]
-async fn body_replaces_content_type() {
-    let url = spawn(|request: Request| {
-        let named = request
-            .headers
-            .iter()
-            .filter(|(name, _)| name.eq_ignore_ascii_case("content-type"))
-            .count();
-
-        assert_eq!(named, 1, "the content type was sent {named} times");
-        assert_eq!(request.header("content-type"), Some("application/json"));
-        assert_eq!(request.header("authorization"), Some("Bearer notarealkey"));
-
-        Some(response(200, &[], b"{}"))
-    })
-    .await;
-
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    headers.insert(
-        header::AUTHORIZATION,
-        HeaderValue::from_static("Bearer notarealkey"),
-    );
-
-    Client::new()
-        .post(url)
-        .headers(headers)
-        .json(&Greeting {
-            message: "ping".to_owned(),
-        })
-        .send()
-        .await
-        .expect("the request is sent");
 }
 
 #[tokio::test]

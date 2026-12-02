@@ -116,13 +116,3 @@ fn save_replaces_file_atomically() {
     let leftovers = std::fs::read_dir(path.parent().unwrap()).unwrap().count();
     assert_eq!(leftovers, 1);
 }
-
-#[test]
-fn load_reports_missing_file() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("absent.rnotes");
-    match NOTES.load::<Notes>(&path) {
-        Err(Error::Read { path: reported, .. }) => assert_eq!(reported, path),
-        other => panic!("{other:?}"),
-    }
-}

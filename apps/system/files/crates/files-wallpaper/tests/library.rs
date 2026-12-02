@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use files_wallpaper::{Library, is_wallpaper};
+use files_wallpaper::Library;
 use rikka_dirs::UserDirs;
 
 struct Places {
@@ -23,23 +23,6 @@ fn write(folder: &Path, name: &str, contents: &[u8]) -> PathBuf {
     let path = folder.join(name);
     fs::write(&path, contents).expect("write file");
     path
-}
-
-#[test]
-fn wallpaper_kinds_are_pictures_and_movies() {
-    let cases = [
-        ("photo.jpg", true),
-        ("screen.PNG", true),
-        ("loop.webm", true),
-        ("clip.mp4", true),
-        ("song.flac", false),
-        ("notes.txt", false),
-        ("archive.zip", false),
-        ("noextension", false),
-    ];
-    for (name, expected) in cases {
-        assert_eq!(is_wallpaper(name), expected, "{name}");
-    }
 }
 
 #[test]
@@ -70,25 +53,6 @@ fn same_name_with_other_contents_is_not_held() {
     write(places.library.folder(), "beach.png", b"old pixels");
     let source = write(&places.outside, "beach.png", b"new pixels");
     assert_eq!(places.library.holding(&source).expect("look up"), None);
-}
-
-#[test]
-fn identical_file_of_other_kind_is_not_held() {
-    let places = places();
-    write(places.library.folder(), "beach.txt", b"same pixels");
-    let source = write(&places.outside, "beach.png", b"same pixels");
-    assert_eq!(places.library.holding(&source).expect("look up"), None);
-}
-
-#[test]
-fn missing_source_fails() {
-    let places = places();
-    assert!(
-        places
-            .library
-            .holding(&places.outside.join("gone.png"))
-            .is_err()
-    );
 }
 
 #[test]

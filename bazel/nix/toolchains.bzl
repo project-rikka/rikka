@@ -12,6 +12,8 @@ load("@rules_shell//shell/toolchains:sh_toolchain.bzl", "sh_toolchain")
 
 _LINUX = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
 
+_CROSS_EXECUTION = _LINUX + [Label("//bazel/platforms:with_cross")]
+
 _WINDOWS = ["@platforms//os:windows", "@platforms//cpu:x86_64"]
 
 _LIBC = {
@@ -28,31 +30,29 @@ _WINDOWS_STDLIB = ["-lws2_32", "-luserenv", "-lbcrypt", "-lntdll", "-lsynchroniz
 
 def _rust_environment(nix):
     return {
-        "BINDGEN_EXTRA_CLANG_ARGS": nix["bindgen_args"],
-        "LIBCLANG_PATH": nix["libclang_path"],
         "LIBRARY_PATH": nix["library_path"],
         "NIX_CFLAGS_COMPILE": nix["cflags"],
         "PATH": nix["path"],
         "PKG_CONFIG_PATH": nix["pkg_config_path"],
+        "RIKKA_RUST_BINDINGS": nix["rust_bindings"],
         "SOURCE_DATE_EPOCH": "0",
         "VERGEN_IDEMPOTENT": "1",
     }
 
 def _windows_environment(nix):
     return {
-        "BINDGEN_EXTRA_CLANG_ARGS": "--target=x86_64-w64-mingw32 --sysroot=" + nix["windows"]["sysroot"],
-        "LIBCLANG_PATH": nix["libclang_path"],
         "PATH": nix["path"],
         "SOURCE_DATE_EPOCH": "0",
         "VERGEN_IDEMPOTENT": "1",
     }
 
-def _rust(name, triple, target_compatible_with, env, extra_rustc_flags, stdlib_linkflags, binary_ext = "", dylib_ext = ".so"):
+def _rust(name, triple, target_compatible_with, env, extra_rustc_flags, stdlib_linkflags, binary_ext = "", dylib_ext = ".so", cross = False):
+    tools = "rust_cross/bin/" if cross else "rust/bin/"
     rust_toolchain(
         name = "rust_{}_toolchain".format(name),
         binary_ext = binary_ext,
         channel = "nightly",
-        clippy_driver = "rust/bin/clippy-driver",
+        clippy_driver = tools + "clippy-driver",
         debug_info = {"dbg": "2", "fastbuild": "0", "opt": "0"},
         default_edition = "2024",
         dylib_ext = dylib_ext,
@@ -61,9 +61,9 @@ def _rust(name, triple, target_compatible_with, env, extra_rustc_flags, stdlib_l
         extra_exec_rustc_flags = _LINKING + ["-Copt-level=2"],
         extra_rustc_flags = extra_rustc_flags,
         opt_level = {"dbg": "0", "fastbuild": "2", "opt": "3"},
-        rust_doc = "rust/bin/rustdoc",
+        rust_doc = tools + "rustdoc",
         rust_std = ":rust_std",
-        rustc = "rust/bin/rustc",
+        rustc = tools + "rustc",
         rustc_lib = ":empty",
         staticlib_ext = ".a",
         stdlib_linkflags = stdlib_linkflags,
@@ -72,7 +72,7 @@ def _rust(name, triple, target_compatible_with, env, extra_rustc_flags, stdlib_l
     )
     native.toolchain(
         name = "rust_{}".format(name),
-        exec_compatible_with = _LINUX,
+        exec_compatible_with = _CROSS_EXECUTION if cross else _LINUX,
         target_compatible_with = target_compatible_with,
         toolchain = ":rust_{}_toolchain".format(name),
         toolchain_type = "@rules_rust//rust:toolchain_type",
@@ -100,7 +100,7 @@ def _tool_paths(tools):
         "strip": tools["strip"],
     }
 
-def _cc_toolchain(name, target_compatible_with):
+def _cc_toolchain(name, target_compatible_with, cross):
     cc_toolchain(
         name = "cc_{}_toolchain".format(name),
         all_files = ":empty",
@@ -116,7 +116,7 @@ def _cc_toolchain(name, target_compatible_with):
     )
     native.toolchain(
         name = "cc_{}".format(name),
-        exec_compatible_with = _LINUX,
+        exec_compatible_with = _CROSS_EXECUTION if cross else _LINUX,
         target_compatible_with = target_compatible_with,
         toolchain = ":cc_{}_toolchain".format(name),
         toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
@@ -150,7 +150,7 @@ def _cc(nix, libc):
         toolchain_identifier = "nix-gcc-" + libc,
         unfiltered_compile_flags = _REPRODUCIBLE + ["-fno-canonical-system-headers"],
     )
-    _cc_toolchain(libc, _LINUX + [_LIBC[libc]])
+    _cc_toolchain(libc, _LINUX + [_LIBC[libc]], cross = libc != "gnu")
 
 def _cc_windows(nix):
     cc_toolchain_config(
@@ -175,7 +175,7 @@ def _cc_windows(nix):
         toolchain_identifier = "llvm-mingw",
         unfiltered_compile_flags = _REPRODUCIBLE,
     )
-    _cc_toolchain("windows", _WINDOWS)
+    _cc_toolchain("windows", _WINDOWS, cross = True)
 
 def nix_toolchains(nix):
     """Declares and names every toolchain of the `@nix` repository.
@@ -201,6 +201,7 @@ def nix_toolchains(nix):
         env = _rust_environment(nix),
         extra_rustc_flags = [],
         stdlib_linkflags = ["-lpthread", "-ldl"],
+        cross = True,
     )
     _rust(
         name = "windows",
@@ -211,6 +212,7 @@ def nix_toolchains(nix):
         stdlib_linkflags = _WINDOWS_STDLIB,
         binary_ext = ".exe",
         dylib_ext = ".dll",
+        cross = True,
     )
     _cc(nix, "gnu")
     _cc(nix, "musl")

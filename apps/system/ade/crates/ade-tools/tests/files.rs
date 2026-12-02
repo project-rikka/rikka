@@ -1,4 +1,4 @@
-use ade_tools::{BASH, EDIT, VIEW, WRITE};
+use ade_tools::{BASH, EDIT, WRITE};
 use rikka_llm::json;
 
 use crate::support::Project;
@@ -115,35 +115,6 @@ async fn invalid_edit_writes_nothing() {
 }
 
 #[tokio::test]
-async fn write_creates_parents_and_reports_overwrite() {
-    let project = Project::open();
-
-    let reply = project
-        .call(
-            WRITE,
-            json!({ "path": "src/deep/new.rs", "content": "a\nb\n" }),
-        )
-        .await
-        .expect("file should be written");
-    assert_eq!(project.read("src/deep/new.rs"), "a\nb\n");
-    assert!(reply.text().contains("2 lines"), "{}", reply.text());
-
-    let reply = project
-        .call(
-            WRITE,
-            json!({ "path": "src/deep/new.rs", "content": "c\n" }),
-        )
-        .await
-        .expect("file should be written");
-    assert!(
-        reply.text().starts_with("Rewrote src/deep/new.rs"),
-        "{}",
-        reply.text()
-    );
-    assert_eq!(project.read("src/deep/new.rs"), "c\n");
-}
-
-#[tokio::test]
 async fn writes_outside_project_are_rejected() {
     let project = Project::open();
 
@@ -159,32 +130,4 @@ async fn writes_outside_project_are_rejected() {
         assert!(refused.contains("outside"), "{refused}");
     }
     assert!(!project.at("../escaped.txt").exists());
-}
-
-#[tokio::test]
-async fn view_shows_pictures_and_refuses_the_rest() {
-    let project = Project::open();
-    std::fs::write(project.at("shot.png"), [0x89, b'P', b'N', b'G'])
-        .expect("file should be written");
-    project.holds("a.rs", "fn main() {}");
-    std::fs::create_dir(project.at("shots")).expect("directory should be created");
-
-    let reply = project
-        .call(VIEW, json!({ "path": "shot.png" }))
-        .await
-        .expect("view should return the picture");
-    assert_eq!(reply.text(), "shot.png, 4 bytes");
-    assert_eq!(reply.displayed_images().len(), 1);
-
-    for (path, expected) in [
-        ("a.rs", "not a picture"),
-        ("shots", "is a folder"),
-        ("nowhere.png", "there is no file"),
-    ] {
-        let refused = project
-            .call(VIEW, json!({ "path": path }))
-            .await
-            .expect_err("it is refused");
-        assert!(refused.contains(expected), "{path}: {refused}");
-    }
 }

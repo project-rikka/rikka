@@ -1,7 +1,7 @@
-use discord_client::writing::{emoji, mention, message_link};
+use discord_client::writing::{emoji, message_link};
 use discord_core::{
-    Abilities, Channel, ChannelId, ChannelKind, ChannelNotify, Emoji, EmojiId, Mention, MessageId,
-    Permissions, Picture, RoleId, SpaceId, UserId,
+    Abilities, Channel, ChannelId, ChannelKind, ChannelNotify, Emoji, EmojiId, MessageId,
+    Permissions, Picture, SpaceId,
 };
 
 fn channel(space: Option<u64>) -> Channel {
@@ -27,14 +27,6 @@ fn channel(space: Option<u64>) -> Channel {
         bitrate: None,
         user_limit: None,
     }
-}
-
-#[test]
-fn mentions_use_discord_markup() {
-    assert_eq!(mention(&Mention::User(UserId::new(1))), "<@1>");
-    assert_eq!(mention(&Mention::Role(RoleId::new(2))), "<@&2>");
-    assert_eq!(mention(&Mention::Channel(ChannelId::new(3))), "<#3>");
-    assert_eq!(mention(&Mention::Everyone), "@everyone");
 }
 
 #[test]

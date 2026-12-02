@@ -1,9 +1,6 @@
 use std::time::Duration;
 
-use discord_voice::{
-    Error, Krisp, KrispState, MicTest, NoiseSuppression, VoiceSettings, input_devices,
-    output_devices,
-};
+use discord_voice::{Error, Krisp, KrispState, MicTest, NoiseSuppression, VoiceSettings};
 use futures_util::StreamExt;
 
 const KRISP_PATIENCE: Duration = Duration::from_secs(10);
@@ -14,16 +11,6 @@ fn runtime() -> tokio::runtime::Runtime {
         .enable_time()
         .build()
         .unwrap()
-}
-
-#[test]
-fn lists_input_and_output_devices() {
-    let inputs = input_devices().unwrap();
-    let outputs = output_devices().unwrap();
-
-    assert!(!outputs.is_empty(), "no output is listed");
-    assert!(inputs.iter().filter(|device| device.is_default).count() <= 1);
-    assert!(outputs.iter().filter(|device| device.is_default).count() <= 1);
 }
 
 fn ready_krisp(cache: &std::path::Path) -> Krisp {

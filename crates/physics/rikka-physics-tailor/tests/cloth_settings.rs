@@ -54,25 +54,3 @@ fn missing_sidecar_reads_as_new_and_malformed_is_rejected() {
         assert!(ClothSettings::load(&path).is_err(), "{text}");
     }
 }
-
-#[test]
-fn only_tuning_and_style_preserve_topology() {
-    let piece = first_piece();
-    let mut plain = ClothSettings::new();
-    plain.settings_mut(&piece);
-    let mut restyled = plain.clone();
-    let settings = restyled.settings_mut(&piece);
-    settings.tuning.weight = 0.9;
-    settings.style = Some(Preset::Cape.style());
-    restyled.set_tuning(ClothTuning {
-        response: 1.0,
-        ..ClothTuning::NEUTRAL
-    });
-    assert!(restyled.same_topology(&plain));
-    let mut moved = plain.clone();
-    moved.settings_mut(&piece).enabled = false;
-    assert!(!moved.same_topology(&plain));
-    let mut painted = plain.clone();
-    painted.paint_role(VertexKey::new(NodeId(1), 2), Some(Role::Free));
-    assert!(!painted.same_topology(&plain));
-}

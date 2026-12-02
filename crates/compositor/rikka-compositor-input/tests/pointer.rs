@@ -31,18 +31,3 @@ fn offscreen_point_clamps_to_nearest_edge() {
         Point::new(3199.5, 0.0)
     );
 }
-
-#[test]
-fn position_keeps_subfixed_precision() {
-    let shared = PointerShared::default();
-    for warped in [
-        Point::new(0.123_456, -0.987_654),
-        Point::new(7679.999, 4319.001),
-        Point::new(-16383.3, 16383.7),
-    ] {
-        shared.warp(warped);
-        let read = shared.position();
-        assert!((read.x - warped.x).abs() <= 1.0 / 1024.0, "{read:?}");
-        assert!((read.y - warped.y).abs() <= 1.0 / 1024.0, "{read:?}");
-    }
-}

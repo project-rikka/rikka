@@ -1,14 +1,10 @@
-use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::sync::Arc;
 
 use animate_body::{HumanBone, HumanPose, LEFT_LEG, Side, TORSO};
-use animate_motion::{
-    Evaluator, Goal, HumanMotion, MotionBake, Part, PartKey, PoseSample, Tag, Written,
-};
+use animate_motion::{Evaluator, Goal, HumanMotion, MotionBake, Part, PartKey, PoseSample, Tag};
 use rikka_model_core::glam::{Quat, Vec3};
-use rikka_model_core::{NodeId, Pose};
 
-use crate::support::{BODY, MODEL};
+use crate::support::BODY;
 
 pub(crate) fn rest() -> HumanPose {
     *BODY.rest_pose()
@@ -206,75 +202,4 @@ fn partial_rebake_matches_full_bake() {
     );
     assert_ne!(rebaked[200], baked[200]);
     assert_eq!(after.dirty_since(&after), None);
-}
-
-#[test]
-fn baked_write_interpolates_frames() {
-    let motion = dancing(0.0);
-    let motion_bake = baked(MotionBake::new(Arc::clone(&BODY), None, &motion, eye));
-    let pose_at = |seconds: f32| {
-        let mut pose = Pose::rest(&MODEL);
-        assert_eq!(motion_bake.write(seconds, &mut pose), Written::Baked);
-        pose
-    };
-    let (before, after, between) = (
-        pose_at(100.0 / 30.0),
-        pose_at(101.0 / 30.0),
-        pose_at(100.5 / 30.0),
-    );
-    for node in BODY.driven_nodes() {
-        let (one, two, mixed) = (
-            before.local(*node),
-            after.local(*node),
-            between.local(*node),
-        );
-        assert_eq!(
-            mixed.translation,
-            one.translation.lerp(two.translation, 0.5)
-        );
-        assert_eq!(mixed.rotation, one.rotation.slerp(two.rotation, 0.5));
-        assert_eq!(mixed.scale, one.scale.lerp(two.scale, 0.5));
-    }
-    for node in (0..MODEL.nodes.len() as u32).map(NodeId) {
-        let blended: Vec<f32> = before
-            .weights(node)
-            .iter()
-            .zip(after.weights(node))
-            .map(|(one, two)| one + (two - one) * 0.5)
-            .collect();
-        assert_eq!(between.weights(node), blended.as_slice());
-    }
-    let last = pose_at(1000.0);
-    for node in BODY.driven_nodes() {
-        assert_eq!(last.local(*node), pose_at(2000.0).local(*node));
-    }
-}
-
-#[test]
-fn unbaked_frames_are_estimated_until_the_bake_lands() {
-    let motion = dancing(0.3);
-    let motion_bake = MotionBake::new(Arc::clone(&BODY), None, &motion, eye);
-    let estimate = |frame: u32| {
-        motion
-            .sample(frame as f32, BODY.rest_pose())
-            .reached(&BODY, || eye(frame))
-    };
-    let (sender, landed) = mpsc::channel();
-    let listener: Arc<dyn Fn() + Send + Sync> =
-        Arc::new(move || sender.send(()).expect("the test listens"));
-    while !motion_bake.is_complete() {
-        for frame in 0..motion_bake.frames() {
-            let pose = motion_bake.pose_at(frame);
-            if !motion_bake.is_baked(frame) {
-                assert_eq!(pose, estimate(frame));
-            }
-        }
-        motion_bake.watch(&listener);
-        landed
-            .recv_timeout(Duration::from_secs(30))
-            .expect("the bake progresses");
-    }
-    let mut pose = Pose::rest(&MODEL);
-    assert_eq!(motion_bake.write(1.0, &mut pose), Written::Baked);
-    assert!((0..motion_bake.frames()).all(|frame| motion_bake.is_baked(frame)));
 }

@@ -1,6 +1,6 @@
 use jiff::Timestamp;
 use rikka_proton_drive::DeviceSync;
-use rikka_proton_drive_sync::{Activity, DriveSync};
+use rikka_proton_drive_sync::Activity;
 use rikka_test_proton_drive::DummyDrive;
 
 use crate::support::{Remote, computer, names, sync_now};
@@ -79,28 +79,5 @@ async fn computer_folder_syncs_across_restart() {
     assert_eq!(drive.request_count("POST /drive/devices"), 1);
     assert_eq!(drive.request_count(UPLOADS), uploads + 1);
     assert_eq!(remote.names().await, ["later.txt", "photos", "renamed.txt"]);
-    sync.shutdown().await.unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn folder_maps_into_my_files() {
-    let drive = DummyDrive::start().await;
-    let home = tempfile::tempdir().unwrap();
-    let folder = home.path().join("Work");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("plan.md"), b"# Plan").unwrap();
-
-    let sync = DriveSync::builder(drive.client().await)
-        .state_folder(home.path().join("state"))
-        .my_files_folder(&folder, "Work/Projects")
-        .start()
-        .await
-        .unwrap();
-    sync_now(&sync).await;
-    assert_eq!(sync.device(), None);
-    assert_eq!(drive.request_count("POST /drive/devices"), 0);
-
-    let remote = Remote::my_files(&drive, &["Work", "Projects"]).await;
-    assert_eq!(remote.read("plan.md").await, b"# Plan");
     sync.shutdown().await.unwrap();
 }

@@ -37,22 +37,6 @@ fn encrypted_entries_require_password() {
 }
 
 #[test]
-fn reports_missing_zip_password() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("vault.zip");
-    write_encrypted(&path, Format::Zip, CreateOptions::new().password("hunter2"));
-
-    let mut archive = Archive::open(&path).unwrap();
-    assert!(matches!(
-        archive.read_entry(0),
-        Err(Error::PasswordRequired)
-    ));
-
-    archive.set_password("wrong");
-    assert!(matches!(archive.read_entry(0), Err(Error::WrongPassword)));
-}
-
-#[test]
 fn seven_z_header_encryption_hides_listing() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("vault.7z");

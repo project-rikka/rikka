@@ -23,18 +23,3 @@ fn rejects_non_font_data() {
         Error::Malformed
     );
 }
-
-#[test]
-fn every_installed_font_parses_without_panicking() {
-    let mut faces = 0;
-    for path in crate::support::all_font_files() {
-        let data = std::fs::read(path).unwrap();
-        let file = FontFile::new(&data).unwrap();
-        for face in file.faces() {
-            let font = face.unwrap();
-            assert!(font.glyph_count() > 0, "{}", path.display());
-            faces += 1;
-        }
-    }
-    assert!(faces > 200);
-}

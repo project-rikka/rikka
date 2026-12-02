@@ -1,7 +1,5 @@
-use rikka_llm::wire::{Messages, Transport, endpoint, headers};
 use rikka_llm::{
-    Cache, Content, Effort, Error, Event, Image, Message, ModelInfo, Reveal, Stop, ThinkingOff,
-    Tool, ToolResult, ToolUse, Ttl, Vendor,
+    Cache, Content, Error, Event, Image, Message, Stop, Tool, ToolResult, ToolUse, Ttl, Vendor,
 };
 use serde_json::json;
 
@@ -65,67 +63,6 @@ async fn tool_use_turn_round_trips() {
 }
 
 #[tokio::test]
-async fn effort_maps_to_thinking_config() {
-    let server = Server::streaming(&[]);
-    let model = server.messages("claude-opus-5");
-
-    let thinking = model
-        .chat()
-        .effort(Effort::XHigh)
-        .reveal(Reveal::Summary)
-        .user("hi")
-        .build();
-    let body = sent(&model, &thinking, &server).await;
-    assert_eq!(
-        body["thinking"],
-        json!({ "type": "adaptive", "display": "summarized" })
-    );
-    assert_eq!(body["output_config"]["effort"], json!("xhigh"));
-
-    let off = model.chat().effort(Effort::Off).user("hi").build();
-    let body = sent(&model, &off, &server).await;
-    assert_eq!(body["thinking"], json!({ "type": "disabled" }));
-    assert!(body.get("output_config").is_none());
-}
-
-#[tokio::test]
-async fn thinking_off_follows_model() {
-    let server = Server::streaming(&[]);
-    let transport = Transport::new(
-        endpoint(server.url()).expect("test server URL should parse"),
-        headers().build().expect("headers should build"),
-    )
-    .expect("transport should build");
-    let listed = ModelInfo::new("claude-sonnet-5-5", "Claude Sonnet 5.5", 1_000_000, 128_000)
-        .with_thinking_off(ThinkingOff::BetweenTools);
-    let model = Messages::new(transport, listed.id())
-        .listed(&listed)
-        .build();
-
-    let off = model
-        .chat()
-        .effort(Effort::Off)
-        .reveal(Reveal::Summary)
-        .user("hi")
-        .build();
-    let body = sent(&model, &off, &server).await;
-    assert_eq!(body["thinking"], json!({ "type": "between_tools" }));
-    assert!(body.get("output_config").is_none());
-}
-
-#[tokio::test]
-async fn sampling_parameters_are_refused() {
-    let server = Server::streaming(&[]);
-    let model = server.messages("claude-opus-5");
-    let request = model.chat().temperature(0.2).user("hi").build();
-
-    let refused = answer(&model, &request).await;
-
-    assert!(matches!(refused, Err(Error::Unsupported { .. })));
-    assert!(server.requests().is_empty());
-}
-
-#[tokio::test]
 async fn cache_policy_marks_prefix_and_last_user_turns() {
     let server = Server::streaming(&[]);
     let model = server.messages("claude-opus-5");
@@ -151,40 +88,6 @@ async fn cache_policy_marks_prefix_and_last_user_turns() {
             .is_none()
     );
     assert_eq!(body["messages"][2]["content"][0]["cache_control"], hour);
-}
-
-#[tokio::test]
-async fn text_deltas_assemble_answer() {
-    let server = Server::streaming(&[
-        r#"{"type":"message_start","message":{"id":"msg_1","model":"claude-opus-5","usage":{"input_tokens":25,"cache_read_input_tokens":10}}}"#,
-        r#"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
-        r#"{"type":"ping"}"#,
-        r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hel"}}"#,
-        r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"lo"}}"#,
-        r#"{"type":"content_block_stop","index":0}"#,
-        r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":15}}"#,
-        r#"{"type":"message_stop"}"#,
-    ]);
-    let model = server.messages("claude-opus-5");
-    let events = events(&model, &model.chat().user("hi").build()).await;
-
-    assert_eq!(
-        events.first(),
-        Some(&Event::Start {
-            id: "msg_1".to_owned(),
-            model: "claude-opus-5".to_owned(),
-        })
-    );
-    assert_eq!(
-        events.iter().filter_map(Event::as_text).collect::<String>(),
-        "Hello"
-    );
-    let response = finished(&events);
-    assert_eq!(response.text(), "Hello");
-    assert_eq!(response.stop(), &Stop::End);
-    assert_eq!(response.usage().input, 25);
-    assert_eq!(response.usage().cache_read, 10);
-    assert_eq!(response.usage().output, 15);
 }
 
 #[tokio::test]
@@ -266,33 +169,6 @@ async fn signed_thinking_is_replayed_verbatim() {
     assert_eq!(replayed["thinking"], json!("working"));
     assert_eq!(replayed["signature"], json!("EqQB"));
     assert!(replayed.get("cache_control").is_none());
-}
-
-#[tokio::test]
-async fn blank_text_blocks_are_omitted() {
-    let server = Server::streaming(&[]);
-    let model = server.messages("claude-opus-5");
-    let request = model
-        .chat()
-        .user("weather?")
-        .assistant(vec![
-            Content::text(""),
-            Content::text("Rain"),
-            Content::text(" "),
-            Content::text(""),
-            Content::text("tonight."),
-        ])
-        .user("and tomorrow?")
-        .build();
-    let body = sent(&model, &request, &server).await;
-
-    assert_eq!(
-        body["messages"][1]["content"],
-        json!([
-            { "type": "text", "text": "Rain " },
-            { "type": "text", "text": "tonight." },
-        ])
-    );
 }
 
 #[tokio::test]

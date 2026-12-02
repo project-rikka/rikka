@@ -45,7 +45,6 @@ rikka_test(
         "//crates/proton/rikka-test-proton",
         "@crates//:futures-util",
         "@crates//:jiff",
-        "@crates//:pkcs8",
         "@crates//:rcgen",
         "@crates//:rustls",
         "@crates//:serde_json",

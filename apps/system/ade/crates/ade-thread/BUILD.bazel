@@ -43,7 +43,6 @@ rikka_test(
         "//crates/ai/rikka-prompt",
         "//crates/ai/rikka-test-llm",
         "//apps/system/ade/crates/ade-tools",
-        "//crates/foundation/rikka-sync",
         "@crates//:futures-util",
         "@crates//:serde_json",
         "@crates//:tempfile",

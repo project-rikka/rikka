@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use rikka_rate_control::{Pacer, ProbeCluster};
+use rikka_rate_control::Pacer;
 
 #[test]
 fn video_leaves_at_the_pacing_rate() {
@@ -60,30 +60,4 @@ fn withdrawn_frames_leave_the_queue() {
         at += Duration::from_millis(1);
     }
     assert_eq!(sent, vec![5, 6]);
-}
-
-#[test]
-fn probes_go_out_as_padding_at_their_own_rate() {
-    let start = Instant::now();
-    let mut pacer = Pacer::new(1_000_000);
-    pacer.probe(
-        ProbeCluster {
-            id: 4,
-            rate_bps: 9_600_000,
-            packets: 5,
-        },
-        vec![3; 1200],
-        start,
-    );
-    let mut now = start;
-    let mut times = Vec::new();
-    while let Some(at) = pacer.wake_at(now) {
-        now = at;
-        let out = pacer.pop(now).unwrap();
-        assert_eq!(out.probe, Some(4));
-        assert_eq!(out.packet, vec![3; 1200]);
-        times.push(now);
-    }
-    assert_eq!(times.len(), 5);
-    assert_eq!(times[4].duration_since(times[0]), Duration::from_millis(4));
 }

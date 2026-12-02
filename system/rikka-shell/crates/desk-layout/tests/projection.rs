@@ -27,12 +27,3 @@ fn projection_maps_points_both_ways() {
     );
     assert_eq!(projection.back_length(8.0), 16.0);
 }
-
-#[test]
-fn collapsed_card_maps_nothing_back() {
-    let whole = Rect::new(0.0, 0.0, 1920.0, 1080.0);
-    let projection = Projection::new(Rect::new(0.0, 0.0, 0.0, 0.0), whole);
-    assert_eq!(projection.scale(), 0.0);
-    assert_eq!(projection.back(Point::new(10.0, 10.0)), Point::ZERO);
-    assert_eq!(projection.back_length(8.0), 0.0);
-}

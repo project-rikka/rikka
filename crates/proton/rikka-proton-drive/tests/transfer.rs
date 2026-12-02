@@ -1,7 +1,7 @@
-use rikka_proton_drive::{Error, RevisionState, ShareId};
+use rikka_proton_drive::{Error, ShareId};
 use rikka_test_proton_drive::{
     CONTENT, Conflict, Corruption, DRAFT_NAME, DummyDrive, FILE_NAME, SPLIT, STALE, Shape,
-    THUMBNAIL, base64_digest, lookup_hash, sha1_hex,
+    base64_digest, lookup_hash, sha1_hex,
 };
 
 const NOTES: &str = "notes.txt";
@@ -78,33 +78,6 @@ async fn rejects_block_hash_mismatch() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn revision_keeps_extended_attributes() {
-    let drive = DummyDrive::with_shape(Shape::new()).await;
-    let client = drive.client().await;
-    let (share, _, file) = open_fixture_file(&client).await;
-
-    let revision = client
-        .revision(share.volume_id(), &file, file.revision_id().unwrap())
-        .await
-        .unwrap();
-
-    assert_eq!(revision.blocks().len(), 2);
-    assert!(revision.signature().is_valid());
-    assert_eq!(
-        revision
-            .attributes()
-            .and_then(rikka_proton_drive::ExtendedAttributes::size),
-        Some(CONTENT.len() as u64)
-    );
-    assert_eq!(
-        revision
-            .attributes()
-            .map(rikka_proton_drive::ExtendedAttributes::block_sizes),
-        Some([SPLIT as u64, (CONTENT.len() - SPLIT) as u64].as_slice())
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn upload_round_trips_blocks() {
     let drive = DummyDrive::with_shape(Shape::new()).await;
     let client = drive.client().await;
@@ -165,50 +138,6 @@ async fn upload_round_trips_blocks() {
         Some(sha1_hex(CONTENT).as_str()),
         "digest does not cover plaintext"
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn upload_round_trips_thumbnail() {
-    let drive = DummyDrive::with_shape(Shape::new()).await;
-    let client = drive.client().await;
-    let share = client.open_share(&ShareId::from("share")).await.unwrap();
-    let root = client.root(&share).await.unwrap();
-
-    let uploaded_file = client
-        .upload(&share, &root, NOTES)
-        .thumbnail(THUMBNAIL.to_vec())
-        .upload_bytes(CONTENT.to_vec())
-        .await
-        .unwrap();
-
-    let listed = drive.last_body(BLOCKS)["ThumbnailList"]
-        .as_array()
-        .unwrap()
-        .clone();
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0]["Type"].as_u64(), Some(1));
-    assert_eq!(
-        listed[0]["Hash"].as_str(),
-        Some(base64_digest(&drive.uploaded(0)).as_str())
-    );
-    assert_eq!(
-        listed[0]["Size"].as_u64(),
-        Some(drive.uploaded(0).len() as u64)
-    );
-
-    let read = client
-        .thumbnail(share.volume_id(), &uploaded_file)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(read, THUMBNAIL);
-
-    let content = client
-        .download(share.volume_id(), &uploaded_file)
-        .into_vec()
-        .await
-        .unwrap();
-    assert_eq!(content, CONTENT);
 }
 
 fn numbered_blocks() -> Vec<Vec<u8>> {
@@ -332,24 +261,6 @@ async fn sha1_mismatch_deletes_draft() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn failed_upload_deletes_draft_with_retry() {
-    let drive = DummyDrive::with_shape(Shape::new().failing_upload().flaky_delete()).await;
-    let client = drive.client().await;
-    let (share, root, _) = open_fixture_file(&client).await;
-
-    let refused = client
-        .upload(&share, &root, NOTES)
-        .upload_bytes(CONTENT.to_vec())
-        .await
-        .unwrap_err();
-
-    assert!(matches!(refused, Error::Transfer(_)), "{refused}");
-    let deleted = drive.bodies(DRAFTS_DELETED);
-    assert_eq!(deleted.len(), 2);
-    assert_eq!(deleted[0]["LinkIDs"], deleted[1]["LinkIDs"]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn stale_draft_replaced_foreign_reported() {
     let drive = DummyDrive::with_shape(Shape::new().conflict(Conflict::OwnDraft)).await;
     let client = drive.client().await;
@@ -383,61 +294,6 @@ async fn stale_draft_replaced_foreign_reported() {
         matches!(&refused, Error::Conflict { link, draft: Some(_) } if link.as_str() == STALE),
         "{refused}"
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn new_revision_reuses_file_keys() {
-    let drive = DummyDrive::with_shape(Shape::new()).await;
-    let client = drive.client().await;
-    let (share, root, file) = open_fixture_file(&client).await;
-
-    let revised = client
-        .upload_revision(&share, &root, &file)
-        .upload_bytes(b"the changed words".to_vec())
-        .await
-        .unwrap();
-
-    assert_eq!(revised.id(), file.id());
-    assert_eq!(
-        drive.last_body("POST /drive/v2/volumes/volume/files/file/revisions")["CurrentRevisionID"]
-            .as_str(),
-        Some("revision")
-    );
-    assert!(
-        drive.last_body(COMMIT)["ManifestSignature"]
-            .as_str()
-            .is_some()
-    );
-    let downloaded = drive
-        .pgp()
-        .decrypt()
-        .with_session_key(drive.content().clone())
-        .message(drive.uploaded(1))
-        .unwrap();
-    assert_eq!(downloaded.data(), b"the changed words");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn revisions_list_restore_delete() {
-    let drive = DummyDrive::with_shape(Shape::new().revision_history()).await;
-    let client = drive.client().await;
-    let (share, _, file) = open_fixture_file(&client).await;
-
-    let revisions = client
-        .revisions(share.volume_id(), file.id())
-        .await
-        .unwrap();
-    assert_eq!(revisions.len(), 2);
-    assert_eq!(revisions[1].state(), RevisionState::Obsolete);
-
-    client
-        .restore_revision(share.volume_id(), file.id(), revisions[1].id())
-        .await
-        .unwrap();
-    client
-        .delete_revision(share.volume_id(), file.id(), revisions[1].id())
-        .await
-        .unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

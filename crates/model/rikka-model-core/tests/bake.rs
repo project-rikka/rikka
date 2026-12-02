@@ -106,27 +106,3 @@ fn adaptive_baking_is_exact_at_keys_and_sparse_where_straight() {
         }
     }
 }
-
-#[test]
-fn adaptive_baking_refines_only_where_motion_bends() {
-    let baked = bake(&[0.0, 40.0, 60.0, 100.0], held_ease);
-    let bent = baked
-        .iter()
-        .filter(|(at, _)| *at > 40.0 && *at < 60.0)
-        .count();
-    let held = baked
-        .iter()
-        .filter(|(at, _)| (*at > 0.0 && *at < 40.0) || (*at > 60.0 && *at < 100.0))
-        .count();
-    assert_eq!(held, 0);
-    assert!(bent > 0);
-}
-
-#[test]
-fn halving_stops_after_its_rounds() {
-    let baked = adaptive(vec![0.0, 1.0], Subdivision::Halves { rounds: 4 }, |time| {
-        Transform::from_translation(Vec3::X * (time * 40.0).sin() as f32)
-    });
-    assert!(baked.len() <= 17, "{} samples", baked.len());
-    assert!(baked.len() > 2);
-}

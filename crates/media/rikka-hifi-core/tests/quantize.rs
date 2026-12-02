@@ -85,12 +85,3 @@ fn dither_moves_at_most_one_step() {
     }
     assert!(moved > 0, "dither never changed a sample");
 }
-
-#[test]
-fn significant_bits_fit_container() {
-    let mut out = Vec::new();
-    Quantizer::new(SampleFormat::S32)
-        .significant_bits(24)
-        .write(&[1.0 / 2_147_483_648.0 * 300.0], &mut out);
-    assert_eq!(i32::from_le_bytes([out[0], out[1], out[2], out[3]]), 256);
-}

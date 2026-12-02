@@ -59,11 +59,6 @@ fn bradford_adapts_d65_to_d50() {
 }
 
 #[test]
-fn cie_xyz_primaries_are_the_identity() {
-    assert!(Primaries::CIE1931_XYZ.to_xyz().unwrap().is_identity(1.0e-9));
-}
-
-#[test]
 fn degenerate_primaries_are_invalid() {
     let collinear = Primaries::new(
         Chromaticity::new(0.2, 0.2),

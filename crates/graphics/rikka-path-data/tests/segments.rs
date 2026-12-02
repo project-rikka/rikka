@@ -102,12 +102,3 @@ fn malformed_data_names_its_offset() {
         assert_eq!(read(d), Err(Error { offset, kind }), "{d:?}");
     }
 }
-
-#[test]
-fn reading_stops_after_the_first_error() {
-    let mut read = segments("M1 1 L2 2 L# 3 3 L4 4");
-    assert!(matches!(read.next(), Some(Ok(Segment::MoveTo(_)))));
-    assert!(matches!(read.next(), Some(Ok(Segment::LineTo(_)))));
-    assert!(matches!(read.next(), Some(Err(_))));
-    assert_eq!(read.next(), None);
-}

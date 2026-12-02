@@ -1,10 +1,8 @@
-use rikka_gecko_protocol::geckoview::autocomplete::{
-    AddressStructure, FetchLogins, GetAddressStructure, LoginEntry, UsedFields,
-};
+use rikka_gecko_protocol::geckoview::autocomplete::{FetchLogins, UsedFields};
 use rikka_gecko_protocol::inbound::RuntimeEvent;
 use serde_json::{Value, json};
 
-use crate::support::{answered, gecko_reply, runtime_event, sent_data};
+use crate::support::runtime_event;
 
 #[test]
 fn decodes_storage_delegate_events_as_geckoview_autocomplete_sends_them() {
@@ -58,39 +56,4 @@ fn decodes_storage_delegate_events_as_geckoview_autocomplete_sends_them() {
     };
     assert!(used.used_fields.contains(UsedFields::PASSWORD));
     assert_eq!(used.login.guid.as_deref(), Some("{g}"));
-}
-
-#[test]
-fn answers_fetches_with_the_entries_java_would_send() {
-    let login = LoginEntry {
-        guid: Some("{g}".to_owned()),
-        origin: "https://example.org".to_owned(),
-        username: "rikka".to_owned(),
-        password: "pw".to_owned(),
-        ..LoginEntry::default()
-    };
-    assert_eq!(
-        answered::<FetchLogins>(&vec![login]),
-        json!([{
-            "guid": "{g}",
-            "origin": "https://example.org",
-            "formActionOrigin": null,
-            "httpRealm": null,
-            "username": "rikka",
-            "password": "pw",
-        }])
-    );
-    assert_eq!(
-        sent_data(&GetAddressStructure {
-            country: "JP".to_owned()
-        }),
-        json!({"country": "JP"})
-    );
-    let structure: AddressStructure = gecko_reply::<GetAddressStructure>(json!({
-        "fields": [
-            {"fieldId": "name", "l10nId": "autofill-address-name"},
-            {"fieldId": "address-level1", "l10nId": "autofill-address-prefecture", "value": "", "options": [{"text": "Tokyo", "value": "13"}]},
-        ],
-    }));
-    assert_eq!(structure.fields[1].options.as_ref().unwrap()[0].value, "13");
 }

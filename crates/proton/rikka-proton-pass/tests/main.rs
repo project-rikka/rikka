@@ -1,14 +1,10 @@
 mod bulk;
-mod caching;
 mod content;
 mod extra_password;
 mod files;
 mod groups;
 mod invites;
-mod logos;
-mod organization;
 mod pass;
 mod secure_links;
-mod services;
 mod simple_login;
 mod support;

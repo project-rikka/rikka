@@ -1,5 +1,6 @@
 use crate::common::{Server, Wayland};
 use rikka_compositor_surface::unblock;
+use rikka_test_display::Canvas;
 use rikka_wayland_client::wl_shm::Format;
 use rikka_wayland_client::wl_surface;
 use rikka_wayland_client::{wp_viewport, wp_viewporter};
@@ -62,21 +63,20 @@ fn source_checked_against_pending_commits() {
 }
 
 #[test]
-fn short_stride_is_invalid() {
-    let server = Server::start();
-    let mut client = server.connect();
-    let shm = client.canvas(16, 16, Format::Argb8888);
-    shm.pool.create_buffer(0, 16, 16, 32, Format::Argb8888);
-    assert!(client.fails());
-    server.expect("protocol error 1 on wl_shm_pool");
-}
-
-#[test]
-fn shrinking_pool_is_invalid() {
-    let server = Server::start();
-    let mut client = server.connect();
-    let shm = client.canvas(16, 16, Format::Argb8888);
-    shm.pool.resize(16);
-    assert!(client.fails());
-    server.expect("protocol error 1 on wl_shm_pool");
+fn invalid_pool_requests_are_protocol_errors() {
+    type Request = fn(&Canvas);
+    let requests: [(&str, Request); 2] = [
+        ("short stride", |shm| {
+            shm.pool.create_buffer(0, 16, 16, 32, Format::Argb8888);
+        }),
+        ("shrinking pool", |shm| shm.pool.resize(16)),
+    ];
+    for (name, request) in requests {
+        let server = Server::start();
+        let mut client = server.connect();
+        let shm = client.canvas(16, 16, Format::Argb8888);
+        request(&shm);
+        assert!(client.fails(), "{name}");
+        server.expect("protocol error 1 on wl_shm_pool");
+    }
 }

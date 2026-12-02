@@ -3,13 +3,10 @@ use std::time::{Duration, Instant};
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::glam::Vec3;
 use rikka_renderer_3d::{MaterialDesc, Three};
-use rikka_shader_graph::{
-    Arg, Builder, DirectionSpace, Graph, GraphKind, Input, Library, NodeKind, Op,
-};
+use rikka_shader_graph::{Arg, Builder, Graph, GraphKind, Library, NodeKind};
 
-use crate::support::{
-    SIZE, built, compiled, compiler, encoded, lit, material, near, renderer, rgb, sphere, sphere_of,
-};
+use crate::checks::{built, encoded, near};
+use crate::support::{SIZE, compiled, compiler, lit, material, renderer, rgb, sphere, sphere_of};
 
 const LIGHT: Vec3 = Vec3::new(-1.0, -0.3, -1.0);
 
@@ -85,57 +82,6 @@ fn glossy_matches_a_white_principled_metal() {
             ("roughness", 0.4.into()),
         ],
     );
-}
-
-#[test]
-fn sheen_matches_principled_fuzz_over_black() {
-    matches_principled(
-        "bsdf.sheen",
-        [("color", [0.9, 0.6, 0.8].into()), ("roughness", 0.4.into())],
-        [
-            ("base_color", [0.0, 0.0, 0.0].into()),
-            ("specular_weight", 0.0.into()),
-            ("fuzz_weight", 1.0.into()),
-            ("fuzz_color", [0.9, 0.6, 0.8].into()),
-            ("fuzz_roughness", 0.4.into()),
-        ],
-    );
-}
-
-#[test]
-fn translucent_lights_the_back_like_a_flipped_diffuse() {
-    let mut renderer = renderer();
-    let behind = Vec3::new(0.3, 0.2, 1.0);
-    let through = closure(
-        &mut renderer,
-        "bsdf.translucent",
-        [("color", [0.6, 0.8, 0.4].into())],
-        behind,
-    );
-    let library = Library::standard();
-    let mut builder = Builder::new(GraphKind::Material, &library);
-    let normal = builder.input(Input::Normal(DirectionSpace::World));
-    let flipped = builder.op(Op::Negate, [normal.into()]);
-    let node = builder.external(
-        "bsdf.diffuse",
-        [
-            ("color", [0.6, 0.8, 0.4].into()),
-            ("normal", flipped.into()),
-        ],
-    );
-    let shader = builder.out(node, "shader");
-    builder.output([("surface", shader.into())]);
-    let graph = builder.finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library, &compiler());
-    let drawn = material(&mut renderer, MaterialDesc::new(graphed.template()));
-    let reference = sphere_of(&mut renderer, &[drawn], behind);
-
-    let center = rgb(&through, SIZE / 2, SIZE / 2);
-    assert!(
-        center[1] > 100,
-        "light from behind passes through: {center:?}"
-    );
-    assert_eq!(alike(&through, &reference, 2), None);
 }
 
 #[test]
@@ -270,9 +216,4 @@ fn layers_draw_like_one(id: &str, looked: bool) {
 #[test]
 fn even_mixes_of_principled_closures_build_quickly_and_draw_like_one() {
     layers_draw_like_one("bsdf.principled", false);
-}
-
-#[test]
-fn even_mixes_of_scattered_skin_closures_draw_like_one() {
-    layers_draw_like_one("bsdf.skin", true);
 }

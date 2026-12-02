@@ -29,3 +29,16 @@ fn levels_capped_to_cpu() {
         assert_eq!(best.with_max_isa(isa).isa(), isa.min(best.isa()));
     }
 }
+
+#[test]
+#[should_panic(expected = "out of bounds")]
+fn gather_past_slice_panics() {
+    rikka_simd::dispatch!(Level::detect(), simd => gather_out_of_range(simd));
+}
+
+#[inline(always)]
+fn gather_out_of_range<S: Simd>(_: S) {
+    let values = [1u32, 2, 3];
+    let indices = S::U32x4::from_array([0, 1, 2, 3]);
+    let _ = S::U32x4::gather(&values, indices);
+}

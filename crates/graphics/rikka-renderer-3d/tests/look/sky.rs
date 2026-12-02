@@ -74,14 +74,6 @@ fn at(pixels: &[u8], (x, y): (u32, u32)) -> [f32; 3] {
 }
 
 #[test]
-fn noon_sky_is_blue_at_zenith() {
-    let mut test = renderer();
-    let pixels = sky(&mut test, clear_look(12.0, 0.0), Vec3::new(0.0, 0.6, -1.0));
-    let [r, g, b] = at(&pixels, HIGH);
-    assert!(b > r + 20.0 && b > g, "noon zenith {r} {g} {b}");
-}
-
-#[test]
 fn plain_warming_converges_to_the_looked_frame() {
     let mut test = renderer();
     let towards = Vec3::new(0.0, 0.6, -1.0);

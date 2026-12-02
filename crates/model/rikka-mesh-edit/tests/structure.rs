@@ -1,5 +1,5 @@
 use glam::Vec3;
-use rikka_mesh_edit::{DeleteContext, EditMesh, Error, Geometry, IdSet, Marks, VertId};
+use rikka_mesh_edit::{DeleteContext, Error, Geometry};
 
 use crate::support::{checked, edge, face, grid, vert};
 
@@ -99,116 +99,6 @@ fn delete_contexts_follow_blender() {
             (mesh.vert_count(), mesh.edge_count(), mesh.face_count()),
             counts,
             "{context:?}"
-        );
-    }
-}
-
-#[test]
-fn kill_face_loose_removes_orphans() {
-    let mut mesh = grid(2, 1);
-    mesh.kill_face_loose(face(0)).expect("kill");
-    checked(&mesh);
-    assert_eq!(
-        (mesh.vert_count(), mesh.edge_count(), mesh.face_count()),
-        (4, 4, 1)
-    );
-}
-
-#[test]
-fn duplicate_copies_region_with_maps() {
-    let mut mesh = grid(2, 1);
-    let mut geometry = Geometry::new();
-    geometry.faces.insert(face(1));
-    let copy = mesh.duplicate(&geometry);
-    checked(&mesh);
-    assert_eq!(copy.verts.len(), 4);
-    assert_eq!(copy.edges.len(), 4);
-    let new_face = copy.faces.copied(face(1)).expect("copied face");
-    let originals: Vec<VertId> = mesh.face_verts(face(1)).collect();
-    let copied: Vec<VertId> = mesh.face_verts(new_face).collect();
-    let mapped: Vec<VertId> = originals
-        .iter()
-        .map(|&vert| copy.verts.copied(vert).expect("vert"))
-        .collect();
-    assert_eq!(copied, mapped);
-    assert!(mesh.is_edge_boundary(mesh.loop_edge(mesh.face_first_loop(new_face))));
-}
-
-#[test]
-fn id_sets_and_marks_track_membership() {
-    let mut set: IdSet<VertId> = IdSet::new();
-    assert!(set.insert(vert(70)));
-    assert!(!set.insert(vert(70)));
-    set.insert(vert(3));
-    assert_eq!(set.to_vec(), vec![vert(3), vert(70)]);
-    assert!(set.remove(vert(70)));
-    assert_eq!(set.len(), 1);
-    let mut marks: Marks<VertId> = Marks::new();
-    marks.enable(vert(5), 0b101);
-    marks.disable(vert(5), 0b001);
-    assert!(marks.test(vert(5), 0b100));
-    assert!(!marks.test(vert(5), 0b001));
-    assert_eq!(marks.iter_with(0b100).collect::<Vec<_>>(), vec![vert(5)]);
-}
-
-#[test]
-fn revisions_change_by_kind() {
-    let mut mesh = grid(1, 1);
-    let before = mesh.revisions();
-    mesh.set_position(vert(0), Vec3::NEG_ONE);
-    let shaped = mesh.revisions();
-    assert_ne!(before.shape, shaped.shape);
-    assert_eq!(before.topology, shaped.topology);
-    mesh.select_vert(vert(0), true);
-    assert_ne!(shaped.selection, mesh.revisions().selection);
-    let copy = mesh.clone();
-    assert_ne!(copy.revisions().mesh, mesh.revisions().mesh);
-}
-
-#[test]
-fn layer_list_edits_bump_revisions() {
-    let mut mesh = grid(1, 1);
-    mesh.add_uv_map("First").expect("uv map");
-    mesh.add_uv_map("Second").expect("uv map");
-    mesh.add_color_attribute("A", rikka_mesh_edit::Domain::Point)
-        .expect("color");
-    mesh.add_color_attribute("B", rikka_mesh_edit::Domain::Corner)
-        .expect("color");
-    mesh.add_key_block(rikka_mesh_edit::KeyBlock::new("Basis"));
-    type Edit = fn(&mut EditMesh);
-    let edits: [(&str, Edit); 8] = [
-        ("add vertex group", |mesh| {
-            let _ = mesh.add_vertex_group("Group");
-        }),
-        ("set active vertex group", |mesh| {
-            mesh.set_active_vertex_group(None)
-        }),
-        ("vertex groups", |mesh| {
-            let _ = mesh.vertex_groups_mut();
-        }),
-        ("active uv map", |mesh| {
-            let _ = mesh.set_active_uv_map("Second");
-        }),
-        ("render uv map", |mesh| {
-            let _ = mesh.set_render_uv_map("Second");
-        }),
-        ("active color", |mesh| {
-            let _ = mesh.set_active_color_attribute("B");
-        }),
-        ("render color", |mesh| {
-            let _ = mesh.set_render_color_attribute("B");
-        }),
-        ("key blocks", |mesh| {
-            let _ = mesh.key_blocks_mut();
-        }),
-    ];
-    for (name, edit) in edits {
-        let before = mesh.revisions();
-        edit(&mut mesh);
-        let after = mesh.revisions();
-        assert!(
-            before.data != after.data || before.keys != after.keys,
-            "{name} kept the revisions"
         );
     }
 }

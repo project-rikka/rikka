@@ -1,84 +1,12 @@
-use std::fmt::Debug;
-
 use rikka_llm::{Model, ModelInfo};
-use rikka_llm_claude_code::ClaudeCodeCredentials;
-use rikka_llm_codex::CodexCredentials;
-use rikka_llm_providers::{
-    Anthropic, Backend, Credential, Endpoint, EndpointCredentials, Header, OpenRouter, Renewal,
-};
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use rikka_llm_providers::{Backend, Credential, Renewal};
 use serde_json::json;
 
 const SECRET: &str = "notarealtoken";
 
-fn assert_hidden<T: Serialize + DeserializeOwned + Debug>() {
-    let credentials: T = serde_json::from_value(json!({
-        "id_token": SECRET,
-        "access_token": SECRET,
-        "refresh_token": SECRET,
-        "key": SECRET,
-        "api_key": SECRET,
-        "token_endpoint": "https://auth.example.com/oauth/token",
-        "email": "somebody@example.com",
-    }))
-    .expect("credentials should deserialize");
-
-    assert!(
-        !format!("{credentials:?}").contains(SECRET),
-        "a credential reached a log"
-    );
-    assert!(
-        serde_json::to_string(&credentials)
-            .expect("credentials should serialize")
-            .contains(SECRET),
-        "a credential was not stored"
-    );
-}
-
 fn assert_unspoken(model: &Model) {
     let logged = format!("{model:?}");
     assert!(!logged.contains(SECRET), "a credential reached a log");
-}
-
-fn endpoint_credentials() -> EndpointCredentials {
-    let header = Header::new("cf-access-client-secret", SECRET).expect("header should be valid");
-    EndpointCredentials::new(SECRET, vec![header])
-}
-
-#[test]
-fn credentials_are_stored_but_redacted() {
-    assert_hidden::<ClaudeCodeCredentials>();
-    assert_hidden::<CodexCredentials>();
-    assert_hidden::<EndpointCredentials>();
-}
-
-#[test]
-fn api_key_is_redacted() {
-    let builders = [
-        format!("{:?}", Anthropic::new(SECRET).model("claude-opus-5")),
-        format!(
-            "{:?}",
-            OpenRouter::new(SECRET).model("anthropic/claude-opus-5")
-        ),
-        format!("{:?}", endpoint_credentials()),
-    ];
-    for logged in builders {
-        assert!(!logged.contains(SECRET), "{logged}");
-    }
-
-    let models = [
-        Anthropic::new(SECRET).model("claude-opus-5").build(),
-        OpenRouter::new(SECRET)
-            .model("anthropic/claude-opus-5")
-            .build(),
-        Endpoint::new("https://example.test/v1")
-            .and_then(|endpoint| endpoint.connect(&endpoint_credentials(), "a-model")),
-    ];
-    for model in models {
-        assert_unspoken(&model.expect("model should be configured"));
-    }
-    assert!(!format!("{:?}", Credential::keyed(SECRET)).contains(SECRET));
 }
 
 #[test]

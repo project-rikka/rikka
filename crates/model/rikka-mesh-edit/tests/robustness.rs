@@ -337,12 +337,8 @@ fn operators() -> Vec<(&'static str, EditOperator)> {
 }
 
 #[test]
-fn selection_operators_survive_corpus() {
+fn selection_operators_survive_corpus_and_samples() {
     sweep_edit("selection corpus", &corpus(), CASES, &operators());
-}
-
-#[test]
-fn selection_operators_survive_samples() {
     sweep_edit(
         "selection samples",
         &sample_fixtures(),

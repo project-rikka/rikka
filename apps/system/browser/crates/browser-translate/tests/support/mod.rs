@@ -27,16 +27,6 @@ impl Fake {
     pub(crate) fn sent(&self) -> Vec<(Vec<String>, &'static str)> {
         std::mem::take(&mut *self.sent.lock().expect("request log lock"))
     }
-
-    pub(crate) fn sizes(&self) -> Vec<usize> {
-        let mut sizes: Vec<usize> = self
-            .sent()
-            .iter()
-            .map(|(strings, _)| strings.len())
-            .collect();
-        sizes.sort_unstable();
-        sizes
-    }
 }
 
 static SERVICE: Service = Service {

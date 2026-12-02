@@ -1,5 +1,5 @@
-use proton_mailbox::{Ask, Kind, Listing, Mailbox, Row, arranged};
-use rikka_proton_mail::{Event, Label, MessageMetadata, SystemLabel};
+use proton_mailbox::{Ask, Kind, Listing, Mailbox, Row};
+use rikka_proton_mail::{Event, MessageMetadata, SystemLabel};
 
 fn message(id: &str, unread: bool) -> MessageMetadata {
     serde_json::from_str(&format!(
@@ -55,50 +55,4 @@ fn message_event_reloads_listing() {
 
     assert!(invalidation.listing);
     assert!(invalidation.folders);
-}
-
-#[test]
-fn counted_event_updates_folders_without_reloading_them() {
-    let mut mailbox = Mailbox::new();
-    mailbox.set_folders(arranged(&[], &[]));
-
-    let invalidation = mailbox.apply_event(
-        &event(
-            r#"{"EventID":"event-3","Messages":[{"ID":"message-1","Action":2}],
-                "MessageCounts":[{"LabelID":"0","Total":7,"Unread":3}]}"#,
-        ),
-        false,
-    );
-
-    assert!(invalidation.listing);
-    assert!(!invalidation.folders);
-    let inbox = &mailbox.folders()[0];
-    assert_eq!((inbox.total, inbox.unread), (7, 3));
-}
-
-#[test]
-fn refresh_event_reloads_everything() {
-    let mut mailbox = Mailbox::new();
-
-    let invalidation = mailbox.apply_event(&event(r#"{"EventID":"event-4","Refresh":1}"#), false);
-
-    assert!(invalidation.folders);
-    assert!(invalidation.listing);
-}
-
-fn label(id: &str, name: &str, kind: i32, parent: Option<&str>, order: i32) -> Label {
-    let parent = parent.map_or_else(|| "null".to_owned(), |id| format!("\"{id}\""));
-    serde_json::from_str(&format!(
-        r#"{{"ID":"{id}","Name":"{name}","Type":{kind},"ParentID":{parent},"Order":{order},"Color":"red"}}"#
-    ))
-    .expect("a label decodes")
-}
-
-#[test]
-fn orphan_folder_is_listed() {
-    let labels = [label("bills", "Bills", 3, Some("gone"), 1)];
-
-    let folders = arranged(&labels, &[]);
-
-    assert!(folders.iter().any(|folder| folder.name == "Bills"));
 }

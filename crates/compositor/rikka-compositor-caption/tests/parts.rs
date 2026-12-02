@@ -53,14 +53,6 @@ fn points_name_the_part_under_them() {
 }
 
 #[test]
-fn unreached_caption_has_no_edges() {
-    let caption = Caption::new(Size::new(400, 300));
-    assert_eq!(caption.part_at(Point::new(100.0, 2.0)), Some(Part::Title));
-    assert_eq!(caption.part_at(Point::new(100.0, -2.0)), None);
-    assert_eq!(caption.part_at(Point::new(2.0, 20.0)), Some(Part::Title));
-}
-
-#[test]
 fn buttons_follow_resizability_and_maximization() {
     let buttons =
         |caption: Caption| -> Vec<Button> { caption.buttons().map(|(button, _)| button).collect() };

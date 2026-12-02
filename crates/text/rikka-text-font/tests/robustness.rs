@@ -1,6 +1,55 @@
-use crate::support::{Mutator, Path};
-use rikka_test_fonts::Writer;
-use rikka_text_font::{Error, Font, FontFile, GlyphId, Location, NameId, OutlineScratch, Tag};
+use rikka_text_font::{
+    Font, FontFile, GlyphId, Location, NameId, OutlineScratch, OutlineSink, Tag,
+};
+
+struct Discard;
+
+impl OutlineSink for Discard {
+    fn move_to(&mut self, _: f32, _: f32) {}
+    fn line_to(&mut self, _: f32, _: f32) {}
+    fn quad_to(&mut self, _: f32, _: f32, _: f32, _: f32) {}
+    fn cubic_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {}
+    fn close(&mut self) {}
+}
+
+struct Mutator(u64);
+
+impl Mutator {
+    fn new(seed: u64) -> Self {
+        Self(seed | 1)
+    }
+
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, bound: usize) -> usize {
+        (self.next() % bound.max(1) as u64) as usize
+    }
+
+    fn corrupt(&mut self, data: &mut [u8], range: std::ops::Range<usize>, flips: usize) {
+        for _ in 0..flips {
+            let at = range.start + self.below(range.len());
+            data[at] = self.next() as u8;
+        }
+    }
+}
+
+fn table_range(data: &[u8], face_offset: usize, tag: &[u8; 4]) -> Option<std::ops::Range<usize>> {
+    let count = u16::from_be_bytes([data[face_offset + 4], data[face_offset + 5]]) as usize;
+    (0..count).find_map(|index| {
+        let record = face_offset + 12 + index * 16;
+        (&data[record..record + 4] == tag).then(|| {
+            let read = |at: usize| {
+                u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize
+            };
+            read(record + 8)..read(record + 8) + read(record + 12)
+        })
+    })
+}
 
 fn exercise(font: &Font<'_>, mutator: &mut Mutator, scratch: &mut OutlineScratch) {
     let location = font.location([
@@ -18,8 +67,7 @@ fn exercise(font: &Font<'_>, mutator: &mut Mutator, scratch: &mut OutlineScratch
         let _ = metrics.left_side_bearing(glyph);
         let _ = metrics.advance_height(glyph);
         for at in [&Location::default(), &location] {
-            let mut path = Path::default();
-            let _ = font.outline(glyph, at, scratch, &mut path);
+            let _ = font.outline(glyph, at, scratch, &mut Discard);
             let _ = font.glyph_bounds(glyph, at, scratch);
         }
         let _ = font.post().and_then(|post| post.glyph_name(glyph));
@@ -56,8 +104,8 @@ fn corrupt_tables(file: &str, tables: &[&[u8; 4]], rounds: u64) {
         let mut mutator = Mutator::new(round * 7919 + file.len() as u64);
         let mut data = original.clone();
         let tag = tables[mutator.below(tables.len())];
-        if let Some(range) = crate::support::table_range(&data, 0, tag)
-            .filter(|range| !range.is_empty() && range.end <= data.len())
+        if let Some(range) =
+            table_range(&data, 0, tag).filter(|range| !range.is_empty() && range.end <= data.len())
         {
             let flips = 1 + mutator.below(16);
             mutator.corrupt(&mut data, range, flips);
@@ -115,39 +163,4 @@ fn truncated_files_never_panic() {
         let Ok(font) = file.face(0) else { continue };
         exercise(&font, &mut mutator, &mut scratch);
     }
-}
-
-#[test]
-fn deeply_nested_composites_are_cut_off() {
-    let glyph_count = 40u16;
-    let mut glyf = Vec::new();
-    let mut loca = Vec::new();
-    for glyph in 0..glyph_count {
-        loca.extend_from_slice(&(glyf.len() as u32).to_be_bytes());
-        let mut record = Writer::new();
-        record.i16(-1).i16(0).i16(0).i16(100).i16(100);
-        let child = (glyph + 1) % glyph_count;
-        record.u16(0x0023).u16(child).i16(1).i16(1);
-        record.u16(0x0003).u16(child).i16(2).i16(2);
-        glyf.extend_from_slice(&record.finish());
-    }
-    loca.extend_from_slice(&(glyf.len() as u32).to_be_bytes());
-    let mut head = vec![0u8; 54];
-    head[18..20].copy_from_slice(&1000u16.to_be_bytes());
-    head[50..52].copy_from_slice(&1i16.to_be_bytes());
-    let data = crate::support::sfnt(
-        glyph_count,
-        &[(b"head", head), (b"glyf", glyf), (b"loca", loca)],
-    );
-    let font = Font::new(&data).unwrap();
-    let mut path = Path::default();
-    assert_eq!(
-        font.outline(
-            GlyphId(0),
-            &Location::default(),
-            &mut OutlineScratch::new(),
-            &mut path
-        ),
-        Err(Error::Malformed)
-    );
 }

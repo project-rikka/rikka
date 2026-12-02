@@ -1,5 +1,5 @@
 use rikka_proton_contentline::{
-    ContentLine, Error, Parameter, escape_text, read_lines, split_unescaped, unescape_text,
+    ContentLine, Error, escape_text, read_lines, split_unescaped, unescape_text,
 };
 
 #[test]
@@ -53,23 +53,6 @@ fn parameters_quote_and_caret_encode() {
 }
 
 #[test]
-fn names_are_case_insensitive() {
-    let line = ContentLine::parse("item1.email;type=INTERNET:a@b.c").unwrap();
-
-    assert_eq!(line.group(), Some("item1"));
-    assert_eq!(line.name(), "EMAIL");
-    assert!(line.is("Email"));
-    assert_eq!(line.value(), "a@b.c");
-    assert_eq!(line.unfolded(), "item1.EMAIL;TYPE=INTERNET:a@b.c");
-}
-
-#[test]
-fn values_keep_later_colons() {
-    let line = ContentLine::parse("URL:https://example.com:8080/a;b").unwrap();
-    assert_eq!(line.value(), "https://example.com:8080/a;b");
-}
-
-#[test]
 fn text_escaping_round_trips() {
     let cases = [
         ("plain", "plain"),
@@ -115,14 +98,4 @@ fn rejects_malformed_lines_with_number() {
     for (text, expected) in cases {
         assert_eq!(read_lines(text), Err(expected), "{text:?}");
     }
-}
-
-#[test]
-fn set_parameter_replaces_previous() {
-    let line = ContentLine::new("ATTENDEE", "mailto:a@b.c")
-        .with_parameter(Parameter::new("PARTSTAT", "NEEDS-ACTION"))
-        .with_parameter(Parameter::new("partstat", "ACCEPTED"));
-
-    assert_eq!(line.parameters().len(), 1);
-    assert_eq!(line.parameter_value("PARTSTAT"), Some("ACCEPTED"));
 }

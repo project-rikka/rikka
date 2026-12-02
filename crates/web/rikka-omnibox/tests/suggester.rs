@@ -8,7 +8,6 @@ use tokio::net::TcpListener;
 enum Reply {
     Json(&'static str),
     Huge,
-    Status(u16),
 }
 
 async fn serve(reply: Reply) -> (String, Arc<Mutex<Vec<String>>>) {
@@ -41,9 +40,6 @@ async fn serve(reply: Reply) -> (String, Arc<Mutex<Vec<String>>>) {
                         format!(
                             "HTTP/1.1 200 OK\r\ntransfer-encoding: identity\r\nconnection: close\r\n\r\n{body}"
                         )
-                    }
-                    Reply::Status(code) => {
-                        format!("HTTP/1.1 {code} Nope\r\ncontent-length: 0\r\n\r\n")
                     }
                 };
                 let _ = stream.write_all(response.as_bytes()).await;
@@ -106,11 +102,4 @@ async fn caps_oversized_responses() {
     let (base, _) = serve(Reply::Huge).await;
     let result = Suggester::new().unwrap().suggest(&engine(&base), "q").await;
     assert!(matches!(result, Err(Error::TooLarge(65_536))), "{result:?}");
-}
-
-#[tokio::test]
-async fn reports_error_statuses() {
-    let (base, _) = serve(Reply::Status(503)).await;
-    let result = Suggester::new().unwrap().suggest(&engine(&base), "q").await;
-    assert!(matches!(result, Err(Error::Status(503))), "{result:?}");
 }

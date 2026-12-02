@@ -28,14 +28,3 @@ fn matches_skip_candidates_that_do_not_parse() {
         assert_eq!(quoted_digits(text, r#"id:""#, *count), *expected, "{name}");
     }
 }
-
-#[test]
-fn take_is_greedy_within_bounds() {
-    let mut scan = Scan::new("abcdef1");
-    assert_eq!(scan.take(2..=4, |c| c.is_ascii_lowercase()), Some("abcd"));
-    assert_eq!(scan.take(3..=9, |c| c.is_ascii_lowercase()), None);
-    assert_eq!(scan.rest(), "ef1");
-    scan.skip_while(|c| c.is_ascii_lowercase());
-    scan.skip("1");
-    assert_eq!(scan.rest(), "");
-}

@@ -4,14 +4,11 @@ use std::time::{Duration, Instant};
 
 use rikka_renderer::Scene;
 use rikka_terminal::{Config, Font, Options, Report, Session, screen};
-use rikka_test_renderer::TestRenderer;
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, ScrollDelta, Size};
-use rikka_ui::{Event, Job, JobResult, Rendering, ScrollSource, State, Styled, TypedUi, Work};
+use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
+use rikka_ui::{Event, Job, JobResult, Rendering, State, Styled, TypedUi, Work};
 
 const VIEW: Size = Size::new(640.0, 400.0);
-
-const SETTLED: Duration = Duration::from_secs(2);
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -53,7 +50,6 @@ pub(crate) struct Running {
     ui: TypedUi<Window>,
     scene: Scene,
     view: Size,
-    renderer: Option<TestRenderer>,
     pub(crate) session: Rc<Session>,
 }
 
@@ -70,7 +66,6 @@ impl Running {
             ui: open_ui(&session, VIEW),
             scene: Scene::new(),
             view: VIEW,
-            renderer: None,
             session,
         };
         running.settle();
@@ -95,39 +90,13 @@ impl Running {
         self.pointer(at, PointerButton::Primary, modifiers);
     }
 
-    pub(crate) fn double_click(&mut self, at: Point) {
-        self.click(at, Modifiers::NONE);
-        self.click(at, Modifiers::NONE);
-    }
-
-    pub(crate) fn right_click(&mut self, at: Point) {
-        self.pointer(at, PointerButton::Secondary, Modifiers::NONE);
-        self.settle();
-    }
-
     pub(crate) fn settle(&mut self) {
         self.ui
             .render(Rendering::new(&mut self.scene).with_time(Instant::now()));
     }
 
-    pub(crate) fn resize(&mut self, view: Size) {
-        self.view = view;
-        self.ui.set_viewport(view, 1.0);
-        self.settle();
-    }
-
     pub(crate) fn activate(&mut self, active: bool) {
         self.ui.update(|window| window.active = active);
-        self.settle();
-    }
-
-    pub(crate) fn wheel(&mut self, back: f32) {
-        self.ui.handle_event(Event::Scroll {
-            position: Point::new(self.view.width / 2.0, self.view.height / 2.0),
-            delta: ScrollDelta::from_content(Point::new(0.0, back)),
-            modifiers: Modifiers::NONE,
-            source: ScrollSource::Wheel,
-        });
         self.settle();
     }
 
@@ -191,51 +160,5 @@ impl Running {
             );
             std::thread::sleep(POLL_INTERVAL);
         }
-    }
-
-    pub(crate) fn wait_drawn(&mut self, expected: &[&str]) -> String {
-        let deadline = Instant::now() + TIMEOUT;
-        loop {
-            self.settle();
-            let drawn = self.ui.dump();
-            if expected.iter().all(|text| drawn.contains(text)) {
-                return drawn;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "timed out waiting to draw {expected:?}, drew {drawn}",
-            );
-            std::thread::sleep(POLL_INTERVAL);
-        }
-    }
-
-    pub(crate) fn assert_drawn_like_fresh(&mut self, step: &str) {
-        self.settle();
-        let renderer = self.renderer.get_or_insert_with(|| {
-            rikka_test_renderer::renderer("rikka-terminal-test").expect("no Vulkan 1.3 device")
-        });
-        let (width, height) = (self.view.width as u32, self.view.height as u32);
-        let mut target = renderer.create_target(width, height).unwrap();
-        renderer.draw(&mut self.scene, &mut target).unwrap();
-        let drawn = renderer.read_pixels(&mut target).unwrap();
-
-        let mut fresh = open_ui(&self.session, self.view);
-        let mut scene = Scene::new();
-        let start = Instant::now();
-        fresh.render(Rendering::new(&mut scene).with_time(start));
-        fresh.render(Rendering::new(&mut scene).with_time(start + SETTLED));
-        let mut target = renderer.create_target(width, height).unwrap();
-        renderer.draw(&mut scene, &mut target).unwrap();
-        let expected = renderer.read_pixels(&mut target).unwrap();
-
-        let differing = drawn
-            .chunks(4)
-            .zip(expected.chunks(4))
-            .filter(|(drawn, expected)| drawn != expected)
-            .count();
-        assert_eq!(
-            differing, 0,
-            "{step}: {differing} pixels differ from a fresh draw"
-        );
     }
 }

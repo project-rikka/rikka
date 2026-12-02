@@ -1,7 +1,6 @@
 use rikka_apm_agc2::{Config, GainController};
 
-use crate::golden;
-use crate::support::{Synth, adaptive, run};
+use crate::support::{Synth, adaptive, golden, run};
 
 const TOLERANCE: f64 = 1e-6;
 
@@ -11,18 +10,19 @@ fn deviation(actual: f64, expected: f64) -> f64 {
 
 #[test]
 fn vad_probabilities_match_oracle() {
+    let expected = golden::<f32>("vad");
     let mut controller = GainController::new(&adaptive(50.0), 1);
     let mut worst = 0.0f64;
     run(
         &mut controller,
         &mut [Synth::new(7, 4.0, 3.0, 240)],
-        golden::VAD.len(),
+        expected.len(),
         |_| None,
         |index, _, controller| {
             let probability = controller.speech_probability().unwrap();
             worst = worst.max(deviation(
                 f64::from(probability),
-                f64::from(golden::VAD[index]),
+                f64::from(expected[index][0]),
             ));
         },
     );
@@ -34,7 +34,7 @@ struct Case {
     config: Config,
     synths: Vec<Synth>,
     external_probability: bool,
-    expected: &'static [[f64; 3]],
+    expected: Vec<Vec<f64>>,
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn gain_controller_matches_oracle() {
             config: adaptive(50.0),
             synths: vec![Synth::new(11, 2.0, 2.0, 230)],
             external_probability: false,
-            expected: &golden::MONO,
+            expected: golden("mono"),
         },
         Case {
             name: "stereo with fixed gain",
@@ -59,14 +59,14 @@ fn gain_controller_matches_oracle() {
                 Synth::new(17, 20.0, 4.0, 270),
             ],
             external_probability: false,
-            expected: &golden::STEREO,
+            expected: golden("stereo"),
         },
         Case {
             name: "given probability into the limiter",
             config: adaptive(30.0),
             synths: vec![Synth::new(19, 120.0, 8.0, 260)],
             external_probability: true,
-            expected: &golden::GIVEN,
+            expected: golden("given"),
         },
     ];
     for mut case in cases {
@@ -85,7 +85,11 @@ fn gain_controller_matches_oracle() {
                 }
             },
             |index, frame, _| {
-                let [energy, first, last] = case.expected[index];
+                let (energy, first, last) = (
+                    case.expected[index][0],
+                    case.expected[index][1],
+                    case.expected[index][2],
+                );
                 let actual: f64 = frame
                     .full(0)
                     .iter()

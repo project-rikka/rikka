@@ -103,43 +103,38 @@ fn fox_round_trips_through_glb() {
 }
 
 #[test]
-fn external_resources_round_trip() {
-    let folder = tempfile::tempdir().expect("a temporary folder");
-    let path = folder.path().join("fox.gltf");
+fn gltf_documents_embed_or_reference_their_resources() {
     let model = fox();
+    let embedded = Export::new(&model, registry())
+        .to_bytes("fox.gltf")
+        .expect("the fox is written as one document");
+    let document = String::from_utf8(embedded.bytes.clone()).expect("a text document");
+    assert!(document.contains("data:application/octet-stream;base64,"));
+    assert!(document.contains("data:image/png;base64,"));
+    let again = Import::named_bytes("fox.gltf", embedded.bytes, registry())
+        .run()
+        .expect("a document that needs nothing beside it");
+    assert_eq!(again.vertex_count(), model.vertex_count());
+    assert_eq!(again.images[0].bytes, model.images[0].bytes);
 
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let path = folder.path().join("art/fox.gltf");
+    fs::create_dir_all(folder.path().join("art")).expect("a folder for the model");
     let warnings = Export::new(&model, registry())
         .options(ExportOptions::new().embed_resources(false))
         .to_file(&path)
         .expect("the fox is written as a document and its files");
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert!(folder.path().join("fox.bin").exists());
-
+    assert!(folder.path().join("art/fox.bin").exists());
     let document = fs::read_to_string(&path).expect("the document");
     assert!(document.contains("\"uri\": \"fox.bin\""), "{document:.200}");
 
     let again = Import::open(&path, registry())
         .run()
         .expect("the written fox is read");
+    assert!(again.warnings.is_empty(), "{:?}", again.warnings);
     assert_eq!(again.images[0].bytes, model.images[0].bytes);
     assert_eq!(again.vertex_count(), model.vertex_count());
-}
-
-#[test]
-fn embedded_document_is_self_contained() {
-    let model = fox();
-    let exported = Export::new(&model, registry())
-        .to_bytes("fox.gltf")
-        .expect("the fox is written as one document");
-    let document = String::from_utf8(exported.bytes.clone()).expect("a text document");
-    assert!(document.contains("data:application/octet-stream;base64,"));
-    assert!(document.contains("data:image/png;base64,"));
-
-    let again = Import::named_bytes("fox.gltf", exported.bytes, registry())
-        .run()
-        .expect("a document that needs nothing beside it");
-    assert_eq!(again.vertex_count(), model.vertex_count());
-    assert_eq!(again.images[0].bytes, model.images[0].bytes);
 }
 
 #[test]
@@ -219,23 +214,6 @@ fn model_round_trips_losslessly() {
     };
     assert_eq!(weights.count, 1);
     assert_eq!(weights.interpolation, Interpolation::CubicSpline);
-}
-
-#[test]
-fn model_reads_sibling_files() {
-    let folder = tempfile::tempdir().expect("a temporary folder");
-    let path = folder.path().join("art/fox.gltf");
-    fs::create_dir_all(folder.path().join("art")).expect("a folder for the model");
-    Export::new(&fox(), registry())
-        .options(ExportOptions::new().embed_resources(false))
-        .to_file(&path)
-        .expect("a written fox");
-
-    let model = Import::open(&path, registry())
-        .run()
-        .expect("a fox beside its files");
-    assert!(model.warnings.is_empty(), "{:?}", model.warnings);
-    assert_eq!(model.images.len(), 1);
 }
 
 fn everything() -> Model {

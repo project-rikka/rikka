@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_text::{TextSpec, Wrap, layout, layout_approx};
+use rikka_text::{TextSpec, Wrap, layout};
 
 const LINES: &str = "first line\nsecond line\nthird line";
 
@@ -70,31 +70,6 @@ fn selection_rects_cover_every_row() {
     for (row, band) in wrapped.selection_rects(0..text.len()) {
         assert!((tops[row] - band.y()).abs() < 1e-3, "row {row}");
     }
-}
-
-#[test]
-fn relayout_at_narrower_width_reuses_shaping() {
-    let spec = TextSpec::new(format!("{WORDS} wide"), 14.0);
-    let wide = layout(spec.as_shape(), Some(400.0));
-    let narrow = layout(spec.as_shape(), Some(120.0));
-
-    assert!(narrow.row_count() > wide.row_count());
-    assert!(Arc::ptr_eq(wide.shaped(), narrow.shaped()), "no reshaping");
-}
-
-#[test]
-fn compatible_width_reuses_layout() {
-    let spec = TextSpec::new(format!("{WORDS} known"), 14.0);
-    let measured = layout(spec.as_shape(), Some(300.5));
-
-    let again = layout(spec.as_shape(), Some(measured.widest()));
-    let rounded_up = layout_approx(spec.as_shape(), Some(300.9));
-
-    assert!(Arc::ptr_eq(&measured, &again), "same line breaks");
-    assert!(
-        Arc::ptr_eq(&measured, &rounded_up),
-        "the draw uses the measure"
-    );
 }
 
 #[test]

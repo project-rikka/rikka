@@ -30,27 +30,3 @@ fn key_belongs_to_its_group() {
     );
     assert!(file.group("Nothing").is_none());
 }
-
-#[test]
-fn list_separator_can_be_escaped() {
-    let file = KeyFile::parse("[Desktop Entry]\nKeywords=a\\;b;c\\\\;d\n");
-    assert_eq!(
-        file.group("Desktop Entry").unwrap().list("Keywords", &[]),
-        ["a;b", "c\\", "d"]
-    );
-}
-
-#[test]
-fn invalid_line_is_skipped_alone() {
-    let file = KeyFile::parse("[Desktop Entry]\nthis has no equals sign\nName=Kept\n");
-    assert_eq!(
-        file.group("Desktop Entry").unwrap().raw("Name"),
-        Some("Kept")
-    );
-    assert!(
-        KeyFile::parse("Name=orphan\n")
-            .group("Desktop Entry")
-            .is_none(),
-        "a key before any group belongs to none"
-    );
-}

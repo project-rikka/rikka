@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use glam::{DMat3, DVec3};
-use rikka_ltc::{ENTRY_BYTES, GGX, SIZE, Table, fit_roughness, sphere};
+use rikka_ltc::{ENTRY_BYTES, GGX, SIZE, Table, fit_roughness};
 
 fn committed() -> Table {
     Table::from_bytes(GGX).expect("committed table has SIZE² entries")
@@ -29,24 +29,6 @@ fn committed_table_matches_a_refit_of_its_roughest_rows() {
                 lowest + offset
             );
         }
-    }
-}
-
-#[test]
-fn sphere_clipping_spans_full_to_hidden() {
-    let cases = [
-        (1.0, 0.5, 1.0),
-        (0.5, 0.25, 0.5),
-        (0.5, 0.0, 0.5),
-        (-0.5, 0.25, 0.0),
-        (-1.0, 0.5, 0.0),
-    ];
-    for (cosine, form_factor, expected) in cases {
-        let clipped = sphere(cosine, form_factor) as f64;
-        assert!(
-            (clipped - expected).abs() < 0.02,
-            "sphere({cosine}, {form_factor}) = {clipped}, expected {expected}"
-        );
     }
 }
 

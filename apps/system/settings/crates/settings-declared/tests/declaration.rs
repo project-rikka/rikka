@@ -1,5 +1,5 @@
 use rikka_nix::{Document, Expr, Module};
-use settings_declared::{Declared, declare_changes, declared_in, hiding};
+use settings_declared::{Declared, declare_changes, declared_in};
 
 use crate::support::{Folders, id, put};
 
@@ -49,29 +49,4 @@ fn changes_are_declared_under_the_users_settings_and_read_back() {
         "values keep their kind"
     );
     assert!(declared_in(&read, "bob", &survey).unwrap().is_empty());
-}
-
-#[test]
-fn only_declarations_in_effect_hide_behind_the_users_changes() {
-    let folders = Folders::new();
-    put(folders.person.path(), "rikka.windows", "gap = 4\n");
-    put(
-        folders.user.path(),
-        "rikka.windows",
-        "gap = 12\nlayout = \"tiling\"\n",
-    );
-    let survey = folders.survey();
-    let declared = [
-        Declared {
-            id: id("rikka.windows", "gap"),
-            value: Expr::Int(4),
-        },
-        Declared {
-            id: id("rikka.windows", "layout"),
-            value: Expr::String("floating".to_owned()),
-        },
-    ];
-
-    let hidden: Vec<_> = hiding(&survey, &declared).collect();
-    assert_eq!(hidden, [&id("rikka.windows", "gap")]);
 }

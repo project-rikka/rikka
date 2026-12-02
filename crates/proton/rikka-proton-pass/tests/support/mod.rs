@@ -23,7 +23,6 @@ pub(crate) struct Fixture {
     pub(crate) user: PrivateKey,
     pub(crate) address: PrivateKey,
     pub(crate) share_key: EncryptionKey,
-    pub(crate) item_key: EncryptionKey,
     pub(crate) record: Record,
 }
 
@@ -258,7 +257,6 @@ where
         user,
         address,
         share_key,
-        item_key,
         record,
     }
 }

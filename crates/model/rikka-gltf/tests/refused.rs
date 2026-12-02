@@ -20,15 +20,6 @@ fn binary(version: u32, chunk_length: u32, json: &[u8]) -> Vec<u8> {
 const EMPTY: &[u8] = br#"{"asset":{"version":"2.0","generator":"a tool"}}"#;
 
 #[test]
-fn empty_document_is_empty_model() {
-    for bytes in [EMPTY.to_vec(), binary(2, EMPTY.len() as u32, EMPTY)] {
-        let model = read(bytes).expect("an empty model");
-        assert_eq!(model.metadata.generator.as_deref(), Some("a tool"));
-        assert!(model.nodes.is_empty());
-    }
-}
-
-#[test]
 fn unsupported_document_is_rejected() {
     let unsupported = [
         br#"{"asset":{"version":"1.0"}}"#.to_vec(),

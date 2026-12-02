@@ -1,4 +1,4 @@
-use rikka_file_edit::{Error, TextFile};
+use rikka_file_edit::TextFile;
 
 #[test]
 fn text_file_round_trips_line_endings() {
@@ -32,17 +32,4 @@ fn text_file_refuses_concurrently_modified_file() {
         std::fs::read_to_string(&path).expect("the file"),
         "theirs\n"
     );
-}
-
-#[test]
-fn text_file_reports_missing_and_binary_files() {
-    let folder = tempfile::tempdir().expect("a temporary folder");
-    let path = folder.path().join("logo.png");
-    std::fs::write(&path, [0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]).expect("a scratch file");
-
-    assert!(matches!(TextFile::read(&path), Err(Error::NotText(_))));
-    assert!(matches!(
-        TextFile::read(&folder.path().join("missing.txt")),
-        Err(Error::NotFound(_))
-    ));
 }

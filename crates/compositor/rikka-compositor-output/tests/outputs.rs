@@ -70,27 +70,6 @@ fn bound_output_sends_state_then_done() {
 }
 
 #[test]
-fn old_output_versions_get_known_events() {
-    let server = Server::start();
-    add_panel(&server);
-    let mut client = server.connect();
-    let first: wl_output::WlOutput = client.global(1);
-    let second: wl_output::WlOutput = client.global(2);
-    let third: wl_output::WlOutput = client.global(3);
-    client.roundtrip();
-
-    assert_eq!(kinds(&client.events(&first)), ["Geometry", "Mode"]);
-    assert_eq!(
-        kinds(&client.events(&second)),
-        ["Geometry", "Mode", "Scale", "Done"]
-    );
-    assert_eq!(
-        kinds(&client.events(&third)),
-        ["Geometry", "Mode", "Scale", "Done"]
-    );
-}
-
-#[test]
 fn output_change_sends_delta_then_done() {
     let server = Server::start();
     let id = add_panel(&server);

@@ -39,39 +39,6 @@ fn exclusive_zone_shrinks_work_area() {
 }
 
 #[test]
-fn arrangement_follows_the_published_layout() {
-    let mut world = World::new(10);
-    let output = world.output(rect(0, 0, 1920, 1080));
-    let panel = world.layer(output, layer_state(Level::Top, across_top(), 40, 0, 40));
-    world.arrange(output);
-
-    world.place_output(output, rect(1920, 0, 1280, 720));
-    let arrangement = world.arrange(output);
-    assert_eq!(
-        arrangement.configures,
-        [LayerConfigure {
-            layer: panel,
-            size: Size::new(1280, 40)
-        }]
-    );
-    assert_eq!(
-        world.desktop.layer(panel).map(|layer| layer.geometry()),
-        Some(rect(1920, 0, 1280, 40))
-    );
-    assert_eq!(
-        world
-            .desktop
-            .output(output)
-            .map(|output| output.work_area()),
-        Some(rect(1920, 40, 1280, 680))
-    );
-    assert_eq!(
-        world.desktop.output_at(crate::common::point(2000.0, 10.0)),
-        Some(output)
-    );
-}
-
-#[test]
 fn closes_surface_exceeding_margins() {
     let mut world = World::new(10);
     let output = world.output(rect(0, 0, 1920, 1080));

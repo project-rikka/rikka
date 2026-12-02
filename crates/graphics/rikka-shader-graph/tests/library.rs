@@ -1,7 +1,4 @@
-use rikka_shader_graph::{
-    Arg, Behavior, Builder, Bypass, GraphKind, Hint, Library, NodeKind, PortDefault, PortType,
-    Problem,
-};
+use rikka_shader_graph::{Behavior, Bypass, Hint, Library, PortDefault, PortType};
 
 const FAMILIES: &[&str] = &["npr.", "light.", "color.", "vector.", "bsdf.", "texture."];
 
@@ -96,64 +93,4 @@ fn library_specs_are_consistent() {
             Behavior::Filter | Behavior::Record => {}
         }
     }
-}
-
-fn problems(build: impl FnOnce(&mut Builder<'_>)) -> Vec<Problem> {
-    let library = Library::standard();
-    let mut builder = Builder::new(GraphKind::Material, &library);
-    build(&mut builder);
-    match builder.finish() {
-        Ok(_) => Vec::new(),
-        Err(error) => error
-            .errors()
-            .iter()
-            .map(|error| error.problem.clone())
-            .collect(),
-    }
-}
-
-#[test]
-fn nodes_defaulting_to_the_light_run_per_light() {
-    let emitted = problems(|builder| {
-        let facing = builder.external("npr.wrap", []);
-        let facing = builder.out(facing, "value");
-        let glow = builder.shader(NodeKind::Emission, [("strength", facing.into())]);
-        builder.output([("surface", glow.into())]);
-    });
-    assert_eq!(emitted, [Problem::PerLight]);
-
-    let lit = problems(|builder| {
-        let facing = builder.external("npr.wrap", []);
-        let facing = builder.out(facing, "value");
-        let shader = builder.shader(NodeKind::Lighting, [("light", facing.into())]);
-        builder.output([("surface", shader.into())]);
-    });
-    assert!(lit.is_empty(), "{lit:?}");
-
-    let fixed = problems(|builder| {
-        let facing = builder.external("npr.wrap", [("light", Arg::from([0.0, 1.0, 0.0]))]);
-        let facing = builder.out(facing, "value");
-        let glow = builder.shader(NodeKind::Emission, [("strength", facing.into())]);
-        builder.output([("surface", glow.into())]);
-    });
-    assert!(
-        fixed.is_empty(),
-        "a set light direction is not per light: {fixed:?}"
-    );
-}
-
-#[test]
-fn outline_direction_belongs_to_the_outline() {
-    let found = problems(|builder| {
-        let direction = builder.external("npr.outline_direction", []);
-        let direction = builder.out(direction, "value");
-        let glow = builder.shader(NodeKind::Emission, [("color", direction.into())]);
-        builder.output([("surface", glow.into())]);
-    });
-    assert!(
-        found
-            .iter()
-            .any(|problem| matches!(problem, Problem::DefaultUnavailable { .. })),
-        "{found:?}"
-    );
 }

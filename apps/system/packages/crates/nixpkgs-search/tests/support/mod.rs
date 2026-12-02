@@ -3,8 +3,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-pub(crate) const LOOKUP_JSON: &[u8] = include_bytes!("../lookup.json");
-
 const SCRIPT: &str = r#"#!/bin/sh
 printf '%s\n' "$@" > "FOLDER/args"
 cat "FOLDER/stdout"

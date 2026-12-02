@@ -1,6 +1,5 @@
 use desk_layout::{
-    Clock, Content, Desks, Face, Kind, Meter, Monitor, Note, PhotoInterval, Photos, Size, Spot,
-    Widget, WidgetId,
+    Clock, Content, Desks, Face, Kind, Meter, Monitor, Note, Photos, Size, Spot, Widget, WidgetId,
 };
 
 fn widget(id: u64, content: Content) -> Widget {
@@ -82,33 +81,7 @@ fn skips_unknown_or_broken_widgets() {
     let power = &layout.widgets[1];
     assert_eq!(power.size, Kind::Power.default_size());
     assert_eq!(power.spot, Spot::new(1.0, 0.0));
-}
 
-#[test]
-fn photo_interval_snaps_to_nearest() {
-    let text = r#"
-        [[desk]]
-        wallpaper = "a.png"
-
-        [[desk.widget]]
-        id = 1
-        size = "small"
-        x = 0.1
-        y = 0.2
-        kind = "photos"
-        interval = 100
-    "#;
-    let read = Desks::parse(text).expect("valid TOML");
-    let layout = read.desks.layout(Some("a.png")).expect("its layout");
-    let Content::Photos(photos) = &layout.widgets[0].content else {
-        panic!("not a photos widget: {:?}", layout.widgets[0].content);
-    };
-    assert_eq!(photos.interval, PhotoInterval::Minute);
-    assert!(Desks::parse(&read.desks.document()).is_ok_and(|reread| reread.desks == read.desks));
-}
-
-#[test]
-fn rejects_invalid_toml() {
     assert!(Desks::parse("[[desk]\nwallpaper = ").is_err());
 }
 

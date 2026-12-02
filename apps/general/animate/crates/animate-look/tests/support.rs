@@ -1,38 +1,14 @@
 use std::collections::BTreeMap;
 
-use animate_look::{Look, Plans, Resolver, World, shared_library, world_outputs};
+use animate_look::{Resolver, World, shared_library, world_outputs};
 use rikka_gpu::TextureId;
-use rikka_renderer_3d::{
-    Bounds, LightProfileId, Literal, PanoramaSun, ParameterKind, ParameterSpec, TextureBinding,
-    TextureKind,
-};
+use rikka_renderer_3d::{LightProfileId, PanoramaSun, ParameterSpec, TextureBinding, TextureKind};
 use rikka_shader_graph::{
     Builder, Env, Graph, GraphKind, Library, NodeKind, SocketRef, SocketValue,
 };
 
 pub(crate) fn library() -> &'static Library {
     shared_library()
-}
-
-pub(crate) fn spec(name: &str, kind: ParameterKind, default: Literal) -> ParameterSpec {
-    ParameterSpec {
-        name: name.to_owned(),
-        kind,
-        offset: 0,
-        default,
-        range: Some(Bounds {
-            low: 0.0,
-            high: 1.0,
-        }),
-        soft_range: None,
-        group: None,
-        order: 0,
-        label: None,
-        hints: Vec::new(),
-        presets: Vec::new(),
-        feature: None,
-        role: None,
-    }
 }
 
 #[derive(Default)]
@@ -103,11 +79,4 @@ pub(crate) fn world_at(graph: &Graph, time: f32) -> World {
         sockets: &sockets,
     }))
     .expect("a typed world")
-}
-
-pub(crate) fn evaluated_world(look: &Look, frame: f32) -> World {
-    Plans::default()
-        .evaluate(look, library(), frame, frame / 30.0)
-        .expect("the look evaluates")
-        .world
 }

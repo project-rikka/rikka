@@ -44,7 +44,6 @@ rikka_test(
         "//apps/system/ade/crates/ade-test-mcp",
         "//crates/desktop/rikka-test-keyring",
         "//crates/foundation/rikka-net",
-        "@crates//:futures-util",
         "@crates//:tempfile",
         "@crates//:tokio",
     ],

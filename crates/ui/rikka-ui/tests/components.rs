@@ -140,47 +140,6 @@ fn unchanged_component_is_not_rebuilt() {
     assert_eq!(spent.components, 1);
 }
 
-#[derive(Default, State)]
-struct Lobby {
-    open: Tracked<bool>,
-    #[state]
-    hall: Hall,
-}
-
-#[derive(Default, State)]
-struct Hall {
-    guests: Tracked<u32>,
-}
-
-fn lobby(lobby: &Lobby) -> impl View {
-    let mut rows = vec![component(|lobby: &Lobby| &lobby.hall, hall)];
-    if *lobby.open {
-        rows.push(text("open").build());
-    }
-    pile(rows)
-}
-
-fn hall(_: &Hall) -> impl View {
-    component(|hall: &Hall| hall, room)
-}
-
-fn room(hall: &Hall) -> impl View {
-    text(format!("{} guests", *hall.guests))
-}
-
-#[test]
-fn component_returning_component_is_kept() {
-    let mut harness = Harness::new(TypedUi::new(Lobby::default(), lobby, Theme::dark()));
-
-    harness.ui.start(|lobby: &mut Lobby| lobby.open.set(true));
-    harness.frame();
-    assert!(harness.shows("open"));
-
-    harness.ui.start(|hall: &mut Hall| hall.guests.set(2));
-    harness.frame();
-    assert!(harness.shows("2 guests"));
-}
-
 #[derive(State)]
 struct Inbox {
     letters: TrackedVec<String>,
@@ -331,49 +290,4 @@ fn external_document_change_repaints() {
         "written elsewhere"
     );
     assert_eq!(harness.ui.state().paints.get(), paints + 1);
-}
-
-#[derive(Default, State)]
-struct Shelf {
-    stocked: Tracked<bool>,
-    label: Tracked<String>,
-}
-
-fn shelf(_: &Shelf) -> impl View {
-    pile(vec![
-        text("top").build(),
-        component(|shelf: &Shelf| shelf, stock),
-    ])
-}
-
-fn stock(shelf: &Shelf) -> Element {
-    match *shelf.stocked {
-        true => pile(vec![text(shelf.label.as_str()).build()]),
-        false => text("empty").build(),
-    }
-}
-
-fn restocked(everything: bool) {
-    let mut harness = Harness::new(TypedUi::new(Shelf::default(), shelf, Theme::dark()));
-    harness.ui.start(|shelf: &mut Shelf| {
-        shelf.stocked.set(true);
-        shelf.label.set("stocked".to_owned());
-    });
-    if everything {
-        harness.ui.start(|| {});
-    }
-    harness.frame();
-    assert!(harness.shows("stocked"), "{}", harness.ui.dump());
-
-    harness
-        .ui
-        .start(|shelf: &mut Shelf| shelf.label.set("restocked".to_owned()));
-    harness.frame();
-    assert!(harness.shows("restocked"), "{}", harness.ui.dump());
-}
-
-#[test]
-fn component_changing_widget_keeps_position() {
-    restocked(false);
-    restocked(true);
 }

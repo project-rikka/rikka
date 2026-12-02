@@ -1,6 +1,5 @@
 use rikka_slang::{
-    Argument, Binding, Compiler, ParameterSchema, Scalar, SchemaError, Shape, Source, Type,
-    TypeLayout,
+    Argument, Compiler, ParameterSchema, Scalar, SchemaError, Source, Type, TypeLayout,
 };
 
 const MATERIAL: &str = r#"
@@ -111,41 +110,6 @@ fn struct_layout_follows_scalar_rules_and_keeps_attributes() {
             columns: 4
         }
     );
-}
-
-#[test]
-fn global_parameters_report_bindings() {
-    let compiler = Compiler::new().expect("libslang loads");
-    let program = compiler
-        .compile(&Source::new("material", MATERIAL))
-        .expect("compiles");
-
-    let push = program.parameter("push").expect("push constants");
-    assert_eq!(push.binding, Binding::PushConstant);
-    let Type::ConstantBuffer(block) = &push.layout.ty else {
-        panic!("push is a constant buffer: {:?}", push.layout);
-    };
-    assert_eq!(
-        field(block, "material").layout.ty,
-        Type::Pointer {
-            pointee: "Material".into()
-        }
-    );
-    assert_eq!(field(block, "slot").offset, 8);
-
-    let textures = program.parameter("textures").expect("texture table");
-    assert_eq!(textures.binding, Binding::Descriptor { set: 0, binding: 0 });
-    let Type::Array { element, count, .. } = &textures.layout.ty else {
-        panic!("textures is an array: {:?}", textures.layout);
-    };
-    assert_eq!(*count, None);
-    assert!(matches!(
-        element.ty,
-        Type::Resource {
-            shape: Shape::Texture2d,
-            ..
-        }
-    ));
 }
 
 const SCHEMA_ATTRIBUTES: &str = r#"

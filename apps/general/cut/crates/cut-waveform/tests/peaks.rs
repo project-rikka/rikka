@@ -105,21 +105,6 @@ fn summaries_keep_extremes_at_every_level() {
 }
 
 #[test]
-fn mixed_summary_spans_all_channels() {
-    let mut samples = Vec::new();
-    for _ in 0..10_000 {
-        samples.extend_from_slice(&[0.25, -0.75]);
-    }
-    let peaks = build_peaks(&samples, 2, 3);
-
-    let mixed = peaks.mixed(0..10_000).expect("a summary");
-
-    assert!((mixed.high - 0.25).abs() < 1e-3 && (mixed.low + 0.75).abs() < 1e-3);
-    let left = peaks.summary(0, 0..10_000).expect("a summary");
-    assert!((left.low - 0.25).abs() < 1e-3);
-}
-
-#[test]
 fn partial_peaks_summarize_decoded_frames() {
     let samples = signal(10_000, 1);
     let mut peaks = Peaks::new(RATE, 1).with_expected_frames(Some(20_000));

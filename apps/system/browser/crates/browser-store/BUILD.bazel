@@ -21,7 +21,6 @@ rikka_test(
     deps = [
         ":browser-store",
         "@crates//:rusqlite",
-        "@crates//:serde",
         "@crates//:tempfile",
     ],
 )

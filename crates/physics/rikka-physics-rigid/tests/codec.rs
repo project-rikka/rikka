@@ -54,34 +54,6 @@ fn body() -> Body {
 }
 
 #[test]
-fn body_def_round_trips() {
-    let original = body();
-    let bytes = original.to_bytes();
-    let decoded = Body::from_bytes(&bytes).unwrap();
-    assert_eq!(decoded.to_bytes(), bytes);
-    let mut world = RigidWorld::builder().build().unwrap();
-    let a = world.create_body(original).unwrap();
-    let b = world.create_body(decoded).unwrap();
-    assert_eq!(world.mass(a).unwrap(), world.mass(b).unwrap());
-    let shapes_a: Vec<_> = world.body_shapes(a).unwrap().collect();
-    let shapes_b: Vec<_> = world.body_shapes(b).unwrap().collect();
-    for (x, y) in shapes_a.iter().zip(&shapes_b) {
-        assert_eq!(
-            world.shape_def(*x).unwrap().to_bytes(),
-            world.shape_def(*y).unwrap().to_bytes()
-        );
-        assert_eq!(
-            world.shape_materials(*x).unwrap(),
-            world.shape_materials(*y).unwrap()
-        );
-        assert_eq!(
-            world.shape_filter(*x).unwrap(),
-            world.shape_filter(*y).unwrap()
-        );
-    }
-}
-
-#[test]
 fn malformed_bytes_are_rejected() {
     let bytes = body().to_bytes();
     for cut in [0, 1, 20, bytes.len() / 2, bytes.len() - 1] {

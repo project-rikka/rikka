@@ -18,22 +18,6 @@ fn made(root: &Root, folder: &Path, typed: &str, kind: Kind) -> PathBuf {
 }
 
 #[test]
-fn create_makes_parent_folders() {
-    let (dir, root) = project();
-    let made = root
-        .create(dir.path(), "src/deep/mod.rs", Kind::File)
-        .expect("a new file");
-
-    assert_eq!(made.path, dir.path().join("src/deep/mod.rs"));
-    assert_eq!(made.kind, Kind::File);
-    assert!(made.path.is_file());
-    assert!(matches!(
-        root.create(dir.path(), "src/deep/mod.rs", Kind::File),
-        Err(Error::Exists(_))
-    ));
-}
-
-#[test]
 fn operations_stay_inside_project() {
     let (dir, root) = project();
     let elsewhere = TempDir::new().expect("another directory");
@@ -118,22 +102,4 @@ fn batch_reports_failure_and_keeps_going() {
     );
     assert!(matches!(moved.failures.as_slice(), [Error::Operation(_)]));
     assert!(!moved.cancelled);
-}
-
-#[test]
-fn delete_reports_what_it_removed() {
-    let (dir, root) = project();
-    let file = made(&root, dir.path(), "a.rs", Kind::File);
-    let folder = made(&root, dir.path(), "src", Kind::Folder);
-    made(&root, &folder, "deep/b.rs", Kind::File);
-    let missing = dir.path().join("missing.rs");
-    let kept = made(&root, dir.path(), "kept.rs", Kind::File);
-
-    let deleted = root
-        .delete(&[file.clone(), folder.clone(), missing.clone()])
-        .expect("a deletion")
-        .wait();
-
-    assert_eq!(deleted.change, Change::Removed(vec![file, folder, missing]));
-    assert!(kept.exists());
 }

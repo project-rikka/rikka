@@ -21,9 +21,5 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-notify",
-        "//crates/daemons/rikka-notifications",
-        "//crates/foundation/rikka-test-bus",
-        "@crates//:futures-util",
-        "@crates//:tokio",
     ],
 )

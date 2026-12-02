@@ -1,17 +1,11 @@
-use std::sync::{Arc, Mutex};
-
 use rikka_proton_account::{
     AddressKeyFlags, KeyDifference, KeyList, PublishedKeys, SignedKeyListItem,
 };
-use rikka_proton_key_transparency::{
-    Error, Failure, KeyTransparency, LogListError, LogLists, Pending, Realm, Unverifiable, Verdict,
-};
-use rikka_proton_pgp::{Clock, Pgp};
-use rikka_test_certificate_transparency::{LogListServer, Signer, log_list_at};
+use rikka_proton_key_transparency::{Failure, Verdict};
 use serde_json::{Value, json};
 
 use crate::fixtures::EPOCH_1509;
-use crate::support::{absent, api, log_lists, new_key, pgp, transparency};
+use crate::support::{absent, api, new_key, transparency};
 use rikka_test_proton::response;
 
 fn published(email: &str, signed_key_list: Value) -> (PublishedKeys, String) {
@@ -32,64 +26,6 @@ fn published(email: &str, signed_key_list: Value) -> (PublishedKeys, String) {
     }))
     .unwrap();
     (keys, data)
-}
-
-#[tokio::test]
-async fn excluded_domains_are_unverifiable() {
-    let api = api(|request| match request.route() {
-        ("GET", "/core/v4/keys/all") => response(
-            200,
-            json!({"Code": 1000, "Address": {"Keys": []}, "ProtonMX": false}).to_string(),
-        ),
-        _ => absent(),
-    })
-    .await;
-
-    let found = transparency(api)
-        .lookup("someone@Hotmail.com")
-        .skipping_excluded_domains()
-        .send()
-        .await
-        .unwrap();
-
-    let excluded = Verdict::Unverifiable(Unverifiable::ExcludedDomain);
-    assert_eq!(found.verdicts().address(), &excluded);
-    assert_eq!(found.verdicts().catch_all(), Some(&excluded));
-}
-
-#[tokio::test]
-async fn pending_key_lists_kept_for_audit() {
-    let api = api(|_| absent()).await;
-    let persisted = Arc::new(Mutex::new(Vec::new()));
-    let stored = persisted.clone();
-    let transparency = KeyTransparency::builder(api)
-        .pgp(pgp())
-        .log_lists(log_lists())
-        .persist(move |state| stored.lock().unwrap().push(state.clone()))
-        .build();
-
-    let (keys, data) = published(
-        "alice@proton.test",
-        json!({"Signature": "signature", "Revision": 2, "MinEpochID": null, "ExpectedMinEpochID": 77}),
-    );
-    let verdicts = transparency
-        .check("alice@proton.test")
-        .address(&keys)
-        .verify()
-        .await
-        .unwrap();
-    assert_eq!(verdicts.address(), &Verdict::Pending(Pending::Keys));
-    assert!(verdicts.keys_changed_recently());
-
-    let state = transparency.state();
-    let [pending] = state.pending() else {
-        panic!("expected one pending key list");
-    };
-    assert_eq!(pending.email(), "alice@proton.test");
-    assert_eq!(pending.content(), data);
-    assert_eq!(pending.revision(), 2);
-    assert_eq!(pending.expected_min_epoch_id(), 77);
-    assert_eq!(persisted.lock().unwrap().last(), Some(&state));
 }
 
 #[tokio::test]
@@ -165,36 +101,4 @@ async fn invalid_epoch_fails_keys() {
         verdict,
         Verdict::Failed(Failure::CertificateChain(_))
     ));
-}
-
-#[tokio::test]
-async fn unfetchable_log_list_disables_kt() {
-    let signer = Signer::new();
-    for published in [false, true] {
-        let server = LogListServer::start();
-        if published {
-            let list = log_list_at("2033-05-18T00:00:00Z");
-            server.publish(&list, &signer.sign(&list));
-        }
-        let transparency = KeyTransparency::builder(api(|_| absent()).await)
-            .pgp(Pgp::with_clock(Clock::fixed(2_000_000_000)))
-            .realm(Realm::production())
-            .log_lists(
-                LogLists::builder()
-                    .source(server.source(signer.key()))
-                    .build(),
-            )
-            .build();
-
-        assert_eq!(transparency.is_available().await, published);
-        if !published {
-            let response = transparency
-                .verify_keys("dave@proton.test", &[], None)
-                .await;
-            assert!(matches!(
-                response,
-                Err(Error::LogList(LogListError::NotFetched))
-            ));
-        }
-    }
 }

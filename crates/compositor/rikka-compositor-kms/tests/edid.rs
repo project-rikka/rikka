@@ -38,10 +38,7 @@ fn edid_names_monitor_or_product_code() {
     let unnamed = Edid::parse(&edid(None, None)).expect("valid");
     assert_eq!(unnamed.model, "0x40A1");
     assert_eq!(unnamed.serial, None);
-}
 
-#[test]
-fn truncated_edid_yields_nothing() {
     assert_eq!(Edid::parse(&[0; 64]), None);
 }
 

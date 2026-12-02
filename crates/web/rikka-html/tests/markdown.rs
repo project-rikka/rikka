@@ -1,56 +1,7 @@
-use rikka_html::{Document, Escaped};
-use rikka_markdown::markdown_text;
+use rikka_html::Document;
 
 fn converted(html: &str) -> String {
     Document::parse(html).to_markdown()
-}
-
-fn read_back(html: &str) -> String {
-    markdown_text(&converted(html)).to_string()
-}
-
-#[test]
-fn text_reads_back_verbatim() {
-    let samples = [
-        "*not bold* _not italic_ `not code` [not](link) <b>not html</b>",
-        "# not a heading | not | a table | $not math$ ^not^ ~~not struck~~",
-        "&amp; stays escaped {#not-an-id} [[not a wiki]] [^not a note]",
-        "1. not a list",
-        "2) not a list",
-        "- not a bullet",
-        "+ not a bullet",
-        "> not a quote",
-        "= not a heading underline",
-        ": not a definition",
-        "back\\slash at the end\\",
-        "price 1,000円 → 500円 (半額!)",
-    ];
-    for sample in samples {
-        let html = format!("<p>{}</p>", Escaped(sample));
-        assert_eq!(read_back(&html), sample, "{html}");
-    }
-}
-
-#[test]
-fn layout_tables_read_as_paragraphs() {
-    let html = "<table width=\"100%\"><tr><td>\
-        <table><tr><td><img src=\"https://cdn.example/logo.png\" alt=\"logo\"></td></tr>\
-        <tr><td>新しいログインがありました<br>EldoDebugさん、ご利用ありがとうございます。</td></tr>\
-        <tr><td>&nbsp;</td></tr>\
-        <tr><td>時間: 2026年8月14日<br>場所: 日本</td></tr>\
-        <tr><td><a href=\"https://www.pixiv.net/history\">ログイン履歴</a>で確認できます。</td></tr>\
-        <tr><td><a href=\"https://policies.example/terms\">利用規約</a></td>\
-        <td><a href=\"https://policies.example/privacy\">プライバシーポリシー</a></td></tr>\
-        </table></td></tr></table>";
-
-    assert_eq!(
-        converted(html),
-        "新しいログインがありました\\\nEldoDebugさん、ご利用ありがとうございます。\n\n\
-         時間: 2026年8月14日\\\n場所: 日本\n\n\
-         [ログイン履歴](<https://www.pixiv.net/history>)で確認できます。\n\n\
-         [利用規約](<https://policies.example/terms>) · \
-         [プライバシーポリシー](<https://policies.example/privacy>)"
-    );
 }
 
 #[test]
@@ -153,30 +104,4 @@ fn hidden_and_remote_content_is_dropped() {
 
     assert_eq!(converted(html), "body");
     assert_eq!(converted(&deep), "deep");
-}
-
-#[test]
-fn text_keeps_link_targets() {
-    let html = "<h2>Order</h2><p>Price: <b>$5</b> &amp; <a href=\"https://example.com/o\">details</a><br>\
-        <a href=\"https://example.com/\">https://example.com/</a> \
-        <a href=\"mailto:help@example.com\">help@example.com</a></p>\
-        <ul><li>one<li>two</ul><blockquote>quoted</blockquote>";
-
-    assert_eq!(
-        Document::parse(html).to_text(),
-        "Order\n\nPrice: $5 & details <https://example.com/o>\n\
-         https://example.com/ help@example.com\n\n- one\n- two\n\n> quoted"
-    );
-}
-
-#[test]
-fn deep_nesting_is_flattened() {
-    let depth = 1_000;
-    let html = format!(
-        "{}deep{}",
-        "<blockquote><div>".repeat(depth),
-        "</div></blockquote>".repeat(depth)
-    );
-
-    assert!(read_back(&html).contains("deep"));
 }

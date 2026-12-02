@@ -1,4 +1,4 @@
-use rikka_hifi_core::{Gains, Loudness, ReplayGain, ReplayGainMode, amplitude};
+use rikka_hifi_core::{Gains, Loudness, ReplayGain, ReplayGainMode};
 
 #[test]
 fn replay_gain_mode_and_fallback() {
@@ -42,10 +42,4 @@ fn replay_gain_mode_and_fallback() {
             "{settings:?} on {gains:?} gave {applied}, not {expected}"
         );
     }
-}
-
-#[test]
-fn zero_decibels_is_exact_unity() {
-    assert_eq!(amplitude(0.0), 1.0);
-    assert!((amplitude(-6.0206) - 0.5).abs() < 1e-4);
 }

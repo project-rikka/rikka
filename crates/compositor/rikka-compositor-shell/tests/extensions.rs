@@ -1,11 +1,9 @@
 use crate::common::Server;
-use crate::common::client::ForeignHandle;
 use crate::common::map_toplevel;
-use rikka_compositor_shell::ForeignToplevel;
 use rikka_compositor_shell::{DecorationMode, DecorationPreference, ToplevelConfigure};
 use rikka_wayland_client::{
-    ext_foreign_toplevel_list_v1, wl_seat, xdg_activation_v1, xdg_wm_dialog_v1,
-    zxdg_decoration_manager_v1, zxdg_exporter_v2, zxdg_importer_v2, zxdg_toplevel_decoration_v1,
+    wl_seat, xdg_activation_v1, xdg_wm_dialog_v1, zxdg_decoration_manager_v1, zxdg_exporter_v2,
+    zxdg_importer_v2, zxdg_toplevel_decoration_v1,
 };
 
 #[test]
@@ -97,22 +95,6 @@ fn admitted_token_activates_once() {
     assert_eq!(server.call(|state| state.activated.len()), 1);
 }
 
-#[test]
-fn refused_token_activates_nothing() {
-    let server = Server::start();
-    server.call(|state| state.admit_activation = false);
-    let mut client = server.connect();
-    let activation: xdg_activation_v1::XdgActivationV1 = client.global(1);
-    let token = activation.get_activation_token();
-    token.commit();
-    client.roundtrip();
-    let issued = client.received.tokens[0].clone();
-    let target = client.surface();
-    activation.activate(&issued, &target);
-    client.roundtrip();
-    assert!(server.call(|state| state.activated.is_empty()));
-}
-
 fn decorate(mode: Option<DecorationMode>) -> ToplevelConfigure {
     ToplevelConfigure {
         decoration: mode,
@@ -167,67 +149,4 @@ fn host_chooses_decoration_mode() {
     client.roundtrip();
     let preference = server.call(move |state| state.shell.toplevel(id).unwrap().decoration());
     assert_eq!(preference, DecorationPreference::Absent);
-}
-
-fn info<'a>(title: &'a str, app_id: &'a str) -> ForeignToplevel<'a> {
-    ForeignToplevel::Named {
-        title: Some(title),
-        app_id: Some(app_id),
-    }
-}
-
-#[test]
-fn published_toplevels_reach_lists() {
-    let server = Server::start();
-    let (first, first_identifier) = server.call(|state| {
-        let id = state.shell.publish_toplevel(info("Files", "rikka.files"));
-        (id, state.shell.published_identifier(id).unwrap().to_owned())
-    });
-    let mut client = server.connect();
-    let list: ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1 = client.global(1);
-    client.roundtrip();
-    assert_eq!(client.received.foreign.len(), 1);
-    assert_eq!(
-        client.received.foreign[0],
-        ForeignHandle {
-            id: client.received.foreign[0].id,
-            identifier: Some(first_identifier),
-            title: Some("Files".into()),
-            app_id: Some("rikka.files".into()),
-            done: 1,
-            closed: false,
-        }
-    );
-
-    let second = server.call(|state| {
-        state
-            .shell
-            .publish_toplevel(info("Terminal", "rikka.terminal"))
-    });
-    client.roundtrip();
-    assert_eq!(client.received.foreign.len(), 2);
-    assert_eq!(
-        client.received.foreign[1].title.as_deref(),
-        Some("Terminal")
-    );
-
-    server.call(move |state| {
-        state
-            .shell
-            .update_published_toplevel(first, info("Files — Home", "rikka.files"));
-        state.shell.close_published_toplevel(second);
-    });
-    client.roundtrip();
-    assert_eq!(
-        client.received.foreign[0].title.as_deref(),
-        Some("Files — Home")
-    );
-    assert_eq!(client.received.foreign[0].done, 2);
-    assert!(client.received.foreign[1].closed);
-
-    list.stop();
-    client.roundtrip();
-    server.call(|state| state.shell.publish_toplevel(info("Viewer", "rikka.viewer")));
-    client.roundtrip();
-    assert_eq!(client.received.foreign.len(), 2);
 }

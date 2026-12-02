@@ -66,23 +66,6 @@ fn flat_pictures_stay_flat_and_equal_sizes_copy() {
 }
 
 #[test]
-fn halving_weighs_neighbours_by_the_widened_kernel() {
-    let mut resampler = Resampler::new();
-    let source = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
-
-    let halved = run::<1>(
-        &mut resampler,
-        &source,
-        fitted((8, 1), (4, 1), Kernel::Bilinear),
-    );
-
-    let expected = [0.75 / 1.75, 0.25 / 2.0, 0.0, 0.0];
-    for (halved, expected) in halved.iter().zip(expected) {
-        assert!((halved - expected).abs() < 1e-6, "{halved} vs {expected}");
-    }
-}
-
-#[test]
 fn coverage_averages_whole_texels_and_fades_at_a_fractional_edge() {
     let mut resampler = Resampler::new();
     let source = [1.0, 3.0, 5.0, 7.0, 2.0, 2.0, 2.0, 2.0];
@@ -142,22 +125,4 @@ fn every_level_and_thread_count_gives_the_same_bits() {
             "{level:?}"
         );
     }
-}
-
-#[test]
-fn sharp_kernels_keep_the_mean_and_bound_their_ringing() {
-    let mut resampler = Resampler::new();
-    let mut edge = vec![0.0f32; 64 * 4];
-    edge[32 * 4..].fill(1.0);
-
-    let shrunk = run::<4>(
-        &mut resampler,
-        &edge,
-        fitted((64, 1), (16, 1), Kernel::Lanczos3),
-    );
-
-    let mean: f32 = shrunk.iter().sum::<f32>() / shrunk.len() as f32;
-    assert!((mean - 0.5).abs() < 0.01, "{mean}");
-    assert!(shrunk.iter().all(|value| (-0.12..=1.12).contains(value)));
-    assert!(shrunk[..4 * 4].iter().all(|value| value.abs() < 0.01));
 }

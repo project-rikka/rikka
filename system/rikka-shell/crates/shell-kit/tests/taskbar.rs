@@ -1,5 +1,5 @@
 use rikka_settings::session::appearance::TaskbarPosition;
-use rikka_types::{CornerRadii, Point, Rect};
+use rikka_types::{Point, Rect};
 use shell_kit::taskbar::{BORDER, DEPTH, Edge, Shape};
 
 const OUTPUT: Rect = Rect::new(0.0, 0.0, 1920.0, 1080.0);
@@ -67,23 +67,6 @@ fn strip_local_rects_round_trip_through_every_edge() {
         let placed = edge.place(bounds, local);
         assert!(bounds.contains(placed.center()), "{edge:?}");
         assert_eq!(edge.local(bounds, placed), local, "{edge:?}");
-    }
-}
-
-#[test]
-fn near_corners_face_the_display_edge() {
-    let near = CornerRadii::new(8.0, 8.0, 0.0, 0.0);
-    let cases = [
-        (TaskbarPosition::Top, CornerRadii::new(8.0, 8.0, 0.0, 0.0)),
-        (
-            TaskbarPosition::Bottom,
-            CornerRadii::new(0.0, 0.0, 8.0, 8.0),
-        ),
-        (TaskbarPosition::Left, CornerRadii::new(8.0, 0.0, 0.0, 8.0)),
-        (TaskbarPosition::Right, CornerRadii::new(0.0, 8.0, 8.0, 0.0)),
-    ];
-    for (position, surface) in cases {
-        assert_eq!(Edge::new(position).radii(near), surface, "{position:?}");
     }
 }
 

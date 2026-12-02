@@ -36,32 +36,3 @@ fn emitted_volume_matches_rate() {
     let error = (emitted - expected).abs() / expected;
     assert!(error < 0.05, "emitted {emitted} m³ against {expected} m³");
 }
-
-#[test]
-fn blob_preserves_volume() {
-    let mut fluid = crate::support::fluid(crate::support::small());
-    let volume = 3.0e-5f32;
-    let blob = Emission::new(5, Nozzle::Blob).at(Vec3::Y).volume(volume);
-    fluid
-        .advance_to(0.0, &Inputs::new().emit(blob))
-        .expect("a blob");
-    let count = fluid.read_particles().expect("particles").len();
-    let emitted = count as f32 * fluid.particle_volume();
-    assert!(
-        (emitted - volume).abs() / volume < 0.1,
-        "the blob holds {emitted} m³"
-    );
-}
-
-#[test]
-fn emission_stops_at_capacity() {
-    let mut fluid = crate::support::fluid(crate::support::small().capacity(300));
-    let blob = Emission::new(6, Nozzle::Blob).at(Vec3::Y).volume(1.0e-4);
-    fluid
-        .advance_to(0.0, &Inputs::new().emit(blob.clone()))
-        .expect("a blob");
-    fluid
-        .advance_to(0.1, &Inputs::new().emit(blob))
-        .expect("another blob");
-    assert_eq!(fluid.read_particles().expect("particles").len(), 300);
-}

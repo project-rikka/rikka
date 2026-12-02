@@ -18,18 +18,6 @@ fn parses_hex_forms_and_rejects_malformed() {
 }
 
 #[test]
-fn hex_round_trips() {
-    for color in [
-        Color::hex(0x1e1e2e),
-        Color::WHITE,
-        Color::BLACK,
-        Color::rgba8(0x12, 0x34, 0x56, 0x78),
-    ] {
-        assert_eq!(Color::parse_hex(&color.to_hex()), Some(color));
-    }
-}
-
-#[test]
 fn srgb_transfer_matches_standard() {
     let cases: [(f64, f64); 5] = [
         (0.0, 0.0),

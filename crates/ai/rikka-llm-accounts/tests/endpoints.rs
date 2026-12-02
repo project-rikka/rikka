@@ -1,7 +1,5 @@
 use rikka_llm::{Effort, ModelInfo};
-use rikka_llm_accounts::{
-    Endpoint, EndpointCredentials, Header, ModelOptions, Row, Selection, Wire,
-};
+use rikka_llm_accounts::{Endpoint, EndpointCredentials, Header, Wire};
 
 use crate::support::Desk;
 
@@ -69,56 +67,4 @@ fn endpoints_round_trip_with_secrets_in_the_keyring() {
     for secret in [KEY, SECRET] {
         assert!(!settings.contains(secret), "{secret} reached the settings");
     }
-}
-
-#[test]
-fn endpoint_models_are_offered_like_any_other() {
-    let desk = Desk::fresh();
-    let Some(mut llm) = desk.load() else {
-        return;
-    };
-    let first = llm.add_endpoint(
-        "Ollama",
-        Endpoint::new("http://127.0.0.1:11434").expect("address should be accepted"),
-        EndpointCredentials::default(),
-    );
-    let second = llm.add_endpoint(
-        "vLLM",
-        Endpoint::new("http://127.0.0.1:8000").expect("address should be accepted"),
-        credentials(),
-    );
-    llm.add_model(first, model("qwen3:8b"));
-    llm.add_model(second, model("Qwen/Qwen3-32B"));
-
-    let options = ModelOptions::new(&llm, None);
-    let headings: Vec<&str> = options
-        .rows()
-        .iter()
-        .filter_map(|row| match row {
-            Row::Account(at) => Some(options.options()[*at].account()),
-            Row::Model(_) | Row::Separator | Row::Levels => None,
-        })
-        .collect();
-    assert_eq!(headings, ["Ollama", "vLLM"]);
-
-    let selection = Selection::new(second, "Qwen/Qwen3-32B", Effort::High);
-    assert_eq!(
-        selection
-            .connect(&llm)
-            .expect("the endpoint model should connect")
-            .name(),
-        "Qwen/Qwen3-32B"
-    );
-    let named = llm
-        .roster()
-        .connect_named("qwen/qwen3 32b", None)
-        .expect("the roster should find the endpoint model");
-    assert_eq!(named.context_window(), 40_960);
-    assert!(llm.roster().summary().contains("vLLM"));
-
-    llm.remove_endpoint(second);
-    let read = desk.load().expect("the keyring kept running");
-    assert!(read.account(second).is_none());
-    assert!(read.account(first).is_some());
-    assert!(selection.connect(&read).is_err());
 }

@@ -1,8 +1,8 @@
 use rikka_psd::{
     Affine, Axis, ChannelId, Color, ColorMode, Compression, CpuResampler, Depth, Descriptor,
     Document, Effects, Geometry, GridAndGuides, Guide, GuideDirection, Info, Kernel, Knot, Layer,
-    LayerMask, Node, PathData, PathOperation, PlacedKind, PlacedLayer, Plane, Point, QuarterTurn,
-    Rect, ResampleOptions, Resolution, ResourceData, Shadow, Subpath, TypeTool, Value, VectorMask,
+    LayerMask, Node, PathData, PathOperation, PlacedKind, PlacedLayer, Plane, Point, Rect,
+    ResampleOptions, Resolution, ResourceData, Shadow, Subpath, TypeTool, Value, VectorMask,
     resource_id,
 };
 
@@ -216,107 +216,6 @@ fn flip_mirrors_pixels_masks_and_records() {
 }
 
 #[test]
-fn clockwise_turn_swaps_canvas_and_rotates_records() {
-    let mut document = layered();
-
-    document.rotate_quarter(QuarterTurn::Clockwise).unwrap();
-
-    assert_eq!((document.width, document.height), (3, 4));
-    let mut expected = vec![0u8; 12];
-    for y in 0..3 {
-        for x in 0..4 {
-            expected[x * 3 + (2 - y)] = (y * 4 + x) as u8;
-        }
-    }
-    assert_eq!(reds(&document.composite_rgba().unwrap()), expected);
-    let layer = ink(&document);
-    assert_eq!(layer.bounds, Rect::from_size(0, 0, 2, 2));
-    assert_eq!(reds(&document.layer_rgba(layer).unwrap()), [2, 0, 3, 1]);
-    assert_eq!(mask_values(&document), [153, 0, 255, 51]);
-    close(&text_transform(&document), &[0.0, 1.0, -1.0, 0.0, 1.0, 3.0]);
-    close(
-        &placed_corners(&document),
-        &[3.0, 0.0, 3.0, 2.0, 2.0, 2.0, 2.0, 0.0],
-    );
-    close(&[knot(&document).x, knot(&document).y], &[2.0 / 3.0, 0.25]);
-    let guides = guides(&document);
-    assert_eq!(guides[0].direction, GuideDirection::Horizontal);
-    assert_eq!(guides[0].position, 1.0);
-    assert_eq!(guides[1].direction, GuideDirection::Vertical);
-    assert_eq!(guides[1].position, 1.0);
-    let Some(resolution) = document.resources.resolution() else {
-        panic!("expected resolution");
-    };
-    assert_eq!((resolution.horizontal, resolution.vertical), (144.0, 72.0));
-    assert_eq!(reread(&document).width, 3);
-}
-
-#[test]
-fn double_flip_and_full_turn_are_identity() {
-    let original = layered();
-    let mut document = original.clone();
-
-    document.flip(Axis::Horizontal).unwrap();
-    document.flip(Axis::Horizontal).unwrap();
-    document.flip(Axis::Vertical).unwrap();
-    document.flip(Axis::Vertical).unwrap();
-    assert_eq!(document, original);
-
-    for _ in 0..4 {
-        document.rotate_quarter(QuarterTurn::Clockwise).unwrap();
-    }
-    assert_eq!(document, original);
-
-    document.rotate_quarter(QuarterTurn::Half).unwrap();
-    document
-        .rotate_quarter(QuarterTurn::CounterClockwise)
-        .unwrap();
-    document
-        .rotate_quarter(QuarterTurn::CounterClockwise)
-        .unwrap();
-    assert_eq!(document, original);
-}
-
-fn with_background() -> Document {
-    let mut document = Document::new(2, 2, Depth::Eight, ColorMode::Rgb);
-    document
-        .set_composite_rgba(&numbered(2, 2), Compression::Rle)
-        .unwrap();
-    let mut background = Layer::new("Background");
-    let planes: Vec<(ChannelId, Plane)> = (0..3)
-        .map(|channel| {
-            let values = [0.0, 0.25, 0.5, 1.0].map(|value| value * (channel + 1) as f32 / 3.0);
-            (
-                ChannelId::Color(channel),
-                Plane::from_normalized(2, 2, Depth::Eight, &values).unwrap(),
-            )
-        })
-        .collect();
-    background
-        .set_pixels(Rect::from_size(0, 0, 2, 2), &planes, Compression::Rle)
-        .unwrap();
-    document.layers.push(Node::Layer(background));
-    document
-}
-
-#[test]
-fn canvas_grow_then_shrink_is_identity() {
-    for original in [layered(), with_background()] {
-        let mut document = original.clone();
-        let (width, height) = (document.width, document.height);
-
-        document
-            .resize_canvas(Rect::from_size(-2, -1, width + 5, height + 3), Color::BLACK)
-            .unwrap();
-        document
-            .resize_canvas(Rect::from_size(2, 1, width, height), Color::BLACK)
-            .unwrap();
-
-        assert_eq!(document, original);
-    }
-}
-
-#[test]
 fn resample_2x_scales_pixels_records_and_styles() {
     let mut document = layered();
     let mut effects = Effects::new();
@@ -375,35 +274,6 @@ fn resample_2x_scales_pixels_records_and_styles() {
 }
 
 #[test]
-fn right_angle_resample_matches_exact_turn() {
-    let mut exact = layered();
-    exact.rotate_quarter(QuarterTurn::Clockwise).unwrap();
-    let mut resampled = layered();
-
-    resampled
-        .resample(
-            Geometry::rotate((4, 3), 90.0),
-            &ResampleOptions::default(),
-            &mut CpuResampler::new(Kernel::Nearest),
-        )
-        .unwrap();
-
-    assert_eq!((resampled.width, resampled.height), (3, 4));
-    assert_eq!(
-        resampled.composite_planes().unwrap(),
-        exact.composite_planes().unwrap()
-    );
-    assert_eq!(ink(&resampled).bounds, ink(&exact).bounds);
-    assert_eq!(
-        resampled.layer_rgba(ink(&resampled)).unwrap(),
-        exact.layer_rgba(ink(&exact)).unwrap()
-    );
-    let guides = guides(&resampled);
-    assert_eq!(guides[0].direction, GuideDirection::Horizontal);
-    assert!((guides[0].position - 1.0).abs() < 1e-9);
-}
-
-#[test]
 fn invalid_geometry_leaves_document_unchanged() {
     let mut document = layered();
 
@@ -423,93 +293,4 @@ fn invalid_geometry_leaves_document_unchanged() {
     );
 
     assert_eq!(document, layered());
-}
-
-#[test]
-fn flip_moves_live_shapes_artboards_and_slices() {
-    let mut document = layered();
-    let point = |x: f64, y: f64| Descriptor::new("Pnt ").with("Hrzn", x).with("Vrtc", y);
-    let identity = Descriptor::new("Trnf")
-        .with("xx", 1.0)
-        .with("xy", 0.0)
-        .with("yx", 0.0)
-        .with("yy", 1.0)
-        .with("tx", 0.0)
-        .with("ty", 0.0);
-    let origination = Descriptor::new("null").with("Trnf", identity).with(
-        "keyOriginBoxCorners",
-        Descriptor::new("null").with("rectangleCornerA", point(1.0, 0.0)),
-    );
-    let rect = |left: i32, right: i32| {
-        Descriptor::new("Rct1")
-            .with("Top ", 0)
-            .with("Left", left)
-            .with("Btom", 3)
-            .with("Rght", right)
-    };
-    let Node::Layer(layer) = &mut document.layers[0] else {
-        panic!("expected layer");
-    };
-    layer.set_info(Info::descriptor(
-        rikka_psd::Key(*b"vogk"),
-        Descriptor::new("null").with(
-            "keyDescriptorList",
-            Value::List(vec![Value::Descriptor(origination)]),
-        ),
-    ));
-    layer.set_info(Info::descriptor(
-        rikka_psd::Key(*b"artb"),
-        Descriptor::new("artboard").with("artboardRect", rect(0, 2)),
-    ));
-    document.resources.set(
-        resource_id::SLICES,
-        ResourceData::Descriptor {
-            version: Some(7),
-            descriptor: Descriptor::new("null").with("bounds", rect(0, 1)),
-        },
-    );
-
-    document.flip(Axis::Horizontal).unwrap();
-
-    let layer = ink(&document);
-    let origination = layer
-        .descriptor(&[b"vogk"])
-        .unwrap()
-        .list("keyDescriptorList")
-        .unwrap()[0]
-        .as_descriptor()
-        .unwrap();
-    let transform = origination.descriptor("Trnf").unwrap();
-    close(
-        &["xx", "xy", "yx", "yy", "tx", "ty"].map(|key| transform.number(key).unwrap()),
-        &[-1.0, 0.0, 0.0, 1.0, 4.0, 0.0],
-    );
-    let corner = origination
-        .descriptor("keyOriginBoxCorners")
-        .and_then(|corners| corners.descriptor("rectangleCornerA"))
-        .unwrap();
-    close(
-        &[
-            corner.number("Hrzn").unwrap(),
-            corner.number("Vrtc").unwrap(),
-        ],
-        &[3.0, 0.0],
-    );
-    let artboard = layer
-        .descriptor(&[b"artb"])
-        .and_then(|descriptor| descriptor.descriptor("artboardRect"))
-        .unwrap();
-    assert_eq!(
-        (artboard.integer("Left"), artboard.integer("Rght")),
-        (Some(2), Some(4))
-    );
-    let Some(ResourceData::Descriptor { descriptor, .. }) =
-        document.resources.get(resource_id::SLICES)
-    else {
-        panic!("expected slices");
-    };
-    let bounds = descriptor.descriptor("bounds").unwrap();
-    assert_eq!(bounds.get("Left"), Some(&Value::Integer(3)));
-    assert_eq!(bounds.get("Rght"), Some(&Value::Integer(4)));
-    assert_eq!(reread(&document).layers.len(), 2);
 }

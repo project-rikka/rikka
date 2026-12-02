@@ -85,30 +85,9 @@ let
     bash = lib.getExe bashNonInteractive;
     path = "${tools}/bin";
     rust = "${env.toolchain}";
+    rust_bindings = "${env.rustBindings}";
     mold = "${env.mold}/bin";
     gnu = compiler stdenv.cc;
-    musl = compiler env.musl // {
-      target = env.muslTarget;
-    };
-    windows =
-      let
-        prefix = "${env.windows}/bin/x86_64-w64-mingw32-";
-      in
-      {
-        target = env.windowsTarget;
-        cc = "${prefix}clang";
-        cpp = "${prefix}clang";
-        ar = "${prefix}ar";
-        nm = "${prefix}nm";
-        objcopy = "${prefix}objcopy";
-        objdump = "${prefix}objdump";
-        strip = "${prefix}strip";
-        ld = "${prefix}ld";
-        dlltool = "${prefix}dlltool";
-        windres = "${prefix}windres";
-        sysroot = "${env.windows}/x86_64-w64-mingw32";
-      };
-    windows_runtime = "${env.windowsRuntime}";
     runpath = env.runpath;
     library_path = lib.makeLibraryPath env.buildInputs;
     slangc = env.slangc;
@@ -119,7 +98,6 @@ let
     icon_fonts = env.shipped.RIKKA_ICON_FONTS;
     icon_listings = env.shipped.RIKKA_ICON_LISTINGS;
     grammars = env.shipped.RIKKA_GRAMMARS;
-    mesa = env.shipped.RIKKA_MESA;
   };
 
   toolchain = stdenv.mkDerivation {
@@ -136,17 +114,41 @@ let
       jq \
         --arg pkg_config_path "$PKG_CONFIG_PATH" \
         --arg cflags "$NIX_CFLAGS_COMPILE" \
-        --arg libclang_path "$LIBCLANG_PATH" \
-        --arg bindgen_args "$BINDGEN_EXTRA_CLANG_ARGS" \
         '. + {
           pkg_config_path: $pkg_config_path,
-          cflags: ($cflags | split(" ") | map(select(startswith("-frandom-seed=") | not)) | join(" ")),
-          libclang_path: $libclang_path,
-          bindgen_args: $bindgen_args
+          cflags: ($cflags | split(" ") | map(select(startswith("-frandom-seed=") | not)) | join(" "))
         }' \
         "$descriptionPath" > "$out"
     '';
   };
+
+  cross = writeText "rikka-bazel-cross.json" (
+    builtins.toJSON {
+      rust_cross = "${env.crossToolchain}";
+      musl = compiler env.musl // {
+        target = env.muslTarget;
+      };
+      windows =
+        let
+          prefix = "${env.windows}/bin/x86_64-w64-mingw32-";
+        in
+        {
+          target = env.windowsTarget;
+          cc = "${prefix}clang";
+          cpp = "${prefix}clang";
+          ar = "${prefix}ar";
+          nm = "${prefix}nm";
+          objcopy = "${prefix}objcopy";
+          objdump = "${prefix}objdump";
+          strip = "${prefix}strip";
+          ld = "${prefix}ld";
+          dlltool = "${prefix}dlltool";
+          windres = "${prefix}windres";
+          sysroot = "${env.windows}/x86_64-w64-mingw32";
+        };
+      windows_runtime = "${env.windowsRuntime}";
+    }
+  );
 
   languages = writeText "rikka-bazel-languages.json" (
     builtins.toJSON {
@@ -162,6 +164,7 @@ let
 
   local = writeText "rikka-bazel-local.json" (
     builtins.toJSON {
+      mesa = env.shipped.RIKKA_MESA;
       minecraft_library_path = lib.makeLibraryPath env.minecraftLibraries;
       minecraft_runtime = env.shipped.RIKKA_MINECRAFT;
       rust_analyzer = "${env.analyzerToolchain}";
@@ -198,6 +201,14 @@ let
     environment = [ "RIKKA_BAZEL_TOOLCHAIN=${toolchain}" ];
   };
 
+  crossImage = rbeImage {
+    paths = tools;
+    environment = [
+      "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
+      "RIKKA_BAZEL_CROSS=${cross}"
+    ];
+  };
+
   languagesImage = rbeImage {
     paths = languageTools;
     environment = [
@@ -222,16 +233,19 @@ in
   inherit
     toolchain
     image
+    crossImage
     languagesImage
     geckoImage
     ;
 
   environment = {
     RIKKA_BAZEL_TOOLCHAIN = "${toolchain}";
+    RIKKA_BAZEL_CROSS = "${cross}";
     RIKKA_BAZEL_LANGUAGES = "${languages}";
     RIKKA_BAZEL_LOCAL = "${local}";
     RIKKA_BAZEL_GECKO = "${gecko}";
     RIKKA_RBE_IMAGE = "${registry}:${image.imageTag}";
+    RIKKA_RBE_CROSS_IMAGE = "${registry}:${crossImage.imageTag}";
     RIKKA_RBE_LANGUAGES_IMAGE = "${registry}:${languagesImage.imageTag}";
     RIKKA_RBE_GECKO_IMAGE = "${registry}:${geckoImage.imageTag}";
   };

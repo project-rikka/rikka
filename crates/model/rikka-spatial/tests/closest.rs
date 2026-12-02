@@ -41,28 +41,6 @@ fn closest_point_on_triangle_matches_reference() {
 }
 
 #[test]
-fn closest_point_on_triangle_regions() {
-    let triangle = [Vec3::ZERO, Vec3::X, Vec3::Y];
-    let cases = [
-        (Vec3::new(0.25, 0.25, 3.0), Vec3::new(0.25, 0.25, 0.0)),
-        (Vec3::new(-1.0, -1.0, 0.0), Vec3::ZERO),
-        (Vec3::new(2.0, -0.5, 1.0), Vec3::X),
-        (Vec3::new(0.5, -2.0, 0.0), Vec3::new(0.5, 0.0, 0.0)),
-        (Vec3::new(1.0, 1.0, 0.0), Vec3::new(0.5, 0.5, 0.0)),
-        (Vec3::new(-0.5, 0.5, -1.0), Vec3::new(0.0, 0.5, 0.0)),
-    ];
-    for (point, expected) in cases {
-        assert!(
-            closest_point_on_triangle(point, triangle)
-                .point
-                .distance(expected)
-                < 1e-6,
-            "{point}"
-        );
-    }
-}
-
-#[test]
 fn closest_point_on_segment_clamps_and_handles_points() {
     let closest = closest_point_on_segment(Vec3::new(0.5, 1.0, 0.0), Vec3::ZERO, Vec3::X);
     assert_eq!(

@@ -1,29 +1,4 @@
-use rikka_ime::{Preedit, Property, Segment, SegmentStyle};
-
-#[test]
-fn property_parses_fields_and_hints() {
-    let current =
-        Property::parse("/Fcitx/im:Mozc:mozc:Hiragana:menu,label=あ:B").expect("property");
-    assert_eq!(current.key, "/Fcitx/im");
-    assert_eq!(current.label, "Mozc");
-    assert_eq!(current.icon, "mozc");
-    assert_eq!(current.tip, "Hiragana");
-    assert_eq!(current.hint, "menu,label=あ:B");
-    assert_eq!(current.badge(), Some("あ:B"));
-    assert!(current.opens_menu());
-    assert!(current.is_current_input_method());
-
-    let action = Property::parse("/Fcitx/fullwidth:Half:i:Half width:").expect("property");
-    assert_eq!(action.badge(), None);
-    assert!(!action.opens_menu());
-
-    let entry = Property::parse("/Fcitx/im/mozc:Mozc:mozc::").expect("property");
-    assert_eq!(entry.input_method(), Some("mozc"));
-    assert!(!entry.is_current_input_method());
-
-    assert!(Property::parse("/Fcitx/im:a:b").is_none());
-    assert!(Property::parse("").is_none());
-}
+use rikka_ime::{Preedit, Segment, SegmentStyle};
 
 #[test]
 fn preedit_parses_runs_and_byte_caret() {

@@ -1,26 +1,49 @@
+use std::collections::HashMap;
+use std::fs;
+
 use glam::{Vec2, Vec3};
 use rikka_mesh_edit::{EdgeId, EditMesh, Element, FaceId, IdMap, SelectMode, VertId};
 use rikka_polymesh::Polymesh;
+use serde::Deserialize;
+use serde_json::Value;
 
-pub(crate) const TOLERANCE: f32 = 2.0e-5;
+const TOLERANCE: f32 = 2.0e-5;
 
+const DATA: &str = "crates/model/rikka-mesh-reduce/tests/data";
+
+#[derive(Deserialize)]
 pub(crate) struct Mesh {
-    pub(crate) verts: &'static [[f32; 3]],
-    pub(crate) edges: &'static [[u32; 2]],
-    pub(crate) faces: &'static [&'static [u32]],
-    pub(crate) uvs: &'static [[f32; 2]],
-    pub(crate) weights: &'static [f32],
+    verts: Vec<[f32; 3]>,
+    edges: Vec<[u32; 2]>,
+    faces: Vec<Vec<u32>>,
+    uvs: Vec<[f32; 2]>,
+    weights: Vec<f32>,
 }
 
+#[derive(Deserialize)]
 pub(crate) struct Selection {
-    pub(crate) verts: &'static [u32],
-    pub(crate) edges: &'static [u32],
-    pub(crate) faces: &'static [u32],
+    verts: Vec<u32>,
+    edges: Vec<u32>,
+    faces: Vec<u32>,
 }
 
+#[derive(Deserialize)]
 pub(crate) struct Outcome {
-    pub(crate) mesh: Mesh,
-    pub(crate) selection: Selection,
+    mesh: Mesh,
+    selection: Selection,
+}
+
+pub(crate) fn oracle<T: for<'de> Deserialize<'de>>(file: &str, name: &str) -> T {
+    let path = format!("{DATA}/{file}.json");
+    let text =
+        fs::read_to_string(&path).unwrap_or_else(|error| panic!("failed to read {path}: {error}"));
+    let mut entries: HashMap<String, Value> = serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("failed to parse {path}: {error}"));
+    let entry = entries
+        .remove(name)
+        .unwrap_or_else(|| panic!("{path} has no {name}"));
+    serde_json::from_value(entry)
+        .unwrap_or_else(|error| panic!("failed to decode {name} of {path}: {error}"))
 }
 
 pub(crate) fn checked(mesh: &EditMesh) {
@@ -32,7 +55,7 @@ pub(crate) fn checked(mesh: &EditMesh) {
 pub(crate) fn edit_mesh(fixture: &Mesh, mode: SelectMode) -> EditMesh {
     let mut offsets = vec![0u32];
     let mut corners = Vec::new();
-    for face in fixture.faces {
+    for face in &fixture.faces {
         corners.extend_from_slice(face);
         offsets.push(corners.len() as u32);
     }
@@ -43,7 +66,7 @@ pub(crate) fn edit_mesh(fixture: &Mesh, mode: SelectMode) -> EditMesh {
             .copied()
             .map(Vec3::from_array)
             .collect(),
-        edges: fixture.edges.to_vec(),
+        edges: fixture.edges.clone(),
         face_offsets: offsets,
         corner_verts: corners,
         ..Polymesh::default()
@@ -57,14 +80,14 @@ pub(crate) fn edit_mesh(fixture: &Mesh, mode: SelectMode) -> EditMesh {
             .flat_map(|face| mesh.face_loops_vec(face))
             .collect();
         let uvs = mesh.loop_uvs_mut("UVMap").expect("uv map");
-        for (lp, value) in loops.iter().zip(fixture.uvs) {
+        for (lp, value) in loops.iter().zip(&fixture.uvs) {
             uvs[lp.index()] = Vec2::from_array(*value);
         }
     }
     if !fixture.weights.is_empty() {
         let group = mesh.add_vertex_group("Group");
         let verts: Vec<VertId> = mesh.verts().collect();
-        for (vert, &weight) in verts.into_iter().zip(fixture.weights) {
+        for (vert, &weight) in verts.into_iter().zip(&fixture.weights) {
             if weight != 0.0 {
                 mesh.set_vert_weight(vert, group, weight);
             }
@@ -81,20 +104,20 @@ pub(crate) fn vert(mesh: &EditMesh, index: u32) -> VertId {
     mesh.verts().nth(index as usize).expect("vertex exists")
 }
 
-pub(crate) fn edge(mesh: &EditMesh, index: u32) -> EdgeId {
+fn edge(mesh: &EditMesh, index: u32) -> EdgeId {
     mesh.edges().nth(index as usize).expect("edge exists")
 }
 
-pub(crate) fn face(mesh: &EditMesh, index: u32) -> FaceId {
+fn face(mesh: &EditMesh, index: u32) -> FaceId {
     mesh.faces().nth(index as usize).expect("face exists")
 }
 
 #[derive(Default)]
-pub(crate) struct Pick {
-    pub(crate) verts: &'static [u32],
-    pub(crate) edges: &'static [u32],
-    pub(crate) faces: &'static [u32],
-    pub(crate) history: &'static [u32],
+pub(crate) struct Pick<'a> {
+    pub(crate) verts: &'a [u32],
+    pub(crate) edges: &'a [u32],
+    pub(crate) faces: &'a [u32],
+    pub(crate) history: &'a [u32],
 }
 
 pub(crate) fn select(mesh: &mut EditMesh, pick: Pick) {
@@ -122,8 +145,21 @@ pub(crate) fn select(mesh: &mut EditMesh, pick: Pick) {
     }
 }
 
-pub(crate) fn all_verts(mesh: &EditMesh) -> Vec<u32> {
-    (0..mesh.vert_count() as u32).collect()
+pub(crate) fn select_everything(mesh: &mut EditMesh) {
+    let verts: Vec<u32> = (0..mesh.vert_count() as u32).collect();
+    select(
+        mesh,
+        Pick {
+            verts: &verts,
+            ..Pick::default()
+        },
+    );
+}
+
+pub(crate) fn selected(fixture: &Mesh, mode: SelectMode) -> EditMesh {
+    let mut mesh = edit_mesh(fixture, mode);
+    select_everything(&mut mesh);
+    mesh
 }
 
 struct Indices {
@@ -146,18 +182,14 @@ impl Indices {
     }
 }
 
-pub(crate) fn positions(mesh: &EditMesh) -> Vec<Vec3> {
-    mesh.verts().map(|vert| mesh.position(vert)).collect()
-}
-
-pub(crate) fn edge_list(mesh: &EditMesh) -> Vec<[u32; 2]> {
+fn edge_list(mesh: &EditMesh) -> Vec<[u32; 2]> {
     let indices = Indices::new(mesh);
     mesh.edges()
         .map(|edge| mesh.edge_verts(edge).map(|vert| indices.vert(vert)))
         .collect()
 }
 
-pub(crate) fn face_list(mesh: &EditMesh) -> Vec<Vec<u32>> {
+fn face_list(mesh: &EditMesh) -> Vec<Vec<u32>> {
     let indices = Indices::new(mesh);
     mesh.faces()
         .map(|face| {
@@ -168,7 +200,7 @@ pub(crate) fn face_list(mesh: &EditMesh) -> Vec<Vec<u32>> {
         .collect()
 }
 
-pub(crate) fn corner_uvs(mesh: &EditMesh) -> Vec<Vec2> {
+fn corner_uvs(mesh: &EditMesh) -> Vec<Vec2> {
     let Some(uvs) = mesh.loop_uvs("UVMap") else {
         return Vec::new();
     };
@@ -178,7 +210,7 @@ pub(crate) fn corner_uvs(mesh: &EditMesh) -> Vec<Vec2> {
         .collect()
 }
 
-pub(crate) fn assert_close(actual: Vec3, expected: Vec3, what: &str) {
+fn assert_close(actual: Vec3, expected: Vec3, what: &str) {
     assert!(
         (actual - expected).abs().max_element() <= TOLERANCE,
         "{what}: {actual} != {expected}"
@@ -187,23 +219,21 @@ pub(crate) fn assert_close(actual: Vec3, expected: Vec3, what: &str) {
 
 pub(crate) fn assert_mesh(mesh: &EditMesh, expected: &Mesh) {
     checked(mesh);
-    let actual = positions(mesh);
+    let actual: Vec<Vec3> = mesh.verts().map(|vert| mesh.position(vert)).collect();
     assert_eq!(actual.len(), expected.verts.len(), "vertex count");
-    for (index, (&position, value)) in actual.iter().zip(expected.verts).enumerate() {
+    for (index, (&position, value)) in actual.iter().zip(&expected.verts).enumerate() {
         assert_close(
             position,
             Vec3::from_array(*value),
             &format!("vertex {index}"),
         );
     }
-    let faces = face_list(mesh);
-    let expected_faces: Vec<Vec<u32>> = expected.faces.iter().map(|face| face.to_vec()).collect();
-    assert_eq!(faces, expected_faces, "faces");
-    assert_eq!(edge_list(mesh), expected.edges.to_vec(), "edges");
+    assert_eq!(face_list(mesh), expected.faces, "faces");
+    assert_eq!(edge_list(mesh), expected.edges, "edges");
     if !expected.uvs.is_empty() {
         let uvs = corner_uvs(mesh);
         assert_eq!(uvs.len(), expected.uvs.len(), "uv count");
-        for (index, (&uv, value)) in uvs.iter().zip(expected.uvs).enumerate() {
+        for (index, (&uv, value)) in uvs.iter().zip(&expected.uvs).enumerate() {
             let expected = Vec2::from_array(*value);
             assert!(
                 (uv - expected).abs().max_element() <= TOLERANCE,
@@ -213,9 +243,8 @@ pub(crate) fn assert_mesh(mesh: &EditMesh, expected: &Mesh) {
     }
     if !expected.weights.is_empty() {
         let verts: Vec<VertId> = mesh.verts().collect();
-        for (index, (vert, &weight)) in verts.into_iter().zip(expected.weights).enumerate() {
+        for (index, (vert, &expected)) in verts.into_iter().zip(&expected.weights).enumerate() {
             let actual = mesh.vert_weight(vert, 0);
-            let expected = weight;
             assert!(
                 (actual - expected).abs() <= TOLERANCE,
                 "weight {index}: {actual} != {expected}"
@@ -224,7 +253,7 @@ pub(crate) fn assert_mesh(mesh: &EditMesh, expected: &Mesh) {
     }
 }
 
-pub(crate) fn assert_selection(mesh: &EditMesh, expected: &Selection) {
+fn assert_selection(mesh: &EditMesh, expected: &Selection) {
     let verts: Vec<u32> = mesh
         .verts()
         .enumerate()

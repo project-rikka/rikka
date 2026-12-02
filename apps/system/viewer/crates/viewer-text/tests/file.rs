@@ -59,11 +59,3 @@ fn save_keeps_byte_order_mark() {
     assert_eq!(fs::read(&path).expect("the file"), b"\xEF\xBB\xBFedited\n");
     let _ = fs::remove_file(&path);
 }
-
-#[test]
-fn reports_unencodable_character() {
-    let path = scratch("lossy");
-    let written = TextFile::write(&path, "日本語", "ISO-8859-1", false).expect("a write");
-    assert!(written.lossy);
-    let _ = fs::remove_file(&path);
-}

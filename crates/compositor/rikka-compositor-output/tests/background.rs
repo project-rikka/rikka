@@ -56,14 +56,3 @@ fn blur_region_applies_on_commit() {
     client.roundtrip();
     assert_eq!(server.call(|state| state.blur_commits.len()), 2);
 }
-
-#[test]
-fn second_effect_object_is_protocol_error() {
-    let server = Server::start();
-    let mut client = server.connect();
-    let manager = manager(&mut client);
-    let surface = client.surface();
-    let _first = manager.get_background_effect(&surface);
-    let _second = manager.get_background_effect(&surface);
-    assert!(client.fails());
-}

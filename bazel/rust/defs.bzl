@@ -28,7 +28,7 @@ _LINK_ARG = "-Clink-arg="
 
 _LOCALES = "RIKKA_LOCALES"
 
-_GPU_TAGS = ["gpu", "resources:gpu:1"]
+_GPU_TAGS = ["gpu", "no-remote-exec", "resources:gpu:1"]
 
 _MACHINE_TAGS = ["machine", "exclusive"]
 
@@ -37,19 +37,6 @@ _TESTED_ON = ["@platforms//os:linux"]
 _WRAPPED = "wrapped"
 
 _TEST_JOBS = 4
-
-_MAX_SHARDS = 8
-
-_TOPICS_PER_SHARD = 3
-
-_NON_TOPICS = [
-    "tests/main.rs",
-    "tests/machine.rs",
-    "tests/common.rs",
-    "tests/common/mod.rs",
-    "tests/support.rs",
-    "tests/support/mod.rs",
-]
 
 def _profile(cranelift):
     development = select({
@@ -162,22 +149,24 @@ def rikka_shared_library(name, soname, cranelift = True, **kwargs):
     kwargs = _layout(kwargs | {"rustc_flags": rustc_flags}, "src", "src/lib.rs")
     rust_shared_library(name = name, **_crate(kwargs, cranelift, linkage(executable = False, prefix = _LINK_ARG)))
 
-def rikka_test(name, gpu = False, machine = False, gecko = False, shared = False, limit = 60, **kwargs):
+def rikka_test(name, gpu = False, machine = False, gecko = False, shared = False, large = False, limit = 60, **kwargs):
     """A crate's test binary, run hermetically and remotely unless it needs this machine.
 
     Its sources are `tests/**/*.rs` with `tests/<name>.rs` as the crate root, and every other
     file under `tests/` is its data, unless `srcs`, `crate_root` or `data` say otherwise.
     `<name>` is the hermetic launcher; it runs every test of the `<name>_bin` binary in its own
     process and scratch tree with `limit` seconds, several at once unless the tests need this
-    machine, spread over Bazel shards; topic files set the shard count, and a shard may take
-    Bazel's `long` timeout.
+    machine, as one test action that may take Bazel's `long` timeout.
 
     Args:
         name: target name.
-        gpu: the tests need this machine's GPU; run them with `--config=gpu`.
+        gpu: the tests need this machine's GPU; they are heavy, so they run here only with
+            `--config=full`.
         machine: the tests need input devices, a sound card or the session; run them with `--config=machine`.
         gecko: the tests start Gecko, which `RIKKA_GECKO_PATH` names through the development launcher.
-        shared: run every test in one process, one shard.
+        shared: run every test in one process.
+        large: the tests are heavy (oracle sweeps, long simulations, exhaustive corpora); they run
+            only with `--config=full`.
         limit: seconds each test may take.
         **kwargs: passed to `rust_test`.
     """
@@ -199,11 +188,6 @@ def rikka_test(name, gpu = False, machine = False, gecko = False, shared = False
     if jobs > 1:
         launcher_tags = launcher_tags + ["cpu:%d" % jobs]
         concurrency = {"EstimatedCPU": str(jobs)}
-    topics = len(native.glob(
-        ["tests/*.rs", "tests/*/mod.rs"],
-        allow_empty = True,
-        exclude = _NON_TOPICS,
-    ))
     rust_test(
         name = name + "_bin",
         tags = tags + [_WRAPPED],
@@ -215,9 +199,9 @@ def rikka_test(name, gpu = False, machine = False, gecko = False, shared = False
         binary = ":" + name + "_bin",
         exec_properties = concurrency,
         jobs = jobs,
+        large = large or gpu,
         limit = limit,
         runner = PROGRAM if shared else LIBTEST,
-        shard_count = 1 if shared or machine else min(_MAX_SHARDS, max(1, topics // _TOPICS_PER_SHARD)),
         tags = launcher_tags,
         timeout = "long",
         visibility = visibility,

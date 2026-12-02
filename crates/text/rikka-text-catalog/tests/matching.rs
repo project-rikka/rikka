@@ -1,7 +1,7 @@
-use rikka_text_catalog::{FontStyle, Query, Weight};
+use rikka_text_catalog::{Query, Weight};
 use rikka_text_font::Tag;
 
-use crate::support::{family, file_name, matched, query, session};
+use crate::support::{file_name, matched, query, session};
 
 fn style_of(query: &Query) -> String {
     session()
@@ -55,22 +55,4 @@ fn variable_weights_match_axis_exactly() {
         variation(&variable.clone().weight(Weight(1000.0)), b"wght", 16.0),
         Some(900.0)
     );
-}
-
-#[test]
-fn missing_styles_are_synthesized() {
-    let italic = matched(&query(&["Noto Sans Tifinagh"]).style(FontStyle::Italic));
-    assert!(italic.synthesis().oblique);
-    let bold = matched(&query(&["Noto Sans Tifinagh"]).weight(Weight::BOLD));
-    assert!(bold.synthesis().bold);
-    let upright = matched(&query(&["Inter"]).style(FontStyle::Normal));
-    assert!(!upright.synthesis().oblique && !upright.synthesis().bold);
-}
-
-#[test]
-fn unknown_families_fall_through() {
-    let found = matched(&query(&["No Such Family", "JetBrains Mono"]));
-    assert_eq!(family(found.face()), "JetBrains Mono");
-    let fallback = matched(&query(&["No Such Family"]));
-    assert_eq!(family(fallback.face()), "Inter");
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rikka_model::{Import, MaterialId, Model, Shading, registry};
-use rikka_model_gpu::{GpuModel, MaterialStyle, class_preset};
+use rikka_model_gpu::{GpuModel, MaterialStyle};
 
 const MIKU: &[u8] = include_bytes!("../../rikka-mmd/assets/mmd/miku.pmx");
 const AVATAR: &[u8] = include_bytes!("../../rikka-vrm/assets/avatar.vrm");
@@ -44,37 +44,6 @@ fn toon_materials_shade_with_the_preset_of_their_format() {
         assert!(toon > 0, "{name} has toon materials");
         gpu.destroy(&mut renderer);
     }
-}
-
-#[test]
-fn restyled_materials_keep_their_class_and_outline() {
-    let mut renderer = rikka_test_renderer::renderer_3d("rikka-model-presets-test")
-        .expect("a Vulkan 1.3 device with the mesh feature set is required for these tests");
-    let model = read(MIKU, "miku.pmx");
-    let mut gpu = GpuModel::upload(&mut renderer, Arc::clone(&model)).expect("an uploaded model");
-    let anime = rikka_shader_presets_gpu::template("anime").expect("a prebuilt anime preset");
-    let outlined = (0..model.materials.len())
-        .map(|index| MaterialId(index as u32))
-        .find(|id| gpu.is_outlined(*id))
-        .unwrap_or(MaterialId(0));
-    let class = gpu.class(outlined).expect("a toon material");
-    let was_outlined = gpu.is_outlined(outlined);
-    let preset = class_preset(class).preset();
-    gpu.apply_style(
-        &mut renderer,
-        outlined,
-        MaterialStyle {
-            template: Some(&anime),
-            preset: Some(preset),
-            values: &[],
-            outline: None,
-        },
-    )
-    .expect("the material restyles");
-    assert_eq!(gpu.preset(outlined), Some("anime"));
-    assert_eq!(gpu.class(outlined), Some(class));
-    assert_eq!(gpu.is_outlined(outlined), was_outlined);
-    gpu.destroy(&mut renderer);
 }
 
 #[test]

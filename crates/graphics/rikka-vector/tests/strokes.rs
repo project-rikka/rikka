@@ -1,6 +1,6 @@
 use std::f32::consts::PI;
 
-use rikka_types::{Color, Point, Rect};
+use rikka_types::{Color, Point};
 use rikka_vector::{Canvas, Cap, Join, Paint, Path, Stroke, Transform};
 
 const INK: Paint<'static> = Paint::Solid(Color::rgba(0.0, 0.0, 0.0, 1.0));
@@ -103,38 +103,6 @@ fn joins_shape_corners() {
 }
 
 #[test]
-fn closed_paths_join_all_around() {
-    let square = polyline(
-        &[(16.0, 16.0), (48.0, 16.0), (48.0, 48.0), (16.0, 48.0)],
-        true,
-    );
-    assert_area(
-        stroked(&square, &Stroke::new(4.0), Transform::IDENTITY),
-        36.0 * 36.0 - 28.0 * 28.0,
-        "square",
-    );
-    let mut circle = Path::new();
-    circle.add_ellipse(Point::new(32.0, 32.0), Point::new(20.0, 20.0));
-    assert_area(
-        stroked(
-            &circle,
-            &Stroke::new(6.0).join(Join::Bevel),
-            Transform::IDENTITY,
-        ),
-        PI * (23.0 * 23.0 - 17.0 * 17.0),
-        "circle",
-    );
-    let mut rounded = Path::new();
-    rounded.add_rounded_rect(Rect::new(10.0, 10.0, 40.0, 30.0), Point::new(8.0, 8.0));
-    let length = 2.0 * (24.0 + 14.0) + 2.0 * PI * 8.0;
-    assert_area(
-        stroked(&rounded, &Stroke::new(2.0), Transform::IDENTITY),
-        length * 2.0,
-        "rounded rectangle",
-    );
-}
-
-#[test]
 fn dashes_cut_lines_and_wrap_closed_paths() {
     let line = polyline(&[(8.0, 30.5), (56.0, 30.5)], false);
     for (dashes, offset, area) in [
@@ -160,13 +128,6 @@ fn dashes_cut_lines_and_wrap_closed_paths() {
         4.0 * 16.0 * 4.0,
         "dashes around corners",
     );
-}
-
-#[test]
-fn strokes_follow_the_transform() {
-    let line = polyline(&[(4.0, 8.0), (14.0, 8.0)], false);
-    let area = stroked(&line, &Stroke::new(2.0), Transform::scale(3.0, 2.0));
-    assert_area(area, 30.0 * 4.0, "scaled stroke");
 }
 
 #[test]

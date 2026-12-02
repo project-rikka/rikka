@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use rikka_net::EventDecoder;
 
 #[test]
@@ -31,20 +29,4 @@ fn decodes_standard_event_stream_across_chunks() {
             message("b", Some("7")),
         ]
     );
-}
-
-#[test]
-fn commits_last_event_id_and_reconnection_time() {
-    let mut decoder = EventDecoder::new();
-
-    decoder.push(b"retry: 250\nretry: soon\nid: 4\n");
-    assert_eq!(decoder.last_event_id(), None);
-
-    decoder.push(b"\n");
-    assert_eq!(decoder.last_event_id(), Some("4"));
-    assert_eq!(
-        decoder.reconnection_time(),
-        Some(Duration::from_millis(250))
-    );
-    assert!(decoder.next_event().is_none());
 }

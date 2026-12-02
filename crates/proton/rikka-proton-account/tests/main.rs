@@ -1,5 +1,4 @@
 mod address_keys;
-mod addresses;
 mod challenge;
 mod devices;
 mod keys;
@@ -7,7 +6,6 @@ mod login;
 mod organization;
 mod password;
 mod post_quantum;
-mod protocol;
 mod resume;
 mod secrets;
 mod security_key;

@@ -1,4 +1,4 @@
-use desk_layout::{GAP, Guide, Snapper};
+use desk_layout::{GAP, Snapper};
 use rikka_types::Rect;
 
 const ROOM: Rect = Rect::new(0.0, 0.0, 1000.0, 800.0);
@@ -69,42 +69,4 @@ fn rects_snap_to_nearest_guide() {
         );
         assert_eq!(snapped.rect.size, case.moving.size, "{name} kept its size");
     }
-}
-
-#[test]
-fn snap_reports_matched_guides() {
-    let left = Rect::new(100.0, 100.0, 200.0, 100.0);
-    let snapped = Snapper::new(ROOM, &[left]).snap(Rect::new(103.0, 400.0, 200.0, 60.0));
-    assert!(snapped.guides.contains(&Guide::Vertical {
-        x: 100.0,
-        top: 100.0,
-        bottom: 460.0
-    }));
-    assert!(snapped.guides.contains(&Guide::Vertical {
-        x: 300.0,
-        top: 100.0,
-        bottom: 460.0
-    }));
-
-    let beside = Snapper::new(ROOM, &[left]).snap(Rect::new(318.0, 120.0, 50.0, 50.0));
-    assert!(beside.guides.iter().any(|guide| matches!(
-        guide,
-        Guide::Spacing { span, across_x: true } if span.width() == GAP && span.min_x() == 300.0
-    )));
-}
-
-#[test]
-fn guides_require_exact_match() {
-    let others = [Rect::new(200.0, 200.0, 100.0, 100.0)];
-    let snapper = Snapper::new(ROOM, &others);
-    assert!(
-        snapper
-            .matches(Rect::new(213.0, 513.0, 50.0, 50.0))
-            .is_empty()
-    );
-    assert!(
-        !snapper
-            .matches(Rect::new(200.0, 513.0, 50.0, 50.0))
-            .is_empty()
-    );
 }

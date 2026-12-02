@@ -1,0 +1,17 @@
+load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
+
+[
+    cargo_build_script(
+        name = package,
+        srcs = ["build.rs"],
+        crate_root = "build.rs",
+        edition = "2024",
+        pkg_name = package,
+        target_compatible_with = ["@platforms//os:linux"],
+        visibility = ["//visibility:public"],
+    )
+    for package in [
+        "libspa-sys",
+        "pipewire-sys",
+    ]
+]

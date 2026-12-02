@@ -1,9 +1,40 @@
+use std::collections::HashMap;
+use std::fs;
+
 use glam::{Vec2, Vec3};
 use rikka_mesh_edit::{EdgeId, EditMesh, Element, FaceId, LoopId, VertId};
-
-use crate::oracle::{Built, Selected};
+use serde::Deserialize;
+use serde_json::Value;
 
 pub(crate) const TOLERANCE: f32 = 1.0e-4;
+
+const DATA: &str = "crates/model/rikka-mesh-edit/tests/data";
+
+#[derive(Deserialize)]
+pub(crate) struct Selected {
+    verts: Vec<u32>,
+    edges: Vec<[u32; 2]>,
+    faces: Vec<u32>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Built {
+    pub(crate) verts: Vec<[i32; 3]>,
+    pub(crate) faces: Vec<Vec<u32>>,
+}
+
+pub(crate) fn oracle<T: for<'de> Deserialize<'de>>(file: &str, name: &str) -> T {
+    let path = format!("{DATA}/{file}.json");
+    let text =
+        fs::read_to_string(&path).unwrap_or_else(|error| panic!("failed to read {path}: {error}"));
+    let mut entries: HashMap<String, Value> = serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("failed to parse {path}: {error}"));
+    let entry = entries
+        .remove(name)
+        .unwrap_or_else(|| panic!("{path} has no {name}"));
+    serde_json::from_value(entry)
+        .unwrap_or_else(|error| panic!("failed to decode {name} of {path}: {error}"))
+}
 
 pub(crate) fn micro3(value: &[i32; 3]) -> Vec3 {
     Vec3::new(value[0] as f32, value[1] as f32, value[2] as f32) * 1.0e-6
@@ -38,21 +69,17 @@ pub(crate) fn build(verts: &[[f32; 3]], faces: &[&[u32]], wires: &[[u32; 2]]) ->
     mesh
 }
 
-pub(crate) fn grid_points(
-    columns: u32,
-    rows: u32,
-    offset: [f32; 2],
-) -> (Vec<[f32; 3]>, Vec<Vec<u32>>) {
+pub(crate) fn grid(columns: u32, rows: u32) -> EditMesh {
     let mut verts = Vec::new();
     for row in 0..=rows {
         for column in 0..=columns {
-            verts.push([column as f32 + offset[0], row as f32 + offset[1], 0.0]);
+            verts.push([column as f32, row as f32, 0.0]);
         }
     }
-    let mut faces = Vec::new();
+    let at = |column: u32, row: u32| row * (columns + 1) + column;
+    let mut faces: Vec<Vec<u32>> = Vec::new();
     for row in 0..rows {
         for column in 0..columns {
-            let at = |c: u32, r: u32| r * (columns + 1) + c;
             faces.push(vec![
                 at(column, row),
                 at(column + 1, row),
@@ -61,11 +88,6 @@ pub(crate) fn grid_points(
             ]);
         }
     }
-    (verts, faces)
-}
-
-pub(crate) fn grid(columns: u32, rows: u32) -> EditMesh {
-    let (verts, faces) = grid_points(columns, rows, [0.0, 0.0]);
     let faces: Vec<&[u32]> = faces.iter().map(Vec::as_slice).collect();
     build(&verts, &faces, &[])
 }
@@ -129,14 +151,14 @@ pub(crate) fn assert_built(mesh: &EditMesh, expected: &Built) {
     let faces: Vec<Vec<u32>> = (0..polymesh.face_count())
         .map(|face| polymesh.face_verts(face).to_vec())
         .collect();
-    let expected_faces: Vec<Vec<u32>> = expected.faces.iter().map(|face| face.to_vec()).collect();
-    assert_eq!(faces, expected_faces, "faces");
+    assert_eq!(faces, expected.faces, "faces");
     assert_eq!(
         polymesh.positions.len(),
         expected.verts.len(),
         "vertex count"
     );
-    for (index, (position, expected)) in polymesh.positions.iter().zip(expected.verts).enumerate() {
+    for (index, (position, expected)) in polymesh.positions.iter().zip(&expected.verts).enumerate()
+    {
         assert!(
             position.distance(micro3(expected)) < TOLERANCE,
             "vertex {index}: {position} != {expected:?}"

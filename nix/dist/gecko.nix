@@ -10,7 +10,7 @@
   atk,
   cairo,
   dbus,
-  ffmpeg_9-full,
+  callPackage,
   fontconfig,
   freetype,
   gdk-pixbuf,
@@ -90,7 +90,7 @@ stdenv.mkDerivation {
     "${addDriverRunpath.driverLink}/lib"
   ]
   ++ map (package: "${lib.getLib package}/lib") [
-    ffmpeg_9-full
+    (callPackage ../packages/ffmpeg.nix { })
     libdrm
     libgbm
     libglvnd

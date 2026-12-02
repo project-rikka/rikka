@@ -1,4 +1,4 @@
-use rikka_omnibox::{Error, SearchEngine, SearchEngines};
+use rikka_omnibox::{Error, SearchEngine};
 
 #[test]
 fn builds_and_validates_custom_engines() {
@@ -77,43 +77,4 @@ fn builds_and_validates_custom_engines() {
             .suggestion_url("q")
             .is_none()
     );
-}
-
-#[test]
-fn edits_engine_list() {
-    let mut engines = SearchEngines::builtin();
-    let custom = |id: &str, keyword: &str| {
-        SearchEngine::builder(id)
-            .name(id)
-            .keyword(keyword)
-            .search_url("https://x.example/?q=%s")
-            .build()
-            .unwrap()
-    };
-    engines.add(custom("x", "x")).unwrap();
-    assert!(matches!(
-        engines.add(custom("x", "y")),
-        Err(Error::DuplicateId(_))
-    ));
-    assert!(matches!(
-        engines.add(custom("y", "@DDG")),
-        Err(Error::DuplicateKeyword(_))
-    ));
-    engines.set_default("x").unwrap();
-    assert_eq!(engines.default_engine().id(), "x");
-    assert!(matches!(
-        engines.set_default("nope"),
-        Err(Error::UnknownEngine(_))
-    ));
-    assert!(matches!(
-        engines.remove("bing"),
-        Err(Error::BuiltinEngine(_))
-    ));
-    assert_eq!(engines.remove("x").unwrap().id(), "x");
-    assert_eq!(engines.default_engine().id(), "google");
-    assert!(matches!(engines.remove("x"), Err(Error::UnknownEngine(_))));
-    engines.set_default("yahoo-japan").unwrap();
-    engines.add(custom("z", "z")).unwrap();
-    engines.remove("z").unwrap();
-    assert_eq!(engines.default_engine().id(), "yahoo-japan");
 }

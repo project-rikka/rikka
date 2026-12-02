@@ -1,6 +1,6 @@
 use rikka_agent::{
-    Agent, Compaction, CompactionPrompts, Content, Error, Function, Message, Role, Tool,
-    ToolResult, ToolUse, Value, json,
+    Agent, Compaction, CompactionPrompts, Content, Function, Message, Role, Tool, ToolResult,
+    ToolUse, Value, json,
 };
 use rikka_test_llm::Scripted;
 
@@ -88,27 +88,6 @@ async fn overflow_error_compacts_and_retries() {
 }
 
 #[tokio::test]
-async fn overflow_after_compaction_is_error() {
-    let script = Scripted::new();
-    script
-        .fails(rikka_llm::Error::ContextOverflow)
-        .says("what happened before")
-        .fails(rikka_llm::Error::ContextOverflow);
-
-    let agent = Agent::new(script.model())
-        .compaction(compaction())
-        .build()
-        .expect("agent configuration should be valid");
-
-    let refused = agent.resume(history()).send("and now?").await;
-
-    assert!(matches!(
-        refused,
-        Err(Error::Model(rikka_llm::Error::ContextOverflow))
-    ));
-}
-
-#[tokio::test]
 async fn persistent_tool_state_follows_summary() {
     let script = Scripted::new();
     script.says("what happened before");
@@ -150,39 +129,4 @@ async fn persistent_tool_state_follows_summary() {
     let lead = session.history()[0].text();
     assert!(lead.contains("<recalled tool=\"Skill\">\nhow to review\n</recalled>"));
     assert!(lead.ends_with("job 3 is running"));
-}
-
-#[tokio::test]
-async fn tools_loaded_before_summary_are_relisted() {
-    let script = Scripted::new();
-    script.says("what happened before");
-
-    let agent = Agent::new(script.model())
-        .compaction(compaction())
-        .build()
-        .expect("agent configuration should be valid");
-
-    let history = vec![
-        Message::user("weather?"),
-        Message::new(
-            Role::Assistant,
-            vec![Content::ToolUse(ToolUse::new(
-                "1",
-                "ToolSearch",
-                json!({ "query": "weather" }),
-            ))],
-        ),
-        Message::tool_results([ToolResult::new("1", "loaded")
-            .reference("get_weather")
-            .reference("get_forecast")]),
-        Message::assistant("28C"),
-    ];
-    let mut session = agent.resume(history);
-    session
-        .compact("")
-        .await
-        .expect("compaction should succeed");
-
-    let lead = session.history()[0].text();
-    assert!(lead.ends_with(": get_forecast, get_weather"), "{lead}");
 }

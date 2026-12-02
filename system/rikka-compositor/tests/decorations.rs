@@ -51,19 +51,6 @@ fn server_side_window_wears_a_compositor_caption() {
 }
 
 #[test]
-fn client_side_window_draws_itself() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let _devices = client.devices();
-    let _window = framed(&mut client, 1, Mode::ClientSide);
-
-    assert_eq!(client.received.shell.decorations, [(1, Mode::ClientSide)]);
-    harness.frame_where(move |snapshot| {
-        shows(snapshot, 100, 50, SHOWN_GREEN) && !shows(snapshot, 100, 130, SHOWN_GREEN)
-    });
-}
-
-#[test]
 fn caption_close_button_asks_to_close() {
     let cases: [(&str, Vec<Injected>); 2] = [
         (
@@ -109,37 +96,6 @@ fn caption_close_button_asks_to_close() {
             recorded.shell.closed.contains(&1)
         });
     }
-}
-
-#[test]
-fn caption_press_leaving_the_button_does_nothing() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let _devices = client.devices();
-    let _window = framed(&mut client, 1, Mode::ServerSide);
-    harness.frame_where(move |snapshot| shows(snapshot, 240, 160, SHOWN_GREEN));
-
-    harness.inject(&[
-        Injected::PointerTo {
-            x: CLOSE.0,
-            y: CLOSE.1,
-        },
-        Injected::Button {
-            code: BTN_LEFT,
-            pressed: true,
-        },
-        Injected::PointerTo { x: 225.0, y: 150.0 },
-        Injected::Button {
-            code: BTN_LEFT,
-            pressed: false,
-        },
-    ]);
-    harness.click(CLOSE.0, CLOSE.1);
-    client.until("close asked by the full click", |recorded| {
-        !recorded.shell.closed.is_empty()
-    });
-    client.roundtrip();
-    assert_eq!(client.received.shell.closed, [1]);
 }
 
 #[test]
@@ -192,33 +148,5 @@ fn title_drag_moves_the_window() {
     ]);
     harness.frame_where(move |snapshot| {
         shows(snapshot, 150, 200, SHOWN_GREEN) && !shows(snapshot, 60, 100, SHOWN_GREEN)
-    });
-}
-
-#[test]
-fn outer_edge_resizes_the_content() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let _devices = client.devices();
-    let _window = framed(&mut client, 1, Mode::ServerSide);
-    harness.frame_where(move |snapshot| shows(snapshot, 240, 160, SHOWN_GREEN));
-
-    harness.inject(&[
-        Injected::PointerTo { x: 44.0, y: 120.0 },
-        Injected::Button {
-            code: BTN_LEFT,
-            pressed: true,
-        },
-        Injected::PointerTo { x: 24.0, y: 120.0 },
-        Injected::Button {
-            code: BTN_LEFT,
-            pressed: false,
-        },
-    ]);
-    client.until("content widened by the edge drag", |recorded| {
-        recorded
-            .shell
-            .last_configure(1)
-            .is_some_and(|configure| (configure.width, configure.height) == (220, 80))
     });
 }

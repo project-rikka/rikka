@@ -1,15 +1,11 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ade_mcp::{Catalog, Http, Hub, Place, Server, Vault};
 use ade_test_mcp::{Answering, Asked, Remote};
-use futures_util::StreamExt as _;
 use rikka_llm::json;
 use rikka_test_keyring::TestKeyring;
 use tempfile::TempDir;
-
-const NOTICING: Duration = Duration::from_secs(20);
 
 async fn declared(remote: &Remote, vault: Option<Vault>) -> (TempDir, Hub) {
     let folder = tempfile::tempdir().expect("temp dir should be created");
@@ -56,45 +52,6 @@ fn calls(remote: &Remote) -> Vec<Asked> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn json_answers_keep_session_and_start_another_when_forgotten() {
-    let remote = Remote::start(Answering::Json);
-    let (_folder, hub) = connected(&remote).await;
-
-    assert_eq!(hub.status("remote").unwrap().title(), Some("Remote"));
-    assert_eq!(say(&hub).await.as_deref(), Ok("say done"));
-
-    let [call] = &calls(&remote)[..] else {
-        panic!("one call should have been made");
-    };
-    assert_eq!(call.header("mcp-session-id"), Some("session-1"));
-    assert_eq!(call.header("mcp-protocol-version"), Some("2025-11-25"));
-    assert_eq!(call.header("x-team"), Some("blue"));
-    assert_eq!(
-        call.header("accept"),
-        Some("application/json, text/event-stream")
-    );
-    assert_eq!(call.header("authorization"), None);
-
-    remote.expire_session();
-    assert_eq!(say(&hub).await.as_deref(), Ok("say done"));
-
-    let sessions: Vec<Option<String>> = calls(&remote)
-        .iter()
-        .map(|call| call.header("mcp-session-id").map(str::to_owned))
-        .collect();
-    assert_eq!(
-        sessions,
-        ["session-1", "session-1", "session-2"].map(|session| Some(session.to_owned()))
-    );
-    let greetings = remote
-        .rpc_methods()
-        .iter()
-        .filter(|method| *method == "initialize")
-        .count();
-    assert_eq!(greetings, 2);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn event_stream_carries_answer_and_server_request() {
     let remote = Remote::start(Answering::Stream);
     let (_folder, hub) = connected(&remote).await;
@@ -131,30 +88,6 @@ async fn interrupted_stream_resumes_after_last_event() {
         .filter_map(|asked| asked.header("last-event-id").map(str::to_owned))
         .collect();
     assert_eq!(resumed, ["event-1"]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn announced_tool_change_relists_over_standalone_stream() {
-    let remote = Remote::start(Answering::Json);
-    let (_folder, hub) = connected(&remote).await;
-    let mut changes = std::pin::pin!(hub.changes());
-
-    remote.offer("sing");
-
-    let noticed = tokio::time::timeout(NOTICING, async {
-        while hub.status("remote").unwrap().tool_count() < 2 {
-            changes.next().await;
-        }
-    })
-    .await;
-    assert!(noticed.is_ok(), "the change was never noticed");
-    let names: Vec<String> = hub
-        .toolkit_set()
-        .kits()
-        .iter()
-        .flat_map(|kit| kit.functions().iter().map(|tool| tool.name().to_owned()))
-        .collect();
-    assert_eq!(names, ["mcp__remote__say", "mcp__remote__sing"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

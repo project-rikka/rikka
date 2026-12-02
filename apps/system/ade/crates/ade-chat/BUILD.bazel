@@ -31,7 +31,6 @@ rikka_test(
     name = "main",
     deps = [
         ":ade-chat",
-        "//crates/ai/rikka-llm",
         "//apps/system/ade/crates/ade-mcp",
         "//apps/system/ade/crates/ade-test-mcp",
         "//apps/system/ade/crates/ade-thread",

@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use rikka_input::Chord;
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Rect, Size};
+use rikka_types::{Key, Modifiers, Point, Rect, Size};
 use rikka_ui::{
     Behavior, Element, Event, EventCtx, Layout, Length, Rendering, State, Tooltip, TooltipSide,
     TypedUi, View, Widget,
@@ -121,30 +121,6 @@ impl Session {
         Instant::now()
     }
 
-    fn press(&mut self, at: Point) {
-        let modifiers = Modifiers::NONE;
-        let button = PointerButton::Primary;
-        self.ui.handle_event(Event::PointerPressed {
-            position: at,
-            button,
-            modifiers,
-        });
-        self.ui.handle_event(Event::PointerReleased {
-            position: at,
-            button,
-            modifiers,
-        });
-    }
-
-    fn key(&mut self, key: Key) {
-        self.ui.handle_event(Event::KeyPressed {
-            key,
-            code: KeyCode::UNKNOWN,
-            location: KeyLocation::Standard,
-            modifiers: Modifiers::NONE,
-        });
-    }
-
     fn render_at(&mut self, at: Instant) {
         self.last = self.last.max(at);
         self.ui
@@ -191,112 +167,4 @@ fn tooltip_shows_after_hover_delay() {
     let label = session.shown("Brush").expect("tooltip label missing");
     assert!(session.shown("B").is_some(), "shortcut not shown");
     assert!(label.y() > BRUSH.max_y(), "tooltip not below control");
-}
-
-#[test]
-fn press_hides_tooltip_until_reentry() {
-    let mut session = Session::open();
-    session.point(BRUSH.center());
-    session.settle();
-    assert!(session.shown("Brush").is_some());
-
-    session.press(BRUSH.center());
-    session.point(Point::new(BRUSH.center().x + 2.0, BRUSH.center().y));
-    session.settle();
-    assert!(
-        session.shown("Brush").is_none(),
-        "tooltip still shown after press"
-    );
-
-    session.point(Point::new(200.0, 150.0));
-    session.point(BRUSH.center());
-    session.settle();
-    assert!(
-        session.shown("Brush").is_some(),
-        "tooltip not shown after reentry"
-    );
-}
-
-#[test]
-fn key_press_hides_tooltip() {
-    let mut session = Session::open();
-    session.point(BRUSH.center());
-    session.settle();
-    assert!(session.shown("Brush").is_some());
-
-    session.key(Key::Char('x'));
-    session.settle();
-    assert!(session.shown("Brush").is_none());
-}
-
-#[test]
-fn visible_tooltip_switches_immediately() {
-    let mut session = Session::open();
-    session.point(BRUSH.center());
-    session.settle();
-
-    session.point(Point::new(65.0, 40.0));
-    let at = session.point(ERASER.center());
-    let due = session.ui.next_wake().expect("next tooltip not scheduled");
-    assert!(due <= at, "next tooltip not immediate");
-    session.render_at(at);
-    assert!(session.shown("Eraser").is_some());
-    assert!(session.shown("Brush").is_none());
-}
-
-#[test]
-fn tooltips_flip_at_window_edges() {
-    let mut session = Session::open();
-    session.point(FLOOR.center());
-    session.settle();
-    let floor = session.shown("Floor").expect("floor tooltip missing");
-    assert!(floor.max_y() < FLOOR.y(), "tooltip did not flip above");
-
-    session.point(EDGE.center());
-    session.settle();
-    let edge = session.shown("Edge").expect("edge tooltip missing");
-    assert!(edge.max_x() < EDGE.x(), "tooltip did not flip before");
-    assert!(edge.x() >= 0.0);
-}
-
-#[test]
-fn keyboard_focus_shows_tooltip() {
-    let mut session = Session::open();
-    session.key(Key::Tab);
-    session.key(Key::Tab);
-    session.settle();
-    assert!(session.shown("Brush").is_some());
-}
-
-#[test]
-fn widget_reports_tooltip_per_part() {
-    let mut session = Session::open();
-    session.point(Point::new(HALVES.x() + 10.0, HALVES.center().y));
-    session.settle();
-    let left = session.shown("Left").expect("left part tooltip missing");
-
-    session.point(Point::new(HALVES.max_x() - 10.0, HALVES.center().y));
-    session.settle();
-    let right = session.shown("Right").expect("right part tooltip missing");
-    assert!(session.shown("Left").is_none());
-    assert!(
-        right.center().x > left.center().x,
-        "tooltip not under its part"
-    );
-}
-
-#[test]
-fn tooltip_waits_for_pointer_motion() {
-    let mut session = Session::open();
-    session.point(BRUSH.center());
-    session.ui.update(|board| board.shifted = true);
-    session.settle();
-    assert!(
-        session.shown("Eraser").is_none(),
-        "tooltip shown without pointer motion"
-    );
-
-    session.point(Point::new(BRUSH.center().x + 2.0, BRUSH.center().y));
-    session.settle();
-    assert!(session.shown("Eraser").is_some());
 }

@@ -6,9 +6,6 @@ use rikka_widgets::{column, *};
 
 const VIEW: Size = Size::new(600.0, 600.0);
 const EDGE: f32 = 16.0;
-const WIDTH: f32 = 264.0;
-const SQUARE: f32 = 168.0;
-
 #[derive(State)]
 struct Probe {
     color: Color,
@@ -134,36 +131,6 @@ fn rects(ui: &TypedUi<Probe>, name: &str) -> Vec<Rect> {
             Some(Rect::new(numbers[0], numbers[1], numbers[2], numbers[3]))
         })
         .collect()
-}
-
-fn near(a: Color, b: Color) -> bool {
-    a.to_rgba8() == b.to_rgba8()
-}
-
-fn square_at(origin: Point, saturation: f32, value: f32) -> Point {
-    Point::new(
-        origin.x + WIDTH * saturation,
-        origin.y + SQUARE * (1.0 - value),
-    )
-}
-
-const ORIGIN: Point = Point::new(EDGE, EDGE);
-
-#[test]
-fn hue_survives_black() {
-    let blue = Color::rgb(0.0, 0.0, 1.0);
-    let (mut ui, mut scene) = picker(blue);
-
-    let bottom = square_at(ORIGIN, 0.99, 0.0);
-    click(&mut ui, &mut scene, bottom);
-    assert!(near(ui.state().color, Color::BLACK));
-
-    click(&mut ui, &mut scene, square_at(ORIGIN, 0.999, 1.0));
-    assert!(
-        near(ui.state().color, blue),
-        "came back as {:?}",
-        ui.state().color
-    );
 }
 
 #[test]

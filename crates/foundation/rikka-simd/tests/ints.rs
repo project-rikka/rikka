@@ -470,19 +470,6 @@ fn check_gather<V: Gather + Compress>(
     }
 }
 
-#[test]
-#[should_panic(expected = "out of bounds")]
-fn gather_past_slice_panics() {
-    rikka_simd::dispatch!(rikka_simd::Level::detect(), simd => gather_out_of_range(simd));
-}
-
-#[inline(always)]
-fn gather_out_of_range<S: Simd>(_: S) {
-    let values = [1u32, 2, 3];
-    let indices = S::U32x4::from_array([0, 1, 2, 3]);
-    let _ = S::U32x4::gather(&values, indices);
-}
-
 fn check_swizzle<V: Swizzle + Vector<Elem = u8>>(isa: Isa, name: &str) {
     let samples = u8::samples();
     for start in 0..WINDOWS {

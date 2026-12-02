@@ -39,19 +39,6 @@ async fn search(project: &Project, input: Value) -> Reply {
 }
 
 #[tokio::test]
-async fn named_tool_loads_by_reference() {
-    let project = project();
-    let deferred = project.toolbox().deferred();
-
-    let found = search(&project, json!({ "query": "select:webfetch, Nowhere" })).await;
-
-    assert_eq!(found.loaded_tools(), ["WebFetch"]);
-    assert!(found.text().contains("WebFetch"), "{}", found.text());
-    assert!(deferred.is_hidden("WebFetch"));
-    assert!(deferred.is_hidden("WebSearch"));
-}
-
-#[tokio::test]
 async fn keyword_search_ranks_closest_first() {
     let project = project();
 

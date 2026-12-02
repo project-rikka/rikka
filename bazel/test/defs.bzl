@@ -53,7 +53,7 @@ _hermetic_test = rule(
     doc = """Runs `binary` from the runfiles root with a scratch home, XDG and runtime tree and no session sockets.
 
     The `libtest` runner lists the binary's tests and runs each in its own process and scratch tree with
-    `limit` seconds, up to `jobs` at once, spread over Bazel's shards; the `program` runner runs the binary
+    `limit` seconds, up to `jobs` at once, in one test action; the `program` runner runs the binary
     once. Test arguments reach the binary, and its environment is the binary's own. A Rust binary's
     clippy and rustfmt checks are the launcher's own output groups, so `--config=check` lints it
     through the launcher.
@@ -65,7 +65,7 @@ _hermetic_test = rule(
             executable = True,
             mandatory = True,
         ),
-        "jobs": attr.int(default = 1, doc = "Tests of a shard that run at once."),
+        "jobs": attr.int(default = 1, doc = "Tests that run at once."),
         "languages": attr.bool(doc = "Whether the program needs the language toolchains on `PATH`."),
         "limit": attr.int(default = 60, doc = "Seconds each test may take."),
         "runner": attr.string(default = PROGRAM, values = [LIBTEST, PROGRAM]),
@@ -73,17 +73,23 @@ _hermetic_test = rule(
     },
 )
 
-def hermetic_test(name, languages = False, **kwargs):
+def hermetic_test(name, languages = False, large = False, **kwargs):
     """The hermetic launcher of a test program; tests run only on Linux.
+
+    A test action never shards: Bazel runs the whole program as one remote action, which pays one
+    runner start instead of one per shard.
 
     Args:
         name: target name.
         languages: whether the program runs on the language toolchains.
+        large: the program is heavy (oracle sweeps, long simulations, exhaustive corpora); it runs
+            only with `--config=full`.
         **kwargs: passed to the launcher rule.
     """
     _hermetic_test(
         name = name,
         languages = languages,
+        size = "large" if large else "medium",
         exec_compatible_with = LANGUAGES if languages else [],
         exec_group_compatible_with = {"test": LANGUAGES} if languages else {},
         target_compatible_with = ["@platforms//os:linux"] + kwargs.pop("target_compatible_with", []),

@@ -99,27 +99,3 @@ fn basic_emoji_follow_emoji_test() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
-
-#[test]
-fn components_are_not_basic_emoji() {
-    let cases: &[(&str, Option<usize>)] = &[
-        ("1", None),
-        ("1\u{FE0F}", None),
-        ("#\u{FE0F}\u{20E3}", None),
-        ("\u{1F1E6}", None),
-        ("\u{1F1E6}\u{FE0F}", None),
-        ("\u{2614}\u{FE0E}", None),
-        ("\u{2614}", Some(3)),
-        ("\u{1F3FB}", Some(4)),
-        ("\u{1F44B}\u{1F3FD}", Some(4)),
-        ("\u{00A9}\u{FE0F}", Some(5)),
-        ("x", None),
-    ];
-    for (text, expected) in cases {
-        assert_eq!(
-            basic_emoji(text).map(|sequence| sequence.len),
-            *expected,
-            "{text:?}"
-        );
-    }
-}

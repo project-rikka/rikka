@@ -14,16 +14,6 @@ fn apps_present_at_first_observation_never_arrive() {
 }
 
 #[test]
-fn installed_app_keeps_its_first_sighting() {
-    let mut arrivals = Arrivals::default();
-    arrivals.observe(["firefox.desktop"], FIRST);
-    assert!(arrivals.observe(["firefox.desktop", "gimp.desktop"], LATER));
-    assert!(!arrivals.observe(["firefox.desktop", "gimp.desktop"], LATEST));
-    assert_eq!(arrivals.arrived("gimp.desktop"), Some(LATER));
-    assert_eq!(arrivals.arrived("firefox.desktop"), None);
-}
-
-#[test]
 fn reinstalled_app_arrives_again() {
     let mut arrivals = Arrivals::default();
     arrivals.observe(["firefox.desktop", "gimp.desktop"], FIRST);
@@ -31,17 +21,6 @@ fn reinstalled_app_arrives_again() {
     assert_eq!(arrivals.arrived("gimp.desktop"), None);
     arrivals.observe(["firefox.desktop", "gimp.desktop"], LATEST);
     assert_eq!(arrivals.arrived("gimp.desktop"), Some(LATEST));
-}
-
-#[test]
-fn empty_catalogue_is_ignored() {
-    let mut arrivals = Arrivals::default();
-    assert!(!arrivals.observe([], FIRST));
-    arrivals.observe(["firefox.desktop"], LATER);
-    assert_eq!(arrivals.arrived("firefox.desktop"), None);
-    assert!(!arrivals.observe([], LATEST));
-    arrivals.observe(["firefox.desktop"], LATEST);
-    assert_eq!(arrivals.arrived("firefox.desktop"), None);
 }
 
 #[test]

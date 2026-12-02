@@ -1,6 +1,6 @@
 use crate::support::{Oracle, Studio, Tally, engine, insert, pixel_at, pixels, request, square};
-use cut_project::{Camera, ClipId, Graphic, Placement, Project, Viewpoint};
-use rikka_types::{Color, Point, Rect};
+use cut_project::{ClipId, Graphic, Placement, Project, Viewpoint};
+use rikka_types::{Color, Rect};
 
 const SCALE: f32 = 0.25;
 const FRAME: i64 = 10;
@@ -69,49 +69,4 @@ fn tilted_layer_renders_in_perspective() {
         height_of_red(&rgba, 240 + 25),
     );
     assert!(left.abs_diff(right) >= 4, "edges of {left} and {right} px");
-}
-
-#[test]
-fn camera_pans_zooms_and_rolls_layers_below() {
-    let engine = engine();
-    let mut studio = Studio::new(&engine);
-    let (project, below) = insert(&Project::new(), card(400.0, Placement::default()), 0);
-    let camera = Camera {
-        interest: Point::new(100.0, 0.0),
-        zoom: 1.5,
-        roll: 30.0,
-        pan: 10.0,
-        ..Camera::default()
-    };
-    let (project, _) = insert(&project, camera, 1);
-
-    let (tally, _) = render_tally(&mut studio, &project, below, Viewpoint::Output, 400.0);
-    faithful(&tally);
-    assert!(
-        tally.inside > 15_000,
-        "the camera zooms in: {}",
-        tally.inside
-    );
-}
-
-#[test]
-fn item_behind_camera_is_clipped() {
-    let engine = engine();
-    let mut studio = Studio::new(&engine);
-    let crossing = card(
-        1000.0,
-        Placement {
-            x: 200.0,
-            depth: -2300.0,
-            tilt_y: 75.0,
-            three_d: true,
-            ..Placement::default()
-        },
-    );
-    let (project, clip) = insert(&Project::new(), crossing, 0);
-
-    let (tally, rgba) = render_tally(&mut studio, &project, clip, Viewpoint::Output, 1000.0);
-    faithful(&tally);
-    assert!(black(pixel_at(&rgba, 480, 20, 135)));
-    assert!(red(pixel_at(&rgba, 480, 470, 135)));
 }

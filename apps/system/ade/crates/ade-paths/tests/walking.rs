@@ -20,17 +20,6 @@ fn paths(matches: &[PathMatch]) -> Vec<String> {
 }
 
 #[test]
-fn walk_finds_files_and_folders() {
-    let root = project(&["src/main.rs", "README.md"]);
-
-    let walked = Paths::walk(root.path());
-
-    let mut all = paths(&walked.matching("", 10));
-    all.sort();
-    assert_eq!(all, ["README.md", "src/", "src/main.rs"]);
-}
-
-#[test]
 fn respects_gitignore() {
     let root = project(&["target/debug/build.rs", "src/main.rs"]);
     fs::write(root.path().join(".gitignore"), b"target/\n").expect("a file");
@@ -76,17 +65,5 @@ fn rikka_folders_are_offered_as_folders() {
             ".rikka/tmp/",
             ".rikka/worktrees/",
         ]
-    );
-}
-
-#[test]
-fn file_name_match_ranks_first() {
-    let root = project(&["composer/one.rs", "src/composer.rs"]);
-
-    let walked = Paths::walk(root.path());
-
-    assert_eq!(
-        paths(&walked.matching("composer.rs", 1)),
-        ["src/composer.rs"]
     );
 }

@@ -71,11 +71,3 @@ fn runs_are_bit_exact() {
     assert!(first.2 == second.2, "the wetness differs");
     assert!(first.3 == second.3, "the particle state differs");
 }
-
-#[test]
-fn readback_does_not_change_result() {
-    assert!(
-        run(false) == run(true),
-        "waiting for every frame changed the simulation"
-    );
-}

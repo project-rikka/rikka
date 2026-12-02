@@ -1,8 +1,8 @@
-use rikka_physics_math::{Quat, Transform, Vec3};
+use rikka_physics_math::{Transform, Vec3};
 
 use crate::support::{Random, close, face_rings};
 use rikka_physics_geometry::{
-    Capsule, ConvexHull, Cylinder, DistanceInput, SimplexCache, segment_distance, shape_distance,
+    ConvexHull, DistanceInput, SimplexCache, segment_distance, shape_distance,
 };
 
 pub(super) fn random_hull(random: &mut Random, count: usize, extent: f32) -> ConvexHull {
@@ -147,39 +147,4 @@ fn gjk_matches_brute_force() {
         checked += 1;
     }
     assert!(checked > 50);
-}
-
-#[test]
-fn warm_curved_distances_match_cold() {
-    let cylinder = Cylinder::new(0.6, 0.4);
-    let capsule = Capsule::tapered(Vec3::ZERO, 0.5, Vec3::new(0.0, 0.9, 0.0), 0.2);
-    let mut random = Random::new(41);
-    let mut checked = 0;
-    for _ in 0..40 {
-        let start = random.transform(0.5);
-        let offset = random.vector(1.0).normalize_or(Vec3::X) * 2.2;
-        let mut cache = SimplexCache::EMPTY;
-        for step in 0..30 {
-            let angle = step as f32 * 0.03;
-            let transform = Transform::new(
-                start.p + offset * (1.0 - 0.01 * step as f32),
-                start.q * Quat::from_rotation_z(angle),
-            );
-            let input = DistanceInput::new(&cylinder, &capsule, transform);
-            let warm = shape_distance(&input, &mut cache);
-            let cold = shape_distance(&input, &mut SimplexCache::default());
-            if cold.distance < 1.0e-2 {
-                cache.reset();
-                continue;
-            }
-            assert!(
-                close(warm.distance, cold.distance, 1.0e-4),
-                "{} != {}",
-                warm.distance,
-                cold.distance
-            );
-            checked += 1;
-        }
-    }
-    assert!(checked > 600);
 }

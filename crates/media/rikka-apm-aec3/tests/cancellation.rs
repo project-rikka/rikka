@@ -1,7 +1,14 @@
 use rikka_apm_audio::FRAME;
 
-use crate::support::fullband::{Conversation, Talk, process};
-use crate::support::{db, energy};
+use crate::fullband::{Conversation, Talk, process};
+
+fn energy(samples: &[f32]) -> f64 {
+    samples.iter().map(|v| f64::from(*v) * f64::from(*v)).sum()
+}
+
+fn db(ratio: f64) -> f64 {
+    10.0 * ratio.log10()
+}
 
 fn window(samples: &[f32], frames: std::ops::Range<usize>) -> &[f32] {
     &samples[frames.start * FRAME..frames.end * FRAME]

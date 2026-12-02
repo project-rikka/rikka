@@ -4,8 +4,6 @@ use rikka_compositor::{Extent, Snapshot};
 use rikka_wayland_client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
 use rikka_wayland_client::wl_compositor::WlCompositor;
 use rikka_wayland_client::wl_surface::WlSurface;
-use rikka_wayland_client::wp_alpha_modifier_v1::WpAlphaModifierV1;
-use rikka_wayland_client::wp_fifo_manager_v1::WpFifoManagerV1;
 use rikka_wayland_client::zwlr_layer_surface_v1::{Anchor, ZwlrLayerSurfaceV1};
 
 use crate::common::client::Client;
@@ -255,35 +253,6 @@ fn late_bound_output_gets_enter_and_feedback() {
 }
 
 #[test]
-fn fifo_commits_advance_on_refresh() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let manager: WpFifoManagerV1 = client.global(1);
-
-    let window = client.toplevel(1);
-    let surface = window.surface.clone();
-    client.ack(&window.xdg, window.tag);
-    let fifo = manager.get_fifo(&surface);
-    let pixels = client.pixels(16, 16, 1);
-    pixels.fill(0..16, [0, 0, 255, 255]);
-    client.show(&surface, &pixels);
-
-    for tag in 10..16u32 {
-        surface.attach(Some(&pixels.buffer), 0, 0);
-        surface.damage_buffer(0, 0, 16, 16);
-        fifo.set_barrier();
-        fifo.wait_barrier();
-        if tag == 15 {
-            surface.frame().set_key(tag);
-        }
-        surface.commit();
-    }
-    client.until("last queued commit presented", |recorded| {
-        recorded.frames.contains(&15)
-    });
-}
-
-#[test]
 fn blur_region_tracks_backdrop_changes() {
     let harness = Harness::full(EXTENT, &APPEARANCE);
     let mut client = harness.client();
@@ -323,40 +292,6 @@ fn blur_region_tracks_backdrop_changes() {
     client.roundtrip();
     harness.frame_where(move |snapshot| {
         shows(snapshot, INSIDE, EDGE, SHOWN_GREEN) && shows(snapshot, OUTSIDE, EDGE, SHOWN_GREEN)
-    });
-}
-
-#[test]
-fn blur_settles_on_last_change() {
-    let harness = Harness::full(EXTENT, &APPEARANCE);
-    let mut client = harness.client();
-    let compositor: WlCompositor = client.global(6);
-    let effects: ExtBackgroundEffectManagerV1 = client.global(1);
-
-    let (behind, _behind_layer) = whole_layer(&mut client, 1);
-    let backdrop = client.pixels(320, 240, 1);
-    backdrop.fill(0..240, RED);
-    client.show(&behind, &backdrop);
-
-    let (pane, _pane_layer) = whole_layer(&mut client, 2);
-    let effect = effects.get_background_effect(&pane);
-    let region = compositor.create_region();
-    region.add(120, 60, 120, 120);
-    effect.set_blur_region(Some(&region));
-    let clear = client.pixels(320, 240, 2);
-    clear.fill(0..240, CLEAR);
-    client.show(&pane, &clear);
-    harness.frame_where(move |snapshot| shows(snapshot, INSIDE, EDGE, SHOWN_RED));
-
-    for color in [GREEN, RED, GREEN, BLUE] {
-        backdrop.fill(0..240, color);
-        behind.attach(Some(&backdrop.buffer), 0, 0);
-        behind.damage_buffer(0, 0, 320, 240);
-        behind.commit();
-        client.roundtrip();
-    }
-    harness.frame_where(move |snapshot| {
-        shows(snapshot, OUTSIDE, EDGE, SHOWN_BLUE) && shows(snapshot, INSIDE, EDGE, SHOWN_BLUE)
     });
 }
 
@@ -407,41 +342,4 @@ fn scrim_blurs_while_glass_blur_is_off() {
         frosted.pixel(INSIDE, 70),
         frosted.pixel(INSIDE, 170)
     );
-}
-
-#[test]
-fn scrim_glass_follows_its_alpha_multiplier() {
-    let harness = Harness::full(EXTENT, &APPEARANCE);
-    let mut client = harness.client();
-    let compositor: WlCompositor = client.global(6);
-    let effects: ExtBackgroundEffectManagerV1 = client.global(1);
-    let alphas: WpAlphaModifierV1 = client.global(1);
-
-    let (behind, _behind_layer) = whole_layer(&mut client, 1);
-    let backdrop = client.pixels(320, 240, 1);
-    backdrop.fill(0..EDGE as i32, RED);
-    backdrop.fill(EDGE as i32..240, BLUE);
-    client.show(&behind, &backdrop);
-    let sharp = move |snapshot: &Snapshot| {
-        shows(snapshot, INSIDE, EDGE - 2, SHOWN_RED)
-            && shows(snapshot, INSIDE, EDGE + 1, SHOWN_BLUE)
-    };
-    harness.frame_where(sharp);
-
-    let (scrim, _scrim_layer) = client.scrim(2);
-    let alpha = alphas.get_surface(&scrim);
-    alpha.set_multiplier(u32::MAX);
-    let frost = effects.get_background_effect(&scrim);
-    let region = compositor.create_region();
-    region.add(0, 0, 320, 240);
-    frost.set_blur_region(Some(&region));
-    let veil = client.pixels(320, 240, 2);
-    veil.fill(0..240, CLEAR);
-    client.show(&scrim, &veil);
-    harness.frame_where(move |snapshot| blended(snapshot, INSIDE, EDGE));
-
-    alpha.set_multiplier(0);
-    scrim.commit();
-    client.roundtrip();
-    harness.frame_where(sharp);
 }

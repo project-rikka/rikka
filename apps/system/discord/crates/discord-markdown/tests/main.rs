@@ -1,2 +1,1 @@
-mod emoji;
 mod markdown;

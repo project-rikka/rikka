@@ -174,36 +174,3 @@ pub fn sweep_chains(
     }
     sweep.finish();
 }
-
-#[derive(Debug)]
-pub struct Replay {
-    pub mesh: EditMesh,
-    pub rng: Rng,
-    pub operator: EditOperator,
-}
-
-pub fn replay_chain(
-    name: &str,
-    fixture: &Fixture,
-    chain: usize,
-    step: usize,
-    operators: &[(&str, EditOperator)],
-) -> Replay {
-    let mut rng = Rng::new(seed(&[name, &fixture.name], chain));
-    let mut mesh = fixture.edit_mesh();
-    for index in 0..step {
-        let current = next_step(&mut rng, operators, index == 0);
-        if let Err(error) = run_step(&mut mesh, &mut rng, &current) {
-            panic!("replayed step {index} failed: {error}");
-        }
-    }
-    let last = next_step(&mut rng, operators, step == 0);
-    if let Some(selection) = last.selection {
-        selection.apply(&mut mesh, &mut rng);
-    }
-    Replay {
-        mesh,
-        rng,
-        operator: last.operator,
-    }
-}

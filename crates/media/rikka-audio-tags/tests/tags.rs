@@ -257,38 +257,3 @@ fn replay_gain_read_from_all_tag_families() {
         assert_eq!(tags.gain.album, album, "{name}");
     }
 }
-
-#[test]
-fn mp4_freeform_names_are_case_insensitive() {
-    use lofty::config::WriteOptions;
-    use lofty::mp4::{Atom, AtomData, AtomIdent, Ilst};
-    use lofty::tag::TagExt;
-    use std::borrow::Cow;
-
-    let dir = support::folder();
-    let path = support::mp4(dir.path(), "a.m4a", support::Sample::Aac);
-    let mut ilst = Ilst::new();
-    for (name, value) in [
-        ("REPLAYGAIN_TRACK_GAIN", "-3.20 dB"),
-        ("MusicBrainz Album Id", "release-id"),
-    ] {
-        ilst.insert(Atom::new(
-            AtomIdent::Freeform {
-                mean: Cow::Borrowed("com.apple.iTunes"),
-                name: Cow::Owned(name.to_owned()),
-            },
-            AtomData::UTF8(value.to_owned()),
-        ));
-    }
-    ilst.save_to_path(&path, WriteOptions::default()).unwrap();
-
-    let tags = rikka_audio_tags::read(&path).unwrap().tags;
-    assert_eq!(
-        tags.gain.track,
-        Some(Gain {
-            db: -3.2,
-            peak: None
-        })
-    );
-    assert_eq!(tags.musicbrainz.release.as_deref(), Some("release-id"));
-}

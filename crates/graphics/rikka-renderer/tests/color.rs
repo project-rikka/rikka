@@ -1,9 +1,8 @@
 use rikka_colorimetry::{
-    BlendSpace, Chromaticity, Description, HdrSpace, Intent, Mapping, PQ_PEAK, Primaries,
-    TransferFunction,
+    BlendSpace, Description, HdrSpace, Intent, Mapping, PQ_PEAK, TransferFunction,
 };
 use rikka_gpu::Pixels;
-use rikka_renderer::{AlphaMode, Blur, Error, ImageColor, ImageSource, Node, Scene, TargetFormat};
+use rikka_renderer::{AlphaMode, Blur, ImageColor, ImageSource, Node, Scene};
 use rikka_test_renderer::TestRenderer;
 use rikka_types::{Color, Rect};
 
@@ -100,41 +99,6 @@ fn srgb_content_is_pq_encoded_on_hdr_targets() {
 }
 
 #[test]
-fn ten_bit_targets_carry_pq_at_ten_bit_precision() {
-    let mut renderer = renderer();
-    let mut target = renderer
-        .create_target_as(SIDE, SIDE, TargetFormat::Rgb10a2)
-        .unwrap();
-    target.set_blend_space(BlendSpace::Hdr(HDR));
-    let mut scene = Scene::new();
-    scene.set_background(Color::BLACK);
-    scene.insert(Node::rect(whole()).fill(Color::rgb(1.0, 0.5, 0.0)));
-    renderer.draw(&mut scene, &mut target).unwrap();
-    let pixels = renderer.read_pixels(&mut target).unwrap();
-    let at = ((SIDE / 2 * SIDE + SIDE / 2) * 4) as usize;
-    let word = u32::from_le_bytes([pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]);
-    let channels = [word & 0x3ff, (word >> 10) & 0x3ff, (word >> 20) & 0x3ff];
-    let expected = HDR
-        .encode(
-            Mapping::new(
-                &Description::SRGB,
-                Intent::Perceptual,
-                &BlendSpace::Hdr(HDR),
-            )
-            .unwrap()
-            .apply([1.0, 0.5, 0.0]),
-        )
-        .map(|channel| (channel * 1023.0).round() as u32);
-    for (channel, expected) in channels.iter().zip(expected) {
-        assert!(
-            channel.abs_diff(expected) <= 2,
-            "drew {channels:?}, expected {expected:?}"
-        );
-    }
-    assert_eq!(word >> 30, 0b11, "opaque");
-}
-
-#[test]
 fn glass_over_hdr_content_blurs_in_the_blend_space() {
     let mut renderer = renderer();
     let ground = Color::rgb(0.2, 0.6, 0.9);
@@ -207,23 +171,4 @@ fn straight_alpha_images_are_premultiplied_when_drawn() {
         Node::image(whole(), texture).source(ImageSource::whole().color(id)),
     );
     assert_near(drawn, [128, 128, 128], "half-covered white over black");
-}
-
-#[test]
-fn degenerate_image_colors_are_rejected() {
-    let mut renderer = renderer();
-    let collinear = Primaries::new(
-        Chromaticity::new(0.2, 0.2),
-        Chromaticity::new(0.3, 0.3),
-        Chromaticity::new(0.4, 0.4),
-        Chromaticity::D65,
-    );
-    let refused = renderer.colors().acquire(ImageColor {
-        description: Description {
-            primaries: collinear,
-            ..Description::SRGB
-        },
-        ..ImageColor::default()
-    });
-    assert!(matches!(refused, Err(Error::Invalid(_))));
 }

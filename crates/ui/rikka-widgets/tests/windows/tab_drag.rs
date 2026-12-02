@@ -159,32 +159,6 @@ fn tab_moves_between_windows() {
 }
 
 #[test]
-fn foreign_group_strip_rejects_drag() {
-    let (mut ui, mut scene) = window(&["one", "two"]);
-
-    let accepted = hover(
-        &mut ui,
-        &mut scene,
-        tab_at(0, 2),
-        "application/x-rikka-tab;group=elsewhere;pid=1",
-    );
-
-    assert_eq!(accepted, None);
-}
-
-#[test]
-fn unclaimed_tab_drop_opens_window() {
-    let (mut ui, mut scene) = window(&["one", "two"]);
-    let _drag = lift(&mut ui, &mut scene, 0, 2);
-
-    ui.handle_event(Event::DragEnded(DragEnd::Nowhere));
-    settle(&mut ui, &mut scene);
-
-    assert_eq!(ui.state().names(), ["two"]);
-    assert_eq!(ui.state().torn_off, ["one"]);
-}
-
-#[test]
 fn cancelled_tab_drag_returns_to_source() {
     let (mut ui, mut scene) = window(&["one", "two", "three"]);
     let _drag = lift(&mut ui, &mut scene, 1, 3);

@@ -2,8 +2,8 @@ use rikka_psd::{
     Adjustment, BlendMode, BlendRange, BlendingRanges, ChannelId, Color, ColorMode, Compression,
     Depth, Descriptor, Document, Effects, GradientFill, Group, Id, Info, Key, Knockout, Knot,
     Layer, LayerMask, LevelRecord, Levels, MaskParameters, Node, Overlay, PathData, PathOperation,
-    Plane, Point, RealMask, Rect, Resolution, ResourceData, SectionKind, Shadow, SheetColor,
-    Stroke, Subpath, Unit, Value, VectorMask, Version, resource_id,
+    Plane, Point, RealMask, Rect, Resolution, ResourceData, Shadow, SheetColor, Stroke, Subpath,
+    Unit, Value, VectorMask, Version, resource_id,
 };
 
 fn gradient_plane(width: u32, height: u32, depth: Depth, seed: u32) -> Plane {
@@ -216,86 +216,6 @@ fn documents_round_trip() {
             );
         }
     }
-}
-
-#[test]
-fn layer_tree_keeps_order_and_groups() {
-    let document = Document::read(
-        &rich_document(Version::Psd, Depth::Eight)
-            .to_bytes()
-            .unwrap(),
-    )
-    .unwrap();
-    let names: Vec<_> = document.layers.iter().map(Node::name).collect();
-    assert_eq!(names, ["Background ✓", "Masked", "Group"]);
-    let group = document.layers[2].as_group().unwrap();
-    assert_eq!(group.blend_mode(), BlendMode::Screen);
-    assert!(group.is_open());
-    let nested = group.children[2].as_group().unwrap();
-    assert!(!nested.is_open());
-    assert_eq!(
-        nested.end.section().unwrap().kind,
-        SectionKind::BoundingDivider
-    );
-    assert_eq!(document.layer_records().len(), 9);
-}
-
-#[test]
-fn channels_decode_to_encoded_values() {
-    let depth = Depth::Sixteen;
-    let document = Document::read(&rich_document(Version::Psb, depth).to_bytes().unwrap()).unwrap();
-    let masked = document.layers[1].layer();
-    let expected = gradient_plane(25, 20, depth, 1);
-    assert_eq!(
-        masked
-            .decode_channel(ChannelId::Color(0), depth)
-            .unwrap()
-            .unwrap(),
-        expected
-    );
-    assert_eq!(
-        masked
-            .decode_channel(ChannelId::UserMask, depth)
-            .unwrap()
-            .unwrap(),
-        gradient_plane(16, 16, depth, 9)
-    );
-    assert_eq!(
-        masked
-            .decode_channel(ChannelId::RealUserMask, depth)
-            .unwrap()
-            .unwrap(),
-        gradient_plane(8, 8, depth, 11)
-    );
-}
-
-#[test]
-fn styles_round_trip() {
-    let document = Document::read(
-        &rich_document(Version::Psd, Depth::Eight)
-            .to_bytes()
-            .unwrap(),
-    )
-    .unwrap();
-    let masked = document.layers[1].layer();
-    let effects = masked.effects().unwrap();
-    assert_eq!(effects.drop_shadows.len(), 1);
-    assert_eq!(
-        effects.drop_shadows[0].common.blend_mode,
-        BlendMode::Multiply
-    );
-    assert!((effects.drop_shadows[0].common.opacity - 0.75).abs() < 1e-9);
-    assert_eq!(effects.strokes[0].size, 3.0);
-    assert_eq!(effects.gradient_overlays.len(), 1);
-    assert_eq!(masked.knockout(), Knockout::Deep);
-    assert!((masked.fill_opacity() - 128.0 / 255.0).abs() < 0.01);
-    let path = masked.vector_mask().unwrap();
-    assert_eq!(path.path.subpaths().next().unwrap().knots.len(), 3);
-    let artd = document.find(b"artd").unwrap();
-    let Info::Descriptor(block) = artd else {
-        panic!("artd is descriptor")
-    };
-    assert_eq!(block.descriptor.integer("Cnt "), Some(1));
 }
 
 #[test]

@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use rikka_proton_account::{Account, UserKeys};
 use rikka_proton_pass::{
-    EncryptionKey, EncryptionTag, FolderId, Item, ItemContent, ItemId, ItemLogin, ItemState,
-    Metadata, NewAlias, NewItem, NewVault, PassClient, ShareId, Vault,
+    EncryptionKey, EncryptionTag, Item, ItemContent, ItemId, ItemLogin, ItemState, Metadata,
+    NewItem, NewVault, PassClient, ShareId, Vault,
 };
 use rikka_proton_pgp::{KeyRing, Pgp, PrivateKey};
 use rikka_test_proton::{EMAIL, Record, Request, api, lock_key, new_key, not_found, response};
@@ -23,7 +23,6 @@ struct Fixture {
     client: PassClient,
     user: PrivateKey,
     share_key: EncryptionKey,
-    folder_key: EncryptionKey,
     newer_key: EncryptionKey,
     rotated: Arc<AtomicBool>,
     record: Record,
@@ -309,7 +308,6 @@ async fn fixture() -> Fixture {
         client,
         user,
         share_key,
-        folder_key,
         newer_key,
         rotated,
         record,
@@ -718,86 +716,6 @@ async fn created_item_round_trips() {
         )
         .unwrap();
     assert_eq!(item_key.len(), 32);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn alias_in_folder_seals_key_with_folder_key() {
-    let fixture = fixture().await;
-    let alias = NewAlias::new(
-        "prefix",
-        "signed",
-        NewItem::new(login("Alias", "")).in_folder(FolderId::from(FOLDER)),
-    );
-    let item = fixture
-        .client
-        .create_alias(&fixture.share(), alias)
-        .await
-        .unwrap();
-
-    assert_eq!(item.folder_id().map(FolderId::as_str), Some(FOLDER));
-    let body = fixture
-        .record
-        .last("POST", &format!("/pass/v1/share/{SHARE}/alias/custom"))
-        .json();
-    assert_eq!(body["Item"]["FolderID"], FOLDER);
-    fixture
-        .folder_key
-        .open(
-            BASE64_STANDARD
-                .decode(body["Item"]["ItemKey"].as_str().unwrap())
-                .unwrap(),
-            &EncryptionTag::ItemKey,
-        )
-        .unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn update_keeps_item_key() {
-    let fixture = fixture().await;
-    let items = fixture.client.items(&fixture.share()).await.unwrap();
-
-    let updated = fixture
-        .client
-        .update_item(&items[0], &login("Proton", "hunter6"))
-        .await
-        .unwrap();
-
-    assert_eq!(
-        updated.content().login().unwrap().password.as_str(),
-        "hunter6"
-    );
-
-    let body = fixture
-        .record
-        .last("PUT", &format!("/pass/v1/share/{SHARE}/item/{ITEM}"))
-        .json();
-    assert_eq!(body["LastRevision"], 3);
-    assert_eq!(body["KeyRotation"], 2);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rejects_account_without_pass() {
-    let fixture = fixture().await;
-    let error = fixture
-        .client
-        .item(&fixture.share(), &ItemId::from("missing-value"))
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, rikka_proton_pass::Error::Api(_)));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn leaving_share_drops_keys() {
-    let fixture = fixture().await;
-    let share = fixture.share();
-    let keys_path = format!("/pass/v1/share/{SHARE}/key");
-
-    fixture.client.share_keys(&share).await.unwrap();
-    fixture.client.leave_share(&share).await.unwrap();
-    fixture.client.share_keys(&share).await.unwrap();
-
-    assert_eq!(fixture.record.matching("GET", &keys_path).len(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

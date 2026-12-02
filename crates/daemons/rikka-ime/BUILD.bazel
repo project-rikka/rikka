@@ -25,6 +25,5 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-ime",
-        "@crates//:serde_json",
     ],
 )

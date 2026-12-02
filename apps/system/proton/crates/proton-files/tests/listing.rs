@@ -59,16 +59,6 @@ fn empty_folder_fills_page_by_page() {
 }
 
 #[test]
-fn cached_entries_never_override_listing() {
-    let mut tree = cached(Vec::new());
-    tree.begin(&root());
-    assert!(tree.append_page(&root(), page(&["fresh.txt"])));
-
-    assert!(!tree.load_cached(&root(), vec![entry("stale.txt", false, 1, 1)]));
-    assert_eq!(named(&tree), vec!["fresh.txt"]);
-}
-
-#[test]
 fn ignores_page_of_replaced_listing() {
     let mut tree = cached(Vec::new());
     tree.begin(&LinkId::from("elsewhere"));

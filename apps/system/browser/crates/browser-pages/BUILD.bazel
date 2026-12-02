@@ -22,6 +22,5 @@ rikka_test(
     deps = [
         ":browser-pages",
         "//apps/system/browser/crates/browser-store",
-        "//crates/web/rikka-web",
     ],
 )

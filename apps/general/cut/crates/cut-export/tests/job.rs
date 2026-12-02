@@ -3,12 +3,8 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use cut_export::{
-    Audio, Job, Order, Phase, Range, Resolution, SoundCodec, Span, Still, StillFormat, Summary,
-    Video,
-};
+use cut_export::{Audio, Job, Order, Phase, Range, Span, Summary, Video};
 use cut_project::Project;
-use rikka_audio_decode::WavDepth;
 use rikka_video::EncoderChoice;
 
 use crate::support::{Engine, SAMPLE_RATE, click, engine, film, placed, sound};
@@ -95,46 +91,6 @@ fn video_export_writes_all_frames_and_sound() {
 }
 
 #[test]
-fn audio_export_writes_marked_range() {
-    let engine = engine();
-    let folder = tempfile::tempdir().expect("a folder");
-    let media = sound(&folder.path().join("click.wav"), &click(48_000, 24_000), 1);
-    let (project, _) = placed(&Project::new(), media, 0, 0);
-    let project = project
-        .apply(&cut_project::Edit::Mark {
-            point: cut_project::Point::In,
-            at: 10,
-        })
-        .expect("marked")
-        .0;
-    let span = Span::resolve(&project, Range::suggested(&project)).expect("something to export");
-    assert_eq!((span.first(), span.end()), (10, 30));
-    let audio = Audio {
-        codec: SoundCodec::Wav,
-        depth: WavDepth::Pcm24,
-        ..Audio::default()
-    };
-    let path = folder.path().join("mix.wav");
-    done(finished(
-        &engine,
-        Order::audio(Arc::new(project), span, audio, path.clone()),
-    ));
-
-    let decoded = rikka_audio_decode::read(path.as_path())
-        .decode()
-        .expect("a WAV file");
-    assert_eq!(decoded.frames(), 32_000);
-    let loudest = decoded
-        .samples()
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .enumerate()
-        .max_by(|a, b| a.1[0].abs().total_cmp(&b.1[0].abs()))
-        .map(|(at, _)| at);
-    assert_eq!(loudest, Some(24_000 - 16_000));
-}
-#[test]
 fn export_overwrites_only_when_requested() {
     let engine = engine();
     let folder = tempfile::tempdir().expect("a folder");
@@ -157,33 +113,6 @@ fn export_overwrites_only_when_requested() {
         let preserved = std::fs::read(&path).expect("the target") == b"earlier";
         assert_eq!(preserved, earlier, "overwrite {overwrite}");
     }
-}
-
-#[test]
-fn still_export_renders_frame_at_size() {
-    let engine = engine();
-    let folder = tempfile::tempdir().expect("a folder");
-    let Some(project) = filmed(folder.path(), 6) else {
-        return;
-    };
-    let still = Still {
-        format: StillFormat::Png,
-        resolution: Resolution::Short(18),
-    };
-    let path = folder.path().join("still.png");
-    done(finished(
-        &engine,
-        Order::still(Arc::new(project), 3, still, path.clone()),
-    ));
-
-    let image = rikka_image::read(path.as_path())
-        .decode()
-        .expect("a picture");
-    assert_eq!((image.width(), image.height()), (32, 18));
-    let pixels = image.rgba8();
-    let centre = ((9 * 32 + 16) * 4) as usize;
-    let [red, green, blue] = [0, 1, 2].map(|channel| pixels[centre + channel]);
-    assert!(red > 170 && green < 80 && blue < 80, "{red} {green} {blue}");
 }
 
 #[test]

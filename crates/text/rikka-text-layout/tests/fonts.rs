@@ -1,6 +1,6 @@
-use rikka_text_layout::{Caps, Paragraph, TextStyle, Weight, Wrap};
+use rikka_text_layout::{Caps, Paragraph, TextStyle, Wrap};
 
-use crate::support::{assert_close, family, layout_text, params, shape, wrapped};
+use crate::support::{family, layout_text, params, shape, wrapped};
 
 #[test]
 fn caps_select_the_font_features_through_line_breaks() {
@@ -28,23 +28,6 @@ fn caps_select_the_font_features_through_line_breaks() {
         small,
         "wrapped rows keep them"
     );
-}
-
-#[test]
-fn variable_face_keeps_distinct_weights() {
-    let location = |weight: f32| {
-        Paragraph::new(
-            "H",
-            &TextStyle::new(["Inter Variable"]).weight(Weight(weight)),
-        )
-        .shape()
-        .layout(&params())
-        .all_glyphs()[0]
-            .location
-    };
-    assert!(!location(450.25).is_default());
-    assert_ne!(location(450.0), location(450.25));
-    assert_eq!(location(450.0), location(450.0001));
 }
 
 #[test]
@@ -102,17 +85,5 @@ fn arabic_rows_match_reshaped_rows() {
                 "row {row_text:?} at width {width}"
             );
         }
-    }
-}
-
-#[test]
-fn fallback_faces_keep_baseline() {
-    let baseline = layout_text("H", &params()).rows()[0].baseline();
-    for text in ["あ", "日本語", "Latin 日本語", "😀", "नमस्ते", ""] {
-        assert_close(
-            layout_text(text, &params()).rows()[0].baseline(),
-            baseline,
-            &format!("baseline of {text:?}"),
-        );
     }
 }

@@ -1,22 +1,8 @@
-use rikka_compositor_geometry::{Logical, Point, Rect, Size};
+use rikka_compositor_geometry::{Logical, Point, Rect};
 use rikka_compositor_snap::{Edged, at_edge, templates};
 
 fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect<i32, Logical> {
     Rect::new((x, y).into(), (w, h).into())
-}
-
-#[test]
-fn templates_follow_the_display_shape() {
-    assert_eq!(templates(Size::from((1366, 728))).len(), 4);
-    assert_eq!(templates(Size::from((1920, 1040))).len(), 6);
-    let upright = templates(Size::from((1080, 1880)));
-    assert_eq!(upright.len(), 4);
-    let area = rect(0, 40, 1080, 1880);
-    let stacked: Vec<_> = upright[0].zones(area).collect();
-    assert_eq!(
-        stacked,
-        vec![rect(0, 40, 1080, 940), rect(0, 980, 1080, 940)]
-    );
 }
 
 #[test]

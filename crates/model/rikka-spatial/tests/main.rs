@@ -1,7 +1,6 @@
 mod bvh;
 mod closest;
 mod meshes;
-mod performance;
 mod points;
 mod polygons;
 mod predicates;

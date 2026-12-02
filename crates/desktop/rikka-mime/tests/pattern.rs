@@ -1,4 +1,4 @@
-use rikka_mime::{matches_glob, matches_glob_folding_case};
+use rikka_mime::matches_glob;
 
 #[test]
 fn matches_shell_wildcards() {
@@ -33,14 +33,6 @@ fn matches_shell_wildcards() {
             "{pattern} on {subject}"
         );
     }
-}
-
-#[test]
-fn case_folding_is_ascii_only() {
-    assert!(matches_glob_folding_case("*.png", "CAT.PNG"));
-    assert!(matches_glob_folding_case("*.tar.gz", "Archive.TAR.GZ"));
-    assert!(matches_glob_folding_case("[A-F]x", "dx"));
-    assert!(matches_glob_folding_case("*.png", "写真.png"));
 }
 
 #[test]

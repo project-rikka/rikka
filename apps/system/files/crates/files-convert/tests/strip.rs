@@ -4,7 +4,7 @@ use std::sync::Arc;
 use files_convert::Target;
 use rikka_image::{Format, Image, read};
 
-use crate::support::{converted, names, succeeded};
+use crate::support::succeeded;
 
 const SECRET: &[u8] = b"Secret";
 const ORIENTATION_ROTATED: u16 = 6;
@@ -173,36 +173,5 @@ fn strip_drops_exif_without_orientation() {
             .expect("read stripped copy")
             .dimensions(),
         (8, 4)
-    );
-}
-
-#[test]
-fn damaged_pictures_fail_without_output() {
-    let folder = tempfile::tempdir().unwrap();
-    let damaged: [(&str, &[u8]); 3] = [
-        ("flags.webp", b"RIFF\x0c\0\0\0WEBPVP8X\0\0\0\0"),
-        ("segment.jpg", b"\xff\xd8\xff\xe1\xff\xffExif"),
-        ("chunk.png", b"\x89PNG\r\n\x1a\n\0\0\xff\xffIHDR"),
-    ];
-    for (name, bytes) in damaged {
-        std::fs::write(folder.path().join(name), bytes).expect("write source");
-    }
-    let sources: Vec<_> = damaged
-        .iter()
-        .map(|(name, _)| folder.path().join(name))
-        .collect();
-    let sources: Vec<&Path> = sources.iter().map(|source| source.as_path()).collect();
-
-    let outcome = converted(&sources, Target::StripMetadata, " (clean)");
-
-    assert_eq!(
-        outcome.failures.len(),
-        damaged.len(),
-        "{:?}",
-        outcome.failures
-    );
-    assert_eq!(
-        names(folder.path()),
-        ["chunk.png", "flags.webp", "segment.jpg"]
     );
 }

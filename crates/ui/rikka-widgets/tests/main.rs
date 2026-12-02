@@ -1,6 +1,5 @@
 mod common;
 mod editing;
-mod golden;
 mod i18n;
 mod inputs;
 mod lists;

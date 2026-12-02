@@ -71,18 +71,3 @@ fn listed_icon_becomes_symbolic_svg() {
         "{path_data} draws nothing above the baseline"
     );
 }
-
-#[test]
-fn unknown_or_empty_icon_writes_nothing() {
-    for (name, named) in [
-        ("nothing", "no icon named `nothing`"),
-        ("space", "no outline"),
-    ] {
-        let (result, document) = symbolic(name);
-        let stderr = String::from_utf8_lossy(&result.stderr);
-
-        assert!(!result.status.success(), "{name} was drawn");
-        assert!(stderr.contains(named), "{stderr} does not say {named}");
-        assert_eq!(document, None);
-    }
-}

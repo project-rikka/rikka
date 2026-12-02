@@ -122,7 +122,7 @@ fn viewport(renderer: &mut Renderer) -> Viewport {
 }
 
 #[test]
-fn uploaded_model_draws_texture_colour() {
+fn uploaded_model_draws_texture_colour_and_picks_its_node() {
     let mut renderer = renderer();
     let mut view = viewport(&mut renderer);
     let model = quad_model();
@@ -136,19 +136,6 @@ fn uploaded_model_draws_texture_colour() {
         "middle: {r},{g},{b}"
     );
     assert_eq!(pixel(&pixels, 4, 4), (0, 0, 0, 255), "corner");
-
-    gpu.destroy(&mut renderer);
-}
-
-#[test]
-fn pick_returns_drawn_node() {
-    let mut renderer = renderer();
-    let mut view = viewport(&mut renderer);
-    let model = quad_model();
-    let gpu = GpuModel::upload(&mut renderer, Arc::clone(&model)).expect("an uploaded model");
-    let instance = gpu.instance();
-
-    read(&mut renderer, &mut view, &frame(&gpu, &instance));
 
     let pick = renderer
         .three()

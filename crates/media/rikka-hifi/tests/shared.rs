@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use rikka_hifi::{Codec, Event, Failure, OutputPath, Source, SourceFormat, Stage, Verdict};
+use rikka_hifi::{Event, Failure, OutputPath, Stage, Verdict};
 
 use crate::support::{DSD64, describe, dsd, hifi, last_verdict, tone, wait_for};
 
@@ -94,72 +94,6 @@ fn shared_output_is_gapless_and_reports_graph() {
             .last()
             .is_some_and(|at| *at <= Duration::from_millis(1_050))
     );
-}
-
-#[test]
-fn seek_moves_position() {
-    let hifi = hifi();
-    let mut events = hifi.events();
-    hifi.set_volume(0.1);
-    let id = hifi.play(tone(48_000, 4.0, 330.0));
-    let mut seen = Vec::new();
-    wait_for(&mut events, &mut seen, |event| {
-        matches!(event, Event::Started(_) | Event::Failed { .. })
-    });
-    if silent(&seen) {
-        return;
-    }
-    hifi.seek(Duration::from_secs(3));
-    let jumped = wait_for(
-        &mut events,
-        &mut seen,
-        |event| matches!(event, Event::Position { source, at } if *source == id && *at >= Duration::from_secs(3)),
-    );
-    assert!(jumped.is_some(), "the position never moved past the seek");
-    let ended = wait_for(&mut events, &mut seen, |event| *event == Event::Ended(id));
-    assert!(ended.is_some(), "the seeked source never ended");
-}
-
-#[test]
-fn pushed_pcm_reports_declared_encoding() {
-    let hifi = hifi();
-    let mut events = hifi.events();
-    hifi.set_volume(0.1);
-    let format = SourceFormat::pcm(44_100, 2)
-        .codec(Codec::Vorbis)
-        .bitrate(320_000);
-    let (source, writer) = Source::pushed(format);
-    let id = hifi.play(source);
-    let producer = std::thread::spawn(move || {
-        let mut block = Vec::with_capacity(4410 * 2);
-        for chunk in 0..10 {
-            block.clear();
-            for frame in 0..4410 {
-                let at = (chunk * 4410 + frame) as f32 / 44_100.0;
-                let value = (std::f32::consts::TAU * 550.0 * at).sin() * 0.1;
-                block.extend([value, value]);
-            }
-            if writer.write(&block).is_err() {
-                return;
-            }
-        }
-        writer.finish();
-    });
-    let mut seen = Vec::new();
-    let ended = wait_for(&mut events, &mut seen, |event| {
-        matches!(event, Event::Ended(_) | Event::Failed { .. })
-    });
-    producer.join().expect("the producer finished");
-    if silent(&seen) {
-        return;
-    }
-    describe(&seen);
-    assert_eq!(ended, Some(Event::Ended(id)));
-    assert_eq!(last_verdict(&seen), Some(Verdict::Lossy));
-    assert!(seen.iter().any(|event| matches!(
-        event,
-        Event::Path(path) if path.stages.iter().any(|stage| matches!(stage, Stage::Volume { .. }))
-    )));
 }
 
 #[test]

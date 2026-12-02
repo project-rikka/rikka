@@ -4,6 +4,5 @@ mod codec;
 mod contacts;
 mod determinism;
 mod joints;
-mod kinematic;
 mod queries;
 mod ragdoll;

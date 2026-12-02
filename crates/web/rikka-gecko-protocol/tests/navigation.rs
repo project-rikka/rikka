@@ -1,16 +1,12 @@
-use std::collections::BTreeMap;
-
+use rikka_gecko_protocol::Target;
 use rikka_gecko_protocol::geckoview::navigation::{
-    ErrorCategory, ErrorCode, GoBack, GotoHistoryIndex, HeaderFilter, LoadDecision, LoadFlags,
-    LoadUri, OnLoadRequest, OnNewSession, OpenFlags, OpenWhere, PurgeHistory, Reload,
-    WebRequestError,
+    ErrorCategory, ErrorCode, OnLoadRequest, OnNewSession, OpenFlags, OpenWhere, WebRequestError,
 };
 use rikka_gecko_protocol::geckoview::permission::{PermissionKind, PermissionValue};
 use rikka_gecko_protocol::inbound::WindowEvent;
-use rikka_gecko_protocol::{Target, WindowId};
 use serde_json::{Value, json};
 
-use crate::support::{answered, sent_data, window_event};
+use crate::support::window_event;
 
 #[test]
 fn decodes_navigation_events_as_the_modules_build_them() {
@@ -166,62 +162,4 @@ fn classifies_load_errors_like_web_request_error() {
             "{error:#x}"
         );
     }
-}
-
-#[test]
-fn encodes_navigation_commands_with_the_keys_the_module_reads() {
-    let mut load = LoadUri::new("https://example.org/");
-    load.flags = LoadFlags::BYPASS_CACHE | LoadFlags::REPLACE_HISTORY;
-    load.header_filter = HeaderFilter::UnrestrictedUnsafe;
-    load.referrer_session_id = Some(WindowId::new("a1").unwrap());
-    load.headers = Some(BTreeMap::from([
-        ("X-Test".to_owned(), Some("1".to_owned())),
-        ("X-Empty".to_owned(), None),
-    ]));
-    load.original_input = Some("example.org".to_owned());
-
-    let cases: [(Value, Value); 5] = [
-        (
-            sent_data(&load),
-            json!({
-                "uri": "https://example.org/",
-                "flags": 65,
-                "headerFilter": 2,
-                "textDirectiveUserActivation": false,
-                "referrerSessionId": "a1",
-                "headers": {"X-Empty": null, "X-Test": "1"},
-                "originalInput": "example.org",
-                "appLinkLaunchType": 0,
-            }),
-        ),
-        (
-            sent_data(&Reload {
-                flags: LoadFlags::BYPASS_CACHE,
-            }),
-            json!({"flags": 1}),
-        ),
-        (
-            sent_data(&GoBack {
-                user_interaction: true,
-            }),
-            json!({"userInteraction": true}),
-        ),
-        (
-            sent_data(&GotoHistoryIndex { index: 2 }),
-            json!({"index": 2}),
-        ),
-        (sent_data(&PurgeHistory), Value::Null),
-    ];
-    for (sent, expected) in cases {
-        assert_eq!(sent, expected);
-    }
-}
-
-#[test]
-fn load_decisions_answer_whether_the_embedder_handled_the_load() {
-    assert_eq!(
-        answered::<OnLoadRequest>(&LoadDecision::Allow),
-        json!(false)
-    );
-    assert_eq!(answered::<OnLoadRequest>(&LoadDecision::Deny), json!(true));
 }

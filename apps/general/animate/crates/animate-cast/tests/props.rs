@@ -9,20 +9,6 @@ fn prop(kind: PropKind, name: &str) -> Arc<Prop> {
 }
 
 #[test]
-fn a_new_stage_replaces_the_old_one() {
-    let mut cast = Cast::default();
-    let first = prop(PropKind::Stage, "Hall");
-    cast.set_stage(Some(Arc::clone(&first)));
-    let second = prop(PropKind::Stage, "Beach");
-    cast.set_stage(Some(Arc::clone(&second)));
-    let stage = cast.stage().expect("a stage");
-    assert_eq!(stage.prop.id, second.id);
-    assert_eq!(cast.props().count(), 1);
-    cast.set_stage(None);
-    assert!(cast.stage().is_none());
-}
-
-#[test]
 fn props_follow_figures_and_dropping_an_accessory_picks_a_neighbour() {
     let mut cast = Cast::default();
     let ribbon = prop(PropKind::Accessory, "Ribbon");

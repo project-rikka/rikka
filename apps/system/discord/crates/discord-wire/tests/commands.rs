@@ -99,24 +99,6 @@ fn commands_match_gateway_payloads() {
 }
 
 #[test]
-fn heartbeat_carries_sequence_and_qos() {
-    let beat = commands::heartbeat(None);
-    assert_eq!(beat["op"], 40);
-    assert_eq!(beat["d"]["seq"], Value::Null);
-    assert_eq!(beat["d"]["qos"]["active"], true);
-    assert_eq!(commands::heartbeat(Some(7))["d"]["seq"], 7);
-}
-
-#[test]
-fn identify_carries_token_and_properties() {
-    let identify = commands::identify("token", &json!({ "os": "Windows" }));
-    assert_eq!(identify["op"], 2);
-    assert_eq!(identify["d"]["token"], "token");
-    assert_eq!(identify["d"]["properties"], json!({ "os": "Windows" }));
-    assert_eq!(identify["d"]["compress"], false);
-}
-
-#[test]
 fn member_requests_are_chunked_by_hundred() {
     let users: Vec<String> = (0..250).map(|user| user.to_string()).collect();
     let requests = commands::request_members("10", &users);

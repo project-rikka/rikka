@@ -6,43 +6,23 @@ const PARTIAL: f32 = 0.35;
 const HIDDEN: f32 = 0.2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Amount {
+pub(crate) enum Amount {
     Empty,
     Single,
     Partial,
     All,
 }
 
-impl Amount {
-    pub fn pick(rng: &mut Rng) -> Amount {
-        [Amount::Empty, Amount::Single, Amount::Partial, Amount::All][rng.below(4)]
-    }
-
-    pub fn choose<T: Copy>(&self, items: &[T], rng: &mut Rng) -> Vec<T> {
-        match self {
-            Amount::Empty => Vec::new(),
-            Amount::Single if items.is_empty() => Vec::new(),
-            Amount::Single => vec![items[rng.below(items.len())]],
-            Amount::Partial => items
-                .iter()
-                .copied()
-                .filter(|_| rng.chance(PARTIAL))
-                .collect(),
-            Amount::All => items.to_vec(),
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Selection {
-    pub mode: SelectMode,
-    pub amount: Amount,
-    pub hidden: bool,
+pub(crate) struct Selection {
+    pub(crate) mode: SelectMode,
+    pub(crate) amount: Amount,
+    pub(crate) hidden: bool,
 }
 
 impl Selection {
     #[must_use]
-    pub fn every() -> Vec<Selection> {
+    pub(crate) fn every() -> Vec<Selection> {
         let mut selections = Vec::new();
         for mode in [SelectMode::VERT, SelectMode::EDGE, SelectMode::FACE] {
             for amount in [Amount::Empty, Amount::Single, Amount::Partial, Amount::All] {
@@ -58,12 +38,12 @@ impl Selection {
         selections
     }
 
-    pub fn random(rng: &mut Rng) -> Selection {
+    pub(crate) fn random(rng: &mut Rng) -> Selection {
         let every = Selection::every();
         every[rng.below(every.len())]
     }
 
-    pub fn apply(&self, mesh: &mut EditMesh, rng: &mut Rng) {
+    pub(crate) fn apply(&self, mesh: &mut EditMesh, rng: &mut Rng) {
         mesh.set_select_mode(self.mode);
         mesh.select_all(SelectAction::Deselect);
         if self.hidden {

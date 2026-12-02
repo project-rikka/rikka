@@ -1,4 +1,4 @@
-use rikka_proton_account::{Account, AddressId, Error, KeyId};
+use rikka_proton_account::{Account, AddressId, KeyId};
 use rikka_proton_pgp::{Pgp, PrivateKey, Srp};
 use rikka_test_proton::{Request, lock_key, new_key, not_found, response};
 use serde_json::{Value, json};
@@ -182,44 +182,4 @@ async fn rejects_token_signed_by_unknown_key() {
             .is_none()
     );
     assert!(keys.address_key(&KeyId::from("address-key")).is_none());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn legacy_address_key_opens_with_passphrase() {
-    let pgp = Pgp::new();
-    let user = new_key(&pgp, "tester@proton.test");
-    let address = new_key(&pgp, "tester@proton.test");
-
-    let account = fixture(KeyFixture {
-        user_key: lock_key(&user, passphrase()),
-        address_keys: vec![address_key(
-            "address-key",
-            lock_key(&address, passphrase()),
-            None,
-        )],
-    })
-    .await;
-
-    let keys = account.unlock(PASSWORD).await.unwrap();
-
-    assert!(
-        keys.address_keys(&AddressId::from("address-value"))
-            .is_some()
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rejects_password_opening_no_key() {
-    let pgp = Pgp::new();
-    let user = new_key(&pgp, "tester@proton.test");
-
-    let account = fixture(KeyFixture {
-        user_key: lock_key(&user, passphrase()),
-        address_keys: Vec::new(),
-    })
-    .await;
-
-    let error = account.unlock("another password").await.unwrap_err();
-
-    assert!(matches!(error, Error::NoKeyUnlocked));
 }

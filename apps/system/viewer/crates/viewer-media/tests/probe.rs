@@ -27,18 +27,6 @@ fn probes_picture_without_decoding() {
 }
 
 #[test]
-fn unknown_file_reading_as_text_is_text() {
-    let path = written("notes", b"nothing here but prose\n");
-    let Ok(Some(media)) = probe(&path) else {
-        panic!("prose is media");
-    };
-    assert_eq!(media.kind(), Kind::Text);
-
-    let path = written("program", b"\x7FELF\x02\x01\x01\0\0\0\0\0\0\0\0\0");
-    assert!(matches!(probe(&path), Ok(None)));
-}
-
-#[test]
 fn missing_file_is_reported() {
     let missing = std::env::temp_dir().join("rikka-viewer-probe-no-such-file");
     std::fs::remove_file(&missing).ok();

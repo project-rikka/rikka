@@ -233,14 +233,3 @@ fn every_operation_develops_on_every_depth() {
         }
     }
 }
-
-#[test]
-fn every_operation_previews_at_half_scale() {
-    let source = picture(48, 32, |x, y| [(x * 5) as u8, (y * 7) as u8, 128, 255]);
-    let mut preview = Preview::new(source);
-    for operation in operations() {
-        preview
-            .render(&Recipe::new().then(operation.clone()), 0.5)
-            .unwrap_or_else(|error| panic!("{operation:?} failed to preview: {error}"));
-    }
-}

@@ -1,13 +1,58 @@
 use std::sync::Arc;
 
-use animate_look::SocketKey;
-use animate_shader::{Job, Location, Shaders, Status};
+use animate_look::{GraphRef, Look, LookEdit, SocketKey};
+use animate_shader::{Job, Location, Shaders, Status, Workbench, empty_material};
 use rikka_renderer_3d::ShaderCompiler;
-use rikka_shader_graph::{Constant, NodeKind, PortRef, Scope, SocketRef};
+use rikka_shader_graph::{Constant, NodeId, NodeKind, PortRef, Scope, SocketRef};
 
-use crate::support::{Bench, find, skin};
+use crate::support::library;
 
-fn principled(bench: &Bench) -> rikka_shader_graph::NodeId {
+struct Bench {
+    workbench: Workbench,
+    look: Look,
+}
+
+impl Bench {
+    fn new() -> Self {
+        let library = library();
+        let mut look = Look::new(&library).expect("the default look builds");
+        let workbench = Workbench::new(Arc::clone(&library));
+        let skin = empty_material(&library).expect("the empty material is valid");
+        let (key, edit) = workbench
+            .add_material(&look, "Skin", skin)
+            .expect("a free key");
+        assert_eq!(key, "Skin");
+        look.apply(&library, edit).expect("the material inserts");
+        let mut bench = Self { workbench, look };
+        bench.workbench.sync(&bench.look);
+        bench
+    }
+
+    fn apply(&mut self, edit: LookEdit) -> LookEdit {
+        let library = Arc::clone(self.workbench.library());
+        let undo = self.look.apply(&library, edit).expect("the edit applies");
+        self.workbench.sync(&self.look);
+        undo
+    }
+}
+
+fn skin() -> GraphRef {
+    GraphRef::Material("Skin".to_owned())
+}
+
+fn find(look: &Look, at: &GraphRef, wanted: fn(&NodeKind) -> bool) -> NodeId {
+    *look
+        .graph(at)
+        .expect("the graph exists")
+        .body()
+        .nodes()
+        .iter()
+        .find(|(_, node)| wanted(&node.kind))
+        .expect("the node exists")
+        .0
+}
+
+fn principled(bench: &Bench) -> NodeId {
     find(
         &bench.look,
         &skin(),

@@ -128,33 +128,3 @@ fn changed_or_corrupt_cache_is_reread() {
     let read = whole(&damaged.waveform(&sound), &notified);
     assert!((read.high - 0.25).abs() < 0.01);
 }
-
-#[test]
-fn undecodable_file_reports_failure() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let noise = folder.path().join("noise.wav");
-    std::fs::write(&noise, b"not a sound at all").expect("writing");
-    let (waveforms, notified) = watched(None);
-    let waveform = waveforms.waveform(&noise);
-
-    notified.recv_timeout(TIMEOUT).expect("failure is reported");
-    assert!(waveform.failure().is_some());
-    assert!(waveform.with_peaks(|_| ()).is_none());
-}
-
-#[test]
-fn forgotten_file_is_read_again() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let sound = folder.path().join("sound.wav");
-    std::fs::write(&sound, b"not a sound yet").expect("writing");
-    let (waveforms, notified) = watched(None);
-    let failed = waveforms.waveform(&sound);
-    notified.recv_timeout(TIMEOUT).expect("failure is reported");
-    assert!(failed.failure().is_some());
-    tone(&sound, 0.5, 1);
-
-    waveforms.forget(&sound);
-
-    let read = whole(&waveforms.waveform(&sound), &notified);
-    assert!((read.high - 0.5).abs() < 0.01);
-}

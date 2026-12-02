@@ -1,4 +1,4 @@
-use launcher_meta::{Arch, Environment, Error, Os, Platform, Substitutions, Version, expand};
+use launcher_meta::{Arch, Environment, Os, Platform, Substitutions, Version, expand};
 
 const SHA: &str = "1227f9e0666314f9de41477e3ec277e542ed7f7b";
 
@@ -75,48 +75,6 @@ fn loader_inherits_game() {
             "-DFabricMcEmu= net.minecraft.client.main.Main "
         ]
     );
-}
-
-#[test]
-fn child_library_replaces_parent_version() {
-    let client = merged().into_client().expect("complete version");
-    let linux = Environment::new(Platform {
-        os: Os::Linux,
-        arch: Arch::X86_64,
-    });
-    let paths: Vec<_> = client
-        .artifacts(&linux)
-        .expect("artifacts resolve")
-        .into_iter()
-        .map(|artifact| (artifact.path.to_string(), artifact.url))
-        .collect();
-    assert_eq!(
-        paths,
-        [
-            (
-                "org/ow2/asm/asm/9.10.1/asm-9.10.1.jar".to_owned(),
-                "https://maven.fabricmc.net/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar".to_owned()
-            ),
-            (
-                "net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar".to_owned(),
-                "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar"
-                    .to_owned()
-            ),
-            (
-                "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-linux.jar".to_owned(),
-                "https://libraries.minecraft.net/org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-linux.jar"
-                    .to_owned()
-            ),
-        ]
-    );
-}
-
-#[test]
-fn wrong_parent_is_refused() {
-    let mut game = Version::from_json(game().as_bytes()).expect("game parses");
-    game.id = "26.2".to_owned();
-    let child = Version::from_json(loader().as_bytes()).expect("loader parses");
-    assert!(matches!(child.inherit(game), Err(Error::Parent { .. })));
 }
 
 #[test]

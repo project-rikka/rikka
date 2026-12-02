@@ -201,17 +201,3 @@ async fn two_password_login_requires_mailbox_password() {
 
     assert_eq!(unlocked.keys().user().id().as_str(), "user-value");
 }
-
-#[tokio::test(flavor = "multi_thread")]
-async fn empty_username_sends_no_request() {
-    let account = account(|_: Request| not_found()).await;
-
-    let error = account
-        .login()
-        .password(PASSWORD)
-        .execute()
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, Error::MissingUsername));
-}

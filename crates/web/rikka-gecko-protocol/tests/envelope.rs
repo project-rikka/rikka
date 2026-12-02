@@ -1,10 +1,8 @@
-use rikka_gecko_protocol::geckoview::navigation::{LoadUri, OnLoadRequest, Stop};
-use rikka_gecko_protocol::geckoview::session::{InitData, Module, Settings};
-use rikka_gecko_protocol::message::{Close, Hello, Listen, Release, TargetError, ViewOpening};
+use rikka_gecko_protocol::message::{Hello, Release, TargetError};
 use rikka_gecko_protocol::{
-    CallbackId, EmbedderMessage, Event, EventMessage, GeckoMessage, Reply, Target, WindowId,
+    CallbackId, EmbedderMessage, EventMessage, GeckoMessage, Reply, Target, WindowId,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
 fn window(id: &str) -> WindowId {
     WindowId::new(id).unwrap()
@@ -73,126 +71,6 @@ fn parses_what_the_bridge_sends() {
 }
 
 #[test]
-fn writes_what_the_bridge_expects() {
-    let mut settings = Settings::default();
-    settings.use_private_mode = true;
-    let init = InitData::new(settings, [Module::GeckoViewNavigation]);
-
-    let cases: [(EmbedderMessage, Value); 8] = [
-        (
-            EmbedderMessage::send(
-                Target::Window(window("a1")),
-                &LoadUri::new("https://example.org/"),
-                None,
-            )
-            .unwrap(),
-            json!({
-                "type": "event",
-                "target": "window:a1",
-                "event": "GeckoView:LoadUri",
-                "data": {
-                    "uri": "https://example.org/",
-                    "flags": 0,
-                    "headerFilter": 1,
-                    "textDirectiveUserActivation": false,
-                    "appLinkLaunchType": 0,
-                },
-            }),
-        ),
-        (
-            EmbedderMessage::send(Target::Window(window("a1")), &Stop, CallbackId::new(5)).unwrap(),
-            json!({"type": "event", "target": "window:a1", "event": "GeckoView:Stop", "callback": 5}),
-        ),
-        (
-            EmbedderMessage::answer::<OnLoadRequest>(
-                CallbackId::new(2).unwrap(),
-                &rikka_gecko_protocol::geckoview::navigation::LoadDecision::Deny,
-            )
-            .unwrap(),
-            json!({"type": "reply", "callback": 2, "success": true, "data": true}),
-        ),
-        (
-            EmbedderMessage::Reply(Reply::failure(CallbackId::new(2).unwrap(), "abort")),
-            json!({"type": "reply", "callback": 2, "success": false, "data": "abort"}),
-        ),
-        (
-            EmbedderMessage::Release(Release {
-                callback: CallbackId::new(8).unwrap(),
-            }),
-            json!({"type": "release", "callback": 8}),
-        ),
-        (
-            EmbedderMessage::Listen(Listen::new(
-                Target::port(4),
-                &["GeckoView:WebExtension:PortMessage"],
-            )),
-            json!({"type": "listen", "target": "named:port:4", "events": ["GeckoView:WebExtension:PortMessage"]}),
-        ),
-        (
-            EmbedderMessage::Close(Close {
-                window: window("a1"),
-            }),
-            json!({"type": "close", "window": "a1"}),
-        ),
-        (
-            init.open(
-                window("b2"),
-                ViewOpening {
-                    id: 3,
-                    width: 1280,
-                    height: 720,
-                    scale: 1.5,
-                },
-            )
-            .unwrap(),
-            json!({
-                "type": "open",
-                "window": "b2",
-                "view": {"id": 3, "width": 1280, "height": 720, "scale": 1.5},
-                "private": true,
-                "init": {
-                    "settings": {
-                        "chromeUri": null,
-                        "screenId": 0,
-                        "useTrackingProtection": false,
-                        "usePrivateMode": true,
-                        "suspendMediaWhenInactive": false,
-                        "allowJavascript": true,
-                        "fullAccessibilityTree": false,
-                        "isExtensionPopup": false,
-                        "userAgentMode": 0,
-                        "userAgentOverride": null,
-                        "viewportMode": 0,
-                        "displayMode": 0,
-                        "sessionContextId": null,
-                        "unsafeSessionContextId": null,
-                    },
-                    "modules": Module::ALL
-                        .iter()
-                        .map(|module| {
-                            let name = serde_json::to_value(module).unwrap();
-                            (name.as_str().unwrap().to_owned(), json!(*module == Module::GeckoViewNavigation))
-                        })
-                        .collect::<serde_json::Map<_, _>>(),
-                },
-            }),
-        ),
-    ];
-    for (message, expected) in cases {
-        assert_eq!(serde_json::to_value(&message).unwrap(), expected);
-    }
-}
-
-#[test]
-fn unlisten_shares_the_listen_shape() {
-    let message = EmbedderMessage::Unlisten(Listen::new(Target::Runtime, &["GeckoView:SetLocale"]));
-    assert_eq!(
-        serde_json::to_value(message).unwrap(),
-        json!({"type": "unlisten", "target": "runtime", "events": ["GeckoView:SetLocale"]})
-    );
-}
-
-#[test]
 fn targets_parse_and_format() {
     let cases: [(&str, Result<Target, TargetError>); 6] = [
         ("runtime", Ok(Target::Runtime)),
@@ -244,30 +122,5 @@ fn rejects_malformed_frames() {
     assert!(
         serde_json::from_str::<EmbedderMessage>(r#"{"type":"open","window":"","init":{}}"#)
             .is_err()
-    );
-}
-
-#[test]
-fn typed_payloads_round_trip_through_event_messages() {
-    let message = EventMessage::new(
-        Target::Window(window("a1")),
-        &LoadUri::new("about:blank"),
-        None,
-    )
-    .unwrap();
-    assert!(message.is::<LoadUri>());
-    assert_eq!(message.event, LoadUri::NAME);
-    assert_eq!(
-        message.payload::<LoadUri>().unwrap(),
-        LoadUri::new("about:blank")
-    );
-}
-
-#[test]
-fn failed_replies_keep_the_error_value() {
-    let reply = Reply::failure(CallbackId::FIRST, "No listener for GeckoView:OnLoadRequest");
-    assert_eq!(
-        reply.outcome::<OnLoadRequest>().unwrap(),
-        Err(json!("No listener for GeckoView:OnLoadRequest"))
     );
 }

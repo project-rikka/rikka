@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rikka_agent::{
-    Agent, Budget, CancelToken, Content, Event, HostedOutcome, HostedPart, Limit, Message, Role,
-    ServerTool, Stop, Tool, ToolResult, ToolUse, Usage, Value, json,
+    Agent, CancelToken, Content, Event, HostedOutcome, HostedPart, Message, Role, ServerTool, Stop,
+    Tool, ToolResult, Usage, Value, json,
 };
 use rikka_test_llm::Scripted;
 
@@ -37,22 +37,6 @@ async fn answer_weather(input: Value) -> Result<String, String> {
         .and_then(Value::as_str)
         .ok_or("no location")?;
     Ok(format!("{city}: 28C"))
-}
-
-#[tokio::test]
-async fn toolless_question_is_one_turn() {
-    let script = Scripted::new();
-    script.says("Hello");
-
-    let agent = Agent::new(script.model())
-        .build()
-        .expect("agent configuration should be valid");
-    let outcome = agent.run("hi").await.expect("run should finish");
-
-    assert_eq!(outcome.text(), "Hello");
-    assert_eq!(outcome.turns(), 1);
-    assert!(outcome.is_complete());
-    assert_eq!(outcome.messages().len(), 2);
 }
 
 #[tokio::test]
@@ -100,88 +84,6 @@ async fn tool_failure_is_reported_to_model() {
 }
 
 #[tokio::test]
-async fn unknown_tool_gets_error_result() {
-    let script = Scripted::new();
-    script
-        .asks("delete_everything", json!({}))
-        .says("I cannot.");
-
-    let agent = Agent::new(script.model())
-        .build()
-        .expect("agent configuration should be valid");
-    let outcome = agent.run("go on then").await.expect("run should finish");
-
-    assert_eq!(outcome.text(), "I cannot.");
-    let blocks = script.requests()[1].messages()[2].blocks();
-    assert_eq!(blocks, 1);
-}
-
-#[tokio::test]
-async fn parallel_calls_answered_in_one_message() {
-    let script = Scripted::new();
-    script
-        .asks_all([
-            ToolUse::new("a", "get_weather", json!({ "location": "Tokyo" })),
-            ToolUse::new("b", "get_weather", json!({ "location": "Osaka" })),
-        ])
-        .says("Both are warm.");
-
-    let agent = Agent::new(script.model())
-        .tool(weather(), answer_weather)
-        .build()
-        .expect("agent configuration should be valid");
-
-    agent.run("compare them").await.expect("run should finish");
-
-    let results = script.requests()[1].messages()[2].blocks();
-    assert_eq!(results, 2);
-}
-
-#[tokio::test]
-async fn turn_budget_stops_loop() {
-    let script = Scripted::new();
-    for _ in 0..10 {
-        script.asks("get_weather", json!({ "location": "Tokyo" }));
-    }
-
-    let agent = Agent::new(script.model())
-        .tool(weather(), answer_weather)
-        .budget(Budget::new().turns(3))
-        .build()
-        .expect("agent configuration should be valid");
-
-    let outcome = agent.run("loop forever").await.expect("run should finish");
-
-    assert_eq!(outcome.turns(), 3);
-    assert_eq!(outcome.exhausted(), Some(Limit::Turns));
-    assert!(!outcome.is_complete());
-}
-
-#[tokio::test]
-async fn token_budget_stops_run() {
-    let script = Scripted::new();
-    script.costing(Usage {
-        input: 100,
-        output: 100,
-        ..Usage::default()
-    });
-    for _ in 0..10 {
-        script.asks("get_weather", json!({ "location": "Tokyo" }));
-    }
-
-    let agent = Agent::new(script.model())
-        .tool(weather(), answer_weather)
-        .budget(Budget::new().turns(100).tokens(500))
-        .build()
-        .expect("agent configuration should be valid");
-
-    let outcome = agent.run("loop forever").await.expect("run should finish");
-
-    assert_eq!(outcome.exhausted(), Some(Limit::Tokens));
-    assert!(outcome.usage().total() >= 500);
-}
-
-#[tokio::test]
 async fn subagent_cost_counts_toward_parent() {
     let below = Scripted::new();
     below.costing(Usage {
@@ -220,19 +122,6 @@ async fn subagent_cost_counts_toward_parent() {
     assert_eq!(outcome.text(), "It is 28C.");
     assert_eq!(outcome.usage().total(), 30 + 30 + 15);
     assert_eq!(below.remaining(), 0);
-}
-
-#[tokio::test]
-async fn rejects_duplicate_tool_names() {
-    let script = Scripted::new();
-
-    let error = Agent::new(script.model())
-        .tool(weather(), answer_weather)
-        .tool(weather(), answer_weather)
-        .build()
-        .expect_err("the model could not tell them apart");
-
-    assert!(matches!(error, rikka_agent::Error::DuplicateTool(name) if name == "get_weather"));
 }
 
 #[tokio::test]

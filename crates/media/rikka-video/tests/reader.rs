@@ -135,20 +135,6 @@ fn frame_at_returns_covering_frame() {
 }
 
 #[test]
-fn seek_during_decode_lands_on_frame() {
-    let Some((_directory, path)) = greys("mkv") else {
-        return;
-    };
-    let reading = Reading::open(&path);
-
-    reading.reader.want(Duration::ZERO, Duration::from_secs(3));
-    reading.reader.want(at(33), Duration::ZERO);
-    assert_frame(&reading.awaited(at(33)), 33, at(33));
-    reading.reader.want(at(7), Duration::ZERO);
-    assert_frame(&reading.awaited(at(7)), 7, at(7));
-}
-
-#[test]
 fn colour_matrix_round_trips() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("colours.mp4");

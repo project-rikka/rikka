@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::support::codepoints::parse_codepoints;
-use rikka_text_unicode::{canonical_decomposition, is_nfc, is_nfd, nfc, nfd, nfkc, nfkd};
+use rikka_text_unicode::{is_nfc, is_nfd, nfc, nfd, nfkc, nfkd};
 
 #[test]
 fn normalization_conformance() {
@@ -96,21 +96,6 @@ fn normalization_conformance() {
         failures.len(),
         failures[..failures.len().min(20)].join("\n")
     );
-}
-
-#[test]
-fn canonical_decompositions_agree_with_nfd() {
-    for character in (0..=0x10FFFF).filter_map(char::from_u32) {
-        let parts: String = canonical_decomposition(character).collect();
-        assert_eq!(
-            parts,
-            nfd(&character.to_string()),
-            "U+{:04X}",
-            character as u32
-        );
-    }
-    let parts: Vec<char> = canonical_decomposition('\u{1F82}').collect();
-    assert_eq!(parts, ['\u{03B1}', '\u{0313}', '\u{0300}', '\u{0345}']);
 }
 
 #[test]

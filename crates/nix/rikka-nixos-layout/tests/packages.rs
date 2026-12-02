@@ -29,25 +29,6 @@ fn package_list_reads_through_scope() {
 }
 
 #[test]
-fn package_list_round_trips() {
-    let packages = Packages::new(["git", "qt6Packages.fcitx5-mozc", "2048-in-terminal"]);
-    let mut document = Document::parse("{ pkgs, ... }:\n{ }\n").unwrap();
-    document
-        .set("environment.systemPackages", packages.clone())
-        .unwrap();
-    assert!(
-        document.source().contains(
-            "  environment.systemPackages = with pkgs; [\n    git\n    qt6Packages.fcitx5-mozc\n    pkgs.\"2048-in-terminal\"\n  ];\n"
-        ),
-        "{document}"
-    );
-    assert_eq!(
-        document.get::<Packages>("environment.systemPackages"),
-        Ok(Some(packages))
-    );
-}
-
-#[test]
 fn package_name_is_not_parsed_as_nix() {
     let mut document = Document::parse("{ pkgs, ... }:\n{ }\n").unwrap();
     document

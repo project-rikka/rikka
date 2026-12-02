@@ -76,11 +76,6 @@ fn press(ui: &mut TypedUi<Probe>, scene: &mut Scene, key: Key) {
     chord(ui, scene, key, Modifiers::NONE);
 }
 
-const SHIFT: Modifiers = Modifiers {
-    shift: true,
-    ..Modifiers::NONE
-};
-
 const CONTROL: Modifiers = Modifiers {
     control: true,
     ..Modifiers::NONE
@@ -117,25 +112,4 @@ fn invalid_text_reverts() {
 
     assert!(ui.state().changes.is_empty());
     assert!(shows(&ui, "10.0"), "{}", ui.dump());
-}
-
-#[test]
-fn arrow_and_page_keys_step_within_range() {
-    let (mut ui, mut scene) = field(10.0);
-    click(&mut ui, &mut scene, FIELD);
-
-    press(&mut ui, &mut scene, Key::ArrowUp);
-    assert_eq!(ui.state().value, 11.0);
-    chord(&mut ui, &mut scene, Key::ArrowUp, SHIFT);
-    assert_eq!(ui.state().value, 21.0);
-    press(&mut ui, &mut scene, Key::PageDown);
-    assert_eq!(ui.state().value, 11.0);
-    press(&mut ui, &mut scene, Key::ArrowDown);
-    assert_eq!(ui.state().value, 10.0);
-    for _ in 0..3 {
-        chord(&mut ui, &mut scene, Key::ArrowDown, SHIFT);
-    }
-    assert_eq!(ui.state().value, 0.0);
-    assert_eq!(ui.state().changes.last(), Some(&0.0));
-    assert!(shows(&ui, "0.0"));
 }

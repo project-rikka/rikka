@@ -19,9 +19,7 @@ rikka_test(
     ],
     deps = [
         ":animate-cloth",
-        "//crates/model/rikka-humanoid",
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
-        "//crates/physics/rikka-physics-tailor",
     ],
 )

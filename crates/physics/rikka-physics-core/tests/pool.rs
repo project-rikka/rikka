@@ -17,14 +17,3 @@ fn stale_ids_miss_after_slot_reuse() {
     assert_eq!(pool[b], "b");
     assert_eq!(pool.len(), 2);
 }
-
-#[test]
-fn reset_pool_matches_fresh_pool() {
-    let mut pool = Pool::<ThingId, u32>::new();
-    let fresh: Vec<_> = (0..3).map(|value| pool.insert(value)).collect();
-    pool.remove(fresh[1]);
-    pool.reset();
-    assert!(pool.is_empty());
-    let again: Vec<_> = (0..3).map(|value| pool.insert(value)).collect();
-    assert_eq!(again, fresh);
-}

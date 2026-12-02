@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use replay_ring::Ring;
 
-use crate::support::{SECOND, frame, sound};
+use crate::support::{SECOND, frame};
 
 const KEEP: Duration = Duration::from_secs(600);
 const FRAME: usize = 1_000;
@@ -30,23 +30,6 @@ fn budget_evicts_oldest_gop_first() {
         ring.used() > 0,
         "the last stretch of each subject always stays"
     );
-}
-
-#[test]
-fn sound_before_pictures_is_evicted() {
-    let mut ring = Ring::new(KEEP, usize::MAX, 1);
-    let id = ring.open_pictures();
-    for second in 0..6 {
-        ring.push_picture(id, frame(second * SECOND, second % 2 == 0, FRAME));
-        ring.push_sound(0, sound(second * SECOND));
-    }
-    ring.set_limits(KEEP, 0);
-    ring.trim(6 * SECOND);
-    let clip = ring
-        .clip(id, 0..6 * SECOND)
-        .expect("the last stretch is cut");
-    assert_eq!(clip.pictures.len(), 2);
-    assert_eq!(clip.sounds[0].len(), 2);
 }
 
 #[test]

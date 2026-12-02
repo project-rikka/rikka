@@ -26,8 +26,6 @@ rikka_test(
     deps = [
         ":rikka-secrets",
         "//crates/desktop/rikka-test-keyring",
-        "//crates/foundation/rikka-test-bus",
-        "@crates//:futures-util",
         "@crates//:serde",
         "@crates//:zbus",
     ],

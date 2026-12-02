@@ -1,4 +1,4 @@
-use crate::support::banded::{Scenario, Signals, Variant, run};
+use crate::banded::{Scenario, Signals, Variant, run};
 
 struct Golden {
     name: &'static str,

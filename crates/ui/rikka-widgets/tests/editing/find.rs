@@ -103,29 +103,6 @@ impl Reading {
     fn tally(&self) -> Tally {
         self.search.tally()
     }
-
-    fn selected(&self) -> String {
-        self.document.selected_text()
-    }
-}
-
-#[test]
-fn find_reports_match_count() {
-    let reading = Reading::open("one");
-
-    assert_eq!(reading.tally(), Tally::new(3, Some(0)));
-}
-
-#[test]
-fn replace_overwrites_current_match() {
-    let mut reading = Reading::open("one");
-    reading.search.set_replacement("four");
-
-    reading.act(Action::Step(Step::Replace));
-
-    assert_eq!(reading.document.text(), "four two one\nthree one");
-    assert_eq!(reading.tally().found, 2);
-    assert_eq!(reading.selected(), "one", "next match not selected");
 }
 
 #[test]

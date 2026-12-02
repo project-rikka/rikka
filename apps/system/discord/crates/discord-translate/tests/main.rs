@@ -1,2 +1,1 @@
-mod channels;
 mod messages;

@@ -103,3 +103,20 @@ pub(crate) fn rms_dbfs(samples: &[f32]) -> f32 {
     let energy: f64 = samples.iter().map(|&x| f64::from(x) * f64::from(x)).sum();
     (10.0 * (energy / samples.len() as f64).log10() - 20.0 * 32_768f64.log10()) as f32
 }
+
+pub(crate) fn golden<T: std::str::FromStr>(name: &str) -> Vec<Vec<T>> {
+    let path = format!("crates/media/rikka-apm-agc2/tests/data/{name}.txt");
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("failed to read {path}: {error}"))
+        .lines()
+        .map(|line| {
+            line.split_whitespace()
+                .map(|token| {
+                    token
+                        .parse()
+                        .unwrap_or_else(|_| panic!("bad number {token}"))
+                })
+                .collect()
+        })
+        .collect()
+}

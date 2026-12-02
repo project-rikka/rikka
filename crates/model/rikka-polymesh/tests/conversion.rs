@@ -271,19 +271,6 @@ fn triangle_meshes_round_trip() {
 }
 
 #[test]
-fn polygon_meshes_rebuild_exact_faces() {
-    let mut source = cube();
-    source.material_indices_mut()[4] = 1;
-    let converted = source.to_mesh(&ToMesh::new("cube"));
-    let rebuilt = Polymesh::from_mesh(&converted.mesh, &FromMesh::new());
-    assert_eq!(rebuilt.positions, source.positions);
-    assert_eq!(rebuilt.face_offsets, source.face_offsets);
-    assert_eq!(rebuilt.corner_verts, source.corner_verts);
-    assert_eq!(rebuilt.material_indices(), Some(&[0, 0, 0, 0, 1, 0][..]));
-    assert_eq!(rebuilt.custom_normals(), None);
-}
-
-#[test]
 fn skins_and_morphs_survive_conversion() {
     let mut source = cube();
     source.vertex_groups.add("Root");

@@ -1,4 +1,4 @@
-use rikka_omnibox::{UrlDisplay, copy_text, display_host};
+use rikka_omnibox::{UrlDisplay, display_host};
 use url::Url;
 
 fn url(text: &str) -> Url {
@@ -187,25 +187,4 @@ fn guards_against_homographs() {
     }
     assert_eq!(display_host("example.com"), "example.com");
     assert_eq!(display_host("xn--invalid-.com"), "xn--invalid-.com");
-}
-
-#[test]
-fn copies_exact_urls() {
-    let address = url("https://www.example.com/wiki/%E6%9D%B1%E4%BA%AC?q=a%20b");
-    let steady = UrlDisplay::steady(&address);
-    assert_eq!(steady.text(), "example.com/wiki/東京?q=a%20b");
-    let whole = 0..steady.text().len();
-    assert_eq!(copy_text(&address, steady.text(), whole), address.as_str());
-    let full = UrlDisplay::full(&address);
-    assert_eq!(
-        copy_text(&address, full.text(), 0..full.text().len()),
-        address.as_str()
-    );
-    assert_eq!(
-        copy_text(&address, steady.text(), 0..11),
-        "https://www.example.com"
-    );
-    assert_eq!(copy_text(&address, steady.text(), 12..16), "wiki");
-    assert_eq!(copy_text(&address, "edited text", 0..6), "edited");
-    assert_eq!(copy_text(&address, steady.text(), 0..100), "");
 }

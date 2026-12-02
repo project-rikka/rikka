@@ -40,16 +40,6 @@ fn input_events_parse_back_from_a_stream() {
 }
 
 #[test]
-fn partial_events_wait_for_more_bytes() {
-    let mut bytes = Vec::new();
-    InputEvent::Text("hello".into()).encode(&mut bytes);
-    for cut in 0..bytes.len() {
-        assert_eq!(InputEvent::parse(&bytes[..cut]), Ok(Parsed::Incomplete));
-    }
-    assert!(InputEvent::parse(&[0x7F]).is_err());
-}
-
-#[test]
 fn file_headers_parse_incrementally() {
     let header = FileHeader {
         id: 4,

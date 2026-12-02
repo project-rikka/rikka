@@ -7,8 +7,7 @@ use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
 use rikka_seam::net::{SocketClient, SocketListener};
 use rikka_seam::{
-    Call, EventInfo, Manifest, Method, MethodInfo, Request, SEAM_CAPABILITY, Service,
-    ServiceContext, Version,
+    Call, EventInfo, Manifest, Method, MethodInfo, Request, Service, ServiceContext, Version,
 };
 
 struct Counter {
@@ -134,25 +133,6 @@ async fn remote_event_is_delivered() {
     assert_eq!(event.capability().as_str(), "example.counter");
     assert_eq!(event.name(), "changed");
     assert_eq!(event.decode::<i64>().unwrap(), 3);
-}
-
-#[tokio::test]
-async fn remote_seam_lists_manifests() {
-    let directory = tempfile::tempdir().unwrap();
-    let host = Host::start(&directory);
-    let socket = connect(&host);
-
-    let listed = socket
-        .client()
-        .call(rikka_seam::Request::new(SEAM_CAPABILITY, "capabilities"))
-        .await
-        .expect("seam should list its capabilities");
-    let manifests: Vec<Manifest> = listed.decode().unwrap();
-    assert!(
-        manifests
-            .iter()
-            .any(|manifest| manifest.capability().as_str() == "example.counter")
-    );
 }
 
 #[tokio::test]

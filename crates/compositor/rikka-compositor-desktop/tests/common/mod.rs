@@ -1,9 +1,11 @@
+#![allow(dead_code)]
+
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 
 use rikka_compositor_desktop::{
-    Arrangement, Desktop, Drawn, LayerOrder, NewWindow, SceneLayers, SurfaceTrees, WindowId,
-    WindowKind, Workspace,
+    Arrangement, Desktop, Drawn, LayerOrder, NewWindow, SceneLayers, SurfaceTrees, Target,
+    WindowId, WindowKind, Workspace,
 };
 use rikka_compositor_geometry::{Logical, Point, Rect, Size, Transform};
 use rikka_compositor_protocols::zwlr_layer_shell_v1::Layer as Level;
@@ -21,6 +23,13 @@ pub(crate) fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect<i32, Logical> {
 
 pub(crate) fn point(x: f64, y: f64) -> Point<f64, Logical> {
     Point::new(x, y)
+}
+
+pub(crate) fn under(world: &World, x: f64, y: f64, around: SceneLayers) -> Option<Target> {
+    world
+        .desktop
+        .element_under(&world.trees, point(x, y), |_| around)
+        .map(|under| under.target)
 }
 
 pub(crate) fn layer_state(

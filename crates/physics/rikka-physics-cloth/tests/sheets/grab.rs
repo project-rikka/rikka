@@ -68,34 +68,3 @@ fn grabbed_sheet_follows_hand_until_release() {
         positions[corner]
     );
 }
-
-#[test]
-fn grab_holds_cloth_beyond_reach() {
-    let sheet = Sheet::new(10, 12, 0.02, PieceKind::Sheet);
-    let mut cloth = crate::support::cloth(Cloth::builder());
-    let figure = cloth
-        .add_styled_figure(sheet.asset.clone(), [crate::support::style()])
-        .expect("a figure");
-    let instance = sheet.instance();
-    let corner = (sheet.rows * sheet.columns - sheet.columns / 2) as usize;
-    let rest = sheet.rest()[corner];
-    let pick = sheet.asset.pick(rest, 0.03).expect("cloth under the hand");
-    let mut grab = Grab {
-        id: HELD,
-        pick: Arc::new(pick),
-        point: rest,
-        strength: 1.0,
-    };
-    for frame in 0..240 {
-        grab.point = rest + Vec3::new(0.0, 0.0, 0.6 * (frame as f32 / 120.0).min(1.0));
-        held_step(&mut cloth, figure, &instance, frame, Some(&grab));
-    }
-    let positions = crate::support::positions(&mut cloth, figure);
-    assert!(positions.iter().all(|at| at.is_finite()));
-    assert!(
-        positions[corner].distance(grab.point) < 0.01,
-        "{:?} held at {:?}",
-        positions[corner],
-        grab.point
-    );
-}

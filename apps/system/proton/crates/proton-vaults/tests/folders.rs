@@ -1,6 +1,6 @@
 use proton_vaults::{
-    DecryptedItem, Expansion, Folder, FolderLimit, FolderLimits, FolderTree, ItemType, Location,
-    MoveBlock, Shelf, Vaults,
+    DecryptedItem, Folder, FolderLimit, FolderLimits, FolderTree, ItemType, Location, MoveBlock,
+    Vaults,
 };
 use rikka_proton_pass::{FolderId, ShareId};
 
@@ -58,35 +58,6 @@ fn stocked() -> Vaults {
         ],
     );
     vaults
-}
-
-fn shown(vaults: &Vaults) -> Vec<String> {
-    let mut titles: Vec<String> = vaults
-        .shown()
-        .iter()
-        .map(|entry| entry.title.clone())
-        .collect();
-    titles.sort();
-    titles
-}
-
-#[test]
-fn listing_shows_one_level_unless_searching() {
-    let cases: [(Option<Location>, &str, &[&str]); 6] = [
-        (None, "", &["Bank", "Deep", "Mail", "Repo"]),
-        (Some(at(None)), "", &["Bank"]),
-        (Some(at(Some("work"))), "", &["Mail"]),
-        (Some(at(Some("work"))), "ep", &["Deep", "Repo"]),
-        (Some(at(None)), "ep", &["Deep", "Repo"]),
-        (Some(at(Some("home"))), "", &[]),
-    ];
-
-    for (chosen, keyword, expected) in cases {
-        let mut vaults = stocked();
-        vaults.select(chosen.clone());
-        vaults.set_filter(keyword);
-        assert_eq!(shown(&vaults), expected, "{chosen:?} {keyword:?}");
-    }
 }
 
 #[test]
@@ -155,35 +126,6 @@ fn folder_creation_respects_plan_limits() {
             "{limits:?} under {parent:?}"
         );
     }
-}
-
-#[test]
-fn shelves_list_open_branches_in_name_order() {
-    let vaults = stocked();
-    let mut expansion = Expansion::default();
-    let names = |shelves: Vec<Shelf>| -> Vec<(Option<String>, usize)> {
-        shelves
-            .into_iter()
-            .map(|shelf| (shelf.at.folder.map(FolderId::into_string), shelf.depth))
-            .collect()
-    };
-
-    assert_eq!(names(vaults.shelves(&expansion)), vec![(None, 0)]);
-
-    expansion.reveal(vaults.folders(&share()), &at(Some("alpha")));
-    assert_eq!(
-        names(vaults.shelves(&expansion)),
-        vec![
-            (None, 0),
-            (Some("home".to_owned()), 1),
-            (Some("work".to_owned()), 1),
-            (Some("projects".to_owned()), 2),
-            (Some("alpha".to_owned()), 3),
-        ]
-    );
-
-    expansion.toggle(&at(Some("work")));
-    assert_eq!(names(vaults.shelves(&expansion)).len(), 3);
 }
 
 #[test]

@@ -15,7 +15,7 @@ pub(crate) const AVATAR: &[u8] =
 const PATIENCE: Duration = Duration::from_secs(30);
 
 pub(crate) struct Opened {
-    pub(crate) library: Library,
+    _library: Library,
     catalogs: Receiver<Arc<Catalog>>,
 }
 
@@ -26,7 +26,10 @@ impl Opened {
             sender.send(catalog).expect("test stopped listening");
         })
         .expect("library opens");
-        Opened { library, catalogs }
+        Opened {
+            _library: library,
+            catalogs,
+        }
     }
 
     pub(crate) fn until(&self, mut settled: impl FnMut(&Catalog) -> bool) -> Arc<Catalog> {
@@ -105,7 +108,6 @@ pub(crate) fn glb(json: &str) -> Vec<u8> {
 }
 
 pub(crate) const CLIP_ONLY: &str = r#"{"asset":{"version":"2.0"},"accessors":[{"count":2,"max":[1.5],"min":[0.0],"type":"SCALAR","componentType":5126}],"animations":[{"name":"wave","channels":[],"samplers":[{"input":0,"output":0}]}]}"#;
-pub(crate) const BARE: &str = r#"{"asset":{"version":"2.0"}}"#;
 
 pub(crate) fn wav(samples: u32) -> Vec<u8> {
     let rate: u32 = 8000;

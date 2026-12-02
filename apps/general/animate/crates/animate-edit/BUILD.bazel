@@ -26,7 +26,6 @@ rikka_test(
         ":animate-edit",
         "//apps/general/animate/crates/animate-motion",
         "//apps/general/animate/crates/animate-sheet",
-        "//crates/foundation/rikka-keyframe",
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
         "@crates//:rustc-hash",

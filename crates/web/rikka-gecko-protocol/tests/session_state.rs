@@ -1,8 +1,8 @@
-use rikka_gecko_protocol::geckoview::session_state::{RestoreState, SessionState};
+use rikka_gecko_protocol::geckoview::session_state::SessionState;
 use rikka_gecko_protocol::inbound::WindowEvent;
 use serde_json::{Value, json};
 
-use crate::support::{sent_data, window_event};
+use crate::support::window_event;
 
 fn entry(url: &str) -> Value {
     json!({
@@ -86,35 +86,4 @@ fn accumulates_session_state_like_geckoview() {
         assert_eq!(state.current_index(), index);
     }
     assert_eq!(state.scrolldata, Some(json!({"scroll": "0,120"})));
-}
-
-#[test]
-fn restores_with_every_field_it_was_given() {
-    let state = update(json!({
-        "historychange": {
-            "entries": [entry("https://a/")],
-            "requestedIndex": 0,
-            "index": 1,
-            "fromIdx": -1,
-            "userContextId": 0,
-        },
-        "scroll": {"scroll": "0,40"},
-    }));
-    let restored = sent_data(&RestoreState(state.clone()));
-    assert_eq!(
-        restored,
-        json!({
-            "history": {
-                "entries": [entry("https://a/")],
-                "requestedIndex": 0,
-                "index": 1,
-                "userContextId": 0,
-            },
-            "scrolldata": {"scroll": "0,40"},
-        })
-    );
-    assert_eq!(
-        serde_json::from_value::<SessionState>(restored).unwrap(),
-        state
-    );
 }

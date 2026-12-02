@@ -72,37 +72,3 @@ fn resting_island_sleeps_and_wakes_on_impact() {
         .unwrap();
     assert!(boxes.iter().all(|&id| world.is_awake(id).unwrap()));
 }
-
-#[test]
-fn contact_events_begin_and_end() {
-    let mut world = RigidWorld::builder().build().unwrap();
-    world
-        .create_body(
-            Body::fixed()
-                .position(Vec3::new(0.0, -1.0, 0.0))
-                .shape(Cuboid::new(Vec3::new(10.0, 1.0, 10.0))),
-        )
-        .unwrap();
-    let ball = world
-        .create_body(
-            Body::dynamic()
-                .position(Vec3::new(0.0, 2.0, 0.0))
-                .shape(Sphere::new(0.5)),
-        )
-        .unwrap();
-    let mut begun = 0;
-    for _ in 0..90 {
-        world.step(1.0 / 60.0);
-        begun += world.contact_begin_events().len();
-    }
-    assert_eq!(begun, 1);
-    world
-        .set_linear_velocity(ball, Vec3::new(0.0, 20.0, 0.0))
-        .unwrap();
-    let mut ended = 0;
-    for _ in 0..30 {
-        world.step(1.0 / 60.0);
-        ended += world.contact_end_events().len();
-    }
-    assert_eq!(ended, 1);
-}

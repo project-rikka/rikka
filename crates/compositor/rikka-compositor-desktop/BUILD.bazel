@@ -36,3 +36,17 @@ rikka_test(
         "@crates//:slotmap",
     ],
 )
+
+rikka_test(
+    name = "large",
+    large = True,
+    deps = [
+        ":rikka-compositor-desktop",
+        "//crates/compositor/rikka-compositor-geometry",
+        "//crates/compositor/rikka-compositor-protocols",
+        "//crates/compositor/rikka-compositor-shell",
+        "//crates/compositor/rikka-compositor-surface",
+        "//crates/compositor/rikka-compositor-types",
+        "@crates//:slotmap",
+    ],
+)

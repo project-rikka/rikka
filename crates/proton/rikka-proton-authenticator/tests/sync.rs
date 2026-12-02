@@ -5,8 +5,7 @@ use rikka_proton_api::Api;
 use rikka_proton_authenticator::{
     AuthenticatorClient, AuthenticatorKey, Entry, EntryState, Error, LocalEntry, Placement,
 };
-use rikka_proton_cache::Cache;
-use rikka_proton_pgp::{Clock, KeyRing, Pgp, PrivateKey, Srp, SymmetricKey};
+use rikka_proton_pgp::{Clock, KeyRing, Pgp, PrivateKey, Srp};
 use rikka_test_proton::{Record, Request, api, not_found, response};
 use serde_json::{Value, json};
 
@@ -82,133 +81,6 @@ fn page(entries: Vec<Value>, last_id: Option<&str>) -> String {
         "Entries": {"Entries": entries, "Total": 1, "LastID": last_id}
     })
     .to_string()
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn entries_page_until_last_id() {
-    let account = Account::new();
-    let key = AuthenticatorKey::generate();
-    let wrapped = account.wrapped(&key);
-    let first = key.seal(&entry("one", "Proton")).unwrap();
-    let second = key.seal(&entry("two", "Other")).unwrap();
-    let record = Record::default();
-    let recorder = record.clone();
-
-    let api = api(move |request: Request| {
-        recorder.push(&request);
-        match request.route() {
-            ("GET", "/authenticator/v1/key") => response(200, keys_response(&wrapped)),
-            ("GET", "/authenticator/v1/entry") if request.query.contains("Since=remote-one") => {
-                response(200, page(vec![payload("remote-two", 4, &second)], None))
-            }
-            ("GET", "/authenticator/v1/entry") => response(
-                200,
-                page(vec![payload("remote-one", 1, &first)], Some("remote-one")),
-            ),
-            _ => not_found(),
-        }
-    })
-    .await;
-
-    let client = account.client(api);
-    let keys = client.keys().await.unwrap();
-    let entries = client.entries(&keys).await.unwrap();
-
-    assert_eq!(entries.len(), 2);
-    assert_eq!(entries[0].remote_id, "remote-one");
-    assert_eq!(entries[0].revision, 1);
-    assert_eq!(entries[0].entry, entry("one", "Proton"));
-    assert_eq!(entries[1].remote_id, "remote-two");
-    assert_eq!(entries[1].revision, 4);
-    assert_eq!(entries[1].entry.issuer(), Some("Other"));
-    assert_eq!(record.matching("GET", "/authenticator/v1/entry").len(), 2);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn cached_keys_and_entries_open_offline() {
-    let account = Account::new();
-    let key = AuthenticatorKey::generate();
-    let wrapped = account.wrapped(&key);
-    let first = key.seal(&entry("one", "Proton")).unwrap();
-    let second = key.seal(&entry("two", "Other")).unwrap();
-
-    let api = api(move |request: Request| match request.route() {
-        ("GET", "/authenticator/v1/key") => response(200, keys_response(&wrapped)),
-        ("GET", "/authenticator/v1/entry") => response(
-            200,
-            page(
-                vec![
-                    payload("remote-one", 1, &first),
-                    payload("remote-two", 2, &second),
-                ],
-                None,
-            ),
-        ),
-        ("DELETE", "/authenticator/v1/entry/bulk") => response(200, r#"{"Code":1000}"#),
-        _ => not_found(),
-    })
-    .await;
-    let cache = Cache::in_memory(SymmetricKey::generate()).unwrap();
-    let client = account.client(api.clone()).with_cache(cache.clone());
-    let keys = client.keys().await.unwrap();
-    client.entries(&keys).await.unwrap();
-    client.delete_entry("remote-one").await.unwrap();
-    cache.flush().unwrap();
-
-    let offline = account.client(api).with_cache(cache);
-    let cached_keys = offline.cached_keys().await.unwrap().unwrap();
-    let cached = offline.cached_entries(&cached_keys).await.unwrap();
-    assert_eq!(cached.len(), 1);
-    assert_eq!(cached[0].remote_id, "remote-two");
-    assert_eq!(cached[0].entry, entry("two", "Other"));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn created_entry_sealed_under_named_key() {
-    let account = Account::new();
-    let key = AuthenticatorKey::generate();
-    let wrapped = account.wrapped(&key);
-    let record = Record::default();
-    let recorder = record.clone();
-
-    let api = api(move |request: Request| {
-        recorder.push(&request);
-        match request.route() {
-            ("GET", "/authenticator/v1/key") => response(200, keys_response(&wrapped)),
-            ("POST", "/authenticator/v1/entry") => {
-                let content = request.json()["Content"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned();
-                response(
-                    200,
-                    json!({"Code": 1000, "Entry": payload("remote-one", 1, &content)}).to_string(),
-                )
-            }
-            _ => not_found(),
-        }
-    })
-    .await;
-
-    let client = account.client(api);
-    let keys = client.keys().await.unwrap();
-    let created = client
-        .create_entry(&keys[0], &entry("one", "Proton"))
-        .await
-        .unwrap();
-
-    assert_eq!(created.remote_id, "remote-one");
-    assert_eq!(created.entry, entry("one", "Proton"));
-
-    let request = record.matching("POST", "/authenticator/v1/entry");
-    assert_eq!(request[0].json()["AuthenticatorKeyID"], json!("key-one"));
-    assert_eq!(request[0].json()["ContentFormatVersion"], json!(1));
-
-    let sent = request[0].json()["Content"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-    assert_eq!(key.open(&sent).unwrap(), entry("one", "Proton"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -54,10 +54,6 @@ isolate() {
     fi
 }
 
-if [ -n "${TEST_SHARD_STATUS_FILE:-}" ]; then
-    touch "$TEST_SHARD_STATUS_FILE"
-fi
-
 if [ "$runner" = program ]; then
     isolate program
     "$binary" "${arguments[@]}"
@@ -94,20 +90,16 @@ collect() {
 
 isolate list
 listed="$("$binary" "${arguments[@]}" --list --format=terse)"
-shards="${TEST_TOTAL_SHARDS:-1}"
-shard="${TEST_SHARD_INDEX:-0}"
 index=0
 while IFS= read -r line; do
     case $line in
         *": test") name=${line%: test} ;;
         *) continue ;;
     esac
-    if [ $((index % shards)) -eq "$shard" ]; then
-        if [ "${#names[@]}" -ge "$jobs" ]; then
-            collect
-        fi
-        start "$index" "$name"
+    if [ "${#names[@]}" -ge "$jobs" ]; then
+        collect
     fi
+    start "$index" "$name"
     index=$((index + 1))
 done <<<"$listed"
 while [ "${#names[@]}" -gt 0 ]; do

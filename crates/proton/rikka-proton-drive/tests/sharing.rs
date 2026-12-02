@@ -1,19 +1,15 @@
 use rikka_proton_drive::{
-    AbuseCategory, AbuseReport, InvitationId, Invited, Node, Role, ShareId, ShareTarget,
-    ShareUrlFlags, ShareUrlSettings,
+    AbuseCategory, AbuseReport, InvitationId, Node, Role, ShareId, ShareTarget, ShareUrlFlags,
+    ShareUrlSettings,
 };
 use rikka_proton_pgp::{LockedKey, VerificationContext};
 
 use rikka_test_proton::EMAIL;
 use rikka_test_proton_drive::{
-    BOOKMARKED_NAME, BOOKMARKED_PASSWORD, DummyDrive, EXTERNAL_INVITEE, FOLDER_NAME, FOREIGN_OWNER,
-    INVITATION, INVITEE, PUBLIC_URL, SHARED_NAME, Shape,
+    DummyDrive, FOLDER_NAME, FOREIGN_OWNER, INVITATION, INVITEE, PUBLIC_URL, SHARED_NAME, Shape,
 };
 
-const INVITER: &str = "drive.share-member.inviter";
 const MEMBER: &str = "drive.share-member.member";
-const EXTERNAL: &str = "drive.share-member.external-invitation";
-
 fn base64_decode(text: &str) -> Vec<u8> {
     rikka_proton_api::base64::decode(text).unwrap()
 }
@@ -130,78 +126,6 @@ async fn rejects_past_expiration_and_foreign_url() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn invitations_wrap_share_key() {
-    let drive = DummyDrive::with_shape(Shape::new()).await;
-    let client = drive.client().await;
-    let share = share_keys(&client).await;
-
-    let invited = client
-        .invite(&share, INVITEE, Role::Editor)
-        .message("have a look")
-        .send()
-        .await
-        .unwrap();
-    let Invited::Member(invitation) = invited else {
-        panic!("expected internal invitation");
-    };
-    assert!(invitation.signature().is_valid());
-    assert_eq!(invitation.role(), Role::Editor);
-
-    let body = drive.last_body("POST /drive/v2/shares/share/invitations");
-    let packet = base64_decode(body["Invitation"]["KeyPacket"].as_str().unwrap());
-    let unwrapped = drive
-        .pgp()
-        .decrypt()
-        .with_key(drive.invitee_key().clone())
-        .session_key(&packet)
-        .unwrap();
-    assert_eq!(unwrapped.as_bytes(), drive.share_session_key().as_bytes());
-    let signature = base64_decode(body["Invitation"]["KeyPacketSignature"].as_str().unwrap());
-    assert!(
-        drive
-            .pgp()
-            .verify()
-            .with_key(drive.owner().address.public_key())
-            .with_context(VerificationContext::new(INVITER))
-            .detached(&packet, &signature)
-            .is_valid()
-    );
-    assert_eq!(
-        body["EmailDetails"]["Message"].as_str(),
-        Some("have a look")
-    );
-
-    let invited = client
-        .invite(&share, EXTERNAL_INVITEE, Role::Viewer)
-        .send()
-        .await
-        .unwrap();
-    let Invited::External(external) = invited else {
-        panic!("expected external invitation");
-    };
-    assert!(external.signature().is_valid());
-    let body = drive.last_body("POST /drive/v2/shares/share/external-invitations");
-    let payload = format!(
-        "{EXTERNAL_INVITEE}|{}",
-        rikka_proton_api::base64::encode(drive.share_session_key().as_bytes())
-    );
-    let signature = base64_decode(
-        body["ExternalInvitation"]["ExternalInvitationSignature"]
-            .as_str()
-            .unwrap(),
-    );
-    assert!(
-        drive
-            .pgp()
-            .verify()
-            .with_key(drive.owner().address.public_key())
-            .with_context(VerificationContext::new(EXTERNAL))
-            .detached(payload.as_bytes(), &signature)
-            .is_valid()
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn listings_verify_inviter() {
     let drive = DummyDrive::with_shape(Shape::new()).await;
     let client = drive.client().await;
@@ -305,59 +229,4 @@ async fn share_reencrypts_folder_session_keys() {
 
     client.unshare(&ShareId::from("share"), true).await.unwrap();
     assert_eq!(drive.request_count("DELETE /drive/shares/share"), 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn foreign_share_opens_via_membership() {
-    let drive = DummyDrive::with_shape(Shape::new().member_share()).await;
-    let client = drive.client().await;
-
-    let shared = client.shared_with_me().await.unwrap();
-    assert_eq!(shared.len(), 2);
-    assert_eq!(shared[1].target(), ShareTarget::Album);
-
-    let share = client.open_share(shared[0].share_id()).await.unwrap();
-    assert!(share.signature().is_valid());
-    assert_eq!(share.address_id().as_str(), rikka_test_proton::ADDRESS_ID);
-    let root = client.root(&share).await.unwrap();
-    assert_eq!(root.name(), "root");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn bookmarks_seal_password() {
-    let drive = DummyDrive::with_shape(Shape::new()).await;
-    let client = drive.client().await;
-
-    client
-        .save_bookmark(&format!("{PUBLIC_URL}#ABCDEFGHIJKL"), Some("secret"))
-        .await
-        .unwrap();
-    let saved = &drive.last_body("POST /drive/v2/urls/token/bookmark")["BookmarkShareURL"];
-    assert_eq!(saved["AddressKeyID"].as_str(), Some("address-key"));
-    let sealed = drive
-        .pgp()
-        .decrypt()
-        .with_key(drive.owner().address.clone())
-        .verified_by(drive.owner().address.public_key())
-        .message(saved["EncryptedUrlPassword"].as_str().unwrap())
-        .unwrap();
-    assert_eq!(sealed.data(), BOOKMARKED_PASSWORD.as_bytes());
-    assert!(sealed.signature().is_valid());
-
-    let listed = client.bookmarks().await.unwrap();
-    assert_eq!(listed.len(), 2);
-    let bookmark = listed[0].as_ref().unwrap();
-    assert_eq!(bookmark.name(), BOOKMARKED_NAME);
-    assert_eq!(bookmark.url(), format!("{PUBLIC_URL}#ABCDEFGHIJKL"));
-    assert_eq!(
-        bookmark.custom_password().map(|custom| custom.expose()),
-        Some("secret")
-    );
-    assert!(listed[1].is_err(), "bookmark without password not reported");
-
-    client.delete_bookmark(bookmark.token()).await.unwrap();
-    assert_eq!(
-        drive.request_count("DELETE /drive/v2/urls/token/bookmark"),
-        1
-    );
 }

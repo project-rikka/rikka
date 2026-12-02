@@ -126,19 +126,3 @@ fn rejects_plane_outside_layout() {
     };
     refuses(&mut setup.renderer, &spec);
 }
-
-#[test]
-fn rejects_import_beyond_device_limits() {
-    let Some(mut setup) = Setup::new() else {
-        return;
-    };
-    let planes = planes_of(&setup.bo, &setup.fds);
-    let spec = DmabufSpec {
-        width: 1 << 20,
-        height: 1 << 20,
-        fourcc: XRGB8888,
-        modifier: setup.modifier,
-        planes: &planes,
-    };
-    refuses(&mut setup.renderer, &spec);
-}

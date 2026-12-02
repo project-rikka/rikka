@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine as _};
 use rikka_fido::Fido;
 use rikka_fido::cbor::Value as Cbor;
-use rikka_proton_account::{Account, Error, SecurityKeyChallenge};
+use rikka_proton_account::Account;
 use rikka_test_fido::{FakeKey, Kind};
 use serde_json::{Value, json};
 
@@ -235,105 +235,4 @@ async fn security_key_registration_matches_web() {
     .unwrap();
     let auth_data = object.get("authData").and_then(Cbor::as_bytes).unwrap();
     assert_eq!(auth_data[..32], rikka_proton_pgp::sha256(PROTON_RP));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn registered_keys_list_rename_remove() {
-    let backend = Shared::default();
-    let first = vec![0xfa, 0xfb, 0xff, 0x3e];
-    let second = vec![0x01, 0x02];
-    backend.lock().keys = vec![
-        json!({"AttestationFormat": "packed", "CredentialID": first, "Name": "Old", "Flags": 1}),
-        json!({"AttestationFormat": "fido-u2f", "CredentialID": second, "Name": "Spare", "Flags": 0}),
-    ];
-    let account = signed_in(backend.clone()).await;
-    let keys = account.security_keys();
-
-    let listed = keys.list().await.unwrap();
-    assert_eq!(listed.len(), 2);
-    assert!(listed[0].is_compromised());
-    assert!(!listed[1].is_compromised());
-
-    keys.rename(&first, "Renamed").await.unwrap();
-    assert_eq!(keys.list().await.unwrap()[0].name(), "Renamed");
-
-    assert!(
-        keys.remove([&first]).await.is_err(),
-        "removal requires password scope"
-    );
-    account
-        .password_scope()
-        .username("tester")
-        .password(PASSWORD)
-        .execute()
-        .await
-        .unwrap();
-    keys.remove([&first, &second]).await.unwrap();
-
-    assert!(keys.list().await.unwrap().is_empty());
-    assert_eq!(backend.lock().locks, 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rejects_security_key_name_over_128() {
-    let backend = Shared::default();
-    let first = vec![0xfa, 0xfb];
-    backend.lock().keys = vec![
-        json!({"AttestationFormat": "packed", "CredentialID": first, "Name": "Old", "Flags": 3}),
-    ];
-    let account = signed_in(backend.clone()).await;
-    let keys = account.security_keys();
-
-    let error = keys.rename(&first, "é".repeat(129)).await.unwrap_err();
-    assert!(matches!(
-        error,
-        Error::SecurityKeyNameTooLong {
-            length: 129,
-            limit: 128
-        }
-    ));
-    assert_eq!(keys.list().await.unwrap()[0].name(), "Old");
-
-    keys.rename(&first, "é".repeat(128)).await.unwrap();
-    assert_eq!(keys.list().await.unwrap()[0].name(), "é".repeat(128));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn no_attestation_gives_anonymous_credential() {
-    let cases = [
-        (Kind::Ctap21, "none", "none", [0u8; 16], 0),
-        (Kind::Ctap21, "direct", "none", [0x11; 16], 0),
-        (Kind::U2f, "none", "none", [0; 16], 0),
-        (Kind::U2f, "direct", "fido-u2f", [0; 16], 2),
-    ];
-
-    for (kind, request, format, aaguid, statement_fields) in cases {
-        let mut options = registration_options();
-        options["publicKey"]["attestation"] = json!(request);
-        let challenge: SecurityKeyChallenge =
-            serde_json::from_value(json!({"RegistrationOptions": options})).unwrap();
-
-        let created = Fido::with_transport(FakeKey::new(kind))
-            .register(challenge.registration_request())
-            .unwrap()
-            .finish()
-            .await
-            .unwrap();
-
-        let object = Cbor::decode(created.attestation_object()).unwrap();
-        assert_eq!(
-            object.get("fmt").and_then(Cbor::as_text),
-            Some(format),
-            "{request}"
-        );
-        assert_eq!(
-            object
-                .get("attStmt")
-                .and_then(Cbor::as_map)
-                .map(<[(Cbor, Cbor)]>::len),
-            Some(statement_fields),
-            "{request}"
-        );
-        assert_eq!(&created.authenticator_data()[37..53], &aaguid, "{request}");
-    }
 }

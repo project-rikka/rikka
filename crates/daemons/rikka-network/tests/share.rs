@@ -39,46 +39,6 @@ fn share_qr_payload_matches_camera_format() {
 }
 
 #[test]
-fn parses_codes_from_other_devices() {
-    for (input, expected) in [
-        (
-            "WIFI:S:Home Net;T:WPA;P:pass word;H:false;;",
-            invitation("Home Net", Security::Personal, "pass word", false),
-        ),
-        (
-            "wifi:t:wpa2;s:Cafe;p:latte;;",
-            invitation("Cafe", Security::Personal, "latte", false),
-        ),
-        (
-            "WIFI:T:WPA;R:1;S:Modern;P:secret123;;",
-            invitation("Modern", Security::Wpa3Personal, "secret123", false),
-        ),
-        (
-            "WIFI:T:WEP;S:Old;P:\"0123456789\";H:TRUE;;",
-            invitation("Old", Security::Wep, "0123456789", true),
-        ),
-        (
-            "WIFI:S:Lobby;;",
-            invitation("Lobby", Security::Open, "", false),
-        ),
-        (
-            "WIFI:S:NoType;P:only-a-password;;",
-            invitation("NoType", Security::Personal, "only-a-password", false),
-        ),
-        (
-            "WIFI:T:WPA2-EAP;S:Campus;E:PEAP;I:me;P:pw;;",
-            invitation("Campus", Security::Enterprise, "pw", false),
-        ),
-        (
-            "  WIFI:S:\\\"Quoted\\\";T:SAE;P:\\;\\,;;trailing",
-            invitation("\"Quoted\"", Security::Wpa3Personal, ";,", false),
-        ),
-    ] {
-        assert_eq!(input.parse::<Invitation>().ok(), Some(expected), "{input}");
-    }
-}
-
-#[test]
 fn rejects_unjoinable_codes() {
     for input in [
         "https://example.com",

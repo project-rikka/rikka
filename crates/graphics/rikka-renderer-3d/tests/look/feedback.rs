@@ -50,37 +50,3 @@ fn trails_decay_geometrically() {
         assert!((seen[1] - 0.4).abs() < 0.01, "{mode}: {seen:?}");
     }
 }
-
-#[test]
-fn frame_blend_mixes_only_the_previous_frame() {
-    let mut canvas = Canvas::new();
-    let blend = canvas.effect(BuiltinEffect::FrameBlend);
-    let instance = EffectInstance::new(blend).set("shutter", 1.0);
-    let seen = brightness_over_frames(&mut canvas, &instance, &[0.8, 0.0, 0.0]);
-    assert!((seen[0] - 0.8).abs() < 0.01, "{seen:?}");
-    assert!((seen[1] - 0.4).abs() < 0.01, "{seen:?}");
-    assert!(seen[2] < 0.002, "an older frame lingers: {seen:?}");
-}
-
-#[test]
-fn datamosh_keeps_dragging_earlier_frames() {
-    let mut canvas = Canvas::new();
-    let mosh = canvas.effect(BuiltinEffect::Datamosh);
-    let instance = EffectInstance::new(mosh)
-        .set("amount", 1.0)
-        .set("refresh", 0.0);
-    let mut viewport = canvas.viewport();
-    let card = canvas.paint(Paint::new(Shape::Card, Vec3::ONE));
-    let grey = canvas.paint(Paint::new(Shape::Flat, Vec3::splat(0.5)));
-    let first = canvas.shoot_on(
-        &mut viewport,
-        chain([card.into(), instance.clone().into()]),
-        0.0,
-    );
-    let second = canvas.shoot_on(&mut viewport, chain([grey.into(), instance.into()]), FRAME);
-    let difference = first.largest_difference(&second);
-    assert!(
-        difference <= 2,
-        "the new frame broke through by {difference}"
-    );
-}

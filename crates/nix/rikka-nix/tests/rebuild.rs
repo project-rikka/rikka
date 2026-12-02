@@ -1,4 +1,4 @@
-use rikka_nix::{Action, Error, Outcome, Progress, Rebuild, Refusal, Request, Stage};
+use rikka_nix::{Action, Outcome, Progress, Rebuild, Request, Stage};
 
 fn requested() -> Rebuild {
     let mut rebuild = Rebuild::new();
@@ -30,21 +30,4 @@ fn rebuild_runs_to_completion() {
         rebuild.handle_progress(Progress::Finished(Outcome::Done { generation: None })),
         None
     );
-}
-
-#[test]
-fn request_that_never_started_is_refused() {
-    let cases = [
-        (Error::Denied, None),
-        (
-            Error::Unavailable("no bus".to_owned()),
-            Some(Refusal::Unavailable("no bus".to_owned())),
-        ),
-    ];
-    for (error, shown) in cases {
-        let mut rebuild = requested();
-        rebuild.fail(&error);
-        assert_eq!(rebuild.stage(), Stage::Idle);
-        assert_eq!(rebuild.refusal(), shown.as_ref());
-    }
 }

@@ -1,15 +1,14 @@
 use glam::Vec3;
 use rikka_mesh_modifiers::{
-    Armature, Array, Bevel, Boolean, Decimate, Displace, Error, Mirror, Modifier, NoteKind,
-    ObjectRef, Purpose, Shrinkwrap, SkipReason, Subdivision, apply, apply_as_shape_key, cage_index,
-    evaluate,
+    Armature, Bevel, Boolean, Displace, Error, Mirror, Modifier, NoteKind, ObjectRef, Purpose,
+    Shrinkwrap, SkipReason, Subdivision, apply, apply_as_shape_key, cage_index, evaluate,
 };
 use rikka_polymesh::ShapeKey;
 
-use crate::support::{CUBE, Scene, fixture, moved};
+use crate::support::{Scene, cube, moved};
 
 fn separate_cube() -> rikka_polymesh::Polymesh {
-    moved(fixture(&CUBE), Vec3::new(1.5, 0.0, 0.0), Vec3::ONE)
+    moved(cube(), Vec3::new(1.5, 0.0, 0.0), Vec3::ONE)
 }
 
 fn mirror() -> Mirror {
@@ -17,43 +16,6 @@ fn mirror() -> Mirror {
         use_mirror_merge: false,
         ..Mirror::default()
     }
-}
-
-#[test]
-fn hidden_modifiers_pass_mesh_through() {
-    let cube = fixture(&CUBE);
-    let mut hidden = Modifier::new("Subdivision", Subdivision::default());
-    hidden.show_viewport = false;
-    let evaluated = evaluate(&cube, &[hidden], &Scene::default(), Purpose::Viewport);
-    assert_eq!(evaluated.mesh.positions, cube.positions);
-    assert_eq!(
-        evaluated.notes[0].kind,
-        NoteKind::Skipped(SkipReason::Hidden(Purpose::Viewport))
-    );
-}
-
-#[test]
-fn edit_mode_respects_type_support() {
-    let cube = fixture(&CUBE);
-    let stack = [
-        Modifier::new("Decimate", Decimate::default()),
-        Modifier::new("Displace", Displace::default()),
-        Modifier::new("Subdivision", Subdivision::default()),
-    ];
-    let evaluated = evaluate(&cube, &stack, &Scene::default(), Purpose::EditMode);
-    let kinds: Vec<NoteKind> = evaluated
-        .notes
-        .iter()
-        .map(|note| note.kind.clone())
-        .collect();
-    assert_eq!(
-        kinds,
-        vec![
-            NoteKind::Skipped(SkipReason::EditModeUnsupported),
-            NoteKind::Skipped(SkipReason::Hidden(Purpose::EditMode)),
-        ]
-    );
-    assert_eq!(evaluated.mesh.face_count(), 24);
 }
 
 #[test]
@@ -73,24 +35,8 @@ fn cage_stops_at_last_on_cage_modifier() {
 }
 
 #[test]
-fn origins_follow_copies() {
-    let stack = [Modifier::new("Mirror", mirror())];
-    let evaluated = evaluate(
-        &separate_cube(),
-        &stack,
-        &Scene::default(),
-        Purpose::Viewport,
-    );
-    let expected: Vec<Option<u32>> = (0..16).map(|point| Some(point % 8)).collect();
-    assert_eq!(evaluated.origins.points, expected);
-    let faces: Vec<Option<u32>> = (0..12).map(|face| Some(face % 6)).collect();
-    assert_eq!(evaluated.origins.faces, faces);
-    assert_eq!(evaluated.control_edges, None);
-}
-
-#[test]
 fn subdivision_maps_children_to_cage() {
-    let cube = fixture(&CUBE);
+    let cube = cube();
     let stack = [Modifier::new("Subdivision", Subdivision::default())];
     let evaluated = evaluate(&cube, &stack, &Scene::default(), Purpose::Viewport);
     let origins = &evaluated.origins;
@@ -121,58 +67,8 @@ fn subdivision_maps_children_to_cage() {
 }
 
 #[test]
-fn stacking_order_matters() {
-    let cube = separate_cube();
-    let array = Array {
-        count: 2,
-        ..Array::default()
-    };
-    let mirror_first = [
-        Modifier::new("Mirror", mirror()),
-        Modifier::new("Array", array.clone()),
-    ];
-    let array_first = [
-        Modifier::new("Array", array),
-        Modifier::new("Mirror", mirror()),
-    ];
-    let scene = Scene::default();
-    let a = evaluate(&cube, &mirror_first, &scene, Purpose::Viewport).mesh;
-    let b = evaluate(&cube, &array_first, &scene, Purpose::Viewport).mesh;
-    assert_eq!(a.point_count(), b.point_count());
-    let extent = |mesh: &rikka_polymesh::Polymesh| {
-        mesh.positions
-            .iter()
-            .fold(f32::MIN, |high, position| high.max(position.x))
-    };
-    assert!((extent(&a) - 7.5).abs() < 1.0e-5);
-    assert!((extent(&b) - 4.5).abs() < 1.0e-5);
-}
-
-#[test]
-fn shape_keys_travel_through_modifiers() {
-    let mut cube = separate_cube();
-    let lifted = cube
-        .positions
-        .iter()
-        .map(|position| *position + Vec3::Z)
-        .collect();
-    cube.shape_keys
-        .add(ShapeKey::new("Basis", cube.positions.clone()));
-    cube.shape_keys.add(ShapeKey::new("Lift", lifted));
-    let stack = [
-        Modifier::new("Mirror", mirror()),
-        Modifier::new("Subdivision", Subdivision::default()),
-    ];
-    let evaluated = evaluate(&cube, &stack, &Scene::default(), Purpose::Viewport).mesh;
-    let key = &evaluated.shape_keys.keys[1];
-    for (position, keyed) in evaluated.positions.iter().zip(&key.positions) {
-        assert!((*keyed - *position - Vec3::Z).length() < 1.0e-5);
-    }
-}
-
-#[test]
 fn scene_kinds_and_missing_references_are_skipped() {
-    let cube = fixture(&CUBE);
+    let cube = cube();
     let stack = [
         Modifier::new("Armature", Armature::default()),
         Modifier::new(

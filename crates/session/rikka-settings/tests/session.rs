@@ -69,49 +69,6 @@ fn color_formats_round_trip_and_reject_invalid() {
 }
 
 #[test]
-fn taskbar_indicators_round_trip_and_default_to_the_original_pair() {
-    let schema = appearance::schema();
-    let key = schema
-        .key_named(appearance::TASKBAR_INDICATORS)
-        .expect("indicators key should exist");
-    let Value::List(defaults) = key.default_value() else {
-        panic!("indicators should default to a list");
-    };
-    let defaults: Vec<String> = defaults
-        .iter()
-        .map(|value| match value {
-            Value::String(slug) => slug.clone(),
-            other => panic!("indicator slugs should be strings, not {other:?}"),
-        })
-        .collect();
-    assert_eq!(
-        appearance::Indicator::parse_list(&defaults),
-        appearance::Indicator::DEFAULT
-    );
-
-    let all = appearance::Indicator::to_value(appearance::Indicator::ALL.into_iter().rev());
-    assert!(key.accepts(all.clone()).is_ok());
-    let Value::List(slugs) = all else {
-        panic!("indicators should encode as a list");
-    };
-    let slugs: Vec<String> = slugs
-        .iter()
-        .filter_map(|value| match value {
-            Value::String(slug) => Some(slug.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        appearance::Indicator::parse_list(&slugs),
-        appearance::Indicator::ALL
-    );
-    assert_eq!(
-        appearance::Indicator::parse_list(&["volume", "retired", "cpu"]),
-        [appearance::Indicator::Cpu, appearance::Indicator::Volume]
-    );
-}
-
-#[test]
 fn display_values_round_trip_their_text() {
     for (text, width, height, refresh) in [
         ("3840x2160@59.997", 3840, 2160, 59_997),

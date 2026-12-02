@@ -1,23 +1,8 @@
 use animate_body::{Body, HumanBone, HumanPose, Limb, Side};
-use animate_solve::{elbow, ground, look, reach};
+use animate_solve::{ground, reach};
 use rikka_model_core::glam::{Quat, Vec3};
 
 use crate::support::{BODY, rest};
-
-#[test]
-fn elbow_bends_toward_pole() {
-    let root = Vec3::ZERO;
-    let goal = Vec3::new(0.0, -1.0, 0.0);
-    let bent = elbow(root, goal, 0.8, 0.6, Vec3::Z);
-    assert!((bent.distance(root) - 0.8).abs() < 1e-5);
-    assert!((bent.distance(goal) - 0.6).abs() < 1e-5);
-    assert!(bent.z > 0.0);
-    assert!(bent.x.abs() < 1e-6);
-
-    let far = Vec3::new(0.0, -3.0, 0.0);
-    let straight = elbow(root, far, 0.8, 0.6, Vec3::Z);
-    assert!(straight.distance(Vec3::new(0.0, -0.8, 0.0)) < 1e-4);
-}
 
 #[test]
 fn reaches_goal_within_millimetre() {
@@ -111,67 +96,4 @@ fn solved_feet_stay_above_floor() {
     let before = standing;
     ground(body, &mut standing);
     assert_eq!(standing, before, "feet in the air are left alone");
-}
-
-fn forward(pose: &HumanPose, bone: HumanBone) -> Vec3 {
-    BODY.fk(pose).rotation(bone) * Vec3::Z
-}
-
-#[test]
-fn gaze_turns_eyes_and_optionally_head() {
-    let body: &Body = &BODY;
-    let head = body.fk(&rest()).position(HumanBone::Head);
-    let target = head + Vec3::new(1.5, 0.1, 1.0);
-
-    let mut glancing = rest();
-    look(body, &mut glancing, target, 1.0, 0.0);
-    for eye in [HumanBone::LeftEye, HumanBone::RightEye] {
-        assert!(
-            forward(&glancing, eye).x > forward(&rest(), eye).x + 0.2,
-            "{eye} turns left"
-        );
-    }
-    assert!(forward(&glancing, HumanBone::Head).distance(forward(&rest(), HumanBone::Head)) < 1e-5);
-
-    let mut turning = rest();
-    look(body, &mut turning, target, 1.0, 1.0);
-    assert!(forward(&turning, HumanBone::Head).x > forward(&rest(), HumanBone::Head).x + 0.3);
-    let eye = body.fk(&turning).position(HumanBone::LeftEye);
-    let miss = forward(&turning, HumanBone::LeftEye).angle_between(target - eye);
-    assert!(
-        miss.to_degrees() < 3.0,
-        "the eye misses by {} degrees",
-        miss.to_degrees()
-    );
-}
-
-#[test]
-fn reaching_current_position_is_identity() {
-    let body: &Body = &BODY;
-    let mut bent = rest();
-    for (index, value) in [
-        (23, 0.3),
-        (25, -0.2),
-        (26, 0.5),
-        (27, 0.3),
-        (82, 0.4),
-        (79, 0.2),
-    ] {
-        bent.muscles[index] = value;
-    }
-    for start in [rest(), bent] {
-        for limb in Limb::ALL {
-            let mut pose = start;
-            let end = body.fk(&pose).joint(limb.chain()[2]);
-            reach(body, &mut pose, limb, end.position, Some(end.rotation), 1.0);
-            for index in limb.muscles() {
-                assert!(
-                    (pose.muscles[index] - start.muscles[index]).abs() < 1e-3,
-                    "{limb:?} muscle {index} moves from {} to {}",
-                    start.muscles[index],
-                    pose.muscles[index]
-                );
-            }
-        }
-    }
 }

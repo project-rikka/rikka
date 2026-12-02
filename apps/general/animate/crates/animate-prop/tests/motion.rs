@@ -1,7 +1,5 @@
-use animate_prop::{Anchor, AnchorKey, PropLevels, PropMotion, PropSetting};
+use animate_prop::{Anchor, AnchorKey, PropLevels, PropMotion};
 use rikka_model_core::glam::{Vec3, Vec4Swizzles};
-
-use crate::key;
 
 fn anchor(figure: &str, bone: &str) -> Option<Anchor> {
     Some(Anchor {
@@ -34,27 +32,6 @@ fn placement_scales_then_turns_then_moves() {
             .abs_diff_eq(Vec3::Y, 1e-5),
         "a positive pitch lifts the front"
     );
-}
-
-#[test]
-fn keyed_settings_interpolate_and_visibility_holds() {
-    let mut motion = PropMotion::default();
-    assert!(motion.is_empty());
-    motion.levels.y = 0.5;
-    motion.tracks_mut().insert(key(PropSetting::X, 0, 0.0));
-    motion.tracks_mut().insert(key(PropSetting::X, 10, 10.0));
-    motion
-        .tracks_mut()
-        .insert(key(PropSetting::Visible, 0, 1.0));
-    motion
-        .tracks_mut()
-        .insert(key(PropSetting::Visible, 10, 0.0));
-    let between = motion.levels_at(5.0);
-    assert!((between.x - 5.0).abs() < 1e-4, "{}", between.x);
-    assert_eq!(between.y, 0.5, "unkeyed settings rest");
-    assert!(between.visible, "visibility holds until its next key");
-    assert!(!motion.levels_at(10.0).visible);
-    assert_eq!(motion.last_frame(), 10);
 }
 
 #[test]

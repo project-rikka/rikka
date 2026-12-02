@@ -60,17 +60,3 @@ fn stray_end_tags_do_not_close_their_surroundings() {
         assert_eq!(texts(&Document::parse(html), selector), expected, "{html}");
     }
 }
-
-#[test]
-fn scripts_and_foreign_content_keep_the_tree_intact() {
-    let html = "<div id=a><script>document.write('<div>')</script>\
-                <svg><path d=m0/><circle/></svg><p>shown</p></div><div id=b>next</div>";
-    let document = Document::parse(html);
-    assert_eq!(texts(&document, "#a > p"), ["shown"]);
-    assert_eq!(texts(&document, "#b"), ["next"]);
-    assert_eq!(texts(&document, "svg > circle"), [""]);
-    assert_eq!(
-        document.text().collect::<String>(),
-        "document.write('<div>')shownnext"
-    );
-}

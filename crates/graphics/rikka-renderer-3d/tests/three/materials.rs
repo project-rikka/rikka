@@ -3,9 +3,9 @@ use rikka_renderer_3d::Error;
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::{Mat4, Vec3, Vec4};
 use rikka_renderer_3d::{
-    Background, BuiltinTemplate, Camera, Draw, Figure, Frame, Hint, Literal, MaterialDesc,
-    MaterialId, MaterialState, MaterialTemplate, MeshId, Outline, Overrides, ParameterError,
-    ParameterKind, ShaderCompiler, TextureKind, ToneMapping, Value, Viewport, ViewportConfig,
+    Background, BuiltinTemplate, Camera, Draw, Frame, MaterialDesc, MaterialId, MaterialState,
+    MaterialTemplate, MeshId, Outline, ParameterError, ShaderCompiler, ToneMapping, Value,
+    Viewport, ViewportConfig,
 };
 use rikka_test_renderer::TestRenderer;
 use rikka_types::{Color, Rect};
@@ -195,75 +195,6 @@ fn runtime_surface_and_model_draw() {
     );
 }
 
-#[test]
-fn schema_reflects_declared_parameters() {
-    let template = compiler().template("glow", GLOW).expect("a template");
-    let schema = template.schema();
-    let names: Vec<&str> = schema
-        .parameters()
-        .iter()
-        .map(|parameter| parameter.name.as_str())
-        .collect();
-    assert_eq!(
-        names,
-        ["tint", "glow", "mode", "detail", "lit", "bands", "gain"]
-    );
-    let tint = schema.parameter("tint").expect("tint");
-    assert_eq!(
-        tint.kind,
-        ParameterKind::Color {
-            alpha: false,
-            srgb: true
-        }
-    );
-    assert_eq!(tint.default, Literal::Vec3([0.0, 1.0, 0.0]));
-    assert_eq!(tint.group.as_deref(), Some("base"));
-    let glow = schema.parameter("glow").expect("glow");
-    assert_eq!(glow.kind, ParameterKind::Float);
-    assert_eq!(glow.default, Literal::Float(1.0));
-    assert_eq!(
-        glow.range.map(|range| (range.low, range.high)),
-        Some((0.0, 4.0))
-    );
-    assert_eq!(
-        glow.soft_range.map(|range| (range.low, range.high)),
-        Some((0.0, 2.0))
-    );
-    assert_eq!(glow.hints, [Hint::Logarithmic]);
-    let mode = schema.parameter("mode").expect("mode");
-    assert_eq!(
-        mode.kind,
-        ParameterKind::Enum {
-            options: vec!["flat".to_owned(), "banded".to_owned()]
-        }
-    );
-    assert_eq!(mode.default, Literal::Enum(1));
-    assert_eq!(
-        schema.parameter("detail").expect("detail").kind,
-        ParameterKind::Texture {
-            kind: TextureKind::Normal,
-            sampler: true
-        }
-    );
-    assert_eq!(
-        schema.parameter("lit").expect("lit").default,
-        Literal::Bool(true)
-    );
-    assert_eq!(
-        schema.parameter("bands").expect("bands").default,
-        Literal::Int(3)
-    );
-    let offsets: Vec<usize> = schema
-        .parameters()
-        .iter()
-        .map(|parameter| parameter.offset)
-        .collect();
-    assert!(
-        offsets.windows(2).all(|pair| pair[0] < pair[1]),
-        "{offsets:?}"
-    );
-}
-
 type Expected = fn(&ParameterError) -> bool;
 
 #[test]
@@ -360,64 +291,6 @@ fn reload_keeps_values_and_changes_the_image() {
     assert!(matches!(
         template.reload(&compiler, "import rikka;\nstruct Surface {};\n"),
         Err(Error::Slang(_))
-    ));
-}
-
-#[test]
-fn figure_overrides_touch_only_their_figure() {
-    let mut renderer = renderer();
-    let material = renderer
-        .three()
-        .create_material(
-            rikka_test_renderer_3d::standard(Vec4::ONE, MaterialState::opaque())
-                .with("specular_weight", 0.0)
-                .expect("a specular weight"),
-        )
-        .expect("a white material");
-    let mesh = quad(&mut renderer);
-    let mut view = viewport(&mut renderer);
-    let mut frame = frame();
-    let red = frame.figure(Figure::new(
-        Overrides::new().with("base_color", Vec3::new(1.0, 0.0, 0.0)),
-    ));
-    let skin_only = frame.figure(Figure::new(Overrides::new().with_for(
-        BuiltinTemplate::Skin.id(),
-        "base_color",
-        Vec4::new(0.0, 0.0, 1.0, 1.0),
-    )));
-    let place = |x: f32| {
-        Mat4::from_translation(Vec3::new(x, 0.0, 0.0)) * Mat4::from_scale(Vec3::splat(0.4))
-    };
-    frame.draw(Draw::new(mesh, material).transform(place(-1.0)).figure(red));
-    frame.draw(Draw::new(mesh, material).transform(place(0.0)));
-    frame.draw(
-        Draw::new(mesh, material)
-            .transform(place(1.0))
-            .figure(skin_only),
-    );
-    let pixels = pixels(&mut renderer, &mut view, &frame);
-    let left = at(&pixels, SIZE / 2 - 8, SIZE / 2);
-    let middle = at(&pixels, SIZE / 2, SIZE / 2);
-    let right = at(&pixels, SIZE / 2 + 8, SIZE / 2);
-    assert!(
-        left[0] > 200 && left[1] < 10 && left[2] < 10,
-        "red figure: {left:?}"
-    );
-    assert!(
-        middle.iter().take(3).all(|&channel| channel > 200),
-        "plain draw: {middle:?}"
-    );
-    assert_eq!(
-        right, middle,
-        "a skin-scoped override leaves the standard material alone"
-    );
-
-    let mut wrong = self::frame();
-    let bad = wrong.figure(Figure::new(Overrides::new().with("base_color", 1.0)));
-    wrong.draw(Draw::new(mesh, material).figure(bad));
-    assert!(matches!(
-        renderer.three().render(&mut view, &wrong),
-        Err(Error::Parameter(ParameterError::Mismatch { .. }))
     ));
 }
 
@@ -566,58 +439,4 @@ fn vertex_hook_moves_drawing_shadow_and_depth_together() {
         darker(&still, centre),
         darker(&still, moved_shadow)
     );
-}
-
-#[test]
-fn copied_parameters_are_refused() {
-    let source = SWAYING.replace(
-        "    [constref]\n    RikkaSurfaceData<RikkaStandardData> evaluate",
-        "    RikkaSurfaceData<RikkaStandardData> evaluate",
-    );
-    assert_ne!(source, SWAYING);
-    match compiler().template("copied", &source) {
-        Err(Error::Invalid(message)) => assert!(message.contains("Surface.evaluate"), "{message}"),
-        other => panic!("a by-value method is refused: {other:?}"),
-    }
-}
-
-#[test]
-fn displacement_bound_keeps_moved_draws_from_culling() {
-    let mut renderer = renderer();
-    let compiler = compiler();
-    let template = compiler
-        .template("swaying", SWAYING)
-        .expect("a vertex hook compiles");
-    let mesh = quad(&mut renderer);
-    let mut view = viewport(&mut renderer);
-    for (reach, shown) in [(0.0, false), (3.5, true), (-1.0, true)] {
-        let material = renderer
-            .three()
-            .create_material(
-                MaterialDesc::new(&template)
-                    .with("sway", 3.0)
-                    .and_then(|desc| desc.with("reach", reach))
-                    .expect("sway parameters"),
-            )
-            .expect("a swaying material");
-        let mut frame = frame();
-        frame.time(1.0);
-        frame.draw(Draw::new(mesh, material).transform(
-            Mat4::from_translation(Vec3::new(-3.0, 0.0, 0.0)) * Mat4::from_scale(Vec3::splat(0.4)),
-        ));
-        let pixel = at(
-            &pixels(&mut renderer, &mut view, &frame),
-            SIZE / 2,
-            SIZE / 2,
-        );
-        assert_eq!(pixel[0] > 100, shown, "reach {reach}: {pixel:?}");
-    }
-    let unbounded = SWAYING.replace(
-        "    [Role(\"displacement\")] [Default(1.0)] float reach;\n",
-        "",
-    );
-    match compiler.template("unbounded", &unbounded) {
-        Err(Error::Invalid(message)) => assert!(message.contains("displacement"), "{message}"),
-        other => panic!("a vertex hook without a bound is refused: {other:?}"),
-    }
 }

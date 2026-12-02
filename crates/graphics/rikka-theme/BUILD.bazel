@@ -45,10 +45,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-theme",
-        "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-types",
-        "@crates//:serde",
         "@crates//:tempfile",
-        "@crates//:toml",
     ],
 )

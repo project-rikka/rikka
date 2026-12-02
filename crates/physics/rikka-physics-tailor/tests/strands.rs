@@ -4,7 +4,8 @@ use glam::{Quat, Vec3};
 use rikka_model_core::{Model, NodeId};
 use rikka_physics_tailor::{BindTarget, ClothAsset, Piece, PieceKind};
 
-use crate::support::{avatar, avatar_asset, miku, miku_asset};
+use crate::avatar::{avatar, avatar_asset};
+use crate::support::{miku, miku_asset};
 
 const RADIUS: f32 = 3.0;
 const AXIS_TOLERANCE: f32 = 0.03;

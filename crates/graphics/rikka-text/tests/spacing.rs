@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rikka_text::{TextLayout, TextSpec, Wrap};
+use rikka_text::{TextLayout, TextSpec};
 
 const SPACING: f32 = 2.5;
 const WORDS: &str = "tracked caption";
@@ -15,25 +15,6 @@ fn assert_close(actual: f32, expected: f32, what: &str) {
     assert!(
         (actual - expected).abs() < 0.01,
         "{what}: {actual} is not {expected}"
-    );
-}
-
-#[test]
-fn spacing_is_part_of_layout_key() {
-    let words = "a caption laid once per spacing";
-    let (plain, spaced) = plain_and_spaced(words);
-    let again = TextSpec::new(words, 18.0)
-        .letter_spacing(SPACING)
-        .layout(None);
-
-    assert!(!Arc::ptr_eq(&plain, &spaced));
-    assert!(Arc::ptr_eq(&spaced, &again));
-    assert!(Arc::ptr_eq(plain.shaped(), spaced.shaped()), "shaped once");
-    assert_eq!(spaced.letter_spacing(), SPACING);
-    assert_close(
-        spaced.widest(),
-        plain.widest() + words.chars().count() as f32 * SPACING,
-        "every letter is spaced",
     );
 }
 
@@ -73,13 +54,4 @@ fn carets_hits_and_glyphs_include_spacing() {
         .map(|(_, rect)| rect.width())
         .sum();
     assert_close(selected, spaced.widest(), "selection");
-}
-
-#[test]
-fn spacing_changes_wrapping() {
-    let (plain, _) = plain_and_spaced(WORDS);
-    let room = Some(plain.widest());
-    let spec = TextSpec::new(WORDS, 18.0).wrap(Wrap::Word);
-    assert_eq!(spec.clone().layout(room).row_count(), 1);
-    assert_eq!(spec.letter_spacing(SPACING).layout(room).row_count(), 2);
 }

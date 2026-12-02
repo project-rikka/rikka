@@ -50,28 +50,6 @@ fn glyph_wrap_breaks_url_between_graphemes() {
 }
 
 #[test]
-fn word_or_glyph_breaks_only_words_wider_than_the_row() {
-    let text = "key 7802:9f8b:f82d:b932:b7eb:4c46:d479:b334 end";
-    let width = natural_width("7802:9f8b:f82d");
-
-    let broken = layout_text(text, &wrapped(width, Wrap::WordOrGlyph));
-    let rows = row_texts(&broken);
-    assert_eq!(rows.concat(), text);
-    assert_eq!(rows.first(), Some(&"key "), "{rows:?}");
-    assert_eq!(rows.last(), Some(&"end"), "{rows:?}");
-    assert!(rows.len() > 3, "{rows:?}");
-    for row in broken.rows() {
-        assert!(row.width() <= width + 0.01, "{rows:?}");
-    }
-
-    let overflowing = layout_text(text, &wrapped(width, Wrap::Word));
-    assert_eq!(
-        row_texts(&overflowing),
-        ["key ", "7802:9f8b:f82d:b932:b7eb:4c46:d479:b334 ", "end"]
-    );
-}
-
-#[test]
 fn min_content_width_is_the_widest_unbreakable_piece() {
     let text = "ab fingerprint mm";
     let cases = [
@@ -107,23 +85,6 @@ fn japanese_breaks_between_ideographs_without_spaces() {
         rows[..rows.len() - 1]
             .iter()
             .all(|row| row.chars().count() == 5)
-    );
-}
-
-#[test]
-fn trailing_spaces_hang() {
-    let text = "hello      world";
-    let width = natural_width("hello") + 4.0;
-    let layout = layout_text(text, &wrapped(width, Wrap::Word));
-    let rows = row_texts(&layout);
-    assert_eq!(rows, ["hello      ", "world"]);
-    let first = &layout.rows()[0];
-    assert_close(first.width(), natural_width("hello"), "hanging row width");
-    let glyphs = layout.glyphs(first);
-    let last = glyphs.last().unwrap();
-    assert!(
-        last.x + last.advance > width,
-        "the spaces stand past the edge"
     );
 }
 

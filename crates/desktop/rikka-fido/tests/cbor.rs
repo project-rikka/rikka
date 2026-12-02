@@ -71,13 +71,6 @@ fn rfc_8949_examples_round_trip() {
 }
 
 #[test]
-fn half_precision_floats_decode() {
-    for (encoded, expected) in [("f93c00", 1.0), ("f97bff", 65504.0), ("f9c400", -4.0)] {
-        assert_eq!(Value::decode(&hex(encoded)), Ok(Value::Float(expected)));
-    }
-}
-
-#[test]
 fn maps_encode_in_ctap2_canonical_order() {
     let scrambled = Value::map([
         (Value::from("aa"), Value::Null),

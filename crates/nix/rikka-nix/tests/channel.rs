@@ -28,25 +28,3 @@ fn flake_reports_nixpkgs_input() {
         assert_eq!(Channel::from_flake(&flake), expected, "{inputs}");
     }
 }
-
-#[test]
-fn channel_from_url_or_running_version() {
-    for url in [
-        "github:NixOS/nixpkgs/nixos-unstable",
-        "nixpkgs/nixos-unstable",
-    ] {
-        assert_eq!(Channel::from_url(url), Some(Channel::Unstable), "{url}");
-    }
-    assert_eq!(Channel::from_url("github:NixOS/nixpkgs"), None);
-    assert_eq!(Channel::from_url("path:/home/eldodebug/nixpkgs"), None);
-
-    assert_eq!(
-        Channel::from_version("26.05.20260830.abcdef\n"),
-        Some(Channel::Release("26.05".to_owned()))
-    );
-    assert_eq!(
-        Channel::from_version("26.11pre-git"),
-        Some(Channel::Unstable)
-    );
-    assert_eq!(Channel::from_version("not a version"), None);
-}

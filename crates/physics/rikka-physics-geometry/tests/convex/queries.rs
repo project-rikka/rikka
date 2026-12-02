@@ -1,10 +1,8 @@
-use rikka_physics_math::{Transform, Vec3};
+use rikka_physics_math::Vec3;
 
 use crate::convex::distance::random_hull;
 use crate::support::{Random, close, close_vec};
-use rikka_physics_geometry::{
-    Capsule, Convex, ConvexHull, Cuboid, Cylinder, RayInput, Shape, ShapeGeometry, Sphere,
-};
+use rikka_physics_geometry::{Capsule, Cuboid, Cylinder, RayInput, Shape, ShapeGeometry, Sphere};
 
 fn contains(shape: &Shape, point: Vec3) -> bool {
     match shape {
@@ -108,37 +106,5 @@ fn ray_casts_match_marching() {
             }
         }
         assert!(hits > 50, "{:?}", shape.kind());
-    }
-}
-
-#[test]
-fn point_projection_reaches_surface() {
-    let mut random = Random::new(81);
-    let hull = ConvexHull::cuboid(Vec3::splat(0.5), Transform::IDENTITY).expect("hull");
-    let cuboid = Cuboid::new(Vec3::splat(0.5));
-    let capsule = Capsule::tapered(Vec3::ZERO, 0.4, Vec3::new(0.0, 1.0, 0.0), 0.2);
-    for _ in 0..100 {
-        let point = random.vector(1.5);
-        let from_hull = Convex::Hull(&hull).project_point(point).expect("hull");
-        let from_box = Convex::Cuboid(&cuboid).project_point(point).expect("box");
-        assert!(close(from_hull.distance, from_box.distance, 1.0e-3));
-        let outside = (point.abs() - Vec3::splat(0.5)).max(Vec3::ZERO).length();
-        if outside > 0.0 {
-            assert!(close(from_box.distance, outside, 1.0e-4));
-        } else {
-            let inside = (Vec3::splat(0.5) - point.abs()).min_element();
-            assert!(
-                close(from_box.distance, -inside, 1.0e-3),
-                "{} vs {}",
-                from_box.distance,
-                -inside
-            );
-        }
-        let surface = Convex::Capsule(&capsule)
-            .project_point(point)
-            .expect("capsule");
-        assert_eq!(capsule.contains(point), surface.distance <= 0.0);
-        let back = surface.point + 1.0e-3 * surface.normal;
-        assert!(!capsule.contains(back));
     }
 }

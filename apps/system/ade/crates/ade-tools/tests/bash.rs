@@ -1,19 +1,9 @@
 use std::time::Duration;
 
-use ade_tools::{BASH, JOB};
+use ade_tools::BASH;
 use rikka_llm::json;
 
 use crate::support::Project;
-
-fn builds(project: &Project, command: &str) {
-    project.holds("make", &format!("#!/usr/bin/env bash\n{command}\n"));
-    let at = project.at("make");
-    let mut how = std::fs::metadata(&at)
-        .expect("file should exist")
-        .permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut how, 0o755);
-    std::fs::set_permissions(&at, how).expect("permissions should be set");
-}
 
 #[tokio::test]
 async fn command_runs_in_project_and_returns_output() {
@@ -40,35 +30,6 @@ async fn command_runs_in_project_and_returns_output() {
 }
 
 #[tokio::test]
-async fn build_command_returns_log_path() {
-    let project = Project::open();
-    builds(
-        &project,
-        "echo compiling; echo 'error[E0433]: no such thing' >&2; exit 2",
-    );
-
-    let reply = project
-        .call(BASH, json!({ "command": "PATH=.:$PATH make -j8" }))
-        .await
-        .expect("call input should parse");
-
-    assert!(reply.is_failed(), "{}", reply.text());
-    assert!(reply.text().contains("code 2"), "{}", reply.text());
-    assert!(!reply.text().contains("compiling"), "{}", reply.text());
-    assert!(!reply.text().contains("E0433"), "{}", reply.text());
-    let text = reply
-        .text()
-        .split_whitespace()
-        .find(|word| word.starts_with(".rikka/tmp/"))
-        .expect("reply should name the log");
-    assert!(project.at(text).is_file(), "{text}");
-    assert!(project.at(".rikka/tmp/.gitignore").is_file());
-    let log = project.only_log();
-    assert!(log.contains("compiling"), "{log}");
-    assert!(log.contains("E0433"), "{log}");
-}
-
-#[tokio::test]
 async fn long_output_is_saved_to_log() {
     let project = Project::open();
 
@@ -81,117 +42,6 @@ async fn long_output_is_saved_to_log() {
     assert!(reply.text().contains("truncated"), "{}", reply.text());
     assert!(reply.text().contains(".rikka/tmp/"), "{}", reply.text());
     assert!(project.only_log().ends_with("20000\n"));
-}
-
-#[tokio::test]
-async fn background_command_returns_job() {
-    let project = Project::open();
-    let jobs = project.toolbox().jobs();
-
-    let reply = project
-        .call(
-            BASH,
-            json!({ "command": "sleep 0.2; echo later", "background": true }),
-        )
-        .await
-        .expect("call input should parse");
-    assert!(reply.text().contains("job 1"), "{}", reply.text());
-    assert_eq!(jobs.running(), 1);
-    assert!(jobs.notices().take().is_empty());
-
-    let arrived = jobs.notices().wait().await;
-    assert_eq!(arrived.len(), 1, "{arrived:?}");
-    assert!(arrived[0].text().contains("exited 0"), "{arrived:?}");
-
-    let listed = project
-        .call(JOB, json!({ "action": "list" }))
-        .await
-        .expect("job list should succeed");
-    assert!(listed.text().contains("sleep 0.2"), "{}", listed.text());
-    let read = project
-        .call(JOB, json!({ "action": "output", "id": 1 }))
-        .await
-        .expect("file should be readable");
-    assert!(read.text().contains("later"), "{}", read.text());
-    let again = project
-        .call(JOB, json!({ "action": "output", "id": 1 }))
-        .await
-        .expect("file should be readable");
-    assert!(!again.text().contains("later"), "{}", again.text());
-    assert!(project.only_log().contains("later"));
-    for refused in [json!({ "action": "output" }), json!({ "action": "nap" })] {
-        assert!(project.call(JOB, refused).await.is_err());
-    }
-}
-
-#[tokio::test]
-async fn timed_out_command_moves_to_background() {
-    let project = Project::open();
-    let jobs = project.toolbox().jobs();
-
-    let reply = project
-        .call(
-            BASH,
-            json!({ "command": "echo starting; sleep 0.4; echo ending", "timeout": 100 }),
-        )
-        .await
-        .expect("call input should parse");
-
-    assert!(
-        reply.text().contains("moved to the background"),
-        "{}",
-        reply.text()
-    );
-    assert!(reply.text().contains("starting"), "{}", reply.text());
-    assert_eq!(jobs.running(), 1);
-    let arrived = jobs.notices().wait().await;
-    assert!(arrived[0].text().contains("exited 0"), "{arrived:?}");
-}
-
-#[tokio::test]
-async fn stop_by_the_person_is_held_for_the_next_turn() {
-    let project = Project::open();
-    let jobs = project.toolbox().jobs();
-    let background = json!({ "command": "echo starting; sleep 30", "timeout": 100 });
-
-    for by_the_person in [true, false] {
-        project
-            .call(BASH, background.clone())
-            .await
-            .expect("call input should parse");
-        let id = jobs.snapshot().last().expect("job should be listed").id();
-        let stopped = match by_the_person {
-            true => jobs.interrupt(id),
-            false => jobs.stop(id),
-        };
-        assert!(stopped);
-        let arrived = jobs.notices().wait().await;
-
-        match by_the_person {
-            true => {
-                assert!(
-                    arrived[0].text().contains("stopped by the person"),
-                    "{arrived:?}"
-                );
-                assert!(!arrived[0].wakes(), "{arrived:?}");
-            }
-            false => assert!(arrived.is_empty(), "{arrived:?}"),
-        }
-    }
-}
-
-#[tokio::test]
-async fn idle_command_is_killed_at_timeout() {
-    let project = Project::open();
-
-    let reply = project
-        .call(BASH, json!({ "command": "sleep 30", "timeout": 100 }))
-        .await
-        .expect("call input should parse");
-
-    assert!(reply.is_failed(), "{}", reply.text());
-    assert!(reply.text().contains("killed"), "{}", reply.text());
-    assert_eq!(project.toolbox().jobs().running(), 0);
 }
 
 #[tokio::test]

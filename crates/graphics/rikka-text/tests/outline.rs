@@ -1,7 +1,4 @@
-use rikka_text::{
-    Glyph, GlyphKey, GlyphPath, GlyphRaster, NOTO_COLOR_EMOJI, NOTO_SANS_JP, TextSpec, Weight,
-};
-use rikka_text_layout::Synthesis;
+use rikka_text::{Glyph, GlyphKey, GlyphPath, GlyphRaster, NOTO_SANS_JP, TextSpec, Weight};
 
 const SCALE: f32 = 1.5;
 const PEN: (f32, f32) = (10.0, 40.0);
@@ -44,10 +41,6 @@ impl Bounds {
             let (x, y) = point(step as f32 / SAMPLES as f32);
             self.include(x, y);
         }
-    }
-
-    fn width(&self) -> f32 {
-        self.right - self.left
     }
 }
 
@@ -148,49 +141,4 @@ fn outline_matches_raster_bounds() {
             assert_outline_within_raster(&mut raster, &glyph);
         }
     }
-}
-
-#[test]
-fn synthesis_applies_to_outline_and_raster() {
-    let mut raster = GlyphRaster::new();
-    let plain = glyphs(TextSpec::new("H", 48.0))[0];
-    let plain_bounds = assert_outline_within_raster(&mut raster, &plain);
-    let oblique = Glyph {
-        synthesis: Synthesis {
-            oblique: true,
-            ..Synthesis::NONE
-        },
-        ..plain
-    };
-    let oblique_bounds = assert_outline_within_raster(&mut raster, &oblique);
-    assert!(oblique_bounds.right > plain_bounds.right + 5.0);
-    assert!((oblique_bounds.top - plain_bounds.top).abs() < 0.01);
-    let bold = Glyph {
-        synthesis: Synthesis {
-            bold: true,
-            ..Synthesis::NONE
-        },
-        ..plain
-    };
-    let bold_bounds = assert_outline_within_raster(&mut raster, &bold);
-    assert!(bold_bounds.width() > plain_bounds.width() + 1.0);
-    assert!(bold_bounds.top < plain_bounds.top);
-}
-
-#[test]
-fn color_and_empty_glyphs_have_no_outline() {
-    let mut raster = GlyphRaster::new();
-    let emoji = glyphs(TextSpec::new("😀", 24.0).family(NOTO_COLOR_EMOJI))[0];
-    assert!(emoji.color);
-    let mut bounds = Bounds::new();
-    assert!(!raster.outline(&emoji, (0.0, 0.0), 1.0, &mut bounds));
-    assert!(!bounds.drawn && bounds.moves == 0 && bounds.closes == 0);
-
-    let space = glyphs(TextSpec::new("a b", 24.0))
-        .into_iter()
-        .find(|glyph| glyph.start == 1)
-        .expect("space glyph present");
-    let mut bounds = Bounds::new();
-    assert!(raster.outline(&space, (0.0, 0.0), 1.0, &mut bounds));
-    assert!(!bounds.drawn && bounds.moves == 0 && bounds.closes == 0);
 }

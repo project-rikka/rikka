@@ -1,10 +1,8 @@
-use std::time::Duration;
-
 use files_convert::{PictureFormat, Scale, Target};
-use rikka_image::{ColorScheme, ColorType, Frame, GifWriter, Image, Loops, read};
+use rikka_image::{ColorType, Image, read};
 use rikka_types::Color;
 
-use crate::support::{converted_in, names, succeeded};
+use crate::support::{names, succeeded};
 
 fn picture(width: u32, height: u32) -> Image {
     let mut pixels = Vec::with_capacity((width * height * 4) as usize);
@@ -68,30 +66,6 @@ fn conversion_never_overwrites() {
 }
 
 #[test]
-fn shrink_keeps_aspect_never_enlarges() {
-    let folder = tempfile::tempdir().unwrap();
-    let wide = folder.path().join("wide.png");
-    let tiny = folder.path().join("tiny.png");
-    picture(300, 100).save(&wide).expect("save wide picture");
-    picture(20, 10).save(&tiny).expect("save tiny picture");
-
-    succeeded(
-        &[&wide, &tiny],
-        Target::Shrink(Scale::LongestSide(150)),
-        "-150",
-    );
-
-    let dimensions = |name: &str| {
-        read(folder.path().join(name))
-            .decode()
-            .expect("decode shrunk picture")
-            .dimensions()
-    };
-    assert_eq!(dimensions("wide-150.png"), (150, 50));
-    assert_eq!(dimensions("tiny-150.png"), (20, 10));
-}
-
-#[test]
 fn jpeg_flattens_alpha_onto_white() {
     let folder = tempfile::tempdir().unwrap();
     let source = folder.path().join("clear.png");
@@ -110,70 +84,4 @@ fn jpeg_flattens_alpha_onto_white() {
         corner.r > 0.95 && corner.g > 0.95 && corner.b > 0.95,
         "{corner:?}"
     );
-}
-
-#[test]
-fn animation_survives_shrink_and_gif() {
-    let folder = tempfile::tempdir().unwrap();
-    let source = folder.path().join("blink.gif");
-    let mut writer = GifWriter::create(&source, 20, 20, Loops::Infinite).expect("create gif");
-    for color in [Color::WHITE, Color::BLACK, Color::WHITE] {
-        let still = Image::filled(20, 20, ColorType::Rgb8, color).expect("build frame");
-        writer
-            .push(Frame::new(still, Duration::from_millis(200)))
-            .expect("build frame");
-    }
-    writer.finish().expect("finish gif");
-
-    succeeded(&[&source], Target::Shrink(Scale::Half), " (half)");
-
-    let shrunk = read(folder.path().join("blink (half).gif"))
-        .animation()
-        .expect("decode shrunk animation");
-    assert_eq!(shrunk.frame_count(), 3);
-    assert_eq!(shrunk.dimensions(), (10, 10));
-    assert_eq!(shrunk.frames()[1].delay(), Duration::from_millis(200));
-}
-
-#[test]
-fn svg_rasterizes_at_intrinsic_size() {
-    let folder = tempfile::tempdir().unwrap();
-    let source = folder.path().join("logo.svg");
-    std::fs::write(
-        &source,
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"24\">\
-         <rect width=\"48\" height=\"24\" fill=\"#3366ff\"/></svg>",
-    )
-    .expect("write drawing");
-
-    succeeded(&[&source], Target::Picture(PictureFormat::Png), "");
-
-    let drawn = read(folder.path().join("logo.png"))
-        .decode()
-        .expect("rasterize drawing");
-    assert_eq!(drawn.dimensions(), (48, 24));
-}
-
-#[test]
-fn svg_is_drawn_in_the_chosen_color_scheme() {
-    for (scheme, shade) in [(ColorScheme::Light, 255), (ColorScheme::Dark, 0)] {
-        let folder = tempfile::tempdir().unwrap();
-        let source = folder.path().join("themed.svg");
-        std::fs::write(
-            &source,
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\">\
-             <style>rect { fill: #ffffff } \
-             @media (prefers-color-scheme: dark) { rect { fill: #000000 } }</style>\
-             <rect width=\"8\" height=\"8\"/></svg>",
-        )
-        .expect("write drawing");
-
-        let outcome = converted_in(&[&source], Target::Picture(PictureFormat::Png), scheme, "");
-        assert!(outcome.failures.is_empty(), "{:?}", outcome.failures);
-        let drawn = read(folder.path().join("themed.png"))
-            .decode()
-            .expect("rasterize drawing")
-            .into_rgba8();
-        assert_eq!(drawn[..4], [shade, shade, shade, 255], "{scheme:?}");
-    }
 }

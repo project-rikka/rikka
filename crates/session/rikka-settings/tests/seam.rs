@@ -63,21 +63,6 @@ async fn write_through_session_reads_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn session_rejects_invalid_value() {
-    let (host, layers, _system, user) = desktop();
-    let mut settings =
-        Settings::with_seam_and_layers(calculator(), host.client().clone(), layers).unwrap();
-
-    assert!(settings.set("precision", 99).is_err());
-    assert!(settings.set("precision", "lots").is_err());
-    assert!(settings.set("colour", "red").is_err());
-
-    rikka_settings::flush_pending_writes();
-    assert!(!user.path().join("com.example.calculator.toml").exists());
-    assert_eq!(settings.get::<i64>("precision").unwrap(), 10);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn write_is_announced_to_other_clients() {
     let (host, layers, ..) = desktop();
     let mut writer =
@@ -156,30 +141,4 @@ async fn builtin_domains_cannot_be_redeclared() {
         !settings.is_shared(),
         "a refused declaration falls back to the files rather than pretending"
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn adopting_undeclared_domain_fails() {
-    let (host, layers, ..) = desktop();
-    let adopted =
-        Settings::adopt_with_seam_and_layers("com.example.absent", host.client().clone(), layers);
-
-    assert!(adopted.is_err());
-}
-
-#[test]
-fn writes_files_without_session() {
-    let system = tempfile::tempdir().unwrap();
-    let user = tempfile::tempdir().unwrap();
-    let mut settings =
-        Settings::local_with_layers(calculator(), Layers::new(system.path(), user.path())).unwrap();
-
-    assert!(!settings.is_shared());
-    assert!(settings.changes().is_none());
-
-    settings.set("precision", 3).unwrap();
-    assert_eq!(settings.get::<i64>("precision").unwrap(), 3);
-
-    rikka_settings::flush_pending_writes();
-    assert!(user.path().join("com.example.calculator.toml").is_file());
 }

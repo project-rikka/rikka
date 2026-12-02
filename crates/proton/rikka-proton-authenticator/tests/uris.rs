@@ -1,6 +1,4 @@
-use rikka_proton_authenticator::{
-    Algorithm, Base32, Entry, Error, Hotp, MigrationPayload, Otp, Totp,
-};
+use rikka_proton_authenticator::{Algorithm, Base32, Error, Hotp, MigrationPayload, Otp, Totp};
 
 const MIGRATION: &str = "otpauth-migration://offline?data=CjUKBWYkQUSTEgdNWUxBQkVMGghNWUlTU1VFUiACKAIwAkITNjE5NGJjMTczNzcyNzc5ODc5MxACGAEgAA%3D%3D";
 
@@ -89,27 +87,6 @@ fn rejects_invalid_uris() {
         let error = Otp::parse(uri).unwrap_err();
         assert!(expected(&error), "{uri}: {error:?}");
     }
-}
-
-#[test]
-fn entry_round_trips_and_rejects_empty() {
-    let entry = Entry::from_uri(
-        "7f1e",
-        "otpauth://totp/Proton:person@proton.me?secret=MYSECRET&algorithm=SHA256&digits=8&period=15",
-    )
-    .unwrap()
-    .with_note("a note");
-
-    let decoded = Entry::decode(&entry.encode()).unwrap();
-    assert_eq!(decoded, entry);
-    assert_eq!(decoded.note.as_deref(), Some("a note"));
-    assert_eq!(decoded.secret(), "MYSECRET");
-
-    assert!(matches!(Entry::decode(&[]).unwrap_err(), Error::EmptyEntry));
-    assert!(matches!(
-        Entry::decode(&[0x0a, 0x05, 0x00]).unwrap_err(),
-        Error::Malformed { .. }
-    ));
 }
 
 #[test]

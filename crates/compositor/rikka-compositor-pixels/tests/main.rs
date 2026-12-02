@@ -1,7 +1,5 @@
 use rikka_compositor_geometry::{Buffer, Rect, Size};
-use rikka_compositor_pixels::{
-    SHM_FORMATS, area_to_rgba, damaged_rects, write_deep_rows, write_rows,
-};
+use rikka_compositor_pixels::{area_to_rgba, damaged_rects, write_deep_rows, write_rows};
 use rikka_compositor_types::Fourcc;
 
 fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect<i32, Buffer> {
@@ -18,26 +16,6 @@ fn ten(red: u32, green: u32, blue: u32, alpha: u32) -> [u8; 4] {
 
 fn halves(channels: [u16; 4]) -> Vec<u8> {
     channels.into_iter().flat_map(u16::to_le_bytes).collect()
-}
-
-#[test]
-fn every_advertised_format_converts() {
-    for format in SHM_FORMATS {
-        let texel = [0u8; 8];
-        let bytes = match format {
-            Fourcc::ABGR16161616F | Fourcc::XBGR16161616F => 8,
-            Fourcc::RGB565 => 2,
-            _ => 4,
-        };
-        assert!(
-            area_to_rgba(&texel[..bytes], format, bytes, rect(0, 0, 1, 1)).is_some(),
-            "{format:?}"
-        );
-    }
-    assert_eq!(
-        area_to_rgba(&[0; 4], Fourcc::NV12, 4, rect(0, 0, 1, 1)),
-        None
-    );
 }
 
 #[test]

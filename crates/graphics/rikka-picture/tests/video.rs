@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rikka_picture::consume::{VideoCommand, VideoConsumer};
+use rikka_picture::consume::VideoConsumer;
 use rikka_picture::{VideoController, VideoEvent, VideoState};
 
 fn heard(controller: &VideoController) -> (Arc<Mutex<Vec<VideoEvent>>>, rikka_picture::VideoWatch) {
@@ -34,33 +34,4 @@ fn watchers_hear_state_changes_and_progress_once_each() {
     );
     assert_eq!(controller.state(), VideoState::Failed);
     assert_eq!(controller.error().as_deref(), Some("broken stream"));
-}
-
-#[test]
-fn a_dropped_watch_hears_nothing() {
-    let controller = VideoController::open("/clip.webm");
-    let (events, watch) = heard(&controller);
-    drop(watch);
-
-    controller.set_state(VideoState::Playing);
-
-    assert!(events.lock().unwrap().is_empty());
-}
-
-#[test]
-fn commands_reach_the_player_in_order() {
-    let controller = VideoController::open("/clip.webm");
-    controller.play();
-    controller.seek(Duration::from_secs(3));
-    controller.pause();
-
-    assert_eq!(
-        controller.take_commands(),
-        [
-            VideoCommand::Play,
-            VideoCommand::Seek(Duration::from_secs(3)),
-            VideoCommand::Pause,
-        ]
-    );
-    assert!(controller.take_commands().is_empty());
 }

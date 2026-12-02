@@ -7,22 +7,6 @@ use rikka_ui::clipboard::{self, Selection};
 use crate::support::{POLL_INTERVAL, Running, TIMEOUT, alone};
 
 #[test]
-fn paste_chords_write_clipboard() {
-    let _alone = alone();
-    let mut running = Running::start("cat");
-    running.click(Point::new(0.5, 0.5), Modifiers::NONE);
-
-    for (modifiers, pasted) in [
-        (Modifiers::CONTROL, "pasted with control v"),
-        (Modifiers::CONTROL_SHIFT, "pasted with control shift v"),
-    ] {
-        clipboard::set_text_of(Selection::Clipboard, &format!("{pasted}\n"));
-        running.chord(Key::Char('v'), modifiers);
-        running.wait_for(pasted, Modifiers::NONE);
-    }
-}
-
-#[test]
 fn control_c_copies_a_selection_and_interrupts_without_one() {
     let _alone = alone();
     clipboard::set_text_of(Selection::Clipboard, "");

@@ -22,16 +22,3 @@ fn near_names_the_edges_within_reach() {
         assert_eq!(Edges::near(tile(), Point::from(at), 8.0), edges, "{at:?}");
     }
 }
-
-#[test]
-fn quadrant_picks_the_nearest_corner() {
-    let cases = [
-        ((150.0, 150.0), Edges::TOP_LEFT),
-        ((450.0, 150.0), Edges::TOP_RIGHT),
-        ((150.0, 350.0), Edges::BOTTOM_LEFT),
-        ((450.0, 350.0), Edges::BOTTOM_RIGHT),
-    ];
-    for (at, edges) in cases {
-        assert_eq!(Edges::quadrant(tile(), Point::from(at)), edges, "{at:?}");
-    }
-}

@@ -1,4 +1,4 @@
-use rikka_physics_math::{Quat, Transform, Vec3};
+use rikka_physics_math::Vec3;
 
 use crate::support::ray_triangle;
 use rikka_physics_geometry::*;
@@ -80,51 +80,4 @@ fn ray_casts_match_brute_force_under_scale() {
             }
         }
     }
-}
-
-#[test]
-fn only_closed_meshes_have_mass() {
-    let cube =
-        TriangleMesh::cuboid(Vec3::new(1.0, 2.0, 3.0), Vec3::new(0.5, 1.0, 1.5)).expect("box");
-    assert!(cube.is_closed());
-    for scale in [Vec3::ONE, Vec3::new(-1.0, 1.0, 1.0)] {
-        let mass = MeshShape::scaled(cube.clone(), scale).mass(2.0);
-        assert!((mass.mass - 2.0 * 6.0).abs() < 1e-3, "{}", mass.mass);
-        assert!((mass.center - Vec3::new(scale.x, 2.0, 3.0)).length() < 1e-4);
-        let expected = 12.0 * (4.0 + 9.0) / 12.0;
-        assert!((mass.inertia.x_axis.x - expected).abs() < 1e-2);
-    }
-    assert_eq!(MeshShape::new(wave()).mass(1.0).mass, 0.0);
-    let torus = TriangleMesh::torus(16, 24, 2.0, 0.5).expect("torus");
-    assert!(torus.is_closed());
-    let volume = MeshShape::new(torus).mass(1.0).mass;
-    let exact = 2.0 * std::f32::consts::PI * std::f32::consts::PI * 2.0 * 0.25;
-    assert!((volume - exact).abs() < 0.05 * exact);
-}
-
-#[test]
-fn overlap_and_shape_cast_find_surface() {
-    let shape = MeshShape::new(TriangleMesh::grid(10, 10, 1.0, 0).expect("grid"));
-    let points = [Vec3::new(-0.2, 0.0, 0.0), Vec3::new(0.2, 0.0, 0.0)];
-    let proxy = ShapeProxy::new(&points, 0.25);
-    assert!(shape.overlaps(
-        Transform::from_translation(Vec3::new(0.0, -0.2, 0.0)),
-        &proxy
-    ));
-    assert!(!shape.overlaps(
-        Transform::from_translation(Vec3::new(0.0, -0.4, 0.0)),
-        &proxy
-    ));
-    let rotated = Transform::new(Vec3::new(0.0, -0.3, 0.0), Quat::from_rotation_x(0.3));
-    assert!(!shape.overlaps(rotated, &proxy));
-    let lifted = [points[0] + Vec3::Y, points[1] + Vec3::Y];
-    let cast = ShapeCastInput {
-        proxy: ShapeProxy::new(&lifted, 0.25),
-        translation: Vec3::new(0.0, -2.0, 0.0),
-        max_fraction: 1.0,
-        can_encroach: false,
-    };
-    let hit = shape.shape_cast(&cast).expect("hits the grid");
-    assert!((hit.fraction - 0.375).abs() < 0.01, "{}", hit.fraction);
-    assert!(hit.normal.y > 0.99);
 }

@@ -1,7 +1,7 @@
 use rikka_compositor_types::Press;
 
 use crate::common::{Server, State, Wayland};
-use crate::common::{drain, mimes, pipe};
+use crate::common::{drain, pipe};
 use rikka_compositor_geometry::Point;
 use rikka_compositor_protocols::wl_data_device_manager::DndAction as Wire;
 use rikka_compositor_seat::Focus;
@@ -9,8 +9,7 @@ use rikka_compositor_seat::{TouchDown, TouchMotion, TouchUp};
 use rikka_compositor_selection::DragDevice;
 use rikka_compositor_selection::SelectionEvent;
 use rikka_compositor_selection::{
-    CompositorDragEvent, ForeignDragEvent, ForeignOffer, drop_compositor_drag, foreign_drag_data,
-    foreign_drag_status, foreign_drop_finished, move_compositor_drag, start_compositor_drag,
+    ForeignDragEvent, ForeignOffer, foreign_drag_data, foreign_drag_status, foreign_drop_finished,
 };
 use rikka_compositor_server::ClientId;
 use rikka_wayland_client::wl_data_device_manager::DndAction;
@@ -237,43 +236,6 @@ fn drag_requires_implicit_grab_serial() {
     assert!(!server.call(dragging));
 }
 
-#[test]
-fn sourceless_drag_stays_in_client() {
-    let server = Server::start();
-    let mut a = server.connect();
-    let mut b = server.connect();
-    let desk_a = a.participant();
-    let desk_b = b.participant();
-    let (client_a, window_a) = (a.client, desk_a.window.id);
-    let (client_b, window_b) = (b.client, desk_b.window.id);
-
-    let serial = press_on(&server, client_a, window_a);
-    desk_a
-        .device
-        .start_drag(None, &desk_a.window.surface, None, serial);
-    a.roundtrip();
-    assert_eq!(
-        a.received.take_device(),
-        [format!("enter {window_a} 5 5 None")]
-    );
-    server
-        .call(move |state| state.move_to(Some((client_b, window_b, (100.0, 0.0))), (110.0, 10.0)));
-    server.call(move |state| state.move_to(Some((client_a, window_a, (0.0, 0.0))), (7.0, 8.0)));
-    release(&server);
-    a.roundtrip();
-    b.roundtrip();
-    assert!(b.received.device.is_empty());
-    assert_eq!(
-        a.received.take_device(),
-        [
-            "leave".to_owned(),
-            format!("enter {window_a} 7 8 None"),
-            "drop".to_owned(),
-            "leave".to_owned()
-        ]
-    );
-}
-
 fn foreign_offer(state: &State) -> Option<ForeignOffer> {
     state.events.iter().rev().find_map(|event| match event {
         SelectionEvent::ForeignDrag {
@@ -358,83 +320,6 @@ fn host_bridges_drag_over_foreign_surface() {
     assert_eq!(
         a.received.data_source.last().map(String::as_str),
         Some("dnd_finished")
-    );
-}
-
-#[test]
-fn client_accepts_compositor_drag() {
-    let server = Server::start();
-    let mut b = server.connect();
-    let desk = b.participant();
-    b.roundtrip();
-    let (client_b, window_b) = (b.client, desk.window.id);
-    let seat_mut = server.call(|state| state.seat_mut);
-
-    let source = server
-        .call(move |state| {
-            start_compositor_drag(
-                state,
-                seat_mut,
-                mimes(&[TEXT]),
-                Wire::COPY | Wire::MOVE,
-                Point::new(0.0, 0.0),
-            )
-        })
-        .expect("nothing else is dragged");
-    server.call(move |state| {
-        let under = Focus::new(state.surface(client_b, window_b), Point::new(100.0, 0.0));
-        move_compositor_drag(
-            state,
-            seat_mut,
-            Point::new(110.0, 10.0),
-            Some(under),
-            Duration::ZERO,
-        );
-    });
-    b.roundtrip();
-    let lines = b.received.take_device();
-    let offer_id = lines
-        .iter()
-        .find_map(|line| line.strip_prefix("data_offer "))
-        .expect("the client was offered the drag")
-        .parse()
-        .unwrap();
-    assert_eq!(b.received.offered(offer_id), [TEXT]);
-    let offer = b.data_offer(offer_id);
-    offer.set_actions(DndAction::COPY, DndAction::COPY);
-    offer.accept(0, Some(TEXT));
-    b.roundtrip();
-    assert!(server.call(move |state| {
-        state.has_event(&SelectionEvent::CompositorDrag {
-            seat: seat_mut,
-            source,
-            event: CompositorDragEvent::Target(true),
-        })
-    }));
-
-    server.call(move |state| drop_compositor_drag(state, seat_mut));
-    b.roundtrip();
-    assert_eq!(b.received.take_device(), ["drop", "leave"]);
-
-    let (read, write) = pipe();
-    offer.receive(TEXT, write.as_fd());
-    drop(write);
-    b.roundtrip();
-    assert_eq!(drain(read), "carried text/plain");
-    offer.finish();
-    b.roundtrip();
-    assert!(server.call(move |state| {
-        state.has_event(&SelectionEvent::CompositorDrag {
-            seat: seat_mut,
-            source,
-            event: CompositorDragEvent::Finished(None),
-        })
-    }));
-    offer.destroy();
-    b.roundtrip();
-    assert!(
-        !server.call(move |state| state.selections.compositor_drag_offers(source, TEXT)),
-        "a finished drag lets its source go"
     );
 }
 

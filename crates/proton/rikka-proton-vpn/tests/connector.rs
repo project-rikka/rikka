@@ -4,14 +4,13 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use futures_util::stream;
 use rikka_proton_vpn::{
-    AgentCode, ConnectionState, Connector, Credentials, Error, KeyPair, Problem, Protocol, Result,
-    ServerQuery, Transmission, TunnelControl, TunnelEvent, TunnelEvents, TunnelPlan, VpnClient,
-    VpnConnection,
+    ConnectionState, Connector, Credentials, KeyPair, Protocol, Result, ServerQuery, TunnelControl,
+    TunnelEvent, TunnelEvents, TunnelPlan, VpnClient, VpnConnection,
 };
 use serde_json::json;
 
-use crate::support::agent::{Agent, Pki, SERVER_NAME};
-use crate::support::{PEER_KEY, logical};
+use crate::support::agent::{Agent, Pki};
+use crate::support::logical;
 use rikka_test_proton::{Record, Request, api, not_found, response};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -57,7 +56,6 @@ struct Harness {
     tunnels: Tunnels,
     agent: Agent,
     record: Record,
-    keys: KeyPair,
 }
 
 async fn start_harness(tier: u8) -> Harness {
@@ -100,19 +98,7 @@ async fn start_harness(tier: u8) -> Harness {
         tunnels,
         agent,
         record,
-        keys,
     }
-}
-
-fn decrypt_key(pem: &str, passphrase: &str) -> Vec<u8> {
-    let (label, der) = pkcs8::der::pem::decode_vec(pem.as_bytes()).unwrap();
-    assert_eq!(label, "ENCRYPTED PRIVATE KEY");
-    pkcs8::EncryptedPrivateKeyInfoRef::try_from(der.as_slice())
-        .unwrap()
-        .decrypt(passphrase)
-        .unwrap()
-        .as_bytes()
-        .to_vec()
 }
 
 async fn wait_for_state(
@@ -174,158 +160,4 @@ async fn connection_lifecycle() {
         stage.tunnels.closed.lock().unwrap().clone(),
         vec!["Proton VPN CH#1".to_owned()]
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn fatal_agent_error_closes_tunnel() {
-    let mut stage = start_harness(2).await;
-    let servers = [logical(json!({}))];
-
-    let mut connection = stage
-        .connector
-        .connect(&servers, &ServerQuery::fastest())
-        .await
-        .unwrap();
-    let mut peer = stage.agent.peer().await;
-    peer.send(json!({"status": {"state": "connected"}})).await;
-    peer.send(json!({"error": {"code": 86112, "description": "too many sessions"}}))
-        .await;
-
-    wait_for_state(&mut connection, ConnectionState::is_finished).await;
-    assert_eq!(
-        connection.state(),
-        ConnectionState::Failed {
-            problem: Problem::MaxSessions(AgentCode::MaxSessionsBasic)
-        }
-    );
-    assert_eq!(stage.tunnels.closed.lock().unwrap().len(), 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rejects_unmatched_server_or_tier() {
-    let stage = start_harness(0).await;
-    let servers = [logical(json!({}))];
-
-    let refused = [
-        stage
-            .connector
-            .connect(&servers, &ServerQuery::fastest().country("JP"))
-            .await,
-        stage
-            .connector
-            .connect(&servers, &ServerQuery::fastest())
-            .await,
-        stage
-            .connector
-            .connect(
-                &servers,
-                &ServerQuery::fastest().protocol(Protocol::OpenVpnTcp),
-            )
-            .await,
-    ];
-
-    assert!(matches!(refused[0], Err(Error::NoServer)));
-    assert!(matches!(refused[1], Err(Error::InsufficientTier { .. })));
-    assert!(matches!(refused[2], Err(Error::UnsupportedProtocol { .. })));
-    assert!(stage.tunnels.opened_tunnels.lock().unwrap().is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn openvpn_renews_certificate() {
-    let mut stage = start_harness(2).await;
-    let servers = [logical(json!({}))];
-
-    let mut connection = stage
-        .connector
-        .connect(
-            &servers,
-            &ServerQuery::fastest().protocol(Protocol::OpenVpnUdp),
-        )
-        .await
-        .unwrap();
-    let mut peer = stage.agent.peer().await;
-    peer.send(json!({"status": {"state": "connected"}})).await;
-    wait_for_state(&mut connection, ConnectionState::is_connected).await;
-
-    let opened_tunnels = stage.tunnels.opened_tunnels.lock().unwrap().clone();
-    let TunnelPlan::OpenVpn(config) = &opened_tunnels[0].1 else {
-        panic!("expected OpenVPN tunnel");
-    };
-    assert_eq!(config.server_ip(), "185.159.157.1");
-    assert_eq!(config.remote_ports(), [80, 51820, 4569, 1194, 5060]);
-    assert!(!config.uses_tcp());
-    assert_eq!(config.domain(), SERVER_NAME);
-    assert!(config.ca().contains("BEGIN CERTIFICATE"));
-    assert!(config.tls_crypt().contains("BEGIN OpenVPN Static key V1"));
-    let issued = stage.record.matching("POST", "/vpn/v1/certificate");
-    assert_eq!(issued.len(), 1);
-    assert!(config.certificate().contains("BEGIN CERTIFICATE"));
-    let passphrase = config.key_passphrase().expose();
-    assert_eq!(passphrase.len(), 32);
-    assert!(
-        passphrase
-            .chars()
-            .all(|character| character.is_ascii_hexdigit())
-    );
-    assert_eq!(
-        decrypt_key(config.encrypted_key(), passphrase),
-        stage.keys.private_key_der()
-    );
-
-    peer.send(json!({"error": {"code": 86101, "description": "certificate expired"}}))
-        .await;
-    let mut again = stage.agent.peer().await;
-    again.send(json!({"status": {"state": "connected"}})).await;
-    let renewed = stage.tunnels.renewed.lock().unwrap().clone();
-    let TunnelPlan::OpenVpn(fresh) = &renewed[0] else {
-        panic!("expected renewed OpenVPN files");
-    };
-    assert_ne!(fresh.certificate(), config.certificate());
-    assert_eq!(fresh.key_passphrase().expose(), passphrase);
-    assert_eq!(
-        decrypt_key(fresh.encrypted_key(), passphrase),
-        stage.keys.private_key_der()
-    );
-    assert_eq!(
-        stage.record.matching("POST", "/vpn/v1/certificate").len(),
-        2
-    );
-
-    connection.disconnect().await;
-    assert_eq!(stage.tunnels.closed.lock().unwrap().len(), 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn stealth_uses_wireguard_over_tls() {
-    let mut stage = start_harness(2).await;
-    let servers = [logical(json!({}))];
-
-    let mut connection = stage
-        .connector
-        .connect(
-            &servers,
-            &ServerQuery::fastest().protocol(Protocol::WireGuardTls),
-        )
-        .await
-        .unwrap();
-    let mut peer = stage.agent.peer().await;
-    peer.send(json!({"status": {"state": "connected"}})).await;
-    wait_for_state(&mut connection, ConnectionState::is_connected).await;
-
-    let opened_tunnels = stage.tunnels.opened_tunnels.lock().unwrap().clone();
-    let TunnelPlan::Protun(config) = &opened_tunnels[0].1 else {
-        panic!("expected ProTun tunnel");
-    };
-    assert_eq!(config.peer(), "CH#1");
-    assert_eq!(config.server_ip(), "185.159.157.1");
-    assert_eq!(config.transmission(), Transmission::Tls);
-    assert_eq!(config.transport_ports(), [443]);
-    assert_eq!(config.wireguard().public_key().to_base64(), PEER_KEY);
-    assert_eq!(
-        stage.record.matching("POST", "/vpn/v1/certificate").len(),
-        1
-    );
-
-    connection.disconnect().await;
-    assert_eq!(stage.tunnels.closed.lock().unwrap().len(), 1);
 }

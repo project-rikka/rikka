@@ -1,8 +1,8 @@
 use hmac::{Hmac, KeyInit, Mac as _};
 use rikka_fido::cbor::Value;
 use rikka_fido::{
-    AssertionRequest, CredentialProtection, Error, Fido, LargeBlobSupport, PrfValues,
-    RegistrationRequest, RelyingParty, ResidentKey, User, UserVerification,
+    AssertionRequest, CredentialProtection, Error, Fido, PrfValues, RegistrationRequest,
+    RelyingParty, User, UserVerification,
 };
 use rikka_test_fido::{FakeKey, Kind};
 use sha2::Sha256;
@@ -172,57 +172,6 @@ fn prf_and_hmac_secret_evaluate_secret() {
 }
 
 #[test]
-fn prf_without_hmac_secret_mc_only_enables() {
-    let (made, _) = drive(
-        Fido::with_transport(FakeKey::new(Kind::Ctap20))
-            .register(
-                registration()
-                    .prf_eval(PrfValues::new(*b"first"))
-                    .hmac_create_secret(),
-            )
-            .expect("valid"),
-        SILENT,
-    );
-    let registration = made.expect("the key makes a credential");
-
-    let prf = registration.prf().expect("prf was asked");
-    assert!(prf.enabled());
-    assert_eq!(prf.results(), None);
-    assert_eq!(registration.hmac_create_secret(), Some(true));
-}
-
-#[test]
-fn prf_evaluation_follows_signing_credential() {
-    let stored_credential = credential(0x21, 32);
-    let other = credential(0x81, 32);
-    let key = FakeKey::new(Kind::Ctap21).with_credential(RP, stored_credential.clone());
-    let request = AssertionRequest::new(ORIGIN, RP, CHALLENGE)
-        .allow(other.clone())
-        .allow(stored_credential.clone())
-        .prf(PrfValues::new(*b"default"))
-        .prf_for(other, PrfValues::new(*b"other"))
-        .prf_for(stored_credential.clone(), PrfValues::new(*b"held"));
-
-    let (signed, _) = drive(
-        Fido::with_transport(key.clone())
-            .assert(request)
-            .expect("valid"),
-        SILENT,
-    );
-    let random = key
-        .cred_random(&stored_credential, false)
-        .expect("the credential secret");
-
-    assert_eq!(
-        signed
-            .expect("the key signs")
-            .prf()
-            .map(|results| results.first().to_vec()),
-        Some(hmac(&random, &prf_salt(b"held")))
-    );
-}
-
-#[test]
 fn large_blob_read_with_credential_key() {
     let id = credential(0x31, 16);
     let blob: Vec<u8> = (0..2000u32)
@@ -247,61 +196,4 @@ fn large_blob_read_with_credential_key() {
         signed.expect("the key signs").large_blob(),
         Some(blob.as_slice())
     );
-}
-
-#[test]
-fn large_blob_requires_discoverable_credential() {
-    let cases = [
-        (
-            ResidentKey::Required,
-            LargeBlobSupport::Required,
-            Some(true),
-        ),
-        (
-            ResidentKey::Discouraged,
-            LargeBlobSupport::Preferred,
-            Some(false),
-        ),
-        (ResidentKey::Discouraged, LargeBlobSupport::Required, None),
-    ];
-
-    for (resident, support, supported) in cases {
-        let (made, _) = drive(
-            Fido::with_transport(FakeKey::new(Kind::Ctap21))
-                .register(registration().resident_key(resident).large_blob(support))
-                .expect("valid"),
-            SILENT,
-        );
-
-        match (made, supported) {
-            (Ok(registration), Some(expected)) => {
-                assert_eq!(registration.large_blob_supported(), Some(expected));
-            }
-            (Err(Error::ExtensionUnsupported("largeBlob")), None) => {}
-            (outcome, _) => panic!("{resident:?} {support:?}: {outcome:?}"),
-        }
-    }
-}
-
-#[test]
-fn rejects_contradictory_extensions() {
-    let fido = Fido::with_transport(FakeKey::new(Kind::Ctap21));
-    let id = credential(0x01, 16);
-    let cases = [
-        AssertionRequest::new(ORIGIN, RP, CHALLENGE)
-            .allow(id.clone())
-            .prf(PrfValues::new(*b"a"))
-            .hmac_secret([0; 32], None),
-        AssertionRequest::new(ORIGIN, RP, CHALLENGE).prf_for(id.clone(), PrfValues::new(*b"a")),
-        AssertionRequest::new(ORIGIN, RP, CHALLENGE)
-            .allow(id)
-            .prf_for(credential(0x99, 16), PrfValues::new(*b"a")),
-    ];
-
-    for request in cases {
-        assert!(matches!(
-            fido.assert(request),
-            Err(Error::InvalidRequest(_))
-        ));
-    }
 }

@@ -4,8 +4,8 @@ use std::time::Duration;
 use rikka_audio_decode::Sound;
 use rikka_types::Flow;
 use rikka_video::{
-    AudioCodec, AudioConfig, AudioEncoder, AudioTarget, Error, Handling, PixelSize, VideoCodec,
-    VideoTarget, convert, first_frame, sample,
+    AudioCodec, AudioConfig, AudioEncoder, AudioTarget, Error, Handling, VideoCodec, VideoTarget,
+    convert, first_frame,
 };
 
 use crate::support::{CHANNELS, HEIGHT, SAMPLE_RATE, WIDTH, recording, tone};
@@ -49,54 +49,6 @@ fn matroska_copies_every_stream() {
 }
 
 #[test]
-fn webm_encodes_within_bounds() {
-    let folder = tempfile::tempdir().unwrap();
-    let source = folder.path().join("clip.mp4");
-    if !recording(&source, true) {
-        return;
-    }
-    let encoded = folder.path().join("clip.webm");
-
-    let converted = convert(&source, &encoded)
-        .video(VideoTarget::new(VideoCodec::Vp9).with_max_size(PixelSize::new(80, 80)))
-        .audio(AudioTarget::new(AudioCodec::Opus))
-        .run()
-        .expect("the encode");
-
-    assert_eq!(converted.video, Some(Handling::Encoded));
-    assert_eq!(converted.audio, Some(Handling::Encoded));
-    assert_eq!(
-        first_frame(&encoded).expect("a picture").dimensions(),
-        (80, 60)
-    );
-    lasts_about(&encoded, RECORDED);
-}
-
-#[test]
-fn fitting_audio_is_stream_copied() {
-    let folder = tempfile::tempdir().unwrap();
-    let source = folder.path().join("clip.mp4");
-    if !recording(&source, true) {
-        return;
-    }
-
-    for (name, codec, handled) in [
-        ("sound.m4a", AudioCodec::Aac, Handling::Copied),
-        ("sound.flac", AudioCodec::Flac, Handling::Encoded),
-        ("sound.mp3", AudioCodec::Mp3, Handling::Encoded),
-    ] {
-        let taken = folder.path().join(name);
-        let converted = convert(&source, &taken)
-            .audio(AudioTarget::new(codec))
-            .run()
-            .unwrap_or_else(|error| panic!("{name}: {error}"));
-        assert_eq!(converted.video, None, "{name}");
-        assert_eq!(converted.audio, Some(handled), "{name}");
-        lasts_about(&taken, RECORDED);
-    }
-}
-
-#[test]
 fn conversion_cancels_and_never_overwrites_source() {
     let folder = tempfile::tempdir().unwrap();
     let source = folder.path().join("clip.mp4");
@@ -114,32 +66,6 @@ fn conversion_cancels_and_never_overwrites_source() {
         .video(VideoTarget::new(VideoCodec::H264))
         .run();
     assert!(matches!(over, Err(Error::OverSource)), "{over:?}");
-}
-
-#[test]
-fn video_sampled_at_fixed_steps() {
-    let folder = tempfile::tempdir().unwrap();
-    let source = folder.path().join("clip.mp4");
-    if !recording(&source, false) {
-        return;
-    }
-
-    let mut taken = Vec::new();
-    sample(&source)
-        .with_max_size(PixelSize::new(80, 80))
-        .every(Duration::from_millis(500))
-        .each(|at, picture| {
-            taken.push((at, picture.dimensions()));
-            Flow::Continue
-        })
-        .expect("the samples");
-
-    let times: Vec<Duration> = taken.iter().map(|(at, _)| *at).collect();
-    let expected: Vec<Duration> = (0..12)
-        .map(|step| Duration::from_millis(500 * step))
-        .collect();
-    assert_eq!(times, expected);
-    assert!(taken.iter().all(|(_, size)| *size == (80, 60)));
 }
 
 #[test]

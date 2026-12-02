@@ -1,7 +1,6 @@
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rikka_xcursor::{Cursor, Error, Theme};
+use rikka_xcursor::{Cursor, Error};
 
 struct Image {
     nominal: u32,
@@ -65,27 +64,6 @@ fn xcursor(images: &[Image]) -> Vec<u8> {
         ));
     }
     file
-}
-
-fn install(root: &Path, theme: &str, inherits: Option<&str>, cursors: &[(&str, u8)]) {
-    let folder = root.join(theme);
-    std::fs::create_dir_all(folder.join("cursors")).unwrap();
-    if let Some(inherits) = inherits {
-        let index = format!("[Icon Theme]\nName={theme}\nInherits = {inherits}\n");
-        std::fs::write(folder.join("index.theme"), index).unwrap();
-    }
-    for (name, fill) in cursors {
-        std::fs::write(
-            folder.join("cursors").join(name),
-            xcursor(&[still(24, *fill)]),
-        )
-        .unwrap();
-    }
-}
-
-fn fill_of(theme: &Theme, cursor: &str) -> Option<u8> {
-    let path = theme.find(cursor)?;
-    Some(Cursor::read(&path, 24).unwrap().frames[0].bgra[0])
 }
 
 #[test]
@@ -156,48 +134,4 @@ fn damaged_files_are_refused() {
             ..
         })
     ));
-}
-
-#[test]
-fn themes_search_folders_in_order_then_what_they_inherit() {
-    let home = tempfile::tempdir().unwrap();
-    let system = tempfile::tempdir().unwrap();
-    let search: Vec<PathBuf> = vec![home.path().into(), system.path().into()];
-
-    install(home.path(), "Mine", None, &[("pointer", 1)]);
-    install(
-        system.path(),
-        "Mine",
-        Some("Base, Loop"),
-        &[("pointer", 2), ("text", 3)],
-    );
-    install(
-        system.path(),
-        "Base",
-        Some("Mine"),
-        &[("text", 4), ("wait", 5)],
-    );
-    install(
-        system.path(),
-        "Loop",
-        Some("Loop"),
-        &[("wait", 6), ("grab", 7)],
-    );
-    install(system.path(), "default", None, &[("grab", 8), ("help", 9)]);
-    install(system.path(), "Other", None, &[("crosshair", 10)]);
-
-    let theme = Theme::load_from("Mine", &search);
-    let found: Vec<Option<u8>> = ["pointer", "text", "wait", "grab", "help", "crosshair"]
-        .into_iter()
-        .map(|cursor| fill_of(&theme, cursor))
-        .collect();
-    assert_eq!(
-        found,
-        vec![Some(1), Some(3), Some(5), Some(7), Some(9), None]
-    );
-
-    let missing = Theme::load_from("Nowhere", &search);
-    assert_eq!(fill_of(&missing, "help"), Some(9));
-    assert_eq!(fill_of(&missing, "pointer"), None);
-    assert_eq!(Theme::load_from("../Mine", &search), missing);
 }

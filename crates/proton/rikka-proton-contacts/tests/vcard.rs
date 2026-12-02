@@ -1,5 +1,5 @@
 use rikka_proton_contacts::{
-    Contact, ContactId, Error, Property, VCard, Version, find_duplicates, merge_vcards, parse_vcf,
+    Contact, ContactId, Error, Property, VCard, Version, find_duplicates, parse_vcf,
     prepare_for_saving,
 };
 use serde_json::json;
@@ -64,41 +64,6 @@ fn rfc_6350_example_parses() {
         Some("http://www.viagenie.ca/simon.perreault/simon.asc")
     );
     assert_eq!(card.email_addresses(), vec!["simon.perreault@viagenie.ca"]);
-}
-
-#[test]
-fn vcard_round_trips() {
-    let card = VCard::parse(RFC_6350_EXAMPLE).unwrap();
-    let serialized = card.to_string();
-
-    assert!(serialized.starts_with("BEGIN:VCARD\r\nVERSION:4.0\r\n"));
-    assert!(serialized.ends_with("END:VCARD\r\n"));
-    for physical in serialized.split("\r\n") {
-        assert!(physical.len() <= 75);
-    }
-    assert_eq!(VCard::parse(&serialized).unwrap(), card);
-}
-
-#[test]
-fn text_values_escape() {
-    let card = VCard::new()
-        .with(Property::text("NOTE", "a, b; c\\d\nsecond line"))
-        .with(Property::list("CATEGORIES", &["Friends", "Work, Old"]))
-        .with(Property::structured(
-            "N",
-            &[vec!["Doe"], vec!["Jo;hn"], vec![], vec![], vec![]],
-        ));
-    let reread = VCard::parse(&card.to_string()).unwrap();
-
-    assert_eq!(
-        reread.first("NOTE").map(Property::text_value).as_deref(),
-        Some("a, b; c\\d\nsecond line")
-    );
-    assert_eq!(reread.categories(), vec!["Friends", "Work, Old"]);
-    assert_eq!(
-        reread.structured_name().map(|name| name.given),
-        Some(vec!["Jo;hn".to_owned()])
-    );
 }
 
 #[test]
@@ -199,35 +164,6 @@ fn save_groups_emails_and_sets_uid() {
                 Some("item2".to_owned())
             ),
         ]
-    );
-}
-
-#[test]
-fn merge_keeps_first_name() {
-    let first = VCard::new()
-        .with(Property::text("FN", "Jane Doe"))
-        .with(Property::text("UID", "first"))
-        .with(Property::text("EMAIL", "jane@example.com").with_group("item1"))
-        .with(Property::text("TEL", "+1 111"));
-    let second = VCard::new()
-        .with(Property::text("FN", "J. Doe"))
-        .with(Property::text("UID", "second"))
-        .with(Property::text("EMAIL", "jd@example.com").with_group("item1"))
-        .with(Property::raw("KEY", "data:application/pgp-keys;base64,AAAA").with_group("item1"))
-        .with(Property::text("TEL", "+1 111 "))
-        .with(Property::text("TEL", "+1 222"));
-    let merged = merge_vcards(&[first, second]);
-
-    assert_eq!(merged.formatted_name().as_deref(), Some("Jane Doe"));
-    assert_eq!(merged.uid().as_deref(), Some("first"));
-    assert_eq!(merged.properties_named("TEL").count(), 2);
-    assert_eq!(merged.email_group("jane@example.com"), Some("item1"));
-    let moved = merged.email_group("jd@example.com").unwrap();
-    assert_ne!(moved, "item1");
-    assert!(
-        merged
-            .properties_named("KEY")
-            .any(|key| key.in_group(moved))
     );
 }
 

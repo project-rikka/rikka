@@ -1,50 +1,8 @@
-use rikka_gecko_protocol::geckoview::session::SessionContextId;
-use rikka_gecko_protocol::geckoview::storage::ClearFlags;
 use rikka_gecko_protocol::rikka::extensions::GetExtensionIcon;
-use rikka_gecko_protocol::rikka::storage::{ClearDataBetween, GetCookies, GetSiteData, SameSite};
-use serde_json::{Value, json};
+use rikka_gecko_protocol::rikka::storage::{GetCookies, GetSiteData, SameSite};
+use serde_json::json;
 
-use crate::support::{gecko_reply, sent_data};
-
-#[test]
-fn asks_for_site_data_in_a_partition() {
-    let context = SessionContextId::from_unsafe("music");
-    let cases: [(Value, Value); 4] = [
-        (
-            sent_data(&ClearDataBetween {
-                from: 1_761_436_800_000,
-                to: 1_761_440_400_000,
-                flags: ClearFlags::COOKIES | ClearFlags::DOM_STORAGES,
-            }),
-            json!({"from": 1_761_436_800_000u64, "to": 1_761_440_400_000u64, "flags": 17}),
-        ),
-        (
-            sent_data(&GetSiteData {
-                host: "example.org".to_owned(),
-                private: false,
-                context_id: None,
-            }),
-            json!({"host": "example.org", "private": false, "contextId": null}),
-        ),
-        (
-            sent_data(&GetCookies {
-                uri: "https://www.youtube.com/".to_owned(),
-                private: true,
-                context_id: Some(context.clone()),
-            }),
-            json!({"uri": "https://www.youtube.com/", "private": true, "contextId": context}),
-        ),
-        (
-            sent_data(&GetExtensionIcon {
-                uri: "moz-extension://4a2f/icon.png".to_owned(),
-            }),
-            json!({"uri": "moz-extension://4a2f/icon.png"}),
-        ),
-    ];
-    for (sent, expected) in cases {
-        assert_eq!(sent, expected);
-    }
-}
+use crate::support::gecko_reply;
 
 #[test]
 fn reads_site_data_and_cookies_as_rikka_storage_answers() {

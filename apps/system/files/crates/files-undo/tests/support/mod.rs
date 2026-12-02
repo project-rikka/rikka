@@ -38,10 +38,6 @@ impl Sandbox {
         Location::from_path(self.path(relative))
     }
 
-    pub(crate) fn vfs(&self) -> &Vfs {
-        &self.vfs
-    }
-
     pub(crate) fn perform(&self, history: &mut History, task: Task) {
         let kind = task.kind();
         let outcome = self.run(task);

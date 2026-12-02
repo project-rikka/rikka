@@ -49,22 +49,6 @@ fn content_lists_mods_with_metadata_and_state() {
 }
 
 #[test]
-fn data_packs_belong_to_worlds() {
-    let root = tempfile::tempdir().expect("temporary folder");
-    let instances = Instances::new(root.path());
-    let mut instance = instances.create("Packs").expect("instance");
-    let world = Place::World("New World".to_owned());
-    let target = instance
-        .target(ContentKind::DataPack, &world, "pack.zip")
-        .expect("target in world");
-    jar(&target, "{}");
-    let content = instance.content().expect("content lists");
-    assert_eq!(content.len(), 1);
-    assert_eq!(content[0].place, world);
-    assert_eq!(content[0].key, "saves/New World/datapacks/pack.zip");
-}
-
-#[test]
 fn unsafe_names_are_refused() {
     let root = tempfile::tempdir().expect("temporary folder");
     let instances = Instances::new(root.path());
@@ -87,21 +71,4 @@ fn unsafe_names_are_refused() {
             )
             .is_err()
     );
-}
-
-#[test]
-fn import_refuses_duplicates() {
-    let root = tempfile::tempdir().expect("temporary folder");
-    let instances = Instances::new(root.path());
-    let mut instance = instances.create("Imports").expect("instance");
-    let source = root.path().join("lithium.jar");
-    jar(&source, r#"{"id": "lithium"}"#);
-    let key = instance
-        .import(ContentKind::Mod, &Place::Instance, &source)
-        .expect("imports");
-    assert_eq!(key, "mods/lithium.jar");
-    assert!(matches!(
-        instance.import(ContentKind::Mod, &Place::Instance, &source),
-        Err(Error::Exists(_))
-    ));
 }

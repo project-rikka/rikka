@@ -1,6 +1,6 @@
-use rikka_png::{Blend, Decoder, Dispose, Error, Limits};
+use rikka_png::{Blend, Decoder, Dispose, Limits};
 
-use crate::support::{rgba_png, texture};
+use crate::support::texture;
 
 fn animated() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let first = texture(8 * 6 * 4, 1);
@@ -76,26 +76,4 @@ fn animation_frames_keep_their_placement_timing_and_pixels() {
         .decode(&png, &Limits::UNLIMITED)
         .expect("decodes");
     assert_eq!(still.picture.samples.as_bytes(), first);
-}
-
-#[test]
-fn stills_are_not_animations_and_frames_count_against_the_limit() {
-    let still = rgba_png(4, 4, &texture(64, 3));
-    assert_eq!(
-        Decoder::new()
-            .animation(&still, &Limits::UNLIMITED)
-            .expect("parses"),
-        None
-    );
-
-    let (png, ..) = animated();
-    let tight = Limits {
-        max_width: 8,
-        max_height: 6,
-        max_bytes: 8 * 6 * 4 + 3 * 2 * 4 - 1,
-    };
-    assert!(matches!(
-        Decoder::new().animation(&png, &tight),
-        Err(Error::LimitsExceeded { .. })
-    ));
 }

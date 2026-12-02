@@ -48,6 +48,7 @@
 
       packages.${system} = distribution.packages // {
         rbe-image = bazel.image;
+        rbe-cross-image = bazel.crossImage;
         rbe-languages-image = bazel.languagesImage;
         rbe-gecko-image = bazel.geckoImage;
         bazel-toolchain = bazel.toolchain;
