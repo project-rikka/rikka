@@ -51,6 +51,7 @@
 		"PlayerMixin",
 		"PolarBearMixin",
 		"PositionMoveRotationMixin",
+		"Protocolr1_7_6_10Tor1_8Mixin",
 		"RabbitMixin",
 		"RemotePlayerMixin",
 		"ServerboundPlayerAbilitiesPacketMixin",

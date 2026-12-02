@@ -5,9 +5,12 @@ import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
@@ -115,8 +118,33 @@ abstract class PlayerMixin extends LivingEntity {
 		} else {
 			pose = Pose.STANDING;
 		}
-		this.setPose(pose);
+		if (!this.rikka$resizeBlocked(pose)) {
+			this.setPose(pose);
+		}
 		callback.cancel();
+	}
+
+	@Unique
+	private boolean rikka$resizeBlocked(Pose pose) {
+		if (!ServerVersion.atLeast(ProtocolVersion.v1_9) || pose == this.getPose()) {
+			return false;
+		}
+		EntityDimensions target = this.getDimensions(pose);
+		EntityDimensions current = this.getDimensions(this.getPose());
+		if (target.width() == current.width() && target.height() == current.height()) {
+			return false;
+		}
+		AABB box = this.getBoundingBox();
+		AABB resized = new AABB(box.minX, box.minY, box.minZ, box.minX + target.width(), box.minY + target.height(), box.minZ + target.width());
+		return !this.level().noBlockCollision(null, resized);
+	}
+
+	@ModifyExpressionValue(
+		method = "maybeBackOffFromEdge",
+		at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/MoverType;PLAYER:Lnet/minecraft/world/entity/MoverType;", opcode = Opcodes.GETSTATIC)
+	)
+	private MoverType rikka$legacyEdgeForEveryMover(MoverType player, @Local(argsOnly = true) MoverType moverType) {
+		return ServerVersion.atMost(ProtocolVersion.v1_10) ? moverType : player;
 	}
 
 	@Inject(method = "tryToStartFallFlying", at = @At("HEAD"), cancellable = true)

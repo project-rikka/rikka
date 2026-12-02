@@ -8,7 +8,10 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.OptionalInt;
+import net.minecraft.client.ClientRecipeBook;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.ItemActivation;
+import net.minecraft.stats.StatsCounter;
 import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -191,6 +194,28 @@ abstract class ClientPacketListenerMixin extends ClientCommonPacketListenerImpl 
 		if (ServerVersion.atLeast(ProtocolVersion.v1_21)) {
 			original.call(attributes, previous);
 		}
+	}
+
+	@WrapOperation(
+		method = "handleRespawn",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;createPlayer(Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/stats/StatsCounter;Lnet/minecraft/client/ClientRecipeBook;Lnet/minecraft/client/player/ItemActivation;)Lnet/minecraft/client/player/LocalPlayer;"
+		)
+	)
+	private LocalPlayer rikka$legacyRespawnKeepsActions(
+		MultiPlayerGameMode gameMode,
+		ClientLevel level,
+		StatsCounter stats,
+		ClientRecipeBook recipeBook,
+		ItemActivation itemActivation,
+		Operation<LocalPlayer> original,
+		@Local(name = "oldPlayer") LocalPlayer oldPlayer
+	) {
+		if (ServerVersion.between(ProtocolVersion.v1_14, ProtocolVersion.v1_16_4)) {
+			return gameMode.createPlayer(level, stats, recipeBook, oldPlayer.getLastSentInput(), oldPlayer.isSprinting(), itemActivation);
+		}
+		return original.call(gameMode, level, stats, recipeBook, itemActivation);
 	}
 
 	@WrapOperation(method = "handleMoveVehicle", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;distanceTo(Lnet/minecraft/world/phys/Vec3;)D"))

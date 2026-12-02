@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.llamalad7.mixinextras.expression.Definition;
 import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -21,6 +22,9 @@ import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SlimeBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -34,7 +38,10 @@ import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.objectweb.asm.Opcodes;
+import sh.rikka.client.fidelity.movement.LegacyEyeDrop;
 import sh.rikka.client.fidelity.movement.LegacyFluidCurrents;
+import sh.rikka.client.fidelity.movement.LegacyLanding;
+import sh.rikka.client.fidelity.movement.LegacyTurn;
 import sh.rikka.client.fidelity.movement.LegacyRidingOffsets;
 import sh.rikka.client.fidelity.movement.LegacyStepCollision;
 import sh.rikka.client.protocol.ServerVersion;
@@ -245,10 +252,59 @@ abstract class EntityMixin implements LegacyFluidCurrents {
 		Direction.Axis axis,
 		double value,
 		Operation<Vec3> original,
-		@Local(name = "restitution") double restitution
+		@Local(name = "restitution") double restitution,
+		@Local(argsOnly = true) BlockState effectState
 	) {
+		if (LegacyLanding.appliesTo()) {
+			return original.call(movement, axis, LegacyLanding.verticalMotion((Entity) (Object) this, effectState, this.getDeltaMovement().y));
+		}
 		double restituted = ServerVersion.atMost(ProtocolVersion.v26_1) ? -this.getDeltaMovement().y * restitution : value;
 		return original.call(movement, axis, restituted);
+	}
+
+	@Inject(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getBlockSpeedFactor()F"))
+	private void rikka$legacyWalkEffectInsideMove(CallbackInfo callback, @Local(name = "effectState") BlockState effectState) {
+		Entity self = (Entity) (Object) this;
+		if (LegacyLanding.walksAfterLanding() && self.onGround() && self.isLocalInstanceAuthoritative() && !self.isPassenger()) {
+			LegacyLanding.walkOn(self, effectState);
+		}
+	}
+
+	@WrapOperation(
+		method = "applyEffectsFromBlocks(Ljava/util/List;)V",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/world/level/block/Block;stepOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/entity/Entity;)V"
+		)
+	)
+	private void rikka$noLateSlimeWalk(Block block, Level level, BlockPos pos, BlockState state, Entity entity, Operation<Void> original) {
+		if (!(block instanceof SlimeBlock) || !LegacyLanding.walksAfterLanding()) {
+			original.call(block, level, pos, state, entity);
+		}
+	}
+
+	@ModifyReturnValue(method = "getEyeY", at = @At("RETURN"))
+	private double rikka$legacyEyeDropY(double eyeY) {
+		return eyeY - this.rikka$legacyEyeDrop();
+	}
+
+	@ModifyReturnValue(method = "getEyePosition(F)Lnet/minecraft/world/phys/Vec3;", at = @At("RETURN"))
+	private Vec3 rikka$legacyEyeDropPosition(Vec3 eye) {
+		float drop = this.rikka$legacyEyeDrop();
+		return drop == 0.0F ? eye : new Vec3(eye.x, eye.y - drop, eye.z);
+	}
+
+	@Inject(method = "turn", at = @At("HEAD"), cancellable = true)
+	private void rikka$legacyMouseTurn(double xo, double yo, CallbackInfo callback) {
+		if ((Object) this instanceof LocalPlayer && LegacyTurn.appliesTo()) {
+			LegacyTurn.turn((Entity) (Object) this, xo, yo);
+			callback.cancel();
+		}
+	}
+
+	@Unique
+	private float rikka$legacyEyeDrop() {
+		return (Object) this instanceof LegacyEyeDrop legacy && ServerVersion.atMost(ProtocolVersion.v1_7_6) ? legacy.rikka$eyeDrop() : 0.0F;
 	}
 
 	@WrapOperation(
