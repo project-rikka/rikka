@@ -2,14 +2,18 @@ package sh.rikka.client.fidelity.collision;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.ChorusPlantBlock;
 import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.PipeBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.RedstoneSide;
 import net.minecraft.world.level.block.state.properties.WallSide;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -28,6 +32,11 @@ final class ConnectionRules {
 	private static final float PANE_MIN = 0.4375F;
 	private static final float PANE_MAX = 0.5625F;
 	private static final float HALF = 0.5F;
+	private static final float WIRE_MIN = 0.1875F;
+	private static final float WIRE_MAX = 0.8125F;
+	private static final float WIRE_HEIGHT = 0.0625F;
+	private static final float CHORUS_MIN = 0.1875F;
+	private static final float CHORUS_MAX = 0.8125F;
 
 	private ConnectionRules() {
 	}
@@ -37,8 +46,12 @@ final class ConnectionRules {
 		boolean legacy = book.atMost(ProtocolVersion.v1_8);
 		if (outlineEra) {
 			book.add(FenceBlock.class, ConnectionRules::fence);
+			book.add(ChorusPlantBlock.class, ConnectionRules::chorusPlant);
 			float lineHeight = legacy ? WALL_LINE_HEIGHT_1_8 : WALL_LINE_HEIGHT_1_9;
 			book.add(WallBlock.class, state -> wall(state, lineHeight));
+		}
+		if (book.between(ProtocolVersion.v1_9, ProtocolVersion.v1_12_2)) {
+			book.add(RedstoneWireBlock.class, ConnectionRules::redstoneWire);
 		}
 		if (legacy) {
 			book.add(FenceGateBlock.class, ConnectionRules::fenceGate);
@@ -117,7 +130,7 @@ final class ConnectionRules {
 		}
 		@Nullable VoxelShape collision = legacy ? paneCollision(north, east, south, west) : null;
 		VoxelShape visual = collision != null ? collision : LegacyShapes.modernCollision(state);
-		return new StateShapes(outline, collision, visual, null);
+		return new StateShapes(outline, collision, visual, null, null, null, null);
 	}
 
 	private static VoxelShape paneCollision(boolean north, boolean east, boolean south, boolean west) {
@@ -142,5 +155,31 @@ final class ConnectionRules {
 			shape = Shapes.or(shape, Boxes.box(PANE_MIN, 0.0F, 0.0F, PANE_MAX, 1.0F, 1.0F));
 		}
 		return shape;
+	}
+
+	private static StateShapes redstoneWire(BlockState state) {
+		boolean north = state.getValue(RedstoneWireBlock.NORTH) != RedstoneSide.NONE;
+		boolean east = state.getValue(RedstoneWireBlock.EAST) != RedstoneSide.NONE;
+		boolean south = state.getValue(RedstoneWireBlock.SOUTH) != RedstoneSide.NONE;
+		boolean west = state.getValue(RedstoneWireBlock.WEST) != RedstoneSide.NONE;
+		return StateShapes.outline(Boxes.box(
+			west ? 0.0F : WIRE_MIN,
+			0.0F,
+			north ? 0.0F : WIRE_MIN,
+			east ? 1.0F : WIRE_MAX,
+			WIRE_HEIGHT,
+			south ? 1.0F : WIRE_MAX
+		));
+	}
+
+	private static StateShapes chorusPlant(BlockState state) {
+		return StateShapes.outline(Boxes.box(
+			state.getValue(PipeBlock.WEST) ? 0.0F : CHORUS_MIN,
+			state.getValue(PipeBlock.DOWN) ? 0.0F : CHORUS_MIN,
+			state.getValue(PipeBlock.NORTH) ? 0.0F : CHORUS_MIN,
+			state.getValue(PipeBlock.EAST) ? 1.0F : CHORUS_MAX,
+			state.getValue(PipeBlock.UP) ? 1.0F : CHORUS_MAX,
+			state.getValue(PipeBlock.SOUTH) ? 1.0F : CHORUS_MAX
+		));
 	}
 }

@@ -25,7 +25,7 @@ abstract class BlockStateBaseMixin {
 		cancellable = true
 	)
 	private void rikka$legacyOutline(BlockGetter level, BlockPos pos, CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
-		VoxelShape shape = LegacyShapes.outline(this.asState());
+		VoxelShape shape = LegacyShapes.outline(this.asState(), level, pos, context);
 		if (shape != null) {
 			cir.setReturnValue(shape);
 		}
@@ -37,7 +37,7 @@ abstract class BlockStateBaseMixin {
 		cancellable = true
 	)
 	private void rikka$legacyCollision(BlockGetter level, BlockPos pos, CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
-		VoxelShape shape = LegacyShapes.collision(this.asState());
+		VoxelShape shape = LegacyShapes.collision(this.asState(), level, pos, context);
 		if (shape != null) {
 			cir.setReturnValue(shape);
 		}
@@ -49,7 +49,7 @@ abstract class BlockStateBaseMixin {
 		cancellable = true
 	)
 	private void rikka$legacyCachedCollision(BlockGetter level, BlockPos pos, CallbackInfoReturnable<VoxelShape> cir) {
-		VoxelShape shape = LegacyShapes.collision(this.asState());
+		VoxelShape shape = LegacyShapes.collision(this.asState(), level, pos, CollisionContext.empty());
 		if (shape != null) {
 			cir.setReturnValue(shape);
 		}
