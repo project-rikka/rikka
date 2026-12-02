@@ -51,8 +51,8 @@ abstract class CameraMixin {
 	}
 
 	@ModifyExpressionValue(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;lerp(FFF)F"))
-	private float rikka$eyeHeight(float smoothed) {
-		return LegacyCamera.followsEyeHeightInstantly() && !AnimationHooks.animatesSneakCamera() ? this.entity.getEyeHeight() : smoothed;
+	private float rikka$eyeHeight(float smoothed, @Local(argsOnly = true) float partialTicks) {
+		return LegacyCamera.eyeHeight(this.entity, partialTicks, smoothed);
 	}
 
 	@ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
