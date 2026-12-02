@@ -7,11 +7,8 @@ import com.viaversion.viaversion.protocols.v1_21_4to1_21_5.packet.ServerboundPac
 import com.viaversion.viaversion.protocols.v1_21_5to1_21_6.Protocol1_21_5To1_21_6;
 import com.viaversion.viaversion.protocols.v1_21_11to26_1.packet.ServerboundPackets26_1;
 import com.viaversion.viaversion.protocols.v26_2to26_3.Protocol26_2To26_3;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.entity.player.Input;
-import org.jspecify.annotations.Nullable;
-import sh.rikka.client.protocol.TranslatedConnection;
+import sh.rikka.client.protocol.ServerConnection;
 
 public final class LegacyInputPackets {
 	private static final int FORWARD = 1;
@@ -29,7 +26,7 @@ public final class LegacyInputPackets {
 	}
 
 	public static void sendInput(Input input) {
-		UserConnection user = user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return;
 		}
@@ -46,7 +43,7 @@ public final class LegacyInputPackets {
 	}
 
 	public static void sendShiftKey(int entityId, boolean pressed) {
-		UserConnection user = user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return;
 		}
@@ -58,17 +55,12 @@ public final class LegacyInputPackets {
 	}
 
 	public static void sendTeleportConfirmation(int teleportId) {
-		UserConnection user = user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return;
 		}
 		PacketWrapper packet = PacketWrapper.create(ServerboundPackets26_1.ACCEPT_TELEPORTATION, user);
 		packet.write(Types.VAR_INT, teleportId);
 		packet.scheduleSendToServer(Protocol26_2To26_3.class);
-	}
-
-	private static @Nullable UserConnection user() {
-		ClientPacketListener listener = Minecraft.getInstance().getConnection();
-		return listener == null ? null : ((TranslatedConnection) listener.getConnection()).rikka$user();
 	}
 }

@@ -15,6 +15,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 import sh.rikka.client.RikkaClient;
+import sh.rikka.client.protocol.ServerConnection;
 import sh.rikka.client.protocol.ServerVersion;
 
 public final class ArmorHud1_8 {
@@ -56,7 +57,7 @@ public final class ArmorHud1_8 {
 		announcedEntity = player.getId();
 		announcedPoints = armor;
 		try {
-			announce(ServerConnection.user(), player.getId(), armor);
+			announce(ServerConnection.requireUser(), player.getId(), armor);
 		} catch (RuntimeException failure) {
 			RikkaClient.LOGGER.error("failed to send armor points", failure);
 		}

@@ -11,6 +11,8 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.HolderLookup;
@@ -19,19 +21,24 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackLinkedSet;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.RikkaClient;
 import sh.rikka.client.protocol.ServerVersion;
 
 public final class LegacyCreativeTabs {
 	private static final String TITLE_KEY = "rikka.fidelity.creative.";
 	private static final MethodHandle ACCEPT = acceptHandle();
+	private static final String INDEX_THREAD = "rikka-creative-index";
+	private static final Executor INDEX_EXECUTOR = task -> Thread.ofPlatform().daemon().name(INDEX_THREAD).start(task);
 	private static final Object LOCK = new Object();
-	private static @Nullable Built built;
+	private static @Nullable Preparation preparation;
+	private static volatile @Nullable Built built;
 
 	public record Placement(CreativeModeTab.Row row, int column, boolean alignedRight) {
 	}
 
-	private record Built(ProtocolVersion version, HolderLookup.Provider registries, List<CreativeModeTab> tabs, Map<CreativeModeTab, Placement> placements) {
+	private record Preparation(ProtocolVersion version, HolderLookup.Provider registries, CompletableFuture<CreativeStacks> stacks) {
+	}
+
+	private record Built(Preparation source, List<CreativeModeTab> tabs, Map<CreativeModeTab, Placement> placements) {
 	}
 
 	private LegacyCreativeTabs() {
@@ -40,6 +47,19 @@ public final class LegacyCreativeTabs {
 	public static boolean active() {
 		ClientPacketListener connection = Minecraft.getInstance().getConnection();
 		return connection != null && ServerVersion.isTranslated() && CreativeLayouts.fileFor(ServerVersion.current()) != null;
+	}
+
+	static void prepare() {
+		if (active()) {
+			prepared();
+		}
+	}
+
+	static void reset() {
+		synchronized (LOCK) {
+			preparation = null;
+			built = null;
+		}
 	}
 
 	public static List<CreativeModeTab> tabs(List<CreativeModeTab> vanilla) {
@@ -51,23 +71,35 @@ public final class LegacyCreativeTabs {
 		return current == null || !active() ? null : current.placements().get(tab);
 	}
 
-	private static Built current(List<CreativeModeTab> vanilla) {
-		ClientPacketListener connection = Minecraft.getInstance().getConnection();
+	private static Preparation prepared() {
 		ProtocolVersion version = ServerVersion.current();
-		HolderLookup.Provider registries = connection.registryAccess();
+		HolderLookup.Provider registries = Minecraft.getInstance().getConnection().registryAccess();
 		synchronized (LOCK) {
-			Built current = built;
+			Preparation current = preparation;
 			if (current == null || current.version() != version || current.registries() != registries) {
-				current = build(version, registries, vanilla);
+				current = new Preparation(version, registries, CompletableFuture.supplyAsync(() -> new CreativeStacks(version, registries), INDEX_EXECUTOR));
+				preparation = current;
+				built = null;
+			}
+			return current;
+		}
+	}
+
+	private static Built current(List<CreativeModeTab> vanilla) {
+		synchronized (LOCK) {
+			Preparation source = prepared();
+			Built current = built;
+			if (current == null || current.source() != source) {
+				current = build(source, vanilla);
 				built = current;
 			}
 			return current;
 		}
 	}
 
-	private static Built build(ProtocolVersion version, HolderLookup.Provider registries, List<CreativeModeTab> vanilla) {
-		CreativeLayout layout = CreativeLayout.load("creative-" + CreativeLayouts.fileFor(version) + ".json");
-		CreativeStacks stacks = new CreativeStacks(version, registries);
+	private static Built build(Preparation source, List<CreativeModeTab> vanilla) {
+		CreativeLayout layout = CreativeLayout.load("creative-" + CreativeLayouts.fileFor(source.version()) + ".json");
+		CreativeStacks stacks = source.stacks().join();
 		List<CreativeModeTab> tabs = new ArrayList<>();
 		Map<CreativeModeTab, Placement> placements = new IdentityHashMap<>();
 		for (CreativeLayout.Tab tab : layout.tabs()) {
@@ -89,8 +121,7 @@ public final class LegacyCreativeTabs {
 				tabs.add(category(tab, row, stacks));
 			}
 		}
-		RikkaClient.LOGGER.info("creative tabs of {}: {}", version.getName(), tabs.size());
-		return new Built(version, registries, List.copyOf(tabs), placements);
+		return new Built(source, List.copyOf(tabs), placements);
 	}
 
 	private static CreativeModeTab category(CreativeLayout.Tab tab, CreativeModeTab.Row row, CreativeStacks stacks) {

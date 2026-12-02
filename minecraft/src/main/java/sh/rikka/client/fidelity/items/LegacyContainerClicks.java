@@ -20,6 +20,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import sh.rikka.client.RikkaClient;
 import sh.rikka.client.protocol.ItemTranslator;
+import sh.rikka.client.protocol.ServerConnection;
 import sh.rikka.client.protocol.ServerVersion;
 
 public final class LegacyContainerClicks {
@@ -49,7 +50,7 @@ public final class LegacyContainerClicks {
 		((ContainerActions) menu).rikka$beginQuickMove();
 		menu.clicked(slotNum, buttonNum, input, player);
 		ProtocolVersion version = ServerVersion.current();
-		UserConnection user = ServerConnection.user();
+		UserConnection user = ServerConnection.requireUser();
 		if (version.olderThanOrEqualTo(ProtocolVersion.v1_16_4)) {
 			send1_16(user, menu, slotNum, buttonNum, input, claimedStack(version, menu, slotNum, buttonNum, input, before));
 		} else {
