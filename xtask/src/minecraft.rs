@@ -18,7 +18,8 @@ const VIAVERSION_MAVEN: &str = "https://repo.viaversion.com/";
 
 const FABRIC_LOADER: &str = "net.fabricmc:fabric-loader";
 const VINEFLOWER: &str = "org.vineflower:vineflower";
-const PROTOCOL_TRANSLATORS: [&str; 2] = ["com.viaversion:viaversion-common", "net.raphimc:ViaLegacy"];
+const PROTOCOL_TRANSLATORS: [&str; 2] =
+    ["com.viaversion:viaversion-common", "net.raphimc:ViaLegacy"];
 const CLIENT: &str = "com.mojang:minecraft";
 const CLIENT_CLASSIFIER: &str = "client";
 
