@@ -3,6 +3,15 @@
 	"package": "sh.rikka.client.mixin.fidelity.collision",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"BedBlockMixin",
+		"BlockGetterMixin",
+		"BlockStateBaseMixin",
+		"EntityMixin",
+		"FenceBlockMixin",
+		"IronBarsBlockMixin",
+		"ShapesMixin",
+		"SoulSandBlockMixin",
+		"WallBlockMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
