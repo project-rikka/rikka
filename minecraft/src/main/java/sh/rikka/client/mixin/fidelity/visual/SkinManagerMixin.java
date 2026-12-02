@@ -26,7 +26,7 @@ abstract class SkinManagerMixin {
 	private CompletableFuture<Optional<PlayerSkin>> rikka$fetchTextures(
 		SkinManager manager, GameProfile profile, Operation<CompletableFuture<Optional<PlayerSkin>>> original
 	) {
-		if (!ServerVersion.atMost(ProtocolVersion.v1_20) || profile.properties().containsKey(TEXTURES)) {
+		if (!ServerVersion.between(ProtocolVersion.v1_13, ProtocolVersion.v1_20) || profile.properties().containsKey(TEXTURES)) {
 			return original.call(manager, profile);
 		}
 
