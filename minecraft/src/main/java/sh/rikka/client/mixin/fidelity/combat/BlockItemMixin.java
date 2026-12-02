@@ -18,21 +18,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import sh.rikka.client.fidelity.combat.PlacementStateProbe;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(BlockItem.class)
-abstract class BlockItemMixin implements PlacementStateProbe {
-	@Shadow
-	protected abstract @Nullable BlockState getPlacementState(BlockPlaceContext context);
-
-	@Override
-	public @Nullable BlockState rikka$placementState(BlockPlaceContext context) {
-		return this.getPlacementState(context);
-	}
-
+abstract class BlockItemMixin {
 	@WrapWithCondition(method = "place", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;playSound(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/core/BlockPos;Lnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FF)V"))
 	private boolean rikka$placeSoundFromServer(Level level, @Nullable Entity except, BlockPos pos, SoundEvent sound, SoundSource source, float volume, float pitch) {
 		return !ServerVersion.atMost(ProtocolVersion.v1_8);

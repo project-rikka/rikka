@@ -13,10 +13,11 @@ public final class KnockbackEnchantment {
 	private KnockbackEnchantment() {
 	}
 
-	public static float clientBonus(Player player) {
-		if (!ServerVersion.atMost(ProtocolVersion.v1_20_5)) {
-			return 0.0F;
-		}
+	public static boolean appliesOnClient() {
+		return ServerVersion.atMost(ProtocolVersion.v1_20_5);
+	}
+
+	public static float clientKnockback(Player player) {
 		return player.registryAccess()
 			.lookupOrThrow(Registries.ENCHANTMENT)
 			.get(Enchantments.KNOCKBACK)

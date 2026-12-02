@@ -1,7 +1,5 @@
 package sh.rikka.client.mixin.fidelity.combat;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.Optional;
 import net.minecraft.tags.BlockItemTags;
@@ -30,11 +28,6 @@ abstract class MushroomCowMixin extends AbstractCow {
 	@Shadow
 	private Optional<SuspiciousStewEffects> getEffectsFromItemStack(ItemStack stack) {
 		throw new AssertionError();
-	}
-
-	@WrapOperation(method = "mobInteract", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/animal/cow/MushroomCow;isBaby()Z", ordinal = 0))
-	private boolean rikka$milkBabies(MushroomCow cow, Operation<Boolean> original) {
-		return ServerVersion.newerThan(ProtocolVersion.v1_21_11) && original.call(cow);
 	}
 
 	@Inject(method = "mobInteract", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/animal/cow/MushroomCow;getEffectsFromItemStack(Lnet/minecraft/world/item/ItemStack;)Ljava/util/Optional;"), cancellable = true)
