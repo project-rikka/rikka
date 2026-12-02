@@ -8,6 +8,7 @@ import sh.rikka.client.mods.camera.FreeLookMod;
 import sh.rikka.client.mods.camera.TapLookMod;
 import sh.rikka.client.mods.camera.ZoomMod;
 import sh.rikka.client.mods.colorsaturation.ColorSaturationMod;
+import sh.rikka.client.mods.hud.panel.ArmorStatusMod;
 import sh.rikka.client.mods.hud.text.ClockMod;
 import sh.rikka.client.mods.hud.text.ComboCounterMod;
 import sh.rikka.client.mods.hud.panel.CompassMod;
@@ -65,6 +66,7 @@ public final class BuiltinMods {
 	private static final double ROW_HEIGHT = SimpleHudMod.HEIGHT + MARGIN;
 	private static final double MOUSE_STROKES_LEFT = 116.0;
 	private static final double TARGET_INFO_BELOW_CENTER = 64.0;
+	private static final double ARMOR_STATUS_ABOVE_BOTTOM = 64.0;
 
 	private BuiltinMods() {
 	}
@@ -121,6 +123,7 @@ public final class BuiltinMods {
 		mods.register(new MouseStrokesMod(new ScreenPosition(Anchor.CENTER_LEFT, MOUSE_STROKES_LEFT, 0.0)));
 		mods.register(new TargetInfoMod(new ScreenPosition(Anchor.CENTER, 0.0, TARGET_INFO_BELOW_CENTER)));
 		mods.register(new InventoryDisplayMod(new ScreenPosition(Anchor.BOTTOM_RIGHT, -MARGIN, -MARGIN)));
+		mods.register(new ArmorStatusMod(new ScreenPosition(Anchor.BOTTOM_LEFT, MARGIN, -ARMOR_STATUS_ABOVE_BOTTOM)));
 		mods.register(new PackDisplayMod(new ScreenPosition(Anchor.BOTTOM_LEFT, MARGIN, -MARGIN)));
 		mods.register(new MusicInfoMod(left(8)));
 		mods.register(new CompassMod(new ScreenPosition(Anchor.TOP_CENTER, 0.0, MARGIN)));
