@@ -141,6 +141,16 @@ abstract class MultiPlayerGameModeMixin {
 		return true;
 	}
 
+	@WrapWithCondition(method = "attack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;attack(Lnet/minecraft/world/entity/Entity;)V"))
+	private boolean rikka$spectatorsHitNothing(Player player, Entity entity) {
+		return !this.rikka$spectatingLegacyServer();
+	}
+
+	@WrapWithCondition(method = "attack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;resetAttackStrengthTicker()V"))
+	private boolean rikka$spectatorsKeepAttackStrength(Player player) {
+		return !this.rikka$spectatingLegacyServer();
+	}
+
 	@Inject(method = {"attack", "spectate"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;send(Lnet/minecraft/network/protocol/Packet;)V"))
 	private void rikka$secondaryActionWithAttack(CallbackInfo callback) {
 		LegacyEntityInteraction.sendSecondaryActionWithAttack(this.minecraft.player);
@@ -243,6 +253,11 @@ abstract class MultiPlayerGameModeMixin {
 	@WrapWithCondition(method = "performUseItemOn", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;setItemInHand(Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;)V"))
 	private boolean rikka$awaitTransformedItem(LocalPlayer player, InteractionHand hand, ItemStack stack) {
 		return !ServerVersion.isTranslated();
+	}
+
+	@Unique
+	private boolean rikka$spectatingLegacyServer() {
+		return this.localPlayerMode == GameType.SPECTATOR && ServerVersion.atMost(ProtocolVersion.v1_21_11);
 	}
 
 	@Unique

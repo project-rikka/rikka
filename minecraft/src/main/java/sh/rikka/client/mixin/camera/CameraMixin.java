@@ -55,6 +55,11 @@ abstract class CameraMixin {
 		return LegacyCamera.followsEyeHeightInstantly() && !AnimationHooks.animatesSneakCamera() ? this.entity.getEyeHeight() : smoothed;
 	}
 
+	@ModifyExpressionValue(method = "alignWithEntity", at = @At(value = "CONSTANT", args = "floatValue=0.15F"))
+	private float rikka$sleepingLift(float lift) {
+		return LegacyCamera.sleepingLift(lift);
+	}
+
 	@ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
 	private float rikka$fov(float vanilla) {
 		return CameraHooks.fov(vanilla);

@@ -17,11 +17,11 @@ public final class LegacyViewRotation {
 	}
 
 	public static boolean applies() {
-		return ServerVersion.atMost(ProtocolVersion.v1_21_11);
+		return ServerVersion.atMost(ProtocolVersion.v26_2);
 	}
 
 	public static boolean overridesLocalView() {
-		return ServerVersion.between(ProtocolVersion.v1_13, ProtocolVersion.v1_21_11);
+		return ServerVersion.between(ProtocolVersion.v1_13, ProtocolVersion.v26_2);
 	}
 
 	public static float pitch(Entity entity, float partialTicks) {

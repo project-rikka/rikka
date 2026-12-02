@@ -7,6 +7,8 @@ import sh.rikka.client.fidelity.combat.LegacyViewRotation;
 import sh.rikka.client.protocol.ServerVersion;
 
 public final class LegacyCamera {
+	private static final float LEGACY_SLEEPING_LIFT = 0.3F;
+
 	private LegacyCamera() {
 	}
 
@@ -31,6 +33,10 @@ public final class LegacyCamera {
 			return animal.yHeadRotO + (animal.yHeadRot - animal.yHeadRotO) * partialTicks;
 		}
 		return entity.yRotO + (entity.getYRot() - entity.yRotO) * partialTicks;
+	}
+
+	public static float sleepingLift(float vanilla) {
+		return ServerVersion.atMost(ProtocolVersion.v26_1) ? LEGACY_SLEEPING_LIFT : vanilla;
 	}
 
 	public static boolean followsEyeHeightInstantly() {

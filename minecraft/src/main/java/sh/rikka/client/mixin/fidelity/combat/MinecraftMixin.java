@@ -40,6 +40,9 @@ abstract class MinecraftMixin {
 	@Shadow
 	protected int missTime;
 
+	@Shadow
+	public @Nullable MultiPlayerGameMode gameMode;
+
 	@ModifyExpressionValue(method = "tick", at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;missTime:I", opcode = Opcodes.GETFIELD, ordinal = 0))
 	private int rikka$keepMissTimeForKeybinds(int missTime) {
 		return ServerVersion.atMost(ProtocolVersion.v1_12_2) ? 0 : missTime;
@@ -61,7 +64,26 @@ abstract class MinecraftMixin {
 
 	@WrapOperation(method = "startAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;swing(Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/component/SwingAnimation;Z)Z"))
 	private boolean rikka$swingAfterAttacking(LocalPlayer player, InteractionHand hand, SwingAnimation animation, boolean sendToSwingingEntity, Operation<Boolean> original) {
-		return !ServerVersion.atMost(ProtocolVersion.v1_8) && original.call(player, hand, animation, sendToSwingingEntity);
+		boolean spectatorWithoutSwing = ServerVersion.current() == ProtocolVersion.v1_21_11 && player.isSpectator();
+		return !ServerVersion.atMost(ProtocolVersion.v1_8) && !spectatorWithoutSwing && original.call(player, hand, animation, sendToSwingingEntity);
+	}
+
+	@ModifyExpressionValue(method = "startAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;isSpectator()Z"))
+	private boolean rikka$spectatorsAttackLikePlayers(boolean spectator) {
+		return spectator && !ServerVersion.atMost(ProtocolVersion.v1_21_11);
+	}
+
+	@ModifyExpressionValue(
+		method = "startAttack",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;get(Lnet/minecraft/core/component/DataComponentType;)Ljava/lang/Object;", ordinal = 0)
+	)
+	private @Nullable Object rikka$noSpectatorStab(@Nullable Object piercingWeapon) {
+		return ServerVersion.atMost(ProtocolVersion.v1_21_11) && this.gameMode.isSpectator() ? null : piercingWeapon;
+	}
+
+	@WrapWithCondition(method = "startAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;spectatorNoAction()V"))
+	private boolean rikka$noSpectatorMissPacket(MultiPlayerGameMode gameMode) {
+		return !ServerVersion.atMost(ProtocolVersion.v26_1);
 	}
 
 	@WrapWithCondition(method = "startAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;send(Lnet/minecraft/network/protocol/Packet;)V"))
