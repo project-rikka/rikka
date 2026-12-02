@@ -1,8 +1,10 @@
 package sh.rikka.client.mixin.fidelity.visual;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.suggestion.Suggestions;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.CommandSuggestions;
 import net.minecraft.client.gui.components.EditBox;
@@ -18,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import sh.rikka.client.fidelity.world.LegacyTabComplete;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(CommandSuggestions.class)
@@ -36,6 +39,12 @@ abstract class CommandSuggestionsMixin {
 	@Shadow
 	public abstract void updateCommandInfo();
 
+	@Shadow
+	private @Nullable CompletableFuture<Suggestions> pendingSuggestions;
+
+	@Shadow
+	public abstract void showSuggestions(boolean immediateNarration);
+
 	@Inject(method = "formatChat", at = @At("HEAD"), cancellable = true)
 	private void rikka$plainText(String text, int offset, CallbackInfoReturnable<FormattedCharSequence> callback) {
 		if (this.rikka$completesOnRequestOnly()) {
@@ -45,6 +54,12 @@ abstract class CommandSuggestionsMixin {
 
 	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
 	private void rikka$requestOnTab(KeyEvent event, CallbackInfoReturnable<Boolean> callback) {
+		if (event.key() == InputConstants.KEY_TAB && this.suggestions == null && this.rikka$completesPlainTextOnRequest()) {
+			this.rikka$requestNameCompletion();
+			callback.setReturnValue(true);
+			return;
+		}
+
 		if (!this.rikka$completesOnRequestOnly()) {
 			return;
 		}
@@ -70,7 +85,29 @@ abstract class CommandSuggestionsMixin {
 	}
 
 	@Unique
+	private boolean rikka$completesPlainTextOnRequest() {
+		return ServerVersion.atMost(ProtocolVersion.v1_12_2) && !this.input.getValue().startsWith("/");
+	}
+
+	@Unique
+	private void rikka$requestNameCompletion() {
+		String beforeCursor = this.input.getValue().substring(0, this.input.getCursorPosition());
+		CompletableFuture<Suggestions> request = LegacyTabComplete.request(beforeCursor);
+		if (request == null) {
+			return;
+		}
+
+		this.pendingSuggestions = request;
+		request.thenAccept(reply -> {
+			String current = this.input.getValue().substring(0, this.input.getCursorPosition());
+			if (this.pendingSuggestions == request && current.equals(beforeCursor)) {
+				this.showSuggestions(true);
+			}
+		});
+	}
+
+	@Unique
 	private boolean rikka$completesOnRequestOnly() {
-		return ServerVersion.atMost(ProtocolVersion.v1_12_2) && this.input.getValue().startsWith("/");
+		return ServerVersion.atMost(ProtocolVersion.v1_12_2);
 	}
 }
