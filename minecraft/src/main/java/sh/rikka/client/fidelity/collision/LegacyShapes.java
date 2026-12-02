@@ -14,7 +14,7 @@ import sh.rikka.client.protocol.ServerVersion;
 
 public final class LegacyShapes {
 	private static volatile ShapeTable table = ShapeTable.empty(ProtocolTranslator.NATIVE);
-	private static volatile @Nullable Thread bypassing;
+	private static final ScopedValue<Boolean> BYPASSING = ScopedValue.newInstance();
 
 	private LegacyShapes() {
 	}
@@ -57,7 +57,7 @@ public final class LegacyShapes {
 	}
 
 	private static @Nullable StateShapes of(BlockState state) {
-		if (!ServerVersion.isTranslated() || bypassing == Thread.currentThread()) {
+		if (!ServerVersion.isTranslated() || BYPASSING.isBound()) {
 			return null;
 		}
 		ProtocolVersion version = ServerVersion.current();
@@ -86,12 +86,6 @@ public final class LegacyShapes {
 	}
 
 	private static <T> T bypass(Supplier<T> action) {
-		Thread previous = bypassing;
-		bypassing = Thread.currentThread();
-		try {
-			return action.get();
-		} finally {
-			bypassing = previous;
-		}
+		return ScopedValue.where(BYPASSING, Boolean.TRUE).call(action::get);
 	}
 }
