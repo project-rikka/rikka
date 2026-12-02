@@ -9,6 +9,7 @@
 		"EntityMixin",
 		"FenceBlockMixin",
 		"IronBarsBlockMixin",
+		"LevelExtractorMixin",
 		"ShapesMixin",
 		"SoulSandBlockMixin",
 		"WallBlockMixin"

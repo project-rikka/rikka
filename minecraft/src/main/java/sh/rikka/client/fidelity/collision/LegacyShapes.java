@@ -4,6 +4,7 @@ import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -19,14 +20,32 @@ public final class LegacyShapes {
 	private LegacyShapes() {
 	}
 
-	public static @Nullable VoxelShape outline(BlockState state) {
+	public static @Nullable VoxelShape outline(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
 		StateShapes shapes = of(state);
-		return shapes == null ? null : shapes.outline();
+		if (shapes == null) {
+			return null;
+		}
+		ShapeAt dynamic = shapes.outlineAt();
+		return dynamic != null ? dynamic.at(level, pos, context) : shapes.outline();
+	}
+
+	public static @Nullable VoxelShape collision(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+		StateShapes shapes = of(state);
+		if (shapes == null) {
+			return null;
+		}
+		ShapeAt dynamic = shapes.collisionAt();
+		return dynamic != null ? dynamic.at(level, pos, context) : shapes.collision();
 	}
 
 	public static @Nullable VoxelShape collision(BlockState state) {
 		StateShapes shapes = of(state);
 		return shapes == null ? null : shapes.collision();
+	}
+
+	public static @Nullable VoxelShape selection(BlockState state) {
+		StateShapes shapes = of(state);
+		return shapes == null ? null : shapes.selection();
 	}
 
 	public static @Nullable VoxelShape visual(BlockState state) {
@@ -79,6 +98,8 @@ public final class LegacyShapes {
 			SolidRules.register(book);
 			PlantRules.register(book);
 			ModernRules.register(book);
+			ContextRules.register(book);
+			SelectionRules.register(book);
 			return book.build();
 		});
 		table = built;

@@ -8,13 +8,13 @@ import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.CarpetBlock;
+import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.EndPortalFrameBlock;
 import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.LadderBlock;
-import net.minecraft.world.level.block.LilyPadBlock;
 import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
@@ -53,7 +53,6 @@ final class SolidRules {
 		Boxes.box(0.3125F, 0.8125F, 0.3125F, 0.6875F, 1.0F, 0.6875F)
 	);
 	private static final VoxelShape BED = Boxes.box(0.0F, 0.0F, 0.0F, 1.0F, 0.5625F, 1.0F);
-	private static final VoxelShape LILY_PAD = Boxes.box(0.0F, 0.0F, 0.0F, 1.0F, 0.015625F, 1.0F);
 	private static final VoxelShape FLAT_WIRE = Boxes.box(0.0F, 0.0F, 0.0F, 1.0F, 0.0625F, 1.0F);
 	private static final float LADDER_THICKNESS = 0.125F;
 	private static final float RAIL_SLOPE_1_8 = 0.625F;
@@ -69,11 +68,13 @@ final class SolidRules {
 		}
 		if (book.atMost(ProtocolVersion.v1_8)) {
 			book.add(LadderBlock.class, SolidRules::ladder);
-			book.add(LilyPadBlock.class, state -> StateShapes.of(LILY_PAD, LILY_PAD));
 			book.add(RedstoneWireBlock.class, state -> StateShapes.outline(FLAT_WIRE));
 		}
 		if (book.atMost(ProtocolVersion.v1_9_3)) {
 			book.add(FarmlandBlock.class, state -> StateShapes.collision(Shapes.block()));
+		}
+		if (book.between(ProtocolVersion.v1_9, ProtocolVersion.v1_9_3)) {
+			book.add(CocoaBlock.class, SolidRules::cocoa);
 		}
 		if (book.atMost(ProtocolVersion.v1_12_2)) {
 			book.add(AnvilBlock.class, SolidRules::anvil);
@@ -83,7 +84,8 @@ final class SolidRules {
 			book.add(EndPortalFrameBlock.class, SolidRules::endPortalFrame);
 			book.add(SnowLayerBlock.class, state -> StateShapes.collision(SNOW_COLLISION[state.getValue(SnowLayerBlock.LAYERS) - 1]));
 			boolean arms = book.atMost(ProtocolVersion.v1_8);
-			book.add(PistonHeadBlock.class, state -> pistonHead(state, arms));
+			boolean longArm = book.atMost(ProtocolVersion.v1_9_3);
+			book.add(PistonHeadBlock.class, state -> pistonHead(state, arms, longArm));
 		}
 		if (book.atMost(ProtocolVersion.v1_13_2)) {
 			book.add(BedBlock.class, state -> StateShapes.of(BED, BED));
@@ -135,7 +137,7 @@ final class SolidRules {
 		return StateShapes.outline(Shapes.block());
 	}
 
-	private static StateShapes pistonHead(BlockState state, boolean withArm) {
+	private static StateShapes pistonHead(BlockState state, boolean withArm, boolean longArm) {
 		Direction facing = state.getValue(DirectionalBlock.FACING);
 		VoxelShape head = switch (facing) {
 			case DOWN -> Boxes.box(0.0F, 0.0F, 0.0F, 1.0F, HEAD_THICKNESS, 1.0F);
@@ -146,7 +148,7 @@ final class SolidRules {
 			case EAST -> Boxes.box(1.0F - HEAD_THICKNESS, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
 		};
 		if (!withArm) {
-			return StateShapes.of(head, LegacyShapes.modernOutline(state));
+			return StateShapes.of(head, LegacyShapes.modernOutline(longArm ? state.setValue(PistonHeadBlock.SHORT, false) : state));
 		}
 		VoxelShape core = switch (facing) {
 			case DOWN -> Boxes.box(0.375F, 0.25F, 0.375F, 0.625F, 1.0F, 0.625F);
@@ -157,5 +159,13 @@ final class SolidRules {
 			case EAST -> Boxes.box(0.0F, 0.375F, 0.25F, 0.75F, 0.625F, 0.75F);
 		};
 		return StateShapes.of(head, Shapes.or(head, core));
+	}
+
+	private static StateShapes cocoa(BlockState state) {
+		if (state.getValue(CocoaBlock.AGE) != CocoaBlock.MAX_AGE) {
+			return null;
+		}
+		VoxelShape shape = LegacyShapes.modernOutline(state.setValue(CocoaBlock.AGE, CocoaBlock.MAX_AGE - 1));
+		return StateShapes.of(shape, shape);
 	}
 }
