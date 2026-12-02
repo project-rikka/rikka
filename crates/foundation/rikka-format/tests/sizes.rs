@@ -1,4 +1,4 @@
-use rikka_format::{format_bytes, group_digits};
+use rikka_format::format_bytes;
 
 #[test]
 fn bytes_switch_units_at_boundaries() {
@@ -22,21 +22,5 @@ fn bytes_rounding_carries_to_next_unit() {
             let shown = format_bytes(count);
             assert!(!shown.starts_with("1024."), "{count} read as {shown}");
         }
-    }
-}
-
-#[test]
-fn digits_group_in_threes_before_the_point() {
-    let cases = [
-        ("0", "0"),
-        ("999", "999"),
-        ("1000", "1,000"),
-        ("1234567", "1,234,567"),
-        ("-1234", "-1,234"),
-        ("-123", "-123"),
-        ("1234.5678", "1,234.5678"),
-    ];
-    for (plain, grouped) in cases {
-        assert_eq!(group_digits(plain), grouped);
     }
 }

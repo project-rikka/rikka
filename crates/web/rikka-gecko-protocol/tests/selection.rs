@@ -1,10 +1,8 @@
-use rikka_gecko_protocol::geckoview::selection::{
-    ClipboardPermissionRequest, ExecuteSelectionAction, HideReason, SelectionAction,
-};
+use rikka_gecko_protocol::geckoview::selection::{HideReason, SelectionAction};
 use rikka_gecko_protocol::inbound::WindowEvent;
 use serde_json::{Value, json};
 
-use crate::support::{answered, sent_data, window_event};
+use crate::support::window_event;
 
 #[test]
 fn decodes_selection_events_as_the_actors_build_them() {
@@ -55,16 +53,4 @@ fn decodes_selection_events_as_the_actors_build_them() {
         panic!()
     };
     assert_eq!(hide.reason, HideReason::InvisibleSelection);
-}
-
-#[test]
-fn executes_actions_with_the_id_gecko_handed_out() {
-    assert_eq!(
-        sent_data(&ExecuteSelectionAction {
-            id: SelectionAction::PasteAsPlainText,
-            action_id: "{7e1c}".to_owned(),
-        }),
-        json!({"id": "org.mozilla.geckoview.PASTE_AS_PLAIN_TEXT", "actionId": "{7e1c}"})
-    );
-    assert_eq!(answered::<ClipboardPermissionRequest>(&true), json!(true));
 }

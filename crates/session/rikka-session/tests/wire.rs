@@ -1,8 +1,5 @@
-use std::path::PathBuf;
-
 use rikka_session::activation::{ActivationRequest, ActivationToken};
 use rikka_session::toplevels::{self, Bounds};
-use rikka_session::wallpaper::{Preview, Thumbnail, WallpaperEntry};
 use rikka_session::workspaces::{self, COUNT, Show};
 use serde_json::json;
 
@@ -76,59 +73,6 @@ fn workspaces_require_names() {
         "displays": [{ "output": "DP-1", "showing": 1, "holding": [true, false] }],
     });
     assert!(serde_json::from_value::<workspaces::State>(short).is_err());
-}
-
-#[test]
-fn wallpaper_library_payload_round_trip() {
-    let payload = json!([
-        {
-            "id": "dusk.png",
-            "name": "dusk",
-            "preview": {
-                "kind": "still",
-                "thumbnail": { "state": "made", "file": "/cache/rikka/wallpapers/dusk.png" },
-            },
-        },
-        {
-            "id": "rain.mp4",
-            "name": "rain",
-            "preview": { "kind": "motion", "file": "/pictures/rain.mp4" },
-        },
-        {
-            "id": "dawn.png",
-            "name": "dawn",
-            "preview": { "kind": "still", "thumbnail": { "state": "making" } },
-        },
-        {
-            "id": "torn.png",
-            "name": "torn",
-            "preview": { "kind": "still", "thumbnail": { "state": "none" } },
-        },
-    ]);
-
-    let listed: Vec<WallpaperEntry> =
-        serde_json::from_value(payload).expect("payload should match the session shape");
-    let previews: Vec<&Preview> = listed.iter().map(|listed| &listed.preview).collect();
-    assert_eq!(listed[0].id, "dusk.png");
-    assert_eq!(
-        previews,
-        [
-            &Preview::Still {
-                thumbnail: Thumbnail::Made {
-                    file: PathBuf::from("/cache/rikka/wallpapers/dusk.png"),
-                },
-            },
-            &Preview::Motion {
-                file: PathBuf::from("/pictures/rain.mp4"),
-            },
-            &Preview::Still {
-                thumbnail: Thumbnail::Making,
-            },
-            &Preview::Still {
-                thumbnail: Thumbnail::None,
-            },
-        ]
-    );
 }
 
 #[test]

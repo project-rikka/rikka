@@ -52,37 +52,6 @@ impl Remote {
         }
     }
 
-    pub(crate) async fn my_files(drive: &DummyDrive, path: &[&str]) -> Remote {
-        let client = drive.client().await;
-        let volume = client.volumes().await.unwrap().into_iter().next().unwrap();
-        let share = client.open_share(volume.share().id()).await.unwrap();
-        let mut folder = client.root(&share).await.unwrap();
-        for name in path {
-            folder = client
-                .children(volume.id(), &folder)
-                .await
-                .unwrap()
-                .into_iter()
-                .filter_map(Node::into_folder)
-                .find(|child| child.name() == *name)
-                .unwrap();
-        }
-        Remote {
-            client,
-            volume: volume.id().clone(),
-            share,
-            folder,
-        }
-    }
-
-    pub(crate) fn client(&self) -> &DriveClient {
-        &self.client
-    }
-
-    pub(crate) fn volume(&self) -> &VolumeId {
-        &self.volume
-    }
-
     pub(crate) async fn children(&self) -> Vec<Node> {
         self.client
             .children(&self.volume, &self.folder)

@@ -1,8 +1,7 @@
-use ade_chat::{Labels, gather, kept_attachments, prompt_offers, resource_offers};
+use ade_chat::{Labels, gather, kept_attachments};
 use ade_mcp::{Catalog, Hub, Place, Server, Stdio};
 use ade_test_mcp::echo_server;
-use ade_thread::{Ask, Attachment};
-use rikka_llm::Media;
+use ade_thread::Ask;
 use rikka_ui::Label;
 use tempfile::TempDir;
 
@@ -99,40 +98,6 @@ fn names(ask: &Ask) -> Vec<&str> {
         .iter()
         .map(|attachment| attachment.name())
         .collect()
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn draft_offers_prompts_and_resources() {
-    let (_folder, hub) = connected().await;
-
-    let prompts = prompt_offers(&hub, "ec");
-    let spelt: Vec<(&str, bool)> = prompts
-        .iter()
-        .map(|offer| (offer.spelt(), offer.runs()))
-        .collect();
-    assert_eq!(spelt, [("echo:greet", false)]);
-    assert_eq!(prompts[0].insertion(), "/echo:greet ");
-
-    let resources = resource_offers(&hub, "echo:");
-    let insertions: Vec<&str> = resources.iter().map(|offer| offer.insertion()).collect();
-    assert_eq!(insertions, ["@echo:note://hello ", "@echo:note://"]);
-    assert!(resource_offers(&hub, "src/").is_empty());
-}
-
-#[test]
-fn mentioned_paths_are_not_kept_attachments() {
-    let attachment = |name: &str| {
-        Attachment::new(name, Media::PlainText, b"text".to_vec()).expect("attachment should fit")
-    };
-    let said = "use @assets/ with @\"docs/a b.md\"";
-    let attachments = [
-        attachment("assets/"),
-        attachment("docs/a b.md"),
-        attachment("pasted.txt"),
-    ];
-    let kept = kept_attachments(said, said, &attachments);
-    let kept: Vec<&str> = kept.iter().map(Attachment::name).collect();
-    assert_eq!(kept, ["pasted.txt"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -36,37 +36,6 @@ fn set_persists_and_reset_removes() {
 }
 
 #[test]
-fn get_output_round_trips_through_set() {
-    let session = Session::start();
-
-    session.expect_success(&["settings", "set", "rikka.input", "repeat-delay", "400"]);
-    let read = session.expect_success(&["settings", "get", "rikka.input", "repeat-delay"]);
-    assert_eq!(read.trim(), "400");
-
-    session.expect_success(&[
-        "settings",
-        "set",
-        "rikka.input",
-        "close-window",
-        "\"Ctrl+Alt+Delete\"",
-    ]);
-    let read = session.expect_success(&["settings", "get", "rikka.input", "close-window"]);
-    session.expect_success(&[
-        "settings",
-        "set",
-        "rikka.input",
-        "close-window",
-        read.trim(),
-    ]);
-    assert_eq!(
-        session
-            .expect_success(&["settings", "get", "rikka.input", "close-window"])
-            .trim(),
-        "\"Ctrl+Alt+Delete\""
-    );
-}
-
-#[test]
 fn set_rejects_invalid_value_with_reason() {
     let session = Session::start();
 

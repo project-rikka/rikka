@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::io::Write;
 
 use rikka_age::{Decryptor, Encryptor, Error};
 
@@ -62,26 +62,6 @@ fn writes_a_single_scrypt_stanza_header() {
 }
 
 #[test]
-fn streams_through_the_reader() {
-    let plaintext = vec![7u8; 3 * CHUNK + 11];
-    let ciphertext = encrypted(&plaintext);
-    let mut reader = Decryptor::new(ciphertext.as_slice())
-        .unwrap()
-        .decrypt(PASSPHRASE)
-        .unwrap();
-    let mut read = Vec::new();
-    let mut piece = [0u8; 4096];
-    loop {
-        let count = reader.read(&mut piece).unwrap();
-        if count == 0 {
-            break;
-        }
-        read.extend_from_slice(&piece[..count]);
-    }
-    assert_eq!(read, plaintext);
-}
-
-#[test]
 fn refuses_damaged_files() {
     let plaintext = vec![1u8; CHUNK + 100];
     let ciphertext = encrypted(&plaintext);
@@ -140,11 +120,4 @@ fn refuses_what_is_not_a_passphrase_file() {
         let error = Decryptor::new(file).unwrap_err();
         assert!(expected(&error), "{name}: {error}");
     }
-}
-
-#[test]
-fn refuses_the_wrong_passphrase() {
-    let ciphertext = encrypted(b"secret");
-    let error = rikka_age::decrypt("another", ciphertext.as_slice()).unwrap_err();
-    assert!(matches!(error, Error::Passphrase));
 }

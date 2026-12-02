@@ -14,7 +14,6 @@ rikka_test(
     name = "main",
     deps = [
         ":animate-mannequin",
-        "//apps/general/animate/crates/animate-body",
         "//crates/model/rikka-humanoid",
         "//crates/model/rikka-model-core",
     ],

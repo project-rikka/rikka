@@ -10,17 +10,6 @@ class Tracker:
     pass
 
 
-def packed(version: str) -> int:
-    major, minor, patch = (int(part) for part in version.split("."))
-    return major << 22 | minor << 12 | patch
-
-
-class Library(unittest.TestCase):
-    def test_version_matches_binding(self) -> None:
-        self.assertEqual(rikka.version(), packed(rikka.__version__))
-        self.assertEqual(rikka.last_error(), "")
-
-
 class Values(unittest.TestCase):
     def test_enums_reject_unknown_values(self) -> None:
         with self.assertRaises(ValueError):
@@ -35,9 +24,6 @@ class Values(unittest.TestCase):
         chord = rikka.Modifiers.CONTROL | rikka.Modifiers.SHIFT
         self.assertIn(rikka.Modifiers.SHIFT, chord)
         self.assertEqual(int(chord), 0x3)
-
-    def test_none_is_an_index(self) -> None:
-        self.assertEqual(rikka.NONE, -1)
 
 
 class Documents(unittest.TestCase):

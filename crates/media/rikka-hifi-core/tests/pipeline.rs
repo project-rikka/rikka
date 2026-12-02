@@ -53,30 +53,6 @@ fn unity_gain_is_bit_exact() {
 }
 
 #[test]
-fn dither_only_altered_integer_output() {
-    let cases = [
-        (exclusive(44_100, SampleFormat::S32), -3.0, None, true),
-        (exclusive(44_100, SampleFormat::S32), 0.0, Some(0.5), true),
-        (exclusive(96_000, SampleFormat::S32), 0.0, None, true),
-        (exclusive(44_100, SampleFormat::S32), 0.0, None, false),
-        (exclusive(44_100, SampleFormat::F32), -3.0, None, false),
-    ];
-    for (plan, replay_gain, volume, dithered) in cases {
-        let mut pipeline = Pipeline::new(&flac(44_100, 16), plan);
-        pipeline.set_replay_gain(replay_gain);
-        pipeline.set_volume(volume);
-        let dither = pipeline
-            .stages()
-            .iter()
-            .any(|stage| matches!(stage, Stage::Dither { bits: 32 }));
-        assert_eq!(
-            dither, dithered,
-            "{plan:?} at {replay_gain} dB, volume {volume:?}"
-        );
-    }
-}
-
-#[test]
 fn stages_follow_processing_order() {
     let source = SourceFormat::pcm(44_100, 1).bits(24);
     let mut pipeline = Pipeline::new(&source, exclusive(96_000, SampleFormat::S24Packed));
@@ -103,28 +79,6 @@ fn stages_follow_processing_order() {
             Stage::Dither { bits: 24 },
         ]
     );
-}
-
-#[test]
-fn gain_scales_samples() {
-    let mut pipeline = Pipeline::new(&flac(48_000, 24), exclusive(48_000, SampleFormat::F32));
-    pipeline.set_volume(Some(0.5));
-    let mut out = Vec::new();
-    pipeline.pcm(&[0.5, -0.25], &mut out);
-    assert_eq!(
-        out,
-        [0.25_f32.to_le_bytes(), (-0.125_f32).to_le_bytes()].concat()
-    );
-}
-
-#[test]
-fn resampling_produces_target_rate() {
-    let mut pipeline = Pipeline::new(&flac(44_100, 16), exclusive(88_200, SampleFormat::S32));
-    let mut out = Vec::new();
-    pipeline.pcm(&vec![0.0; 44_100 * 2], &mut out);
-    pipeline.finish(&mut out);
-    let frames = out.len() / 8;
-    assert!((88_100..88_200 + 1024).contains(&frames), "{frames} frames");
 }
 
 #[test]

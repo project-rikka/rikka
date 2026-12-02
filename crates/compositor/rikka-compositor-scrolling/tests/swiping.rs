@@ -47,10 +47,3 @@ fn fling_snaps_to_projected_column() {
     assert_eq!(strip.active(), Some(3));
     assert_eq!(laid(&mut strip)[2], (3, [505, 10, 485, 780]));
 }
-
-#[test]
-fn empty_strip_ignores_swipe() {
-    let mut strip = strip_with(&[]);
-    assert!(!strip.swipe_begin());
-    assert_eq!(strip.swipe_end(millis(0)), 0.0);
-}

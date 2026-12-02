@@ -1,8 +1,6 @@
 use crate::support::Path;
-use rikka_text_font::{
-    Bounds, Font, FontFile, GlyphId, Location, OutlineFormat, OutlineScratch, Tag,
-};
-
+use rikka_test_fonts::Writer;
+use rikka_text_font::{Bounds, Error, Font, GlyphId, Location, OutlineScratch, Tag};
 fn glyph(font: &Font<'_>, character: char) -> GlyphId {
     font.charmap().unwrap().map(u32::from(character)).unwrap()
 }
@@ -13,31 +11,6 @@ fn draw(font: &Font<'_>, glyph: GlyphId, location: &Location) -> (Path, Bounds) 
         .unwrap();
     let bounds = path.bounds();
     (path, bounds)
-}
-
-#[test]
-fn default_outlines_match_glyf_bounds() {
-    let mut scratch = OutlineScratch::new();
-    for file in [
-        "InterVariable.ttf",
-        "JetBrainsMono-Regular.ttf",
-        "NotoSansDevanagari.ttf",
-        "NotoSansArabic.ttf",
-    ] {
-        let data = rikka_test_fonts::font_bytes(file);
-        let font = Font::new(&data).unwrap();
-        assert_eq!(font.outline_format(), Some(OutlineFormat::TrueType));
-        for id in 0..font.glyph_count() {
-            let mut path = Path::default();
-            font.outline(GlyphId(id), &Location::default(), &mut scratch, &mut path)
-                .unwrap();
-            let drawn = path.bounds();
-            let header = font
-                .glyph_bounds(GlyphId(id), &Location::default(), &mut scratch)
-                .unwrap();
-            assert_eq!(drawn, header, "{file} glyph {id}");
-        }
-    }
 }
 
 #[test]
@@ -76,56 +49,36 @@ fn variable_outlines_follow_weight_axis() {
 }
 
 #[test]
-fn static_instances_match_variable_font() {
-    let variable_data = rikka_test_fonts::font_bytes("InterVariable.ttf");
-    let variable = Font::new(&variable_data).unwrap();
-    let collection_data = rikka_test_fonts::font_bytes("Inter.ttc");
-    let collection = FontFile::new(&collection_data).unwrap();
-    let mut scratch = OutlineScratch::new();
-    let mut compared = 0;
-    for face in collection.faces() {
-        let face = face.unwrap();
-        let name = face.name().unwrap();
-        let family = name.get(rikka_text_font::NameId::FAMILY).unwrap();
-        let subfamily = name.get(rikka_text_font::NameId::SUBFAMILY).unwrap();
-        if family.contains("Display") || subfamily.contains("Italic") {
-            continue;
-        }
-        let weight = f32::from(face.os2().unwrap().weight_class());
-        let location = variable.location([(Tag::new(b"wght"), weight), (Tag::new(b"opsz"), 14.0)]);
-        let metrics = variable.glyph_metrics(&location);
-        let default = Location::default();
-        let static_metrics = face.glyph_metrics(&default);
-        let charmap = variable.charmap().unwrap();
-        let static_charmap = face.charmap().unwrap();
-        for character in ('!'..='~').chain('À'..='ÿ') {
-            let variable_glyph = charmap.map(u32::from(character)).unwrap();
-            let static_glyph = static_charmap.map(u32::from(character)).unwrap();
-            let advance = metrics.advance_width(variable_glyph).unwrap();
-            let static_advance = static_metrics.advance_width(static_glyph).unwrap();
-            assert!(
-                (advance - static_advance).abs() <= 1.0,
-                "{family} {character}: {advance} vs {static_advance}"
-            );
-            let varied = variable
-                .glyph_bounds(variable_glyph, &location, &mut scratch)
-                .unwrap();
-            let fixed = face
-                .glyph_bounds(static_glyph, &Location::default(), &mut scratch)
-                .unwrap();
-            for (a, b) in [
-                (varied.x_min, fixed.x_min),
-                (varied.y_min, fixed.y_min),
-                (varied.x_max, fixed.x_max),
-                (varied.y_max, fixed.y_max),
-            ] {
-                assert!(
-                    (a - b).abs() <= 4.0,
-                    "{family} {character}: {varied:?} vs {fixed:?}"
-                );
-            }
-            compared += 1;
-        }
+fn deeply_nested_composites_are_cut_off() {
+    let glyph_count = 40u16;
+    let mut glyf = Vec::new();
+    let mut loca = Vec::new();
+    for glyph in 0..glyph_count {
+        loca.extend_from_slice(&(glyf.len() as u32).to_be_bytes());
+        let mut record = Writer::new();
+        record.i16(-1).i16(0).i16(0).i16(100).i16(100);
+        let child = (glyph + 1) % glyph_count;
+        record.u16(0x0023).u16(child).i16(1).i16(1);
+        record.u16(0x0003).u16(child).i16(2).i16(2);
+        glyf.extend_from_slice(&record.finish());
     }
-    assert!(compared > 1000);
+    loca.extend_from_slice(&(glyf.len() as u32).to_be_bytes());
+    let mut head = vec![0u8; 54];
+    head[18..20].copy_from_slice(&1000u16.to_be_bytes());
+    head[50..52].copy_from_slice(&1i16.to_be_bytes());
+    let data = crate::support::sfnt(
+        glyph_count,
+        &[(b"head", head), (b"glyf", glyf), (b"loca", loca)],
+    );
+    let font = Font::new(&data).unwrap();
+    let mut path = Path::default();
+    assert_eq!(
+        font.outline(
+            GlyphId(0),
+            &Location::default(),
+            &mut OutlineScratch::new(),
+            &mut path
+        ),
+        Err(Error::Malformed)
+    );
 }

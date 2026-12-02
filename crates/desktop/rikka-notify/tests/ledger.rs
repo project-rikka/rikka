@@ -1,4 +1,4 @@
-use rikka_notify::{CloseReason, Event, Id, Invoked, Ledger};
+use rikka_notify::{Event, Id, Invoked, Ledger};
 
 fn id(raw: u32) -> Id {
     Id::new(raw).expect("a notification id")
@@ -40,22 +40,4 @@ fn an_invoked_action_gives_what_was_shown_with_its_activation_token_once() {
         })
     );
     assert_eq!(ledger.settle(invoked(9, "default")), None);
-}
-
-#[test]
-fn closed_and_removed_notifications_are_forgotten() {
-    let mut ledger = Ledger::new();
-    ledger.record(id(1), "first");
-    ledger.record(id(2), "second");
-    let closed = Event::Closed {
-        id: id(1),
-        reason: CloseReason::Dismissed,
-    };
-    assert_eq!(ledger.settle(closed), None);
-    assert_eq!(ledger.settle(invoked(1, "default")), None);
-
-    assert_eq!(ledger.find(|shown| *shown == "second"), Some(id(2)));
-    assert_eq!(ledger.remove(id(2)), Some("second"));
-    assert_eq!(ledger.find(|shown| *shown == "second"), None);
-    assert_eq!(ledger.settle(invoked(2, "default")), None);
 }

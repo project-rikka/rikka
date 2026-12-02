@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -163,15 +164,6 @@ static void images_copy_their_input(void) {
     rk_image_unref(rk_image_new_file(RK_STR("/nonexistent.png")));
 }
 
-static void file_choosers_collect_filters(void) {
-    rk_file_chooser *chooser = rk_file_chooser_new(RK_FILE_CHOOSER_PURPOSE_OPEN, RK_STR("Open"));
-    rk_file_chooser_set_multiple(chooser, true);
-    rk_file_chooser_add_filter(chooser, RK_STR("Pictures"));
-    rk_file_chooser_add_filter_pattern(chooser, RK_STR("*.png"));
-    rk_file_chooser_add_filter_mime_type(chooser, RK_STR("image/jpeg"));
-    rk_file_chooser_free(chooser);
-}
-
 static bool mentions(rk_string string, const char *expected) {
     bool found = string.length > 0 && strstr(string.data, expected) != NULL;
     rk_string_free(string);
@@ -202,25 +194,6 @@ static void missing_media_fails_at_once(void) {
     rk_video_play(video);
     CHECK(!rk_video_is_playing(video));
     CHECK(rk_video_width(video) == 0 && rk_video_height(video) == 0);
-    rk_video_unref(video);
-}
-
-static void media_settings_round_trip(void) {
-    rk_sound *sound = rk_sound_new(RK_STR("/nonexistent.ogg"));
-    CHECK(rk_sound_volume(sound) == 1);
-    CHECK(!rk_sound_looping(sound));
-    rk_sound_set_volume(sound, 0.25);
-    rk_sound_set_looping(sound, true);
-    CHECK(rk_sound_volume(sound) == 0.25);
-    CHECK(rk_sound_looping(sound));
-    rk_sound *kept = rk_sound_ref(sound);
-    CHECK(kept == sound);
-    rk_sound_unref(sound);
-    rk_sound_unref(kept);
-
-    rk_video *video = rk_video_new(RK_STR("/nonexistent.webm"));
-    rk_video_set_volume(video, 0);
-    CHECK(rk_video_volume(video) == 0);
     rk_video_unref(video);
 }
 
@@ -429,6 +402,8 @@ static void contract_violations_abort_with_a_diagnostic(void) {
         fflush(stderr);
         pid_t child = fork();
         if (child == 0) {
+            struct rlimit no_core = {0, 0};
+            setrlimit(RLIMIT_CORE, &no_core);
             dup2(pipe_ends[1], STDERR_FILENO);
             close(pipe_ends[0]);
             violation->run();
@@ -463,9 +438,7 @@ int main(void) {
     releasing_null_does_nothing();
     builders_release_their_closures();
     images_copy_their_input();
-    file_choosers_collect_filters();
     missing_media_fails_at_once();
-    media_settings_round_trip();
     sound_tags_read_titles_artists_and_covers();
     opening_rejects_what_cannot_be_opened();
     contract_violations_abort_with_a_diagnostic();

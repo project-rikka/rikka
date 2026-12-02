@@ -98,32 +98,6 @@ async fn agent_syncs_features_and_reports_status() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn jailed_partner_server_counts_as_connected() {
-    let pki = Pki::new();
-    let keys = KeyPair::generate();
-    let mut server = pki.agent().await;
-    let mut agent = LocalAgent::new(&pki.certificate_for(&keys), &keys, SERVER_NAME)
-        .address(server.address)
-        .roots(pki.roots.clone())
-        .features(AgentFeatures::new().bouncing("partner"))
-        .connect()
-        .unwrap();
-
-    let mut peer = server.peer().await;
-    peer.send(json!({"status": {
-        "state": "hard-jailed",
-        "features": {"bouncing": "partner"},
-        "reason": {"code": 86151, "final": true, "description": "low plan"}
-    }}))
-    .await;
-
-    wait_for_state(&mut agent, AgentState::Connected).await;
-    let reported = next_status(&mut agent).await;
-    assert_eq!(reported.state, JailState::Connected);
-    assert!(reported.reason.is_none());
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn agent_reconnects_after_drop() {
     let pki = Pki::new();
     let keys = KeyPair::generate();

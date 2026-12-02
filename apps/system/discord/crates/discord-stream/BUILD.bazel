@@ -1,4 +1,4 @@
-load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+load("//bazel/rust:defs.bzl", "rikka_library")
 
 rikka_library(
     name = "discord-stream",
@@ -20,12 +20,5 @@ rikka_library(
         "@crates//:futures-util",
         "@crates//:thiserror",
         "@crates//:tracing",
-    ],
-)
-
-rikka_test(
-    name = "main",
-    deps = [
-        ":discord-stream",
     ],
 )

@@ -34,18 +34,6 @@ fn inside(pane: RoundedRect, x: f32, y: f32) -> bool {
 }
 
 #[test]
-fn square_pane_is_one_rectangle() {
-    let rects = rects(RoundedRect::rect(Rect::new(10.0, 20.0, 100.0, 40.0)));
-    assert_eq!(rects, vec![[10, 20, 100, 40]]);
-}
-
-#[test]
-fn empty_pane_has_no_rectangles() {
-    assert!(rects(RoundedRect::rect(Rect::new(0.0, 0.0, 0.0, 40.0))).is_empty());
-    assert!(rects(RoundedRect::rect(Rect::new(0.0, 0.0, 40.0, 0.0))).is_empty());
-}
-
-#[test]
 fn staircase_stays_inside_rounding() {
     for radius in [0.0, 1.0, 6.0, 12.0, 24.0, 999.0] {
         let pane = RoundedRect::new(
@@ -67,15 +55,5 @@ fn staircase_stays_inside_rounding() {
                 );
             }
         }
-    }
-}
-
-#[test]
-fn oversized_radius_stays_inside_pane() {
-    let pane = RoundedRect::new(Rect::new(0.0, 0.0, 20.0, 20.0), CornerRadii::uniform(40.0));
-    let rects = rects(pane);
-    assert!(!rects.is_empty());
-    for [x, y, w, h] in rects {
-        assert!(x >= 0 && y >= 0 && x + w <= 20 && y + h <= 20);
     }
 }

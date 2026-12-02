@@ -33,7 +33,6 @@ rikka_test(
         "//crates/graphics/rikka-renderer",
         "//crates/graphics/rikka-test-renderer",
         "//crates/graphics/rikka-theme",
-        "//crates/ui/rikka-markdown",
         "//crates/ui/rikka-syntax",
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-ui-host",

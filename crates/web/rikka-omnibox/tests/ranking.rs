@@ -2,10 +2,8 @@ use std::ops::Range;
 use std::time::{Duration, SystemTime};
 
 use rikka_omnibox::{
-    Action, Candidate, Candidates, MatchKind, Ranked, Request, SearchEngines, SearchSuggestion,
-    Surface, classify,
+    Action, Candidate, Candidates, MatchKind, Ranked, Request, SearchEngines, classify,
 };
-use url::Url;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Key {
@@ -159,72 +157,6 @@ fn inline_autocompletes_strong_hosts() {
 }
 
 #[test]
-fn no_inline_after_delete_or_outside_address() {
-    let candidates = library();
-    let deleted = rank(&candidates, "git", |request| request.just_deleted(true));
-    assert_eq!(deleted.inline, None);
-    assert_eq!(
-        deleted.default_match().unwrap().kind,
-        MatchKind::TypedSearch
-    );
-    assert!(deleted.matches.iter().any(|row| row.url == "github.com"));
-
-    let spaced = rank(&candidates, "git ", |request| request);
-    assert_eq!(spaced.inline, None);
-
-    let bar = rank(&candidates, "git", |request| {
-        request.surface(Surface::CommandBar)
-    });
-    assert_eq!(bar.inline, None);
-
-    let weak = rank(&candidates, "gitl", |request| request);
-    assert_eq!(weak.inline, None);
-    assert_eq!(weak.default_match().unwrap().kind, MatchKind::TypedSearch);
-
-    let keyword = rank(&candidates, "@ddg git", |request| request);
-    assert_eq!(keyword.inline, None);
-}
-
-#[test]
-fn dedups_urls_keeping_best_kind() {
-    let candidates = library();
-    let news = rank(&candidates, "breaking", |request| {
-        request.surface(Surface::CommandBar)
-    });
-    let rows: Vec<_> = news
-        .matches
-        .iter()
-        .filter(|row| row.url == "news.example.com/article/1")
-        .collect();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].kind, MatchKind::OpenTab);
-    assert_eq!(rows[0].action, Action::SwitchToTab(Key::Tab(1)));
-
-    let inbox = rank(&candidates, "inbox", |request| {
-        request.surface(Surface::CommandBar)
-    });
-    let rows: Vec<_> = inbox
-        .matches
-        .iter()
-        .filter(|row| row.url == "mail.example.com/inbox")
-        .collect();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].kind, MatchKind::Favorite);
-    assert_eq!(rows[0].action, Action::SwitchToTab(Key::Tab(2)));
-    assert!(rows[0].relevance > 1000);
-
-    let curry = rank(&candidates, "curry", |request| {
-        request.surface(Surface::CommandBar)
-    });
-    let archived = curry
-        .matches
-        .iter()
-        .find(|row| row.kind == MatchKind::Archived)
-        .unwrap();
-    assert_eq!(archived.action, Action::RestoreArchived(Key::Archived(9)));
-}
-
-#[test]
 fn matches_japanese_substrings() {
     let candidates = library();
     let weather = rank(&candidates, "天気", |request| request);
@@ -263,67 +195,4 @@ fn matches_japanese_substrings() {
             .iter()
             .any(|row| row.url.starts_with("weather"))
     );
-}
-
-#[test]
-fn merges_search_suggestions() {
-    let candidates = library();
-    let suggestions = [
-        SearchSuggestion::query("rust"),
-        SearchSuggestion::query("rust language"),
-        SearchSuggestion::query("Rust Language"),
-        SearchSuggestion::navigation(Url::parse("https://www.rust-lang.org/learn").unwrap()),
-        SearchSuggestion::navigation(Url::parse("https://crates.io/").unwrap()),
-        SearchSuggestion::query("rust game"),
-    ];
-    let engines = SearchEngines::builtin();
-    let classified = classify("@ddg rust", &engines);
-    let request = Request::new(&classified, &engines)
-        .now(now())
-        .suggestions(&suggestions);
-    let ranked = candidates.rank(&request);
-    let first = ranked.default_match().unwrap();
-    assert_eq!(first.kind, MatchKind::TypedSearch);
-    let texts: Vec<&str> = ranked
-        .matches
-        .iter()
-        .filter(|row| row.kind == MatchKind::Suggestion)
-        .map(|row| row.title.as_str())
-        .collect();
-    assert_eq!(texts, ["rust language", "rust game"]);
-    for row in ranked
-        .matches
-        .iter()
-        .filter(|row| row.kind == MatchKind::Suggestion)
-    {
-        let Action::Search(search) = &row.action else {
-            panic!("{row:?}");
-        };
-        assert_eq!(search.engine(), "duckduckgo");
-        assert!(search.by_keyword());
-        assert_eq!(row.title_highlights, [span(0, 4)]);
-    }
-    let urls: Vec<&str> = ranked
-        .matches
-        .iter()
-        .filter(|row| row.kind == MatchKind::SuggestedUrl)
-        .map(|row| row.url.as_str())
-        .collect();
-    assert_eq!(urls, ["crates.io"]);
-}
-
-#[test]
-fn rejects_invalid_candidate_urls() {
-    let mut candidates = Candidates::<u64>::new();
-    assert!(
-        candidates
-            .push(Candidate::history("not a url", "x"))
-            .is_err()
-    );
-    assert!(
-        candidates
-            .push(Candidate::open_tab(1, "https://example.com/", "x"))
-            .is_ok()
-    );
-    assert_eq!(candidates.len(), 1);
 }

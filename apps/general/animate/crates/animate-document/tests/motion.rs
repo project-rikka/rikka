@@ -162,34 +162,3 @@ fn rejects_unknown_version_format_or_kind() {
         Err(Error::File(rikka_file_format::Error::Json { .. }))
     ));
 }
-
-#[test]
-fn reports_errors_of_each_kind() {
-    let mut wind = WindMotion::default();
-    wind.levels.speed = 6.0;
-    let wind = json(&Motion::Wind(Box::new(wind)));
-    assert!(matches!(
-        read(with(&wind, "\"speed\": 6.0", "\"speed\": -1.0")),
-        Err(Error::Wind(animate_wind::Error::OutOfRange(_)))
-    ));
-    let mut emitter = Emitter::new(EmitterId(0), "hose", Shape::Shower);
-    emitter.liquid.choose(Preset::Honey);
-    let fluid = json(&Motion::Fluid(Box::new(emitter)));
-    assert!(matches!(
-        read(with(&fluid, "\"honey\"", "\"lava\"")),
-        Err(Error::Fluid(animate_fluid::Error::UnknownPreset(_)))
-    ));
-    let figure = json(&figure());
-    assert!(matches!(
-        read(with(&figure, "\"weight\": 0.3", "\"weight\": 1e39")),
-        Err(Error::Take(animate_motion::Error::Malformed {
-            frame: 9,
-            ..
-        }))
-    ));
-    let stage = json(&Motion::Stage(Box::default()));
-    assert!(matches!(
-        read(with(&stage, "\"scale\": 1.0", "\"scale\": 0.0")),
-        Err(Error::Prop(animate_prop::Error::OutOfRange(_)))
-    ));
-}

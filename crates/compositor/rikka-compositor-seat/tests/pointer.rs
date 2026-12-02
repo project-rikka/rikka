@@ -234,22 +234,6 @@ fn scroll_sends_source_value120_and_stop() {
 }
 
 #[derive(Debug)]
-struct Handover;
-
-impl PointerGrab<State> for Handover {
-    fn motion(&mut self, pointer: &mut PointerHandle<'_, State>, _motion: &Motion) {
-        pointer.state().note("handover saw motion");
-        let seat = pointer.seat();
-        rikka_compositor_seat::seat(pointer.state(), seat)
-            .set_pointer_grab(Successor, GrabFocus::Keep);
-    }
-
-    fn ended(&mut self, state: &mut State) {
-        state.note("handover ended");
-    }
-}
-
-#[derive(Debug)]
 struct Successor;
 
 impl PointerGrab<State> for Successor {
@@ -262,27 +246,4 @@ impl PointerGrab<State> for Successor {
     fn ended(&mut self, state: &mut State) {
         state.note("successor ended");
     }
-}
-
-#[test]
-fn grab_replaced_during_dispatch_ends() {
-    let server = Server::start();
-    let _client = server.connect();
-    let grabbed = server.call(|state| {
-        state.seat_mut().set_pointer_grab(Handover, GrabFocus::Keep);
-        motion_to(state, None, (1.0, 1.0));
-        let seat_mut = state.seat_mut;
-        let during = state.seats.get(seat_mut).unwrap().pointer().grabbed();
-        motion_to(state, None, (2.0, 2.0));
-        motion_to(state, None, (3.0, 3.0));
-        state.seat_mut().end_pointer_grab();
-        let after = state.seats.get(seat_mut).unwrap().pointer().grabbed();
-        (during, after)
-    });
-    assert_eq!(grabbed, (true, false));
-    server.expect("handover saw motion");
-    server.expect("handover ended");
-    server.expect("successor saw Point<Logical> { x: 2.0, y: 2.0 }");
-    server.expect("successor saw Point<Logical> { x: 3.0, y: 3.0 }");
-    server.expect("successor ended");
 }

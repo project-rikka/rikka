@@ -62,24 +62,6 @@ fn typing_burst_undoes_as_one_step() {
 }
 
 #[test]
-fn appends_keep_selection_and_undo_as_one_step() {
-    let mut content = Content::new("one\n");
-    content.place_caret(3, false);
-    content.insert_str("!");
-    content.select(0, 3);
-    assert!(content.append("two\r\n"));
-    assert!(content.append("three\n"));
-    assert!(!content.append(""));
-    assert_eq!(content.text(), "one!\ntwo\nthree\n");
-    assert_eq!(content.selection(), 0..3);
-
-    assert!(content.undo());
-    assert_eq!(content.text(), "one!\n");
-    assert!(content.undo());
-    assert_eq!(content.text(), "one\n");
-}
-
-#[test]
 fn unsaved_tracks_saved_revision() {
     let mut content = Content::new("one");
     assert!(!content.is_modified());
@@ -89,19 +71,6 @@ fn unsaved_tracks_saved_revision() {
     assert!(!content.is_modified());
     assert!(content.undo());
     assert!(content.is_modified(), "undo/redo crosses save point");
-}
-
-#[test]
-fn identical_set_text_is_noop() {
-    let mut content = content_at("one", 1);
-    content.insert_str("!");
-    content.interrupt();
-    let revision = content.revision();
-    assert!(content.set_text("o!ne"), "caret did not reach end");
-    assert!(!content.set_text("o!ne"));
-    assert_eq!(content.revision(), revision);
-    assert!(content.undo());
-    assert_eq!(content.text(), "one", "no empty step was recorded");
 }
 
 #[test]

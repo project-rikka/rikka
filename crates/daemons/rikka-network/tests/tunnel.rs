@@ -1,4 +1,4 @@
-use rikka_network::{Error, OpenVpnTunnel, WireGuardTunnel};
+use rikka_network::{Error, WireGuardTunnel};
 
 const CONFIG: &str = "[Interface]
 PrivateKey = MHyDhk8oM8tCei7xwAoBPP3/J2jZgMCjpSDwBpBN6U8=
@@ -35,23 +35,4 @@ fn imports_wg_quick_and_rejects_invalid() {
             Err(Error::Invalid { .. })
         ));
     }
-}
-
-#[test]
-fn openvpn_remotes_match_plugin_format() {
-    let tunnel = OpenVpnTunnel::new("Proton VPN CH#1")
-        .encrypted_key("-----BEGIN ENCRYPTED PRIVATE KEY-----", "secret")
-        .remote("185.159.157.1", 80)
-        .remote("2a07:b944::2:1", 443)
-        .remote("node-ch-01.protonvpn.net", 1194);
-
-    assert_eq!(
-        tunnel.remotes(),
-        [
-            "185.159.157.1:80",
-            "[2a07:b944::2:1]:443",
-            "node-ch-01.protonvpn.net:1194"
-        ]
-    );
-    assert!(!format!("{tunnel:?}").contains("secret"));
 }

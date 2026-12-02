@@ -1,13 +1,8 @@
+use rikka_video::{Error, Keyframes, first_frame, trim};
 use std::path::Path;
 use std::time::Duration;
 
-use rikka_audio_decode::Sound;
-use rikka_video::{
-    EncodeSpeed, EncoderBackend, Error, Keyframes, Muxer, PacketConfig, Picture, PixelLayout,
-    VideoPackets, first_frame, probe, trim,
-};
-
-use crate::support::{CHANNELS, FPS, HEIGHT, SAMPLE_RATE, WIDTH, recording, shade};
+use crate::support::{FPS, HEIGHT, WIDTH, recording, shade};
 
 fn brightness(path: &Path) -> u8 {
     let picture = first_frame(path).expect("the first frame of the cut");
@@ -61,35 +56,6 @@ fn trim_keeps_only_range() {
 }
 
 #[test]
-fn trim_keeps_audio() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("Screencast.mp4");
-    if !recording(&path, true) {
-        return;
-    }
-    let cut = directory.path().join("Screencast cut.mp4");
-
-    let trimmed =
-        trim(&path, &cut, Duration::from_secs(2)..Duration::from_secs(4)).expect("the cut");
-
-    let sound = Sound::open(&cut).expect("the sound of the cut");
-    println!("{:?} of sound in a {:?} cut", sound.duration(), trimmed);
-
-    assert_eq!(sound.channels(), CHANNELS);
-    assert_eq!(sound.sample_rate(), SAMPLE_RATE);
-    assert!(
-        sound.duration() > Duration::from_millis(1_500)
-            && sound.duration() < Duration::from_millis(2_500),
-        "the sound is as long as the cut: {:?}",
-        sound.duration()
-    );
-    assert!(
-        sound.frames() > 0,
-        "the sound of the cut holds the samples it was recorded with"
-    );
-}
-
-#[test]
 fn empty_trim_is_rejected() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("Screencast.mp4");
@@ -120,61 +86,5 @@ fn empty_trim_is_rejected() {
             Err(Error::OverSource)
         ),
         "a cut is never written over the recording it reads"
-    );
-}
-
-#[test]
-fn trim_ends_on_static_picture() {
-    let config = PacketConfig::new(WIDTH, HEIGHT)
-        .frame_rate(FPS)
-        .backend(EncoderBackend::Software)
-        .speed(EncodeSpeed::Fastest)
-        .keyframe_every(Duration::from_secs(1));
-    let Ok(mut video) = VideoPackets::open(None, config)
-        .inspect_err(|error| eprintln!("skipping: nothing can encode here ({error})"))
-    else {
-        return;
-    };
-    let pixels = [90u8, 90, 90, 255].repeat((WIDTH * HEIGHT) as usize);
-    let mut coded = Vec::new();
-    for at in [0.0, 0.5, 1.0, 9.0] {
-        let picture = Picture {
-            bytes: &pixels,
-            width: WIDTH,
-            height: HEIGHT,
-            stride: (WIDTH * 4) as usize,
-            layout: PixelLayout::Rgba,
-        };
-        coded.extend(
-            video
-                .encode(picture, Duration::from_secs_f64(at))
-                .expect("a picture"),
-        );
-    }
-    let stream = video.stream().expect("stream parameters");
-    coded.extend(video.finish().expect("flush"));
-
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("Still.mp4");
-    let mut muxer = Muxer::create(&path, &[&stream]).expect("muxer");
-    for packet in &coded {
-        muxer.write(0, packet.sample()).expect("a picture");
-    }
-    muxer.finish().expect("trailer");
-
-    let cut = directory.path().join("Still cut.mp4");
-    let end = Duration::from_secs(3);
-    let trimmed = trim(&path, &cut, Duration::ZERO..end).expect("the cut");
-    assert_eq!(
-        trimmed.end, end,
-        "the still picture is kept only to the cut's end"
-    );
-    let length = probe(&cut)
-        .expect("a readable cut")
-        .duration
-        .expect("a known length");
-    assert!(
-        length.abs_diff(end) < Duration::from_millis(200),
-        "the cut lasts {length:?}, not {end:?}"
     );
 }

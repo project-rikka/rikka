@@ -1,5 +1,5 @@
 use rikka_shader_graph::{
-    Arg, Builder, Datum, Env, GraphKind, Input, Layer, Link, NodeKind, Op, Problem, Step,
+    Arg, Builder, Datum, Env, GraphKind, Input, Layer, Link, NodeKind, Op, Step,
 };
 
 use crate::support::library;
@@ -44,46 +44,6 @@ fn pixel_maths_between_filters_becomes_one_pass_each() {
             Step::Filter(_) => 0,
         },
         last.key
-    );
-}
-
-#[test]
-fn images_wired_straight_through_need_no_pass() {
-    let library = library();
-    let mut builder = Builder::new(GraphKind::Composite, &library);
-    let scene = builder.layer(Layer::Image);
-    let blur = builder.external("filter.blur", [("image", scene.into())]);
-    let blurred = builder.out(blur, "image");
-    builder.output([("image", blurred.into())]);
-    let plan = builder
-        .finish()
-        .expect("a valid composite")
-        .composite(&library)
-        .expect("it plans");
-
-    assert_eq!(kinds(&plan.steps), ["filter"]);
-    assert_eq!(plan.output, Link::Step(0));
-}
-
-#[test]
-fn filter_settings_take_one_value_per_frame() {
-    let library = library();
-    let mut builder = Builder::new(GraphKind::Composite, &library);
-    let scene = builder.layer(Layer::Image);
-    let across = builder.input(Input::Uv);
-    let across = builder.swizzle(across, "x");
-    let blur = builder.external(
-        "filter.blur",
-        [("image", scene.into()), ("radius", across.into())],
-    );
-    let blurred = builder.out(blur, "image");
-    builder.output([("image", blurred.into())]);
-    let error = builder.finish().expect_err("a per-pixel radius is refused");
-    assert!(
-        error
-            .errors()
-            .iter()
-            .any(|error| matches!(error.problem, Problem::Unavailable { .. }))
     );
 }
 

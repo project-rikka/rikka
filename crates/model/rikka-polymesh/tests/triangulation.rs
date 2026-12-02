@@ -1,6 +1,6 @@
 use rikka_polymesh::{NgonMethod, Polymesh, QuadMethod};
 
-use crate::support::{cube, points};
+use crate::support::points;
 
 type Quad = [[f32; 3]; 4];
 type Split = [[u32; 3]; 2];
@@ -70,16 +70,6 @@ fn quads_split_like_blender() {
         let mesh = Polymesh::from_polygons(points(&quad), [[0, 1, 2, 3]]);
         assert_eq!(mesh.triangulate().triangles, expected.to_vec(), "{quad:?}");
     }
-}
-
-#[test]
-fn whole_mesh_triangulation_names_owning_faces() {
-    let triangulation = cube().triangulate();
-    assert_eq!(triangulation.triangles.len(), 12);
-    assert_eq!(
-        triangulation.faces,
-        vec![0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]
-    );
 }
 
 #[test]

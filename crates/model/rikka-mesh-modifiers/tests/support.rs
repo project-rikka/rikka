@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::fs;
 use std::sync::Arc;
 
 use glam::{Mat4, Vec2, Vec3};
@@ -6,24 +8,59 @@ use rikka_mesh_modifiers::{
     TextureRef, evaluate,
 };
 use rikka_polymesh::Polymesh;
+use serde::Deserialize;
+use serde_json::Value;
 
-pub(crate) const TOLERANCE: f32 = 1.0e-5;
+const TOLERANCE: f32 = 1.0e-5;
 
+const DATA: &str = "crates/model/rikka-mesh-modifiers/tests/data";
+
+pub(crate) fn oracle<T: for<'de> Deserialize<'de>>(file: &str, name: &str) -> T {
+    let path = format!("{DATA}/{file}.json");
+    let text =
+        fs::read_to_string(&path).unwrap_or_else(|error| panic!("failed to read {path}: {error}"));
+    let mut entries: HashMap<String, Value> = serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("failed to parse {path}: {error}"));
+    let entry = entries
+        .remove(name)
+        .unwrap_or_else(|| panic!("{path} has no {name}"));
+    serde_json::from_value(entry)
+        .unwrap_or_else(|error| panic!("failed to decode {name} of {path}: {error}"))
+}
+
+#[derive(Deserialize)]
 pub(crate) struct Oracle {
-    pub(crate) positions: &'static [[f32; 3]],
-    pub(crate) edges: &'static [[u32; 2]],
-    pub(crate) faces: &'static [&'static [u32]],
-    pub(crate) uvs: &'static [[f32; 2]],
-    pub(crate) groups: &'static [&'static [(u32, f32)]],
+    pub(crate) positions: Vec<[f32; 3]>,
+    pub(crate) edges: Vec<[u32; 2]>,
+    pub(crate) faces: Vec<Vec<u32>>,
+    pub(crate) uvs: Vec<[f32; 2]>,
+    pub(crate) groups: Vec<Vec<(u32, f32)>>,
 }
 
+#[derive(Deserialize)]
 pub(crate) struct Fixture {
-    pub(crate) positions: &'static [[f32; 3]],
-    pub(crate) edges: &'static [[u32; 2]],
-    pub(crate) faces: &'static [&'static [u32]],
+    positions: Vec<[f32; 3]>,
+    edges: Vec<[u32; 2]>,
+    faces: Vec<Vec<u32>>,
 }
 
-pub(crate) const CUBE: Fixture = Fixture {
+impl Fixture {
+    pub(crate) fn build(&self) -> Polymesh {
+        build(
+            self.positions.iter().copied().map(Vec3::from).collect(),
+            &self.edges,
+            &self.faces,
+        )
+    }
+}
+
+struct Shape {
+    positions: &'static [[f32; 3]],
+    edges: &'static [[u32; 2]],
+    faces: &'static [&'static [u32]],
+}
+
+const CUBE: Shape = Shape {
     positions: &[
         [-1.0, -1.0, -1.0],
         [1.0, -1.0, -1.0],
@@ -58,7 +95,7 @@ pub(crate) const CUBE: Fixture = Fixture {
     ],
 };
 
-pub(crate) const GRID: Fixture = Fixture {
+const GRID: Shape = Shape {
     positions: &[
         [0.0, 0.0, 0.0],
         [0.5, 0.0, 0.0],
@@ -87,7 +124,7 @@ pub(crate) const GRID: Fixture = Fixture {
     faces: &[&[0, 1, 4, 3], &[1, 2, 5, 4], &[3, 4, 7, 6], &[4, 5, 8, 7]],
 };
 
-pub(crate) const CYLINDER: Fixture = Fixture {
+const CYLINDER: Shape = Shape {
     positions: &[],
     edges: &[
         [0, 8],
@@ -127,14 +164,18 @@ pub(crate) const CYLINDER: Fixture = Fixture {
     ],
 };
 
-pub(crate) fn build(positions: Vec<Vec3>, edges: &[[u32; 2]], faces: &[&[u32]]) -> Polymesh {
+pub(crate) fn build(
+    positions: Vec<Vec3>,
+    edges: &[[u32; 2]],
+    faces: &[impl AsRef<[u32]>],
+) -> Polymesh {
     let mut mesh = Polymesh {
         positions,
         edges: edges.to_vec(),
         ..Polymesh::default()
     };
     for face in faces {
-        mesh.corner_verts.extend_from_slice(face);
+        mesh.corner_verts.extend_from_slice(face.as_ref());
         mesh.face_offsets.push(mesh.corner_verts.len() as u32);
     }
     mesh.ensure_edges();
@@ -146,17 +187,33 @@ pub(crate) fn build(positions: Vec<Vec3>, edges: &[[u32; 2]], faces: &[&[u32]]) 
     mesh
 }
 
-pub(crate) fn fixture(fixture: &Fixture) -> Polymesh {
-    let positions = match fixture.positions.is_empty() {
+fn shape(shape: &Shape) -> Polymesh {
+    let positions = match shape.positions.is_empty() {
         true => (0..16)
             .map(|index| {
                 let angle = (index % 8) as f32 * std::f32::consts::FRAC_PI_4;
                 Vec3::new(angle.cos(), angle.sin(), (index / 8) as f32)
             })
             .collect(),
-        false => fixture.positions.iter().copied().map(Vec3::from).collect(),
+        false => shape.positions.iter().copied().map(Vec3::from).collect(),
     };
-    build(positions, fixture.edges, fixture.faces)
+    build(positions, shape.edges, shape.faces)
+}
+
+pub(crate) fn cube() -> Polymesh {
+    shape(&CUBE)
+}
+
+pub(crate) fn grid() -> Polymesh {
+    shape(&GRID)
+}
+
+pub(crate) fn cylinder() -> Polymesh {
+    shape(&CYLINDER)
+}
+
+pub(crate) fn grid_with(positions: Vec<Vec3>) -> Polymesh {
+    build(positions, GRID.edges, GRID.faces)
 }
 
 pub(crate) fn moved(mut mesh: Polymesh, offset: Vec3, scale: Vec3) -> Polymesh {
@@ -292,12 +349,11 @@ pub(crate) fn assert_close(actual: &[Vec3], expected: &[[f32; 3]]) {
 }
 
 pub(crate) fn assert_matches(mesh: &Polymesh, oracle: &Oracle) {
-    assert_close(&mesh.positions, oracle.positions);
+    assert_close(&mesh.positions, &oracle.positions);
     let faces: Vec<Vec<u32>> = (0..mesh.face_count())
         .map(|face| mesh.face_verts(face).to_vec())
         .collect();
-    let expected: Vec<Vec<u32>> = oracle.faces.iter().map(|face| face.to_vec()).collect();
-    assert_eq!(faces, expected, "faces");
+    assert_eq!(faces, oracle.faces, "faces");
 }
 
 pub(crate) fn assert_edges(mesh: &Polymesh, oracle: &Oracle) {
@@ -328,15 +384,10 @@ pub(crate) fn assert_uvs(mesh: &Polymesh, name: &str, expected: &[[f32; 2]]) {
     }
 }
 
+#[derive(Deserialize)]
 pub(crate) struct Probe {
-    pub(crate) positions: &'static [[f32; 3]],
-    pub(crate) groups: &'static [&'static [(u32, f32)]],
-    pub(crate) uvs: &'static [[f32; 2]],
-    pub(crate) sharp_edges: &'static [bool],
-    pub(crate) bevel_weights: &'static [f32],
-    pub(crate) sharp_faces: &'static [bool],
-    pub(crate) colors: &'static [[f32; 4]],
-    pub(crate) normals: &'static [[f32; 3]],
+    pub(crate) positions: Vec<[f32; 3]>,
+    pub(crate) groups: Vec<Vec<(u32, f32)>>,
 }
 
 pub(crate) fn placement(location: [f32; 3], rotation: [f32; 3], scale: [f32; 3]) -> Mat4 {
@@ -348,7 +399,7 @@ pub(crate) fn placement(location: [f32; 3], rotation: [f32; 3], scale: [f32; 3])
         * Mat4::from_scale(Vec3::from(scale))
 }
 
-pub(crate) fn assert_groups(mesh: &Polymesh, expected: &[&[(u32, f32)]]) {
+pub(crate) fn assert_groups(mesh: &Polymesh, expected: &[Vec<(u32, f32)>]) {
     assert_eq!(mesh.point_count(), expected.len(), "point count");
     for (point, expected) in expected.iter().enumerate() {
         let actual = mesh
@@ -362,7 +413,7 @@ pub(crate) fn assert_groups(mesh: &Polymesh, expected: &[&[(u32, f32)]]) {
             expected.len(),
             "point {point}: {actual:?} != {expected:?}"
         );
-        for &(group, weight) in expected.iter() {
+        for &(group, weight) in expected {
             let found = mesh.vertex_groups.weight(point, group);
             assert!(
                 (found - weight).abs() < TOLERANCE,

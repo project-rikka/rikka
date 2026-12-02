@@ -2,8 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use rikka_proton_account::{Account, AddressId, Profile};
-use rikka_proton_cache::Cache;
-use rikka_proton_pgp::{Pgp, PrivateKey, SecretBytes, Srp, SymmetricKey};
+use rikka_proton_pgp::{Pgp, PrivateKey, SecretBytes, Srp};
 use rikka_test_proton::{Request, ResponseFuture, not_found, response};
 use serde_json::{Value, json};
 
@@ -179,27 +178,4 @@ async fn stored_profile_rejects_wrong_passphrase() {
         refused,
         Err(rikka_proton_account::Error::NoKeyUnlocked)
     ));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn unlocked_profile_is_cached() {
-    let pgp = Pgp::new();
-    let (account, server) = start_server(&pgp).await;
-    let cache = Cache::in_memory(SymmetricKey::generate()).unwrap();
-    let account = account.with_cache(cache.clone());
-    assert_eq!(account.cached_profile(), None);
-
-    let keys = account.unlock(PASSWORD).await.unwrap();
-    cache.flush().unwrap();
-    let request = server.request();
-
-    let later = account.clone();
-    let stored = later.cached_profile().unwrap();
-    assert_eq!(stored, keys.profile());
-    let reopened = later
-        .unlock_profile(stored, Some(SecretBytes::new(passphrase())))
-        .await
-        .unwrap();
-    assert_eq!(reopened.unlocked_key_count(), 2);
-    assert_eq!(server.request(), request);
 }

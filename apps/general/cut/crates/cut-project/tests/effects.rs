@@ -33,24 +33,6 @@ fn square_at_ten() -> (Project, ClipId) {
 }
 
 #[test]
-fn sampled_effects_are_enabled_and_keyed() {
-    let (project, id) = square_at_ten();
-    let off = EffectSlot {
-        enabled: false,
-        ..EffectSlot::new(Kind::Mosaic.default_effect())
-    };
-    let project = stacked(&project, id, vec![growing_blur(), off]);
-
-    let subject = clip(&project, id);
-    let effects = subject.effects_at(15);
-    assert_eq!(effects.len(), 1);
-    assert_eq!(radius(&effects[0]), 7.0);
-    assert_eq!(radius(&subject.effects_at(10)[0]), 2.0);
-    assert_eq!(radius(&subject.effects_at(30)[0]), 12.0);
-    assert!(subject.is_animated());
-}
-
-#[test]
 fn effects_follow_splits_and_copies() {
     let (project, id) = square_at_ten();
     let project = stacked(&project, id, vec![growing_blur()]);

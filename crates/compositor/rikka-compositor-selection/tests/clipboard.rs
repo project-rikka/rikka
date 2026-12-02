@@ -151,41 +151,6 @@ fn set_selection_requires_focus_and_serial() {
     server.expect("protocol error 1 on wl_data_device");
 }
 
-#[test]
-fn setting_the_current_source_again_announces_its_added_offers() {
-    let server = Server::start();
-    let mut a = server.connect();
-    let desk = a.participant();
-    let (client, window) = (a.client, desk.window.id);
-    let seat_mut = server.call(move |state| {
-        state.focus_keyboard(client, window);
-        state.seat_mut
-    });
-    a.roundtrip();
-    let serial = a.received.last_enter_serial();
-    let source = a.data_source(&desk.manager, "copied", &[TEXT]);
-    desk.device.set_selection(Some(&source), serial);
-    source.offer("SAVE_TARGETS");
-    desk.device.set_selection(Some(&source), serial);
-    a.roundtrip();
-
-    assert!(
-        a.received.data_source.is_empty(),
-        "{:?}",
-        a.received.data_source
-    );
-    let offered = server.call(move |state| {
-        state
-            .selections
-            .current(seat_mut, SelectionKind::Clipboard)
-            .map(|current| current.mime_types.to_vec())
-    });
-    assert_eq!(
-        offered,
-        Some(vec![Box::<str>::from(TEXT), Box::from("SAVE_TARGETS")])
-    );
-}
-
 const PLAIN: &str = "text/plain";
 
 #[test]

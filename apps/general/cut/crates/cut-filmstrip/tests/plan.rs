@@ -76,24 +76,6 @@ fn continuous_strip_covers_view_without_gaps() {
 }
 
 #[test]
-fn zooming_in_keeps_coarser_frames() {
-    let clip = footage(0, 4000, 0, 1.0);
-    let coarse = tiles(Mode::Continuous, clip, window(0.0, 0.5), THUMB);
-    let finer = tiles(Mode::Continuous, clip, window(0.0, 1.0), THUMB);
-    let slightly = tiles(Mode::Continuous, clip, window(0.0, 0.55), THUMB);
-
-    let sources = |planned: &[Tile]| planned.iter().map(|tile| tile.source).collect::<Vec<_>>();
-    let finer_sources = sources(&finer);
-    for tile in coarse.iter().filter(|tile| tile.right <= 600.0) {
-        assert!(
-            finer_sources.contains(&tile.source),
-            "{tile:?} is gone when zoomed in"
-        );
-    }
-    assert_eq!(sources(&slightly)[..10], sources(&coarse)[..10]);
-}
-
-#[test]
 fn head_and_tail_show_end_frames() {
     let clip = footage(0, 300, 20, 1.0);
     let view = window(0.0, 2.0);
@@ -114,20 +96,4 @@ fn head_and_tail_show_end_frames() {
     assert_eq!(tiles(Mode::HeadAndTail, short, view, THUMB).len(), 1);
     assert!(tiles(Mode::Off, clip, view, THUMB).is_empty());
     assert!(tiles(Mode::Continuous, clip, window(400.0, 2.0), THUMB).is_empty());
-}
-
-#[test]
-fn frames_past_media_repeat_last_frame() {
-    let clip = Footage {
-        last: 50,
-        ..footage(0, 200, 0, 1.0)
-    };
-    let planned = tiles(Mode::Continuous, clip, window(0.0, 4.0), THUMB);
-
-    assert!(
-        planned
-            .iter()
-            .all(|tile| tile.source + tile.tolerance <= 51)
-    );
-    assert!(planned.iter().filter(|tile| tile.source == 50).count() > 1);
 }

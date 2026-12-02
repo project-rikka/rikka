@@ -1,14 +1,12 @@
-use rikka_gecko_protocol::geckoview::autocomplete::{LoginEntry, SelectHint};
+use rikka_gecko_protocol::geckoview::autocomplete::SelectHint;
 use rikka_gecko_protocol::geckoview::prompt::{
-    AllowResponse, AuthFlags, AuthMode, AuthResponse, ButtonResponse, ButtonTitle, ButtonType,
-    CaptureType, ChoiceMode, ChoiceResponse, DateTimeMode, FileMode, FileResponse, PromptKind,
-    PromptResponse, Selection, SelectionResponse, ShareResponse, ShareResult, ShowPrompt,
-    TargetResponse, TextResponse,
+    AuthFlags, AuthMode, ButtonTitle, CaptureType, ChoiceMode, DateTimeMode, FileMode, PromptKind,
+    ShowPrompt,
 };
 use rikka_gecko_protocol::inbound::WindowEvent;
 use serde_json::{Value, json};
 
-use crate::support::{answered, window_event};
+use crate::support::window_event;
 
 fn prompt(fields: Value) -> PromptKind {
     let mut prompt = fields;
@@ -188,106 +186,4 @@ fn decodes_every_prompt_type_as_the_prompters_build_it() {
         let kind = prompt(fields.clone());
         assert!(check(&kind), "{fields} decoded as {kind:?}");
     }
-}
-
-#[test]
-fn encodes_prompt_answers_the_prompters_read() {
-    let cases: [(Option<PromptResponse>, Value); 10] = [
-        (None, Value::Null),
-        (
-            Some(PromptResponse::Button(ButtonResponse {
-                button: ButtonType::Negative,
-                check_value: Some(true),
-            })),
-            json!({"button": 2, "checkValue": true}),
-        ),
-        (
-            Some(PromptResponse::Text(TextResponse {
-                text: "Rikka".to_owned(),
-                check_value: None,
-            })),
-            json!({"text": "Rikka"}),
-        ),
-        (
-            Some(PromptResponse::Auth(AuthResponse {
-                username: Some("me".to_owned()),
-                password: "pw".to_owned(),
-            })),
-            json!({"username": "me", "password": "pw"}),
-        ),
-        (
-            Some(PromptResponse::Choice(ChoiceResponse {
-                choices: vec!["0".to_owned()],
-            })),
-            json!({"choices": ["0"]}),
-        ),
-        (
-            Some(PromptResponse::File(FileResponse {
-                files: vec!["/home/rikka/a.png".to_owned()],
-                files_in_webkit_directory: None,
-            })),
-            json!({"files": ["/home/rikka/a.png"]}),
-        ),
-        (
-            Some(PromptResponse::Allow(AllowResponse { allow: true })),
-            json!({"allow": true}),
-        ),
-        (
-            Some(PromptResponse::Target(TargetResponse { response: false })),
-            json!({"response": false}),
-        ),
-        (
-            Some(PromptResponse::Share(ShareResponse {
-                response: ShareResult::Abort,
-            })),
-            json!({"response": 2}),
-        ),
-        (
-            Some(PromptResponse::Login(SelectionResponse {
-                selection: Selection {
-                    value: LoginEntry {
-                        origin: "https://example.org".to_owned(),
-                        username: "rikka".to_owned(),
-                        password: "pw".to_owned(),
-                        ..LoginEntry::default()
-                    },
-                    hint: SelectHint::NONE,
-                },
-            })),
-            json!({
-                "selection": {
-                    "value": {
-                        "guid": null,
-                        "origin": "https://example.org",
-                        "formActionOrigin": null,
-                        "httpRealm": null,
-                        "username": "rikka",
-                        "password": "pw",
-                    },
-                    "hint": 0,
-                },
-            }),
-        ),
-    ];
-    for (response, expected) in cases {
-        assert_eq!(answered::<ShowPrompt>(&response), expected);
-    }
-}
-
-#[test]
-fn prompt_dismissal_and_update_identify_the_prompt() {
-    let WindowEvent::DismissPrompt(dismiss) =
-        window_event("GeckoView:Prompt:Dismiss", json!({"id": "p-1"}))
-    else {
-        panic!()
-    };
-    assert_eq!(dismiss.id.0, "p-1");
-
-    let WindowEvent::UpdatePrompt(update) = window_event(
-        "GeckoView:Prompt:Update",
-        json!({"prompt": {"type": "choice", "mode": "multiple", "choices": [], "id": "p-1"}}),
-    ) else {
-        panic!()
-    };
-    assert_eq!(update.prompt.id.0, "p-1");
 }

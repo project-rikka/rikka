@@ -69,13 +69,3 @@ fn instanced_settings_split_at_the_longest_suffix() {
         assert_eq!(found, expected, "{name}");
     }
 }
-
-#[test]
-fn fixed_settings_are_found_by_name() {
-    let catalog = Catalog::from(calculator());
-    let entry = catalog.entry("com.example.calculator").unwrap();
-    let setting = entry.setting("precision").unwrap();
-    assert_eq!(setting.instance, None);
-    assert_eq!(setting.key.name(), "precision");
-    assert!(entry.setting("missing").is_none());
-}

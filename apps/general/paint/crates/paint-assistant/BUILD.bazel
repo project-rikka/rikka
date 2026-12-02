@@ -45,13 +45,7 @@ rikka_test(
     name = "main",
     deps = [
         ":paint-assistant",
-        "//apps/general/paint/crates/paint-document",
-        "//crates/ai/rikka-tool",
-        "//crates/foundation/rikka-dirs",
-        "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-image-edit",
-        "//crates/graphics/rikka-psd",
         "@crates//:serde_json",
-        "@crates//:tokio",
     ],
 )

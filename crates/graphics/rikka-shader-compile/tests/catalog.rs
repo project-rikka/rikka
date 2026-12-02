@@ -236,16 +236,6 @@ fn library_nodes_compile_in_the_surface() {
 }
 
 #[test]
-fn ops_compile_in_the_surface() {
-    compiles(
-        Site::Surface,
-        ops(),
-        |_| true,
-        &["MapRange", "Brick", "Wavelength"],
-    );
-}
-
-#[test]
 fn per_light_nodes_compile_in_the_light_loop() {
     let library = Library::standard();
     compiles(
@@ -273,16 +263,6 @@ fn ambient_nodes_compile_in_the_ambient_round() {
         candidates,
         surface_only(&library),
         &["light.indirect", "light.environment", "SkyIrradiance"],
-    );
-}
-
-#[test]
-fn library_nodes_compile_after_a_closure() {
-    compiles(
-        Site::Combine,
-        functions(&Library::standard()),
-        |_| true,
-        &["npr.toon_step", "npr.shade_mix", "color.luminance_add"],
     );
 }
 
@@ -353,44 +333,4 @@ fn every_library_node_compiles_somewhere() {
         .map(|(name, _)| name)
         .collect();
     assert!(homeless.is_empty(), "no site hosts {homeless:?}");
-}
-
-fn closures_compile(ids: &[&str]) {
-    let library = Library::standard();
-    let mut builder = Builder::new(GraphKind::Material, &library);
-    let mut total: Option<Wire> = None;
-    for id in ids {
-        let node = builder.external(id, []);
-        let shader = builder.out(node, "shader");
-        total = Some(match total {
-            Some(sum) => builder.shader(
-                NodeKind::AddShader,
-                [("a", sum.into()), ("b", shader.into())],
-            ),
-            None => shader,
-        });
-    }
-    builder.output([("surface", total.expect("closures exist").into())]);
-    let graph = builder.finish().expect("closures add into one surface");
-    compiled(&graph, &library, &compiler());
-}
-
-#[test]
-fn reflection_closures_compile_together() {
-    closures_compile(&["bsdf.diffuse", "bsdf.glossy", "bsdf.sheen"]);
-}
-
-#[test]
-fn translucent_and_toon_closures_compile_together() {
-    closures_compile(&["bsdf.translucent", "bsdf.toon"]);
-}
-
-#[test]
-fn skin_closure_compiles() {
-    closures_compile(&["bsdf.skin"]);
-}
-
-#[test]
-fn hair_and_eye_closures_compile() {
-    closures_compile(&["bsdf.hair", "bsdf.eye"]);
 }

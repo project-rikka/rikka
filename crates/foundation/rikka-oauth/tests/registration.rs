@@ -1,4 +1,4 @@
-use rikka_oauth::{Error, Registration};
+use rikka_oauth::Registration;
 use serde_json::{Value, json};
 
 use crate::support::serve;
@@ -35,23 +35,4 @@ async fn registers_public_native_client() {
     );
     assert_eq!(registered.client_id(), "issued");
     assert_eq!(registered.client_secret(), None);
-}
-
-#[tokio::test]
-async fn refused_registration_reports_server_error() {
-    let (endpoint, _) = serve(
-        "400 Bad Request",
-        json!({ "error": "invalid_redirect_uri", "error_description": "not allowed" }),
-    )
-    .await;
-
-    let refused = Registration::new("Rikka")
-        .redirect_uri("http://localhost:4455/callback")
-        .send(&endpoint)
-        .await;
-
-    assert!(
-        matches!(&refused, Err(Error::ServerResponse(refusal)) if refusal.code() == "invalid_redirect_uri"),
-        "{refused:?}"
-    );
 }

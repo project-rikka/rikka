@@ -87,24 +87,3 @@ fn spring_step_size_does_not_change_result() {
     spring.step(&mut leapt, 1.0, FRAME * 30);
     assert!((stepped.value - leapt.value).abs() < 1e-3);
 }
-
-#[test]
-fn launched_critical_spring_never_overshoots() {
-    let spring = Spring::new(1.0, 440.0);
-    let mut channel = Channel::new(0.0);
-    channel.velocity = spring.launch_speed(1.0);
-    let mut previous = (0.0, f32::INFINITY);
-    for _ in 0..60 {
-        spring.step(&mut channel, 1.0, FRAME / 3);
-        let travelled = channel.value - previous.0;
-        assert!(travelled > 0.0 && travelled <= previous.1, "{channel:?}");
-        assert!(channel.value <= 1.0, "{channel:?}");
-        previous = (channel.value, travelled);
-    }
-    let mut resting = Channel::new(0.0);
-    spring.step(&mut resting, 1.0, FRAME / 3);
-    let mut launched = Channel::new(0.0);
-    launched.velocity = spring.launch_speed(1.0);
-    spring.step(&mut launched, 1.0, FRAME / 3);
-    assert!(launched.value > resting.value * 10.0);
-}

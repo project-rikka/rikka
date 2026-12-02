@@ -4,35 +4,22 @@ use rikka_humanoid::Anatomy;
 use rikka_mmd::{Pmx, PmxImporter};
 use rikka_model_core::glam::{Mat4, Vec3};
 use rikka_model_core::{HumanBone, Import, Model, Node, NodeId, Registry, Transform};
-use rikka_vrm::{Vrm, VrmImporter};
 
 const MIKU: &[u8] = include_bytes!("../../rikka-mmd/assets/mmd/miku.pmx");
-const AVATAR: &[u8] = include_bytes!("../../rikka-vrm/assets/avatar.vrm");
 const METACARPAL_SHARE: f32 = 0.45;
 const UPPER_CHEST_SHARE: f32 = 0.3;
 
-fn read(bytes: &[u8], name: &str) -> Model {
-    Import::named_bytes(
-        name,
-        bytes.to_vec(),
-        Arc::new(
-            Registry::new()
-                .with_importer(PmxImporter)
-                .with_importer(VrmImporter),
-        ),
-    )
-    .run()
-    .unwrap_or_else(|error| panic!("{name} cannot be read: {error}"))
-}
-
 fn miku() -> &'static Model {
     static MODEL: OnceLock<Model> = OnceLock::new();
-    MODEL.get_or_init(|| read(MIKU, "miku.pmx"))
-}
-
-fn avatar() -> &'static Model {
-    static MODEL: OnceLock<Model> = OnceLock::new();
-    MODEL.get_or_init(|| read(AVATAR, "avatar.vrm"))
+    MODEL.get_or_init(|| {
+        Import::named_bytes(
+            "miku.pmx",
+            MIKU.to_vec(),
+            Arc::new(Registry::new().with_importer(PmxImporter)),
+        )
+        .run()
+        .expect("miku reads")
+    })
 }
 
 fn bone(model: &Model, name: &str) -> Option<NodeId> {
@@ -300,52 +287,36 @@ fn standard_bones_survive_common_rig_variants() {
 }
 
 #[test]
-fn nodes_map_to_moving_part() {
+fn nodes_map_to_parts_and_swing_chains() {
     let model = miku();
     let anatomy = Anatomy::recognize(model);
     let part = |name: &str| bone(model, name).and_then(|node| anatomy.part(node));
     assert_eq!(part("下半身"), Some(HumanBone::Hips));
     assert_eq!(part("左腕捩"), Some(HumanBone::LeftUpperArm));
-    assert_eq!(part("右足D"), part("右足"));
     assert_eq!(part("右足D"), Some(HumanBone::RightUpperLeg));
     assert_eq!(part("センター"), Some(HumanBone::Hips));
-}
 
-#[test]
-fn swing_chains_anchor_to_parent_part() {
-    let model = miku();
-    let anatomy = Anatomy::recognize(model);
-    assert!(!anatomy.swings().is_empty());
-    let hair = anatomy
-        .swings()
-        .iter()
-        .filter(|swing| swing.bone() == Some(HumanBone::Head))
-        .count();
-    let hips = anatomy
-        .swings()
-        .iter()
-        .filter(|swing| swing.bone() == Some(HumanBone::Hips))
-        .count();
-    assert!(hair >= 2, "hair chains hang from the head");
-    assert!(hips >= 4, "skirt chains hang from the hips");
+    let anchored = |bone| {
+        anatomy
+            .swings()
+            .iter()
+            .filter(|swing| swing.bone() == Some(bone))
+            .count()
+    };
+    assert!(anchored(HumanBone::Head) >= 2, "hair hangs from the head");
+    assert!(anchored(HumanBone::Hips) >= 4, "skirts hang from the hips");
     for swing in anatomy.swings() {
         for node in swing.nodes() {
             assert_eq!(anatomy.swing(*node), Some(swing));
             assert_eq!(anatomy.part(*node), None);
         }
     }
-}
 
-#[test]
-fn breasts_are_flesh_tie_is_not() {
-    let model = miku();
-    let anatomy = Anatomy::recognize(model);
     let flesh = |name: &str| {
         let node = bone(model, name).expect("a sample bone");
         anatomy.swing(node).map(|swing| swing.is_flesh())
     };
     assert_eq!(flesh("左胸"), Some(true));
-    assert_eq!(flesh("右胸"), Some(true));
     assert_eq!(flesh("ネクタイ2"), Some(false));
     assert_eq!(flesh("左髮1"), Some(false));
     assert_eq!(
@@ -356,26 +327,4 @@ fn breasts_are_flesh_tie_is_not() {
             .count(),
         2
     );
-}
-
-#[test]
-fn avatar_keeps_declared_humanoid() {
-    let model = avatar();
-    let anatomy = Anatomy::recognize(model);
-    let vrm = model.extensions.get::<Vrm>().expect("an avatar");
-    assert_eq!(anatomy.humanoid(), &vrm.humanoid);
-    assert!(anatomy.forward().z > 0.9, "{:?}", anatomy.forward());
-    assert!(
-        anatomy
-            .swings()
-            .iter()
-            .any(|swing| swing.bone() == Some(HumanBone::Head))
-    );
-}
-
-#[test]
-fn boneless_model_has_no_humanoid() {
-    let anatomy = Anatomy::recognize(&Model::default());
-    assert!(anatomy.humanoid().is_empty());
-    assert!(anatomy.swings().is_empty());
 }

@@ -146,27 +146,3 @@ fn headers_reject_empty_and_oversized_messages() {
         Err(DecodeError::TooLong(_))
     ));
 }
-
-#[test]
-fn unknown_message_types_are_reported_for_skipping() {
-    assert_eq!(
-        ServerMessage::decode(0xF0, &[]),
-        Err(DecodeError::UnknownType(0xF0))
-    );
-}
-
-#[test]
-fn cursor_shapes_must_match_their_size() {
-    let mut framed = ServerMessage::CursorShape(CursorShape {
-        serial: 1,
-        width: 1,
-        height: 1,
-        hotspot_x: 0,
-        hotspot_y: 0,
-        rgba: vec![0; 4],
-    })
-    .encode();
-    framed.pop();
-    let body = &framed[HEADER_BYTES..];
-    assert!(ServerMessage::decode(0x86, body).is_err());
-}

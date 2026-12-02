@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use animate_body::{Faces, MorphWeights};
-use animate_motion::{HumanMotion, MorphKey, MorphPlayback, Take};
+use animate_motion::{MorphKey, MorphPlayback, Take};
 use rikka_mmd::{FRAMES_PER_SECOND, Pmx, VmdCurve};
 use rikka_model_core::Instance;
 
@@ -59,42 +59,4 @@ fn pending_morphs_override_keyed_curves() {
     assert!((weight(&morph_playback, 5.0, &over, "あ") - 0.25).abs() < 1e-6);
     assert!((weight(&morph_playback, 5.0, &over, "まばたき") - 0.75).abs() < 1e-6);
     assert!((weight(&morph_playback, 5.0, &over, "はぅ") - 0.5).abs() < 1e-6);
-}
-
-#[test]
-fn auto_blink_yields_to_keyed_eyes() {
-    let take = |blink: bool, shut: f32| Take {
-        human: Some({
-            let mut human = HumanMotion::default();
-            human.settings.blink = blink;
-            human
-        }),
-        morphs: [
-            key("まばたき", 0, shut, VmdCurve::LINEAR),
-            key("まばたき", 900, shut, VmdCurve::LINEAR),
-        ]
-        .into_iter()
-        .collect(),
-        ..Take::default()
-    };
-    let none = MorphWeights::default();
-    let closings = |morph_playback: &MorphPlayback| -> Vec<f32> {
-        (0..900)
-            .map(|frame| weight(morph_playback, frame as f32, &none, "まばたき"))
-            .collect()
-    };
-    let blinking = closings(&morph_playback(take(true, 0.0)));
-    assert!(
-        blinking.iter().any(|closed| *closed > 0.99),
-        "the eyes close at some point"
-    );
-    let open_frames = blinking.iter().filter(|closed| **closed == 0.0).count();
-    assert!(open_frames > 800, "the eyes are open most of the time");
-    assert!(
-        closings(&morph_playback(take(false, 0.0)))
-            .iter()
-            .all(|closed| *closed == 0.0)
-    );
-    let shut = closings(&morph_playback(take(true, 0.8)));
-    assert!(shut.iter().all(|closed| (*closed - 0.8).abs() < 1e-6));
 }

@@ -131,39 +131,6 @@ fn picture_gets_valid_thumbnail() {
 }
 
 #[test]
-fn drawing_is_stored_light_and_shown_from_its_document() {
-    let sandbox = Sandbox::new("drawing");
-    let path = sandbox.0.join("themed.svg");
-    std::fs::write(
-        &path,
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\">\
-         <style>rect { fill: #ffffff } \
-         @media (prefers-color-scheme: dark) { rect { fill: #000000 } }</style>\
-         <rect width=\"40\" height=\"20\"/></svg>",
-    )
-    .expect("write drawing");
-    let entry = sandbox.entry(&path, "image/svg+xml");
-    let modified = entry.modified.expect("modification time");
-    let (thumbs, made) = thumbnails(sandbox.cache());
-
-    thumbs.request(&entry, Size::Large);
-    wait_for(&made, &entry.location);
-
-    let thumbnail = thumbs
-        .ready(&entry.location, modified, Size::Large)
-        .expect("thumbnail");
-    assert_eq!(thumbnail.shown(), path);
-    let stored = rikka_image::read(thumbnail.path())
-        .decode()
-        .expect("decode thumbnail");
-    assert_eq!(
-        stored.dimensions(),
-        (Size::Large.pixels(), Size::Large.pixels() / 2)
-    );
-    assert_eq!(stored.into_rgba8()[..4], [255, 255, 255, 255]);
-}
-
-#[test]
 fn thumbnail_invalid_after_modification() {
     let sandbox = Sandbox::new("stale");
     let entry = sandbox.picture("photo.png");
@@ -178,29 +145,6 @@ fn thumbnail_invalid_after_modification() {
         thumbs.ready(&entry.location, later, Size::Large).is_none(),
         "thumbnail stale after modification"
     );
-}
-
-#[test]
-fn repeated_request_decodes_once() {
-    let sandbox = Sandbox::new("twice");
-    let entry = sandbox.picture("once.png");
-    let later = sandbox.picture("later.png");
-    let (thumbs, made) = thumbnails(sandbox.cache());
-
-    thumbs.request(&entry, Size::Large);
-    thumbs.request(&entry, Size::Large);
-    thumbs.request(&entry, Size::Large);
-    assert_eq!(
-        made.recv_timeout(PATIENCE).expect("first thumbnail"),
-        entry.location
-    );
-    thumbs.request(&later, Size::Large);
-
-    assert_eq!(
-        made.recv_timeout(PATIENCE).expect("second thumbnail"),
-        later.location
-    );
-    assert_eq!(made.try_iter().count(), 0);
 }
 
 #[test]

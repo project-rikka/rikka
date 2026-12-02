@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
 use rikka_audio_decode::{Codec, WavDepth};
-use rikka_audio_tags::Error;
 
 use crate::support::{self, Sample};
 
@@ -103,35 +102,6 @@ fn containers_report_codec_and_resolution() {
         assert_eq!(audio.channels, Some(2), "{}", case.name);
         let off = (audio.duration.as_secs_f64() - case.seconds).abs();
         assert!(off < 0.05, "{}: {:?}", case.name, audio.duration);
-    }
-}
-
-#[test]
-fn untagged_formats_are_named() {
-    let dir = support::folder();
-    let cases: [(&str, &[u8], Error); 4] = [
-        (
-            "a.tak",
-            b"tBaK\0\0\0\0\0\0\0\0",
-            Error::Unsupported(Codec::Tak),
-        ),
-        ("b.tta", b"TTA1\x01\0\x02\0", Error::Unsupported(Codec::Tta)),
-        (
-            "c.wma",
-            &[
-                0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62,
-                0xCE, 0x6C, 0, 0,
-            ],
-            Error::Unsupported(Codec::Wma),
-        ),
-        ("d.bin", b"nothing musical here", Error::Unknown),
-    ];
-    for (name, bytes, expected) in cases {
-        let path = dir.path().join(name);
-        std::fs::write(&path, bytes).unwrap();
-        let error = rikka_audio_tags::read(&path).expect_err(name);
-        assert_eq!(error, expected, "{name}");
-        assert!(error.is_unsupported(), "{name}");
     }
 }
 

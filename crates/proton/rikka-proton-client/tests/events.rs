@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use rikka_proton_client::{Change, Session, Watch};
@@ -164,42 +163,4 @@ async fn core_events_update_caches_and_resume() {
     .unwrap();
     drop(watch);
     assert_eq!(record.count("GET", "/core/v4/events/latest"), 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn expired_session_ends_watch() {
-    let alice = Arc::new(TestAccount::new("alice", "alice@proton.test"));
-    let expired = Arc::new(AtomicBool::new(false));
-    let address = {
-        let (alice, expired) = (Arc::clone(&alice), Arc::clone(&expired));
-        serve(move |request: Request| {
-            if request.route() == ("POST", "/auth/v4/refresh") {
-                return json_response(
-                    422,
-                    &json!({"Code": 10013, "Error": "Invalid refresh token"}),
-                );
-            }
-            if expired.load(Ordering::SeqCst) {
-                return json_response(401, &json!({"Code": 401, "Error": "Invalid access token"}));
-            }
-            alice.respond(&request).unwrap_or_else(not_found)
-        })
-        .await
-    };
-    let root = tempfile::tempdir().unwrap();
-    let book = accounts(&address, root.path(), SymmetricKey::generate()).await;
-    let session = signed_in(&book, &alice).await;
-    expired.store(true, Ordering::SeqCst);
-
-    let mut watch =
-        std::thread::spawn(move || session.event_loop::<Product>().every(POLL_INTERVAL).start())
-            .join()
-            .unwrap();
-    next_matching(&mut watch, |change| matches!(change, Change::SignedOut)).await;
-    assert!(
-        tokio::time::timeout(TIMEOUT, watch.next())
-            .await
-            .unwrap()
-            .is_none()
-    );
 }

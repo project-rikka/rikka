@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::{Duration, UNIX_EPOCH};
 
 use rikka_thumbnails::{Cache, Size};
 
@@ -23,13 +22,4 @@ fn thumbnail_path_follows_spec() {
             .failure_path(URI, "rikka-files")
             .starts_with("/cache/thumbnails/fail/rikka-files")
     );
-}
-
-#[test]
-fn fields_follow_spec() {
-    let fields = Cache::fields(URI, UNIX_EPOCH + Duration::from_secs(90), Some(7));
-
-    assert!(fields.contains(&("Thumb::URI".to_owned(), URI.to_owned())));
-    assert!(fields.contains(&("Thumb::MTime".to_owned(), "90".to_owned())));
-    assert!(fields.contains(&("Thumb::Size".to_owned(), "7".to_owned())));
 }

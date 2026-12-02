@@ -1,11 +1,9 @@
-use std::time::Duration;
-
-use rikka_gpu::Pixels;
 use rikka_renderer::{DmabufSpec, Node, Renderer, Scene};
 use rikka_types::{Color, Rect};
 use rikka_video::{
     Coded, Feed, LiveCodec, LiveDecoder, PacketConfig, ParameterSets, VideoCodec, VideoPackets,
 };
+use std::time::Duration;
 
 use super::{ARGB8888, exported, paint, spec_of, video_renderer};
 
@@ -17,10 +15,6 @@ const FRAMES: u32 = 24;
 const REQUESTED: u32 = 8;
 const RETUNED: u32 = 16;
 const SQUARE: f32 = 240.0;
-const STRIPED: (u32, u32) = (960, 540);
-const SHRUNK: (u32, u32) = (320, 180);
-const MOST_STRIPE_CONTRAST: f64 = 128.0;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Unit {
     Parameters,
@@ -177,80 +171,4 @@ fn dmabuf_stream_keys_only_on_request() {
     if streamed.is_empty() {
         eprintln!("no codec is streamed from dmabufs on this GPU; nothing was checked");
     }
-}
-
-fn stripes((width, height): (u32, u32)) -> Vec<u8> {
-    (0..width * height)
-        .flat_map(|pixel| {
-            let level = if pixel % width % 2 == 0 { 0 } else { 255 };
-            [level, level, level, 255]
-        })
-        .collect()
-}
-
-fn contrast(picture: &[u8], (width, height): (u32, u32)) -> f64 {
-    let rows = height / 4..height * 3 / 4;
-    let columns = width / 4..width * 3 / 4;
-    let count = rows.len() * (columns.len() - 1);
-    let sum: f64 = rows
-        .flat_map(|y| {
-            columns.clone().skip(1).map(move |x| {
-                let at = |x: u32| f64::from(picture[((y * width + x) * 4 + 1) as usize]);
-                (at(x) - at(x - 1)).abs()
-            })
-        })
-        .sum();
-    sum / count as f64
-}
-
-#[test]
-fn downscaled_dmabuf_averages_fine_detail() {
-    let Some(mut renderer) = video_renderer() else {
-        return;
-    };
-    let Some(mut exported) = exported(&mut renderer, STRIPED) else {
-        return;
-    };
-    let texture = renderer
-        .textures()
-        .create(Pixels::rgba8(STRIPED.0, STRIPED.1, stripes(STRIPED)))
-        .expect("the stripes upload");
-    let mut scene = Scene::new();
-    scene.insert(Node::image(
-        Rect::new(0.0, 0.0, STRIPED.0 as f32, STRIPED.1 as f32),
-        texture,
-    ));
-    paint(&mut renderer, &mut scene, &mut exported);
-    let Some((codec, mut encoder)) = STREAMED.into_iter().find_map(|codec| {
-        opened(&renderer, interactive(codec, SHRUNK).bitrate(BITRATE * 2))
-            .map(|encoder| (codec, encoder))
-    }) else {
-        return;
-    };
-    let (planes, modifier) = spec_of(&exported);
-    let spec = DmabufSpec {
-        width: STRIPED.0,
-        height: STRIPED.1,
-        fourcc: ARGB8888,
-        modifier,
-        planes: &planes,
-    };
-    let imported = encoder
-        .import(&spec)
-        .expect("the dmabuf imports for compute");
-    let out = encoder
-        .encode_imported(&imported, Duration::ZERO)
-        .expect("an access unit");
-    let mut decoder = LiveDecoder::open(live_codec(codec)).expect("a live decoder");
-    let shown = decoder
-        .decode(&out[0].data, None)
-        .expect("the access unit decodes")
-        .pop()
-        .expect("a picture");
-    assert_eq!((shown.width, shown.height), SHRUNK);
-    let contrast = contrast(&shown.rgba, SHRUNK);
-    assert!(
-        contrast < MOST_STRIPE_CONTRAST,
-        "one-pixel stripes shrunk threefold keep {contrast:.0} of 255 contrast"
-    );
 }

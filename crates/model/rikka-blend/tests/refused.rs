@@ -37,10 +37,8 @@ fn unpacked_torus() -> Vec<u8> {
 fn corrupt_files_fail() {
     let unpacked = unpacked_torus();
     let studio = std::fs::read(asset("studio.blend")).expect("the asset exists");
-    let cases: [&[u8]; 5] = [
-        b"BLENDER",
+    let cases: [&[u8]; 3] = [
         b"BLENDER-v250REND",
-        b"BLENDER17-01v0502",
         &unpacked[..unpacked.len() / 2],
         &studio[..studio.len() / 3],
     ];

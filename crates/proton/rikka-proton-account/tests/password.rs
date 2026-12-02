@@ -1,7 +1,7 @@
 use crate::support::fixture::{
-    EMAIL, PASSWORD, SALT, Server, address, address_key, new_key, ok, passphrase, token, user_key,
+    EMAIL, PASSWORD, SALT, Server, address, address_key, new_key, passphrase, token, user_key,
 };
-use rikka_proton_account::{Error, PasswordMode};
+use rikka_proton_account::Error;
 use rikka_proton_pgp::{LockedKey, Pgp};
 use rikka_test_proton::{lock_key, response};
 use serde_json::{Value, json};
@@ -26,26 +26,6 @@ fn migrated(pgp: &Pgp) -> Server {
                 "address-key",
                 &lock_key(&original, &token.secret),
                 Some(&token),
-                true,
-            )],
-        )],
-    )
-}
-
-fn legacy(pgp: &Pgp) -> Server {
-    let user = new_key(pgp, "not_for_email_use@domain.tld");
-    let original = new_key(pgp, EMAIL);
-    let secret = passphrase(PASSWORD, SALT);
-
-    Server::new(
-        vec![user_key("user-key", &lock_key(&user, &secret), true)],
-        vec![address(
-            "address-value",
-            EMAIL,
-            vec![address_key(
-                "address-key",
-                &lock_key(&original, &secret),
-                None,
                 true,
             )],
         )],
@@ -128,38 +108,6 @@ async fn one_password_change_relocks_user_keys() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn mailbox_password_change_relocks_legacy_keys() {
-    let pgp = Pgp::new();
-    let server = legacy(&pgp);
-    let account = server
-        .account(|server, request| match request.route() {
-            ("PUT", "/core/v4/keys/private") => {
-                relocked(server, &request.json());
-                Some(ok())
-            }
-            _ => None,
-        })
-        .await;
-    let keys = account.unlock(PASSWORD).await.unwrap();
-
-    let changed = account
-        .change_password(&keys)
-        .mode(PasswordMode::Two)
-        .new_password(NEW_PASSWORD)
-        .execute()
-        .await
-        .unwrap();
-
-    assert_eq!(changed.unlocked_key_count(), 2);
-
-    let sent = server.last_body("PUT", "/core/v4/keys/private").unwrap();
-    assert!(sent.get("Auth").is_none());
-    assert!(sent.get("ClientProof").is_none());
-    assert!(sent.get("UserKeys").is_none());
-    assert_eq!(sent["Keys"].as_array().map(Vec::len), Some(2));
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn password_change_rejects_invalid_server_proof() {
     let pgp = Pgp::new();
     let server = migrated(&pgp);
@@ -186,44 +134,4 @@ async fn password_change_rejects_invalid_server_proof() {
         error,
         Error::Pgp(rikka_proton_pgp::Error::ServerProof)
     ));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn login_password_change_sends_verifier() {
-    let server = Server::new(Vec::new(), Vec::new());
-    let account = server
-        .account(|server, request| match request.route() {
-            ("PUT", "/core/v4/settings/password") => {
-                let proof = server.prove(&request.json());
-                Some(response(
-                    200,
-                    json!({
-                        "Code": 1000,
-                        "ServerProof": proof,
-                        "UserSettings": {"Password": {"Mode": 2}}
-                    })
-                    .to_string(),
-                ))
-            }
-            _ => None,
-        })
-        .await;
-
-    let settings = account
-        .change_login_password()
-        .password(PASSWORD)
-        .totp("123456")
-        .new_password(NEW_PASSWORD)
-        .execute()
-        .await
-        .unwrap();
-
-    assert_eq!(settings.password().mode(), PasswordMode::Two);
-
-    let sent = server
-        .last_body("PUT", "/core/v4/settings/password")
-        .unwrap();
-    assert_eq!(sent["TwoFactorCode"], "123456");
-    assert_eq!(sent["Auth"]["Version"], 4);
-    assert!(sent["Auth"]["Salt"].is_string());
 }

@@ -116,10 +116,3 @@ fn shared_plan_uses_source_rate_f32() {
         plan(SampleFormat::F32, 352_800, 2, Carriage::DsdToPcm)
     );
 }
-
-#[test]
-fn dsd_support_lists_rates() {
-    let support = usb_dac().dsd();
-    assert_eq!(support.native, [2_822_400, 5_644_800, 11_289_600]);
-    assert_eq!(support.dop, [2_822_400, 5_644_800]);
-}

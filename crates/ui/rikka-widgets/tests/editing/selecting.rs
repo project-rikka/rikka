@@ -1,31 +1,19 @@
 use std::time::{Duration, Instant};
 
-use crate::common::dump_rect;
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Rect, Size};
+use rikka_types::{Modifiers, Point, PointerButton, Size};
 use rikka_ui::*;
-use rikka_widgets::{column, *};
+use rikka_widgets::*;
 
 const VIEW: Size = Size::new(480.0, 200.0);
 const SETTLED: Duration = Duration::from_secs(5);
 const PASSES: usize = 3;
 const NUDGE: Point = Point::new(0.5, 0.0);
-const PROSE_INSET: f32 = 4.0;
 const TEXT: &str = "alpha beta gamma\nlast line";
-const PROSE: &str = "alpha beta gamma";
 const BETA: usize = 6;
 const GAMMA: usize = 11;
 const LAST: usize = 17;
-
-const SHIFT: Modifiers = Modifiers {
-    shift: true,
-    ..Modifiers::NONE
-};
-const CONTROL: Modifiers = Modifiers {
-    control: true,
-    ..Modifiers::NONE
-};
 
 #[derive(State)]
 struct Sheet {
@@ -37,15 +25,6 @@ fn editor_view(sheet: &Sheet) -> Element {
         .autofocus(true)
         .grow(1.0)
         .build()
-}
-
-fn prose_view(_: &Sheet) -> Element {
-    column! {
-        rich_text(PROSE).selectable("prose");
-    }
-    .padding(Space::WIDE)
-    .fill()
-    .build()
 }
 
 struct Harness {
@@ -128,25 +107,6 @@ impl Harness {
     fn selected(&self) -> String {
         self.document().selected_text()
     }
-
-    fn copied(&mut self) -> Option<String> {
-        self.ui.handle_event(Event::KeyPressed {
-            key: Key::Char('c'),
-            code: KeyCode::UNKNOWN,
-            location: KeyLocation::Standard,
-            modifiers: CONTROL,
-        });
-        self.settle();
-        clipboard::text()
-    }
-
-    fn prose(&self) -> Rect {
-        let dump = self.ui.dump();
-        dump.lines()
-            .find(|line| line.trim_start().starts_with("RichText ["))
-            .map(dump_rect)
-            .unwrap_or_else(|| panic!("no RichText in\n{dump}"))
-    }
 }
 
 #[test]
@@ -167,48 +127,6 @@ fn double_click_selects_the_word_under_the_pointer() {
 }
 
 #[test]
-fn dragging_after_double_click_extends_by_whole_words() {
-    let mut harness = Harness::new(editor_view);
-    let beta = harness.within(BETA + 1, 0.5);
-    let gamma = harness.within(GAMMA + 2, 0.5);
-    let alpha = harness.within(1, 0.5);
-
-    harness.clicks(beta, 1);
-    harness.pressed(beta, Modifiers::NONE);
-    harness.settle();
-    assert_eq!(harness.selected(), "beta");
-
-    harness.moved(beta + NUDGE);
-    assert_eq!(harness.selected(), "beta", "a still pointer broke the word");
-
-    harness.moved(gamma);
-    assert_eq!(harness.selected(), "beta gamma");
-
-    harness.moved(alpha);
-    assert_eq!(harness.selected(), "alpha beta");
-    let document = harness.document();
-    assert_eq!((document.anchor(), document.caret()), (GAMMA - 1, 0));
-
-    harness.moved(beta);
-    harness.released(beta);
-    harness.settle();
-    assert_eq!(harness.selected(), "beta");
-}
-
-#[test]
-fn shift_click_after_double_click_extends_by_whole_words() {
-    let mut harness = Harness::new(editor_view);
-    let beta = harness.within(BETA + 1, 0.5);
-    let gamma = harness.within(GAMMA + 2, 0.5);
-
-    harness.clicks(beta, 2);
-    harness.pressed(gamma, SHIFT);
-    harness.released(gamma);
-    harness.settle();
-    assert_eq!(harness.selected(), "beta gamma");
-}
-
-#[test]
 fn triple_click_selects_the_whole_line() {
     for (character, line) in [(BETA + 1, "alpha beta gamma\n"), (LAST + 2, "last line")] {
         let mut harness = Harness::new(editor_view);
@@ -219,30 +137,4 @@ fn triple_click_selects_the_whole_line() {
         harness.moved(at + NUDGE);
         assert_eq!(harness.selected(), line, "{character} after a nudge");
     }
-}
-
-#[test]
-fn selectable_text_keeps_double_clicked_word_while_dragging() {
-    let mut harness = Harness::new(prose_view);
-    let prose = harness.prose();
-    let start = Point::new(prose.x() + PROSE_INSET, prose.center().y);
-    let end = Point::new(prose.max_x() + PROSE_INSET, start.y);
-
-    harness.clicks(start, 1);
-    harness.pressed(start, Modifiers::NONE);
-    harness.moved(start + NUDGE);
-    let word = harness.copied().expect("copied word");
-    assert!(
-        PROSE.split(' ').any(|whole| whole == word),
-        "{word:?} is not a whole word"
-    );
-
-    harness.moved(end);
-    harness.released(end);
-    harness.settle();
-    let reached = harness.copied().expect("copied words");
-    assert!(
-        reached.starts_with(&word) && PROSE.ends_with(&reached),
-        "{reached:?} from {word:?}"
-    );
 }

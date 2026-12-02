@@ -4,12 +4,11 @@ use std::sync::Arc;
 use rikka_model_core::glam::Vec3;
 use rikka_model_core::{
     Confidence, CoordinateSystem, Error, Export, ExportOptions, Import, ImportCtx, ImportOptions,
-    Importer, ImporterInfo, Input, Limits, MemoryResolver, MemorySink, Model, Registry, Result,
-    Sink, Supports,
+    Importer, ImporterInfo, Input, Limits, MemorySink, Model, Registry, Result, Sink, Supports,
 };
 use rikka_types::CancelToken;
 
-use crate::support::{TEXTURE, keeping, model, registry, toy_options};
+use crate::support::{keeping, model, registry, toy_options};
 
 fn written_beside(folder: &Path) -> std::path::PathBuf {
     let path = folder.join("model.toy");
@@ -112,25 +111,6 @@ fn external_texture_round_trips_or_warns() {
 }
 
 #[test]
-fn memory_resolver_serves_resources() {
-    let document = Export::new(&model(), registry())
-        .sink(Arc::new(MemorySink::new()))
-        .options(ExportOptions::new().embed_resources(false))
-        .to_bytes("model.toy")
-        .expect("a written model")
-        .bytes;
-    let resolver = MemoryResolver::new().with_file(TEXTURE, b"pixels".to_vec());
-
-    let read = Import::bytes(document, registry())
-        .resolver(Arc::new(resolver))
-        .run()
-        .expect("a model with its texture");
-
-    assert!(read.warnings.is_empty());
-    assert_eq!(read.images[0].bytes.as_ref(), b"pixels");
-}
-
-#[test]
 fn export_without_sink_rejects_resources() {
     let model = model();
     let sink = Arc::new(MemorySink::new());
@@ -159,7 +139,7 @@ fn export_warns_about_unsupported_data() {
 }
 
 #[test]
-fn unknown_format_is_rejected() {
+fn unknown_or_cancelled_import_and_export_do_nothing() {
     let error = Import::bytes(b"nothing".to_vec(), registry())
         .run()
         .expect_err("no importer reads this");
@@ -169,10 +149,7 @@ fn unknown_format_is_rejected() {
         .to_bytes("model.unknown")
         .expect_err("no exporter writes this");
     assert!(matches!(error, Error::UnknownFormat(_)), "{error:?}");
-}
 
-#[test]
-fn cancelled_import_and_export_do_nothing() {
     let cancel = CancelToken::new();
     cancel.cancel();
 

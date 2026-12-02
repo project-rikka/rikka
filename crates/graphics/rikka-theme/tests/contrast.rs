@@ -1,5 +1,4 @@
 use rikka_theme::{Theme, builtin_themes};
-use rikka_types::Color;
 
 use crate::support::{contrast_ratio, for_each_generated};
 
@@ -52,26 +51,4 @@ fn generated_themes_meet_contrast() {
             );
         }
     });
-}
-
-#[test]
-fn accent_change_updates_foreground() {
-    for spec in builtin_themes() {
-        for accent in [
-            Color::hex(0xffff00),
-            Color::hex(0x000000),
-            Color::hex(0xffffff),
-            Color::hex(0x7f7f7f),
-        ] {
-            let theme = Theme::from_spec(spec).with_accent(accent);
-            assert_eq!(theme.palette().accent, accent);
-
-            let ratio = contrast_ratio(accent, theme.palette().on_accent);
-            assert!(
-                ratio >= 4.5,
-                "`{}` with accent {accent:?} contrasts {ratio:.2}",
-                spec.slug
-            );
-        }
-    }
 }

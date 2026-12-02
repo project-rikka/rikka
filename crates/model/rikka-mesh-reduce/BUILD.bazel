@@ -17,6 +17,19 @@ rikka_library(
 
 rikka_test(
     name = "main",
+    deps = [
+        ":rikka-mesh-reduce",
+        "//crates/model/rikka-mesh-edit",
+        "//crates/model/rikka-polymesh",
+        "@crates//:glam",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
+)
+
+rikka_test(
+    name = "large",
+    large = True,
     limit = 180,
     deps = [
         ":rikka-mesh-reduce",
@@ -24,5 +37,7 @@ rikka_test(
         "//crates/model/rikka-polymesh",
         "//crates/model/rikka-test-meshes",
         "@crates//:glam",
+        "@crates//:serde",
+        "@crates//:serde_json",
     ],
 )

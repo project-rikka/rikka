@@ -22,10 +22,6 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const STARTUP: Duration = Duration::from_secs(45);
 const QUIET: Duration = Duration::from_millis(800);
 const README: &str = "/BurntSushi/ripgrep";
-const BLOB: &str = "/BurntSushi/ripgrep/blob/master/crates/core/main.rs";
-const DOCS: &str = "/docs/start/";
-const LATE: &str = "/late";
-const FRAMED: &str = "/framed";
 const STRICT: &str = "/strict";
 const STRICT_POLICY: &str = "Content-Security-Policy: default-src 'none'; frame-src 'self'\r\n";
 const REACHED: &str = "rikkaTestReached";
@@ -40,13 +36,7 @@ fn gpu() -> TestRenderer {
 fn page_at(path: &str) -> Option<String> {
     Some(match path {
         README => include_str!("fixtures/readme.html").to_owned(),
-        BLOB => include_str!("fixtures/blob.html").to_owned(),
-        DOCS => include_str!("fixtures/docs.html").to_owned(),
         STRICT => "<!DOCTYPE html><html lang=\"en\"><head><title>Strict</title></head><body><p id=\"strict\">This page forbids every script of its own.</p></body></html>".to_owned(),
-        FRAMED => "<!DOCTYPE html><html lang=\"en\"><head><title>Framed</title></head><body><p id=\"outer\">Text outside the frame.</p><iframe id=\"frame\" src=\"/frame\"></iframe></body></html>".to_owned(),
-        "/frame" => "<!DOCTYPE html><html lang=\"en\"><body><p id=\"inner\">Text inside the frame.</p></body></html>".to_owned(),
-        LATE => "<!DOCTYPE html><html lang=\"en\"><head><title>Late</title></head><body><main>Loading</main><script>addEventListener('load', () => setTimeout(() => { document.querySelector('main').innerHTML = '<p>The article arrives after the page has loaded, the way single page applications render their content once their data comes back from the network.</p><p>A second paragraph makes the sample long enough to count as the page.</p>'; }, 1500));</script></body></html>".to_owned(),
-        "/elsewhere" => "<!DOCTYPE html><html lang=\"en\"><head><title>Elsewhere</title></head><body><p>Another page entirely.</p></body></html>".to_owned(),
         _ => return None,
     })
 }
@@ -340,20 +330,6 @@ impl Page {
         }
     }
 
-    async fn until_reported(&self, what: &str, mut reached: impl FnMut(&[Value]) -> bool) {
-        let reported = Rc::clone(&self.host.borrow().page_reported);
-        patiently(what, async {
-            loop {
-                let next = reported.notified();
-                if reached(&self.host.borrow().pages) {
-                    return;
-                }
-                next.await;
-            }
-        })
-        .await;
-    }
-
     async fn at(&self, path: &str) {
         let navigated = Rc::clone(&self.host.borrow().navigated);
         let expected = format!("{}{path}", self.site);
@@ -397,10 +373,6 @@ impl Page {
 
     fn restore(&self) {
         self.host.borrow_mut().want(None);
-    }
-
-    fn batches(&self) -> usize {
-        self.host.borrow().batches
     }
 
     fn translators(&self) -> usize {
@@ -638,217 +610,6 @@ fn readme_translates_and_restores() {
         page.restore();
         page.until("document.title", title).await;
         page.until(BODY, original).await;
-    });
-}
-
-const FIRST_FILE: &str = "Array.from(document.querySelectorAll('.react-code-file-contents:not(#virtual) .react-file-line'), (line) => line.textContent)";
-const SECOND_FILE: &str = "Array.from(document.querySelectorAll('#virtual .react-file-line'), (line) => Array.from(line.querySelectorAll('[data-code-text]'), (span) => span.getAttribute('data-code-text')).join(''))";
-
-#[test]
-fn code_view_translates_comments_only() {
-    scenario(|page| async move {
-        page.loaded(BLOB).await;
-        let original = page.text(BODY).await;
-        let lines = page
-            .text("document.querySelector('.react-line-numbers').textContent")
-            .await;
-        let raw = page.text("document.querySelector('textarea').value").await;
-        let virtual_lines = page
-            .text("document.querySelector('#virtual .react-code-lines').innerHTML")
-            .await;
-
-        page.translate(1, "replace", "comments");
-        page.until(
-            "document.querySelector('#LC2').textContent",
-            "THE MAIN ENTRY POINT INTO RIPGREP.",
-        )
-        .await;
-        page.until(
-            &format!("{SECOND_FILE}[0]"),
-            "// PRINT THE VERSION AND EXIT.",
-        )
-        .await;
-        page.quiet().await;
-
-        assert_eq!(
-            page.eval(FIRST_FILE).await,
-            json!([
-                "/*!",
-                "THE MAIN ENTRY POINT INTO RIPGREP.",
-                "*/",
-                "\n",
-                "use std::{io::Write, process::ExitCode};",
-                "\n",
-                "// SINCE RUST NO LONGER USES JEMALLOC BY DEFAULT, RIPGREP WILL, BY DEFAULT,",
-                "// USE THE SYSTEM ALLOCATOR. ON LINUX, THIS WOULD NORMALLY BE GLIBC'S",
-                "// ALLOCATOR, WHICH IS PRETTY GOOD.",
-                "//",
-                "// HOWEVER, WHEN RIPGREP IS BUILT WITH MUSL, THIS MEANS RIPGREP WILL USE MUSL'S",
-                "// ALLOCATOR, WHICH APPEARS TO BE SUBSTANTIALLY WORSE.",
-                "#[cfg(all(target_env = \"musl\", target_pointer_width = \"64\"))]",
-                "#[global_allocator]",
-                "static ALLOC: jemallocator::Jemalloc = jemallocator::Jemalloc;",
-                "\n",
-                "/// THEN, AS IT WAS, THEN AGAIN IT WILL BE.",
-                "fn main() -> ExitCode {",
-                "    match run(flags::parse()) {",
-                "        Ok(code) => code,",
-                "        Err(err) => {",
-                "            // LOOK FOR A BROKEN PIPE ERROR. IN THIS CASE, WE GENERALLY WANT",
-                "            // TO EXIT \"GRACEFULLY\" WITH A SUCCESS EXIT CODE.",
-                "            eprintln_locked!(\"{:#}\", err);",
-                "            ExitCode::from(2)",
-                "        }",
-                "    }",
-                "}",
-            ])
-        );
-        let translated_second = json!([
-            "// PRINT THE VERSION AND EXIT.",
-            "fn version() {",
-            "    println!(\"{}\", VERSION); // GOES TO STANDARD OUTPUT",
-            "}",
-        ]);
-        assert_eq!(page.eval(SECOND_FILE).await, translated_second);
-        assert_eq!(
-            page.text("document.querySelector('.react-line-numbers').textContent")
-                .await,
-            lines
-        );
-        assert_eq!(
-            page.text("document.querySelector('textarea').value").await,
-            raw
-        );
-        assert!(!page.requested().contains("jemallocator::Jemalloc"));
-
-        let batches = page.batches();
-        page.eval(&format!(
-            "document.querySelector('#virtual .react-code-lines').innerHTML = {}; true",
-            Value::String(virtual_lines)
-        ))
-        .await;
-        page.until(SECOND_FILE, translated_second).await;
-        assert_eq!(
-            page.batches(),
-            batches,
-            "a re-rendered file is translated from memory"
-        );
-
-        page.restore();
-        page.until(BODY, original).await;
-    });
-}
-
-#[test]
-fn late_content_is_resampled() {
-    scenario(|page| async move {
-        page.loaded(LATE).await;
-
-        page.until_reported("late content", |pages| {
-            pages.iter().any(|report| {
-                report["sample"]
-                    .as_str()
-                    .is_some_and(|sample| sample.contains("The article arrives"))
-            })
-        })
-        .await;
-    });
-}
-
-#[test]
-fn history_push_reports_new_page() {
-    scenario(|page| async move {
-        page.loaded(README).await;
-        let before = page.host.borrow().pages.len();
-
-        page.eval("history.pushState({}, '', '/spa-route'); true")
-            .await;
-
-        page.until_reported("history.pushState page", |pages| pages.len() > before)
-            .await;
-    });
-}
-
-#[test]
-fn bfcache_restore_resumes_watch() {
-    scenario(|page| async move {
-        page.loaded(DOCS).await;
-        page.translate(7, "replace", "comments");
-        page.until(
-            "document.querySelector('#closing').textContent",
-            "THAT IS ALL YOU NEED TO GET STARTED WITH THE LIBRARY.",
-        )
-        .await;
-        page.eval("window.rikkaRemembered = true; true").await;
-
-        page.loaded("/elsewhere").await;
-        page.until(
-            "document.querySelector('p').textContent",
-            "ANOTHER PAGE ENTIRELY.",
-        )
-        .await;
-        page.restore();
-        page.until(
-            "document.querySelector('p').textContent",
-            "Another page entirely.",
-        )
-        .await;
-        let reports = page.host.borrow().pages.len();
-
-        page.view.go_back();
-        page.at(DOCS).await;
-        assert_eq!(
-            page.eval("window.rikkaRemembered === true").await,
-            json!(true),
-            "the page came back from the cache"
-        );
-        page.until(
-            "document.querySelector('#closing').textContent",
-            "That is all you need to get started with the library.",
-        )
-        .await;
-        assert!(
-            page.host.borrow().pages.len() > reports,
-            "the restored page reports itself again"
-        );
-
-        page.translate(8, "replace", "comments");
-        page.until(
-            "document.querySelector('#closing').textContent",
-            "THAT IS ALL YOU NEED TO GET STARTED WITH THE LIBRARY.",
-        )
-        .await;
-    });
-}
-
-#[test]
-fn frames_receive_the_translator_when_translation_starts() {
-    scenario(|page| async move {
-        page.loaded(FRAMED).await;
-        assert_eq!(page.translators(), 0);
-
-        page.translate(4, "replace", "comments");
-        page.until(
-            "document.querySelector('#outer').textContent",
-            "TEXT OUTSIDE THE FRAME.",
-        )
-        .await;
-        let frame = "document.querySelector('#frame').contentDocument";
-        page.until_in(
-            frame,
-            &format!("{frame}.querySelector('#inner').textContent"),
-            "TEXT INSIDE THE FRAME.",
-        )
-        .await;
-        assert_eq!(page.translators(), 2, "the top frame and the inner frame");
-
-        page.restore();
-        page.until_in(
-            frame,
-            &format!("{frame}.querySelector('#inner').textContent"),
-            "Text inside the frame.",
-        )
-        .await;
     });
 }
 

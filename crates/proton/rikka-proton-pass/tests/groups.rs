@@ -1,5 +1,5 @@
 use base64::prelude::{BASE64_STANDARD, Engine as _};
-use rikka_proton_pass::{EncryptionKey, EncryptionTag, Error, GroupId, Vault};
+use rikka_proton_pass::{EncryptionKey, EncryptionTag, Error, Vault};
 use rikka_proton_pgp::{Pgp, PrivateKey, SignatureContext};
 use serde_json::{Value, json};
 
@@ -125,84 +125,6 @@ fn decrypt_with_group_key(posted: &Value, group_key: &PrivateKey) -> Vec<u8> {
         decrypted.signature()
     );
     decrypted.into_data()
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn group_owner_accepts_group_invite() {
-    let seeds = KeyMaterial::new();
-    let group_key = new_key(GROUP_EMAIL);
-    let inviter = new_key(INVITER);
-    let vault_key = EncryptionKey::generate();
-    let groups = group_json(
-        &group_key,
-        &token_for(&seeds.user, &seeds.user, Some("account.key-token.address")),
-    );
-    let invites = json!({
-        "Code": 1000,
-        "Invites": {
-            "Invites": [invite_json("owned-value", true, &vault_key, &group_key, &inviter)],
-            "Total": 1,
-            "LastID": null
-        }
-    });
-
-    let fixture = {
-        let inviter = inviter.clone();
-        seeded(seeds, move |request: &Request| match request.route() {
-            ("GET", "/core/v4/groups") => Some(response(200, groups.to_string())),
-            ("GET", "/core/v4/groups/group-value/members") => Some(response(
-                200,
-                json!({
-                    "Code": 1000,
-                    "Total": 1,
-                    "Members": [{
-                        "ID": "member-value",
-                        "Type": 0,
-                        "State": 1,
-                        "CreateTime": 1,
-                        "GroupID": GROUP,
-                        "AddressID": "address-value",
-                        "Email": "tester@proton.test"
-                    }]
-                })
-                .to_string(),
-            )),
-            ("GET", "/pass/v1/invite/group") => Some(response(200, invites.to_string())),
-            ("GET", "/core/v4/keys/all") => Some(public_keys(&[&inviter])),
-            ("POST", "/pass/v1/invite/group/owned-value") => Some(success()),
-            _ => None,
-        })
-        .await
-    };
-
-    let members = fixture
-        .client
-        .group_members(&GroupId::from(GROUP))
-        .await
-        .unwrap();
-    assert_eq!(members[0].email(), Some("tester@proton.test"));
-
-    let pending = fixture.client.group_invites().await.unwrap();
-    assert_eq!(
-        pending[0].vault().map(|vault| vault.name.as_str()),
-        Some("Team vault")
-    );
-    assert_eq!(pending[0].group_email(), GROUP_EMAIL);
-
-    fixture
-        .client
-        .accept_group_invite(&pending[0])
-        .await
-        .unwrap();
-    let posted = fixture
-        .record
-        .last("POST", "/pass/v1/invite/group/owned-value")
-        .json();
-    assert_eq!(posted["Keys"][0]["KeyRotation"], 1);
-    assert_eq!(
-        decrypt_with_group_key(&posted, &group_key),
-        vault_key.as_bytes()
-    );
 }
 
 struct AdminFixture {

@@ -30,7 +30,6 @@ rikka_test(
         ":cut-export",
         "//apps/general/cut/crates/cut-project",
         "//crates/foundation/rikka-sync",
-        "//crates/graphics/rikka-image",
         "//crates/graphics/rikka-image-edit",
         "//crates/media/rikka-audio-decode",
         "//crates/media/rikka-video",

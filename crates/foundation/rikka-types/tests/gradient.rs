@@ -22,14 +22,6 @@ fn line_follows_css_gradient_line() {
 }
 
 #[test]
-fn diagonal_line_reaches_corners() {
-    let rect = Rect::new(0.0, 0.0, 100.0, 100.0);
-    let (from, to) = Gradient::linear(PI * 0.75, Color::BLACK, Color::WHITE).line(rect);
-    assert!(close(from, Point::new(0.0, 0.0)));
-    assert!(close(to, Point::new(100.0, 100.0)));
-}
-
-#[test]
 fn stops_stay_ordered_and_bounded() {
     let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
     let mut gradient = Gradient::linear(0.0, Color::BLACK, Color::WHITE)

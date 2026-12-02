@@ -2,9 +2,9 @@ use rikka_renderer::{Node, Renderer, Scene};
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::{Vec2, Vec3, Vec4};
 use rikka_renderer_3d::{
-    Background, BuiltinEffect, Composite, CompositeInput, Draw, Effect, EffectId, EffectInstance,
-    EffectOutput, EffectStep, EffectUniform, Environment, Frame, Look, MaterialId, MeshId,
-    Operation, RenderLayer, ShaderCompiler, Tone, Tonemap, Value, Viewport, ViewportConfig,
+    Background, BuiltinEffect, Composite, Draw, Effect, EffectId, EffectInstance, EffectOutput,
+    EffectStep, EffectUniform, Environment, Frame, Look, MaterialId, MeshId, Operation,
+    ShaderCompiler, Tone, Tonemap, Value, Viewport, ViewportConfig,
 };
 use rikka_types::{Color, Rect};
 
@@ -81,10 +81,6 @@ pub(crate) enum Shape {
     Flat,
     Impulse,
     Square,
-    Disc,
-    Step,
-    Card,
-    NoisyStep,
 }
 
 impl Shape {
@@ -93,10 +89,6 @@ impl Shape {
             Shape::Flat => "flat",
             Shape::Impulse => "impulse",
             Shape::Square => "square",
-            Shape::Disc => "disc",
-            Shape::Step => "step",
-            Shape::Card => "card",
-            Shape::NoisyStep => "noisy_step",
         }
     }
 }
@@ -125,16 +117,6 @@ impl Paint {
         self.extent = extent;
         self
     }
-
-    pub(crate) fn background(mut self, background: Vec3) -> Paint {
-        self.background = background.extend(1.0);
-        self
-    }
-
-    pub(crate) fn offset(mut self, offset: Vec2) -> Paint {
-        self.offset = offset;
-        self
-    }
 }
 
 pub(crate) struct Shot(Vec<u8>);
@@ -148,15 +130,6 @@ impl Shot {
     pub(crate) fn linear(&self, x: i32, y: i32) -> Vec3 {
         let [r, g, b] = self.rgb(x, y);
         Vec3::new(decode(r), decode(g), decode(b))
-    }
-
-    pub(crate) fn largest_difference(&self, other: &Shot) -> u8 {
-        self.0
-            .iter()
-            .zip(&other.0)
-            .map(|(a, b)| a.abs_diff(*b))
-            .max()
-            .unwrap_or(0)
     }
 }
 
@@ -278,32 +251,5 @@ pub(crate) fn chain(operations: impl IntoIterator<Item = Operation>) -> Composit
         composite.push(operation);
     }
     composite.push(Tonemap::new(Tone::Clamp));
-    composite
-}
-
-pub(crate) fn sized(
-    painted: EffectInstance,
-    mask: EffectInstance,
-    effect: EffectInstance,
-    socket: &str,
-) -> Composite {
-    let mut composite = Composite::new();
-    let image = composite.push(painted);
-    let size = composite.node(
-        mask,
-        [(Composite::IMAGE, CompositeInput::Layer(RenderLayer::Image))],
-    );
-    let filtered = composite.node(
-        effect,
-        [
-            (Composite::IMAGE, CompositeInput::Node(image)),
-            (socket, CompositeInput::Node(size)),
-        ],
-    );
-    let mapped = composite.node(
-        Tonemap::new(Tone::Clamp),
-        [(Composite::IMAGE, CompositeInput::Node(filtered))],
-    );
-    composite.output(CompositeInput::Node(mapped));
     composite
 }

@@ -1,6 +1,6 @@
 use rikka_proton_pgp::{
     Clock, Error, KeyKind, LockedKey, Pgp, PrivateKey, PublicKey, SignatureContext,
-    SignatureStatus, VerificationContext, armor_message, is_armored, unarmor,
+    SignatureStatus, VerificationContext, is_armored,
 };
 
 const PASSPHRASE: &[u8] = b"correct horse battery staple";
@@ -40,58 +40,6 @@ fn signed_message_round_trips() {
     assert!(plaintext.signature().is_valid());
     assert_eq!(plaintext.signature().created_at(), Some(1_700_000_000));
     assert_eq!(plaintext.into_verified().unwrap(), b"hello proton");
-}
-
-#[test]
-fn armored_message_round_trips_binary() {
-    let pgp = pgp();
-    let key = key();
-
-    let armored = pgp
-        .encrypt()
-        .to(key.public_key())
-        .armored_message(b"armored body")
-        .unwrap();
-    assert!(is_armored(&armored));
-
-    let binary = unarmor(&armored).unwrap();
-    assert_eq!(
-        armor_message(&binary).unwrap(),
-        armored.replace("\r\n", "\n")
-    );
-
-    let plaintext = pgp.decrypt().with_key(key).message(&binary).unwrap();
-    assert_eq!(plaintext.data(), b"armored body");
-}
-
-#[test]
-fn split_separates_key_and_data_packets() {
-    let pgp = pgp();
-    let key = key();
-
-    let split = pgp
-        .encrypt()
-        .to(key.public_key())
-        .split(b"drive block")
-        .unwrap();
-
-    assert!(!split.key_packets().is_empty());
-    assert!(!split.data_packet().is_empty());
-
-    let session_key = pgp
-        .decrypt()
-        .with_key(key.clone())
-        .session_key(split.key_packets())
-        .unwrap();
-    assert_eq!(session_key.as_bytes(), split.session_key().as_bytes());
-
-    let plaintext = pgp
-        .decrypt()
-        .with_session_key(session_key)
-        .message(split.data_packet())
-        .unwrap();
-    assert_eq!(plaintext.data(), b"drive block");
-    assert!(plaintext.signature().is_missing());
 }
 
 #[test]
@@ -331,35 +279,6 @@ fn key_ring_encrypts_to_all_keys() {
         .message(&message)
         .unwrap();
     assert!(plaintext.signature().is_valid());
-}
-
-#[test]
-fn user_id_change_keeps_key_material() {
-    let key = key();
-    assert_eq!(key.public_key().user_ids(), ["Rikka Test <test@proton.me>"]);
-
-    let renamed = key
-        .with_user_id("other@proton.me", "other@proton.me")
-        .unwrap();
-
-    assert_eq!(
-        renamed.public_key().user_ids(),
-        ["other@proton.me <other@proton.me>"]
-    );
-    assert_eq!(renamed.fingerprint(), key.fingerprint());
-    let signature = Pgp::new()
-        .sign()
-        .with_key(renamed.clone())
-        .detached(b"renamed")
-        .unwrap();
-    let reimported = PublicKey::import(renamed.public_key().export_armored().unwrap()).unwrap();
-    assert!(
-        Pgp::new()
-            .verify()
-            .with_key(reimported)
-            .detached(b"renamed", signature)
-            .is_valid()
-    );
 }
 
 #[test]

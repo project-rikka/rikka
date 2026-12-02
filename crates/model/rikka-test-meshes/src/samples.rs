@@ -16,7 +16,7 @@ const SAMPLES: [(&str, &str); 3] = [
 ];
 
 #[must_use]
-pub fn sample_meshes() -> &'static [Fixture] {
+pub(crate) fn sample_meshes() -> &'static [Fixture] {
     static MESHES: OnceLock<Vec<Fixture>> = OnceLock::new();
     MESHES.get_or_init(load)
 }
@@ -57,7 +57,7 @@ fn load() -> Vec<Fixture> {
 }
 
 #[must_use]
-pub fn sample_patches(faces: usize, per_sample: usize) -> Vec<Fixture> {
+pub(crate) fn sample_patches(faces: usize, per_sample: usize) -> Vec<Fixture> {
     let mut patches = Vec::new();
     for (name, _) in SAMPLES {
         let prefix = format!("{name}_");

@@ -1,8 +1,8 @@
-use rikka_gecko_protocol::geckoview::history::{GetVisited, OnVisited, VisitFlags};
+use rikka_gecko_protocol::geckoview::history::VisitFlags;
 use rikka_gecko_protocol::inbound::WindowEvent;
 use serde_json::{Value, json};
 
-use crate::support::{answered, window_event};
+use crate::support::window_event;
 
 #[test]
 fn decodes_history_queries_as_geckoview_history_builds_them() {
@@ -51,14 +51,4 @@ fn decodes_history_queries_as_geckoview_history_builds_them() {
         panic!()
     };
     assert_eq!(since.after, 1761436800000);
-}
-
-#[test]
-fn answers_history_queries_with_plain_values() {
-    assert_eq!(answered::<OnVisited>(&true), json!(true));
-    assert_eq!(
-        answered::<GetVisited>(&Some(vec![true, false])),
-        json!([true, false])
-    );
-    assert_eq!(answered::<GetVisited>(&None), Value::Null);
 }

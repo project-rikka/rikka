@@ -4,7 +4,6 @@ use lofty::config::WriteOptions;
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::tag::{ItemKey, ItemValue, Tag, TagExt, TagItem, TagType};
 use music_library::{Library, Setup, Summary};
-use rikka_image::{Image, Png};
 
 pub(crate) struct Fixture {
     pub(crate) dir: tempfile::TempDir,
@@ -101,15 +100,6 @@ fn flac(sound: Sound) -> Vec<u8> {
     bytes.extend_from_slice(&u32::try_from(info.len()).unwrap().to_be_bytes()[1..]);
     bytes.extend_from_slice(&info);
     bytes
-}
-
-pub(crate) fn png(width: u32, height: u32, shade: u8) -> Vec<u8> {
-    let pixels = [shade, 255 - shade, shade / 2, 255].repeat((width * height) as usize);
-    Image::from_rgba8(width, height, pixels)
-        .expect("an image")
-        .write(Png)
-        .to_bytes()
-        .expect("a PNG")
 }
 
 pub(crate) fn tagged<'a>(

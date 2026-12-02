@@ -22,6 +22,17 @@ rikka_test(
         ":rikka-mesh-boolean",
         "//crates/model/rikka-mesh-edit",
         "//crates/model/rikka-polymesh",
+        "@crates//:glam",
+    ],
+)
+
+rikka_test(
+    name = "large",
+    large = True,
+    deps = [
+        ":rikka-mesh-boolean",
+        "//crates/model/rikka-mesh-edit",
+        "//crates/model/rikka-polymesh",
         "//crates/model/rikka-test-meshes",
         "@crates//:glam",
     ],

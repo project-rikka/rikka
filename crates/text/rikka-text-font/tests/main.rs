@@ -2,6 +2,7 @@ mod cff;
 mod cmap;
 mod color;
 mod glyf;
+mod installed_fonts;
 mod layout;
 mod metrics;
 mod name;

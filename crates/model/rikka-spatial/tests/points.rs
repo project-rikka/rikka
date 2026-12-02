@@ -128,17 +128,11 @@ fn find_duplicates_follows_index_order_semantics() {
     }
 }
 
-fn fixture_points() -> Vec<Vec3> {
-    fixture::POINTS
-        .iter()
-        .map(|point| Vec3::from_array(*point))
-        .collect()
-}
-
 #[test]
 fn find_duplicates_matches_blender_weld() {
-    let points = fixture_points();
-    let duplicates = PointTree::new(points.iter().copied()).find_duplicates(fixture::DISTANCE);
+    let fixture = fixture::load();
+    let duplicates =
+        PointTree::new(fixture.points.iter().copied()).find_duplicates(fixture.distance);
     let mut groups: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     for (index, &target) in duplicates.targets().iter().enumerate() {
         groups.entry(target).or_default().push(index as u32);
@@ -148,12 +142,8 @@ fn find_duplicates_matches_blender_weld() {
         .filter(|group| group.len() > 1)
         .collect();
     merged.sort();
-    let expected: Vec<Vec<u32>> = fixture::WELD_GROUPS
-        .iter()
-        .map(|group| group.to_vec())
-        .collect();
-    assert_eq!(merged, expected);
-    for group in fixture::WELD_GROUPS {
+    assert_eq!(merged, fixture.weld_groups);
+    for group in &fixture.weld_groups {
         assert!(
             group
                 .iter()
@@ -164,14 +154,14 @@ fn find_duplicates_matches_blender_weld() {
 
 #[test]
 fn find_duplicate_clusters_matches_blender_remove_doubles() {
-    let points = fixture_points();
-    let tree = PointTree::new(points.iter().copied());
+    let fixture = fixture::load();
+    let tree = PointTree::new(fixture.points.iter().copied());
     for (keep, expected) in [
-        (&[][..], &fixture::CLUSTER_MERGES[..]),
-        (&fixture::KEEP[..], &fixture::KEPT_MERGES[..]),
+        (&[][..], &fixture.cluster_merges),
+        (&fixture.keep[..], &fixture.kept_merges),
     ] {
         let duplicates =
-            tree.find_duplicate_clusters(fixture::DISTANCE, |index| keep.contains(&index));
+            tree.find_duplicate_clusters(fixture.distance, |index| keep.contains(&index));
         let merges: Vec<(u32, u32)> = duplicates
             .targets()
             .iter()
@@ -179,7 +169,7 @@ fn find_duplicate_clusters_matches_blender_remove_doubles() {
             .filter(|&(index, &target)| index as u32 != target)
             .map(|(index, &target)| (index as u32, target))
             .collect();
-        assert_eq!(merges, expected);
+        assert_eq!(&merges, expected);
         assert_eq!(duplicates.merged_count(), expected.len());
     }
 }

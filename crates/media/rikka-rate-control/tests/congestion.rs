@@ -175,17 +175,6 @@ fn the_estimate_follows_a_narrowing_link_down() {
 }
 
 #[test]
-fn light_random_loss_does_not_collapse_the_estimate() {
-    let mut run = Run::new(20e6, Some(40));
-    run.run_for(Duration::from_secs(12));
-    let target = run.target_mbps();
-    assert!(
-        target >= 10.0,
-        "2.5% loss pushed the estimate to {target} Mbit/s"
-    );
-}
-
-#[test]
 fn heavy_loss_lowers_the_estimate() {
     let mut run = Run::new(20e6, None);
     run.run_for(Duration::from_secs(8));

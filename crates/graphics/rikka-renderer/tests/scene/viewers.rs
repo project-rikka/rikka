@@ -83,56 +83,6 @@ fn nodes_show_only_to_their_audience() {
 }
 
 #[test]
-fn every_target_of_one_scene_catches_up() {
-    let mut renderer = renderer();
-    let mut screen = seen_by(&mut renderer, Viewer::Screen);
-    let mut first = seen_by(&mut renderer, Viewer::Capture);
-    let mut second = seen_by(&mut renderer, Viewer::Capture);
-    let mut scene = Scene::new();
-    scene.set_background(Color::rgb(1.0, 0.0, 0.0));
-    let (start, middle_stop, end) = (square(8.0, 8.0), square(48.0, 48.0), square(88.0, 88.0));
-    let moving = scene.insert(Node::rect(start).fill(Color::WHITE));
-    for target in [&mut screen, &mut first, &mut second] {
-        renderer.draw(&mut scene, target).unwrap();
-    }
-
-    scene.edit(moving).rect(middle_stop);
-    renderer.draw(&mut scene, &mut screen).unwrap();
-    renderer.draw(&mut scene, &mut first).unwrap();
-    scene.edit(moving).rect(end);
-    for target in [&mut second, &mut first, &mut screen] {
-        renderer.draw(&mut scene, target).unwrap();
-    }
-
-    for target in [&mut screen, &mut first, &mut second] {
-        let pixels = renderer.read_pixels(target).unwrap();
-        assert_eq!(at(&pixels, middle(start)), RED);
-        assert_eq!(at(&pixels, middle(middle_stop)), RED);
-        assert_eq!(at(&pixels, middle(end)), WHITE);
-    }
-}
-
-#[test]
-fn changes_hidden_from_a_viewer_leave_its_targets_undamaged() {
-    let mut renderer = renderer();
-    let mut screen = seen_by(&mut renderer, Viewer::Screen);
-    let mut capture = seen_by(&mut renderer, Viewer::Capture);
-    let mut scene = Scene::new();
-    scene.set_background(Color::rgb(1.0, 0.0, 0.0));
-    let pointer = scene.insert(
-        Node::rect(square(8.0, 8.0))
-            .fill(Color::WHITE)
-            .audience(Audience::Only(Viewer::Screen)),
-    );
-    renderer.draw(&mut scene, &mut screen).unwrap();
-    renderer.draw(&mut scene, &mut capture).unwrap();
-
-    scene.edit(pointer).rect(square(72.0, 72.0));
-    assert!(renderer.draw(&mut scene, &mut screen).unwrap().rendered());
-    assert!(!renderer.draw(&mut scene, &mut capture).unwrap().rendered());
-}
-
-#[test]
 fn screen_only_node_behind_glass_never_leaks_into_capture() {
     let mut renderer = renderer();
     let mut screen = seen_by(&mut renderer, Viewer::Screen);

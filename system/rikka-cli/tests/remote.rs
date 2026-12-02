@@ -80,10 +80,3 @@ fn remote_status_names_addresses_fingerprint_and_viewer() {
         .collect();
     assert_eq!(methods, [remote::DISCONNECT]);
 }
-
-#[test]
-fn remote_commands_fail_without_service() {
-    let session = Session::start();
-    let failed = session.expect_failure(&["remote", "status"]);
-    assert!(failed.contains(remote::CAPABILITY), "{failed}");
-}

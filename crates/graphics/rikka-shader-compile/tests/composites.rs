@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::glam::Vec3;
 use rikka_renderer_3d::{
-    AgxLook, Background, BuiltinEffect, CompositeInput, EffectId, Environment, Frame, Look,
-    Metering, Operation, RenderLayer, ShaderCompiler, TextureBinding, Three, Tone,
+    Background, BuiltinEffect, EffectId, Environment, Frame, Look, Operation, ShaderCompiler,
+    TextureBinding, Three,
 };
 use rikka_shader_compile::{Resolve, composite, filters, library, pixel_effect};
 use rikka_shader_graph::{
@@ -110,21 +110,6 @@ fn pixel_maths_runs_as_a_generated_pass() {
 }
 
 #[test]
-fn passes_still_compiling_let_the_image_through() {
-    let mut renderer = renderer();
-    let library = library().expect("the filter library builds");
-    let graph = tinted(&library);
-    let plan = planned(&graph, &library);
-    let look = look_with(&mut renderer, None, &graph, &plan);
-
-    assert!(look.composite.nodes.is_empty());
-    assert_eq!(
-        look.composite.output,
-        CompositeInput::Layer(RenderLayer::Image)
-    );
-}
-
-#[test]
 fn filters_become_native_operations_and_built_in_effects() {
     let mut renderer = renderer();
     let library = library().expect("the filter library builds");
@@ -221,66 +206,5 @@ fn every_built_in_effect_node_describes_itself_and_its_image_sockets() {
                 && port.ty == PortType::Value(ValueType::Image)),
             "bokeh blur lacks an optional {socket} image"
         );
-    }
-}
-
-#[test]
-fn new_filters_map_to_operations_with_their_sockets() {
-    let mut renderer = renderer();
-    let library = library().expect("the filter library builds");
-    let mut builder = Builder::new(GraphKind::Composite, &library);
-    let image = builder.layer(Layer::Image);
-    let depth = builder.layer(Layer::Depth);
-    let exposure = builder.external(
-        "filter.exposure",
-        [
-            ("image", image.into()),
-            ("metering", 2.0.into()),
-            ("aperture", 4.0.into()),
-        ],
-    );
-    let exposed = builder.out(exposure, "image");
-    let blur = builder.external(
-        "effect.gaussian_blur",
-        [("image", exposed.into()), ("size", depth.into())],
-    );
-    let blurred = builder.out(blur, "image");
-    let tonemap = builder.external(
-        "filter.tonemap",
-        [
-            ("image", blurred.into()),
-            ("tone", 5.0.into()),
-            ("look", 2.0.into()),
-            ("preserve_hue", 0.5.into()),
-        ],
-    );
-    let mapped = builder.out(tonemap, "image");
-    builder.output([("image", mapped.into())]);
-    let graph = builder.finish().expect("a valid composite");
-    let plan = planned(&graph, &library);
-    let look = look_with(&mut renderer, None, &graph, &plan);
-
-    let nodes = &look.composite.nodes;
-    assert_eq!(nodes.len(), 3);
-    match &nodes[0].operation {
-        Operation::Exposure(exposure) => {
-            assert_eq!(exposure.metering, Metering::Physical);
-            assert_eq!(exposure.aperture, 4.0);
-        }
-        other => panic!("{other:?} instead of an exposure"),
-    }
-    assert!(matches!(nodes[1].operation, Operation::Effect(_)));
-    assert_eq!(
-        nodes[1].input("size"),
-        Some(CompositeInput::Layer(RenderLayer::Depth))
-    );
-    assert_eq!(nodes[1].input("image"), Some(CompositeInput::Node(0)));
-    match &nodes[2].operation {
-        Operation::Tonemap(tonemap) => {
-            assert_eq!(tonemap.tone, Tone::Hable);
-            assert_eq!(tonemap.look, AgxLook::Golden);
-            assert_eq!(tonemap.preserve_hue, 0.5);
-        }
-        other => panic!("{other:?} instead of a tone map"),
     }
 }

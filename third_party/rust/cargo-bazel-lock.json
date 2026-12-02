@@ -1,5 +1,5 @@
 {
-  "checksum": "4a11b661bc4385bbba2e1994cf6ac0d653c690da8365633e3ea2cfd948069403",
+  "checksum": "40d23589811c861a070e0c9cb15c51524716350009e615063615d798cbaa38bb",
   "conditions": {
     "aarch64-linux-android": [],
     "aarch64-pc-windows-gnullvm": [],
@@ -18778,10 +18778,7 @@
             "target": "system_deps"
           }
         ],
-        "links": "libspa-0.2",
-        "rustc_env": {
-          "CARGO_MANIFEST_DIR": "."
-        }
+        "links": "libspa-0.2"
       },
       "common_attrs": {
         "crate_features": [
@@ -18799,6 +18796,9 @@
         "MIT"
       ],
       "name": "libspa-sys",
+      "override_targets": {
+        "custom-build": "@@//third_party/rust/bindings:libspa-sys"
+      },
       "package_url": "https://gitlab.freedesktop.org/pipewire/pipewire-rs",
       "repository": {
         "Http": {
@@ -24440,6 +24440,9 @@
         "MIT"
       ],
       "name": "pipewire-sys",
+      "override_targets": {
+        "custom-build": "@@//third_party/rust/bindings:pipewire-sys"
+      },
       "package_url": "https://gitlab.freedesktop.org/pipewire/pipewire-rs",
       "repository": {
         "Http": {

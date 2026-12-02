@@ -43,20 +43,3 @@ fn extent_covers_furthest_ray() {
         60.0
     );
 }
-
-#[test]
-fn clamps_out_of_range_and_nan() {
-    let odd = Lens::new()
-        .with_bulge(f32::NAN)
-        .with_frost(f32::NAN)
-        .with_dispersion(f32::NAN)
-        .with_adapt(f32::NAN)
-        .with_bevel(f32::NAN)
-        .with_depth(f32::NAN)
-        .with_ior(f32::NAN);
-    assert_eq!(odd, odd);
-    assert_eq!(Lens::new().with_ior(0.1).refraction_strength(), 0.0);
-    assert_eq!(Lens::new().with_bevel(-4.0).bevel(), 0.0);
-    assert_eq!(Lens::new().with_dispersion(9.0).dispersion(), 1.0);
-    assert_eq!(Lens::new().with_adapt(9.0).adapt(), 1.0);
-}

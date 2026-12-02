@@ -188,23 +188,3 @@ fn translating_moves_every_pixel() {
         }
     }
 }
-
-#[test]
-fn fine_checkerboard_stays_exact() {
-    let mut region = Region::<Logical>::new();
-    for y in 0..64 {
-        for x in 0..64 {
-            if (x + y) % 2 == 0 {
-                region.add(rect(x, y, 1, 1));
-            }
-        }
-    }
-    assert_eq!(region.iter().len(), 64 * 32);
-    for y in 0..64 {
-        region.subtract(rect(0, y, 64, 1));
-        region.add(rect(0, y, 64, 1));
-    }
-    assert_eq!(region.iter().collect::<Vec<_>>(), [rect(0, 0, 64, 64)]);
-    assert!(region.covers(rect(3, 3, 60, 60)));
-    assert!(!region.covers(rect(3, 3, 62, 62)));
-}

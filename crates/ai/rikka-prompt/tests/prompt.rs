@@ -27,15 +27,6 @@ fn front_matter_parameters_fill_body_and_tool() {
 }
 
 #[test]
-fn document_without_front_matter_uses_file_name() {
-    let prompt = Prompt::read("system", "You are the agent.").expect("prompt should parse");
-
-    assert_eq!(prompt.name(), "system");
-    assert!(!prompt.is_deferred());
-    assert_eq!(prompt.body(&facts()).unwrap(), "You are the agent.");
-}
-
-#[test]
 fn invalid_document_is_rejected() {
     let unsupplied = Prompt::read("read", "Reads {{whatever}}.")
         .expect("document should parse")

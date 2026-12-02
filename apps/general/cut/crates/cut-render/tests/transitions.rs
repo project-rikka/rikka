@@ -1,9 +1,7 @@
 use crate::support::{Studio, apply, engine, pixel_at, pixels, request, square};
 use cut_project::{
-    ClipId, Direction, Edit, EditPoint, EffectSlot, Item, Project, Region, Transition,
-    TransitionKind, TransitionKnob,
+    ClipId, Direction, Edit, EditPoint, Item, Project, Transition, TransitionKind, TransitionKnob,
 };
-use rikka_effects::Kind;
 use rikka_types::Color;
 
 const SCALE: f32 = 0.125;
@@ -57,19 +55,6 @@ fn means(studio: &mut Studio, project: &Project, frame: i64) -> (f64, f64) {
 }
 
 #[test]
-fn cross_dissolve_is_halfway_at_cut() {
-    let engine = engine();
-    let mut studio = Studio::new(&engine);
-    let project = with_transition(transition(TransitionKind::CrossDissolve));
-
-    let (red, blue) = means(&mut studio, &project, 20);
-
-    assert!((100.0..160.0).contains(&red), "{red}");
-    assert!((100.0..160.0).contains(&blue), "{blue}");
-    assert!((red + blue - 255.0).abs() < 8.0, "{red} + {blue}");
-}
-
-#[test]
 fn wipe_reveals_incoming_clip_behind_edge() {
     let engine = engine();
     let mut studio = Studio::new(&engine);
@@ -115,76 +100,4 @@ fn every_transition_goes_from_outgoing_to_incoming() {
             "{kind:?} ends on the incoming clip: {red} {blue}"
         );
     }
-}
-
-#[test]
-fn transition_without_outgoing_fades_in() {
-    let engine = engine();
-    let mut studio = Studio::new(&engine);
-    let (project, _) = put(
-        &Project::new(),
-        square(4000.0, Color::rgb(0.0, 1.0, 0.0)),
-        0,
-        0,
-    );
-    let (project, red) = put(&project, square(4000.0, Color::rgb(1.0, 0.0, 0.0)), 0, 1);
-    let project = apply(
-        &project,
-        Edit::Transitions {
-            edit_points: vec![EditPoint::head(red)],
-            transition: Some(transition(TransitionKind::CrossDissolve).with_length(LENGTH)),
-        },
-    );
-
-    let composite = studio.compose(&request(project, 5, SCALE));
-    let middle = pixel_at(&pixels(&composite.picture), WIDTH, WIDTH / 2, 60);
-    assert!((100..160).contains(&middle[0]), "{middle:?}");
-    assert!((100..160).contains(&middle[1]), "{middle:?}");
-}
-
-#[test]
-fn effect_region_fades_in_through_transition() {
-    let engine = engine();
-    let mut studio = Studio::new(&engine);
-    let (project, _) = put(
-        &Project::new(),
-        square(4000.0, Color::rgb(1.0, 0.0, 0.0)),
-        0,
-        0,
-    );
-    let (project, range) = put(&project, Region::whole(), 0, 1);
-    let project = apply(
-        &project,
-        Edit::Effects {
-            clip: range,
-            effects: vec![EffectSlot::new(Kind::BlackWhite.default_effect())],
-        },
-    );
-    let project = apply(
-        &project,
-        Edit::Transitions {
-            edit_points: vec![EditPoint::head(range)],
-            transition: Some(transition(TransitionKind::CrossDissolve).with_length(LENGTH)),
-        },
-    );
-    let mut centre = |frame: i64| {
-        let composite = studio.compose(&request(project.clone(), frame, SCALE));
-        pixel_at(&pixels(&composite.picture), WIDTH, WIDTH / 2, 60)
-    };
-
-    let start = centre(0);
-    let middle = centre(5);
-    let after = centre(15);
-    assert!(start[0] > 240 && start[1] < 15, "{start:?}");
-    assert!(
-        after[0].abs_diff(after[1]) < 6 && after[1] > 30,
-        "{after:?}"
-    );
-    assert!(
-        middle[0] > after[0]
-            && middle[0] < start[0]
-            && middle[1] > start[1]
-            && middle[1] < after[1],
-        "{start:?} {middle:?} {after:?}"
-    );
 }

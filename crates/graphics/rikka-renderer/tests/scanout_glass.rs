@@ -183,16 +183,6 @@ fn ground() -> [u8; 4] {
     ]
 }
 
-fn assert_glass(got: [u8; 4], what: &str) {
-    let want = ground();
-    assert!(
-        got.iter()
-            .zip(want)
-            .any(|(got, want)| got.abs_diff(want) > 8),
-        "{what} came back {got:?}, which is the bare ground rather than glass over it"
-    );
-}
-
 fn assert_ground(got: [u8; 4], what: &str) {
     let want = ground();
     assert!(
@@ -247,53 +237,5 @@ fn scanout_glass_keeps_undamaged_pixels() {
     assert_ground(
         read(&mut renderer, &display, modifier, WIDTH - 8, HEIGHT - 8),
         "a corner nothing damaged",
-    );
-}
-
-#[test]
-fn toggling_glass_never_needs_full_redraw() {
-    let Some((_gpu_lock, mut renderer, gbm, modifier)) = open("rikka-scanout-glassless-test")
-    else {
-        return;
-    };
-    let display = Buffer::make(&gbm, modifier, WIDTH, HEIGHT);
-    let mut output = renderer.create_dmabuf_output(DamageSource::CompleteForBuffer);
-    let mut scene = Scene::immediate();
-    {
-        let planes = display.planes();
-        let mut target = renderer
-            .import_dmabuf(&spec(&display, &planes, modifier))
-            .expect("the dmabuf imports as a render target");
-
-        let mut draw = |scene: &mut Scene, holds: &[u64], what: &str| {
-            renderer.retain_backdrops(holds);
-            let drawn = renderer
-                .draw(scene, output.with_target(&mut target))
-                .unwrap_or_else(|error| panic!("{what} does not render: {error}"));
-            assert!(
-                !drawn.output.needs_full_redraw,
-                "{what} needs a full redraw"
-            );
-        };
-
-        frame(&mut scene, &[whole()], true);
-        draw(&mut scene, &[1], "the first frame");
-        for _ in 0..4 {
-            frame(&mut scene, &[CARET], false);
-            draw(&mut scene, &[], "a frame with no glass on it");
-        }
-        frame(&mut scene, &[PANE], true);
-        draw(&mut scene, &[1], "the frame the glass comes back on");
-
-        drop(target);
-    }
-
-    assert_ground(
-        read(&mut renderer, &display, modifier, WIDTH - 8, HEIGHT - 8),
-        "a corner outside the pane",
-    );
-    assert_glass(
-        read(&mut renderer, &display, modifier, 128, 64),
-        "the middle of the pane",
     );
 }

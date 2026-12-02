@@ -26,8 +26,6 @@ rikka_test(
     name = "main",
     deps = [
         ":launcher-instance",
-        "//apps/general/launcher/crates/launcher-nbt",
-        "@crates//:flate2",
         "@crates//:tempfile",
         "@crates//:zip",
     ],

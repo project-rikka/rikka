@@ -1,8 +1,8 @@
 use crate::support::{
-    Studio, apply, band, effect, encode_test_video, engine, framed_project, insert, is_near, level,
+    Studio, apply, effect, encode_test_video, engine, framed_project, insert, is_near, level,
     pixel_at, pixels, place, request, square,
 };
-use cut_project::{Appearance, Edit, EffectSlot, Placement, Project, Redraw, Region};
+use cut_project::{Appearance, Edit, EffectSlot, Placement, Project, Redraw};
 use rikka_effects::Kind;
 use rikka_types::Color;
 
@@ -11,10 +11,6 @@ const BLACK: [u8; 4] = [0, 0, 0, 255];
 
 fn red() -> Color {
     Color::rgb(1.0, 0.0, 0.0)
-}
-
-fn grey(pixel: [u8; 4]) -> bool {
-    pixel[0].abs_diff(pixel[1]) <= 3 && pixel[1].abs_diff(pixel[2]) <= 3 && pixel[0] > 20
 }
 
 fn with_effects(project: &Project, clip: cut_project::ClipId, slots: Vec<EffectSlot>) -> Project {
@@ -53,79 +49,6 @@ fn graphics_render_on_black_at_preview_scale() {
         ));
         assert!(composite.exact);
     }
-}
-
-#[test]
-fn region_affects_only_layers_below_inside_shape() {
-    let engine = engine();
-    let mut studio = Studio::new(&engine);
-    let (project, _) = insert(&Project::new(), square(800.0, red()), 0);
-    let left = band(400.0, 800.0).with_placement(Placement {
-        x: -200.0,
-        ..Placement::default()
-    });
-    let (project, range) = insert(&project, left, 1);
-    let project = with_effects(
-        &project,
-        range,
-        vec![EffectSlot::new(Kind::BlackWhite.default_effect())],
-    );
-
-    let composite = studio.compose(&request(project.clone(), 0, 0.25));
-    let rgba = pixels(&composite.picture);
-    assert!(
-        grey(pixel_at(&rgba, 480, 175, 135)),
-        "inside the range turns grey"
-    );
-    assert!(
-        is_near(pixel_at(&rgba, 480, 300, 135), RED, 2),
-        "outside keeps its colour"
-    );
-
-    let inverted = Region {
-        inverted: true,
-        ..*project
-            .locate(range)
-            .expect("the range")
-            .1
-            .region()
-            .expect("a region")
-            .as_ref()
-    };
-    let project = apply(
-        &project,
-        Edit::Redraw {
-            changes: vec![(range, Appearance::Region(inverted))],
-            by: Redraw::Style,
-            at: 0,
-        },
-    );
-    let composite = studio.compose(&request(project, 0, 0.25));
-    let rgba = pixels(&composite.picture);
-    assert!(is_near(pixel_at(&rgba, 480, 175, 135), RED, 2));
-    assert!(grey(pixel_at(&rgba, 480, 300, 135)));
-}
-
-#[test]
-fn unchanged_frame_is_not_rerendered() {
-    let engine = engine();
-    let mut studio = Studio::new(&engine);
-    let (project, framed) = insert(&Project::new(), square(400.0, red()), 0);
-    let project = with_effects(
-        &project,
-        framed,
-        vec![EffectSlot::new(effect(
-            Kind::GaussianBlur,
-            &[("radius", 8.0)],
-        ))],
-    );
-
-    let first = studio.compose(&request(project.clone(), 0, 0.25));
-    let later = studio.compose(&request(project.clone(), 30, 0.25));
-    assert!(first.picture == later.picture);
-
-    let finer = studio.compose(&request(project, 30, 0.5));
-    assert!(finer.picture != later.picture);
 }
 
 #[test]

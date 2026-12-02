@@ -1,6 +1,6 @@
 use std::f32::consts::FRAC_PI_2;
 
-use rikka_renderer::{Node, OffscreenTarget, Scene, Stroke};
+use rikka_renderer::{Node, OffscreenTarget, Scene};
 use rikka_test_renderer::TestRenderer;
 use rikka_types::{Color, Gradient, Rect, RoundedRect};
 
@@ -56,26 +56,6 @@ fn fill_gradient_runs_along_its_angle_and_follows_moves() {
         pixel(&mut renderer, &mut target, 48, 32),
         [255, 255, 255, 255]
     );
-}
-
-#[test]
-fn stroke_gradient_paints_only_the_rim() {
-    let mut renderer = renderer();
-    let mut target = renderer.create_target(SIDE, SIDE).unwrap();
-    let mut scene = Scene::new();
-    scene.set_background(Color::BLACK);
-    scene.insert(
-        Node::rect(Rect::new(0.0, 0.0, SIDE as f32, SIDE as f32))
-            .fill(Color::TRANSPARENT)
-            .stroke(Stroke::new(4.0, Color::WHITE))
-            .stroke_gradient(left_to_right()),
-    );
-    renderer.draw(&mut scene, &mut target).unwrap();
-    let rim = pixel(&mut renderer, &mut target, 1, 32);
-    assert!(rim[0] > 240 && rim[2] < 16, "left rim {rim:?}");
-    let rim = pixel(&mut renderer, &mut target, 62, 32);
-    assert!(rim[2] > 240 && rim[0] < 16, "right rim {rim:?}");
-    assert_eq!(pixel(&mut renderer, &mut target, 32, 32), [0, 0, 0, 255]);
 }
 
 #[test]

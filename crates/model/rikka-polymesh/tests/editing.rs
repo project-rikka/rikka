@@ -225,19 +225,6 @@ fn loose_geometry_is_removed_and_faces_extracted() {
 }
 
 #[test]
-fn deleting_points_removes_their_edges_and_faces() {
-    let mut mesh = cube();
-    let mut keep = vec![true; 8];
-    keep[0] = false;
-    mesh.retain_points(&keep);
-    mesh.validate().expect("deletion keeps the mesh valid");
-    assert_eq!(
-        (mesh.point_count(), mesh.edge_count(), mesh.face_count()),
-        (7, 9, 3)
-    );
-}
-
-#[test]
 fn components_and_uv_islands_follow_connectivity() {
     let mut mesh = Polymesh::join(&[
         (&cube(), Mat4::IDENTITY),

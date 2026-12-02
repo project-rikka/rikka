@@ -5,8 +5,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use rikka_file_operations::{Entry, Local, Result, Sink, Store};
 
-pub(crate) struct Elsewhere;
-
 pub(crate) struct Gate {
     reading: Sender<()>,
     resume: Mutex<Option<Receiver<()>>>,
@@ -110,8 +108,6 @@ macro_rules! through_local {
         }
     };
 }
-
-through_local!(Elsewhere, |_store, at| Local.read(at), |_from, _to| false);
 
 through_local!(
     Gate,

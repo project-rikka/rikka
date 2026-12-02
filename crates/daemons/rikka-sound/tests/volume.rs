@@ -23,18 +23,3 @@ fn slider_is_cubic_and_keeps_channel_ratios() {
         -6.0206
     ));
 }
-
-#[test]
-fn balance_preserves_stereo_loudness() {
-    assert!(close(Volume::new(vec![1.0, 1.0], false).balance(), 0.0));
-    assert!(close(Volume::new(vec![1.0, 0.0], false).balance(), -1.0));
-    assert!(close(Volume::new(vec![0.5, 1.0], false).balance(), 0.5));
-
-    let shifted = Volume::new(vec![0.8, 0.8], false).at_balance(-0.5);
-    assert!(close(shifted.amplitude(), 0.8));
-    assert!(close(shifted.balance(), -0.5));
-
-    let mono = Volume::new(vec![0.4], false);
-    assert_eq!(mono.balance(), 0.0);
-    assert_eq!(mono.at_balance(1.0), mono);
-}

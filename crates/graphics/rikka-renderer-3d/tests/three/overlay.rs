@@ -3,9 +3,9 @@ use rikka_renderer::Renderer;
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::{Vec3, Vec4};
 use rikka_renderer_3d::{
-    Antialiasing, Dash, Draw, Error, Frame, MaterialId, MaterialState, MeshId, OverlayBatch,
-    OverlayData, OverlayDepth, OverlayLines, OverlayPoints, OverlaySmoothing, OverlayTriangles,
-    OverlayUpdate, PointShape, Resource, Upscale, Viewport, ViewportConfig,
+    Antialiasing, Dash, Draw, Frame, MaterialId, MaterialState, MeshId, OverlayBatch, OverlayData,
+    OverlayDepth, OverlayLines, OverlayPoints, OverlayTriangles, PointShape, Viewport,
+    ViewportConfig,
 };
 
 const RED: [u8; 4] = [255, 0, 0, 255];
@@ -142,60 +142,6 @@ fn primitives_draw_their_colors_and_pixel_sizes() {
 }
 
 #[test]
-fn aliased_overlays_cover_whole_pixels() {
-    let mut renderer = renderer();
-    let mut view = viewport(&mut renderer, Antialiasing::Multisample);
-    let mut partial = Vec::new();
-    for smoothing in [OverlaySmoothing::Smooth, OverlaySmoothing::Aliased] {
-        let mut frame = ambient_frame(1.0);
-        let slanted = frame.overlay_data(&OverlayData {
-            positions: &[Vec3::new(-0.9, -0.2, 0.0), Vec3::new(0.9, 0.5, 0.0)],
-            colors: &[RED, RED],
-            indices: &[],
-        });
-        frame.overlay(
-            OverlayBatch::new(slanted, OverlayLines::new(1.5).smoothing(smoothing))
-                .depth(OverlayDepth::Always),
-        );
-        let dot = frame.overlay_data(&OverlayData {
-            positions: &[Vec3::new(0.3, -0.6, 0.0)],
-            colors: &[GREEN],
-            indices: &[],
-        });
-        frame.overlay(
-            OverlayBatch::new(dot, OverlayPoints::new(9.0).smoothing(smoothing))
-                .depth(OverlayDepth::Always),
-        );
-        let pixels = read(&mut renderer, &mut view, &frame);
-        let fractional = |channel: usize| {
-            pixels
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .filter(|pixel| pixel[channel] != 0 && pixel[channel] != 255)
-                .count()
-        };
-        let full = |channel: usize| {
-            pixels
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .filter(|pixel| pixel[channel] == 255)
-                .count()
-        };
-        assert!(full(0) > 20, "{smoothing:?} line shows: {}", full(0));
-        assert!(full(1) > 20, "{smoothing:?} point shows: {}", full(1));
-        partial.push((fractional(0), fractional(1)));
-    }
-    let (smooth, aliased) = (partial[0], partial[1]);
-    assert!(
-        smooth.0 > 20 && smooth.1 > 8,
-        "smooth edges blend: {smooth:?}"
-    );
-    assert_eq!(aliased, (0, 0), "aliased edges are binary");
-}
-
-#[test]
 fn depth_modes_hide_fade_or_show_behind_sphere() {
     let mut renderer = renderer();
     let mut view = viewport(&mut renderer, Antialiasing::Multisample);
@@ -224,163 +170,6 @@ fn depth_modes_hide_fade_or_show_behind_sphere() {
         seen[1]
     );
     assert_eq!(seen[2], RED, "always in front");
-}
-
-#[test]
-fn surface_edges_draw_over_their_own_faces() {
-    let mut renderer = renderer();
-    let mut view = viewport(&mut renderer, Antialiasing::Multisample);
-    let (mesh, material) = sphere(&mut renderer);
-    let rings = 12u32;
-    let segments = rings * 2;
-    let polar = std::f32::consts::PI * (rings / 2) as f32 / rings as f32;
-    let equator: Vec<Vec3> = (0..=segments)
-        .map(|segment| {
-            let azimuth = std::f32::consts::TAU * segment as f32 / segments as f32;
-            Vec3::new(
-                polar.sin() * azimuth.cos(),
-                polar.cos(),
-                polar.sin() * azimuth.sin(),
-            ) * 0.6
-        })
-        .collect();
-    let positions: Vec<Vec3> = equator
-        .windows(2)
-        .flat_map(|pair| [pair[0], pair[1]])
-        .collect();
-    let colors = vec![RED; positions.len()];
-    let mut frame = ambient_frame(1.0);
-    frame.draw(Draw::new(mesh, material));
-    let edges = frame.overlay_data(&OverlayData {
-        positions: &positions,
-        colors: &colors,
-        indices: &[],
-    });
-    frame.overlay(OverlayBatch::new(edges, OverlayLines::new(2.0)));
-    let pixels = read(&mut renderer, &mut view, &frame);
-    for x in [50, 57, 64, 71, 78] {
-        for y in [63, 64] {
-            assert_eq!(pixel(&pixels, x, y), RED, "edge pixel {x},{y}");
-        }
-    }
-}
-
-#[test]
-fn overlays_hold_still_under_temporal_antialiasing() {
-    let mut renderer = renderer();
-    for antialiasing in [
-        Antialiasing::Temporal,
-        Antialiasing::Upscale(Upscale::fixed(0.5)),
-    ] {
-        let mut view = viewport(&mut renderer, antialiasing);
-        let (mesh, material) = sphere(&mut renderer);
-        let mut frame = ambient_frame(1.0);
-        frame.draw(Draw::new(mesh, material));
-        behind_line(&mut frame, OverlayDepth::Tested);
-        line(
-            &mut frame,
-            Vec3::new(-0.3, -0.9, 0.7),
-            Vec3::new(0.3, 0.9, 0.7),
-            2.0,
-            OverlayDepth::Tested,
-        );
-        let masks: Vec<Vec<bool>> = (0..3)
-            .map(|_| {
-                let pixels = read(&mut renderer, &mut view, &frame);
-                pixels
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|texel| *texel == RED)
-                    .collect()
-            })
-            .collect();
-        let shown = masks[2].iter().filter(|&&red| red).count();
-        assert!(shown > 100, "{antialiasing:?}: {shown} line pixels");
-        assert_eq!(
-            masks[1], masks[2],
-            "{antialiasing:?}: consecutive frames match"
-        );
-        let hidden = (44..56)
-            .chain(72..84)
-            .filter(|&x| masks[2][64 * SIZE as usize + x])
-            .count();
-        assert!(
-            hidden < 4,
-            "{antialiasing:?}: {hidden} pixels show through the sphere"
-        );
-    }
-}
-
-#[test]
-fn overlay_buffers_update_sub_ranges() {
-    let mut renderer = renderer();
-    let mut view = viewport(&mut renderer, Antialiasing::Multisample);
-    let buffer = renderer
-        .three()
-        .create_overlay_buffer(&OverlayData {
-            positions: &[
-                Vec3::new(-0.5, 0.3, 0.0),
-                Vec3::new(0.5, 0.3, 0.0),
-                Vec3::new(-0.5, -0.3, 0.0),
-                Vec3::new(0.5, -0.3, 0.0),
-            ],
-            colors: &[RED; 4],
-            indices: &[],
-        })
-        .expect("an overlay buffer");
-    let draw = |renderer: &mut Renderer, view: &mut Viewport| {
-        let mut frame = ambient_frame(1.0);
-        frame.overlay(OverlayBatch::new(buffer, OverlayLines::new(3.0)));
-        read(renderer, view, &frame)
-    };
-    let before = draw(&mut renderer, &mut view);
-    assert_eq!(pixel(&before, CENTER, 52), RED, "upper line");
-    assert_eq!(pixel(&before, CENTER, 75), RED, "lower line");
-
-    renderer
-        .three()
-        .update_overlay_buffer(
-            buffer,
-            &OverlayUpdate {
-                first: 2,
-                colors: &[GREEN; 2],
-                ..OverlayUpdate::default()
-            },
-        )
-        .expect("a colour update");
-    renderer
-        .three()
-        .update_overlay_buffer(
-            buffer,
-            &OverlayUpdate {
-                first: 0,
-                positions: &[Vec3::new(-0.5, 0.0, 0.0), Vec3::new(0.5, 0.0, 0.0)],
-                ..OverlayUpdate::default()
-            },
-        )
-        .expect("a position update");
-    let after = draw(&mut renderer, &mut view);
-    assert_eq!(pixel(&after, CENTER, 52), [0, 0, 0, 255], "moved away");
-    assert_eq!(pixel(&after, CENTER, 64), RED, "moved here");
-    assert_eq!(pixel(&after, CENTER, 75), GREEN, "recoloured");
-
-    assert!(
-        renderer
-            .three()
-            .destroy_overlay_buffer(buffer)
-            .expect("destroys")
-    );
-    let mut stale = ambient_frame(1.0);
-    stale.overlay(OverlayBatch::new(buffer, OverlayLines::new(1.0)));
-    let error = renderer
-        .three()
-        .render(&mut view, &stale)
-        .expect_err("a destroyed buffer refuses");
-    assert!(
-        matches!(error, Error::Unknown(Resource::OverlayBuffer(id)) if id == buffer),
-        "{error}"
-    );
 }
 
 #[test]

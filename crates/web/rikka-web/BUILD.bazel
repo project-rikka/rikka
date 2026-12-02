@@ -55,7 +55,6 @@ rikka_test(
     machine = True,
     deps = [
         ":rikka-web",
-        "//crates/foundation/rikka-input",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-picture",
         "//crates/graphics/rikka-renderer",

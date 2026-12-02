@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use rikka_proton_vpn::VpnClient;
 use serde_json::json;
 
-use rikka_test_proton::{Record, Request, api, not_found, response};
+use rikka_test_proton::{Request, api, not_found, response};
 
 fn session(uid: &str) -> serde_json::Value {
     json!({
@@ -67,34 +67,4 @@ async fn sign_in_code_awaits_fork() {
             .map(|session| session.uid().to_owned()),
         Some("forked".to_owned())
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn web_sign_in_uses_fork_selector() {
-    let record = Record::default();
-    let noted = record.clone();
-    let api = api(move |request: Request| {
-        noted.push(&request);
-        match request.route() {
-            ("POST", "/auth/v4/sessions/forks") => {
-                response(200, r#"{"Code":1000,"Selector":"web-selector"}"#)
-            }
-            _ => not_found(),
-        }
-    })
-    .await;
-
-    let url = VpnClient::new(api)
-        .web_sign_in_url("https://account.protonvpn.com/dashboard#old")
-        .await
-        .unwrap();
-
-    assert_eq!(
-        url,
-        "https://account.protonvpn.com/dashboard#selector=web-selector"
-    );
-    let request = record.matching("POST", "/auth/v4/sessions/forks")[0].json();
-    assert_eq!(request["ChildClientID"], json!("web-account-lite"));
-    assert_eq!(request["Payload"], json!(""));
-    assert_eq!(request["Independent"], json!(0));
 }

@@ -6,7 +6,6 @@ use rikka_proton_pgp::PrivateKey;
 use rikka_test_proton::{Owner, PASSPHRASE, Request, ResponseFuture, signed_in_api};
 
 pub(crate) struct SignedIn {
-    pub(crate) account: Account,
     pub(crate) client: ContactsClient,
     pub(crate) user_key: PrivateKey,
 }
@@ -27,7 +26,6 @@ where
 
     SignedIn {
         client: ContactsClient::for_account(&account, &Arc::new(keys)),
-        account,
         user_key,
     }
 }

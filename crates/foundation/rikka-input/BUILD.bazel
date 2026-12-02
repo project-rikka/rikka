@@ -22,6 +22,5 @@ rikka_test(
         ":rikka-input",
         "//crates/foundation/rikka-types",
         "@crates//:tempfile",
-        "@crates//:xkeysym",
     ],
 )

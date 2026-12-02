@@ -2,7 +2,7 @@
   lib,
   addDriverRunpath,
   alsa-lib,
-  ffmpeg_9-full,
+  callPackage,
   fontconfig,
   libdrm,
   libgbm,
@@ -22,9 +22,13 @@
 }:
 
 let
+  ffmpeg = callPackage ../packages/ffmpeg.nix { };
+
+  shippedMesaBackends = builtins.unsafeDiscardStringContext "${mesa}/lib/gbm";
+
   gbm = libgbm.overrideAttrs (previous: {
     mesonFlags = lib.filter (flag: !lib.hasPrefix "-Dgbm-backends-path=" flag) previous.mesonFlags ++ [
-      (lib.mesonOption "gbm-backends-path" "${mesa}/lib/gbm:${addDriverRunpath.driverLink}/lib/gbm")
+      (lib.mesonOption "gbm-backends-path" "${shippedMesaBackends}:${addDriverRunpath.driverLink}/lib/gbm")
     ];
   });
 in
@@ -47,7 +51,7 @@ in
   ];
 
   dlopened = [
-    ffmpeg_9-full.lib
+    ffmpeg.lib
     shader-slang
     vulkan-loader
     wayland

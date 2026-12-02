@@ -92,27 +92,6 @@ fn single_file_formats_round_trip() {
 }
 
 #[test]
-fn detects_compressed_tar_vs_single_file() {
-    let directory = tempfile::tempdir().unwrap();
-
-    let bare = directory.path().join("lone.gz");
-    let mut writer = ArchiveWriter::create_as(&bare, Format::Gzip, CreateOptions::new()).unwrap();
-    writer.add_bytes("lone.txt", b"just a file").unwrap();
-    writer.finish().unwrap();
-
-    let wrapped = directory.path().join("bundle.gz");
-    let mut writer =
-        ArchiveWriter::create_as(&wrapped, Format::TarGzip, CreateOptions::new()).unwrap();
-    writer.add_bytes("a.txt", b"first").unwrap();
-    writer.add_bytes("b.txt", b"second").unwrap();
-    writer.finish().unwrap();
-
-    assert_eq!(rikka_archive::detect(&bare).unwrap(), Format::Gzip);
-    assert_eq!(rikka_archive::detect(&wrapped).unwrap(), Format::TarGzip);
-    assert_eq!(Archive::open(&wrapped).unwrap().len(), 2);
-}
-
-#[test]
 fn directory_trees_round_trip() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("project");

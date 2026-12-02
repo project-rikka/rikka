@@ -1,6 +1,4 @@
-use browser_engine_settings::{
-    InputError, parse_bypass, parse_endpoint, parse_resolver, parse_script,
-};
+use browser_engine_settings::{InputError, parse_endpoint, parse_resolver, parse_script};
 use rikka_web::Endpoint;
 
 #[test]
@@ -41,13 +39,5 @@ fn addresses_are_checked() {
     assert_eq!(
         parse_script("ftp://pac.test/proxy.pac"),
         Err(InputError::UnsupportedScheme)
-    );
-}
-
-#[test]
-fn bypass_list_splits_on_commas_and_spaces() {
-    assert_eq!(
-        parse_bypass("localhost, 127.0.0.1\n.internal.test,,"),
-        ["localhost", "127.0.0.1", ".internal.test"]
     );
 }

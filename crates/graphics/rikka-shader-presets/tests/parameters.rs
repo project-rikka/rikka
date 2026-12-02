@@ -1,5 +1,5 @@
 use rikka_shader_graph::{Graph, Library, NodeKind};
-use rikka_shader_presets::{import, presets};
+use rikka_shader_presets::{Preset, import};
 use rikka_slang::{ParameterKind, Role, TextureKind};
 
 fn color(alpha: bool) -> impl Fn(&ParameterKind) -> bool {
@@ -50,8 +50,8 @@ fn imports() -> Vec<(&'static str, Kind, Option<Role>)> {
     ]
 }
 
-fn built(library: &Library) -> Vec<(&'static str, Graph)> {
-    presets()
+pub(crate) fn built(library: &Library, presets: Vec<Preset>) -> Vec<(&'static str, Graph)> {
+    presets
         .into_iter()
         .map(|preset| {
             let graph = preset
@@ -62,10 +62,8 @@ fn built(library: &Library) -> Vec<(&'static str, Graph)> {
         .collect()
 }
 
-#[test]
-fn presets_declare_the_shared_import_parameters_alike() {
-    let library = Library::standard();
-    for (key, graph) in built(&library) {
+pub(crate) fn declare_the_shared_imports_alike(graphs: &[(&str, Graph)]) {
+    for (key, graph) in graphs {
         for required in [import::BASE_COLOR, import::BASE_TEXTURE] {
             assert!(
                 graph.parameter(required).is_some(),
@@ -86,10 +84,8 @@ fn presets_declare_the_shared_import_parameters_alike() {
     }
 }
 
-#[test]
-fn every_declared_parameter_feeds_the_graph() {
-    let library = Library::standard();
-    for (key, graph) in built(&library) {
+pub(crate) fn feed_the_graph(graphs: &[(&str, Graph)]) {
+    for (key, graph) in graphs {
         for parameter in graph.parameters() {
             let used = graph.scopes().any(|(_, body)| {
                 body.nodes().iter().any(|(id, node)| {

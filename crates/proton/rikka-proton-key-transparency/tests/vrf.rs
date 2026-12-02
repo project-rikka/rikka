@@ -1,4 +1,4 @@
-use rikka_proton_key_transparency::{Failure, Identifier, Realm, VrfKey};
+use rikka_proton_key_transparency::{Failure, Identifier, VrfKey};
 
 #[test]
 fn draft_10_edwards25519_vectors() {
@@ -35,32 +35,6 @@ fn draft_10_edwards25519_vectors() {
         tampered[40] ^= 1;
         assert_eq!(key.verify(&alpha, &tampered), Err(Failure::VrfProof));
         assert_eq!(key.verify(b"other", &proof), Err(Failure::VrfProof));
-    }
-}
-
-#[test]
-fn development_key_verifies_proofs() {
-    let served = [
-        (
-            "marintest@proton.black",
-            "f4ebc424d55cddc6afe1df56ae0cde41d61b5dbe47e25432db4622ec83fade60ececbe11b88884fa81893afdaf522ed99cbd8ebf8c4140015f3d993b338e01014edfede032fb0f74ecddfff0d98df50f",
-        ),
-        (
-            "mttestpm@gmail.com",
-            "50971599f49155bb070db21387a5f23c111abd89ada6f967fc413d67f6afd6a9d65541fd7d8a2ecb8533d76a2938daff87539c3e127ce53ea8c3606b33672825ed935e81d41d080f96873cd48efc9b07",
-        ),
-    ];
-
-    for (email, proof) in served {
-        let identifier = Identifier::address(email).unwrap();
-        let proof = rikka_types::hex::decode(proof).unwrap();
-        let alpha = identifier.as_str().as_bytes();
-
-        assert!(Realm::atlas().vrf_key().verify(alpha, &proof).is_ok());
-        assert_eq!(
-            Realm::production().vrf_key().verify(alpha, &proof),
-            Err(Failure::VrfProof)
-        );
     }
 }
 

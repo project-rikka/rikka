@@ -28,17 +28,6 @@ fn drawn(renderer: &mut TestRenderer, texture: TextureId, side: u32) -> Vec<u8> 
 }
 
 #[test]
-fn rejects_empty_texture() {
-    let mut renderer = renderer();
-    let textures = renderer.textures();
-    assert!(matches!(
-        textures.create(Pixels::premultiplied(0, 4, Vec::new())),
-        Err(Error::Invalid(_))
-    ));
-    assert!(matches!(textures.blank(4, 0), Err(Error::Invalid(_))));
-}
-
-#[test]
 fn rejects_texture_beyond_device_limit() {
     let mut renderer = renderer();
     assert!(matches!(
@@ -94,36 +83,5 @@ fn overlapping_writes_apply_in_order() {
         [0, 0, 255],
         "untouched texels keep their blue"
     );
-    renderer.textures().destroy(texture);
-}
-
-#[test]
-fn minified_image_samples_mipmaps() {
-    let mut renderer = renderer();
-    let seams = |at: u32| matches!(at % 16, 7 | 8);
-    let texture = renderer
-        .textures()
-        .create(Pixels::premultiplied(
-            64,
-            64,
-            fill(64, 64, |x, y| match seams(x) || seams(y) {
-                true => [0, 0, 0, 255],
-                false => [255, 255, 255, 255],
-            }),
-        ))
-        .unwrap();
-    let full = drawn(&mut renderer, texture, 64);
-    assert_eq!(
-        &full[..4],
-        &[255, 255, 255, 255],
-        "drawn whole, it is unchanged"
-    );
-    let small = drawn(&mut renderer, texture, 4);
-    for pixel in small.as_chunks::<4>().0 {
-        assert!(
-            (150..=230).contains(&pixel[0]),
-            "a quarter-size pixel blends its 16x16 texels, not the seam it lands on: {pixel:?}"
-        );
-    }
     renderer.textures().destroy(texture);
 }

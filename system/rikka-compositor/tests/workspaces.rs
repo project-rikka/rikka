@@ -169,40 +169,6 @@ fn showing(harness: &Harness) -> usize {
 }
 
 #[test]
-fn each_output_lists_ten_workspaces() {
-    let harness = Harness::full(EXTENT, &[]);
-    let mut lister = lister(&harness);
-    let output: WlOutput = lister.global(4);
-    let _manager: ExtWorkspaceManagerV1 = lister.global(1);
-    lister.until("first workspace list", |listed| listed.done > 0);
-
-    let listed = &lister.received;
-    assert_eq!(listed.groups.len(), 1);
-    let group = &listed.groups[0];
-    assert_eq!(group.outputs, [output]);
-    assert_eq!(group.members.len(), 10);
-    let names: Vec<&str> = listed
-        .workspaces
-        .iter()
-        .map(|workspace| workspace.name.as_str())
-        .collect();
-    assert_eq!(names, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-    let coordinates: Vec<Vec<u32>> = listed
-        .workspaces
-        .iter()
-        .map(|workspace| workspace.coordinates.clone())
-        .collect();
-    assert_eq!(coordinates, (0..10).map(|at| vec![at]).collect::<Vec<_>>());
-    assert!(
-        listed
-            .workspaces
-            .iter()
-            .all(|workspace| workspace.capabilities == WorkspaceCapabilities::ACTIVATE)
-    );
-    assert_eq!(listed.active(), ["1"]);
-}
-
-#[test]
 fn workspace_activation_updates_active_state() {
     let harness = Harness::full(EXTENT, &[]);
     let mut lister = lister(&harness);

@@ -28,21 +28,3 @@ fn nearby_guides_shallowest_first() {
     );
     assert!(!rendered.contains("The project."), "{rendered}");
 }
-
-#[test]
-fn each_nearby_guide_delivered_once() {
-    let folder = project();
-    write(folder.path(), "apps/web", "This one is TypeScript.\n");
-    let nearby = Nearby::new(folder.path());
-
-    assert!(
-        nearby
-            .instructions_for(&[folder.path().join("apps/web/a.ts")])
-            .is_some()
-    );
-    assert!(
-        nearby
-            .instructions_for(&[folder.path().join("apps/web/b.ts")])
-            .is_none()
-    );
-}

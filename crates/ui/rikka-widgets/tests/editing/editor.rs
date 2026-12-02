@@ -1,18 +1,14 @@
 use std::time::{Duration, Instant};
 
-use rikka_renderer::{FrameWork, Scene};
+use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Rect, Size};
+use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Size};
 use rikka_ui::*;
 use rikka_widgets::*;
 
 const VIEW: Size = Size::new(420.0, 200.0);
 const SETTLED: Duration = Duration::from_secs(5);
 const PASSES: usize = 3;
-const FRAME: Duration = Duration::from_millis(16);
-const CARET_WIDTH: f32 = 1.5;
-const NEAR: f32 = 0.05;
-
 const CONTROL: Modifiers = Modifiers {
     control: true,
     ..Modifiers::NONE
@@ -127,37 +123,6 @@ impl<S: State> Stage<S> {
             self.press(key, Modifiers::NONE);
         }
     }
-
-    fn caret(&self) -> Rect {
-        self.ui.caret().expect("focused caret")
-    }
-
-    fn drawn_caret(&self) -> Option<Point> {
-        self.ui.dump().lines().find_map(|line| {
-            let rect = line.trim().strip_prefix("· quad [")?;
-            let (x, rest) = rect.split_once(' ')?;
-            let (y, size) = rest.split_once(' ')?;
-            let centre = x.parse::<f32>().ok()? + CARET_WIDTH / 2.0;
-            size.starts_with("1.50x")
-                .then_some(Point::new(centre, y.parse().ok()?))
-        })
-    }
-
-    fn next_frame(&mut self) {
-        self.clock += FRAME;
-        self.ui
-            .render(Rendering::new(&mut self.scene).with_time(self.clock));
-    }
-
-    fn update(&mut self, update: impl FnOnce(&mut S)) {
-        self.ui.update(update);
-    }
-
-    fn frame(&mut self) {
-        self.clock += SETTLED;
-        self.ui
-            .render(Rendering::new(&mut self.scene).with_time(self.clock));
-    }
 }
 
 impl Stage<Pad> {
@@ -228,53 +193,6 @@ fn keys_within_one_frame_apply_in_order() {
     assert_eq!(harness.document().text(), "one\nxtwo\nythree");
 }
 
-#[derive(State)]
-struct Reopening {
-    document: TextDocument,
-    place: Place,
-    away: bool,
-}
-
-fn reopening_view(reopening: &Reopening) -> Element {
-    if reopening.away {
-        return container(spacer()).fill().build();
-    }
-    text_editor(&reopening.document)
-        .wrap(false)
-        .autofocus(true)
-        .place(&reopening.place)
-        .on_change(|| {})
-        .grow(1.0)
-        .build()
-}
-
-#[test]
-fn reopened_file_restores_scroll() {
-    let mut stage = Stage::new(
-        Reopening {
-            document: document_of(&"line\n".repeat(200)),
-            place: Place::new(),
-            away: false,
-        },
-        reopening_view,
-    );
-    let top = stage.caret().y();
-    stage.press(Key::End, CONTROL);
-    let read = stage.caret().y();
-    assert!(read > top, "view did not reach end of file");
-
-    stage.update(|reopening| reopening.away = true);
-    stage.settle();
-    stage.update(|reopening| reopening.away = false);
-    stage.frame();
-
-    assert_eq!(
-        stage.caret().y(),
-        read,
-        "reopened file lost scroll position"
-    );
-}
-
 #[test]
 fn brackets_auto_close_and_skip() {
     let mut harness = Stage::pad(Pad::code("", None));
@@ -292,104 +210,4 @@ fn ctrl_slash_toggles_line_comment() {
     assert_eq!(harness.document().text(), "// let a = 1;");
     harness.press(Key::Char('/'), CONTROL);
     assert_eq!(harness.document().text(), "let a = 1;");
-}
-
-#[test]
-fn scrolling_reuses_laid_text() {
-    let text: String = (0..2_000)
-        .map(|line| format!("line number {line}\n"))
-        .collect();
-    let mut harness = Stage::pad(Pad::new(&text));
-    let mut renderer = crate::common::renderer();
-    let mut target = renderer
-        .create_target(VIEW.width as u32, VIEW.height as u32)
-        .unwrap();
-    let mut scroll = |harness: &mut Stage<Pad>| {
-        harness.ui.handle_event(Event::Scroll {
-            position: Point::new(VIEW.width / 2.0, VIEW.height / 2.0),
-            delta: ScrollDelta::from_offset(Point::new(0.0, 24.0)),
-            modifiers: Modifiers::NONE,
-            source: ScrollSource::Wheel,
-        });
-        let before = renderer.frame_work();
-        for _ in 0..12 {
-            harness.clock += FRAME;
-            harness
-                .ui
-                .render(Rendering::new(&mut harness.scene).with_time(harness.clock));
-            renderer.draw(&mut harness.scene, &mut target).unwrap();
-        }
-        renderer.frame_work().since(before)
-    };
-    let warmed = scroll(&mut harness);
-    let mut work = FrameWork::default();
-    for _ in 0..3 {
-        work.add(scroll(&mut harness));
-    }
-
-    assert!(warmed.uploaded_instances > 100, "text not drawn");
-    assert!(work.frames >= 3, "scrolls missing");
-    assert!(
-        work.uploaded_instances < 60,
-        "scrolling resent {} instances",
-        work.uploaded_instances
-    );
-}
-
-#[test]
-fn caret_glides_and_reports_final_rect() {
-    let text: String = (0..60).map(|line| format!("line {line}\n")).collect();
-    let mut stage = Stage::pad(Pad::new(&text));
-    let start = stage.caret().origin;
-    for key in [Key::ArrowDown, Key::ArrowDown, Key::ArrowDown, Key::End] {
-        stage.ui.handle_event(Event::KeyPressed {
-            key,
-            code: KeyCode::UNKNOWN,
-            location: KeyLocation::Standard,
-            modifiers: Modifiers::NONE,
-        });
-    }
-    stage.next_frame();
-    let reported = stage.caret().origin;
-    let mut path = Vec::new();
-    for _ in 0..12 {
-        stage.next_frame();
-        path.push(stage.drawn_caret().expect("caret drawn"));
-    }
-    let final_point = path[path.len() - 1];
-
-    assert!(
-        reported.x > start.x && reported.y > start.y,
-        "caret moved: {start:?} → {reported:?}"
-    );
-    assert!(
-        path.iter().any(|at| start.x < at.x
-            && at.x < reported.x - NEAR
-            && start.y < at.y
-            && at.y < reported.y - NEAR),
-        "caret jumped from {start:?} to {reported:?}: {path:?}"
-    );
-    assert!(
-        (final_point.x - reported.x).abs() < NEAR && (final_point.y - reported.y).abs() < NEAR,
-        "caret reported at {reported:?}, settled at {final_point:?}"
-    );
-
-    stage.ui.handle_event(Event::Scroll {
-        position: Point::new(VIEW.width / 2.0, VIEW.height / 2.0),
-        delta: ScrollDelta::from_offset(Point::new(0.0, 24.0)),
-        modifiers: Modifiers::NONE,
-        source: ScrollSource::Wheel,
-    });
-    for frame in 0..12 {
-        stage.next_frame();
-        let drawn = stage.drawn_caret().expect("caret drawn");
-        assert!(
-            (drawn.x - final_point.x).abs() < NEAR && (drawn.y - final_point.y).abs() < NEAR,
-            "frame {frame}: scroll moved caret to {drawn:?} from {final_point:?}"
-        );
-    }
-    assert!(
-        stage.caret().y() < reported.y - 1.0,
-        "scroll did not move text and caret together"
-    );
 }

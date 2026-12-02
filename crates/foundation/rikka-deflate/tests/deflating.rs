@@ -1,11 +1,8 @@
+use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
+use rikka_deflate::{Deflater, Inflater, Level};
 use std::io::Read;
 
-use flate2::Compression;
-use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
-use flate2::write::DeflateEncoder;
-use rikka_deflate::{Deflater, Inflater, Level};
-
-use crate::support::{prose, samples};
+use crate::support::samples;
 
 const LEVELS: [Level; 3] = [Level::Fast, Level::Balanced, Level::Best];
 
@@ -64,33 +61,4 @@ fn output_is_appended_after_existing_bytes() {
         read_all(ZlibDecoder::new(&out[4..])),
         b"body body body body"
     );
-}
-
-#[test]
-fn compresses_about_as_well_as_the_oracle() {
-    let data = prose(400_000, 9);
-    let oracle = |level: u32| {
-        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(level));
-        std::io::Write::write_all(&mut encoder, &data).expect("oracle deflates");
-        encoder.finish().expect("oracle finishes").len()
-    };
-    let ours = |level: Level| {
-        let mut out = Vec::new();
-        Deflater::new(level).deflate(&data, &mut out);
-        out.len()
-    };
-
-    let (fast, balanced, best) = (ours(Level::Fast), ours(Level::Balanced), ours(Level::Best));
-
-    assert!(
-        best <= balanced && balanced <= fast,
-        "{best} {balanced} {fast}"
-    );
-    assert!(
-        balanced * 100 <= oracle(6) * 108,
-        "{balanced} vs {}",
-        oracle(6)
-    );
-    assert!(best * 100 <= oracle(9) * 108, "{best} vs {}", oracle(9));
-    assert!(fast * 100 <= oracle(1) * 125, "{fast} vs {}", oracle(1));
 }

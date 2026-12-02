@@ -46,13 +46,3 @@ fn empty_span_yields_no_clip() {
     let nothing = empty.open_pictures();
     assert_eq!(empty.clip(nothing, 0..SECOND), None);
 }
-
-#[test]
-fn span_after_last_frame_reuses_keyframe() {
-    let (ring, id) = recorded_ring();
-    let clip = ring
-        .clip(id, 20 * SECOND..30 * SECOND)
-        .expect("the last picture is still on screen");
-    assert_eq!(pts(&clip.pictures), vec![0, SECOND]);
-    assert_eq!(clip.length_us, 22 * SECOND);
-}

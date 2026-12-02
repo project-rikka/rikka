@@ -18,7 +18,6 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-effects",
-        "//crates/graphics/rikka-image-edit",
         "@crates//:serde_json",
     ],
 )

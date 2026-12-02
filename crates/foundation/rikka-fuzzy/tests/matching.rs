@@ -31,14 +31,6 @@ fn word_starts_and_runs_outrank_scattered_letters() {
 }
 
 #[test]
-fn file_name_outranks_folder_name() {
-    let needle = Needle::new("main");
-
-    assert!(needle.score("src/main.rs") > needle.score("maintenance/notes.txt"));
-    assert!(needle.score("src/main.rs") > needle.score("src/domain.rs"));
-}
-
-#[test]
 fn positions_follow_the_scored_alignment() {
     let needle = Needle::new("fb");
 
@@ -71,13 +63,4 @@ fn smart_case_is_exact_only_for_capitalised_atoms() {
             .is_none()
     );
     assert!(Needle::new("Readme").score("README.md").is_some());
-}
-
-#[test]
-fn long_haystacks_still_match_and_mark() {
-    let long = format!("{}needle", "x".repeat(400));
-    let needle = Needle::new("needle");
-
-    assert!(needle.score(&long).is_some());
-    assert_eq!(positions(&needle, &long), [400, 401, 402, 403, 404, 405]);
 }

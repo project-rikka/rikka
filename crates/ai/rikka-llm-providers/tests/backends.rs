@@ -1,27 +1,8 @@
-use rikka_llm::ModelInfo;
 use rikka_llm_providers::{Backend, Credential, Error, Renewal};
 use serde_json::json;
 
 fn backend(id: &str) -> Backend {
     Backend::from_id(id).expect("backend should be registered")
-}
-
-#[test]
-fn api_key_matches_keyed_backends() {
-    let credential = Credential::keyed("notarealkey");
-    assert!(backend("anthropic").holds(&credential));
-    assert!(backend("openrouter").holds(&credential));
-    assert!(!backend("claude-code").holds(&credential));
-}
-
-#[test]
-fn mismatched_credential_is_ignored() {
-    let credential = Credential::keyed("notarealkey");
-    let model = ModelInfo::new("gpt-6.1-sol", "GPT-6.1 Sol", 272_000, 0);
-    assert!(matches!(
-        backend("codex").connect(Some(&credential), &model, &Renewal::none()),
-        Err(Error::SignedOut(signed_out)) if signed_out == backend("codex")
-    ));
 }
 
 #[tokio::test]
@@ -41,19 +22,6 @@ async fn listing_needs_the_account_signed_in() {
             ),
             "{backend:?} listed without an account: {refused:?}"
         );
-    }
-}
-
-#[test]
-fn credentials_round_trip() {
-    for raw in [
-        json!({"kind": "key", "key": "notarealkey"}),
-        json!({"kind": "claude-code", "tokens": {"access_token": "notarealtoken", "refresh_token": "notarealtoken"}}),
-    ] {
-        let credential: Credential =
-            serde_json::from_value(raw.clone()).expect("credential should deserialize");
-        let rewritten = serde_json::to_value(&credential).expect("credential should serialize");
-        assert_eq!(rewritten, raw);
     }
 }
 

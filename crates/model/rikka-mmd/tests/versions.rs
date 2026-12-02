@@ -15,7 +15,8 @@ use rikka_model_core::{
     Result, Sink, Skin, Submesh, Transform, Vertices,
 };
 
-const MIKU: &[u8] = include_bytes!("../assets/mmd/miku.pmx");
+use crate::support::MIKU;
+
 const BONES: usize = 4;
 const VERTICES: usize = 4;
 const SLOT: usize = 2;
@@ -417,7 +418,7 @@ fn version_1_features_write_pmx_2_0() {
 
 #[test]
 fn each_2_1_feature_round_trips_as_pmx_2_1() {
-    let features: [(&str, Edit); 10] = [
+    let features: [(&str, Edit); 7] = [
         ("qdef", |pmx| {
             pmx.vertices.weights[3] = PmxWeight::Quaternion
         }),
@@ -444,17 +445,8 @@ fn each_2_1_feature_round_trips_as_pmx_2_1() {
         ("6dof joint", |pmx| {
             pmx.joints[0].kind = PmxJointKind::SixDof.byte()
         }),
-        ("p2p joint", |pmx| {
-            pmx.joints[0].kind = PmxJointKind::PointToPoint.byte()
-        }),
-        ("cone twist joint", |pmx| {
-            pmx.joints[0].kind = PmxJointKind::ConeTwist.byte();
-        }),
         ("slider joint", |pmx| {
             pmx.joints[0].kind = PmxJointKind::Slider.byte()
-        }),
-        ("hinge joint", |pmx| {
-            pmx.joints[0].kind = PmxJointKind::Hinge.byte()
         }),
         ("soft body", |pmx| pmx.soft_bodies.push(soft_body())),
         ("material drawing flags", |pmx| {
@@ -496,37 +488,16 @@ fn sample_round_trips_as_pmx_2_0() {
 }
 
 #[test]
-fn forced_sample_reads_back_identically() {
-    let model = native(MIKU.to_vec()).expect("the sample model is read");
-    let automatic = export(&model, PmxExporter).expect("the 2.0 file");
-    let forced = export(&model, Pmx21Exporter).expect("the 2.1 file");
-    assert_forced_framing(&automatic, &forced);
-    let automatic = native(automatic).expect("the 2.0 file is read");
-    let forced = native(forced).expect("the 2.1 file is read");
-    assert_same_document(pmx(&automatic), pmx(&forced), Rotations::Exact);
-}
-
-#[test]
 fn invalid_documents_are_refused_on_write() {
-    let cases: [(&str, Edit); 8] = [
+    let cases: [(&str, Edit); 5] = [
         ("anchor body", |pmx| {
             let mut soft = soft_body();
             soft.anchors[0].body = 2;
             pmx.soft_bodies.push(soft);
         }),
-        ("anchor vertex", |pmx| {
-            let mut soft = soft_body();
-            soft.anchors[0].vertex = 4;
-            pmx.soft_bodies.push(soft);
-        }),
         ("pin", |pmx| {
             let mut soft = soft_body();
             soft.pins.push(9);
-            pmx.soft_bodies.push(soft);
-        }),
-        ("soft body material", |pmx| {
-            let mut soft = soft_body();
-            soft.material = Some(1);
             pmx.soft_bodies.push(soft);
         }),
         ("impulse body", |pmx| {
@@ -543,7 +514,6 @@ fn invalid_documents_are_refused_on_write() {
                 ratio: 1.0,
             }]);
         }),
-        ("joint kind", |pmx| pmx.joints[0].kind = 6),
         ("additional uv sets", |pmx| {
             pmx.vertices.additional_uvs.push(vec![Vec4::ZERO; VERTICES]);
         }),

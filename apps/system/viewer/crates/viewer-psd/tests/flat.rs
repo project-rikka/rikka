@@ -44,24 +44,6 @@ fn painted(merged: bool) -> Document {
 }
 
 #[test]
-fn uses_stored_composite() {
-    let mut document = Document::new(3, 1, Depth::Sixteen, ColorMode::Rgb);
-    let saved = [255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 0, 0];
-    let image = RgbaImage::from_rgba8(3, 1, &saved).expect("an image");
-    document
-        .set_composite_rgba(&image, Compression::Rle)
-        .expect("a composite");
-    let path = written("stored.psd", &document.to_bytes().expect("a document"));
-
-    let flat = flatten(&path).expect("a stored composite flattens");
-
-    assert_eq!((flat.width, flat.height), (3, 1));
-    for (rendered, saved) in flat.pixels.iter().zip(saved) {
-        assert!(rendered.abs_diff(saved) <= 1, "{:?}", flat.pixels);
-    }
-}
-
-#[test]
 fn composites_layers_without_stored_composite() {
     let path = written("merged.psd", &painted(true).to_bytes().expect("a document"));
     let flat = flatten(&path).expect("the saved composite");

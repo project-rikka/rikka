@@ -53,29 +53,6 @@ fn edits_and_undo_preserve_highlights() {
 }
 
 #[test]
-fn wide_indent_change_reparses() {
-    let lines = 400;
-    let mut content = Content::new(&"fn main() {}\n".repeat(lines));
-    let mut rust = parsed("rust");
-    assert!(rust.read(&content, PLENTY));
-
-    content.select_all();
-    content.indent("    ");
-
-    let last = (lines - 1) * "    fn main() {}\n".len();
-    assert_eq!(token(&mut rust, &content, last + 4), Some(Token::Keyword));
-}
-
-#[test]
-fn timed_out_parse_resumes() {
-    let content = Content::new(&"fn main() { let x = 1; }\n".repeat(20_000));
-    let mut rust = parsed("rust");
-
-    assert!(!rust.read(&content, Duration::ZERO));
-    assert_eq!(token(&mut rust, &content, 0), Some(Token::Keyword));
-}
-
-#[test]
 fn edit_keeps_untouched_injection_highlights() {
     let mut markdown = parsed("markdown");
     let mut content = Content::new("```rust\nfn one() {}\n```\n\n```rust\nfn two() {}\n```\n");

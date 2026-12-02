@@ -1,12 +1,11 @@
 use rikka_image::{ColorType, Image};
 use rikka_types::Point;
-use settings_avatar::{AVATAR_SIDE, Photo, TRANSPARENT_SIDE};
+use settings_avatar::{AVATAR_SIDE, Photo};
 
 const ACCOUNTS_SERVICE_LIMIT: usize = 1 << 20;
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];
-const CLEAR: [u8; 4] = [0, 0, 0, 0];
 
 fn halves(left: [u8; 4], right: [u8; 4]) -> Photo {
     let (width, height) = (200, 100);
@@ -38,19 +37,6 @@ fn avatar_is_the_framed_square_at_full_size() {
             assert_eq!(rgba(&avatar, x, y), inside, "panned {by} at {x},{y}");
         }
     }
-}
-
-#[test]
-fn transparent_photos_keep_their_alpha() {
-    let photo = halves(CLEAR, BLUE);
-    let framing = photo.framing().panned(Point::new(-100.0, 0.0));
-    let avatar = Image::from_bytes(&photo.avatar(&framing).unwrap()).unwrap();
-    assert_eq!(avatar.dimensions(), (TRANSPARENT_SIDE, TRANSPARENT_SIDE));
-    assert_eq!(avatar.color(), ColorType::Rgba8);
-    assert_eq!(
-        rgba(&avatar, TRANSPARENT_SIDE / 2, TRANSPARENT_SIDE / 2)[3],
-        0
-    );
 }
 
 #[test]

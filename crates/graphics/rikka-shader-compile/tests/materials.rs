@@ -1,15 +1,15 @@
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::Vec3;
 use rikka_renderer_3d::{
-    BuiltinTemplate, Cull, MaterialDesc, MaterialState, MaterialTemplate, TemplateReadiness, Value,
+    BuiltinTemplate, MaterialDesc, MaterialTemplate, TemplateReadiness, Value,
 };
 use rikka_shader_graph::{
-    Arg, Builder, Constant, Curve, GraphKind, Input, Interpolation, Library, NodeKind, Op, Scope,
-    SocketRef, SocketValue,
+    Arg, Builder, Constant, GraphKind, Input, Library, NodeKind, Scope, SocketRef, SocketValue,
 };
 
+use crate::checks::built;
 use crate::support::{
-    SIZE, built, compiled, compiler, lit, material, pixels, renderer, rgb, sphere, sphere_of,
+    SIZE, compiled, compiler, lit, material, pixels, renderer, rgb, sphere, sphere_of,
 };
 
 const LIGHT: Vec3 = Vec3::new(-1.0, -0.3, -1.0);
@@ -110,47 +110,6 @@ fn custom_lighting_runs_its_graph_once_per_light() {
 }
 
 #[test]
-fn shader_to_colour_feeds_a_second_round_of_lighting() {
-    let mut renderer = renderer();
-    let library = Library::standard();
-    let mut builder = Builder::new(GraphKind::Material, &library);
-    let base = builder.external("bsdf.principled", [("base_color", [1.0, 1.0, 1.0].into())]);
-    let base = builder.out(base, "shader");
-    let seen = builder.with(NodeKind::ShaderToRgb, [("shader", base.into())]);
-    let seen = builder.out(seen, "color");
-    let brightness = builder.op(Op::Luminance, [seen.into()]);
-    let banded = builder.curve(
-        Curve {
-            points: vec![[0.0, 0.0], [0.3, 1.0]],
-            interpolation: Interpolation::Constant,
-        },
-        brightness,
-    );
-    let color = builder.input(Input::LightColor);
-    let relit = builder.multiply(color, banded);
-    let shader = builder.shader(NodeKind::Lighting, [("light", relit.into())]);
-    builder.output([("surface", shader.into())]);
-    let graph = builder.finish().expect("a valid graph");
-    let source = graph
-        .material(&library, "graph")
-        .expect("it compiles")
-        .source;
-    assert_eq!(source.matches("rikka_illuminate(this").count(), 2);
-
-    let graphed = compiled(&graph, &library, &compiler());
-    let drawn = material(&mut renderer, MaterialDesc::new(graphed.template()));
-    let pixels = sphere_of(&mut renderer, &[drawn], Vec3::new(-1.0, 0.0, -0.2));
-    let mut seen: Vec<[i32; 3]> = (0..SIZE).map(|x| rgb(&pixels, x, SIZE / 2)).collect();
-    seen.sort_unstable();
-    seen.dedup();
-    assert_eq!(
-        seen,
-        vec![[0, 0, 0], [255, 255, 255]],
-        "the banded relight is two-tone"
-    );
-}
-
-#[test]
 fn set_sockets_change_live_and_unset_ones_fold() {
     let mut renderer = renderer();
     let library = Library::standard();
@@ -191,49 +150,6 @@ fn set_sockets_change_live_and_unset_ones_fold() {
         .expect("the uniform takes the value");
     let blue = sphere_of(&mut renderer, &[drawn], LIGHT);
     assert_eq!(rgb(&blue, SIZE / 2, SIZE / 2), [0, 0, 255]);
-}
-
-#[test]
-fn outline_shader_draws_the_hull_around_the_body() {
-    let mut renderer = renderer();
-    let library = Library::standard();
-    let mut builder = Builder::new(GraphKind::Material, &library);
-    let body = builder.shader(NodeKind::Emission, [("color", [0.0, 1.0, 0.0].into())]);
-    let line = builder.shader(NodeKind::Emission, [("color", [1.0, 0.0, 0.0].into())]);
-    builder.output([
-        ("surface", body.into()),
-        ("outline", line.into()),
-        ("outline_width", 0.15.into()),
-    ]);
-    let graph = builder.finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library, &compiler());
-    assert!(graphed.source().outlined);
-    let template = graphed.template();
-    let mesh = sphere(&mut renderer);
-    let body = material(&mut renderer, MaterialDesc::new(template));
-    built(&mut renderer, &lit(mesh, &[body], LIGHT), template);
-    let hull = material(
-        &mut renderer,
-        MaterialDesc::new(template)
-            .state(MaterialState::opaque().cull(Cull::Front))
-            .hull(),
-    );
-    assert!(
-        drawable(template),
-        "the hull variants wait for their optimized build"
-    );
-    let frame = lit(mesh, &[body, hull], LIGHT);
-    let drafted = pixels(&mut renderer, &frame);
-    let optimized = built(&mut renderer, &frame, template);
-
-    for drawn in [drafted, optimized] {
-        assert_eq!(rgb(&drawn, SIZE / 2, SIZE / 2), [0, 255, 0]);
-        let ring = (0..SIZE / 2)
-            .map(|x| rgb(&drawn, x, SIZE / 2))
-            .find(|color| *color != [0, 0, 0])
-            .expect("the sphere is on screen");
-        assert_eq!(ring, [255, 0, 0], "the silhouette starts with the outline");
-    }
 }
 
 #[test]

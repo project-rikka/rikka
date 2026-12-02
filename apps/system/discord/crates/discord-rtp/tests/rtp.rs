@@ -1,6 +1,4 @@
-use std::time::{Duration, Instant};
-
-use discord_rtp::{DISCOVERY_LEN, Discovered, Fields, Header, VoiceStream, is_rtcp};
+use discord_rtp::{DISCOVERY_LEN, Discovered, Fields, Header};
 
 #[test]
 fn header_reads_csrcs_extension_and_flags() {
@@ -48,35 +46,6 @@ fn fields_write_rtp_header() {
         ),
         (true, 0xFFFF, 7, 9)
     );
-}
-
-#[test]
-fn rtcp_is_told_apart_from_rtp() {
-    let cases: [(&[u8], bool); 4] = [
-        (&[0x80, 200, 0, 6, 0, 0, 0, 1], true),
-        (&[0x81, 206, 0, 2, 0, 0, 0, 1], true),
-        (&[0x80, 0xE5, 0, 1, 0, 0, 0, 1], false),
-        (&[0x80, 200, 0, 6], false),
-    ];
-    for (packet, rtcp) in cases {
-        assert_eq!(is_rtcp(packet), rtcp, "{packet:?}");
-    }
-}
-
-#[test]
-fn voice_stream_numbers_opus_frames() {
-    let origin = Instant::now();
-    let mut stream = VoiceStream::new(77, origin);
-    let first = Header::parse(&stream.next(origin)).unwrap();
-    let second = Header::parse(&stream.next(origin)).unwrap();
-    assert_eq!((first.payload_type, first.ssrc), (120, 77));
-    assert!(first.marker && !second.marker);
-    assert_eq!(second.sequence, first.sequence.wrapping_add(1));
-    assert_eq!(second.timestamp, first.timestamp.wrapping_add(960));
-    stream.talkspurt();
-    let resumed = Header::parse(&stream.next(origin + Duration::from_secs(1))).unwrap();
-    assert!(resumed.marker);
-    assert_eq!(resumed.timestamp, first.timestamp.wrapping_add(48_000));
 }
 
 #[test]

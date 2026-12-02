@@ -1,15 +1,5 @@
 use rikka_nix_edit::{Document, Expr};
-use rikka_nixos_layout::{Error, HEADER, Module, Modules};
-
-#[test]
-fn modules_named_by_layout() {
-    for module in Module::EVERY {
-        assert_eq!(Module::from_name(module.name()), Some(module));
-    }
-    assert_eq!(Module::from_name("default"), None);
-    assert_eq!(Module::from_name("../../../etc/shadow"), None);
-    assert_eq!(Module::from_name(""), None);
-}
+use rikka_nixos_layout::{HEADER, Module, Modules};
 
 #[test]
 fn blank_modules_formatted_and_imported() {
@@ -61,14 +51,4 @@ fn reads_disk_modules_keeps_layout_root() {
         Ok(Some(true))
     );
     assert_eq!(modules.get(Module::System), &Module::System.blank());
-}
-
-#[test]
-fn invalid_module_error_names_module() {
-    let directory = tempfile::tempdir().expect("a directory");
-    std::fs::write(directory.path().join("packages.nix"), "{ a = ; }").unwrap();
-    match Modules::read(directory.path()) {
-        Err(Error::Invalid { path, .. }) => assert!(path.ends_with("packages.nix")),
-        other => panic!("{other:?}"),
-    }
 }

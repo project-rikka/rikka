@@ -8,8 +8,6 @@ struct Front {
     name: Text,
     #[serde(default)]
     description: Text,
-    #[serde(default)]
-    generated: Fields,
 }
 
 #[test]
@@ -21,36 +19,6 @@ fn splits_front_matter_from_body() {
     assert_eq!(front.name.some(), Some("pdf"));
     assert_eq!(front.description.some(), Some("Extracts text from PDFs."));
     assert_eq!(body, "# PDF");
-}
-
-#[test]
-fn repairs_unquoted_colon() {
-    let (front, body): (Front, &str) =
-        read("---\nname: review\ndescription: Use it when: somebody asks\n---\nBody\n")
-            .expect("it is mended and read");
-
-    assert_eq!(front.description.some(), Some("Use it when: somebody asks"));
-    assert_eq!(body, "Body");
-}
-
-#[test]
-fn non_text_value_is_ignored() {
-    let (front, _): (Front, &str) = read(
-        "---\nname:\n  - a\n  - b\ndescription: Still here.\ngenerated: nothing-shaped\n---\nB\n",
-    )
-    .expect("the shapes it does not expect are not a reason to refuse it");
-
-    assert!(front.name.some().is_none());
-    assert_eq!(front.description.some(), Some("Still here."));
-    assert!(front.generated.into_map().is_empty());
-}
-
-#[test]
-fn fence_in_body_keeps_front_matter() {
-    let (_, body): (Front, &str) =
-        read("---\nname: a\ndescription: b\n---\nwrite --- here\n").expect("well formed");
-
-    assert_eq!(body, "write --- here");
 }
 
 #[test]

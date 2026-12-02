@@ -35,12 +35,3 @@ fn seek_is_sample_accurate() {
         );
     }
 }
-
-#[test]
-fn seek_past_end_ends() {
-    let mut decoder = rikka_audio_decode::read(tones::OPUS).decoder().unwrap();
-    assert_eq!(decoder.seek_frame(u64::MAX).unwrap(), tones::FRAMES);
-    let mut samples = Vec::new();
-    while decoder.read(&mut samples).unwrap() {}
-    assert!(samples.is_empty());
-}

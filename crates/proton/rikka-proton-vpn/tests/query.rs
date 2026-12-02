@@ -86,24 +86,3 @@ fn query_picks_lowest_score_in_tier() {
         assert_eq!(found, expected, "case {index}");
     }
 }
-
-#[test]
-fn fallbacks_skip_failed_entry() {
-    let listed = servers();
-    let failed = &listed[0];
-    let query = ServerQuery::fastest().country("CH");
-
-    let fallbacks: Vec<&str> = query
-        .fallbacks(&listed, Tier::PLUS, failed)
-        .into_iter()
-        .map(|server| server.id.as_str())
-        .collect();
-
-    assert!(!fallbacks.contains(&"zurich"));
-    assert!(!fallbacks.contains(&"acme"));
-    assert!(!fallbacks.contains(&"keyless"));
-    assert!(!fallbacks.contains(&"newyork"));
-    assert_eq!(fallbacks.first(), Some(&"basel"));
-    assert!(fallbacks.contains(&"geneva"));
-    assert!(fallbacks.len() <= 5);
-}

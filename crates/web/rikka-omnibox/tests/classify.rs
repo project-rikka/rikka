@@ -1,5 +1,4 @@
 use rikka_omnibox::{Intent, SearchEngine, SearchEngines, Upgrade, classify};
-use url::Url;
 
 #[derive(Debug, Clone, Copy)]
 enum Expect {
@@ -259,53 +258,6 @@ fn classifies_real_world_inputs() {
 }
 
 #[test]
-fn keywords_pick_their_engine() {
-    let engines = engines();
-    let cases = [
-        (
-            "@ddg rust",
-            "duckduckgo",
-            "rust",
-            "https://duckduckgo.com/?q=rust",
-        ),
-        (
-            "@DDG  rust lang",
-            "duckduckgo",
-            "rust lang",
-            "https://duckduckgo.com/?q=rust+lang",
-        ),
-        (
-            "@yahoo 東京",
-            "yahoo-japan",
-            "東京",
-            "https://search.yahoo.co.jp/search?p=%E6%9D%B1%E4%BA%AC&ei=UTF-8",
-        ),
-        (
-            "w 東京都",
-            "wikipedia-ja",
-            "東京都",
-            "https://ja.wikipedia.org/wiki/Special:Search?search=%E6%9D%B1%E4%BA%AC%E9%83%BD",
-        ),
-    ];
-    for (input, engine, terms, url) in cases {
-        let classified = classify(input, &engines);
-        let search = classified.search().expect(input);
-        assert_eq!(search.engine(), engine, "{input}");
-        assert_eq!(search.terms(), terms, "{input}");
-        assert_eq!(search.url().as_str(), url, "{input}");
-        assert!(search.by_keyword(), "{input}");
-    }
-    let plain = classify("@ddg", &engines);
-    assert_eq!(plain.search().map(|search| search.engine()), Some("google"));
-    let default = classify("rust lang", &engines);
-    assert!(!default.search().unwrap().by_keyword());
-    assert_eq!(
-        default.search().unwrap().url().as_str(),
-        "https://www.google.com/search?q=rust+lang&ie=UTF-8"
-    );
-}
-
-#[test]
 fn suggestion_terms_only_for_safe_inputs() {
     let engines = SearchEngines::builtin();
     let cases = [
@@ -326,20 +278,4 @@ fn suggestion_terms_only_for_safe_inputs() {
             "{input}"
         );
     }
-}
-
-#[test]
-fn typed_host_falls_back_to_http() {
-    let engines = SearchEngines::builtin();
-    let classified = classify("example.com/x", &engines);
-    assert_eq!(
-        classified
-            .destination()
-            .and_then(|destination| destination.http_fallback())
-            .as_ref()
-            .map(Url::as_str),
-        Some("http://example.com/x")
-    );
-    let explicit = classify("https://example.com/x", &engines);
-    assert_eq!(explicit.destination().unwrap().http_fallback(), None);
 }

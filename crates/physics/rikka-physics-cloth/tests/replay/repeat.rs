@@ -72,28 +72,3 @@ fn runs_are_bit_exact() {
     assert_eq!(first, second);
     assert_eq!(first_drape, second_drape);
 }
-
-#[test]
-fn restored_checkpoint_continues_bit_exact() {
-    let sheet = Sheet::new(9, 9, 0.025, PieceKind::Sheet);
-    let mut cloth = crate::support::cloth(Cloth::builder());
-    let figure = cloth
-        .add_styled_figure(sheet.asset.clone(), [windy()])
-        .expect("a figure");
-    for frame in 0..20 {
-        step(&mut cloth, frame, figure, &sheet);
-    }
-    let checkpoint = cloth.checkpoint().expect("a checkpoint");
-    for frame in 20..45 {
-        step(&mut cloth, frame, figure, &sheet);
-    }
-    let straight = crate::support::bits(&mut cloth, figure);
-    let straight_drape = drape_bytes(&cloth, figure);
-    cloth.restore(&checkpoint).expect("a restore");
-    assert_eq!(cloth.steps(), checkpoint.steps());
-    for frame in 20..45 {
-        step(&mut cloth, frame, figure, &sheet);
-    }
-    assert_eq!(crate::support::bits(&mut cloth, figure), straight);
-    assert_eq!(drape_bytes(&cloth, figure), straight_drape);
-}

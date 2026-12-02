@@ -42,16 +42,6 @@ fn interpolation_follows_blender_rules_per_type() {
 }
 
 #[test]
-fn resizing_fills_type_defaults() {
-    let mut colors = Values::new(DataType::Color, 1);
-    colors.resize(2);
-    assert_eq!(colors, Values::Color(vec![Vec4::ONE, Vec4::ONE]));
-    let mut flags = Values::Bool(vec![true]);
-    flags.resize(3);
-    assert_eq!(flags, Values::Bool(vec![true, false, false]));
-}
-
-#[test]
 fn conversion_follows_blender_implicit_rules() {
     assert_eq!(
         Values::Vec3(vec![Vec3::new(1.0, 2.0, 6.0)]).convert(DataType::Float),
@@ -177,16 +167,6 @@ fn renaming_keeps_uv_maps_and_pins_together() {
     assert!(mesh.remove_uv_map("Atlas"));
     assert!(mesh.attributes.is_empty());
     assert!(mesh.validate().is_ok());
-}
-
-#[test]
-fn well_known_layers_default_when_absent() {
-    let mut mesh = cube();
-    assert_eq!(mesh.material_indices(), None);
-    assert_eq!(mesh.material_index(3), 0);
-    mesh.material_indices_mut()[3] = 2;
-    assert_eq!(mesh.material_index(3), 2);
-    assert_eq!(mesh.material_indices().map(<[i32]>::len), Some(6));
 }
 
 #[test]

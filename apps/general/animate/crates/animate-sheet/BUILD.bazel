@@ -24,9 +24,7 @@ rikka_test(
     deps = [
         ":animate-sheet",
         "//apps/general/animate/crates/animate-body",
-        "//apps/general/animate/crates/animate-hold",
         "//apps/general/animate/crates/animate-motion",
-        "//apps/general/animate/crates/animate-prop",
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
     ],

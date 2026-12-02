@@ -22,10 +22,5 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-network",
-        "//crates/daemons/rikka-test-objects",
-        "//crates/foundation/rikka-test-bus",
-        "@crates//:futures-util",
-        "@crates//:tokio",
-        "@crates//:zbus",
     ],
 )

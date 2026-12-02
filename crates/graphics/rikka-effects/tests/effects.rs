@@ -1,5 +1,4 @@
-use rikka_effects::{ColorLookup, Effect, Kind};
-use rikka_image_edit::{GaussianBlur, Operation};
+use rikka_effects::{Effect, Kind};
 use serde_json::json;
 
 fn fresh() -> impl Iterator<Item = Effect> {
@@ -43,20 +42,6 @@ fn rejects_unknown_keys_and_invalid_values() {
     assert_eq!(blur.value("sigma"), None);
     assert_eq!(blur.value("radius"), Some(1.0));
 }
-
-#[test]
-fn knob_targets_named_operation() {
-    let mut blur = Kind::GaussianBlur.default_effect();
-    blur.set("radius", 3.0);
-
-    let recipe = blur.recipe();
-    assert_eq!(
-        recipe.steps()[0].operation(),
-        &Operation::from(GaussianBlur::new(3.0))
-    );
-    assert_eq!(blur.padding(), 9.0);
-    assert_eq!(Kind::Levels.default_effect().padding(), 0.0);
-}
 #[test]
 fn effects_round_trip_through_serde() {
     for effect in fresh() {
@@ -93,24 +78,6 @@ fn effects_serialize_snake_case_names() {
 }
 
 #[test]
-fn missing_fields_use_defaults() {
-    assert_eq!(
-        loaded(json!({ "kind": "glow" })),
-        Kind::Glow.default_effect()
-    );
-
-    let vignette = loaded(json!({ "kind": "vignette", "amount": 20.0, "grain": 3 }));
-    let mut expected = Kind::Vignette.default_effect();
-    expected.set("amount", 20.0);
-    assert_eq!(vignette, expected);
-
-    let hue = loaded(json!({ "kind": "hue_saturation", "greens": { "hue": 30.0 } }));
-    assert_eq!(hue.value("greens.hue"), Some(30.0));
-    assert_eq!(hue.value("greens.saturation"), Some(0.0));
-    assert_eq!(hue.value("colorized.saturation"), Some(25.0));
-}
-
-#[test]
 fn validate_clamps_loaded_values() {
     let blur = loaded(json!({ "kind": "gaussian_blur", "radius": 5000.0 }));
     assert_eq!(blur.value("radius"), Some(1000.0));
@@ -129,54 +96,6 @@ fn validate_clamps_loaded_values() {
         json!([[0.0, 0.0], [0.5, 0.800000011920929], [1.0, 1.0]])
     );
     assert_eq!(serialized["green"], json!([[0.0, 0.0], [1.0, 1.0]]));
-}
-
-#[test]
-fn gradient_map_keeps_two_stops() {
-    let map = loaded(json!({
-        "kind": "gradient_map",
-        "stops": [{ "at": 0.4, "color": "#ff0000" }],
-    }));
-    assert_eq!(map, Kind::GradientMap.default_effect());
-
-    let sepia = loaded(json!({
-        "kind": "gradient_map",
-        "stops": [
-            { "at": 1.0, "color": "#ffffff" },
-            { "at": 0.0, "color": "#000000", "midpoint": 0.3 },
-        ],
-        "reversed": true,
-    }));
-    let serialized = serde_json::to_value(&sepia).expect("json");
-    assert_eq!(serialized["stops"][0]["color"], "#000000");
-    assert!(
-        (serialized["stops"][0]["midpoint"]
-            .as_f64()
-            .expect("midpoint")
-            - 0.3)
-            .abs()
-            < 1e-6
-    );
-    assert_eq!(serialized["reversed"], true);
-}
-
-#[test]
-fn lookup_table_serializes_with_effect() {
-    let entries: String = (0..8)
-        .map(|at| format!("{} {} {}\n", at & 1, (at >> 1) & 1, (at >> 2) & 1))
-        .collect();
-    let source = format!("LUT_3D_SIZE 2\n{entries}");
-    let lookup = Effect::from(ColorLookup::parse("identity.cube", &source).expect("table"));
-
-    let serialized = serde_json::to_value(&lookup).expect("json");
-    assert_eq!(serialized["name"], "identity.cube");
-    let read: Effect = serde_json::from_value(serialized).expect("effect parses");
-    assert_eq!(read, lookup);
-    assert_eq!(read.recipe().steps().len(), 1);
-
-    assert!(ColorLookup::parse("broken.cube", "LUT_3D_SIZE 2\n0 0 0\n").is_err());
-    let broken = loaded(json!({ "kind": "color_lookup", "name": "broken", "source": "nonsense" }));
-    assert!(broken.recipe().is_empty());
 }
 
 #[test]

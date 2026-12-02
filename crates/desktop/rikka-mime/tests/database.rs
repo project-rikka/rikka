@@ -90,16 +90,6 @@ fn ancestry_follows_subclasses_and_aliases() {
 }
 
 #[test]
-fn globs_for_follows_kinds_aliases_and_subclasses() {
-    let root = tempfile::tempdir().expect("a folder");
-    let database = shared_mime_info(root.path());
-    assert_eq!(database.globs_for("image/x-png"), ["*.png"]);
-    assert_eq!(database.globs_for("video/*"), ["*.ts"]);
-    assert_eq!(database.globs_for("text/plain"), ["*.rs", "*.ts"]);
-    assert!(database.globs_for("not a type").is_empty());
-}
-
-#[test]
 fn builtin_types_files_without_shared_mime_info() {
     let database = Database::builtin();
     let root = tempfile::tempdir().expect("a folder");

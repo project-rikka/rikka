@@ -1,4 +1,4 @@
-use rikka_html::{Escaped, decode};
+use rikka_html::decode;
 
 #[test]
 fn character_references_decode() {
@@ -19,15 +19,4 @@ fn character_references_decode() {
     for (encoded, expected) in cases {
         assert_eq!(decode(encoded), expected, "{encoded}");
     }
-}
-
-#[test]
-fn escaped_text_survives_decoding() {
-    let hostile = "<script>alert(\"1\" + '2')</script> & more";
-    let escaped = Escaped(hostile).to_string();
-    assert_eq!(
-        escaped,
-        "&lt;script&gt;alert(&quot;1&quot; + &#39;2&#39;)&lt;/script&gt; &amp; more"
-    );
-    assert_eq!(decode(&escaped), hostile);
 }

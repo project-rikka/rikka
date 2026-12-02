@@ -38,17 +38,6 @@ pub(crate) fn listed_cube() -> Polymesh {
     )
 }
 
-pub(crate) fn uv_sphere() -> Polymesh {
-    primitive(
-        &Primitive::UvSphere {
-            segments: 32,
-            rings: 16,
-            radius: 1.0,
-        },
-        Mat4::IDENTITY,
-    )
-}
-
 pub(crate) fn torus() -> Polymesh {
     primitive(
         &Primitive::Torus {

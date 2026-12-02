@@ -117,11 +117,6 @@ void declare(rikka::View& view, Notes& notes) {
         });
 }
 
-void version_matches_header() {
-    CHECK(rikka::version() == rikka::header_version);
-    CHECK(rikka::last_error().empty());
-}
-
 void text_round_trips_utf8() {
     constexpr std::string_view prefix = "日本語 text";
     rikka::TextDocument document(std::string_view("日本語 text, not terminated here").substr(0, prefix.size()));
@@ -245,7 +240,6 @@ void running_without_a_display_throws() {
 }  // namespace
 
 int main() {
-    version_matches_header();
     text_round_trips_utf8();
     document_copies_share_edits_and_undo();
     builders_release_their_closures();

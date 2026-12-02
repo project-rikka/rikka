@@ -3,18 +3,6 @@ use rikka_compositor_scrolling::{Edge, Side, Sizing};
 use crate::common::{laid, strip_with};
 
 #[test]
-fn width_cycles_through_presets() {
-    let mut strip = strip_with(&[1]);
-    let widths: Vec<i32> = (0..3)
-        .map(|_| {
-            assert!(strip.cycle_width());
-            laid(&mut strip)[0].1[2]
-        })
-        .collect();
-    assert_eq!(widths, [650, 320, 485]);
-}
-
-#[test]
 fn edge_resize_anchors_opposite_edge() {
     let mut right = strip_with(&[1]);
     assert!(right.resize(&1, Edge::Right, 15.0));

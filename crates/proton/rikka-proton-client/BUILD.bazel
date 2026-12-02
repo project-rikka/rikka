@@ -27,7 +27,6 @@ rikka_test(
     deps = [
         ":rikka-proton-client",
         "//crates/foundation/rikka-certificate-transparency",
-        "//crates/proton/rikka-proton-account",
         "//crates/proton/rikka-proton-api",
         "//crates/proton/rikka-proton-contacts",
         "//crates/proton/rikka-proton-mail",

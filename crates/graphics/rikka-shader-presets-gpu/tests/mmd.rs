@@ -1,11 +1,8 @@
 use rikka_renderer::Renderer;
-use rikka_renderer_3d::glam::{Mat4, Vec3, Vec4};
-use rikka_renderer_3d::{
-    Background, Composite, CompositeInput, Draw, Glow, Grade, Light, MaterialState, RenderLayer,
-    ShadowQuality, Tonemap, Value,
-};
+use rikka_renderer_3d::glam::Vec3;
+use rikka_renderer_3d::{Background, Draw, Light, ShadowQuality, Value};
 
-use crate::support::{Shot, create, encoded, frame, looked, opaque, quad, renderer, texture};
+use crate::support::{Shot, create, encoded, frame, opaque, quad, renderer, texture};
 
 const MMD_LIGHT: f32 = 154.0 / 255.0;
 const BASE: Vec3 = Vec3::new(0.5, 0.3, 0.2);
@@ -118,94 +115,4 @@ fn mmd_shading_follows_the_mmd_formula() {
             "{name}: drew {found}, the MMD formula gives {wanted}"
         );
     }
-}
-
-#[test]
-fn light_through_coloured_glass_reaches_an_mmd_floor_red() {
-    let mut renderer = renderer();
-    let glass = create(
-        &mut renderer,
-        rikka_test_renderer_3d::standard(
-            Vec4::ONE,
-            MaterialState::transparent().shadows(true, true),
-        )
-        .with("transmission_weight", 1.0)
-        .and_then(|desc| desc.with("transmission_color", Vec3::new(1.0, 0.0, 0.0)))
-        .expect("a red glass"),
-    );
-    let floor = quad(&mut renderer, 1.5);
-    let card = quad(&mut renderer, 0.3);
-    let cloth = create(
-        &mut renderer,
-        opaque("mmd")
-            .with("shade_color", Vec3::splat(0.3))
-            .expect("cloth parameters"),
-    );
-    let mut frame = frame(Some(looked()));
-    frame.light(
-        Light::directional(Vec3::new(1.0, 0.0, -1.0))
-            .intensity(3.0)
-            .source_size(0.01)
-            .shadow(ShadowQuality::High),
-    );
-    frame.draw(Draw::new(floor, cloth));
-    frame.draw(Draw::new(card, glass).transform(Mat4::from_translation(Vec3::new(-0.5, 0.0, 0.5))));
-    let shot = Shot::take(&mut renderer, &frame);
-    let behind = shot.at(64, 64);
-    let open = shot.at(100, 64);
-    assert!(
-        behind.x > 1.5 * behind.y.max(1.0) && behind.x > 1.5 * behind.z.max(1.0),
-        "light through red glass reaches the floor red: {behind}"
-    );
-    assert!(
-        open.y > 1.5 * behind.y.max(1.0),
-        "the open floor stays white: {open} vs {behind}"
-    );
-}
-
-#[test]
-fn mmd_emission_reaches_emission_bloom() {
-    let mut renderer = renderer();
-    let card = quad(&mut renderer, 0.3);
-    let glowing = create(
-        &mut renderer,
-        opaque("mmd")
-            .with("base_color", Vec4::new(0.0, 0.0, 0.0, 1.0))
-            .and_then(|desc| desc.with("emission_color", Vec3::new(4.0, 0.0, 0.0)))
-            .expect("emissive parameters"),
-    );
-    let mut shoot = |bloom: f32| {
-        let mut look = looked();
-        let exposure = *rikka_test_renderer_3d::exposure_mut(&mut look);
-        let mut composite = Composite::new();
-        let exposed = composite.push(exposure);
-        composite.node(
-            Glow {
-                bloom,
-                diffusion: 0.0,
-                streaks: 0.0,
-                flare: 0.0,
-                ..Glow::default()
-            },
-            [
-                (Composite::IMAGE, CompositeInput::Node(exposed)),
-                (Glow::SOURCE, CompositeInput::Layer(RenderLayer::Emission)),
-            ],
-        );
-        composite.push(Grade::default());
-        composite.push(Tonemap::default());
-        look.composite = composite;
-        let mut frame = frame(Some(look));
-        frame.background(Background::Color(Vec3::ZERO));
-        frame.draw(Draw::new(card, glowing));
-        Shot::take(&mut renderer, &frame)
-    };
-    let plain = shoot(0.0);
-    let bloomed = shoot(1.0);
-    assert!(
-        bloomed.at(82, 64).x > plain.at(82, 64).x + 8.0,
-        "the emitter blooms past its edge: {} vs {}",
-        bloomed.at(82, 64),
-        plain.at(82, 64)
-    );
 }

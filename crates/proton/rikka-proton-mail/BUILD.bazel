@@ -31,12 +31,10 @@ rikka_test(
     deps = [
         ":rikka-proton-mail",
         "//crates/proton/rikka-proton-account",
-        "//crates/proton/rikka-proton-cache",
         "//crates/proton/rikka-proton-pgp",
         "//crates/proton/rikka-test-proton",
         "@crates//:base64",
         "@crates//:jiff",
-        "@crates//:serde",
         "@crates//:serde_json",
         "@crates//:tokio",
     ],

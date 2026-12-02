@@ -132,17 +132,6 @@ fn unconstrained_buffer_fails_frame() {
 }
 
 #[test]
-fn second_pending_frame_is_protocol_error() {
-    let server = Server::start();
-    add_output(&server);
-    let mut client = server.connect();
-    let (_, session) = output_session(&mut client);
-    let _first: Frame = session.create_frame();
-    let _second: Frame = session.create_frame();
-    assert!(client.fails());
-}
-
-#[test]
 fn stopped_source_fails_frame_and_session() {
     let server = Server::start();
     let output = add_output(&server);

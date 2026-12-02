@@ -85,7 +85,5 @@ rikka_test(
         "//crates/graphics/rikka-text",
         "//crates/graphics/rikka-theme",
         "//crates/text/rikka-text-document",
-        "@crates//:tree-sitter",
-        "@crates//:tree-sitter-slang",
     ],
 )

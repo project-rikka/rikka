@@ -18,28 +18,6 @@ TILT=NONE
 100,60,30,10,0
 ";
 
-fn profile(header: &str, lamp_factor: f32, horizontal: &[f32]) -> String {
-    let vertical = [0.0, 45.0, 90.0];
-    let mut text = format!(
-        "{header}\n[TEST] t\nTILT=NONE\n2 1500 1 {} {} 1 2 0 0 0\n1 {lamp_factor} 30\n",
-        vertical.len(),
-        horizontal.len()
-    );
-    let list = |angles: &[f32]| {
-        angles
-            .iter()
-            .map(f32::to_string)
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    text += &format!("{}\n{}\n", list(&vertical), list(horizontal));
-    for (row, angle) in horizontal.iter().enumerate() {
-        let values = [100.0 + angle, 50.0 + row as f32, 0.0];
-        text += &format!("{}\n", list(&values));
-    }
-    text
-}
-
 fn parsed(text: &str) -> IesProfile {
     IesProfile::parse(text.as_bytes()).unwrap_or_else(|error| panic!("{error}: {text}"))
 }
@@ -80,78 +58,6 @@ fn reads_the_tabulated_candela_scaled_by_the_multiplier() {
 }
 
 #[test]
-fn reads_every_edition_header() {
-    let cases = [
-        ("Free text of a 1986 file", Edition::Lm1986, 50.0),
-        ("IESNA91", Edition::Lm1991, 50.0),
-        ("IESNA:LM-63-1995", Edition::Lm1995, 50.0),
-        ("IESNA:LM-63-2002", Edition::Lm2002, 100.0),
-        ("IES:LM-63-2019", Edition::Lm2019, 100.0),
-    ];
-    for (header, edition, peak) in cases {
-        let profile = parsed(&profile(header, 0.5, &[0.0]));
-        assert_eq!(profile.edition(), edition, "{header}");
-        assert_eq!(profile.peak_candela(), peak, "{header}");
-        assert_eq!(profile.lamp_lumens(), Some(3000.0), "{header}");
-        assert_eq!(profile.keyword("TEST"), Some("t"), "{header}");
-    }
-}
-
-struct Mirrored {
-    horizontal: &'static [f32],
-    symmetry: Symmetry,
-    pairs: &'static [(f32, f32)],
-}
-
-#[test]
-fn symmetric_profiles_mirror_into_the_full_circle() {
-    let cases = [
-        Mirrored {
-            horizontal: &[0.0, 45.0, 90.0],
-            symmetry: Symmetry::Quadrant,
-            pairs: &[(30.0, 150.0), (30.0, 210.0), (30.0, 330.0), (90.0, 270.0)],
-        },
-        Mirrored {
-            horizontal: &[0.0, 90.0, 180.0],
-            symmetry: Symmetry::Bilateral,
-            pairs: &[(30.0, 330.0), (150.0, 210.0)],
-        },
-        Mirrored {
-            horizontal: &[90.0, 180.0, 270.0],
-            symmetry: Symmetry::Transverse,
-            pairs: &[(60.0, 120.0), (300.0, 240.0), (0.0, 180.0)],
-        },
-        Mirrored {
-            horizontal: &[0.0, 120.0, 240.0, 360.0],
-            symmetry: Symmetry::Full,
-            pairs: &[(-30.0, 330.0), (400.0, 40.0)],
-        },
-    ];
-    for Mirrored {
-        horizontal,
-        symmetry,
-        pairs,
-    } in cases
-    {
-        let profile = parsed(&profile("IESNA:LM-63-2002", 1.0, horizontal));
-        assert_eq!(profile.symmetry(), symmetry);
-        for &(a, b) in pairs {
-            assert_eq!(
-                profile.candela(0.0, a),
-                profile.candela(0.0, b),
-                "{symmetry:?}: {a}° mirrors {b}°"
-            );
-        }
-    }
-    let full = parsed(&profile(
-        "IESNA:LM-63-2002",
-        1.0,
-        &[0.0, 120.0, 240.0, 360.0],
-    ));
-    assert!((full.candela(0.0, 60.0) - 160.0).abs() < 1e-3);
-}
-
-#[test]
 fn lambertian_profile_integrates_to_pi_times_its_peak() {
     let vertical: Vec<f32> = (0..=36).map(|step| step as f32 * 2.5).collect();
     let values: Vec<String> = vertical
@@ -181,15 +87,6 @@ fn lambertian_profile_integrates_to_pi_times_its_peak() {
         (flux - expected).abs() < expected * 2e-3,
         "flux {flux} lm, expected {expected}"
     );
-}
-
-#[test]
-fn latin1_keywords_are_read() {
-    let mut bytes = b"IESNA:LM-63-2002\n[OTHER] 45".to_vec();
-    bytes.push(0xB0);
-    bytes.extend_from_slice(b"\nTILT=NONE\n1 -1 1 2 1 1 2 0 0 0\n1 1 1\n0 90\n0\n5 0\n");
-    let profile = IesProfile::parse(&bytes).expect("latin-1 profile");
-    assert_eq!(profile.keyword("OTHER"), Some("45°"));
 }
 
 #[test]

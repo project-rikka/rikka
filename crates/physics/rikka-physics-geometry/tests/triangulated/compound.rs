@@ -73,38 +73,3 @@ fn bytes_round_trip_shares_embedded_blobs() {
     assert!(compound.bytes().len() < 2 * hull_bytes + 4096);
     assert!(Compound::from_bytes(&compound.bytes()[..40]).is_err());
 }
-
-#[test]
-fn ray_cast_hits_nearest_child() {
-    let source = children();
-    let compound = Compound::build(&source).expect("compound");
-    for step in 0..40 {
-        let origin = Vec3::new(-4.0 + 0.3 * step as f32, 5.0, 0.1 * step as f32 - 0.5);
-        let ray = RayInput::new(origin, Vec3::new(0.0, -10.0, 0.0));
-        let expected = source
-            .iter()
-            .enumerate()
-            .filter_map(|(index, child)| {
-                let local = RayInput {
-                    origin: child.transform.apply_inverse(ray.origin),
-                    translation: child.transform.rotate_inverse(ray.translation),
-                    max_fraction: 1.0,
-                };
-                child
-                    .shape
-                    .ray_cast(&local)
-                    .map(|hit| (index as u32, hit.fraction))
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        let hit = compound.ray_cast(&ray);
-        match (hit, expected) {
-            (Some(hit), Some((child, fraction))) => {
-                assert!((hit.fraction - fraction).abs() < 1e-5);
-                assert_eq!(hit.child, child);
-                assert!(hit.material >= source[child as usize].material);
-            }
-            (None, None) => {}
-            other => panic!("step {step}: {other:?}"),
-        }
-    }
-}

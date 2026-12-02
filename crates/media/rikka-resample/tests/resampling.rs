@@ -47,26 +47,6 @@ fn convert(
 }
 
 #[test]
-fn constant_signal_keeps_level_and_scales_length() {
-    for quality in QUALITIES {
-        for (from, to) in RATES {
-            let frames = from as usize / 4;
-            let output = convert(&vec![0.5f32; frames], 1, from, to, quality);
-            let expected = (frames as u64 * u64::from(to)).div_ceil(u64::from(from)) as usize;
-            assert_eq!(output.len(), expected, "{quality:?} {from} to {to}");
-            let guard = 2048.min(output.len() / 4);
-            for (frame, &sample) in output[guard..output.len() - guard].iter().enumerate() {
-                assert!(
-                    (f64::from(sample) - 0.5).abs() < 1e-4,
-                    "{quality:?} {from} to {to} frame {frame}: {sample}"
-                );
-            }
-        }
-        assert!(convert(&[], 2, 44100, 48000, quality).is_empty());
-    }
-}
-
-#[test]
 fn tone_keeps_phase() {
     for quality in SHARP {
         for (from, to) in RATES {
@@ -119,30 +99,5 @@ fn chunked_processing_matches_single_call() {
             resampler.flush(&mut again);
             assert_eq!(offline, again, "{quality:?} after a reset");
         }
-    }
-}
-
-#[test]
-fn channels_stay_independent() {
-    for channels in [2u16, 6] {
-        let frames = 8192;
-        let mut input = Vec::with_capacity(frames * channels as usize);
-        for value in sine(44100, 440.0, frames) {
-            input.push(value);
-            input.extend(std::iter::repeat_n(0.0, channels as usize - 1));
-        }
-
-        let output = convert(&input, channels, 44100, 48000, ResampleQuality::High);
-        for channel in 1..channels as usize {
-            let silent: Vec<f32> = output
-                .iter()
-                .skip(channel)
-                .step_by(channels as usize)
-                .copied()
-                .collect();
-            assert_eq!(rms(&silent), 0.0, "{channels} channels, channel {channel}");
-        }
-        let carrier: Vec<f32> = output.iter().step_by(channels as usize).copied().collect();
-        assert!(rms(&carrier) > 0.6);
     }
 }

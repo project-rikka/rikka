@@ -24,7 +24,6 @@ rikka_test(
     name = "main",
     deps = [
         ":music-local",
-        "//apps/system/music/crates/music-blend",
         "//apps/system/music/crates/music-core",
         "//apps/system/music/crates/music-library",
         "//crates/graphics/rikka-image",

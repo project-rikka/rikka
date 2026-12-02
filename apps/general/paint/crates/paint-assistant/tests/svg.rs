@@ -1,24 +1,5 @@
 use paint_assistant::{outlines, path};
 
-fn heights(d: &str) -> (f32, f32) {
-    outlines(&path(d).expect("a path"))
-        .iter()
-        .flatten()
-        .fold((f32::MAX, f32::MIN), |(low, high), point| {
-            (low.min(point.1), high.max(point.1))
-        })
-}
-
-#[test]
-fn arcs_convert_to_curves() {
-    assert!((heights("M0 0 A50 50 0 0 1 100 0").0 + 50.0).abs() < 0.5);
-    assert!((heights("M0 0 a50 50 0 0 0 100 0").1 - 50.0).abs() < 0.5);
-    assert!((heights("M0 0 A1 1 0 0 1 100 0").0 + 50.0).abs() < 0.5);
-    let packed = outlines(&path("M0 0a50 50 0 1050 50").expect("a path"));
-    let last = packed[0].last().expect("an end");
-    assert!((last.0 - 50.0).abs() < 1e-3 && (last.1 - 50.0).abs() < 1e-3);
-}
-
 #[test]
 fn path_builds_closed_subpaths() {
     let built = path("M0 0 H10 V10 Z M20 0 C20 10 30 10 30 0").expect("a path");

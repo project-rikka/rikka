@@ -1,6 +1,6 @@
 mod stores;
 
-pub(crate) use stores::{Elsewhere, Gate};
+pub(crate) use stores::Gate;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -22,10 +22,6 @@ impl Sandbox {
             home
         });
         Self::new()
-    }
-
-    pub(crate) fn path(&self) -> &Path {
-        self.0.path()
     }
 
     pub(crate) fn at(&self, relative: &str) -> PathBuf {

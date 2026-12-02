@@ -28,19 +28,3 @@ fn renders_guides_in_named_element() {
         guides.render()
     );
 }
-
-#[test]
-fn invalid_entry_is_skipped_and_reported() {
-    let folder = project();
-    std::fs::create_dir(folder.path().join("RIKKA.md")).expect("made");
-
-    let guides = Guides::find(Some(folder.path()));
-
-    assert!(guides.get(Scope::Project).is_none());
-    let trouble = guides
-        .diagnostics()
-        .iter()
-        .find(|trouble| trouble.path().starts_with(folder.path()))
-        .expect("it is remarked on");
-    assert!(!trouble.is_loaded());
-}

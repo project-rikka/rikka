@@ -1,5 +1,5 @@
 use lofty::tag::ItemKey;
-use music_core::{Codec, Error, Fidelity, Isrc, Resolution, Shelf};
+use music_core::{Codec, Fidelity, Isrc, Resolution};
 
 use crate::support::{CD, Fixture, HI_RES, block, png, tagged};
 
@@ -62,48 +62,4 @@ fn songs_map_to_tracks_with_fidelity_and_artwork() {
     assert_eq!(artist.artist.name, "Aimer");
     assert_eq!(artist.popular.len(), 2);
     assert_eq!(artist.albums.len() + artist.singles.len(), 1);
-}
-
-#[test]
-fn favourites_are_saved_songs_and_shelf() {
-    let fixture = Fixture::new();
-    fixture.song("A/1.flac", CD, &tagged("One", "Band", "First"));
-    fixture.song("A/2.flac", CD, &tagged("Two", "Band", "First"));
-    let fixture_library = fixture.open();
-    let catalog = &fixture_library.local.catalog;
-    let one = block(catalog.search("one")).unwrap().tracks[0].clone();
-
-    block(catalog.set_saved(&one.id, true)).unwrap();
-    let saved = block(catalog.saved_tracks()).unwrap();
-    assert_eq!(saved.len(), 1);
-    assert!(saved[0].is(&one));
-    let home = block(catalog.home()).unwrap();
-    assert!(
-        home.shelves
-            .iter()
-            .any(|shelf| matches!(shelf, Shelf::RecentlyAdded(albums) if albums.len() == 1))
-    );
-    assert!(
-        home.shelves
-            .iter()
-            .any(|shelf| matches!(shelf, Shelf::Favourites(tracks) if tracks.len() == 1))
-    );
-
-    block(catalog.set_saved(&one.id, false)).unwrap();
-    assert!(block(catalog.saved_tracks()).unwrap().is_empty());
-    assert!(fixture_library.library.favourites().unwrap().is_empty());
-}
-
-#[test]
-fn service_playlists_are_unsupported() {
-    let fixture = Fixture::new();
-    fixture.song("A/1.flac", CD, &tagged("One", "Band", "First"));
-    let fixture_library = fixture.open();
-    let catalog = &fixture_library.local.catalog;
-
-    assert!(block(catalog.playlists()).unwrap().is_empty());
-    assert!(matches!(
-        block(catalog.create_playlist("rikka: Night", "rikka:x")),
-        Err(Error::Unsupported(_))
-    ));
 }

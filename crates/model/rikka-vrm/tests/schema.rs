@@ -1,4 +1,8 @@
+use rikka_model_core::Model;
+use rikka_vrm::VrmLegacyExporter;
 use serde_json::{Value, json};
+
+use crate::support::{document, export};
 
 fn vector3() -> Value {
     json!({
@@ -314,5 +318,96 @@ fn check(value: &Value, schema: &Value, path: &str, found: &mut Vec<String>) {
         for (index, item) in array.iter().enumerate() {
             check(item, items, &format!("{path}[{index}]"), found);
         }
+    }
+}
+
+pub(crate) fn assert_export_follows(model: &Model) {
+    let exported = export(model, VrmLegacyExporter);
+    let gltf = document(&exported.bytes);
+    let described = &gltf["extensions"]["VRM"];
+    let found = violations(described, &vrm0());
+    assert!(found.is_empty(), "{found:#?}");
+
+    let used: Vec<&str> = gltf["extensionsUsed"]
+        .as_array()
+        .expect("used extensions")
+        .iter()
+        .filter_map(|name| name.as_str())
+        .collect();
+    assert!(used.contains(&"VRM"));
+    assert!(!used.iter().any(|name| name.starts_with("VRMC_")));
+
+    let count = |key: &str| gltf[key].as_array().map_or(0, Vec::len) as u64;
+    let in_range = |value: &serde_json::Value, key: &str| {
+        value.as_u64().is_some_and(|index| index < count(key))
+    };
+    assert_eq!(
+        described["materialProperties"]
+            .as_array()
+            .expect("material properties")
+            .len() as u64,
+        count("materials")
+    );
+    for bone in described["humanoid"]["humanBones"]
+        .as_array()
+        .expect("bones")
+    {
+        assert!(in_range(&bone["node"], "nodes"));
+    }
+    assert!(in_range(&described["meta"]["texture"], "textures") || model.textures.is_empty());
+    assert!(in_range(
+        &described["firstPerson"]["firstPersonBone"],
+        "nodes"
+    ));
+    for annotation in described["firstPerson"]["meshAnnotations"]
+        .as_array()
+        .expect("annotations")
+    {
+        assert!(in_range(&annotation["mesh"], "meshes"));
+    }
+    let material_names: Vec<&str> = gltf["materials"]
+        .as_array()
+        .expect("materials")
+        .iter()
+        .filter_map(|material| material["name"].as_str())
+        .collect();
+    for group in described["blendShapeMaster"]["blendShapeGroups"]
+        .as_array()
+        .expect("groups")
+    {
+        for bind in group["binds"].as_array().expect("binds") {
+            assert!(in_range(&bind["mesh"], "meshes"));
+        }
+        for value in group["materialValues"].as_array().expect("values") {
+            let name = value["materialName"].as_str().expect("a material name");
+            assert_eq!(
+                material_names
+                    .iter()
+                    .filter(|known| **known == name)
+                    .count(),
+                1
+            );
+        }
+    }
+    let secondary = &described["secondaryAnimation"];
+    let groups = secondary["colliderGroups"].as_array().expect("groups");
+    for group in groups {
+        assert!(in_range(&group["node"], "nodes"));
+    }
+    for bone_group in secondary["boneGroups"].as_array().expect("bone groups") {
+        for bone in bone_group["bones"].as_array().expect("bones") {
+            assert!(in_range(bone, "nodes"));
+        }
+        for group in bone_group["colliderGroups"].as_array().expect("groups") {
+            assert!(
+                group
+                    .as_u64()
+                    .is_some_and(|group| group < groups.len() as u64)
+            );
+        }
+    }
+    for node in gltf["nodes"].as_array().expect("nodes") {
+        assert!(node.get("rotation").is_none() && node.get("scale").is_none());
+        assert!(node.get("matrix").is_none());
     }
 }

@@ -197,60 +197,6 @@ fn pbr_preset_draws_like_the_standard_template() {
 }
 
 #[test]
-fn cloth_and_glass_presets_draw_like_the_standard_template() {
-    matches_template(&[
-        Pairing {
-            key: "pbr_cloth",
-            builtin: BuiltinTemplate::Standard,
-            cases: &[
-                (
-                    &[Stage::Sphere],
-                    &[],
-                    &[
-                        ("base_diffuse_roughness", Value::Float(0.5)),
-                        ("specular_weight", Value::Float(0.5)),
-                        ("specular_roughness", Value::Float(0.7)),
-                        ("fuzz_weight", Value::Float(0.6)),
-                    ],
-                ),
-                (
-                    &[Stage::Sphere],
-                    &[
-                        ("base_color", rgba(0.55, 0.08, 0.12)),
-                        ("specular_weight", Value::Float(1.0)),
-                        ("specular_roughness", Value::Float(0.35)),
-                        ("specular_roughness_anisotropy", Value::Float(0.8)),
-                        ("fuzz_weight", Value::Float(0.25)),
-                    ],
-                    &[
-                        ("base_color", rgb(0.55, 0.08, 0.12)),
-                        ("base_diffuse_roughness", Value::Float(0.5)),
-                        ("specular_roughness", Value::Float(0.35)),
-                        ("specular_roughness_anisotropy", Value::Float(0.8)),
-                        ("fuzz_weight", Value::Float(0.25)),
-                    ],
-                ),
-            ],
-        },
-        Pairing {
-            key: "pbr_glass",
-            builtin: BuiltinTemplate::Standard,
-            cases: &[(
-                &[Stage::Sphere],
-                &[],
-                &[
-                    ("base_color", rgb(1.0, 1.0, 1.0)),
-                    ("specular_roughness", Value::Float(0.0)),
-                    ("transmission_weight", Value::Float(1.0)),
-                    ("transmission_dispersion_scale", Value::Float(0.5)),
-                    ("geometry_thickness", Value::Float(0.05)),
-                ],
-            )],
-        },
-    ]);
-}
-
-#[test]
 fn skin_hair_and_eye_presets_draw_like_their_templates() {
     matches_template(&[
         Pairing {

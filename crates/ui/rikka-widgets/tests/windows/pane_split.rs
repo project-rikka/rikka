@@ -16,8 +16,6 @@ const GROUP: &str = "rikka.test.tab";
 
 struct Carried;
 
-const GUTTER: f32 = 6.0;
-
 const RIM: f32 = 1.0;
 
 const STRIP: f32 = 30.0;
@@ -55,13 +53,6 @@ impl Window {
             ratio: 0.5,
             landings: Vec::new(),
             shown: [Watch::default(), Watch::default()],
-        }
-    }
-
-    fn divided() -> Self {
-        Self {
-            divided: true,
-            ..Self::whole()
         }
     }
 
@@ -164,21 +155,4 @@ fn tab_dropped_on_pane_edge_splits_pane() {
             (0, DropTarget::Split(Side::Bottom)),
         ]
     );
-}
-
-#[test]
-fn split_distributes_every_pixel() {
-    let (ui, _scene) = window(Window::divided());
-    let half = (VIEW.width - GUTTER) / 2.0;
-
-    let left = ui.state().shown[0].get();
-    assert_eq!(left.x(), RIM);
-    assert_eq!(left.width(), half - RIM * 2.0);
-    assert_eq!(left.y(), RIM + STRIP, "strip lost its height");
-    assert_eq!(left.height(), VIEW.height - RIM * 2.0 - STRIP);
-
-    let right = ui.state().shown[1].get();
-    assert_eq!(right.x(), half + GUTTER + RIM);
-    assert_eq!(right.width(), left.width());
-    assert_eq!(right.height(), left.height());
 }

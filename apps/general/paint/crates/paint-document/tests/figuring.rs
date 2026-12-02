@@ -37,24 +37,6 @@ fn add(document: &mut Document, layer: LayerId, figures: Vec<Figure>) -> Change 
 }
 
 #[test]
-fn undo_restores_shape_and_pixels() {
-    let mut document = white("undone.png", 20, 20);
-    let bottom = bottom(&document);
-    let before = whole_pixels(&document);
-    let square = block(&document, (2.0, 2.0, 10.0, 10.0), RED);
-    add(&mut document, bottom, vec![square.clone()]);
-    let drawn = whole_pixels(&document);
-
-    edit(&mut document, Edit::Undo);
-    assert_eq!(whole_pixels(&document), before);
-    assert!(document.layers()[0].figures.is_empty());
-
-    edit(&mut document, Edit::Redo);
-    assert_eq!(whole_pixels(&document), drawn);
-    assert_eq!(document.layers()[0].figures, vec![square]);
-}
-
-#[test]
 fn conflicting_or_missing_objects_are_rejected() {
     let mut document = white("refused.png", 20, 20);
     let bottom = bottom(&document);

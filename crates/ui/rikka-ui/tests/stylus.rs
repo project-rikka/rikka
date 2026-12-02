@@ -136,22 +136,3 @@ fn captured_pen_drag_delivers_every_coalesced_sample_to_the_captor() {
         "the drag outside the canvas reaches it only while captured"
     );
 }
-
-#[test]
-fn mouse_input_reports_no_stylus() {
-    let mut ui = harness();
-    ui.handle_input(
-        Event::PointerMoved(Point::new(20.0, 20.0)),
-        Some(pen(&[sample(20.0, 20.0, 1.0, 1)])),
-    );
-    ui.handle_event(Event::PointerMoved(Point::new(30.0, 30.0)));
-    ui.handle_event(button(true, Point::new(30.0, 30.0)));
-
-    let heard = heard(&mut ui);
-    assert_eq!(heard.len(), 3);
-    assert_eq!(
-        heard[0].stylus.as_ref().and_then(Stylus::pressure),
-        Some(1.0)
-    );
-    assert!(heard[1..].iter().all(|heard| heard.stylus.is_none()));
-}

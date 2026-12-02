@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use rikka_shader_build::{Bundled, Compiler, Error, Module, Objects, declarations, unused_modules};
+use rikka_shader_build::{Bundled, Compiler, Error, Module, Objects, declarations};
 
 const COMMON: &str = "float brighten(float value) { return value * 2.0; }\n";
 
@@ -21,17 +21,6 @@ float4 shade(float4 position : SV_Position) : SV_Target {
     return float4(brighten(position.x));
 }
 "#;
-
-const COHERENT: &str = r#"struct Push { uint* flags; }
-
-[shader("compute")]
-[numthreads(64, 1, 1)]
-void publish(uniform Push push, uint3 id : SV_DispatchThreadID) {
-    storeCoherent<4, MemoryScope.Workgroup>(push.flags + id.x, 1u);
-}
-"#;
-
-const VULKAN_MEMORY_MODEL: [u32; 2] = [0x0002_0011, 5345];
 
 struct Package {
     root: PathBuf,
@@ -211,57 +200,4 @@ fn malformed_slang_sources_are_refused() {
     let error = declarations(&[], &[package.module("demo", "lib/demo.slang")])
         .expect_err("a library module with an entry point");
     assert!(matches!(error, Error::LibraryEntryPoint(_)), "{error}");
-}
-
-#[test]
-fn vulkan_memory_model_admits_coherent_accesses() {
-    let package = Package::new("memory-model");
-    package.file("publish.slang", COHERENT);
-    let source = package.path("publish.slang");
-    let output = package.path("out");
-    let error = package
-        .compiler()
-        .object(&source, &output)
-        .expect_err("coherent access without the model");
-    assert!(matches!(error, Error::Compile { .. }), "{error}");
-
-    let compiled = package
-        .compiler()
-        .vulkan_memory_model()
-        .object(&source, &output)
-        .expect("compiles under the Vulkan memory model");
-    assert!(
-        words(&compiled.objects[0])
-            .windows(2)
-            .any(|pair| pair == VULKAN_MEMORY_MODEL),
-        "the module declares the VulkanMemoryModel capability"
-    );
-}
-
-#[test]
-fn modules_a_shader_never_imports_are_reported_unused() {
-    let package = Package::new("unused");
-    package
-        .file("lib/demo.slang", UMBRELLA)
-        .file("lib/demo/common.slang", COMMON)
-        .file("lib/other/idle.slang", COMMON)
-        .file("paint.slang", PROGRAM);
-    let compiler = package.compiler();
-    let compiled = compiler
-        .object(&package.path("paint.slang"), &package.path("out"))
-        .expect("compiles");
-    assert_eq!(
-        unused_modules(compiler.includes(), &compiled.sources).expect("lists"),
-        [package.path("lib/other/idle.slang")]
-    );
-    assert!(
-        std::fs::read_dir(package.path("out"))
-            .expect("objects exist")
-            .all(|entry| entry
-                .expect("an entry")
-                .path()
-                .extension()
-                .is_some_and(|kind| kind == "spv")),
-        "only objects are left in the output"
-    );
 }

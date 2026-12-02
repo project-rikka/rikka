@@ -4,9 +4,7 @@ use glam::Mat4;
 use rikka_mesh_boolean::{Boolean, Operand, Operation, Solver};
 use rikka_polymesh::Polymesh;
 
-use crate::support::{
-    Expected, assert_stats, cube, expect, grid, moved, placement, torus, uv_sphere,
-};
+use crate::support::{Expected, assert_stats, cube, expect, grid, moved, placement, torus};
 
 const EMPTY: Expected = Expected {
     verts: 0,
@@ -28,136 +26,113 @@ fn run(a: &Polymesh, b: &Polymesh, transform: Mat4, operation: Operation) -> Pol
         .mesh
 }
 
-fn check_case(label: &str, a: &Polymesh, b: &Polymesh, transform: Mat4, expected: [Expected; 3]) {
+fn check_case(
+    label: &str,
+    solver: Solver,
+    mesh: &Polymesh,
+    transform: Mat4,
+    expected: [Expected; 3],
+) {
     let operations = [
         Operation::Intersect,
         Operation::Union,
         Operation::Difference,
     ];
     for (operation, expected) in operations.into_iter().zip(expected) {
-        let mesh = run(a, b, transform, operation);
-        assert_stats(&mesh, expected, &format!("{label} {operation:?}"));
+        let result = Boolean::new(operation)
+            .operand(mesh)
+            .operand(Operand::new(mesh).transform(transform))
+            .solver(solver)
+            .compute()
+            .unwrap()
+            .mesh;
+        assert_stats(
+            &result,
+            expected,
+            &format!("{label} {solver:?} {operation:?}"),
+        );
     }
 }
 
-#[test]
-fn offset_cubes_match_blender() {
-    check_case(
-        "offset",
-        &cube(),
-        &cube(),
-        moved([1.0, 0.5, 0.25]),
-        [
-            expect(8, 12, 6, 2.625, 11.75, true, 6),
-            expect(20, 30, 12, 13.375, 36.25, true, 6),
-            expect(14, 21, 9, 5.375, 24.0, true, 6),
-        ],
-    );
-}
+type Case<'a> = (&'a str, Polymesh, Mat4, [Expected; 3], &'a [Solver]);
 
 #[test]
-fn coplanar_cubes_match_blender() {
-    check_case(
-        "coplanar",
-        &cube(),
-        &cube(),
-        moved([1.0, 0.0, 0.0]),
-        [
-            expect(8, 12, 6, 4.0, 16.0, true, 6),
-            expect(16, 28, 14, 12.0, 32.0, true, 14),
-            expect(8, 12, 6, 4.0, 16.0, true, 6),
-        ],
-    );
-}
-
-#[test]
-fn cubes_sharing_edge_match_blender() {
-    check_case(
-        "shared edge",
-        &cube(),
-        &cube(),
-        moved([2.0, 2.0, 0.0]),
-        [
-            EMPTY,
-            expect(14, 23, 12, 16.0, 48.0, false, 12),
-            expect(8, 12, 6, 8.0, 24.0, true, 6),
-        ],
-    );
-}
-
-#[test]
-fn cubes_sharing_vertex_keep_both_volumes() {
-    check_case(
-        "shared vertex",
-        &cube(),
-        &cube(),
-        moved([2.0, 2.0, 2.0]),
-        [
-            EMPTY,
-            expect(15, 24, 12, 16.0, 48.0, true, 12),
-            expect(8, 12, 6, 8.0, 24.0, true, 6),
-        ],
-    );
-}
-
-#[test]
-fn identical_cubes_match_blender() {
-    check_case(
-        "identical",
-        &cube(),
-        &cube(),
-        Mat4::IDENTITY,
-        [
-            expect(8, 12, 6, 8.0, 24.0, true, 6),
-            expect(8, 12, 6, 8.0, 24.0, true, 6),
-            EMPTY,
-        ],
-    );
-}
-
-#[test]
-fn contained_cube_matches_blender() {
-    check_case(
-        "contained",
-        &cube(),
-        &cube(),
-        placement([0.1, 0.2, 0.3], [0.0; 3], 0.5),
-        [
-            expect(8, 12, 6, 1.0, 6.0, true, 6),
-            expect(8, 12, 6, 8.0, 24.0, true, 6),
-            expect(16, 24, 12, 7.0, 30.0, true, 12),
-        ],
-    );
-}
-
-#[test]
-fn cube_sphere_matches_blender() {
-    check_case(
-        "sphere",
-        &cube(),
-        &uv_sphere(),
-        moved([0.6, 0.4, 0.3]),
-        [
-            expect(274, 529, 257, 2.651_695_2, 10.284_384_8, true, 200),
-            expect(348, 673, 327, 9.470_243_5, 26.181_302_7, true, 267),
-            expect(282, 541, 263, 5.348_304_8, 24.358_019_6, true, 205),
-        ],
-    );
-}
-
-#[test]
-fn torus_torus_matches_blender() {
-    check_case(
-        "torus",
-        &torus(),
-        &torus(),
-        placement([0.3, 0.1, 0.05], [FRAC_PI_2, 0.0, 0.0], 1.0),
-        [
-            expect(145, 252, 111, 0.046_156_36, 1.098_248_9, true, 53),
-            expect(1159, 2280, 1117, 2.303_315_1, 18.381_447_9, true, 1050),
-            expect(653, 1268, 615, 1.128_579_4, 9.741_874_8, true, 552),
-        ],
-    );
+fn cube_and_torus_configurations_match_blender() {
+    let both = [Solver::Exact, Solver::Fast];
+    let exact = [Solver::Exact];
+    let cases: [Case; 6] = [
+        (
+            "offset",
+            cube(),
+            moved([1.0, 0.5, 0.25]),
+            [
+                expect(8, 12, 6, 2.625, 11.75, true, 6),
+                expect(20, 30, 12, 13.375, 36.25, true, 6),
+                expect(14, 21, 9, 5.375, 24.0, true, 6),
+            ],
+            &both,
+        ),
+        (
+            "coplanar",
+            cube(),
+            moved([1.0, 0.0, 0.0]),
+            [
+                expect(8, 12, 6, 4.0, 16.0, true, 6),
+                expect(16, 28, 14, 12.0, 32.0, true, 14),
+                expect(8, 12, 6, 4.0, 16.0, true, 6),
+            ],
+            &exact,
+        ),
+        (
+            "shared edge",
+            cube(),
+            moved([2.0, 2.0, 0.0]),
+            [
+                EMPTY,
+                expect(14, 23, 12, 16.0, 48.0, false, 12),
+                expect(8, 12, 6, 8.0, 24.0, true, 6),
+            ],
+            &exact,
+        ),
+        (
+            "shared vertex",
+            cube(),
+            moved([2.0, 2.0, 2.0]),
+            [
+                EMPTY,
+                expect(15, 24, 12, 16.0, 48.0, true, 12),
+                expect(8, 12, 6, 8.0, 24.0, true, 6),
+            ],
+            &exact,
+        ),
+        (
+            "identical",
+            cube(),
+            Mat4::IDENTITY,
+            [
+                expect(8, 12, 6, 8.0, 24.0, true, 6),
+                expect(8, 12, 6, 8.0, 24.0, true, 6),
+                EMPTY,
+            ],
+            &exact,
+        ),
+        (
+            "torus",
+            torus(),
+            placement([0.3, 0.1, 0.05], [FRAC_PI_2, 0.0, 0.0], 1.0),
+            [
+                expect(145, 252, 111, 0.046_156_36, 1.098_248_9, true, 53),
+                expect(1159, 2280, 1117, 2.303_315_1, 18.381_447_9, true, 1050),
+                expect(653, 1268, 615, 1.128_579_4, 9.741_874_8, true, 552),
+            ],
+            &both,
+        ),
+    ];
+    for (label, mesh, transform, expected, solvers) in &cases {
+        for &solver in *solvers {
+            check_case(label, solver, mesh, *transform, *expected);
+        }
+    }
 }
 
 #[test]

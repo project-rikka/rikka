@@ -42,19 +42,6 @@ impl Canvas {
         }
     }
 
-    pub(crate) fn crop(&self, at: (u32, u32), size: (u32, u32)) -> Canvas {
-        let mut pixels = Vec::with_capacity((size.0 * size.1 * 4) as usize);
-        for y in at.1..at.1 + size.1 {
-            let start = ((y * self.width + at.0) * 4) as usize;
-            pixels.extend_from_slice(&self.pixels[start..start + (size.0 * 4) as usize]);
-        }
-        Canvas {
-            width: size.0,
-            height: size.1,
-            pixels,
-        }
-    }
-
     fn put(&mut self, x: u32, y: u32, shade: [u8; 4]) {
         let at = ((y * self.width + x) * 4) as usize;
         self.pixels[at..at + 4].copy_from_slice(&shade);

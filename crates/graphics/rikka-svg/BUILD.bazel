@@ -31,8 +31,16 @@ rikka_test(
         "//crates/text/rikka-test-fonts",
         "//crates/text/rikka-text-catalog",
         "//crates/text/rikka-text-font",
-        "@crates//:flate2",
         "@crates//:resvg",
         "@crates//:tempfile",
+    ],
+)
+
+rikka_test(
+    name = "large",
+    large = True,
+    deps = [
+        ":rikka-svg",
+        "@crates//:flate2",
     ],
 )

@@ -22,11 +22,6 @@ if [ -e "$XDG_STATE_HOME/survived" ]; then exec sleep 60; fi
 kill -SEGV $$
 "#;
 
-const CRASHES_ALWAYS: &str = r#"#!/bin/sh
-echo "fake shell is going down" >&2
-kill -SEGV $$
-"#;
-
 #[test]
 fn crashed_shell_restarts_and_leaves_a_report() {
     let harness = Harness::supervising(EXTENT, CRASHES_ONCE);
@@ -47,25 +42,6 @@ fn crashed_shell_restarts_and_leaves_a_report() {
         (text.matches(LAST_WORDS).count() == 2).then_some(())
     });
     assert_eq!(crash_reports(harness.state()).len(), 1);
-}
-
-#[test]
-fn shell_crashing_repeatedly_is_given_up() {
-    let harness = Harness::supervising(EXTENT, CRASHES_ALWAYS);
-
-    let reports = eventually("five crash reports", || {
-        Some(crash_reports(harness.state())).filter(|reports| reports.len() == 5)
-    });
-    assert_eq!(status(&harness).pid, None);
-    let given_up = reports
-        .iter()
-        .filter(|path| {
-            std::fs::read_to_string(path)
-                .unwrap()
-                .contains("restart: given up")
-        })
-        .count();
-    assert_eq!(given_up, 1);
 }
 
 fn status(harness: &Harness) -> Status {

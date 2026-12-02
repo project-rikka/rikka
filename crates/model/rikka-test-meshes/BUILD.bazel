@@ -15,7 +15,6 @@ rikka_library(
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
         "//crates/model/rikka-polymesh",
-        "//crates/model/rikka-spatial",
         "//crates/model/rikka-vrm",
         "@crates//:glam",
     ],

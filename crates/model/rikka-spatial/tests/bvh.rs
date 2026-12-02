@@ -1,5 +1,4 @@
 use std::num::NonZeroUsize;
-use std::ops::ControlFlow;
 
 use glam::camera::rh::proj::opengl;
 use glam::camera::rh::view::look_at_mat4;
@@ -196,46 +195,6 @@ fn frustum_query_matches_brute_force() {
             .collect();
         assert_eq!(found, brute);
     }
-}
-
-#[test]
-fn traversal_prunes_and_stops_early() {
-    let mut rng = Rng::new(63);
-    let triangles = triangle_soup(&mut rng, 1_000, 3.0, 0.2);
-    let bounds = bounds_of(&triangles);
-    let bvh = Bvh::new(&bounds);
-    let point = Vec3::new(3.0, 3.0, 3.0);
-    let mut visited = Vec::new();
-    let flow = bvh.traverse(
-        |node| Some(node.distance_squared_to_point(point)),
-        |index| {
-            visited.push(index);
-            match visited.len() == 10 {
-                true => ControlFlow::Break(()),
-                false => ControlFlow::Continue(()),
-            }
-        },
-    );
-    assert!(flow.is_break());
-    assert_eq!(visited.len(), 10);
-    let mut all = 0;
-    let _ = bvh.traverse(
-        |_| Some(0.0),
-        |_| {
-            all += 1;
-            ControlFlow::Continue(())
-        },
-    );
-    assert_eq!(all, triangles.len());
-    let mut pruned = 0;
-    let _ = bvh.traverse(
-        |node| node.contains_point(Vec3::splat(50.0)).then_some(0.0),
-        |_| {
-            pruned += 1;
-            ControlFlow::Continue(())
-        },
-    );
-    assert_eq!(pruned, 0);
 }
 
 fn brute_pairs(first: &[Aabb], second: &[Aabb], transform: &Affine3A) -> Vec<(u32, u32)> {

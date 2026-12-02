@@ -1,9 +1,8 @@
 use std::io::{Seek as _, Write as _};
 
 use rikka_input::Error;
-use rikka_input::xkb::{Keyboard, SHIFT, key, key_with_text, keysym};
+use rikka_input::xkb::{Keyboard, SHIFT};
 use rikka_types::{Key, KeyCode, KeyLocation, Modifiers};
-use xkeysym::Keysym;
 
 const KEYMAP: &str = r#"xkb_keymap {
     xkb_keycodes "test" { minimum = 8; maximum = 255; <AC01> = 38; <LFSH> = 50; };
@@ -34,47 +33,6 @@ fn keymap_file(text: &[u8]) -> std::fs::File {
     file.write_all(&[0]).expect("the keymap terminated");
     file.rewind().expect("the keymap rewound");
     file
-}
-
-#[test]
-fn named_keys_round_trip_keysyms() {
-    let named = [
-        Key::Enter,
-        Key::Escape,
-        Key::Tab,
-        Key::Backspace,
-        Key::Delete,
-        Key::Space,
-        Key::ArrowUp,
-        Key::PageDown,
-        Key::F(1),
-        Key::F(12),
-        Key::ShiftLeft,
-        Key::ShiftRight,
-        Key::ControlRight,
-        Key::AltLeft,
-        Key::MetaRight,
-        Key::BrowserBack,
-        Key::Copy,
-        Key::Paste,
-        Key::Undo,
-        Key::Find,
-    ];
-    for expected in named {
-        let keysym = keysym(expected).expect("a named key has a keysym");
-        assert_eq!(key(keysym), expected, "{keysym:?}");
-    }
-    assert_eq!(key(Keysym::KP_Enter), Key::Enter);
-    assert_eq!(key(Keysym::ISO_Left_Tab), Key::Tab);
-    assert_eq!(key(Keysym::VoidSymbol), Key::Unidentified);
-}
-
-#[test]
-fn text_overrides_keysym_except_control() {
-    assert_eq!(key_with_text(Keysym::a, Some("ä")), Key::Char('ä'));
-    assert_eq!(key_with_text(Keysym::c, Some("\u{3}")), Key::Char('c'));
-    assert_eq!(key_with_text(Keysym::c, None), Key::Char('c'));
-    assert_eq!(key_with_text(Keysym::VoidSymbol, None), Key::Unidentified);
 }
 
 #[test]

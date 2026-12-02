@@ -85,29 +85,3 @@ fn live_stream_starts_with_parameter_sets() {
     assert!(kinds.contains(&7) && kinds.contains(&8) && kinds.contains(&5));
     assert!(decoded >= 10, "{decoded} pictures came back");
 }
-
-#[test]
-fn on_request_stream_keys_only_when_asked() {
-    let Some(mut encoder) = encoder(streaming()) else {
-        return;
-    };
-    let mut keyframes = Vec::new();
-    for index in 0..40 {
-        if index == 10 {
-            encoder.set_bitrate(BITRATE / 2);
-        }
-        if index == 20 {
-            encoder.request_keyframe();
-        }
-        let pixels = screen(index, WIDTH, HEIGHT);
-        let at = Duration::from_millis(u64::from(index) * 33);
-        let out = encoder
-            .encode(picture(&pixels, (WIDTH, HEIGHT), PixelLayout::Rgba), at)
-            .unwrap();
-        assert_eq!(out.len(), 1, "frame {index}");
-        if out[0].keyframe {
-            keyframes.push(index);
-        }
-    }
-    assert_eq!(keyframes, [0, 20], "with {}", encoder.name());
-}

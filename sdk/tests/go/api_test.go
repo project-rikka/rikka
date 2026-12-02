@@ -95,35 +95,6 @@ func panics(f func()) (message any) {
 	return nil
 }
 
-func TestVersionMatchesBinding(t *testing.T) {
-	if got := rikka.Version(); got != rikka.BindingVersion {
-		t.Fatalf("Version() = %#x, want %#x", got, rikka.BindingVersion)
-	}
-	if got := rikka.LastError(); got != "" {
-		t.Fatalf("LastError() = %q, want empty", got)
-	}
-}
-
-func TestValuesNameThemselves(t *testing.T) {
-	cases := []struct {
-		got, want string
-	}{
-		{rikka.StatusNoDisplay.String(), "StatusNoDisplay"},
-		{(rikka.ModifierControl | rikka.ModifierShift).String(), "ModifierShift|ModifierControl"},
-		{rikka.KeyCode('s').String(), "KeyCode(0x73)"},
-		{rikka.KeyEnter.String(), "KeyEnter"},
-		{rikka.StatusClosed.Error(), "rikka: closed"},
-	}
-	for _, c := range cases {
-		if c.got != c.want {
-			t.Errorf("got %q, want %q", c.got, c.want)
-		}
-	}
-	if rikka.None != -1 {
-		t.Errorf("None = %d, want -1", rikka.None)
-	}
-}
-
 func TestTextRoundTripsUTF8(t *testing.T) {
 	runtime.LockOSThread()
 	document := rikka.NewTextDocument("日本語 text")

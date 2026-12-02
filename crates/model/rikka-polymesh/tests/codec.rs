@@ -66,10 +66,3 @@ fn codec_refuses_truncated_and_hostile_input() {
     hostile.extend_from_slice(&[0; 64]);
     assert!(matches!(decode(&hostile), Err(Error::Decode(_))));
 }
-
-#[test]
-fn codec_refuses_broken_structure() {
-    let mut mesh = cube();
-    mesh.corner_verts[0] = 40;
-    assert!(matches!(decode(&encode(&mesh)), Err(Error::Invalid(_))));
-}

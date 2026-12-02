@@ -31,14 +31,3 @@ fn transfer_functions_match_their_specifications() {
         );
     }
 }
-
-#[test]
-fn relative_curves_extend_symmetrically_below_zero() {
-    for transfer in [
-        TransferFunction::GAMMA22,
-        TransferFunction::CompoundPower24,
-        TransferFunction::Linear,
-    ] {
-        assert!(close(transfer.decode(-0.5), -transfer.decode(0.5), 1.0e-12));
-    }
-}

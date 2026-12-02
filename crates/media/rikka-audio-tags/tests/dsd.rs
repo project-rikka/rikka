@@ -61,14 +61,3 @@ fn dsd_headers_give_format_and_tags() {
         }
     }
 }
-
-#[test]
-fn truncated_dsd_header_is_unreadable() {
-    let dir = support::folder();
-    let path = dir.path().join("cut.dsf");
-    std::fs::write(&path, b"DSD \x1c\0\0\0\0\0\0\0").unwrap();
-    assert!(matches!(
-        rikka_audio_tags::read(&path),
-        Err(rikka_audio_tags::Error::Unreadable(_))
-    ));
-}

@@ -1,17 +1,4 @@
-use std::path::PathBuf;
-
-const FONT_EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
 const UNITS_PER_EM: u16 = 1000;
-
-pub(crate) fn all_font_files() -> impl Iterator<Item = &'static PathBuf> {
-    rikka_test_fonts::font_files().iter().filter(|path| {
-        path.extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| {
-                FONT_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
-            })
-    })
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Segment {
@@ -102,47 +89,4 @@ pub(crate) fn sfnt(glyph_count: u16, tables: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> 
         all.push((b"maxp", rikka_test_fonts::maxp(glyph_count)));
     }
     rikka_test_fonts::sfnt(&all)
-}
-
-pub(crate) struct Mutator(u64);
-
-impl Mutator {
-    pub(crate) fn new(seed: u64) -> Self {
-        Self(seed | 1)
-    }
-
-    pub(crate) fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-
-    pub(crate) fn below(&mut self, bound: usize) -> usize {
-        (self.next() % bound.max(1) as u64) as usize
-    }
-
-    pub(crate) fn corrupt(&mut self, data: &mut [u8], range: std::ops::Range<usize>, flips: usize) {
-        for _ in 0..flips {
-            let at = range.start + self.below(range.len());
-            data[at] = self.next() as u8;
-        }
-    }
-}
-
-pub(crate) fn table_range(
-    data: &[u8],
-    face_offset: usize,
-    tag: &[u8; 4],
-) -> Option<std::ops::Range<usize>> {
-    let count = u16::from_be_bytes([data[face_offset + 4], data[face_offset + 5]]) as usize;
-    (0..count).find_map(|index| {
-        let record = face_offset + 12 + index * 16;
-        (&data[record..record + 4] == tag).then(|| {
-            let read = |at: usize| {
-                u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize
-            };
-            read(record + 8)..read(record + 8) + read(record + 12)
-        })
-    })
 }

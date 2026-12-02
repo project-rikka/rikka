@@ -1,4 +1,4 @@
 mod cancellation;
 mod delay;
-mod oracle;
-mod support;
+mod fullband;
+mod lcg;

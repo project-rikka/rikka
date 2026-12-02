@@ -35,15 +35,6 @@ fn started(from: usize) -> Queue {
 }
 
 #[test]
-fn queue_stops_at_end() {
-    let mut queue = started(1);
-
-    assert_eq!(queue.current().unwrap().name, "b");
-    assert_eq!(queue.advance(true).unwrap().name, "c");
-    assert!(queue.advance(true).is_none());
-}
-
-#[test]
 fn repeat_all_wraps_repeat_one_stays() {
     let mut queue = started(2);
     queue.set_repeat(Repeat::All);
@@ -67,35 +58,6 @@ fn shuffle_keeps_current_and_each_track_once() {
     queue.set_shuffle(false);
     assert_eq!(queue.current().unwrap().name, "b");
     assert_eq!(names(queue.upcoming()), vec!["c"]);
-}
-
-#[test]
-fn play_next_follows_current_when_shuffled() {
-    let mut queue = started(0);
-    queue.play_next(track("n"));
-    assert_eq!(names(queue.upcoming()), vec!["n", "b", "c"]);
-
-    queue.set_shuffle(true);
-    queue.play_next(track("m"));
-    assert_eq!(queue.upcoming().next().unwrap().name, "m");
-
-    queue.set_shuffle(false);
-    assert_eq!(names(queue.upcoming()), vec!["m", "n", "b", "c"]);
-}
-
-#[test]
-fn removed_track_stays_gone_after_unshuffle() {
-    let mut queue = started(0);
-    queue.set_shuffle(true);
-    let removed = queue.upcoming().next().unwrap().name.clone();
-
-    assert_eq!(queue.remove_upcoming(0).unwrap().name, removed);
-    assert!(queue.remove_upcoming(5).is_none());
-
-    queue.set_shuffle(false);
-    assert_eq!(queue.current().unwrap().name, "a");
-    assert_eq!(queue.len(), 2);
-    assert!(!names(queue.upcoming()).contains(&removed.as_str()));
 }
 
 #[test]

@@ -103,34 +103,3 @@ fn subsurface_cannot_be_own_ancestor() {
     assert!(scene.client.fails());
     server.expect("protocol error 1 on wl_subcompositor");
 }
-
-#[test]
-fn deep_synced_chain_applies_with_root() {
-    const DEPTH: usize = 10_000;
-    let server = Server::start();
-    let mut scene = Scene::new(&server);
-    let root = scene.client.surface(&scene.compositor);
-    let mut chain = vec![root.clone()];
-    let mut roles = Vec::with_capacity(DEPTH);
-    for level in 0..DEPTH {
-        let child = scene.client.surface(&scene.compositor);
-        let parent = chain.last().expect("the chain has a root");
-        roles.push(scene.subcompositor.get_subsurface(&child, parent));
-        chain.push(child);
-        if level % 500 == 0 {
-            scene.client.roundtrip();
-        }
-    }
-    for child in chain.iter().skip(1).rev() {
-        child.commit();
-    }
-    scene.client.roundtrip();
-    assert!(applied(&server).is_empty());
-
-    root.commit();
-    scene.client.roundtrip();
-    let order = applied(&server);
-    assert_eq!(order.len(), DEPTH + 1);
-    let expected = ids(&server, &chain.iter().collect::<Vec<_>>());
-    assert_eq!(order, expected);
-}

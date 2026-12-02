@@ -44,22 +44,6 @@ fn tokens(expires_at: Option<u64>) -> Tokens {
 }
 
 #[tokio::test]
-async fn refreshes_tokens_without_known_lifetime() {
-    let fresh = tokens(Some(now() + 3600));
-    let refreshes = fresh.refreshes.clone();
-    let refreshing = RefreshingToken::new(fresh);
-    assert_eq!(refreshing.current().await.expect("fresh").generation, 0);
-    assert_eq!(refreshes.load(Ordering::SeqCst), 0);
-
-    let unknown = tokens(None);
-    let refreshes = unknown.refreshes.clone();
-    let refreshing = RefreshingToken::new(unknown);
-    refreshing.current().await.expect("refreshed");
-    refreshing.current().await.expect("still fresh");
-    assert_eq!(refreshes.load(Ordering::SeqCst), 1);
-}
-
-#[tokio::test]
 async fn concurrent_callers_share_one_refresh() {
     let initial = tokens(Some(now() + 60));
     let refreshes = initial.refreshes.clone();

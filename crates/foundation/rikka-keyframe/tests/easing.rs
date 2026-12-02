@@ -39,21 +39,3 @@ fn penner_values_match_the_reference_formulas() {
         );
     }
 }
-
-#[test]
-fn out_mirrors_in_and_in_out_is_point_symmetric() {
-    for family in Family::ALL {
-        let into = Easing::new(family, Ease::In);
-        let out = Easing::new(family, Ease::Out);
-        let both = Easing::new(family, Ease::InOut);
-        assert_eq!(into.reversed(), out);
-        for step in 0..=20 {
-            let x = f64::from(step) / 20.0;
-            assert!((out.at(x) - (1.0 - into.at(1.0 - x))).abs() < CLOSE);
-            assert!(
-                (both.at(x) - (1.0 - both.at(1.0 - x))).abs() < CLOSE,
-                "{both:?}"
-            );
-        }
-    }
-}

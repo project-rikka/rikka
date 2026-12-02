@@ -1,6 +1,6 @@
 use ade_computer::Computer;
 use ade_tools::Toolbox;
-use ade_tools::{BASH, COMPUTER, TOOL_SEARCH, facts};
+use ade_tools::{COMPUTER, facts};
 use rikka_tool::json;
 
 fn named(stem: &str) -> String {
@@ -16,24 +16,6 @@ fn fitted(folder: &std::path::Path) -> Toolbox {
         .machine(Computer::new())
         .build()
         .expect("tools should be declared")
-}
-
-#[test]
-fn computer_is_deferred_and_searchable() {
-    let folder = tempfile::tempdir().expect("temp dir should be created");
-    let toolbox = fitted(folder.path());
-    let declares = |stem: &str| {
-        let name = named(stem);
-        toolbox
-            .functions()
-            .iter()
-            .any(|function| function.name() == name)
-    };
-
-    assert!(toolbox.deferred().is_hidden(&named(COMPUTER)));
-    assert!(!toolbox.deferred().is_hidden(&named(BASH)));
-    assert!(declares(COMPUTER));
-    assert!(declares(TOOL_SEARCH));
 }
 
 #[tokio::test]

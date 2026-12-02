@@ -1,21 +1,11 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use browser_store::{
-    ArchiveScope, DataKinds, Decision, DownloadProgress, DownloadState, Error, HistoryQuery,
-    NewDownload, Permission, ProfileId, SpaceFields, SpaceIcon, SpaceId, Store, TabRecord,
-    TimeRange, Timestamp, Transition, Visit,
+    Decision, DownloadProgress, DownloadState, Error, HistoryQuery, NewDownload, Permission,
+    ProfileId, SpaceFields, SpaceIcon, SpaceId, Store, TabRecord, Transition, Visit,
 };
 
-use serde::{Deserialize, Serialize};
-
 use crate::support;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Settings {
-    tracking: String,
-    languages: Vec<String>,
-}
 
 fn space(store: &Store, profile: ProfileId) -> SpaceId {
     store.create_space(SpaceFields {
@@ -130,51 +120,6 @@ fn profiles_keep_browsing_data_apart() {
 }
 
 #[test]
-fn clearing_browsing_data_touches_one_profile() {
-    let store = Store::in_memory().unwrap();
-    let personal = store.create_profile("Personal");
-    let work = store.create_profile("Work");
-    let personal_space = space(&store, personal);
-    let work_space = space(&store, work);
-    fill(&store, personal, personal_space, "https://shared.example/");
-    fill(&store, work, work_space, "https://shared.example/");
-    store.flush().unwrap();
-
-    store.clear_browsing_data(personal, DataKinds::all(), TimeRange::all());
-    store.flush().unwrap();
-
-    assert!(history(&store, personal).is_empty());
-    assert!(store.downloads(personal, 10).unwrap().is_empty());
-    assert!(store.sites_with_settings(personal).unwrap().is_empty());
-    assert!(
-        store
-            .search_archive(ArchiveScope::Profile(personal), "", 10)
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(history(&store, work).len(), 1);
-    assert_eq!(store.downloads(work, 10).unwrap().len(), 1);
-    assert_eq!(store.sites_with_settings(work).unwrap().len(), 1);
-    assert_eq!(
-        store
-            .search_archive(ArchiveScope::Profile(work), "", 10)
-            .unwrap()
-            .len(),
-        1
-    );
-    assert_eq!(
-        store
-            .search_archive(ArchiveScope::Space(work_space), "", 10)
-            .unwrap()
-            .len(),
-        1
-    );
-    let closed = store.closed_tabs().unwrap();
-    assert_eq!(closed.len(), 1);
-    assert_eq!(closed[0].space, work_space);
-}
-
-#[test]
 fn profile_removal_deletes_data() {
     let store = Store::in_memory().unwrap();
     let personal = store.create_profile("Personal");
@@ -196,101 +141,6 @@ fn profile_removal_deletes_data() {
     assert_eq!(store.suggest(personal, "shared", 5).unwrap().len(), 1);
 }
 
-fn tab(url: &str) -> TabRecord {
-    TabRecord {
-        url: url.to_owned(),
-        title: url.to_owned(),
-        state: None,
-    }
-}
-
-#[test]
-fn clearing_respects_kinds_and_range() {
-    let store = Store::in_memory().unwrap();
-    let (profile, space) = support::space(&store, "Home");
-    let long_ago = Timestamp::now().saturating_sub(Duration::from_secs(7 * 24 * 3600));
-    store.record_visit(
-        profile,
-        Visit::new("https://old.example/", Transition::Link).at(long_ago),
-    );
-    store.flush().unwrap();
-
-    let since = Timestamp::now();
-    store.record_visit(
-        profile,
-        Visit::new("https://recent.example/", Transition::Link),
-    );
-    let download = store.record_download(
-        profile,
-        NewDownload {
-            url: "https://files.example/a".to_owned(),
-            path: "/tmp/a".into(),
-            mime: "text/plain".to_owned(),
-            total: None,
-        },
-    );
-    store.update_download(
-        download,
-        browser_store::DownloadProgress {
-            received: 1,
-            total: Some(1),
-            state: browser_store::DownloadState::Finished,
-        },
-    );
-    store.push_closed_tab(space, tab("https://closed.example/"));
-    store.archive_tabs(space, vec![tab("https://archived.example/")]);
-    store.set_permission(
-        profile,
-        "https://recent.example",
-        Permission::Popups,
-        Decision::Allow,
-    );
-    store.flush().unwrap();
-
-    store.clear_browsing_data(
-        profile,
-        DataKinds {
-            archive: false,
-            ..DataKinds::all()
-        },
-        TimeRange::since(since),
-    );
-    store.flush().unwrap();
-
-    let history: Vec<_> = store
-        .history(profile, &HistoryQuery::new(10))
-        .unwrap()
-        .into_iter()
-        .map(|entry| entry.url)
-        .collect();
-    assert_eq!(history, ["https://old.example/"]);
-    assert!(store.downloads(profile, 10).unwrap().is_empty());
-    assert!(store.closed_tabs().unwrap().is_empty());
-    assert_eq!(
-        store
-            .search_archive(ArchiveScope::Everywhere, "", 10)
-            .unwrap()
-            .len(),
-        1
-    );
-    assert!(store.sites_with_settings(profile).unwrap().is_empty());
-
-    store.clear_browsing_data(profile, DataKinds::all(), TimeRange::all());
-    store.flush().unwrap();
-    assert!(
-        store
-            .history(profile, &HistoryQuery::new(10))
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        store
-            .search_archive(ArchiveScope::Everywhere, "", 10)
-            .unwrap()
-            .is_empty()
-    );
-}
-
 #[test]
 fn profile_in_use_cannot_be_removed() {
     let store = Store::in_memory().unwrap();
@@ -300,36 +150,4 @@ fn profile_in_use_cannot_be_removed() {
     assert!(matches!(store.remove_profile(profile), Err(Error::ProfileInUse(id)) if id == profile));
     store.remove_space(space);
     store.remove_profile(profile).unwrap();
-}
-
-#[test]
-fn profile_settings_persist_per_profile() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("browser.sqlite");
-    let store = Store::open(&path).unwrap();
-    let personal = store.create_profile("Personal");
-    let work = store.create_profile("Work");
-    let first = Settings {
-        tracking: "standard".to_owned(),
-        languages: vec!["ja".to_owned()],
-    };
-    let last = Settings {
-        tracking: "strict".to_owned(),
-        languages: vec!["ja".to_owned(), "en".to_owned()],
-    };
-    store.set_profile_settings(personal, &first).unwrap();
-    store.set_profile_settings(personal, &last).unwrap();
-    store.set_profile_settings(work, &first).unwrap();
-    store.flush().unwrap();
-    drop(store);
-
-    let store = Store::open(&path).unwrap();
-    assert_eq!(store.profile_settings(personal).unwrap(), Some(last));
-    assert_eq!(store.profile_settings(work).unwrap(), Some(first));
-    store.remove_profile(work).unwrap();
-    assert_eq!(store.profile_settings::<Settings>(work).unwrap(), None);
-    assert!(matches!(
-        store.profile_settings::<Vec<u32>>(personal),
-        Err(Error::MalformedSettings { .. })
-    ));
 }

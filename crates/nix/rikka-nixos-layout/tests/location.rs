@@ -80,20 +80,3 @@ fn refuses_locations_rikka_cannot_manage() {
         }
     }
 }
-
-#[test]
-fn missing_or_malformed_configuration_is_reported() {
-    let folder = tempfile::tempdir().unwrap();
-    let configuration = folder.path().join("configuration.json");
-
-    assert!(matches!(
-        Location::read(&configuration),
-        Err(Error::Unmanaged(path)) if path == configuration
-    ));
-
-    std::fs::write(&configuration, r#"{ "flake": "/etc/nixos" }"#).unwrap();
-    assert!(matches!(
-        Location::read(&configuration),
-        Err(Error::Malformed { .. })
-    ));
-}

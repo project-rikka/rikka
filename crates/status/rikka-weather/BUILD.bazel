@@ -27,6 +27,5 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-weather",
-        "//crates/session/rikka-settings",
     ],
 )

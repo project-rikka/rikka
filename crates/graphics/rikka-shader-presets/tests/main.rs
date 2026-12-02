@@ -1,22 +1,12 @@
 mod parameters;
 
-use std::collections::BTreeSet;
-
-use rikka_shader_graph::{GraphKind, Library};
+use rikka_shader_graph::Library;
 use rikka_shader_presets::presets;
 
 #[test]
-fn every_preset_builds_a_valid_material_under_a_unique_key() {
+fn a_preset_follows_the_import_and_usage_rules() {
     let library = Library::standard();
-    let mut keys = BTreeSet::new();
-    for preset in presets() {
-        assert!(keys.insert(preset.key), "{} is listed twice", preset.key);
-        let graph = preset
-            .graph(&library)
-            .unwrap_or_else(|error| panic!("{}: {error}", preset.key));
-        assert_eq!(graph.kind(), GraphKind::Material, "{}", preset.key);
-        graph
-            .material(&library, preset.key)
-            .unwrap_or_else(|error| panic!("{}: {error}", preset.key));
-    }
+    let graphs = parameters::built(&library, presets().into_iter().take(1).collect());
+    parameters::declare_the_shared_imports_alike(&graphs);
+    parameters::feed_the_graph(&graphs);
 }

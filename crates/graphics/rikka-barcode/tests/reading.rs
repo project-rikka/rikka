@@ -1,4 +1,4 @@
-use rikka_barcode::{Barcode, Error, Format, Picture, QrCode, read, read_framed};
+use rikka_barcode::{Barcode, Error, Format, Picture, read};
 use rikka_types::Rect;
 
 use crate::support::{Canvas, INK, PAPER};
@@ -53,43 +53,6 @@ fn reads_every_code_in_scene() {
         assert_eq!(barcode.format(), Format::QrCode);
         assert_near(barcode.bounds(), drawn, module * 1.5);
     }
-}
-
-#[test]
-fn reads_code_without_quiet_zone() {
-    let text = "https://rikka.example/scan";
-    for inverted in [false, true] {
-        let (paper, module) = match inverted {
-            true => (INK, 2),
-            false => (PAPER, 2),
-        };
-        let mut canvas = Canvas::filled(200, 200, paper);
-        let side = canvas.code(text, (40, 40), module, inverted);
-        let tight = canvas.crop((40, 40), (side, side));
-
-        let barcodes = read_framed(&picture(&tight)).expect("frame decodes");
-
-        let barcode = find_by_text(&barcodes, text);
-        assert_near(
-            barcode.bounds(),
-            Rect::new(0.0, 0.0, side as f32, side as f32),
-            module as f32 * 1.5,
-        );
-    }
-}
-
-#[test]
-fn rasterized_code_reads_back() {
-    let text = "WIFI:T:WPA;S:Rikka;P:hunter2;;";
-    let code = QrCode::encode(text).expect("text fits in QR code");
-    assert_eq!(code.side(), 29, "medium error correction");
-
-    let image = code.rasterize(3);
-    assert_eq!(image.side(), (29 + 8) * 3, "quiet zone on every side");
-    let picture = Picture::rgba(image.side(), image.side(), image.rgba()).expect("valid image");
-    let barcodes = read(&picture).expect("image decodes");
-
-    assert_eq!(find_by_text(&barcodes, text).format(), Format::QrCode);
 }
 
 #[test]

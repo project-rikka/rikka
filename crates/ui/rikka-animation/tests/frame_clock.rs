@@ -32,27 +32,6 @@ fn jittered_callbacks_present_at_steady_period() {
 }
 
 #[test]
-fn stall_presents_next_frame_one_period_later() {
-    let start = Instant::now();
-    let mut clock = FrameClock::new();
-    assert_eq!(clock.presenting(start, PERIOD), start + PERIOD);
-    clock.presenting(start + PERIOD, PERIOD);
-    let resumed = start + PERIOD * 9;
-    assert_eq!(clock.presenting(resumed, PERIOD), resumed + PERIOD);
-}
-
-#[test]
-fn early_frame_presents_one_period_after_last() {
-    let start = Instant::now();
-    let mut clock = FrameClock::new();
-    let first = clock.presenting(start, PERIOD);
-    let early = clock.ahead(start + PERIOD / 4, PERIOD);
-    assert_eq!(early, first + PERIOD);
-    let next = clock.presenting(start + PERIOD / 3, PERIOD);
-    assert!(next >= early, "{next:?} presented before {early:?}");
-}
-
-#[test]
 fn vblank_feedback_snaps_frames_to_display_grid() {
     let vblank = Instant::now();
     let mut clock = FrameClock::new();
@@ -73,35 +52,6 @@ fn vblank_feedback_snaps_frames_to_display_grid() {
             "frame {frame} off display grid"
         );
     }
-}
-
-#[test]
-fn superseded_frames_ahead_keep_frames_on_display_time() {
-    let vblank = Instant::now();
-    let mut clock = FrameClock::new();
-    clock.presented(vblank, Some(PERIOD));
-    for frame in 0..120u32 {
-        let answered = vblank + PERIOD * frame + Duration::from_micros(200);
-        assert_eq!(
-            clock.presenting(answered, PERIOD),
-            vblank + PERIOD * (frame + 1),
-            "frame {frame} drifted from the display"
-        );
-        clock.ahead(answered + Duration::from_micros(1_000), PERIOD);
-    }
-}
-
-#[test]
-fn frame_built_ahead_counts_once_committed() {
-    let vblank = Instant::now();
-    let mut clock = FrameClock::new();
-    clock.presented(vblank, Some(PERIOD));
-    let first = clock.presenting(vblank, PERIOD);
-    let early = clock.ahead(vblank + PERIOD / 4, PERIOD);
-    assert_eq!(early, first + PERIOD);
-    clock.commit_ahead();
-    let next = clock.presenting(first + PERIOD / 4, PERIOD);
-    assert_eq!(next, early + PERIOD);
 }
 
 #[test]

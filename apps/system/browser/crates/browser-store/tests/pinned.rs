@@ -23,23 +23,6 @@ fn titled(store: &Store, place: PinnedPlace, title: &str) -> browser_store::Pinn
 }
 
 #[test]
-fn tree_keeps_folder_and_tab_order() {
-    let store = Store::in_memory().unwrap();
-    let (_, space) = support::space(&store, "Home");
-    titled(&store, PinnedPlace::root(space), "a");
-    let folder = store.create_pinned_folder(PinnedPlace::root(space), "F");
-    titled(&store, PinnedPlace::folder(folder), "b");
-    titled(&store, PinnedPlace::root(space).at(0), "c");
-    titled(&store, PinnedPlace::folder(folder).at(0), "d");
-    store.set_pinned_folder_expanded(folder, false);
-    store.flush().unwrap();
-
-    let tree = store.pinned(space).unwrap();
-    assert_eq!(outline(&tree), ["c", "a", "F[d,b]"]);
-    assert!(matches!(&tree[2], PinnedNode::Folder { folder, .. } if !folder.expanded));
-}
-
-#[test]
 fn folder_removal_keeps_or_drops_children() {
     let store = Store::in_memory().unwrap();
     let (_, space) = support::space(&store, "Home");

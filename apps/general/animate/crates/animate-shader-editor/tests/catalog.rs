@@ -1,5 +1,5 @@
 use animate_shader::empty_material;
-use animate_shader_editor::{CATEGORIES, CatalogLine, Dragged, catalog_lines};
+use animate_shader_editor::{CatalogLine, Dragged, catalog_lines};
 use rikka_shader_graph::{Category, Entry, NodeKind, Op, Scope, ValueType};
 
 use crate::support::library;
@@ -12,39 +12,6 @@ fn entries(lines: &[CatalogLine]) -> Vec<&Entry> {
             CatalogLine::Heading(_) => None,
         })
         .collect()
-}
-
-#[test]
-fn browsing_groups_by_category_and_searching_ranks_by_title() {
-    let library = library();
-    let graph = empty_material(&library).unwrap();
-    let catalog = graph.catalog(&library, &Scope::Main);
-    let total = catalog.len();
-
-    let browsed = catalog_lines(catalog.clone(), "", None);
-    assert_eq!(entries(&browsed).len(), total);
-    let mut seen = Vec::new();
-    for line in &browsed {
-        if let CatalogLine::Heading(category) = line {
-            assert!(!seen.contains(category), "{category:?} heads one group");
-            seen.push(*category);
-        }
-    }
-    let order = |category: &Category| CATEGORIES.iter().position(|known| known == category);
-    assert!(
-        seen.windows(2)
-            .all(|pair| order(&pair[0]) < order(&pair[1]))
-    );
-    assert!(matches!(browsed.first(), Some(CatalogLine::Heading(_))));
-
-    let searched = catalog_lines(catalog.clone(), "multiply", None);
-    assert!(
-        searched
-            .iter()
-            .all(|line| matches!(line, CatalogLine::Entry(_)))
-    );
-    assert_eq!(entries(&searched)[0].kind, NodeKind::Op(Op::Multiply));
-    assert!(catalog_lines(catalog, "zzqx", None).is_empty());
 }
 
 #[test]

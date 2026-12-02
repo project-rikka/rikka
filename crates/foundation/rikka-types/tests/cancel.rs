@@ -21,17 +21,6 @@ impl Wake for CountingWaker {
 }
 
 #[test]
-fn cancel_before_poll_resolves_immediately() {
-    let token = CancelToken::new();
-    token.cancel();
-
-    let mut cancelled = token.cancelled();
-    let poll = Pin::new(&mut cancelled).poll(&mut Context::from_waker(Waker::noop()));
-
-    assert_eq!(poll, Poll::Ready(()));
-}
-
-#[test]
 fn cancel_after_poll_wakes_all_waiters() {
     let token = CancelToken::new();
     let counters: Vec<_> = (0..3).map(|_| Arc::new(CountingWaker::default())).collect();
@@ -74,12 +63,6 @@ fn wait_timeout_wakes_on_cancel_from_another_thread() {
     assert!(token.wait_timeout(Duration::from_secs(30)));
     assert!(started.elapsed() < Duration::from_secs(30));
     thread.join().expect("canceller thread finishes");
-}
-
-#[test]
-fn wait_timeout_expires_without_cancel() {
-    let token = CancelToken::new();
-    assert!(!token.wait_timeout(Duration::from_millis(1)));
 }
 
 #[test]

@@ -20,6 +20,5 @@ rikka_test(
     compile_data = glob(["tests/fixtures/*"]),
     deps = [
         ":rikka-audio-decode",
-        "//crates/media/rikka-resample",
     ],
 )

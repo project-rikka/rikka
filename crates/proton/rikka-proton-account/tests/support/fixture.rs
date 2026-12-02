@@ -138,16 +138,6 @@ impl Server {
         })
     }
 
-    pub(crate) fn request_paths(&self) -> Vec<(String, String)> {
-        self.with(|state| {
-            state
-                .asks
-                .iter()
-                .map(|request| (request.method.clone(), request.path.clone()))
-                .collect()
-        })
-    }
-
     pub(crate) fn prove(&self, sent: &Value) -> String {
         let srp = self.with(|state| state.srp.clone());
 
@@ -236,9 +226,7 @@ pub(crate) fn ok() -> ResponseFuture {
 
 pub(crate) struct Migrated {
     pub(crate) server: Server,
-    pub(crate) user_key: PrivateKey,
     pub(crate) address_key: PrivateKey,
-    pub(crate) token: Token,
 }
 
 pub(crate) fn migrated(pgp: &Pgp) -> Migrated {
@@ -265,8 +253,6 @@ pub(crate) fn migrated(pgp: &Pgp) -> Migrated {
 
     Migrated {
         server,
-        user_key: user,
         address_key: original,
-        token,
     }
 }

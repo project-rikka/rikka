@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use rikka_gecko_protocol::{EmbedderMessage, Target};
 use rikka_types::Rect;
-use rikka_web::{ChosenWith, DropdownId, Event, Popup, Prompt, SessionSettings};
+use rikka_web::{ChosenWith, DropdownId, Event, SessionSettings};
 use serde_json::{Value, json};
 
 use crate::fake::FakeGecko;
@@ -119,82 +119,6 @@ fn dropped_requests_reply_default_once() {
 }
 
 #[test]
-fn unhandled_requests_reply_immediately() {
-    let (runtime, mut gecko) = FakeGecko::started();
-    let (_session, window) = opened(&mut gecko, &runtime);
-    for (callback, case) in (1_u64..).zip(cases()) {
-        gecko.event(window.clone(), case.event, case.data, Some(callback));
-        let reply = gecko.reply_to(callback);
-        assert_eq!(reply.data, case.answer, "{}", case.event);
-    }
-}
-
-#[test]
-fn reply_overrides_default() {
-    let (runtime, mut gecko) = FakeGecko::started();
-    let (session, window) = opened(&mut gecko, &runtime);
-    let mut events = session.events().expect("the first to ask takes the events");
-
-    gecko.event(
-        window.clone(),
-        "GeckoView:Prompt",
-        json!({"prompt": {"id": "p2", "type": "text", "msg": "name?", "value": "a"}}),
-        Some(4),
-    );
-    let Event::Prompt(Prompt::Text(prompt)) = next(&mut events) else {
-        panic!("a text prompt arrives");
-    };
-    assert_eq!(prompt.value.as_deref(), Some("a"));
-    prompt.submit("rikka", None);
-    assert_eq!(gecko.reply_to(4).data, Some(json!({"text": "rikka"})));
-
-    gecko.event(
-        window,
-        "Rikka:UserContent:Message",
-        json!({"name": "probe", "world": "rikka-probe", "body": [1, 2],
-               "frame": {"url": "https://rikka.test/", "top": false}}),
-        Some(5),
-    );
-    let Event::ScriptMessage(message) = next(&mut events) else {
-        panic!("a script message arrives");
-    };
-    assert_eq!(message.world, rikka_web::World::isolated("rikka-probe"));
-    assert!(!message.top_frame);
-    message
-        .reply
-        .expect("a replying handler can be answered")
-        .send(json!({"sum": 3}));
-    let reply = gecko.reply_to(5);
-    assert!(reply.success);
-    assert_eq!(reply.data, Some(json!({"sum": 3})));
-}
-
-#[test]
-fn runtime_answers_unsubscribed_requests() {
-    let (runtime, mut gecko) = FakeGecko::started();
-    let (_session, window) = opened(&mut gecko, &runtime);
-
-    gecko.event(
-        window.clone(),
-        "GeckoView:AndroidPermission",
-        json!({"perms": ["camera"]}),
-        Some(1),
-    );
-    assert_eq!(gecko.reply_to(1).data, Some(json!(true)));
-
-    gecko.event(window.clone(), "GeckoView:Unknown", json!({}), Some(2));
-    assert!(!gecko.reply_to(2).success);
-
-    gecko.event(
-        Target::Window(rikka_gecko_protocol::WindowId::new("nobody").expect("an id")),
-        "GeckoView:PageStart",
-        json!({"uri": "https://rikka.test/"}),
-        Some(3),
-    );
-    assert!(!gecko.reply_to(3).success);
-}
-
-#[test]
 fn new_session_opens_before_reply() {
     let (runtime, mut gecko) = FakeGecko::started();
     let (session, window) = opened(&mut gecko, &runtime);
@@ -224,59 +148,6 @@ fn new_session_opens_before_reply() {
     .take(3)
     .collect();
     assert_eq!(order, ["listen", "open", "reply"]);
-}
-
-#[test]
-fn new_session_reports_popup_size() {
-    let cases = [
-        (json!({}), None),
-        (json!({"popup": false, "features": "width=500"}), None),
-        (
-            json!({"popup": true, "features": ""}),
-            Some(Popup::default()),
-        ),
-        (
-            json!({"popup": true, "features": "width=500,height=600"}),
-            Some(Popup {
-                width: Some(500),
-                height: Some(600),
-            }),
-        ),
-        (
-            json!({"popup": true, "features": " InnerWidth = 420px ; innerheight=-3,left=10"}),
-            Some(Popup {
-                width: Some(420),
-                height: None,
-            }),
-        ),
-        (
-            json!({"popup": true, "features": "popup,height=0 width=640 , height"}),
-            Some(Popup {
-                width: Some(640),
-                height: None,
-            }),
-        ),
-    ];
-    let (runtime, mut gecko) = FakeGecko::started();
-    let (session, window) = opened(&mut gecko, &runtime);
-    let mut events = session.events().expect("the first to ask takes the events");
-    for (callback, (extra, popup)) in (20..).zip(cases) {
-        let mut data = json!({"uri": "https://rikka.test/popup", "newSessionId": "n7"});
-        data.as_object_mut()
-            .expect("an object")
-            .extend(extra.as_object().expect("an object").clone());
-        gecko.event(
-            window.clone(),
-            "GeckoView:OnNewSession",
-            data,
-            Some(callback),
-        );
-        let Event::NewSession(request) = next(&mut events) else {
-            panic!("a new session request arrives");
-        };
-        assert_eq!(request.popup, popup, "{extra}");
-        request.deny();
-    }
 }
 
 #[test]

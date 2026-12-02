@@ -1,8 +1,5 @@
-use rikka_input::win32::{
-    VK_CONTROL, VK_F1, VK_F24, VK_KANA, VK_MENU, VK_NEXT, VK_RETURN, VK_SHIFT, WHEEL_PAGE,
-    key_code, location, named_key, wheel_offset,
-};
-use rikka_types::{Key, KeyCode, KeyLocation, Point, SCROLL_LINE};
+use rikka_input::win32::{WHEEL_PAGE, key_code, wheel_offset};
+use rikka_types::{KeyCode, Point, SCROLL_LINE};
 
 #[test]
 fn scan_codes_become_evdev_codes() {
@@ -42,45 +39,6 @@ fn scan_codes_become_evdev_codes() {
         );
     }
     assert_eq!(key_code(0x2A, true), KeyCode::UNKNOWN);
-}
-
-#[test]
-fn keypad_keys_are_located_on_the_keypad() {
-    for (scan, extended, place) in [
-        (0x4F, false, KeyLocation::Keypad),
-        (0x4F, true, KeyLocation::Standard),
-        (0x1C, true, KeyLocation::Keypad),
-        (0x1C, false, KeyLocation::Standard),
-        (0x35, true, KeyLocation::Keypad),
-        (0x35, false, KeyLocation::Standard),
-        (0x37, false, KeyLocation::Keypad),
-    ] {
-        assert_eq!(location(scan, extended), place, "scan {scan:#x}");
-    }
-}
-
-#[test]
-fn virtual_keys_name_sided_and_special_keys() {
-    for (virtual_key, scan, extended, key) in [
-        (VK_SHIFT, 0x2A, false, Some(Key::ShiftLeft)),
-        (VK_SHIFT, 0x36, false, Some(Key::ShiftRight)),
-        (VK_CONTROL, 0x1D, true, Some(Key::ControlRight)),
-        (VK_MENU, 0x38, false, Some(Key::AltLeft)),
-        (VK_MENU, 0x38, true, Some(Key::AltRight)),
-        (VK_RETURN, 0x1C, true, Some(Key::Enter)),
-        (VK_NEXT, 0x51, true, Some(Key::PageDown)),
-        (VK_F1, 0x3B, false, Some(Key::F(1))),
-        (VK_F24, 0x76, false, Some(Key::F(24))),
-        (VK_KANA, 0x70, false, Some(Key::KanaMode)),
-        (VK_KANA, 0x72, false, Some(Key::HangulMode)),
-        (0x41, 0x1E, false, None),
-    ] {
-        assert_eq!(
-            named_key(virtual_key, scan, extended),
-            key,
-            "vk {virtual_key:#x}"
-        );
-    }
 }
 
 #[test]

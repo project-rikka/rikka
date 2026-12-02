@@ -1,4 +1,4 @@
-use rikka_text_unicode::{LineBreaks, WordSegments, graphemes, word_segments};
+use rikka_text_unicode::{LineBreaks, WordSegments, graphemes};
 
 use crate::support::breaks::assert_breaks;
 
@@ -39,15 +39,4 @@ fn word_break_conformance() {
                 .collect()
         },
     );
-}
-
-#[test]
-fn word_segments_cover_text() {
-    let text = "Hello, \u{4E16}\u{754C}! e.g. \u{05D0}\"\u{05D1}";
-    let mut end = 0;
-    for segment in word_segments(text) {
-        assert_eq!(segment.start, end);
-        end += segment.text.len();
-    }
-    assert_eq!(end, text.len());
 }

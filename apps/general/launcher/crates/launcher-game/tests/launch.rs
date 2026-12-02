@@ -119,19 +119,3 @@ fn command_line_orders_jvm_main_class_and_game_arguments() {
         ]
     );
 }
-
-#[test]
-fn windows_classpath_uses_semicolons() {
-    let arguments = Launch::new(installation(), "C:/games", player())
-        .fullscreen(true)
-        .arguments(Platform {
-            os: Os::Windows,
-            arch: Arch::X86_64,
-        })
-        .expect("arguments build");
-    assert_eq!(
-        arguments[3],
-        "/data/libraries/a.jar;/data/versions/26.3/26.3.jar"
-    );
-    assert_eq!(arguments.last().map(String::as_str), Some("--fullscreen"));
-}

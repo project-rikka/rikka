@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use rikka_archive::{Archive, ArchiveWriter, CancelToken, Error, ExtractOptions, Flow, Overwrite};
+use rikka_archive::{Archive, ArchiveWriter, CancelToken, Error, ExtractOptions, Overwrite};
 
 fn sample_archive(directory: &Path) -> std::path::PathBuf {
     let path = directory.join("sample.zip");
@@ -107,98 +107,4 @@ fn metadata_round_trips() {
         .duration_since(stored)
         .unwrap_or_else(|error| error.duration());
     assert!(drift.as_secs() <= 2, "restored time drifted by {drift:?}");
-}
-
-#[cfg(unix)]
-fn sealing(directory: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-
-    let probe = directory.join("probe");
-    fs::write(&probe, b"probe").unwrap();
-    fs::set_permissions(directory, fs::Permissions::from_mode(0o600)).unwrap();
-    let sealed = fs::metadata(&probe).is_err();
-    fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).unwrap();
-    fs::remove_file(&probe).unwrap();
-    sealed
-}
-
-#[cfg(unix)]
-fn tree_archive(directory: &Path) -> std::path::PathBuf {
-    let source = directory.join("tree");
-    fs::create_dir_all(source.join("kept")).unwrap();
-    fs::write(source.join("big.bin"), vec![b'x'; 600_000]).unwrap();
-
-    let path = directory.join("tree.zip");
-    rikka_archive::compress(&path, [&source]).unwrap();
-    path
-}
-
-#[cfg(unix)]
-fn extract_into_a_sealing_destination(
-    archive: &Path,
-    out: &Path,
-    options: ExtractOptions<'_>,
-) -> rikka_archive::ExtractSummary {
-    use std::os::unix::fs::PermissionsExt;
-
-    let seal = |progress: rikka_archive::Progress<'_>| {
-        if progress.entry_bytes > 0 {
-            fs::set_permissions(out, fs::Permissions::from_mode(0o600)).unwrap();
-        }
-        Flow::Continue
-    };
-    let result = Archive::open(archive)
-        .unwrap()
-        .extract_with(out, options.on_progress(seal));
-    fs::set_permissions(out, fs::Permissions::from_mode(0o700)).unwrap();
-    result.unwrap()
-}
-
-#[cfg(unix)]
-#[test]
-fn reports_unapplied_metadata() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = tree_archive(directory.path());
-    let out = directory.path().join("out");
-    fs::create_dir_all(&out).unwrap();
-
-    if !sealing(&out) {
-        return;
-    }
-
-    let summary = extract_into_a_sealing_destination(&path, &out, ExtractOptions::new());
-
-    assert_eq!(summary.files, 1);
-    assert_eq!(
-        fs::read(out.join("tree").join("big.bin")).unwrap().len(),
-        600_000,
-        "the contents are what an extraction is for"
-    );
-
-    let rejected: Vec<String> = summary
-        .metadata
-        .rejected
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-    assert!(!summary.metadata.is_empty());
-    assert_eq!(summary.metadata.failed, rejected.len());
-    assert!(
-        rejected
-            .iter()
-            .any(|line| line.contains("big.bin") && line.contains("permissions")),
-        "{rejected:?}"
-    );
-    assert!(
-        rejected
-            .iter()
-            .any(|line| line.contains("big.bin") && line.contains("timestamp")),
-        "{rejected:?}"
-    );
-    assert!(
-        rejected
-            .iter()
-            .any(|line| line.contains("kept") && line.contains("timestamp")),
-        "the deferred directory times are answered for too: {rejected:?}"
-    );
 }

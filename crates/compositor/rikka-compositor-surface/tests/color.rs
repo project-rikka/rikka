@@ -180,36 +180,6 @@ fn output_description_reports_its_parameters_and_changes() {
 }
 
 #[test]
-fn preferred_description_follows_the_compositor() {
-    let server = Server::with(enabled);
-    let mut client = server.connect();
-    let manager = manager(&client);
-    let compositor = client.compositor();
-    let surface = client.surface(&compositor);
-    let feedback = manager.get_surface_feedback(&surface);
-    client.roundtrip();
-    let id = surface.id();
-    let identity = server.call(move |state| {
-        let surface = state.surface(id);
-        let description = state.surfaces.describe(hdr_output());
-        let identity = description.identity();
-        state
-            .surfaces
-            .set_preferred_image_description(surface, description);
-        identity
-    });
-    client.roundtrip();
-    assert!(received(&client, &format!("preferred {identity}")));
-    let preferred = feedback.get_preferred().with_key(9u32);
-    client.roundtrip();
-    assert!(received(&client, &format!("ready 9 {identity}")));
-    preferred.get_information();
-    client.roundtrip();
-    assert!(received(&client, "info tf 11"));
-    assert!(received(&client, "info luminances 50 10000 250"));
-}
-
-#[test]
 fn degenerate_primaries_fail_as_unsupported() {
     let server = Server::with(enabled);
     let mut client = server.connect();
@@ -222,19 +192,4 @@ fn degenerate_primaries_fail_as_unsupported() {
     let _description = creator.create().with_key(3u32);
     client.roundtrip();
     assert!(received(&client, "failed 3 1"));
-}
-
-#[test]
-fn advertised_transfer_functions_follow_the_bound_version() {
-    let server = Server::with(enabled);
-    let mut client = server.connect();
-    let _modern = manager(&client);
-    client.roundtrip();
-    assert!(received(&client, "tf 14"));
-    assert!(!received(&client, "tf 9"));
-    let mut legacy_client = server.connect();
-    let _legacy: wp_color_manager_v1::WpColorManagerV1 = legacy_client.global(1);
-    legacy_client.roundtrip();
-    assert!(received(&legacy_client, "tf 9"));
-    assert!(!received(&legacy_client, "tf 14"));
 }

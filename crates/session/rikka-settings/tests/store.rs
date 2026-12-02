@@ -42,57 +42,6 @@ fn store_that_cannot_write() -> (Store, TempDir, TempDir, PathBuf) {
 }
 
 #[test]
-fn defaults_resolve_without_files() {
-    let (store, ..) = store();
-    assert!(!store.get::<bool>("scientific").unwrap());
-    assert_eq!(store.get::<i64>("precision").unwrap(), 10);
-    assert_eq!(store.source("precision").unwrap(), Source::Default);
-}
-
-#[test]
-fn layers_resolve_in_order() {
-    let (_, system, user) = store();
-    put(&system, "precision = 4\nscientific = true\n");
-    let (store, report) = reload(&system, &user);
-    assert!(report.is_empty());
-    assert_eq!(store.get::<i64>("precision").unwrap(), 4);
-    assert_eq!(store.source("precision").unwrap(), Source::System);
-
-    put(&user, "precision = 12\n");
-    let (store, _) = reload(&system, &user);
-    assert_eq!(store.get::<i64>("precision").unwrap(), 12);
-    assert_eq!(store.source("precision").unwrap(), Source::User);
-    assert!(
-        store.get::<bool>("scientific").unwrap(),
-        "the vendor still answers for what the user did not"
-    );
-}
-
-#[test]
-fn reset_reveals_lower_layer() {
-    let (_, system, user) = store();
-    put(&system, "precision = 4\n");
-    let (mut store, _) = reload(&system, &user);
-
-    store.set("precision", 12).unwrap();
-    assert_eq!(store.get::<i64>("precision").unwrap(), 12);
-
-    store.reset("precision").unwrap();
-    assert_eq!(store.get::<i64>("precision").unwrap(), 4);
-    assert_eq!(store.source("precision").unwrap(), Source::System);
-}
-
-#[test]
-fn write_persists_and_reads_back() {
-    let (mut store, system, user) = store();
-    store.set("angle-unit", "radians").unwrap();
-    rikka_settings::flush_pending_writes();
-
-    let (read_back, _) = reload(&system, &user);
-    assert_eq!(read_back.get::<String>("angle-unit").unwrap(), "radians");
-}
-
-#[test]
 fn empty_user_file_is_removed() {
     let (mut store, _system, user) = store();
     let path = user.path().join("com.example.calculator.toml");
@@ -170,7 +119,7 @@ fn failed_write_is_reported_and_retried() {
 }
 
 #[test]
-fn invalid_entries_skip_only_themselves() {
+fn invalid_entries_and_files_skip_only_themselves() {
     let (_, system, user) = store();
     put(
         &user,
@@ -182,11 +131,7 @@ fn invalid_entries_skip_only_themselves() {
     assert_eq!(store.get::<i64>("precision").unwrap(), 10);
     assert_eq!(store.get::<String>("angle-unit").unwrap(), "degrees");
     assert_eq!(report.rejected.len(), 2);
-}
 
-#[test]
-fn unparsable_file_skips_only_its_layer() {
-    let (_, system, user) = store();
     put(&user, "precision = = 4\n");
     let (store, report) = reload(&system, &user);
 

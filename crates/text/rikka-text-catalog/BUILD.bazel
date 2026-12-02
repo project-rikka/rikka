@@ -36,6 +36,5 @@ rikka_test(
     deps = [
         ":rikka-text-catalog",
         "//crates/text/rikka-text-font",
-        "//crates/text/rikka-text-unicode",
     ],
 )

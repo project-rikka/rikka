@@ -1,6 +1,5 @@
 use std::str::FromStr;
 
-use rikka_test_fonts::Writer;
 use rikka_text_font::FontFile;
 use rikka_text_shape::{
     Buffer, BufferFlags, Direction, Features, Language, SegmentProperties, ShapeFace,
@@ -74,99 +73,6 @@ pub(crate) fn shape_text(data: &'static [u8], text: &str) -> Vec<Shaped> {
 
 pub(crate) fn glyphs(shaped: &[Shaped]) -> Vec<u16> {
     shaped.iter().map(|glyph| glyph.glyph).collect()
-}
-
-#[derive(Clone, Debug, Default)]
-pub(crate) struct SyntheticFont {
-    mappings: Vec<(u32, u16)>,
-    advances: Vec<u16>,
-    kerning: Vec<(u16, u16, i16)>,
-}
-
-impl SyntheticFont {
-    pub(crate) fn new(glyph_count: u16) -> Self {
-        Self {
-            mappings: Vec::new(),
-            advances: vec![500; usize::from(glyph_count)],
-            kerning: Vec::new(),
-        }
-    }
-
-    pub(crate) fn map(mut self, codepoint: u32, glyph: u16) -> Self {
-        self.mappings.push((codepoint, glyph));
-        self
-    }
-
-    pub(crate) fn kern(mut self, left: u16, right: u16, value: i16) -> Self {
-        self.kerning.push((left, right, value));
-        self
-    }
-
-    fn cmap(&self) -> Vec<u8> {
-        let mut mappings = self.mappings.clone();
-        mappings.sort_unstable();
-        let mut subtable = Writer::new();
-        subtable
-            .u16(12)
-            .u16(0)
-            .u32(16 + 12 * mappings.len() as u32)
-            .u32(0)
-            .u32(mappings.len() as u32);
-        for (codepoint, glyph) in &mappings {
-            subtable
-                .u32(*codepoint)
-                .u32(*codepoint)
-                .u32(u32::from(*glyph));
-        }
-        Writer::new()
-            .u16(0)
-            .u16(1)
-            .u16(3)
-            .u16(10)
-            .u32(12)
-            .raw(&subtable.finish())
-            .finish()
-    }
-
-    fn kern_table(&self) -> Vec<u8> {
-        let mut pairs = self.kerning.clone();
-        pairs.sort_unstable();
-        let mut subtable = Writer::new();
-        subtable
-            .u16(0)
-            .u16(14 + 6 * pairs.len() as u16)
-            .u16(0x0001)
-            .u16(pairs.len() as u16)
-            .u16(6)
-            .u16(0)
-            .u16(0);
-        for (left, right, value) in &pairs {
-            subtable.u16(*left).u16(*right).i16(*value);
-        }
-        Writer::new().u16(0).u16(1).raw(&subtable.finish()).finish()
-    }
-
-    pub(crate) fn build(&self) -> &'static [u8] {
-        let glyph_count = self.advances.len() as u16;
-        let mut hhea = Writer::new();
-        hhea.u32(0x0001_0000).i16(800).i16(-200).i16(0).u16(1000);
-        hhea.raw(&[0; 22]).u16(glyph_count);
-        let mut hmtx = Writer::new();
-        for advance in &self.advances {
-            hmtx.u16(*advance).i16(0);
-        }
-        let mut tables: Vec<(&[u8; 4], Vec<u8>)> = vec![
-            (b"cmap", self.cmap()),
-            (b"head", rikka_test_fonts::head(1000)),
-            (b"hhea", hhea.finish()),
-            (b"hmtx", hmtx.finish()),
-            (b"maxp", rikka_test_fonts::maxp(glyph_count)),
-        ];
-        if !self.kerning.is_empty() {
-            tables.push((b"kern", self.kern_table()));
-        }
-        rikka_test_fonts::sfnt(&tables).leak()
-    }
 }
 
 pub(crate) fn nominal_glyph(data: &[u8], codepoint: u32) -> u16 {

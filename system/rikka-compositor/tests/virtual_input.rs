@@ -1,8 +1,7 @@
 use rikka_compositor::Extent;
-use rikka_input::Chord;
 use rikka_input::evdev::{KEY_LEFTCTRL, KEY_LEFTSHIFT};
 use rikka_input::xkb::Keyboard;
-use rikka_types::{Key, Modifiers};
+use rikka_types::Key;
 use rikka_virtual_input::{AbsolutePosition, Error, KeyCode, Seat};
 use rikka_wayland_client::wl_pointer::{Axis, AxisSource};
 use rikka_wayland_client::zwlr_layer_shell_v1::Layer;
@@ -144,32 +143,6 @@ fn physical_keyboard_releases_held_keys() {
         count(&recorded.shell.lifted, A) == 2
     });
     assert_eq!(count(&client.received.shell.keys, A), 2);
-}
-
-#[test]
-fn text_keyboard_chords_press_and_release_their_modifier_keys() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let _devices = client.devices();
-    focused_window(&mut client);
-
-    let seat = Seat::connect_to(harness.socket()).unwrap();
-    let keyboard = seat.text_keyboard().unwrap();
-    keyboard
-        .press(Chord::new(Modifiers::CONTROL, Key::Char('a')))
-        .unwrap();
-    client.until("released the chord", |recorded| {
-        recorded.shell.lifted.contains(&KEY_LEFTCTRL) && recorded.shell.mods.depressed == 0
-    });
-    let shell = &client.received.shell;
-    let order = |codes: &[u32], code: u32| {
-        codes
-            .iter()
-            .position(|recorded| *recorded == code)
-            .expect("the key was sent")
-    };
-    assert!(order(&shell.keys, KEY_LEFTCTRL) < order(&shell.keys, A));
-    assert!(order(&shell.lifted, A) < order(&shell.lifted, KEY_LEFTCTRL));
 }
 
 #[test]

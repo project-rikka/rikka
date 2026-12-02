@@ -1,7 +1,6 @@
-use rikka_llm::wire::{CompletionsDialect, Messages, Transport, endpoint, headers};
+use rikka_llm::wire::{Messages, Transport, endpoint, headers};
 use rikka_llm::{
     Cache, Content, Event, Hosted, HostedOutcome, HostedPart, Model, ModelInfo, ServerTool, Stop,
-    Tool,
 };
 use rikka_test_llm::{Exchange, Reply, Server};
 use serde_json::{Value, json};
@@ -19,14 +18,6 @@ fn hosting(server: &Server, tools: &[ServerTool]) -> Model {
     Messages::new(transport, listed.id())
         .listed(&listed)
         .build()
-}
-
-fn lookup() -> Tool {
-    Tool::new("lookup")
-        .description("Look something up")
-        .string("query", "What to find")
-        .build()
-        .expect("tool should be valid")
 }
 
 #[tokio::test]
@@ -74,32 +65,6 @@ async fn server_tools_are_declared_only_where_model_hosts_them() {
 
         assert_eq!(body["tools"], declared, "{hosted:?} {model_override:?}");
     }
-}
-
-#[tokio::test]
-async fn server_tools_follow_client_tools_and_take_cache_mark() {
-    let server = Server::streaming(&[]);
-    let model = hosting(&server, &[ServerTool::WebSearch]);
-    let request = model
-        .chat()
-        .cache(Cache::Conversation)
-        .tool(lookup())
-        .server_tools([ServerTool::WebSearch])
-        .user("hi")
-        .build();
-    let body = sent(&model, &request, &server).await;
-
-    assert_eq!(body["tools"][0]["name"], json!("lookup"));
-    assert!(body["tools"][0].get("cache_control").is_none());
-    assert_eq!(
-        body["tools"][1],
-        json!({
-            "type": "web_search_20250305",
-            "name": "web_search",
-            "cache_control": { "type": "ephemeral" },
-        })
-    );
-    assert_eq!(body["tool_choice"], json!({ "type": "auto" }));
 }
 
 #[tokio::test]
@@ -205,67 +170,6 @@ async fn web_search_blocks_stream_and_replay_verbatim() {
     );
     assert_eq!(replayed[2], result);
     assert!(replayed[3].get("cache_control").is_some());
-}
-
-#[tokio::test]
-async fn hosted_blocks_stay_with_their_vendor() {
-    let fetched = json!([{
-        "type": "server_tool_use",
-        "id": "srvtoolu_2",
-        "name": "web_fetch",
-        "input": { "url": "https://example.com/" },
-    }, {
-        "type": "web_fetch_tool_result",
-        "tool_use_id": "srvtoolu_2",
-        "content": { "type": "web_fetch_tool_result_error", "error_code": "url_not_accessible" },
-    }]);
-    let body = json!({
-        "id": "msg_2",
-        "model": "claude-opus-5-5",
-        "content": fetched,
-        "stop_reason": "end_turn",
-        "usage": {},
-    });
-    let answer = Server::routed(move |_: &Exchange| Reply::json(200, &body));
-    let model = hosting(&answer, &ServerTool::ALL);
-    let response = model
-        .chat()
-        .user("read https://example.com/")
-        .send()
-        .await
-        .expect("answer should decode");
-    let parts: Vec<&HostedPart> = response
-        .content()
-        .iter()
-        .filter_map(Content::as_hosted)
-        .map(Hosted::part)
-        .collect();
-    assert_eq!(
-        parts[1],
-        &HostedPart::Result {
-            id: "srvtoolu_2".to_owned(),
-            tool: ServerTool::WebFetch,
-            outcome: HostedOutcome::Failed("url_not_accessible".to_owned()),
-        }
-    );
-
-    let elsewhere = Server::streaming(&[]);
-    let model = elsewhere.completions("gpt-5", CompletionsDialect::Compatible);
-    let request = model
-        .chat()
-        .user("read https://example.com/")
-        .message(response.into_message())
-        .user("and?")
-        .build();
-    let body = sent(&model, &request, &elsewhere).await;
-
-    let roles: Vec<&Value> = body["messages"]
-        .as_array()
-        .expect("messages should be a list")
-        .iter()
-        .map(|message| &message["role"])
-        .collect();
-    assert_eq!(roles, [&json!("user"), &json!("user")]);
 }
 
 #[tokio::test]

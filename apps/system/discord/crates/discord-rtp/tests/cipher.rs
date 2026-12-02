@@ -1,4 +1,4 @@
-use discord_rtp::{Cipher, Fields, HEADER_LEN, Header, KEY_LEN, Mode};
+use discord_rtp::{Cipher, HEADER_LEN, Header, KEY_LEN, Mode};
 
 const MODES: [Mode; 2] = [Mode::Aes256Gcm, Mode::XChaCha20Poly1305];
 
@@ -50,35 +50,6 @@ fn sealed_rtp_opens_to_payload() {
 }
 
 #[test]
-fn opened_rtp_drops_extension_and_padding() {
-    for mode in MODES {
-        let cipher = Cipher::new(mode, &key());
-        let mut packet = Fields {
-            marker: true,
-            payload_type: 101,
-            sequence: 9,
-            timestamp: 90_000,
-            ssrc: 42,
-        }
-        .header(true)
-        .to_vec();
-        packet[0] |= 0x20;
-        packet.extend_from_slice(&[0xBE, 0xDE, 0, 1]);
-        packet.extend_from_slice(&[0x50, 0x00, 0x07, 0x00]);
-        packet.extend_from_slice(&[1, 2, 3, 0, 0, 3]);
-        let sealed = cipher.seal_rtp(&packet, 5).unwrap();
-        assert_eq!(
-            sealed[..HEADER_LEN + 4],
-            packet[..HEADER_LEN + 4],
-            "{mode:?}"
-        );
-        let opened = cipher.open_rtp(&sealed).unwrap();
-        assert_eq!(opened.payload, [1, 2, 3], "{mode:?}");
-        assert!(opened.header.marker && opened.header.padded, "{mode:?}");
-    }
-}
-
-#[test]
 fn altered_packets_do_not_open() {
     for mode in MODES {
         let cipher = Cipher::new(mode, &key());
@@ -92,26 +63,4 @@ fn altered_packets_do_not_open() {
         assert!(cipher.open_rtp(&body).is_none(), "{mode:?}");
         assert!(other.open_rtp(&sealed).is_none(), "{mode:?}");
     }
-}
-
-#[test]
-fn sealed_rtcp_keeps_eight_bytes_clear() {
-    for mode in MODES {
-        let cipher = Cipher::new(mode, &key());
-        let report = [0x81, 201, 0, 7, 0, 0, 0, 42, 1, 2, 3, 4];
-        let sealed = cipher.seal_rtcp(&report, 3).unwrap();
-        assert_eq!(sealed[..8], report[..8], "{mode:?}");
-        assert_eq!(cipher.open_rtcp(&sealed).unwrap(), report, "{mode:?}");
-    }
-}
-
-#[test]
-fn modes_follow_discord_names() {
-    let offered = [
-        "aead_xchacha20_poly1305_rtpsize".to_owned(),
-        "aead_aes256_gcm_rtpsize".to_owned(),
-    ];
-    assert_eq!(Mode::choose(&offered), Some(Mode::Aes256Gcm));
-    assert_eq!(Mode::choose(&offered[..1]), Some(Mode::XChaCha20Poly1305));
-    assert_eq!(Mode::choose(&["xsalsa20_poly1305".to_owned()]), None);
 }

@@ -28,6 +28,5 @@ rikka_test(
         ":animate-shader-editor",
         "//apps/general/animate/crates/animate-shader",
         "//crates/graphics/rikka-shader-graph",
-        "//crates/ui/rikka-widgets",
     ],
 )

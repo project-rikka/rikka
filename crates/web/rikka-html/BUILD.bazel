@@ -14,6 +14,5 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-html",
-        "//crates/ui/rikka-markdown",
     ],
 )

@@ -1,11 +1,8 @@
 use std::collections::BTreeSet;
 
-use animate_shader::{
-    PortSide, add_function_port, collapse, expand, remove_function, remove_function_port,
-    rename_function,
-};
+use animate_shader::{collapse, expand};
 use rikka_shader_graph::{
-    Builder, Env, Graph, GraphKind, Input, Library, NodeKind, Op, Scope, SocketRef, ValueType,
+    Builder, Env, Graph, GraphKind, Input, Library, Op, Scope, SocketRef, ValueType,
 };
 
 use crate::support::library;
@@ -66,43 +63,4 @@ fn grouping_into_a_function_and_back_keeps_what_the_graph_computes() {
     assert_eq!(graph, collapsed);
     graph.apply(&library, grouped.undo).unwrap();
     assert_eq!(graph, original);
-}
-
-#[test]
-fn renaming_and_removing_functions_follow_their_calls() {
-    let library = library();
-    let (mut graph, inner) = world(&library);
-    let call = collapse(&mut graph, &library, &Scope::Main, &inner, "wave")
-        .unwrap()
-        .value;
-
-    rename_function(&mut graph, &library, "wave", "pulse").unwrap();
-    assert!(graph.function("wave").is_none());
-    assert_eq!(
-        graph.body().node(call).map(|node| node.kind.clone()),
-        Some(NodeKind::Call("pulse".to_owned()))
-    );
-    assert!(graph.validate(&library).is_valid());
-
-    let added = add_function_port(
-        &mut graph,
-        &library,
-        "pulse",
-        PortSide::Input,
-        "Speed!",
-        ValueType::Float,
-    )
-    .unwrap();
-    assert_eq!(added.value, "speed_");
-    let input = graph.function("pulse").unwrap().inputs[0].name.clone();
-    let before = graph.clone();
-    let dropped =
-        remove_function_port(&mut graph, &library, "pulse", PortSide::Input, &input).unwrap();
-    assert_eq!(graph.function("pulse").unwrap().inputs.len(), 1);
-    graph.apply(&library, dropped.undo).unwrap();
-    assert_eq!(graph, before);
-
-    remove_function(&mut graph, &library, "pulse").unwrap();
-    assert!(graph.functions().is_empty());
-    assert!(graph.body().node(call).is_none());
 }

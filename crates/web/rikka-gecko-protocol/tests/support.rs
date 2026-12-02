@@ -1,4 +1,4 @@
-use rikka_gecko_protocol::inbound::{PortEvent, RuntimeEvent, WindowEvent};
+use rikka_gecko_protocol::inbound::{RuntimeEvent, WindowEvent};
 use rikka_gecko_protocol::{
     CallbackId, EmbedderMessage, EventMessage, ForGecko, GeckoMessage, Request, Target,
 };
@@ -28,12 +28,6 @@ pub(crate) fn runtime_event(event: &str, data: Value) -> RuntimeEvent {
     RuntimeEvent::decode(&gecko_event("runtime", event, data))
         .unwrap_or_else(|error| panic!("{event} does not decode: {error}"))
         .unwrap_or_else(|| panic!("{event} is not a runtime event"))
-}
-
-pub(crate) fn port_event(event: &str, data: Value) -> PortEvent {
-    PortEvent::decode(&gecko_event("named:port:3", event, data))
-        .unwrap_or_else(|error| panic!("{event} does not decode: {error}"))
-        .unwrap_or_else(|| panic!("{event} is not a port event"))
 }
 
 pub(crate) fn sent<E: ForGecko>(target: Target, payload: &E) -> Value {

@@ -1,8 +1,6 @@
 use rikka_theme::{MaterialYou, Theme, ThemeSpec, Translucency, builtin_themes};
 use rikka_types::{Color, Lens};
 
-use crate::support::theme_toml;
-
 fn solid_specs() -> Vec<ThemeSpec> {
     builtin_themes()
         .iter()
@@ -41,35 +39,6 @@ fn glass_theme_translucent_fills_opaque_text() {
         );
         assert_eq!(theme.opaque_palette().text, solid.opaque_palette().text);
     }
-}
-
-#[test]
-fn liquid_theme_lens_requires_blur() {
-    let session = Translucency::new(1.0).with_blur(32.0);
-    for spec in solid_specs() {
-        let theme = Theme::from_spec(&spec.clone().liquid()).with_translucency(session);
-        assert!(theme.translucency().lens().is_some(), "{}", spec.slug);
-        assert!(theme.palette().background.a < 1.0);
-        assert_eq!(theme.palette().text.a, 1.0);
-
-        let glass = Theme::from_spec(&spec.glass()).with_translucency(session);
-        assert_eq!(glass.translucency().lens(), None);
-        assert!(theme.palette().background.a < glass.palette().background.a);
-    }
-}
-
-#[test]
-fn glass_keeps_clearer_theme_opacity_and_lens() {
-    let clear = ThemeSpec::from_toml_str(&format!(
-        "opacity = 0.1\n{}\n[lens]\nbevel = 20.0\n",
-        theme_toml("clear", "#123456")
-    ))
-    .expect("valid theme");
-
-    assert_eq!(clear.clone().glass().opacity, 0.1);
-    let liquid = clear.liquid();
-    assert_eq!(liquid.opacity, 0.1);
-    assert_eq!(liquid.lens.expect("lens kept").bevel(), 20.0);
 }
 
 #[test]

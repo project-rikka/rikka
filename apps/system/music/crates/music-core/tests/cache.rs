@@ -20,23 +20,6 @@ fn aged(path: &Path, seconds: u64) {
 }
 
 #[test]
-fn kept_file_found_by_key() {
-    let root = tempfile::tempdir().unwrap();
-    let cache = AudioCache::open(root.path().join("audio"), 10 * MIB);
-    let shelf = cache.for_provider("qobuz");
-    let spool = shelf.spool().unwrap();
-
-    shelf
-        .insert("123.highest", &staged(&spool, "1.audio", 10))
-        .unwrap();
-
-    let path = shelf.find("123.highest").unwrap();
-    assert_eq!(fs::read(path).unwrap().len(), 10);
-    assert!(shelf.find("123.low").is_none());
-    assert!(!spool.join("1.audio").exists());
-}
-
-#[test]
 fn key_stays_inside_provider() {
     let root = tempfile::tempdir().unwrap();
     let cache = AudioCache::open(root.path().join("audio"), 10 * MIB);

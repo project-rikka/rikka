@@ -463,11 +463,7 @@ fn run(name: &str, fixtures: &[rikka_test_meshes::Fixture], stacks: usize) {
 }
 
 #[test]
-fn modifier_stacks_survive_corpus() {
+fn modifier_stacks_survive_corpus_and_samples() {
     run("modifier corpus", &corpus(), STACKS);
-}
-
-#[test]
-fn modifier_stacks_survive_samples() {
     run("modifier samples", &sample_fixtures(), SAMPLE_STACKS);
 }

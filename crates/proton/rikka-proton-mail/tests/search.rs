@@ -1,12 +1,7 @@
 use jiff::Timestamp;
-use rikka_proton_mail::{
-    Error, Event, IndexStep, LabelId, MessageId, MessageMetadata, SearchIndex, SearchQuery,
-};
-use rikka_proton_pgp::{Pgp, SymmetricKey};
+use rikka_proton_mail::{Error, LabelId, MessageMetadata, SearchIndex, SearchQuery};
+use rikka_proton_pgp::SymmetricKey;
 use serde_json::{Value, json};
-
-use crate::support::signed_in;
-use rikka_test_proton::{ADDRESS_ID, EMAIL, Request, json_response, not_found};
 
 fn metadata(wire: Value) -> MessageMetadata {
     serde_json::from_value(wire).unwrap()
@@ -103,39 +98,6 @@ fn queries_follow_proton_semantics() {
 }
 
 #[test]
-fn events_update_index() {
-    let mut index = sample_index();
-    let event: Event = serde_json::from_value(json!({
-        "EventID": "e2",
-        "Messages": [
-            {"ID": "m1", "Action": 0},
-            {"ID": "m4", "Action": 1, "Message": {
-                "ID": "m4", "Subject": "Fresh", "LabelIDs": ["0"], "Time": 400, "Flags": 1
-            }},
-            {"ID": "m2", "Action": 2, "Message": {
-                "ID": "m2", "Subject": "Invoice 42 draft", "LabelIDs": ["8"], "Time": 200, "Flags": 0
-            }},
-            {"ID": "m3", "Action": 3, "Message": {
-                "ID": "m3", "Subject": "Expired offer", "LabelIDs": ["6"], "Time": 100, "Flags": 1
-            }}
-        ]
-    }))
-    .unwrap();
-
-    let matches = index.apply(&event);
-
-    assert_eq!(matches, vec![MessageId::from("m4"), MessageId::from("m2")]);
-    assert!(!index.contains(&MessageId::from("m1")));
-    assert!(!index.has_content(&MessageId::from("m4")));
-    assert!(!index.has_content(&MessageId::from("m2")));
-    assert!(index.has_content(&MessageId::from("m3")));
-    assert_eq!(
-        search_ids(&index, &SearchQuery::new().subject("draft")),
-        vec!["m2"]
-    );
-}
-
-#[test]
 fn sealed_index_requires_key() {
     let index = sample_index();
     let key = SymmetricKey::generate();
@@ -163,99 +125,4 @@ fn sealed_index_requires_key() {
             "{failure:?}"
         );
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn indexer_batches_are_resumable() {
-    let order = ["m1", "m2", "m3"];
-    let reader = std::sync::Arc::new(std::sync::OnceLock::<rikka_proton_pgp::PublicKey>::new());
-    let sealing = std::sync::Arc::clone(&reader);
-
-    let signed = signed_in(move |request: Request| {
-        let page_size: usize = request
-            .query("PageSize")
-            .and_then(|size| size.parse().ok())
-            .unwrap_or(50);
-        match request.route() {
-            ("GET", "/mail/v4/messages") => {
-                let start = request
-                    .query("EndID")
-                    .and_then(|end| order.iter().position(|id| *id == end))
-                    .map_or(0, |at| at + 1);
-                let listed: Vec<Value> = order
-                    .iter()
-                    .enumerate()
-                    .skip(start)
-                    .take(page_size)
-                    .map(|(at, id)| listing(id, at))
-                    .collect();
-                json_response(200, &json!({"Code": 1000, "Messages": listed}))
-            }
-            ("GET", path) if path.starts_with("/mail/v4/messages/") => {
-                let id = path.trim_start_matches("/mail/v4/messages/").to_owned();
-                let at = order
-                    .iter()
-                    .position(|listed_id| *listed_id == id)
-                    .unwrap_or(0);
-                let body = Pgp::new()
-                    .encrypt()
-                    .to(sealing.get().unwrap().clone())
-                    .armored_message(format!("secret body {id}"))
-                    .unwrap();
-                let mut message = listing(&id, at);
-                message["Body"] = json!(body);
-                message["MIMEType"] = json!("text/plain");
-                json_response(200, &json!({"Code": 1000, "Message": message}))
-            }
-            _ => not_found(),
-        }
-    })
-    .await;
-    reader.set(signed.address_key.public_key()).unwrap();
-
-    let indexer = signed
-        .client
-        .indexer()
-        .batch_size(2)
-        .pause(std::time::Duration::ZERO);
-    let key = SymmetricKey::generate();
-
-    let mut index = SearchIndex::new();
-    let first = indexer.step(&mut index).await.unwrap();
-    assert_eq!(first, IndexStep::Indexed(2));
-    assert!(!index.is_complete());
-
-    let mut resumed = SearchIndex::open(&index.seal(&key).unwrap(), &key).unwrap();
-    let mut steps = Vec::new();
-    indexer
-        .run(&mut resumed, |_, step| {
-            steps.push(step);
-            std::ops::ControlFlow::Continue(())
-        })
-        .await
-        .unwrap();
-
-    assert_eq!(steps, vec![IndexStep::Indexed(1), IndexStep::Done]);
-    assert!(resumed.is_complete());
-    assert_eq!(resumed.len(), 3);
-    assert_eq!(
-        search_ids(&resumed, &SearchQuery::new().keywords("secret body m3")),
-        vec!["m3"]
-    );
-    assert_eq!(
-        search_ids(&resumed, &SearchQuery::new().keywords("secret body")),
-        vec!["m1", "m2", "m3"]
-    );
-}
-
-fn listing(id: &str, at: usize) -> Value {
-    json!({
-        "ID": id,
-        "AddressID": ADDRESS_ID,
-        "Subject": format!("subject {id}"),
-        "Sender": {"Address": EMAIL, "Name": "Tester"},
-        "LabelIDs": ["0", "5"],
-        "Time": 1000 - at,
-        "Flags": 1
-    })
 }

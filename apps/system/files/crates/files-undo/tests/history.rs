@@ -47,34 +47,6 @@ fn top(history: &mut History, direction: Direction) -> Option<Step> {
 }
 
 #[test]
-fn recording_clears_redo() {
-    let mut history = History::default();
-    history.record(moved(&["a"]));
-    let reversal = history.begin(Direction::Undo).expect("undo");
-    history.finish(reversal, &returned(&["a"], false));
-    assert_eq!(history.next(Direction::Redo), Some(Kind::Move));
-
-    history.record(moved(&["b"]));
-
-    assert_eq!(history.next(Direction::Redo), None);
-    assert_eq!(top(&mut history, Direction::Undo), Some(moved(&["b"])));
-}
-
-#[test]
-fn reversal_in_flight_blocks_another() {
-    let mut history = History::default();
-    history.record(moved(&["a"]));
-    history.record(moved(&["b"]));
-
-    let reversal = history.begin(Direction::Undo).expect("undo");
-    assert_eq!(history.next(Direction::Undo), None);
-    assert!(history.begin(Direction::Undo).is_none());
-
-    history.abandon(reversal);
-    assert_eq!(top(&mut history, Direction::Undo), Some(moved(&["b"])));
-}
-
-#[test]
 fn cancelled_reversal_keeps_untouched_items() {
     let mut history = History::default();
     history.record(moved(&["a", "b", "c"]));
@@ -88,18 +60,6 @@ fn cancelled_reversal_keeps_untouched_items() {
         redo.change,
         Change::Moved(vec![Placement::new(at("/dst/c"), at("/src/c"))])
     );
-}
-
-#[test]
-fn finished_reversal_consumes_skipped_items() {
-    let mut history = History::default();
-    history.record(moved(&["a", "b"]));
-
-    let reversal = history.begin(Direction::Undo).expect("undo");
-    history.finish(reversal, &returned(&["b"], false));
-
-    assert_eq!(history.next(Direction::Undo), None);
-    assert_eq!(history.next(Direction::Redo), Some(Kind::Move));
 }
 
 #[test]

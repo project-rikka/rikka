@@ -20,7 +20,6 @@ rikka_test(
     deps = [
         ":viewer-hosts",
         "//crates/remote/rikka-remote-link",
-        "//crates/remote/rikka-remote-wire",
         "@crates//:tempfile",
     ],
 )

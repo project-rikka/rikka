@@ -41,29 +41,6 @@ fn coding() -> Option<(VideoPackets, Vec<Coded>)> {
 }
 
 #[test]
-fn keyframes_follow_requested_interval() {
-    let Some((video, mut coded)) = coding() else {
-        return;
-    };
-    coded.extend(video.finish().expect("flush"));
-    assert_eq!(coded.len(), FRAMES as usize);
-    let keys: Vec<i64> = coded
-        .iter()
-        .filter(|packet| packet.keyframe)
-        .map(|packet| packet.pts_us)
-        .collect();
-    assert_eq!(keys.first(), Some(&0));
-    let every = KEYFRAMES_EVERY.as_micros() as i64;
-    for pair in keys.windows(2) {
-        assert!(
-            pair[1] - pair[0] <= every,
-            "keyframes {pair:?} lie too far apart"
-        );
-    }
-    assert!(coded.windows(2).all(|pair| pair[0].dts_us < pair[1].dts_us));
-}
-
-#[test]
 fn keyframe_packets_mux_into_playable_clip() {
     let Some((video, mut coded)) = coding() else {
         return;

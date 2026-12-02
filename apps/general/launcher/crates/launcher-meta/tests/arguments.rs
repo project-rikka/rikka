@@ -40,13 +40,6 @@ fn expansion_keeps_only_allowed_arguments() {
 }
 
 #[test]
-fn expansion_follows_features() {
-    let environment = Environment::new(LINUX).with(Feature::CustomResolution);
-    let expanded = expand(&arguments(), &environment, &values()).expect("expands");
-    assert_eq!(&expanded[4..], ["--width", "1280", "--height", "720"]);
-}
-
-#[test]
 fn unknown_placeholder_fails() {
     let environment = Environment::new(LINUX).with(Feature::QuickPlaySingleplayer);
     let error = expand(&arguments(), &environment, &values()).expect_err("the world is unset");

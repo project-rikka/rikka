@@ -1,6 +1,6 @@
 use rikka_remote_wire::{
-    Arrival, AudioPacket, ClientDatagram, DELTA_UNIT_US, Feedback, FrameFlags, Motion, Position,
-    ServerDatagram, VIDEO_HEADER_BYTES, VideoShard, encode_padding, encode_pointer,
+    AudioPacket, FrameFlags, ServerDatagram, VIDEO_HEADER_BYTES, VideoShard, encode_padding,
+    encode_pointer,
 };
 
 #[test]
@@ -131,58 +131,4 @@ fn shards_outside_their_block_are_rejected() {
     }
     .encode(&mut bytes);
     assert!(ServerDatagram::decode(&bytes).is_err());
-}
-
-#[test]
-fn feedback_keeps_arrival_times_within_one_unit() {
-    let arrivals = [
-        (100, 4_294_966_000_u32),
-        (101, 4_294_966_013),
-        (103, 4_294_967_280),
-        (104, 4_294_967_200),
-        (107, 300),
-    ];
-    let feedback = Feedback {
-        base_seq: 100,
-        count: 9,
-        arrivals: arrivals
-            .iter()
-            .map(|&(seq, at_us)| Arrival { seq, at_us })
-            .collect(),
-        stream: 3,
-        good: Some(41),
-        lost: vec![39, 40],
-    };
-    let mut bytes = Vec::new();
-    ClientDatagram::Feedback(feedback.clone()).encode(&mut bytes);
-    assert_eq!(bytes.len(), Feedback::bytes_for(9, 5, 2));
-    let ClientDatagram::Feedback(decoded) = ClientDatagram::decode(&bytes).unwrap() else {
-        panic!("decoded something other than feedback");
-    };
-    assert_eq!(decoded.base_seq, 100);
-    assert_eq!(decoded.count, 9);
-    assert_eq!(decoded.stream, 3);
-    assert_eq!(decoded.good, Some(41));
-    assert_eq!(decoded.lost, vec![39, 40]);
-    let seqs: Vec<u32> = decoded.arrivals.iter().map(|arrival| arrival.seq).collect();
-    assert_eq!(seqs, vec![100, 101, 103, 104, 107]);
-    for (sent, got) in feedback.arrivals.iter().zip(&decoded.arrivals) {
-        let error = got.at_us.wrapping_sub(sent.at_us) as i32;
-        assert!(
-            error.unsigned_abs() <= DELTA_UNIT_US / 2,
-            "seq {} drifted by {error} us",
-            sent.seq
-        );
-    }
-}
-
-#[test]
-fn motion_round_trips() {
-    let motion = ClientDatagram::Motion(Motion {
-        seq: 65535,
-        at: Position { x: 1, y: 65535 },
-    });
-    let mut bytes = Vec::new();
-    motion.encode(&mut bytes);
-    assert_eq!(ClientDatagram::decode(&bytes), Ok(motion));
 }

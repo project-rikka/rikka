@@ -29,7 +29,6 @@ rikka_test(
         "//crates/foundation/rikka-types",
         "//crates/text/rikka-test-fonts",
         "//crates/text/rikka-text-font",
-        "//crates/text/rikka-text-layout",
         "@crates//:tempfile",
     ],
 )

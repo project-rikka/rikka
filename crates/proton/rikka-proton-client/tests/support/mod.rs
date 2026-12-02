@@ -12,7 +12,6 @@ use serde_json::json;
 
 pub(crate) struct TestAccount {
     pub(crate) id: &'static str,
-    pub(crate) email: &'static str,
     user: String,
     addresses: String,
 }
@@ -24,7 +23,6 @@ impl TestAccount {
         let address_key = lock_key(&new_key(&pgp, email), PASSPHRASE);
         TestAccount {
             id,
-            email,
             user: json!({
                 "Code": 1000,
                 "User": {
@@ -47,12 +45,6 @@ impl TestAccount {
             })
             .to_string(),
         }
-    }
-
-    pub(crate) fn addresses_named(&self, name: &str) -> String {
-        let mut addresses: serde_json::Value = serde_json::from_str(&self.addresses).unwrap();
-        addresses["Addresses"][0]["DisplayName"] = json!(name);
-        addresses.to_string()
     }
 
     pub(crate) fn token(&self) -> String {

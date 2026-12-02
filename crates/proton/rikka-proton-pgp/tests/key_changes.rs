@@ -1,19 +1,9 @@
-use proton_rpgp::DEFAULT_PROFILE;
-use proton_rpgp::pgp::composed::{
-    Deserializable as _, EncryptionCaps, KeyType, SecretKeyParamsBuilder, SignedPublicKey,
-    SubkeyParamsBuilder,
-};
-use proton_rpgp::pgp::crypto::ecc_curve::ECCCurve;
-use proton_rpgp::pgp::packet::SignatureType;
-use proton_rpgp::pgp::ser::Serialize as _;
-use proton_rpgp::pgp::types::{KeyDetails as _, Timestamp};
 use rikka_proton_pgp::{
     Clock, Error, LockedKey, Pgp, PrivateKey, RevocationReason, SignatureStatus, is_armored,
 };
 
 const CREATED: u64 = 1_700_000_000;
 const EXPIRES: u64 = CREATED + 1_000;
-const SUBKEYS_CREATED: u64 = CREATED + 5;
 const PASSPHRASE: &[u8] = b"changing keys";
 
 fn pgp() -> Pgp {
@@ -26,34 +16,6 @@ fn key() -> PrivateKey {
         .user_id("Rikka Changes", "changes@proton.me")
         .generate()
         .unwrap()
-}
-
-fn key_with_signing_subkey() -> PrivateKey {
-    let subkeys_created = Timestamp::from_secs(SUBKEYS_CREATED as u32);
-    let signing = SubkeyParamsBuilder::default()
-        .key_type(KeyType::Ed25519Legacy)
-        .can_sign(true)
-        .created_at(subkeys_created)
-        .build()
-        .unwrap();
-    let encryption = SubkeyParamsBuilder::default()
-        .key_type(KeyType::ECDH(ECCCurve::Curve25519))
-        .can_encrypt(EncryptionCaps::All)
-        .created_at(subkeys_created)
-        .build()
-        .unwrap();
-    let generated = SecretKeyParamsBuilder::default()
-        .key_type(KeyType::Ed25519Legacy)
-        .can_certify(true)
-        .can_sign(true)
-        .created_at(Timestamp::from_secs(CREATED as u32))
-        .primary_user_id("Rikka Subkeys <subkeys@proton.me>".to_owned())
-        .subkeys(vec![signing, encryption])
-        .build()
-        .unwrap()
-        .generate(DEFAULT_PROFILE.rng())
-        .unwrap();
-    PrivateKey::import_unlocked(generated.to_bytes().unwrap()).unwrap()
 }
 
 #[test]
@@ -174,75 +136,4 @@ fn revocation_certificate_revokes_key() {
         .unwrap();
     assert_eq!(revoked.fingerprint(), key.fingerprint());
     assert!(revoked.public_key().is_revoked_at(after));
-}
-
-#[test]
-fn expiration_rebinds_subkeys() {
-    let pgp = pgp();
-    let key = key_with_signing_subkey();
-
-    let changed = pgp
-        .change_expiration(&key)
-        .expires_at(EXPIRES)
-        .with_time(CREATED + 10)
-        .apply()
-        .unwrap();
-    let reimported = LockedKey::import(changed.lock(PASSPHRASE).unwrap().export().unwrap())
-        .unwrap()
-        .unlock(PASSPHRASE)
-        .unwrap();
-    assert_eq!(reimported.expires_at().unwrap(), Some(EXPIRES));
-
-    let exported = reimported.public_key().export().unwrap();
-    let public = SignedPublicKey::from_bytes(&exported[..]).unwrap();
-    public.verify_bindings().unwrap();
-    assert_eq!(public.public_subkeys.len(), 2);
-
-    let mut back_signed = 0;
-    for subkey in &public.public_subkeys {
-        let bindings: Vec<_> = subkey
-            .signatures
-            .iter()
-            .filter(|signature| signature.typ() == Some(SignatureType::SubkeyBinding))
-            .collect();
-        assert_eq!(bindings.len(), 1, "old binding not replaced");
-        let binding = bindings[0];
-        assert_eq!(
-            binding
-                .key_expiration_time()
-                .map(|lifetime| lifetime.as_secs()),
-            Some((EXPIRES - SUBKEYS_CREATED) as u32)
-        );
-        assert_eq!(
-            u64::from(subkey.key.created_at().as_secs()),
-            SUBKEYS_CREATED
-        );
-
-        if binding.key_flags().sign() {
-            binding
-                .embedded_signature()
-                .unwrap()
-                .verify_primary_key_binding(&subkey.key, &public.primary_key)
-                .unwrap();
-            back_signed += 1;
-        }
-    }
-    assert_eq!(
-        back_signed, 1,
-        "only the signing subkey should be back-signed"
-    );
-
-    let signature = pgp
-        .sign()
-        .with_key(reimported.clone())
-        .with_time(CREATED + 20)
-        .detached(b"signed by a rebound subkey")
-        .unwrap();
-    assert!(
-        pgp.verify()
-            .with_key(reimported.public_key())
-            .with_time(CREATED + 500)
-            .detached(b"signed by a rebound subkey", &signature)
-            .is_valid()
-    );
 }

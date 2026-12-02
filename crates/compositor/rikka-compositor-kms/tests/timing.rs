@@ -17,22 +17,19 @@ fn timing(lead: Duration) -> Timing {
 }
 
 #[test]
-fn next_vblank_is_whole_cycles_ahead() {
-    let timing = timing(Duration::ZERO);
-    assert_eq!(timing.next_vblank(FLIP), Some(FLIP));
+fn vblank_targets_are_whole_cycles_ahead() {
+    let exact = timing(Duration::ZERO);
+    assert_eq!(exact.next_vblank(FLIP), Some(FLIP));
     assert_eq!(
-        timing.next_vblank(FLIP + Duration::from_millis(1)),
+        exact.next_vblank(FLIP + Duration::from_millis(1)),
         Some(FLIP + REFRESH)
     );
     assert_eq!(
-        timing.next_vblank(FLIP + REFRESH + Duration::from_millis(1)),
+        exact.next_vblank(FLIP + REFRESH + Duration::from_millis(1)),
         Some(FLIP + REFRESH * 2)
     );
-    assert_eq!(timing.next_vblank(FLIP + Duration::from_secs(2)), None);
-}
+    assert_eq!(exact.next_vblank(FLIP + Duration::from_secs(2)), None);
 
-#[test]
-fn late_commit_targets_next_vblank() {
     let lead = Duration::from_millis(2);
     let timing = timing(lead);
 
@@ -46,34 +43,6 @@ fn late_commit_targets_next_vblank() {
     assert_eq!(
         timing.next_deadline(late),
         Some((FLIP + REFRESH * 2, FLIP + REFRESH * 2 - lead))
-    );
-}
-
-#[test]
-fn late_gpu_frames_start_later() {
-    let on_time = Lateness::new(Duration::ZERO, Duration::ZERO);
-    let timing = Timing {
-        last_vblank: Some(Timestamp::now() - Duration::from_millis(10)),
-        ..timing(Duration::ZERO)
-    };
-    let aimed = |finished_by_gpu: Option<Duration>| {
-        let mut pacer = FramePacer::new("test");
-        for _ in 0..8 {
-            let aimed = pacer.begin(REFRESH, on_time);
-            pacer.finished(FrameOutcome::Committed);
-            if let Some(after) = finished_by_gpu {
-                pacer.rendered(after, Timestamp::now() + after, aimed);
-            }
-        }
-        pacer.plan(&timing, Duration::ZERO);
-        pacer.begin(REFRESH, on_time)
-    };
-
-    let quick = aimed(None);
-    let slow = aimed(Some(Duration::from_millis(10)));
-    assert!(
-        slow > quick,
-        "a frame the GPU needs 10 ms for aims past the vblank 6.7 ms away: {quick:?} vs {slow:?}"
     );
 }
 

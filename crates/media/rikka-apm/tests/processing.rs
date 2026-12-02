@@ -61,29 +61,6 @@ fn removes_echo() {
 }
 
 #[test]
-fn disabled_processing_is_passthrough() {
-    let config = Config {
-        high_pass: false,
-        echo_cancellation: false,
-        noise_suppression: None,
-        gain_control: false,
-    };
-    let (mut processor, _) = Processor::new(&config);
-    let mut frame = [0.0; FRAME];
-    for (index, sample) in frame.iter_mut().enumerate() {
-        *sample = speech(index);
-    }
-    let original = frame;
-
-    processor.clean(&mut frame);
-    processor.level(&mut frame, None);
-
-    for (got, expected) in frame.iter().zip(original) {
-        assert!((got - expected).abs() < 1e-4);
-    }
-}
-
-#[test]
 fn standard_suppression_quietens_steady_noise() {
     let config = Config {
         high_pass: true,

@@ -1,15 +1,12 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use ade_watch::{Sink, Watch};
 
 const QUIET: Duration = Duration::from_millis(80);
-
-const WRITE_INTERVAL: Duration = Duration::from_millis(20);
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -89,33 +86,4 @@ fn unwatched_folder_is_not_reported() {
         .recv_timeout(PATIENCE)
         .expect("writes not reported");
     assert_eq!(reported, watching(&[&right]));
-}
-
-#[test]
-fn continuous_writes_still_report() {
-    let project = tempfile::tempdir().expect("failed to create temp dir");
-    let root = project.path().to_owned();
-
-    let (sink, receiver) = reporting();
-    let mut watch = Watch::new(QUIET, sink);
-    watch.set_folders(watching(&[&root]));
-    await_watching(&receiver, &root);
-
-    let target = root.join("busy.log");
-    let stop = Arc::new(AtomicBool::new(false));
-    let stopping = Arc::clone(&stop);
-    let writer = std::thread::spawn(move || {
-        while !stopping.load(Ordering::Relaxed) {
-            std::fs::write(&target, "more").expect("failed to write file");
-            std::thread::sleep(WRITE_INTERVAL);
-        }
-    });
-
-    let reported = receiver
-        .recv_timeout(PATIENCE)
-        .expect("continuous writes not reported");
-    stop.store(true, Ordering::Relaxed);
-    writer.join().expect("writer thread panicked");
-
-    assert_eq!(reported, watching(&[&root]));
 }

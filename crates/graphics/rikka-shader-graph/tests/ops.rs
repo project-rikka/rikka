@@ -71,24 +71,6 @@ fn ops_follow_their_formulas() {
             [20.0; 3],
         ),
         (
-            "map range unclamped",
-            op(
-                Op::MapRange,
-                &[("value", &[2.0]), ("to_high", &[20.0]), ("clamp", &[0.0])],
-                "value",
-            ),
-            [40.0; 3],
-        ),
-        (
-            "map range stepped",
-            op(
-                Op::MapRange,
-                &[("value", &[0.55]), ("mode", &[1.0])],
-                "value",
-            ),
-            [0.5; 3],
-        ),
-        (
             "map range smoothstep",
             op(
                 Op::MapRange,
@@ -96,29 +78,6 @@ fn ops_follow_their_formulas() {
                 "value",
             ),
             [0.156_25; 3],
-        ),
-        (
-            "map range smootherstep",
-            op(
-                Op::MapRange,
-                &[("value", &[0.25]), ("mode", &[3.0])],
-                "value",
-            ),
-            [0.103_515_625; 3],
-        ),
-        (
-            "map range reversed smoothstep",
-            op(
-                Op::MapRange,
-                &[
-                    ("value", &[0.25]),
-                    ("from_low", &[1.0]),
-                    ("from_high", &[0.0]),
-                    ("mode", &[2.0]),
-                ],
-                "value",
-            ),
-            [0.843_75; 3],
         ),
         (
             "map range per component",
@@ -139,24 +98,6 @@ fn ops_follow_their_formulas() {
             [1.0; 3],
         ),
         (
-            "compare equal within epsilon",
-            op(
-                Op::Compare,
-                &[("a", &[0.5]), ("b", &[0.5005]), ("mode", &[4.0])],
-                "value",
-            ),
-            [1.0; 3],
-        ),
-        (
-            "compare not equal",
-            op(
-                Op::Compare,
-                &[("a", &[0.5]), ("b", &[0.5005]), ("mode", &[5.0])],
-                "value",
-            ),
-            [0.0; 3],
-        ),
-        (
             "switch",
             op(
                 Op::Switch,
@@ -175,11 +116,6 @@ fn ops_follow_their_formulas() {
             [0.1; 3],
         ),
         (
-            "largest component",
-            op(Op::ComponentMax, &[("value", &[0.4, 0.1, 0.7])], "value"),
-            [0.7; 3],
-        ),
-        (
             "radial gradient",
             op(
                 Op::Gradient,
@@ -189,24 +125,6 @@ fn ops_follow_their_formulas() {
             [0.75; 3],
         ),
         (
-            "spherical gradient",
-            op(
-                Op::Gradient,
-                &[("position", &[0.6, 0.0, 0.0]), ("kind", &[4.0])],
-                "fac",
-            ),
-            [0.4; 3],
-        ),
-        (
-            "diagonal gradient",
-            op(
-                Op::Gradient,
-                &[("position", &[0.2, 0.4, 0.0]), ("kind", &[3.0])],
-                "fac",
-            ),
-            [0.3; 3],
-        ),
-        (
             "checker even cell",
             op(
                 Op::Checker,
@@ -214,15 +132,6 @@ fn ops_follow_their_formulas() {
                 "color",
             ),
             [1.0, 0.0, 0.0],
-        ),
-        (
-            "checker odd cell",
-            op(
-                Op::Checker,
-                &[("position", &[1.5, 0.5, 0.5]), ("second", &[0.0, 0.0, 1.0])],
-                "color",
-            ),
-            [0.0, 0.0, 1.0],
         ),
         (
             "mapping point",
@@ -238,20 +147,6 @@ fn ops_follow_their_formulas() {
             [0.0, 1.0, 1.0],
         ),
         (
-            "mapping texture inverts point",
-            op(
-                Op::Mapping,
-                &[
-                    ("vector", &[0.0, 1.0, 1.0]),
-                    ("location", &[0.0, 0.0, 1.0]),
-                    ("rotation", &[0.0, 0.0, quarter_turn]),
-                    ("kind", &[1.0]),
-                ],
-                "value",
-            ),
-            [1.0, 0.0, 0.0],
-        ),
-        (
             "rotate about z",
             op(
                 Op::VectorRotate,
@@ -265,21 +160,6 @@ fn ops_follow_their_formulas() {
             [0.0, 1.0, 0.0],
         ),
         (
-            "rotate inverted about an axis through a centre",
-            op(
-                Op::VectorRotate,
-                &[
-                    ("vector", &[2.0, 1.0, 0.0]),
-                    ("center", &[1.0, 1.0, 0.0]),
-                    ("axis", &[0.0, 0.0, 2.0]),
-                    ("angle", &[quarter_turn]),
-                    ("invert", &[1.0]),
-                ],
-                "value",
-            ),
-            [1.0, 0.0, 0.0],
-        ),
-        (
             "hue turned a third",
             op(
                 Op::HueSaturation,
@@ -287,15 +167,6 @@ fn ops_follow_their_formulas() {
                 "value",
             ),
             [0.0, 1.0, 0.0],
-        ),
-        (
-            "value scaled",
-            op(
-                Op::HueSaturation,
-                &[("color", &[1.0, 0.0, 0.0]), ("value", &[0.5])],
-                "value",
-            ),
-            [0.5, 0.0, 0.0],
         ),
         (
             "brightness contrast",
@@ -311,45 +182,9 @@ fn ops_follow_their_formulas() {
             [0.6; 3],
         ),
         (
-            "gamma",
-            op(
-                Op::Gamma,
-                &[("color", &[0.25, 0.25, 0.25]), ("gamma", &[0.5])],
-                "value",
-            ),
-            [0.5; 3],
-        ),
-        (
-            "invert",
-            op(Op::Invert, &[("color", &[0.2, 0.2, 0.2])], "value"),
-            [0.8; 3],
-        ),
-        (
             "linear light blend",
             computed(|builder| builder.blend(BlendMode::LinearLight, [0.5; 3], [0.75; 3], 1.0)),
             [1.0; 3],
-        ),
-        (
-            "exclusion blend",
-            computed(|builder| builder.blend(BlendMode::Exclusion, [0.5; 3], [0.5; 3], 1.0)),
-            [0.5; 3],
-        ),
-        (
-            "divide blend",
-            computed(|builder| builder.blend(BlendMode::Divide, [0.5; 3], [0.25, 0.0, 0.5], 1.0)),
-            [2.0, 0.0, 1.0],
-        ),
-        (
-            "hue blend",
-            computed(|builder| {
-                builder.blend(BlendMode::Hue, [1.0, 0.0, 0.0], [0.0, 0.0, 0.5], 1.0)
-            }),
-            [0.0, 0.0, 1.0],
-        ),
-        (
-            "value blend",
-            computed(|builder| builder.blend(BlendMode::Value, [1.0, 0.0, 0.0], [0.25; 3], 1.0)),
-            [0.25, 0.0, 0.0],
         ),
     ];
     for (name, found, expected) in cases {

@@ -1,29 +1,12 @@
-use std::sync::Arc;
-
 use rikka_fbx::FbxExporter;
 use rikka_model_core::glam::Vec3;
-use rikka_model_core::{Export, Exporter, Import, MemorySink, Mesh, MeshId, Model, Polygons, Sink};
+use rikka_model_core::{Error, Import, Mesh, MeshId, Model, Polygons};
 
-use crate::support::{KNIGHT, registry};
+use crate::support::{exported, read, registry};
 
 const COLUMN: &[u8] = include_bytes!("../assets/polygons.fbx");
 const TOLERANCE: f32 = 1e-5;
-
-fn read(name: &str, bytes: Vec<u8>) -> Model {
-    Import::named_bytes(name, bytes, registry())
-        .run()
-        .expect("the document is read")
-}
-
-fn exported(model: &Model, exporter: FbxExporter) -> Vec<u8> {
-    let sink = Arc::new(MemorySink::new());
-    let exported = Export::with_exporter(model, Arc::new(exporter))
-        .sink(Arc::clone(&sink) as Arc<dyn Sink>)
-        .to_bytes("written.fbx")
-        .expect("the model is written");
-    assert!(exported.warnings.is_empty(), "{:?}", exported.warnings);
-    exported.bytes
-}
+const HEADER: usize = 27;
 
 fn mesh_named<'a>(model: &'a Model, name: &str) -> (MeshId, &'a Mesh) {
     let index = model
@@ -224,19 +207,11 @@ fn blender_quads_and_ngons_read_as_polygons() {
 #[test]
 fn polygons_round_trip_through_binary_and_text() {
     let column = read("polygons.fbx", COLUMN.to_vec());
-    let knight = read("knight.fbx", KNIGHT.to_vec());
     for exporter in [FbxExporter::binary(), FbxExporter::text()] {
-        let name = exporter.info().name;
         let again = read("written.fbx", exported(&column, exporter));
         assert_same_polygons(&column, &again, "Column");
         let twice = read("written.fbx", exported(&again, exporter));
         assert_same_polygons(&again, &twice, "Column");
-
-        let knight_again = read("written.fbx", exported(&knight, exporter));
-        for mesh in &knight.meshes {
-            assert!(mesh.polygons.is_some(), "{name}: {} polygons", mesh.name);
-            assert_same_polygons(&knight, &knight_again, &mesh.name);
-        }
     }
 }
 
@@ -332,5 +307,24 @@ fn unused_and_repeated_control_points_round_trip() {
             loose(mesh_named(&again, "plate").1),
             "loose point",
         );
+    }
+}
+
+#[test]
+fn damaged_documents_are_rejected() {
+    let mut reaching = COLUMN.to_vec();
+    reaching[HEADER..HEADER + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    let cut = COLUMN[..COLUMN.len() / 2].to_vec();
+    let open = b"; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n\tFBXVersion: 7400\n".to_vec();
+
+    for (what, bytes) in [
+        ("a record reaching past the document", reaching),
+        ("a document cut in half", cut),
+        ("a text record left open", open),
+    ] {
+        let error = Import::named_bytes("damaged.fbx", bytes, registry())
+            .run()
+            .expect_err(what);
+        assert!(matches!(error, Error::Damaged(_)), "{what}: {error}");
     }
 }

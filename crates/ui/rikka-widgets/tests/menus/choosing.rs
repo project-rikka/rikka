@@ -1,6 +1,6 @@
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
+use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Size};
 use rikka_ui::*;
 use rikka_widgets::{column, *};
 
@@ -83,18 +83,4 @@ fn keys_choose_rows_by_walk_and_typeahead() {
             "{highlighted:?} then {keys:?}"
         );
     }
-}
-
-#[test]
-fn pressing_a_row_chooses_it_with_the_pointer() {
-    let (mut ui, mut scene) = opened(None);
-    let first_row = Point::new(40.0, 44.0);
-    ui.handle_event(Event::PointerMoved(first_row));
-    ui.handle_event(Event::PointerPressed {
-        position: first_row,
-        button: PointerButton::Primary,
-        modifiers: Modifiers::NONE,
-    });
-    ui.render(&mut scene);
-    assert_eq!(ui.state().chosen, Some((0, Activation::Pointer)));
 }

@@ -56,17 +56,3 @@ fn skinning_and_shape_keys_match_blender() {
         )],
     );
 }
-
-#[test]
-fn reads_cameras_and_lights() {
-    let model = read("scene.blend");
-
-    assert_eq!(model.cameras.len(), 1);
-    assert_eq!(model.lights.len(), 2);
-    let point = model
-        .lights
-        .iter()
-        .find(|light| matches!(light.kind, rikka_model_core::LightKind::Point { .. }))
-        .expect("the point light is read");
-    assert!((point.intensity - 250.0 * 683.0 / (4.0 * std::f32::consts::PI)).abs() < 1.0e-2);
-}

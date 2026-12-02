@@ -158,17 +158,6 @@ fn stack_round_trips() {
     assert_eq!(restored, stack);
 }
 
-#[test]
-fn truncated_input_is_refused() {
-    let bytes = encoded(&stack());
-    for length in [0, 1, 9, bytes.len() / 2, bytes.len() - 1] {
-        assert!(
-            decoded::<Vec<Modifier>>(&bytes[..length]).is_err(),
-            "{length}"
-        );
-    }
-}
-
 type Corruption = Box<dyn Fn(&mut Modifier)>;
 
 #[test]
@@ -247,7 +236,14 @@ fn hostile_values_are_refused() {
 }
 
 #[test]
-fn unknown_tags_are_refused() {
+fn malformed_input_is_refused() {
+    let bytes = encoded(&stack());
+    for length in [0, 1, 9, bytes.len() / 2, bytes.len() - 1] {
+        assert!(
+            decoded::<Vec<Modifier>>(&bytes[..length]).is_err(),
+            "{length}"
+        );
+    }
     let mut bytes = encoded(&Modifier::new("Weld", Weld::default()));
     let name_end = 4 + "Weld".len() + 5;
     bytes[name_end] = 200;

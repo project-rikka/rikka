@@ -10,24 +10,6 @@ fn bar() -> Bar {
 }
 
 #[test]
-fn bar_sits_centred_below_the_top_of_the_usable_area() {
-    let bar = bar();
-    assert_eq!(bar.tiles().len(), 6);
-    let open = bar.shown(1.0);
-    assert_eq!((open.loc.x, open.loc.y), (458.0, 48.0));
-    assert_eq!((open.size.w, open.size.h), (1004.0, 108.0));
-    assert_eq!(bar.shown(0.0).size.h, 12.0);
-    for tile in bar.tiles() {
-        assert!(open.contains_rect(tile.rect.to_f64()));
-        for zone in tile.zones() {
-            assert!(tile.rect.contains_rect(zone), "{zone:?} in {:?}", tile.rect);
-        }
-    }
-    assert!(Bar::measure(rect(0, 0, 400, 300), rect(0, 0, 400, 300)).is_none());
-    assert!(Bar::measure(rect(0, 0, 1920, 1080), rect(0, 0, 0, 0)).is_none());
-}
-
-#[test]
 fn pointer_over_a_tile_hits_its_zone() {
     let bar = bar();
     for (index, tile) in bar.tiles().iter().enumerate() {

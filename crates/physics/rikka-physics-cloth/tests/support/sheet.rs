@@ -11,7 +11,6 @@ pub(crate) struct Sheet {
     pub(crate) asset: Arc<ClothAsset>,
     pub(crate) columns: u32,
     pub(crate) rows: u32,
-    pub(crate) spacing: f32,
 }
 
 impl Sheet {
@@ -22,7 +21,6 @@ impl Sheet {
             asset,
             columns,
             rows,
-            spacing,
         }
     }
 

@@ -12,9 +12,7 @@ const MIKU: &[u8] =
 
 pub(crate) struct Sample {
     pub(crate) body: Body,
-    pub(crate) wearer: Wearer,
     pub(crate) physique: Physique,
-    pub(crate) bare: Physique,
 }
 
 pub(crate) static SAMPLE: LazyLock<Sample> = LazyLock::new(|| {
@@ -30,14 +28,8 @@ pub(crate) static SAMPLE: LazyLock<Sample> = LazyLock::new(|| {
     let analysis =
         ClothAnalysis::new(&model, &anatomy, &ClothSettings::new()).expect("miku analyses");
     let wearer = Wearer::from_model(&model, &anatomy, &analysis).expect("miku has a skin");
-    let undressed = Wearer {
-        body: wearer.body.clone(),
-        garments: Vec::new(),
-    };
     Sample {
         physique: Physique::new(&body, &model, &wearer),
-        bare: Physique::new(&body, &model, &undressed),
-        wearer,
         body,
     }
 });

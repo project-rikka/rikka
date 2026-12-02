@@ -18,3 +18,12 @@ rikka_test(
         "@crates//:glam",
     ],
 )
+
+rikka_test(
+    name = "large",
+    large = True,
+    deps = [
+        ":rikka-spatial",
+        "@crates//:glam",
+    ],
+)

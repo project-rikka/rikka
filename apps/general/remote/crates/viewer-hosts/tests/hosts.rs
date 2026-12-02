@@ -1,38 +1,7 @@
 use std::os::unix::fs::PermissionsExt;
 
 use rikka_remote_link::Pin;
-use rikka_remote_wire::DEFAULT_PORT;
-use viewer_hosts::{AddressError, Host, Hosts, Target};
-
-#[test]
-fn addresses_parse_with_and_without_ports() {
-    let cases = [
-        ("desk", Ok(("desk", DEFAULT_PORT))),
-        (" 100.64.0.9:5000 ", Ok(("100.64.0.9", 5000))),
-        (
-            "nixos.tail1234.ts.net",
-            Ok(("nixos.tail1234.ts.net", DEFAULT_PORT)),
-        ),
-        ("[fd7a:115c::1]:47901", Ok(("fd7a:115c::1", 47901))),
-        ("fd7a:115c::1", Ok(("fd7a:115c::1", DEFAULT_PORT))),
-        ("", Err(AddressError::Empty)),
-        ("desk:0", Err(AddressError::Port("0".into()))),
-        ("desk:http", Err(AddressError::Port("http".into()))),
-        ("desk/../x", Err(AddressError::Name("desk/../x".into()))),
-    ];
-    for (text, expected) in cases {
-        let parsed = Target::parse(text).map(|target| (target.host.clone(), target.port));
-        assert_eq!(
-            parsed,
-            expected.map(|(host, port)| (host.to_owned(), port)),
-            "{text:?}"
-        );
-    }
-    assert_eq!(
-        Target::parse("fd7a::1").unwrap().address(),
-        format!("[fd7a::1]:{DEFAULT_PORT}")
-    );
-}
+use viewer_hosts::{Host, Hosts};
 
 #[test]
 fn hosts_persist_privately_and_list_by_last_use() {

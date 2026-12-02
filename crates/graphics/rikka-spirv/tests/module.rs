@@ -1,6 +1,4 @@
-use rikka_spirv::{
-    Error, Instruction, bytes, instructions, invariant_position, literal_string, words,
-};
+use rikka_spirv::{Error, Instruction, instructions, invariant_position, literal_string, words};
 
 const MAGIC: u32 = 0x0723_0203;
 const OP_NAME: u32 = 5;
@@ -80,10 +78,4 @@ fn position_is_decorated_invariant_once() {
     assert!(invariant_position(&mut words));
     assert_eq!(words, expected);
     assert!(!invariant_position(&mut module(&[&[OP_NAME, 7, 0]])));
-}
-
-#[test]
-fn words_and_bytes_convert_both_ways() {
-    let module = module(&[&[OP_NAME, 7, 0]]);
-    assert_eq!(words(&bytes(&module)), Ok(module));
 }

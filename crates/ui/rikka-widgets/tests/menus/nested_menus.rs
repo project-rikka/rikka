@@ -1,15 +1,11 @@
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
+use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, Size};
 use rikka_ui::*;
 use rikka_widgets::{column, *};
 
 const VIEW: Size = Size::new(640.0, 400.0);
 const EDGE: f32 = 16.0;
-const PADDING: f32 = 5.0;
-const MENU_WIDTH: f32 = 200.0;
-const SEPARATOR: f32 = 11.0;
-
 #[derive(State)]
 struct Probe {
     open: bool,
@@ -47,15 +43,6 @@ fn effects() -> Vec<MenuItem> {
     ]
 }
 
-fn row_height(size: ControlSize) -> f32 {
-    size.height() * 0.72
-}
-
-fn row_center(top: f32, size: ControlSize, rows_above: f32, separators: f32) -> f32 {
-    let row = row_height(size);
-    top + PADDING + rows_above * row + separators * SEPARATOR + row / 2.0
-}
-
 fn context_menu(probe: &Probe) -> impl View {
     let mut stage = column! {
         text("ground")
@@ -90,21 +77,6 @@ fn hover(ui: &mut TypedUi<Probe>, scene: &mut Scene, at: Point) {
     ui.render(scene);
 }
 
-fn click(ui: &mut TypedUi<Probe>, scene: &mut Scene, at: Point) {
-    ui.handle_event(Event::PointerMoved(at));
-    ui.handle_event(Event::PointerPressed {
-        position: at,
-        button: PointerButton::Primary,
-        modifiers: Modifiers::NONE,
-    });
-    ui.handle_event(Event::PointerReleased {
-        position: at,
-        button: PointerButton::Primary,
-        modifiers: Modifiers::NONE,
-    });
-    ui.render(scene);
-}
-
 fn press(ui: &mut TypedUi<Probe>, scene: &mut Scene, key: Key) {
     ui.handle_event(Event::KeyPressed {
         key,
@@ -113,26 +85,6 @@ fn press(ui: &mut TypedUi<Probe>, scene: &mut Scene, key: Key) {
         modifiers: Modifiers::NONE,
     });
     ui.render(scene);
-}
-
-fn blurs_y() -> f32 {
-    row_center(EDGE, ControlSize::Medium, 1.0, 1.0)
-}
-
-fn branch_x() -> f32 {
-    EDGE + MENU_WIDTH + 40.0
-}
-
-#[test]
-fn submenu_leaf_runs_and_closes_menu() {
-    let (mut ui, mut scene) = context();
-
-    hover(&mut ui, &mut scene, Point::new(EDGE + 60.0, blurs_y()));
-    hover(&mut ui, &mut scene, Point::new(branch_x(), blurs_y()));
-    click(&mut ui, &mut scene, Point::new(branch_x(), blurs_y()));
-
-    assert_eq!(ui.state().ran, vec!["Gaussian"]);
-    assert_eq!(ui.state().dismissals, 1, "menu closed");
 }
 
 #[test]

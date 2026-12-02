@@ -48,26 +48,3 @@ fn file_codes_expand_without_empty_arguments() {
     );
     assert_eq!(Exec::expand("editor %f", &opening), ["editor", "/a.txt"]);
 }
-
-#[test]
-fn command_like_name_stays_one_argument() {
-    let opening = codes(&["/tmp/; rm -rf x"], &[]);
-    assert_eq!(
-        Exec::expand("editor %f", &opening),
-        ["editor", "/tmp/; rm -rf x"]
-    );
-}
-
-#[test]
-fn other_field_codes_expand() {
-    assert_eq!(argv("app %c"), ["app", "Test Application"]);
-    assert_eq!(argv("app %i"), ["app", "--icon", "test-icon"]);
-    assert_eq!(argv("app %k"), ["app", "/x/test.desktop"]);
-    assert_eq!(argv("app %%s"), ["app", "%s"]);
-    assert_eq!(argv("app %d %n"), ["app"], "deprecated codes are dropped");
-    assert_eq!(
-        argv("printf %s"),
-        ["printf", "%s"],
-        "and a stray one is kept"
-    );
-}

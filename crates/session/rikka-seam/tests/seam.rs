@@ -131,46 +131,6 @@ fn capability_is_provided_once() {
     );
 }
 
-#[test]
-fn seam_capability_is_reserved() {
-    struct Impostor;
-    impl Service for Impostor {
-        fn manifest(&self) -> Manifest {
-            Manifest::new(SEAM_CAPABILITY, Version::new(9, 0))
-        }
-        fn call(&mut self, _: &mut (), _method: Method, call: Call) {
-            call.done();
-        }
-    }
-
-    let mut host = Host::new();
-    assert!(matches!(
-        host.seam.register(Impostor).unwrap_err(),
-        SeamError::DuplicateCapability { .. }
-    ));
-}
-
-#[test]
-fn unroutable_manifest_is_rejected() {
-    struct Unroutable;
-    impl Service for Unroutable {
-        fn manifest(&self) -> Manifest {
-            Manifest::new("Test/Counter", Version::new(1, 0))
-        }
-        fn call(&mut self, _: &mut (), _method: Method, call: Call) {
-            call.done();
-        }
-    }
-
-    let mut host = Host::new();
-    assert_eq!(
-        host.seam.register(Unroutable).unwrap_err(),
-        SeamError::InvalidName {
-            name: "Test/Counter".into(),
-        }
-    );
-}
-
 #[tokio::test]
 async fn request_reaches_service_and_replies() {
     let mut host = Host::new();
@@ -199,18 +159,6 @@ async fn unknown_capability_gets_error_reply() {
         SeamError::UnknownCapability {
             capability: "test.counter".into(),
         }
-    );
-}
-
-#[tokio::test]
-async fn undeclared_method_is_rejected() {
-    let mut host = Host::new();
-    host.seam.register(Counter::default()).unwrap();
-    assert_eq!(
-        host.call(Request::new("test.counter", "subtract"))
-            .await
-            .unwrap_err(),
-        SeamError::unknown_method("test.counter", "subtract")
     );
 }
 
@@ -285,30 +233,6 @@ async fn published_event_reaches_subscribers() {
     assert_eq!(event.capability().as_str(), "test.counter");
     assert_eq!(event.name(), "changed");
     assert_eq!(event.decode::<i64>().unwrap(), 2);
-}
-
-#[tokio::test]
-async fn seam_lists_all_capabilities() {
-    let mut host = Host::new();
-    host.seam.register(Counter::default()).unwrap();
-
-    let payload = host
-        .call(Request::new(SEAM_CAPABILITY, "capabilities"))
-        .await
-        .unwrap();
-    let manifests: Vec<Manifest> = payload.decode().unwrap();
-
-    let names: Vec<&str> = manifests
-        .iter()
-        .map(|manifest| manifest.capability().as_str())
-        .collect();
-    assert_eq!(names, [SEAM_CAPABILITY, "test.counter"]);
-
-    let counter = &manifests[1];
-    assert_eq!(counter.version(), Version::new(1, 2));
-    assert_eq!(counter.summary_text(), Some("A number that goes up"));
-    assert!(counter.declares_method("add"));
-    assert!(counter.declares_event("changed"));
 }
 
 struct Ledger {

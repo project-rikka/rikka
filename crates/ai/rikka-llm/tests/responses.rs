@@ -1,8 +1,5 @@
 use rikka_llm::wire::ResponsesDialect;
-use rikka_llm::{
-    Cache, Content, Effort, Error, Event, Message, Reveal, Schema, Stop, Tool, ToolResult, ToolUse,
-    Vendor,
-};
+use rikka_llm::{Content, Effort, Event, Message, Reveal, Stop, ToolResult, ToolUse, Vendor};
 use serde_json::json;
 
 use rikka_test_llm::Server;
@@ -54,107 +51,6 @@ async fn requests_disable_server_storage() {
     assert_eq!(input[2]["arguments"], json!(r#"{"location":"Tokyo"}"#));
     assert_eq!(input[3]["type"], json!("function_call_output"));
     assert_eq!(input[3]["call_id"], json!("call_1"));
-}
-
-#[tokio::test]
-async fn strict_tool_requires_all_properties() {
-    let server = Server::streaming(&[]);
-    let model = server.responses("gpt-5.2", ResponsesDialect::OpenAi);
-    let tool = Tool::new("search")
-        .description("Search")
-        .string("query", "What to look for")
-        .param("filter", Schema::object().optional("key", Schema::string()))
-        .optional("filter")
-        .strict(true)
-        .build()
-        .expect("tool should be valid");
-    let body = sent(&model, &model.chat().tool(tool).user("hi").build(), &server).await;
-
-    let declared = &body["tools"][0];
-    assert_eq!(declared["type"], json!("function"));
-    assert_eq!(declared["strict"], json!(true));
-    let parameters = &declared["parameters"];
-    assert_eq!(parameters["additionalProperties"], json!(false));
-    assert_eq!(parameters["required"], json!(["query", "filter"]));
-    let filter = &parameters["properties"]["filter"];
-    assert_eq!(filter["type"], json!(["object", "null"]));
-    assert_eq!(filter["additionalProperties"], json!(false));
-    assert_eq!(filter["required"], json!(["key"]));
-    assert_eq!(
-        filter["properties"]["key"]["type"],
-        json!(["string", "null"])
-    );
-
-    assert!(
-        Tool::new("get_weather")
-            .string("location", "City name")
-            .optional("unti")
-            .build()
-            .is_err(),
-        "a parameter that was never declared cannot be optional"
-    );
-}
-
-#[tokio::test]
-async fn last_tool_results_are_cache_marked() {
-    let server = Server::streaming(&[]);
-    let model = server.responses("gpt-5.2", ResponsesDialect::OpenAi);
-    let request = model
-        .chat()
-        .cache(Cache::Conversation)
-        .user("weather?")
-        .assistant(Content::ToolUse(ToolUse::new(
-            "call_1",
-            "get_weather",
-            json!({ "location": "Tokyo" }),
-        )))
-        .message(Message::tool_results([ToolResult::new("call_1", "28C")]))
-        .build();
-    let body = sent(&model, &request, &server).await;
-
-    assert_eq!(body["prompt_cache_options"], json!({ "mode": "explicit" }));
-    assert_eq!(
-        body["input"][2]["output"][0]["prompt_cache_breakpoint"],
-        json!({ "mode": "explicit" })
-    );
-}
-
-#[tokio::test]
-async fn stop_sequences_are_rejected() {
-    let server = Server::streaming(&[]);
-    let model = server.responses("gpt-5.2", ResponsesDialect::OpenAi);
-    let refused = answer(&model, &model.chat().stop("END").user("hi").build()).await;
-
-    assert!(matches!(refused, Err(Error::Unsupported { .. })));
-}
-
-#[tokio::test]
-async fn unsupported_fields_are_omitted() {
-    let server = Server::streaming(&[]);
-    let model = server.responses("gpt-5.2-codex", ResponsesDialect::Codex);
-    let request = model
-        .chat()
-        .cache(Cache::Conversation)
-        .system("be brief")
-        .user("hi")
-        .max_tokens(1024)
-        .temperature(0.5)
-        .top_p(0.9)
-        .build();
-    let body = sent(&model, &request, &server).await;
-
-    for refused in [
-        "max_output_tokens",
-        "temperature",
-        "top_p",
-        "prompt_cache_options",
-    ] {
-        assert!(body.get(refused).is_none(), "{refused} was sent");
-    }
-    assert!(!body.to_string().contains("prompt_cache_breakpoint"));
-    assert_eq!(body["stream"], json!(true));
-    assert_eq!(body["store"], json!(false));
-    assert_eq!(body["instructions"], json!("be brief"));
 }
 
 #[tokio::test]

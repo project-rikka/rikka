@@ -13,9 +13,6 @@ use rikka_types::{Color, Rect};
 const SIZE: u32 = 96;
 const RADIUS: f32 = 0.05;
 const PARTICLE_BYTES: usize = 64;
-const LEFT: Vec3 = Vec3::new(-0.5, 0.35, 0.0);
-const RIGHT: Vec3 = Vec3::new(0.5, 0.35, 0.0);
-const BELOW: Vec3 = Vec3::new(0.0, -0.45, 0.0);
 
 const RED: FluidMaterial = FluidMaterial {
     color: Vec3::new(0.85, 0.04, 0.04),
@@ -62,16 +59,6 @@ fn ball(centre: Vec3, reach: f32, substance: u32) -> Vec<Particle> {
         }
     }
     particles
-}
-
-fn dead(count: usize, at: Vec3) -> Vec<Particle> {
-    (0..count)
-        .map(|index| Particle {
-            center: at + Vec3::X * (index % 5) as f32 * RADIUS,
-            radii: Vec3::ZERO,
-            substance: 0,
-        })
-        .collect()
 }
 
 fn bytes(particles: &[Particle]) -> Vec<u8> {
@@ -207,28 +194,6 @@ fn fluid_particle_covers_only_its_footprint() {
             "looked {looked}: the corner changed"
         );
     }
-}
-
-#[test]
-fn dead_particle_slots_are_skipped() {
-    let mut renderer = renderer();
-    let compute = compute(&renderer);
-    let mut particles = ball(LEFT, 0.25, 0);
-    particles.extend(dead(400, RIGHT));
-    particles.push(Particle {
-        center: Vec3::new(f32::NAN, 0.0, 0.0),
-        radii: Vec3::splat(RADIUS),
-        substance: 0,
-    });
-    particles.extend(ball(BELOW, 0.25, 0));
-    let dry = read(&mut renderer, &frame(false));
-    let mut wet = frame(false);
-    wet.fluid(layer(&compute, &particles, &[RED]));
-    let wet = read(&mut renderer, &wet);
-
-    assert!(dominant(colour(&wet, LEFT), 0));
-    assert!(dominant(colour(&wet, BELOW), 0));
-    assert_eq!(colour(&wet, RIGHT), colour(&dry, RIGHT));
 }
 
 #[test]

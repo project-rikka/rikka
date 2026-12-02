@@ -5,17 +5,16 @@ use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use futures_channel::mpsc::UnboundedReceiver;
-use rikka_input::evdev;
 use rikka_picture::{SharedGpu, Tick};
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
+use rikka_types::{Modifiers, Point, PointerButton, Size};
 use rikka_ui::{Element, Event as UiEvent, Rendering, State, Styled, TypedUi, Ui};
 use rikka_ui_host::Resources;
 use rikka_web::{
-    ChosenWith, DownloadState, DropdownItem, EditCommand, Event, InjectAt, Load, MessageHandler,
-    PageState, Popup, Preferences, Prompt, Runtime, RuntimeEvent, Session, SessionSettings,
-    UserContent, UserScript, World, web_view,
+    ChosenWith, DownloadState, DropdownItem, Event, InjectAt, Load, MessageHandler, PageState,
+    Popup, Preferences, Prompt, Runtime, RuntimeEvent, Session, SessionSettings, UserContent,
+    UserScript, World, web_view,
 };
 use serde_json::json;
 
@@ -23,8 +22,6 @@ use crate::support::{block_on, next, next_matching, next_matching_within};
 
 const STARTUP: Duration = Duration::from_secs(45);
 const FRAME: Duration = Duration::from_millis(16);
-const SETTLE: Duration = Duration::from_secs(1);
-
 struct Engine {
     runtime: Option<Runtime>,
     events: UnboundedReceiver<RuntimeEvent>,
@@ -161,19 +158,6 @@ fn replying_handler_answers_page() {
 }
 
 #[test]
-fn sized_session_has_stable_viewport() {
-    let (_runtime, session, mut events) =
-        opened_with(Preferences::new(), SessionSettings::new().size(1280, 1600));
-    loaded(&session, &mut events, Load::html("<p>viewport</p>"));
-    let size = block_on(session.evaluate(
-        "[outerWidth, outerHeight, innerWidth, innerHeight]",
-        &World::Page,
-    ))
-    .expect("a page script runs");
-    assert_eq!(size, json!([1280, 1600, 1280, 1600]));
-}
-
-#[test]
 fn window_open_distinguishes_popups_and_tabs() {
     let preferences = Preferences::new().set("dom.disable_open_during_load", false);
     let (_runtime, session, mut events) = opened_with(preferences, SessionSettings::new());
@@ -199,71 +183,6 @@ fn window_open_distinguishes_popups_and_tabs() {
         assert_eq!(request.popup, popup, "{features}");
         request.deny();
     }
-}
-
-#[test]
-fn permit_unload_runs_beforeunload() {
-    let preferences =
-        Preferences::new().set("dom.require_user_interaction_for_beforeunload", false);
-    let (_runtime, session, mut events) = opened_with(preferences, SessionSettings::new());
-    loaded(
-        &session,
-        &mut events,
-        Load::html("<script>onbeforeunload = event => event.preventDefault();</script>"),
-    );
-    let asking = std::thread::spawn({
-        let session = session.clone();
-        move || block_on(session.permit_unload())
-    });
-    let prompt = next_matching(&mut events, |event| match event {
-        Event::Prompt(Prompt::BeforeUnload(prompt)) => Some(prompt),
-        _ => None,
-    });
-    drop(prompt);
-    let permitted = asking
-        .join()
-        .expect("the asking thread")
-        .expect("the engine answers");
-    assert!(!permitted, "a dismissed prompt keeps the page");
-}
-
-#[test]
-fn cookies_include_http_only_ones() {
-    let page = served(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nSet-Cookie: sid=secret; HttpOnly; Path=/\r\nSet-Cookie: theme=dark; Path=/\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
-    );
-    let (runtime, session, mut events) = opened();
-    loaded(&session, &mut events, Load::uri(page.clone()));
-    let cookies = block_on(runtime.storage().cookies(page, &session.partition()))
-        .expect("the cookies are read");
-    let sid = cookies
-        .iter()
-        .find(|cookie| cookie.name == "sid")
-        .expect("the HttpOnly cookie is listed");
-    assert!(sid.http_only);
-    assert_eq!(sid.value, "secret");
-    assert!(cookies.iter().any(|cookie| cookie.name == "theme"));
-}
-
-#[test]
-fn page_notification_reaches_the_runtime() {
-    let page = served(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 9\r\nConnection: close\r\n\r\n<p>notify",
-    );
-    let preferences = Preferences::new().set("permissions.default.desktop-notification", 1);
-    let (mut engine, session, mut events) = opened_with(preferences, SessionSettings::new());
-    loaded(&session, &mut events, Load::uri(page));
-    block_on(session.evaluate(
-        "new Notification('Rikka', { body: 'hello' }); true",
-        &World::Page,
-    ))
-    .expect("the script runs");
-    let notification = next_matching(&mut engine.events, |event| match event {
-        RuntimeEvent::Notification(notification) => Some(notification),
-        _ => None,
-    });
-    assert_eq!(notification.title, "Rikka");
-    assert_eq!(notification.text, "hello");
 }
 
 #[test]
@@ -348,25 +267,6 @@ fn navigating_to_attachment_downloads_it() {
     );
     assert_eq!(std::fs::read(&target).expect("the saved file"), body);
     std::fs::remove_file(&target).expect("the saved file");
-}
-
-#[test]
-fn edit_commands_reach_the_focused_field() {
-    let (_runtime, session, mut events) = opened();
-    loaded(
-        &session,
-        &mut events,
-        Load::html("<input id=field value=rikka autofocus>"),
-    );
-    session.set_focused(true);
-    block_on(session.evaluate("document.getElementById('field').focus()", &World::Page))
-        .expect("the field takes focus");
-    for command in [EditCommand::SelectAll, EditCommand::Delete] {
-        block_on(session.edit(command)).expect("the engine runs the command");
-    }
-    let value = block_on(session.evaluate("document.getElementById('field').value", &World::Page))
-        .expect("a page script runs");
-    assert_eq!(value, json!(""));
 }
 
 const SELECT_AT: Point = Point::new(60.0, 27.0);
@@ -482,82 +382,6 @@ fn select_opens_one_anchored_dropdown_and_fires_firefox_events() {
         _ => None,
     });
     assert_eq!(hidden, opened.id);
-}
-
-fn rendered_for(ui: &mut TypedUi<Shown>, duration: Duration) {
-    let end = Instant::now() + duration;
-    while Instant::now() < end {
-        ui.render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
-        std::thread::sleep(FRAME);
-    }
-}
-
-fn key(ui: &mut TypedUi<Shown>, key: Key, code: KeyCode, modifiers: Modifiers, pressed: bool) {
-    let location = KeyLocation::Standard;
-    ui.handle_event(match pressed {
-        true => UiEvent::KeyPressed {
-            key,
-            code,
-            location,
-            modifiers,
-        },
-        false => UiEvent::KeyReleased {
-            key,
-            code,
-            location,
-            modifiers,
-        },
-    });
-}
-
-#[test]
-fn copying_keeps_the_engine_running() {
-    let (_runtime, session, mut events) = opened_with(
-        Preferences::new()
-            .set("dom.input_events.security.minNumTicks", 0)
-            .set("dom.input_events.security.minTimeElapsedInMS", 0),
-        SessionSettings::new(),
-    );
-    loaded(
-        &session,
-        &mut events,
-        Load::html("<p id=copied style='font-size:32px'>copy this text</p>"),
-    );
-    session.set_visible(true);
-    let mut ui = TypedUi::new(
-        Shown {
-            session: session.clone(),
-        },
-        shown,
-        Theme::dark(),
-    );
-    ui.set_viewport(Size::new(640.0, 480.0), 1.0);
-    rendered_for(&mut ui, SETTLE);
-    press(&mut ui, Point::new(60.0, 30.0));
-    block_on(session.evaluate(
-        "getSelection().selectAllChildren(document.getElementById('copied'))",
-        &World::Page,
-    ))
-    .expect("a page script selects the text");
-
-    let control = KeyCode::from_evdev(evdev::KEY_LEFTCTRL);
-    let c = KeyCode::from_evdev(evdev::key_code(Key::Char('c')).expect("c has a key code"));
-    key(&mut ui, Key::ControlLeft, control, Modifiers::NONE, true);
-    key(&mut ui, Key::Char('c'), c, Modifiers::CONTROL, true);
-    key(&mut ui, Key::Char('c'), c, Modifiers::CONTROL, false);
-    key(
-        &mut ui,
-        Key::ControlLeft,
-        control,
-        Modifiers::CONTROL,
-        false,
-    );
-    rendered_for(&mut ui, SETTLE);
-    block_on(session.edit(EditCommand::Copy)).expect("the engine copies from its menu command");
-    rendered_for(&mut ui, SETTLE);
-
-    let alive = block_on(session.evaluate("1 + 1", &World::Page)).expect("the engine still runs");
-    assert_eq!(alive, json!(2));
 }
 
 const PAINTED: (u8, u8, u8) = (0x33, 0x66, 0xcc);

@@ -29,8 +29,6 @@ rikka_test(
     name = "main",
     deps = [
         ":music-library",
-        "//apps/system/music/crates/music-core",
-        "//crates/graphics/rikka-image",
         "@crates//:lofty",
         "@crates//:rusqlite",
         "@crates//:tempfile",

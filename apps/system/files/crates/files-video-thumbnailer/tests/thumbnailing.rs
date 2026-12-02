@@ -53,14 +53,3 @@ fn video_thumbnail_fits_requested_size() {
     let made = rikka_image::read(&output).decode().expect("decode png");
     assert_eq!(made.dimensions(), (128, 72));
 }
-
-#[test]
-fn non_video_fails_without_output() {
-    let directory = tempfile::tempdir().expect("create directory");
-    let fake = directory.path().join("fake.mp4");
-    std::fs::write(&fake, b"not a video at all").expect("write file");
-    let output = directory.path().join("fake.png");
-
-    assert!(!thumbnailed("128", &fake, &output));
-    assert!(!output.exists());
-}

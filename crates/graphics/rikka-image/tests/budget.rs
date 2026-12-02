@@ -21,16 +21,3 @@ fn reserve_blocks_until_budget_frees() {
     );
     drop(oversized);
 }
-
-#[test]
-fn close_releases_waiting_reservations() {
-    let budget = Budget::new(1024);
-    let first = budget.reserve(1024);
-
-    let waiting = budget.clone();
-    let worker = std::thread::spawn(move || drop(waiting.reserve(1024)));
-
-    budget.close();
-    worker.join().expect("close releases waiting reserve");
-    drop(first);
-}

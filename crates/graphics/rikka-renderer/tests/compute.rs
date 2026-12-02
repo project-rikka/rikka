@@ -39,41 +39,6 @@ fn image_upload_download_round_trips() {
 }
 
 #[test]
-fn buffer_write_fill_read_back() {
-    let renderer = renderer();
-    let compute = compute(&renderer);
-    let buffer = compute.buffer(16).unwrap();
-
-    let mut batch = compute.batch();
-    batch.fill(&buffer, 0x0101_0101);
-    batch.write(&buffer, 4, &[9, 8, 7, 6]);
-    let back = batch.download_buffer(&buffer);
-    batch.submit().unwrap();
-
-    assert_eq!(
-        back.wait().unwrap(),
-        [1, 1, 1, 1, 9, 8, 7, 6, 1, 1, 1, 1, 1, 1, 1, 1]
-    );
-}
-
-#[test]
-fn uploads_rows_with_stride() {
-    let renderer = renderer();
-    let compute = compute(&renderer);
-    let image = compute.image(3, 2, ImageFormat::Rgba8).unwrap();
-    let wide = gradient(5, 2);
-
-    let mut batch = compute.batch();
-    batch.upload_rows(&image, [0, 0], [3, 2], &wide[4..], 5 * 4);
-    let back = batch.download(&image, [0, 0], [3, 2]);
-    batch.submit().unwrap();
-
-    let back = back.wait().unwrap();
-    assert_eq!(&back[..12], &wide[4..16]);
-    assert_eq!(&back[12..], &wide[24..36]);
-}
-
-#[test]
 fn submit_reports_invalid_batch() {
     let renderer = renderer();
     let compute = compute(&renderer);

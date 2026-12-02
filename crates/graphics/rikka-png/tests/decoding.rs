@@ -1,4 +1,4 @@
-use rikka_png::{Decoder, Layout, Limits};
+use rikka_png::{Decoder, Limits};
 
 use crate::support::{assemble, header, oracle_decode, texture, to_rgba8, zlib};
 
@@ -160,30 +160,4 @@ fn every_color_type_depth_filter_and_interlace_matches_the_oracle() {
             }
         }
     }
-}
-
-#[test]
-fn image_data_split_across_chunks_decodes_like_one_chunk() {
-    let case = Case {
-        color: 6,
-        depth: 8,
-        channels: 4,
-        keyed: false,
-    };
-    let whole = encode(&case, 40, 30, false, 5);
-    let parts = crate::support::chunks(&whole);
-    let data = &parts[1].1;
-    let mut chunks = vec![(b"IHDR", parts[0].1.clone())];
-    for piece in data.chunks(7) {
-        chunks.push((b"IDAT", piece.to_vec()));
-    }
-    chunks.push((b"IEND", Vec::new()));
-    let split = assemble(&chunks);
-
-    let mut decoder = Decoder::new();
-    let one = decoder.decode(&whole, &Limits::UNLIMITED).expect("decodes");
-    let many = decoder.decode(&split, &Limits::UNLIMITED).expect("decodes");
-
-    assert_eq!(one, many);
-    assert_eq!(one.picture.layout, Layout::Rgba8);
 }

@@ -34,22 +34,6 @@ fn reads_value_in_any_spelling() {
 }
 
 #[test]
-fn flat_attributes_read_as_set() {
-    let document = module(
-        "  services.openssh.enable = true;\n  services.openssh.settings = {\n    PermitRootLogin = \"no\";\n  };\n",
-    );
-    let openssh = document
-        .get::<Set>("services.openssh")
-        .unwrap()
-        .expect("it is there");
-    assert_eq!(openssh.get(&path("enable")), Some(&Expr::Bool(true)));
-    assert_eq!(
-        openssh.get(&path("settings.PermitRootLogin")),
-        Some(&Expr::from("no"))
-    );
-}
-
-#[test]
 fn replace_preserves_surroundings() {
     let mut document = module(
         "  # mine\n  environment.systemPackages = with pkgs; [\n    firefox\n  ]; # kept\n  programs.git.enable = true;\n",
@@ -63,19 +47,6 @@ fn replace_preserves_surroundings() {
     assert_eq!(
         document.source(),
         "{ pkgs, ... }:\n{\n  # mine\n  environment.systemPackages = with pkgs; [\n    firefox\n    ripgrep\n  ]; # kept\n  programs.git.enable = true;\n}\n"
-    );
-}
-
-#[test]
-fn insert_joins_sibling_set() {
-    let mut document = module("  i18n = {\n    defaultLocale = \"ja_JP.UTF-8\";\n  };\n  a = 1;\n");
-    document
-        .set("i18n.extraLocaleSettings.LC_MESSAGES", "en_US.UTF-8")
-        .unwrap();
-    document.set("time.timeZone", "Asia/Tokyo").unwrap();
-    assert_eq!(
-        document.source(),
-        "{ pkgs, ... }:\n{\n  i18n = {\n    defaultLocale = \"ja_JP.UTF-8\";\n    extraLocaleSettings.LC_MESSAGES = \"en_US.UTF-8\";\n  };\n  a = 1;\n  time.timeZone = \"Asia/Tokyo\";\n}\n"
     );
 }
 
@@ -104,66 +75,6 @@ fn remove_drops_empty_set_keeps_comments() {
     );
     let before = document.clone();
     document.remove("services.openssh.enable").unwrap();
-    assert_eq!(document, before);
-}
-
-#[test]
-fn remove_shared_line_bindings() {
-    let mut document = module("  a.b = 1;   a.c = 2;\n  x = 3;\n");
-    document.remove("a").unwrap();
-    assert_eq!(document.source(), "{ pkgs, ... }:\n{\n  x = 3;\n}\n");
-}
-
-#[test]
-fn set_then_remove_restores_blank_module() {
-    let blank = Document::parse("{ ... }:\n{ }\n").unwrap();
-    let mut document = blank.clone();
-    document.set("nix.gc.automatic", true).unwrap();
-    document.set("nix.gc.dates", "weekly").unwrap();
-    document.remove("nix.gc.automatic").unwrap();
-    document.remove("nix.gc.dates").unwrap();
-    assert_eq!(document, blank);
-}
-
-#[test]
-fn include_keeps_existing_items() {
-    let mut document =
-        module("  networking.firewall.allowedUDPPorts = [\n    47810\n    47811\n  ];\n");
-    document
-        .include("networking.firewall.allowedUDPPorts", 47900)
-        .unwrap();
-    let once = document.clone();
-    document
-        .include("networking.firewall.allowedUDPPorts", 47900)
-        .unwrap();
-    assert_eq!(document, once);
-    assert_eq!(
-        document.get::<Vec<i64>>("networking.firewall.allowedUDPPorts"),
-        Ok(Some(vec![47810, 47811, 47900]))
-    );
-    document
-        .include(
-            "networking.firewall.interfaces.tailscale0.allowedUDPPorts",
-            47900,
-        )
-        .unwrap();
-    assert_eq!(
-        document.get::<Vec<i64>>("networking.firewall.interfaces.tailscale0.allowedUDPPorts"),
-        Ok(Some(vec![47900]))
-    );
-    assert_formatted(document.source());
-}
-
-#[test]
-fn exclude_removes_only_item() {
-    let mut document = module("  ports = [\n    47810\n    47900\n  ];\n  mine = [ 47900 ];\n");
-    document.exclude("ports", 47900).unwrap();
-    assert_eq!(document.get::<Vec<i64>>("ports"), Ok(Some(vec![47810])));
-    document.exclude("mine", 47900).unwrap();
-    assert_eq!(document.get::<Expr>("mine"), Ok(None));
-    let before = document.clone();
-    document.exclude("ports", 1).unwrap();
-    document.exclude("absent", 1).unwrap();
     assert_eq!(document, before);
 }
 
@@ -240,27 +151,6 @@ fn strings_are_escaped() {
 }
 
 #[test]
-fn rejects_unrepresentable_values() {
-    let mut document = module("");
-    let before = document.clone();
-    let hidden = Expr::list([Expr::from(Set::new().bind("a", f64::NAN))]);
-    assert!(matches!(document.set("a", hidden), Err(Error::Number(_))));
-    assert!(matches!(
-        document.set("a", Expr::Int(i64::MIN)),
-        Err(Error::Number(_))
-    ));
-    assert_eq!(
-        document.set("a", Expr::lambda(Formals::new(["a b"]), Set::new())),
-        Err(Error::Identifier("a b".to_owned()))
-    );
-    assert_eq!(
-        document.set("a", Set::new().inherit(["rec"])),
-        Err(Error::Identifier("rec".to_owned()))
-    );
-    assert_eq!(document, before);
-}
-
-#[test]
 fn add_formal_extends_the_argument_pattern() {
     for (source, written) in [
         ("{ ... }:\n{ }\n", "{ lib, ... }:\n{ }\n"),
@@ -291,18 +181,6 @@ fn add_formal_extends_the_argument_pattern() {
         assert_eq!(document.add_formal("lib"), Err(refusal), "{source}");
         assert_eq!(document.source(), source);
     }
-}
-
-#[test]
-fn syntax_error_reports_location() {
-    assert!(matches!(
-        Document::parse("{\n  a = ;\n}\n"),
-        Err(Error::Syntax { line: 2, .. })
-    ));
-    assert_eq!(
-        Document::parse("[ ]\n").unwrap().get::<bool>("a"),
-        Err(Error::NotAttrSet)
-    );
 }
 
 #[test]

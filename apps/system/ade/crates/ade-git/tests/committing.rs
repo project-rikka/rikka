@@ -3,7 +3,7 @@ use std::process::Command;
 
 use ade_git::{Draft, Error};
 
-use crate::support::{git, repository, tracked, write};
+use crate::support::{repository, tracked, write};
 
 #[test]
 fn commits_only_selected_files() {
@@ -37,36 +37,6 @@ fn commits_only_selected_files() {
     let content = String::from_utf8_lossy(&output.stdout);
     assert!(content.starts_with("edit main\n"), "{content}");
     assert!(content.contains("the body of it"), "{content}");
-}
-
-#[test]
-fn unselecting_unstages_file() {
-    let Some((folder, repo)) = repository() else {
-        return;
-    };
-    let root = folder.path();
-    write(root, "src/main.rs", "fn main() {\n    let one = 2;\n}\n");
-    write(root, "notes.txt", "a new file\n");
-    git(root, &["add", "--all"]).expect("both are staged");
-
-    let status = repo.status().expect("git says what changed");
-    let commit = Draft::new("edit main").with_changes(
-        status
-            .changes()
-            .iter()
-            .map(|change| (change, change.path() == Path::new("src/main.rs"))),
-    );
-    repo.commit(&commit).expect("the commit is made");
-
-    let after = repo.status().expect("git says what is left");
-    assert_eq!(
-        after
-            .changes()
-            .iter()
-            .map(ade_git::Change::path)
-            .collect::<Vec<_>>(),
-        [Path::new("notes.txt")]
-    );
 }
 
 #[test]

@@ -34,21 +34,6 @@ fn renders_single_glyph_above_baseline() {
     assert_eq!(pixel(&glyph, 5, 8), [255, 0, 0, 255]);
 }
 
-#[test]
-fn translucent_glyph_is_premultiplied_and_transformed() {
-    let svg = Svg::from_bytes(GLYPHS.as_bytes()).expect("parses");
-
-    let glyph = svg
-        .render_glyph(4, 0.02, 0.0)
-        .expect("renders")
-        .expect("glyph has ink");
-
-    assert_eq!((glyph.left, glyph.top), (2, 8));
-    let [red, green, blue, alpha] = pixel(&glyph, 2, 4);
-    assert_eq!((red, green), (0, 0));
-    assert!(alpha.abs_diff(128) <= 1 && blue.abs_diff(alpha) <= 1);
-}
-
 fn tables(font: &[u8]) -> Vec<([u8; 4], Vec<u8>)> {
     let count = usize::from(u16::from_be_bytes([font[4], font[5]]));
     (0..count)

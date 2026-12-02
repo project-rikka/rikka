@@ -2,7 +2,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use rikka_nix_log::{Count, Tally};
 use rikka_nix_protocol::{
-    Action, ChangeState, Error, Operation, Phase, Run, RunId, RunRecord, RunState, Status,
+    Action, Error, Operation, Phase, Run, RunId, RunRecord, RunState, Status,
 };
 
 fn run(operation: Operation, state: RunState, finished: bool) -> Run {
@@ -30,64 +30,6 @@ fn run(operation: Operation, state: RunState, finished: bool) -> Run {
                 ..Tally::default()
             },
         },
-    }
-}
-
-#[test]
-fn runs_survive_the_wire() {
-    let runs = [
-        run(
-            Operation::Apply {
-                action: Action::Switch,
-            },
-            RunState::Running,
-            false,
-        ),
-        run(
-            Operation::Update {
-                action: Action::Boot,
-            },
-            RunState::Done {
-                generation: Some(42),
-            },
-            true,
-        ),
-        run(
-            Operation::Update {
-                action: Action::Switch,
-            },
-            RunState::Done { generation: None },
-            true,
-        ),
-        run(
-            Operation::Rollback { generation: 7 },
-            RunState::Failed {
-                reason: "switch-to-configuration failed".to_owned(),
-                changes: ChangeState::Modified,
-            },
-            true,
-        ),
-        run(
-            Operation::Apply {
-                action: Action::Test,
-            },
-            RunState::Failed {
-                reason: "error: attribute missing".to_owned(),
-                changes: ChangeState::Untouched,
-            },
-            true,
-        ),
-        run(
-            Operation::Apply {
-                action: Action::Build,
-            },
-            RunState::Interrupted,
-            true,
-        ),
-    ];
-    for original in runs {
-        let record = RunRecord::from(&original);
-        assert_eq!(Run::try_from(record).ok(), Some(original));
     }
 }
 

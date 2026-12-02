@@ -27,9 +27,10 @@ common:remote --remote_cache=grpcs://remote.buildbuddy.io
 common:remote --remote_executor=grpcs://remote.buildbuddy.io
 common:remote --experimental_remote_downloader=grpcs://remote.buildbuddy.io
 common:remote --experimental_remote_downloader_local_fallback
-common:remote --extra_execution_platforms=//bazel/platforms:rbe,//bazel/platforms:rbe_languages,//bazel/platforms:rbe_gecko
+common:remote --extra_execution_platforms=//bazel/platforms:rbe,//bazel/platforms:rbe_languages,//bazel/platforms:rbe_gecko,//bazel/platforms:rbe_cross
 common:remote --remote_download_outputs=minimal
 common:remote --remote_cache_compression
+common:remote --experimental_remote_cache_chunking
 common:remote --remote_timeout=10m
 common:remote --jobs=240
 
@@ -46,16 +47,16 @@ common:local --extra_execution_platforms=
 common:local --jobs=auto
 
 test --test_output=errors
-test --test_tag_filters=-gpu,-machine,-wrapped
+test --test_tag_filters=-machine,-wrapped
+test --test_size_filters=-large,-enormous
 test --test_env=RIKKA_BLESS_GOLDEN
 
-test:gpu --test_tag_filters=gpu
-test:gpu --strategy=TestRunner=sandboxed
-test:gpu --local_resources=gpu=4
-test:gpu --test_env=VK_ICD_FILENAMES
-test:gpu --test_env=VK_DRIVER_FILES
-test:gpu --test_env=__NV_PRIME_RENDER_OFFLOAD
-test:gpu --test_env=DRI_PRIME
+test:full --test_size_filters=small,medium,large,enormous
+test:full --local_resources=gpu=4
+test:full --test_env=VK_ICD_FILENAMES
+test:full --test_env=VK_DRIVER_FILES
+test:full --test_env=__NV_PRIME_RENDER_OFFLOAD
+test:full --test_env=DRI_PRIME
 
 test:machine --test_tag_filters=machine
 test:machine --strategy=TestRunner=local

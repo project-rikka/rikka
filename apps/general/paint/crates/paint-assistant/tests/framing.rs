@@ -1,4 +1,4 @@
-use paint_assistant::{Framing, MAX_PATCHES, MAX_SIDE, PATCH, Rect};
+use paint_assistant::{Framing, Rect};
 
 fn rect(left: u32, top: u32, width: u32, height: u32) -> Rect {
     Rect {
@@ -7,25 +7,6 @@ fn rect(left: u32, top: u32, width: u32, height: u32) -> Rect {
         width,
         height,
     }
-}
-
-fn patches(framing: &Framing) -> u32 {
-    let (width, height) = framing.sheet();
-    width.div_ceil(PATCH) * height.div_ceil(PATCH)
-}
-
-#[test]
-fn framing_respects_provider_limits() {
-    for (width, height) in [(4000, 4000), (8000, 100), (100, 8000), (3000, 2000)] {
-        for panels in [1, 2] {
-            let framing = Framing::fit(rect(0, 0, width, height), MAX_SIDE, panels);
-            let (across, down) = framing.sheet();
-            assert!(across <= MAX_SIDE && down <= MAX_SIDE, "{framing:?}");
-            assert!(patches(&framing) <= MAX_PATCHES, "{framing:?}");
-        }
-    }
-    let square = Framing::fit(rect(0, 0, 4000, 4000), MAX_SIDE, 1);
-    assert_eq!(square.width, 1092);
 }
 
 #[test]

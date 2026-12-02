@@ -276,25 +276,6 @@ pub(crate) fn drapes(compute: &Compute, drapes: &[Drape]) -> Vec<Vec<u8>> {
         .collect()
 }
 
-pub(crate) fn positions(bytes: &[u8]) -> Vec<Vec3> {
-    bytes
-        .as_chunks::<48>()
-        .0
-        .iter()
-        .map(|vertex| {
-            let word = |at: usize| {
-                f32::from_le_bytes([
-                    vertex[at * 4],
-                    vertex[at * 4 + 1],
-                    vertex[at * 4 + 2],
-                    vertex[at * 4 + 3],
-                ])
-            };
-            Vec3::new(word(0), word(1), word(2))
-        })
-        .collect()
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Look {
     pub(crate) particles: Vec<u8>,

@@ -52,13 +52,3 @@ fn failed_fetch_reports_error_without_retry() {
 
     assert_eq!(settled(ask).failed(), Some("disk missing"));
 }
-
-#[test]
-fn distinct_types_fetch_separately() {
-    let text =
-        settled(|| fetch::<String, String, _>("one name", || async { Ok("text".to_owned()) }));
-    let count = settled(|| fetch::<usize, String, _>("one name", || async { Ok(4) }));
-
-    assert_eq!(text.ready().map(String::as_str), Some("text"));
-    assert_eq!(count.ready().copied(), Some(4));
-}

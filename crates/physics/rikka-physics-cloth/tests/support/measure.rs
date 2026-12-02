@@ -2,10 +2,8 @@ use glam::{Vec3, Vec4};
 use rikka_gpu::ComputeBuffer;
 use rikka_model_core::Instance;
 use rikka_physics_cloth::{Cloth, DRAPE_VERTEX_BYTES, Drape, FigureId, Inputs};
-use rikka_physics_tailor::EdgeKind;
 
 use super::device::compute;
-use super::sheet::Sheet;
 
 pub(crate) fn step(cloth: &mut Cloth, figure: FigureId, instance: &Instance, frame: u32) {
     let inputs = Inputs::new().figure(figure, instance);
@@ -78,15 +76,4 @@ pub(crate) fn draped(drape: &Drape) -> Vec<DrapedVertex> {
             }
         })
         .collect()
-}
-
-pub(crate) fn longest_stretch(sheet: &Sheet, positions: &[Vec3]) -> f32 {
-    sheet.asset.pieces[0]
-        .edges
-        .iter()
-        .filter(|edge| edge.kind == EdgeKind::Structural)
-        .map(|edge| {
-            positions[edge.ends[0] as usize].distance(positions[edge.ends[1] as usize]) / edge.rest
-        })
-        .fold(0.0, f32::max)
 }

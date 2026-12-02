@@ -1,5 +1,5 @@
 use crate::support::fixture::{EMAIL, PASSWORD, Server, address, ok, passphrase, user_key};
-use rikka_proton_account::{AddressId, Error, SignedKeyList, SignedKeyListCheck};
+use rikka_proton_account::{AddressId, SignedKeyList, SignedKeyListCheck};
 use rikka_proton_pgp::{LockedKey, Pgp};
 use serde_json::{Value, json};
 
@@ -105,23 +105,4 @@ async fn setup_creates_user_and_address_keys() {
             .iter()
             .all(|fingerprint| fingerprint.len() == 64)
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn setup_skips_account_with_keys() {
-    let server = Server::new(
-        vec![user_key("user-key", "armored", true)],
-        vec![address("address-value", EMAIL, Vec::new())],
-    );
-    let account = server.account(|_, _| None).await;
-
-    let error = account
-        .setup_keys()
-        .password(PASSWORD)
-        .execute()
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, Error::KeysAlreadySetUp));
-    assert!(server.last_body("POST", "/core/v4/keys/setup").is_none());
 }

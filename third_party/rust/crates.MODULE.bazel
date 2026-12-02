@@ -927,8 +927,12 @@ crate.annotation(
     crate = "aws-lc-sys",
 )
 crate.annotation(
-    build_script_rustc_env = {"CARGO_MANIFEST_DIR": "."},
     crate = "libspa-sys",
+    override_target_build_script = "//third_party/rust/bindings:libspa-sys",
+)
+crate.annotation(
+    crate = "pipewire-sys",
+    override_target_build_script = "//third_party/rust/bindings:pipewire-sys",
 )
 crate.annotation(
     additive_build_file_content = """
@@ -1182,7 +1186,6 @@ crate.render_config(
     platforms_template = "@@//bazel/platforms/triples:{triple}",
     repositories = ["crates"],
 )
-
 crate.from_specs(
     name = "crates",
     cargo_lockfile = "//third_party/rust:Cargo.lock",

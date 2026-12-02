@@ -1,7 +1,6 @@
 mod data;
 mod drape;
 mod editor;
-mod exit;
 mod fluid;
 mod lighting;
 mod materials;

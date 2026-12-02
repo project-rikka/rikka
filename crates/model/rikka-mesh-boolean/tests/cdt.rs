@@ -171,33 +171,6 @@ fn crossing_constraints_meet_at_exact_point() {
 }
 
 #[test]
-fn many_crossing_constraints_stay_consistent() {
-    let mut verts = Vec::new();
-    let mut edges = Vec::new();
-    for i in 0..12 {
-        let t = i as f64 * 0.37;
-        verts.push(DVec2::new(t.cos() * 3.0, t.sin() * 3.0));
-        verts.push(DVec2::new(-(t.cos()) * 3.1, -(t.sin()) * 2.9));
-        edges.push([2 * i, 2 * i + 1]);
-    }
-    let result = Cdt::new(verts)
-        .edges(edges)
-        .triangulate(CdtOutput::Full)
-        .unwrap();
-    assert!(
-        result
-            .faces
-            .iter()
-            .all(|face| signed_area(&result, face) > 0.0)
-    );
-    let degree_sum: usize = result.faces.len() * 3;
-    assert!(degree_sum > 0);
-    for origins in &result.edge_origins {
-        assert!(origins.len() <= 1);
-    }
-}
-
-#[test]
 fn inside_output_triangulates_concave_polygon() {
     let verts = points(&[
         (0.0, 0.0),

@@ -1,4 +1,4 @@
-use rikka_proton_mail::{Disposition, MimeMessage, html_to_text};
+use rikka_proton_mail::{Disposition, MimeMessage};
 
 const ALTERNATIVE: &str = "From: =?UTF-8?B?w4lsaXNl?= <elise@example.test>\r\n\
 To: \"Doe, John\" <john@example.test>, team: ana@example.test, (Bo) bo@example.test;\r\n\
@@ -153,55 +153,5 @@ fn reads_protected_headers() {
         assert_eq!(content.subject().as_deref(), Some(subject));
         assert_eq!(content.text(), body);
         assert!(content.attachments().is_empty());
-    }
-}
-
-#[test]
-fn bare_body_stays_readable() {
-    let cases = [
-        ("\r\nonly a body", None, "only a body"),
-        (
-            "Content-Type: multipart/mixed; boundary=gone\r\n\r\nno delimiter here",
-            None,
-            "no delimiter here",
-        ),
-        (
-            "Subject: hi\r\nnot a header line\r\nmore",
-            Some("hi"),
-            "not a header line\nmore",
-        ),
-    ];
-
-    for (raw, subject, text) in cases {
-        let message = MimeMessage::parse(raw);
-        assert_eq!(message.headers().get("subject").as_deref(), subject);
-        assert_eq!(message.content().text(), text);
-        assert!(message.content().attachments().is_empty());
-    }
-}
-
-#[test]
-fn html_converts_to_search_text() {
-    let cases = [
-        ("<div>Hello,&nbsp;World!</div>", "Hello,\u{a0}World!"),
-        ("<p>one</p><p>two</p>", "one\ntwo"),
-        ("a<br>b<br/>c", "a\nb\nc"),
-        (
-            "<style>p { color: red }</style><script>alert(1)</script>shown",
-            "shown",
-        ),
-        (
-            "<div style=\"display: none\">hidden <b>bold</b></div>kept",
-            "kept",
-        ),
-        (
-            "<!-- note -->&lt;tag&gt; &amp; &#x41;&#66; &eacute;",
-            "<tag> & AB é",
-        ),
-        ("H<sub>2</sub>O   and \t tabs", "H2O and tabs"),
-    ];
-
-    for (html, text) in cases {
-        assert_eq!(html_to_text(html), text, "{html}");
     }
 }

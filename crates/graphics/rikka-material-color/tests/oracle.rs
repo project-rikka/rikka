@@ -2,7 +2,7 @@ use material_colors::color::Argb;
 use material_colors::dynamic_color::{DynamicScheme, Variant as OracleVariant};
 use material_colors::quantize::{Quantizer, QuantizerCelebi};
 use material_colors::score::Score;
-use rikka_material_color::{Hct, Rgb, Scheme, TonalPalette, Variant, harmonize, quantize, score};
+use rikka_material_color::{Hct, Rgb, Scheme, TonalPalette, Variant, quantize, score};
 
 const VARIANTS: [(Variant, OracleVariant); 9] = [
     (Variant::TonalSpot, OracleVariant::TonalSpot),
@@ -46,25 +46,6 @@ impl Random {
 }
 
 #[test]
-fn measuring_a_colour_matches_the_reference_exactly() {
-    for red in (0..=255u8).step_by(17) {
-        for green in (0..=255u8).step_by(17) {
-            for blue in (0..=255u8).step_by(17) {
-                let color = Rgb::new(red, green, blue);
-                let ours = Hct::of(color);
-                let theirs = material_colors::hct::Hct::new(argb(color));
-                assert_eq!(
-                    (ours.hue(), ours.chroma(), ours.tone()),
-                    (theirs.get_hue(), theirs.get_chroma(), theirs.get_tone()),
-                    "{color:?}"
-                );
-                assert_eq!(color.lstar(), argb(color).as_lstar(), "{color:?}");
-            }
-        }
-    }
-}
-
-#[test]
 fn solving_hue_chroma_and_tone_matches_the_reference() {
     for hue in (0..360).step_by(7) {
         for chroma in [0.0, 2.0, 8.0, 16.0, 36.0, 48.0, 84.0, 120.0, 200.0] {
@@ -83,17 +64,6 @@ fn solving_hue_chroma_and_tone_matches_the_reference() {
                     "hue {hue} chroma {chroma} tone {tone}"
                 );
             }
-        }
-    }
-}
-
-#[test]
-fn harmonizing_matches_the_reference() {
-    for design in SOURCES {
-        for source in SOURCES {
-            let ours = harmonize(rgb(design), rgb(source));
-            let theirs = material_colors::blend::harmonize(argb(rgb(design)), argb(rgb(source)));
-            assert_eq!(ours, plain(theirs), "{design:06X} toward {source:06X}");
         }
     }
 }

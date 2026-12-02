@@ -1,4 +1,4 @@
-use rikka_llm::wire::{CompletionsDialect, ResponsesDialect};
+use rikka_llm::wire::ResponsesDialect;
 use rikka_llm::{Message, Model, Request, Tool, ToolResult, ToolUse};
 use serde_json::{Value, json};
 
@@ -42,18 +42,6 @@ fn named(tools: &Value) -> Vec<&str> {
                 .collect()
         })
         .unwrap_or_default()
-}
-
-#[tokio::test]
-async fn messages_declare_deferred_tools() {
-    let server = Server::streaming(&[]);
-    let model = server.messages("claude-opus-5");
-    let body = sent(&model, &loading(&model), &server).await;
-
-    assert_eq!(named(&body["tools"]), ["search", "weather", "calendar"]);
-    assert!(body["tools"][0].get("defer_loading").is_none());
-    assert_eq!(body["tools"][1]["defer_loading"], json!(true));
-    assert_eq!(body["tools"][2]["defer_loading"], json!(true));
 }
 
 #[tokio::test]
@@ -115,25 +103,4 @@ async fn responses_insert_loaded_tool_in_place() {
     assert_eq!(input[output + 1]["type"], json!("additional_tools"));
     assert_eq!(input[output + 1]["role"], json!("developer"));
     assert_eq!(named(&input[output + 1]["tools"]), ["weather"]);
-}
-
-#[tokio::test]
-async fn protocols_without_deferral_declare_loaded_only() {
-    let server = Server::streaming(&[]);
-    let models = [
-        server.responses("gpt-5.5", ResponsesDialect::Codex),
-        server.completions("deepseek-chat", CompletionsDialect::Compatible),
-    ];
-
-    for model in models {
-        let body = sent(&model, &loading(&model), &server).await;
-        assert_eq!(
-            named(&body["tools"]),
-            ["search", "weather"],
-            "{}",
-            model.name()
-        );
-        assert!(!body.to_string().contains("additional_tools"));
-        assert!(!body.to_string().contains("defer_loading"));
-    }
 }

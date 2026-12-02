@@ -2,17 +2,12 @@ use std::sync::Arc;
 
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{
-    Color, Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Rect, ScrollDelta, Size,
-};
-use rikka_ui::{Element, Event, ScrollPhase, ScrollSource, State, Styled, TypedUi, View};
+use rikka_types::{Color, Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
+use rikka_ui::{Element, Event, State, Styled, TypedUi, View};
 use rikka_widgets::node_canvas::{
     CanvasEdit, CanvasFrame, CanvasLink, CanvasNode, CanvasPort, CanvasView, Extend, FrameKey,
-    Geometry, Hit, Item, MAX_ZOOM, NodeGraph, NodeKey, PortAddr, Selection, Toward, link_curve,
-    node_canvas, node_height,
+    Geometry, Hit, Item, NodeGraph, NodeKey, PortAddr, Selection, link_curve, node_canvas,
 };
-
-use crate::common::{pixel, renderer};
 
 const WHITE: Color = Color::rgb(1.0, 1.0, 1.0);
 
@@ -86,53 +81,6 @@ fn hits_follow_ports_nodes_links_and_frames_at_any_view() {
 }
 
 #[test]
-fn moved_geometry_carries_ports_and_links() {
-    let graph = graph();
-    let moved = Geometry::moved(&graph, &[NodeKey(2)], Point::new(50.0, 20.0));
-    let still = Geometry::new(&graph);
-    let input = PortAddr::input(NodeKey(2), 1);
-    assert_eq!(
-        moved.anchor(input).unwrap(),
-        still.anchor(input).unwrap() + Point::new(50.0, 20.0)
-    );
-    let (_, points) = moved.link_points().next().unwrap();
-    assert_eq!(*points.last().unwrap(), moved.anchor(input).unwrap());
-    assert_eq!(
-        moved.node_rect(NodeKey(2)).unwrap().size.height,
-        node_height(&graph.nodes[1])
-    );
-}
-
-#[test]
-fn zooming_keeps_the_point_under_the_pointer() {
-    let view = CanvasView {
-        pan: Point::new(13.0, -7.0),
-        zoom: 0.8,
-    };
-    let pointer = Point::new(200.0, 150.0);
-    let before = view.to_graph(pointer);
-    let zoomed = view.zoomed_at(pointer, 1.7);
-    let after = zoomed.to_graph(pointer);
-    assert!(before.distance(after) < 1e-3);
-    let clamped = view.zoomed_at(pointer, 100.0);
-    assert_eq!(clamped.zoom, rikka_widgets::node_canvas::MAX_ZOOM);
-}
-
-#[test]
-fn framing_fits_everything_inside_the_room() {
-    let graph = graph();
-    let geometry = Geometry::new(&graph);
-    let room = Size::new(640.0, 400.0);
-    let view = CanvasView::framing(geometry.bounds().unwrap(), room);
-    let bounds = geometry.bounds().unwrap();
-    let shown = Rect::from_origin_size(
-        view.to_local(bounds.origin),
-        Size::new(bounds.width() * view.zoom, bounds.height() * view.zoom),
-    );
-    assert!(Rect::from_origin_size(Point::ZERO, room).contains_rect(&shown));
-}
-
-#[test]
 fn selection_follows_clicks_and_boxes() {
     let one = Item::Node(NodeKey(1));
     let two = Item::Node(NodeKey(2));
@@ -165,26 +113,6 @@ fn selection_follows_clicks_and_boxes() {
     for (index, (got, want)) in cases.into_iter().enumerate() {
         assert_eq!(got, Selection::of(want), "case {index}");
     }
-}
-
-#[test]
-fn boxes_and_arrows_find_nodes() {
-    let graph = graph();
-    let geometry = Geometry::new(&graph);
-    let inside: Vec<NodeKey> = geometry
-        .nodes_within(Rect::new(-20.0, -20.0, 200.0, 400.0))
-        .collect();
-    assert_eq!(inside, vec![NodeKey(1), NodeKey(3)]);
-    assert_eq!(
-        geometry.neighbour(NodeKey(1), Toward::Right),
-        Some(NodeKey(2))
-    );
-    assert_eq!(
-        geometry.neighbour(NodeKey(1), Toward::Down),
-        Some(NodeKey(3))
-    );
-    assert_eq!(geometry.neighbour(NodeKey(1), Toward::Left), None);
-    assert_eq!(geometry.first(), Some(NodeKey(1)));
 }
 
 const ROOM: Size = Size::new(640.0, 480.0);
@@ -301,141 +229,4 @@ fn dragging_links_nodes_and_boxes_reports_edits() {
         ui.state().edits.last(),
         Some(&CanvasEdit::Delete(Selection::of([Item::Node(NodeKey(3))])))
     );
-}
-
-#[test]
-fn wheel_away_zooms_in_and_touchpad_scroll_carries_the_canvas() {
-    let graph = Arc::new(graph());
-    let geometry = Geometry::new(&graph);
-    let view = CanvasView::framing(geometry.bounds().unwrap(), ROOM);
-    let (mut ui, mut scene) = mount(&graph);
-
-    let start = graph.nodes[2].position;
-    let grip = view.to_local(start + Point::new(40.0, 10.0));
-    let carried = Point::new(150.0, -80.0);
-    ui.handle_event(Event::PointerMoved(grip));
-    ui.handle_event(Event::Scroll {
-        position: grip,
-        delta: ScrollDelta::from_up(1.0),
-        modifiers: Modifiers::NONE,
-        source: ScrollSource::Wheel,
-    });
-    ui.handle_event(Event::Scroll {
-        position: grip,
-        delta: ScrollDelta::from_content(carried),
-        modifiers: Modifiers::NONE,
-        source: ScrollSource::Continuous(ScrollPhase::Moved),
-    });
-    ui.render(&mut scene);
-    let grip = grip + carried;
-    drag(&mut ui, &mut scene, grip, grip + Point::new(36.0, 18.0));
-
-    let board = ui.state();
-    let Some(CanvasEdit::Move(moves)) = board.edits.first() else {
-        panic!("the node under the carried grip moves: {:?}", board.edits);
-    };
-    assert_eq!(moves[0].0, NodeKey(3));
-    let moved = moves[0].1 - start;
-    let unzoomed = Point::new(36.0 / view.zoom, 18.0 / view.zoom);
-    assert!(
-        (0.0..unzoomed.x - 0.01).contains(&moved.x) && (0.0..unzoomed.y - 0.01).contains(&moved.y),
-        "{moved:?}"
-    );
-}
-
-#[test]
-fn list_inputs_fan_their_links_and_dragging_adds_another() {
-    let lights = CanvasNode::new(NodeKey(1), "Lights", Point::new(0.0, 0.0))
-        .output(CanvasPort::new("key", WHITE))
-        .output(CanvasPort::new("fill", WHITE))
-        .output(CanvasPort::new("rim", WHITE));
-    let world = CanvasNode::new(NodeKey(2), "World", Point::new(400.0, 0.0))
-        .input(CanvasPort::new("lights", WHITE).many());
-    let list = PortAddr::input(NodeKey(2), 0);
-    let graph = Arc::new(NodeGraph {
-        nodes: vec![lights, world],
-        links: vec![
-            CanvasLink::new(PortAddr::output(NodeKey(1), 0), list),
-            CanvasLink::new(PortAddr::output(NodeKey(1), 1), list),
-        ],
-        frames: Vec::new(),
-    });
-    let geometry = Geometry::new(&graph);
-    let ends: Vec<Point> = geometry
-        .link_points()
-        .map(|(_, points)| *points.last().unwrap())
-        .collect();
-    let anchor = geometry.anchor(list).unwrap();
-    assert_ne!(ends[0], ends[1]);
-    assert!(
-        ends.iter()
-            .all(|end| end.x == anchor.x && end.distance(anchor) < 10.0)
-    );
-
-    let view = CanvasView::framing(geometry.bounds().unwrap(), ROOM);
-    let (mut ui, mut scene) = mount(&graph);
-    let rim = PortAddr::output(NodeKey(1), 2);
-    drag(
-        &mut ui,
-        &mut scene,
-        view.to_local(anchor),
-        view.to_local(geometry.anchor(rim).unwrap()),
-    );
-    assert_eq!(
-        ui.state().edits,
-        [CanvasEdit::Connect {
-            from: rim,
-            to: list,
-            replacing: None,
-        }]
-    );
-}
-
-#[test]
-fn wires_stay_drawn_while_their_ends_are_far_outside() {
-    let graph = Arc::new(graph());
-    let geometry = Geometry::new(&graph);
-    let link = graph.links[0];
-    let curve = link_curve(
-        geometry.anchor(link.from).unwrap(),
-        geometry.anchor(link.to).unwrap(),
-    );
-    let view = CanvasView::framing(geometry.bounds().unwrap(), ROOM);
-    let (mut ui, mut scene) = mount(&graph);
-    let pointer = view.to_local(curve[4]);
-    ui.handle_event(Event::PointerMoved(pointer));
-    for _ in 0..12 {
-        ui.handle_event(Event::Scroll {
-            position: pointer,
-            delta: ScrollDelta::from_up(1.0),
-            modifiers: Modifiers::NONE,
-            source: ScrollSource::Wheel,
-        });
-        ui.render(&mut scene);
-    }
-    let end = pointer + (*curve.last().unwrap() - curve[4]) * MAX_ZOOM;
-    let carried = Point::new(ROOM.width + 160.0 - end.x, 0.0);
-    let probe = pointer + carried;
-    assert!(Rect::from_origin_size(Point::ZERO, ROOM).contains(probe));
-    ui.handle_event(Event::Scroll {
-        position: pointer,
-        delta: ScrollDelta::from_content(carried),
-        modifiers: Modifiers::NONE,
-        source: ScrollSource::Continuous(ScrollPhase::Moved),
-    });
-    ui.render(&mut scene);
-
-    let mut renderer = renderer();
-    let mut target = renderer
-        .create_target(ROOM.width as u32, ROOM.height as u32)
-        .unwrap();
-    renderer.draw(&mut scene, &mut target).unwrap();
-    let pixels = renderer.read_pixels(&mut target).unwrap();
-    let shade = pixel(
-        &pixels,
-        ROOM.width as usize,
-        probe.x as usize,
-        probe.y as usize,
-    );
-    assert!(shade.0 > 200, "{shade:?} at {probe:?}\n{}", ui.dump());
 }

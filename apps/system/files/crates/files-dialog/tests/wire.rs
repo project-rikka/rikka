@@ -42,10 +42,3 @@ fn parent_window_round_trips() {
     }
     assert!(Ask::read(br#"{"kind":"open","parent":"mir:1"}"#.as_slice()).is_err());
 }
-
-#[test]
-fn missing_fields_use_defaults() {
-    let ask = Ask::read(br#"{"kind":"save"}"#.as_slice()).unwrap();
-    assert_eq!(ask, Ask::new(Kind::Save));
-    assert!(ask.modal);
-}

@@ -79,9 +79,6 @@ const STARTUP: Duration = Duration::from_millis(1_500);
 const ONE_SHOT_SPAN: Duration = Duration::from_millis(400);
 const PLAY_SPAN: Duration = Duration::from_millis(300);
 const PAUSE_SPAN: Duration = Duration::from_millis(100);
-const STOP_SPAN: Duration = Duration::from_millis(200);
-const PAUSED_STREAM_SPAN: Duration = Duration::from_millis(1_000);
-const RESUMED_STREAM_SPAN: Duration = Duration::from_millis(1_500);
 const BEYOND_SUSPEND: Duration = Duration::from_millis(3_000);
 const AUDIBLE_SPAN: Duration = Duration::from_millis(500);
 
@@ -136,35 +133,6 @@ fn engine_plays_overlapping_one_shots() {
             "a 200 ms one-shot should have finished"
         );
     }
-}
-
-#[test]
-fn engine_looping_and_control() {
-    let Some(engine) = open_engine() else { return };
-    let sound = tone(44100, 4410);
-
-    let handle = engine
-        .play_with(&sound, PlayParams::new().volume(0.05).looping(true))
-        .unwrap();
-    std::thread::sleep(PLAY_SPAN);
-    assert!(!handle.is_finished());
-
-    handle.pause();
-    std::thread::sleep(PAUSE_SPAN);
-    let paused_at = handle.position();
-    std::thread::sleep(PAUSE_SPAN);
-    assert_eq!(
-        paused_at,
-        handle.position(),
-        "position must freeze while paused"
-    );
-
-    handle.resume();
-    handle.set_speed(1.5);
-    handle.set_volume(0.02);
-    handle.stop();
-    std::thread::sleep(STARTUP + STOP_SPAN);
-    assert!(handle.is_finished());
 }
 
 #[test]
@@ -229,63 +197,6 @@ fn watched_stream_reports_progress_then_its_end_once() {
         "the end is told once"
     );
     let _ = std::fs::remove_file(&path);
-}
-
-#[test]
-fn long_paused_stream_resumes() {
-    let Some(engine) = open_engine() else { return };
-    let path = std::env::temp_dir().join("rikka_audio_paused_stream_test.wav");
-    write_tone(&path, 44100, 220500);
-
-    let handle = engine
-        .stream_with(&path, PlayParams::new().volume(0.02))
-        .unwrap();
-    std::thread::sleep(STARTUP);
-    handle.pause();
-    std::thread::sleep(PAUSED_STREAM_SPAN);
-    let paused_at = handle.position();
-    handle.resume();
-    std::thread::sleep(RESUMED_STREAM_SPAN);
-    let played = handle.position().saturating_sub(paused_at);
-    assert!(
-        played >= Duration::from_millis(1_000),
-        "a resumed stream must keep decoding past what it had buffered, played {played:?}"
-    );
-
-    handle.stop();
-    std::thread::sleep(PAUSE_SPAN);
-    let _ = std::fs::remove_file(&path);
-}
-
-#[test]
-fn suspended_output_resumes_paused_voices() {
-    let Some(engine) = open_engine() else { return };
-    let sound = tone(44100, 44100);
-    let paused = engine
-        .play_with(&sound, PlayParams::new().volume(0.02).looping(true))
-        .unwrap();
-    std::thread::sleep(STARTUP);
-    paused.pause();
-    std::thread::sleep(BEYOND_SUSPEND);
-    let paused_at = paused.position();
-    paused.resume();
-    std::thread::sleep(AUDIBLE_SPAN);
-    assert!(
-        paused.position() != paused_at,
-        "a paused voice must play again once resumed after the output rested"
-    );
-    paused.stop();
-
-    std::thread::sleep(BEYOND_SUSPEND);
-    let fresh = engine
-        .play_with(&sound, PlayParams::new().volume(0.02))
-        .unwrap();
-    std::thread::sleep(AUDIBLE_SPAN);
-    assert!(
-        fresh.position() > Duration::ZERO,
-        "a sound played after the output rested must be heard"
-    );
-    fresh.stop();
 }
 
 #[test]

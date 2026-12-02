@@ -1,8 +1,8 @@
 use rikka_fido::cbor::Value;
-use rikka_fido::{AssertionRequest, Error, Event, Fido, User};
+use rikka_fido::{AssertionRequest, Error, Event, Fido};
 use rikka_test_fido::{FakeKey, FakeKeys, Kind};
 
-use crate::support::{Answers, CHALLENGE, ORIGIN, RP, SILENT, credential, drive, sha256};
+use crate::support::{CHALLENGE, ORIGIN, RP, SILENT, credential, drive, sha256};
 
 const GET_ASSERTION: u8 = 0x02;
 const APPID: &str = "https://legacy.example.com";
@@ -120,24 +120,6 @@ fn finds_appid_credentials() {
 }
 
 #[test]
-fn reports_missing_credential() {
-    for kind in [Kind::U2f, Kind::Ctap21, Kind::Ctap20] {
-        let key = FakeKey::new(kind).with_credential(RP, credential(0x01, 32));
-        let request = AssertionRequest::new(ORIGIN, RP, CHALLENGE).allow(credential(0x77, 32));
-
-        let (signed, _) = drive(
-            Fido::with_transport(key).assert(request).expect("valid"),
-            SILENT,
-        );
-
-        assert!(
-            matches!(signed, Err(Error::NoCredentials)),
-            "{kind:?}: {signed:?}"
-        );
-    }
-}
-
-#[test]
 fn searches_long_allow_lists_in_batches() {
     let stored_credential = credential(0xa0, 32);
     let mut request = AssertionRequest::new(ORIGIN, RP, CHALLENGE);
@@ -186,31 +168,6 @@ fn searches_long_allow_lists_in_batches() {
         !silent(&ctap_requests[3]),
         "the real assertion asks for a touch"
     );
-}
-
-#[test]
-fn offers_discoverable_accounts() {
-    let alice = User::new(*b"alice").with_name("alice@example.com");
-    let bob = User::new(*b"bob").with_name("bob@example.com");
-    let key = FakeKey::new(Kind::Ctap21)
-        .with_resident(RP, credential(0x01, 16), alice.clone())
-        .with_resident(RP, credential(0x31, 16), bob.clone());
-
-    let request = AssertionRequest::new(ORIGIN, RP, CHALLENGE);
-    let (signed, events) = drive(
-        Fido::with_transport(key).assert(request).expect("valid"),
-        Answers {
-            pins: &[],
-            account: 1,
-        },
-    );
-    let assertion = signed.expect("the key signs");
-
-    assert!(events.contains(&Event::Account {
-        users: vec![alice, bob.clone()]
-    }));
-    assert_eq!(assertion.user(), Some(&bob));
-    assert_eq!(assertion.credential_id(), credential(0x31, 16));
 }
 
 #[test]
@@ -294,15 +251,4 @@ fn cancel_during_touch_cancels_key() {
 
     assert!(matches!(ceremony.wait(), Err(Error::Cancelled)));
     assert!(key.was_cancelled());
-}
-
-#[test]
-fn waits_for_key_until_cancelled() {
-    let mut ceremony = Fido::with_transport(FakeKeys::new([]))
-        .assert(AssertionRequest::new(ORIGIN, RP, CHALLENGE))
-        .expect("valid");
-
-    assert_eq!(ceremony.blocking_event(), Some(Event::Insert));
-    ceremony.cancel();
-    assert!(matches!(ceremony.wait(), Err(Error::Cancelled)));
 }

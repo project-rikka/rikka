@@ -1,4 +1,4 @@
-use crate::support::fullband::{Conversation, Talk, process};
+use crate::fullband::{Conversation, Talk, process};
 
 #[test]
 fn reported_delay_tracks_echo_path() {

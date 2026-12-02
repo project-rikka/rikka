@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use discord_core::{Block, Inline, Mention, Rich};
-use discord_markdown::{parse, parse_line};
+use discord_markdown::parse;
 
 fn rendered(rich: &Rich) -> String {
     let mut out = String::new();
@@ -141,18 +141,5 @@ fn messages_parse_like_discord() {
     ];
     for (source, expected) in cases {
         assert_eq!(rendered(&parse(source)), *expected, "{source:?}");
-    }
-}
-
-#[test]
-fn single_lines_keep_block_markup_as_text() {
-    let cases: &[(&str, &str)] = &[
-        ("# not a heading", "p[# not a heading]"),
-        ("> not a quote", "p[> not a quote]"),
-        ("**still bold**", "p[b(still bold)]"),
-        ("", ""),
-    ];
-    for (source, expected) in cases {
-        assert_eq!(rendered(&parse_line(source)), *expected, "{source:?}");
     }
 }

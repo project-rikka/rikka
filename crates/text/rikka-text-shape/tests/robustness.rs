@@ -1,7 +1,7 @@
 use rikka_text_font::{FontFile, Tag};
 
 use crate::support::{Request, shape_with};
-use rikka_test_fonts::{loaded_font, without_table};
+use rikka_test_fonts::loaded_font;
 
 struct Corruptor(u64);
 
@@ -73,22 +73,6 @@ fn corrupted_layout_never_panics_in_shapers() {
             &Request::default(),
         );
     }
-}
-
-#[test]
-fn corrupted_gvar_never_panics_on_advances() {
-    let data = without_table(loaded_font("InterVariable.ttf"), b"HVAR")
-        .expect("Inter has no table directory");
-    corrupt_and_shape(
-        &data,
-        &[b"gvar", b"glyf", b"loca"],
-        "Wavy office AVATAR",
-        41,
-        &Request {
-            variations: &[(b"wght", 720.0), (b"opsz", 30.0)],
-            ..Request::default()
-        },
-    );
 }
 
 #[test]

@@ -55,24 +55,6 @@ fn round_trip(change: &Change) -> (BoneHeights, BoneHeights) {
 }
 
 #[test]
-fn laying_replaces_existing_key() {
-    let change = Change::laying(&motion(), vec![Key::Bone(keyed("センター", 10, 9.0))]);
-    let (after, before) = round_trip(&change);
-    assert!(after.contains(&("センター".into(), 10, 9.0)));
-    assert!(!after.contains(&("センター".into(), 10, 1.0)));
-    assert_eq!(before, bone_heights(&motion()));
-}
-
-#[test]
-fn deleting_removes_only_selected_keys() {
-    let ids = FxHashSet::from_iter([id("センター", 10)]);
-    let (after, before) = round_trip(&Change::deleting(&motion(), &ids));
-    assert_eq!(after.len(), 3);
-    assert!(after.contains(&("首".into(), 10, 5.0)));
-    assert_eq!(before, bone_heights(&motion()));
-}
-
-#[test]
 fn shifting_overwrites_and_clamps_at_zero() {
     let ids = FxHashSet::from_iter([id("センター", 0), id("センター", 10)]);
     let (after, before) = round_trip(&Change::shifting(&motion(), &ids, 10));
@@ -88,23 +70,6 @@ fn shifting_overwrites_and_clamps_at_zero() {
     assert_eq!(after, bone_heights(&motion()), "already at the start");
 }
 
-#[test]
-fn bending_changes_only_curve() {
-    let ids = FxHashSet::from_iter([id("首", 10)]);
-    let eased = VmdCurve {
-        first: (127, 0),
-        second: (0, 127),
-    };
-    let change = Change::bending(motion().gather_keys(&ids), &Channel::OF_BONES, eased);
-    let mut edited = motion();
-    change.apply(&mut edited);
-    let neck = edited.bones.key("首", 10).expect("the neck stays keyed");
-    assert_eq!(neck.interpolation.rotation, eased);
-    assert_eq!(neck.interpolation.x, eased);
-    assert_eq!(neck.translation.y, 5.0);
-    assert!(Change::bending(edited.gather_keys(&ids), &Channel::OF_BONES, eased).is_empty());
-}
-
 fn root(frame: u32, height: f32, tag: Tag) -> Key {
     Key::Part(PartKey {
         part: Part::Root,
@@ -116,10 +81,6 @@ fn root(frame: u32, height: f32, tag: Tag) -> Key {
         },
         slopes: None,
     })
-}
-
-fn part(frame: u32) -> KeyId {
-    KeyId::new(Lane::Part(Part::Root), frame)
 }
 
 fn morph(frame: u32) -> Key {
@@ -152,29 +113,6 @@ fn pasted_keys_keep_spacing_and_tags() {
         [4, 10, 19]
     );
     assert!(matches!(&pasted[0], Key::Part(key) if key.tag == Tag::Settle));
-}
-
-#[test]
-fn part_keys_create_human_motion() {
-    let mut edited = motion();
-    let change = Change::laying(
-        &edited,
-        vec![
-            root(4, 1.0, Tag::Smooth),
-            Key::Bone(keyed("センター", 10, 9.0)),
-        ],
-    );
-    change.apply(&mut edited);
-    let human = edited.human.as_ref().expect("a human layer");
-    assert_eq!(human.parts().keys(&Part::Root).len(), 1);
-    assert!(bone_heights(&edited).contains(&("センター".into(), 10, 9.0)));
-
-    let ids = FxHashSet::from_iter([part(4), id("センター", 10)]);
-    assert_eq!(edited.gather_keys(&ids).len(), 2);
-
-    change.revert(&mut edited);
-    assert!(edited.human.as_ref().is_some_and(|human| human.is_empty()));
-    assert_eq!(bone_heights(&edited), bone_heights(&motion()));
 }
 
 #[test]

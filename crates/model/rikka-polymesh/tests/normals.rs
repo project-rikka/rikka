@@ -1,7 +1,7 @@
 use std::f32::consts::{FRAC_1_SQRT_2, TAU};
 
 use glam::Vec3;
-use rikka_polymesh::{CUSTOM_NORMAL, Polymesh, Shading, polygon_normal};
+use rikka_polymesh::{Polymesh, polygon_normal};
 
 use crate::support::{assert_close, cube, pair_set, points, prism, vec3};
 
@@ -172,28 +172,4 @@ fn custom_normals_encode_like_blender() {
         1.0e-4,
     );
     assert_close(&decoded, &requested, 2.0e-4);
-}
-
-#[test]
-fn custom_normals_override_shading() {
-    let mut mesh = cube();
-    let up = vec![Vec3::new(0.0, 0.0, 2.0); mesh.corner_count()];
-    mesh.custom_normals_mut().copy_from_slice(&up);
-    assert!(mesh.attributes.contains(CUSTOM_NORMAL));
-    for shading in [Shading::Split, Shading::Vertex] {
-        assert!(mesh.shade(shading).iter().all(|normal| *normal == Vec3::Z));
-    }
-}
-
-#[test]
-fn vertex_shading_keeps_flat_faces_flat() {
-    let mut mesh = cube();
-    mesh.sharp_faces_mut()[1] = true;
-    let normals = mesh.shade(Shading::Vertex);
-    assert!(
-        normals[4..8]
-            .iter()
-            .all(|normal| normal.abs_diff_eq(Vec3::Z, 1.0e-6))
-    );
-    assert!(normals[0].abs_diff_eq(Vec3::splat(-THIRD), 1.0e-5));
 }

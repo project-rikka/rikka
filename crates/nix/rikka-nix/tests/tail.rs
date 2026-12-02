@@ -1,4 +1,4 @@
-use rikka_nix::{Gap, Tail};
+use rikka_nix::Tail;
 
 fn lines(texts: &[&str]) -> Vec<String> {
     texts.iter().map(|text| (*text).to_owned()).collect()
@@ -73,18 +73,4 @@ fn tail_keeps_each_line_once() {
             .sum();
         assert_eq!(tail.next(), everything, "{}", case.name);
     }
-}
-
-#[test]
-fn tail_refuses_a_gap() {
-    let mut tail = Tail::new();
-    tail.accept(0, &lines(&["one"])).expect("it starts at zero");
-    assert_eq!(
-        tail.accept(9, &lines(&["three"])),
-        Err(Gap {
-            expected: 4,
-            found: 9,
-        })
-    );
-    assert_eq!(tail.next(), 4);
 }

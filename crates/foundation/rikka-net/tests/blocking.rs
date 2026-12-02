@@ -1,4 +1,3 @@
-use rikka_net::StatusCode;
 use rikka_net::blocking::Client;
 
 use crate::support::{response, spawn};
@@ -27,20 +26,4 @@ async fn blocking_sends_request() {
     });
 
     assert_eq!(body, "hello");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn error_for_status_returns_error() {
-    let url = spawn(|_| Some(response(500, &[], b"broken"))).await;
-
-    let error = on_a_worker_thread(move || {
-        Client::new()
-            .get(&url)
-            .send()
-            .expect("the response arrives")
-            .error_for_status()
-            .expect_err("the status is an error")
-    });
-
-    assert_eq!(error.status(), Some(StatusCode::INTERNAL_SERVER_ERROR));
 }

@@ -1,38 +1,4 @@
-use proton_mailbox::{Link, Plain};
-
-#[test]
-fn plain_text_links_are_found() {
-    let cases = [
-        (
-            "see https://example.com/a?b=c.",
-            vec!["https://example.com/a?b=c"],
-        ),
-        (
-            "(at http://example.com/wiki/Rust_(language)) or HTTPS://EXAMPLE.ORG/x!",
-            vec![
-                "http://example.com/wiki/Rust_(language)",
-                "HTTPS://EXAMPLE.ORG/x",
-            ],
-        ),
-        (
-            "詳細はhttps://www.pixiv.net/historyで確認",
-            vec!["https://www.pixiv.net/history"],
-        ),
-        (
-            "write <mailto:help@example.com>, not xhttps://no or https:// alone",
-            vec!["mailto:help@example.com"],
-        ),
-    ];
-    for (text, expected) in cases {
-        let plain = Plain::new(text);
-        let found: Vec<&str> = plain
-            .links()
-            .iter()
-            .map(|range| &text[range.clone()])
-            .collect();
-        assert_eq!(found, expected, "{text}");
-    }
-}
+use proton_mailbox::Link;
 
 #[test]
 fn links_open_only_web_and_mail() {

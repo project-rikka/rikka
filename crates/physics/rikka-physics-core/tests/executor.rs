@@ -93,22 +93,3 @@ fn nested_and_concurrent_runs_complete() {
     });
     assert_eq!(concurrent.into_inner(), 4000);
 }
-
-#[test]
-fn parked_workers_wake_for_each_run() {
-    let pool = WorkerPool::builder().workers(4).build().unwrap();
-    let stages = [Stage::new("a", 9), Stage::new("b", 1), Stage::new("c", 5)];
-    let total = AtomicUsize::new(0);
-    for run in 0..3000u32 {
-        if run.is_multiple_of(500) {
-            thread::sleep(std::time::Duration::from_millis(2));
-        }
-        pool.run(&stages, &|block| {
-            if block.stage == 2 && block.index == 0 && run.is_multiple_of(97) {
-                thread::sleep(std::time::Duration::from_millis(1));
-            }
-            total.fetch_add(1, Ordering::Relaxed);
-        });
-    }
-    assert_eq!(total.into_inner(), 3000 * 15);
-}

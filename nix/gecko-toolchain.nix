@@ -48,7 +48,7 @@
   pango,
   xorgproto,
   zlib,
-  ffmpeg_9-full,
+  callPackage,
   libgbm,
   libglvnd,
   libice,
@@ -97,7 +97,7 @@ let
   '';
 
   dlopened = [
-    ffmpeg_9-full
+    (callPackage ./packages/ffmpeg.nix { })
     libdrm
     libgbm
     libglvnd

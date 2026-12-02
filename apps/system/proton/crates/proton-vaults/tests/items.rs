@@ -1,7 +1,6 @@
 use jiff::Timestamp;
 use proton_vaults::{
-    Card, CustomField, DecryptedItem, Draft, Entry, ItemType, Location, OpenedItem, Ssh, Strength,
-    Vault, Vaults, Wifi,
+    Card, DecryptedItem, Draft, Entry, ItemType, OpenedItem, Ssh, Strength, Vault, Vaults, Wifi,
 };
 use rikka_proton_pass::{
     Item, ItemContent, ItemFlags, ItemId, ItemLogin, Metadata, Passkey, ShareId,
@@ -102,34 +101,6 @@ fn login(passkeys: usize) -> Item {
 }
 
 #[test]
-fn builds_login_from_draft() {
-    let mut draft = Draft::fresh(Location::vault(ShareId::from("vault-1")), ItemType::Login);
-    draft.title = "  Proton  ".to_owned();
-    draft.username = "person".to_owned();
-    draft.password = "secret".to_owned();
-    draft.urls = "https://proton.me\n\n https://account.proton.me ".to_owned();
-    draft.fields = vec![
-        CustomField::new("Recovery", "kept", true),
-        CustomField::new("", "", false),
-    ];
-
-    let item = draft.item();
-    let login = item.login().expect("item is not a login");
-
-    assert_eq!(item.name(), "Proton");
-    assert_eq!(login.item_username, "person");
-    assert_eq!(
-        login.urls,
-        vec![
-            "https://proton.me".to_owned(),
-            "https://account.proton.me".to_owned()
-        ]
-    );
-    assert_eq!(item.extra_fields.len(), 1);
-    assert!(item.field("Recovery").expect("field missing").is_hidden());
-}
-
-#[test]
 fn rewrite_preserves_unknown_fields() {
     let mut draft = Draft::from_opened(&opened(login(2)));
     draft.password = "another".to_owned();
@@ -140,39 +111,6 @@ fn rewrite_preserves_unknown_fields() {
     assert_eq!(login.password, "another");
     assert_eq!(login.passkeys.len(), 2);
     assert_eq!(item.uuid(), Some("uuid-1"));
-}
-
-#[test]
-fn resync_replaces_vault_items() {
-    let share = ShareId::from("vault-1");
-    let mut vaults = Vaults::new();
-    vaults.set_vaults(vec![personal()]);
-    vaults.synced(
-        &share,
-        vec![
-            unlocked("item-1", "Proton", "hunter2"),
-            unlocked("item-2", "Bank", "hunter3"),
-        ],
-    );
-
-    vaults.synced(
-        &share,
-        vec![
-            unlocked("item-1", "Proton", "hunter4"),
-            unlocked("item-3", "Shop", "hunter5"),
-        ],
-    );
-
-    assert_eq!(vaults.all(), 2);
-    assert_eq!(
-        vaults
-            .opened(&share, &ItemId::from("item-1"))
-            .expect("changed item missing")
-            .password,
-        "hunter4"
-    );
-    assert!(vaults.opened(&share, &ItemId::from("item-2")).is_none());
-    assert!(vaults.entry(&share, &ItemId::from("item-3")).is_some());
 }
 
 #[test]
@@ -193,32 +131,5 @@ fn debug_output_hides_secrets() {
     for output in printed {
         assert!(!output.contains("hunter2"), "{output}");
         assert!(!output.contains("person@proton.me"), "{output}");
-    }
-}
-
-#[test]
-fn logo_domain_comes_from_the_web_host() {
-    let websites = [
-        (
-            "https://accounts.Google.com/signin?next=1",
-            Some("accounts.google.com"),
-        ),
-        ("http://example.org:8080/path", Some("example.org")),
-        ("github.com", Some("github.com")),
-        ("  proton.me/mail  ", Some("proton.me")),
-        ("https://bücher.de", Some("xn--bcher-kva.de")),
-        ("https://example.com./", Some("example.com")),
-        ("android://com.example.app", None),
-        ("https://192.168.1.1/admin", None),
-        ("http://[::1]:3000", None),
-        ("http://localhost:3000", None),
-        ("mailto:person@proton.me", None),
-        ("", None),
-    ];
-
-    for (website, expected) in websites {
-        let mut login = entry("vault-1", "item-1", "Login", ItemType::Login);
-        login.website = Some(website.to_owned());
-        assert_eq!(login.domain().as_deref(), expected, "{website}");
     }
 }

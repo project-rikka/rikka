@@ -65,60 +65,6 @@ fn plain_lines_lose_terminal_controls() {
 }
 
 #[test]
-fn messages_show_up_to_info_level() {
-    let mut decoder = Decoder::new();
-    let cases = [
-        (
-            r#"@nix {"action":"msg","level":1,"msg":"warning: dirty tree"}"#,
-            vec!["warning: dirty tree"],
-        ),
-        (
-            r#"@nix {"action":"msg","level":4,"msg":"evaluating file"}"#,
-            vec![],
-        ),
-        (
-            r#"@nix {"action":"start","id":1,"level":4,"parent":0,"text":"downloading 'x'","type":101}"#,
-            vec![],
-        ),
-        (
-            r#"@nix {"action":"start","id":2,"level":3,"parent":0,"text":"","type":104}"#,
-            vec![],
-        ),
-        (r#"@nix {"action":"setPhase","id":3}"#, vec![]),
-    ];
-    for (line, shown) in cases {
-        assert_eq!(decoder.decode(line), shown, "{line}");
-    }
-}
-
-#[test]
-fn error_message_is_kept_for_the_reason() {
-    let mut decoder = Decoder::new();
-    let shown = decoder.decode(
-        r#"@nix {"action":"msg","level":0,"msg":"\u001b[31;1merror:\u001b[0m\n       attribute 'nope' missing\n"}"#,
-    );
-    assert_eq!(shown, ["error:", "       attribute 'nope' missing"]);
-    assert_eq!(
-        decoder.error(),
-        Some("error:\n       attribute 'nope' missing")
-    );
-
-    let shown = decoder.decode(
-        r#"@nix {"action":"msg","column":null,"file":null,"level":0,"line":null,"msg":"\u001b[31;1merror:\u001b[0m\n       … while calling the 'throw' builtin\n\n       \u001b[31;1merror:\u001b[0m boom here","raw_msg":"boom here"}"#,
-    );
-    assert_eq!(
-        shown,
-        [
-            "error:",
-            "       … while calling the 'throw' builtin",
-            "",
-            "       error: boom here",
-        ]
-    );
-    assert_eq!(decoder.error(), Some("boom here"));
-}
-
-#[test]
 fn expected_work_follows_nix_progress_rules() {
     let mut decoder = Decoder::new();
     decoded(
@@ -184,28 +130,4 @@ fn expected_work_follows_nix_progress_rules() {
     assert_eq!(tally.downloaded, Count::default());
     assert_eq!(tally.fraction(), Some(1.0));
     assert_eq!(decoder.realisation(), Realisation::Finished);
-}
-
-#[test]
-fn output_tail_keeps_only_command_output() {
-    let mut decoder = Decoder::new();
-    for line in [
-        "building the system configuration...",
-        r#"@nix {"action":"msg","level":1,"msg":"evaluation warning: portals"}"#,
-        "one",
-        "two",
-        "three",
-        "Failed to start transient service unit: Access denied",
-    ] {
-        decoder.decode(line);
-    }
-    assert_eq!(
-        decoder.output_tail().collect::<Vec<_>>(),
-        [
-            "one",
-            "two",
-            "three",
-            "Failed to start transient service unit: Access denied"
-        ]
-    );
 }

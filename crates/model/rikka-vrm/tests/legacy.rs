@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::support::{registry, vrm};
 
-fn legacy() -> Model {
+fn legacy_model() -> Model {
     let mut builder = ModelBuilder::new();
     let material = builder.add_material(Material::new("Body"));
     let mesh = builder.add_mesh(Mesh {
@@ -127,8 +127,8 @@ fn described() -> serde_json::Value {
     })
 }
 
-fn avatar() -> Model {
-    let exported = Export::new(&legacy(), registry())
+fn legacy_avatar() -> Model {
+    let exported = Export::new(&legacy_model(), registry())
         .options(ExportOptions::new().embed_resources(true))
         .to_bytes("legacy.gltf")
         .expect("a glTF document");
@@ -148,7 +148,7 @@ fn avatar() -> Model {
 
 #[test]
 fn vrm0_reads_as_vrm1() {
-    let model = avatar();
+    let model = legacy_avatar();
     let vrm = vrm(&model);
 
     assert_eq!(vrm.version, VrmVersion::Legacy);
@@ -156,53 +156,30 @@ fn vrm0_reads_as_vrm1() {
     assert_eq!(vrm.meta.authors, vec!["Someone".to_owned()]);
     assert!(vrm.meta.allow_redistribution);
     assert!(vrm.meta.allow_excessively_violent_usage);
-
     assert_eq!(vrm.bone(HumanBone::Hips), model.find_node("hips"));
     assert_eq!(
         vrm.bone(HumanBone::LeftThumbMetacarpal),
         model.find_node("thumb")
     );
     assert_eq!(vrm.bone(HumanBone::LeftThumbProximal), None);
-}
 
-#[test]
-fn vrm0_faces_positive_z() {
-    let model = avatar();
     let head = model.find_node("head").expect("a head");
     let placement = model.world_transforms()[head.index()].w_axis.truncate();
-
     assert!((placement - Vec3::new(0.0, 1.2, -0.5)).length() < 1e-5);
     assert_eq!(
         model.metadata.coordinates,
         rikka_model_core::CoordinateSystem::CANONICAL
     );
-}
 
-#[test]
-fn vrm0_blend_shape_group_becomes_expression() {
-    let model = avatar();
-    let expression = vrm(&model)
+    let expression = vrm
         .expression(&ExpressionPreset::Happy.into())
         .expect("the happy expression");
-
     let bind = expression.morph_binds.first().expect("a morph bind");
-    assert_eq!(bind.node, model.find_node("head").expect("a head"));
-    assert_eq!(bind.index, 0);
-    assert_eq!(bind.weight, 1.0);
+    assert_eq!((bind.node, bind.index, bind.weight), (head, 0, 1.0));
+    assert_eq!(expression.material_color_binds[0].value.x, 1.0);
 
-    let tint = expression
-        .material_color_binds
-        .first()
-        .expect("a material colour bind");
-    assert_eq!(tint.value.x, 1.0);
-}
-
-#[test]
-fn vrm0_spring_lists_every_joint() {
-    let model = avatar();
-    let spring_bone = &vrm(&model).spring_bone;
+    let spring_bone = &vrm.spring_bone;
     let spring = spring_bone.springs.first().expect("a spring");
-
     let joints: Vec<_> = spring
         .joints
         .iter()
@@ -211,26 +188,19 @@ fn vrm0_spring_lists_every_joint() {
     assert_eq!(joints, vec!["hair", "strand"]);
     assert_eq!(spring.joints[0].stiffness, 0.5);
     assert_eq!(spring.joints[0].drag, 0.4);
-
     let collider = spring_bone.colliders.first().expect("a collider");
-    assert_eq!(collider.node, model.find_node("head").expect("a head"));
+    assert_eq!(collider.node, head);
     let ColliderShape::Sphere { offset, radius } = collider.shape else {
         panic!("0.x holds spheres alone");
     };
     assert!((offset - Vec3::new(0.0, 0.0, 0.05)).length() < 1e-6);
     assert_eq!(radius, 0.1);
-    assert_eq!(spring_bone.colliders_of(spring).count(), 1);
-}
 
-#[test]
-fn vrm0_material_becomes_toon() {
-    let model = avatar();
     let material = model
         .materials
         .iter()
         .find(|material| material.name == "Body")
         .expect("the body");
-
     let Shading::Toon(toon) = material.shading else {
         panic!("VRM/MToon is a toon surface");
     };
@@ -251,7 +221,7 @@ fn vrm0_material_becomes_toon() {
 
 #[test]
 fn vrm0_exports_as_vrm1() {
-    let model = avatar();
+    let model = legacy_avatar();
     let exported = Export::new(&model, registry())
         .options(ExportOptions::new().embed_resources(true))
         .to_bytes("legacy.vrm")
@@ -273,7 +243,7 @@ fn vrm0_exports_as_vrm1() {
 
 #[test]
 fn expression_tints_and_restores_material() {
-    let model = Arc::new(avatar());
+    let model = Arc::new(legacy_avatar());
     let mut instance = Instance::new(Arc::clone(&model));
 
     let tinted: Vec<_> = instance

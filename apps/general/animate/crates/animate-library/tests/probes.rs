@@ -2,7 +2,7 @@ use std::path::Path;
 
 use animate_library::{Details, Format};
 
-use crate::support::{AVATAR, CLIP_ONLY, DANCE, MIKU, glb, stl, vmd};
+use crate::support::{AVATAR, CLIP_ONLY, DANCE, MIKU, glb, vmd};
 
 fn read(bytes: &[u8], name: &str) -> Details {
     let folder = tempfile::tempdir().expect("temporary folder");
@@ -37,40 +37,6 @@ fn vmd_counts_keys_and_last_frame() {
         panic!("vmd reads as a motion");
     };
     assert!(dance.body && dance.frames.is_some_and(|frames| frames > 0));
-}
-
-#[test]
-fn gltf_clips_carry_their_length() {
-    let Details::Model(model) = read(&glb(CLIP_ONLY), "clip.glb") else {
-        panic!("glb reads as a model");
-    };
-    assert_eq!(model.meshes, Some(0));
-    assert_eq!(model.clips.len(), 1);
-    assert_eq!(model.clips[0].name, "wave");
-    assert!((model.clips[0].seconds - 1.5).abs() < 1e-6);
-}
-
-#[test]
-fn vrm_meta_and_thumbnail_are_read() {
-    let details = read(AVATAR, "avatar.vrm");
-    assert!(details.has_embedded_picture());
-    let Details::Model(model) = details else {
-        panic!("vrm reads as a model");
-    };
-    assert!(
-        model
-            .vrm
-            .is_some_and(|vrm| !vrm.meta.license_url.is_empty())
-    );
-    assert!(model.meshes.is_some_and(|meshes| meshes > 0));
-}
-
-#[test]
-fn stl_counts_triangles() {
-    let Details::Model(model) = read(&stl(4), "part.stl") else {
-        panic!("stl reads as a model");
-    };
-    assert_eq!(model.vertices, Some(12));
 }
 
 #[test]

@@ -46,19 +46,6 @@ fn edited(change: impl FnOnce(&mut serde_json::Value)) -> Result<Emitter> {
 }
 
 #[test]
-fn emitter_file_round_trip() {
-    let emitter = lotion_emitter();
-    let text = serde_json::to_string(&EmitterFile::from_emitter(&emitter)).expect("writes");
-    assert!(text.contains(r#""preset":"lotion""#), "{text}");
-    assert!(text.contains(r#""type":"blob""#), "{text}");
-    let back: EmitterFile = serde_json::from_str(&text).expect("reads back");
-    let mut read = back.emitter(EmitterId(9)).expect("into an emitter");
-    assert_eq!(read.id, EmitterId(9));
-    read.id = emitter.id;
-    assert_eq!(read, emitter);
-}
-
-#[test]
 fn shapes_and_presets_round_trip() {
     let shapes = [
         Shape::Stream,

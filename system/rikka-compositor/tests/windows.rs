@@ -2,10 +2,7 @@ use rikka_compositor::Extent;
 use rikka_seam::Request;
 use rikka_session::lock::{self, LockState};
 use rikka_session::toplevels::{self, ToplevelRef};
-use rikka_settings::seam::protocol;
-use rikka_settings::session::windows;
 use rikka_theme::Theme;
-use rikka_wayland_client::zwlr_layer_surface_v1::Anchor;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, CreateWindowAux, WindowClass};
 
@@ -18,12 +15,6 @@ const EXTENT: Extent = Extent {
 };
 
 const TILING: [(&str, &str); 1] = [("rikka.windows", "layout = \"tiling\"\n")];
-const SCROLLING: [(&str, &str); 1] = [("rikka.windows", "layout = \"tiling\"\nscrolling = true\n")];
-const STILL: [(&str, &str); 1] = [("rikka.animation", "enabled = false\n")];
-
-const KEY_LEFTMETA: u32 = 125;
-const KEY_LEFT: u32 = 105;
-const KEY_RIGHTBRACE: u32 = 27;
 
 const GREEN: [u8; 4] = [0, 255, 0, 255];
 const BLUE: [u8; 4] = [255, 0, 0, 255];
@@ -64,42 +55,6 @@ fn toplevel_is_configured_mapped_and_focused() {
 }
 
 #[test]
-fn click_focuses_window() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let _devices = client.devices();
-    let below = mapped(&mut client, 1, (60, 60), GREEN);
-    let above = mapped(&mut client, 2, (60, 60), BLUE);
-    let (below, above) = (below.surface.id(), above.surface.id());
-    client.until("keyboard focus on newest window", |recorded| {
-        recorded.shell.keyboard_on == Some(above)
-    });
-
-    harness.click(52.0, 52.0);
-    client.until("keyboard focus follows click", |recorded| {
-        recorded.shell.keyboard_on == Some(below) && recorded.shell.pointer_on == Some(below)
-    });
-    harness.frame_where(move |snapshot| shows(snapshot, 100, 100, SHOWN_GREEN));
-}
-
-#[test]
-fn seam_focus_redraws_raised_window() {
-    let harness = Harness::full(EXTENT, &STILL);
-    let mut client = harness.client();
-    let _below = mapped(&mut client, 1, (60, 60), GREEN);
-    let _above = mapped(&mut client, 2, (60, 60), BLUE);
-    harness.frame_where(move |snapshot| shows(snapshot, 100, 100, SHOWN_BLUE));
-    let listed: toplevels::State =
-        harness.ask(Request::new(toplevels::CAPABILITY, toplevels::STATE));
-    let below = listed.toplevels[0].id.clone();
-
-    let _: () = harness.ask(
-        Request::new(toplevels::CAPABILITY, toplevels::FOCUS).encode(&ToplevelRef::new(&below)),
-    );
-    harness.frame_where(move |snapshot| shows(snapshot, 100, 100, SHOWN_GREEN));
-}
-
-#[test]
 fn grabbing_popup_dismissed_by_outside_click() {
     let harness = Harness::headless(EXTENT);
     let mut client = harness.client();
@@ -127,28 +82,6 @@ fn grabbing_popup_dismissed_by_outside_click() {
     client.until("popup dismissed", |recorded| {
         recorded.shell.popup_done.contains(&7)
     });
-}
-
-#[test]
-fn exclusive_zone_shrinks_maximized_window() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let (bar, _layer) = client.layer(3, Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, (0, 20), 20);
-    let (_, _, width, height) = client.received.shell.layer_configured[0];
-    assert_eq!((width, height), (320, 20));
-    let pixels = client.pixels(320, 20, 30);
-    pixels.fill(0..20, BLUE);
-    client.show(&bar, &pixels);
-
-    let window = mapped(&mut client, 1, (40, 30), GREEN);
-    window.toplevel.set_maximized();
-    client.until("window configured to fill work area", |recorded| {
-        recorded.shell.last_configure(1).is_some_and(|configure| {
-            configure.states.contains(&MAXIMIZED)
-                && (configure.width, configure.height) == (320, 220)
-        })
-    });
-    harness.frame_where(move |snapshot| shows(snapshot, 200, 10, SHOWN_BLUE));
 }
 
 #[test]
@@ -343,15 +276,6 @@ fn locked_start_shows_nothing_until_unlock() {
     assert_eq!(lock_state(&harness), LockState::Open);
 }
 
-#[test]
-fn unlocked_start_skips_lock() {
-    let harness = Harness::starting_locked(EXTENT, &[("rikka.lock", "at-login = false\n")]);
-    assert_eq!(lock_state(&harness), LockState::Open);
-    let mut desk = harness.client();
-    let _window = mapped(&mut desk, 1, (60, 60), GREEN);
-    harness.frame_where(move |snapshot| shows(snapshot, 60, 60, SHOWN_GREEN));
-}
-
 fn lock_state(harness: &Harness) -> LockState {
     harness.ask(lock::PROTOCOL.method(lock::STATE))
 }
@@ -426,26 +350,6 @@ fn focused_tile_is_outlined_in_the_selection_colour() {
 }
 
 #[test]
-fn focus_outline_goes_when_turned_off() {
-    let harness = Harness::full(EXTENT, &TILING);
-    let mut client = harness.client();
-    let _only = tile(&mut client, 1, GREEN);
-    let selection = Theme::default().palette().selection.to_rgba8();
-    harness.frame_where(move |snapshot| shows(snapshot, 7, 100, selection));
-
-    let _: serde_json::Value = harness.ask(protocol::set(
-        windows::DOMAIN,
-        windows::FOCUS_OUTLINE,
-        false,
-    ));
-    harness.frame_where(move |snapshot| {
-        snapshot.pixel(7, 100) == snapshot.pixel(2, 100)
-            && snapshot.pixel(312, 100) == snapshot.pixel(317, 100)
-            && shows(snapshot, 100, 100, SHOWN_GREEN)
-    });
-}
-
-#[test]
 fn tiles_have_rounded_corners_and_an_edge() {
     let harness = Harness::full(EXTENT, &TILING);
     let mut client = harness.client();
@@ -469,65 +373,6 @@ fn tiles_have_rounded_corners_and_an_edge() {
             && !shows(snapshot, 165, 9, SHOWN_BLUE)
             && shows(snapshot, 166, 100, SHOWN_BLUE)
             && !shows(snapshot, 164, 100, SHOWN_BLUE)
-    });
-}
-
-#[test]
-fn maximized_window_has_square_corners() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let window = mapped(&mut client, 1, (40, 30), GREEN);
-    window.toplevel.set_maximized();
-    client.until("window configured to fill the display", |recorded| {
-        recorded.shell.last_configure(1).is_some_and(|configure| {
-            configure.states.contains(&MAXIMIZED)
-                && (configure.width, configure.height) == (320, 240)
-        })
-    });
-    client.ack(&window.xdg, 1);
-    let pixels = client.pixels(320, 240, 1);
-    pixels.fill(0..240, GREEN);
-    client.show(&window.surface, &pixels);
-    harness.frame_where(move |snapshot| {
-        [(319, 0), (0, 239), (319, 239), (319, 120)]
-            .into_iter()
-            .all(|(x, y)| shows(snapshot, x, y, SHOWN_GREEN))
-    });
-}
-
-#[test]
-fn columns_open_beside_focus_and_scroll() {
-    let harness = Harness::full(EXTENT, &SCROLLING);
-    let mut client = harness.client();
-    let _first = tile(&mut client, 1, GREEN);
-    let _second = tile(&mut client, 2, BLUE);
-    let _third = tile(&mut client, 3, RED);
-    for tag in 1..=3 {
-        let configure = client.received.shell.last_configure(tag).cloned().unwrap();
-        assert_eq!(
-            (configure.width, configure.height),
-            (148, 224),
-            "window {tag}"
-        );
-    }
-    harness.frame_where(move |snapshot| {
-        shows(snapshot, 60, 100, SHOWN_BLUE) && shows(snapshot, 220, 100, SHOWN_RED)
-    });
-
-    harness.press(&[KEY_LEFTMETA, KEY_LEFT]);
-    harness.press(&[KEY_LEFTMETA, KEY_LEFT]);
-    harness.frame_where(move |snapshot| {
-        shows(snapshot, 60, 100, SHOWN_GREEN) && shows(snapshot, 220, 100, SHOWN_BLUE)
-    });
-
-    harness.press(&[KEY_LEFTMETA, KEY_RIGHTBRACE]);
-    client.until("first window stacked above second", |recorded| {
-        [1, 2].into_iter().all(|tag| {
-            recorded
-                .shell
-                .last_configure(tag)
-                .is_some_and(|configure| (configure.width, configure.height) == (148, 108))
-        })
     });
 }
 

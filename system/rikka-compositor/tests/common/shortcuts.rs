@@ -1,25 +1,17 @@
 use std::time::Instant;
 
 use rikka_seam::net::{SocketClient, socket_path_for};
-use rikka_seam::{EventQueue, Request, SeamClient};
-use rikka_session::shortcuts::{ACTIVATED, CAPABILITY, Shortcut};
-use rikka_session::workspaces;
+use rikka_seam::{EventQueue, Request};
 use serde::de::DeserializeOwned;
 
 use super::{PATIENCE, SOCKET};
 
 pub(crate) struct Announced {
-    seam: SocketClient,
+    _connection: SocketClient,
     events: EventQueue,
 }
 
 impl Announced {
-    pub(crate) fn listen() -> Self {
-        let (announced, _): (Self, serde_json::Value) =
-            Self::subscribe(Request::new(workspaces::CAPABILITY, workspaces::STATE));
-        announced
-    }
-
     pub(crate) fn subscribe<T: DeserializeOwned>(barrier: Request) -> (Self, T) {
         let path = socket_path_for(SOCKET).expect("runtime directory set");
         let seam = SocketClient::connect(path).expect("session seam socket connects");
@@ -30,24 +22,13 @@ impl Announced {
             .blocking_wait()
             .and_then(|payload| payload.decode())
             .expect("session seam reply after subscribing");
-        (Self { seam, events }, reply)
-    }
-
-    pub(crate) fn client(&self) -> SeamClient {
-        self.seam.client()
-    }
-
-    pub(crate) fn next(&mut self, what: &str) -> Shortcut {
-        self.heard(CAPABILITY, ACTIVATED, what)
-    }
-
-    pub(crate) fn heard<T: DeserializeOwned>(
-        &mut self,
-        capability: &str,
-        name: &str,
-        what: &str,
-    ) -> T {
-        self.until(capability, name, what, |_: &T| true)
+        (
+            Self {
+                _connection: seam,
+                events,
+            },
+            reply,
+        )
     }
 
     pub(crate) fn until<T: DeserializeOwned>(

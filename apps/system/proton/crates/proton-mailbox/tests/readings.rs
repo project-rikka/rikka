@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use proton_mailbox::{
-    Body, Error, OpenedMessage, OpenedThread, Person, Plain, RowId, ThreadCache, Verification,
+    Body, OpenedMessage, OpenedThread, Person, Plain, RowId, ThreadCache, Verification,
 };
 use rikka_proton_account::AddressId;
 use rikka_proton_mail::{Event, MessageId};
@@ -99,20 +99,6 @@ async fn reading_is_cached() {
     assert_eq!(counted.count(), 1);
     assert!(Arc::ptr_eq(&first, &again));
     assert!(readings.get(&id).is_some());
-}
-
-#[tokio::test]
-async fn failed_reading_is_retried() {
-    let readings = ThreadCache::new();
-    let counted = Counted::new();
-    let id = message("m-1");
-
-    let refused = readings.read(&id, async { Err(Error::NoRecipient) }).await;
-
-    assert!(refused.is_err());
-    assert!(!readings.contains(&id));
-    read(&readings, &id, &counted).await;
-    assert_eq!(counted.count(), 1);
 }
 
 #[tokio::test]

@@ -23,10 +23,6 @@ rikka_library(
 
 rikka_test(
     name = "main",
-    compile_data = [
-        "//crates/model/rikka-mmd:assets/mmd/miku.pmx",
-        "//crates/model/rikka-mmd:assets/mmd/motion.vmd",
-    ],
     gpu = True,
     limit = 300,
     shared = True,
@@ -34,11 +30,8 @@ rikka_test(
         ":rikka-physics-cloth",
         "//crates/foundation/rikka-sync",
         "//crates/graphics/rikka-gpu",
-        "//crates/model/rikka-humanoid",
-        "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
         "//crates/physics/rikka-physics-tailor",
-        "@crates//:bytemuck",
         "@crates//:glam",
         "@crates//:tracing-subscriber",
     ],

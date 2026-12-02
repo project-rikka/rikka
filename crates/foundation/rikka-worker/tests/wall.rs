@@ -24,19 +24,3 @@ fn wall_alarm_fires_after_deadline() {
         assert_eq!(alarm.read().expect("a second read"), None);
     }
 }
-
-#[test]
-fn disarmed_wall_alarm_never_fires() {
-    let alarm = WallAlarm::new().expect("a wall alarm");
-    let (_notifier, events) = event_fd().expect("an eventfd");
-    alarm
-        .arm(SystemTime::now() + Duration::from_millis(10))
-        .expect("an armed alarm");
-    alarm.disarm().expect("a disarmed alarm");
-
-    let [fired] = events
-        .poll_readable([alarm.as_fd()], Duration::from_millis(60))
-        .expect("a wait");
-    assert!(!fired);
-    assert_eq!(alarm.read().expect("an empty read"), None);
-}

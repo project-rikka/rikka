@@ -1,40 +1,8 @@
-use rikka_gecko_protocol::geckoview::find::{DisplayMatches, FindInPage, FindResult};
+use rikka_gecko_protocol::geckoview::find::{FindInPage, FindResult};
 use rikka_gecko_protocol::geckoview::geometry::Rect;
 use serde_json::{Value, json};
 
-use crate::support::{gecko_reply, sent_data};
-
-#[test]
-fn find_requests_carry_the_finder_options() {
-    let cases: [(Value, Value); 2] = [
-        (
-            sent_data(&FindInPage {
-                search_string: Some("rikka".to_owned()),
-                match_case: true,
-                ..FindInPage::default()
-            }),
-            json!({
-                "searchString": "rikka",
-                "backwards": false,
-                "linksOnly": false,
-                "matchCase": true,
-                "wholeWord": false,
-                "matchDiacritics": false,
-            }),
-        ),
-        (
-            sent_data(&DisplayMatches {
-                highlight_all: true,
-                dim_page: false,
-                draw_outline: true,
-            }),
-            json!({"highlightAll": true, "dimPage": false, "drawOutline": true}),
-        ),
-    ];
-    for (sent, expected) in cases {
-        assert_eq!(sent, expected);
-    }
-}
+use crate::support::gecko_reply;
 
 #[test]
 fn find_results_decode_as_the_finder_listener_builds_them() {

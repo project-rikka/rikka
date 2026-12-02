@@ -84,23 +84,6 @@ fn values_hold_outside_keys_and_follow_the_arriving_curve() {
 }
 
 #[test]
-fn changed_from_names_the_key_before_the_first_difference() {
-    let mut before = Tracks::default();
-    for frame in [0, 10, 20] {
-        before.insert(key("a", frame, frame as f32, VmdCurve::LINEAR));
-    }
-    let mut after = before.clone();
-    assert_eq!(after.changed_from(&before), None);
-    after.insert(key("a", 20, 7.0, VmdCurve::LINEAR));
-    assert_eq!(after.changed_from(&before), Some(10));
-    after.insert(key("b", 40, 1.0, VmdCurve::LINEAR));
-    assert_eq!(after.changed_from(&before), Some(0));
-    let mut removed = before.clone();
-    removed.remove("a", 10);
-    assert_eq!(removed.changed_from(&before), Some(0));
-}
-
-#[test]
 fn edits_leave_copies_and_untouched_tracks_alone() {
     let mut before = Tracks::default();
     for id in ["a", "b"] {

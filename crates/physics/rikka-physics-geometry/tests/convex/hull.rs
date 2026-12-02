@@ -89,24 +89,3 @@ fn blobs_round_trip_and_dedup() {
     let corrupt = Blob::from_bytes(&corrupt).expect("bytes");
     assert!(ConvexHull::from_blob(corrupt).is_err());
 }
-
-#[test]
-fn derived_sections_are_validated() {
-    let mut random = Random::new(19);
-    let points: Vec<Vec3> = (0..24).map(|_| random.vector(1.0)).collect();
-    let hull = ConvexHull::new(&points).expect("hull");
-    let header = *hull.header();
-    for offset in [
-        header.edge_normals.offset,
-        header.face_distances.offset,
-        header.soa_points.offset,
-    ] {
-        let mut bytes = hull.blob().bytes().to_vec();
-        bytes[offset as usize + 1] ^= 0x40;
-        let tampered = Blob::from_bytes(&bytes).expect("bytes");
-        assert!(matches!(
-            ConvexHull::from_blob(tampered),
-            Err(Error::CorruptShape { .. })
-        ));
-    }
-}

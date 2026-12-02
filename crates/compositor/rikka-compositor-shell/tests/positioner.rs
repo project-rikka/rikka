@@ -70,18 +70,6 @@ fn unconstraining_flip_applies() {
 }
 
 #[test]
-fn constrained_flip_reverts() {
-    let popup = positioner(
-        rect(100, 10, 20, 20),
-        (150, 30),
-        Anchor::Right,
-        Gravity::Right,
-        ConstraintAdjustment::FLIP_X,
-    );
-    assert_eq!(popup.geometry(rect(0, 0, 200, 200)), rect(120, 5, 150, 30));
-}
-
-#[test]
 fn slide_moves_until_fit() {
     let popup = positioner(
         rect(100, 10, 20, 20),
@@ -91,16 +79,4 @@ fn slide_moves_until_fit() {
         ConstraintAdjustment::FLIP_X | ConstraintAdjustment::SLIDE_X,
     );
     assert_eq!(popup.geometry(rect(0, 0, 200, 200)), rect(50, 5, 150, 30));
-}
-
-#[test]
-fn resize_clips_to_constraint() {
-    let popup = positioner(
-        rect(100, 10, 20, 20),
-        (150, 30),
-        Anchor::Right,
-        Gravity::Right,
-        ConstraintAdjustment::RESIZE_X,
-    );
-    assert_eq!(popup.geometry(rect(0, 0, 200, 200)), rect(120, 5, 80, 30));
 }

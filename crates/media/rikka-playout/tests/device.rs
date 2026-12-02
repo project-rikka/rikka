@@ -74,19 +74,3 @@ fn late_packets_play_instead_of_concealment() {
         );
     }
 }
-
-#[test]
-fn clean_network_never_conceals() {
-    let run = simulate_device(
-        Network::steady(),
-        Device::with_quantum(1024),
-        PACKETS,
-        silent_tail(PACKETS),
-        SECONDS,
-    );
-
-    let span = speech_span(&run.speech);
-    assert!(span.iter().all(|kind| *kind == SpeechType::Speech));
-    assert!(run.underruns.is_empty());
-    assert_eq!(count_glitches(&run.played), 0);
-}

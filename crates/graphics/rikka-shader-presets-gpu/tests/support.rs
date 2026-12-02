@@ -150,11 +150,6 @@ impl Shot {
             f32::from(self.0[i + 2]),
         )
     }
-
-    pub(crate) fn brightness(&self, x: std::ops::Range<u32>, y: u32) -> f32 {
-        let count = x.len() as f32;
-        x.map(|x| self.at(x, y).element_sum()).sum::<f32>() / count
-    }
 }
 
 pub(crate) fn encoded(linear: Vec3) -> Vec3 {

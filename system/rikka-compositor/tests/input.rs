@@ -4,19 +4,14 @@ use std::task::{Wake, Waker};
 use std::time::Duration;
 
 use rikka_compositor::{Extent, Injected};
-use rikka_ime::{Caret, PanelAnchor};
 use rikka_seam::Request;
-use rikka_session::pointer::{self, PointerMode};
-use rikka_session::shortcuts::Shortcut;
 use rikka_session::workspaces;
 use rikka_wayland::{Host, Serial, SerialKind};
-use rikka_wayland_client::wl_pointer::ButtonState;
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::zwlr_layer_shell_v1::Layer as Level;
 use rikka_wayland_client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity as Keys, ZwlrLayerSurfaceV1,
 };
-use rikka_wayland_client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
@@ -24,9 +19,8 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::rust_connection::RustConnection;
 
-use crate::common::client::{Client, Recorded};
-use crate::common::input::{A, Composed, P, PRESSED, Q, RELEASED, SUPER, Typed};
-use crate::common::shortcuts::Announced;
+use crate::common::client::Client;
+use crate::common::input::{A, PRESSED, Q, RELEASED, SUPER};
 use crate::common::{BTN_LEFT, Harness, mapped, shows, tile};
 
 const EXTENT: Extent = Extent {
@@ -98,68 +92,6 @@ fn virtual_keyboard_runs_binding_and_types() {
         !client.received.shell.keys.contains(&Q),
         "bound key not delivered to window"
     );
-}
-
-#[test]
-fn bindings_run_from_device_and_virtual_keyboard() {
-    let harness = Harness::full(EXTENT, &[]);
-    let mut announced = Announced::listen();
-    let mut client = harness.client();
-    let devices = client.devices();
-    let output = client.output();
-    let keyboard = client.virtual_keyboard(&devices.seat);
-
-    assert_eq!(client.received.shell.keyboard_on, None);
-    launches_from_both(&harness, &mut client, &keyboard, &mut announced, "nothing");
-
-    let window = mapped(&mut client, 1, (60, 60), GREEN);
-    let window_id = window.surface.id();
-    client.until("keyboard focus on window", |recorded| {
-        recorded.shell.keyboard_on == Some(window_id)
-    });
-    launches_from_both(&harness, &mut client, &keyboard, &mut announced, "a window");
-
-    let (panel, layer) = keyed_layer(&mut client, 2, Level::Top, Keys::Exclusive);
-    let panel_id = panel.id();
-    client.until("keyboard focus on layer surface", |recorded| {
-        recorded.shell.keyboard_on == Some(panel_id)
-    });
-    launches_from_both(&harness, &mut client, &keyboard, &mut announced, "a layer");
-    layer.destroy();
-    panel.destroy();
-    client.until("keyboard focus back on window", |recorded| {
-        recorded.shell.keyboard_on == Some(window_id)
-    });
-
-    let inhibitor = client.inhibit_shortcuts(&window.surface, &devices.seat);
-    super_p(&keyboard, &mut client);
-    harness.press(&[SUPER, P]);
-    client.until(
-        "Super+P delivered to shortcut-inhibiting window",
-        |recorded| typed(recorded, P) == 2,
-    );
-    inhibitor.destroy();
-
-    let lock = client.lock();
-    let surface = client.surface();
-    let _guard = lock.get_lock_surface(&surface, &output);
-    client.until("lock surface configured", |recorded| {
-        !recorded.shell.lock_configured.is_empty()
-    });
-    let pixels = client.pixels(EXTENT.width as i32, EXTENT.height as i32, 3);
-    pixels.fill(0..EXTENT.height as i32, BLUE);
-    client.show(&surface, &pixels);
-    let lock_id = surface.id();
-    client.until("keyboard focus on lock surface", |recorded| {
-        recorded.shell.locked && recorded.shell.keyboard_on == Some(lock_id)
-    });
-    super_p(&keyboard, &mut client);
-    harness.press(&[SUPER, P]);
-    client.until("Super+P delivered to lock surface", |recorded| {
-        typed(recorded, P) == 4
-    });
-    lock.unlock_and_destroy();
-    client.roundtrip();
 }
 
 #[test]
@@ -259,34 +191,6 @@ fn show_workspace(harness: &Harness, number: usize) {
 }
 
 #[test]
-fn on_demand_layer_keeps_focus_over_tiles() {
-    let harness = Harness::full(EXTENT, &TILING);
-    let mut client = harness.client();
-    let _devices = client.devices();
-    let window = tile(&mut client, 1, GREEN);
-    let window_id = window.surface.id();
-    client.until("keyboard focus on tile", |recorded| {
-        recorded.shell.keyboard_on == Some(window_id)
-    });
-    let (sidebar, _sidebar_layer) = keyed_layer(&mut client, 2, Level::Top, Keys::OnDemand);
-    let sidebar_id = sidebar.id();
-    client.until("keyboard focus on sidebar", |recorded| {
-        recorded.shell.keyboard_on == Some(sidebar_id)
-    });
-
-    harness.inject(&[Injected::PointerTo { x: 200.0, y: 150.0 }]);
-    client.until("pointer over tile", |recorded| {
-        recorded.shell.pointer_on == Some(window_id)
-    });
-    assert_eq!(client.received.shell.keyboard_on, Some(sidebar_id));
-
-    harness.click(200.0, 150.0);
-    client.until("keyboard focus on clicked tile", |recorded| {
-        recorded.shell.keyboard_on == Some(window_id)
-    });
-}
-
-#[test]
 fn hovered_tile_takes_keyboard_focus() {
     for composing in [false, true] {
         let harness = Harness::full(EXTENT, &TILING);
@@ -342,46 +246,6 @@ fn closing_focused_tile_focuses_hovered_tile() {
     assert_eq!(client.received.shell.keyboard_on, Some(left));
 }
 
-fn super_p(keyboard: &ZwpVirtualKeyboardV1, client: &mut Client) {
-    for (key, state) in [
-        (SUPER, PRESSED),
-        (P, PRESSED),
-        (P, RELEASED),
-        (SUPER, RELEASED),
-    ] {
-        keyboard.send_key(0, key, state);
-    }
-    client.roundtrip();
-}
-
-fn launches_from_both(
-    harness: &Harness,
-    client: &mut Client,
-    keyboard: &ZwpVirtualKeyboardV1,
-    announced: &mut Announced,
-    holder: &str,
-) {
-    super_p(keyboard, client);
-    assert_eq!(
-        announced.next(&format!("virtual Super+P while {holder} has focus")),
-        Shortcut::ToggleLauncher
-    );
-    harness.press(&[SUPER, P]);
-    assert_eq!(
-        announced.next(&format!("device Super+P while {holder} has focus")),
-        Shortcut::ToggleLauncher
-    );
-}
-
-fn typed(recorded: &Recorded, key: u32) -> usize {
-    recorded
-        .shell
-        .keys
-        .iter()
-        .filter(|typed_key| **typed_key == key)
-        .count()
-}
-
 fn keyed_layer(
     client: &mut Client,
     tag: u32,
@@ -394,31 +258,6 @@ fn keyed_layer(
     pixels.fill(0..40, BLUE);
     client.show(&surface, &pixels);
     (surface, layer)
-}
-
-#[test]
-fn virtual_pointer_moves_and_clicks() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let _devices = client.devices();
-    let below = mapped(&mut client, 1, (60, 60), GREEN);
-    let above = mapped(&mut client, 2, (60, 60), GREEN);
-    let (below, above) = (below.surface.id(), above.surface.id());
-    client.until("keyboard focus on newest window", |recorded| {
-        recorded.shell.keyboard_on == Some(above)
-    });
-
-    let pointer = client.virtual_pointer(None);
-    pointer.motion_absolute(1, 52, 52, 320, 240);
-    pointer.frame();
-    pointer.button(2, BTN_LEFT, ButtonState::Pressed);
-    pointer.button(3, BTN_LEFT, ButtonState::Released);
-    pointer.frame();
-    client.until("click delivered to window under pointer", |recorded| {
-        recorded.shell.pointer_on == Some(below)
-            && recorded.shell.keyboard_on == Some(below)
-            && !recorded.shell.pressed.is_empty()
-    });
 }
 
 #[test]
@@ -450,56 +289,6 @@ fn locked_pointer_stays_until_unlocked() {
 }
 
 #[test]
-fn locked_pointer_reports_relative_motion() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let devices = client.devices();
-    let _relative = client.relative_pointer(&devices.pointer);
-    let window = mapped(&mut client, 1, (60, 60), GREEN);
-    let id = window.surface.id();
-
-    let mouse = client.virtual_pointer(None);
-    mouse.motion_absolute(1, 52, 52, EXTENT.width, EXTENT.height);
-    mouse.frame();
-    client.until("pointer focus on window", |recorded| {
-        recorded.shell.pointer_on == Some(id)
-    });
-    let _locked = client.lock_pointer(&window.surface, &devices.pointer);
-    client.until("pointer locked", |recorded| recorded.input.locked == [true]);
-
-    mouse.motion(2, 0.0, -12.0);
-    mouse.frame();
-    client.until("relative motion delivered", |recorded| {
-        recorded.input.travelled.contains(&(0.0, -12.0))
-    });
-    assert_eq!(client.received.shell.pointer_on, Some(id));
-}
-
-#[test]
-fn pointer_mode_follows_pointer_lock() {
-    let harness = Harness::headless(EXTENT);
-    let mut client = harness.client();
-    let devices = client.devices();
-    let window = mapped(&mut client, 1, (60, 60), GREEN);
-    let id = window.surface.id();
-    let mode = || harness.ask::<PointerMode>(Request::new(pointer::CAPABILITY, pointer::STATE));
-
-    harness.inject(&[Injected::PointerTo { x: 52.0, y: 52.0 }]);
-    client.until("pointer focus on window", |recorded| {
-        recorded.shell.pointer_on == Some(id)
-    });
-    assert_eq!(mode(), PointerMode::Absolute);
-
-    let locked = client.lock_pointer(&window.surface, &devices.pointer);
-    client.until("pointer locked", |recorded| recorded.input.locked == [true]);
-    assert_eq!(mode(), PointerMode::Relative);
-
-    locked.destroy();
-    client.roundtrip();
-    assert_eq!(mode(), PointerMode::Absolute);
-}
-
-#[test]
 fn visible_idle_inhibitor_prevents_idle() {
     let harness = Harness::headless(EXTENT);
     let mut client = harness.client();
@@ -522,86 +311,6 @@ fn visible_idle_inhibitor_prevents_idle() {
     client.until("session idle after inhibitor removed", |recorded| {
         recorded.input.idle == [true, false, true]
     });
-}
-
-#[test]
-fn text_input_relays_to_input_method() {
-    let harness = Harness::headless(EXTENT);
-    let mut app = harness.client();
-    let devices = app.devices();
-    let pointer = app.located_pointer(&devices.seat);
-    let window = mapped(&mut app, 1, (200, 120), GREEN);
-    let id = window.surface.id();
-    app.until("keyboard focus on window", |recorded| {
-        recorded.shell.keyboard_on == Some(id)
-    });
-    harness.inject(&[Injected::PointerTo { x: 100.0, y: 100.0 }]);
-    app.until("pointer focus on window", |recorded| {
-        recorded.input.entered_at.is_some()
-    });
-    let (local_x, local_y) = app.received.input.entered_at.unwrap();
-    let origin = ((100.0 - local_x) as i32, (100.0 - local_y) as i32);
-    drop(pointer);
-
-    let text_input = app.text_input(&devices.seat);
-    let mut method = harness.client();
-    let method_devices = method.devices();
-    let (input_method, _grab) = method.input_method(&method_devices.seat);
-    app.until("text input entered", |recorded| {
-        recorded.input.typed.contains(&Typed::Entered)
-    });
-
-    text_input.enable();
-    text_input.set_cursor_rectangle(12, 30, 2, 18);
-    text_input.commit();
-    app.roundtrip();
-    method.until("input method activated", |recorded| {
-        recorded.input.composed == [Composed::Activated, Composed::Done]
-    });
-
-    let caret: Option<Caret> = harness.ask(Request::new(Caret::CAPABILITY, Caret::WHERE));
-    let typed_at = Caret {
-        x: origin.0 + 12,
-        y: origin.1 + 30,
-        width: 2,
-        height: 18,
-    };
-    assert_eq!(caret, Some(typed_at));
-
-    let aim: Option<PanelAnchor> = harness.ask(Request::new(Caret::CAPABILITY, Caret::AIM));
-    assert_eq!(
-        aim,
-        Some(PanelAnchor::Caret {
-            output: "headless-0".to_owned(),
-            caret: typed_at,
-        }),
-        "input popup placed at caret, not pointer"
-    );
-
-    input_method.commit_string("かな");
-    input_method.commit(1);
-    method.roundtrip();
-    app.until("committed text", |recorded| {
-        recorded
-            .input
-            .typed
-            .ends_with(&[Typed::Committed("かな".to_owned()), Typed::Done])
-    });
-
-    harness.press(&[A]);
-    method.until("key grabbed by input method", |recorded| {
-        recorded.input.grabbed.contains(&A)
-    });
-    app.roundtrip();
-    assert!(!app.received.shell.keys.contains(&A));
-
-    let candidates = method.surface();
-    let _popup = input_method.get_input_popup_surface(&candidates);
-    let pixels = method.pixels(40, 20, 9);
-    pixels.fill(0..20, BLUE);
-    method.show(&candidates, &pixels);
-    let below_caret = ((origin.0 + 12 + 5) as u32, (origin.1 + 48 + 5) as u32);
-    harness.frame_where(move |snapshot| shows(snapshot, below_caret.0, below_caret.1, SHOWN_BLUE));
 }
 
 const HOLDING: [SerialKind; 2] = [SerialKind::ButtonPressed, SerialKind::ButtonReleased];

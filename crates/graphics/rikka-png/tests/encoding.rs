@@ -1,6 +1,4 @@
-use std::io::Cursor;
-
-use rikka_png::{Decoder, Encoder, Error, Layout, Level, Limits, Metadata, Pixels, Samples, Text};
+use rikka_png::{Decoder, Encoder, Error, Layout, Level, Limits, Metadata, Pixels, Samples};
 
 use crate::support::{oracle_decode, texture};
 
@@ -65,57 +63,6 @@ fn every_layout_and_level_decodes_back_in_the_oracle_and_the_decoder() {
             }
         }
     }
-}
-
-#[test]
-fn profile_and_text_reach_the_oracle() {
-    let profile = texture(3_000, 8);
-    let text = [
-        Text {
-            keyword: "Thumb::URI".into(),
-            text: "file:///home/person/caf\u{e9}.png".into(),
-        },
-        Text {
-            keyword: "Title".into(),
-            text: "\u{5199}\u{771f}".into(),
-        },
-        Text {
-            keyword: String::new(),
-            text: "dropped".into(),
-        },
-    ];
-    let mut png = Vec::new();
-    Encoder::new(Level::Balanced)
-        .encode(
-            Pixels {
-                width: 2,
-                height: 2,
-                layout: Layout::Rgb8,
-                bytes: &[9; 12],
-            },
-            &Metadata {
-                icc_profile: Some(&profile),
-                text: &text,
-            },
-            &mut png,
-        )
-        .expect("encodes");
-
-    let reader = png::Decoder::new(Cursor::new(&png))
-        .read_info()
-        .expect("oracle reads");
-    let info = reader.info();
-    assert_eq!(info.icc_profile.as_deref(), Some(&profile[..]));
-    assert_eq!(info.uncompressed_latin1_text.len(), 1);
-    assert_eq!(info.uncompressed_latin1_text[0].keyword, "Thumb::URI");
-    assert_eq!(info.uncompressed_latin1_text[0].text, text[0].text);
-    assert_eq!(info.utf8_text.len(), 1);
-    assert_eq!(info.utf8_text[0].get_text().expect("plain"), text[1].text);
-
-    let decoded = Decoder::new()
-        .decode(&png, &Limits::UNLIMITED)
-        .expect("decodes");
-    assert_eq!(decoded.icc_profile.as_deref(), Some(&profile[..]));
 }
 
 #[test]

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use rikka_proton_account::Account;
-use rikka_proton_api::base64;
 use rikka_proton_calendar::CalendarClient;
 use rikka_proton_mail::MailClient;
 use rikka_proton_pgp::{Pgp, PrivateKey, SessionKey};
@@ -81,10 +80,6 @@ pub(crate) fn calendar_fixture(pgp: &Pgp, address_key: &PrivateKey) -> CalendarF
         bootstrap,
         passphrases: json!({"Code": 1000, "Passphrases": [current, old]}),
     }
-}
-
-pub(crate) fn base64_bytes(text: &str) -> Vec<u8> {
-    base64::decode(text).unwrap()
 }
 
 pub(crate) struct SignedIn {

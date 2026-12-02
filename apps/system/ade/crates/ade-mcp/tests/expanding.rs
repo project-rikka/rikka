@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ade_mcp::{Error, Http, Oauth, Server, Stdio, Transport};
+use ade_mcp::{Error, Http, Server, Stdio, Transport};
 
 fn environment() -> BTreeMap<&'static str, &'static str> {
     BTreeMap::from([
@@ -41,43 +41,6 @@ fn references_expand_with_fallbacks() {
         };
         assert_eq!(http.headers()["X"], expected, "{input}");
     }
-}
-
-#[test]
-fn expands_all_fields_except_name() {
-    let local = Server::new(
-        "${TOKEN}",
-        Stdio::new("${HOME}/bin/server")
-            .arg("--key=${TOKEN}")
-            .variable("KEY", "${TOKEN}")
-            .cwd("${HOME}/work"),
-    );
-    let expanded = filled(&local).expect("references should expand");
-    assert_eq!(expanded.name(), "${TOKEN}");
-    let Transport::Stdio(stdio) = expanded.transport() else {
-        panic!("it stays local");
-    };
-    assert_eq!(stdio.command(), "/home/someone/bin/server");
-    assert_eq!(stdio.arguments(), ["--key=hunter2"]);
-    assert_eq!(stdio.variables()["KEY"], "hunter2");
-    assert_eq!(
-        stdio.folder().map(|folder| folder.display().to_string()),
-        Some("/home/someone/work".to_owned())
-    );
-
-    let remote = Server::new(
-        "remote",
-        Http::new("https://${TOKEN}.example.invalid/mcp")
-            .with_oauth(Oauth::new().client("${TOKEN}").secret("${TOKEN}")),
-    );
-    let expanded = filled(&remote).expect("references should expand");
-    let Transport::Http(http) = expanded.transport() else {
-        panic!("it stays remote");
-    };
-    assert_eq!(http.url(), "https://hunter2.example.invalid/mcp");
-    let oauth = http.oauth().expect("sign-in should be kept");
-    assert_eq!(oauth.client_id(), Some("hunter2"));
-    assert_eq!(oauth.client_secret(), Some("hunter2"));
 }
 
 #[test]

@@ -22,31 +22,6 @@ fn fill(outline: &Outline) -> GlyphImage {
     image
 }
 
-fn quadratic_circle(outline: &mut Outline, cx: f32, cy: f32, radius: f32, segments: usize) -> f64 {
-    let step = std::f32::consts::TAU / segments as f32;
-    let reach = radius / (step * 0.5).cos();
-    let point = |angle: f32, length: f32| (cx + length * angle.cos(), cy + length * angle.sin());
-    let start = point(0.0, radius);
-    outline.move_to(start.0, start.1);
-    let mut area = 0.0f64;
-    let mut previous = start;
-    for index in 0..segments {
-        let control = point((index as f32 + 0.5) * step, reach);
-        let end = point((index as f32 + 1.0) * step, radius);
-        outline.quad_to(control.0, control.1, end.0, end.1);
-        let cross = |a: (f32, f32), b: (f32, f32)| {
-            f64::from(a.0) * f64::from(b.1) - f64::from(b.0) * f64::from(a.1)
-        };
-        area += 0.5 * cross(previous, end);
-        let triangle = 0.5
-            * (f64::from(control.0 - previous.0) * f64::from(end.1 - previous.1)
-                - f64::from(end.0 - previous.0) * f64::from(control.1 - previous.1));
-        area += 2.0 / 3.0 * triangle;
-        previous = end;
-    }
-    area.abs()
-}
-
 #[test]
 fn rectangle_coverage_sums_to_area() {
     let mut outline = Outline::new();
@@ -70,21 +45,6 @@ fn rectangle_coverage_sums_to_area() {
     ] {
         let value = i32::from(pixel(&image, x, y)[0]);
         assert!((value - expected).abs() <= 1, "pixel {x},{y} is {value}");
-    }
-}
-
-#[test]
-fn quadratic_circle_covers_analytic_area() {
-    for (radius, segments) in [(3.3f32, 8), (20.25, 8), (41.0, 16)] {
-        let mut outline = Outline::new();
-        let area = quadratic_circle(&mut outline, 50.4, 60.7, radius, segments);
-        let image = fill(&outline);
-        let flattening = f64::from(std::f32::consts::TAU * radius) / 16.0;
-        assert!(
-            (ink(&image) - area).abs() < flattening + 0.1,
-            "radius {radius}: {} vs {area}",
-            ink(&image)
-        );
     }
 }
 

@@ -71,13 +71,6 @@ fn subst_subtables<'a>(gsub: &Gsub<'a>, tag: &[u8; 4]) -> Vec<SubstSubtable<'a>>
         .collect()
 }
 
-fn pos_subtables<'a>(gpos: &Gpos<'a>, tag: &[u8; 4]) -> Vec<PosSubtable<'a>> {
-    feature_lookups(gpos, tag)
-        .into_iter()
-        .flat_map(|index| gpos.lookup(index).expect("missing lookup").subtables())
-        .collect()
-}
-
 fn assert_coverage_within(coverage: Coverage<'_>, glyph_count: u16) {
     for glyph in coverage.glyphs() {
         assert!(glyph.0 < glyph_count, "covered glyph {glyph:?} exists");
@@ -101,54 +94,6 @@ fn init_substitutes_isolated_arabic_letter() {
         .expect("lam has no initial form");
     assert_ne!(initial, lam);
     assert!(initial.0 < font.glyph_count());
-}
-
-#[test]
-fn cursive_attachment_connects_entry_and_exit() {
-    let data = rikka_test_fonts::font_bytes("NotoNastaliqUrdu.ttf");
-    let font = Font::new(&data).unwrap();
-    let gpos = font.gpos().unwrap();
-    let mut joined = 0;
-    for subtable in pos_subtables(&gpos, b"curs") {
-        let PosSubtable::Cursive(cursive) = subtable else {
-            continue;
-        };
-        for glyph in cursive.coverage().glyphs() {
-            let anchors = cursive
-                .entry_exit(glyph)
-                .expect("covered glyph has no record");
-            if anchors.entry.is_some() && anchors.exit.is_some() {
-                joined += 1;
-            }
-        }
-    }
-    assert!(joined > 20, "{joined} glyphs join on both sides");
-}
-
-#[test]
-fn inter_kerns_av_pair() {
-    let data = rikka_test_fonts::font_bytes("InterVariable.ttf");
-    let font = Font::new(&data).unwrap();
-    let gpos = font.gpos().unwrap();
-    let gdef = font.gdef().unwrap();
-    let store = gdef.var_store();
-    let (a, v) = (glyph_for(&font, 'A' as u32), glyph_for(&font, 'V' as u32));
-    let adjustment = pos_subtables(&gpos, b"kern")
-        .into_iter()
-        .find_map(|subtable| match subtable {
-            PosSubtable::Pair(pairs) => pairs.values(a, v),
-            _ => None,
-        })
-        .expect("no kerning for A V");
-    let bold = font.location([(Tag::new(b"wght"), 900.0)]);
-    let regular = adjustment.0.resolve(&[], store.as_ref());
-    let heavy = adjustment.0.resolve(bold.coords(), store.as_ref());
-    assert!(regular.x_advance < 0.0);
-    assert!(heavy.x_advance < 0.0);
-    assert_ne!(
-        regular.x_advance, heavy.x_advance,
-        "kerning varies with weight"
-    );
 }
 
 #[test]

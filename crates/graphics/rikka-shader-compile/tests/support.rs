@@ -1,11 +1,9 @@
-use rikka_gpu::{Filtering, Pixels};
 use rikka_renderer::{Node, Renderer, Scene};
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::{Vec2, Vec3, Vec4};
 use rikka_renderer_3d::{
-    Background, Camera, Draw, Frame, Indices, Light, MaterialDesc, MaterialId, MaterialTemplate,
-    MeshData, MeshId, Outline, ShaderCompiler, ShadowQuality, TextureBinding, ToneMapping,
-    ViewportConfig,
+    Background, Camera, Draw, Frame, Indices, Light, MaterialDesc, MaterialId, MeshData, MeshId,
+    Outline, ShaderCompiler, ShadowQuality, ToneMapping, ViewportConfig,
 };
 use rikka_shader_compile::Material;
 use rikka_shader_graph::{Graph, Library};
@@ -34,25 +32,6 @@ pub(crate) fn quad(renderer: &mut Renderer, half: f32) -> MeshId {
         .expect("a quad")
 }
 
-pub(crate) fn texture(
-    renderer: &mut Renderer,
-    width: u32,
-    height: u32,
-    texel: impl Fn(u32, u32) -> [u8; 4],
-) -> TextureBinding {
-    let mut data = Vec::with_capacity((width * height * 4) as usize);
-    for y in 0..height {
-        for x in 0..width {
-            data.extend(texel(x, y));
-        }
-    }
-    let id = renderer
-        .textures()
-        .create(Pixels::rgba8(width, height, data))
-        .expect("a texture");
-    TextureBinding::new(id, Filtering::NearestClamp)
-}
-
 pub(crate) fn looked(frame: &mut Frame) {
     let mut look = rikka_test_renderer_3d::minimal_look();
     let sky = rikka_test_renderer_3d::sky_of(&mut look);
@@ -60,22 +39,6 @@ pub(crate) fn looked(frame: &mut Frame) {
     sky.moon = 0.0;
     rikka_test_renderer_3d::exposure_mut(&mut look).adaptation = 0.0;
     frame.look(look);
-}
-
-pub(crate) fn encoded(linear: f32) -> i32 {
-    let c = linear.clamp(0.0, 1.0);
-    let srgb = match c <= 0.003_130_8 {
-        true => c * 12.92,
-        false => 1.055 * c.powf(1.0 / 2.4) - 0.055,
-    };
-    (srgb * 255.0).round() as i32
-}
-
-pub(crate) fn near(found: [i32; 3], expected: [i32; 3], tolerance: i32) -> bool {
-    found
-        .iter()
-        .zip(expected)
-        .all(|(found, expected)| (found - expected).abs() <= tolerance)
 }
 
 pub(crate) const SIZE: u32 = 64;
@@ -170,12 +133,4 @@ pub(crate) fn sphere(renderer: &mut Renderer) -> MeshId {
 pub(crate) fn sphere_of(renderer: &mut Renderer, materials: &[MaterialId], light: Vec3) -> Vec<u8> {
     let mesh = sphere(renderer);
     pixels(renderer, &lit(mesh, materials, light))
-}
-
-pub(crate) fn built(
-    renderer: &mut Renderer,
-    frame: &Frame,
-    template: &MaterialTemplate,
-) -> Vec<u8> {
-    rikka_test_renderer_3d::built(template, || pixels(renderer, frame))
 }

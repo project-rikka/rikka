@@ -20,11 +20,6 @@ rikka_library(
 
 rikka_test(
     name = "main",
-    compile_data = [
-        "tests/fixtures/hostile.html",
-        "tests/fixtures/index.html",
-        "tests/fixtures/news.html",
-    ],
     deps = [
         ":browser-reader",
         "@crates//:serde_json",
@@ -35,7 +30,6 @@ rikka_test(
     name = "machine",
     compile_data = [
         "tests/fixtures/hostile.html",
-        "tests/fixtures/index.html",
         "tests/fixtures/news.html",
     ],
     gecko = True,

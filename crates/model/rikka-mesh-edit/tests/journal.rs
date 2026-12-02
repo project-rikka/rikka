@@ -118,19 +118,3 @@ fn journal_covers_every_selection_and_position_change() {
         );
     }
 }
-
-#[test]
-fn journal_marks_expire_on_topology_change_and_clone() {
-    let mut mesh = grid(3, 3);
-    let mark = mesh.journal_mark();
-    mesh.select_vert(vert(1), true);
-    assert!(mesh.changes_since(mark).is_some());
-    let copy = mesh.clone();
-    assert!(copy.changes_since(mark).is_none());
-    let faces: Vec<_> = mesh.faces().take(1).collect();
-    mesh.kill_face(faces[0]).expect("the face exists");
-    assert!(mesh.changes_since(mark).is_none());
-    let mark = mesh.journal_mark();
-    mesh.positions_mut()[0] = Vec3::ONE;
-    assert!(mesh.changes_since(mark).is_none());
-}

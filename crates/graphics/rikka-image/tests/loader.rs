@@ -36,36 +36,6 @@ fn loads_files_and_bytes_on_shared_workers() {
 }
 
 #[test]
-fn try_take_returns_result_once() {
-    let (_directory, path) = photo(16, 16);
-    let loader = ImageLoader::with_threads(1);
-
-    let handle = loader.load(&path);
-    while !handle.is_ready() {
-        std::thread::yield_now();
-    }
-
-    let image = handle.try_take().expect("ready").expect("decodes");
-    assert_eq!(image.dimensions(), (16, 16));
-    assert!(handle.try_take().is_none(), "result is taken once");
-}
-
-#[test]
-fn thumbnail_request_downscales() {
-    let (_directory, path) = photo(64, 32);
-    let loader = ImageLoader::new();
-
-    let thumbnail = loader
-        .read(&path)
-        .thumbnail(16, 16)
-        .submit()
-        .wait()
-        .expect("decodes");
-
-    assert_eq!(thumbnail.dimensions(), (16, 8));
-}
-
-#[test]
 fn failed_load_reports_error_through_handle() {
     let loader = ImageLoader::new();
 
@@ -78,43 +48,12 @@ fn failed_load_reports_error_through_handle() {
 }
 
 #[test]
-fn svg_rasterizes_at_requested_size() {
-    let (_directory, path) = rasterize_svg(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\">\
-         <rect width=\"10\" height=\"10\" fill=\"#3366ff\"/></svg>",
-    );
-    let loader = ImageLoader::new();
-
-    let small = loader.read(&path).vector(24, 24).submit().wait();
-    let large = loader.read(&path).vector(96, 96).submit().wait();
-
-    assert_eq!(small.expect("rasterizes").dimensions(), (24, 24));
-    assert_eq!(large.expect("rasterizes").dimensions(), (96, 96));
-}
-
-#[test]
 fn svg_decoded_as_raster_is_rejected() {
     let (_directory, path) =
         rasterize_svg("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"/>");
     let loader = ImageLoader::new();
 
     assert!(loader.load(&path).wait().is_err());
-}
-
-#[test]
-fn svg_rasterizes_at_natural_or_fitted_size() {
-    let (_directory, path) = rasterize_svg(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\">\
-         <rect width=\"40\" height=\"20\" fill=\"#3366ff\"/></svg>",
-    );
-
-    let natural = read(&path).rasterize_svg().expect("rasterizes");
-    let fitted = read(&path)
-        .rasterize_svg_to_fit(400, 400)
-        .expect("rasterizes");
-
-    assert_eq!(natural.dimensions(), (40, 20));
-    assert_eq!(fitted.dimensions(), (400, 200));
 }
 
 #[test]

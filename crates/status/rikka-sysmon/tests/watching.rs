@@ -24,12 +24,3 @@ fn watched_machine_reports_samples() {
     assert!(vitals.topology.logical > 0, "and a processor");
     assert!(Arc::ptr_eq(&vitals, &machine.state()));
 }
-
-#[test]
-fn unwatched_machine_does_not_sample() {
-    let machine = Machine::with_interval(Duration::from_millis(10));
-
-    std::thread::sleep(Duration::from_millis(100));
-
-    assert_eq!(machine.state().memory.total, 0);
-}

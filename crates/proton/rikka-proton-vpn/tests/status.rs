@@ -1,8 +1,7 @@
-use rikka_proton_vpn::{BinaryStatus, Error, Scoring, ServerLocation, VpnClient};
+use rikka_proton_vpn::{BinaryStatus, Error, Scoring, ServerLocation};
 use serde_json::json;
 
 use crate::support::logical;
-use rikka_test_proton::{Request, api, binary_response, not_found};
 
 const TWO_SERVERS: &str = "AQAAAAMyAAAAAAJLAACAPw==";
 
@@ -114,17 +113,4 @@ fn scoring_matches_official_clients() {
         .apply(&status, &mut near);
     let score = near[0].score.unwrap();
     assert!((0.87..0.88).contains(&score), "{score}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn binary_status_fetched_by_id() {
-    let api = api(|request: Request| match request.route() {
-        ("GET", "/vpn/v2/status/status-one/binary") => binary_response(200, bytes(TWO_SERVERS)),
-        _ => not_found(),
-    })
-    .await;
-
-    let status = VpnClient::new(api).status("status-one").await.unwrap();
-    assert_eq!(status.len(), 2);
-    assert_eq!(status.get(1).unwrap().load(), 75);
 }

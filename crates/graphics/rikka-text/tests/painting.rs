@@ -1,10 +1,7 @@
 use std::sync::Arc;
 
 use rikka_test_fonts::{Writer, font_bytes, with_table};
-use rikka_text::{
-    ColorScheme, GlyphImage, GlyphKind, GlyphRaster, IconFont, IconKey, IconSpec, TextPaint,
-    TextSpan, TextSpec,
-};
+use rikka_text::{ColorScheme, GlyphImage, GlyphKind, GlyphRaster, TextPaint, TextSpan, TextSpec};
 use rikka_text_font::Font;
 use rikka_types::Color;
 
@@ -33,40 +30,6 @@ fn inks_apply_per_line_byte_ranges() {
     assert!(inks[0].iter().all(|ink| *ink == Some(red)));
     assert_eq!(inks[1][0], None, "second line starts uninked");
     assert_eq!(inks[1].last(), Some(&Some(blue)));
-}
-
-fn ink_middle(image: &GlyphImage) -> (f32, f32) {
-    let (mut weight, mut x, mut y) = (0.0, 0.0, 0.0);
-    for (index, &value) in image.pixels.iter().enumerate() {
-        let (row, column) = (index as u32 / image.width, index as u32 % image.width);
-        let coverage = f32::from(value);
-        weight += coverage;
-        x += coverage * (image.left as f32 + column as f32 + 0.5);
-        y += coverage * (image.top as f32 - row as f32 - 0.5);
-    }
-    (x / weight, y / weight)
-}
-
-#[test]
-fn icons_are_centered_at_any_size() {
-    let mut raster = GlyphRaster::new();
-    for (glyph, font) in [
-        ('\u{e5cd}', IconFont::MaterialSymbols),
-        ('-', IconFont::FontAwesomeBrands),
-    ] {
-        for size in [15.0, 20.0, 24.0, 25.0, 37.5] {
-            let spec = IconSpec::new(glyph, size).font(font);
-            let image = raster
-                .raster_icon(IconKey::from(&spec))
-                .expect("icon rasters");
-            let (x, y) = ink_middle(&image);
-            assert!(
-                (x - size / 2.0).abs() < 0.05 && (y - size / 2.0).abs() < 0.05,
-                "{font:?} {glyph:?} at {size}px: ink middle ({x}, {y}) is off the box middle {}",
-                size / 2.0
-            );
-        }
-    }
 }
 
 fn svg_table(glyph: u16, document: &str) -> Vec<u8> {

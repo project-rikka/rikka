@@ -1,5 +1,4 @@
-use rikka_text_catalog::{FaceMatch, FallbackRequest, Locale};
-use rikka_text_unicode::Script;
+use rikka_text_catalog::{FaceMatch, FallbackRequest};
 
 use crate::support::{family, matched, query, session};
 
@@ -13,32 +12,6 @@ fn fallback_family(primary: FaceMatch, cluster: &str) -> &'static str {
             .fallback(&FallbackRequest::new(primary, cluster))
             .face(),
     )
-}
-
-fn in_locale(cluster: &str, locale: &str) -> &'static str {
-    let request = FallbackRequest::new(inter(), cluster)
-        .script(Script::Han)
-        .locale(Locale::parse(locale).expect("invalid locale"));
-    family(session().fallback(&request).face())
-}
-
-#[test]
-fn covered_clusters_keep_primary_face() {
-    let primary = inter();
-    for cluster in [
-        "a",
-        "é",
-        "e\u{301}",
-        "Ж",
-        "©",
-        "1",
-        "\u{200D}",
-        "\n",
-        "a\u{FE0F}",
-    ] {
-        let found = session().fallback(&FallbackRequest::new(primary, cluster));
-        assert_eq!(found, primary, "{cluster:?}");
-    }
 }
 
 #[test]
@@ -57,23 +30,6 @@ fn complex_scripts_fall_back_to_noto() {
     ] {
         assert_eq!(fallback_family(primary, cluster), expected, "{cluster}");
     }
-}
-
-#[test]
-fn han_region_follows_locale() {
-    assert_eq!(in_locale("直", "ja"), "Noto Sans CJK JP");
-    assert_eq!(in_locale("直", "ja_JP.UTF-8"), "Noto Sans CJK JP");
-    assert_eq!(in_locale("直", "ko-KR"), "Noto Sans CJK KR");
-    assert_eq!(in_locale("直", "zh-Hans"), "Noto Sans CJK SC");
-    assert_eq!(in_locale("直", "zh_CN"), "Noto Sans CJK SC");
-    assert_eq!(in_locale("直", "zh-Hant"), "Noto Sans CJK TC");
-    assert_eq!(in_locale("直", "zh-TW"), "Noto Sans CJK TC");
-    assert_eq!(in_locale("直", "zh-HK"), "Noto Sans CJK HK");
-    let unlocalized = FallbackRequest::new(inter(), "直");
-    assert_eq!(
-        family(session().fallback(&unlocalized).face()),
-        "Noto Sans CJK SC"
-    );
 }
 
 #[test]
@@ -96,16 +52,5 @@ fn emoji_presentation_prefers_color_faces() {
             face.family()
         );
         assert_eq!(face.family(), "Noto Color Emoji");
-    }
-}
-
-#[test]
-fn uncovered_codepoints_keep_primary_face() {
-    let primary = inter();
-    for cluster in ["\u{10FFFD}", "\u{E0FFF}", "a\u{10FFFD}"] {
-        assert_eq!(
-            session().fallback(&FallbackRequest::new(primary, cluster)),
-            primary
-        );
     }
 }

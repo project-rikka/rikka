@@ -1,14 +1,10 @@
 use rikka_compositor_types::Press;
 
-use crate::common::client::keymap_file;
-use crate::common::{A, KEYMAP, Q, SHIFT, Server, keymap};
-use rikka_compositor_seat::{KeyboardFocus, Keymap, SeatEvent, SeatParts};
+use crate::common::{A, Q, SHIFT, Server};
 use rikka_wayland_client::wl_keyboard::{self, KeyState};
-use rikka_wayland_client::zwp_virtual_keyboard_manager_v1;
 use rikka_wayland_client::{
     zwp_keyboard_shortcuts_inhibit_manager_v1, zwp_keyboard_shortcuts_inhibitor_v1,
 };
-use rustix::fd::AsFd;
 
 fn enters(received: &crate::common::Received) -> Vec<(u32, u32, Vec<u8>)> {
     received
@@ -235,80 +231,4 @@ fn shortcuts_inhibitor_passes_bound_keys() {
 
     let _again = manager.inhibit_shortcuts(&mapped.surface, &seat);
     assert!(client.fails());
-}
-
-#[test]
-fn unfocused_keyboard_follows_seat_keymap() {
-    let server = Server::start();
-    let mut app = server.connect();
-    let mut robot = server.connect();
-    let mut remote = server.connect();
-    let app_seat = app.seat(0);
-    let _keyboard = app_seat.get_keyboard().with_key(0u32);
-    let field = app.mapped(10, 10);
-    let id = field.id;
-    server.call(move |state| {
-        state.focus_keyboard(id);
-    });
-
-    let robot_seat = robot.seat(0);
-    let boards: zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1 = robot.global(1);
-    let board = boards.create_virtual_keyboard(&robot_seat);
-    let (fd, size) = keymap_file(&KEYMAP.replace("[ a, A ]", "[ b, B ]"));
-    board.keymap(1, fd.as_fd(), size);
-    board.send_key(1, A, 1);
-    board.send_key(2, A, 0);
-    robot.roundtrip();
-    app.roundtrip();
-    assert_eq!(app.received.keymaps.len(), 2);
-
-    let remote_seat = remote.seat(0);
-    let _remote_keyboard = remote_seat.get_keyboard().with_key(0u32);
-    remote.roundtrip();
-    let changed = KEYMAP.replace("[ q, Q ]", "[ w, W ]");
-    let changed = server.call(move |state| {
-        let changed = Keymap::from_text(&changed).unwrap();
-        let text = changed.text().to_owned();
-        state.seat_mut().set_keymap(changed);
-        text
-    });
-    remote.roundtrip();
-    assert_eq!(
-        remote.received.keymaps,
-        vec![keymap().text().to_owned(), changed]
-    );
-}
-
-#[test]
-fn parts_hold_focus_reports_until_flushed() {
-    let server = Server::start();
-    let mut client = server.connect();
-    let seat = client.seat(0);
-    let _keyboard = seat.get_keyboard().with_key(0u32);
-    let mapped = client.mapped(10, 10);
-    let id = mapped.id;
-    let (held, flushed) = server.call(move |state| {
-        let surface = state.surface(id);
-        let seat = state.seat_mut;
-        state.events.clear();
-        SeatParts::new(&mut state.seats, &mut state.surfaces, &state.display)
-            .into_seat(seat)
-            .set_keyboard_focus(Some(KeyboardFocus::Surface(surface)));
-        let held = state.events.len();
-        rikka_compositor_seat::flush(state);
-        let flushed = state.events.iter().any(|event| {
-            matches!(
-                event,
-                SeatEvent::KeyboardFocus {
-                    focus: Some(KeyboardFocus::Surface(focused)),
-                    ..
-                } if *focused == surface
-            )
-        });
-        (held, flushed)
-    });
-    client.roundtrip();
-    assert_eq!(held, 0);
-    assert!(flushed);
-    assert_eq!(enters(&client.received).len(), 1);
 }

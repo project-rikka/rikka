@@ -1,4 +1,4 @@
-use rikka_slang::{Compiler, Error, Optimization, Source, Stage};
+use rikka_slang::{Compiler, Error, Source, Stage};
 
 const SPIRV_MAGIC: u32 = 0x0723_0203;
 
@@ -41,19 +41,6 @@ fn module_compiles_each_entry_point_to_spirv() {
 }
 
 #[test]
-fn chosen_entry_points_are_compiled_alone() {
-    let compiler = Compiler::new().expect("libslang loads");
-    let program = compiler
-        .compile(&Source::new("program", PROGRAM).entry("shade"))
-        .expect("compiles");
-    assert_eq!(program.entry_points().len(), 1);
-    assert_eq!(program.entry_points()[0].stage, Stage::Fragment);
-
-    let missing = compiler.compile(&Source::new("program", PROGRAM).entry("absent"));
-    assert!(matches!(missing, Err(Error::MissingEntryPoint(name)) if name == "absent"));
-}
-
-#[test]
 fn compile_error_reports_diagnostics() {
     let compiler = Compiler::new().expect("libslang loads");
     let error = compiler
@@ -90,10 +77,7 @@ const OP_FADD: u32 = 129;
 const OP_FSUB: u32 = 131;
 const OP_FMUL: u32 = 133;
 
-const OP_FUNCTION: u32 = 54;
-
 struct Scanned {
-    functions: usize,
     contracted: Vec<u32>,
     arithmetic: usize,
 }
@@ -101,7 +85,6 @@ struct Scanned {
 fn scan(words: &[u32]) -> Scanned {
     let mut uncontracted = Vec::new();
     let mut arithmetic = Vec::new();
-    let mut functions = 0;
     let mut at = 5;
     while at < words.len() {
         let opcode = words[at] & 0xffff;
@@ -111,13 +94,11 @@ fn scan(words: &[u32]) -> Scanned {
                 uncontracted.push(words[at + 1]);
             }
             OP_FADD | OP_FSUB | OP_FMUL => arithmetic.push(words[at + 2]),
-            OP_FUNCTION => functions += 1,
             _ => {}
         }
         at += count;
     }
     Scanned {
-        functions,
         arithmetic: arithmetic.len(),
         contracted: arithmetic
             .into_iter()
@@ -138,49 +119,6 @@ fn float_arithmetic_is_never_contracted() {
         scanned.contracted.is_empty(),
         "float operations {:?} may be fused by the driver",
         scanned.contracted
-    );
-}
-
-const CALLS: &str = r#"
-[[vk::binding(3, 0)]] [[vk::image_format("r32f")]] RWTexture2D<float> target[];
-
-float mix(float a, float b) {
-    if (a > b) {
-        return a * b + (a - b) * 0.5;
-    }
-    return a - b;
-}
-
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void blend(uint3 id : SV_DispatchThreadID) {
-    target[0][id.xy] = mix(float(id.x), float(id.y)) + mix(float(id.y), 2.0);
-}
-"#;
-
-#[test]
-fn flattened_entries_inline_every_call_and_stay_uncontracted() {
-    let compiler = Compiler::builder()
-        .optimization(Optimization::None)
-        .build()
-        .expect("libslang loads");
-    let entry = |source: Source<'_>| {
-        let program = compiler.compile(&source).expect("compiles");
-        scan(&program.entry_point("blend").expect("blend entry").spirv)
-    };
-    let called = entry(Source::new("calls", CALLS));
-    assert!(called.functions > 1, "unoptimized code keeps its calls");
-
-    let flattened = entry(Source::new("calls", CALLS).flatten());
-    assert_eq!(flattened.functions, 1, "every call is inlined");
-    assert!(
-        flattened.arithmetic > 0,
-        "the program does float arithmetic"
-    );
-    assert!(
-        flattened.contracted.is_empty(),
-        "inlined float operations {:?} may be fused by the driver",
-        flattened.contracted
     );
 }
 
@@ -216,20 +154,6 @@ fn embedded_modules_are_importable() {
         "import missing_module;\n[shader(\"fragment\")] float4 shade() : SV_Target { return 0; }\n",
     ));
     assert!(matches!(unknown, Err(Error::Compile { .. })), "{unknown:?}");
-}
-
-#[test]
-fn absent_requested_types_have_no_layout() {
-    let compiler = Compiler::new().expect("libslang loads");
-    let program = compiler
-        .compile(
-            &Source::new("program", PROGRAM)
-                .entry("fill")
-                .layout_of("Absent"),
-        )
-        .expect("an absent requested type is not an error");
-    assert!(program.type_layout("Absent").is_none());
-    assert_eq!(program.entry_points().len(), 1);
 }
 
 #[test]

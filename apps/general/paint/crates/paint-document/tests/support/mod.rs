@@ -1,7 +1,7 @@
 use rikka_sync::{Mutex, MutexGuard};
 use std::path::PathBuf;
 
-pub(crate) use paint_document::{Change, Document, Edit, LayerId, Region, SelectionAction};
+pub(crate) use paint_document::{Change, Document, Edit, LayerId, SelectionAction};
 pub(crate) use rikka_image::{ColorType, Image};
 pub(crate) use rikka_image_edit::{Imaging, Recipe};
 pub(crate) use rikka_psd::{
@@ -134,26 +134,6 @@ pub(crate) fn edit(document: &mut Document, edit: Edit) -> Change {
     document.apply(&edit).expect("an edit")
 }
 
-pub(crate) fn hide(document: &mut Document, layer: LayerId) -> Change {
-    edit(
-        document,
-        Edit::Show {
-            layer,
-            visible: false,
-        },
-    )
-}
-
 pub(crate) fn develop(document: &mut Document, layer: LayerId, recipe: Recipe) -> Change {
     edit(document, Edit::Develop { layer, recipe })
-}
-
-pub(crate) fn select(document: &mut Document, region: Region) -> Change {
-    edit(
-        document,
-        Edit::Select {
-            region,
-            by: SelectionAction::Rectangle,
-        },
-    )
 }

@@ -25,7 +25,6 @@ rikka_test(
         "//crates/proton/rikka-proton-pgp",
         "@crates//:rusqlite",
         "@crates//:serde",
-        "@crates//:serde_json",
         "@crates//:tempfile",
     ],
 )

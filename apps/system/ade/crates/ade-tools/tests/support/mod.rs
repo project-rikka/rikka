@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use ade_tools::{Toolbox, ToolboxBuilder, facts};
 use rikka_agent::{Function, Reply};
-use rikka_llm::{Tool, Value};
+use rikka_llm::Value;
 use tempfile::TempDir;
 
 pub(crate) struct Project {
@@ -43,10 +43,6 @@ impl Project {
         std::fs::read_to_string(self.at(path)).expect("file should be readable")
     }
 
-    pub(crate) fn declares(&self, stem: &str) -> bool {
-        self.function(&named(stem)).is_some()
-    }
-
     pub(crate) fn function(&self, name: &str) -> Option<&Function> {
         self.toolbox
             .functions()
@@ -85,14 +81,4 @@ pub(crate) fn named(stem: &str) -> String {
         .get(&format!("{stem}_tool"))
         .expect("every tool should have a name")
         .to_owned()
-}
-
-pub(crate) fn stranger(name: &str, description: &str) -> Function {
-    let tool = Tool::from_schema(name, rikka_llm::json!({ "type": "object" }))
-        .description(description)
-        .build()
-        .expect("tool should be valid");
-    Function::new(tool, |_: Value| async {
-        Ok::<Reply, String>(Reply::new("done"))
-    })
 }

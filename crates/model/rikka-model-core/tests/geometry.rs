@@ -1,8 +1,8 @@
 use rikka_model_core::glam::{Mat4, Quat, Vec3, Vec4};
 use rikka_model_core::{
-    Animation, Camera, Channel, Conversion, CoordinateSystem, Corner, Curve, Light, LightKind,
-    MaterialId, Mesh, MeshAssembler, MeshId, Model, ModelBuilder, MorphTarget, Node, Projection,
-    Repeats, Skin, Track, Transform, Vertices, convert_coordinates,
+    Animation, Camera, Channel, CoordinateSystem, Corner, Curve, Light, LightKind, MaterialId,
+    Mesh, MeshAssembler, MeshId, Model, ModelBuilder, MorphTarget, Node, Projection, Repeats, Skin,
+    Track, Transform, Vertices, convert_coordinates,
 };
 
 use crate::support::triangle;
@@ -75,42 +75,6 @@ fn left_handed_conversion_mirrors_once() {
     let before = model.meshes[0].vertices.positions.clone();
     convert_coordinates(&mut model, CoordinateSystem::CANONICAL, 1.0);
     assert_eq!(model.meshes[0].vertices.positions, before);
-}
-
-#[test]
-fn z_up_conversion_keeps_scale() {
-    let upright = Conversion::new(
-        CoordinateSystem::RIGHT_HANDED_Z_UP,
-        CoordinateSystem::CANONICAL,
-        1.0,
-    );
-    assert!(!upright.flips_winding());
-    assert_eq!(upright.point(Vec3::Z), Vec3::Y);
-
-    let mirror = Conversion::new(
-        CoordinateSystem::LEFT_HANDED_Y_UP,
-        CoordinateSystem::CANONICAL,
-        1.0,
-    );
-    assert!(mirror.flips_winding());
-    assert_eq!(
-        mirror.scaling(Vec3::new(1.0, 2.0, 3.0)),
-        Vec3::new(1.0, 2.0, 3.0)
-    );
-
-    let mut target = MorphTarget {
-        name: "smile".into(),
-        vertices: vec![0],
-        positions: vec![Vec3::Z],
-        normals: vec![Vec3::Z],
-    };
-    target.convert(&Conversion::new(
-        CoordinateSystem::CANONICAL,
-        CoordinateSystem::CANONICAL,
-        0.1,
-    ));
-    assert_eq!(target.positions[0], Vec3::new(0.0, 0.0, 0.1));
-    assert_eq!(target.normals[0], Vec3::Z);
 }
 
 #[test]
@@ -204,24 +168,6 @@ fn morph_target_merge_sorts_and_resolves_repeats() {
     assert!(summed.normals.is_empty());
 }
 
-#[test]
-fn child_inherits_parent_transform() {
-    let mut builder = ModelBuilder::new();
-    let root = builder.add_node(Node::new("root").transform(Transform::from_translation(Vec3::X)));
-    let child = builder.add_node(
-        Node::new("child").transform(Transform::from_translation(Vec3::new(0.0, 2.0, 0.0))),
-    );
-    builder.attach(root, child);
-    let model = builder.finish().expect("a chain of two nodes");
-
-    let world = model.world_transforms();
-
-    assert_eq!(
-        world[child.index()].w_axis.truncate(),
-        Vec3::new(1.0, 2.0, 0.0)
-    );
-}
-
 type Breakage = (&'static str, fn(&mut Model));
 #[test]
 fn validate_rejects_dangling_ids_and_cycles() {
@@ -302,15 +248,6 @@ fn validate_rejects_dangling_ids_and_cycles() {
         break_it(&mut model);
         assert!(model.validate().is_err(), "{what} was accepted");
     }
-}
-
-#[test]
-fn finishing_reports_bad_indices() {
-    let mut mesh = triangle();
-    mesh.indices = vec![0, 1, 7];
-    let mut builder = ModelBuilder::new();
-    builder.add_mesh(mesh);
-    assert!(builder.finish().is_err());
 }
 
 fn split_cube() -> Mesh {

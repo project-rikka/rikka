@@ -33,6 +33,5 @@ rikka_test(
         "//crates/graphics/rikka-image",
         "//crates/proton/rikka-proton-drive",
         "@crates//:jiff",
-        "@crates//:tempfile",
     ],
 )

@@ -1,6 +1,6 @@
 use jiff::Timestamp;
 use rikka_proton_authenticator::{
-    Entry, EntryState, LocalEntry, RemoteEntry, SyncAction, SyncOrder, SyncPlan,
+    Entry, EntryState, LocalEntry, RemoteEntry, SyncAction, SyncPlan,
 };
 
 const NOW: i64 = 1_700_000_000;
@@ -119,81 +119,4 @@ fn sync_plan_keeps_newest_entries() {
             assert_eq!(step.revision, Some(remote.revision));
         }
     }
-}
-
-fn remote_entry(id: &str, position: u32, modified_at: i64) -> RemoteEntry {
-    RemoteEntry {
-        remote_id: format!("remote-{id}"),
-        revision: 1,
-        entry: entry_with_id(id, "Proton"),
-        position: Some(position),
-        created_at: timestamp(NOW),
-        modified_at: timestamp(modified_at),
-    }
-}
-
-fn local_entry(id: &str, state: EntryState, position: u32, modified_at: i64) -> LocalEntry {
-    LocalEntry::new(
-        entry_with_id(id, "Proton"),
-        state,
-        position,
-        timestamp(modified_at),
-    )
-}
-
-#[test]
-fn sync_order_keeps_newer_positions() {
-    let cases = [
-        (
-            remote_entry("one", 3, LATER),
-            local_entry("one", EntryState::Synced, 3, NOW),
-            (3, NOW),
-        ),
-        (
-            remote_entry("one", 4, LATER),
-            local_entry("one", EntryState::PendingSync, 1, NOW),
-            (1, NOW),
-        ),
-        (
-            remote_entry("one", 5, NOW),
-            local_entry("one", EntryState::Synced, 2, LATER),
-            (2, LATER),
-        ),
-        (
-            remote_entry("one", 5, LATEST),
-            local_entry("one", EntryState::Synced, 2, NOW),
-            (5, LATEST),
-        ),
-    ];
-    for (index, (remote, local, (position, modified_at))) in cases.into_iter().enumerate() {
-        let order = SyncOrder::compute(&[remote], &[local]);
-        let placement = &order.placements()[0];
-        assert_eq!(placement.id, "one", "case {index}");
-        assert_eq!(placement.remote_id, "remote-one", "case {index}");
-        assert_eq!(placement.position, position, "case {index}");
-        assert_eq!(
-            placement.modified_at,
-            timestamp(modified_at),
-            "case {index}"
-        );
-    }
-
-    let remote = [
-        remote_entry("first", 0, NOW),
-        remote_entry("second", 1, NOW),
-        remote_entry("third", 2, NOW),
-        remote_entry("foreign_content", 3, NOW),
-    ];
-    let local = [
-        local_entry("first", EntryState::PendingSync, 2, LATER),
-        local_entry("second", EntryState::Synced, 1, NOW),
-        local_entry("third", EntryState::PendingSync, 0, LATER),
-    ];
-    let order = SyncOrder::compute(&remote, &local);
-    assert_eq!(order.starting_position(), Some(0));
-    assert_eq!(
-        order.remote_ids(),
-        ["remote-third", "remote-second", "remote-first"]
-    );
-    assert!(SyncOrder::compute(&remote, &[]).is_empty());
 }

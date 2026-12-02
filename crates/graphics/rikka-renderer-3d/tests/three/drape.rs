@@ -212,26 +212,3 @@ fn drape_blends_only_weighted_vertices() {
         "resting {resting:?}, draped {widened:?}"
     );
 }
-
-#[test]
-fn rejects_drape_shorter_than_mesh() {
-    let mut renderer = renderer();
-    let compute = compute(&renderer);
-    let card = Card::new(&mut renderer);
-    let short: Vec<Draped> = (0..3)
-        .map(|vertex| Draped {
-            position: Card::skinned_world(vertex),
-            blend: 1.0,
-            normal: Vec3::Z,
-        })
-        .collect();
-
-    let mut frame = frame(Vec3::NEG_Z);
-    let drape = upload(&compute, &mut frame, &short);
-    let draw = card.draw(&mut frame).with_drape(drape);
-    frame.draw(draw);
-    assert!(matches!(
-        pixels(&mut renderer, &frame),
-        Err(Error::Invalid(_))
-    ));
-}

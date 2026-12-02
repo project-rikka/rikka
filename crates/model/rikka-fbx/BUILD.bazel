@@ -26,10 +26,22 @@ rikka_library(
 rikka_test(
     name = "main",
     compile_data = [
-        "assets/knight.fbx",
         "assets/knight_texture.png",
         "assets/polygons.fbx",
     ],
+    deps = [
+        ":rikka-fbx",
+        "//crates/model/rikka-model-core",
+    ],
+)
+
+rikka_test(
+    name = "large",
+    compile_data = [
+        "assets/knight.fbx",
+        "assets/knight_texture.png",
+    ],
+    large = True,
     deps = [
         ":rikka-fbx",
         "//crates/model/rikka-model-core",

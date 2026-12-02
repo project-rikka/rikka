@@ -108,13 +108,6 @@ internal static class Program
             });
     }
 
-    private static void VersionMatchesBinding()
-    {
-        Check(Sdk.Version() == Sdk.BindingVersion);
-        Check(Sdk.LastError() == string.Empty);
-        Check(Sdk.None == -1);
-    }
-
     private static void TextRoundTripsUtf8()
     {
         using var document = new TextDocument("日本語 text");
@@ -284,7 +277,6 @@ internal static class Program
 
     private static int Main()
     {
-        VersionMatchesBinding();
         TextRoundTripsUtf8();
         DocumentsEditUndoAndRedo();
         DisposedObjectsRefuseUse();

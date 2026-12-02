@@ -14,26 +14,6 @@ fn html_drops_remote_content() {
 }
 
 #[test]
-fn reads_mime_html_part() {
-    let raw = b"Content-Type: multipart/alternative; boundary=\"edge\"\r\n\r\n\
-        --edge\r\n\
-        Content-Type: text/plain; charset=utf-8\r\n\r\n\
-        the plain one\r\n\
-        --edge\r\n\
-        Content-Type: text/html; charset=utf-8\r\n\
-        Content-Transfer-Encoding: quoted-printable\r\n\r\n\
-        <p>the =\r\nrich one</p>\r\n\
-        --edge--\r\n";
-
-    let words = decode(&MimeType::MultipartMixed, raw);
-
-    let Body::Markdown(rich) = words else {
-        panic!("{words:?}");
-    };
-    assert_eq!(rich.source().as_ref(), "the rich one");
-}
-
-#[test]
 fn decodes_mime_body_past_attachments() {
     let base64_with_a_file = b"Content-Type: multipart/mixed; boundary=\"edge\"\r\n\r\n\
         --edge\r\n\

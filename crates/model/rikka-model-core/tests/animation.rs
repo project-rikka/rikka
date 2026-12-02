@@ -9,7 +9,7 @@ use rikka_model_core::{
 use crate::support::triangle;
 
 #[test]
-fn curve_clamps_and_interpolates() {
+fn curves_clamp_and_interpolate() {
     let linear = Curve::linear(vec![1.0, 2.0, 3.0], vec![Vec3::ZERO, Vec3::X, Vec3::Y]);
     assert_eq!(linear.sample(0.0), Some(Vec3::ZERO));
     assert_eq!(linear.sample(9.0), Some(Vec3::Y));
@@ -27,10 +27,7 @@ fn curve_clamps_and_interpolates() {
     assert_eq!(step.sample(1.0), Some(Vec3::X));
 
     assert_eq!(Curve::<Vec3>::default().sample(0.0), None);
-}
 
-#[test]
-fn cubic_spline_hits_keyframes() {
     let cubic = Curve {
         times: vec![0.0, 1.0],
         values: vec![

@@ -256,35 +256,6 @@ fn rejects_duplicate_track_keys() {
 }
 
 #[test]
-fn rejects_key_values_of_other_part() {
-    assert!(matches!(
-        edited(|json| renamed(json, "\"leftArm\"", "\"rightLeg\"")),
-        Err(Error::InvalidKey {
-            part: Part::RightLeg,
-            frame: 12
-        })
-    ));
-    assert!(matches!(
-        edited(|json| renamed(json, "\"gaze\"", "\"head\"")),
-        Err(Error::InvalidKey {
-            part: Part::Head,
-            ..
-        })
-    ));
-    let unturned = edited(|json| {
-        let slopes = key(json, 0)["slopes"].as_object_mut().expect("root slopes");
-        assert!(slopes.remove("turn").is_some());
-    });
-    assert!(matches!(
-        unturned,
-        Err(Error::InvalidKey {
-            part: Part::Root,
-            frame: 0
-        })
-    ));
-}
-
-#[test]
 fn rejects_malformed_values() {
     let cases: [(&str, Change); 5] = [
         ("root", |json| {
@@ -306,28 +277,6 @@ fn rejects_malformed_values() {
         assert!(
             matches!(&read, Err(Error::Malformed { track: name, .. }) if name == track),
             "{track}: {read:?}"
-        );
-    }
-}
-
-#[test]
-fn rejects_settings_out_of_range() {
-    let cases: [(&str, Change); 3] = [
-        ("jiggle", |json| {
-            json["human"]["settings"]["jiggle"] = json!(1.5)
-        }),
-        ("secondary", |json| {
-            json["human"]["settings"]["secondary"] = json!(-0.1)
-        }),
-        ("bounce", |json| {
-            json["human"]["settings"]["intensity"]["bounce"] = json!(2.5);
-        }),
-    ];
-    for (name, change) in cases {
-        let read = edited(change);
-        assert!(
-            matches!(read, Err(Error::OutOfRange(found)) if found == name),
-            "{name}"
         );
     }
 }

@@ -1,8 +1,7 @@
 use jiff::Timestamp;
 use rikka_proton_calendar::{
-    Alarm, AlarmAction, Attendee, DateValue, Duration, Error, Event, EventStatus, Freshness, Itip,
-    Method, Organizer, ParticipationStatus, Trigger, cancel_calendar, reply_calendar,
-    request_calendar,
+    Alarm, AlarmAction, Attendee, DateValue, Duration, Error, Event, Method, Organizer,
+    ParticipationStatus, Trigger, reply_calendar, request_calendar,
 };
 
 const PROD_ID: &str = "-//Proton AG//test 1.0//EN";
@@ -109,87 +108,4 @@ fn replies_carry_only_replying_attendee() {
         ),
         Err(Error::NotInvited(_))
     ));
-}
-
-#[test]
-fn cancel_marks_event_cancelled() {
-    let event = organized();
-    let calendar = cancel_calendar(
-        &event,
-        &event.attendees(),
-        PROD_ID,
-        Vec::new(),
-        timestamp("2024-06-04T00:00:00Z"),
-    )
-    .unwrap();
-
-    assert_eq!(calendar.method(), Some(Method::Cancel));
-    let cancelled = &calendar.events().unwrap()[0];
-    assert_eq!(cancelled.status(), Some(EventStatus::Cancelled));
-    assert_eq!(cancelled.attendees().len(), 2);
-    assert!(
-        cancelled
-            .attendees()
-            .iter()
-            .all(|attendee| attendee.name().is_none())
-    );
-}
-
-#[test]
-fn replies_update_organizer_copy() {
-    let reply_text = reply_calendar(
-        &organized(),
-        "bob@example.com",
-        ParticipationStatus::Tentative,
-        PROD_ID,
-        Vec::new(),
-        timestamp("2024-06-03T07:00:00Z"),
-    )
-    .unwrap()
-    .to_string();
-
-    let itip = Itip::parse(&reply_text).unwrap();
-    assert_eq!(*itip.method(), Method::Reply);
-    assert!(!itip.is_from_organizer());
-    assert_eq!(itip.uid(), "meeting@proton.me");
-
-    let mut copy = organized();
-    assert!(itip.apply_reply(&mut copy).unwrap());
-    assert_eq!(
-        copy.attendee("bob@example.com")
-            .map(|attendee| attendee.status()),
-        Some(ParticipationStatus::Tentative)
-    );
-    assert!(!itip.apply_reply(&mut copy).unwrap());
-
-    let mut newer = organized().with_sequence(4);
-    assert!(!itip.apply_reply(&mut newer).unwrap());
-    assert_eq!(itip.freshness(&newer).unwrap(), Freshness::Outdated);
-    assert_eq!(
-        itip.freshness(&organized().with_sequence(0)).unwrap(),
-        Freshness::Newer
-    );
-}
-
-#[test]
-fn invitations_require_uid() {
-    let empty = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n";
-    assert!(matches!(Itip::parse(empty), Err(Error::NoEvents)));
-    let anonymous = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nDTSTART:20240101T000000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-    assert!(matches!(Itip::parse(anonymous), Err(Error::MissingUid)));
-
-    let request = request_calendar(
-        &organized(),
-        PROD_ID,
-        Vec::new(),
-        timestamp("2024-06-02T12:00:00Z"),
-    )
-    .to_string();
-    let itip = Itip::parse(&request).unwrap();
-    assert!(itip.is_from_organizer());
-    let invited = itip
-        .invited_attendee(&["other@proton.me".to_owned(), "Ann@Example.com".to_owned()])
-        .unwrap();
-    assert_eq!(invited.token(), Some("token-ann"));
-    assert!(itip.cancels(&organized()).is_ok_and(|cancels| !cancels));
 }

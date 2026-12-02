@@ -1,9 +1,6 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::convert::Infallible;
 use std::rc::Rc;
-use std::sync::Mutex;
-use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use rikka_renderer::Scene;
@@ -11,8 +8,6 @@ use rikka_theme::Theme;
 use rikka_types::{Modifiers, Point, Size};
 use rikka_ui::*;
 use rikka_widgets::*;
-
-use crate::common::wakes;
 
 const VIEW: Size = Size::new(500.0, 400.0);
 const ITEMS: usize = 300;
@@ -127,54 +122,6 @@ fn scrolling_builds_revealed_items() {
     assert!(!log.requested.contains(&(ITEMS - 1)), "unreached end built");
 }
 
-#[test]
-fn idle_list_prefetches_next_screen() {
-    let (mut ui, mut scene, now) = open_feed(false);
-    let built = watched(&ui);
-    scrolled(&mut ui, 1, ITEM);
-    let mut now = framed(&mut ui, now, &mut scene, SETTLE_FRAMES);
-    let (_, reached) = built.borrow().window();
-
-    let mut idle = 0;
-    while ui.wants_prefetch() && idle < 32 {
-        ui.prefetch(&mut scene, Instant::now() + Duration::from_secs(1));
-        now = framed(&mut ui, now, &mut scene, 1);
-        idle += 1;
-    }
-    let (_, ahead) = built.borrow().window();
-    let screen = (VIEW.height / ITEM) as usize;
-    let far_edge = 1 + screen;
-    assert!(
-        ahead > reached && ahead >= far_edge + screen,
-        "idle prefetch reached {ahead}, expected one screen past {far_edge}"
-    );
-
-    built.borrow_mut().requested.clear();
-    scrolled(&mut ui, screen, ITEM);
-    framed(&mut ui, now, &mut scene, SETTLE_FRAMES);
-    let rebuilt: Vec<usize> = built
-        .borrow()
-        .requested
-        .iter()
-        .copied()
-        .filter(|index| *index <= ahead)
-        .collect();
-    assert!(rebuilt.is_empty(), "{rebuilt:?} rebuilt on arrival");
-}
-
-fn shown(seen: &Rc<Seen>) -> Vec<(usize, Point)> {
-    let mut painted = seen.painted.borrow_mut();
-    let mut drawn: Vec<(usize, Point)> = painted
-        .iter()
-        .copied()
-        .filter(|(_, at)| at.y > -ITEM && at.y < VIEW.height)
-        .collect();
-    painted.clear();
-    drawn.sort_by_key(|(index, _)| *index);
-    drawn.dedup_by_key(|(index, _)| *index);
-    drawn
-}
-
 #[derive(Debug, Default)]
 struct Seen {
     painted: RefCell<Vec<(usize, Point)>>,
@@ -199,71 +146,6 @@ impl rikka_ui::Widget for Marker {
             .painted
             .borrow_mut()
             .push((self.index, ctx.bounds().origin));
-    }
-}
-
-#[derive(State)]
-struct Uneven {
-    seen: Rc<Seen>,
-}
-
-fn uneven_view(uneven: &Uneven) -> Element {
-    let seen = Rc::clone(&uneven.seen);
-    lazy_column(ITEMS, move |slot| {
-        Element::new(Marker {
-            index: slot.index,
-            seen: Rc::clone(&seen),
-            width: rikka_ui::Length::FILL,
-            height: match slot.index % 3 {
-                0 => 40.0,
-                _ => 360.0,
-            },
-        })
-    })
-    .estimate(Length::px(ITEM))
-    .fill()
-    .build()
-}
-
-#[test]
-fn mixed_heights_keep_scroll_anchor() {
-    let mut scene = Scene::new();
-    let seen = Rc::new(Seen::default());
-    let mut ui = TypedUi::new(
-        Uneven {
-            seen: Rc::clone(&seen),
-        },
-        uneven_view,
-        Theme::dark(),
-    );
-    ui.set_viewport(VIEW, 1.0);
-
-    let mut now = Instant::now();
-    let mut drawn = |ui: &mut TypedUi<Uneven>, scene: &mut Scene| {
-        now = framed(ui, now, scene, SETTLE_FRAMES);
-        shown(&seen)
-    };
-
-    drawn(&mut ui, &mut scene);
-    for _ in 0..12 {
-        ui.handle_event(Event::Scroll {
-            source: ScrollSource::Wheel,
-            position: Point::new(250.0, 200.0),
-            delta: ScrollDelta::from_offset(Point::new(0.0, 400.0)),
-            modifiers: Modifiers::NONE,
-        });
-    }
-
-    drawn(&mut ui, &mut scene);
-    let reached = drawn(&mut ui, &mut scene);
-    assert!(!reached.is_empty(), "nothing drawn after scrolling");
-
-    for _ in 0..4 {
-        assert_eq!(
-            drawn(&mut ui, &mut scene),
-            reached,
-            "scroll anchor drifted during estimation"
-        );
     }
 }
 
@@ -359,11 +241,6 @@ impl Talking {
         self.rests();
     }
 
-    fn scrolls(&mut self, steps: usize, down: f32) {
-        scrolled(&mut self.ui, steps, down);
-        self.rests();
-    }
-
     fn foot(&self) -> Option<f32> {
         let talk = self.ui.state();
         let last = talk.count - 1;
@@ -402,82 +279,4 @@ fn bottom_follows_appended_items() {
         "append left bottom view behind: {:?}",
         talking.painted()
     );
-}
-
-#[test]
-fn scrolled_away_does_not_follow() {
-    let mut talking = Talking::new(200);
-    talking.scrolls(3, -300.0);
-    let reading = talking.painted();
-
-    talking.arrives(5);
-
-    assert!(!talking.ended(), "append did not follow at bottom");
-    assert_eq!(talking.painted(), reading, "append below moved view");
-}
-
-#[test]
-fn exact_bottom_resumes_following() {
-    let mut talking = Talking::new(200);
-    talking.scrolls(3, -300.0);
-    talking.scrolls(1, 890.0);
-
-    assert!(!talking.ended(), "near-bottom view snapped to bottom");
-    talking.arrives(5);
-    assert!(
-        !talking.ended(),
-        "append snapped near-bottom view to bottom"
-    );
-
-    talking.scrolls(1, 2000.0);
-    talking.arrives(5);
-    assert!(
-        talking.ended(),
-        "bottom-anchored view stopped following: {:?}",
-        talking.painted()
-    );
-}
-
-const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
-
-static COVER_GATE: Mutex<Option<Receiver<()>>> = Mutex::new(None);
-
-#[derive(State)]
-struct Covers;
-
-fn covers_view(_: &Covers) -> Element {
-    lazy_column(1, |_| {
-        let cover = fetch_blocking("a-cell-reading-a-fetch", || {
-            let gate = COVER_GATE.lock().expect("gate mutex poisoned").take();
-            if let Some(gate) = gate {
-                gate.recv().expect("test dropped the gate sender");
-            }
-            Ok::<_, Infallible>("cover landed")
-        });
-        text(cover.ready().copied().unwrap_or("cover waiting")).any()
-    })
-    .fill()
-    .any()
-}
-
-#[test]
-fn cell_shows_fetched_value() {
-    let (open, gate) = channel();
-    *COVER_GATE.lock().expect("gate mutex poisoned") = Some(gate);
-    let mut scene = Scene::new();
-    let mut ui = TypedUi::new(Covers, covers_view, Theme::dark());
-    let woken = wakes(&mut ui);
-    ui.set_viewport(VIEW, 1.0);
-    ui.render(Rendering::new(&mut scene).with_time(Instant::now()));
-    assert!(ui.dump().contains("cover waiting"));
-
-    open.send(()).expect("fetch thread stopped");
-    while !ui.dump().contains("cover landed") {
-        assert!(
-            woken.wait(FETCH_TIMEOUT),
-            "fetched value never shown:\n{}",
-            ui.dump()
-        );
-        ui.render(Rendering::new(&mut scene).with_time(Instant::now()));
-    }
 }

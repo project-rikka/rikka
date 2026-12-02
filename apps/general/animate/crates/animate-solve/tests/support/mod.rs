@@ -23,12 +23,6 @@ pub(crate) fn rest() -> HumanPose {
     *BODY.rest_pose()
 }
 
-pub(crate) fn changed(pose: &HumanPose, after: &HumanPose) -> Vec<usize> {
-    (0..pose.muscles.len())
-        .filter(|index| (after.muscles[*index] - pose.muscles[*index]).abs() > 1e-5)
-        .collect()
-}
-
 pub(crate) fn feet_stay(body: &Body, pose: &HumanPose, result: &HumanPose, name: &str) {
     let (before, after) = (body.fk(pose), body.fk(result));
     for side in Side::BOTH {

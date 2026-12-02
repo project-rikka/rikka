@@ -3,7 +3,6 @@ use std::os::fd::AsFd;
 
 use rikka_wayland_client::{ext_idle_notification_v1, ext_idle_notifier_v1};
 use rikka_wayland_client::{wl_keyboard, wl_pointer, wl_seat, wl_surface};
-use rikka_wayland_client::{zwlr_virtual_pointer_manager_v1, zwlr_virtual_pointer_v1};
 use rikka_wayland_client::{zwp_idle_inhibit_manager_v1, zwp_idle_inhibitor_v1};
 use rikka_wayland_client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
@@ -13,14 +12,12 @@ use rikka_wayland_client::{
 };
 use rikka_wayland_client::{zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
 use rikka_wayland_client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
-use rikka_wayland_client::{zwp_text_input_manager_v3, zwp_text_input_v3};
 use rikka_wayland_client::{zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1};
 
 use super::client::{Client, Recorded};
 
 pub(crate) const A: u32 = 30;
 pub(crate) const Q: u32 = 16;
-pub(crate) const P: u32 = 25;
 pub(crate) const SUPER: u32 = 125;
 pub(crate) const PRESSED: u32 = 1;
 pub(crate) const RELEASED: u32 = 0;
@@ -62,14 +59,6 @@ pub(crate) const KEYMAP: &str = r#"xkb_keymap {
 "#;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Typed {
-    Entered,
-    Left,
-    Committed(String),
-    Done,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Composed {
     Activated,
     Deactivated,
@@ -80,7 +69,6 @@ pub(crate) enum Composed {
 pub(crate) struct InputRecord {
     pub(crate) seats: Vec<(u32, String)>,
     pub(crate) entered_at: Option<(f64, f64)>,
-    pub(crate) typed: Vec<Typed>,
     pub(crate) composed: Vec<Composed>,
     pub(crate) grabbed: Vec<u32>,
     pub(crate) locked: Vec<bool>,
@@ -89,12 +77,6 @@ pub(crate) struct InputRecord {
 }
 
 impl Client {
-    pub(crate) fn located_pointer(&mut self, seat: &wl_seat::WlSeat) -> wl_pointer::WlPointer {
-        let pointer = seat.get_pointer().with_key(0u32);
-        self.roundtrip();
-        pointer
-    }
-
     pub(crate) fn virtual_keyboard(
         &mut self,
         seat: &wl_seat::WlSeat,
@@ -117,26 +99,6 @@ impl Client {
         let inhibitor = manager.inhibit_shortcuts(surface, seat);
         self.roundtrip();
         inhibitor
-    }
-
-    pub(crate) fn virtual_pointer(
-        &mut self,
-        seat: Option<&wl_seat::WlSeat>,
-    ) -> zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 {
-        let manager: zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1 = self.global(2);
-        let pointer = manager.create_virtual_pointer(seat);
-        self.roundtrip();
-        pointer
-    }
-
-    pub(crate) fn text_input(
-        &mut self,
-        seat: &wl_seat::WlSeat,
-    ) -> zwp_text_input_v3::ZwpTextInputV3 {
-        let manager: zwp_text_input_manager_v3::ZwpTextInputManagerV3 = self.global(1);
-        let text_input = manager.get_text_input(seat);
-        self.roundtrip();
-        text_input
     }
 
     pub(crate) fn input_method(
@@ -228,23 +190,6 @@ pub(super) fn tagged_pointer(recorded: &mut Recorded, event: wl_pointer::Event) 
     }
 }
 
-fn on_zwp_text_input_v3(
-    recorded: &mut Recorded,
-    _: zwp_text_input_v3::ZwpTextInputV3,
-    event: zwp_text_input_v3::Event,
-) {
-    let typed = match event {
-        zwp_text_input_v3::Event::Enter { .. } => Typed::Entered,
-        zwp_text_input_v3::Event::Leave { .. } => Typed::Left,
-        zwp_text_input_v3::Event::CommitString { text } => {
-            Typed::Committed(text.unwrap_or_default())
-        }
-        zwp_text_input_v3::Event::Done { .. } => Typed::Done,
-        _ => return,
-    };
-    recorded.input.typed.push(typed);
-}
-
 fn on_zwp_input_method_v2(
     recorded: &mut Recorded,
     _: zwp_input_method_v2::ZwpInputMethodV2,
@@ -310,7 +255,6 @@ fn on_ext_idle_notification_v1(
 
 pub(crate) fn listen(queue: &mut rikka_wayland_client::Queue<Recorded>) {
     queue.on::<wl_seat::WlSeat>(on_wl_seat);
-    queue.on::<zwp_text_input_v3::ZwpTextInputV3>(on_zwp_text_input_v3);
     queue.on::<zwp_input_method_v2::ZwpInputMethodV2>(on_zwp_input_method_v2);
     queue.on::<zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2>(
         on_zwp_input_method_keyboard_grab_v2,

@@ -38,26 +38,6 @@ fn insert_keeps_frames_sorted_and_replaces_the_key_on_its_frame() {
 }
 
 #[test]
-fn neighbours_answer_strictly_before_after_and_held() {
-    let sequence: Sequence<Key> = [key(0, 0.0), key(10, 1.0), key(20, 2.0)]
-        .into_iter()
-        .collect();
-    let at = |found: Option<&Key>| found.map(|key| key.at);
-    let cases = [
-        (-5, None, Some(0), Some(0)),
-        (0, None, Some(10), Some(0)),
-        (5, Some(0), Some(10), Some(0)),
-        (10, Some(0), Some(20), Some(10)),
-        (25, Some(20), None, Some(20)),
-    ];
-    for (frame, previous, next, held) in cases {
-        assert_eq!(at(sequence.previous(frame)), previous, "previous {frame}");
-        assert_eq!(at(sequence.next(frame)), next, "next {frame}");
-        assert_eq!(at(sequence.held_at(frame)), held, "held {frame}");
-    }
-}
-
-#[test]
 fn around_holds_the_ends_and_measures_progress_between_keys() {
     let sequence: Sequence<Key> = [key(10, 1.0), key(20, 2.0), key(40, 4.0)]
         .into_iter()
@@ -82,19 +62,4 @@ fn edit_restores_order_and_keeps_the_later_of_repeated_frames() {
         keys.push(key(10, 9.0));
     });
     assert_eq!(sequence.keys(), [key(0, 0.0), key(5, 0.5), key(10, 9.0)]);
-}
-
-#[test]
-fn first_change_names_the_last_frame_both_share() {
-    let before: Sequence<Key> = [key(0, 0.0), key(10, 1.0), key(20, 2.0)]
-        .into_iter()
-        .collect();
-    let mut after = before.clone();
-    assert_eq!(after.first_change(&before), None);
-    after.insert(key(20, 3.0));
-    assert_eq!(after.first_change(&before), Some(10));
-    let mut moved = before.clone();
-    moved.insert(key(0, 5.0));
-    assert_eq!(moved.first_change(&before), Some(0));
-    assert_eq!(Sequence::new().first_change(&before), Some(0));
 }

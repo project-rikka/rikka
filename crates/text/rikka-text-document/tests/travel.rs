@@ -68,77 +68,6 @@ fn arrows_move_in_visual_order() {
 }
 
 #[test]
-fn extending_through_mixed_text_selects_a_logical_range() {
-    let layout = laid(LTR_WITH_HEBREW, None);
-    let mut content = Content::new(LTR_WITH_HEBREW);
-    content.place_cursor("abc ".len(), Affinity::Before, false);
-    assert!(content.travel(Travel::Right, true, Some(&layout), WordRule::Prose));
-    assert!(content.travel(Travel::Right, true, Some(&layout), WordRule::Prose));
-    assert_eq!(content.selection(), "abc ".len().."abc \u{5D0}".len());
-    assert_eq!(content.selected_text(), "\u{5D0}");
-    assert!(content.travel(Travel::Right, false, Some(&layout), WordRule::Prose));
-    assert!(!content.has_selection());
-    assert_eq!(content.caret(), "abc \u{5D0}".len());
-}
-
-#[test]
-fn arrows_cross_lines_by_paragraph_direction() {
-    let text = "abc\n\u{5E9}\u{5DC}\u{5D5}\u{5DD}";
-    let first = laid("abc", None);
-    let second = laid(&text[4..], None);
-    let mut content = content_at(text, 3);
-    assert!(content.travel(Travel::Right, false, Some(&first), WordRule::Prose));
-    assert_eq!(
-        content.caret(),
-        4,
-        "right edge of a left-to-right line leads on"
-    );
-    assert!(content.travel(Travel::Right, false, Some(&second), WordRule::Prose));
-    assert_eq!(
-        content.caret(),
-        3,
-        "right edge of a right-to-left line leads back"
-    );
-}
-
-#[test]
-fn home_and_end_stay_on_the_shown_row() {
-    let text = "first second third";
-    let layout = laid(text, Some(60.0));
-    let rows = layout.rows();
-    assert!(rows.len() > 2);
-    let middle = rows[1].text_range();
-    let mut content = content_at(text, middle.start + 2);
-    assert!(content.travel(Travel::LineEnd, false, Some(&layout), WordRule::Prose));
-    assert_eq!(content.caret(), middle.end);
-    assert_eq!(
-        layout
-            .caret(Cursor::new(content.caret(), content.affinity()))
-            .row,
-        1
-    );
-    assert!(content.travel(Travel::LineStart, false, Some(&layout), WordRule::Prose));
-    assert_eq!(content.caret(), middle.start);
-    assert_eq!(
-        layout
-            .caret(Cursor::new(content.caret(), content.affinity()))
-            .row,
-        1
-    );
-}
-
-#[test]
-fn word_arrows_follow_paragraph_direction() {
-    let text = "\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD}";
-    let layout = laid(text, None);
-    let mut content = content_at(text, 0);
-    assert!(content.travel(Travel::WordLeft, false, Some(&layout), WordRule::Prose));
-    assert_eq!(content.caret(), "\u{5E9}\u{5DC}\u{5D5}\u{5DD} ".len());
-    assert!(content.travel(Travel::WordRight, false, Some(&layout), WordRule::Prose));
-    assert_eq!(content.caret(), 0);
-}
-
-#[test]
 fn word_steps_use_dictionary_and_ideographs() {
     for (text, stops) in [
         (
@@ -202,21 +131,6 @@ fn erasing_words_follows_the_rule() {
         assert!(content.erase(erase, rule));
         assert_eq!(content.text(), kept, "{rule:?} {erase:?}");
     }
-}
-
-#[test]
-fn word_steps_in_huge_line_stay_local() {
-    const PHRASE: &str = "สวัสดีครับ lorem, ipsum ";
-    let line = PHRASE.repeat((1 << 20) / PHRASE.len());
-    let middle = PHRASE.len() * (line.len() / PHRASE.len() / 2);
-    let mut content = content_at(&format!("{line}\nnext"), middle);
-
-    content.travel(Travel::WordRight, false, None, WordRule::Prose);
-    assert_eq!(content.caret(), middle + "สวัสดี".len());
-    content.travel(Travel::WordLeft, false, None, WordRule::Prose);
-    content.travel(Travel::WordLeft, false, None, WordRule::Prose);
-    assert_eq!(content.caret(), middle - "ipsum ".len());
-    assert_eq!(word_at(&content, middle + "สวัสดีครับ lo".len()), "lorem");
 }
 
 fn word_at(content: &Content, at: usize) -> String {

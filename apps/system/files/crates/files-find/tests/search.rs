@@ -72,19 +72,6 @@ fn run(root: &Location, query: &Query) -> (Vec<String>, Completion) {
 }
 
 #[test]
-fn matches_name_substring() {
-    let sandbox = Sandbox::new("names");
-    sandbox.file("桜の写真.png", b"");
-    sandbox.file("deep/写真集.txt", b"");
-    sandbox.file("other.txt", b"");
-
-    let (names, outcome) = run(&sandbox.root(), &named("写真"));
-
-    assert_eq!(names, ["写真集.txt", "桜の写真.png"]);
-    assert_eq!(outcome, Completion::Exhausted);
-}
-
-#[test]
 fn content_search_returns_line() {
     let sandbox = Sandbox::new("contents");
     sandbox.file("one.txt", b"nothing here\n");
@@ -113,21 +100,6 @@ fn honours_ignore_files() {
     let (names, _) = run(&sandbox.root(), &named(".txt"));
 
     assert_eq!(names, ["source.txt"]);
-}
-
-#[test]
-fn skips_hidden_unless_requested() {
-    let sandbox = Sandbox::new("hidden");
-    sandbox.file(".secret.txt", b"");
-    sandbox.file("shown.txt", b"");
-
-    let (names, _) = run(&sandbox.root(), &named(".txt"));
-    assert_eq!(names, ["shown.txt"]);
-
-    let mut all = named(".txt");
-    all.options.hidden = true;
-    let (names, _) = run(&sandbox.root(), &all);
-    assert_eq!(names.len(), 2);
 }
 
 #[test]

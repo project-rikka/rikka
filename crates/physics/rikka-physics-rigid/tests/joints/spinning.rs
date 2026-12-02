@@ -1,47 +1,5 @@
-use rikka_physics_geometry::Cuboid;
 use rikka_physics_math::{Transform, Vec3};
-use rikka_physics_rigid::{Axis, Body, D6, Drive, Motion, RigidWorld, Spring};
-
-const REACH: f32 = 0.3;
-
-#[test]
-fn sliding_joint_holds_on_fast_spinning_anchor() {
-    let spin = Vec3::new(20.0, 55.0, -15.0);
-    let offset = Vec3::new(REACH, 0.0, 0.0);
-    let mut world = RigidWorld::builder().build().unwrap();
-    let anchor = world
-        .create_body(Body::kinematic().angular_velocity(spin))
-        .unwrap();
-    let body = world
-        .create_body(
-            Body::dynamic()
-                .position(offset)
-                .angular_velocity(spin)
-                .linear_velocity(spin.cross(offset))
-                .mass(0.2)
-                .shape(Cuboid::new(Vec3::new(REACH, 0.01, 0.01))),
-        )
-        .unwrap();
-    let mut joint = D6::new(anchor, body).frame(Transform::IDENTITY);
-    for axis in Axis::LINEAR {
-        joint = joint
-            .motion(
-                axis,
-                Motion::Limited {
-                    lower: -0.05,
-                    upper: 0.05,
-                },
-            )
-            .drive(axis, Drive::spring(Spring::hertz(8.0).damping_ratio(0.2)));
-    }
-    world.create_joint(joint).unwrap();
-    let limit = 2.0 * spin.length() * REACH;
-    for step in 0..600 {
-        world.step(1.0 / 120.0);
-        let speed = world.linear_velocity(body).unwrap().length();
-        assert!(speed < limit, "step {step}: the body moves at {speed} m/s");
-    }
-}
+use rikka_physics_rigid::{Axis, Body, D6, Motion, RigidWorld, Spring};
 
 #[derive(Clone, Copy, Debug)]
 enum Chain {

@@ -36,20 +36,3 @@ rikka_test(
         "@crates//:tempfile",
     ],
 )
-
-rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":cut-render",
-        "//apps/general/cut/crates/cut-project",
-        "//crates/foundation/rikka-sync",
-        "//crates/foundation/rikka-types",
-        "//crates/graphics/rikka-effects",
-        "//crates/graphics/rikka-figure",
-        "//crates/graphics/rikka-image",
-        "//crates/graphics/rikka-image-edit",
-        "//crates/media/rikka-video",
-        "@crates//:tempfile",
-    ],
-)

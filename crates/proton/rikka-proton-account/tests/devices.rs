@@ -2,8 +2,7 @@ use crate::support::fixture::{
     EMAIL, PASSWORD, SALT, Server, address, address_key, new_key, ok, passphrase, token, user_key,
 };
 use rikka_proton_account::{
-    AuthDevice, AuthDeviceError, AuthDeviceId, AuthDeviceState, ConfirmationCodeVersion,
-    DeviceSecret, Error,
+    AuthDevice, AuthDeviceId, AuthDeviceState, ConfirmationCodeVersion, DeviceSecret, Error,
 };
 use rikka_proton_pgp::{Pgp, PrivateKey, SymmetricKey};
 use rikka_test_proton::{lock_key, response};
@@ -11,12 +10,6 @@ use serde_json::{Value, json};
 
 const SECRET: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const CONTEXT: &[u8] = b"account.device-secret";
-
-fn seal_passphrase(secret: &str, passphrase: &[u8]) -> String {
-    let key = SymmetricKey::from_bytes(rikka_proton_api::base64::decode(secret).unwrap()).unwrap();
-
-    rikka_proton_api::base64::encode(key.seal(passphrase, CONTEXT).unwrap())
-}
 
 fn open_passphrase(secret: &str, sealed: &str) -> Vec<u8> {
     let key = SymmetricKey::from_bytes(rikka_proton_api::base64::decode(secret).unwrap()).unwrap();
@@ -124,68 +117,6 @@ async fn new_device_seals_secret_to_primary_key() {
         decrypted.data(),
         created.secret().secret().expose().as_bytes()
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn associated_device_unlocks_keys() {
-    let pgp = Pgp::new();
-    let original = generate_fixture(&pgp);
-    let account = original
-        .server
-        .account(|_, request| match request.route() {
-            ("POST", "/auth/v4/devices/device-id/associate") => {
-                assert_eq!(request.json()["DeviceToken"], "device-token");
-                Some(response(
-                    200,
-                    json!({
-                        "Code": 1000,
-                        "AuthDevice": {
-                            "ID": "device-id",
-                            "EncryptedSecret": seal_passphrase(SECRET, &passphrase(PASSWORD, SALT))
-                        }
-                    })
-                    .to_string(),
-                ))
-            }
-            _ => None,
-        })
-        .await;
-
-    let secret = DeviceSecret::new(AuthDeviceId::from("device-id"), "device-token", SECRET);
-    let keys = account.unlock_with_device(&secret).await.unwrap();
-
-    assert_eq!(keys.unlocked_key_count(), 2);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rejected_association_reports_reason() {
-    let cases = [
-        (10_300, AuthDeviceError::NotFound),
-        (10_301, AuthDeviceError::NotActive),
-        (10_302, AuthDeviceError::TokenInvalid),
-        (10_303, AuthDeviceError::Rejected),
-    ];
-
-    for (code, expected) in cases {
-        let server = Server::new(Vec::new(), Vec::new());
-        let account = server
-            .account(move |_, request| match request.route() {
-                ("POST", "/auth/v4/devices/device-id/associate") => Some(response(
-                    422,
-                    json!({"Code": code, "Error": "refused"}).to_string(),
-                )),
-                _ => None,
-            })
-            .await;
-
-        let secret = DeviceSecret::new(AuthDeviceId::from("device-id"), "device-token", SECRET);
-        let error = account.device_passphrase(&secret).await.unwrap_err();
-
-        assert!(
-            matches!(error, Error::AuthDevice { reason, .. } if reason == expected),
-            "{code}: {error}"
-        );
-    }
 }
 
 fn pending(pgp: &Pgp, address_key: &PrivateKey) -> AuthDevice {

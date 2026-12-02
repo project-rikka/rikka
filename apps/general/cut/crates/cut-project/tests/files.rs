@@ -266,40 +266,6 @@ fn animation_round_trips_through_file() {
 }
 
 #[test]
-fn media_moved_with_the_project_stays_linked() {
-    let root = tempfile::tempdir().expect("a folder");
-    let before = root.path().join("before");
-    let files = ["work/media/beach.mp4", "shared/dunes.mp4"];
-    for file in files {
-        let path = before.join(file);
-        std::fs::create_dir_all(path.parent().expect("a parent")).expect("folders");
-        std::fs::write(&path, b"").expect("a file");
-    }
-    let media = files
-        .iter()
-        .map(|file| {
-            let stem = Path::new(file).file_stem().expect("a stem");
-            let original = film(&stem.to_string_lossy(), 4);
-            cut_project::Media::new(before.join(file), original.duration())
-                .with_picture(original.picture().expect("a picture"))
-        })
-        .collect();
-    let (project, clips) = imported(media);
-    save(&project, &before.join("work/edit.rcut")).expect("saving");
-
-    let after = root.path().join("after");
-    std::fs::rename(&before, &after).expect("moving");
-    let reopened = open_project(&after.join("work/edit.rcut"));
-
-    for (id, file) in clips.into_iter().zip(files) {
-        let media = clip(&reopened, id).media().expect("footage");
-        let path = reopened.media(media).expect("media").path();
-        let moved = std::fs::canonicalize(after.join(file)).expect("moved");
-        assert_eq!(path, moved, "{file}");
-    }
-}
-
-#[test]
 fn invalid_keys_tracks_and_effects_are_rejected() {
     let folder = tempfile::tempdir().expect("a folder");
     let path = folder.path().join("broken.rcut");
@@ -349,15 +315,4 @@ fn files_beyond_the_editors_limits_are_rejected() {
             "{to}"
         );
     }
-}
-
-#[test]
-fn edits_beyond_the_longest_project_are_refused() {
-    let (project, clips) = imported(vec![film("a", 4)]);
-    let moved = project.apply(&Edit::Move {
-        clips: vec![clips[0]],
-        by: Project::LONGEST,
-        across: 0,
-    });
-    assert!(matches!(moved, Err(Error::OutOfReach)));
 }

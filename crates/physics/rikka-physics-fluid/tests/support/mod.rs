@@ -79,20 +79,6 @@ pub(crate) fn slime() -> Substance {
     }
 }
 
-pub(crate) fn lotion() -> Substance {
-    Substance {
-        viscosity: 0.6,
-        elasticity: 0.45,
-        relaxation: 0.7,
-        cohesion: 0.7,
-        adhesion: 0.85,
-        friction: 0.7,
-        spray: 0.0,
-        wetting: 0.8,
-        tint: [0.95, 0.95, 0.92],
-    }
-}
-
 pub(crate) fn read(buffer: &ComputeBuffer, bytes: u64) -> Vec<u8> {
     if bytes == 0 {
         return Vec::new();
@@ -248,34 +234,4 @@ pub(crate) fn relative_densities(
             (neighbours >= fewest).then_some(density / rest)
         })
         .collect()
-}
-
-pub(crate) fn connected(
-    particles: &[Particle],
-    reach: f32,
-    from: impl Fn(&Particle) -> bool,
-    to: impl Fn(&Particle) -> bool,
-) -> bool {
-    particles
-        .iter()
-        .zip(reached(particles, reach, from))
-        .any(|(particle, connected)| connected && to(particle))
-}
-
-pub(crate) fn reached(
-    particles: &[Particle],
-    reach: f32,
-    from: impl Fn(&Particle) -> bool,
-) -> Vec<bool> {
-    let mut connected: Vec<bool> = particles.iter().map(&from).collect();
-    let mut queue: Vec<usize> = (0..particles.len()).filter(|&at| connected[at]).collect();
-    while let Some(at) = queue.pop() {
-        for (other, particle) in particles.iter().enumerate() {
-            if !connected[other] && particle.position.distance(particles[at].position) < reach {
-                connected[other] = true;
-                queue.push(other);
-            }
-        }
-    }
-    connected
 }

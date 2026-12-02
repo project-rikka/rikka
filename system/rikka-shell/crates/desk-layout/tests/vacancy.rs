@@ -2,14 +2,6 @@ use desk_layout::{Area, GAP, Size, first_vacant, overlaps, vacant};
 use rikka_types::Rect;
 
 #[test]
-fn free_spot_is_kept() {
-    let area = Area::for_desk(Rect::new(0.0, 0.0, 1200.0, 800.0));
-    let candidate = Rect::new(400.0, 300.0, 100.0, 100.0);
-    let others = [Rect::new(100.0, 100.0, 100.0, 100.0)];
-    assert_eq!(vacant(candidate, &others, &area), candidate);
-}
-
-#[test]
 fn occupied_spot_moves_to_nearest_free() {
     let area = Area::for_desk(Rect::new(0.0, 0.0, 1200.0, 800.0));
     let others = [

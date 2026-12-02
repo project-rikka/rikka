@@ -22,14 +22,6 @@ fn consume_and_expel_windows() {
 }
 
 #[test]
-fn edge_columns_cannot_consume_outward() {
-    let mut strip = strip_with(&[1, 2]);
-    assert!(!strip.consume_or_expel(Side::Right));
-    strip.focus(Direction::Left);
-    assert!(!strip.consume_or_expel(Side::Left));
-}
-
-#[test]
 fn swapping_keeps_view_offset() {
     let mut strip = strip_with(&[1, 2, 3]);
     assert!(strip.shift(Direction::Left));

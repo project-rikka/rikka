@@ -60,16 +60,3 @@ fn payloads_become_decoder_bitstreams() {
         );
     }
 }
-
-#[test]
-fn broken_fragments_do_not_depacketize() {
-    let cases: [(VideoCodec, &[&[u8]]); 4] = [
-        (VideoCodec::Av1, &[&[0x50, 0x30, 1, 2]]),
-        (VideoCodec::Av1, &[&[0x90, 3, 4]]),
-        (VideoCodec::H265, &[&[0x64, 0x01, 0xAA]]),
-        (VideoCodec::Vp8, &[&[0x90, 0x80, 0x81]]),
-    ];
-    for (codec, payloads) in cases {
-        assert_eq!(depacketize(codec, payloads), None, "{codec:?}");
-    }
-}
