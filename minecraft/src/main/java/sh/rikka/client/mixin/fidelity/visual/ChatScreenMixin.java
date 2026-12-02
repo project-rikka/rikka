@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import sh.rikka.client.fidelity.visual.ChatLimit;
+import sh.rikka.client.fidelity.world.ChatLength;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(ChatScreen.class)
@@ -37,7 +37,7 @@ abstract class ChatScreenMixin {
 	@Inject(method = "init", at = @At("RETURN"))
 	private void rikka$legacyInput(CallbackInfo callback) {
 		if (ServerVersion.isTranslated()) {
-			this.input.setMaxLength(ChatLimit.maxLength());
+			this.input.setMaxLength(ChatLength.limit());
 		}
 
 		if (ServerVersion.atMost(ProtocolVersion.v1_12_2)) {

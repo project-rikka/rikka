@@ -17,8 +17,9 @@ import sh.rikka.client.protocol.ServerVersion;
 @Mixin(AvatarRenderer.class)
 abstract class AvatarRendererMixin {
 	private static final String RENDER_OFFSET = "getRenderOffset(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)Lnet/minecraft/world/phys/Vec3;";
-	private static final double SLEEPING_BED_OFFSET = 0.4;
-	private static final double SLEEPING_LOWERING = 0.3F;
+	private static final float LEGACY_SLEEP_OFFSET = 1.8F;
+	private static final float MODERN_SLEEP_OFFSET_MARGIN = 0.1F;
+	private static final double LEGACY_SLEEP_Y_OFFSET = 0.2;
 
 	@ModifyExpressionValue(
 		method = RENDER_OFFSET,
@@ -31,19 +32,12 @@ abstract class AvatarRendererMixin {
 	@ModifyReturnValue(method = RENDER_OFFSET, at = @At("RETURN"))
 	private Vec3 rikka$sleepingOffset(Vec3 offset, @Local(argsOnly = true) AvatarRenderState state) {
 		Direction bed = state.bedOrientation;
-		if (state.pose != Pose.SLEEPING || bed == null) {
+		if (state.pose != Pose.SLEEPING || bed == null || !ServerVersion.atMost(ProtocolVersion.v1_13_2)) {
 			return offset;
 		}
 
-		Vec3 result = offset;
-		if (ServerVersion.atMost(ProtocolVersion.v1_13_2)) {
-			result = result.subtract(bed.getStepX() * SLEEPING_BED_OFFSET, 0.0, bed.getStepZ() * SLEEPING_BED_OFFSET);
-		}
-
-		if (ServerVersion.atMost(ProtocolVersion.v1_7_6)) {
-			result = result.subtract(0.0, SLEEPING_LOWERING, 0.0);
-		}
-
-		return result;
+		double headward = LEGACY_SLEEP_OFFSET - (state.eyeHeight - MODERN_SLEEP_OFFSET_MARGIN);
+		double lowering = ServerVersion.atMost(ProtocolVersion.v1_7_6) ? LEGACY_SLEEP_Y_OFFSET : 0.0;
+		return offset.subtract(bed.getStepX() * headward, lowering, bed.getStepZ() * headward);
 	}
 }

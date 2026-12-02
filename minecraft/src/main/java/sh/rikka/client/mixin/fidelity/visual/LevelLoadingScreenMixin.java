@@ -1,6 +1,7 @@
 package sh.rikka.client.mixin.fidelity.visual;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -13,6 +14,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import sh.rikka.client.fidelity.visual.LegacyDirtBackground;
 import sh.rikka.client.fidelity.visual.LoadingScreenReady;
 import sh.rikka.client.protocol.ServerVersion;
 
@@ -50,6 +52,14 @@ abstract class LevelLoadingScreenMixin extends Screen implements LoadingScreenRe
 			this.rikka$closeWhenPositioned();
 		} else {
 			this.rikka$closeWhenChunkVisible();
+		}
+	}
+
+	@Inject(method = "extractBackground", at = @At("HEAD"), cancellable = true)
+	private void rikka$dirtBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick, CallbackInfo callback) {
+		if (LegacyDirtBackground.applies()) {
+			LegacyDirtBackground.extract(graphics, this.width, this.height);
+			callback.cancel();
 		}
 	}
 
