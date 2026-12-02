@@ -4,7 +4,9 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.Holder;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
@@ -20,6 +22,8 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.Vec3;
@@ -53,6 +57,8 @@ abstract class LivingEntityMixin extends Entity {
 	private static final float SPRINT_JUMP_BOOST = 0.2F;
 	@Unique
 	private static final int CHUNK_SHIFT = 4;
+	@Unique
+	private static final float LEGACY_SLEEPING_WIDTH = 0.2F;
 
 	@Shadow
 	protected boolean jumping;
@@ -81,6 +87,9 @@ abstract class LivingEntityMixin extends Entity {
 
 	@Shadow
 	public abstract float getJumpBoostPower();
+
+	@Shadow
+	public abstract Optional<BlockPos> getSleepingPos();
 
 	@Shadow
 	public abstract double getAttributeValue(Holder<Attribute> attribute);
@@ -270,7 +279,7 @@ abstract class LivingEntityMixin extends Entity {
 
 	@WrapOperation(method = "jumpFromGround", at = @At(value = "INVOKE", target = "Ljava/lang/Math;max(DD)D"))
 	private double rikka$legacyJumpVelocity(double jumpPower, double currentVelocity, Operation<Double> original) {
-		if (ServerVersion.atMost(ProtocolVersion.v1_12_2)) {
+		if (ServerVersion.atMost(ProtocolVersion.v1_13_2)) {
 			return (float) this.getAttributeValue(Attributes.JUMP_STRENGTH) + (double) this.getJumpBoostPower();
 		}
 		return ServerVersion.atMost(ProtocolVersion.v1_21) ? jumpPower : original.call(jumpPower, currentVelocity);
@@ -278,7 +287,7 @@ abstract class LivingEntityMixin extends Entity {
 
 	@WrapOperation(method = "jumpFromGround", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;addDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
 	private void rikka$legacySprintJumpBoost(LivingEntity entity, Vec3 boost, Operation<Void> original) {
-		if (!ServerVersion.atMost(ProtocolVersion.v1_16_4)) {
+		if (!ServerVersion.atMost(ProtocolVersion.v1_20_3)) {
 			original.call(entity, boost);
 			return;
 		}
@@ -303,5 +312,25 @@ abstract class LivingEntityMixin extends Entity {
 		}
 		((LegacyFluidCurrents) entity).rikka$withWaterCurrentOnly(() -> original.call(entity));
 		return false;
+	}
+
+	@WrapOperation(method = "stopSleeping", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setPos(DDD)V"))
+	private void rikka$legacyWakeKeepsBoxCorner(LivingEntity entity, double x, double y, double z, Operation<Void> original) {
+		if (!(entity instanceof Player) || !ServerVersion.atMost(ProtocolVersion.v1_13_2) || this.rikka$wokeInBed()) {
+			original.call(entity, x, y, z);
+			return;
+		}
+		double minX = x - LEGACY_SLEEPING_WIDTH / 2.0F;
+		double minZ = z - LEGACY_SLEEPING_WIDTH / 2.0F;
+		double width = entity.getBbWidth();
+		original.call(entity, (minX + (minX + width)) / 2.0, y, (minZ + (minZ + width)) / 2.0);
+	}
+
+	@Unique
+	private boolean rikka$wokeInBed() {
+		return this.getSleepingPos()
+			.filter(pos -> this.level().getChunkSource().hasChunk(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ())))
+			.map(pos -> this.level().getBlockState(pos).getBlock() instanceof AbstractBedBlock)
+			.orElse(false);
 	}
 }

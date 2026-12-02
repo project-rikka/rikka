@@ -212,7 +212,7 @@ abstract class ClientPacketListenerMixin extends ClientCommonPacketListenerImpl 
 		Operation<LocalPlayer> original,
 		@Local(name = "oldPlayer") LocalPlayer oldPlayer
 	) {
-		if (ServerVersion.between(ProtocolVersion.v1_14, ProtocolVersion.v1_16_4)) {
+		if (ServerVersion.between(ProtocolVersion.v1_16, ProtocolVersion.v1_20)) {
 			return gameMode.createPlayer(level, stats, recipeBook, oldPlayer.getLastSentInput(), oldPlayer.isSprinting(), itemActivation);
 		}
 		return original.call(gameMode, level, stats, recipeBook, itemActivation);

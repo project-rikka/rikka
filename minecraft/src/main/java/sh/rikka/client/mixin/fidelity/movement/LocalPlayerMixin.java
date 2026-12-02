@@ -57,6 +57,10 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 	@Unique
 	private static final int FAST_INVERSE_SQRT_MAGIC = 0x5f3759df;
 	@Unique
+	private static final long DOUBLE_FAST_INVERSE_SQRT_MAGIC = 6910469410427058090L;
+	@Unique
+	private static final float FLIGHT_IMPULSE_FACTOR = 3.0F;
+	@Unique
 	private static final float SNEAKING_EYE_DROP = 0.2F;
 	@Unique
 	private static final float EYE_DROP_DECAY = 0.4F;
@@ -116,6 +120,9 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 	@Shadow
 	protected abstract Vec2 modifyInput(Vec2 input);
 
+	@Shadow
+	protected abstract boolean isControlledCamera();
+
 	@Override
 	public float rikka$eyeDrop() {
 		return this.rikka$eyeDrop;
@@ -123,7 +130,7 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void rikka$initialActionState(CallbackInfo callback, @Local(argsOnly = true) Input lastSentInput) {
-		boolean freshPlayer = ServerVersion.atMost(ProtocolVersion.v1_13_2);
+		boolean freshPlayer = ServerVersion.atMost(ProtocolVersion.v1_15_2);
 		this.rikka$sneakingReported = !freshPlayer && lastSentInput.shift();
 		if (freshPlayer) {
 			this.wasSprinting = false;
@@ -155,6 +162,29 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 			motionY += LEGACY_FLIGHT_IMPULSE;
 		}
 		return new Vec3(movement.x, motionY, movement.z);
+	}
+
+	@Inject(
+		method = "aiStep",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;jumpableVehicle()Lnet/minecraft/world/entity/PlayerRideableJumping;", ordinal = 1)
+	)
+	private void rikka$legacyOpposedFlightImpulses(CallbackInfo callback) {
+		if (!ServerVersion.atMost(ProtocolVersion.v1_13_2) || !this.getAbilities().flying || !this.isControlledCamera()) {
+			return;
+		}
+		if (!this.input.keyPresses.shift() || !this.input.keyPresses.jump()) {
+			return;
+		}
+		double impulse = ServerVersion.atMost(ProtocolVersion.v1_7_6) ? LEGACY_FLIGHT_IMPULSE : this.getAbilities().getFlyingSpeed() * FLIGHT_IMPULSE_FACTOR;
+		Vec3 movement = this.getDeltaMovement();
+		this.setDeltaMovement(movement.x, movement.y - impulse + impulse, movement.z);
+	}
+
+	@Inject(method = "canAutoJump", at = @At("HEAD"), cancellable = true)
+	private void rikka$noLegacyAutoJump(CallbackInfoReturnable<Boolean> callback) {
+		if (ServerVersion.atMost(ProtocolVersion.v1_9_3)) {
+			callback.setReturnValue(false);
+		}
 	}
 
 	@WrapOperation(method = {"tick", "sendChanges"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;hasClientLoaded()Z"))
@@ -264,7 +294,7 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 	@Expression("wasShiftKeyDown")
 	@ModifyExpressionValue(method = "aiStep", at = @At("MIXINEXTRAS:EXPRESSION"))
 	private boolean rikka$legacySneakKeepsSprintWindow(boolean wasShiftKeyDown) {
-		return wasShiftKeyDown && ServerVersion.newerThan(ProtocolVersion.v1_12_2);
+		return wasShiftKeyDown && ServerVersion.newerThan(ProtocolVersion.v1_15_2);
 	}
 
 	@WrapOperation(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Input;backward()Z"))
@@ -283,7 +313,7 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 			return original.call(player);
 		}
 		boolean canStart = original.call(player);
-		boolean grounded = this.isPassenger() && ServerVersion.newerThan(ProtocolVersion.v1_16_4) ? this.getVehicle().onGround() : this.onGround();
+		boolean grounded = this.isPassenger() && ServerVersion.newerThan(ProtocolVersion.v1_19_3) ? this.getVehicle().onGround() : this.onGround();
 		boolean underwater = ServerVersion.newerThan(ProtocolVersion.v1_12_2) && this.isUnderWater();
 		boolean sprintKey = this.minecraft.options.keySprint.isDown();
 		if ((grounded || underwater) && this.rikka$sprintStartAllowed && canStart) {
@@ -322,7 +352,7 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 				&& !this.isUsingItem()
 				&& !this.isMobilityRestricted()
 				&& (!(modernRiding && this.isPassenger()) || this.vehicleCanSprint(this.getVehicle()))
-				&& (!(modernRiding && this.isFallFlying()) || this.isUnderWater())
+				&& (!(modernRiding && this.isFallFlying()) || this.isUnderWater() && !upTo1214)
 				&& (!(exactly1214 && this.isMovingSlowly()) || this.isUnderWater())
 				&& (upTo1214 || !this.isInWater() || this.isUnderWater())
 		);
@@ -503,6 +533,11 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 	private float rikka$legacyFastInverseSqrt(float value, Operation<Float> original) {
 		if (!ServerVersion.atMost(ProtocolVersion.v1_19_3)) {
 			return original.call(value);
+		}
+		if (ServerVersion.atMost(ProtocolVersion.v1_14_4)) {
+			double half = 0.5 * value;
+			double guess = Double.longBitsToDouble(DOUBLE_FAST_INVERSE_SQRT_MAGIC - (Double.doubleToRawLongBits(value) >> 1));
+			return (float) (guess * (1.5 - half * guess * guess));
 		}
 		float estimate = Float.intBitsToFloat(FAST_INVERSE_SQRT_MAGIC - (Float.floatToIntBits(value) >> 1));
 		return estimate * (1.5F - 0.5F * value * estimate * estimate);
