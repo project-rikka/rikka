@@ -14,6 +14,7 @@ import net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -21,6 +22,9 @@ import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(Entity.class)
 abstract class EntityMixin {
+	@Unique
+	private static final float LEGACY_COLLISION_BORDER = 0.1F;
+
 	@Shadow
 	protected abstract boolean isInvulnerableToBase(DamageSource source);
 
@@ -32,7 +36,7 @@ abstract class EntityMixin {
 		if (!ServerVersion.atMost(ProtocolVersion.v1_8)) {
 			return radius;
 		}
-		return (Object) this instanceof ItemFrame ? 0.0F : 0.1F;
+		return (Object) this instanceof ItemFrame && ServerVersion.newerThan(ProtocolVersion.v1_7_6) ? 0.0F : LEGACY_COLLISION_BORDER;
 	}
 
 	@Inject(method = "hurtClient", at = @At("HEAD"), cancellable = true)

@@ -39,6 +39,7 @@
 		"LadderBlockMixin",
 		"LeadItemMixin",
 		"LivingEntityMixin",
+		"LocalPlayerMixin",
 		"MinecraftMixin",
 		"MobMixin",
 		"MultiPlayerGameModeMixin",
