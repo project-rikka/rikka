@@ -88,10 +88,12 @@ abstract class ClientLevelMixin {
 	@Unique
 	private void rikka$checkChunk(Entity entity) {
 		LoadedChunkTicking ticking = (LoadedChunkTicking) entity;
+		if (ticking.rikka$isInLoadedChunkAndShouldTick()) {
+			return;
+		}
 		int chunkX = Mth.floor(entity.getX() / BLOCKS_PER_CHUNK);
 		int chunkZ = Mth.floor(entity.getZ() / BLOCKS_PER_CHUNK);
-		boolean moved = entity.chunkPosition().x() != chunkX || entity.chunkPosition().z() != chunkZ;
-		if ((!ticking.rikka$isInLoadedChunkAndShouldTick() || moved) && !((ClientLevel) (Object) this).getChunk(chunkX, chunkZ).isEmpty()) {
+		if (!((ClientLevel) (Object) this).getChunk(chunkX, chunkZ).isEmpty()) {
 			ticking.rikka$setInLoadedChunkAndShouldTick(true);
 		}
 	}

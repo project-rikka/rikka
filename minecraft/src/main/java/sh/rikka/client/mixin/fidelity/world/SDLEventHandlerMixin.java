@@ -24,18 +24,25 @@ abstract class SDLEventHandlerMixin {
 		throw new AssertionError();
 	}
 
-	@WrapOperation(
-		method = {"handleTextInputEvent", "handleMouseButtonEvent", "handleMouseWheelEvent"},
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;execute(Ljava/lang/Runnable;)V")
-	)
-	private void rikka$queueScreenInput(Minecraft minecraft, Runnable input, Operation<Void> original) {
+	@WrapOperation(method = "handleTextInputEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;execute(Ljava/lang/Runnable;)V"))
+	private void rikka$queueText(Minecraft minecraft, Runnable input, Operation<Void> original) {
 		if (!ScreenInputQueue.offer(minecraft, input)) {
 			original.call(minecraft, input);
 		}
 	}
 
+	@WrapOperation(
+		method = {"handleMouseButtonEvent", "handleMouseWheelEvent"},
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;execute(Ljava/lang/Runnable;)V")
+	)
+	private void rikka$queueMouse(Minecraft minecraft, Runnable input, Operation<Void> original) {
+		if (!ScreenInputQueue.offerAtCursor(minecraft, input)) {
+			original.call(minecraft, input);
+		}
+	}
+
 	@WrapOperation(method = "handleKeyEvent", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;execute(Ljava/lang/Runnable;)V"))
-	private void rikka$queueScreenKey(
+	private void rikka$queueKey(
 		Minecraft minecraft, Runnable input, Operation<Void> original, @Local(argsOnly = true) SDL_Event event, @Local int action, @Local KeyEvent key
 	) {
 		long window = getWindowHandle(event);

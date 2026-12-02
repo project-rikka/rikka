@@ -39,7 +39,10 @@ abstract class ConnectScreenConnectorMixin {
 
 	@WrapOperation(method = "run", at = @At(value = "INVOKE", target = "Ljava/net/InetSocketAddress;getHostName()Ljava/lang/String;", ordinal = 0))
 	private String rikka$handshakeHost(InetSocketAddress address, Operation<String> original) {
-		return ServerVersion.current() == ProtocolVersion.v1_17 ? this.val$hostAndPort.getHost() : original.call(address);
+		if (ServerVersion.current() == ProtocolVersion.v1_17) {
+			return this.val$hostAndPort.getHost();
+		}
+		return ServerVersion.atMost(ProtocolVersion.v1_16_4) ? address.getHostString() : original.call(address);
 	}
 
 	@WrapOperation(method = "run", at = @At(value = "INVOKE", target = "Ljava/net/InetSocketAddress;getPort()I", ordinal = 0))
