@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import sh.rikka.client.game.event.ClientHooks;
 import sh.rikka.client.mods.animation.AnimationHooks;
+import sh.rikka.client.mods.potion.PotionHooks;
 import sh.rikka.client.mods.visual.VisualHooks;
 
 @Mixin(Hud.class)
@@ -28,6 +29,13 @@ abstract class HudMixin {
 	)
 	private void rikka$extractHud(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo callback) {
 		ClientHooks.hudRender(graphics, deltaTracker);
+	}
+
+	@Inject(method = "extractEffects", at = @At("HEAD"), cancellable = true)
+	private void rikka$effects(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo callback) {
+		if (!PotionHooks.vanillaEffectsShown()) {
+			callback.cancel();
+		}
 	}
 
 	@ModifyVariable(method = "extractHearts", at = @At("HEAD"), argsOnly = true)

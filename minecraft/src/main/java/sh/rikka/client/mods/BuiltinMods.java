@@ -41,6 +41,7 @@ import sh.rikka.client.mods.mechanic.NoJumpDelayMod;
 import sh.rikka.client.mods.mechanic.SnapTapMod;
 import sh.rikka.client.mods.minimap.MinimapMod;
 import sh.rikka.client.mods.motionblur.MotionBlurMod;
+import sh.rikka.client.mods.potion.PotionStatusMod;
 import sh.rikka.client.mods.privacy.StreamerModeMod;
 import sh.rikka.client.mods.quickswitch.QuickSwitchMod;
 import sh.rikka.client.mods.rearview.RearviewMod;
@@ -117,6 +118,7 @@ public final class BuiltinMods {
 		mods.register(new GameModeDisplayMod(right(7)));
 		mods.register(new NameDisplayMod(right(8)));
 		mods.register(new HealthDisplayMod(right(9)));
+		mods.register(new PotionStatusMod(right(10)));
 		mods.register(new MinimapMod(new ScreenPosition(Anchor.TOP_RIGHT, -MARGIN, MARGIN)));
 		mods.register(new RearviewMod(new ScreenPosition(Anchor.TOP_RIGHT, -MARGIN, MARGIN)));
 		mods.register(new KeystrokesMod(new ScreenPosition(Anchor.CENTER_LEFT, MARGIN, 0.0)));
