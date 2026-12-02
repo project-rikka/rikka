@@ -16,10 +16,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
+import net.minecraft.world.entity.decoration.painting.Painting;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -68,10 +76,24 @@ public final class PickBlock {
 			return;
 		}
 		ItemStack stack = entity.getPickResult();
-		if (stack == null || stack.isEmpty() || !ItemAvailability.exists(stack.getItem())) {
+		if (stack == null || stack.isEmpty() || !pickable(entity, stack) || !ItemAvailability.exists(stack.getItem())) {
 			return;
 		}
+		if (entity instanceof ItemFrame && ServerVersion.atMost(ProtocolVersion.v1_8)) {
+			stack = new ItemStack(stack.getItem());
+		}
 		pick(player, stack, true, false);
+	}
+
+	private static boolean pickable(Entity entity, ItemStack stack) {
+		return entity instanceof Painting
+			|| entity instanceof LeashFenceKnotEntity
+			|| entity instanceof ItemFrame
+			|| entity instanceof AbstractMinecart
+			|| entity instanceof AbstractBoat
+			|| entity instanceof ArmorStand
+			|| entity instanceof EndCrystal && ServerVersion.atLeast(ProtocolVersion.v1_9)
+			|| stack.getItem() instanceof SpawnEggItem;
 	}
 
 	private static void pick(LocalPlayer player, ItemStack stack, boolean creative, boolean withData) {

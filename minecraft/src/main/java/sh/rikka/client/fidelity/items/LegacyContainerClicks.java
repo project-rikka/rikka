@@ -24,6 +24,7 @@ import sh.rikka.client.protocol.ServerVersion;
 
 public final class LegacyContainerClicks {
 	private static final int OUTSIDE_SLOT = -999;
+	private static final int OFFHAND_SWAP_BUTTON = 40;
 
 	private LegacyContainerClicks() {
 	}
@@ -38,10 +39,14 @@ public final class LegacyContainerClicks {
 			RikkaClient.LOGGER.warn("ignoring click in mismatching container {}, player has {}", containerId, menu.containerId);
 			return;
 		}
+		if (input == ContainerInput.SWAP && buttonNum == OFFHAND_SWAP_BUTTON && ServerVersion.atMost(ProtocolVersion.v1_15_2)) {
+			return;
+		}
 		List<ItemStack> before = new ArrayList<>(menu.slots.size());
 		for (Slot slot : menu.slots) {
 			before.add(slot.getItem().copy());
 		}
+		((ContainerActions) menu).rikka$beginQuickMove();
 		menu.clicked(slotNum, buttonNum, input, player);
 		ProtocolVersion version = ServerVersion.current();
 		UserConnection user = ServerConnection.user();
@@ -99,17 +104,13 @@ public final class LegacyContainerClicks {
 		if (input == ContainerInput.PICKUP || clicked.isEmpty()) {
 			return clicked;
 		}
+		if (version.newerThan(ProtocolVersion.v1_11_1)) {
+			return ((ContainerActions) menu).rikka$quickMoveClaim();
+		}
 		boolean moved = false;
 		for (int index = 0; index < before.size() && !moved; index++) {
 			moved = !ItemStack.matches(before.get(index), menu.slots.get(index).getItem());
 		}
-		if (!moved) {
-			return ItemStack.EMPTY;
-		}
-		if (version.olderThanOrEqualTo(ProtocolVersion.v1_11_1)) {
-			return clicked;
-		}
-		ItemStack remaining = menu.slots.get(slotNum).getItem();
-		return !remaining.isEmpty() && ItemStack.isSameItem(remaining, clicked) ? clicked : ItemStack.EMPTY;
+		return moved ? clicked : ItemStack.EMPTY;
 	}
 }
