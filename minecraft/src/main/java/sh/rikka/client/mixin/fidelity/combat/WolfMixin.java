@@ -23,6 +23,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import sh.rikka.client.fidelity.world.WolfHealthTracker;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(Wolf.class)
@@ -59,7 +60,7 @@ abstract class WolfMixin extends TamableAnimal {
 		if (this.isTame()) {
 			FoodProperties food = stack.get(DataComponents.FOOD);
 			if (food != null) {
-				if (this.isFood(stack) && this.getHealth() < LEGACY_MAX_FED_HEALTH) {
+				if (this.isFood(stack) && WolfHealthTracker.healthOf(this) < LEGACY_MAX_FED_HEALTH) {
 					if (!infinite) {
 						stack.shrink(1);
 					}

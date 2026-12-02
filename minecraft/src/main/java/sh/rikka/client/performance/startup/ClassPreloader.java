@@ -13,6 +13,12 @@ public final class ClassPreloader {
 	private static final String DIRECTORY = "startup";
 	private static final String THREAD_NAME = "Rikka Class Preloader";
 	private static final int THREADS = 3;
+	private static final List<String> TRANSFORMER_PACKAGES = List.of(
+		"com.llamalad7.mixinextras.",
+		"org.spongepowered.",
+		"org.objectweb.asm.",
+		"net.fabricmc.loader."
+	);
 
 	private final ClassLoader loader;
 	private final List<String> names;
@@ -35,13 +41,18 @@ public final class ClassPreloader {
 			LOGGER.warn("failed to record loaded classes", failure);
 			return;
 		}
-		if (names.isEmpty()) {
+		List<String> preloaded = names.stream().filter(ClassPreloader::isOutsideTransformer).toList();
+		if (preloaded.isEmpty()) {
 			return;
 		}
-		ClassPreloader preloader = new ClassPreloader(loader, names);
+		ClassPreloader preloader = new ClassPreloader(loader, preloaded);
 		for (int thread = 0; thread < THREADS; thread++) {
 			Thread.ofPlatform().daemon().name(THREAD_NAME + ' ' + thread).start(preloader::drain);
 		}
+	}
+
+	private static boolean isOutsideTransformer(String name) {
+		return TRANSFORMER_PACKAGES.stream().noneMatch(name::startsWith);
 	}
 
 	private void drain() {
