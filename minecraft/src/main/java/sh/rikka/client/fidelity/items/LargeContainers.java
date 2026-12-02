@@ -18,7 +18,7 @@ public final class LargeContainers {
 	}
 
 	public static boolean isLarge(String type, int slots) {
-		return (type.equals("minecraft:container") || type.equals("minecraft:chest")) && (slots > CHEST_MAX_SLOTS || slots <= 0);
+		return (type.equals("minecraft:container") || type.equals("minecraft:chest")) && (slots < ROW_SIZE || slots > CHEST_MAX_SLOTS);
 	}
 
 	public static void open(int windowId, int slots, String titleJson) {
@@ -28,7 +28,7 @@ public final class LargeContainers {
 			if (player == null) {
 				return;
 			}
-			int rows = Math.max(0, (slots + ROW_SIZE - 1) / ROW_SIZE);
+			int rows = slots / ROW_SIZE;
 			ChestMenu menu = new ChestMenu(null, windowId, player.getInventory(), new SimpleContainer(rows * ROW_SIZE), rows);
 			player.containerMenu = menu;
 			minecraft.gui.setScreen(new ContainerScreen(menu, player.getInventory(), title(titleJson)));

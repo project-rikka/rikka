@@ -3,6 +3,7 @@ package sh.rikka.client.mixin.fidelity.items;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import java.util.List;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -28,6 +29,11 @@ abstract class AbstractContainerMenuMixin implements ContainerActions {
 	private short rikka$actionId;
 
 	private ItemStack rikka$quickMoveClaim = ItemStack.EMPTY;
+
+	@ModifyVariable(method = "initializeContents", at = @At("HEAD"), argsOnly = true)
+	private List<ItemStack> rikka$dropSurplusContents(List<ItemStack> items) {
+		return ServerVersion.isTranslated() && items.size() > this.slots.size() ? items.subList(0, this.slots.size()) : items;
+	}
 
 	@ModifyVariable(method = "initializeContents", at = @At("HEAD"), argsOnly = true)
 	private ItemStack rikka$keepCursor(ItemStack incoming) {

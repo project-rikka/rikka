@@ -59,7 +59,6 @@ public final class EnchantmentAttributes {
 		set(player, Attributes.MINING_EFFICIENCY, efficiency > 0 ? efficiency * efficiency + 1.0 : 0.0);
 		set(player, Attributes.SNEAKING_SPEED, SNEAK_SPEED_BASE + level(Enchantments.SWIFT_SNEAK, player) * SWIFT_SNEAK_STEP);
 		set(player, Attributes.SUBMERGED_MINING_SPEED, level(Enchantments.AQUA_AFFINITY, player) <= 0 ? SUBMERGED_MINING_DEFAULT : SUBMERGED_MINING_AQUA_AFFINITY);
-		set(player, Attributes.ATTACK_KNOCKBACK, level(Enchantments.KNOCKBACK, player));
 		if (ServerVersion.atMost(ProtocolVersion.v1_20_3)) {
 			MobEffectInstance jumpBoost = player.getEffect(MobEffects.JUMP_BOOST);
 			set(player, Attributes.SAFE_FALL_DISTANCE, BASE_SAFE_FALL_DISTANCE + (jumpBoost == null ? 0.0 : jumpBoost.getAmplifier() + 1));

@@ -24,6 +24,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import org.jspecify.annotations.Nullable;
 
 public final class LegacyEnchantments {
+	private static final int MAX_NBT_LEVEL = 255;
 	private static final String LEVEL_KEY = "enchantment.level.";
 	private static final String ENCHANTMENTS_TAG = "Enchantments";
 	private static final String STORED_ENCHANTMENTS_TAG = "StoredEnchantments";
@@ -64,6 +65,8 @@ public final class LegacyEnchantments {
 		Map.entry("quick_charge", Enchantments.QUICK_CHARGE),
 		Map.entry("piercing", Enchantments.PIERCING),
 		Map.entry("mending", Enchantments.MENDING),
+		Map.entry("soul_speed", Enchantments.SOUL_SPEED),
+		Map.entry("swift_sneak", Enchantments.SWIFT_SNEAK),
 		Map.entry("vanishing_curse", Enchantments.VANISHING_CURSE)
 	);
 
@@ -85,6 +88,14 @@ public final class LegacyEnchantments {
 		return name.copy().append(CommonComponents.SPACE).append(Component.translatable(LEVEL_KEY + level));
 	}
 
+	private static int levelOf(CompoundTag enchantment) {
+		int level = enchantment.getIntOr("lvl", 0);
+		if (ServerVersion.atMost(ProtocolVersion.v1_12_2)) {
+			return (short) level;
+		}
+		return ServerVersion.atMost(ProtocolVersion.v1_16_4) ? level : Mth.clamp(level, 0, MAX_NBT_LEVEL);
+	}
+
 	public static @Nullable String tagName(DataComponentType<?> type) {
 		if (type == DataComponents.ENCHANTMENTS) {
 			return ENCHANTMENTS_TAG;
@@ -102,8 +113,8 @@ public final class LegacyEnchantments {
 			if (!(element instanceof CompoundTag enchantment)) {
 				continue;
 			}
-			int level = Mth.clamp(enchantment.getIntOr("lvl", 0), Short.MIN_VALUE, Short.MAX_VALUE);
-			byId(enchantment.getStringOr("id", "")).flatMap(key -> registries.lookupOrThrow(Registries.ENCHANTMENT).get(key))
+			int level = levelOf(enchantment);
+			byId(enchantment.getStringOr("id", "")).filter(ItemAvailability::enchantmentExists).flatMap(key -> registries.lookupOrThrow(Registries.ENCHANTMENT).get(key))
 				.ifPresent(reference -> tooltip.accept(Enchantment.getFullname(reference, level)));
 		}
 	}
