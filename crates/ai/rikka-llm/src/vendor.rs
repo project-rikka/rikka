@@ -4,9 +4,6 @@
 pub enum Vendor {
     Anthropic,
     OpenAi,
-    Xai,
-    Meta,
-    Antigravity,
     OpenRouter,
     Compatible,
 }
@@ -17,9 +14,6 @@ impl Vendor {
         match self {
             Vendor::Anthropic => "Anthropic",
             Vendor::OpenAi => "OpenAI",
-            Vendor::Xai => "xAI",
-            Vendor::Meta => "Meta",
-            Vendor::Antigravity => "Antigravity",
             Vendor::OpenRouter => "OpenRouter",
             Vendor::Compatible => "the endpoint",
         }

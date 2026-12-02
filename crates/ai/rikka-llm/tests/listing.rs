@@ -1,4 +1,4 @@
-use rikka_llm::wire::listing::{anthropic, cloud_code, codex};
+use rikka_llm::wire::listing::{anthropic, codex};
 use rikka_llm::wire::{ListedModel, Transport, endpoint, headers};
 use rikka_llm::{Effort, Error, ServerTool, ThinkingOff};
 use rikka_test_llm::{Exchange, Reply, Server};
@@ -157,112 +157,12 @@ async fn codex_listing_keeps_listed_models_in_priority_order() {
 }
 
 #[tokio::test]
-async fn cloud_code_listing_folds_reasoning_variants_of_the_agent_lineup() {
-    let variant = |name: &str, level: u64| {
-        json!({
-            "displayName": name,
-            "supportsImages": true,
-            "supportsThinking": true,
-            "thinkingLevel": level,
-            "maxTokens": 1_048_576,
-            "maxOutputTokens": 262_144
-        })
-    };
-    let (server, transport) = serving(move |_| {
-        json!({
-            "models": {
-                "gemini-4-hydrogen-low": variant("Gemini 4 Hydrogen (Low)", 1),
-                "gemini-4-hydrogen-xhigh": variant("Gemini 4 Hydrogen (XHigh)", 100),
-                "claude-opus-5-5-high": variant("Claude Opus 5.5 (High)", 3),
-                "claude-opus-5-5-low": variant("Claude Opus 5.5 (Low)", 1),
-                "gpt-oss-120b-medium": {
-                    "displayName": "GPT-OSS 120B (Medium)",
-                    "supportsThinking": true,
-                    "thinkingBudget": 8192,
-                    "maxTokens": 131_072,
-                    "maxOutputTokens": 32_768
-                },
-                "gemini-3-flash": variant("Gemini 3 Flash", 3),
-                "tab_flash_lite_preview": { "maxTokens": 16_384 }
-            },
-            "agentModelSorts": [{
-                "displayName": "Recommended",
-                "groups": [{ "modelIds": [
-                    "gemini-4-hydrogen-xhigh",
-                    "gemini-4-hydrogen-low",
-                    "claude-opus-5-5-low",
-                    "claude-opus-5-5-high",
-                    "gpt-oss-120b-medium",
-                    "gemini-9-gone-high"
-                ]}]
-            }],
-            "commandModelIds": ["gemini-3-flash"]
-        })
-    });
-
-    let listed = cloud_code::models(&transport, "projects/42")
-        .await
-        .expect("listing should be read");
-
-    assert_eq!(server.last(), json!({ "project": "projects/42" }));
-    let read: Vec<_> = listed
-        .iter()
-        .map(|model| (model.id(), model.name(), model.efforts()))
-        .collect();
-    assert_eq!(
-        read,
-        [
-            (
-                "gemini-4-hydrogen",
-                Some("Gemini 4 Hydrogen"),
-                Some([Effort::Low, Effort::XHigh].as_slice())
-            ),
-            (
-                "claude-opus-5-5",
-                Some("Claude Opus 5.5"),
-                Some([Effort::Low, Effort::High].as_slice())
-            ),
-            (
-                "gpt-oss-120b-medium",
-                Some("GPT-OSS 120B (Medium)"),
-                Some([].as_slice())
-            ),
-        ]
-    );
-    assert_eq!(
-        (listed[0].context(), listed[0].output(), listed[0].vision()),
-        (Some(1_048_576), Some(262_144), Some(true))
-    );
-}
-
-#[tokio::test]
-async fn cloud_code_listing_without_agent_lineup_keeps_named_public_models() {
-    let (_server, transport) = serving(|_| {
-        json!({
-            "models": {
-                "gemini-3-flash": { "displayName": "Gemini 3 Flash" },
-                "chat_20706": { "displayName": "Chat", "isInternal": true },
-                "tab_flash_lite_preview": {}
-            }
-        })
-    });
-
-    let listed = cloud_code::models(&transport, "projects/42")
-        .await
-        .expect("listing should be read");
-
-    let ids: Vec<&str> = listed.iter().map(ListedModel::id).collect();
-    assert_eq!(ids, ["gemini-3-flash"]);
-}
-
-#[tokio::test]
 async fn listing_without_its_models_is_malformed() {
     let (_server, transport) = serving(|_| json!({ "object": "list" }));
 
     for listed in [
         anthropic::models(&transport).await,
         codex::models(&transport).await,
-        cloud_code::models(&transport, "projects/42").await,
     ] {
         assert!(matches!(listed, Err(Error::Malformed(_))), "{listed:?}");
     }

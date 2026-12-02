@@ -33,13 +33,12 @@ fn listing(backends: &[(&str, &[(&str, bool)])]) -> String {
     text
 }
 
-fn antigravity(token: &str) -> Credential {
+fn codex(token: &str) -> Credential {
     serde_json::from_value(serde_json::json!({
-        "kind": "antigravity",
+        "kind": "codex",
         "tokens": {
             "access_token": token,
-            "refresh_token": token,
-            "project_id": "projects/42"
+            "refresh_token": token
         }
     }))
     .expect("credential should deserialize")
@@ -105,16 +104,16 @@ fn selection_survives_default_change() {
         return;
     };
     llm.set_api_key(backend("anthropic").into(), "notarealkey");
-    llm.set_credential(backend("antigravity"), antigravity("notarealtoken"));
+    llm.set_credential(backend("codex"), codex("notarealtoken"));
     desk.write_settings(&listing(&[
         (
             "anthropic",
             &[("claude-opus-5-5", false), ("claude-sonnet-5-5", false)],
         ),
-        ("antigravity", &[("gemini-4-hydrogen", false)]),
+        ("codex", &[("gpt-6", false)]),
     ]));
     let mut llm = desk.load().expect("the keyring kept running");
-    for name in ["anthropic", "antigravity"] {
+    for name in ["anthropic", "codex"] {
         let model = account(&llm, name).models()[0].id().to_owned();
         llm.set_model(backend(name).into(), &model);
     }
@@ -122,7 +121,7 @@ fn selection_survives_default_change() {
     llm.set_effort(Effort::High);
 
     let first = llm.selection().expect("selection should exist");
-    llm.select_account(backend("antigravity").into());
+    llm.select_account(backend("codex").into());
     llm.set_effort(Effort::Low);
     let second = llm.selection().expect("second selection should exist");
     let replacement = account(&llm, "anthropic").models()[1].id().to_owned();
@@ -130,7 +129,7 @@ fn selection_survives_default_change() {
 
     assert_eq!(first.account(), backend("anthropic").into());
     assert_eq!(first.effort(), Effort::High);
-    assert_eq!(second.account(), backend("antigravity").into());
+    assert_eq!(second.account(), backend("codex").into());
     assert_eq!(second.effort(), Effort::Low);
     assert_eq!(llm.selection().as_ref(), Some(&second));
     for selection in [&first, &second] {
@@ -242,27 +241,27 @@ fn listed_models_show_the_latest_until_the_sign_in_changes() {
     let Some(mut llm) = desk.load() else {
         return;
     };
-    llm.set_credential(backend("antigravity"), antigravity("notarealtoken"));
-    assert!(account(&llm, "antigravity").models().is_empty());
-    assert!(!account(&llm, "antigravity").has_custom_models());
+    llm.set_credential(backend("codex"), codex("notarealtoken"));
+    assert!(account(&llm, "codex").models().is_empty());
+    assert!(!account(&llm, "codex").has_custom_models());
     desk.write_settings(&listing(&[(
-        "antigravity",
-        &[("gemini-3-flash", true), ("gemini-4-hydrogen", false)],
+        "codex",
+        &[("gpt-5.5", true), ("gpt-6", false)],
     )]));
 
     let mut read = desk.load().expect("the keyring kept running");
-    let listed = account(&read, "antigravity");
-    assert_eq!(ids(listed.models()), ["gemini-4-hydrogen"]);
+    let listed = account(&read, "codex");
+    assert_eq!(ids(listed.models()), ["gpt-6"]);
     let superseded = listed
-        .find_model("gemini-3-flash")
+        .find_model("gpt-5.5")
         .expect("a superseded model stays reachable");
-    assert_eq!(superseded.name(), "Named gemini-3-flash");
+    assert_eq!(superseded.name(), "Named gpt-5.5");
     let restored = read
-        .restore_selection("gemini-3-flash")
+        .restore_selection("gpt-5.5")
         .expect("a superseded model can be restored");
-    assert_eq!(restored.account(), backend("antigravity").into());
+    assert_eq!(restored.account(), backend("codex").into());
 
-    read.set_credential(backend("antigravity"), antigravity("anothertoken"));
-    assert!(account(&read, "antigravity").models().is_empty());
-    assert!(!desk.settings_text().contains("Named gemini-4-hydrogen"));
+    read.set_credential(backend("codex"), codex("anothertoken"));
+    assert!(account(&read, "codex").models().is_empty());
+    assert!(!desk.settings_text().contains("Named gpt-6"));
 }

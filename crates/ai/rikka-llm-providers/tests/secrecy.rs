@@ -1,7 +1,6 @@
 use std::fmt::Debug;
 
 use rikka_llm::{Model, ModelInfo};
-use rikka_llm_antigravity::AntigravityCredentials;
 use rikka_llm_claude_code::ClaudeCodeCredentials;
 use rikka_llm_codex::CodexCredentials;
 use rikka_llm_providers::{
@@ -49,7 +48,6 @@ fn endpoint_credentials() -> EndpointCredentials {
 
 #[test]
 fn credentials_are_stored_but_redacted() {
-    assert_hidden::<AntigravityCredentials>();
     assert_hidden::<ClaudeCodeCredentials>();
     assert_hidden::<CodexCredentials>();
     assert_hidden::<EndpointCredentials>();
@@ -90,7 +88,6 @@ fn account_debug_hides_tokens() {
         "refresh_token": SECRET,
         "api_key": SECRET,
         "key": SECRET,
-        "project_id": "projects/42",
         "token_endpoint": "https://auth.example.com/oauth/token",
         "email": "somebody@example.com",
     });

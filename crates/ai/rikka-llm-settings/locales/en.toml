@@ -46,7 +46,6 @@ endpoint = "Your own server or gateway"
 [llm-settings.hint]
 claude-code = "Claude subscription"
 codex = "ChatGPT subscription"
-antigravity = "Google account"
 openrouter = "OpenRouter account or API key"
 
 [llm-settings.endpoint]

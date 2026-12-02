@@ -1,13 +1,10 @@
-use rikka_net::{StatusCode, Url};
+use rikka_net::StatusCode;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::error::Error;
 
 const ERROR_OBJECT: &str = "error";
-const ERROR_INFO: &str = "type.googleapis.com/google.rpc.ErrorInfo";
-const VALIDATION_REQUIRED: &str = "VALIDATION_REQUIRED";
-const VERIFIER: &str = "accounts.google.com";
 
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
@@ -79,22 +76,6 @@ impl Body {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned()
-    }
-
-    fn verification(&self) -> Option<String> {
-        let url = self
-            .details
-            .as_array()?
-            .iter()
-            .filter(|detail| detail.get("@type").and_then(Value::as_str) == Some(ERROR_INFO))
-            .filter(|detail| {
-                detail.get("reason").and_then(Value::as_str) == Some(VALIDATION_REQUIRED)
-            })
-            .find_map(|detail| detail.pointer("/metadata/validation_url")?.as_str())?;
-        Url::parse(url)
-            .ok()
-            .filter(|url| url.scheme() == "https" && url.host_str() == Some(VERIFIER))
-            .map(String::from)
     }
 }
 
@@ -243,10 +224,7 @@ fn from_status(status: StatusCode, retry_after: Option<std::time::Duration>, bod
     }
 
     match status {
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => match body.verification() {
-            Some(url) => Error::Unverified { url },
-            None => Error::Unauthorized,
-        },
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Error::Unauthorized,
         StatusCode::NOT_FOUND => Error::UnknownModel(describe(body)),
         StatusCode::PAYMENT_REQUIRED => Error::QuotaExceeded,
         StatusCode::TOO_MANY_REQUESTS => Error::RateLimited { retry_after },

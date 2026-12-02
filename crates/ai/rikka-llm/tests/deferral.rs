@@ -123,16 +123,16 @@ async fn protocols_without_deferral_declare_loaded_only() {
     let models = [
         server.responses("gpt-5.5", ResponsesDialect::Codex),
         server.completions("deepseek-chat", CompletionsDialect::Compatible),
-        server.cloud_code("gemini-3-pro"),
     ];
 
     for model in models {
         let body = sent(&model, &loading(&model), &server).await;
-        let tools = match body["request"]["tools"][0]["functionDeclarations"].is_array() {
-            true => &body["request"]["tools"][0]["functionDeclarations"],
-            false => &body["tools"],
-        };
-        assert_eq!(named(tools), ["search", "weather"], "{}", model.name());
+        assert_eq!(
+            named(&body["tools"]),
+            ["search", "weather"],
+            "{}",
+            model.name()
+        );
         assert!(!body.to_string().contains("additional_tools"));
         assert!(!body.to_string().contains("defer_loading"));
     }

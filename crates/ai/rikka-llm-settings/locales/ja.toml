@@ -46,7 +46,6 @@ endpoint = "自分のサーバーやゲートウェイ"
 [llm-settings.hint]
 claude-code = "Claude サブスクリプション"
 codex = "ChatGPT サブスクリプション"
-antigravity = "Google アカウント"
 openrouter = "OpenRouter アカウント / API キー"
 
 [llm-settings.endpoint]

@@ -3,7 +3,6 @@ use std::marker::PhantomData;
 use ade_thread::{Attachment, Job, QueuedAsk, is_near_context_limit};
 use rikka_format::format_count;
 use rikka_llm::{ModelInfo, Trouble};
-use rikka_llm_accounts::{open_verification, verification_label};
 
 use crate::attaching;
 use crate::attachment;
@@ -283,14 +282,7 @@ fn radius(offering: bool) -> f32 {
 }
 
 fn trouble(trouble: &Trouble) -> Banner {
-    let reported = banner(trouble.reason().to_owned()).tint(palette().danger);
-    match trouble.verification_url() {
-        Some(url) => {
-            let url = url.to_owned();
-            reported.on_action(verification_label(), move || open_verification(&url))
-        }
-        None => reported,
-    }
+    banner(trouble.reason().to_owned()).tint(palette().danger)
 }
 
 struct Writing<'a> {

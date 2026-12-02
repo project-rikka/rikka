@@ -2,9 +2,6 @@
 locale = "ja"
 name = "日本語"
 
-[llm]
-verify = "アカウントを確認"
-
 [llm.effort]
 off = "オフ"
 minimal = "最小"

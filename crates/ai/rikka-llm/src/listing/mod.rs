@@ -1,5 +1,4 @@
 pub mod anthropic;
-pub mod cloud_code;
 pub mod codex;
 mod lineup;
 

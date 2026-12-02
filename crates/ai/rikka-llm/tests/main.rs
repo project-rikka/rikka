@@ -1,4 +1,3 @@
-mod cloud_code;
 mod completions;
 mod deferral;
 mod failures;

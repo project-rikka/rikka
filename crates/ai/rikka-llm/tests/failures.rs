@@ -46,43 +46,6 @@ async fn exhausted_quota_is_not_rate_limit() {
 }
 
 #[tokio::test]
-async fn account_verification_carries_its_google_page() {
-    let refusal = |url: &str| {
-        json!({"error": {
-            "code": 403,
-            "message": "Verify your account to continue.",
-            "status": "PERMISSION_DENIED",
-            "details": [
-                {
-                    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
-                    "reason": "VALIDATION_REQUIRED",
-                    "domain": "cloudcode-pa.googleapis.com",
-                    "metadata": {"validation_url": url}
-                },
-                {"@type": "type.googleapis.com/google.rpc.Help", "links": [{"url": url}]}
-            ]
-        }})
-    };
-    let page = "https://accounts.google.com/v3/signin/continue?plt=token&flowName=GlifWebSignIn";
-
-    for (url, verification) in [
-        (page, Some(page)),
-        ("https://example.test/continue", None),
-        ("http://accounts.google.com/continue", None),
-    ] {
-        let server = Server::failing(403, &refusal(url));
-        let model = server.cloud_code("gemini-3.1-flash-lite");
-        let refused = answer(&model, &model.chat().user("hi").build())
-            .await
-            .expect_err("the account is refused");
-        assert_eq!(refused.verification_url(), verification, "{url}");
-        if verification.is_none() {
-            assert!(matches!(refused, Error::Unauthorized), "{refused:?}");
-        }
-    }
-}
-
-#[tokio::test]
 async fn call_cut_by_output_limit_is_dropped() {
     let messages = [
         r#"{"type":"message_start","message":{"id":"msg_1","model":"m","usage":{}}}"#,

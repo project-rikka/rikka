@@ -1,5 +1,5 @@
 use rikka_llm::{Trouble, Window};
-use rikka_llm_accounts::{Reading, verification_label};
+use rikka_llm_accounts::Reading;
 use rikka_session::settings_app::{Link, Section};
 use rikka_ui::{
     Align, Element, Inset, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
@@ -21,7 +21,7 @@ pub(crate) fn view(usage: &Usage, shelf: &Shelf) -> impl View {
     column! {
         header(usage);
         for metered in usage.metered() {
-            account(usage, &metered, shelf);
+            account(usage, &metered);
         }
         rule();
         entry(tr!("shell.indicators.ai-usage.settings"), {
@@ -51,7 +51,7 @@ fn header(usage: &Usage) -> impl View {
     .padding(Inset::edges(Space::TIGHT, Space::TIGHT, 0.0, INSET))
 }
 
-fn account(usage: &Usage, metered: &UsageSource, shelf: &Shelf) -> Element {
+fn account(usage: &Usage, metered: &UsageSource) -> Element {
     usage.with_reading(metered.account, |reading| {
         let windows = reading.map_or(&[] as &[Window], Reading::windows);
         let asking = reading.is_some_and(Reading::is_pending);
@@ -64,7 +64,7 @@ fn account(usage: &Usage, metered: &UsageSource, shelf: &Shelf) -> Element {
             .align_items(Align::Center)
             .fill_width();
             reading.and_then(Reading::error).map(|reported| {
-                motion::unfold(TROUBLE, trouble(reported, shelf))
+                motion::unfold(TROUBLE, trouble(reported))
             });
             for (index, window) in windows.iter().enumerate() {
                 motion::unfold((WINDOW, index), usage_bar(window).compact());
@@ -88,20 +88,9 @@ fn account(usage: &Usage, metered: &UsageSource, shelf: &Shelf) -> Element {
     })
 }
 
-fn trouble(trouble: &Trouble, shelf: &Shelf) -> impl View {
-    let verify = trouble.verification_url().map(|url| {
-        let shelf = shelf.clone();
-        let opener = rikka_open::opener(url);
-        button(text(verification_label()).caption())
-            .secondary()
-            .control_size(ControlSize::Small)
-            .on_press(move || shelf.launch(opener.clone()))
-    });
-    row! {
-        text(trouble.reason().to_owned()).caption().color(palette().warning).grow(1.0);
-        verify;
-    }
-    .gap(Space::SNUG)
-    .align_items(Align::Center)
-    .fill_width()
+fn trouble(trouble: &Trouble) -> impl View {
+    text(trouble.reason().to_owned())
+        .caption()
+        .color(palette().warning)
+        .fill_width()
 }

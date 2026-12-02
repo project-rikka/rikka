@@ -5,7 +5,6 @@ mod assembler;
 mod breakpoint;
 mod builder;
 mod cache;
-mod cloud_code;
 mod completions;
 mod content;
 mod deferral;

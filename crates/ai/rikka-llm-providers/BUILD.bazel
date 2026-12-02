@@ -7,7 +7,6 @@ rikka_library(
     ],
     deps = [
         "//crates/ai/providers/rikka-llm-anthropic",
-        "//crates/ai/providers/rikka-llm-antigravity",
         "//crates/ai/providers/rikka-llm-claude-code",
         "//crates/ai/providers/rikka-llm-codex",
         "//crates/ai/providers/rikka-llm-compatible",
@@ -25,7 +24,6 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-llm-providers",
-        "//crates/ai/providers/rikka-llm-antigravity",
         "//crates/ai/providers/rikka-llm-claude-code",
         "//crates/ai/providers/rikka-llm-codex",
         "//crates/ai/rikka-llm",

@@ -1,8 +1,6 @@
 use crate::prelude::*;
 use rikka_llm::{Trouble, Window};
-use rikka_llm_accounts::{
-    Account, Reading, Readings, UsageReport, open_verification, verification_label,
-};
+use rikka_llm_accounts::{Account, Reading, Readings, UsageReport};
 use rikka_usage_bar::usage_bar;
 use rikka_widgets::{column, row};
 
@@ -64,16 +62,9 @@ pub(crate) fn view(usage: &Usage, account: &Account) -> Option<Element> {
 }
 
 fn trouble(trouble: &Trouble) -> Element {
-    let reported = banner(trouble.reason().to_owned()).tint(palette().warning);
     notice(
         TROUBLE,
-        match trouble.verification_url() {
-            Some(url) => {
-                let url = url.to_owned();
-                reported.on_action(verification_label(), move || open_verification(&url))
-            }
-            None => reported,
-        },
+        banner(trouble.reason().to_owned()).tint(palette().warning),
     )
 }
 

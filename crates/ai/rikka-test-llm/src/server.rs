@@ -5,8 +5,7 @@ use std::sync::Arc;
 
 use rikka_llm::Model;
 use rikka_llm::wire::{
-    CloudCode, Completions, CompletionsDialect, Messages, Responses, ResponsesDialect, Transport,
-    endpoint,
+    Completions, CompletionsDialect, Messages, Responses, ResponsesDialect, Transport, endpoint,
 };
 use rikka_net::HeaderMap;
 use serde_json::Value;
@@ -115,14 +114,6 @@ impl Server {
     #[must_use]
     pub fn completions(&self, model: &str, dialect: CompletionsDialect) -> Model {
         Completions::new(self.transport(), model, dialect).build()
-    }
-
-    #[must_use]
-    pub fn cloud_code(&self, model: &str) -> Model {
-        CloudCode::new(self.transport(), model)
-            .project("projects/42")
-            .session("thread-1")
-            .build()
     }
 
     fn transport(&self) -> Transport {

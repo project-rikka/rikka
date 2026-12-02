@@ -2,9 +2,6 @@
 locale = "en"
 name = "English"
 
-[llm]
-verify = "Verify account"
-
 [llm.effort]
 off = "Off"
 minimal = "Minimal"

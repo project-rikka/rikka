@@ -46,7 +46,6 @@ endpoint = "自己的服务器或网关"
 [llm-settings.hint]
 claude-code = "使用 Claude 订阅登录"
 codex = "使用 ChatGPT 订阅登录"
-antigravity = "使用 Google 账户登录"
 openrouter = "使用 OpenRouter 账户登录，或粘贴密钥"
 
 [llm-settings.endpoint]
