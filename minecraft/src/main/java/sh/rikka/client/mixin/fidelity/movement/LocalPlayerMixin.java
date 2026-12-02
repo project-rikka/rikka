@@ -37,11 +37,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import sh.rikka.client.fidelity.movement.LegacyEyeDrop;
 import sh.rikka.client.fidelity.movement.LegacyInputPackets;
+import sh.rikka.client.fidelity.movement.LegacyStance;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(LocalPlayer.class)
-abstract class LocalPlayerMixin extends AbstractClientPlayer {
+abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEyeDrop {
 	@Unique
 	private static final double LEGACY_MOVE_THRESHOLD_SQUARED = 9.0E-4;
 	@Unique
@@ -54,6 +56,12 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer {
 	private static final double SNEAK_INPUT_FACTOR = 0.3;
 	@Unique
 	private static final int FAST_INVERSE_SQRT_MAGIC = 0x5f3759df;
+	@Unique
+	private static final float SNEAKING_EYE_DROP = 0.2F;
+	@Unique
+	private static final float EYE_DROP_DECAY = 0.4F;
+	@Unique
+	private static final double LEGACY_FLIGHT_IMPULSE = 0.15;
 
 	@Shadow
 	public ClientInput input;
@@ -67,6 +75,12 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer {
 
 	@Shadow
 	private boolean crouching;
+
+	@Shadow
+	private boolean wasSprinting;
+
+	@Unique
+	private float rikka$eyeDrop;
 
 	@Unique
 	private boolean rikka$sneakingReported;
@@ -102,9 +116,45 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer {
 	@Shadow
 	protected abstract Vec2 modifyInput(Vec2 input);
 
+	@Override
+	public float rikka$eyeDrop() {
+		return this.rikka$eyeDrop;
+	}
+
 	@Inject(method = "<init>", at = @At("RETURN"))
-	private void rikka$initialSneakState(CallbackInfo callback, @Local(argsOnly = true) Input lastSentInput) {
-		this.rikka$sneakingReported = ServerVersion.newerThan(ProtocolVersion.v1_21) && lastSentInput.shift();
+	private void rikka$initialActionState(CallbackInfo callback, @Local(argsOnly = true) Input lastSentInput) {
+		boolean freshPlayer = ServerVersion.atMost(ProtocolVersion.v1_13_2);
+		this.rikka$sneakingReported = !freshPlayer && lastSentInput.shift();
+		if (freshPlayer) {
+			this.wasSprinting = false;
+		}
+	}
+
+	@Inject(method = "move", at = @At("HEAD"))
+	private void rikka$settleEyeDrop(CallbackInfo callback) {
+		if (!this.noPhysics && ServerVersion.atMost(ProtocolVersion.v1_7_6)) {
+			this.rikka$eyeDrop *= EYE_DROP_DECAY;
+			LegacyStance.publish(this.rikka$eyeDrop);
+		}
+	}
+
+	@WrapOperation(
+		method = "aiStep",
+		slice = @Slice(from = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isControlledCamera()Z")),
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;", ordinal = 0)
+	)
+	private Vec3 rikka$legacyFlightImpulse(Vec3 movement, double x, double y, double z, Operation<Vec3> original) {
+		if (!ServerVersion.atMost(ProtocolVersion.v1_7_6)) {
+			return original.call(movement, x, y, z);
+		}
+		double motionY = movement.y;
+		if (this.input.keyPresses.shift()) {
+			motionY -= LEGACY_FLIGHT_IMPULSE;
+		}
+		if (this.input.keyPresses.jump()) {
+			motionY += LEGACY_FLIGHT_IMPULSE;
+		}
+		return new Vec3(movement.x, motionY, movement.z);
 	}
 
 	@WrapOperation(method = {"tick", "sendChanges"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;hasClientLoaded()Z"))
@@ -182,7 +232,8 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer {
 	@Inject(method = "aiStep", at = @At("HEAD"))
 	private void rikka$rememberSprintStart(CallbackInfo callback) {
 		if (ServerVersion.atMost(ProtocolVersion.v1_21_4)) {
-			this.rikka$sprintStartAllowed = !this.input.keyPresses.shift() && !this.rikka$isWalking();
+			boolean sneakBlocksSprint = this.input.keyPresses.shift() && ServerVersion.newerThan(ProtocolVersion.v1_7_6);
+			this.rikka$sprintStartAllowed = !sneakBlocksSprint && !this.rikka$isWalking();
 		}
 	}
 
@@ -203,6 +254,9 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer {
 		}
 		if (ServerVersion.atMost(ProtocolVersion.v1_21_4)) {
 			((ClientInputAccessor) this.input).rikka$setMoveVector(this.modifyInput(this.input.getMoveVector()));
+		}
+		if (ServerVersion.atMost(ProtocolVersion.v1_7_6) && this.input.keyPresses.shift() && this.rikka$eyeDrop < SNEAKING_EYE_DROP) {
+			this.rikka$eyeDrop = SNEAKING_EYE_DROP;
 		}
 	}
 
