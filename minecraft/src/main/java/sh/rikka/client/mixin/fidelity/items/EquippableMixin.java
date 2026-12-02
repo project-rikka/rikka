@@ -29,8 +29,13 @@ abstract class EquippableMixin {
 		}
 	}
 
-	@WrapOperation(method = "swapWithEquipmentSlot", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;isCreative()Z"))
-	private boolean rikka$creativeSwapsLikeSurvival(Player player, Operation<Boolean> original) {
+	@WrapOperation(method = "swapWithEquipmentSlot", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;isCreative()Z", ordinal = 0))
+	private boolean rikka$creativeIgnoresBindingCurse(Player player, Operation<Boolean> original) {
 		return ServerVersion.newerThan(ProtocolVersion.v1_20) && original.call(player);
+	}
+
+	@WrapOperation(method = "swapWithEquipmentSlot", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;isCreative()Z", ordinal = 1))
+	private boolean rikka$creativeKeepsHeldStack(Player player, Operation<Boolean> original) {
+		return ServerVersion.newerThan(ProtocolVersion.v1_20_3) && original.call(player);
 	}
 }

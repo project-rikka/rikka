@@ -72,6 +72,10 @@ public final class ItemAvailability {
 		return true;
 	}
 
+	public static boolean enchantmentExists(ResourceKey<Enchantment> key) {
+		return !ServerVersion.isTranslated() || Ranges.INSTANCE.enchantmentExists(key, ServerVersion.current());
+	}
+
 	public static boolean exists(Item item) {
 		return !ServerVersion.isTranslated() || Ranges.INSTANCE.itemExists(item, ServerVersion.current());
 	}

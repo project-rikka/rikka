@@ -87,6 +87,6 @@ abstract class BrewingStandMenuMixin extends AbstractContainerMenu {
 	}
 
 	private static boolean rikka$allowsPotionStack(ProtocolVersion version, ItemStack stack) {
-		return !version.betweenInclusive(ProtocolVersion.v1_12, ProtocolVersion.v1_20_3) || stack.getCount() == 1;
+		return !version.betweenInclusive(ProtocolVersion.v1_11, ProtocolVersion.v1_20_3) || stack.getCount() == 1;
 	}
 }
