@@ -20,16 +20,13 @@ abstract class OnlineServerEntryMixin {
 	@Final
 	private ServerData serverData;
 
-	@Shadow
-	public abstract int getContentRight();
-
 	@WrapOperation(
 		method = "extractContent",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V")
 	)
 	private void rikka$drawVersion(GuiGraphicsExtractor graphics, Font font, String name, int x, int y, int color, Operation<Void> original) {
 		original.call(graphics, font, name, x, y, color);
-		ServerVersionTag.draw(graphics, font, this.serverData, x + font.width(name), y, getContentRight());
+		ServerVersionTag.draw(graphics, font, this.serverData, x + font.width(name), y, ((ServerSelectionList.Entry) (Object) this).getContentRight());
 	}
 
 	@WrapOperation(
