@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -6,24 +7,33 @@ use rikka_settings::session::appearance::{MATERIAL_SOURCE, UNSET};
 use rikka_sync::Mutex;
 use shell_kit::{Feature, Shell, appearance};
 
-#[derive(Debug, Default)]
-pub struct MaterialTheme;
+use crate::{Choice, ShownOn};
+
+#[derive(Debug)]
+pub struct MaterialTheme {
+    shown_on: ShownOn,
+}
 
 impl MaterialTheme {
     #[must_use]
-    pub fn new() -> MaterialTheme {
-        MaterialTheme
+    pub fn following(shown_on: ShownOn) -> MaterialTheme {
+        MaterialTheme { shown_on }
     }
 }
 
 impl Feature for MaterialTheme {
     fn install(self, shell: Shell) -> Shell {
         let seed_request = SeedRequest::new(shell.seam());
-        shell.follow(
-            appearance::DOMAIN,
-            appearance::WALLPAPER,
-            move |_, value: String| seed_request.read(crate::file_of_setting(value)),
-        )
+        let seeded: RefCell<Option<Option<String>>> = RefCell::default();
+        self.shown_on.on_made(move |wallpaper| {
+            let wallpaper = wallpaper.map(str::to_owned);
+            if seeded.borrow().as_ref() == Some(&wallpaper) {
+                return;
+            }
+            seed_request.read(Choice::of(wallpaper.as_deref()).file().map(PathBuf::from));
+            *seeded.borrow_mut() = Some(wallpaper);
+        });
+        shell
     }
 }
 

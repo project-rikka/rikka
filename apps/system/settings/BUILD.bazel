@@ -49,6 +49,7 @@ rikka_binary(
         "//crates/session/rikka-session",
         "//crates/session/rikka-settings",
         "//crates/ui/rikka-app",
+        "//crates/ui/rikka-theme-wallpaper",
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-widgets",
         "@crates//:futures-channel",

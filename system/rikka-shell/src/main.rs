@@ -61,6 +61,7 @@ fn desktop() -> Shell {
         feeds.services.profiles().clone(),
     );
     let backdrop = Backdrop::beside_taskbar();
+    let material = MaterialTheme::following(backdrop.shown_on());
     let desk = Desk::new(shell.seam(), feeds.clone(), backdrop.shown_on());
     let desk_scene = desk.desk_scene();
 
@@ -74,7 +75,7 @@ fn desktop() -> Shell {
     language::follow(appearance::follow(shell))
         .service(LaunchService::new())
         .feature(backdrop)
-        .feature(MaterialTheme::new())
+        .feature(material)
         .feature(power_saving)
         .feature(Taskbar {
             recording: capture.recording(),

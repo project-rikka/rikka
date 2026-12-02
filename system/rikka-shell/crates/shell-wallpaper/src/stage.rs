@@ -1,6 +1,6 @@
 use rikka_theme::Corner;
 use rikka_types::{CornerRadii, Rect, RoundedRect, Size};
-use rikka_ui::{Curve, DurationToken, ImageSource, Motion, PaintCtx, Property};
+use rikka_ui::{Curve, DurationToken, Motion, Property};
 use shell_kit::taskbar::Shape;
 
 pub const CARD_RADIUS: f32 = 22.0;
@@ -44,9 +44,4 @@ pub fn aspect(size: Size) -> f32 {
         true => size.width / size.height,
         false => 16.0 / 9.0,
     }
-}
-
-pub fn draw_fitted_image(ctx: &mut PaintCtx<'_>, rect: Rect, source: &ImageSource) {
-    let fitted = crate::FIT.place(rect, source.natural_size().unwrap_or(rect.size));
-    ctx.draw_image(fitted, source.clone());
 }

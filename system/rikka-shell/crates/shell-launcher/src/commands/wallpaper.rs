@@ -5,6 +5,7 @@ use rikka_seam::{Delivery, EventQueue, SeamClient};
 use rikka_session::wallpaper::{
     self, CAPABILITY, Preview, Thumbnail, WallpaperClient, WallpaperEntry,
 };
+use rikka_theme_wallpaper::ThemeWallpaper;
 use rikka_ui::{ImageSource, MaterialSymbol, tr};
 use shell_kit::appearance;
 
@@ -36,9 +37,8 @@ impl WallpaperCommand {
     }
 
     fn choices(&self) -> Vec<Hit> {
-        self.listed
-            .iter()
-            .map(|listed| tile(listed, &self.current))
+        std::iter::once(themed(&self.current))
+            .chain(self.listed.iter().map(|listed| tile(listed, &self.current)))
             .collect()
     }
 
@@ -56,6 +56,15 @@ impl WallpaperCommand {
             }
         }
         changed
+    }
+}
+
+fn themed(current: &Chosen) -> Hit {
+    let hit = Hit::new(appearance::UNSET, tr!("shell.launcher.wallpaper.theme"))
+        .preview(Shown::Theme(ThemeWallpaper::THUMBNAIL));
+    match current.is(appearance::UNSET) {
+        true => hit.in_use(),
+        false => hit,
     }
 }
 

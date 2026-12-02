@@ -1,5 +1,5 @@
 use rikka_sync::{Mutex, MutexGuard};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use rikka_gpu::ComputedFrame;
 use rikka_types::Size;
@@ -15,6 +15,36 @@ pub struct ComputedImage {
     uploaded: Arc<Mutex<Vec<Notify>>>,
 }
 
+#[derive(Clone)]
+pub struct WeakComputedImage {
+    frames: Weak<Handoff<ComputedFrame>>,
+    uploaded: Weak<Mutex<Vec<Notify>>>,
+}
+
+impl WeakComputedImage {
+    #[must_use]
+    pub fn upgrade(&self) -> Option<ComputedImage> {
+        Some(ComputedImage {
+            frames: self.frames.upgrade()?,
+            uploaded: self.uploaded.upgrade()?,
+        })
+    }
+
+    #[must_use]
+    pub fn is_dropped(&self) -> bool {
+        self.frames.strong_count() == 0
+    }
+}
+
+impl std::fmt::Debug for WeakComputedImage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("WeakComputedImage")
+            .field("alive", &!self.is_dropped())
+            .finish()
+    }
+}
+
 impl Default for ComputedImage {
     fn default() -> ComputedImage {
         ComputedImage::new()
@@ -27,6 +57,14 @@ impl ComputedImage {
         ComputedImage {
             frames: Handoff::new(),
             uploaded: Arc::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn downgrade(&self) -> WeakComputedImage {
+        WeakComputedImage {
+            frames: Arc::downgrade(&self.frames),
+            uploaded: Arc::downgrade(&self.uploaded),
         }
     }
 

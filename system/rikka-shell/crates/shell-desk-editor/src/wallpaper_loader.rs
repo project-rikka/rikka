@@ -1,8 +1,7 @@
 use std::time::{Duration, Instant};
 
 use futures_util::stream::BoxStream;
-use rikka_ui::ImageSource;
-use shell_wallpaper::{self as wallpaper, Media};
+use shell_wallpaper::{self as wallpaper, Choice, Media, Picture};
 
 const LINGER: Duration = Duration::from_secs(1);
 
@@ -26,13 +25,13 @@ struct LoadedWallpaper {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pictures {
-    pub(crate) under: Option<ImageSource>,
+    pub(crate) under: Option<Picture>,
     pub(crate) over: Option<Over>,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Over {
-    pub(crate) source: ImageSource,
+    pub(crate) picture: Picture,
     pub(crate) serial: u64,
     pub(super) fades: bool,
 }
@@ -40,10 +39,7 @@ pub(crate) struct Over {
 impl WallpaperLoader {
     #[must_use]
     pub(crate) fn new(cover: Option<(u32, u32)>, showing: Option<String>) -> WallpaperLoader {
-        let shared = showing
-            .as_deref()
-            .and_then(wallpaper::file_of)
-            .and_then(|path| wallpaper::shared(&path, cover));
+        let shared = wallpaper::shared(&Choice::of(showing.as_deref()), cover);
         let current = shared.map(|media| LoadedWallpaper {
             id: showing,
             media: Some(media),
@@ -145,13 +141,13 @@ impl WallpaperLoader {
         let current = self.current.as_ref().filter(|current| current.is_ready());
         let under = match current {
             Some(current) if !current.fades => None,
-            _ => self.before.as_ref().and_then(LoadedWallpaper::source),
+            _ => self.before.as_ref().and_then(LoadedWallpaper::picture),
         };
         Pictures {
             under,
             over: current.and_then(|current| {
                 Some(Over {
-                    source: current.source()?,
+                    picture: current.picture()?,
                     serial: current.serial,
                     fades: current.fades,
                 })
@@ -165,8 +161,8 @@ impl LoadedWallpaper {
         self.media.as_ref().is_none_or(Media::is_ready)
     }
 
-    fn source(&self) -> Option<ImageSource> {
+    fn picture(&self) -> Option<Picture> {
         let media = self.media.as_ref()?;
-        media.is_ready().then(|| media.picture().source())
+        media.is_ready().then(|| media.picture())
     }
 }

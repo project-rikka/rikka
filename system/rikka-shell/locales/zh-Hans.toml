@@ -223,6 +223,7 @@ wallpaper = "壁纸"
 
 [shell.launcher.wallpaper]
 summary = "更改桌面背后的图片"
+theme = "主题壁纸"
 
 [shell.launcher.theme]
 summary = "更改桌面的外观配色"

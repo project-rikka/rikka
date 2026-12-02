@@ -9,6 +9,7 @@ use rikka_session::wallpaper::{
     self, CAPABILITY, Preview, Thumbnail, WallpaperClient, WallpaperEntry,
 };
 use rikka_settings::session::appearance as session_appearance;
+use rikka_theme_wallpaper::{ThemeWallpaper, theme_wallpaper};
 use rikka_widgets::{column, row};
 
 use crate::appearance::component::Appearance;
@@ -178,24 +179,48 @@ pub(crate) fn view(wallpapers: &Wallpapers, showing: Option<&str>) -> impl View 
 }
 
 fn tiles(wallpapers: &Wallpapers, showing: Option<&str>) -> Element {
-    if wallpapers.listed.is_empty() {
-        return motion::swap(
+    let themed = tile(
+        theme_wallpaper(ThemeWallpaper::THUMBNAIL)
+            .radius(TILE_RADIUS)
+            .width(TILE_WIDTH)
+            .height(TILE_HEIGHT)
+            .build(),
+        tr!("settings.appearance.wallpapers.theme"),
+        None,
+        showing.is_none(),
+    )
+    .build();
+    let listed = wallpapers.listed.iter().map(|listed| {
+        motion::unfold(
+            listed.id.clone(),
+            tile(
+                picture(&listed.preview),
+                Label::from(listed.name.as_str()),
+                Some(listed.id.clone()),
+                showing == Some(listed.id.as_str()),
+            ),
+        )
+    });
+    let tiles = row_of(std::iter::once(themed).chain(listed))
+        .wrap_items()
+        .gap(Space::NORMAL)
+        .fill_width()
+        .build()
+        .keyed(TILES)
+        .transition(fade());
+    if !wallpapers.listed.is_empty() {
+        return tiles;
+    }
+    column! {
+        tiles;
+        motion::swap(
             EMPTY,
             text(empty(wallpapers.folder.as_deref())).label().muted(),
         );
     }
-    row_of(
-        wallpapers
-            .listed
-            .iter()
-            .map(|listed| motion::unfold(listed.id.clone(), tile(listed, showing))),
-    )
-    .wrap_items()
     .gap(Space::NORMAL)
     .fill_width()
     .build()
-    .keyed(TILES)
-    .transition(fade())
 }
 
 fn empty(folder: Option<&Path>) -> Label {
@@ -205,10 +230,9 @@ fn empty(folder: Option<&Path>) -> Label {
     }
 }
 
-fn tile(listed: &WallpaperEntry, showing: Option<&str>) -> impl View {
+fn tile(picture: Element, name: Label, id: Option<String>, is_selected: bool) -> impl View {
     let palette = palette();
-    let is_selected = showing == Some(listed.id.as_str());
-    let frame = container(picture(&listed.preview))
+    let frame = container(picture)
         .radius(TILE_RADIUS + TILE_FRAME)
         .padding(Space::HAIR)
         .border(
@@ -218,11 +242,10 @@ fn tile(listed: &WallpaperEntry, showing: Option<&str>) -> impl View {
                 false => Color::TRANSPARENT,
             },
         );
-    let id = listed.id.clone();
     container(
         column! {
             frame;
-            text(listed.name.as_str())
+            text(name.clone())
                 .caption()
                 .muted()
                 .no_wrap()
@@ -232,13 +255,14 @@ fn tile(listed: &WallpaperEntry, showing: Option<&str>) -> impl View {
         .gap(Space::TIGHT)
         .align_items(Align::Center),
     )
-    .on_press(move |appearance: &mut Appearance| {
-        appearance
+    .on_press(move |appearance: &mut Appearance| match &id {
+        Some(id) => appearance
             .domain_mut()
-            .set(session_appearance::WALLPAPER, &id);
+            .set(session_appearance::WALLPAPER, id),
+        None => appearance.domain_mut().reset(session_appearance::WALLPAPER),
     })
     .radius(TILE_RADIUS + TILE_FRAME)
-    .tooltip(listed.name.as_str())
+    .tooltip(name)
 }
 
 fn picture(preview: &Preview) -> Element {
@@ -275,11 +299,6 @@ fn actions() -> impl View {
         button(tr!("settings.appearance.wallpapers.open"))
             .secondary()
             .on_press(|wallpapers: &mut Wallpapers| wallpapers.open_library());
-        button(tr!("settings.appearance.wallpapers.none"))
-            .ghost()
-            .on_press(|appearance: &mut Appearance| {
-                appearance.domain_mut().reset(session_appearance::WALLPAPER);
-            });
         spacer().grow(1.0);
     }
     .gap(Space::SNUG)

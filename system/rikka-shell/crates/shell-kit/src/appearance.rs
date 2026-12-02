@@ -4,7 +4,7 @@ use rikka_settings::seam::protocol;
 use rikka_settings::session::appearance;
 pub use rikka_settings::session::appearance::{
     DOMAIN, ICON_THEME, TASKBAR, TASKBAR_DEFAULT, TASKBAR_INDICATORS, TASKBAR_POSITION, THEME,
-    TaskbarPosition, WALLPAPER,
+    TaskbarPosition, UNSET, WALLPAPER,
 };
 use rikka_types::Choice;
 
@@ -39,7 +39,11 @@ pub fn wallpaper(shell: &Shell) -> Option<String> {
 }
 
 pub fn wallpaper_id(value: String) -> Option<String> {
-    (value != appearance::UNSET).then_some(value)
+    (value != UNSET).then_some(value)
+}
+
+pub fn choose_wallpaper(id: Option<&str>) -> Request {
+    write(WALLPAPER, id.unwrap_or(UNSET).to_owned())
 }
 
 pub fn taskbar(shell: &Shell) -> bool {

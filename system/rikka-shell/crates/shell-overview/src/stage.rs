@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use rikka_seam::{Payload, Request, SeamClient, SeamError};
@@ -12,7 +11,7 @@ use shell_desk::widgets::{Live, Mode};
 use shell_kit::taskbar::Shape;
 use shell_kit::toplevels::{self, Toplevels};
 use shell_kit::{CLOSE, Placement, framed};
-use shell_wallpaper::{self as wallpaper, Media};
+use shell_wallpaper::{self as wallpaper, Choice, Media};
 
 use crate::CAPABILITY;
 use crate::deck::{Backdrop, Board, Cards, Drawn, Membership, Pane, Space};
@@ -39,7 +38,7 @@ pub(crate) struct Stage {
 
 #[derive(Debug, PartialEq)]
 struct BackdropSnapshot {
-    current_wallpaper: Option<(PathBuf, bool)>,
+    current_wallpaper: Option<(Choice, bool)>,
     taskbar: Option<Shape>,
 }
 
@@ -141,16 +140,16 @@ impl Stage {
     }
 
     fn load_wallpaper(&self) {
-        let Some(path) = self.shared.desktop.wanting() else {
+        let Some(choice) = self.shared.desktop.wanting() else {
             return;
         };
         spawn_blocking(
             {
-                let (path, cover) = (path.clone(), wallpaper::cover_of(&self.place));
-                move || wallpaper::load(&path, cover)
+                let (choice, cover) = (choice.clone(), wallpaper::cover_of(&self.place));
+                move || wallpaper::load(&choice, cover)
             },
             move |stage: &mut Stage, read: Result<Media, String>| {
-                stage.shared.desktop.finish_loading(path.clone(), read);
+                stage.shared.desktop.finish_loading(choice.clone(), read);
             },
         );
     }

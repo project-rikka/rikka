@@ -3,11 +3,17 @@ use std::sync::{Arc, Weak};
 use std::time::SystemTime;
 
 use rikka_sync::Mutex;
+use rikka_theme_wallpaper::ThemeWallpaper;
 use rikka_ui::{VideoController, WeakVideoController};
 use shell_kit::Placement;
 use shell_kit::pictures::{self, Within};
 
+use crate::Choice;
+use crate::kind::Kind;
 use crate::media::{Media, Picture};
+use crate::thumbnails::Thumbnails;
+
+const UNKNOWN_COVER: (u32, u32) = (1920, 1080);
 
 static DECODED: Mutex<Vec<(Stamp, CachedMedia)>> = Mutex::new(Vec::new());
 
@@ -34,7 +40,44 @@ impl CachedMedia {
     }
 }
 
-pub fn load(path: &Path, covered: Option<(u32, u32)>) -> Result<Media, String> {
+pub fn load(choice: &Choice, covered: Option<(u32, u32)>) -> Result<Media, String> {
+    match choice {
+        Choice::Theme => Ok(themed(covered)),
+        Choice::File(path) => load_file(path, covered),
+    }
+}
+
+#[must_use]
+pub fn shared(choice: &Choice, covered: Option<(u32, u32)>) -> Option<Media> {
+    match choice {
+        Choice::Theme => Some(themed(covered)),
+        Choice::File(path) => shared_file(path, covered),
+    }
+}
+
+pub(crate) fn glimpse(choice: &Choice) -> Option<Media> {
+    let picture = choice
+        .file()
+        .filter(|path| Kind::from_path(path) == Some(Kind::Still))?;
+    let thumbnail = Thumbnails::shared()?.made_for(picture)?;
+    match pictures::develop(&thumbnail, None, Within::Cover) {
+        Ok(developed) => Some(Media::Still(Arc::new(Picture::from(developed.source())))),
+        Err(error) => {
+            tracing::warn!(
+                "failed to read the thumbnail of {}: {error}",
+                picture.display()
+            );
+            None
+        }
+    }
+}
+
+fn themed(covered: Option<(u32, u32)>) -> Media {
+    let (width, height) = covered.unwrap_or(UNKNOWN_COVER);
+    Media::Theme(ThemeWallpaper::new(width, height))
+}
+
+fn load_file(path: &Path, covered: Option<(u32, u32)>) -> Result<Media, String> {
     let Some(stamp) = stamp(path, covered) else {
         return Err(format!("{} is not a file", path.display()));
     };
@@ -62,11 +105,10 @@ pub fn load(path: &Path, covered: Option<(u32, u32)>) -> Result<Media, String> {
 
 fn decode(path: &Path, covered: Option<(u32, u32)>) -> Result<Picture, String> {
     let developed = pictures::develop(path, covered, Within::Cover)?;
-    Ok(Picture::new(developed.source()))
+    Ok(Picture::from(developed.source()))
 }
 
-#[must_use]
-pub fn shared(path: &Path, covered: Option<(u32, u32)>) -> Option<Media> {
+fn shared_file(path: &Path, covered: Option<(u32, u32)>) -> Option<Media> {
     let stamp = stamp(path, covered)?;
     let mut decoded = DECODED.try_lock()?;
     take_shared(&mut decoded, &stamp)

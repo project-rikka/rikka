@@ -6,7 +6,7 @@ use rikka_power::{Action, Power, PowerCapabilities, State as PowerState};
 use rikka_types::{Key, Modifiers};
 use rikka_ui::{ImageSource, State, after_keyed, skip_view, spawn_blocking, stream};
 use shell_kit::{KeyboardState, Need, Period, Placement, WallClock};
-use shell_wallpaper::{self as loader, Media};
+use shell_wallpaper::{self as loader, Choice, Media};
 
 use crate::gate::Gate;
 use crate::who;
@@ -20,7 +20,7 @@ pub(crate) struct Sources {
     pub(crate) wall: WallClock,
     pub(crate) keyboard: KeyboardState,
     pub(crate) power: Power,
-    pub(crate) wallpaper: Option<PathBuf>,
+    pub(crate) wallpaper: Choice,
 }
 
 #[derive(Debug, State)]
@@ -30,7 +30,7 @@ pub(super) struct Guard {
     wall: WallClock,
     keyboard: KeyboardState,
     power: Power,
-    wallpaper: Option<PathBuf>,
+    wallpaper: Choice,
     media: Option<Media>,
     face: Option<ImageSource>,
     capabilities: PowerCapabilities,
@@ -43,10 +43,7 @@ pub(super) struct Guard {
 impl Guard {
     #[must_use]
     pub(crate) fn new(screen: Placement, sources: Sources) -> Guard {
-        let media = sources
-            .wallpaper
-            .as_deref()
-            .and_then(|file| loader::shared(file, loader::cover_of(&screen)));
+        let media = loader::shared(&sources.wallpaper, loader::cover_of(&screen));
         Guard {
             minute: sources.wall.need(Period::Minute),
             refusals: sources.gate.refusals(),
@@ -100,12 +97,9 @@ impl Guard {
         if self.media.is_some() {
             return;
         }
-        let Some(file) = self.wallpaper.clone() else {
-            return;
-        };
-        let cover = loader::cover_of(&self.screen);
+        let (choice, cover) = (self.wallpaper.clone(), loader::cover_of(&self.screen));
         spawn_blocking(
-            move || loader::load(&file, cover),
+            move || loader::load(&choice, cover),
             |guard: &mut Guard, loaded: Result<Media, String>| match loaded {
                 Ok(media) => guard.media = Some(media),
                 Err(error) => tracing::warn!("lock screen wallpaper unavailable: {error}"),

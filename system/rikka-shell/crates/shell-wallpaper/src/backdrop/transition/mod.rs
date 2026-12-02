@@ -1,10 +1,12 @@
 mod circle;
 
 pub(crate) use circle::Circle;
+use rikka_theme_wallpaper::Restyle;
 use rikka_types::{Rect, RoundedRect};
 use rikka_ui::{Curve, DurationToken, Easing, PaintCtx};
 
 use crate::Picture;
+use crate::media::Look;
 
 pub const CROSSING: DurationToken = DurationToken::ExtraLong4;
 
@@ -28,20 +30,22 @@ pub(crate) trait Transition: std::fmt::Debug + Send + Sync + 'static {
     fn paint(&self, progress: f32, stage: &mut Stage<'_, '_>);
 }
 
+type Shown<'a> = (&'a Picture, &'a mut Restyle);
+
 #[derive(Debug)]
 pub(crate) struct Stage<'a, 'ctx> {
     ctx: &'a mut PaintCtx<'ctx>,
     bounds: Rect,
-    outgoing: Option<&'a Picture>,
-    incoming: &'a Picture,
+    outgoing: Option<Shown<'a>>,
+    incoming: Shown<'a>,
 }
 
 impl<'a, 'ctx> Stage<'a, 'ctx> {
     pub(crate) fn new(
         ctx: &'a mut PaintCtx<'ctx>,
         bounds: Rect,
-        outgoing: Option<&'a Picture>,
-        incoming: &'a Picture,
+        outgoing: Option<Shown<'a>>,
+        incoming: Shown<'a>,
     ) -> Self {
         Self {
             ctx,
@@ -56,11 +60,21 @@ impl<'a, 'ctx> Stage<'a, 'ctx> {
     }
 
     pub(crate) fn outgoing(&mut self) -> Draw<'_, 'ctx> {
-        Draw::new(self.ctx, self.bounds, self.outgoing)
+        let picture = self
+            .outgoing
+            .as_mut()
+            .map(|(picture, restyle)| (*picture, &mut **restyle));
+        Draw::new(self.ctx, self.bounds, picture, Look::Held)
     }
 
     pub(crate) fn incoming(&mut self) -> Draw<'_, 'ctx> {
-        Draw::new(self.ctx, self.bounds, Some(self.incoming))
+        let (picture, restyle) = &mut self.incoming;
+        Draw::new(
+            self.ctx,
+            self.bounds,
+            Some((*picture, &mut **restyle)),
+            Look::Following,
+        )
     }
 }
 
@@ -69,16 +83,23 @@ impl<'a, 'ctx> Stage<'a, 'ctx> {
 pub(crate) struct Draw<'a, 'ctx> {
     ctx: &'a mut PaintCtx<'ctx>,
     bounds: Rect,
-    picture: Option<&'a Picture>,
+    picture: Option<Shown<'a>>,
+    look: Look,
     through: Option<RoundedRect>,
 }
 
 impl<'a, 'ctx> Draw<'a, 'ctx> {
-    fn new(ctx: &'a mut PaintCtx<'ctx>, bounds: Rect, picture: Option<&'a Picture>) -> Self {
+    fn new(
+        ctx: &'a mut PaintCtx<'ctx>,
+        bounds: Rect,
+        picture: Option<Shown<'a>>,
+        look: Look,
+    ) -> Self {
         Self {
             ctx,
             bounds,
             picture,
+            look,
             through: None,
         }
     }
@@ -89,15 +110,13 @@ impl<'a, 'ctx> Draw<'a, 'ctx> {
     }
 
     pub(crate) fn draw(self) {
-        let Some(picture) = self.picture else {
+        let Some((picture, restyle)) = self.picture else {
             return;
         };
-        let content = picture.place(self.bounds, crate::FIT);
-        let source = picture.source();
-        let shape = self
-            .through
-            .unwrap_or_else(|| RoundedRect::rect(self.bounds));
-        self.ctx
-            .clipped(shape, |ctx| ctx.draw_image(content, source));
+        let (bounds, look) = (self.bounds, self.look);
+        let shape = self.through.unwrap_or_else(|| RoundedRect::rect(bounds));
+        self.ctx.clipped(shape, |ctx| {
+            picture.draw_looking(ctx, bounds, restyle, look);
+        });
     }
 }

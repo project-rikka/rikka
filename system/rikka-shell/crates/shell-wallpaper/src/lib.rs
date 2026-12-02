@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rikka_widgets::ImageFit;
 use shell_kit::appearance;
@@ -27,13 +27,35 @@ use shelf::Shelf;
 
 pub const FIT: ImageFit = ImageFit::Cover;
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Choice {
+    #[default]
+    Theme,
+    File(PathBuf),
+}
+
+impl Choice {
+    #[must_use]
+    pub fn of(id: Option<&str>) -> Choice {
+        id.and_then(file_of).map_or(Choice::Theme, Choice::File)
+    }
+
+    #[must_use]
+    pub fn of_setting(value: String) -> Choice {
+        Choice::of(appearance::wallpaper_id(value).as_deref())
+    }
+
+    #[must_use]
+    pub fn file(&self) -> Option<&Path> {
+        match self {
+            Choice::Theme => None,
+            Choice::File(path) => Some(path),
+        }
+    }
+}
+
 #[must_use]
 pub fn file_of(id: &str) -> Option<PathBuf> {
     let entry = Library::session().ok()?.at_id(id)?;
     Some(entry.path().to_path_buf())
-}
-
-#[must_use]
-pub fn file_of_setting(value: String) -> Option<PathBuf> {
-    appearance::wallpaper_id(value).as_deref().and_then(file_of)
 }

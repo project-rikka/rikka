@@ -70,7 +70,7 @@ dark = "Dark"
 
 [settings.appearance.wallpapers]
 open = "Open the wallpaper folder"
-none = "No wallpaper"
+theme = "Theme wallpaper"
 empty = "No wallpapers"
 nowhere = "No pictures folder"
 unavailable = "Cannot reach the wallpaper library: {reason}"

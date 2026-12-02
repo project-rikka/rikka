@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use rikka_theme::Corner;
+use rikka_theme::{Corner, Theme};
 use rikka_types::{CornerRadii, Point, PointerButton, Rect, RoundedRect, ScrollDelta, Size};
 use rikka_ui::{
     Curve, Easing, Element, Event, EventCtx, Handler, IconGlyph, ImageSource, IntoHandler, Label,
@@ -262,7 +262,11 @@ impl Gallery {
         let shape = RoundedRect::new(rect, CornerRadii::uniform(radius));
 
         ctx.draw_quad(Quad::new(rect).radius(radius).fill(palette.surface_variant));
-        let source = source(&tile.preview, selected.then_some(playing).flatten());
+        let source = source(
+            &tile.preview,
+            selected.then_some(playing).flatten(),
+            ctx.theme(),
+        );
         if source.as_ref().is_none_or(|source| !has_pixels(source)) {
             waiting(&tile.preview, rect, ctx);
         }
@@ -336,10 +340,15 @@ fn ease(t: f32) -> f32 {
     Easing::Standard.transform(t)
 }
 
-fn source(preview: &Preview, playing: Option<&VideoController>) -> Option<ImageSource> {
+fn source(
+    preview: &Preview,
+    playing: Option<&VideoController>,
+    theme: &Theme,
+) -> Option<ImageSource> {
     match preview {
         Preview::Still(source) => source.clone(),
         Preview::Motion(_) => playing.map(ImageSource::from),
+        Preview::Theme(wallpaper) => wallpaper.source(theme),
     }
 }
 
@@ -353,7 +362,7 @@ fn fitted(rect: Rect, source: &ImageSource) -> Rect {
 
 fn waiting(preview: &Preview, rect: Rect, ctx: &mut PaintCtx<'_>) {
     let symbol = match preview {
-        Preview::Still(_) => MaterialSymbol::IMAGE,
+        Preview::Still(_) | Preview::Theme(_) => MaterialSymbol::IMAGE,
         Preview::Motion(_) => MaterialSymbol::MOVIE,
     };
     let size = (rect.height() / 3.0).min(32.0);

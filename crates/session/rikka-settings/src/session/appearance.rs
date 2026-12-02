@@ -218,10 +218,9 @@ pub fn schema() -> Schema {
     Schema::new(DOMAIN)
         .summary("What the desktop looks like")
         .key(Key::string(THEME, UNSET).summary("The theme's slug, or nothing for the built-in one"))
-        .key(
-            Key::string(WALLPAPER, UNSET)
-                .summary("The name of a wallpaper of the session's library, or nothing for none"),
-        )
+        .key(Key::string(WALLPAPER, UNSET).summary(
+            "The name of a wallpaper of the session's library, or nothing for the theme wallpaper",
+        ))
         .key(
             Key::bool(TASKBAR, TASKBAR_DEFAULT)
                 .summary("Whether the taskbar is up on every display"),

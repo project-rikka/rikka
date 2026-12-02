@@ -10,10 +10,10 @@ use rikka_widgets::spacer;
 use shell_kit::Placement;
 
 use crate as loader;
-use crate::Media;
 use crate::backdrop::crossfade::{Crossfade, Phase};
 use crate::backdrop::shown_on::{Decision, ShownOn};
 use crate::backdrop::transition::{Circle, Transition};
+use crate::{Choice, Media, Picture};
 
 const READY_LIMIT: Duration = Duration::from_secs(5);
 
@@ -38,8 +38,19 @@ pub(crate) struct Wallpaper {
 #[derive(Debug)]
 struct ShownWallpaper {
     id: u64,
-    wallpaper: String,
+    wallpaper: Option<String>,
     media: Media,
+    glimpse: Option<Picture>,
+}
+
+impl ShownWallpaper {
+    fn picture(&self) -> Picture {
+        let picture = self.media.picture();
+        match &self.glimpse {
+            Some(glimpse) => picture.standing_in_with(glimpse),
+            None => picture,
+        }
+    }
 }
 
 impl Wallpaper {
@@ -109,8 +120,7 @@ impl Wallpaper {
 
     fn showed(&mut self, reply: Result<Payload, SeamError>) {
         match reply.and_then(|payload| payload.decode::<Option<wallpaper::DisplayedWallpaper>>()) {
-            Ok(Some(shown)) => self.show(Some(shown)),
-            Ok(None) => {}
+            Ok(shown) => self.show(shown),
             Err(error) => tracing::warn!("seam call {CAPABILITY}/{SHOWING} failed: {error}"),
         }
     }
@@ -132,59 +142,84 @@ impl Wallpaper {
         self.awaiting += 1;
         self.arriving = None;
         cancel(ARRIVING);
-        let Some(shown) = shown else {
-            return self.clear();
-        };
         let id = self.awaiting;
         let cover = loader::cover_of(&self.screen);
-        let wallpaper::DisplayedWallpaper { id: name, file } = shown;
+        let (name, choice) = match shown {
+            Some(wallpaper::DisplayedWallpaper { id, file }) => (Some(id), Choice::File(file)),
+            None => (None, Choice::Theme),
+        };
         spawn_blocking(
-            move || loader::load(&file, cover),
+            {
+                let choice = choice.clone();
+                move || crate::loader::glimpse(&choice)
+            },
+            {
+                let name = name.clone();
+                move |wallpaper: &mut Wallpaper, glimpse: Option<Media>| {
+                    if let Some(glimpse) = glimpse {
+                        wallpaper.glimpsed(id, name.clone(), glimpse);
+                    }
+                }
+            },
+        );
+        spawn_blocking(
+            move || loader::load(&choice, cover),
             move |wallpaper: &mut Wallpaper, loaded: Result<Media, String>| {
                 wallpaper.loaded(id, name.clone(), loaded);
             },
         );
     }
 
-    fn clear(&mut self) {
-        self.showing = None;
-        self.leaving = None;
-        self.crossed = true;
-        self.shown_on
-            .decide(&self.screen.name, Decision::Made(None));
+    fn glimpsed(&mut self, id: u64, wallpaper: Option<String>, glimpse: Media) {
+        let known =
+            |shown: &Option<ShownWallpaper>| shown.as_ref().is_some_and(|shown| shown.id == id);
+        if id != self.awaiting || known(&self.showing) || known(&self.arriving) {
+            return;
+        }
+        self.begin(ShownWallpaper {
+            id,
+            wallpaper,
+            media: glimpse,
+            glimpse: None,
+        });
     }
 
-    fn loaded(&mut self, id: u64, wallpaper: String, loaded: Result<Media, String>) {
+    fn loaded(&mut self, id: u64, wallpaper: Option<String>, loaded: Result<Media, String>) {
         if id != self.awaiting {
             return;
         }
-        match loaded {
-            Ok(media) => {
-                if !media.is_ready() {
-                    stream_keyed(
-                        ARRIVING,
-                        media.changes(),
-                        move |wallpaper: &mut Wallpaper, ()| {
-                            wallpaper.reconsider(id);
-                        },
-                    );
-                    after_keyed(
-                        (ARRIVING, id),
-                        READY_LIMIT,
-                        move |wallpaper: &mut Wallpaper| {
-                            wallpaper.give_up(id);
-                        },
-                    );
-                }
-                self.arriving = Some(ShownWallpaper {
-                    id,
-                    wallpaper,
-                    media,
-                });
-                self.reconsider(id);
-            }
-            Err(error) => tracing::warn!("failed to change wallpaper: {error}"),
+        let media = match loaded {
+            Ok(media) => media,
+            Err(error) => return tracing::warn!("failed to change wallpaper: {error}"),
+        };
+        if let Some(showing) = self.showing.as_mut().filter(|showing| showing.id == id) {
+            let glimpse = std::mem::replace(&mut showing.media, media);
+            showing.glimpse = Some(glimpse.picture());
+            return;
         }
+        if !media.is_ready() {
+            stream_keyed(
+                ARRIVING,
+                media.changes(),
+                move |wallpaper: &mut Wallpaper, ()| {
+                    wallpaper.reconsider(id);
+                },
+            );
+            after_keyed(
+                (ARRIVING, id),
+                READY_LIMIT,
+                move |wallpaper: &mut Wallpaper| {
+                    wallpaper.give_up(id);
+                },
+            );
+        }
+        self.arriving = Some(ShownWallpaper {
+            id,
+            wallpaper,
+            media,
+            glimpse: None,
+        });
+        self.reconsider(id);
     }
 
     fn reconsider(&mut self, id: u64) {
@@ -225,7 +260,7 @@ impl Wallpaper {
         let id = arriving.id;
         self.shown_on.decide(
             &self.screen.name,
-            Decision::Made(Some(arriving.wallpaper.clone())),
+            Decision::Made(arriving.wallpaper.clone()),
         );
         self.leaving = self.showing.replace(arriving);
         self.crossed = false;
@@ -265,16 +300,13 @@ impl Default for Wallpaper {
 pub(crate) fn view(wallpaper: &Wallpaper) -> Element {
     let (incoming, outgoing, generation) = match (&wallpaper.arriving, &wallpaper.showing) {
         (Some(arriving), showing) => (
-            arriving.media.picture(),
-            showing.as_ref().map(|pictured| pictured.media.picture()),
+            arriving.picture(),
+            showing.as_ref().map(ShownWallpaper::picture),
             wallpaper.awaiting,
         ),
         (None, Some(showing)) => (
-            showing.media.picture(),
-            wallpaper
-                .leaving
-                .as_ref()
-                .map(|pictured| pictured.media.picture()),
+            showing.picture(),
+            wallpaper.leaving.as_ref().map(ShownWallpaper::picture),
             showing.id,
         ),
         (None, None) => return spacer().build(),

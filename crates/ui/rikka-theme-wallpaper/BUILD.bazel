@@ -1,0 +1,35 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "rikka-theme-wallpaper",
+    visibility = [
+        "//visibility:public",
+    ],
+    deps = [
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-gpu",
+        "//crates/graphics/rikka-material-color",
+        "//crates/graphics/rikka-picture",
+        "//crates/graphics/rikka-theme",
+        "//crates/ui/rikka-theme-wallpaper/shaders:shaders-theme-wallpaper",
+        "//crates/ui/rikka-ui",
+        "//crates/ui/rikka-widgets",
+        "@crates//:bytemuck",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    gpu = True,
+    deps = [
+        ":rikka-theme-wallpaper",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-gpu",
+        "//crates/graphics/rikka-picture",
+        "//crates/graphics/rikka-test-renderer",
+        "//crates/graphics/rikka-theme",
+        "//crates/ui/rikka-ui",
+    ],
+)

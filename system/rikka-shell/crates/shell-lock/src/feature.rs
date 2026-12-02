@@ -1,5 +1,4 @@
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use rikka_power::Power;
@@ -12,6 +11,7 @@ use rikka_settings::session::lock::{
 use shell_kit::{
     Feature, Sealed, SessionLock, Shell, SurfaceDesc, appearance, detached, idle_minutes,
 };
+use shell_wallpaper::Choice;
 
 use crate::gate::Gate;
 use crate::guard::{Guard, Sources};
@@ -41,7 +41,7 @@ impl Feature for ScreenLock {
         let lock = self.lock;
         let gate = Gate::new(lock.clone());
         let sleep_inhibitor = SleepInhibitor::watch(seam.clone());
-        let wallpaper: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+        let wallpaper: Rc<RefCell<Choice>> = Rc::default();
 
         lock.on_change({
             let (gate, sleep_inhibitor) = (gate.clone(), sleep_inhibitor.clone());
@@ -105,9 +105,7 @@ impl Feature for ScreenLock {
             .follow(
                 appearance::DOMAIN,
                 appearance::WALLPAPER,
-                move |_, value: String| {
-                    *wallpaper.borrow_mut() = shell_wallpaper::file_of_setting(value)
-                },
+                move |_, value: String| *wallpaper.borrow_mut() = Choice::of_setting(value),
             )
             .surface(
                 SurfaceDesc::per_output(move |screen| Guard::new(screen, sources()), view::view)

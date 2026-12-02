@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use ash::vk;
-use rikka_sync::Mutex;
+use rikka_sync::{Condvar, Mutex};
 
 use crate::compute::lane::{Lane, Marks};
 use crate::core::device::RenderDevice;
@@ -21,6 +21,7 @@ struct Watch {
     timelines: [Arc<FrameTimeline>; 2],
     wake: Arc<FrameTimeline>,
     pending: Mutex<Pending>,
+    idle: Condvar,
 }
 
 #[derive(Default)]
@@ -47,6 +48,7 @@ impl Completions {
                 timelines,
                 wake: FrameTimeline::named(Arc::clone(device), "rikka.compute.completion_wake")?,
                 pending: Mutex::new(Pending::default()),
+                idle: Condvar::new(),
             }),
             thread: Mutex::new(None),
         })
@@ -115,12 +117,15 @@ impl Watch {
         if let Err(error) = self.wake.signal(pending.wakes) {
             tracing::error!(%error, "cannot wake compute completion thread");
         }
+        self.idle.notify_one();
     }
 
     fn run(&self) {
         loop {
             let (targets, wakes, closed) = {
-                let pending = self.pending.lock();
+                let pending = self.idle.wait_while(self.pending.lock(), |pending| {
+                    pending.waiters.is_empty() && !pending.closed
+                });
                 (earliest(&pending.waiters), pending.wakes, pending.closed)
             };
             if closed {

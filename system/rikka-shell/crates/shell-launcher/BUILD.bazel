@@ -17,6 +17,7 @@ rikka_library(
         "//crates/session/rikka-appearance",
         "//crates/session/rikka-seam",
         "//crates/session/rikka-session",
+        "//crates/ui/rikka-theme-wallpaper",
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-widgets",
         "//crates/web/rikka-omnibox",

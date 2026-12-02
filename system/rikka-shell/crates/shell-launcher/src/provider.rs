@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use futures_util::stream::BoxStream;
 use rikka_fuzzy::{Haystack, Needle, Score};
 use rikka_seam::Request;
+use rikka_theme_wallpaper::ThemeWallpaper;
 use rikka_ui::{IconSource, ImageSource, Label, MaterialSymbol};
 use shell_kit::launch::Spawn;
 
@@ -81,6 +82,7 @@ pub(crate) enum Layout {
 pub(crate) enum Preview {
     Still(Option<ImageSource>),
     Motion(Arc<Path>),
+    Theme(ThemeWallpaper),
 }
 
 #[derive(Clone, Debug)]

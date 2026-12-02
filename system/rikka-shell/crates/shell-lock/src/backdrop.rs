@@ -1,6 +1,7 @@
+use rikka_theme_wallpaper::Restyle;
 use rikka_types::RoundedRect;
 use rikka_ui::{Element, Layout, Length, PaintCtx, Quad, View, Widget};
-use shell_wallpaper::{FIT, Picture};
+use shell_wallpaper::Picture;
 
 const BLUR: f32 = 32.0;
 
@@ -10,19 +11,17 @@ pub(crate) struct Backdrop {
 }
 
 impl Widget for Backdrop {
-    type State = ();
+    type State = Restyle;
 
     fn layout(&self) -> Layout {
         Layout::row().size(Length::FILL, Length::FILL)
     }
 
-    fn paint(&self, (): &mut (), ctx: &mut PaintCtx<'_>) {
+    fn paint(&self, restyle: &mut Restyle, ctx: &mut PaintCtx<'_>) {
         let bounds = ctx.bounds();
         if let Some(picture) = &self.picture {
-            let content = picture.place(bounds, FIT);
-            let source = picture.source();
             ctx.clipped(RoundedRect::rect(bounds), |ctx| {
-                ctx.draw_image(content, source);
+                picture.draw_restyled(ctx, bounds, restyle);
             });
         }
         ctx.draw_quad(Quad::new(bounds).blur(BLUR));

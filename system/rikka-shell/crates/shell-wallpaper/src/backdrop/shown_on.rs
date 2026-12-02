@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -10,26 +11,48 @@ pub enum Decision {
     Made(Option<String>),
 }
 
+type Listener = Box<dyn Fn(Option<&str>)>;
+
 #[derive(Clone, Default)]
-pub struct ShownOn(Rc<Feed<HashMap<String, Decision>>>);
+pub struct ShownOn(Rc<Shared>);
+
+#[derive(Default)]
+struct Shared {
+    decisions: Feed<HashMap<String, Decision>>,
+    listeners: RefCell<Vec<Listener>>,
+}
 
 impl ShownOn {
     #[must_use]
     pub fn on(&self, output: &str) -> Decision {
         self.0
+            .decisions
             .with(|shown| shown.get(output).cloned().unwrap_or_default())
     }
 
+    pub fn on_made(&self, listener: impl Fn(Option<&str>) + 'static) {
+        self.0.listeners.borrow_mut().push(Box::new(listener));
+    }
+
     pub(super) fn decide(&self, output: &str, decision: Decision) {
-        self.0.alter(|shown| {
+        let mut changed = false;
+        self.0.decisions.alter(|shown| {
             let before = shown.insert(output.to_owned(), decision.clone());
-            before != Some(decision)
+            changed = before.as_ref() != Some(&decision);
+            changed
         });
+        if let (true, Decision::Made(wallpaper)) = (changed, &decision) {
+            for listener in self.0.listeners.borrow().iter() {
+                listener(wallpaper.as_deref());
+            }
+        }
     }
 }
 
 impl std::fmt::Debug for ShownOn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ShownOn").finish_non_exhaustive()
+        f.debug_struct("ShownOn")
+            .field("listeners", &self.0.listeners.borrow().len())
+            .finish_non_exhaustive()
     }
 }

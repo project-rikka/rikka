@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use rikka_session::wallpaper::Reserved;
+use rikka_theme_wallpaper::Restyle;
 use rikka_types::Rect;
 use rikka_ui::{Element, Layout, Length, PaintCtx, View, Widget};
 
@@ -27,6 +28,8 @@ pub(super) enum Phase {
 #[derive(Debug, Default)]
 pub(crate) struct CrossfadeState {
     generation: u64,
+    outgoing: Restyle,
+    incoming: Restyle,
 }
 
 const PROGRESS: &str = "crossing";
@@ -41,6 +44,7 @@ impl Widget for Crossfade {
     fn paint(&self, state: &mut Self::State, ctx: &mut PaintCtx<'_>) {
         if state.generation != self.generation {
             state.generation = self.generation;
+            state.outgoing = std::mem::take(&mut state.incoming);
             ctx.restart(PROGRESS);
         }
         let progress = match self.phase {
@@ -53,7 +57,14 @@ impl Widget for Crossfade {
         if within.is_empty() {
             return;
         }
-        let mut stage = Stage::new(ctx, within, self.outgoing.as_ref(), &self.incoming);
+        let mut stage = Stage::new(
+            ctx,
+            within,
+            self.outgoing
+                .as_ref()
+                .map(|picture| (picture, &mut state.outgoing)),
+            (&self.incoming, &mut state.incoming),
+        );
         self.transition.paint(progress, &mut stage);
     }
 

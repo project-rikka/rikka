@@ -223,6 +223,7 @@ wallpaper = "壁紙"
 
 [shell.launcher.wallpaper]
 summary = "デスクトップの背景の画像を変更する"
+theme = "テーマの壁紙"
 
 [shell.launcher.theme]
 summary = "デスクトップの配色を変更する"

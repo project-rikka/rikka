@@ -1,0 +1,10 @@
+load("//bazel/slang:defs.bzl", "rikka_shaders")
+
+rikka_shaders(
+    name = "shaders-theme-wallpaper",
+    crate_root = "src/lib.rs",
+    visibility = [
+        "//crates/ui/rikka-theme-wallpaper:__pkg__",
+    ],
+    vulkan_memory_model = True,
+)

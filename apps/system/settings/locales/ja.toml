@@ -70,7 +70,7 @@ dark = "ダーク"
 
 [settings.appearance.wallpapers]
 open = "壁紙フォルダを開く"
-none = "壁紙なし"
+theme = "テーマの壁紙"
 empty = "壁紙がありません"
 nowhere = "画像フォルダーがありません"
 unavailable = "壁紙ライブラリに接続できません: {reason}"

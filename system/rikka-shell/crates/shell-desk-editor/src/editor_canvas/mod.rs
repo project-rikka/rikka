@@ -7,11 +7,10 @@ use std::sync::Arc;
 use desk_layout::{Area, Content, Layout, Projection, Size as Step, WidgetId};
 pub(crate) use paint::card_radius;
 use rikka_types::{Point, Rect};
-use rikka_ui::{
-    Behavior, Element, Event, EventCtx, ImageSource, Layout as Flow, Length, PaintCtx, Widget,
-};
+use rikka_ui::{Behavior, Element, Event, EventCtx, Layout as Flow, Length, PaintCtx, Widget};
 use shell_kit::DesktopFrost;
 use shell_kit::taskbar::Shape;
+use shell_wallpaper::Picture;
 
 use crate::editing::Editing;
 use crate::session::{Offer, Session, Tool};
@@ -35,7 +34,7 @@ pub(crate) struct Sheet {
 }
 
 pub(crate) struct Thumb {
-    pub(crate) preview: Option<ImageSource>,
+    pub(crate) preview: Option<Picture>,
     pub(crate) motion: bool,
     pub(super) silhouettes: Vec<Rect>,
 }

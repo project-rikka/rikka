@@ -14,11 +14,10 @@ pub(crate) use drawn::Drawn;
 use input::{Drag, Dropped, Press, Scrolling, Spot};
 use paint::DeckLayout;
 use rikka_types::{Point, Rect};
-use rikka_ui::{
-    Behavior, Element, Event, EventCtx, ImageSource, Layout, Length, PaintCtx, View, Widget,
-};
+use rikka_ui::{Behavior, Element, Event, EventCtx, Layout, Length, PaintCtx, View, Widget};
 use shell_kit::DesktopFrost;
 use shell_kit::taskbar::Shape;
+use shell_wallpaper::Picture;
 
 use crate::stage::stepped;
 use crate::swipe::Swipes;
@@ -54,7 +53,7 @@ pub(super) struct Pane {
 }
 
 pub(crate) struct Backdrop {
-    pub(crate) wallpaper: Option<ImageSource>,
+    pub(crate) wallpaper: Option<Picture>,
     pub(crate) taskbar: Option<Shape>,
 }
 

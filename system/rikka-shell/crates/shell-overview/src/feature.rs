@@ -71,7 +71,7 @@ impl Feature for Overview {
             .follow(appearance::DOMAIN, appearance::WALLPAPER, {
                 let desktop = desktop.clone();
                 move |_, value: String| {
-                    desktop.set_wallpaper(shell_wallpaper::file_of_setting(value))
+                    desktop.set_wallpaper(shell_wallpaper::Choice::of_setting(value))
                 }
             })
             .on_shortcut(Shortcut::ToggleOverview, Request::new(CAPABILITY, TOGGLE))

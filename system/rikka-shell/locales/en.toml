@@ -223,6 +223,7 @@ wallpaper = "Wallpaper"
 
 [shell.launcher.wallpaper]
 summary = "Change the picture behind the desktop"
+theme = "Theme wallpaper"
 
 [shell.launcher.theme]
 summary = "Change what the desktop is drawn in"

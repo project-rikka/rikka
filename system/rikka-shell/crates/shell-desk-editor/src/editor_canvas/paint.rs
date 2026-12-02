@@ -7,9 +7,7 @@ use rikka_ui::{
     Curve, DurationToken, Easing, IconGlyph, MaterialSymbol, PaintCtx, Quad, is_exiting, motion,
     theme,
 };
-use shell_wallpaper::stage::{
-    ARRIVING, CARD_RADIUS, DEPARTING, RING_WIDTH, THUMB_RADIUS, draw_fitted_image,
-};
+use shell_wallpaper::stage::{ARRIVING, CARD_RADIUS, DEPARTING, RING_WIDTH, THUMB_RADIUS};
 
 use super::frame::Frame;
 use super::{EditorCanvas, EditorCanvasState, Hits, Thumb};
@@ -116,14 +114,14 @@ impl EditorCanvas {
                 ctx.draw_quad(Quad::new(card).fill(theme.palette().background));
             }
             if let Some(under) = &pictures.under {
-                draw_fitted_image(ctx, card, under);
+                under.draw(ctx, card);
             }
             if let Some(over) = &pictures.over {
                 let shown = match over.fades {
                     true => ctx.play(("wear", over.serial), WALLPAPER_FADE),
                     false => 1.0,
                 };
-                ctx.with_opacity(shown, |ctx| draw_fitted_image(ctx, card, &over.source));
+                ctx.with_opacity(shown, |ctx| over.picture.draw(ctx, card));
             }
         });
     }
@@ -194,14 +192,12 @@ fn draw_thumb(
         if thumb
             .preview
             .as_ref()
-            .is_none_or(|source| source.natural_size().is_none())
+            .is_none_or(|picture| !picture.is_drawable(theme))
         {
             waiting(rect, thumb.motion, theme, ctx);
         }
-        if let Some(source) = &thumb.preview {
-            let fitted =
-                shell_wallpaper::FIT.place(rect, source.natural_size().unwrap_or(Size::ZERO));
-            ctx.draw_image(fitted, source.clone());
+        if let Some(picture) = &thumb.preview {
+            picture.draw(ctx, rect);
         }
         let projection = Projection::new(output, rect);
         let radius = (Corner::Window.radius() * projection.scale()).max(SILHOUETTE_LEAST);

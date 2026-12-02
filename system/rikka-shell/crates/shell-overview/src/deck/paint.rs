@@ -5,7 +5,7 @@ use overview_layout::{Spacing, arrange};
 use rikka_theme::Theme;
 use rikka_types::{CornerRadii, Point, Rect, RoundedRect, Size, WindowView};
 use rikka_ui::{Curve, PaintCtx, Quad, Spring, is_exiting, motion, theme};
-use shell_wallpaper::stage::{CARD_RADIUS, RING_WIDTH, THUMB_RADIUS, draw_fitted_image, lerp_rect};
+use shell_wallpaper::stage::{CARD_RADIUS, RING_WIDTH, THUMB_RADIUS, lerp_rect};
 
 use super::frame::{COLUMN_SPACING, Frame, ROW_SPACING, from_unit, scaled, unit_of};
 use super::input::Spot;
@@ -111,7 +111,7 @@ impl Deck {
                 );
                 ctx.clipped(shape, |ctx| {
                     if let Some(picture) = &self.board.backdrop.wallpaper {
-                        draw_fitted_image(ctx, thumb, picture);
+                        picture.draw(ctx, thumb);
                     }
                     if let Some(tint) = tint {
                         ctx.draw_quad(Quad::new(thumb).fill(tint));
@@ -208,7 +208,7 @@ impl Deck {
         let radius = CARD_RADIUS * painting.spread;
         let shape = RoundedRect::new(card, CornerRadii::uniform(radius));
         if let Some(picture) = &self.board.backdrop.wallpaper {
-            ctx.clipped(shape, |ctx| draw_fitted_image(ctx, card, picture));
+            ctx.clipped(shape, |ctx| picture.draw(ctx, card));
         }
         let aimed = painting.target == Some(space.number);
         let hovered = state.settled

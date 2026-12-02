@@ -60,8 +60,12 @@ impl Place {
         if entry.kind() != Kind::Still {
             return None;
         }
-        let modified = std::fs::metadata(entry.path()).ok()?.modified().ok()?;
-        let uri = rikka_open::path_to_uri(entry.path());
+        Place::of(cache, entry.path())
+    }
+
+    fn of(cache: &Cache, picture: &Path) -> Option<Place> {
+        let modified = std::fs::metadata(picture).ok()?.modified().ok()?;
+        let uri = rikka_open::path_to_uri(picture);
         let path = cache.path_of(&uri, SIZE);
         let made = Cache::describing(&path, &uri, modified).is_some();
         Some(Place {
@@ -81,6 +85,13 @@ impl Thumbnails {
             queue_state: Arc::default(),
             announce: Arc::default(),
         })
+    }
+
+    #[must_use]
+    pub(crate) fn made_for(&self, picture: &Path) -> Option<PathBuf> {
+        Place::of(&self.cache, picture)
+            .filter(|place| place.made)
+            .map(|place| place.path)
     }
 
     pub(crate) fn announcing(&self, announce: Announce) {

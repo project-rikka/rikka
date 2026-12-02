@@ -70,7 +70,7 @@ dark = "深色"
 
 [settings.appearance.wallpapers]
 open = "打开壁纸文件夹"
-none = "无壁纸"
+theme = "主题壁纸"
 empty = "还没有壁纸"
 nowhere = "没有图片文件夹"
 unavailable = "无法连接壁纸库：{reason}"

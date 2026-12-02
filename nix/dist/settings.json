@@ -283,7 +283,7 @@
         {
           "name": "wallpaper",
           "default": "",
-          "summary": "The name of a wallpaper of the session's library, or nothing for none"
+          "summary": "The name of a wallpaper of the session's library, or nothing for the theme wallpaper"
         },
         {
           "name": "taskbar",

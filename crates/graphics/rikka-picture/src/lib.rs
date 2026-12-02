@@ -11,7 +11,7 @@ mod shared_gpu;
 mod video;
 mod wake;
 
-pub use computed::ComputedImage;
+pub use computed::{ComputedImage, WeakComputedImage};
 pub use feed::{Feed, FeedDevice};
 pub use imported::{ImportedBuffer, ImportedFrame, ImportedPlane};
 pub use lease::Lease;

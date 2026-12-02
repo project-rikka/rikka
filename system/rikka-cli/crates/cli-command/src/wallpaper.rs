@@ -14,7 +14,7 @@ pub enum WallpaperCommand {
         id: String,
     },
 
-    #[command(about = "Remove the wallpaper")]
+    #[command(about = "Show the theme wallpaper")]
     Clear,
 
     #[command(about = "Rescan the wallpaper folder")]

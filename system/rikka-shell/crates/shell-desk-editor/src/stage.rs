@@ -13,7 +13,7 @@ use shell_desk::widgets::Live;
 use shell_kit::taskbar::Shape;
 use shell_kit::toplevels::{self, Toplevels};
 use shell_kit::{DesktopFrost, Placement, appearance};
-use shell_wallpaper::{self as library, Media};
+use shell_wallpaper::{self as library, Choice, Media, Picture};
 
 use crate::editing::Editing;
 use crate::editor_canvas::{Thumb, frame};
@@ -36,7 +36,7 @@ pub(crate) struct Editor {
     session: Session,
     wallpaper_loader: WallpaperLoader,
     wallpapers: Option<Vec<WallpaperEntry>>,
-    picking: Option<String>,
+    picking: Option<Option<String>>,
     selected: Option<WidgetId>,
     query: TextDocument,
     search: String,
@@ -86,10 +86,6 @@ impl Editor {
         self.wear();
     }
 
-    fn wallpapers(&self) -> &[WallpaperEntry] {
-        self.wallpapers.as_deref().unwrap_or_default()
-    }
-
     fn frame(&mut self) {
         self.wear();
         let settled = self.wallpaper_loader.settle();
@@ -115,7 +111,11 @@ impl Editor {
     }
 
     fn wear(&mut self) {
-        if self.picking.is_some() && self.picking == self.target() {
+        if self
+            .picking
+            .as_ref()
+            .is_some_and(|picked| *picked == self.target())
+        {
             self.picking = None;
         }
         let showing = self.shared.desk_scene.board.showing();
@@ -127,8 +127,7 @@ impl Editor {
             {
                 let wallpaper = wallpaper.clone();
                 move || {
-                    let path = wallpaper.as_deref().and_then(library::file_of)?;
-                    library::load(&path, cover)
+                    library::load(&Choice::of(wallpaper.as_deref()), cover)
                         .inspect_err(|reason| {
                             tracing::warn!("widget editor wallpaper unavailable: {reason}");
                         })
@@ -150,16 +149,16 @@ impl Editor {
     }
 
     pub(crate) fn pick(&mut self, index: usize) {
-        let Some(id) = self.wallpapers().get(index).map(|listed| listed.id.clone()) else {
+        let Some(id) = self.choices().nth(index).map(|id| id.map(str::to_owned)) else {
             return;
         };
-        if self.target().as_deref() == Some(id.as_str()) {
+        if self.target() == id {
             return;
         }
-        self.picking = Some(id.clone());
         self.shared
             .seam()
-            .notify(appearance::write(appearance::WALLPAPER, id));
+            .notify(appearance::choose_wallpaper(id.as_deref()));
+        self.picking = Some(id);
     }
 
     pub(crate) fn close(&mut self) {
@@ -337,39 +336,47 @@ impl Editor {
 
     #[must_use]
     pub(crate) fn thumbs(&self) -> (Vec<Thumb>, Option<usize>) {
+        let Some(wallpapers) = &self.wallpapers else {
+            return (Vec::new(), None);
+        };
         let area = self.area();
-        let target = self.picking.clone().or_else(|| self.target());
-        let current = self
-            .wallpapers()
-            .iter()
-            .position(|listed| Some(&listed.id) == target.as_ref());
-        let thumbs =
-            self.wallpapers()
-                .iter()
-                .map(|listed| Thumb {
-                    preview: preview(listed),
-                    motion: matches!(listed.preview, Preview::Motion { .. }),
-                    silhouettes: self.shared.desk_scene.board.predicted(
-                        Some(&listed.id),
-                        |layout| {
-                            layout
-                                .widgets
-                                .iter()
-                                .map(|widget| area.place(widget.size, widget.spot))
-                                .collect()
-                        },
-                    ),
-                })
-                .collect();
-        (thumbs, current)
+        let target = self.picking.clone().unwrap_or_else(|| self.target());
+        let current = self.choices().position(|id| id == target.as_deref());
+        let silhouettes = |id: Option<&str>| {
+            self.shared.desk_scene.board.predicted(id, |layout| {
+                layout
+                    .widgets
+                    .iter()
+                    .map(|widget| area.place(widget.size, widget.spot))
+                    .collect()
+            })
+        };
+        let themed = Thumb {
+            preview: library::shared(&Choice::Theme, self.wallpaper_loader.cover())
+                .map(|media| media.picture()),
+            motion: false,
+            silhouettes: silhouettes(None),
+        };
+        let listed = wallpapers.iter().map(|listed| Thumb {
+            preview: preview(listed),
+            motion: matches!(listed.preview, Preview::Motion { .. }),
+            silhouettes: silhouettes(Some(&listed.id)),
+        });
+        (std::iter::once(themed).chain(listed).collect(), current)
+    }
+
+    fn choices(&self) -> impl Iterator<Item = Option<&str>> {
+        self.wallpapers.iter().flat_map(|wallpapers| {
+            std::iter::once(None).chain(wallpapers.iter().map(|listed| Some(listed.id.as_str())))
+        })
     }
 }
 
-fn preview(listed: &WallpaperEntry) -> Option<ImageSource> {
+fn preview(listed: &WallpaperEntry) -> Option<Picture> {
     match &listed.preview {
         Preview::Still {
             thumbnail: Thumbnail::Made { file },
-        } => Some(ImageSource::file(file.as_path())),
+        } => Some(Picture::from(ImageSource::file(file.as_path()))),
         _ => None,
     }
 }
