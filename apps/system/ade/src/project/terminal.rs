@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rikka_app::prelude::*;
-use rikka_terminal::{Config, Font, Question, Report, Session, screen};
+use rikka_terminal::{Config, Font, Options, Question, Report, Session, screen};
 use rikka_types::{Key, Modifiers};
 use rikka_ui::search::{Action, Search};
 use rikka_widgets::{column, find_bar, find_mark, row};
@@ -26,6 +26,16 @@ const FIND: &str = "ade-terminal-find";
 const FAILED: &str = "ade-terminal-failed";
 const IDLE: &str = "ade-terminal-idle";
 const RUNNING: &str = "ade-terminal-running";
+
+const FLAKE: &str = "flake.nix";
+const LAUNCHER: &str = "bash";
+const DEVELOP: &str = r#"rikka_ade_shell="${SHELL:-/bin/sh}"
+if rikka_ade_environment="$(nix print-dev-env)"; then
+    eval "$rikka_ade_environment"
+fi
+export SHELL="$rikka_ade_shell"
+exec "$rikka_ade_shell"
+"#;
 
 static OPENED: AtomicU64 = AtomicU64::new(0);
 
@@ -134,7 +144,7 @@ impl Terminal {
         }
 
         let config = Config::load();
-        let options = config.options().working_directory(at);
+        let options = options_at(&config, at);
         let serial = OPENED.fetch_add(1, Ordering::Relaxed);
         let saying = self.handle.clone();
         *self.started = match Session::open(&options, move |report| {
@@ -177,6 +187,14 @@ impl Terminal {
         if let Some(shell) = self.shell() {
             shell.session.answer(question);
         }
+    }
+}
+
+fn options_at(config: &Config, at: &Path) -> Options {
+    let options = config.options().working_directory(at);
+    match at.join(FLAKE).is_file() {
+        true => options.shell(LAUNCHER, [String::from("-c"), String::from(DEVELOP)]),
+        false => options,
     }
 }
 
