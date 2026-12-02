@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 import net.minecraft.SharedConstants;
 import net.minecraft.network.Connection;
 import net.minecraft.network.HandlerNames;
+import net.raphimc.vialegacy.api.LegacyProtocolVersion;
 import sh.rikka.client.RikkaClient;
 import sh.rikka.client.protocol.netty.NoReadFlowControlHandler;
 import sh.rikka.client.protocol.via.RikkaPlatformLoader;
@@ -31,8 +32,9 @@ public final class ProtocolTranslator {
 	private static final String LOADER_THREAD = "Rikka Protocol Loader";
 	private static final ScopedValue<ProtocolVersion> CONNECTING = ScopedValue.newInstance();
 	private static final CompletableFuture<Void> READY = new CompletableFuture<>();
+	private static final List<ProtocolVersion> LEGACY_NAMES = LegacyProtocolVersion.PROTOCOLS;
 	private static final List<ProtocolVersion> SUPPORTED = ProtocolVersion.getProtocols().stream()
-		.filter(ProtocolTranslator::isSupported)
+		.filter(version -> !LEGACY_NAMES.contains(version) && isSupported(version))
 		.sorted((left, right) -> right.compareTo(left))
 		.toList();
 
