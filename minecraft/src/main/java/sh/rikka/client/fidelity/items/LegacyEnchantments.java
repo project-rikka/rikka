@@ -3,7 +3,11 @@ package sh.rikka.client.fidelity.items;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.network.chat.CommonComponents;
+import sh.rikka.client.protocol.ServerVersion;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -20,6 +24,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import org.jspecify.annotations.Nullable;
 
 public final class LegacyEnchantments {
+	private static final String LEVEL_KEY = "enchantment.level.";
 	private static final String ENCHANTMENTS_TAG = "Enchantments";
 	private static final String STORED_ENCHANTMENTS_TAG = "StoredEnchantments";
 	private static final Map<String, ResourceKey<Enchantment>> REGISTRY = Map.ofEntries(
@@ -71,6 +76,13 @@ public final class LegacyEnchantments {
 			return Optional.empty();
 		}
 		return Optional.ofNullable(REGISTRY.get(parsed.getPath()));
+	}
+
+	public static Component withLegacyLevel(Component name, Holder<Enchantment> enchantment, int level) {
+		if (!ServerVersion.atMost(ProtocolVersion.v1_8) || level != 1 || enchantment.value().getMaxLevel() != 1) {
+			return name;
+		}
+		return name.copy().append(CommonComponents.SPACE).append(Component.translatable(LEVEL_KEY + level));
 	}
 
 	public static @Nullable String tagName(DataComponentType<?> type) {
