@@ -12,10 +12,19 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import sh.rikka.client.fidelity.collision.LegacyConnections;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(IronBarsBlock.class)
 abstract class IronBarsBlockMixin {
+	@ModifyReturnValue(method = "attachsTo", at = @At("RETURN"))
+	private boolean rikka$legacyAttachment(boolean attaches, BlockState state, boolean faceSolid) {
+		if (!ServerVersion.isTranslated()) {
+			return attaches;
+		}
+		return LegacyConnections.pane(ServerVersion.current(), state, faceSolid, attaches);
+	}
+
 	@WrapOperation(
 		method = "getStateForPlacement",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/IronBarsBlock;attachsTo(Lnet/minecraft/world/level/block/state/BlockState;Z)Z")

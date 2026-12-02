@@ -1,25 +1,15 @@
 package sh.rikka.client.fidelity.collision;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.LilyPadBlock;
-import net.minecraft.world.level.block.SlabBlock;
-import net.minecraft.world.level.block.SnowLayerBlock;
-import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Half;
-import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -38,7 +28,6 @@ final class ContextRules {
 	private static final VoxelShape WIRE_RESTING = Boxes.box(0.0F, 0.0F, 0.0F, 1.0F, 0.09375F, 1.0F);
 	private static final VoxelShape WIRE_HANGING = Boxes.box(0.0F, 0.0F, 0.0F, 1.0F, 0.5F, 1.0F);
 	private static final VoxelShape WIRE_TAUT = Boxes.box(0.0F, 0.0625F, 0.0F, 1.0F, 0.15625F, 1.0F);
-	private static final int SNOW_SOLID_TOP_LAYERS = 7;
 
 	private ContextRules() {
 	}
@@ -52,7 +41,8 @@ final class ContextRules {
 			book.add(LilyPadBlock.class, state -> lilyPad(lilyPad));
 		}
 		if (book.atMost(ProtocolVersion.v1_8)) {
-			book.add(TripWireBlock.class, ContextRules::tripWire);
+			ProtocolVersion version = book.version();
+			book.add(TripWireBlock.class, state -> tripWire(version, state));
 		}
 	}
 
@@ -77,37 +67,13 @@ final class ContextRules {
 		return !(context instanceof EntityCollisionContext entityContext && entityContext.getEntity() instanceof AbstractBoat);
 	}
 
-	private static StateShapes tripWire(BlockState state) {
+	private static StateShapes tripWire(ProtocolVersion version, BlockState state) {
 		boolean attached = state.getValue(TripWireBlock.ATTACHED);
 		return StateShapes.outlineAt((level, pos, context) -> {
-			if (hasSolidTopSurface(level, pos.below())) {
+			if (level != EmptyBlockGetter.INSTANCE && LegacyConnections.solidTop(version, level.getBlockState(pos.below()))) {
 				return WIRE_RESTING;
 			}
 			return attached ? WIRE_TAUT : WIRE_HANGING;
 		});
-	}
-
-	private static boolean hasSolidTopSurface(BlockGetter level, BlockPos pos) {
-		if (level == EmptyBlockGetter.INSTANCE) {
-			return false;
-		}
-		BlockState state = level.getBlockState(pos);
-		if (state.canOcclude() && isFullCube(state)) {
-			return true;
-		}
-		if (state.getBlock() instanceof StairBlock) {
-			return state.getValue(StairBlock.HALF) == Half.TOP;
-		}
-		if (state.getBlock() instanceof SlabBlock) {
-			return state.getValue(SlabBlock.TYPE) == SlabType.TOP;
-		}
-		if (state.getBlock() instanceof HopperBlock) {
-			return true;
-		}
-		return state.is(Blocks.SNOW) && state.getValue(SnowLayerBlock.LAYERS) == SNOW_SOLID_TOP_LAYERS;
-	}
-
-	private static boolean isFullCube(BlockState state) {
-		return Block.isShapeFullBlock(LegacyShapes.modernOutline(state));
 	}
 }

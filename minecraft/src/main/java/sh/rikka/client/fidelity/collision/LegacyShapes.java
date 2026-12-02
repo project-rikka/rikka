@@ -1,11 +1,14 @@
 package sh.rikka.client.fidelity.collision;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import java.util.BitSet;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -67,6 +70,24 @@ public final class LegacyShapes {
 		return false;
 	}
 
+	static boolean hasCollision(BlockState state) {
+		ShapeTable current = table;
+		ProtocolVersion version = ServerVersion.current();
+		if (current.version() != version) {
+			current = rebuild(version);
+		}
+		return current.hasCollision(state);
+	}
+
+	static boolean hasFullOutline(BlockState state) {
+		ShapeTable current = table;
+		ProtocolVersion version = ServerVersion.current();
+		if (current.version() != version) {
+			current = rebuild(version);
+		}
+		return current.hasFullOutline(state);
+	}
+
 	static VoxelShape modernOutline(BlockState state) {
 		return bypass(() -> state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty()));
 	}
@@ -100,10 +121,34 @@ public final class LegacyShapes {
 			ModernRules.register(book);
 			ContextRules.register(book);
 			SelectionRules.register(book);
-			return book.build();
+			return book.build(fullOutlines(), collidables());
 		});
 		table = built;
 		return built;
+	}
+
+	private static BitSet fullOutlines() {
+		BitSet full = new BitSet();
+		for (Block block : BuiltInRegistries.BLOCK) {
+			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+				if (Block.isShapeFullBlock(state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty()))) {
+					full.set(Block.BLOCK_STATE_REGISTRY.getId(state));
+				}
+			}
+		}
+		return full;
+	}
+
+	private static BitSet collidables() {
+		BitSet collidable = new BitSet();
+		for (Block block : BuiltInRegistries.BLOCK) {
+			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+				if (!state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty()).isEmpty()) {
+					collidable.set(Block.BLOCK_STATE_REGISTRY.getId(state));
+				}
+			}
+		}
+		return collidable;
 	}
 
 	private static <T> T bypass(Supplier<T> action) {

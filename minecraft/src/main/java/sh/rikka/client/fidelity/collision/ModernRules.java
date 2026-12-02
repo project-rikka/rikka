@@ -2,9 +2,10 @@ package sh.rikka.client.fidelity.collision;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.world.level.block.EndPortalBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.FlowerBedBlock;
-import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.HangingRootsBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.SkullBlock;
@@ -18,6 +19,7 @@ final class ModernRules {
 	private static final VoxelShape END_PORTAL_1_8 = Boxes.box(0.0F, 0.0F, 0.0F, 1.0F, 0.0625F, 1.0F);
 	private static final VoxelShape END_PORTAL_1_16 = Boxes.box(0.0F, 0.0F, 0.0F, 1.0F, 0.75F, 1.0F);
 	private static final VoxelShape FLOWER_BED_1_20 = Boxes.box(0.0F, 0.0F, 0.0F, 1.0F, 0.1875F, 1.0F);
+	private static final VoxelShape HANGING_ROOTS_1_17 = pixels(4.0, 9.0, 4.0, 12.0, 16.0, 12.0);
 	private static final VoxelShape SKULL = Boxes.box(0.25F, 0.0F, 0.25F, 0.75F, 0.5F, 0.75F);
 	private static final VoxelShape PITCHER_BULB = pixels(5.0, -1.0, 5.0, 11.0, 3.0, 11.0);
 	private static final VoxelShape PITCHER_CROP = pixels(3.0, -1.0, 3.0, 13.0, 5.0, 13.0);
@@ -50,11 +52,14 @@ final class ModernRules {
 		if (book.atMost(ProtocolVersion.v1_15_2)) {
 			book.add(LiquidBlock.class, state -> StateShapes.collision(Shapes.empty()));
 		}
-		if (book.between(ProtocolVersion.v1_13, ProtocolVersion.v1_15_2)) {
-			book.add(SoulSandBlock.class, state -> StateShapes.support(Shapes.empty()));
-		}
 		if (book.between(ProtocolVersion.v1_14, ProtocolVersion.v1_15_2)) {
-			book.add(LeavesBlock.class, state -> StateShapes.support(LegacyShapes.modernCollision(state)));
+			book.add(SoulSandBlock.class, state -> StateShapes.support(LegacyShapes.modernCollision(state)));
+		}
+		if (book.between(ProtocolVersion.v1_13, ProtocolVersion.v1_19_1)) {
+			book.add(FenceGateBlock.class, state -> StateShapes.support(LegacyShapes.modernCollision(state)));
+		}
+		if (book.atMost(ProtocolVersion.v1_17_1)) {
+			book.add(HangingRootsBlock.class, state -> StateShapes.outline(HANGING_ROOTS_1_17));
 		}
 		if (book.atMost(ProtocolVersion.v1_20)) {
 			book.add(FlowerBedBlock.class, state -> StateShapes.outline(FLOWER_BED_1_20));

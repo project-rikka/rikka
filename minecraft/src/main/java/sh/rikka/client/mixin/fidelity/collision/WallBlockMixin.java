@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import sh.rikka.client.fidelity.collision.PistonAttachment;
+import sh.rikka.client.fidelity.collision.LegacyConnections;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(WallBlock.class)
@@ -22,7 +22,10 @@ abstract class WallBlockMixin {
 
 	@ModifyReturnValue(method = "connectsTo", at = @At("RETURN"))
 	private boolean rikka$legacyConnection(boolean connects, BlockState state, boolean faceSolid, Direction direction) {
-		return connects && !(ServerVersion.atMost(ProtocolVersion.v1_14) && PistonAttachment.excludes(state.getBlock()));
+		if (!ServerVersion.isTranslated()) {
+			return connects;
+		}
+		return LegacyConnections.wall(ServerVersion.current(), state, faceSolid, direction, connects);
 	}
 
 	@ModifyReturnValue(method = "getStateForPlacement", at = @At("RETURN"))
