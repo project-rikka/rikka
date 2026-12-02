@@ -20,6 +20,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.StainedGlassBlock;
+import net.minecraft.world.level.block.piston.MovingPistonBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import org.objectweb.asm.Opcodes;
@@ -60,7 +67,7 @@ abstract class PlayerMixin extends LivingEntity {
 	@Expression("?.y > 0.0")
 	@ModifyExpressionValue(method = "maybeBackOffFromEdge", at = @At("MIXINEXTRAS:EXPRESSION"))
 	private boolean rikka$legacyEdgeWhileRising(boolean rising) {
-		return rising && ServerVersion.newerThan(ProtocolVersion.v1_16_4);
+		return rising && ServerVersion.newerThan(ProtocolVersion.v1_20_3);
 	}
 
 	@ModifyExpressionValue(method = "maybeBackOffFromEdge", at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/player/Abilities;flying:Z", opcode = Opcodes.GETFIELD))
@@ -81,13 +88,16 @@ abstract class PlayerMixin extends LivingEntity {
 			return;
 		}
 		AABB box = this.getBoundingBox();
-		if (ServerVersion.atMost(ProtocolVersion.v1_16_4)) {
+		if (ServerVersion.atMost(ProtocolVersion.v1_20_3)) {
 			callback.setReturnValue(this.level().noCollision(this, box.move(deltaX, -minHeight, deltaZ)));
 			return;
 		}
-		double margin = ServerVersion.atMost(ProtocolVersion.v1_20_3) ? 0.0 : CURRENT_EDGE_MARGIN;
 		callback.setReturnValue(
-			this.level().noCollision(this, new AABB(box.minX + deltaX, box.minY - minHeight - margin, box.minZ + deltaZ, box.maxX + deltaX, box.minY, box.maxZ + deltaZ))
+			this.level()
+				.noCollision(
+					this,
+					new AABB(box.minX + deltaX, box.minY - minHeight - CURRENT_EDGE_MARGIN, box.minZ + deltaZ, box.maxX + deltaX, box.minY, box.maxZ + deltaZ)
+				)
 		);
 	}
 
@@ -96,7 +106,30 @@ abstract class PlayerMixin extends LivingEntity {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;isSuffocating(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Z")
 	)
 	private boolean rikka$legacyFreeSpace(BlockState state, BlockGetter level, BlockPos pos, Operation<Boolean> original) {
-		return ServerVersion.atMost(ProtocolVersion.v1_13_2) ? state.isRedstoneConductor(level, pos) : original.call(state, level, pos);
+		if (ServerVersion.atMost(ProtocolVersion.v1_13_2)) {
+			return state.isRedstoneConductor(level, pos);
+		}
+		return ServerVersion.atMost(ProtocolVersion.v1_14_4) ? rikka$blocksView1_14(state, level, pos) : original.call(state, level, pos);
+	}
+
+	@Unique
+	private static boolean rikka$blocksView1_14(BlockState state, BlockGetter level, BlockPos pos) {
+		Block block = state.getBlock();
+		if (block instanceof ShulkerBoxBlock) {
+			return true;
+		}
+		if (block instanceof LeavesBlock || block instanceof StainedGlassBlock || block == Blocks.GLASS || block instanceof MovingPistonBlock) {
+			return false;
+		}
+		if (block instanceof PistonBaseBlock) {
+			return !state.getValue(PistonBaseBlock.EXTENDED);
+		}
+		return state.isCollisionShapeFullBlock(level, pos);
+	}
+
+	@WrapOperation(method = "tryToStartFallFlying", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;isInLiquid()Z"))
+	private boolean rikka$legacyGlideOnlyBlockedByWater(Player player, Operation<Boolean> original) {
+		return ServerVersion.atMost(ProtocolVersion.v26_2) ? player.isInWater() : original.call(player);
 	}
 
 	@Inject(method = "updatePlayerPose", at = @At("HEAD"), cancellable = true)

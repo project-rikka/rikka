@@ -18,7 +18,7 @@ abstract class EntityFluidInteractionCurrentAccumulatorMixin {
 
 	@WrapOperation(method = "applyTo", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;length()D"))
 	private double rikka$noLegacyMinimumCurrent(Vec3 impulse, Operation<Double> original) {
-		return ServerVersion.atMost(ProtocolVersion.v1_12_2) ? Double.MAX_VALUE : original.call(impulse);
+		return ServerVersion.atMost(ProtocolVersion.v1_15_2) ? Double.MAX_VALUE : original.call(impulse);
 	}
 
 	@WrapOperation(method = "applyTo", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;lengthSqr()D"))

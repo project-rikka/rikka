@@ -17,19 +17,36 @@ public final class LegacyTurn {
 	}
 
 	public static boolean appliesTo() {
-		return ServerVersion.atMost(ProtocolVersion.v1_16_4) && !Minecraft.getInstance().options.smoothCamera;
+		return ServerVersion.atMost(ProtocolVersion.v1_16_4);
+	}
+
+	public static float legacyGain() {
+		float base = (float) slider() * SENSITIVITY_SCALE + SENSITIVITY_BASE;
+		return base * base * base * SENSITIVITY_GAIN;
+	}
+
+	public static double modernGain() {
+		double base = slider() * SENSITIVITY_SCALE + SENSITIVITY_BASE;
+		return base * base * base * SENSITIVITY_GAIN;
 	}
 
 	public static void turn(Entity entity, double xo, double yo) {
 		if (ServerVersion.atMost(ProtocolVersion.v1_12_2)) {
-			double slider = LegacyMouseSensitivity.sliderValue(Minecraft.getInstance().options.sensitivity().get());
-			double modernBase = slider * SENSITIVITY_SCALE + SENSITIVITY_BASE;
-			double modernGain = modernBase * modernBase * modernBase * SENSITIVITY_GAIN;
-			float sensitivity = (float) slider;
-			float base = sensitivity * SENSITIVITY_SCALE + SENSITIVITY_BASE;
-			float gain = base * base * base * SENSITIVITY_GAIN;
-			float yaw = (float) (xo / modernGain) * gain;
-			float pitch = (float) (yo / modernGain) * gain;
+			float yaw;
+			float pitch;
+			boolean cinematic = Minecraft.getInstance().options.smoothCamera;
+			if (cinematic && LegacyCinematicCamera.consume()) {
+				yaw = LegacyCinematicCamera.yaw(xo);
+				pitch = LegacyCinematicCamera.pitch(yo);
+			} else {
+				if (!cinematic) {
+					LegacyCinematicCamera.reset(entity.tickCount);
+				}
+				double modernGain = modernGain();
+				float gain = legacyGain();
+				yaw = (float) (xo / modernGain) * gain;
+				pitch = (float) (yo / modernGain) * gain;
+			}
 			float oldYRot = entity.getYRot();
 			float oldXRot = entity.getXRot();
 			entity.setYRot((float) (oldYRot + yaw * DEGREES_PER_UNIT));
@@ -47,5 +64,9 @@ public final class LegacyTurn {
 		if (ServerVersion.newerThan(ProtocolVersion.v1_8) && entity.getVehicle() != null) {
 			entity.getVehicle().onPassengerTurned(entity);
 		}
+	}
+
+	private static double slider() {
+		return LegacyMouseSensitivity.sliderValue(Minecraft.getInstance().options.sensitivity().get());
 	}
 }
