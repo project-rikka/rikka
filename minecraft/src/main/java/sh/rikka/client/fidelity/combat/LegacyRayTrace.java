@@ -7,12 +7,14 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BubbleColumnBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 import sh.rikka.client.protocol.ServerVersion;
 
@@ -36,7 +38,7 @@ final class LegacyRayTrace {
 		BlockPos pos = new BlockPos(x, y, z);
 		BlockState state = level.getBlockState(pos);
 		if (stopsRay(state)) {
-			BlockHitResult hit = hitBlock(state, level, context, pos, start, end);
+			BlockHitResult hit = hitBlock(state, level, context, pos, start, start, end);
 			if (hit != null) {
 				return hit;
 			}
@@ -79,7 +81,7 @@ final class LegacyRayTrace {
 			pos = new BlockPos(x, y, z);
 			state = level.getBlockState(pos);
 			if (stopsRay(state)) {
-				BlockHitResult hit = hitBlock(state, level, context, pos, point, end);
+				BlockHitResult hit = hitBlock(state, level, context, pos, start, point, end);
 				if (hit != null) {
 					return hit;
 				}
@@ -91,30 +93,47 @@ final class LegacyRayTrace {
 	}
 
 	static @Nullable Vec3 clip(AABB box, Vec3 from, Vec3 to) {
+		if (!ServerVersion.atMost(ProtocolVersion.v1_12_2)) {
+			return box.clip(from, to).orElse(null);
+		}
 		Intercept intercept = intercept(box, from, to);
 		return intercept == null ? null : intercept.point();
 	}
 
 	static boolean contains(AABB box, Vec3 point) {
+		if (!ServerVersion.atMost(ProtocolVersion.v1_12_2)) {
+			return box.contains(point);
+		}
 		return point.x > box.minX && point.x < box.maxX && point.y > box.minY && point.y < box.maxY && point.z > box.minZ && point.z < box.maxZ;
 	}
 
 	private static boolean stopsRay(BlockState state) {
 		Block block = state.getBlock();
-		return !state.isAir() && !(block instanceof BaseFireBlock) && !(block instanceof LiquidBlock);
+		return !state.isAir() && !(block instanceof BaseFireBlock) && !(block instanceof LiquidBlock) && !(block instanceof BubbleColumnBlock);
 	}
 
-	private static @Nullable BlockHitResult hitBlock(BlockState state, Level level, CollisionContext context, BlockPos pos, Vec3 from, Vec3 to) {
-		Vec3 localFrom = from.subtract(pos.getX(), pos.getY(), pos.getZ());
-		Vec3 localTo = to.subtract(pos.getX(), pos.getY(), pos.getZ());
-		Intercept nearest = null;
-		for (AABB box : state.getShape(level, pos, context).toAabbs()) {
-			Intercept hit = intercept(box, localFrom, localTo);
-			if (hit != null && (nearest == null || localFrom.distanceToSqr(hit.point()) < localFrom.distanceToSqr(nearest.point()))) {
-				nearest = hit;
+	private static @Nullable BlockHitResult hitBlock(BlockState state, Level level, CollisionContext context, BlockPos pos, Vec3 start, Vec3 point, Vec3 end) {
+		VoxelShape shape = state.getShape(level, pos, context);
+		if (!ServerVersion.atMost(ProtocolVersion.v1_12_2)) {
+			return level.clipWithInteractionOverride(start, end, pos, shape, state);
+		}
+		Vec3 localFrom = point.subtract(pos.getX(), pos.getY(), pos.getZ());
+		Vec3 localTo = end.subtract(pos.getX(), pos.getY(), pos.getZ());
+		BlockHitResult farthestFromEnd = null;
+		double farthestDistance = 0.0;
+		for (AABB box : shape.toAabbs()) {
+			Intercept intercept = intercept(box, localFrom, localTo);
+			if (intercept == null) {
+				continue;
+			}
+			Vec3 location = intercept.point().add(pos.getX(), pos.getY(), pos.getZ());
+			double distance = location.distanceToSqr(end);
+			if (distance > farthestDistance) {
+				farthestFromEnd = new BlockHitResult(location, intercept.face(), pos, false);
+				farthestDistance = distance;
 			}
 		}
-		return nearest == null ? null : new BlockHitResult(nearest.point().add(pos.getX(), pos.getY(), pos.getZ()), nearest.face(), pos, false);
+		return farthestFromEnd;
 	}
 
 	private static @Nullable Intercept intercept(AABB box, Vec3 from, Vec3 to) {

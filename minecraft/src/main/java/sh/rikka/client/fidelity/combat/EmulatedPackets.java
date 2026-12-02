@@ -6,6 +6,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v1_11_1to1_12.Protocol1_11_1To1_12;
 import com.viaversion.viaversion.protocols.v1_21_11to26_1.Protocol1_21_11To26_1;
 import com.viaversion.viaversion.protocols.v1_21_11to26_1.packet.ServerboundPackets26_1;
+import com.viaversion.viaversion.protocols.v1_21_11to26_1.storage.ProtocolStorables26_1;
 import com.viaversion.viaversion.protocols.v1_21_2to1_21_4.Protocol1_21_2To1_21_4;
 import com.viaversion.viaversion.protocols.v1_21_5to1_21_6.packet.ServerboundPackets1_21_6;
 import com.viaversion.viaversion.protocols.v1_21to1_21_2.packet.ServerboundPackets1_21_2;
@@ -76,6 +77,17 @@ public final class EmulatedPackets {
 		interact.write(Types.VAR_INT, hand.ordinal());
 		interact.write(Types.BOOLEAN, secondaryAction);
 		interact.scheduleSendToServer(Protocol1_21_11To26_1.class);
+	}
+
+	public static void secondaryActionOfNextAttack(boolean secondaryAction) {
+		UserConnection user = user();
+		if (user == null) {
+			return;
+		}
+		user.getChannel().eventLoop().execute(() -> {
+			ProtocolStorables26_1 storables = user.storables(Protocol1_21_11To26_1.class);
+			storables.setSneaking(secondaryAction);
+		});
 	}
 
 	public static void openInventoryAchievement() {

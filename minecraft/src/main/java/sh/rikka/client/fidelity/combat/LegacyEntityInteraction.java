@@ -30,6 +30,12 @@ public final class LegacyEntityInteraction {
 		if (mode == GameType.SPECTATOR || !(entity instanceof ArmorStand stand) || stand.isMarker()) {
 			return false;
 		}
-		return ServerVersion.atMost(ProtocolVersion.v1_8) || !player.getItemInHand(hand).is(Items.NAME_TAG);
+		return ServerVersion.atMost(ProtocolVersion.v1_10) || !player.getItemInHand(hand).is(Items.NAME_TAG);
+	}
+
+	public static void sendSecondaryActionWithAttack(Player player) {
+		if (isEmulated()) {
+			EmulatedPackets.secondaryActionOfNextAttack(player.isShiftKeyDown());
+		}
 	}
 }

@@ -145,6 +145,11 @@ abstract class MultiPlayerGameModeMixin {
 		return true;
 	}
 
+	@Inject(method = {"attack", "spectate"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;send(Lnet/minecraft/network/protocol/Packet;)V"))
+	private void rikka$secondaryActionWithAttack(CallbackInfo callback) {
+		LegacyEntityInteraction.sendSecondaryActionWithAttack(this.minecraft.player);
+	}
+
 	@WrapWithCondition(method = "interact", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;send(Lnet/minecraft/network/protocol/Packet;)V"))
 	private boolean rikka$legacyInteractSequence(
 		ClientPacketListener connection,
@@ -168,7 +173,7 @@ abstract class MultiPlayerGameModeMixin {
 		@Local(argsOnly = true) Entity entity,
 		@Local(argsOnly = true) InteractionHand hand
 	) {
-		if (result.consumesAction() || !ServerVersion.atMost(ProtocolVersion.v1_8) || !LegacyEntityInteraction.endsAtInteractAt(player, entity, hand, this.localPlayerMode)) {
+		if (result.consumesAction() || !ServerVersion.atMost(ProtocolVersion.v1_10) || !LegacyEntityInteraction.endsAtInteractAt(player, entity, hand, this.localPlayerMode)) {
 			return result;
 		}
 		return InteractionResult.CONSUME;
