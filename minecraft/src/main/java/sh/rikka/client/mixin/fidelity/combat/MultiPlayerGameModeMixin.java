@@ -23,7 +23,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -48,9 +47,6 @@ import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(MultiPlayerGameMode.class)
 abstract class MultiPlayerGameModeMixin {
-	@Unique
-	private static final int OFFHAND_SWAP_BUTTON = 40;
-
 	@Shadow
 	@Final
 	private Minecraft minecraft;
@@ -247,13 +243,6 @@ abstract class MultiPlayerGameModeMixin {
 	@WrapWithCondition(method = "performUseItemOn", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;setItemInHand(Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;)V"))
 	private boolean rikka$awaitTransformedItem(LocalPlayer player, InteractionHand hand, ItemStack stack) {
 		return !ServerVersion.isTranslated();
-	}
-
-	@Inject(method = "handleContainerInput", at = @At("HEAD"), cancellable = true)
-	private void rikka$noOffhandSwapInContainers(int containerId, int slotNum, int buttonNum, ContainerInput input, Player player, CallbackInfo callback) {
-		if (input == ContainerInput.SWAP && buttonNum == OFFHAND_SWAP_BUTTON && ServerVersion.atMost(ProtocolVersion.v1_15_2)) {
-			callback.cancel();
-		}
 	}
 
 	@Unique

@@ -1,12 +1,9 @@
 package sh.rikka.client.protocol;
 
 import com.mojang.authlib.GameProfile;
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.item.Item;
-import com.viaversion.viaversion.api.protocol.ProtocolPathEntry;
-import com.viaversion.viaversion.api.protocol.ProtocolPipeline;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -14,12 +11,8 @@ import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.connection.UserConnectionImpl;
-import com.viaversion.viaversion.protocol.ProtocolPipelineImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
-import io.netty.channel.embedded.EmbeddedChannel;
-import java.util.List;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 import net.minecraft.client.Minecraft;
@@ -61,7 +54,14 @@ public final class ItemTranslator {
 		if (listener == null) {
 			return null;
 		}
-		UserConnection user = offlineConnection(version);
+		UserConnection user = OfflineConnections.forServer(version);
+		synchronized (user) {
+			return translate(user, listener, stack, version);
+		}
+	}
+
+	private static @Nullable Item translate(UserConnection user, ClientPacketListener listener, ItemStack stack, ProtocolVersion version) {
+		identify(user.getProtocolInfo());
 		try {
 			RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), listener.registryAccess());
 			buffer.writeShort(0);
@@ -76,26 +76,12 @@ public final class ItemTranslator {
 		}
 	}
 
-	private static UserConnection offlineConnection(ProtocolVersion server) {
-		UserConnection user = new UserConnectionImpl(new EmbeddedChannel(), true);
-		ProtocolPipeline pipeline = new ProtocolPipelineImpl(user);
-		List<ProtocolPathEntry> path = Via.getManager().getProtocolManager().getProtocolPath(ProtocolTranslator.NATIVE, server);
-		if (path != null) {
-			for (ProtocolPathEntry entry : path) {
-				pipeline.add(entry.protocol());
-				entry.protocol().init(user);
-			}
-		}
-		ProtocolInfo info = user.getProtocolInfo();
-		info.setState(State.PLAY);
-		info.setProtocolVersion(ProtocolTranslator.NATIVE);
-		info.setServerProtocolVersion(server);
+	private static void identify(ProtocolInfo info) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player != null) {
 			GameProfile profile = player.getGameProfile();
 			info.setUsername(profile.name());
 			info.setUuid(profile.id());
 		}
-		return user;
 	}
 }

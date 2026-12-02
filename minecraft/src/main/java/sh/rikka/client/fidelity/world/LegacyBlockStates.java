@@ -12,20 +12,23 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 import sh.rikka.client.RikkaClient;
+import sh.rikka.client.protocol.OfflineConnections;
 
 public final class LegacyBlockStates {
 	private static final int LEVEL_EVENT_BLOCK_BREAK = 2001;
 
-	private static @Nullable UserConnection user;
-
 	private LegacyBlockStates() {
 	}
 
-	public static synchronized @Nullable BlockState fromServer1_18_2(int stateId) {
+	public static @Nullable BlockState fromServer1_18_2(int stateId) {
+		UserConnection user = OfflineConnections.forServer(ProtocolVersion.v1_18_2);
+		synchronized (user) {
+			return translate(user, stateId);
+		}
+	}
+
+	private static @Nullable BlockState translate(UserConnection user, int stateId) {
 		try {
-			if (user == null) {
-				user = OfflineUser.create(ProtocolVersion.v1_18_2);
-			}
 			PacketWrapper event = PacketWrapper.create(ClientboundPackets1_18.LEVEL_EVENT, user);
 			event.write(Types.INT, LEVEL_EVENT_BLOCK_BREAK);
 			event.write(Types.BLOCK_POSITION1_14, new BlockPosition(0, 0, 0));

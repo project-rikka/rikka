@@ -44,7 +44,9 @@ abstract class ChatScreenMixin {
 			boolean draft = this.isDraft;
 			this.input.setValue(this.initial);
 			this.isDraft = draft;
-			this.commandSuggestions.updateCommandInfo();
+			if (this.rikka$keepsAutomaticCompletion()) {
+				this.commandSuggestions.updateCommandInfo();
+			}
 		}
 	}
 

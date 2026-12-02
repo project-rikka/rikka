@@ -40,7 +40,6 @@
 		"MapRendererMixin",
 		"MinecraftInvoker",
 		"MinecraftMixin",
-		"MouseSettingsScreenMixin",
 		"MultiPlayerGameModeMixin",
 		"OptionsMixin",
 		"PlayerInfoMixin",

@@ -1,4 +1,4 @@
-package sh.rikka.client.fidelity.world;
+package sh.rikka.client.protocol;
 
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
@@ -11,13 +11,20 @@ import com.viaversion.viaversion.connection.UserConnectionImpl;
 import com.viaversion.viaversion.protocol.ProtocolPipelineImpl;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.List;
-import sh.rikka.client.protocol.ProtocolTranslator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
-final class OfflineUser {
-	private OfflineUser() {
+public final class OfflineConnections {
+	private static final Map<ProtocolVersion, UserConnection> CONNECTIONS = new ConcurrentHashMap<>();
+
+	private OfflineConnections() {
 	}
 
-	static UserConnection create(ProtocolVersion server) {
+	public static UserConnection forServer(ProtocolVersion server) {
+		return CONNECTIONS.computeIfAbsent(server, OfflineConnections::create);
+	}
+
+	private static UserConnection create(ProtocolVersion server) {
 		UserConnection user = new UserConnectionImpl(new EmbeddedChannel(), true);
 		ProtocolPipeline pipeline = new ProtocolPipelineImpl(user);
 		List<ProtocolPathEntry> path = Via.getManager().getProtocolManager().getProtocolPath(ProtocolTranslator.NATIVE, server);
