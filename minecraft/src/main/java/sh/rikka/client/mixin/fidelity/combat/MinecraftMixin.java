@@ -120,7 +120,14 @@ abstract class MinecraftMixin {
 
 	@Inject(method = "handleKeybinds", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/tutorial/Tutorial;onOpenInventory()V", shift = At.Shift.AFTER))
 	private void rikka$announceInventory(CallbackInfo callback) {
-		if (ServerVersion.atMost(ProtocolVersion.v1_11_1)) {
+		if (ServerVersion.atMost(ProtocolVersion.v1_8)) {
+			EmulatedPackets.openInventoryAchievement();
+		}
+	}
+
+	@Inject(method = "handleKeybinds", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;isServerControlledInventory()Z"))
+	private void rikka$announceInventoryEvenOnHorse(CallbackInfo callback) {
+		if (ServerVersion.between(ProtocolVersion.v1_9, ProtocolVersion.v1_11_1)) {
 			EmulatedPackets.openInventoryAchievement();
 		}
 	}

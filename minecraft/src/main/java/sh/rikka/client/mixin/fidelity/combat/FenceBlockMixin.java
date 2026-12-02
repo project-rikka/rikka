@@ -29,7 +29,7 @@ abstract class FenceBlockMixin extends CrossCollisionBlock {
 		if (ServerVersion.atMost(ProtocolVersion.v1_10)) {
 			return InteractionResult.SUCCESS;
 		}
-		boolean bindsLeash = stack.is(Items.LEAD) || stack.isEmpty() && ServerVersion.atMost(ProtocolVersion.v1_12_2);
+		boolean bindsLeash = stack.is(Items.LEAD) || stack.isEmpty() && ServerVersion.atMost(ProtocolVersion.v1_14_4);
 		return bindsLeash ? InteractionResult.SUCCESS : InteractionResult.PASS;
 	}
 }

@@ -19,13 +19,13 @@ import sh.rikka.client.protocol.ServerVersion;
 @Mixin(BlockPlaceContext.class)
 abstract class BlockPlaceContextMixin {
 	@Unique
-	private static final double CENTERED = 0.5;
-
-	@Unique
-	private static final double CORNERED = 0.0;
+	private static final float CENTERED = 0.5F;
 
 	@Unique
 	private static final double VERTICAL_FACING_REACH = 2.0;
+
+	@Unique
+	private static final float VERTICAL_FACING_REACH_1_10 = 2.0F;
 
 	@Inject(method = "getNearestLookingDirection", at = @At("HEAD"), cancellable = true)
 	private void rikka$facingFromPlayer(CallbackInfoReturnable<Direction> callback) {
@@ -35,8 +35,7 @@ abstract class BlockPlaceContextMixin {
 		BlockPlaceContext context = (BlockPlaceContext) (Object) this;
 		Player player = context.getPlayer();
 		BlockPos pos = context.getClickedPos();
-		double center = ServerVersion.newerThan(ProtocolVersion.v1_10) ? CENTERED : CORNERED;
-		if (Math.abs(player.getX() - (pos.getX() + center)) < VERTICAL_FACING_REACH && Math.abs(player.getZ() - (pos.getZ() + center)) < VERTICAL_FACING_REACH) {
+		if (rikka$nearColumn(player, pos)) {
 			double eyeY = player.getY() + player.getEyeHeight(player.getPose());
 			if (eyeY - pos.getY() > VERTICAL_FACING_REACH) {
 				callback.setReturnValue(Direction.DOWN);
@@ -48,6 +47,14 @@ abstract class BlockPlaceContextMixin {
 			}
 		}
 		callback.setReturnValue(player.getDirection());
+	}
+
+	@Unique
+	private static boolean rikka$nearColumn(Player player, BlockPos pos) {
+		if (ServerVersion.atMost(ProtocolVersion.v1_10)) {
+			return Math.abs((float) player.getX() - pos.getX()) < VERTICAL_FACING_REACH_1_10 && Math.abs((float) player.getZ() - pos.getZ()) < VERTICAL_FACING_REACH_1_10;
+		}
+		return Math.abs(player.getX() - (pos.getX() + CENTERED)) < VERTICAL_FACING_REACH && Math.abs(player.getZ() - (pos.getZ() + CENTERED)) < VERTICAL_FACING_REACH;
 	}
 
 	@ModifyReturnValue(method = "canPlace", at = @At("RETURN"))

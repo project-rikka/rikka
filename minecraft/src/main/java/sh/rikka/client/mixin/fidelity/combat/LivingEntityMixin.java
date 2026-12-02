@@ -29,7 +29,7 @@ abstract class LivingEntityMixin {
 
 	@WrapOperation(method = "drop", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;swing(Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/component/SwingAnimation;Z)Z"))
 	private boolean rikka$noSwingOnPredictedDrop(LivingEntity entity, InteractionHand hand, SwingAnimation animation, boolean sendToSwingingEntity, Operation<Boolean> original) {
-		return !(entity instanceof LocalPlayer && ServerVersion.atMost(ProtocolVersion.v1_14_4)) && original.call(entity, hand, animation, sendToSwingingEntity);
+		return !(entity instanceof LocalPlayer && ServerVersion.atMost(ProtocolVersion.v1_15_2)) && original.call(entity, hand, animation, sendToSwingingEntity);
 	}
 
 	@WrapOperation(method = "createInterpolationHandler", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/SteppedInterpolationHandler;create(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/world/entity/InterpolationHandler;"))
