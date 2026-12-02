@@ -13,6 +13,7 @@ import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -28,6 +29,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SlimeBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
@@ -41,6 +44,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.objectweb.asm.Opcodes;
 import sh.rikka.client.fidelity.movement.LegacyEyeHeight;
+import sh.rikka.client.fidelity.movement.LegacyFluidOnEyes;
 import sh.rikka.client.fidelity.movement.LegacyInsideBlocks;
 import sh.rikka.client.fidelity.movement.LegacyFluidCurrents;
 import sh.rikka.client.fidelity.movement.LegacyLanding;
@@ -83,6 +87,9 @@ abstract class EntityMixin implements LegacyFluidCurrents {
 
 	@Shadow
 	protected abstract boolean isAffectedByBlocks();
+
+	@Unique
+	private FluidState rikka$fluidOnEyes = LegacyFluidOnEyes.NONE;
 
 	@Override
 	public void rikka$withWaterCurrentOnly(Runnable update) {
@@ -303,6 +310,22 @@ abstract class EntityMixin implements LegacyFluidCurrents {
 	private float rikka$legacyEyeHeight(float eyeHeight) {
 		Entity self = (Entity) (Object) this;
 		return LegacyEyeHeight.appliesTo(self) ? LegacyEyeHeight.of(self, eyeHeight) : eyeHeight;
+	}
+
+	@Inject(method = "baseTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;updateFluidInteraction()Z", shift = At.Shift.AFTER))
+	private void rikka$updateLegacyFluidOnEyes(CallbackInfo callback) {
+		if (LegacyFluidOnEyes.appliesTo()) {
+			this.rikka$fluidOnEyes = LegacyFluidOnEyes.of((Entity) (Object) this);
+		}
+	}
+
+	@ModifyReturnValue(method = "isEyeInFluid", at = @At("RETURN"))
+	private boolean rikka$legacyEyeInFluid(boolean inside, @Local(argsOnly = true) TagKey<Fluid> fluid) {
+		if (!LegacyFluidOnEyes.appliesTo()) {
+			return inside;
+		}
+		FluidState onEyes = LegacyFluidOnEyes.onDemand() ? LegacyFluidOnEyes.of((Entity) (Object) this) : this.rikka$fluidOnEyes;
+		return onEyes.is(fluid);
 	}
 
 	@ModifyReturnValue(method = "getEyeY", at = @At("RETURN"))

@@ -70,7 +70,7 @@ final class ContextRules {
 	private static StateShapes tripWire(ProtocolVersion version, BlockState state) {
 		boolean attached = state.getValue(TripWireBlock.ATTACHED);
 		return StateShapes.outlineAt((level, pos, context) -> {
-			if (level != EmptyBlockGetter.INSTANCE && LegacyConnections.solidTop(version, level.getBlockState(pos.below()))) {
+			if (level != EmptyBlockGetter.INSTANCE && LegacyBlockProperties.solidTop(version, level.getBlockState(pos.below()))) {
 				return WIRE_RESTING;
 			}
 			return attached ? WIRE_TAUT : WIRE_HANGING;

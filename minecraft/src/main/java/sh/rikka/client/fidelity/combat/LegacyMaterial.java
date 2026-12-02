@@ -44,7 +44,9 @@ public enum LegacyMaterial {
 			Map<Block, LegacyMaterial> materials = new IdentityHashMap<>();
 			for (LegacyMaterial material : values()) {
 				for (JsonElement id : groups.getAsJsonArray(material.key())) {
-					Block block = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace(id.getAsString()));
+					Identifier key = Identifier.withDefaultNamespace(id.getAsString());
+					Block block = BuiltInRegistries.BLOCK.getOptional(key)
+						.orElseThrow(() -> new IllegalStateException("unknown block " + key + " in legacy material table " + RESOURCE));
 					materials.put(block, material);
 				}
 			}

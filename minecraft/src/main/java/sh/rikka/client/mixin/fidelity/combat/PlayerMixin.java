@@ -56,21 +56,13 @@ abstract class PlayerMixin {
 	}
 
 	@WrapOperation(method = "getDestroySpeed", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z"))
-	private boolean rikka$legacyEyeInWater(Player player, TagKey<Fluid> fluid, Operation<Boolean> original) {
-		if (!ServerVersion.isTranslated()) {
-			return original.call(player, fluid);
-		}
-		return !MiningSubmersion.usesEnchantmentRule() && MiningSubmersion.eyeInWater(player);
+	private boolean rikka$legacySubmergedMiningAttribute(Player player, TagKey<Fluid> fluid, Operation<Boolean> original) {
+		return !MiningSubmersion.usesEnchantmentRule() && original.call(player, fluid);
 	}
 
 	@ModifyReturnValue(method = "getDestroySpeed", at = @At("RETURN"))
 	private float rikka$legacySubmergedMining(float speed) {
 		return MiningSubmersion.usesEnchantmentRule() ? MiningSubmersion.applyEnchantmentRule((Player) (Object) this, speed) : speed;
-	}
-
-	@WrapOperation(method = "tryToStartFallFlying", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;isInLiquid()Z"))
-	private boolean rikka$glideFromLava(Player player, Operation<Boolean> original) {
-		return ServerVersion.atMost(ProtocolVersion.v26_2) ? player.isInWater() : original.call(player);
 	}
 
 	@WrapOperation(method = "attack", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;deflectProjectile(Lnet/minecraft/world/entity/Entity;)Z"))

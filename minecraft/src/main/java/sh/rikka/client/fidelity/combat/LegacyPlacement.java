@@ -34,11 +34,12 @@ import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import sh.rikka.client.fidelity.collision.LegacyBlockProperties;
 import sh.rikka.client.protocol.ServerVersion;
 
 public final class LegacyPlacement {
-	private static final int FULL_SNOW_1_12 = 8;
-	private static final int FULL_SNOW_1_8 = 7;
+	private static final int SNOW_ON_SNOW_LAYERS_1_12 = 8;
+	private static final int SNOW_ON_SNOW_LAYERS_1_8 = 7;
 	private static final int MAX_DOUBLE_CHEST_NEIGHBOURS = 1;
 
 	private LegacyPlacement() {
@@ -105,17 +106,16 @@ public final class LegacyPlacement {
 	}
 
 	private static boolean topSolid(Level level, BlockPos pos) {
-		return level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP);
+		return LegacyBlockProperties.solidTop(ServerVersion.current(), level.getBlockState(pos));
 	}
 
 	private static boolean normalCube(Level level, BlockPos pos) {
-		BlockState state = level.getBlockState(pos);
-		return state.canOcclude() && state.isCollisionShapeFullBlock(level, pos) && !state.isSignalSource();
+		return LegacyBlockProperties.normalCube(level.getBlockState(pos));
 	}
 
 	private static boolean solidFace(Level level, BlockPos support, Direction face) {
 		BlockState state = level.getBlockState(support);
-		return !LegacyBlockClasses.refusesAttachment(state.getBlock()) && state.isFaceSturdy(level, support, face);
+		return !LegacyBlockProperties.refusesAttachment(state.getBlock()) && state.isFaceSturdy(level, support, face);
 	}
 
 	private static boolean snowSurvives1_8(Level level, BlockPos pos) {
@@ -127,9 +127,9 @@ public final class LegacyPlacement {
 			return true;
 		}
 		if (below.getBlock() instanceof SnowLayerBlock) {
-			return below.getValue(SnowLayerBlock.LAYERS) >= FULL_SNOW_1_8;
+			return below.getValue(SnowLayerBlock.LAYERS) >= SNOW_ON_SNOW_LAYERS_1_8;
 		}
-		return below.canOcclude() && below.isCollisionShapeFullBlock(level, pos.below()) && materialSolid(below);
+		return LegacyBlockProperties.opaqueCube(below) && materialSolid(below);
 	}
 
 	private static boolean snowSurvives1_12(Level level, BlockPos pos) {
@@ -139,7 +139,7 @@ public final class LegacyPlacement {
 		}
 		return below.isFaceSturdy(level, pos.below(), Direction.UP)
 			|| LegacyMaterial.of(below.getBlock()) == LegacyMaterial.LEAVES
-			|| below.getBlock() instanceof SnowLayerBlock && below.getValue(SnowLayerBlock.LAYERS) == FULL_SNOW_1_12;
+			|| below.getBlock() instanceof SnowLayerBlock && below.getValue(SnowLayerBlock.LAYERS) == SNOW_ON_SNOW_LAYERS_1_12;
 	}
 
 	private static boolean vineAttaches1_8(Level level, BlockPos pos, Direction face) {
@@ -151,7 +151,7 @@ public final class LegacyPlacement {
 
 	private static boolean fullMovementBlocking(Level level, BlockPos pos) {
 		BlockState state = level.getBlockState(pos);
-		return state.isCollisionShapeFullBlock(level, pos) && materialSolid(state);
+		return LegacyBlockProperties.fullCube(state) && materialSolid(state);
 	}
 
 	private static boolean vineAttaches1_12(Level level, BlockPos pos, Direction face) {
@@ -187,9 +187,9 @@ public final class LegacyPlacement {
 		BlockState state = level.getBlockState(support);
 		boolean solid = state.isFaceSturdy(level, support, face);
 		if (face == Direction.UP) {
-			return state.getBlock() instanceof HopperBlock || !LegacyBlockClasses.refusesAttachment(state.getBlock()) && solid;
+			return state.getBlock() instanceof HopperBlock || !LegacyBlockProperties.refusesTopAttachment(state.getBlock()) && solid;
 		}
-		return !LegacyBlockClasses.refusesAttachment(state.getBlock()) && solid;
+		return !LegacyBlockProperties.refusesAttachment(state.getBlock()) && solid;
 	}
 
 	private static boolean hookAttaches(Level level, BlockPos pos, Direction face, boolean upTo18) {
@@ -208,7 +208,7 @@ public final class LegacyPlacement {
 			return false;
 		}
 		BlockState support = level.getBlockState(pos.relative(face.getOpposite()));
-		return support.canOcclude() && support.isCollisionShapeFullBlock(level, pos.relative(face.getOpposite()))
+		return LegacyBlockProperties.opaqueMaterial(support) && LegacyBlockProperties.fullCube(support)
 			|| support.is(Blocks.GLOWSTONE)
 			|| support.getBlock() instanceof SlabBlock
 			|| support.getBlock() instanceof StairBlock;
