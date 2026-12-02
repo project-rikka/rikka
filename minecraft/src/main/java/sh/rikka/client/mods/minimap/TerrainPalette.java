@@ -36,14 +36,7 @@ final class TerrainPalette {
 		this.samples.clear();
 	}
 
-	int color(TerrainColors colors, ClientLevel level, BlockState state, BlockPos pos) {
-		return switch (colors) {
-			case MAP -> state.getMapColor(level, pos).calculateARGBColor(MapColor.Brightness.NORMAL);
-			case BLOCKS -> blockColor(level, state, pos);
-		};
-	}
-
-	private int blockColor(ClientLevel level, BlockState state, BlockPos pos) {
+	int color(ClientLevel level, BlockState state, BlockPos pos) {
 		Sample sample = this.samples.get(state);
 		if (sample == null) {
 			sample = sample(state, level, pos);
