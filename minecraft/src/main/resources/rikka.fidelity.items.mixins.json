@@ -3,6 +3,33 @@
 	"package": "sh.rikka.client.mixin.fidelity.items",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"AbstractContainerMenuMixin",
+		"AbstractContainerScreenMixin",
+		"AbstractFurnaceMenuMixin",
+		"AbstractRecipeBookScreenMixin",
+		"BlockItemPacketRewriter1_21_5Mixin",
+		"BookEditScreenMixin",
+		"BrewingStandMenuFuelSlotMixin",
+		"BrewingStandMenuMixin",
+		"BundleItemMixin",
+		"ClientLevelMixin",
+		"ComponentRewriter1_21_5Mixin",
+		"CraftingMenuMixin",
+		"CreativeModeTabItemDisplayBuilderMixin",
+		"CreativeModeTabsMixin",
+		"EquippableMixin",
+		"GuiGraphicsExtractorMixin",
+		"InventoryMenuMixin",
+		"ItemAttributeModifiersDisplayDefaultMixin",
+		"ItemPacketRewriter1_14Mixin",
+		"ItemPacketRewriter1_17Mixin",
+		"ItemPacketRewriter1_9Mixin",
+		"ItemStackMixin",
+		"LivingEntityMixin",
+		"MerchantMenuMixin",
+		"MobEffectInstanceMixin",
+		"MultiPlayerGameModeMixin"
+
 	],
 	"injectors": {
 		"defaultRequire": 1
