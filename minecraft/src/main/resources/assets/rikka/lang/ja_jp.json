@@ -5,6 +5,7 @@
 	"rikka.category.utility": "ユーティリティ",
 	"rikka.menu.title": "Rikka Client",
 	"rikka.protocol.detecting": "サーバーのバージョンを検出中...",
+	"rikka.visual.legacy_sensitivity": "感度（1.13.2 以前）: %s%%",
 	"rikka.serverlist.button": "バージョン: %s",
 	"rikka.serverlist.button.tooltip.default": "個別の設定がないサーバーへの接続に使うバージョン",
 	"rikka.serverlist.button.tooltip.server": "このサーバーへの接続に使うバージョン",

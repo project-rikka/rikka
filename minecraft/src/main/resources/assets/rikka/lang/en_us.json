@@ -5,6 +5,7 @@
 	"rikka.category.utility": "Utility",
 	"rikka.menu.title": "Rikka Client",
 	"rikka.protocol.detecting": "Detecting server version...",
+	"rikka.visual.legacy_sensitivity": "Sensitivity (1.13.2 and older): %s%%",
 	"rikka.serverlist.button": "Version: %s",
 	"rikka.serverlist.button.tooltip.default": "Version used to join servers without their own setting",
 	"rikka.serverlist.button.tooltip.server": "Version used to join this server",

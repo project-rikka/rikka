@@ -11,6 +11,7 @@ import sh.rikka.client.core.config.ProfileManager;
 import sh.rikka.client.core.config.ServerProfiles;
 import sh.rikka.client.core.event.Event;
 import sh.rikka.client.core.event.EventBus;
+import sh.rikka.client.fidelity.Fidelity;
 import sh.rikka.client.game.combat.CombatTracker;
 import sh.rikka.client.game.event.KeyPresses;
 import sh.rikka.client.ui.menu.MenuKeys;
@@ -59,6 +60,7 @@ public final class RikkaClient implements ClientModInitializer {
 		EVENTS.subscribe(new KeyPresses(new MusicKeys(preferences, music)));
 		EVENTS.subscribe(new ServerProfiles(profiles));
 		EVENTS.subscribe(new LegacyServerAnimations(mods.get(OldAnimationsMod.class)));
+		Fidelity.subscribe(EVENTS);
 		services = new Services(mods, preferences, profiles, music);
 		LOGGER.info("{} initialized with profile {}", NAME, profiles.active());
 	}
