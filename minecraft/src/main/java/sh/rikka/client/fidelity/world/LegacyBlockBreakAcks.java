@@ -7,13 +7,14 @@ import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 import sh.rikka.client.RikkaClient;
+import sh.rikka.client.fidelity.combat.BlockBreakAcknowledgements;
 
-public final class BlockBreakAcknowledgements {
+public final class LegacyBlockBreakAcks {
 	private static final int START_DESTROY_BLOCK = 0;
 	private static final int ABORT_DESTROY_BLOCK = 1;
 	private static final int STOP_DESTROY_BLOCK = 2;
 
-	private BlockBreakAcknowledgements() {
+	private LegacyBlockBreakAcks() {
 	}
 
 	public static void deliver(BlockPosition position, int stateId, int actionId, boolean accepted) {
@@ -27,7 +28,7 @@ public final class BlockBreakAcknowledgements {
 			return;
 		}
 		BlockPos pos = new BlockPos(position.x(), position.y(), position.z());
-		Minecraft.getInstance().execute(() -> RikkaClient.events().post(new BlockBreakAcknowledged(pos, state, action, accepted)));
+		Minecraft.getInstance().execute(() -> BlockBreakAcknowledgements.acknowledge(pos, state, action, accepted));
 	}
 
 	private static ServerboundPlayerActionPacket.@Nullable Action action(int id) {
