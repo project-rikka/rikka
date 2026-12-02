@@ -2,6 +2,9 @@
 	"required": true,
 	"package": "sh.rikka.client.mixin.fidelity.movement",
 	"compatibilityLevel": "JAVA_25",
+	"mixinextras": {
+		"minVersion": "0.5.5"
+	},
 	"client": [
 		"AbstractBoatMixin",
 		"AbstractChestBoatMixin",
