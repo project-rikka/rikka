@@ -130,14 +130,17 @@ type VulkanImage struct {
 	// Whether its rows run from the bottom up, as in images an OpenGL-style program flips when it
 	// shows them.
 	BottomUp bool
+	// Whether it is an opaque frame whose alpha channel means nothing, as in most games, so the
+	// surface reads it as fully opaque; otherwise it holds premultiplied alpha.
+	Opaque bool
 }
 
 func (value VulkanImage) native() C.rk_vulkan_image {
-	return C.rk_vulkan_image{image: C.uint64_t(value.Image), view: C.uint64_t(value.View), format: C.uint32_t(value.Format), width: C.uint32_t(value.Width), height: C.uint32_t(value.Height), layout: C.uint32_t(value.Layout), bottom_up: C.bool(value.BottomUp)}
+	return C.rk_vulkan_image{image: C.uint64_t(value.Image), view: C.uint64_t(value.View), format: C.uint32_t(value.Format), width: C.uint32_t(value.Width), height: C.uint32_t(value.Height), layout: C.uint32_t(value.Layout), bottom_up: C.bool(value.BottomUp), opaque: C.bool(value.Opaque)}
 }
 
 func goVulkanImage(value C.rk_vulkan_image) VulkanImage {
-	return VulkanImage{Image: uint64(value.image), View: uint64(value.view), Format: uint32(value.format), Width: uint32(value.width), Height: uint32(value.height), Layout: uint32(value.layout), BottomUp: bool(value.bottom_up)}
+	return VulkanImage{Image: uint64(value.image), View: uint64(value.view), Format: uint32(value.format), Width: uint32(value.width), Height: uint32(value.height), Layout: uint32(value.layout), BottomUp: bool(value.bottom_up), Opaque: bool(value.opaque)}
 }
 
 // Status is the outcome of an operation that can fail at run time.

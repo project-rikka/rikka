@@ -202,6 +202,11 @@ typedef struct rk_vulkan_image {
      * it shows them.
      */
     bool bottom_up;
+    /**
+     * Whether it is an opaque frame whose alpha channel means nothing, as in most games, so the
+     * surface reads it as fully opaque; otherwise it holds premultiplied alpha.
+     */
+    bool opaque;
 } rk_vulkan_image;
 
 /**

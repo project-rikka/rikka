@@ -86,6 +86,7 @@ public final class RikkaVulkan {
 			texture.getWidth(0),
 			texture.getHeight(0),
 			VK10.VK_IMAGE_LAYOUT_GENERAL,
+			true,
 			true
 		);
 	}

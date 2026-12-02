@@ -11,6 +11,12 @@ use rikka_gpu::error::Result;
 use rikka_gpu::reclaim::TargetLease;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExternalAlpha {
+    Premultiplied,
+    Opaque,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExternalImage {
     pub image: vk::Image,
     pub view: vk::ImageView,
@@ -19,6 +25,7 @@ pub struct ExternalImage {
     pub height: u32,
     pub layout: vk::ImageLayout,
     pub transform: Transform,
+    pub alpha: ExternalAlpha,
 }
 
 #[derive(Debug)]
@@ -81,7 +88,7 @@ impl Onto for ExternalDraw<'_> {
         };
         Canvas::new(plan, image.image, image.view, image.format)
             .with_layouts(written, handed_back)
-            .over_contents()
+            .over_contents(image.alpha)
     }
 
     fn undrawn(&mut self, output: RenderOutput) -> RenderOutput {

@@ -415,6 +415,9 @@ struct vulkan_image {
     /// Whether its rows run from the bottom up, as in images an OpenGL-style program flips when it
     /// shows them.
     bottom_up: bool,
+    /// Whether it is an opaque frame whose alpha channel means nothing, as in most games, so the
+    /// surface reads it as fully opaque; otherwise it holds premultiplied alpha.
+    opaque: bool,
 }
 
 /// Declares content into a view. It runs whenever the content may have changed and must only

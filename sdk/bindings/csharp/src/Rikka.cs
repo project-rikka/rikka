@@ -191,7 +191,8 @@ public readonly record struct Rect(float X, float Y, float Width, float Height);
 /// <param name="Height">Its height in pixels.</param>
 /// <param name="Layout">The VkImageLayout it is in.</param>
 /// <param name="BottomUp">Whether its rows run from the bottom up, as in images an OpenGL-style program flips when it shows them.</param>
-public readonly record struct VulkanImage(ulong Image, ulong View, uint Format, uint Width, uint Height, uint Layout, bool BottomUp);
+/// <param name="Opaque">Whether it is an opaque frame whose alpha channel means nothing, as in most games, so the surface reads it as fully opaque; otherwise it holds premultiplied alpha.</param>
+public readonly record struct VulkanImage(ulong Image, ulong View, uint Format, uint Width, uint Height, uint Layout, bool BottomUp, bool Opaque);
 
 /// <summary>
 /// The outcome of an operation that can fail at run time.

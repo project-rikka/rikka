@@ -1,6 +1,6 @@
 mod host;
 
-use rikka_renderer::{Blur, Error, ExternalImage, Node, Renderer, Scene, Transform};
+use rikka_renderer::{Blur, Error, ExternalAlpha, ExternalImage, Node, Renderer, Scene, Transform};
 use rikka_types::{Color, Rect};
 
 use host::{Host, SIDE};
@@ -131,6 +131,44 @@ fn external_backdrops_blur_the_host_image() {
     assert!(
         (32..224).contains(&seam),
         "the seam between the host's halves is blurred, not {seam}"
+    );
+}
+
+#[test]
+fn external_backdrops_read_an_opaque_frame_without_its_alpha() {
+    let _gpu = rikka_test_renderer::lock_gpu();
+    let host = Host::new();
+    let unkept_alpha = [0.0, 0.25, 0.0, 0.0];
+    host.paint_halves(unkept_alpha, unkept_alpha);
+    let mut renderer = Renderer::new(
+        &rikka_gpu::Gpu::builder()
+            .external(host.device())
+            .build()
+            .unwrap(),
+    )
+    .unwrap();
+    let mut target = renderer.create_external_target();
+    let mut scene = transparent_scene();
+    let whole = Rect::new(0.0, 0.0, SIDE as f32, SIDE as f32);
+    scene.insert(
+        Node::rect(whole)
+            .fill(Color::TRANSPARENT)
+            .backdrop(Blur::with_radius(8.0)),
+    );
+    let opaque = ExternalImage {
+        alpha: ExternalAlpha::Opaque,
+        ..host.image()
+    };
+
+    renderer
+        .draw(&mut scene, unsafe { target.onto(opaque) })
+        .unwrap();
+    let pixels = host.read();
+
+    let [_, green, ..] = pixel(&pixels, SIDE / 2, SIDE / 2);
+    assert!(
+        (54..=74).contains(&green),
+        "glass shows the frame's colour instead of adding it to itself, not {green}"
     );
 }
 
