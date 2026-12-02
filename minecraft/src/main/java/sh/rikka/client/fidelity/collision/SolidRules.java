@@ -37,6 +37,7 @@ final class SolidRules {
 		Boxes.box(0.875F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F),
 		Boxes.box(0.0F, 0.0F, 0.875F, 1.0F, 1.0F, 1.0F)
 	);
+	private static final VoxelShape CAULDRON_1_13 = Shapes.join(Shapes.block(), Boxes.box(0.125F, 0.25F, 0.125F, 0.875F, 1.0F, 0.875F), BooleanOp.ONLY_FIRST);
 	private static final VoxelShape HOPPER_COLLISION = Shapes.join(
 		Shapes.block(),
 		Boxes.box(0.125F, 0.625F, 0.125F, 0.875F, 1.0F, 0.875F),
@@ -73,7 +74,7 @@ final class SolidRules {
 		if (book.atMost(ProtocolVersion.v1_9_3)) {
 			book.add(FarmlandBlock.class, state -> StateShapes.collision(Shapes.block()));
 		}
-		if (book.between(ProtocolVersion.v1_9, ProtocolVersion.v1_9_3)) {
+		if (book.between(ProtocolVersion.v1_9, ProtocolVersion.v1_10)) {
 			book.add(CocoaBlock.class, SolidRules::cocoa);
 		}
 		if (book.atMost(ProtocolVersion.v1_12_2)) {
@@ -84,8 +85,11 @@ final class SolidRules {
 			book.add(EndPortalFrameBlock.class, SolidRules::endPortalFrame);
 			book.add(SnowLayerBlock.class, state -> StateShapes.collision(SNOW_COLLISION[state.getValue(SnowLayerBlock.LAYERS) - 1]));
 			boolean arms = book.atMost(ProtocolVersion.v1_8);
-			boolean longArm = book.atMost(ProtocolVersion.v1_9_3);
+			boolean longArm = book.atMost(ProtocolVersion.v1_10);
 			book.add(PistonHeadBlock.class, state -> pistonHead(state, arms, longArm));
+		}
+		if (book.between(ProtocolVersion.v1_13, ProtocolVersion.v1_13_2)) {
+			book.add(AbstractCauldronBlock.class, state -> StateShapes.of(CAULDRON_1_13, CAULDRON_1_13));
 		}
 		if (book.atMost(ProtocolVersion.v1_13_2)) {
 			book.add(BedBlock.class, state -> StateShapes.of(BED, BED));
