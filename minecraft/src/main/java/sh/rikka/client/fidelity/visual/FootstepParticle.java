@@ -18,13 +18,13 @@ public final class FootstepParticle extends SingleQuadParticle {
 	private static final int PARTICLE_ID = 28;
 	private static final Identifier SPRITE = Identifier.fromNamespaceAndPath(RikkaClient.MOD_ID, "footprint");
 	private static final float QUAD_SIZE = 0.125F;
-	private static final int LIFETIME = 200;
+	private static final int EXPIRY_TICKS = 200;
 	private static final float PEAK_ALPHA = 0.2F;
 
 	private FootstepParticle(ClientLevel level, double x, double y, double z) {
 		super(level, x, y, z, Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES).getSprite(SPRITE));
 		this.quadSize = QUAD_SIZE;
-		this.setLifetime(LIFETIME);
+		this.setLifetime(EXPIRY_TICKS - 1);
 	}
 
 	public static PacketHandler intercept(PacketHandler parent) {
@@ -78,7 +78,7 @@ public final class FootstepParticle extends SingleQuadParticle {
 
 	@Override
 	protected void extractRotatedQuad(QuadParticleRenderState state, Camera camera, Quaternionf rotation, float partialTickTime) {
-		float strength = (this.age + partialTickTime) / this.lifetime;
+		float strength = (this.age + partialTickTime) / EXPIRY_TICKS;
 		this.alpha = 2.0F - strength * strength * 2.0F;
 		if (this.alpha > 1.0F) {
 			this.alpha = PEAK_ALPHA;

@@ -45,5 +45,6 @@ public final class LegacyBoatRenderer extends AbstractBoatRenderer {
 		this.model.setupAnim(state);
 		collector.submitModel(this.model, state, poseStack, this.texture, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
 		poseStack.popPose();
+		this.submitNameDisplay(state, poseStack, collector, camera);
 	}
 }
