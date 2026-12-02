@@ -329,6 +329,8 @@
 	"rikka.mod.health_display.format_absorption": "%s +%s HP",
 	"rikka.mod.old_animations": "オールドアニメーション",
 	"rikka.mod.old_animations.description": "1.7のアニメーション(見た目のみ)",
+	"rikka.mod.old_animations.setting.follow_server_version": "サーバーバージョンに連動",
+	"rikka.mod.old_animations.setting.follow_server_version.description": "1.8以前のサーバーで自動でオン",
 	"rikka.mod.old_animations.setting.sword_blocking": "剣ガード",
 	"rikka.mod.old_animations.setting.sword_blocking.description": "右クリックで1.7のガード姿勢",
 	"rikka.mod.old_animations.setting.blocking_items": "ガードするアイテム",

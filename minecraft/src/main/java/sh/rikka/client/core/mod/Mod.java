@@ -40,6 +40,7 @@ public abstract class Mod {
 	private final KeybindSetting bind;
 	private final EnumSetting<BindMode> bindMode;
 	private volatile boolean enabled;
+	private volatile boolean engaged;
 	private @Nullable EventBus bus;
 
 	protected Mod(String id, Category category, String icon) {
@@ -104,11 +105,34 @@ public abstract class Mod {
 		return this.enabled;
 	}
 
+	public final boolean isEngaged() {
+		return this.engaged;
+	}
+
 	public final void toggle() {
 		setEnabled(!this.enabled);
 	}
 
 	public final void setEnabled(boolean enabled) {
+		this.engaged = false;
+		change(enabled);
+	}
+
+	public final void engage() {
+		if (!this.enabled) {
+			change(true);
+			this.engaged = this.enabled;
+		}
+	}
+
+	public final void release() {
+		if (this.engaged) {
+			this.engaged = false;
+			change(false);
+		}
+	}
+
+	private void change(boolean enabled) {
 		EventBus bus = this.bus;
 		if (bus == null) {
 			throw new IllegalStateException("mod " + this.id + " is not registered");

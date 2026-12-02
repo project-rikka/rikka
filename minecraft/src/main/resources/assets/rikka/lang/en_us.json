@@ -329,6 +329,8 @@
 	"rikka.mod.health_display.format_absorption": "%s +%s HP",
 	"rikka.mod.old_animations": "Old Animations",
 	"rikka.mod.old_animations.description": "1.7 animations, visual only",
+	"rikka.mod.old_animations.setting.follow_server_version": "Follow Server Version",
+	"rikka.mod.old_animations.setting.follow_server_version.description": "Turns on by itself on 1.8 and older servers",
 	"rikka.mod.old_animations.setting.sword_blocking": "Sword Blocking",
 	"rikka.mod.old_animations.setting.sword_blocking.description": "1.7 block pose on right click",
 	"rikka.mod.old_animations.setting.blocking_items": "Blocking Items",
