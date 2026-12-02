@@ -135,7 +135,7 @@ def _fabric_mod_impl(ctx):
     ))
 
     jar = ctx.actions.declare_file(ctx.label.name + ".jar")
-    bundled = depset(transitive = [dep[RikkaJavaInfo].jars for dep in ctx.attr.deps]).to_list()
+    bundled = depset(ctx.files.jars, transitive = [dep[RikkaJavaInfo].jars for dep in ctx.attr.deps]).to_list()
     libraries = depset(transitive = [dep[RikkaJavaInfo].libraries for dep in ctx.attr.deps])
     classpath = _game_jars(ctx) + bundled
     pairs = []
@@ -176,6 +176,10 @@ fabric_mod = rule(
         "deps": attr.label_list(
             providers = [RikkaJavaInfo],
             doc = "Java libraries compiled against and bundled into the mod jar.",
+        ),
+        "jars": attr.label_list(
+            allow_files = [".jar"],
+            doc = "Prebuilt jars, such as pinned Maven artifacts, compiled against and bundled into the mod jar.",
         ),
         "resources": attr.label_list(allow_files = True, mandatory = True),
         "resource_strip_prefix": attr.string(

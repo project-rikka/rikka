@@ -1,0 +1,13 @@
+{
+	"required": true,
+	"package": "sh.rikka.client.mixin.fidelity.items",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

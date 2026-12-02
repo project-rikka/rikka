@@ -91,8 +91,8 @@ enum Task {
     #[command(about = "refresh the committed public suffix list and its test vectors")]
     PublicSuffix,
     #[command(
-        about = "pin Minecraft, Fabric Loader and Vineflower for //minecraft, newest stable by \
-                 default"
+        about = "pin Minecraft, Fabric Loader, Vineflower and the protocol translators for \
+                 //minecraft, newest stable by default"
     )]
     Minecraft {
         #[arg(

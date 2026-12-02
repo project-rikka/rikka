@@ -4,6 +4,7 @@
 	"rikka.category.mechanic": "メカニクス",
 	"rikka.category.utility": "ユーティリティ",
 	"rikka.menu.title": "Rikka Client",
+	"rikka.protocol.detecting": "サーバーのバージョンを検出中...",
 	"rikka.menu.back": "戻る",
 	"rikka.menu.forward": "進む",
 	"rikka.menu.close": "閉じる",

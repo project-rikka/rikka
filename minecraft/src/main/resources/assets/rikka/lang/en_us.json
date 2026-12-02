@@ -4,6 +4,7 @@
 	"rikka.category.mechanic": "Mechanic",
 	"rikka.category.utility": "Utility",
 	"rikka.menu.title": "Rikka Client",
+	"rikka.protocol.detecting": "Detecting server version...",
 	"rikka.menu.back": "Back",
 	"rikka.menu.forward": "Forward",
 	"rikka.menu.close": "Close",

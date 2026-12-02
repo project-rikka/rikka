@@ -18,6 +18,7 @@ import sh.rikka.client.core.mod.Mod;
 import sh.rikka.client.core.mod.ModKeybinds;
 import sh.rikka.client.core.mod.ModManager;
 import sh.rikka.client.mods.BuiltinMods;
+import sh.rikka.client.protocol.ProtocolTranslator;
 import sh.rikka.client.service.music.MusicKeys;
 import sh.rikka.client.service.music.MusicPlayer;
 import sh.rikka.client.render.skin.Skins;
@@ -31,6 +32,7 @@ public final class RikkaClient implements ClientModInitializer {
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
 	private static final String MUSIC_FOLDER = "music";
+	private static final String PROTOCOL_FOLDER = "protocol";
 	private static final EventBus EVENTS = new EventBus(RikkaClient::onListenerFailure);
 	private static final TargetTracker TARGETS = new TargetTracker();
 	private static final Skins SKINS = new Skins();
@@ -39,6 +41,7 @@ public final class RikkaClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		FabricLoader loader = FabricLoader.getInstance();
+		ProtocolTranslator.start(loader.getConfigDir().resolve(MOD_ID).resolve(PROTOCOL_FOLDER));
 		ModManager mods = new ModManager(EVENTS);
 		BuiltinMods.register(mods);
 		mods.lock();

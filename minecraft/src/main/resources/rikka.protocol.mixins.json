@@ -1,0 +1,21 @@
+{
+	"required": true,
+	"package": "sh.rikka.client.mixin.protocol",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ConnectScreenConnectorMixin",
+		"ConnectScreenInvoker",
+		"ConnectionInitializerMixin",
+		"ConnectionMixin",
+		"MultiPlayerGameModeMixin",
+		"ServerDataMixin",
+		"ServerStatusListenerMixin",
+		"ServerStatusPingerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
