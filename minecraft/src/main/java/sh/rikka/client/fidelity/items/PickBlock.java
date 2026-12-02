@@ -33,6 +33,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueOutput;
 import sh.rikka.client.RikkaClient;
+import sh.rikka.client.protocol.ServerConnection;
 import sh.rikka.client.protocol.ServerVersion;
 
 public final class PickBlock {
@@ -149,7 +150,7 @@ public final class PickBlock {
 			if (Inventory.isHotbarSlot(index)) {
 				inventory.setSelectedSlot(index);
 			} else if (ServerVersion.atLeast(ProtocolVersion.v1_9)) {
-				PacketWrapper pick = PacketWrapper.create(ServerboundPackets1_21_2.PICK_ITEM, ServerConnection.user());
+				PacketWrapper pick = PacketWrapper.create(ServerboundPackets1_21_2.PICK_ITEM, ServerConnection.requireUser());
 				pick.write(Types.VAR_INT, index);
 				pick.scheduleSendToServer(Protocol1_21_2To1_21_4.class);
 			}

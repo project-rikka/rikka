@@ -15,12 +15,9 @@ import com.viaversion.viaversion.protocols.v26_1to26_2.Protocol26_1To26_2;
 import com.viaversion.viaversion.protocols.v26_1to26_2.storage.ProtocolStorables26_2;
 import com.viaversion.viaversion.protocols.v26_2to26_3.Protocol26_2To26_3;
 import java.util.function.Supplier;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
-import org.jspecify.annotations.Nullable;
-import sh.rikka.client.protocol.TranslatedConnection;
+import sh.rikka.client.protocol.ServerConnection;
 
 public final class EmulatedPackets {
 	private static final ScopedValue<Boolean> SWING_WITHHELD = ScopedValue.newInstance();
@@ -41,7 +38,7 @@ public final class EmulatedPackets {
 	}
 
 	public static void swing(InteractionHand hand) {
-		UserConnection user = user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return;
 		}
@@ -51,7 +48,7 @@ public final class EmulatedPackets {
 	}
 
 	public static void interactAt(int entityId, InteractionHand hand, Vec3 location, boolean secondaryAction) {
-		UserConnection user = user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return;
 		}
@@ -67,7 +64,7 @@ public final class EmulatedPackets {
 	}
 
 	public static void interact(int entityId, InteractionHand hand, boolean secondaryAction) {
-		UserConnection user = user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return;
 		}
@@ -80,7 +77,7 @@ public final class EmulatedPackets {
 	}
 
 	public static void secondaryActionOfNextAttack(boolean secondaryAction) {
-		UserConnection user = user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return;
 		}
@@ -91,7 +88,7 @@ public final class EmulatedPackets {
 	}
 
 	public static void openInventoryAchievement() {
-		UserConnection user = user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return;
 		}
@@ -101,7 +98,7 @@ public final class EmulatedPackets {
 	}
 
 	public static void pickFromInventory(int slot) {
-		UserConnection user = user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return;
 		}
@@ -113,10 +110,5 @@ public final class EmulatedPackets {
 	private static int serverEntityId(UserConnection user, int entityId) {
 		ProtocolStorables26_2 storables = user.storables(Protocol26_1To26_2.class);
 		return entityId == storables.fakeEntityId() ? FAKED_SERVER_ENTITY_ID : entityId;
-	}
-
-	private static @Nullable UserConnection user() {
-		ClientPacketListener listener = Minecraft.getInstance().getConnection();
-		return listener == null ? null : ((TranslatedConnection) listener.getConnection()).rikka$user();
 	}
 }

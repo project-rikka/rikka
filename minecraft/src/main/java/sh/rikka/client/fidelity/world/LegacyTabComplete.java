@@ -16,8 +16,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import org.jspecify.annotations.Nullable;
 import sh.rikka.client.RikkaClient;
+import sh.rikka.client.protocol.ServerConnection;
 import sh.rikka.client.protocol.ServerVersion;
-import sh.rikka.client.protocol.TranslatedConnection;
 
 public final class LegacyTabComplete {
 	private LegacyTabComplete() {
@@ -27,12 +27,11 @@ public final class LegacyTabComplete {
 		if (!ServerVersion.atMost(ProtocolVersion.v1_12_2) || textBeforeCursor.isEmpty()) {
 			return null;
 		}
-		Minecraft minecraft = Minecraft.getInstance();
-		ClientPacketListener listener = minecraft.getConnection();
-		UserConnection user = listener == null ? null : ((TranslatedConnection) listener.getConnection()).rikka$user();
+		UserConnection user = ServerConnection.user();
 		if (user == null) {
 			return null;
 		}
+		ClientPacketListener listener = Minecraft.getInstance().getConnection();
 		PlainCompletions.Expectation expectation = ((PlainCompletions) listener.getSuggestionsProvider()).rikka$expectCompletion();
 		BlockPosition target = Via.getManager().getProviders().get(PlayerLookTargetProvider.class).getPlayerLookTarget(user);
 		user.getChannel().eventLoop().execute(() -> send(user, expectation.id(), textBeforeCursor, target));
