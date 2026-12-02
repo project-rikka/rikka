@@ -9,10 +9,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.phys.HitResult;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
@@ -24,6 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import sh.rikka.client.fidelity.combat.EmulatedPackets;
 import sh.rikka.client.fidelity.combat.LegacyItemPick;
+import sh.rikka.client.fidelity.combat.LegacyPick;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(Minecraft.class)
@@ -92,6 +96,16 @@ abstract class MinecraftMixin {
 	@ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;isDestroying()Z"))
 	private boolean rikka$useWhileMining(boolean destroying) {
 		return destroying && !ServerVersion.atMost(ProtocolVersion.v1_7_6);
+	}
+
+	@WrapOperation(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isWithinEntityInteractionRange(Lnet/minecraft/world/entity/Entity;D)Z"))
+	private boolean rikka$interactWithPickedEntity(LocalPlayer player, Entity entity, double buffer, Operation<Boolean> original) {
+		return LegacyPick.applies() || original.call(player, entity, buffer);
+	}
+
+	@WrapOperation(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/border/WorldBorder;isWithinBounds(Lnet/minecraft/core/BlockPos;)Z"))
+	private boolean rikka$interactBeyondWorldBorder(WorldBorder border, BlockPos pos, Operation<Boolean> original) {
+		return ServerVersion.atMost(ProtocolVersion.v1_12_2) || original.call(border, pos);
 	}
 
 	@ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/InteractionResult$Success;swingSource()Lnet/minecraft/world/InteractionResult$SwingSource;", ordinal = 0))

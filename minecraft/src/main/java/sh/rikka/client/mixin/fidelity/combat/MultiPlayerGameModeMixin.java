@@ -1,6 +1,7 @@
 package sh.rikka.client.mixin.fidelity.combat;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -20,6 +21,7 @@ import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
@@ -28,6 +30,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
@@ -39,6 +42,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import sh.rikka.client.fidelity.combat.BlockBreakAcknowledgements;
+import sh.rikka.client.fidelity.combat.LegacyEntityInteraction;
 import sh.rikka.client.fidelity.combat.LegacyItemUseOn;
 import sh.rikka.client.protocol.ServerVersion;
 
@@ -139,6 +143,35 @@ abstract class MultiPlayerGameModeMixin {
 			return false;
 		}
 		return true;
+	}
+
+	@WrapWithCondition(method = "interact", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;send(Lnet/minecraft/network/protocol/Packet;)V"))
+	private boolean rikka$legacyInteractSequence(
+		ClientPacketListener connection,
+		Packet<?> packet,
+		@Local(argsOnly = true) Player player,
+		@Local(argsOnly = true) Entity entity,
+		@Local(argsOnly = true) InteractionHand hand,
+		@Local Vec3 location
+	) {
+		if (!LegacyEntityInteraction.isEmulated()) {
+			return true;
+		}
+		LegacyEntityInteraction.send(player, entity, hand, location, this.localPlayerMode);
+		return false;
+	}
+
+	@ModifyReturnValue(method = "interact", at = @At("RETURN"))
+	private InteractionResult rikka$consumedAtInteractAt(
+		InteractionResult result,
+		@Local(argsOnly = true) Player player,
+		@Local(argsOnly = true) Entity entity,
+		@Local(argsOnly = true) InteractionHand hand
+	) {
+		if (result.consumesAction() || !ServerVersion.atMost(ProtocolVersion.v1_8) || !LegacyEntityInteraction.endsAtInteractAt(player, entity, hand, this.localPlayerMode)) {
+			return result;
+		}
+		return InteractionResult.CONSUME;
 	}
 
 	@Inject(method = "useItem", at = @At("HEAD"), cancellable = true)
