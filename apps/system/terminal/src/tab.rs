@@ -125,6 +125,10 @@ impl Tab {
         retitled
     }
 
+    pub(crate) fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
     pub(crate) fn strip(&self, fallback: &str) -> Strip {
         let title = self.title.as_deref().unwrap_or(fallback);
         tab(title).icon(MaterialSymbol::TERMINAL)

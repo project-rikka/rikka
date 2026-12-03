@@ -26,6 +26,7 @@ use crate::session::Granularity;
 #[derive(Debug, Default)]
 pub struct ScreenState {
     pub(crate) measured: Option<FontMetrics>,
+    scale: Option<f32>,
     pub(crate) room: Option<Size>,
     pointer: Pointer,
     pub(crate) modifiers: Modifiers,
@@ -45,19 +46,31 @@ pub struct ScreenState {
 
 impl ScreenState {
     pub(crate) fn measure(&mut self, font: &Font) -> bool {
+        let scale = self.scale();
         let stale = self
             .measured
             .as_ref()
-            .is_none_or(|measured| measured.font != *font);
+            .is_none_or(|measured| measured.font != *font || measured.scale != scale);
         if stale {
             let faces = font.faces();
             self.measured = Some(FontMetrics {
-                cell: font.cell(&faces),
+                cell: font.cell(&faces, scale),
                 faces,
                 font: font.clone(),
+                scale,
             });
         }
         stale
+    }
+
+    fn scale(&self) -> f32 {
+        self.scale.unwrap_or(1.0)
+    }
+
+    pub(crate) fn rescale(&mut self, scale: f32) -> bool {
+        let changed = self.scale() != scale;
+        self.scale = Some(scale);
+        changed
     }
 
     pub(crate) fn measured(&self) -> &FontMetrics {
@@ -124,7 +137,8 @@ struct Linked {
 
 #[derive(Debug)]
 pub(crate) struct FontMetrics {
-    font: Font,
+    pub(crate) font: Font,
+    scale: f32,
     pub(crate) cell: Size,
     pub(crate) faces: Faces,
 }
@@ -237,7 +251,7 @@ impl Screen {
     }
 
     fn menu_items(&self) -> Vec<MenuItem> {
-        vec![
+        let mut items = vec![
             command_item(Command::Copy)
                 .shortcut(chords::copying().to_string())
                 .enabled(self.session.selected_text().is_some()),
@@ -246,7 +260,11 @@ impl Screen {
                 .enabled(rikka_ui::clipboard::has_text()),
             menu_separator(),
             command_item(Command::SelectAll).shortcut(chords::selecting_all().to_string()),
-        ]
+        ];
+        if self.preferences {
+            items.extend([menu_separator(), command_item(Command::Preferences)]);
+        }
+        items
     }
 
     fn answer(&self, chord: Chord) {

@@ -7,6 +7,7 @@ rikka_binary(
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-text",
         "//crates/ui/rikka-app",
         "//crates/ui/rikka-terminal",
         "//crates/ui/rikka-ui",

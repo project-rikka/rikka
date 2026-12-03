@@ -8,10 +8,21 @@ pub const NOTO_COLOR_EMOJI: &str = "Noto Color Emoji";
 
 #[must_use]
 pub fn installed_families() -> Vec<String> {
-    let mut names: Vec<String> = rikka_text_catalog::catalog()
-        .families()
-        .map(str::to_owned)
-        .collect();
+    sorted(rikka_text_catalog::catalog().families())
+}
+
+#[must_use]
+pub fn installed_monospace_families() -> Vec<String> {
+    let catalog = rikka_text_catalog::catalog();
+    sorted(catalog.families().filter(|family| {
+        catalog
+            .family_faces(family)
+            .any(|face| catalog.face(face).is_monospace())
+    }))
+}
+
+fn sorted<'a>(families: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut names: Vec<String> = families.map(str::to_owned).collect();
     names.sort_by_cached_key(|name| (name.to_lowercase(), name.clone()));
     names.dedup();
     names

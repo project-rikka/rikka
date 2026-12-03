@@ -14,6 +14,7 @@ const RESIZE_EDGES_KEY: &str = "rikka:window-frame:resize-edges";
 pub struct WindowFrame {
     content: Option<Element>,
     caption: Option<CaptionBar>,
+    title_bar: bool,
     chrome: WindowChrome,
 }
 
@@ -21,6 +22,7 @@ pub fn window_frame(content: impl View) -> WindowFrame {
     WindowFrame {
         content: Some(content.build()),
         caption: None,
+        title_bar: true,
         chrome: WindowChrome::default(),
     }
 }
@@ -33,6 +35,11 @@ impl WindowFrame {
 
     pub fn caption(mut self, bar: impl Into<CaptionBar>) -> Self {
         self.caption = Some(bar.into());
+        self
+    }
+
+    pub fn title_bar(mut self, shown: bool) -> Self {
+        self.title_bar = shown;
         self
     }
 
@@ -73,7 +80,7 @@ impl View for WindowFrame {
         let content = self.content.take().expect("content already taken");
         let caption = self.caption.take();
         let mut children = Vec::with_capacity(3);
-        if !self.chrome.fullscreen {
+        if self.title_bar && !self.chrome.fullscreen {
             children.push(
                 title_bar(&self.chrome, caption)
                     .build()

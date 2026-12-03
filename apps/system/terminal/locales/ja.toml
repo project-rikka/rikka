@@ -8,6 +8,20 @@ title = "端末"
 [terminal.tab]
 untitled = "端末"
 
+[terminal.settings]
+title = "端末の設定"
+appearance = "外観"
+font = "フォント"
+font-default = "システムの等幅フォント"
+font-size = "文字の大きさ"
+tabs = "タブ"
+title-bar = "タイトルバー"
+
+[terminal.settings.tab-bar]
+always = "常に表示"
+with-several = "複数のとき"
+never = "表示しない"
+
 [ui.find]
 pattern = "検索"
 replacement = "置換"

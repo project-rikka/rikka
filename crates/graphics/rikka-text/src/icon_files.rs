@@ -7,9 +7,13 @@ use crate::icon_font::IconFont;
 pub(crate) fn font(icons: IconFont) -> Option<Font<'static>> {
     static MATERIAL_SYMBOLS: OnceLock<Option<Font<'static>>> = OnceLock::new();
     static FONT_AWESOME_BRANDS: OnceLock<Option<Font<'static>>> = OnceLock::new();
+    #[cfg(unix)]
+    static NERD_SYMBOLS: OnceLock<Option<Font<'static>>> = OnceLock::new();
     let cell = match icons {
         IconFont::MaterialSymbols => &MATERIAL_SYMBOLS,
         IconFont::FontAwesomeBrands => &FONT_AWESOME_BRANDS,
+        #[cfg(unix)]
+        IconFont::NerdSymbols => &NERD_SYMBOLS,
     };
     *cell.get_or_init(|| open(icons))
 }

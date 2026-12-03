@@ -2,18 +2,21 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use rikka_app::WindowShape;
 use rikka_app::prelude::*;
-use rikka_terminal::{Config, Report, screen};
+use rikka_terminal::{Config, Report, TabBar, screen};
 use rikka_ui::search::Action;
 use rikka_widgets::{
     ControlSize, DropTarget, Side, Tabs, column, find_bar, find_mark, pane, split, tabs,
 };
 
 use crate::command::Command;
+use crate::following::follow;
 use crate::group::Group;
 use crate::keys;
 use crate::opening::{Opening, Program};
 use crate::panes::Panes;
+use crate::settings;
 use crate::tab::Tab;
 
 const SIZE_SAVE_DELAY: Duration = Duration::from_millis(400);
@@ -28,6 +31,8 @@ const FIND_MARK: &str = "rikka.terminal.find";
 
 const RESIZE_STEP: f32 = 0.05;
 
+const STRIP_KEY: &str = "rikka.terminal.strip";
+
 #[derive(State)]
 pub(crate) struct Terminal {
     #[untracked]
@@ -37,6 +42,7 @@ pub(crate) struct Terminal {
     #[untracked]
     sender: Sender<Terminal>,
     config: Tracked<Config>,
+    fullscreen: Tracked<bool>,
     error: Tracked<Option<String>>,
     #[untracked]
     next_tab: u64,
@@ -80,7 +86,19 @@ impl Terminal {
             error: Tracked::new(None),
             next_tab: 0,
             next_node: 1,
+            fullscreen: Tracked::new(false),
             cwd,
+        }
+    }
+
+    fn start(&mut self) {
+        follow(&self.config, |terminal: &mut Terminal| &mut terminal.config);
+    }
+
+    fn window_title(&self) -> Label {
+        match self.active_tab().and_then(Tab::title) {
+            Some(title) => Label::from(title.to_owned()),
+            None => tr!("terminal.title"),
         }
     }
 
@@ -279,7 +297,20 @@ impl Terminal {
         }
     }
 
+    fn reshaped(&mut self, shape: WindowShape) {
+        if *self.fullscreen == shape.fullscreen {
+            skip_view();
+            return;
+        }
+        motion::reshape();
+        self.fullscreen.set(shape.fullscreen);
+    }
+
     fn key_pressed(&mut self, key: Key, modifiers: Modifiers) -> bool {
+        if rikka_ui::Command::for_key(key, modifiers) == Some(rikka_ui::Command::Preferences) {
+            settings::open();
+            return true;
+        }
         let performed = keys::command(key, modifiers).is_some_and(|command| self.command(command));
         if !performed {
             skip_view();
@@ -371,31 +402,51 @@ fn find(panes: &mut Panes, tab: u64, action: Action) {
 
 pub(crate) fn view(terminal: &Terminal) -> impl View {
     terminal.shape.read();
-    let top_groups: Vec<u64> = terminal
-        .panes
-        .top_row()
-        .iter()
-        .map(|(group, _)| group.id())
-        .collect();
-    panes_view(&terminal.panes, &top_groups)
+    panes_view(&terminal.panes)
+}
+
+fn shows_strip(tab_bar: TabBar, group: &Group) -> bool {
+    match tab_bar {
+        TabBar::Always => true,
+        TabBar::WithSeveral => group.tabs().len() > 1,
+        TabBar::Never => false,
+    }
+}
+
+fn in_caption(terminal: &Terminal, group: &Group) -> bool {
+    terminal.config.title_bar()
+        && !*terminal.fullscreen
+        && shows_strip(terminal.config.tab_bar(), group)
+        && terminal
+            .panes
+            .top_row()
+            .iter()
+            .any(|(top, _)| top.id() == group.id())
 }
 
 fn caption(terminal: &Terminal) -> Option<CaptionBar> {
     terminal.shape.read();
-    Some(CaptionBar::columns(
-        terminal.panes.top_row().into_iter().map(|(group, share)| {
+    let tab_bar = terminal.config.tab_bar();
+    let row = terminal.panes.top_row();
+    if !row.iter().any(|(group, _)| shows_strip(tab_bar, group)) {
+        return None;
+    }
+    Some(CaptionBar::columns(row.into_iter().map(
+        |(group, share)| {
             let id = group.id();
             let strip = component_with(|terminal: &Terminal| terminal, id, caption_strip);
             (share, strip.keyed(id))
-        }),
-    ))
+        },
+    )))
 }
 
 fn caption_strip(terminal: &Terminal, group: &u64) -> Element {
     terminal.shape.read();
     match terminal.panes.group(*group) {
-        Some(group) => strip(terminal, group).in_caption().build(),
-        None => Element::empty(),
+        Some(group) if shows_strip(terminal.config.tab_bar(), group) => {
+            motion::unfold((STRIP_KEY, group.id()), strip(terminal, group).in_caption())
+        }
+        Some(_) | None => Element::empty(),
     }
 }
 
@@ -419,12 +470,11 @@ fn strip(terminal: &Terminal, group: &Group) -> Tabs {
         .on_finished(move |terminal: &mut Terminal| terminal.close_if_empty(id))
 }
 
-fn panes_view(panes: &Panes, top_groups: &[u64]) -> Element {
+fn panes_view(panes: &Panes) -> Element {
     match panes {
         Panes::Leaf(group) => {
             let id = group.id();
-            let in_caption = top_groups.contains(&id);
-            component_with(|terminal: &Terminal| terminal, (id, in_caption), pane_part)
+            component_with(|terminal: &Terminal| terminal, id, pane_part)
                 .keyed(id)
                 .transition(fade())
         }
@@ -433,8 +483,8 @@ fn panes_view(panes: &Panes, top_groups: &[u64]) -> Element {
             split(
                 node.axis(),
                 node.ratio(),
-                panes_view(node.first(), top_groups),
-                panes_view(node.second(), top_groups),
+                panes_view(node.first()),
+                panes_view(node.second()),
             )
             .on_resize(move |panes: &mut Panes, ratio| panes.resize(id, ratio))
             .build()
@@ -443,16 +493,18 @@ fn panes_view(panes: &Panes, top_groups: &[u64]) -> Element {
     }
 }
 
-fn pane_part(terminal: &Terminal, &(id, in_caption): &(u64, bool)) -> Element {
+fn pane_part(terminal: &Terminal, id: &u64) -> Element {
     terminal.shape.read();
-    match terminal.panes.group(id) {
-        Some(group) => pane_view(terminal, group, in_caption),
+    match terminal.panes.group(*id) {
+        Some(group) => pane_view(terminal, group),
         None => Element::empty(),
     }
 }
 
-fn pane_view(terminal: &Terminal, group: &Group, in_caption: bool) -> Element {
+fn pane_view(terminal: &Terminal, group: &Group) -> Element {
     let id = group.id();
+    let split = terminal.panes.is_split();
+    let inline = shows_strip(terminal.config.tab_bar(), group) && !in_caption(terminal, group);
     let shown = match group.active_tab() {
         Some(tab) => grid_view(terminal, tab, id),
         None => error_view(terminal),
@@ -462,9 +514,21 @@ fn pane_view(terminal: &Terminal, group: &Group, in_caption: bool) -> Element {
         .grow(1.0)
         .fill_width()
         .build();
-    let content = match terminal.panes.is_split() {
-        true => framed(terminal, group, body, in_caption),
-        false => body,
+    let size = match split {
+        true => ControlSize::Small,
+        false => ControlSize::Medium,
+    };
+    let content = column! {
+        if inline {
+            motion::unfold((STRIP_KEY, id), strip(terminal, group).control_size(size));
+        }
+        body;
+    }
+    .fill()
+    .build();
+    let content = match split {
+        true => framed(terminal, group, content),
+        false => content,
     };
     pane(content)
         .accepting(
@@ -474,16 +538,7 @@ fn pane_view(terminal: &Terminal, group: &Group, in_caption: bool) -> Element {
         .build()
 }
 
-fn framed(terminal: &Terminal, group: &Group, body: Element, in_caption: bool) -> Element {
-    let content = match in_caption {
-        true => body,
-        false => column! {
-            strip(terminal, group).control_size(ControlSize::Small);
-            body;
-        }
-        .fill()
-        .build(),
-    };
+fn framed(terminal: &Terminal, group: &Group, content: Element) -> Element {
     container(content)
         .padding(BORDER_WIDTH)
         .border(BORDER_WIDTH, edge(terminal, group.id()))
@@ -499,6 +554,7 @@ fn grid_view(terminal: &Terminal, tab: &Tab, group: u64) -> Element {
             .on_key(|terminal: &mut Terminal, key, modifiers| terminal.key_pressed(key, modifiers))
             .on_zoom(|terminal: &mut Terminal, steps| terminal.zoom(steps))
             .search(tab.search())
+            .preferences(true)
             .active(*terminal.active == group)
             .on_activate(move |terminal: &mut Terminal| terminal.activate(group))
             .grow(1.0)
@@ -545,10 +601,16 @@ fn window_with_tab(tab: Tab, cwd: Option<PathBuf>) -> Window<Terminal> {
 
 fn configured(window: Window<Terminal>) -> Window<Terminal> {
     window
-        .title(tr!("terminal.title"))
+        .title_from(Terminal::window_title)
         .size(720.0, 460.0)
         .min_size(240.0, 160.0)
         .caption(caption)
+        .title_bar(|terminal: &Terminal| terminal.config.title_bar())
+        .on_start(Terminal::start)
+        .on_shape(Terminal::reshaped)
+        .on_command(rikka_ui::Command::Preferences, |_: &mut Terminal| {
+            settings::open();
+        })
 }
 
 impl std::fmt::Debug for Terminal {

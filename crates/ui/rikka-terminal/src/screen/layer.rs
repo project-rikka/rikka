@@ -2,13 +2,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use rikka_types::{Color, Point, Rect, RoundedRect};
-use rikka_ui::text::TextRun;
 use rikka_ui::{Layout, Length, NodeHandle, PaintCtx, Quad, Widget};
+
+use crate::screen::glyph::Glyph;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Stroke {
     Fill(Rect, Color),
-    Text(Rect, TextRun, Color),
+    Glyph(Rect, Glyph, Color),
 }
 
 #[derive(Debug, Default)]
@@ -19,8 +20,8 @@ impl Sketch {
         self.0.push(Stroke::Fill(rect, color));
     }
 
-    pub(crate) fn text(&mut self, rect: Rect, run: TextRun, color: Color) {
-        self.0.push(Stroke::Text(rect, run, color));
+    pub(crate) fn glyph(&mut self, rect: Rect, glyph: Glyph, color: Color) {
+        self.0.push(Stroke::Glyph(rect, glyph, color));
     }
 }
 
@@ -122,10 +123,11 @@ impl Widget for Layer {
             for stroke in strokes.iter() {
                 match stroke {
                     Stroke::Fill(rect, color) => {
-                        ctx.draw_quad(Quad::new(rect.translate(bounds.origin)).fill(*color));
+                        let snapped = ctx.snap_rect(rect.translate(bounds.origin));
+                        ctx.draw_quad(Quad::new(snapped).fill(*color));
                     }
-                    Stroke::Text(rect, run, color) => {
-                        ctx.draw_text(rect.translate(bounds.origin), run.clone(), *color);
+                    Stroke::Glyph(rect, glyph, color) => {
+                        glyph.draw(ctx, rect.translate(bounds.origin), *color);
                     }
                 }
             }

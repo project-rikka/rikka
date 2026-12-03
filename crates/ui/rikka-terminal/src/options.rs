@@ -8,6 +8,8 @@ pub(crate) const SCROLLBACK: usize = 10_000;
 
 const TERM: &str = "xterm-256color";
 
+const TERM_PROGRAM: &str = "rikka";
+
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct Options {
@@ -31,6 +33,7 @@ impl Options {
             env: vec![
                 (String::from("TERM"), String::from(TERM)),
                 (String::from("COLORTERM"), String::from("truecolor")),
+                (String::from("TERM_PROGRAM"), String::from(TERM_PROGRAM)),
             ],
             scrollback: SCROLLBACK,
             working_directory: None,

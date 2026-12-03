@@ -349,5 +349,6 @@ root としてリビルドします。
 | `rikka.enable` | `false` | Rikka デスクトップをインストールして有効にします。 |
 | `rikka.apps.<id>.enable` | `false` | オプションアプリ `<id>` をインストールします。 |
 | `rikka.autologin.user` | `null` | 起動時にログイン画面を出さず、指定したユーザーで tty1 に Rikka を立ち上げます。 |
+| `rikka.terminal.prompt.enable` | `true` | Rikka の端末で動く bash・zsh・fish に Rikka の starship プロンプトを使います。`~/.config/starship.toml` があればそちらが優先され、`programs.starship.enable` を有効にするとそのモジュールに任せます。 |
 | `rikka.configuration.flake` | `"/etc/nixos"` | Rikka がリビルドする flake のパス。`null` で NixOS 設定の自動編集を無効にします。 |
 | `rikka.configuration.modules` | `"<flake>/rikka"` | Rikka が書き込むモジュールを配置する、flake 内のディレクトリ。 |

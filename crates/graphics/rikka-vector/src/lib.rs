@@ -27,7 +27,7 @@ pub use mask::Mask;
 pub use paint::Paint;
 pub use paint::gradient::{Gradient, GradientShape, Interpolation, Spread, Stop};
 pub use paint::pattern::{Pattern, Sampling, Tiling};
-pub use path::{Path, Segment, Segments, Verb};
+pub use path::{CIRCLE_CONTROL, Path, Segment, Segments, Verb};
 pub use pixmap::Pixmap;
 pub use stroke::stroker::Stroker;
 pub use stroke::style::{Cap, Join, Stroke};
