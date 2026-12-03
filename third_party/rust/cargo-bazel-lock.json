@@ -1,5 +1,5 @@
 {
-  "checksum": "40d23589811c861a070e0c9cb15c51524716350009e615063615d798cbaa38bb",
+  "checksum": "671788532fdda1707300d8dd46677bb0fcb484d8f610f12f037feed80cdd54f3",
   "conditions": {
     "aarch64-linux-android": [],
     "aarch64-pc-windows-gnullvm": [],
@@ -22067,18 +22067,8 @@
       "version": "0.2.1"
     },
     "opusic-sys 0.7.5": {
-      "build_script_attrs": {
-        "deps": [
-          {
-            "id": "cmake 0.1.58",
-            "target": "cmake"
-          }
-        ]
-      },
+      "build_script_attrs": {},
       "common_attrs": {
-        "crate_features": [
-          "bundled"
-        ],
         "edition": "2021",
         "extra_deps": [
           ":build_script_build"

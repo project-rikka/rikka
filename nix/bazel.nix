@@ -53,10 +53,7 @@ let
     name: paths:
     buildEnv {
       inherit name paths;
-      pathsToLink = [
-        "/bin"
-        "/share"
-      ];
+      pathsToLink = [ "/bin" ];
     };
 
   tools = toolEnv "rikka-bazel-tools" coreTools;
@@ -145,6 +142,7 @@ let
           dlltool = "${prefix}dlltool";
           windres = "${prefix}windres";
           sysroot = "${env.windows}/x86_64-w64-mingw32";
+          opus = "${env.windowsOpus}/lib";
         };
       windows_runtime = "${env.windowsRuntime}";
     }
