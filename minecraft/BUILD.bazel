@@ -26,6 +26,7 @@ fabric_mod(
 minecraft_client(
     name = "client",
     mods = [":rikka"],
+    run_scope = "main_checkout",
     tags = ["manual"],
 )
 

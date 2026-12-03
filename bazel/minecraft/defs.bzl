@@ -38,7 +38,17 @@ _LAUNCHER_PLACEHOLDERS = {
 
 _RUN_DIRECTORY = "run"
 
+_RUN_SCOPE_WORKTREE = "worktree"
+
+_RUN_SCOPE_MAIN_CHECKOUT = "main_checkout"
+
+_ASSETS_DIRECTORY = ".bazel/minecraft/assets"
+
 _SOURCES_DIRECTORY = "mcsrc"
+
+_SOURCES_CACHE = "rikka/minecraft/sources"
+
+_SOURCES_RETENTION_DAYS = 30
 
 _JAVAC_FLAGS = "-encoding UTF-8 -g -proc:none -implicit:none -Xlint:all,-classfile -Werror"
 
@@ -112,16 +122,7 @@ def _fabric_mod_impl(ctx):
         archive = target.files.to_list()
         if len(archive) != 1:
             fail("{} must be exactly one archive".format(target.label))
-        digest = ctx.actions.declare_file("{}/{}{}".format(ctx.label.name, path, _DIGEST_SUFFIX))
-        ctx.actions.run(
-            executable = NIX["bash"],
-            outputs = [digest],
-            inputs = archive,
-            arguments = ["-c", _DIGEST, "digest", NIX["language_path"], archive[0].path, digest.path],
-            mnemonic = "NativesDigest",
-            progress_message = "Hashing %{input}",
-            use_default_shell_env = False,
-        )
+        digest = _sha256(ctx, archive[0], "{}/{}{}".format(ctx.label.name, path, _DIGEST_SUFFIX), "NativesDigest")
         resources.append(struct(file = archive[0], path = path))
         resources.append(struct(file = digest, path = path + _DIGEST_SUFFIX))
 
@@ -190,6 +191,19 @@ fabric_mod = rule(
     },
 )
 
+def _sha256(ctx, file, path, mnemonic):
+    digest = ctx.actions.declare_file(path)
+    ctx.actions.run(
+        executable = NIX["bash"],
+        outputs = [digest],
+        inputs = [file],
+        arguments = ["-c", _DIGEST, "digest", NIX["language_path"], file.path, digest.path],
+        mnemonic = mnemonic,
+        progress_message = "Hashing %{input}",
+        use_default_shell_env = False,
+    )
+    return digest
+
 def _quote(text):
     return "'" + text.replace("'", "'\\''") + "'"
 
@@ -219,6 +233,8 @@ def _minecraft_client_impl(ctx):
             "{bash}": NIX["bash"],
             "{label}": str(ctx.label),
             "{run_directory}": _package_path(ctx, _RUN_DIRECTORY),
+            "{run_scope}": ctx.attr.run_scope,
+            "{assets_directory}": _ASSETS_DIRECTORY,
             "{assets}": index.short_path.rpartition("/indexes/")[0],
             "{library_path}": ":".join(library_dirs + [NIX["runpath"], NIX["minecraft_library_path"]]),
             "{java}": NIX["java_home"] + "/bin/java",
@@ -242,9 +258,14 @@ minecraft_client = rule(
     implementation = _minecraft_client_impl,
     exec_compatible_with = LANGUAGES,
     executable = True,
-    doc = "Starts the pinned Minecraft client under Fabric Loader with the given mods, in `<package>/run`.",
+    doc = "Starts the pinned Minecraft client under Fabric Loader with the given mods, in `<package>/run` or in `$RIKKA_MINECRAFT_RUN`.",
     attrs = _game_attrs() | {
         "mods": attr.label_list(providers = [FabricModInfo]),
+        "run_scope": attr.string(
+            default = _RUN_SCOPE_WORKTREE,
+            values = [_RUN_SCOPE_WORKTREE, _RUN_SCOPE_MAIN_CHECKOUT],
+            doc = "Whose `<package>/run` the game uses: each worktree's own, or the main checkout's, which every worktree links to.",
+        ),
         "_asset_index": attr.label(default = "@minecraft_assets//:index", allow_single_file = True),
         "_asset_objects": attr.label(default = "@minecraft_assets//:objects", allow_files = True),
         "_log4j": attr.label(default = Label("//bazel/minecraft:log4j2.xml"), allow_single_file = True),
@@ -274,6 +295,7 @@ def _minecraft_sources_impl(ctx):
         progress_message = "Decompiling Minecraft {}".format(MINECRAFT.version),
         use_default_shell_env = False,
     )
+    digest = _sha256(ctx, sources, "{}/{}{}".format(ctx.label.name, sources.basename, _DIGEST_SUFFIX), "SourcesDigest")
     unpacker = ctx.actions.declare_file(ctx.label.name + ".sh")
     ctx.actions.expand_template(
         template = ctx.file._unpacker,
@@ -283,6 +305,9 @@ def _minecraft_sources_impl(ctx):
             "{label}": str(ctx.label),
             "{jar}": NIX["java_home"] + "/bin/jar",
             "{sources}": sources.short_path,
+            "{digest}": digest.short_path,
+            "{cache}": _SOURCES_CACHE,
+            "{retention_days}": str(_SOURCES_RETENTION_DAYS),
             "{destination}": _package_path(ctx, _SOURCES_DIRECTORY),
             "{version}": MINECRAFT.version,
         },
@@ -291,14 +316,14 @@ def _minecraft_sources_impl(ctx):
     return [DefaultInfo(
         executable = unpacker,
         files = depset([sources]),
-        runfiles = ctx.runfiles(files = [sources]),
+        runfiles = ctx.runfiles(files = [sources, digest]),
     )]
 
 minecraft_sources = rule(
     implementation = _minecraft_sources_impl,
     exec_compatible_with = LANGUAGES,
     executable = True,
-    doc = "The pinned Minecraft client decompiled by Vineflower; running it unpacks the sources into `<package>/mcsrc`.",
+    doc = "The pinned Minecraft client decompiled by Vineflower; running it unpacks the sources into a cache shared by every checkout, keyed by their digest, and links `<package>/mcsrc` to them.",
     attrs = {
         "_client": attr.label(default = "@minecraft//:client", allow_single_file = True),
         "_libraries": attr.label(default = "@minecraft//:libraries", allow_files = True),

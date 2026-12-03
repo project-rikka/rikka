@@ -4,6 +4,9 @@ reference
 installer/dist
 installer/test/vm
 result
+minecraft/run
+minecraft/mcsrc
+benchmarks/minecraft/run
 website/node_modules
 website/.astro
 website/dist

@@ -5,8 +5,30 @@ if [ -z "${BUILD_WORKSPACE_DIRECTORY:-}" ]; then
     exit 1
 fi
 runfiles="$PWD"
-game="${RIKKA_MINECRAFT_RUN:-$BUILD_WORKSPACE_DIRECTORY/{run_directory}}"
-assets="$game/assets"
+worktree="$BUILD_WORKSPACE_DIRECTORY"
+if [ -n "${RIKKA_MINECRAFT_RUN:-}" ]; then
+    game="$RIKKA_MINECRAFT_RUN"
+else
+    case "{run_scope}" in
+        worktree)
+            game="$worktree/{run_directory}"
+            ;;
+        main_checkout)
+            common="$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)"
+            main="$(cd "$(dirname "$common")" && pwd -P)"
+            game="$main/{run_directory}"
+            if [ "$(cd "$worktree" && pwd -P)" != "$main" ]; then
+                link="$worktree/{run_directory}"
+                if [ -d "$link" ] && [ ! -L "$link" ]; then
+                    echo "{label}: $link is a game directory of its own; move what it keeps into $game and remove it" >&2
+                    exit 1
+                fi
+                ln -sfn "$game" "$link"
+            fi
+            ;;
+    esac
+fi
+assets="$worktree/{assets_directory}"
 natives="$game/natives"
 mkdir -p "$assets" "$natives"
 ln -sfn "$runfiles/{assets}/indexes" "$assets/indexes"
