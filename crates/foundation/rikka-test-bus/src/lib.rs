@@ -58,6 +58,11 @@ impl PrivateBus {
         })
     }
 
+    #[must_use]
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
     pub fn stand_in_for_system_bus(&self) {
         unsafe {
             std::env::set_var("DBUS_SYSTEM_BUS_ADDRESS", &self.address);

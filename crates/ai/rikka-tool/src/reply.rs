@@ -71,6 +71,12 @@ impl Reply {
     }
 
     #[must_use]
+    pub fn prefaced(mut self, preface: &str) -> Self {
+        self.text = format!("{preface}{}", self.text);
+        self
+    }
+
+    #[must_use]
     pub fn failed(mut self) -> Self {
         self.failed = true;
         self

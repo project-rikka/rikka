@@ -14,7 +14,7 @@ timeout = "Foreground wait in milliseconds: {{timeout_ms}} by default, at most {
 background = "Return a job ID at once."
 +++
 
-Runs `bash -lc` in the working folder: a fresh shell per call, stdin closed, pagers off, stdout and stderr interleaved.
+Runs `bash -lc` in the working folder: a fresh shell per call, stdin closed, pagers off, stdout and stderr interleaved. Graphical programs open on this conversation's own screen, never on the person's desktop.
 
 - Build and test commands (cargo, bazel, make, npm, pytest, go, nix, docker and the like) reply only with status and a log path under `.rikka/tmp`; read what you need from the log, such as `rg -n "^error" <log>`. Run them plainly: no pipes, filters, redirections or timeout wrappers.
 - Other commands reply with up to {{output_bytes}} bytes, and the whole output in a log past that. The newest {{kept_logs}} logs are kept.

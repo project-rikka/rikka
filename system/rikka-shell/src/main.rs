@@ -41,7 +41,7 @@ fn main() -> Result<()> {
 
     shell_runtime::run(match Profile::from_environment() {
         Profile::Full => desktop(),
-        Profile::Simple => backdrop(),
+        Profile::Simple => simple(),
     })
 }
 
@@ -109,8 +109,17 @@ fn desktop() -> Shell {
         .feature(KeyringPrompt::new(session_lock))
 }
 
-fn backdrop() -> Shell {
-    tracing::info!("headless session, installing only the wallpaper");
-    let shell = Shell::new(NAME).settings(appearance::schema());
-    appearance::follow(shell).feature(Backdrop::alone())
+fn simple() -> Shell {
+    tracing::info!("headless session, installing the wallpaper and notifications");
+    let shell = Shell::new(NAME)
+        .settings(appearance::schema())
+        .settings(language::schema());
+    let (shell, apps) = Apps::follow(shell);
+    language::follow(appearance::follow(shell))
+        .feature(Backdrop::alone())
+        .feature(NotificationCenter::new(
+            apps,
+            Quiet::default(),
+            History::default(),
+        ))
 }

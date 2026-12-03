@@ -3,6 +3,7 @@ use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
+use rikka_secrets_relay::SecretsRelay;
 use rikka_session::environment::SESSION_VARIABLES;
 use rustix::process::{Pid, Signal, kill_process};
 
@@ -19,6 +20,7 @@ pub(crate) struct PrivateBus {
     daemon: Child,
     address: String,
     directory: PathBuf,
+    _keyring: Option<SecretsRelay>,
 }
 
 impl PrivateBus {
@@ -72,10 +74,12 @@ impl PrivateBus {
             });
         }
         tracing::info!("private session bus at {address}");
+        let keyring = share_keyring(&address);
         Ok(PrivateBus {
             daemon,
             address,
             directory: directory.to_path_buf(),
+            _keyring: keyring,
         })
     }
 
@@ -99,6 +103,24 @@ impl Drop for PrivateBus {
             {
                 tracing::debug!("cannot remove {}: {error}", path.display());
             }
+        }
+    }
+}
+
+fn share_keyring(address: &str) -> Option<SecretsRelay> {
+    let relayed = zbus::block_on(async {
+        let person = zbus::connection::Builder::session()?.build().await?;
+        let private = zbus::connection::Builder::address(address)?.build().await?;
+        SecretsRelay::start(person, private).await
+    });
+    match relayed {
+        Ok(relay) => {
+            tracing::info!("private session bus uses the session keyring");
+            Some(relay)
+        }
+        Err(error) => {
+            tracing::warn!("cannot share the session keyring with the private bus: {error}");
+            None
         }
     }
 }

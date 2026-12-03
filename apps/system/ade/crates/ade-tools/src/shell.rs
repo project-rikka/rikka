@@ -15,7 +15,7 @@ use tokio::sync::Notify;
 use crate::error::Result;
 use crate::limits::most;
 use crate::logs::Log;
-use crate::machine::Machine;
+use crate::machine::Entry;
 use crate::output_buffer::OutputBuffer;
 
 const FLUSHING: Duration = Duration::from_millis(500);
@@ -54,7 +54,7 @@ impl Limits {
 pub(crate) struct CommandSpec<'a> {
     pub(crate) command: &'a str,
     pub(crate) at: &'a Path,
-    pub(crate) machine: Option<&'a dyn Machine>,
+    pub(crate) entry: Option<Box<dyn Entry>>,
     pub(crate) log: Option<Log>,
 }
 
@@ -89,9 +89,10 @@ impl Running {
             .env("GIT_PAGER", "cat")
             .env("TERM", "dumb")
             .process_group(0);
-        if let Some(machine) = command.machine {
-            machine.enter(shell.as_std_mut());
+        if let Some(entry) = &command.entry {
+            entry.apply(shell.as_std_mut());
         }
+        let entry = command.entry;
         let mut child = shell
             .spawn()
             .map_err(|error| format!("bash could not be started: {error}"))?;
@@ -145,6 +146,7 @@ impl Running {
             };
             *watching.ended.lock() = Some(ended);
             watching.exited.notify_waiters();
+            drop(entry);
         });
 
         Ok(running)

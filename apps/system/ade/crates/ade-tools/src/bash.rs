@@ -10,7 +10,7 @@ use crate::error::Result;
 use crate::jobs::Jobs;
 use crate::known;
 use crate::logs::{Log, Logs};
-use crate::machine::Machine;
+use crate::machine::{Entry, Machine};
 use crate::shell::{CommandSpec, Ended, KillOnDrop, Limits, Running};
 
 #[derive(Debug, Deserialize)]
@@ -56,6 +56,34 @@ impl Bash {
         let args: Args =
             serde_json::from_value(input).map_err(|error| format!("invalid arguments: {error}"))?;
 
+        let entry = self.enter().await?;
+        let unavailable = entry
+            .as_deref()
+            .and_then(Entry::unavailable)
+            .map(str::to_owned);
+        let reply = self.command(limits, args, entry).await?;
+        Ok(match unavailable {
+            Some(reason) => reply.prefaced(&format!("({reason})\n\n")),
+            None => reply,
+        })
+    }
+
+    async fn enter(&self) -> std::result::Result<Option<Box<dyn Entry>>, String> {
+        let Some(machine) = self.machine.clone() else {
+            return Ok(None);
+        };
+        tokio::task::spawn_blocking(move || machine.enter())
+            .await
+            .map(Some)
+            .map_err(|error| format!("failed to reach the machine: {error}"))
+    }
+
+    async fn command(
+        &self,
+        limits: Limits,
+        args: Args,
+        entry: Option<Box<dyn Entry>>,
+    ) -> std::result::Result<Reply, String> {
         let room = limits.output();
         let reading = known::read(&args.command);
         let builds = reading.builds();
@@ -64,7 +92,7 @@ impl Bash {
             CommandSpec {
                 command: &args.command,
                 at: self.files.root(),
-                machine: self.machine.as_deref(),
+                entry,
                 log: log.clone(),
             },
             limits.retain(),

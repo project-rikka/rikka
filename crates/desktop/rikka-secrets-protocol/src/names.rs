@@ -11,6 +11,7 @@ pub const SERVICE_INTERFACE: &str = "org.freedesktop.Secret.Service";
 pub const COLLECTION_INTERFACE: &str = "org.freedesktop.Secret.Collection";
 pub const ITEM_INTERFACE: &str = "org.freedesktop.Secret.Item";
 pub const PROMPT_INTERFACE: &str = "org.freedesktop.Secret.Prompt";
+pub const SESSION_INTERFACE: &str = "org.freedesktop.Secret.Session";
 pub const KEYRING_INTERFACE: &str = "os.rikka.Keyring1";
 
 pub const ITEM_LABEL: &str = "org.freedesktop.Secret.Item.Label";

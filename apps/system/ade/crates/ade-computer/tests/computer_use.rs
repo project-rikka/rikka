@@ -1,6 +1,6 @@
 use ade_computer::Computer;
 use ade_tools::Toolbox;
-use ade_tools::{COMPUTER, facts};
+use ade_tools::{BASH, COMPUTER, facts};
 use rikka_tool::json;
 
 fn named(stem: &str) -> String {
@@ -19,6 +19,30 @@ fn fitted(folder: &std::path::Path) -> Toolbox {
 }
 
 #[tokio::test]
+async fn commands_run_without_a_display_when_the_machine_cannot_start() {
+    let folder = tempfile::tempdir().expect("temp dir should be created");
+    let toolbox = fitted(folder.path());
+    let name = named(BASH);
+    let bash = toolbox
+        .functions()
+        .iter()
+        .find(|function| function.name() == name)
+        .expect("bash is declared");
+
+    let reply = bash
+        .call(json!({ "command": "echo ${WAYLAND_DISPLAY-none}" }))
+        .await
+        .expect("the command should run");
+    let text = reply.text();
+    assert!(
+        text.starts_with("(the machine failed to start: ")
+            && text.contains("programs run without a display)"),
+        "{text}"
+    );
+    assert!(text.ends_with("\n\nnone"), "{text}");
+}
+
+#[tokio::test]
 async fn invalid_batch_runs_nothing() {
     let folder = tempfile::tempdir().expect("temp dir should be created");
     let toolbox = fitted(folder.path());
@@ -32,7 +56,7 @@ async fn invalid_batch_runs_nothing() {
     for (actions, refusal) in [
         (json!([]), "no actions given"),
         (
-            json!([{ "action": "start" }, { "action": "fly" }]),
+            json!([{ "action": "screenshot" }, { "action": "fly" }]),
             "action 2 (fly): unknown action \"fly\"",
         ),
         (

@@ -18,7 +18,6 @@ use crate::error::{Error, Result, capture};
 use crate::input::InputDriver;
 use crate::launcher::Launcher;
 use crate::presence::Presence;
-use crate::shell::Shell;
 
 const COMPOSITOR: &str = "rikka-compositor";
 
@@ -46,9 +45,9 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    pub(crate) fn start(display: Display, shell: Shell) -> Result<Session> {
+    pub(crate) fn start(display: Display) -> Result<Session> {
         let address = Address::allocate()?;
-        let compositor = Compositor::spawn(&address, display, shell)?;
+        let compositor = Compositor::spawn(&address, display)?;
         compositor.wait_until_ready(&address)?;
         let environment = address.environment()?;
         let input = InputDriver::connect(&address.socket(), display.capture_size())?;
@@ -91,7 +90,7 @@ impl Session {
         )
     }
 
-    pub(crate) fn is_running(&mut self) -> bool {
+    pub(crate) fn is_running(&self) -> bool {
         self.compositor.is_running()
     }
 }
@@ -104,7 +103,7 @@ struct Compositor {
 }
 
 impl Compositor {
-    fn spawn(address: &Address, display: Display, shell: Shell) -> Result<Compositor> {
+    fn spawn(address: &Address, display: Display) -> Result<Compositor> {
         let mut command = Command::new(compositor_program());
         command
             .arg(format!(
@@ -116,9 +115,6 @@ impl Compositor {
             .arg(address.display())
             .stdin(Stdio::null())
             .process_group(0);
-        if shell == Shell::Disabled {
-            command.arg("--no-shell");
-        }
         for variable in INHERITED_SESSION_VARIABLES {
             command.env_remove(variable);
         }
@@ -185,8 +181,8 @@ impl Compositor {
         Ok(!fds[0].revents().is_empty())
     }
 
-    fn is_running(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+    fn is_running(&self) -> bool {
+        !exited_within(&self.pidfd, Duration::ZERO)
     }
 
     fn signal(&self, signal: Signal) {

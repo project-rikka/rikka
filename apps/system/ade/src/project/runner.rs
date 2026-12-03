@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ade_chat::{QuestionForm, QuestionQueue};
-use ade_computer::{Computer, Event};
+use ade_computer::{Computer, Event, Hold};
 use ade_thread::{
     Answer, Ask, Assistant, Desk, DeskEvent, Job, QueuedAsk, Replies, Reply, RunOutcome, Store,
     Subagent, Thread,
@@ -27,6 +27,7 @@ pub(crate) struct Runner {
     desk: Desk,
     connection: Connection,
     machine: Tracked<Machine>,
+    hold: Option<Hold>,
     asks: Tracked<QuestionQueue>,
     running: Tracked<bool>,
     waiting: Tracked<Vec<QueuedAsk>>,
@@ -70,6 +71,7 @@ impl Runner {
             desk,
             connection,
             machine: Tracked::default(),
+            hold: None,
             asks: Tracked::default(),
             running: Tracked::new(false),
             waiting: Tracked::default(),
@@ -94,6 +96,7 @@ impl Runner {
         } = fitted;
         self.root = root;
         self.built = built;
+        self.hold = None;
         let previous = self.desk.equip(assistant);
         *self.machine = Machine::default();
         self.pending_input.clear();
@@ -393,6 +396,7 @@ impl Runner {
 
     fn mirror_desk(&mut self) {
         self.running.set(self.desk.is_answering());
+        self.hold_machine();
         self.waiting.set(self.desk.queued().to_vec());
         self.reconnect();
         let jobs = self.desk.jobs();
@@ -414,6 +418,14 @@ impl Runner {
         if asked != self.asked {
             self.asks.track(self.desk.questions());
             self.asked = asked;
+        }
+    }
+
+    fn hold_machine(&mut self) {
+        match (self.desk.is_occupied(), self.hold.is_some()) {
+            (true, false) => self.hold = self.computer().map(Computer::hold),
+            (false, true) => self.hold = None,
+            (true, true) | (false, false) => {}
         }
     }
 

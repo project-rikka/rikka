@@ -36,13 +36,15 @@ rikka.lock/at-login; never with --no-shell). It follows loginctl
 lock-session and unlock-session.
 
 A nested session runs the full desktop in a window on its own D-Bus session
-bus. It reads the user's settings, but changes stay in memory until it exits.
+bus, which reaches the user's keyring. It reads the user's settings, but
+changes stay in memory until it exits.
 While the window has focus, every key, including Super, goes to the nested
 session.
 
-A headless session renders offscreen on its own D-Bus session bus; its output
-is reachable only through ext-image-copy-capture-v1. It shows only the
-wallpaper, has no workspaces and keeps every window floating.
+A headless session renders offscreen on its own D-Bus session bus, which
+reaches the user's keyring; its output is reachable only through
+ext-image-copy-capture-v1. It shows only the wallpaper and notifications, has
+no workspaces and keeps every window floating.
 ";
 
 const HEADLESS: Extent = Extent {

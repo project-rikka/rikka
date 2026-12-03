@@ -17,6 +17,9 @@ pub enum Error {
     #[error("no session is running")]
     NotRunning,
 
+    #[error("the machine failed to start: {0}")]
+    Unavailable(String),
+
     #[error("session has not published its environment")]
     NoEnvironment,
 

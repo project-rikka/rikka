@@ -37,7 +37,7 @@ pub use error::{Error, Result};
 pub use facts::facts_for;
 pub use jobs::{Job, Jobs, Kind, On, State, Ticket, Writer};
 pub use look::{Inspection, Look};
-pub use machine::Machine;
+pub use machine::{Entry, Machine};
 pub use naming::Naming;
 pub use path_instructions::PathInstructions;
 pub use question::{Choice, Question};
