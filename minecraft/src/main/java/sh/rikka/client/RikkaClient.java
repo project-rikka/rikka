@@ -1,5 +1,6 @@
 package sh.rikka.client;
 
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -21,6 +22,7 @@ import sh.rikka.client.core.mod.ModManager;
 import sh.rikka.client.mods.BuiltinMods;
 import sh.rikka.client.mods.animation.LegacyServerAnimations;
 import sh.rikka.client.mods.animation.OldAnimationsMod;
+import sh.rikka.client.mods.vanillahud.VanillaHud;
 import sh.rikka.client.protocol.ProtocolTranslator;
 import sh.rikka.client.service.music.MusicKeys;
 import sh.rikka.client.service.music.MusicPlayer;
@@ -49,7 +51,10 @@ public final class RikkaClient implements ClientModInitializer {
 		BuiltinMods.register(mods);
 		mods.lock();
 		Preferences preferences = new Preferences();
-		ProfileManager profiles = ProfileManager.open(loader.getConfigDir().resolve(MOD_ID), mods, preferences, EVENTS);
+		VanillaHud vanillaHud = new VanillaHud();
+		ProfileManager profiles = ProfileManager.open(
+			loader.getConfigDir().resolve(MOD_ID), mods, List.of(vanillaHud.profileSection()), preferences, EVENTS
+		);
 		MusicPlayer music = MusicPlayer.open(loader.getGameDir().resolve(MOD_ID).resolve(MUSIC_FOLDER), preferences, EVENTS, Minecraft.getInstance());
 		EVENTS.subscribe(new ModKeybinds(mods));
 		EVENTS.subscribe(new CombatTracker(EVENTS));
@@ -61,7 +66,7 @@ public final class RikkaClient implements ClientModInitializer {
 		EVENTS.subscribe(new ServerProfiles(profiles));
 		EVENTS.subscribe(new LegacyServerAnimations(mods.get(OldAnimationsMod.class)));
 		Fidelity.subscribe(EVENTS);
-		services = new Services(mods, preferences, profiles, music);
+		services = new Services(mods, preferences, profiles, music, vanillaHud);
 		LOGGER.info("{} initialized with profile {}", NAME, profiles.active());
 	}
 
@@ -91,6 +96,10 @@ public final class RikkaClient implements ClientModInitializer {
 
 	public static MusicPlayer music() {
 		return requireServices().music();
+	}
+
+	public static VanillaHud vanillaHud() {
+		return requireServices().vanillaHud();
 	}
 
 	public static void shutdown() {
@@ -124,6 +133,6 @@ public final class RikkaClient implements ClientModInitializer {
 		}
 	}
 
-	private record Services(ModManager mods, Preferences preferences, ProfileManager profiles, MusicPlayer music) {
+	private record Services(ModManager mods, Preferences preferences, ProfileManager profiles, MusicPlayer music, VanillaHud vanillaHud) {
 	}
 }

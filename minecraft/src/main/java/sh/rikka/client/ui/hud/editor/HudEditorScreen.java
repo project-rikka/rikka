@@ -22,15 +22,19 @@ import os.rikka.TextTone;
 import os.rikka.TransitionStyle;
 import os.rikka.View;
 import sh.rikka.client.RikkaClient;
+import sh.rikka.client.core.mod.HudEditing;
+import sh.rikka.client.core.mod.HudElement;
+import sh.rikka.client.core.mod.HudKind;
+import sh.rikka.client.core.mod.HudMod;
+import sh.rikka.client.core.mod.Mod;
+import sh.rikka.client.core.setting.BoolSetting;
+import sh.rikka.client.core.setting.DoubleSetting;
+import sh.rikka.client.mods.vanillahud.VanillaElement;
+import sh.rikka.client.ui.RikkaScreen;
 import sh.rikka.client.ui.menu.Labels;
 import sh.rikka.client.ui.menu.MenuState;
 import sh.rikka.client.ui.menu.ModMenuScreen;
 import sh.rikka.client.ui.menu.Page;
-import sh.rikka.client.core.mod.HudEditing;
-import sh.rikka.client.core.mod.HudMod;
-import sh.rikka.client.core.mod.Mod;
-import sh.rikka.client.core.setting.DoubleSetting;
-import sh.rikka.client.ui.RikkaScreen;
 import sh.rikka.client.ui.style.Colors;
 
 public final class HudEditorScreen extends RikkaScreen implements HudEditing {
@@ -40,18 +44,20 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 	private static final float HOVERED_FILL = 0.14F;
 	private static final float SELECTED_FILL = 0.22F;
 	private static final float RESTING_OUTLINE = 0.55F;
+	private static final float HIDDEN_OUTLINE = 0.3F;
 	private static final float GUIDE_WIDTH = 1.0F;
 	private static final float TOOLBAR_MARGIN = Rikka.SPACE_LOOSE;
 	private static final float SCALE_SLIDER_WIDTH = 140.0F;
 	private static final float SCALE_VALUE_WIDTH = 44.0F;
 	private static final float NAME_WIDTH = 140.0F;
+	private static final float MODE_SEGMENT_WIDTH = 104.0F;
 	private static final float NUDGE = 1.0F;
 	private static final float SHIFTED_NUDGE = 10.0F;
 
 	private final MenuState menu;
 	private final boolean returnsToMenu;
-	private Optional<HudMod> selected;
-	private Optional<HudMod> hovered = Optional.empty();
+	private Optional<HudElement> selected;
+	private Optional<HudElement> hovered = Optional.empty();
 	private @Nullable Grab grab;
 	private Snapping.Snap guides = Snapping.Snap.free(0.0F, 0.0F);
 
@@ -70,7 +76,12 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 		return new HudEditorScreen(menu, true);
 	}
 
-	private record Grab(HudMod mod, float offsetX, float offsetY) {
+	private record Grab(HudElement element, float offsetX, float offsetY) {
+	}
+
+	@Override
+	public HudKind editedKind() {
+		return this.menu.hudKind();
 	}
 
 	@Override
@@ -116,31 +127,36 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 	}
 
 	private void frame(View view, HudBox box, float unit, Color accent, Color text) {
-		boolean isSelected = this.selected.equals(Optional.of(box.mod()));
-		boolean isHovered = this.hovered.equals(Optional.of(box.mod()));
-		float fill = isSelected ? SELECTED_FILL : isHovered ? HOVERED_FILL : RESTING_FILL;
+		HudElement element = box.element();
+		boolean isSelected = this.selected.equals(Optional.of(element));
+		boolean isHovered = this.hovered.equals(Optional.of(element));
 		boolean active = isSelected || isHovered;
+		boolean hidden = element.visibility().map(visible -> !visible.get()).orElse(false);
+		float fill = isSelected ? SELECTED_FILL : isHovered ? HOVERED_FILL : RESTING_FILL;
+		float outline = hidden ? HIDDEN_OUTLINE : RESTING_OUTLINE;
 		view.box(() -> {
 			})
 			.position(box.left() * unit, box.top() * unit)
 			.width(box.width() * unit)
 			.height(box.height() * unit)
 			.background(Colors.withAlpha(accent, fill))
-			.border(active ? ACTIVE_BORDER : FRAME_BORDER, active ? accent : Colors.withAlpha(text, RESTING_OUTLINE))
+			.border(active ? ACTIVE_BORDER : FRAME_BORDER, active ? accent : Colors.withAlpha(text, outline))
 			.cornerRadius(Rikka.CORNER_DETAIL)
-			.key("frame:" + box.mod().id())
+			.key("frame:" + element.id())
 			.transition(TransitionStyle.FADE);
 	}
 
 	private void toolbar(View view) {
 		view.box(() -> view.row(() -> {
-					Optional<HudMod> chosen = this.selected.filter(Mod::isEnabled);
+					Optional<HudElement> chosen = this.selected.filter(this::editable);
 					if (chosen.isPresent()) {
 						inspector(view, chosen.get());
 					} else {
 						view.icon("dashboard_customize").tint(view.paletteColor(ColorRole.ACCENT));
 						view.text(Labels.of("hud.title")).textWeight(FontWeight.SEMIBOLD).textNoWrap();
 					}
+					view.verticalDivider();
+					modes(view);
 					view.verticalDivider();
 					if (this.returnsToMenu) {
 						view.button(Labels.of("hud.mods"))
@@ -158,55 +174,120 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 			.paddingEdges(Rikka.SPACE_SNUG, Rikka.SPACE_SNUG, Rikka.SPACE_SNUG, Rikka.SPACE_ROOMY);
 	}
 
-	private void inspector(View view, HudMod mod) {
-		DoubleSetting scale = mod.scale();
-		view.icon(mod.icon()).tint(view.paletteColor(ColorRole.ACCENT));
-		view.text(mod.name().getString()).textWeight(FontWeight.SEMIBOLD).textNoWrap().width(NAME_WIDTH);
+	private void modes(View view) {
+		HudKind[] kinds = HudKind.values();
+		view.segmented(this.menu.hudKind().ordinal(), () -> {
+				for (HudKind kind : kinds) {
+					view.segment(Labels.of("hud.mode." + kind.name().toLowerCase(Locale.ROOT)));
+				}
+			})
+			.width(MODE_SEGMENT_WIDTH * kinds.length)
+			.onSelect((context, index) -> chooseKind(kinds[index]));
+	}
+
+	private void chooseKind(HudKind kind) {
+		this.menu.setHudKind(kind);
+		this.selected = Optional.empty();
+		this.hovered = Optional.empty();
+		this.grab = null;
+		refresh();
+	}
+
+	private void inspector(View view, HudElement element) {
+		DoubleSetting scale = element.scale();
+		view.icon(element.icon()).tint(view.paletteColor(ColorRole.ACCENT));
+		view.text(element.name().getString()).textWeight(FontWeight.SEMIBOLD).textNoWrap().width(NAME_WIDTH);
 		view.text(Labels.of("hud.scale")).textStyle(TextRole.CAPTION).tone(TextTone.MUTED);
 		view.slider(scale.get())
 			.range(scale.min(), scale.max())
 			.step(scale.step())
 			.width(SCALE_SLIDER_WIDTH)
-			.onValue((context, value) -> scale.set(value));
+			.onValue((context, value) -> rescale(element, value));
 		view.text(String.format(Locale.ROOT, "%.2f×", scale.get()))
 			.textStyle(TextRole.LABEL)
 			.tone(TextTone.MUTED)
 			.textAlign(TextAlignment.RIGHT)
 			.width(SCALE_VALUE_WIDTH);
+		element.visibility().ifPresent(visible -> visibility(view, visible));
 		view.iconButton("restart_alt")
 			.tooltip(Labels.of("hud.reset"))
-			.onPress(context -> {
-				mod.position().reset();
-				scale.reset();
-			});
-		view.iconButton("tune")
+			.onPress(context -> element.reset());
+		element.owner().ifPresent(owner -> view.iconButton("tune")
 			.tooltip(Labels.of("hud.settings"))
-			.onPress(context -> openSettings(mod));
+			.onPress(context -> openSettings(owner)));
+	}
+
+	private static void visibility(View view, BoolSetting visible) {
+		boolean shown = visible.get();
+		view.iconButton(shown ? "visibility" : "visibility_off")
+			.tooltip(Labels.of(shown ? "hud.hide" : "hud.show"))
+			.key("visibility:" + shown)
+			.transition(TransitionStyle.FADE)
+			.onPress(context -> visible.set(!shown));
+	}
+
+	private boolean editable(HudElement element) {
+		return element.kind() == this.menu.hudKind() && element.isEnabled();
 	}
 
 	private List<HudBox> boxes(float width, float height) {
 		List<HudBox> boxes = new ArrayList<>();
-		for (Mod mod : RikkaClient.mods().all()) {
-			if (mod instanceof HudMod hud && hud.isEnabled()) {
-				boxes.add(HudBox.of(hud, width, height));
+		switch (this.menu.hudKind()) {
+			case VANILLA -> {
+				for (VanillaElement element : RikkaClient.vanillaHud().elements()) {
+					add(boxes, element, width, height);
+				}
+			}
+			case RIKKA -> {
+				for (Mod mod : RikkaClient.mods().all()) {
+					if (mod instanceof HudMod hud) {
+						add(boxes, hud, width, height);
+					}
+				}
 			}
 		}
 		return boxes;
 	}
 
+	private static void add(List<HudBox> boxes, HudElement element, float width, float height) {
+		if (!element.isEnabled()) {
+			return;
+		}
+		HudBox box = HudBox.of(element, width, height);
+		if (box.width() > 0.0F && box.height() > 0.0F) {
+			boxes.add(box);
+		}
+	}
+
 	private Optional<HudBox> hit(float x, float y) {
 		List<HudBox> boxes = boxes(hudWidth(), hudHeight());
 		for (int index = boxes.size() - 1; index >= 0; index--) {
-			if (boxes.get(index).contains(x, y)) {
-				return Optional.of(boxes.get(index));
+			HudBox box = boxes.get(index);
+			if (box.contains(x, y)) {
+				return Optional.of(box);
 			}
 		}
 		return Optional.empty();
 	}
 
-	private void openSettings(HudMod mod) {
-		this.menu.open(new Page.ModSettings(mod));
+	private void openSettings(Mod owner) {
+		this.menu.open(new Page.ModSettings(owner));
 		leaveTo(new ModMenuScreen(this.menu));
+	}
+
+	private void rescale(HudElement element, double value) {
+		pin(element);
+		element.scale().set(value);
+	}
+
+	private void pin(HudElement element) {
+		if (element.kind() != HudKind.VANILLA || !element.position().isDefault()) {
+			return;
+		}
+		float width = hudWidth();
+		float height = hudHeight();
+		HudBox box = HudBox.of(element, width, height);
+		element.position().set(Snapping.position(box, box.left(), box.top(), width, height));
 	}
 
 	@Override
@@ -216,11 +297,11 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 		Optional<HudBox> target = hit(hudX, hudY);
 		switch (event.button()) {
 			case InputConstants.MOUSE_BUTTON_LEFT -> {
-				this.selected = target.map(HudBox::mod);
-				this.grab = target.map(box -> new Grab(box.mod(), hudX - box.left(), hudY - box.top())).orElse(null);
+				this.selected = target.map(HudBox::element);
+				this.grab = target.map(box -> new Grab(box.element(), hudX - box.left(), hudY - box.top())).orElse(null);
 				this.guides = Snapping.Snap.free(0.0F, 0.0F);
 			}
-			case InputConstants.MOUSE_BUTTON_RIGHT -> target.ifPresent(box -> openSettings(box.mod()));
+			case InputConstants.MOUSE_BUTTON_RIGHT -> target.flatMap(box -> box.element().owner()).ifPresent(this::openSettings);
 			default -> {
 				return false;
 			}
@@ -235,7 +316,7 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 		float hudY = y / hudUnit();
 		Grab held = this.grab;
 		if (held == null) {
-			Optional<HudMod> under = used ? Optional.empty() : hit(hudX, hudY).map(HudBox::mod);
+			Optional<HudElement> under = used ? Optional.empty() : hit(hudX, hudY).map(HudBox::element);
 			if (!under.equals(this.hovered)) {
 				this.hovered = under;
 				refresh();
@@ -244,13 +325,13 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 		}
 		float width = hudWidth();
 		float height = hudHeight();
-		HudBox box = HudBox.of(held.mod(), width, height);
+		HudBox box = HudBox.of(held.element(), width, height);
 		float left = hudX - held.offsetX();
 		float top = hudY - held.offsetY();
 		this.guides = shiftHeld()
 			? Snapping.clamp(box, left, top, width, height)
-			: Snapping.snap(box, left, top, others(box.mod(), width, height), width, height);
-		box.mod().position().set(Snapping.position(box, this.guides.left(), this.guides.top(), width, height));
+			: Snapping.snap(box, left, top, others(box.element(), width, height), width, height);
+		box.element().position().set(Snapping.position(box, this.guides.left(), this.guides.top(), width, height));
 		refresh();
 	}
 
@@ -266,19 +347,20 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 
 	@Override
 	protected boolean scrolled(float x, float y, double amount) {
-		Optional<HudMod> target = hit(x / hudUnit(), y / hudUnit()).map(HudBox::mod).or(() -> this.selected);
+		Optional<HudElement> target = hit(x / hudUnit(), y / hudUnit()).map(HudBox::element)
+			.or(() -> this.selected.filter(this::editable));
 		if (target.isEmpty()) {
 			return false;
 		}
 		DoubleSetting scale = target.get().scale();
-		scale.set(scale.get() + Math.signum(amount) * scale.step());
+		rescale(target.get(), scale.get() + Math.signum(amount) * scale.step());
 		refresh();
 		return true;
 	}
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		Optional<HudMod> chosen = this.selected.filter(Mod::isEnabled);
+		Optional<HudElement> chosen = this.selected.filter(this::editable);
 		if (chosen.isPresent() && !isLeaving()) {
 			float step = event.hasShiftDown() ? SHIFTED_NUDGE : NUDGE;
 			float dx = switch (event.key()) {
@@ -299,17 +381,17 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 		return super.keyPressed(event);
 	}
 
-	private void nudge(HudMod mod, float dx, float dy) {
+	private void nudge(HudElement element, float dx, float dy) {
 		float width = hudWidth();
 		float height = hudHeight();
-		HudBox box = HudBox.of(mod, width, height);
+		HudBox box = HudBox.of(element, width, height);
 		Snapping.Snap moved = Snapping.clamp(box, box.left() + dx, box.top() + dy, width, height);
-		mod.position().set(Snapping.position(box, moved.left(), moved.top(), width, height));
+		element.position().set(Snapping.position(box, moved.left(), moved.top(), width, height));
 		refresh();
 	}
 
-	private List<HudBox> others(HudMod moving, float width, float height) {
-		return boxes(width, height).stream().filter(box -> box.mod() != moving).toList();
+	private List<HudBox> others(HudElement moving, float width, float height) {
+		return boxes(width, height).stream().filter(box -> box.element() != moving).toList();
 	}
 
 	private float hudWidth() {

@@ -1,13 +1,13 @@
 package sh.rikka.client.core.mod;
 
-import net.minecraft.client.Minecraft;
+import java.util.Optional;
 import os.rikka.View;
 import sh.rikka.client.ui.hud.style.HudLook;
 import sh.rikka.client.core.setting.DoubleSetting;
 import sh.rikka.client.core.setting.PositionSetting;
 import sh.rikka.client.core.setting.ScreenPosition;
 
-public abstract class HudMod extends Mod {
+public abstract class HudMod extends Mod implements HudElement {
 	public static final float UNITS_PER_GUI_PIXEL = 13.0F / 9.0F;
 
 	private static final double MIN_SCALE = 0.5;
@@ -24,16 +24,30 @@ public abstract class HudMod extends Mod {
 		this.scale = number("scale", 1.0, MIN_SCALE, MAX_SCALE).step(SCALE_STEP);
 	}
 
+	@Override
 	public final PositionSetting position() {
 		return this.position;
 	}
 
+	@Override
 	public final DoubleSetting scale() {
 		return this.scale;
 	}
 
+	@Override
+	public final Optional<Mod> owner() {
+		return Optional.of(this);
+	}
+
+	@Override
+	public final HudKind kind() {
+		return HudKind.RIKKA;
+	}
+
+	@Override
 	public abstract float width();
 
+	@Override
 	public abstract float height();
 
 	protected abstract void view(View view, HudLook look);
@@ -43,15 +57,7 @@ public abstract class HudMod extends Mod {
 	}
 
 	protected static boolean editing() {
-		return Minecraft.getInstance().gui.screen() instanceof HudEditing;
-	}
-
-	public final HudBounds bounds(float screenWidth, float screenHeight) {
-		float scale = this.scale.getFloat();
-		float width = width() * scale;
-		float height = height() * scale;
-		ScreenPosition placement = this.position.get();
-		return new HudBounds(placement.left(screenWidth, width), placement.top(screenHeight, height), width, height);
+		return HudEditing.isEditing(HudKind.RIKKA);
 	}
 
 	public final void place(View view, HudLook look, float screenWidth, float screenHeight) {

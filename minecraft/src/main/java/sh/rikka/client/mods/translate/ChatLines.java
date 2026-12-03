@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import sh.rikka.client.mixin.chat.ChatComponentAccessor;
+import sh.rikka.client.mods.chat.ChatHooks;
 
 final class ChatLines {
 	private ChatLines() {
@@ -23,6 +24,7 @@ final class ChatLines {
 			int index = indexOf(messages, replacement.getKey());
 			if (index >= 0) {
 				messages.set(index, replacement.getValue());
+				ChatHooks.replaced(replacement.getKey(), replacement.getValue());
 				changed = true;
 			}
 		}

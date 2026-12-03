@@ -3,9 +3,12 @@ package sh.rikka.client.mods;
 import sh.rikka.client.core.mod.ModManager;
 import sh.rikka.client.core.mod.SimpleHudMod;
 import sh.rikka.client.mods.animation.OldAnimationsMod;
+import sh.rikka.client.mods.autotext.AutoTextMod;
 import sh.rikka.client.mods.boost.BoostMod;
 import sh.rikka.client.mods.camera.FreeLookMod;
 import sh.rikka.client.mods.camera.TapLookMod;
+import sh.rikka.client.mods.camera.FovChangerMod;
+import sh.rikka.client.mods.camera.HurtCamMod;
 import sh.rikka.client.mods.camera.ZoomMod;
 import sh.rikka.client.mods.colorsaturation.ColorSaturationMod;
 import sh.rikka.client.mods.hud.panel.ArmorStatusMod;
@@ -17,7 +20,7 @@ import sh.rikka.client.mods.hud.text.CpsDisplayMod;
 import sh.rikka.client.mods.hud.text.DayCounterMod;
 import sh.rikka.client.mods.hud.text.FpsDisplayMod;
 import sh.rikka.client.mods.hud.text.GameModeDisplayMod;
-import sh.rikka.client.mods.hud.text.HealthDisplayMod;
+import sh.rikka.client.mods.hud.panel.VitalsMod;
 import sh.rikka.client.mods.hud.panel.InventoryDisplayMod;
 import sh.rikka.client.mods.hud.text.JumpResetIndicatorMod;
 import sh.rikka.client.mods.hud.panel.KeystrokesMod;
@@ -42,13 +45,24 @@ import sh.rikka.client.mods.mechanic.SnapTapMod;
 import sh.rikka.client.mods.minimap.MinimapMod;
 import sh.rikka.client.mods.motionblur.MotionBlurMod;
 import sh.rikka.client.mods.potion.PotionStatusMod;
+import sh.rikka.client.mods.appleskin.AppleSkinMod;
+import sh.rikka.client.mods.counter.ItemCounterMod;
+import sh.rikka.client.mods.counter.PotionCounterMod;
+import sh.rikka.client.mods.counter.TotemCounterMod;
+import sh.rikka.client.mods.tracker.ItemTrackerMod;
 import sh.rikka.client.mods.privacy.StreamerModeMod;
 import sh.rikka.client.mods.quickswitch.QuickSwitchMod;
 import sh.rikka.client.mods.rearview.RearviewMod;
+import sh.rikka.client.mods.skinlayers.SkinLayersMod;
 import sh.rikka.client.mods.subtitles.SoundSubtitlesMod;
+import sh.rikka.client.mods.chat.ChatMod;
 import sh.rikka.client.mods.translate.ChatTranslateMod;
 import sh.rikka.client.mods.visual.BloodParticleMod;
+import sh.rikka.client.mods.visual.BlockOverlayMod;
 import sh.rikka.client.mods.visual.ChunkBordersMod;
+import sh.rikka.client.mods.visual.DamageTintMod;
+import sh.rikka.client.mods.visual.HitboxesMod;
+import sh.rikka.client.mods.visual.ShinyPotsMod;
 import sh.rikka.client.mods.visual.CrosshairMod;
 import sh.rikka.client.mods.visual.ForceMainHandMod;
 import sh.rikka.client.mods.visual.FullbrightMod;
@@ -68,12 +82,16 @@ public final class BuiltinMods {
 	private static final double MOUSE_STROKES_LEFT = 116.0;
 	private static final double TARGET_INFO_BELOW_CENTER = 64.0;
 	private static final double ARMOR_STATUS_ABOVE_BOTTOM = 64.0;
+	private static final double ITEM_COUNTER_BESIDE_HOTBAR = 230.0;
+	private static final double POTION_COUNTER_BESIDE_HOTBAR = 340.0;
+	private static final double TOTEM_COUNTER_BESIDE_HOTBAR = -300.0;
 
 	private BuiltinMods() {
 	}
 
 	public static void register(ModManager mods) {
 		mods.register(new OldAnimationsMod());
+		mods.register(new SkinLayersMod());
 		mods.register(new ForceMainHandMod());
 		mods.register(new FullbrightMod());
 		mods.register(new TimeChangerMod());
@@ -85,6 +103,10 @@ public final class BuiltinMods {
 		mods.register(new TargetIndicatorMod());
 		mods.register(new TntTimerMod());
 		mods.register(new ChunkBordersMod());
+		mods.register(new BlockOverlayMod());
+		mods.register(new HitboxesMod());
+		mods.register(new DamageTintMod());
+		mods.register(new ShinyPotsMod());
 		mods.register(new ItemPhysicsMod());
 		mods.register(new Items2DMod());
 		mods.register(new ParticlesMod());
@@ -93,6 +115,10 @@ public final class BuiltinMods {
 		mods.register(new FreeLookMod());
 		mods.register(new TapLookMod());
 		mods.register(new ZoomMod());
+		mods.register(new FovChangerMod());
+		mods.register(new HurtCamMod());
+		mods.register(new ChatMod());
+		mods.register(new AutoTextMod());
 		mods.register(new ChatTranslateMod());
 		mods.register(new HitDelayFixMod());
 		mods.register(new NoJumpDelayMod());
@@ -117,7 +143,7 @@ public final class BuiltinMods {
 		mods.register(new MemoryUsageMod(right(6)));
 		mods.register(new GameModeDisplayMod(right(7)));
 		mods.register(new NameDisplayMod(right(8)));
-		mods.register(new HealthDisplayMod(right(9)));
+		mods.register(new VitalsMod(right(9)));
 		mods.register(new PotionStatusMod(right(10)));
 		mods.register(new MinimapMod(new ScreenPosition(Anchor.TOP_RIGHT, -MARGIN, MARGIN)));
 		mods.register(new RearviewMod(new ScreenPosition(Anchor.TOP_RIGHT, -MARGIN, MARGIN)));
@@ -130,6 +156,11 @@ public final class BuiltinMods {
 		mods.register(new MusicInfoMod(left(8)));
 		mods.register(new CompassMod(new ScreenPosition(Anchor.TOP_CENTER, 0.0, MARGIN)));
 		mods.register(new SoundSubtitlesMod(new ScreenPosition(Anchor.CENTER_RIGHT, -MARGIN, 0.0)));
+		mods.register(new AppleSkinMod());
+		mods.register(new ItemCounterMod(new ScreenPosition(Anchor.BOTTOM_CENTER, ITEM_COUNTER_BESIDE_HOTBAR, -MARGIN)));
+		mods.register(new PotionCounterMod(new ScreenPosition(Anchor.BOTTOM_CENTER, POTION_COUNTER_BESIDE_HOTBAR, -MARGIN)));
+		mods.register(new TotemCounterMod(new ScreenPosition(Anchor.BOTTOM_CENTER, TOTEM_COUNTER_BESIDE_HOTBAR, -MARGIN)));
+		mods.register(new ItemTrackerMod(left(9)));
 	}
 
 	private static ScreenPosition left(int row) {

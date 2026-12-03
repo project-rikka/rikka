@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.PlayerChatMessage;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import sh.rikka.client.mods.chat.ChatHooks;
 import sh.rikka.client.mods.translate.ChatTranslateHooks;
 
 @Mixin(ChatListener.class)
@@ -22,6 +23,7 @@ abstract class ChatListenerMixin {
 	) {
 		Component decorated = original.call(chatType, content);
 		ChatTranslateHooks.body(decorated, content, Optional.of(message.sender()));
+		ChatHooks.sender(decorated, Optional.of(message.sender()));
 		return decorated;
 	}
 
@@ -29,6 +31,7 @@ abstract class ChatListenerMixin {
 	private Component rikka$decorateDisguisedChat(ChatType.Bound chatType, Component content, Operation<Component> original) {
 		Component decorated = original.call(chatType, content);
 		ChatTranslateHooks.body(decorated, content, Optional.empty());
+		ChatHooks.sender(decorated, Optional.empty());
 		return decorated;
 	}
 }

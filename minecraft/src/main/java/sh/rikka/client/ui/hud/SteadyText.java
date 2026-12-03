@@ -16,7 +16,7 @@ public final class SteadyText {
 		return (float) Math.ceil(Rikka.textWidth(steady.toString(), size));
 	}
 
-	private static char widestDigit() {
+	public static char widestDigit() {
 		if (widestDigit == 0) {
 			char widest = '0';
 			float widestWidth = 0.0F;

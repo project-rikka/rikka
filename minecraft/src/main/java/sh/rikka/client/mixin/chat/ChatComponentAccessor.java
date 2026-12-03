@@ -12,6 +12,9 @@ public interface ChatComponentAccessor {
 	@Accessor("allMessages")
 	List<GuiMessage> rikka$allMessages();
 
+	@Accessor("trimmedMessages")
+	List<GuiMessage.Line> rikka$trimmedMessages();
+
 	@Accessor("chatScrollbarPos")
 	int rikka$chatScrollbarPos();
 
@@ -26,4 +29,7 @@ public interface ChatComponentAccessor {
 
 	@Invoker("refreshTrimmedMessages")
 	void rikka$refreshTrimmedMessages();
+
+	@Invoker("logChatMessage")
+	void rikka$logChatMessage(GuiMessage message);
 }

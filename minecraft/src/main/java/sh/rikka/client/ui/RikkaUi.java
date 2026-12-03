@@ -101,7 +101,9 @@ public final class RikkaUi {
 	private static void wearPreferences() {
 		RikkaUi ui = current;
 		if (ui != null) {
-			ui.wear(RikkaClient.preferences());
+			Preferences preferences = RikkaClient.preferences();
+			ui.wear(preferences);
+			preferences.hud().forgetThemeAccent();
 		}
 	}
 

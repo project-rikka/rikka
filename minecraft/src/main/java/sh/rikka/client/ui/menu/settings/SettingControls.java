@@ -33,6 +33,7 @@ import sh.rikka.client.core.setting.ScreenPosition;
 import sh.rikka.client.core.setting.Setting;
 import sh.rikka.client.core.setting.StringListSetting;
 import sh.rikka.client.core.setting.StringSetting;
+import sh.rikka.client.core.setting.TextBindingListSetting;
 
 public final class SettingControls implements AutoCloseable {
 	private static final int SEGMENTED_LIMIT = 3;
@@ -48,6 +49,7 @@ public final class SettingControls implements AutoCloseable {
 	private final KeyCapture capture = new KeyCapture();
 	private final ColorControl colors = new ColorControl();
 	private final TextControls texts = new TextControls();
+	private final TextBindingControl bindings = new TextBindingControl(this.capture);
 	private final RegistryControl registries = new RegistryControl();
 	private final LanguageControl languages = new LanguageControl();
 
@@ -72,6 +74,7 @@ public final class SettingControls implements AutoCloseable {
 			case PositionSetting position -> ControlPlacement.BELOW;
 			case LanguageSetting language -> ControlPlacement.BELOW;
 			case LanguageListSetting languageList -> ControlPlacement.BELOW;
+			case TextBindingListSetting bindingList -> ControlPlacement.BELOW;
 		};
 	}
 
@@ -96,12 +99,14 @@ public final class SettingControls implements AutoCloseable {
 			case PositionSetting position -> position(view, position);
 			case LanguageSetting language -> this.languages.single(view, language);
 			case LanguageListSetting languageList -> this.languages.list(view, languageList);
+			case TextBindingListSetting bindingList -> this.bindings.view(view, bindingList);
 		}
 	}
 
 	public void reset(Setting<?, ?> setting) {
 		setting.reset();
 		this.texts.forget(setting);
+		this.bindings.forget(setting);
 	}
 
 	public void forgetAll() {
@@ -110,6 +115,7 @@ public final class SettingControls implements AutoCloseable {
 		this.registries.close();
 		this.languages.close();
 		this.texts.close();
+		this.bindings.close();
 	}
 
 	@Override
@@ -199,7 +205,7 @@ public final class SettingControls implements AutoCloseable {
 				view.button(capturing ? Labels.of("key.press") : keyName(setting.get()))
 					.buttonStyle(capturing ? ButtonVariant.PRIMARY : ButtonVariant.SECONDARY)
 					.minWidth(KEY_WIDTH)
-					.onPress(context -> this.capture.toggle(setting));
+					.onPress(context -> this.capture.toggle(setting, (key, held) -> setting.set(key)));
 				if (setting.isBound() && !capturing) {
 					view.iconButton("close")
 						.tooltip(Labels.of("key.clear"))

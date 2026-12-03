@@ -1,34 +1,60 @@
 package sh.rikka.client.ui.menu.settings;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
-import sh.rikka.client.core.setting.KeybindSetting;
+import sh.rikka.client.core.setting.KeyModifier;
 
 public final class KeyCapture {
-	private @Nullable KeybindSetting target;
+	private @Nullable Object owner;
+	private @Nullable BiConsumer<InputConstants.Key, Set<KeyModifier>> sink;
+	private InputConstants.@Nullable Key pendingModifier;
 
 	public boolean isActive() {
-		return this.target != null;
+		return this.owner != null;
 	}
 
-	boolean captures(KeybindSetting setting) {
-		return this.target == setting;
+	boolean captures(Object owner) {
+		return this.owner == owner;
 	}
 
-	void toggle(KeybindSetting setting) {
-		this.target = this.target == setting ? null : setting;
+	void toggle(Object owner, BiConsumer<InputConstants.Key, Set<KeyModifier>> sink) {
+		if (this.owner == owner) {
+			cancel();
+		} else {
+			this.owner = owner;
+			this.sink = sink;
+			this.pendingModifier = null;
+		}
 	}
 
 	public void cancel() {
-		this.target = null;
+		this.owner = null;
+		this.sink = null;
+		this.pendingModifier = null;
 	}
 
-	public void accept(InputConstants.Key key) {
-		KeybindSetting captured = this.target;
-		if (captured == null) {
-			throw new IllegalStateException("no keybind is being captured");
+	public void press(InputConstants.Key key) {
+		if (KeyModifier.isModifierKey(key)) {
+			this.pendingModifier = key;
+		} else {
+			finish(key, KeyModifier.held());
 		}
-		this.target = null;
-		captured.set(key);
+	}
+
+	public void release(InputConstants.Key key) {
+		if (key.equals(this.pendingModifier)) {
+			finish(key, Set.of());
+		}
+	}
+
+	private void finish(InputConstants.Key key, Set<KeyModifier> modifiers) {
+		BiConsumer<InputConstants.Key, Set<KeyModifier>> captured = this.sink;
+		if (captured == null) {
+			throw new IllegalStateException("no key is being captured");
+		}
+		cancel();
+		captured.accept(key, modifiers);
 	}
 }

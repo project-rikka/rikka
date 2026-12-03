@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import os.rikka.TextDocument;
 import sh.rikka.client.core.mod.Category;
+import sh.rikka.client.core.mod.HudKind;
 import sh.rikka.client.core.mod.Mod;
 import sh.rikka.client.service.music.Track;
 
@@ -21,6 +22,7 @@ public final class MenuState {
 	private int position;
 	private Optional<Category> category = Optional.empty();
 	private @Nullable TrackFilter trackFilter;
+	private HudKind hudKind = HudKind.RIKKA;
 
 	private record TrackFilter(String query, List<Track> source, List<Track> shown) {
 	}
@@ -56,6 +58,14 @@ public final class MenuState {
 		if (canGoForward()) {
 			this.position++;
 		}
+	}
+
+	public HudKind hudKind() {
+		return this.hudKind;
+	}
+
+	public void setHudKind(HudKind kind) {
+		this.hudKind = kind;
 	}
 
 	public Optional<Category> category() {

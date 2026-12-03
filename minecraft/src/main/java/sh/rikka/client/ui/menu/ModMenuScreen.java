@@ -218,8 +218,19 @@ public final class ModMenuScreen extends RikkaScreen {
 		if (event.isEscape()) {
 			capture.cancel();
 		} else {
-			capture.accept(InputConstants.getKey(event));
+			capture.press(InputConstants.getKey(event));
 		}
+		refresh();
+		return true;
+	}
+
+	@Override
+	public boolean keyReleased(KeyEvent event) {
+		KeyCapture capture = this.controls.capture();
+		if (!capture.isActive() || isLeaving()) {
+			return super.keyReleased(event);
+		}
+		capture.release(InputConstants.getKey(event));
 		refresh();
 		return true;
 	}
@@ -230,7 +241,7 @@ public final class ModMenuScreen extends RikkaScreen {
 		if (!capture.isActive() || isLeaving() || event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
 			return super.mouseClicked(event, doubleClick);
 		}
-		capture.accept(InputConstants.Type.MOUSE.getOrCreate(event.button()));
+		capture.press(InputConstants.Type.MOUSE.getOrCreate(event.button()));
 		refresh();
 		return true;
 	}
