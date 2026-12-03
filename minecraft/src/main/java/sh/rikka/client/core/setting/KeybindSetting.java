@@ -51,8 +51,12 @@ public final class KeybindSetting extends Setting<InputConstants.Key, KeybindSet
 	}
 
 	public boolean isDown() {
+		return Minecraft.getInstance().gui.screen() == null && isHeld();
+	}
+
+	public boolean isHeld() {
 		InputConstants.Key key = this.value;
-		if (key.equals(InputConstants.UNKNOWN) || Minecraft.getInstance().gui.screen() != null) {
+		if (key.equals(InputConstants.UNKNOWN)) {
 			return false;
 		}
 		return switch (key.getType()) {

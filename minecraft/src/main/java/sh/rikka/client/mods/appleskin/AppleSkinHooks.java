@@ -1,10 +1,8 @@
 package sh.rikka.client.mods.appleskin;
 
 import java.util.Optional;
-import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
@@ -76,9 +74,5 @@ public final class AppleSkinHooks {
 		}
 		FoodValues food = FoodValues.of(stack);
 		return food == null ? vanilla : Optional.of(new FoodTooltip(food));
-	}
-
-	public static ClientTooltipComponent tooltipComponent(TooltipComponent component, Function<TooltipComponent, ClientTooltipComponent> vanilla) {
-		return component instanceof FoodTooltip food ? new FoodTooltipComponent(food) : vanilla.apply(component);
 	}
 }

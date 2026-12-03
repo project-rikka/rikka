@@ -7,22 +7,16 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 final class ProfileStore {
-	private static final Logger LOGGER = LoggerFactory.getLogger(ProfileStore.class);
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 	private static final String EXTENSION = ".json";
 	private static final String PROFILES = "profiles";
@@ -67,7 +61,7 @@ final class ProfileStore {
 	}
 
 	void write(String name, JsonObject document) throws IOException {
-		writeAtomically(file(name), GSON.toJson(document));
+		writeText(file(name), GSON.toJson(document));
 	}
 
 	void delete(String name) throws IOException {
@@ -90,7 +84,7 @@ final class ProfileStore {
 		JsonObject document = readObject(this.state).orElseGet(JsonObject::new);
 		document.addProperty(ACTIVE_PROFILE, active);
 		document.add(PREFERENCES, preferences.deepCopy());
-		writeAtomically(this.state, GSON.toJson(document));
+		writeText(this.state, GSON.toJson(document));
 	}
 
 	private Path file(String name) {
@@ -102,33 +96,16 @@ final class ProfileStore {
 			if (JsonParser.parseString(Files.readString(file)) instanceof JsonObject object) {
 				return Optional.of(object);
 			}
-			backUp(file, "expected a JSON object");
+			AtomicFiles.moveAside(file, "expected a JSON object");
 		} catch (NoSuchFileException failure) {
 			return Optional.empty();
 		} catch (CharacterCodingException | JsonParseException failure) {
-			backUp(file, failure.toString());
+			AtomicFiles.moveAside(file, failure.toString());
 		}
 		return Optional.empty();
 	}
 
-	private static void backUp(Path file, String reason) throws IOException {
-		Path backup = file.resolveSibling(file.getFileName() + "." + System.currentTimeMillis() + ".corrupt");
-		Files.move(file, backup);
-		LOGGER.warn("moved unreadable {} to {}: {}", file, backup, reason);
-	}
-
-	private static void writeAtomically(Path target, String text) throws IOException {
-		Path directory = target.getParent();
-		Files.createDirectories(directory);
-		Path temporary = Files.createTempFile(directory, target.getFileName().toString(), ".tmp");
-		try {
-			Files.writeString(temporary, text);
-			try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
-				channel.force(true);
-			}
-			Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-		} finally {
-			Files.deleteIfExists(temporary);
-		}
+	private static void writeText(Path target, String text) throws IOException {
+		AtomicFiles.write(target, temporary -> Files.writeString(temporary, text));
 	}
 }

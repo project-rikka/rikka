@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3x2fStack;
 import org.joml.Vector2f;
+import org.jspecify.annotations.Nullable;
 
 public final class HudCanvas {
 	private static final float ITEM_SIZE = 16.0F;
@@ -36,6 +37,10 @@ public final class HudCanvas {
 	}
 
 	public void item(ItemStack stack, float x, float y, float size) {
+		item(stack, x, y, size, null);
+	}
+
+	public void item(ItemStack stack, float x, float y, float size, @Nullable String countText) {
 		if (stack.isEmpty()) {
 			return;
 		}
@@ -46,7 +51,7 @@ public final class HudCanvas {
 			pose.translate(x, y);
 			pose.scale(size / ITEM_SIZE);
 			graphics.item(stack, 0, 0);
-			graphics.itemDecorations(Minecraft.getInstance().font, stack, 0, 0);
+			graphics.itemDecorations(Minecraft.getInstance().font, stack, 0, 0, countText);
 		} finally {
 			pose.popMatrix();
 		}

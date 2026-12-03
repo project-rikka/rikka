@@ -1,4 +1,4 @@
-package sh.rikka.client.mixin.appleskin;
+package sh.rikka.client.mixin.hook;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -7,7 +7,7 @@ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import sh.rikka.client.mods.appleskin.AppleSkinHooks;
+import sh.rikka.client.render.gui.TooltipImage;
 
 @Mixin(GuiGraphicsExtractor.class)
 abstract class GuiGraphicsExtractorMixin {
@@ -18,7 +18,7 @@ abstract class GuiGraphicsExtractorMixin {
 			target = "Lnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipComponent;create(Lnet/minecraft/world/inventory/tooltip/TooltipComponent;)Lnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipComponent;"
 		)
 	)
-	private static ClientTooltipComponent rikka$foodTooltip(TooltipComponent component, Operation<ClientTooltipComponent> original) {
-		return AppleSkinHooks.tooltipComponent(component, vanilla -> original.call(vanilla));
+	private static ClientTooltipComponent rikka$tooltipImage(TooltipComponent component, Operation<ClientTooltipComponent> original) {
+		return component instanceof TooltipImage image ? image.client() : original.call(component);
 	}
 }

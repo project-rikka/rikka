@@ -45,6 +45,9 @@ import sh.rikka.client.mods.mechanic.SnapTapMod;
 import sh.rikka.client.mods.minimap.MinimapMod;
 import sh.rikka.client.mods.motionblur.MotionBlurMod;
 import sh.rikka.client.mods.potion.PotionStatusMod;
+import sh.rikka.client.mods.preview.ContainerPeekMod;
+import sh.rikka.client.mods.preview.ShulkerPreviewMod;
+import sh.rikka.client.mods.preview.memory.ContainerMemory;
 import sh.rikka.client.mods.appleskin.AppleSkinMod;
 import sh.rikka.client.mods.counter.ItemCounterMod;
 import sh.rikka.client.mods.counter.PotionCounterMod;
@@ -56,6 +59,7 @@ import sh.rikka.client.mods.rearview.RearviewMod;
 import sh.rikka.client.mods.skinlayers.SkinLayersMod;
 import sh.rikka.client.mods.subtitles.SoundSubtitlesMod;
 import sh.rikka.client.mods.chat.ChatMod;
+import sh.rikka.client.mods.tooltip.ScrollableTooltipsMod;
 import sh.rikka.client.mods.translate.ChatTranslateMod;
 import sh.rikka.client.mods.visual.BloodParticleMod;
 import sh.rikka.client.mods.visual.BlockOverlayMod;
@@ -85,11 +89,12 @@ public final class BuiltinMods {
 	private static final double ITEM_COUNTER_BESIDE_HOTBAR = 230.0;
 	private static final double POTION_COUNTER_BESIDE_HOTBAR = 340.0;
 	private static final double TOTEM_COUNTER_BESIDE_HOTBAR = -300.0;
+	private static final double CONTAINER_PEEK_RIGHT_OF_CENTER = 150.0;
 
 	private BuiltinMods() {
 	}
 
-	public static void register(ModManager mods) {
+	public static void register(ModManager mods, ContainerMemory containers) {
 		mods.register(new OldAnimationsMod());
 		mods.register(new SkinLayersMod());
 		mods.register(new ForceMainHandMod());
@@ -124,6 +129,8 @@ public final class BuiltinMods {
 		mods.register(new NoJumpDelayMod());
 		mods.register(new SnapTapMod());
 		mods.register(new QuickSwitchMod());
+		mods.register(new ScrollableTooltipsMod());
+		mods.register(new ShulkerPreviewMod(containers));
 		mods.register(new StreamerModeMod());
 		mods.register(new BoostMod());
 		mods.register(new FpsDisplayMod(left(0)));
@@ -161,6 +168,7 @@ public final class BuiltinMods {
 		mods.register(new PotionCounterMod(new ScreenPosition(Anchor.BOTTOM_CENTER, POTION_COUNTER_BESIDE_HOTBAR, -MARGIN)));
 		mods.register(new TotemCounterMod(new ScreenPosition(Anchor.BOTTOM_CENTER, TOTEM_COUNTER_BESIDE_HOTBAR, -MARGIN)));
 		mods.register(new ItemTrackerMod(left(9)));
+		mods.register(new ContainerPeekMod(containers, new ScreenPosition(Anchor.CENTER, CONTAINER_PEEK_RIGHT_OF_CENTER, 0.0)));
 	}
 
 	private static ScreenPosition left(int row) {
