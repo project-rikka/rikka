@@ -7,8 +7,6 @@
   stdenv,
   symlinkJoin,
   mold-unwrapped,
-  cmake,
-  perl,
   pkg-config,
   wayland-scanner,
   mesa,
@@ -29,6 +27,8 @@
 
 let
   muslPkgs = pkgsCross.musl64;
+
+  windowsPkgs = pkgsCross.mingw-ucrt-x86_64;
 
   runtime = callPackage ./dist/runtime.nix { };
 in
@@ -52,8 +52,12 @@ rec {
   windows = callPackage ./packages/llvm-mingw.nix { };
 
   windowsRuntime = callPackage ./dist/windows-runtime.nix {
-    inherit (pkgsCross.ucrt64) spirv-tools;
+    inherit (windowsPkgs) spirv-tools;
   };
+
+  windowsOpus = windowsPkgs.libopus.overrideAttrs (previous: {
+    mesonFlags = previous.mesonFlags ++ [ (lib.mesonOption "default_library" "static") ];
+  });
 
   rustPinned = (lib.importTOML ../rust-toolchain.toml).toolchain;
 
@@ -86,8 +90,6 @@ rec {
   rustBindings = callPackage ./packages/pipewire-bindings.nix { };
 
   nativeBuildInputs = [
-    cmake
-    perl
     pkg-config
     wayland-scanner
   ];

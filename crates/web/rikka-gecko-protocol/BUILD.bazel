@@ -2,6 +2,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "rikka-gecko-protocol",
+    target_compatible_with = ["@platforms//os:linux"],
     visibility = [
         "//crates:__subpackages__",
     ],

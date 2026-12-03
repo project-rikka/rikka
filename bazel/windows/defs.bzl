@@ -79,6 +79,7 @@ def _windows_resource_impl(ctx):
         ],
         inputs = [script] + inputs,
         outputs = [resource],
+        env = {"PATH": NIX["path"]},
         mnemonic = "WindowsResource",
         progress_message = "Compiling the Windows resources of %{label}",
     )

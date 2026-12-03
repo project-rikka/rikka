@@ -12,7 +12,6 @@
   libxkbcommon,
   mesa,
   pam,
-  pipewire,
   seatd,
   shader-slang,
   systemdLibs,
@@ -23,6 +22,8 @@
 
 let
   ffmpeg = callPackage ../packages/ffmpeg.nix { };
+
+  pipewire = callPackage ../packages/pipewire.nix { };
 
   shippedMesaBackends = builtins.unsafeDiscardStringContext "${mesa}/lib/gbm";
 

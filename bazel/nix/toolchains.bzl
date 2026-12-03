@@ -41,6 +41,8 @@ def _rust_environment(nix):
 
 def _windows_environment(nix):
     return {
+        "OPUS_LIB_DIR": nix["windows"]["opus"],
+        "OPUS_LIB_STATIC": "true",
         "PATH": nix["path"],
         "SOURCE_DATE_EPOCH": "0",
         "VERGEN_IDEMPOTENT": "1",
