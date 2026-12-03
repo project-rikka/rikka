@@ -21,6 +21,7 @@ waiting = "正在等待第一帧…"
 
 [ade.terminal]
 title = "终端"
+entering = "正在进入 flake 的开发 shell…"
 
 [ade.sidebar]
 files = "文件"

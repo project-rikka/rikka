@@ -21,6 +21,7 @@ waiting = "Waiting for the first frame…"
 
 [ade.terminal]
 title = "Terminal"
+entering = "Entering the flake's dev shell…"
 
 [ade.sidebar]
 files = "Files"

@@ -21,6 +21,7 @@ waiting = "最初のフレームを待っています…"
 
 [ade.terminal]
 title = "端末"
+entering = "flake の開発シェルに入っています…"
 
 [ade.sidebar]
 files = "ファイル"

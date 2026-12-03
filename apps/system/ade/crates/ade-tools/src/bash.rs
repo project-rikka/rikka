@@ -1,11 +1,15 @@
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use rikka_agent::{Function, Reply};
 use rikka_file_edit::Files;
 use rikka_llm::{Tool, Value, json};
 use rikka_prompt::{Facts, Prompt};
+use rikka_sync::Mutex;
 use serde::Deserialize;
 
+use crate::dev_shell::{DevShell, Entered};
+use crate::environment::Environment;
 use crate::error::Result;
 use crate::jobs::Jobs;
 use crate::known;
@@ -27,6 +31,7 @@ pub(crate) struct Bash {
     pub(crate) jobs: Jobs,
     pub(crate) logs: Logs,
     pub(crate) machine: Option<Arc<dyn Machine>>,
+    pub(crate) told_failure: Mutex<Option<Arc<str>>>,
 }
 
 pub(crate) fn declare(bash: Bash, prompt: &Prompt, facts: &Facts) -> Result<Function> {
@@ -56,16 +61,50 @@ impl Bash {
         let args: Args =
             serde_json::from_value(input).map_err(|error| format!("invalid arguments: {error}"))?;
 
-        let entry = self.enter().await?;
-        let unavailable = entry
-            .as_deref()
-            .and_then(Entry::unavailable)
-            .map(str::to_owned);
-        let reply = self.command(limits, args, entry).await?;
-        Ok(match unavailable {
-            Some(reason) => reply.prefaced(&format!("({reason})\n\n")),
-            None => reply,
+        let timeout = limits.timeout(args.timeout);
+        let began = Instant::now();
+        let developing = async {
+            match DevShell::of(self.files.root()) {
+                Some(dev_shell) => tokio::time::timeout(timeout, dev_shell.enter())
+                    .await
+                    .map(Some),
+                None => Ok(None),
+            }
+        };
+        let (entry, entered) = tokio::join!(self.enter(), developing);
+        let entry = entry?;
+        let mut preface = String::new();
+        if let Some(reason) = entry.as_deref().and_then(Entry::unavailable) {
+            preface.push_str(&format!("({reason})\n\n"));
+        }
+        let environment = match entered {
+            Ok(None) => None,
+            Ok(Some(Entered::Developed(environment))) => Some(environment),
+            Ok(Some(Entered::Failed(reason))) => {
+                preface.push_str(&self.outside(&reason));
+                None
+            }
+            Err(_) => return Ok(replied(still_evaluating(timeout), true, None)),
+        };
+        let remaining = timeout.saturating_sub(began.elapsed());
+        let reply = self
+            .command(limits, args, remaining, environment.as_deref(), entry)
+            .await?;
+        Ok(match preface.is_empty() {
+            true => reply,
+            false => reply.prefaced(&preface),
         })
+    }
+
+    fn outside(&self, reason: &Arc<str>) -> String {
+        let mut told = self.told_failure.lock();
+        if told.as_ref().is_some_and(|told| Arc::ptr_eq(told, reason)) {
+            return String::from(
+                "(ran outside the flake's dev shell, which failed to evaluate)\n\n",
+            );
+        }
+        *told = Some(Arc::clone(reason));
+        format!("(ran outside the flake's dev shell, which failed to evaluate:\n{reason})\n\n")
     }
 
     async fn enter(&self) -> std::result::Result<Option<Box<dyn Entry>>, String> {
@@ -82,6 +121,8 @@ impl Bash {
         &self,
         limits: Limits,
         args: Args,
+        timeout: Duration,
+        environment: Option<&Environment>,
         entry: Option<Box<dyn Entry>>,
     ) -> std::result::Result<Reply, String> {
         let room = limits.output();
@@ -92,6 +133,7 @@ impl Bash {
             CommandSpec {
                 command: &args.command,
                 at: self.files.root(),
+                environment,
                 entry,
                 log: log.clone(),
             },
@@ -108,7 +150,6 @@ impl Bash {
             return Ok(Reply::new(started(id, log.as_ref())));
         }
 
-        let timeout = limits.timeout(args.timeout);
         let Some(ended) = running.wait_timeout(timeout).await else {
             if waits_only(&args.command) {
                 kill_guard.disarm();
@@ -248,6 +289,14 @@ fn handed(id: u64, elapsed_ms: u128, output: Option<&str>, log: Option<&Log>) ->
         Some(output) => format!("{handed}{where_it_goes} What it had printed by then:\n{output}"),
         None => format!("{handed}{where_it_goes}"),
     }
+}
+
+fn still_evaluating(timeout: Duration) -> String {
+    format!(
+        "the flake's dev shell was still being evaluated after {}ms, so the command did not run; \
+         run it again to keep waiting.",
+        timeout.as_millis()
+    )
 }
 
 fn cut(reason: &str, output: &str) -> String {

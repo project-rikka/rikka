@@ -47,6 +47,11 @@ impl Options {
         self
     }
 
+    pub fn env(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.env.push((name.into(), value.into()));
+        self
+    }
+
     pub fn working_directory(mut self, at: impl Into<PathBuf>) -> Self {
         self.working_directory = Some(at.into());
         self

@@ -18,6 +18,7 @@ use std::time::Duration;
 use ade_chat::{Draft, Drafts, Models, Offers, Picking, Transcript};
 use ade_mcp::Hub;
 use ade_thread::{Attachment, Store, Summary, Thread};
+use ade_tools::Entered;
 use rikka_app::prelude::*;
 use rikka_assist::Apps;
 use rikka_llm::Trouble;
@@ -259,6 +260,10 @@ impl Project {
 
     pub(super) fn terminal_report(&mut self, serial: u64, report: Report) {
         self.terminals.report(serial, report);
+    }
+
+    pub(super) fn terminal_entered(&mut self, serial: u64, entered: Entered) {
+        self.terminals.entered(serial, entered);
     }
 
     pub(super) fn viewer(&mut self, act: impl FnOnce(&mut Viewer, &Git)) {

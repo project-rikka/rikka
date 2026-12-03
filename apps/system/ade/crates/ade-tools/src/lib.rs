@@ -1,8 +1,10 @@
 mod answers;
 mod ask;
 mod bash;
+mod dev_shell;
 mod docs;
 mod edit;
+mod environment;
 mod error;
 mod facts;
 mod file_access;
@@ -27,12 +29,15 @@ mod tool_search;
 mod toolbox;
 mod toolbox_base;
 mod toolbox_builder;
+mod unseen;
 mod view;
 mod words;
 mod write;
 
 pub use answers::{AnsweredQuestion, Answers};
+pub use dev_shell::{DevShell, Entered};
 pub use docs::{ASK, BASH, COMPUTER, EDIT, JOB, TOOL_SEARCH, VIEW, WRITE, facts, naming};
+pub use environment::{Change, Environment};
 pub use error::{Error, Result};
 pub use facts::facts_for;
 pub use jobs::{Job, Jobs, Kind, On, State, Ticket, Writer};
