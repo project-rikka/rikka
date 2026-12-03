@@ -42,7 +42,6 @@ public final class PotionStatusMod extends HudMod {
 	private static final float TIME_SIZE = 11.0F;
 	private static final float BAR_HEIGHT = 2.0F;
 	private static final float BAR_GAP = 3.0F;
-	private static final float TRACK_OPACITY = 0.3F;
 	private static final float MIN_WIDTH = 130.0F;
 	private static final float PULSE_GROWTH = 0.18F;
 	private static final float BLINK_FLOOR = 0.35F;
@@ -247,13 +246,12 @@ public final class PotionStatusMod extends HudMod {
 
 	private static void bar(View view, HudLook look, float fill, float width) {
 		view.box(() -> {
-				look.mutedMark(view.box(() -> {
+				look.faintMark(view.box(() -> {
 					}))
 					.position(0.0F, 0.0F)
 					.width(width)
 					.height(BAR_HEIGHT)
-					.cornerRadius(BAR_HEIGHT / 2.0F)
-					.opacity(TRACK_OPACITY);
+					.cornerRadius(BAR_HEIGHT / 2.0F);
 				look.mark(view.box(() -> {
 					}))
 					.position(0.0F, 0.0F)

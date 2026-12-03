@@ -23,6 +23,7 @@ public final class HudLook implements AutoCloseable {
 	private static final Color WHITE = new Color(1.0F, 1.0F, 1.0F, 1.0F);
 	private static final float SHADOW_DROP = 0.2F;
 	private static final float MUTED = 0.65F;
+	private static final float FAINT = 0.2F;
 	private static final int FLOW_SEGMENTS = 4;
 
 	private final HudPreset preset;
@@ -122,6 +123,10 @@ public final class HudLook implements AutoCloseable {
 
 	public Element mutedMark(Element box) {
 		return marked(box, MUTED);
+	}
+
+	public Element faintMark(Element box) {
+		return marked(box, FAINT);
 	}
 
 	private Element marked(Element box, float share) {
