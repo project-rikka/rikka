@@ -7,6 +7,7 @@ pub mod extensions;
 pub mod links;
 pub mod network;
 pub mod notifications;
+pub mod restyle;
 pub mod storage;
 pub mod user_content;
 pub mod view;

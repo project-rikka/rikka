@@ -149,6 +149,17 @@ impl Color {
     pub fn is_transparent(self) -> bool {
         self.a <= 0.0
     }
+
+    #[must_use]
+    pub fn relative_luminance(self) -> f32 {
+        crate::srgb::luminance([self.r, self.g, self.b].map(crate::srgb::to_linear))
+    }
+
+    #[must_use]
+    pub fn contrast_ratio(self, other: Self) -> f32 {
+        let (first, second) = (self.relative_luminance(), other.relative_luminance());
+        (first.max(second) + 0.05) / (first.min(second) + 0.05)
+    }
 }
 
 impl Default for Color {

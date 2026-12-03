@@ -114,6 +114,7 @@ pub struct Window<S: State> {
     focus: Option<Handler>,
     blur: Option<Handler>,
     language: Option<Handler>,
+    theme_change: Option<Handler<(Theme,)>>,
     close: Option<Handler>,
     shape: Option<Handler<(WindowShape,)>>,
     open_handler: Option<Handler<(LaunchRequest,)>>,
@@ -133,6 +134,7 @@ impl<S: State> Window<S> {
             focus: None,
             blur: None,
             language: None,
+            theme_change: None,
             close: None,
             shape: None,
             open_handler: None,
@@ -230,6 +232,11 @@ impl<S: State> Window<S> {
         self
     }
 
+    pub fn on_theme_change<M>(mut self, changed: impl IntoHandler<(Theme,), (), M>) -> Self {
+        self.theme_change = Some(changed.into_handler());
+        self
+    }
+
     pub fn on_close_request<M>(mut self, close: impl IntoHandler<(), (), M>) -> Self {
         self.close = Some(close.into_handler());
         self
@@ -271,6 +278,8 @@ pub(crate) struct WindowHandlers {
     pub(crate) blur: Option<Handler>,
     #[cfg(unix)]
     pub(crate) language: Option<Handler>,
+    #[cfg(unix)]
+    pub(crate) theme_change: Option<Handler<(Theme,)>>,
     pub(crate) shape: Option<Handler<(WindowShape,)>>,
     pub(crate) open_handler: Option<Handler<(LaunchRequest,)>>,
     pub(crate) closing: Closing,
@@ -317,6 +326,7 @@ impl<S: State> Window<S> {
             focus,
             blur,
             language,
+            theme_change,
             close,
             shape,
             open_handler,
@@ -328,7 +338,7 @@ impl<S: State> Window<S> {
             bindings,
         } = self;
         #[cfg(windows)]
-        drop(language);
+        drop((language, theme_change));
         let window_title = WindowTitle::default();
         let content = Content {
             start,
@@ -345,6 +355,8 @@ impl<S: State> Window<S> {
             blur,
             #[cfg(unix)]
             language,
+            #[cfg(unix)]
+            theme_change,
             shape,
             open_handler,
             closing: Closing::hooked(close),

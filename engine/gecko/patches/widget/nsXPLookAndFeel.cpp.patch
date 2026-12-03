@@ -1,0 +1,40 @@
+diff --git a/widget/nsXPLookAndFeel.cpp b/widget/nsXPLookAndFeel.cpp
+--- a/widget/nsXPLookAndFeel.cpp
++++ b/widget/nsXPLookAndFeel.cpp
+@@ -977,8 +977,11 @@
+   if (aScheme == ColorScheme::Dark) {
+     nsAutoCString darkPrefName(prefName);
+     darkPrefName.Append(".dark");
+-    if (NS_SUCCEEDED(GetPrefColor(darkPrefName.get(), aResult))) {
+-      return NS_OK;
++    nsAutoCString darkColor;
++    if (NS_SUCCEEDED(Preferences::GetCString(darkPrefName.get(), darkColor))) {
++      return ServoCSSParser::ComputeColor(nullptr, darkColor, &aResult)
++                 ? NS_OK
++                 : NS_ERROR_FAILURE;
+     }
+   }
+   return GetPrefColor(prefName, aResult);
+@@ -1005,10 +1008,22 @@
+   return NS_OK;
+ }
+ 
++static bool ResistsFingerprintingWithStandins() {
++  return nsContentUtils::ShouldResistFingerprinting(
++      "theme colors would reveal the embedder's theme, so RFP keeps the "
++      "stand-ins",
++      RFPTarget::UseStandinsForNativeColors);
++}
++
+ Maybe<nscolor> nsXPLookAndFeel::GetUncachedColor(ColorID aID,
+                                                  ColorScheme aScheme,
+                                                  UseStandins aUseStandins) {
+   if (aUseStandins == UseStandins::Yes) {
++    nscolor themed;
++    if (!ResistsFingerprintingWithStandins() &&
++        NS_SUCCEEDED(GetColorFromPref(aID, aScheme, themed))) {
++      return Some(themed);
++    }
+     return Some(GetStandinForNativeColor(aID, aScheme));
+   }
+   nscolor r;

@@ -1,4 +1,4 @@
-use rikka_types::{Color, srgb};
+use rikka_types::Color;
 
 use crate::ansi::{Ansi, Hues, Ink};
 use crate::builtin::{self, builtin_theme};
@@ -223,7 +223,7 @@ pub(crate) fn overlay(variant: Variant) -> Color {
 const AA: f32 = 4.5;
 
 pub(crate) fn preferred_text(fill: Color, preferred: Color, alternative: Color) -> Color {
-    if contrast_ratio(fill, preferred) >= AA {
+    if fill.contrast_ratio(preferred) >= AA {
         preferred
     } else {
         contrasting_text(fill, preferred, alternative)
@@ -231,8 +231,8 @@ pub(crate) fn preferred_text(fill: Color, preferred: Color, alternative: Color) 
 }
 
 pub(crate) fn contrasting_text(fill: Color, a: Color, b: Color) -> Color {
-    let ratio_a = contrast_ratio(fill, a);
-    let ratio_b = contrast_ratio(fill, b);
+    let ratio_a = fill.contrast_ratio(a);
+    let ratio_b = fill.contrast_ratio(b);
     let (best, best_ratio) = if ratio_a >= ratio_b {
         (a, ratio_a)
     } else {
@@ -240,19 +240,9 @@ pub(crate) fn contrasting_text(fill: Color, a: Color, b: Color) -> Color {
     };
     if best_ratio >= AA {
         best
-    } else if contrast_ratio(fill, Color::BLACK) >= contrast_ratio(fill, Color::WHITE) {
+    } else if fill.contrast_ratio(Color::BLACK) >= fill.contrast_ratio(Color::WHITE) {
         Color::BLACK
     } else {
         Color::WHITE
     }
-}
-
-fn contrast_ratio(a: Color, b: Color) -> f32 {
-    let (la, lb) = (relative_luminance(a), relative_luminance(b));
-    let (lighter, darker) = if la > lb { (la, lb) } else { (lb, la) };
-    (lighter + 0.05) / (darker + 0.05)
-}
-
-fn relative_luminance(color: Color) -> f32 {
-    srgb::luminance([color.r, color.g, color.b].map(srgb::to_linear))
 }

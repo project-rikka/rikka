@@ -51,6 +51,36 @@ pub(crate) struct Ink {
 }
 
 impl Ansi {
+    #[must_use]
+    pub fn red(&self) -> Color {
+        self.colors[RED]
+    }
+
+    #[must_use]
+    pub fn green(&self) -> Color {
+        self.colors[GREEN]
+    }
+
+    #[must_use]
+    pub fn yellow(&self) -> Color {
+        self.colors[YELLOW]
+    }
+
+    #[must_use]
+    pub fn blue(&self) -> Color {
+        self.colors[BLUE]
+    }
+
+    #[must_use]
+    pub fn magenta(&self) -> Color {
+        self.colors[MAGENTA]
+    }
+
+    #[must_use]
+    pub fn cyan(&self) -> Color {
+        self.colors[CYAN]
+    }
+
     pub(crate) fn derive(hues: &Hues, ink: &Ink, variant: Variant) -> Ansi {
         let (step, floor, ceiling) = if variant.is_dark() {
             (BRIGHT_STEP, 0.0, HUE_CEILING)

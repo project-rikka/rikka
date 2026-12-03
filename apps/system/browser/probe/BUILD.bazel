@@ -1,0 +1,17 @@
+load("//bazel/rust:defs.bzl", "rikka_binary")
+
+rikka_binary(
+    name = "page-theme-probe",
+    compile_data = ["scripts/metrics.js"],
+    gecko = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//apps/system/browser/crates/browser-restyle",
+        "//crates/graphics/rikka-theme",
+        "//crates/web/rikka-web",
+        "@crates//:clap",
+        "@crates//:futures-util",
+        "@crates//:serde_json",
+        "@crates//:tokio",
+    ],
+)

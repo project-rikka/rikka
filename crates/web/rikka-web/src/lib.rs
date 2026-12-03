@@ -6,6 +6,7 @@ mod notifications;
 mod outbox;
 mod preferences;
 mod process;
+mod restyle;
 mod runtime;
 mod session;
 mod sign_in;
@@ -25,10 +26,12 @@ pub use extensions::{
 pub use notifications::Notification;
 pub use preferences::{
     Autoplay, ColorScheme, CookiePolicy, DnsOverHttps, Endpoint, HttpsOnly, Locales, ManualProxy,
-    PermissionDefault, Pref, Preferences, Proxy, SitePermission, Spellcheck, TrackingProtection,
+    PermissionDefault, Pref, Preferences, Proxy, SitePermission, Spellcheck, SystemAppearance,
+    SystemColors, TrackingProtection,
 };
 pub use process::profile::Profile;
 pub use process::supervise::{Exit, wait_for_closed_runtimes};
+pub use restyle::Restyler;
 pub use runtime::{OpenWindowRequest, Runtime, RuntimeBuilder, RuntimeEvent};
 pub use session::{
     Alert, AllowPopup, AllowRedirect, Button, ButtonLabel, Check, Choose, CloseReason, Confirm,

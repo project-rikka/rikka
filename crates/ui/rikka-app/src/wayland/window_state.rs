@@ -1,5 +1,6 @@
 use rikka_blur::SurfaceRegions;
 use rikka_instance::LaunchRequest;
+use rikka_theme::Theme;
 use rikka_types::{Color, Size};
 use rikka_ui::{Command, Handler, Ui, WindowChrome, WindowRef, WindowRequest, request_window};
 use rikka_wayland::{Configures, Scale};
@@ -33,6 +34,7 @@ pub(crate) struct WindowState {
     pub(crate) focus: Option<Handler>,
     pub(crate) blur: Option<Handler>,
     language: Option<Handler>,
+    theme_change: Option<Handler<(Theme,)>>,
     pub(crate) closing: Closing,
     pub(crate) incoming: Configuring,
     pub(crate) arrived: Option<Configured>,
@@ -98,6 +100,7 @@ impl WindowState {
             focus: hooks.focus,
             blur: hooks.blur,
             language: hooks.language,
+            theme_change: hooks.theme_change,
             closing: hooks.closing,
             incoming: Configuring::default(),
             arrived: None,
@@ -349,6 +352,12 @@ impl WindowState {
         self.toplevel.set_title(title.as_str());
         self.chrome.title = title;
         set_chrome(ui, self.chrome.clone());
+    }
+
+    pub(crate) fn rethemed(&self, theme: &Theme) -> Option<Handler> {
+        let theme = theme.clone();
+        let hook = self.theme_change.clone()?;
+        Some(hook.map(move |()| (theme.clone(),)))
     }
 
     pub(crate) fn relabel(&mut self, ui: &mut Ui) -> Option<Handler> {

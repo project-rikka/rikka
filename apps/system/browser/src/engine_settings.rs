@@ -95,6 +95,7 @@ impl Browser {
         self.engine_settings(key)
             .preferences()
             .https_only(crate::https::mode(self.preferences().https_only()))
+            .system_appearance(&self.web_appearance(key))
     }
 
     pub(crate) fn web_locales(&self, key: ProfileKey) -> Locales {
@@ -142,6 +143,9 @@ impl Browser {
                 continue;
             }
             runtime.set_preferences(&self.web_preferences(key));
+            if after.color_scheme != before.color_scheme {
+                runtime.set_restyler(self.web_restyler(key).as_ref());
+            }
             if after.page_languages != before.page_languages {
                 runtime.set_locales(&self.web_locales(key));
             }

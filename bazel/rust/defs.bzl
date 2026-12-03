@@ -113,7 +113,15 @@ def rikka_proc_macro(name, **kwargs):
     kwargs = _layout(kwargs, "src", "src/lib.rs")
     rust_proc_macro(name = name, **_crate(kwargs, cranelift = False))
 
-def rikka_binary(name, cranelift = True, **kwargs):
+def _with_gecko(kwargs):
+    return kwargs | {
+        "data": kwargs.get("data", []) + [str(_GECKO_LAUNCHER)],
+        "env": kwargs.get("env", {}) | {
+            "RIKKA_GECKO_PATH": "{}/{}".format(_GECKO_LAUNCHER.package, _GECKO_LAUNCHER.name),
+        },
+    }
+
+def rikka_binary(name, cranelift = True, gecko = False, **kwargs):
     """An executable linked with the session's RUNPATH.
 
     Its sources are `src/**/*.rs` with `src/main.rs` as the crate root unless named.
@@ -121,9 +129,12 @@ def rikka_binary(name, cranelift = True, **kwargs):
     Args:
         name: target name and the built executable's file name.
         cranelift: whether development builds use the Cranelift backend.
+        gecko: the program starts Gecko, which `RIKKA_GECKO_PATH` names through the development launcher.
         **kwargs: passed to `rust_binary`.
     """
     kwargs = _layout(kwargs, "src", "src/main.rs")
+    if gecko:
+        kwargs = _with_gecko(kwargs)
     kwargs["env"] = SHIPPED_ENV | kwargs.get("env", {})
     rust_binary(name = name, **_crate(kwargs, cranelift, linkage(executable = True, prefix = _LINK_ARG)))
 
@@ -174,12 +185,7 @@ def rikka_test(name, gpu = False, machine = False, gecko = False, shared = False
     if "data" not in kwargs:
         kwargs = kwargs | {"data": native.glob(["tests/**"], allow_empty = True, exclude = ["tests/**/*.rs"])}
     if gecko:
-        kwargs = kwargs | {
-            "data": kwargs["data"] + [str(_GECKO_LAUNCHER)],
-            "env": kwargs.get("env", {}) | {
-                "RIKKA_GECKO_PATH": "{}/{}".format(_GECKO_LAUNCHER.package, _GECKO_LAUNCHER.name),
-            },
-        }
+        kwargs = _with_gecko(kwargs)
     tags = kwargs.pop("tags", [])
     visibility = kwargs.pop("visibility", None)
     launcher_tags = tags + (_GPU_TAGS if gpu else []) + (_MACHINE_TAGS if machine else [])

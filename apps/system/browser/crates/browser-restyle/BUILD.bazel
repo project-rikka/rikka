@@ -1,0 +1,34 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "browser-restyle",
+    target_compatible_with = ["@platforms//os:linux"],
+    compile_data = glob(["scripts/*.js"]),
+    visibility = [
+        "//apps/system/browser:__subpackages__",
+    ],
+    deps = [
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-theme",
+        "//crates/web/rikka-web",
+        "@crates//:serde",
+        "@crates//:serde_json",
+    ],
+)
+
+rikka_test(
+    name = "machine",
+    gecko = True,
+    machine = True,
+    deps = [
+        ":browser-restyle",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-image",
+        "//crates/graphics/rikka-theme",
+        "//crates/web/rikka-web",
+        "@crates//:futures-channel",
+        "@crates//:futures-util",
+        "@crates//:serde_json",
+        "@crates//:tokio",
+    ],
+)

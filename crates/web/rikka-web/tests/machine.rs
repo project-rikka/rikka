@@ -8,13 +8,14 @@ use futures_channel::mpsc::UnboundedReceiver;
 use rikka_picture::{SharedGpu, Tick};
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Modifiers, Point, PointerButton, Size};
+use rikka_types::{Color, Modifiers, Point, PointerButton, Size};
 use rikka_ui::{Element, Event as UiEvent, Rendering, State, Styled, TypedUi, Ui};
 use rikka_ui_host::Resources;
 use rikka_web::{
     ChosenWith, DownloadState, DropdownItem, Event, InjectAt, Load, MessageHandler, PageState,
-    Popup, Preferences, Prompt, Runtime, RuntimeEvent, Session, SessionSettings, UserContent,
-    UserScript, World, web_view,
+    Popup, Preferences, Prompt, Restyler, Runtime, RuntimeBuilder, RuntimeEvent, Session,
+    SessionSettings, SystemAppearance, SystemColors, UserContent, UserScript, UserStyle, World,
+    web_view,
 };
 use serde_json::json;
 
@@ -52,10 +53,14 @@ fn opened_with(
     preferences: Preferences,
     settings: SessionSettings,
 ) -> (Engine, Session, UnboundedReceiver<Event>) {
-    let runtime = Runtime::builder()
-        .preferences(preferences)
-        .start()
-        .expect("the installed engine starts");
+    opened_by(Runtime::builder().preferences(preferences), settings)
+}
+
+fn opened_by(
+    builder: RuntimeBuilder,
+    settings: SessionSettings,
+) -> (Engine, Session, UnboundedReceiver<Event>) {
+    let runtime = builder.start().expect("the installed engine starts");
     let mut runtime_events = runtime.events().expect("the first to ask takes the events");
     next_matching_within(STARTUP, &mut runtime_events, |event| match event {
         RuntimeEvent::Started { .. } => Some(()),
@@ -155,6 +160,150 @@ fn replying_handler_answers_page() {
         .expect("the handler replies")
         .send(json!({"doubled": 4}));
     until_page(&session, &mut events, |page| page.title == "4");
+}
+
+fn computed(session: &Session, script: &str) -> String {
+    match block_on(session.evaluate(script, &World::Page)).expect("a page script runs") {
+        serde_json::Value::String(value) => value,
+        other => panic!("{script} gave {other}"),
+    }
+}
+
+const PROBE_COLOR: &str = "getComputedStyle(document.getElementById('probe')).color";
+const PROBE_BACKGROUND: &str = "getComputedStyle(document.getElementById('probe')).backgroundColor";
+
+#[test]
+fn user_styles_reach_open_documents() {
+    let (_runtime, session, mut events) = opened();
+    loaded(&session, &mut events, Load::html("<p id=probe>styled</p>"));
+    let unstyled = computed(&session, PROBE_COLOR);
+    session.set_user_content(
+        UserContent::new().style(UserStyle::new("tint", "#probe { color: rgb(1, 2, 3) }")),
+    );
+    assert_eq!(computed(&session, PROBE_COLOR), "rgb(1, 2, 3)");
+    session.set_user_content(UserContent::new());
+    assert_eq!(computed(&session, PROBE_COLOR), unstyled);
+}
+
+fn system_colors(canvas: Color, link: Color) -> SystemColors {
+    let gray = Color::hex(0x808080);
+    SystemColors {
+        canvas,
+        canvas_text: gray,
+        field: gray,
+        field_text: gray,
+        button: gray,
+        button_text: gray,
+        button_border: gray,
+        button_hover: gray,
+        button_active: gray,
+        gray_text: gray,
+        accent: link,
+        accent_text: gray,
+        highlight: gray,
+        highlight_text: gray,
+        link,
+        visited_link: link,
+        mark: gray,
+        mark_text: gray,
+        scrollbar: gray,
+        scrollbar_thumb: gray,
+        scrollbar_thumb_hover: gray,
+    }
+}
+
+#[test]
+fn system_colors_follow_the_embedder() {
+    let appearance = SystemAppearance {
+        dark: true,
+        colors: Some(system_colors(Color::hex(0x102030), Color::hex(0x405060))),
+    };
+    let preferences = Preferences::new().system_appearance(&appearance);
+    let (runtime, session, mut events) = opened_with(preferences, SessionSettings::new());
+    loaded(
+        &session,
+        &mut events,
+        Load::html(
+            "<meta name=color-scheme content=dark><p id=probe style='background: Canvas; color: LinkText'>colors</p>",
+        ),
+    );
+    assert_eq!(computed(&session, PROBE_BACKGROUND), "rgb(16, 32, 48)");
+    assert_eq!(computed(&session, PROBE_COLOR), "rgb(64, 80, 96)");
+    let dark = block_on(session.evaluate(
+        "matchMedia('(prefers-color-scheme: dark)').matches",
+        &World::Page,
+    ))
+    .expect("a page script runs");
+    assert_eq!(dark, json!(true));
+
+    runtime.set_preferences(&Preferences::new().system_appearance(&SystemAppearance {
+        dark: true,
+        colors: None,
+    }));
+    let after_frames = format!(
+        "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done({PROBE_BACKGROUND}))))"
+    );
+    assert_ne!(computed(&session, &after_frames), "rgb(16, 32, 48)");
+}
+
+#[test]
+fn light_system_colors_leave_dark_pages_alone() {
+    let appearance = SystemAppearance {
+        dark: false,
+        colors: Some(system_colors(Color::hex(0xf0e0d0), Color::hex(0x405060))),
+    };
+    let preferences = Preferences::new().system_appearance(&appearance);
+    let (_runtime, session, mut events) = opened_with(preferences, SessionSettings::new());
+    loaded(
+        &session,
+        &mut events,
+        Load::html(
+            "<meta name=color-scheme content=light><p id=probe style='background: Canvas'>light</p>",
+        ),
+    );
+    assert_eq!(computed(&session, PROBE_BACKGROUND), "rgb(240, 224, 208)");
+    loaded(
+        &session,
+        &mut events,
+        Load::html(
+            "<meta name=color-scheme content=dark><p id=probe style='background: Canvas'>dark</p>",
+        ),
+    );
+    assert_ne!(computed(&session, PROBE_BACKGROUND), "rgb(240, 224, 208)");
+}
+
+const RESTYLER: &str = r#"(host => {
+  let sheet = null;
+  const apply = options => {
+    sheet?.remove();
+    sheet = options ? host.addSheet(`#probe { color: ${options.color} }`, "user") : null;
+  };
+  apply(host.options);
+  return { update: apply, stop: () => apply(null), sheetChanged() {}, sheetRemoved() {} };
+})"#;
+
+fn restyler(color: &str) -> Restyler {
+    Restyler::new(RESTYLER)
+        .with_options(&json!({ "color": color }))
+        .expect("options serialize")
+}
+
+#[test]
+fn restyler_follows_its_options_in_open_documents() {
+    let builder = Runtime::builder().restyler(Some(restyler("rgb(1, 2, 3)")));
+    let (runtime, session, mut events) = opened_by(builder, SessionSettings::new());
+    loaded(
+        &session,
+        &mut events,
+        Load::html("<p id=probe>restyled</p>"),
+    );
+    assert_eq!(computed(&session, PROBE_COLOR), "rgb(1, 2, 3)");
+
+    runtime.set_restyler(Some(&restyler("rgb(4, 5, 6)")));
+    assert_eq!(computed(&session, PROBE_COLOR), "rgb(4, 5, 6)");
+
+    runtime.set_restyler(None);
+    assert_ne!(computed(&session, PROBE_COLOR), "rgb(4, 5, 6)");
 }
 
 #[test]

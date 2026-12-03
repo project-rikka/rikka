@@ -30,6 +30,7 @@ mod omnibox;
 mod overlays;
 mod page;
 mod page_services;
+mod page_theme;
 mod peek;
 mod reader;
 mod relay;

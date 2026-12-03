@@ -24,6 +24,8 @@ EXTRA_JS_MODULES += [
     "RikkaNetwork.sys.mjs",
     "RikkaPageChild.sys.mjs",
     "RikkaPageParent.sys.mjs",
+    "RikkaRestyle.sys.mjs",
+    "RikkaRestyleChild.sys.mjs",
     "RikkaSave.sys.mjs",
     "RikkaSelectParent.sys.mjs",
     "RikkaStartup.sys.mjs",

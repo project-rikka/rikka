@@ -132,12 +132,15 @@ pub(crate) fn view(shell: &Shell, tab: TabId) -> Element {
     drop(model);
     let host = crate::address::display_address(&url).host;
     let clearing = shell.overlays.site.clearing();
+    let themed_site = browser_pages::registrable_site(&url)
+        .filter(|_| shell.browser().preferences().page_theme());
     column! {
         text(host).label().semibold().no_wrap();
         connection(&security, shell.overlays.site.certificate_open());
         capture_rows(tab, capture).map(|rows| motion::unfold("capture", rows));
         permissions(shell, tab);
         data_row(shell, tab, clearing);
+        themed_site.map(|site| motion::unfold("page-theme", page_theme_row(shell, site)));
         ((zoom - 1.0).abs() > 0.001).then(|| motion::unfold("zoom", zoom_row(zoom)));
         persistent.then(settings_link);
     }
@@ -386,6 +389,20 @@ fn data_row(shell: &Shell, tab: TabId, clearing: Clearing) -> Element {
         .fill_width();
     }
     .gap(Space::SNUG)
+    .fill_width()
+    .any()
+}
+
+fn page_theme_row(shell: &Shell, site: String) -> Element {
+    let covered = !shell.browser().page_theme_excepts(&site);
+    row! {
+        text(tr!("browser.page-theme.site")).grow(1.0).min_width(0.0);
+        switch(covered).on_toggle(move |shell: &mut Shell, on: bool| {
+            shell.browser().set_page_theme_exception(&site, !on);
+        });
+    }
+    .gap(Space::SNUG)
+    .align_items(Align::Center)
     .fill_width()
     .any()
 }
