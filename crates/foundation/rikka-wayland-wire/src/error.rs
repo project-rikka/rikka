@@ -44,6 +44,8 @@ pub enum WireError {
     ForeignObject,
     #[error("outgoing buffer exceeds 4 MiB")]
     Backlog,
+    #[error("object generations are exhausted")]
+    GenerationsExhausted,
     #[error(transparent)]
     Io(#[from] io::Error),
 }

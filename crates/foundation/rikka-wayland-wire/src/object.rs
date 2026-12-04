@@ -14,7 +14,7 @@ pub struct Object {
     interface: &'static Interface,
     client: ClientId,
     id: u32,
-    generation: u32,
+    generation: u64,
     version: u32,
 }
 
@@ -22,7 +22,7 @@ impl Object {
     pub(crate) fn new(
         peer: &Rc<Peer>,
         id: u32,
-        generation: u32,
+        generation: u64,
         interface: &'static Interface,
         version: u32,
     ) -> Self {
@@ -40,7 +40,7 @@ impl Object {
         self.id
     }
 
-    pub fn generation(&self) -> u32 {
+    pub fn generation(&self) -> u64 {
         self.generation
     }
 

@@ -13,6 +13,7 @@ use crate::table::{ObjectTable, Objects};
 
 const ERROR_EVENT: u16 = 0;
 const ERROR_MESSAGE_LIMIT: usize = 1024;
+const DETACHED_GENERATION: u64 = 0;
 
 pub struct Peer {
     id: ClientId,
@@ -97,7 +98,10 @@ impl Peer {
     }
 
     pub fn detached(self: &Rc<Self>, interface: &'static Interface, version: u32) -> Object {
-        let generation = self.table_mut().next_generation();
+        let generation = self
+            .table_mut()
+            .next_generation()
+            .unwrap_or(DETACHED_GENERATION);
         Object::new(self, 0, generation, interface, version)
     }
 

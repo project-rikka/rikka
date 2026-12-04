@@ -161,6 +161,9 @@ fn reject(client: &Client, object: &Object, opcode: u16, error: &WireError) {
             wl_display::Error::InvalidObject,
             &format!("invalid new id {id}"),
         ),
+        WireError::GenerationsExhausted => {
+            client.post_display_error(wl_display::Error::NoMemory, &error.to_string());
+        }
         error => client.post_display_error(
             wl_display::Error::InvalidMethod,
             &format!(

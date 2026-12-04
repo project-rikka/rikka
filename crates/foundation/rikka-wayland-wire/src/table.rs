@@ -13,7 +13,7 @@ const MAX_CLIENT_OBJECTS: u32 = 0x00F0_0000;
 
 #[derive(Debug)]
 pub(crate) struct Slot {
-    pub(crate) generation: u32,
+    pub(crate) generation: u64,
     pub(crate) interface: &'static Interface,
     pub(crate) version: u32,
     pub(crate) alive: bool,
@@ -26,7 +26,7 @@ pub(crate) struct ObjectTable {
     client: Vec<Option<Slot>>,
     server: Vec<Option<Slot>>,
     pool: IdPool,
-    generation: u32,
+    generation: u64,
 }
 
 impl ObjectTable {
@@ -39,9 +39,12 @@ impl ObjectTable {
         }
     }
 
-    pub(crate) fn next_generation(&mut self) -> u32 {
-        self.generation = self.generation.wrapping_add(1);
-        self.generation
+    pub(crate) fn next_generation(&mut self) -> Result<u64> {
+        self.generation = self
+            .generation
+            .checked_add(1)
+            .ok_or(WireError::GenerationsExhausted)?;
+        Ok(self.generation)
     }
 
     pub(crate) fn insert_client(
@@ -49,7 +52,7 @@ impl ObjectTable {
         id: u32,
         interface: &'static Interface,
         version: u32,
-    ) -> Result<u32> {
+    ) -> Result<u64> {
         if !is_client_id(id) || id > MAX_CLIENT_OBJECTS {
             return Err(WireError::InvalidNewId(id));
         }
@@ -62,7 +65,7 @@ impl ObjectTable {
             }
             std::cmp::Ordering::Less => {}
         }
-        let generation = self.next_generation();
+        let generation = self.next_generation()?;
         self.client[index] = Some(Slot::new(generation, interface, version));
         Ok(generation)
     }
@@ -71,13 +74,13 @@ impl ObjectTable {
         &mut self,
         interface: &'static Interface,
         version: u32,
-    ) -> Option<(u32, u32)> {
+    ) -> Option<(u32, u64)> {
+        let generation = self.next_generation().ok()?;
         let id = self.pool.allocate()?;
         let index = (id - SERVER_ID_START) as usize;
         if index == self.server.len() {
             self.server.push(None);
         }
-        let generation = self.next_generation();
         self.server[index] = Some(Slot::new(generation, interface, version));
         Some((id, generation))
     }
@@ -86,19 +89,19 @@ impl ObjectTable {
         self.entry(id)?.as_ref().filter(|slot| slot.alive)
     }
 
-    pub(crate) fn slot(&self, id: u32, generation: u32) -> Option<&Slot> {
+    pub(crate) fn slot(&self, id: u32, generation: u64) -> Option<&Slot> {
         self.entry(id)?
             .as_ref()
             .filter(|slot| slot.generation == generation)
     }
 
-    pub(crate) fn slot_mut(&mut self, id: u32, generation: u32) -> Option<&mut Slot> {
+    pub(crate) fn slot_mut(&mut self, id: u32, generation: u64) -> Option<&mut Slot> {
         self.entry_mut(id)?
             .as_mut()
             .filter(|slot| slot.generation == generation)
     }
 
-    pub(crate) fn retire(&mut self, id: u32, generation: u32) -> bool {
+    pub(crate) fn retire(&mut self, id: u32, generation: u64) -> bool {
         match self.slot_mut(id, generation) {
             Some(slot) if !slot.retired => {
                 slot.alive = false;
@@ -109,7 +112,7 @@ impl ObjectTable {
         }
     }
 
-    pub(crate) fn free(&mut self, id: u32, generation: u32) {
+    pub(crate) fn free(&mut self, id: u32, generation: u64) {
         let Some(entry) = self.entry_mut(id) else {
             return;
         };
@@ -169,7 +172,7 @@ impl ObjectTable {
 }
 
 impl Slot {
-    fn new(generation: u32, interface: &'static Interface, version: u32) -> Self {
+    fn new(generation: u64, interface: &'static Interface, version: u32) -> Self {
         Self {
             generation,
             interface,
