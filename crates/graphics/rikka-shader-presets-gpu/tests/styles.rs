@@ -1,45 +1,14 @@
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::glam::{Vec3, Vec4};
-use rikka_renderer_3d::{
-    BuiltinTemplate, Draw, Light, MaterialDesc, MaterialId, MaterialTemplate, ShadowQuality, Value,
-};
-use rikka_shader_compile::Material;
-use rikka_shader_graph::Library;
-use rikka_shader_presets::preset;
+use rikka_renderer_3d::{BuiltinTemplate, MaterialId, MaterialTemplate, Value};
 
-use crate::support::{SIZE, compiled, compiler, frame, material, pixels, renderer, rgb};
+use crate::stage::{SIZE, drawn, lit, pixels, preset, renderer, rgb};
 
 const FROM_RIGHT: Vec3 = Vec3::new(-1.0, 0.0, -0.3);
 
-fn graphed(key: &str, library: &Library) -> Material {
-    let graph = preset(key)
-        .unwrap_or_else(|| panic!("{key} is listed"))
-        .graph(library)
-        .unwrap_or_else(|error| panic!("{key}: {error}"));
-    compiled(&graph, library, &compiler())
-}
-
-fn drawn(renderer: &mut Renderer, graphed: &Material, values: &[(&str, Value)]) -> MaterialId {
-    let desc = values.iter().fold(
-        MaterialDesc::new(graphed.template()),
-        |desc, (name, value)| {
-            desc.with(name, value.clone())
-                .unwrap_or_else(|error| panic!("{name}: {error}"))
-        },
-    );
-    material(renderer, desc)
-}
-
 fn sphere(renderer: &mut Renderer, drawn: MaterialId, light: Vec3) -> Vec<u8> {
     let mesh = rikka_test_renderer_3d::sphere(renderer, 1.2, 32).expect("a sphere");
-    let mut frame = frame();
-    frame.light(
-        Light::directional(light)
-            .intensity(2.0)
-            .shadow(ShadowQuality::None),
-    );
-    frame.draw(Draw::new(mesh, drawn));
-    pixels(renderer, &frame)
+    pixels(renderer, &lit(mesh, drawn, light))
 }
 
 fn widest(a: &[u8], b: &[u8]) -> i32 {
@@ -100,21 +69,13 @@ fn builtin(
     template: BuiltinTemplate,
     values: &[(&str, Value)],
 ) -> MaterialId {
-    let template = MaterialTemplate::builtin(template);
-    let desc = values
-        .iter()
-        .fold(MaterialDesc::new(&template), |desc, (name, value)| {
-            desc.with(name, value.clone())
-                .unwrap_or_else(|error| panic!("{name}: {error}"))
-        });
-    material(renderer, desc)
+    drawn(renderer, &MaterialTemplate::builtin(template), values)
 }
 
 #[test]
 fn hybrid_runs_from_physical_at_zero_to_cel_bands_at_one() {
-    let library = Library::standard();
     let mut renderer = renderer();
-    let hybrid = graphed("hybrid", &library);
+    let hybrid = preset("hybrid");
 
     let physical = builtin(
         &mut renderer,
@@ -170,9 +131,8 @@ struct Part<'a> {
 }
 
 fn pairs_physical_highlights_with_two_tone_diffuse(part: Part<'_>) {
-    let library = Library::standard();
     let mut renderer = renderer();
-    let graph = graphed(part.key, &library);
+    let graph = preset(part.key);
 
     let mut cel = vec![
         ("specular_weight", Value::Float(0.0)),
@@ -226,9 +186,8 @@ fn endfield_body_pairs_openpbr_highlights_with_two_tone_diffuse() {
 
 #[test]
 fn halftone_inks_only_shadow_and_hatching_thickens_with_darkness() {
-    let library = Library::standard();
     let mut renderer = renderer();
-    let halftone = graphed("halftone", &library);
+    let halftone = preset("halftone");
     let printed = drawn(&mut renderer, &halftone, &[]);
     let printed = sphere(&mut renderer, printed, FROM_RIGHT);
     let paper = rgb(&printed, 42, SIZE / 2);
@@ -251,7 +210,7 @@ fn halftone_inks_only_shadow_and_hatching_thickens_with_darkness() {
         shadow.len()
     );
 
-    let hatching = graphed("hatching", &library);
+    let hatching = preset("hatching");
     let drawn_lines = drawn(
         &mut renderer,
         &hatching,

@@ -1,11 +1,11 @@
+use rikka_renderer_3d::ShaderCompiler;
+use rikka_shader_compile::Material;
 use rikka_shader_graph::{
     Arg, Behavior, Builder, Graph, GraphKind, Input, Library, NodeKind, Op, PIXEL_ENTRY,
     ParameterDecl, PortDefault, PortType, Ports, PositionSpace, Scope, SocketValue, Step,
     ValueType, Wire,
 };
 use rikka_slang::Role;
-
-use crate::support::{compiled, compiler};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Site {
@@ -193,10 +193,10 @@ fn compiles(
         );
     }
     let graph = graph(&library, site, &nodes).expect("the nodes combine into one valid graph");
+    let compiler = ShaderCompiler::new().expect("libslang loads");
     match site {
         Site::Composite => {
             let plan = graph.composite(&library).expect("the composite plans");
-            let compiler = compiler();
             for (index, step) in plan.steps.iter().enumerate() {
                 let Step::Pixel(pass) = step else {
                     continue;
@@ -209,7 +209,12 @@ fn compiles(
             }
         }
         _ => {
-            compiled(&graph, &library, &compiler());
+            if let Err(error) = Material::compile(&graph, &library, &compiler, "graph") {
+                let source = graph
+                    .material(&library, "graph")
+                    .map(|source| source.source);
+                panic!("{error}\n{}", source.unwrap_or_default());
+            }
         }
     }
 }

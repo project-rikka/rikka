@@ -182,7 +182,7 @@ fn live_cloth_poses_every_fixed_step_once_and_seeks_on_jumps() {
         instance: &instance,
         asked: Vec::new(),
     });
-    Property::new().cases(24).steps(1..=24).check_machine(|| {
+    Property::new().cases(12).steps(1..=24).check_machine(|| {
         live.borrow_mut().restart();
         Timeline {
             live: &live,

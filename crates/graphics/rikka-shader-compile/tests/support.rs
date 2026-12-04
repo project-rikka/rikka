@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use rikka_renderer::{Node, Renderer, Scene};
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::{Vec2, Vec3, Vec4};
@@ -48,12 +50,13 @@ pub(crate) fn renderer() -> TestRenderer {
         .expect("a Vulkan 1.3 device with the mesh feature set is required for these tests")
 }
 
-pub(crate) fn compiler() -> ShaderCompiler {
-    ShaderCompiler::new().expect("libslang loads")
+pub(crate) fn compiler() -> &'static ShaderCompiler {
+    static COMPILER: OnceLock<ShaderCompiler> = OnceLock::new();
+    COMPILER.get_or_init(|| ShaderCompiler::new().expect("libslang loads"))
 }
 
-pub(crate) fn compiled(graph: &Graph, library: &Library, compiler: &ShaderCompiler) -> Material {
-    Material::compile(graph, library, compiler, "graph").unwrap_or_else(|error| {
+pub(crate) fn compiled(graph: &Graph, library: &Library) -> Material {
+    Material::compile(graph, library, compiler(), "graph").unwrap_or_else(|error| {
         let source = graph
             .material(library, "graph")
             .map(|source| source.source)

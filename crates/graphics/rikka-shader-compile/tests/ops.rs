@@ -5,9 +5,7 @@ use rikka_shader_graph::{
 };
 
 use crate::checks::{encoded, near};
-use crate::support::{
-    SCREEN_HALF, SIZE, compiled, compiler, frame, material, pixels, quad, renderer, rgb,
-};
+use crate::support::{SCREEN_HALF, SIZE, compiled, frame, material, pixels, quad, renderer, rgb};
 
 const PROBE: ValueType = ValueType::Record(Symbol::fixed("probe"));
 const COLUMNS: usize = 5;
@@ -287,7 +285,7 @@ fn ops_compute_the_same_on_the_gpu_as_on_the_cpu() {
     );
     builder.output([("surface", glow.into())]);
     let graph = builder.finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library, &compiler());
+    let graphed = compiled(&graph, &library);
 
     let mut renderer = renderer();
     let drawn = material(&mut renderer, MaterialDesc::new(graphed.template()));

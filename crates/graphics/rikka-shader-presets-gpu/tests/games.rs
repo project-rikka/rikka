@@ -1,16 +1,11 @@
 use rikka_gpu::{Filtering, Pixels};
 use rikka_renderer::Renderer;
-use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::{Vec3, Vec4};
 use rikka_renderer_3d::{
-    Draw, Figure, Head, Light, MaterialDesc, MaterialId, MeshId, ShadowQuality, TextureBinding,
-    Value,
+    Draw, Figure, Head, Light, MaterialId, MeshId, ShadowQuality, TextureBinding, Value,
 };
-use rikka_shader_compile::Material;
-use rikka_shader_graph::Library;
-use rikka_shader_presets::preset;
 
-use crate::support::{SIZE, compiled, compiler, frame, pixels, renderer, rgb};
+use crate::stage::{SIZE, drawn, frame, pixels, preset, renderer, rgb};
 
 const RADIUS: f32 = 1.2;
 const DISTANCE: f32 = 4.0;
@@ -34,26 +29,6 @@ fn data(
         .create(Pixels::premultiplied(width, height, bytes))
         .expect("a texture");
     TextureBinding::new(id, Filtering::NearestClamp)
-}
-
-fn compiled_preset(key: &str) -> Material {
-    let library = Library::standard();
-    let graph = preset(key)
-        .unwrap_or_else(|| panic!("{key} is a preset"))
-        .graph(&library)
-        .unwrap_or_else(|error| panic!("{key}: {error}"));
-    compiled(&graph, &library, &compiler())
-}
-
-fn drawn(renderer: &mut Renderer, material: &Material, values: &[(&str, Value)]) -> MaterialId {
-    let desc = values
-        .iter()
-        .try_fold(
-            MaterialDesc::new(material.template()),
-            |desc, (name, value)| desc.with(name, value.clone()),
-        )
-        .expect("the preset declares these parameters");
-    renderer.three().create_material(desc).expect("a material")
 }
 
 fn column(sine: f32) -> u32 {
@@ -185,7 +160,7 @@ fn dominant(color: [i32; 3]) -> usize {
 fn genshin_body_reads_lightmap_ids_ramp_rows_and_forced_light() {
     let mut renderer = renderer();
     let sphere = Sphere::new(&mut renderer);
-    let graphed = compiled_preset("genshin_body");
+    let graphed = preset("genshin_body");
     let bare = drawn(&mut renderer, &graphed, &plain());
     let bare = sphere.shot(&mut renderer, bare, FROM_RIGHT);
     assert_cel("genshin_body", &bare, &[0.2]);
@@ -256,12 +231,12 @@ fn genshin_body_reads_lightmap_ids_ramp_rows_and_forced_light() {
 fn star_rail_blends_warm_and_cool_ramps_and_shows_skin_through_stockings() {
     let mut renderer = renderer();
     let sphere = Sphere::new(&mut renderer);
-    let hair = compiled_preset("starrail_hair");
+    let hair = preset("starrail_hair");
     let bare = drawn(&mut renderer, &hair, &plain());
     let bare = sphere.shot(&mut renderer, bare, FROM_RIGHT);
     assert_cel("starrail_hair", &bare, &[-0.253]);
 
-    let graphed = compiled_preset("starrail_body");
+    let graphed = preset("starrail_body");
     let bare = drawn(&mut renderer, &graphed, &plain());
     let bare = sphere.shot(&mut renderer, bare, FROM_RIGHT);
     assert_cel("starrail_body", &bare, &[-0.253]);
@@ -322,14 +297,14 @@ fn redness(color: [i32; 3]) -> i32 {
 fn zenless_bands_fringe_and_matcaps_follow_the_recipe() {
     let mut renderer = renderer();
     let sphere = Sphere::new(&mut renderer);
-    let hair = compiled_preset("zenless_hair");
+    let hair = preset("zenless_hair");
     let mut values = zenless();
     values.push(("fringe_color", Value::from(Vec3::ZERO)));
     let bare = drawn(&mut renderer, &hair, &values);
     let bare = sphere.shot(&mut renderer, bare, FROM_RIGHT);
     assert_cel("zenless_hair", &bare, &[-1.0 / 3.0, 1.0 / 3.0]);
 
-    let graphed = compiled_preset("zenless_body");
+    let graphed = preset("zenless_body");
     let bare = drawn(&mut renderer, &graphed, &values);
     let bare = sphere.shot(&mut renderer, bare, FROM_RIGHT);
     assert_cel("zenless_body", &bare, &[-1.0 / 3.0, 1.0 / 3.0]);

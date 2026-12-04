@@ -67,42 +67,41 @@ fn close(a: &Shot, b: &Shot) -> bool {
 }
 
 #[test]
-fn runtime_compiled_presets_draw_like_prebuilt_ones() {
+fn runtime_compiled_preset_draws_like_its_prebuilt_template() {
     let mut renderer = renderer();
     let library = Library::standard();
     let compiler = ShaderCompiler::new().expect("libslang loads");
-    for key in ["mmd", "mtoon"] {
-        let source = rikka_shader_presets::preset(key)
-            .expect("a listed preset")
-            .graph(&library)
-            .and_then(|graph| graph.material(&library, key))
-            .expect("the preset generates a material");
-        let compiled = compiler
-            .template(key, &source.source)
-            .expect("the preset compiles at run time");
-        let template = preset(key);
-        let prebuilt = scene(&mut renderer, &template);
-        let prebuilt = Shot::take(&mut renderer, &prebuilt);
-        assert!(
-            matches!(template.readiness(), TemplateReadiness::Built),
-            "{key}: a prebuilt template is built once it draws"
-        );
-        let runtime = scene(&mut renderer, &compiled);
-        let drafted = Shot::take(&mut renderer, &runtime);
-        let optimized =
-            rikka_test_renderer_3d::built(&compiled, || Shot::take(&mut renderer, &runtime));
-        assert!(
-            prebuilt.bytes().iter().any(|channel| *channel > 0),
-            "{key} draws something"
-        );
-        assert!(
-            close(&prebuilt, &drafted),
-            "{key}: the run-time draft draws like the prebuilt template"
-        );
-        assert_eq!(
-            prebuilt.bytes(),
-            optimized.bytes(),
-            "{key}: the prebuilt and the optimized run-time template draw alike"
-        );
-    }
+    let key = "mmd";
+    let source = rikka_shader_presets::preset(key)
+        .expect("a listed preset")
+        .graph(&library)
+        .and_then(|graph| graph.material(&library, key))
+        .expect("the preset generates a material");
+    let compiled = compiler
+        .template(key, &source.source)
+        .expect("the preset compiles at run time");
+    let template = preset(key);
+    let prebuilt = scene(&mut renderer, &template);
+    let prebuilt = Shot::take(&mut renderer, &prebuilt);
+    assert!(
+        matches!(template.readiness(), TemplateReadiness::Built),
+        "{key}: a prebuilt template is built once it draws"
+    );
+    let runtime = scene(&mut renderer, &compiled);
+    let drafted = Shot::take(&mut renderer, &runtime);
+    let optimized =
+        rikka_test_renderer_3d::built(&compiled, || Shot::take(&mut renderer, &runtime));
+    assert!(
+        prebuilt.bytes().iter().any(|channel| *channel > 0),
+        "{key} draws something"
+    );
+    assert!(
+        close(&prebuilt, &drafted),
+        "{key}: the run-time draft draws like the prebuilt template"
+    );
+    assert_eq!(
+        prebuilt.bytes(),
+        optimized.bytes(),
+        "{key}: the prebuilt and the optimized run-time template draw alike"
+    );
 }

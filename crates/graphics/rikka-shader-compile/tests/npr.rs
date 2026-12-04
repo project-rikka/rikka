@@ -10,8 +10,7 @@ use rikka_shader_graph::{
 };
 
 use crate::support::{
-    SCREEN_HALF, SIZE, compiled, compiler, frame, looked, material, pixels, quad, renderer, rgb,
-    sphere_of,
+    SCREEN_HALF, SIZE, compiled, frame, looked, material, pixels, quad, renderer, rgb, sphere_of,
 };
 
 fn lighting(builder: &mut Builder<'_>, value: Wire) {
@@ -67,7 +66,7 @@ fn toon_step_puts_the_cel_edge_where_the_light_crosses_it() {
     let step = builder.out(step, "value");
     lighting(&mut builder, step);
     let graph = builder.finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library, &compiler());
+    let graphed = compiled(&graph, &library);
     let mut renderer = renderer();
     let drawn = material(&mut renderer, MaterialDesc::new(graphed.template()));
     let shot = sphere_of(&mut renderer, &[drawn], Vec3::new(-1.0, 0.0, 0.0));
@@ -103,7 +102,7 @@ fn sdf_face_shadow_follows_the_light_side_and_mirrors() {
     let face = builder.out(face, "lit");
     lighting(&mut builder, face);
     let graph = builder.finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library, &compiler());
+    let graphed = compiled(&graph, &library);
     let mut renderer = renderer();
     let drawn = material(&mut renderer, MaterialDesc::new(graphed.template()));
     let screen = quad(&mut renderer, SCREEN_HALF);
