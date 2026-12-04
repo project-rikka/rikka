@@ -45,6 +45,7 @@ rikka_test(
     machine = True,
     deps = [
         ":rikka-renderer",
+        "//crates/foundation/rikka-test-property",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-gpu",
         "//crates/graphics/rikka-test-renderer",

@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -7,6 +9,7 @@ use rikka_gpu::{
     ycbcr_matrix,
 };
 use rikka_renderer::{Node, OffscreenTarget, Scene, TextureId};
+use rikka_test_property::{Property, Source, StateMachine};
 use rikka_test_renderer::TestRenderer;
 use rikka_types::{Color, Rect};
 
@@ -23,6 +26,7 @@ const DECODED: u64 = 1;
 const PATIENCE: Duration = Duration::from_secs(5);
 const CONVERTER_COMPILE_POLLS: usize = 200;
 const CONVERTER_COMPILE_POLL: Duration = Duration::from_millis(10);
+const SURFACES: usize = 2;
 
 struct FrameState {
     value: u64,
@@ -33,6 +37,7 @@ struct DecodedFrame {
     semaphore: vk::Semaphore,
     images: [vk::Image; 2],
     state: Arc<Mutex<FrameState>>,
+    returned: Arc<AtomicBool>,
 }
 
 impl LentFrame for DecodedFrame {
@@ -57,9 +62,16 @@ impl LentFrame for DecodedFrame {
     }
 }
 
+impl Drop for DecodedFrame {
+    fn drop(&mut self) {
+        self.returned.store(true, Ordering::Release);
+    }
+}
+
 struct Lent {
     semaphore: vk::Semaphore,
     state: Arc<Mutex<FrameState>>,
+    returned: Arc<AtomicBool>,
 }
 
 struct Decoder {
@@ -239,9 +251,11 @@ impl Decoder {
             value: DECODED,
             layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
         }));
+        let returned = Arc::new(AtomicBool::new(false));
         self.lent.push(Lent {
             semaphore,
             state: Arc::clone(&state),
+            returned: Arc::clone(&returned),
         });
         ExternalVideoFrame {
             planes: vec![
@@ -263,6 +277,7 @@ impl Decoder {
                 semaphore,
                 images: [luma, chroma],
                 state,
+                returned,
             }),
         }
     }
@@ -271,10 +286,25 @@ impl Decoder {
         self.lent.len() - 1
     }
 
+    fn claims(&self, frame: usize) -> u64 {
+        self.lent[frame].state.lock().expect("frame state").value - DECODED
+    }
+
+    fn returned(&self, frame: usize) -> bool {
+        self.lent[frame].returned.load(Ordering::Acquire)
+    }
+
     fn usable(&self, frame: usize, within: Duration) -> bool {
-        let lent = &self.lent[frame];
-        let value = lent.state.lock().expect("frame state").value;
-        let semaphores = [lent.semaphore];
+        let value = self.lent[frame].state.lock().expect("frame state").value;
+        self.reached(frame, value, within)
+    }
+
+    fn decoded(&self, frame: usize, within: Duration) -> bool {
+        self.reached(frame, DECODED, within)
+    }
+
+    fn reached(&self, frame: usize, value: u64, within: Duration) -> bool {
+        let semaphores = [self.lent[frame].semaphore];
         let values = [value];
         let wait = vk::SemaphoreWaitInfo::default()
             .semaphores(&semaphores)
@@ -383,4 +413,197 @@ fn decoded_frame_converts_into_texture() {
         decoder.usable(decoded, PATIENCE),
         "the decoder never got its frame back"
     );
+}
+
+struct Rig {
+    renderer: TestRenderer,
+    decoder: Decoder,
+    scene: Scene,
+    target: OffscreenTarget,
+    surfaces: [TextureId; SURFACES],
+}
+
+impl Rig {
+    fn warmed() -> Option<Rig> {
+        let (mut renderer, mut decoder, mut scene, mut target, texture) = setup()?;
+        let frame = decoder.decode();
+        unsafe { renderer.textures().submit_video_frame(texture, frame) }
+            .expect("the frame is accepted");
+        assert!(
+            shows(
+                &mut renderer,
+                &mut scene,
+                &mut target,
+                texture,
+                expected_colour()
+            ),
+            "the converter never became ready"
+        );
+        Some(Rig {
+            renderer,
+            decoder,
+            scene,
+            target,
+            surfaces: [texture; SURFACES],
+        })
+    }
+
+    fn fresh_surfaces(&mut self) {
+        for surface in self.surfaces {
+            self.renderer.textures().destroy(surface);
+        }
+        self.surfaces = std::array::from_fn(|_| {
+            self.renderer
+                .textures()
+                .blank(SIZE, SIZE)
+                .expect("a video texture")
+        });
+        self.scene = Scene::new();
+        for surface in self.surfaces {
+            self.scene.insert(Node::image(
+                Rect::new(0.0, 0.0, SIZE as f32, SIZE as f32),
+                surface,
+            ));
+        }
+    }
+
+    fn decoded(&mut self) -> (usize, ExternalVideoFrame) {
+        let frame = self.decoder.decode();
+        let index = self.decoder.newest();
+        assert!(
+            self.decoder.decoded(index, PATIENCE),
+            "the decoder never finished frame {index}"
+        );
+        (index, frame)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fate {
+    Waiting,
+    Replaced,
+    Abandoned,
+    Drawn,
+}
+
+#[derive(Debug)]
+enum Operation {
+    Submit(usize),
+    Draw,
+    Abandon,
+}
+
+struct Leases<'a> {
+    rig: &'a RefCell<Rig>,
+    fates: Vec<(usize, Fate)>,
+    waiting: [Option<usize>; SURFACES],
+}
+
+impl Leases<'_> {
+    fn settle(&mut self, now: usize, fate: Fate) {
+        if let Some((_, was)) = self.fates.iter_mut().find(|(frame, _)| *frame == now) {
+            *was = fate;
+        }
+    }
+}
+
+impl StateMachine for Leases<'_> {
+    type Operation = Operation;
+
+    fn operation(&self, source: &mut Source) -> Operation {
+        match source.int(0..=4) {
+            0..=2 => Operation::Submit(source.below(SURFACES)),
+            3 => Operation::Draw,
+            _ => Operation::Abandon,
+        }
+    }
+
+    fn apply(&mut self, operation: &Operation) {
+        let cell = self.rig;
+        let mut rig = cell.borrow_mut();
+        let rig = &mut *rig;
+        let mut drawn = Vec::new();
+        match *operation {
+            Operation::Submit(surface) => {
+                let (frame, decoded) = rig.decoded();
+                unsafe {
+                    rig.renderer
+                        .textures()
+                        .submit_video_frame(rig.surfaces[surface], decoded)
+                }
+                .expect("the frame is accepted");
+                if let Some(replaced) = self.waiting[surface].replace(frame) {
+                    self.settle(replaced, Fate::Replaced);
+                }
+                self.fates.push((frame, Fate::Waiting));
+            }
+            Operation::Abandon => {
+                let (frame, decoded) = rig.decoded();
+                drop(decoded);
+                self.fates.push((frame, Fate::Abandoned));
+            }
+            Operation::Draw => {
+                rig.renderer
+                    .draw(&mut rig.scene, &mut rig.target)
+                    .expect("the scene draws");
+                drawn = self.waiting.iter_mut().filter_map(Option::take).collect();
+                for &frame in &drawn {
+                    self.settle(frame, Fate::Drawn);
+                }
+                for &(frame, fate) in &self.fates {
+                    assert!(
+                        fate != Fate::Replaced || rig.decoder.returned(frame),
+                        "replaced frame {frame} is handed back once the renderer takes its successor"
+                    );
+                }
+            }
+        }
+        let decoder = &rig.decoder;
+        for &(frame, fate) in &self.fates {
+            match fate {
+                Fate::Drawn => assert_eq!(
+                    decoder.claims(frame),
+                    1,
+                    "frame {frame} is claimed once, by its draw"
+                ),
+                Fate::Waiting | Fate::Replaced | Fate::Abandoned => assert!(
+                    decoder.claims(frame) == 0 && decoder.usable(frame, Duration::ZERO),
+                    "{fate:?} frame {frame} owes its decoder nothing before a draw"
+                ),
+            }
+            match fate {
+                Fate::Waiting => assert!(
+                    !decoder.returned(frame),
+                    "frame {frame} waiting for its draw keeps its lease"
+                ),
+                Fate::Abandoned => assert!(
+                    decoder.returned(frame),
+                    "abandoned frame {frame} is handed back at once"
+                ),
+                Fate::Replaced | Fate::Drawn => {}
+            }
+        }
+        for frame in drawn {
+            assert!(
+                decoder.usable(frame, PATIENCE),
+                "the decoder never got drawn frame {frame} back"
+            );
+        }
+    }
+}
+
+#[test]
+fn leases_never_hold_a_decoder_for_a_draw_nor_drop_a_waiting_frame() {
+    let Some(rig) = Rig::warmed() else {
+        return;
+    };
+    let rig = RefCell::new(rig);
+    Property::new().cases(24).steps(1..=12).check_machine(|| {
+        rig.borrow_mut().fresh_surfaces();
+        Leases {
+            rig: &rig,
+            fates: Vec::new(),
+            waiting: [None; SURFACES],
+        }
+    });
 }
