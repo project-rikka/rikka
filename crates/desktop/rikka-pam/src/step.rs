@@ -31,5 +31,3 @@ pub enum Outcome {
     Cancelled,
     Error(String),
 }
-
-impl Outcome {}

@@ -13,8 +13,6 @@ pub struct State {
     pub error: Option<Refused<Profile>>,
 }
 
-impl State {}
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Reading {
     pub(crate) active: Option<Profile>,

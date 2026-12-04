@@ -371,8 +371,6 @@ impl<W: Widget> AnyWidget for TypedWidget<W> {
     }
 }
 
-impl Behavior {}
-
 fn short_name(path: &'static str) -> &'static str {
     let bare = path.split('<').next().unwrap_or(path);
     bare.rsplit("::").next().unwrap_or(bare)

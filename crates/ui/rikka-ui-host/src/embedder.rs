@@ -155,8 +155,6 @@ pub struct FrameOutcome {
     pub wake: WakeHint,
 }
 
-impl FrameOutcome {}
-
 pub struct Drawing<'a, S> {
     pub ui: &'a mut Ui,
     pub state: &'a mut S,

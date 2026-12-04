@@ -8,7 +8,6 @@ mod error;
 mod falloff;
 mod geometry;
 mod geometry_set;
-mod groups;
 mod heap;
 mod ids;
 mod interp;

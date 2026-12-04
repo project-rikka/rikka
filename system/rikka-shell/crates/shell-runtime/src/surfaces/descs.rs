@@ -5,8 +5,6 @@ use shell_kit::hosting::ErasedSurface;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SurfaceId(usize);
 
-impl SurfaceId {}
-
 #[derive(Debug)]
 pub(crate) struct Descs(Vec<ErasedSurface>);
 

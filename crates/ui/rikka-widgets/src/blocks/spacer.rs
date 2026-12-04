@@ -15,8 +15,6 @@ pub fn spacer() -> Spacer {
     }
 }
 
-impl Spacer {}
-
 impl Widget for Spacer {
     type State = ();
 
