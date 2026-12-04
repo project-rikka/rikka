@@ -19,6 +19,7 @@ rikka_test(
     name = "main",
     deps = [
         ":discord-core",
+        "//crates/foundation/rikka-test-property",
         "@crates//:serde_json",
     ],
 )
