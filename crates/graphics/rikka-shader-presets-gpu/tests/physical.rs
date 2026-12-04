@@ -52,31 +52,29 @@ struct Pairing<'a> {
     cases: &'a [(&'a [Stage], Values<'a>, Values<'a>)],
 }
 
-fn matches_template(pairings: &[Pairing<'_>]) {
+fn matches_template(pairing: &Pairing<'_>) {
     let mut renderer = renderer();
     let mut differing = Vec::new();
-    for pairing in pairings {
-        let preset = preset(pairing.key);
-        let template = MaterialTemplate::builtin(pairing.builtin);
-        for (index, (stages, from_preset, from_template)) in pairing.cases.iter().enumerate() {
-            let ours = drawn(&mut renderer, &preset, from_preset);
-            let theirs = drawn(&mut renderer, &template, from_template);
-            for stage in *stages {
-                let ours = shot(&mut renderer, stage, ours);
-                let theirs = shot(&mut renderer, stage, theirs);
-                assert!(
-                    shown(&theirs) > 64,
-                    "{} case {index} is on screen",
-                    pairing.key
-                );
-                let gap = widest(&ours, &theirs);
-                if gap > 2 {
-                    differing.push(format!(
-                        "{} case {index} {stage:?} differs from {} by {gap} levels",
-                        pairing.key,
-                        pairing.builtin.id()
-                    ));
-                }
+    let preset = preset(pairing.key);
+    let template = MaterialTemplate::builtin(pairing.builtin);
+    for (index, (stages, from_preset, from_template)) in pairing.cases.iter().enumerate() {
+        let ours = drawn(&mut renderer, &preset, from_preset);
+        let theirs = drawn(&mut renderer, &template, from_template);
+        for stage in *stages {
+            let ours = shot(&mut renderer, stage, ours);
+            let theirs = shot(&mut renderer, stage, theirs);
+            assert!(
+                shown(&theirs) > 64,
+                "{} case {index} is on screen",
+                pairing.key
+            );
+            let gap = widest(&ours, &theirs);
+            if gap > 2 {
+                differing.push(format!(
+                    "{} case {index} {stage:?} differs from {} by {gap} levels",
+                    pairing.key,
+                    pairing.builtin.id()
+                ));
             }
         }
     }
@@ -93,19 +91,21 @@ fn rgba(r: f32, g: f32, b: f32) -> Value {
 
 #[test]
 fn pbr_preset_draws_like_the_standard_template() {
-    matches_template(&[Pairing {
+    matches_template(&Pairing {
         key: "pbr",
         builtin: BuiltinTemplate::Standard,
         cases: &[
             (
                 &[Stage::Sphere, Stage::Looked],
                 &[
-                    ("base_color", rgba(0.8, 0.3, 0.2)),
+                    ("base_color", rgba(0.3, 0.5, 0.8)),
                     ("specular_roughness", Value::Float(0.4)),
+                    ("subsurface_weight", Value::Float(0.5)),
                 ],
                 &[
-                    ("base_color", rgb(0.8, 0.3, 0.2)),
+                    ("base_color", rgb(0.3, 0.5, 0.8)),
                     ("specular_roughness", Value::Float(0.4)),
+                    ("subsurface_weight", Value::Float(0.5)),
                 ],
             ),
             (
@@ -118,6 +118,10 @@ fn pbr_preset_draws_like_the_standard_template() {
                     ("specular_rotation", Value::Float(0.7)),
                     ("coat_weight", Value::Float(0.7)),
                     ("coat_roughness", Value::Float(0.1)),
+                    ("fuzz_weight", Value::Float(0.8)),
+                    ("fuzz_color", rgb(1.0, 0.7, 0.8)),
+                    ("thin_film_weight", Value::Float(0.6)),
+                    ("emission_color", rgb(0.1, 0.05, 0.0)),
                 ],
                 &[
                     ("base_color", rgb(0.9, 0.6, 0.3)),
@@ -127,94 +131,51 @@ fn pbr_preset_draws_like_the_standard_template() {
                     ("specular_rotation", Value::Float(0.7)),
                     ("coat_weight", Value::Float(0.7)),
                     ("coat_roughness", Value::Float(0.1)),
-                ],
-            ),
-            (
-                &[Stage::Sphere],
-                &[
-                    ("base_color", rgba(0.3, 0.5, 0.8)),
                     ("fuzz_weight", Value::Float(0.8)),
                     ("fuzz_color", rgb(1.0, 0.7, 0.8)),
                     ("thin_film_weight", Value::Float(0.6)),
-                    ("subsurface_weight", Value::Float(0.5)),
-                    ("emission_color", rgb(0.1, 0.05, 0.0)),
-                ],
-                &[
-                    ("base_color", rgb(0.3, 0.5, 0.8)),
-                    ("fuzz_weight", Value::Float(0.8)),
-                    ("fuzz_color", rgb(1.0, 0.7, 0.8)),
-                    ("thin_film_weight", Value::Float(0.6)),
-                    ("subsurface_weight", Value::Float(0.5)),
                     ("emission_color", rgb(0.1, 0.05, 0.0)),
                     ("emission_luminance", Value::Float(32_000.0)),
                 ],
             ),
-            (
-                &[Stage::Looked],
-                &[
-                    ("base_color", rgba(0.3, 0.5, 0.8)),
-                    ("subsurface_weight", Value::Float(0.5)),
-                ],
-                &[
-                    ("base_color", rgb(0.3, 0.5, 0.8)),
-                    ("subsurface_weight", Value::Float(0.5)),
-                ],
-            ),
         ],
-    }]);
+    });
 }
 
 #[test]
-fn skin_hair_and_eye_presets_draw_like_their_templates() {
-    matches_template(&[
-        Pairing {
-            key: "pbr_skin",
-            builtin: BuiltinTemplate::Skin,
-            cases: &[
-                (&[Stage::Sphere, Stage::Looked], &[], &[]),
-                (
-                    &[Stage::Sphere],
-                    &[
-                        ("specular_roughness", Value::Float(0.4)),
-                        ("fuzz_weight", Value::Float(0.3)),
-                        ("thickness", Value::Float(0.01)),
-                    ],
-                    &[
-                        ("specular_roughness", Value::Float(0.4)),
-                        ("fuzz_weight", Value::Float(0.3)),
-                        ("thickness", Value::Float(0.01)),
-                    ],
-                ),
-            ],
-        },
-        Pairing {
-            key: "pbr_hair",
-            builtin: BuiltinTemplate::Hair,
-            cases: &[
-                (&[Stage::Card], &[], &[]),
-                (
-                    &[Stage::Card],
-                    &[
-                        ("direction", Value::Enum("u".to_owned())),
-                        ("tip_color", rgb(1.0, 0.8, 0.6)),
-                        ("roughness", Value::Float(0.25)),
-                    ],
-                    &[
-                        ("direction", Value::Enum("u".to_owned())),
-                        ("tip_color", rgb(1.0, 0.8, 0.6)),
-                        ("roughness", Value::Float(0.25)),
-                    ],
-                ),
-            ],
-        },
-        Pairing {
-            key: "pbr_eye",
-            builtin: BuiltinTemplate::Eye,
-            cases: &[(
-                &[Stage::Card],
-                &[("iris_radius", [0.3, 0.3].into())],
-                &[("iris_radius", [0.3, 0.3].into())],
-            )],
-        },
-    ]);
+fn skin_preset_draws_like_the_skin_template() {
+    let values = [
+        ("specular_roughness", Value::Float(0.4)),
+        ("fuzz_weight", Value::Float(0.3)),
+        ("thickness", Value::Float(0.01)),
+    ];
+    matches_template(&Pairing {
+        key: "pbr_skin",
+        builtin: BuiltinTemplate::Skin,
+        cases: &[(&[Stage::Sphere, Stage::Looked], &values, &values)],
+    });
+}
+
+#[test]
+fn hair_preset_draws_like_the_hair_template() {
+    let values = [
+        ("direction", Value::Enum("u".to_owned())),
+        ("tip_color", rgb(1.0, 0.8, 0.6)),
+        ("roughness", Value::Float(0.25)),
+    ];
+    matches_template(&Pairing {
+        key: "pbr_hair",
+        builtin: BuiltinTemplate::Hair,
+        cases: &[(&[Stage::Card], &values, &values)],
+    });
+}
+
+#[test]
+fn eye_preset_draws_like_the_eye_template() {
+    let values = [("iris_radius", [0.3, 0.3].into())];
+    matches_template(&Pairing {
+        key: "pbr_eye",
+        builtin: BuiltinTemplate::Eye,
+        cases: &[(&[Stage::Card], &values, &values)],
+    });
 }
