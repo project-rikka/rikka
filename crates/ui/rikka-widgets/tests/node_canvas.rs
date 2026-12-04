@@ -1,15 +1,26 @@
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use rikka_renderer::Scene;
+use rikka_test_property::{Property, Source};
 use rikka_theme::Theme;
-use rikka_types::{Color, Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Size};
-use rikka_ui::{Element, Event, State, Styled, TypedUi, View};
+use rikka_types::{
+    Color, Key, KeyCode, KeyLocation, Modifiers, Point, PointerButton, Rect, ScrollDelta, Size,
+};
+use rikka_ui::{Element, Event, ScrollPhase, ScrollSource, State, Styled, TypedUi, View};
 use rikka_widgets::node_canvas::{
     CanvasEdit, CanvasFrame, CanvasLink, CanvasNode, CanvasPort, CanvasView, Extend, FrameKey,
     Geometry, Hit, Item, NodeGraph, NodeKey, PortAddr, Selection, link_curve, node_canvas,
 };
 
+use crate::common::{pixel, renderer};
+
 const WHITE: Color = Color::rgb(1.0, 1.0, 1.0);
+const RED: Color = Color::rgb(1.0, 0.0, 0.0);
+const SPREADS: [f32; 3] = [300.0, 3_000.0, 100_000.0];
+const WHEEL_NOTCHES: f32 = 40.0;
+const ROOM_MARGIN: f32 = 3.0;
+const CARD_MARGIN: f32 = 24.0;
 
 fn graph() -> NodeGraph {
     let source = CanvasNode::new(NodeKey(1), "Source", Point::new(0.0, 0.0))
@@ -229,4 +240,167 @@ fn dragging_links_nodes_and_boxes_reports_edits() {
         ui.state().edits.last(),
         Some(&CanvasEdit::Delete(Selection::of([Item::Node(NodeKey(3))])))
     );
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Zoom {
+    Kept,
+    Closest,
+    Farthest,
+}
+
+#[derive(Debug)]
+struct Viewing {
+    sink: Point,
+    pointer_on_wire: Option<usize>,
+    pointer: Point,
+    zoom: Zoom,
+    pan: Point,
+}
+
+fn viewing(source: &mut Source) -> Viewing {
+    let spread = source.pick(&SPREADS);
+    Viewing {
+        sink: Point::new(
+            source.float(-spread..=spread),
+            source.float(-spread..=spread),
+        ),
+        pointer_on_wire: source
+            .chance(0.7)
+            .then(|| source.below(link_curve(Point::ZERO, Point::ZERO).len())),
+        pointer: Point::new(
+            source.float(0.0..=ROOM.width - 1.0),
+            source.float(0.0..=ROOM.height - 1.0),
+        ),
+        zoom: source.pick(&[Zoom::Kept, Zoom::Closest, Zoom::Farthest]),
+        pan: match source.bool() {
+            true => Point::new(source.float(-400.0..=400.0), source.float(-400.0..=400.0)),
+            false => Point::ZERO,
+        },
+    }
+}
+
+fn wired(sink: Point) -> NodeGraph {
+    NodeGraph {
+        nodes: vec![
+            CanvasNode::new(NodeKey(1), "Source", Point::ZERO).output(CanvasPort::new("out", RED)),
+            CanvasNode::new(NodeKey(2), "Sink", sink).input(CanvasPort::new("in", WHITE)),
+        ],
+        links: vec![CanvasLink::new(
+            PortAddr::output(NodeKey(1), 0),
+            PortAddr::input(NodeKey(2), 0),
+        )],
+        frames: Vec::new(),
+    }
+}
+
+fn scrolled(
+    ui: &mut TypedUi<Board>,
+    scene: &mut Scene,
+    at: Point,
+    delta: ScrollDelta,
+    source: ScrollSource,
+) {
+    ui.handle_event(Event::Scroll {
+        position: at,
+        delta,
+        modifiers: Modifiers::NONE,
+        source,
+    });
+    ui.render(scene);
+}
+
+fn wire_near(pixels: &[u8], at: Point) -> bool {
+    let (x, y) = (at.x as i64, at.y as i64);
+    (-1..=1).any(|dy| {
+        (-1..=1).any(|dx| {
+            let (r, g, b, _) = pixel(
+                pixels,
+                ROOM.width as usize,
+                (x + dx) as usize,
+                (y + dy) as usize,
+            );
+            r > 120 && r > g.saturating_add(60) && r > b.saturating_add(60)
+        })
+    })
+}
+
+#[test]
+fn wires_are_drawn_wherever_their_curve_is_in_view() {
+    let renderer = RefCell::new(renderer());
+    let target = RefCell::new(
+        renderer
+            .borrow_mut()
+            .create_target(ROOM.width as u32, ROOM.height as u32)
+            .unwrap(),
+    );
+    Property::new().cases(32).check(viewing, |viewing| {
+        let graph = Arc::new(wired(viewing.sink));
+        let geometry = Geometry::new(&graph);
+        let link = graph.links[0];
+        let curve = link_curve(
+            geometry.anchor(link.from).unwrap(),
+            geometry.anchor(link.to).unwrap(),
+        );
+        let (mut ui, mut scene) = mount(&graph);
+        let mut view = CanvasView::framing(geometry.bounds().unwrap(), ROOM);
+        let room = Rect::from_origin_size(Point::ZERO, ROOM);
+        let pointer = viewing
+            .pointer_on_wire
+            .map(|index| view.to_local(curve[index]))
+            .filter(|on_wire| room.contains(*on_wire))
+            .unwrap_or(viewing.pointer);
+        ui.handle_event(Event::PointerMoved(pointer));
+        let notches = match viewing.zoom {
+            Zoom::Kept => None,
+            Zoom::Closest => Some(WHEEL_NOTCHES),
+            Zoom::Farthest => Some(-WHEEL_NOTCHES),
+        };
+        if let Some(notches) = notches {
+            scrolled(
+                &mut ui,
+                &mut scene,
+                pointer,
+                ScrollDelta::from_up(notches),
+                ScrollSource::Wheel,
+            );
+            view = view.zoomed_at(pointer, f32::MAX.sqrt().powf(notches.signum()));
+        }
+        scrolled(
+            &mut ui,
+            &mut scene,
+            pointer,
+            ScrollDelta::from_content(viewing.pan),
+            ScrollSource::Continuous(ScrollPhase::Moved),
+        );
+        view = view.panned(viewing.pan);
+
+        let mut renderer = renderer.borrow_mut();
+        let mut target = target.borrow_mut();
+        renderer.draw(&mut scene, &mut *target).unwrap();
+        let pixels = renderer.read_pixels(&mut target).unwrap();
+        let open = room.inflate(-ROOM_MARGIN);
+        let cards: Vec<Rect> = [NodeKey(1), NodeKey(2)]
+            .map(|key| {
+                let rect = geometry.node_rect(key).unwrap();
+                let low = view.to_local(rect.origin);
+                let high = view.to_local(Point::new(
+                    rect.x() + rect.width(),
+                    rect.y() + rect.height(),
+                ));
+                Rect::new(low.x, low.y, high.x - low.x, high.y - low.y).inflate(CARD_MARGIN)
+            })
+            .into();
+        for (index, point) in curve.iter().enumerate() {
+            let at = view.to_local(*point);
+            if !open.contains(at) || cards.iter().any(|card| card.contains(at)) {
+                continue;
+            }
+            assert!(
+                wire_near(&pixels, at),
+                "curve sample {index} at {at:?} is in view but undrawn under {view:?}\n{}",
+                ui.dump()
+            );
+        }
+    });
 }
