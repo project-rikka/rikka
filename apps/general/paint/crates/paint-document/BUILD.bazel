@@ -25,6 +25,7 @@ rikka_test(
     deps = [
         ":paint-document",
         "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-test-property",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-figure",
         "//crates/graphics/rikka-image",
