@@ -36,6 +36,7 @@ rikka_test(
     deps = [
         ":rikka-fido",
         "//crates/desktop/rikka-test-fido",
+        "//crates/foundation/rikka-types",
         "@crates//:hmac",
         "@crates//:sha2",
     ],

@@ -22,5 +22,6 @@ rikka_test(
     deps = [
         ":discord-rtp",
         "//apps/system/discord/crates/discord-core",
+        "//crates/foundation/rikka-types",
     ],
 )

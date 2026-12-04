@@ -14,6 +14,7 @@ rikka_library(
         "@crates//:bzip2",
         "@crates//:crc32fast",
         "@crates//:flate2",
+        "@crates//:jiff",
         "@crates//:lzma-rust2",
         "@crates//:sevenz-rust2",
         "@crates//:tar",

@@ -25,6 +25,7 @@ mod source;
 pub mod srgb;
 mod stylus;
 mod transform;
+pub mod uuid;
 mod window_identifier;
 mod window_view;
 

@@ -1,5 +1,9 @@
 use std::sync::Arc;
 
+use base64::Engine as _;
+use base64::alphabet::STANDARD;
+use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
+use percent_encoding::percent_decode_str;
 use rikka_vector::Pixmap;
 
 use crate::document::parse_nested;
@@ -9,6 +13,12 @@ use crate::tree::PictureContent;
 
 const MAX_NESTING: usize = 3;
 const GZIP: [u8; 2] = [0x1F, 0x8B];
+const LENIENT: GeneralPurpose = GeneralPurpose::new(
+    &STANDARD,
+    GeneralPurposeConfig::new()
+        .with_decode_padding_mode(DecodePaddingMode::Indifferent)
+        .with_decode_allow_trailing_bits(true),
+);
 
 pub(crate) fn picture(href: &str, sources: &Sources<'_>) -> Option<PictureContent> {
     let href = href.trim();
@@ -60,48 +70,22 @@ pub(crate) fn picture(href: &str, sources: &Sources<'_>) -> Option<PictureConten
 }
 
 fn base64(text: &str) -> Option<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(text.len() * 3 / 4);
-    let (mut buffer, mut bits) = (0u32, 0u32);
+    let mut sextets = Vec::with_capacity(text.len());
     for byte in text.bytes() {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' | b'-' => 62,
-            b'/' | b'_' => 63,
+        match byte {
             b'=' => break,
-            byte if byte.is_ascii_whitespace() => continue,
-            _ => return None,
-        };
-        buffer = buffer << 6 | u32::from(value);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            bytes.push((buffer >> bits) as u8);
+            byte if byte.is_ascii_whitespace() => {}
+            b'-' => sextets.push(b'+'),
+            b'_' => sextets.push(b'/'),
+            byte => sextets.push(byte),
         }
     }
-    Some(bytes)
+    if sextets.len() % 4 == 1 {
+        sextets.pop();
+    }
+    LENIENT.decode(sextets).ok()
 }
 
 fn percent_decoded(text: &str) -> Vec<u8> {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let escaped = (bytes[at] == b'%')
-            .then(|| text.get(at + 1..at + 3))
-            .flatten()
-            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
-        match escaped {
-            Some(byte) => {
-                decoded.push(byte);
-                at += 3;
-            }
-            None => {
-                decoded.push(bytes[at]);
-                at += 1;
-            }
-        }
-    }
-    decoded
+    percent_decode_str(text).collect()
 }
