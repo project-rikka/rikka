@@ -2,6 +2,11 @@
 set -euo pipefail
 
 name=BUILDBUDDY_API_KEY
+if [ -n "${!name:-}" ]; then
+    printf '%s' "${!name}"
+    exit 0
+fi
+
 workspace="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 common="$(git -C "$workspace" rev-parse --path-format=absolute --git-common-dir)" || {
     echo "buildbuddy: $workspace is not a git checkout" >&2

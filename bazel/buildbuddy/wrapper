@@ -3,6 +3,11 @@ set -euo pipefail
 
 workspace="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
+if [ "${1:-}" = remote ]; then
+    shift
+    exec "$workspace/bazel/buildbuddy/remote" "$@"
+fi
+
 execution=local
 if "$workspace/bazel/buildbuddy/api-key" >/dev/null 2>&1; then
     execution=remote

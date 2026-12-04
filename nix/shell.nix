@@ -19,6 +19,7 @@ mkShell {
     bazel_9
     bazel-buildtools
     cachix
+    (callPackage ./packages/buildbuddy-cli.nix { })
   ]
   ++ env.runtimeTools
   ++ env.bindingTools

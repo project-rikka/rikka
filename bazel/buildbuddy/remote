@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+workspace="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+[ $# -gt 0 ] || {
+    echo "usage: bazel remote <command> [<argument>...]" >&2
+    exit 2
+}
+
+BUILDBUDDY_API_KEY="$("$workspace/bazel/buildbuddy/api-key")"
+export BUILDBUDDY_API_KEY
+export GIT_REPO_DEFAULT_BRANCH=main
+
+script="bazel/buildbuddy/runner -- bazel$(printf ' %q' "$@")"
+
+cd "$workspace"
+exec bb remote \
+    --runner_exec_properties=EstimatedCPU=8 \
+    --runner_exec_properties=EstimatedMemory=16GB \
+    --runner_exec_properties=EstimatedFreeDiskBytes=60GB \
+    --script="$script"
