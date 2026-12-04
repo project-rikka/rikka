@@ -19,7 +19,7 @@ type Payload = Box<dyn Any + Send>;
 
 #[derive(Default)]
 pub(super) struct StageSync {
-    claimed: CachePadded<AtomicU32>,
+    claimed: CachePadded<AtomicU64>,
     finished: CachePadded<AtomicU32>,
 }
 
@@ -156,10 +156,11 @@ impl Shared {
                 _ => {
                     let mut done = 0u32;
                     loop {
-                        let index = sync.claimed.fetch_add(1, Ordering::Relaxed);
-                        if index >= blocks {
+                        let claim = sync.claimed.fetch_add(1, Ordering::Relaxed);
+                        let Some(index) = u32::try_from(claim).ok().filter(|&index| index < blocks)
+                        else {
                             break;
-                        }
+                        };
                         self.execute(task, position, index, worker);
                         done += 1;
                     }
