@@ -54,9 +54,9 @@ impl ContactsClient {
         let mut batch = cache.batch();
         for contact in contacts {
             let would_drop_cards =
-                !contact.has_cards() && cache.contains(&CONTACTS, contact.id().as_str());
+                !contact.has_cards() && cache.contains(&CONTACTS, contact.id.as_str());
             if !would_drop_cards {
-                batch.put(&CONTACTS, contact.id().as_str(), contact.clone());
+                batch.put(&CONTACTS, contact.id.as_str(), contact.clone());
             }
         }
         batch.commit();
@@ -68,7 +68,7 @@ impl ContactsClient {
         };
         let mut batch = cache.batch();
         for email in emails {
-            batch.put(&EMAILS, email.id().as_str(), email.clone());
+            batch.put(&EMAILS, email.id.as_str(), email.clone());
         }
         batch.commit();
     }
@@ -81,7 +81,7 @@ impl ContactsClient {
             &GROUPS,
             groups
                 .iter()
-                .map(|group| (group.id().as_str().to_owned(), group.clone())),
+                .map(|group| (group.id.as_str().to_owned(), group.clone())),
         );
     }
 }
@@ -93,21 +93,21 @@ struct CacheWriter<'a> {
 
 impl ContactModel for CacheWriter<'_> {
     fn put_contact(&mut self, contact: Contact) {
-        let id = contact.id().as_str().to_owned();
+        let id = contact.id.as_str().to_owned();
         self.batch.put(&CONTACTS, &id, contact);
     }
 
     fn remove_contact(&mut self, id: &ContactId) {
         self.batch.remove(&CONTACTS, id.as_str());
         for (email_id, email) in self.cache.entries(&EMAILS) {
-            if email.contact_id() == id {
+            if &email.contact_id == id {
                 self.batch.remove(&EMAILS, &email_id);
             }
         }
     }
 
     fn put_email(&mut self, email: ContactEmail) {
-        let id = email.id().as_str().to_owned();
+        let id = email.id.as_str().to_owned();
         self.batch.put(&EMAILS, &id, email);
     }
 
@@ -116,7 +116,7 @@ impl ContactModel for CacheWriter<'_> {
     }
 
     fn put_group(&mut self, group: ContactGroup) {
-        let id = group.id().as_str().to_owned();
+        let id = group.id.as_str().to_owned();
         self.batch.put(&GROUPS, &id, group);
     }
 

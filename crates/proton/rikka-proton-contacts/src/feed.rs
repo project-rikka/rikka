@@ -10,8 +10,8 @@ impl Feed for ContactsClient {
         let contacts: ContactEvents = event.project()?;
         self.apply_events(&contacts);
         let changed = contacts.needs_reload()
-            || !contacts.contacts().is_empty()
-            || !contacts.contact_emails().is_empty()
+            || !contacts.contacts.is_empty()
+            || !contacts.contact_emails.is_empty()
             || contacts.groups().next().is_some();
         Ok(changed.then(|| Box::new(contacts)))
     }

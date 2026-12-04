@@ -53,8 +53,9 @@ async fn created_contact_cards_encrypted_and_signed() {
     assert_eq!(
         outcomes[0]
             .body()
-            .contact()
-            .map(|contact| contact.id().as_str()),
+            .contact
+            .as_ref()
+            .map(|contact| contact.id.as_str()),
         Some("new")
     );
 
@@ -129,7 +130,7 @@ async fn merge_updates_first_deletes_rest() {
         .merge(&[ContactId::from("first"), ContactId::from("second")])
         .await
         .unwrap();
-    assert_eq!(merged.id().as_str(), "first");
+    assert_eq!(merged.id.as_str(), "first");
 
     let request = record.requests();
     let deleted = request

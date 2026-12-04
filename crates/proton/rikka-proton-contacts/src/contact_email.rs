@@ -7,68 +7,21 @@ use crate::identifier::{ContactEmailId, ContactId, GroupId};
 #[serde(rename_all = "PascalCase")]
 pub struct ContactEmail {
     #[serde(rename = "ID", default)]
-    id: ContactEmailId,
+    pub id: ContactEmailId,
     #[serde(default)]
-    email: String,
+    pub email: String,
     #[serde(default)]
-    name: String,
+    pub name: String,
     #[serde(rename = "Type", default)]
-    types: Vec<String>,
+    pub types: Vec<String>,
     #[serde(default, with = "rikka_proton_api::flag")]
-    defaults: bool,
+    pub defaults: bool,
     #[serde(default)]
-    order: i32,
+    pub order: i32,
     #[serde(rename = "ContactID", default)]
-    contact_id: ContactId,
+    pub contact_id: ContactId,
     #[serde(rename = "LabelIDs", default)]
-    groups: Vec<GroupId>,
+    pub groups: Vec<GroupId>,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    last_used_time: Timestamp,
-}
-
-impl ContactEmail {
-    #[must_use]
-    pub fn id(&self) -> &ContactEmailId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn email(&self) -> &str {
-        &self.email
-    }
-
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    #[must_use]
-    pub fn types(&self) -> &[String] {
-        &self.types
-    }
-
-    #[must_use]
-    pub fn uses_defaults(&self) -> bool {
-        self.defaults
-    }
-
-    #[must_use]
-    pub fn order(&self) -> i32 {
-        self.order
-    }
-
-    #[must_use]
-    pub fn contact_id(&self) -> &ContactId {
-        &self.contact_id
-    }
-
-    #[must_use]
-    pub fn groups(&self) -> &[GroupId] {
-        &self.groups
-    }
-
-    #[must_use]
-    pub fn last_used_time(&self) -> Timestamp {
-        self.last_used_time
-    }
+    pub last_used_time: Timestamp,
 }

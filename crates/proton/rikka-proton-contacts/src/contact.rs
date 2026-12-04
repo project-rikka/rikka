@@ -9,74 +9,29 @@ use crate::identifier::{ContactId, GroupId};
 #[serde(rename_all = "PascalCase")]
 pub struct Contact {
     #[serde(rename = "ID", default)]
-    id: ContactId,
+    pub id: ContactId,
     #[serde(default)]
-    name: String,
+    pub name: String,
     #[serde(rename = "UID", default)]
-    uid: String,
+    pub uid: String,
     #[serde(default)]
-    size: u64,
+    pub size: u64,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    create_time: Timestamp,
+    pub create_time: Timestamp,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    modify_time: Timestamp,
+    pub modify_time: Timestamp,
     #[serde(rename = "ContactEmails", default)]
-    emails: Vec<ContactEmail>,
+    pub emails: Vec<ContactEmail>,
     #[serde(rename = "LabelIDs", default)]
-    groups: Vec<GroupId>,
+    pub groups: Vec<GroupId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    cards: Vec<ContactCard>,
+    pub cards: Vec<ContactCard>,
 }
 
 impl Contact {
     #[must_use]
-    pub fn id(&self) -> &ContactId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    #[must_use]
-    pub fn uid(&self) -> &str {
-        &self.uid
-    }
-
-    #[must_use]
-    pub fn size(&self) -> u64 {
-        self.size
-    }
-
-    #[must_use]
-    pub fn create_time(&self) -> Timestamp {
-        self.create_time
-    }
-
-    #[must_use]
-    pub fn modify_time(&self) -> Timestamp {
-        self.modify_time
-    }
-
-    #[must_use]
-    pub fn emails(&self) -> &[ContactEmail] {
-        &self.emails
-    }
-
-    #[must_use]
-    pub fn groups(&self) -> &[GroupId] {
-        &self.groups
-    }
-
-    #[must_use]
-    pub fn cards(&self) -> &[ContactCard] {
-        &self.cards
-    }
-
-    #[must_use]
     pub fn card(&self, kind: CardType) -> Option<&ContactCard> {
-        self.cards.iter().find(|card| card.kind() == kind)
+        self.cards.iter().find(|card| card.kind == kind)
     }
 
     #[must_use]
