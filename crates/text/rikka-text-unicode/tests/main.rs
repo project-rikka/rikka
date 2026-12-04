@@ -5,3 +5,4 @@ mod normalization;
 mod script_runs;
 mod segmentation;
 mod support;
+mod tables;
