@@ -155,7 +155,7 @@ fn letter(message: &OpenedMessage) -> impl View {
     card(
         column! {
             row! {
-                pane::avatar(&wording::initial(message.sender.shown()), palette().accent);
+                avatar(message.sender.shown().to_owned()).extent(pane::AVATAR);
                 column! {
                     row! {
                         text(message.sender.shown().to_owned()).label().semibold().no_wrap();

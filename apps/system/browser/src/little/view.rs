@@ -1,32 +1,25 @@
 use rikka_app::prelude::*;
-use rikka_ui::Handler;
 use rikka_widgets::row;
 
 use crate::content;
-use crate::menus::{self, MARK, Menus};
+use crate::menus::{self, Menus};
 use crate::shell::Shell;
 use crate::site_info::{self, security_glyph};
-use crate::widgets::{context_area, favicon};
+use crate::widgets::favicon;
 
 const GLYPH: f32 = 15.0;
 const TOOL: f32 = 18.0;
 
 pub(crate) fn view(_: &Shell) -> Element {
     let layers = column_of([
-        row! {
-            spacer().width(0.0).fill_height().build().keyed(MARK);
-            content::column()
-            .grow(1.0)
-            .fill_height();
-        }
-        .fill()
-        .any(),
+        content::column().fill().any(),
         component(|shell: &Shell| shell, menus::view),
         component(|shell: &Shell| shell, crate::overlays::view),
     ])
     .fill();
-    let open = Handler::new(|menus: &mut Menus, at: Point| menus.open_at(at));
-    context_area(layers, open)
+    context_request(layers, |menus: &mut Menus, at: Point| menus.open_at(at))
+        .fill()
+        .build()
 }
 
 pub(crate) fn caption_bar(_: &Shell) -> Option<CaptionBar> {

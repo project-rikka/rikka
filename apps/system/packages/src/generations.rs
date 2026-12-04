@@ -57,10 +57,7 @@ fn entry(generation: &Generation, work: &Work) -> impl View {
             if generation.current {
                 motion::mark(
                     "current",
-                    pane::badge(
-                        tr!("packages.generation.current").to_string(),
-                        palette().success,
-                    ),
+                    badge(tr!("packages.generation.current")).tint(palette().success),
                 );
             } else {
                 match work.running(Job::Rollback(number)) {

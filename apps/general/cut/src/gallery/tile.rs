@@ -1,6 +1,6 @@
 use cut_project::TransitionKind;
 use rikka_app::prelude::*;
-use rikka_ui::{DRAG_SLOP, DragActions, DragIcon, DragStart, Offer, motion};
+use rikka_ui::{DragActions, DragIcon, DragStart, Offer, motion};
 
 use super::{MIME, TransitionPreviews, offered};
 use crate::cut::Cut;
@@ -26,7 +26,6 @@ pub(super) struct Tile {
 
 #[derive(Debug, Default)]
 pub(super) struct PointerState {
-    pressed: Option<Point>,
     hovering: bool,
     painted: bool,
 }
@@ -53,29 +52,25 @@ impl Tile {
         ctx.run(|cut: &mut Cut| cut.start_transition_preview(None));
         ctx.request_paint();
     }
+}
 
-    fn lift(&self, state: &mut PointerState, ctx: &mut EventCtx<'_>, grip: Point) {
-        state.pressed = None;
-        ctx.release_pointer();
-        self.leave(state, ctx);
-        let name = wording::transition_kind(self.kind).to_string();
-        let icon = DragIcon::new(
-            PILL,
-            Point::new(grip.x.min(PILL.width), PILL.height / 2.0),
-            ctx.theme().clone(),
-            move || {
-                container(text(name.clone()).no_wrap())
-                    .padding(Inset::xy(Space::SNUG, Space::TIGHT))
-                    .background(palette().accent.scale_alpha(0.85))
-                    .radius(Corner::Detail)
-                    .size(PILL.width, PILL.height)
-                    .build()
-            },
-        );
-        let offer = Offer::new().with(MIME, offered(self.kind));
-        ctx.start_drag(DragStart::new(offer, icon).actions(DragActions::COPY));
-        ctx.set_handled();
-    }
+fn lifted(kind: TransitionKind, theme: &Theme, grip: Point) -> DragStart {
+    let name = wording::transition_kind(kind).to_string();
+    let icon = DragIcon::new(
+        PILL,
+        Point::new(grip.x.min(PILL.width), PILL.height / 2.0),
+        theme.clone(),
+        move || {
+            container(text(name.clone()).no_wrap())
+                .padding(Inset::xy(Space::SNUG, Space::TIGHT))
+                .background(palette().accent.scale_alpha(0.85))
+                .radius(Corner::Detail)
+                .size(PILL.width, PILL.height)
+                .build()
+        },
+    );
+    let offer = Offer::new().with(MIME, offered(kind));
+    DragStart::new(offer, icon).actions(DragActions::COPY)
 }
 
 impl Widget for Tile {
@@ -128,42 +123,13 @@ impl Widget for Tile {
     }
 
     fn event(&self, state: &mut PointerState, event: &Event, ctx: &mut EventCtx<'_>) {
-        let bounds = ctx.bounds();
         match event {
             Event::PointerEntered => self.enter(state, ctx),
             Event::PointerExited => self.leave(state, ctx),
             Event::PointerPressed {
-                position,
                 button: PointerButton::Primary,
                 ..
-            } => {
-                state.pressed = Some(Point::new(position.x - bounds.x(), position.y - bounds.y()));
-                ctx.capture_pointer();
-                ctx.keep_focus();
-                ctx.set_handled();
-            }
-            Event::PointerMoved(position) => {
-                let Some(from) = state.pressed else {
-                    return;
-                };
-                let local = Point::new(position.x - bounds.x(), position.y - bounds.y());
-                if (local.x - from.x).hypot(local.y - from.y) >= DRAG_SLOP {
-                    self.lift(state, ctx, from);
-                }
-            }
-            Event::PointerReleased {
-                button: PointerButton::Primary,
-                ..
-            } if state.pressed.take().is_some() => {
-                ctx.release_pointer();
-                ctx.set_handled();
-                if self.ready {
-                    let kind = self.kind;
-                    self.transition_previews.play(None);
-                    state.hovering = false;
-                    ctx.run(move |cut: &mut Cut| cut.transit(kind));
-                }
-            }
+            } => ctx.keep_focus(),
             _ => {}
         }
     }
@@ -185,6 +151,26 @@ impl Widget for Tile {
 
 impl View for Tile {
     fn build(self) -> Element {
-        Element::new(self).size(WIDTH, PICTURE + NAME_GAP + NAME_LINE)
+        let kind = self.kind;
+        let ready = self.ready;
+        let stopped = self.transition_previews.clone();
+        let finished = self.transition_previews.clone();
+        let face = Element::new(self).size(WIDTH, PICTURE + NAME_GAP + NAME_LINE);
+        let source = drag_source(face, move |theme: &Theme, grip: Point| {
+            Some(lifted(kind, theme, grip))
+        })
+        .on_lift(move |cut: &mut Cut| {
+            stopped.play(None);
+            cut.start_transition_preview(None);
+        });
+        match ready {
+            true => source
+                .on_press(move |cut: &mut Cut| {
+                    finished.play(None);
+                    cut.transit(kind);
+                })
+                .build(),
+            false => source.build(),
+        }
     }
 }

@@ -21,7 +21,7 @@ use crate::launcher::Launcher;
 use crate::load::Load;
 use crate::pictures;
 use crate::target;
-use crate::widgets::{chip, labelled, stat};
+use crate::widgets::{labelled, stat};
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const ROW: f32 = 112.0;
@@ -330,7 +330,7 @@ fn hit_card(hit: &SearchHit, kind: ContentKind, state: InstallState) -> Element 
                         hit.display_categories
                             .iter()
                             .take(SHOWN_CATEGORIES)
-                            .map(|category| chip(category.clone(), palette().text_muted)),
+                            .map(|category| badge(category.clone()).tint(palette().text_muted)),
                     )
                     .gap(Space::TIGHT);
                 }
@@ -447,7 +447,7 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
             .width(Length::px(KIND_SWITCH));
         column! {
             row! {
-                text_field(&discover.query)
+                search_field(&discover.query)
                     .placeholder(tr!("launcher.discover.search", kind = kind_label(kind).to_string().as_str()))
                     .on_change(Launcher::query_changed)
                     .on_submit(|launcher: &mut Launcher| launcher.search(true))

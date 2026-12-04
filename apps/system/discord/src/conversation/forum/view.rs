@@ -7,15 +7,13 @@ use rikka_ui::Element;
 use rikka_widgets::{column, row};
 
 use super::card::Card;
-use super::{Forum, Posts, SORT_BUTTON, compose, tags};
+use super::{Forum, Posts, compose, menus, tags};
 use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::conversation::Conversation;
-use crate::conversation::overlay::{Overlay, Shown};
 
 const TILE: f32 = 248.0;
 const TAIL: u64 = u64::MAX;
-const SEARCH_ICON: f32 = 22.0;
 const SEARCH_SIZE: f32 = 16.0;
 const SEARCH_CHARS: usize = 100;
 
@@ -98,8 +96,7 @@ fn listing(chat: &Chat, forum: &ChannelId) -> Element {
 fn search_bar(state: &Forum, can_post: bool) -> Element {
     container(
         row! {
-            icon(MaterialSymbol::SEARCH).extent(Length::px(SEARCH_ICON)).color(palette().text_muted);
-            text_field(&state.search)
+            search_field(&state.search)
                 .placeholder(tr!("discord.forum.search"))
                 .plain(true)
                 .font_size(SEARCH_SIZE)
@@ -108,17 +105,6 @@ fn search_bar(state: &Forum, can_post: bool) -> Element {
                 .on_submit(|chat: &mut Chat| chat.search_now())
                 .grow(1.0)
                 .min_width(0.0);
-            if *state.typed {
-                motion::mark(
-                    "clear",
-                    button(icon(MaterialSymbol::CLOSE).extent(Length::px(18.0)))
-                        .icon_only()
-                        .ghost()
-                        .small()
-                        .focusless()
-                        .on_press(|chat: &mut Chat| chat.clear_search()),
-                );
-            }
             if can_post {
                 button(
                     row! {
@@ -148,27 +134,12 @@ fn controls(chat: &Chat, forum: &ChannelId) -> Element {
     let Some((_, _, settings)) = shown(chat, forum) else {
         return spacer().any();
     };
-    let conversation = chat.conversation();
-    let sorting = matches!(conversation.overlay().shown(), Some(Shown::SortView));
-    let filter = &conversation.forum().filter;
-    let sort_button = tags::pill(
-        row! {
-            icon(MaterialSymbol::SWAP_VERT).extent(Length::px(18.0)).color(palette().text_muted);
-            text(tr!("discord.forum.sort-view")).caption().semibold().no_wrap();
-            icon(MaterialSymbol::EXPAND_MORE).extent(Length::px(18.0)).color(palette().text_muted);
-        }
-        .gap(Space::TIGHT)
-        .align_items(Align::Center),
-        sorting,
-    )
-    .on_press(|overlay: &mut Overlay| overlay.toggle(Shown::SortView))
-    .build()
-    .keyed(SORT_BUTTON);
+    let forum_state = chat.conversation().forum();
     row! {
-        sort_button;
+        menus::sort_button(*forum_state.view, settings);
         if !settings.tags.is_empty() {
             rule_upright().height(Length::px(20.0));
-            tags::filter_bar(&settings.tags, filter).grow(1.0).min_width(0.0);
+            tags::filter_bar(&settings.tags, &forum_state.filter).grow(1.0).min_width(0.0);
         }
     }
     .gap(Space::SNUG)

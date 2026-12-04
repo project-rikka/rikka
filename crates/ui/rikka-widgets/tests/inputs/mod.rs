@@ -4,4 +4,6 @@ mod dialog;
 mod focus;
 mod number_field;
 mod scaled;
+mod search;
+mod seeking;
 mod shortcuts;

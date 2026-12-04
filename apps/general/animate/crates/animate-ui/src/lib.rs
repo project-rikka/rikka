@@ -10,7 +10,8 @@ pub use labels::{
     holding_hand_label, part_label, prop_setting_label, side_label, wind_setting_label,
 };
 pub use rows::{
-    LABEL_WIDTH, choice, fold, folding, framed, glyph, heading, key_controls, labelled, toggle,
+    LABEL_WIDTH, choice, fold, folding, framed, glyph, glyph_menu, heading, key_controls, labelled,
+    toggle,
 };
 
 pub static CATALOGS: &[(&str, &str)] = rikka_i18n::catalogs!();

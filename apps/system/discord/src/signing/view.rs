@@ -6,7 +6,7 @@ use rikka_widgets::{column, row};
 use super::{Signing, Step};
 use crate::brand;
 use crate::chat::Chat;
-use crate::widgets::avatar;
+use crate::pictures;
 
 const WIDTH: f32 = 440.0;
 const CODE: f32 = 224.0;
@@ -165,7 +165,7 @@ fn step(signing: &Signing) -> Element {
         Step::Scanned { name, avatar: face } => (
             "scanned",
             column! {
-                avatar(face.as_ref(), name, SCANNED);
+                pictures::face(face.as_ref(), name, SCANNED);
                 text(name.clone()).heading().semibold();
                 text(tr!("discord.signing.check-phone")).label().muted();
             }

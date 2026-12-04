@@ -57,7 +57,7 @@ fn entry(component: &Component, apps: &Apps, busy: bool) -> impl View {
             .gap(Space::HAIR)
             .grow(1.0);
             if !optional {
-                pane::badge(tr!("packages.apps.required").to_string(), palette().text_muted);
+                badge(tr!("packages.apps.required"));
             }
             text(component.version.clone()).caption().muted().no_wrap();
         }

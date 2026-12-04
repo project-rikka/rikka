@@ -1,43 +1,36 @@
-use rikka_ui::{MaterialSymbol, tr};
+use rikka_ui::{Label, MaterialSymbol, tr};
 use rikka_widgets::{MenuItem, menu_item, menu_separator};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MenuAction {
-    Edit,
-    Remove,
-    Wallpaper,
-    Settings,
-    Nothing,
-}
-
-pub(crate) struct Row {
-    pub(crate) item: MenuItem,
-    pub(crate) doing: MenuAction,
-}
+use crate::menu::flyout::Flyout;
 
 #[must_use]
-pub(crate) fn rows(on_widget: bool) -> Vec<Row> {
-    let mut rows = vec![Row {
-        item: menu_item(tr!("shell.desk.menu.edit")).icon(MaterialSymbol::DASHBOARD_CUSTOMIZE),
-        doing: MenuAction::Edit,
-    }];
+pub(crate) fn rows(on_widget: bool) -> Vec<MenuItem> {
+    let mut rows = vec![command(
+        tr!("shell.desk.menu.edit"),
+        MaterialSymbol::DASHBOARD_CUSTOMIZE,
+        Flyout::edit,
+    )];
     if on_widget {
-        rows.push(Row {
-            item: menu_item(tr!("shell.desk.menu.remove")).icon(MaterialSymbol::DELETE),
-            doing: MenuAction::Remove,
-        });
+        rows.push(command(
+            tr!("shell.desk.menu.remove"),
+            MaterialSymbol::DELETE,
+            Flyout::remove,
+        ));
     }
-    rows.push(Row {
-        item: menu_separator(),
-        doing: MenuAction::Nothing,
-    });
-    rows.push(Row {
-        item: menu_item(tr!("shell.desk.menu.wallpaper")).icon(MaterialSymbol::WALLPAPER),
-        doing: MenuAction::Wallpaper,
-    });
-    rows.push(Row {
-        item: menu_item(tr!("shell.desk.menu.settings")).icon(MaterialSymbol::DISPLAY_SETTINGS),
-        doing: MenuAction::Settings,
-    });
+    rows.push(menu_separator());
+    rows.push(command(
+        tr!("shell.desk.menu.wallpaper"),
+        MaterialSymbol::WALLPAPER,
+        Flyout::change_wallpaper,
+    ));
+    rows.push(command(
+        tr!("shell.desk.menu.settings"),
+        MaterialSymbol::DISPLAY_SETTINGS,
+        Flyout::open_settings,
+    ));
     rows
+}
+
+fn command(label: Label, symbol: MaterialSymbol, act: fn(&mut Flyout)) -> MenuItem {
+    menu_item(label).icon(symbol).on_press(act)
 }

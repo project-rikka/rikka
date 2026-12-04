@@ -8,8 +8,6 @@ use crate::MENU;
 use crate::desk_scene::DeskScene;
 use crate::menu::flyout::Flyout;
 
-const WIDTH: f32 = 304.0;
-
 const NAMESPACE: &str = "desk-menu";
 
 #[must_use]

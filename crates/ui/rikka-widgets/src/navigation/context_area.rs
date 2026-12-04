@@ -1,21 +1,54 @@
-use rikka_types::PointerButton;
-use rikka_ui::{Command, Element, Event, EventCtx, Layout, PaintCtx, Style, Styled, View, Widget};
+use rikka_types::{Point, PointerButton};
+use rikka_ui::{
+    Command, Element, Event, EventCtx, Handler, IntoHandler, Layout, PaintCtx, Style, Styled, View,
+    Widget,
+};
 
 use crate::navigation::menu::{ContextMenu, MenuItem};
 
 type Items = Box<dyn Fn() -> Vec<MenuItem>>;
 
+enum Opens {
+    Items(Items),
+    Request(Handler<(Point,)>),
+}
+
 pub struct ContextArea {
     child: Option<Element>,
-    items: Items,
+    opens: Opens,
     style: Style,
 }
 
 pub fn context_area(child: impl View, items: impl Fn() -> Vec<MenuItem> + 'static) -> ContextArea {
-    ContextArea {
-        child: Some(child.build()),
-        items: Box::new(items),
-        style: Style::default(),
+    ContextArea::new(child, Opens::Items(Box::new(items)))
+}
+
+pub fn context_request<Marker>(
+    child: impl View,
+    on_request: impl IntoHandler<(Point,), (), Marker>,
+) -> ContextArea {
+    ContextArea::new(child, Opens::Request(on_request.into_handler()))
+}
+
+impl ContextArea {
+    fn new(child: impl View, opens: Opens) -> ContextArea {
+        ContextArea {
+            child: Some(child.build()),
+            opens,
+            style: Style::default(),
+        }
+    }
+
+    fn open(&self, state: &mut ContextAreaState, at: Option<Point>, ctx: &mut EventCtx<'_>) {
+        ctx.set_handled();
+        match (&self.opens, at) {
+            (Opens::Items(items), Some(at)) => state.menu.open(items(), at, ctx),
+            (Opens::Items(items), None) => state.menu.open_by_keys(items(), None, ctx),
+            (Opens::Request(on_request), at) => {
+                ctx.keep_focus();
+                ctx.call(on_request, (at.unwrap_or(ctx.bounds().origin),));
+            }
+        }
     }
 }
 
@@ -44,16 +77,14 @@ impl Widget for ContextArea {
                 button: PointerButton::Secondary,
                 position,
                 ..
-            } if ctx.bounds().contains(position) => {
-                ctx.set_handled();
-                state.menu.open((self.items)(), position, ctx);
-            }
-            Event::Command(Command::ContextMenu) => {
-                ctx.set_handled();
-                state.menu.open_by_keys((self.items)(), None, ctx);
-            }
+            } if ctx.bounds().contains(position) => self.open(state, Some(position), ctx),
+            Event::Command(Command::ContextMenu) => self.open(state, None, ctx),
             _ => {}
         }
+    }
+
+    fn debug_name(&self) -> &'static str {
+        "ContextArea"
     }
 }
 

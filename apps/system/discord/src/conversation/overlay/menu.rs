@@ -8,7 +8,6 @@ use crate::chat::Chat;
 use crate::conversation::composer::sendable;
 use crate::conversation::lightbox::{Shot, picture_items};
 
-const WIDTH: f32 = 232.0;
 const EXCERPT: usize = 40;
 
 pub(super) fn view(
@@ -130,7 +129,6 @@ pub(super) fn view(
     Some(
         menu()
             .items(items)
-            .width(WIDTH)
             .on_activate(|overlay: &mut Overlay, _: usize| overlay.close_menu())
             .on_dismiss(|overlay: &mut Overlay| overlay.close_menu())
             .build()

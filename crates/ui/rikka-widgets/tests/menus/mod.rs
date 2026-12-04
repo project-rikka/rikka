@@ -1,3 +1,4 @@
+mod button;
 mod choosing;
 mod keys;
 mod modal_focus;

@@ -1,4 +1,4 @@
-use ade_chat::{Transcript, empty_state, transcript};
+use ade_chat::{Transcript, transcript};
 use ade_thread::Thread;
 use rikka_app::prelude::*;
 use rikka_types::{Key, Modifiers};
@@ -214,10 +214,15 @@ fn thread_pane(project: &Project) -> impl View {
 fn conversation(project: &Project) -> Element {
     let shown = project.transcript();
     transcript::<AdeChat, _>(shown, || match project.is_reading() {
-        false => empty_state(tr!(
-            "ade.chat.start",
-            project = &labels::file_name(&project.shown_root())
-        ))
+        false => status_page(
+            MaterialSymbol::FORUM,
+            tr!(
+                "ade.chat.start",
+                project = &labels::file_name(&project.shown_root())
+            ),
+        )
+        .grow(1.0)
+        .fill_width()
         .any(),
         true => container(spacer()).grow(1.0).fill_width().any(),
     })

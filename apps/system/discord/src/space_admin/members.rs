@@ -6,7 +6,8 @@ use super::{SpaceAdmin, loading};
 use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::conversation::time::day_label;
-use crate::widgets::{avatar, mark_of};
+use crate::pictures;
+use crate::widgets::mark_of;
 
 const ROLES_SHOWN: usize = 3;
 
@@ -28,7 +29,7 @@ pub(super) fn view(admin: &SpaceAdmin, linked: &LinkedAccount, space: &SpaceId) 
     });
     column! {
         row! {
-            text_field(&admin.docs.search)
+            search_field(&admin.docs.search)
                 .placeholder(tr!("discord.admin.search-members"))
                 .on_submit(|chat: &mut Chat| chat.search_admin_members())
                 .grow(1.0);
@@ -73,7 +74,7 @@ fn member_row(linked: &LinkedAccount, space: &SpaceId, hit: &MemberHit) -> Eleme
     let (user, space) = (hit.user.id, *space);
     card(
         row! {
-            avatar(hit.member.avatar.as_ref().or(hit.user.avatar.as_ref()), &name, 36.0);
+            pictures::face(hit.member.avatar.as_ref().or(hit.user.avatar.as_ref()), &name, 36.0);
             column! {
                 text(name.clone()).label().semibold().no_wrap();
                 text(hit.user.handle.clone()).caption().muted().no_wrap();

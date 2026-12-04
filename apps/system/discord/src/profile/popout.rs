@@ -9,7 +9,7 @@ use super::identity::identity;
 use super::look::{Look, Surface};
 use super::{ProfileTarget, Profiles, Tab};
 use crate::chat::Chat;
-use crate::widgets::{mark_of, with_tooltip};
+use crate::widgets::mark_of;
 
 const NAME: f32 = 20.0;
 const PANEL_NAME: f32 = 18.0;
@@ -130,21 +130,21 @@ pub(super) fn actions(look: &Look<'_>) -> Vec<Element> {
             true => action(symbol).on_press(move |chat: &mut Chat| chat.add_friend(&target)),
             false => action(symbol),
         };
-        shown.push(with_tooltip(
-            ("discord-profile-friend", look.mark()),
-            button,
-            tip,
-        ));
+        shown.push(
+            button
+                .tooltip(tip)
+                .keyed(("discord-profile-friend", look.mark())),
+        );
     }
     let more = ("discord-profile-more", look.mark());
     let anchor = Anchor::new(mark_of(more), AnchorEdge::BelowEnd).offset(0.0, Space::TIGHT.px());
     let member = look.target.clone();
-    shown.push(with_tooltip(
-        more,
+    shown.push(
         action(MaterialSymbol::MORE_HORIZ)
-            .on_press(move |chat: &mut Chat| chat.open_profile_menu(&member, anchor)),
-        tr!("discord.profile.more"),
-    ));
+            .on_press(move |chat: &mut Chat| chat.open_profile_menu(&member, anchor))
+            .tooltip(tr!("discord.profile.more"))
+            .keyed(mark_of(more)),
+    );
     shown
 }
 

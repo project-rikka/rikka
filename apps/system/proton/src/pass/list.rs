@@ -1,20 +1,17 @@
-use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use proton_vaults::{Entry, ItemScope, ItemType, Logo, SortKey};
 use rikka_app::prelude::*;
 use rikka_proton_pass::{ShareId, WifiSecurity};
-use rikka_ui::{DRAG_SLOP, DragActions, DragStart, Event, EventCtx, hash_of};
-use rikka_widgets::{Surface, drag_chip, row};
+use rikka_ui::{DragActions, DragStart, hash_of};
+use rikka_widgets::{drag_chip, row};
 
 use crate::pane;
-use crate::pass::{Lift, Pass, Popup, carry, rows, shelves};
+use crate::pass::{Pass, carry, rows};
 
 const ROW: f32 = 60.0;
-const SORT: &str = "proton-pass-sort";
 
 const OFFERED: [Option<ItemType>; 9] = [
     Some(ItemType::Login),
@@ -28,47 +25,41 @@ const OFFERED: [Option<ItemType>; 9] = [
     Some(ItemType::Custom),
 ];
 
-pub(crate) fn creations() -> Element {
-    menu()
-        .items(OFFERED.iter().map(|offered| {
-            match *offered {
-                Some(item_type) => menu_item(named(item_type))
-                    .icon(symbol(item_type))
-                    .on_press(move |vault: &mut Pass| {
-                        vault.popped(None);
-                        vault.write(item_type);
-                    }),
-                None => menu_separator(),
-            }
-        }))
-        .on_dismiss(|vault: &mut Pass| vault.popped(None))
-        .build()
-        .anchored(shelves::new_anchor())
+pub(crate) fn creations() -> Vec<MenuItem> {
+    OFFERED
+        .iter()
+        .map(|offered| match *offered {
+            Some(item_type) => menu_item(named(item_type))
+                .icon(symbol(item_type))
+                .on_press(move |vault: &mut Pass| vault.write(item_type)),
+            None => menu_separator(),
+        })
+        .collect()
 }
 
 pub(crate) fn toolbar(vault: &Pass) -> impl View {
+    let sorted = vault.vaults().sorted();
+
     pane::toolbar(
         row! {
-            text_field(vault.search())
+            search_field(vault.search())
                 .placeholder(tr!("proton.pass.search"))
                 .claims_focus(vault.seeking())
                 .on_blur(Pass::sought)
                 .control_size(ControlSize::Small)
                 .on_change(|vault: &mut Pass| vault.look())
                 .grow(1.0);
-            button(
+            menu_button(
                 row! {
                     icon(MaterialSymbol::SWAP_VERT).extent(Length::px(15.0));
-                    text(sorting(vault.vaults().sorted())).caption().no_wrap();
+                    text(sorting(sorted)).caption().no_wrap();
                 }
                 .gap(Space::TIGHT)
                 .align_items(Align::Center),
+                |vault: &mut Pass| sorts(vault.vaults().sorted()),
             )
             .ghost()
-            .small()
-            .on_press(|vault: &mut Pass| vault.popped(Some(Popup::Sort)))
-            .build()
-            .keyed(SORT);
+            .small();
             button(icon(MaterialSymbol::REFRESH).extent(Length::px(15.0)))
                 .ghost()
                 .small()
@@ -82,16 +73,15 @@ pub(crate) fn toolbar(vault: &Pass) -> impl View {
     )
 }
 
-pub(crate) fn sorts(chosen: SortKey) -> Element {
-    menu()
-        .items(SortKey::ALL.iter().map(|&key| {
+fn sorts(chosen: SortKey) -> Vec<MenuItem> {
+    SortKey::ALL
+        .iter()
+        .map(|&key| {
             menu_item(sorting(key))
                 .selected(key == chosen)
                 .on_press(move |vault: &mut Pass| vault.sort(key))
-        }))
-        .on_dismiss(|vault: &mut Pass| vault.popped(None))
-        .build()
-        .anchored(Anchor::below(SORT).offset(0.0, 4.0))
+        })
+        .collect()
 }
 
 pub(crate) fn view(vault: &Pass, shelf: usize) -> Element {
@@ -111,7 +101,7 @@ fn items(vault: &Pass) -> Element {
             true => motion::swap("reading", pane::working(tr!("proton.pass.reading"))),
             false => motion::swap(
                 ("empty", filed),
-                pane::nothing(
+                status_page(
                     match filed {
                         true => MaterialSymbol::FOLDER_OPEN,
                         false => MaterialSymbol::SHIELD_LOCK,
@@ -120,7 +110,8 @@ fn items(vault: &Pass) -> Element {
                         true => tr!("proton.pass.folder-empty"),
                         false => tr!("proton.pass.empty"),
                     },
-                ),
+                )
+                .fill(),
             ),
         };
     }
@@ -133,7 +124,6 @@ fn items(vault: &Pass) -> Element {
     let named = Arc::clone(&entries);
     let lifted = Arc::clone(&entries);
     let logos = vault.logos().all();
-    let lifting = Rc::clone(vault.lifting());
     let movable: HashSet<ShareId> = match vault.vaults().scope() {
         ItemScope::All => vault
             .vaults()
@@ -160,62 +150,18 @@ fn items(vault: &Pass) -> Element {
         .place(vault.place())
         .on_select(|vault: &mut Pass, at: usize| vault.select(at))
         .on_visible(|vault: &mut Pass, visible: Range<usize>| vault.showing(visible))
-        .on_pointer(move |event, ctx, surface| {
-            lift(event, ctx, surface, &lifted, &movable, &lifting)
-        })
+        .drags(move |index, theme| drag_start(lifted.get(index)?, &movable, theme))
         .grow(1.0)
         .fill_width(),
     )
 }
 
-fn lift(
-    event: &Event,
-    ctx: &mut EventCtx<'_>,
-    surface: &Surface<'_>,
-    entries: &[Arc<Entry>],
-    movable: &HashSet<ShareId>,
-    lifting: &Cell<Option<Lift>>,
-) -> bool {
-    match *event {
-        Event::PointerPressed {
-            button: PointerButton::Primary,
-            position,
-            ..
-        } => {
-            let held = surface.at(position).filter(|index| {
-                entries
-                    .get(*index)
-                    .is_some_and(|entry| movable.contains(&entry.share))
-            });
-            lifting.set(held.map(|index| Lift {
-                index,
-                at: position,
-            }));
-            false
-        }
-        Event::PointerMoved(position) => {
-            let Some(held) = lifting.get() else {
-                return false;
-            };
-            if position.distance(held.at) <= DRAG_SLOP {
-                return false;
-            }
-            lifting.set(None);
-            let Some(entry) = entries.get(held.index) else {
-                return false;
-            };
-            ctx.release_pointer();
-            let icon = drag_chip(ctx.theme().clone(), symbol(entry.item_type), &entry.title);
-            ctx.start_drag(DragStart::new(carry::offer(entry), icon).actions(DragActions::MOVE));
-            ctx.set_handled();
-            true
-        }
-        Event::PointerReleased { .. } | Event::PointerCancelled => {
-            lifting.set(None);
-            false
-        }
-        _ => false,
+fn drag_start(entry: &Entry, movable: &HashSet<ShareId>, theme: &Theme) -> Option<DragStart> {
+    if !movable.contains(&entry.share) {
+        return None;
     }
+    let icon = drag_chip(theme.clone(), symbol(entry.item_type), &entry.title);
+    Some(DragStart::new(carry::offer(entry), icon).actions(DragActions::MOVE))
 }
 
 fn cell(entry: &Entry, logos: &HashMap<String, Logo>) -> Element {

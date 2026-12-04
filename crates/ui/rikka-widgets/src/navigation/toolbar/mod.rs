@@ -2,26 +2,30 @@ mod button;
 mod fit;
 mod group;
 mod item;
-mod more;
+mod menu;
 mod slot;
 
 use std::cell::RefCell;
 
+use rikka_symbols::MaterialSymbol;
 use rikka_ui::{
-    Align, Arranged, Behavior, Element, Inset, Layout, Length, Space, Style, Styled, View, Widget,
-    hash_of,
+    Align, Arranged, Behavior, Element, Inset, Layout, Length, Space, Style, Styled, Tooltip, View,
+    Widget, hash_of, tr,
 };
 
 use crate::blocks::flex::row_of;
 use crate::control::ControlSize;
+use crate::media::icon::icon;
 use crate::navigation::menu::{MenuItem, menu_separator};
+use crate::navigation::menu_button::menu_button;
 use crate::navigation::toolbar::fit::{Measure, Room};
-use crate::navigation::toolbar::more::More;
+use crate::navigation::toolbar::menu::tool_glyph;
 use crate::navigation::toolbar::slot::{Placement, Slot, divider_space};
 
 pub use button::{ToolButton, tool_button};
 pub use group::{ToolGroup, ToolPriority, tool_group};
 pub use item::{ToolItem, tool_item};
+pub use menu::{ToolMenu, tool_menu};
 
 const CONTENT: u8 = 0;
 
@@ -147,7 +151,7 @@ impl Toolbar {
             inner: (room - self.padding.horizontal()).max(0.0),
             gap: self.gap,
             divider: self.divider(),
-            more: More::width(self.size),
+            more: self.size.height(),
         }
     }
 
@@ -284,12 +288,16 @@ impl Widget for Toolbar {
         state.slots = Some(slots);
         let items = self.overflow(&state.hidden);
         if !items.is_empty() {
+            let glyph = icon(MaterialSymbol::MORE_HORIZ).extent(Length::px(tool_glyph(self.size)));
             children.push(
-                Element::new(More {
-                    items,
-                    size: self.size,
-                })
-                .keyed(self.entries.len()),
+                menu_button(glyph, move || items.clone())
+                    .ghost()
+                    .icon_only()
+                    .focusless()
+                    .align_end()
+                    .control_size(self.size)
+                    .tooltip(Tooltip::new(tr!("widgets.toolbar.more")))
+                    .keyed(self.entries.len()),
             );
         }
         children

@@ -31,7 +31,7 @@ impl AnchorPass {
 struct AnchoredNode {
     node: Node,
     anchor: Anchor,
-    target: Node,
+    target: Option<Node>,
 }
 
 impl UiTree {
@@ -198,7 +198,10 @@ impl UiTree {
         anchors.pivots.clear();
         let mut moved = false;
         for anchored in &anchors.anchored {
-            let target = placed_bounds(table, layouts, root, anchored.target);
+            let target = match anchored.target {
+                Some(target) => placed_bounds(table, layouts, root, target),
+                None => Rect::from_origin_size(Point::ZERO, *viewport),
+            };
             let parent_origin = parent_origin(table, layouts, root, anchored.node);
             let size = layouts.rect(anchored.node).size;
             let placed = anchored.anchor.place(target, size, *viewport);
@@ -240,8 +243,10 @@ impl UiTree {
         gather_anchored(&self.table, &self.layouts, root, &mut waiting);
         let mut targets = FxHashMap::default();
         if !waiting.is_empty() {
-            let measurements: FxHashSet<u64> =
-                waiting.iter().map(|(_, anchor)| anchor.target()).collect();
+            let measurements: FxHashSet<u64> = waiting
+                .iter()
+                .filter_map(|(_, anchor)| anchor.target())
+                .collect();
             find_targets(
                 &self.table,
                 &self.layouts,
@@ -253,7 +258,10 @@ impl UiTree {
         self.anchors.anchored = waiting
             .into_iter()
             .filter_map(|(node, anchor)| {
-                let target = *targets.get(&anchor.target())?;
+                let target = match anchor.target() {
+                    Some(key) => Some(*targets.get(&key)?),
+                    None => None,
+                };
                 Some(AnchoredNode {
                     node,
                     anchor,

@@ -1,17 +1,13 @@
 use std::collections::BTreeSet;
 
-use animate_ui::glyph;
+use animate_ui::{glyph, glyph_menu};
 use rikka_app::prelude::*;
 
 use crate::actions::{Starter, users};
-use crate::state::Popup;
 use crate::traits::{Desk, SlotFigure};
 use crate::views::wording;
 
 const WIDTH: f32 = 260.0;
-const MENU_WIDTH: f32 = 220.0;
-const ASSIGN: &str = "animate-shader-assign";
-const CLASSES: &str = "animate-shader-classes";
 
 pub(crate) fn slots(desk: Desk<'_>, figure: SlotFigure) -> Element {
     let chosen: Vec<u32> = desk.shader().chosen_slots(figure.name).to_vec();
@@ -96,16 +92,9 @@ fn header(desk: Desk<'_>, figure: &SlotFigure, chosen: &[u32]) -> Element {
         .filter_map(|material| material.class)
         .collect();
     if !classes.is_empty() {
-        parts.push(
-            glyph(MaterialSymbol::CATEGORY)
-                .ghost()
-                .on_press(desk.act(|studio| studio.toggle_popup(Popup::Classes)))
-                .tooltip(tr!("animate.shader.slots_by_class"))
-                .build()
-                .keyed(CLASSES),
-        );
-        if desk.shader().popup == Some(Popup::Classes) {
-            let items = classes.into_iter().map(|class| {
+        let items: Vec<MenuItem> = classes
+            .into_iter()
+            .map(|class| {
                 let picked: Vec<u32> = figure
                     .materials
                     .iter()
@@ -114,17 +103,14 @@ fn header(desk: Desk<'_>, figure: &SlotFigure, chosen: &[u32]) -> Element {
                     .collect();
                 menu_item(wording::class(class))
                     .on_press(desk.act(move |studio| studio.choose_slots(name, picked.clone())))
-            });
-            parts.push(
-                menu()
-                    .items(items)
-                    .width(MENU_WIDTH)
-                    .on_dismiss(desk.act(|studio| studio.close_popup()))
-                    .build()
-                    .keyed((CLASSES, "menu"))
-                    .anchored(Anchor::below(CLASSES)),
-            );
-        }
+            })
+            .collect();
+        parts.push(
+            glyph_menu(MaterialSymbol::CATEGORY, move || items.clone())
+                .ghost()
+                .tooltip(tr!("animate.shader.slots_by_class"))
+                .any(),
+        );
     }
     row_of(parts)
         .gap(Space::TIGHT)
@@ -135,14 +121,18 @@ fn header(desk: Desk<'_>, figure: &SlotFigure, chosen: &[u32]) -> Element {
 
 fn actions(desk: Desk<'_>, chosen: &[u32]) -> Element {
     let any = !chosen.is_empty();
-    let mut parts = vec![
-        button(text(tr!("animate.shader.assign")).caption())
-            .small()
-            .focusless()
-            .enabled(any)
-            .on_press(desk.act(|studio| studio.toggle_popup(Popup::Assign)))
-            .build()
-            .keyed(ASSIGN),
+    let items = match any {
+        true => assign_items(desk),
+        false => Vec::new(),
+    };
+    let parts = vec![
+        menu_button(text(tr!("animate.shader.assign")).caption(), move || {
+            items.clone()
+        })
+        .small()
+        .focusless()
+        .enabled(any)
+        .any(),
         glyph(MaterialSymbol::CONTENT_COPY)
             .ghost()
             .enabled(any)
@@ -154,9 +144,6 @@ fn actions(desk: Desk<'_>, chosen: &[u32]) -> Element {
             .on_press(desk.act(|studio| studio.reset_slots()))
             .tooltip(tr!("animate.shader.reset_slots")),
     ];
-    if any && desk.shader().popup == Some(Popup::Assign) {
-        parts.push(assign_menu(desk));
-    }
     row_of(parts)
         .gap(Space::TIGHT)
         .align_items(Align::Center)
@@ -164,7 +151,7 @@ fn actions(desk: Desk<'_>, chosen: &[u32]) -> Element {
         .any()
 }
 
-fn assign_menu(desk: Desk<'_>) -> Element {
+fn assign_items(desk: Desk<'_>) -> Vec<MenuItem> {
     let look = desk.look();
     let mut existing = Vec::new();
     for key in look.materials.keys() {
@@ -202,11 +189,5 @@ fn assign_menu(desk: Desk<'_>) -> Element {
         menu_item(tr!("animate.shader.imported"))
             .on_press(desk.act(|studio| studio.assign_slots(None))),
     );
-    menu()
-        .items(items)
-        .width(MENU_WIDTH)
-        .on_dismiss(desk.act(|studio| studio.close_popup()))
-        .build()
-        .keyed((ASSIGN, "menu"))
-        .anchored(Anchor::below(ASSIGN))
+    items
 }

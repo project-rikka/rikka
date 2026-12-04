@@ -149,7 +149,7 @@ pub(crate) fn picker(
             if let Some(tabs) = tabs {
                 tabs;
             }
-            text_field(overlay.query())
+            search_field(overlay.query())
                 .placeholder(tr!("discord.conversation.find-emoji"))
                 .autofocus(true)
                 .on_change(|overlay: &mut Overlay| overlay.searched())

@@ -1,5 +1,6 @@
 pub(crate) mod animated_position;
 pub(crate) mod async_view;
+pub(crate) mod badge;
 pub(crate) mod banner;
 pub(crate) mod cell_content;
 pub(crate) mod collapsible;
@@ -10,6 +11,7 @@ pub(crate) mod dismissible;
 pub(crate) mod drop_zone;
 pub(crate) mod flex;
 pub(crate) mod gliding;
+pub(crate) mod hover_lift;
 pub(crate) mod lazy;
 pub(crate) mod live;
 pub(crate) mod odometer;

@@ -158,7 +158,6 @@ pub(crate) fn section(title: Option<Label>, rows: Vec<Element>) -> Option<Elemen
 pub(crate) struct Cell {
     title: String,
     subtitle: String,
-    initial: String,
     tint: Color,
     logo: Option<Logo>,
     marks: Vec<Element>,
@@ -168,7 +167,6 @@ pub(crate) fn cell(title: &str, subtitle: String, tint: Color) -> Cell {
     Cell {
         title: title.to_owned(),
         subtitle,
-        initial: crate::wording::initial(title),
         tint,
         logo: None,
         marks: Vec::new(),
@@ -192,7 +190,6 @@ impl From<Cell> for Element {
         let Cell {
             title,
             subtitle,
-            initial,
             tint,
             logo,
             marks,
@@ -200,7 +197,7 @@ impl From<Cell> for Element {
 
         container(
             row! {
-                emblem(&initial, tint, logo.as_ref());
+                emblem(&title, tint, logo.as_ref());
                 column! {
                     row! {
                         text(title).label().no_wrap().grow(1.0);

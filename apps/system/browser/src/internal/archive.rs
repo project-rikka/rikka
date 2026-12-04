@@ -148,7 +148,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
     container(
         column! {
             text(tr!("browser.archive.title")).title();
-            text_field(&page.search)
+            search_field(&page.search)
                 .placeholder(tr!("browser.archive.search"))
                 .on_change(|page: &mut ArchivePage| page.searched())
                 .fill_width();

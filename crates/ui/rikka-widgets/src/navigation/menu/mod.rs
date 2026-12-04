@@ -2,12 +2,13 @@ mod cascade;
 mod command;
 mod context;
 mod panel;
+mod pick;
 mod slider;
 mod typeahead;
 
 use std::ops::RangeInclusive;
 
-use rikka_types::{Key, Modifiers, PointerButton, Rect};
+use rikka_types::{Key, Modifiers, Point, PointerButton, Rect};
 use rikka_ui::text::Label;
 use rikka_ui::{
     Action, Behavior, Command, Element, Event, EventCtx, IconSource, IntoHandler, Layout, Length,
@@ -20,7 +21,9 @@ use crate::navigation::menu::slider::MenuSlider;
 pub(crate) use cascade::{Cascade, Keyed, Laid, Pointed, Press, leaf, slide};
 pub use command::{command_item, command_label};
 pub use context::ContextMenu;
+pub(crate) use context::DropAlign;
 pub(crate) use panel::{DEFAULT_WIDTH, Listing, Panel};
+pub(crate) use pick::Pick;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Activation {
@@ -406,21 +409,19 @@ impl Menu {
                 if primary {
                     ctx.set_handled();
                 }
+                state.pick.cancel();
                 state.cascade.collapse();
                 ctx.request_paint();
                 self.dismiss(ctx);
             }
-            Press::Inert | Press::Opened if primary => {
-                ctx.set_handled();
-                ctx.request_paint();
-            }
-            Press::Leaf { level, row } if primary => {
-                ctx.set_handled();
-                self.choose(state, laid, (level, row), Activation::Pointer, ctx);
-            }
             Press::Slide { level, row, value } if primary => {
                 ctx.set_handled();
                 slide(laid, (level, row), value, ctx);
+                ctx.request_paint();
+            }
+            Press::Inert | Press::Opened | Press::Leaf { .. } if Pick::arms(button) => {
+                ctx.set_handled();
+                state.pick.press();
                 ctx.request_paint();
             }
             Press::Inert | Press::Opened | Press::Leaf { .. } | Press::Slide { .. } => {
@@ -430,12 +431,30 @@ impl Menu {
             }
         }
     }
+
+    fn released(&self, state: &mut MenuState, laid: &Laid<'_>, at: Point, ctx: &mut EventCtx<'_>) {
+        if !state.pick.release() {
+            return;
+        }
+        match state.cascade.press(laid, at) {
+            Press::Leaf { level, row } => {
+                ctx.set_handled();
+                self.choose(state, laid, (level, row), Activation::Pointer, ctx);
+            }
+            Press::Inert | Press::Opened | Press::Slide { .. } => {
+                ctx.set_handled();
+                ctx.request_paint();
+            }
+            Press::Away => {}
+        }
+    }
 }
 
 #[derive(Debug, Default)]
 #[doc(hidden)]
 pub struct MenuState {
     cascade: Cascade,
+    pick: Pick,
     preselected: Option<Option<usize>>,
 }
 
@@ -485,13 +504,22 @@ impl Widget for Menu {
                     self.pressed(state, &laid, (press, button), ctx);
                 }
             }
-            Event::PointerReleased { .. } | Event::PointerCancelled => {
+            Event::PointerReleased { .. } | Event::PointerCancelled
+                if state.cascade.is_sliding() =>
+            {
                 if state.cascade.pointer(&laid, event) == Some(Pointed::Changed) {
                     ctx.set_handled();
                     ctx.request_paint();
                 }
             }
+            Event::PointerReleased { position, .. } => {
+                self.released(state, &laid, position, ctx);
+            }
+            Event::PointerCancelled => state.pick.cancel(),
             Event::PointerMoved(_) | Event::PointerExited | Event::Scroll { .. } => {
+                if let Event::PointerMoved(at) = *event {
+                    state.pick.moved(at);
+                }
                 if !matches!(event, Event::PointerExited) {
                     ctx.set_handled();
                 }
@@ -508,7 +536,7 @@ impl Widget for Menu {
         }
 
         self.announce(before, state, ctx);
-        let holds = state.cascade.branched() || state.cascade.is_sliding();
+        let holds = state.cascade.branched() || state.cascade.is_sliding() || state.pick.is_armed();
         match (holds, ctx.captured()) {
             (true, false) => ctx.capture_pointer_exclusively(),
             (false, true) => ctx.release_pointer(),
@@ -544,8 +572,12 @@ impl std::fmt::Debug for Menu {
 
 impl View for Menu {
     fn build(mut self) -> Element {
-        if self.fits_content {
-            let width = self.panel().natural_width(&theme());
+        if self.style.width.is_none() {
+            let natural = self.panel().natural_width(&theme());
+            let width = match self.fits_content {
+                true => natural,
+                false => natural.max(DEFAULT_WIDTH),
+            };
             self = self.width(width);
         }
         let still = self.still;

@@ -8,6 +8,7 @@ use crate::controls::button::{ButtonVariant, button};
 use crate::media::icon::icon;
 use crate::navigation::menu::{MenuItem, menu_item};
 use crate::navigation::toolbar::item::{ToolItem, tool_item};
+use crate::navigation::toolbar::menu::tool_glyph;
 
 #[must_use]
 #[derive(Debug)]
@@ -66,13 +67,6 @@ impl ToolButton {
         self
     }
 
-    fn glyph(&self) -> f32 {
-        match self.size {
-            ControlSize::Small => 18.0,
-            ControlSize::Medium | ControlSize::Large => 24.0,
-        }
-    }
-
     fn face(&self) -> ButtonVariant {
         match (self.checked, self.variant) {
             (true, ButtonVariant::Ghost) => ButtonVariant::Secondary,
@@ -98,7 +92,7 @@ impl ToolButton {
 
 impl View for ToolButton {
     fn build(self) -> Element {
-        let face = button(icon(self.symbol).extent(Length::px(self.glyph())))
+        let face = button(icon(self.symbol).extent(Length::px(tool_glyph(self.size))))
             .icon_only()
             .focusless()
             .control_size(self.size)

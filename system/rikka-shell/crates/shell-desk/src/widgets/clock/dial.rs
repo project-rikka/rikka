@@ -5,7 +5,6 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use rikka_types::{Color, Point};
 use rikka_ui::{Element, Layout, Length, PaintCtx, View, Widget, motion};
-use shell_feeds::marks::stroke;
 use shell_kit::{Period, WallClock};
 
 const FINE_MARKS: f32 = 150.0;
@@ -156,13 +155,7 @@ impl Dial {
                             true => 0.035,
                             false => 0.025,
                         };
-                    stroke(
-                        ctx,
-                        toward(radius * inner),
-                        toward(radius * 0.93),
-                        width,
-                        color,
-                    );
+                    ctx.draw_segment(toward(radius * inner), toward(radius * 0.93), width, color);
                 }
                 false => ctx.draw_circle(
                     toward(radius * 0.92),
@@ -185,8 +178,7 @@ fn draw_hand(
     let (sin, cos) = angle.sin_cos();
     let along = |reach: f32| Point::new(center.x + sin * reach, center.y - cos * reach);
     let width = (radius * 2.0 * hand.width).max(1.5);
-    stroke(
-        ctx,
+    ctx.draw_segment(
         along(-radius * hand.tail),
         along(radius * hand.reach),
         width,

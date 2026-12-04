@@ -5,8 +5,8 @@ use rikka_settings::session::color_picker::Format;
 use rikka_theme::Corner;
 use rikka_types::{Color, Key, Modifiers, Point, PointerButton};
 use rikka_ui::{
-    Align, Anchor, AnchorEdge, Element, Event, EventCtx, Handler, Inset, Length, MaterialSymbol,
-    Space, Styled, TextStyled, View, hash_of, motion, palette, text, tr,
+    Align, Anchor, Element, Event, EventCtx, Handler, Inset, Length, MaterialSymbol, Space, Styled,
+    TextStyled, View, hash_of, motion, palette, text, tr,
 };
 use rikka_widgets::{
     ControlSize, Surface, button, color_picker, column, column_of, container, copy_button, icon,
@@ -36,10 +36,8 @@ const BAR: f32 = 76.0;
 const SHADE: f32 = 40.0;
 const CURRENT: f32 = 120.0;
 
-const MENU: f32 = 232.0;
 const TUNE_GAP: f32 = 8.0;
 
-const MARK: &str = "color-picker.history-mark";
 const MENU_KEY: &str = "color-picker.history-menu";
 const CURRENT_KEY: &str = "color-picker.current";
 const TUNE_KEY: &str = "color-picker.tune";
@@ -167,7 +165,6 @@ fn history(editor: &Editor) -> Element {
     .fill_width();
 
     column! {
-        spacer().width(0.0).height(0.0).build().keyed(MARK);
         list;
         editor.menu().map(history_menu)
     }
@@ -193,15 +190,8 @@ fn open_menu_on_click(
     let Some(index) = surface.at(position) else {
         return false;
     };
-    let origin = ctx.bounds().origin;
     ctx.set_handled();
-    ctx.call(
-        open_menu,
-        (
-            index,
-            Point::new(position.x - origin.x, position.y - origin.y),
-        ),
-    );
+    ctx.call(open_menu, (index, position));
     true
 }
 
@@ -220,11 +210,10 @@ fn history_menu(anchor: MenuAnchor) -> Element {
                 .icon(MaterialSymbol::DATA_OBJECT)
                 .on_press(|editor: &mut Editor| editor.export(Grouping::ByFormat)),
         ])
-        .width(MENU)
         .on_dismiss(Editor::dismiss_menu)
         .build()
         .keyed((MENU_KEY, anchor.index))
-        .anchored(Anchor::new(MARK, AnchorEdge::BesideTop).offset(anchor.at.x, anchor.at.y))
+        .anchored(Anchor::at(anchor.at))
 }
 
 fn swatch(rgb: Rgb, chosen: bool) -> impl View {

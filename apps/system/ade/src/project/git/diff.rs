@@ -7,7 +7,6 @@ use ade_git::{Change, Diff, Line, Patch, State};
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 
-use crate::hint::hint;
 use crate::project::git::lines::{Read, Row};
 use crate::project::git::painted::{Colours, Painted};
 use crate::project::git::standing::Standing;
@@ -41,14 +40,17 @@ pub(in crate::project) fn view(git: &Git, places: &Places) -> Element {
 
 fn pane(git: &Git, places: &Places) -> Element {
     if git.standing() == Standing::Unversioned {
-        return nothing(tr!("ade.git.unversioned"));
+        return nothing(MaterialSymbol::FOLDER_OFF, tr!("ade.git.unversioned"));
     }
     let Some((subject, patch)) = git.shown() else {
-        return nothing(tr!("ade.git.nothing-shown"));
+        return nothing(MaterialSymbol::DIFFERENCE, tr!("ade.git.nothing-shown"));
     };
 
     let body = match patch {
-        None => motion::swap(READING, nothing(tr!("ade.git.reading"))),
+        None => motion::swap(
+            READING,
+            nothing(MaterialSymbol::SCHEDULE, tr!("ade.git.reading")),
+        ),
         Some(Err(content)) => motion::swap(FAILED, error_message(content)),
         Some(Ok(_)) => motion::swap(LINES, lines(git, &places.diff, subject)),
     };
@@ -67,7 +69,9 @@ fn heading(git: &Git, subject: &Subject, patch: Option<&Patch>) -> Element {
     match subject {
         Subject::Commit(_) => match git.landed() {
             Some(commit) => history::heading(commit).any(),
-            None => nothing(tr!("ade.git.reading")),
+            None => status_page(MaterialSymbol::SCHEDULE, tr!("ade.git.reading"))
+                .compact()
+                .any(),
         },
         Subject::File(path) => {
             let change = git
@@ -116,11 +120,11 @@ fn chip(state: State) -> impl View {
 
 fn lines(git: &Git, place: &Place, subject: &Subject) -> Element {
     let Some((read, painted)) = git.drawn() else {
-        return nothing(tr!("ade.git.unreadable"));
+        return nothing(MaterialSymbol::ERROR, tr!("ade.git.unreadable"));
     };
     let count = read.lines.rows().len();
     if count == 0 {
-        return nothing(tr!("ade.git.unreadable"));
+        return nothing(MaterialSymbol::ERROR, tr!("ade.git.unreadable"));
     }
     let shown = Shown {
         read: read.clone(),
@@ -265,10 +269,6 @@ fn error_message(content: &str) -> Element {
         .any()
 }
 
-fn nothing(content: Label) -> Element {
-    container(hint(content))
-        .align_y(Align::Center)
-        .grow(1.0)
-        .fill_width()
-        .any()
+fn nothing(symbol: MaterialSymbol, content: Label) -> Element {
+    status_page(symbol, content).grow(1.0).fill_width().any()
 }

@@ -7,7 +7,6 @@ title = "Files"
 
 [files.toolbar]
 path = "Path or URI"
-search = "Search"
 sort = "Sort"
 tools = "More"
 view = "View"
@@ -22,7 +21,7 @@ home = "Home"
 
 [files.menu]
 open = "Open"
-open-with = "Open with another application"
+open-with = "Open with"
 open-tab = "Open in new tab"
 terminal = "Open in Terminal"
 wallpaper = "Set as wallpaper"

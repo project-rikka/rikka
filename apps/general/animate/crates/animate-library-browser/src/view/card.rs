@@ -5,9 +5,11 @@ use animate_library::{Entry, Fit, Shelf, Variant};
 use animate_ui::Reach;
 use rikka_app::prelude::*;
 use rikka_picture::Feed;
-use rikka_widgets::{ImageFit, column, context_area, image, menu_item, spinner};
+use rikka_ui::{DragStart, Offer};
+use rikka_widgets::{
+    ImageFit, column, context_area, drag_chip, drag_source, image, menu_item, spinner,
+};
 
-use super::lift::lift;
 use super::wording;
 use crate::shelving::{Shelving, Thumbnailing};
 use crate::thumbnail::{self, Shown};
@@ -61,12 +63,16 @@ pub(super) fn card(
     let chosen = entry.id();
     let lifted = Arc::clone(&entry);
     let symbol = wording::symbol(entry.shelf());
-    let lifting = lift(
-        face,
-        Arc::clone(entry.path()),
-        Arc::clone(entry.name()),
-        symbol,
-    )
+    let path = Arc::clone(entry.path());
+    let label = Arc::clone(entry.name());
+    let lifting = drag_source(face, move |theme: &Theme, _| {
+        let offer =
+            Offer::uris(&[rikka_open::path_to_uri(&path)]).with_text(path.to_string_lossy());
+        Some(DragStart::new(
+            offer,
+            drag_chip(theme.clone(), symbol, &label),
+        ))
+    })
     .on_press(reach.act(move |shelving| shelving.browser_mut().select(chosen)))
     .on_lift(reach.act(move |shelving| shelving.browser_mut().lift(Arc::clone(&lifted))));
 

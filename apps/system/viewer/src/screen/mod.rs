@@ -75,9 +75,9 @@ impl Screen {
         }
     }
 
-    pub(crate) fn seek(&mut self, seconds: f32) {
+    pub(crate) fn seek(&mut self, position: Duration) {
         if let Some(player) = self.player() {
-            player.seek(Duration::from_secs_f32(seconds.max(0.0)));
+            player.seek(position);
         }
     }
 

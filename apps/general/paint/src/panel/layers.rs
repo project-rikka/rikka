@@ -19,7 +19,6 @@ const INDENT: f32 = 16.0;
 const TOGGLE: f32 = 28.0;
 const GLYPH: f32 = 20.0;
 const MARK: f32 = 2.0;
-const MENU: f32 = 240.0;
 const ROW_KEY: &str = "paint-layer-row";
 
 const FOOTER: [(Command, MaterialSymbol, &str); 7] = [
@@ -298,10 +297,9 @@ fn menu_at(paint: &Paint, layer: LayerId, at: Point) -> Element {
                 tr!("paint.command.merge_down"),
             ),
         ])
-        .width(MENU)
         .on_activate(|paint: &mut Paint, _: usize| paint.close_layer_menu())
         .on_dismiss(Paint::close_layer_menu)
         .build()
         .keyed(("paint-layer-menu", layer))
-        .anchored(Anchor::new((ROW_KEY, layer), AnchorEdge::BelowStart).offset(at.x, at.y))
+        .anchored(Anchor::at(at))
 }

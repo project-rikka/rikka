@@ -9,8 +9,6 @@ use crate::chat::Chat;
 pub(crate) use notify::level_label;
 pub(crate) use space::APP_DIRECTORY;
 
-const WIDTH: f32 = 240.0;
-
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Subject {
     Space(SpaceId),
@@ -61,7 +59,6 @@ pub(crate) fn view(chat: &Chat) -> Option<Element> {
     Some(
         menu()
             .items(items)
-            .width(WIDTH)
             .on_activate(|menus: &mut Menus, _: usize| menus.close())
             .on_dismiss(|menus: &mut Menus| menus.close())
             .build()

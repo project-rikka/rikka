@@ -33,7 +33,10 @@ pub(crate) fn transport(playback: Playback) -> impl View {
         .enabled(!playback.dead)
         .on_press(|screen: &mut Screen| screen.play_pause());
         readout(format_duration(playback.position));
-        scrubber(playback);
+        seek_bar(playback.position, playback.duration.unwrap_or_default())
+            .on_seek(|screen: &mut Screen, position: Duration| screen.seek(position))
+            .on_scrub(|screen: &mut Screen, position: Duration| screen.seek(position))
+            .grow(1.0);
         odometer(&total, readout);
         if let Some(volume) = playback.volume {
             motion::advance(
@@ -52,18 +55,6 @@ pub(crate) fn transport(playback: Playback) -> impl View {
     }
     .gap(Space::NORMAL)
     .align_items(Align::Center)
-}
-
-fn scrubber(playback: Playback) -> Element {
-    let Some(duration) = playback.duration.filter(|duration| !duration.is_zero()) else {
-        return slider(0.0).enabled(false).grow(1.0).build();
-    };
-    let seconds = duration.as_secs_f32();
-    slider(playback.position.as_secs_f32().min(seconds))
-        .range(0.0..=seconds)
-        .on_change(|screen: &mut Screen, seconds| screen.seek(seconds))
-        .grow(1.0)
-        .build()
 }
 
 fn readout(clock: String) -> impl View {

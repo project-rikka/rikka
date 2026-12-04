@@ -8,7 +8,7 @@ use rikka_widgets::{column, row};
 
 use crate::pass::emblem::emblem;
 use crate::pass::rows::{self, Row};
-use crate::pass::{Pass, Popup, list, marks, sheet};
+use crate::pass::{Pass, list, marks, sheet};
 use crate::{pane, wording};
 
 pub(crate) fn view(vault: &Pass, opened: &OpenedItem) -> impl View {
@@ -35,8 +35,6 @@ pub(crate) fn view(vault: &Pass, opened: &OpenedItem) -> impl View {
     .fill()
 }
 
-const MENU: &str = "proton-pass-item";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Deed {
     Pin,
@@ -55,9 +53,9 @@ impl Deed {
         Deed::Trash,
     ];
 
-    fn item(self, opened: &OpenedItem, watched: bool, movable: bool) -> MenuItem {
+    fn item(self, pinned: bool, watched: bool, movable: bool) -> MenuItem {
         match self {
-            Deed::Pin => menu_item(match opened.pinned {
+            Deed::Pin => menu_item(match pinned {
                 true => tr!("proton.pass.unpin"),
                 false => tr!("proton.pass.pin"),
             })
@@ -98,13 +96,14 @@ fn actions(opened: &OpenedItem) -> impl View {
             }
             spacer().grow(1.0);
             if !opened.trashed {
-                button(icon(MaterialSymbol::MORE_VERT).extent(Length::px(15.0)))
-                    .ghost()
-                    .small()
-                    .icon_only()
-                    .on_press(|vault: &mut Pass| vault.popped(Some(Popup::Deeds)))
-                    .build()
-                    .keyed(MENU);
+                menu_button(
+                    icon(MaterialSymbol::MORE_VERT).extent(Length::px(15.0)),
+                    |vault: &mut Pass| deeds(vault),
+                )
+                .ghost()
+                .small()
+                .icon_only()
+                .align_end();
             }
         }
         .gap(Space::SNUG)
@@ -113,7 +112,10 @@ fn actions(opened: &OpenedItem) -> impl View {
     )
 }
 
-pub(crate) fn deeds(vault: &Pass, opened: &OpenedItem) -> Element {
+fn deeds(vault: &Pass) -> Vec<MenuItem> {
+    let Some(opened) = vault.shown() else {
+        return Vec::new();
+    };
     let watched = !vault
         .entry_of(&opened.share, &opened.id)
         .is_some_and(|entry| entry.is_excluded());
@@ -122,14 +124,12 @@ pub(crate) fn deeds(vault: &Pass, opened: &OpenedItem) -> Element {
         .vault(&opened.share)
         .is_some_and(|vault| vault.writable);
 
-    menu()
-        .items(Deed::ALL.map(|deed| {
-            deed.item(opened, watched, movable)
+    Deed::ALL
+        .map(|deed| {
+            deed.item(opened.pinned, watched, movable)
                 .on_press(move |vault: &mut Pass| vault.did(deed))
-        }))
-        .on_dismiss(|vault: &mut Pass| vault.popped(None))
-        .build()
-        .anchored(Anchor::below(MENU).offset(0.0, 4.0))
+        })
+        .into()
 }
 
 fn heading(vault: &Pass, opened: &OpenedItem, tint: Color) -> impl View {
@@ -145,7 +145,7 @@ fn heading(vault: &Pass, opened: &OpenedItem, tint: Color) -> impl View {
 
     row! {
         emblem(
-            &wording::initial(&opened.title),
+            &opened.title,
             tint,
             vault.logo_of(&opened.share, &opened.id),
         );

@@ -10,7 +10,7 @@ use crate::brand;
 use crate::chat::Chat;
 use crate::conversation::{open_link, rich_view, time};
 use crate::pictures;
-use crate::widgets::{mark_of, picture_tile};
+use crate::widgets::mark_of;
 
 const MARK: f32 = 16.0;
 const ART: f32 = 64.0;
@@ -52,7 +52,7 @@ fn member_since(look: &Look<'_>) -> Element {
             text(time::day_label(look.created())).label().no_wrap();
             if let Some((joined, space)) = joined {
                 text("•").label().muted().no_wrap();
-                picture_tile(space.icon.as_ref(), &space.name, MARK, Corner::Detail.radius());
+                pictures::face(space.icon.as_ref(), &space.name, MARK).radius(Corner::Detail.radius());
                 text(time::day_label(joined)).label().no_wrap();
             }
         }

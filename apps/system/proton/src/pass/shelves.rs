@@ -5,7 +5,7 @@ use rikka_app::prelude::*;
 use rikka_ui::{DragAction, DragOffer, hash_of};
 use rikka_widgets::{column, drop_zone, row, twistie};
 
-use crate::pass::{Pass, Popup, Row, carry, marks, sheet};
+use crate::pass::{Pass, Row, carry, list, marks, sheet};
 use crate::{pane, wording};
 
 const SHELF: f32 = 36.0;
@@ -13,7 +13,6 @@ const DIVIDER: f32 = 9.0;
 const INDENT: f32 = 14.0;
 const TWISTY: f32 = 22.0;
 const BADGE: f32 = 26.0;
-const NEW: &str = "proton-pass-new";
 
 struct Shelved {
     at: Option<Location>,
@@ -37,14 +36,14 @@ pub(crate) fn view(vault: &Pass, rows: Vec<Row>, chosen: usize) -> impl View {
     column! {
         container(
             row! {
-                button(pane::labelled(MaterialSymbol::ADD, tr!("proton.pass.new-item")))
-                    .primary()
-                    .small()
-                    .enabled(vault.vaults().vaults().iter().any(|vault| vault.writable))
-                    .on_press(|vault: &mut Pass| vault.popped(Some(Popup::New)))
-                    .grow(1.0)
-                    .build()
-                    .keyed(NEW);
+                menu_button(
+                    pane::labelled(MaterialSymbol::ADD, tr!("proton.pass.new-item")),
+                    list::creations,
+                )
+                .primary()
+                .small()
+                .enabled(vault.vaults().vaults().iter().any(|vault| vault.writable))
+                .grow(1.0);
                 button(icon(MaterialSymbol::ADD_MODERATOR).extent(Length::px(15.0)))
                     .ghost()
                     .small()
@@ -78,10 +77,6 @@ pub(crate) fn view(vault: &Pass, rows: Vec<Row>, chosen: usize) -> impl View {
     }
     .width(pane::SIDEBAR)
     .fill_height()
-}
-
-pub(crate) fn new_anchor() -> Anchor {
-    Anchor::below(NEW).offset(0.0, 4.0)
 }
 
 fn shelved(vault: &Pass, rows: Vec<Row>) -> Vec<Option<Shelved>> {
@@ -196,20 +191,19 @@ fn shelf(shelved: &Shelved, chosen: bool) -> Element {
                 text(wording::count(count)).caption().muted().no_wrap();
             }
             if let Some(menued) = at.clone().filter(|_| shelved.menu) {
-                let key = menu_key(&menued);
                 let named = match menued.is_vault() {
                     true => tr!("proton.pass.vault-options"),
                     false => tr!("proton.pass.folder-options"),
                 };
-                button(icon(MaterialSymbol::MORE_VERT).extent(Length::px(14.0)))
-                    .ghost()
-                    .small()
-                    .icon_only()
-                    .on_press(move |vault: &mut Pass| {
-                        vault.popped(Some(Popup::Shelf(menued.clone())));
-                    })
-                    .tooltip(named)
-                    .keyed(key);
+                menu_button(
+                    icon(MaterialSymbol::MORE_VERT).extent(Length::px(14.0)),
+                    move |vault: &mut Pass| shelf_items(vault, &menued),
+                )
+                .ghost()
+                .small()
+                .icon_only()
+                .align_end()
+                .tooltip(named);
             }
         }
         .gap(Space::SNUG)
@@ -234,11 +228,7 @@ fn shelf(shelved: &Shelved, chosen: bool) -> Element {
     }
 }
 
-fn menu_key(at: &Location) -> u64 {
-    hash_of(("proton-pass-shelf-menu", at))
-}
-
-pub(crate) fn shelf_menu(vault: &Pass, at: &Location) -> Element {
+fn shelf_items(vault: &Pass, at: &Location) -> Vec<MenuItem> {
     let vaults = vault.vaults();
     let access = vault.folder_access();
     let writable = vaults.vault(&at.share).is_some_and(|vault| vault.writable);
@@ -313,10 +303,5 @@ pub(crate) fn shelf_menu(vault: &Pass, at: &Location) -> Element {
         items.push(menu_separator());
         items.push(menu_header(reason));
     }
-
-    menu()
-        .items(items)
-        .on_dismiss(|vault: &mut Pass| vault.popped(None))
-        .build()
-        .anchored(Anchor::below(menu_key(at)).offset(0.0, 4.0))
+    items
 }

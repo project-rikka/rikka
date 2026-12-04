@@ -73,6 +73,16 @@ pub fn glyph(symbol: MaterialSymbol) -> Button {
         .focusless()
 }
 
+pub fn glyph_menu(
+    symbol: MaterialSymbol,
+    items: impl Fn() -> Vec<MenuItem> + 'static,
+) -> MenuButton {
+    menu_button(icon(symbol).extent(Length::px(GLYPH)), items)
+        .icon_only()
+        .small()
+        .focusless()
+}
+
 pub fn fold(open: bool) -> Button {
     button(twistie(open, GLYPH, palette().text))
         .icon_only()

@@ -1,31 +1,27 @@
 mod card;
-mod lift;
 mod wording;
 
 use std::rc::Rc;
 use std::sync::Arc;
 
 use animate_library::{Entry, Layout as Placing, Location, Shelf, ThumbnailSize};
-use animate_ui::glyph;
+use animate_ui::{glyph, glyph_menu};
 use rikka_app::prelude::*;
 use rikka_ui::hash_of;
 use rikka_widgets::{
-    ControlSize, button, lazy_row, lazy_tiles, menu, menu_item, menu_separator, segmented, spinner,
-    status_page, text_field,
+    ControlSize, button, lazy_row, lazy_tiles, menu_item, menu_separator, search_field, segmented,
+    spinner, status_page,
 };
 
 use self::card::{Cell, Look, card};
-use crate::browser::Popup;
 use crate::shelving::{Desk, Performer};
 use crate::thumbnail;
 
 pub const WIDTH: f32 = 284.0;
 const RAIL_WIDTH: f32 = 40.0;
 
-const MENU: &str = "animate.library.menu";
 const PANEL_FACE: &str = "animate.library.panel";
 const RAIL_FACE: &str = "animate.library.rail";
-const MENU_WIDTH: f32 = 260.0;
 const CHIP_HEIGHT: f32 = 24.0;
 const INSET: f32 = 12.0;
 const PENDING_SPINNER: f32 = 14.0;
@@ -98,13 +94,12 @@ fn header(desk: Desk<'_>) -> Element {
     if matches!(shelf, Shelf::Motions) {
         parts.push(performing(desk.performer()));
     }
+    let items = option_items(desk);
     parts.push(
-        glyph(MaterialSymbol::MORE_HORIZ)
+        glyph_menu(MaterialSymbol::MORE_HORIZ, move || items.clone())
             .ghost()
-            .on_press(desk.act(|shelving| shelving.browser_mut().toggle_popup(Popup::Menu)))
             .tooltip(tr!("animate.library.options"))
-            .build()
-            .keyed(MENU),
+            .any(),
     );
     parts.push(
         glyph(MaterialSymbol::LEFT_PANEL_CLOSE)
@@ -113,9 +108,6 @@ fn header(desk: Desk<'_>) -> Element {
             .tooltip(tr!("animate.library.hide"))
             .any(),
     );
-    if desk.browser().popup() == Some(Popup::Menu) {
-        parts.push(options(desk));
-    }
     row_of(parts)
         .gap(Space::TIGHT)
         .align_items(Align::Center)
@@ -142,14 +134,13 @@ fn performing(performer: Option<Performer>) -> Element {
     )
 }
 
-fn options(desk: Desk<'_>) -> Element {
+fn option_items(desk: Desk<'_>) -> Vec<MenuItem> {
     let shelf = desk.browser().shelf();
     let size = desk.browser().size();
     let mut items = vec![
         menu_item(tr!("animate.library.open_folder"))
             .icon(MaterialSymbol::FOLDER_OPEN)
             .on_press(desk.act(move |shelving| {
-                shelving.browser_mut().close_popup();
                 let folder = shelving.shelf_folder(shelf).to_path_buf();
                 shelving.reveal(&folder);
             })),
@@ -158,10 +149,7 @@ fn options(desk: Desk<'_>) -> Element {
             shelf = wording::shelf(shelf).to_string().as_str()
         ))
         .icon(MaterialSymbol::CREATE_NEW_FOLDER)
-        .on_press(desk.act(move |shelving| {
-            shelving.browser_mut().close_popup();
-            shelving.add_location(shelf);
-        })),
+        .on_press(desk.act(move |shelving| shelving.add_location(shelf))),
     ];
     let extra: Vec<Location> = desk
         .locations()
@@ -181,10 +169,7 @@ fn options(desk: Desk<'_>) -> Element {
                 true => menu_item(Label::from(label)).icon(MaterialSymbol::WARNING),
                 false => menu_item(Label::from(label)),
             };
-            item.on_press(desk.act(move |shelving| {
-                shelving.browser_mut().close_popup();
-                shelving.remove_location(location.clone());
-            }))
+            item.on_press(desk.act(move |shelving| shelving.remove_location(location.clone())))
         });
         items.push(
             menu_item(tr!("animate.library.remove_folder"))
@@ -202,7 +187,6 @@ fn options(desk: Desk<'_>) -> Element {
             menu_item(wording::size(choice))
                 .selected(choice == size)
                 .on_press(desk.act(move |shelving| {
-                    shelving.browser_mut().close_popup();
                     motion::reshape();
                     shelving.set_thumbnail_size(choice);
                 })),
@@ -212,18 +196,9 @@ fn options(desk: Desk<'_>) -> Element {
     items.push(
         menu_item(tr!("animate.library.rescan"))
             .icon(MaterialSymbol::REFRESH)
-            .on_press(desk.act(|shelving| {
-                shelving.browser_mut().close_popup();
-                shelving.rescan();
-            })),
+            .on_press(desk.act(|shelving| shelving.rescan())),
     );
-    menu()
-        .items(items)
-        .width(MENU_WIDTH)
-        .on_dismiss(desk.act(|shelving| shelving.browser_mut().close_popup()))
-        .build()
-        .keyed((MENU, "menu"))
-        .anchored(Anchor::below(MENU))
+    items
 }
 
 fn shelves(desk: Desk<'_>) -> Element {
@@ -249,7 +224,7 @@ fn shelves(desk: Desk<'_>) -> Element {
 }
 
 fn search(desk: Desk<'_>) -> Element {
-    let field = text_field(desk.browser().query())
+    let field = search_field(desk.browser().query())
         .placeholder(tr!(
             "animate.library.search",
             shelf = wording::shelf(desk.browser().shelf()).to_string().as_str()

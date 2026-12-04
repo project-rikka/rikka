@@ -15,8 +15,6 @@ use crate::conversation::lightbox::{Gallery, Shot};
 use crate::conversation::{emoji, forum};
 use rikka_emoji::Group;
 
-pub(crate) const MARK: &str = "discord-menu-mark";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tab {
     Emoji,
@@ -41,7 +39,7 @@ pub(crate) enum OverlayAnchor {
 impl OverlayAnchor {
     pub(crate) fn anchor(&self) -> Anchor {
         match self {
-            OverlayAnchor::At(at) => Anchor::new(MARK, AnchorEdge::BesideTop).offset(at.x, at.y),
+            OverlayAnchor::At(at) => Anchor::at(*at),
             OverlayAnchor::Below(message) => {
                 Anchor::new(row_key(message), AnchorEdge::BelowEnd).offset(-Space::ROOMY.px(), 0.0)
             }
@@ -76,7 +74,6 @@ pub(crate) enum Shown {
     Pins,
     Threads,
     Topic,
-    SortView,
     NewThread {
         from: Option<MessageId>,
     },
@@ -359,7 +356,6 @@ pub(crate) fn view(chat: &Chat) -> Element {
         Shown::Pins => Some(pins::view(chat)),
         Shown::Threads => Some(threads::view(chat)),
         Shown::Topic => topic::view(chat),
-        Shown::SortView => forum::sort_menu(chat),
         Shown::NewThread { from } => Some(threads::naming(chat, from.as_ref())),
         Shown::Viewer(_) => None,
         Shown::Delete(message) => confirm::view(chat, message),

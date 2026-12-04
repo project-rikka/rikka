@@ -2,15 +2,14 @@ use desk_layout::{Content, Kind, Spot, Widget, WidgetId};
 use rikka_types::Size;
 use rikka_ui::scroll::bar::LANE;
 use rikka_ui::{
-    Align, Element, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion, palette, text,
-    tr,
+    Align, Element, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion, text, tr,
 };
 use rikka_widgets::{
-    ButtonVariant, ControlSize, button, column, column_of, container, icon, row, row_of,
-    scrollable, text_field,
+    ButtonVariant, ControlSize, button, column, column_of, container, row, row_of, scrollable,
+    search_field, status_page,
 };
 use shell_desk::widgets::{self, Mode};
-use shell_kit::{framed, nothing};
+use shell_kit::framed;
 
 use crate::editor_canvas::frame::PANEL_WIDTH;
 use crate::panel::PADDING;
@@ -18,8 +17,6 @@ use crate::panel::carry::carry;
 use crate::sizes;
 use crate::stage::Editor;
 
-const SEARCH_GLYPH: f32 = 18.0;
-const SEARCH_HEIGHT: f32 = 38.0;
 const SAMPLE: WidgetId = WidgetId(0);
 const LISTING: &str = "listing";
 const NO_MATCH: &str = "no-match";
@@ -34,10 +31,11 @@ pub(super) fn view(editor: &Editor) -> impl View {
     let listing: Element = match shown.is_empty() {
         true => motion::swap(
             NO_MATCH,
-            nothing(
+            status_page(
                 MaterialSymbol::SEARCH_OFF,
                 tr!("shell.desk.editor.no-match"),
-            ),
+            )
+            .compact(),
         ),
         false => motion::swap(
             LISTING,
@@ -55,7 +53,7 @@ pub(super) fn view(editor: &Editor) -> impl View {
         ),
     };
     column! {
-        finder(editor);
+        filter(editor);
         listing
     }
     .gap(Space::SNUG)
@@ -63,21 +61,12 @@ pub(super) fn view(editor: &Editor) -> impl View {
     .grow(1.0)
 }
 
-fn finder(editor: &Editor) -> impl View {
-    row! {
-        icon(MaterialSymbol::SEARCH)
-            .extent(Length::px(SEARCH_GLYPH))
-            .color(palette().text_muted);
-        text_field(editor.query())
-            .placeholder(tr!("shell.desk.editor.search"))
-            .plain(true)
-            .on_change(Editor::typed)
-            .grow(1.0)
-    }
-    .gap(Space::SNUG)
-    .align_items(Align::Center)
-    .height(SEARCH_HEIGHT)
-    .fill_width()
+fn filter(editor: &Editor) -> impl View {
+    search_field(editor.query())
+        .placeholder(tr!("shell.desk.editor.search"))
+        .plain(true)
+        .on_change(Editor::typed)
+        .fill_width()
 }
 
 fn entry(editor: &Editor, kind: Kind) -> impl View {

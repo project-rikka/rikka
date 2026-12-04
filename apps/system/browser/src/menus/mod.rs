@@ -2,15 +2,22 @@ mod items;
 mod state;
 
 pub(crate) use items::{Entries, profile_name, space_name};
-pub(crate) use state::{MARK, Menus, Subject};
+pub(crate) use state::{Menus, Subject};
 
 use rikka_app::prelude::*;
 
 use crate::shell::Shell;
 use crate::widgets::presence;
 
-const WIDTH: f32 = 248.0;
 const MENU: &str = "rikka-browser-menu";
+
+pub(crate) fn main_items(private: bool) -> Vec<MenuItem> {
+    items::main(private).finish().0
+}
+
+pub(crate) fn clear_history_items() -> Vec<MenuItem> {
+    items::clear_history().finish().0
+}
 
 pub(crate) fn view(shell: &Shell) -> Element {
     presence(panel(shell))
@@ -27,10 +34,8 @@ fn panel(shell: &Shell) -> Option<Element> {
         Subject::Favorite(favorite) => items::favorite(&model, window, favorite),
         Subject::TopSite(place) => crate::home::top_site_menu(shell, place),
         Subject::Space(space) => items::space(&model, space),
-        Subject::Main => items::main(shell.private()),
         Subject::Back => items::history(&model, window, false),
         Subject::Forward => items::history(&model, window, true),
-        Subject::ClearHistory => items::clear_history(),
         Subject::Split => crate::split::split_menu(&model, window),
     };
     let (items, branches) = entries.finish();
@@ -40,7 +45,6 @@ fn panel(shell: &Shell) -> Option<Element> {
     Some(
         menu()
             .items(items)
-            .width(WIDTH)
             .on_activate(move |menus: &mut Menus, index: usize| {
                 if !branches.get(index).copied().unwrap_or(false) {
                     menus.close();

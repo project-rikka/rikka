@@ -18,6 +18,7 @@ pub use dragging::drag_chip;
 
 pub use blocks::animated_position::{AnimatedPosition, animated_position};
 pub use blocks::async_view::{AsyncView, async_view};
+pub use blocks::badge::{Badge, CountBadge, badge, count_badge};
 pub use blocks::banner::{Banner, banner};
 pub use blocks::collapsible::{Collapsible, collapsible};
 pub use blocks::container::{Container, container};
@@ -27,6 +28,7 @@ pub use blocks::dismissible::{Dismissible, dismissible};
 pub use blocks::drop_zone::{DropZone, drop_zone};
 pub use blocks::flex::{Flex, column_of, grid_of, row_of};
 pub use blocks::gliding::{Gliding, gliding};
+pub use blocks::hover_lift::{HoverLift, hover_lift};
 pub use blocks::lazy::{Lazy, lazy};
 pub use blocks::live::{Live, live, live_observed};
 pub use blocks::odometer::odometer;
@@ -46,6 +48,7 @@ pub use controls::checkbox::{CheckState, Checkbox, checkbox};
 pub use controls::color::picker::{ColorPicker, color_picker};
 pub use controls::color::well::{ColorWell, color_well};
 pub use controls::copy_button::{CopyButton, copy_button};
+pub use controls::drag_source::{DragSource, drag_source};
 pub use controls::gauge::{Gauge, gauge};
 pub use controls::grab::{Grab, GrabStep};
 pub use controls::live_progress::{LiveProgress, live_progress};
@@ -53,6 +56,7 @@ pub use controls::node_canvas;
 pub use controls::node_canvas::{NodeCanvas, node_canvas};
 pub use controls::progress::{Progress, progress, progress_indeterminate};
 pub use controls::radio::{Radio, radio};
+pub use controls::seek_bar::{SeekBar, seek_bar};
 pub use controls::segmented::{Segmented, segmented};
 pub use controls::slider::{Slider, slider};
 pub use controls::spinner::{Spinner, spinner};
@@ -72,21 +76,24 @@ pub use lists::list_item::{ListItem, list_header, list_item};
 pub use lists::nav_list::{NavItem, NavList, nav_header, nav_item, nav_list};
 pub use lists::twistie::{Twistie, paint_twistie, twistie};
 
+pub use media::avatar::{Avatar, avatar};
 pub use media::fit::ImageFit;
 pub use media::icon::{Icon, icon};
 pub use media::image::{Image, image};
 pub use media::pan_zoom::{PanZoom, Zoom};
+pub use media::sparkline::{Sparkline, sparkline};
 pub use media::video::video;
 
 pub use navigation::caption::{Caption, caption};
 pub use navigation::combo::{Combo, combo};
-pub use navigation::context_area::{ContextArea, context_area};
+pub use navigation::context_area::{ContextArea, context_area, context_request};
 pub use navigation::dropdown::{Dropdown, dropdown};
 pub use navigation::menu::{
     Activation, ContextMenu, Menu, MenuItem, command_item, command_label, menu, menu_header,
     menu_item, menu_separator, menu_slider,
 };
 pub use navigation::menu_bar::{MenuBar, menu_bar};
+pub use navigation::menu_button::{MenuButton, menu_button};
 pub use navigation::page_stack::{PageStack, page_stack};
 pub use navigation::panes::{
     DropTarget, Pane, Ratio, SPLIT_GUTTER, Side, Split, SplitRatios, pane, split,
@@ -95,8 +102,8 @@ pub use navigation::split_view::{SplitView, split_view};
 pub use navigation::tabs::{Tab, Tabs, Transfer, tab, tabs};
 pub use navigation::title_bar::CaptionBar;
 pub use navigation::toolbar::{
-    ToolButton, ToolGroup, ToolItem, ToolPriority, Toolbar, tool_button, tool_group, tool_item,
-    toolbar,
+    ToolButton, ToolGroup, ToolItem, ToolMenu, ToolPriority, Toolbar, tool_button, tool_group,
+    tool_item, tool_menu, toolbar,
 };
 pub use navigation::window_frame::{WindowFrame, window_frame};
 
@@ -107,7 +114,7 @@ pub use text::menu::text_menu;
 pub use text::number_field::{NumberField, number_field};
 pub use text::rich_text::{RichText, SpanFill, rich_text};
 pub use text::shortcut_field::{ShortcutField, shortcut_field};
-pub use text::text_field::{TextField, text_field};
+pub use text::text_field::{TextField, search_field, text_field};
 
 #[doc(hidden)]
 pub use dsl::{__children, Children};

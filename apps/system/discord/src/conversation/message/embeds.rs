@@ -8,7 +8,7 @@ use super::rich::{Reveal, Shaped, Shaping, render};
 use crate::conversation::lightbox::{Album, Shot};
 use crate::conversation::media::open_link;
 use crate::conversation::time;
-use crate::widgets::picture_tile;
+use crate::pictures;
 
 const WIDEST: f32 = 520.0;
 const THUMBNAIL: f32 = 80.0;
@@ -102,12 +102,11 @@ pub(crate) fn render_embed(prepared: &Prepared, reveal: &Reveal, album: &Album) 
         (Some(thumbnail), None) => Some(
             album.framed(
                 &thumbnail.url,
-                container(picture_tile(
-                    Some(&thumbnail.picture),
-                    "",
-                    THUMBNAIL,
-                    Corner::Item.radius(),
-                ))
+                container(
+                    pictures::face(Some(&thumbnail.picture), "", THUMBNAIL)
+                        .radius(Corner::Item.radius())
+                        .tint(palette().text_muted),
+                )
                 .size(Length::px(THUMBNAIL), Length::px(THUMBNAIL)),
             ),
         ),
@@ -147,7 +146,7 @@ fn line_of(line: &EmbedLine, side: f32, bold: bool) -> Element {
     };
     let body = row! {
         if let Some(icon) = &line.icon {
-            picture_tile(Some(icon), "", side, side / 2.0);
+            pictures::face(Some(icon), "", side).tint(palette().text_muted);
         }
         caption;
     }

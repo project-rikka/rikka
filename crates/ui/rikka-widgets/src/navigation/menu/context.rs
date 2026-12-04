@@ -1,31 +1,45 @@
 use rikka_theme::Theme;
 use rikka_types::{Point, PointerButton, Rect, Size};
-use rikka_ui::{Command, DRAG_SLOP, DropdownPlacement, Event, EventCtx, PaintCtx, point_panel};
+use rikka_ui::{Command, DropdownPlacement, Event, EventCtx, PaintCtx, drop_panel, point_panel};
 
 use crate::control::ControlSize;
 use crate::navigation::menu::{
-    Activation, Cascade, Keyed, Kind, Laid, Listing, MenuItem, Panel, Pointed, Press, leaf, slide,
+    Activation, Cascade, Keyed, Kind, Laid, Listing, MenuItem, Panel, Pick, Pointed, Press, leaf,
+    slide,
 };
 
 const SCOPE: &str = "context-menu";
 
 const DROP_GAP: f32 = 4.0;
 
-#[derive(Debug, Default)]
-pub struct ContextMenu {
-    items: Vec<MenuItem>,
-    at: Point,
-    size: Size,
-    open: bool,
-    press_origin: Option<PressOrigin>,
-    swallowing: bool,
-    cascade: Cascade,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DropAlign {
+    #[default]
+    Start,
+    End,
 }
 
 #[derive(Clone, Copy, Debug)]
-struct PressOrigin {
-    from: Point,
-    travelled: bool,
+enum Origin {
+    Point(Point),
+    Under(Rect, DropAlign),
+}
+
+impl Default for Origin {
+    fn default() -> Self {
+        Origin::Point(Point::ZERO)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct ContextMenu {
+    items: Vec<MenuItem>,
+    origin: Origin,
+    size: Size,
+    open: bool,
+    pick: Pick,
+    swallowing: bool,
+    cascade: Cascade,
 }
 
 enum Outcome {
@@ -45,11 +59,10 @@ impl ContextMenu {
         at: Point,
         ctx: &mut EventCtx<'_>,
     ) {
-        if self.show(items, at, ctx) {
-            self.press_origin = Some(PressOrigin {
-                from: at,
-                travelled: false,
-            });
+        let origin = ctx.bounds().origin;
+        let relative = Point::new(at.x - origin.x, at.y - origin.y);
+        if self.show(items, Origin::Point(relative), ctx) {
+            self.pick = Pick::held_from(at);
         }
     }
 
@@ -59,11 +72,8 @@ impl ContextMenu {
         under: Option<Rect>,
         ctx: &mut EventCtx<'_>,
     ) {
-        let bounds = ctx.bounds();
-        let at = under.map_or(bounds.origin, |rect| {
-            Point::new(bounds.x() + rect.x(), bounds.y() + rect.max_y())
-        });
-        if self.show(items, at, ctx) {
+        let at = under.map_or(Point::ZERO, |rect| Point::new(rect.x(), rect.max_y()));
+        if self.show(items, Origin::Point(at), ctx) {
             self.highlight_first(ctx);
         }
     }
@@ -71,25 +81,16 @@ impl ContextMenu {
     pub(crate) fn drop_down(
         &mut self,
         items: impl IntoIterator<Item = MenuItem>,
-        under: Rect,
+        align: DropAlign,
         activation: Activation,
         ctx: &mut EventCtx<'_>,
     ) {
-        let items = tidy(items);
-        let width = Panel::new(&items, ControlSize::default())
-            .size_beside(ctx.theme())
-            .width;
-        let at = Point::new(under.max_x() - width, under.max_y() + DROP_GAP);
-        if !self.show(items, at, ctx) {
+        let under = Rect::new(0.0, 0.0, ctx.bounds().width(), ctx.bounds().height());
+        if !self.show(items, Origin::Under(under, align), ctx) {
             return;
         }
         match activation {
-            Activation::Pointer => {
-                self.press_origin = Some(PressOrigin {
-                    from: under.center(),
-                    travelled: false,
-                });
-            }
+            Activation::Pointer => self.pick = Pick::held_from(ctx.bounds().center()),
             Activation::Keyboard => self.highlight_first(ctx),
         }
     }
@@ -148,16 +149,21 @@ impl ContextMenu {
         );
         let outcome = match *event {
             Event::PointerMoved(to) => {
-                if let Some(press_origin) = &mut self.press_origin {
-                    press_origin.travelled |= to.distance(press_origin.from) > DRAG_SLOP;
-                }
+                self.pick.moved(to);
                 pointed(&mut self.cascade, &laid, event)
             }
             Event::PointerPressed {
                 button, position, ..
             } => {
-                self.press_origin = None;
-                match self.cascade.pointer(&laid, event) {
+                self.pick.cancel();
+                let pressed = self.cascade.pointer(&laid, event);
+                if Pick::arms(button)
+                    && let Some(Pointed::Pressed(Press::Leaf { .. } | Press::Opened | Press::Inert)) =
+                        pressed
+                {
+                    self.pick.press();
+                }
+                match pressed {
                     Some(Pointed::Pressed(Press::Away))
                         if button == PointerButton::Secondary
                             && ctx.bounds().contains(position) =>
@@ -178,12 +184,9 @@ impl ContextMenu {
                 pointed(&mut self.cascade, &laid, event)
             }
             Event::PointerReleased { position, .. } => {
-                let opening = self
-                    .press_origin
-                    .take()
-                    .is_some_and(|press_origin| !press_origin.travelled);
+                let chooses = self.pick.release();
                 match self.cascade.press(&laid, position) {
-                    Press::Leaf { level, row } if !opening => Outcome::Choose(level, row),
+                    Press::Leaf { level, row } if chooses => Outcome::Choose(level, row),
                     Press::Opened | Press::Inert | Press::Slide { .. } => Outcome::Changed,
                     Press::Leaf { .. } | Press::Away => Outcome::Kept,
                 }
@@ -274,19 +277,18 @@ impl ContextMenu {
     fn show(
         &mut self,
         items: impl IntoIterator<Item = MenuItem>,
-        at: Point,
+        origin: Origin,
         ctx: &mut EventCtx<'_>,
     ) -> bool {
         let items = tidy(items);
         if !items.iter().any(|item| item.kind == Kind::Item) {
             return false;
         }
-        let origin = ctx.bounds().origin;
         self.size = Panel::new(&items, ControlSize::default()).size_beside(ctx.theme());
         self.items = items;
-        self.at = Point::new(at.x - origin.x, at.y - origin.y);
+        self.origin = origin;
         self.open = true;
-        self.press_origin = None;
+        self.pick.cancel();
         self.swallowing = false;
         self.cascade = Cascade::default();
         *self.cascade.root_mut() = Listing::unseen();
@@ -299,7 +301,7 @@ impl ContextMenu {
 
     fn fold(&mut self) {
         self.open = false;
-        self.press_origin = None;
+        self.pick.cancel();
         self.cascade.collapse();
         self.cascade.root_mut().highlight(None);
     }
@@ -335,8 +337,21 @@ impl ContextMenu {
     }
 
     fn placed(&self, origin: Point, viewport: Size) -> DropdownPlacement {
-        let at = Point::new(origin.x + self.at.x, origin.y + self.at.y);
-        point_panel(at, self.size, viewport)
+        match self.origin {
+            Origin::Point(at) => point_panel(
+                Point::new(origin.x + at.x, origin.y + at.y),
+                self.size,
+                viewport,
+            ),
+            Origin::Under(under, align) => {
+                let x = match align {
+                    DropAlign::Start => origin.x + under.x(),
+                    DropAlign::End => origin.x + under.max_x() - self.size.width,
+                };
+                let target = Rect::new(x, origin.y + under.y(), under.width(), under.height());
+                drop_panel(target, DROP_GAP, self.size, viewport)
+            }
+        }
     }
 }
 

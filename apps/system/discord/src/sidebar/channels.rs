@@ -9,8 +9,9 @@ use super::rows::{Look, ROW, kind_symbol, trailing_badge, unread_dot};
 use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::menus::Subject;
+use crate::pictures;
 use crate::voice::Calls;
-use crate::widgets::{avatar, context_area, live_badge, mark_of};
+use crate::widgets::{context_area, live_badge};
 
 const CATEGORY: f32 = 40.0;
 const VOICER: f32 = 30.0;
@@ -263,7 +264,6 @@ fn category(id: &ChannelId, name: &str, collapsed: bool, unread: bool) -> Elemen
     .height(CATEGORY)
     .fill_width();
     context_area(
-        mark_of(("discord-category-row", toggled)),
         body,
         Handler::new(move |chat: &mut Chat, anchor: Anchor| {
             chat.open_context_menu(Subject::Channel(toggled), anchor);
@@ -341,9 +341,7 @@ fn channel_row(channel: &ChannelLine) -> Element {
     .gap(Space::TIGHT)
     .align_items(Align::Center)
     .fill_width();
-    let mark = mark_of(("discord-channel-row", channel_id));
     context_area(
-        mark,
         row,
         Handler::new(move |chat: &mut Chat, anchor: Anchor| {
             chat.open_context_menu(Subject::Channel(channel_id), anchor);
@@ -353,7 +351,6 @@ fn channel_row(channel: &ChannelLine) -> Element {
 
 fn voicer_row(voicer: &VoicerLine) -> Element {
     let muted = palette().text_muted;
-    let mark = mark_of(("discord-voicer", &voicer.user));
     let (member, within) = (voicer.user, voicer.space);
     let account = voicer.account.clone();
     let stream = voicer.stream;
@@ -371,7 +368,7 @@ fn voicer_row(voicer: &VoicerLine) -> Element {
                 .grow(1.0)
                 .min_width(0.0);
             if let Some(key) = stream {
-                live_badge()
+                container(live_badge())
                     .focusless()
                     .on_press(move |chat: &mut Chat| chat.watch_stream(&account, key));
             }
@@ -395,7 +392,6 @@ fn voicer_row(voicer: &VoicerLine) -> Element {
     .height(VOICER)
     .fill_width();
     context_area(
-        mark,
         body,
         Handler::new(move |chat: &mut Chat, anchor: Anchor| {
             chat.open_member_menu(&member, Some(&within), anchor);
@@ -409,7 +405,7 @@ fn speaking_face(calls: &Calls, props: &(UserId, bool, Option<Picture>, String))
         true => palette().success,
         false => Color::TRANSPARENT,
     };
-    container(avatar(picture.as_ref(), name, VOICER_AVATAR))
+    container(pictures::face(picture.as_ref(), name, VOICER_AVATAR))
         .border(2.0, edge)
         .radius(VOICER_AVATAR / 2.0 + 2.0)
         .padding(Inset::all(Space::HAIR))

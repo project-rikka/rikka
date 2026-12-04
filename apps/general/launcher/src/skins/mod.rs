@@ -13,7 +13,7 @@ use crate::launcher::Launcher;
 use crate::load::{Load, loading};
 use crate::pictures;
 use crate::services::blocking;
-use crate::widgets::{heading, labelled, lift};
+use crate::widgets::{heading, labelled};
 
 use render::Rendered;
 
@@ -240,7 +240,7 @@ fn cape_tile(cape: Option<&Cape>, chosen: bool, busy: bool) -> Element {
         None => tr!("launcher.skins.no-cape"),
     };
     let chosen_cape = cape.map(|cape| cape.id.clone());
-    lift(
+    hover_lift(
         container(
             column! {
                 container(picture)
@@ -271,6 +271,7 @@ fn cape_tile(cape: Option<&Cape>, chosen: bool, busy: bool) -> Element {
         })
         .width(Length::px(CAPE_TILE)),
     )
+    .any()
 }
 
 fn profile_view(profile: &Profile, busy: bool) -> Element {

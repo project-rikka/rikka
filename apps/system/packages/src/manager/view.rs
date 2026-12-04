@@ -77,7 +77,7 @@ pub(crate) fn caption_bar(manager: &Manager) -> Option<CaptionBar> {
         );
     if manager.section == Section::Search {
         bar = bar.center(
-            text_field(manager.search.query())
+            search_field(manager.search.query())
                 .placeholder(tr!("packages.search"))
                 .claims_focus(manager.search_focused)
                 .on_blur(Manager::search_blurred)
@@ -169,11 +169,8 @@ fn bar(manager: &Manager) -> impl View {
         .padding(Inset::xy(14.0, 8.0))
         .group(tool_group([tool_item(found)]).priority(ToolPriority::Pinned));
     if let Some(channel) = manager.backend.channel() {
-        let badge = pane::badge(
-            tr!("packages.channel", name = channel.name()).to_string(),
-            palette().text_muted,
-        );
-        bar = bar.group(tool_group([tool_item(badge)]).priority(ToolPriority::Low));
+        let channel = badge(tr!("packages.channel", name = channel.name()));
+        bar = bar.group(tool_group([tool_item(channel)]).priority(ToolPriority::Low));
     }
     bar = bar.spacer();
     if let Some(catalog) = manager.index.catalog() {

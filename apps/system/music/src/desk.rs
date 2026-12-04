@@ -1,5 +1,5 @@
 use rikka_app::prelude::*;
-use rikka_ui::{Element, Handler, IntoHandler};
+use rikka_ui::{Element, IntoHandler};
 use rikka_widgets::{column, row};
 
 use crate::dialogs::{self, STAGE};
@@ -7,7 +7,6 @@ use crate::library::Library;
 use crate::menus::{self, Menus};
 use crate::music::{Music, Stage};
 use crate::player::Player;
-use crate::widgets::context_area;
 use crate::{pages, player_bar, queue, settings, sidebar, signal, signing};
 
 const SEARCH: f32 = 420.0;
@@ -58,15 +57,11 @@ fn desk(music: &Music) -> Element {
         component(|music: &Music| music, player_bar::view);
     }
     .fill();
-    let open = Handler::new(|menus: &mut Menus, at: Point| menus.open_at(at));
     let mut layers = vec![
-        row! {
-            spacer().width(0.0).fill_height().build().keyed(menus::MARK);
-            context_area(body, open).grow(1.0).fill_height();
-        }
-        .fill()
-        .build()
-        .keyed(STAGE),
+        context_request(body, |menus: &mut Menus, at: Point| menus.open_at(at))
+            .fill()
+            .build()
+            .keyed(STAGE),
     ];
     layers.extend(menus::view(music));
     layers.extend(dialogs::view(music.dialogs()));
@@ -181,7 +176,7 @@ fn desk_caption(music: &Music) -> Caption {
             .align_items(Align::Center),
         )
         .center(
-            text_field(music.field())
+            search_field(music.field())
                 .placeholder(tr!("music.search.placeholder"))
                 .control_size(ControlSize::Small)
                 .claims_focus(music.seeking())

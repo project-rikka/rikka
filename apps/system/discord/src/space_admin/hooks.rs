@@ -8,7 +8,7 @@ use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::manage::{Prompt, pick_icon};
 use crate::menus::APP_DIRECTORY;
-use crate::widgets::avatar;
+use crate::pictures;
 
 const LONGEST_NAME: usize = 80;
 
@@ -71,7 +71,7 @@ fn hook_row(linked: &LinkedAccount, hook: &Webhook) -> Element {
     let edited = hook.clone();
     card(
         row! {
-            avatar(hook.avatar.as_ref(), &hook.name, 36.0);
+            pictures::face(hook.avatar.as_ref(), &hook.name, 36.0);
             column! {
                 text(hook.name.clone()).label().semibold().no_wrap();
                 text(channel).caption().muted().no_wrap();
@@ -102,7 +102,7 @@ fn hook_editor(
     card(
         column! {
             row! {
-                avatar(hook.avatar.as_ref(), &hook.name, 48.0);
+                pictures::face(hook.avatar.as_ref(), &hook.name, 48.0);
                 button(text(tr!("discord.admin.upload")))
                     .secondary()
                     .small()
@@ -163,7 +163,7 @@ fn integration_row(integration: &Integration) -> Element {
     };
     card(
         row! {
-            avatar(integration.icon.as_ref(), &integration.name, 36.0);
+            pictures::face(integration.icon.as_ref(), &integration.name, 36.0);
             column! {
                 text(integration.name.clone()).label().semibold().no_wrap();
                 text(kind).caption().muted().no_wrap();

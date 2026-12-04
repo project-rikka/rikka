@@ -55,13 +55,36 @@ pub enum AnchorWidth {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Anchor {
-    target: u64,
-    edge: AnchorEdge,
+    target: Target,
     offset: Point,
     width: AnchorWidth,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Target {
+    Edge { node: u64, edge: AnchorEdge },
+    Point { node: Option<u64> },
+}
+
 impl Anchor {
+    pub fn at(point: Point) -> Self {
+        Self {
+            target: Target::Point { node: None },
+            offset: point,
+            width: AnchorWidth::Content,
+        }
+    }
+
+    pub fn within(target: impl Hash, point: Point) -> Self {
+        Self {
+            target: Target::Point {
+                node: Some(hash_of(target)),
+            },
+            offset: point,
+            width: AnchorWidth::Content,
+        }
+    }
+
     pub fn below(target: impl Hash) -> Self {
         Self::new(target, AnchorEdge::BelowStart)
     }
@@ -84,8 +107,10 @@ impl Anchor {
 
     pub fn new(target: impl Hash, edge: AnchorEdge) -> Self {
         Self {
-            target: hash_of(target),
-            edge,
+            target: Target::Edge {
+                node: hash_of(target),
+                edge,
+            },
             offset: Point::ZERO,
             width: AnchorWidth::Content,
         }
@@ -103,8 +128,11 @@ impl Anchor {
         self
     }
 
-    pub(crate) fn target(&self) -> u64 {
-        self.target
+    pub(crate) fn target(&self) -> Option<u64> {
+        match self.target {
+            Target::Edge { node, .. } => Some(node),
+            Target::Point { node } => node,
+        }
     }
 
     pub(crate) fn width(&self) -> AnchorWidth {
@@ -112,11 +140,24 @@ impl Anchor {
     }
 
     pub(crate) fn covers(&self) -> bool {
-        self.edge == AnchorEdge::Cover
+        matches!(
+            self.target,
+            Target::Edge {
+                edge: AnchorEdge::Cover,
+                ..
+            }
+        )
     }
 
     pub(crate) fn place(&self, target: Rect, size: Size, viewport: Size) -> Placement {
-        let origin = corner(self.edge, target, size, self.offset);
+        match self.target {
+            Target::Edge { edge, .. } => self.place_by(edge, target, size, viewport),
+            Target::Point { .. } => at_point(target.origin + self.offset, size, viewport),
+        }
+    }
+
+    fn place_by(&self, edge: AnchorEdge, target: Rect, size: Size, viewport: Size) -> Placement {
+        let origin = corner(edge, target, size, self.offset);
         if self.covers() {
             return Placement {
                 origin,
@@ -128,17 +169,17 @@ impl Anchor {
             return Placement {
                 origin,
                 max_height: None,
-                rose: self.edge.rises(),
+                rose: edge.rises(),
             };
         }
-        if self.edge == AnchorEdge::Center {
+        if edge == AnchorEdge::Center {
             return kept_inside(origin, size, viewport, whole(viewport), false);
         }
-        if self.edge.sideways() {
+        if edge.sideways() {
             let mut x = origin.x;
             if !fits(x, size.width, viewport.width) {
                 let mirrored = Point::new(-self.offset.x, self.offset.y);
-                let flipped = corner(self.edge.mirrored(), target, size, mirrored).x;
+                let flipped = corner(edge.mirrored(), target, size, mirrored).x;
                 if fits(flipped, size.width, viewport.width) {
                     x = flipped;
                 }
@@ -152,7 +193,7 @@ impl Anchor {
             target.y() - self.offset.y,
             size.height,
             viewport.height,
-            self.edge.drops(),
+            edge.drops(),
         );
         kept_inside(
             Point::new(origin.x, landing.y),
@@ -166,7 +207,11 @@ impl Anchor {
     pub(crate) fn toward(&self, target: Rect, rose: bool) -> Option<Point> {
         let offset = self.offset;
         let across = target.center().x + offset.x;
-        match self.edge {
+        let edge = match self.target {
+            Target::Edge { edge, .. } => edge,
+            Target::Point { .. } => return Some(target.origin + offset),
+        };
+        match edge {
             AnchorEdge::BelowStart
             | AnchorEdge::BelowEnd
             | AnchorEdge::AboveStart
@@ -294,34 +339,44 @@ impl DropdownPlacement {
 }
 
 pub fn point_panel(at: Point, size: Size, viewport: Size) -> DropdownPlacement {
-    let dropped = drop_panel(Rect::new(at.x, at.y, 0.0, 0.0), 0.0, size, viewport);
-    if viewport.is_empty() || fits(at.x, size.width, viewport.width) {
-        return dropped;
-    }
-    let leftward = at.x - size.width;
-    let x = match fits(leftward, size.width, viewport.width) {
-        true => leftward,
-        false => clamp_into(at.x, size.width, viewport.width),
-    };
+    let placed = at_point(at, size, viewport);
+    let height = placed
+        .max_height
+        .map_or(size.height, |room| size.height.min(room));
     DropdownPlacement::hung(
-        Rect::new(
-            x,
-            dropped.rect.y(),
-            dropped.rect.width(),
-            dropped.rect.height(),
-        ),
+        Rect::new(placed.origin.x, placed.origin.y, size.width, height),
         at,
     )
 }
 
-pub fn side_panel(target: Rect, offset: Point, size: Size, viewport: Size) -> Rect {
-    let placed = Anchor {
-        target: 0,
-        edge: AnchorEdge::BesideTop,
-        offset,
-        width: AnchorWidth::Content,
+fn at_point(at: Point, size: Size, viewport: Size) -> Placement {
+    if viewport.is_empty() {
+        return Placement {
+            origin: at,
+            max_height: None,
+            rose: false,
+        };
     }
-    .place(target, size, viewport);
+    let landing = dropped(at.y, at.y, size.height, viewport.height, true);
+    let leftward = at.x - size.width;
+    let x = if fits(at.x, size.width, viewport.width) {
+        at.x
+    } else if fits(leftward, size.width, viewport.width) {
+        leftward
+    } else {
+        clamp_into(at.x, size.width, viewport.width)
+    };
+    Placement {
+        origin: Point::new(x, landing.y),
+        max_height: Some(landing.room),
+        rose: landing.rose,
+    }
+}
+
+pub fn side_panel(target: Rect, offset: Point, size: Size, viewport: Size) -> Rect {
+    let placed = Anchor::new(0, AnchorEdge::BesideTop)
+        .offset(offset.x, offset.y)
+        .place(target, size, viewport);
     let height = placed
         .max_height
         .map_or(size.height, |room| size.height.min(room));

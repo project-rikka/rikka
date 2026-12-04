@@ -48,7 +48,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn add_material(&mut self, starter: Starter) -> Option<String> {
-        self.close_popup();
         let graph = match starter.graph(self.library()) {
             Ok(graph) => graph,
             Err(error) => {
@@ -73,7 +72,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn duplicate_material(&mut self) {
-        self.close_popup();
         let Some(key) = self.shader().material.clone() else {
             return;
         };
@@ -94,7 +92,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn remove_material(&mut self) {
-        self.close_popup();
         let Some(key) = self.shader().material.clone() else {
             return;
         };
@@ -104,7 +101,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn start_renaming(&mut self, renaming: Renaming) {
-        self.close_popup();
         let shader = self.shader_mut();
         let current = match &renaming {
             Renaming::Material(key) => key.clone(),
@@ -159,7 +155,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn add_function(&mut self) {
-        self.close_popup();
         let Some((_, graph)) = self.shown() else {
             return;
         };
@@ -175,7 +170,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn remove_function(&mut self, name: &str) {
-        self.close_popup();
         if let Some(depth) = self.shader().path.iter().position(|step| step == name) {
             self.leave_to(depth);
         }

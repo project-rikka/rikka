@@ -12,7 +12,7 @@ use super::{SpaceAdmin, Upload, hint, loading};
 use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::manage::{Picked, Prompt, pick_file, pick_picture};
-use crate::widgets::picture_tile;
+use crate::pictures;
 
 const EMOJI_SIDE: u32 = 128;
 const EMOJI_LIMIT: u64 = 256 * 1024;
@@ -92,7 +92,7 @@ fn emoji_row(admin: &SpaceAdmin, emoji: &SpaceEmoji, manage: bool) -> Element {
     let renaming = *admin.renaming == Some(id.get());
     let name = emoji.name.clone();
     row! {
-        picture_tile(Some(&emoji.picture), &emoji.name, 32.0, 4.0);
+        pictures::face(Some(&emoji.picture), &emoji.name, 32.0).radius(4.0);
         match renaming {
             true => text_field(&admin.docs.rename)
                 .autofocus(true)
@@ -153,7 +153,7 @@ fn sticker_row(sticker: &SpaceSticker, manage: bool) -> Element {
     let id = sticker.id;
     let edited = sticker.clone();
     row! {
-        picture_tile(Some(&sticker.picture), &sticker.name, PREVIEW, 4.0);
+        pictures::face(Some(&sticker.picture), &sticker.name, PREVIEW).radius(4.0);
         column! {
             text(sticker.name.clone()).label().semibold().no_wrap();
             text(sticker.description.clone().unwrap_or_default()).caption().muted().no_wrap();

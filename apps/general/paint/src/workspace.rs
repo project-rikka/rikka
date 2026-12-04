@@ -8,8 +8,6 @@ use crate::tab::{Phase, Tab};
 use crate::{options, panel, status, tools};
 
 const SPINNER: f32 = 32.0;
-const MENU: f32 = 240.0;
-const SPOT: &str = "paint-figure-spot";
 
 pub(crate) fn workspace(paint: &Paint, tab: &Tab) -> impl View {
     let open = matches!(tab.phase(), Phase::Open(_));
@@ -74,17 +72,9 @@ fn stage(paint: &Paint, tab: &Tab) -> Element {
         Phase::Open(_) => {
             let canvas = Element::new(Canvas::new(paint, tab)).keyed(tab.id());
             let content = match tab.figure_menu() {
-                Some(at) => column_of(vec![
-                    canvas,
-                    container(spacer())
-                        .size(1.0, 1.0)
-                        .position(at.x, at.y)
-                        .build()
-                        .keyed((SPOT, tab.id())),
-                    figure_menu(paint, tab.id()),
-                ])
-                .fill()
-                .any(),
+                Some(at) => column_of(vec![canvas, figure_menu(paint, tab.id(), at)])
+                    .fill()
+                    .any(),
                 None => canvas,
             };
             motion::swap("open", container(content).fill())
@@ -92,7 +82,7 @@ fn stage(paint: &Paint, tab: &Tab) -> Element {
     }
 }
 
-fn figure_menu(paint: &Paint, tab: u64) -> Element {
+fn figure_menu(paint: &Paint, tab: u64, at: Point) -> Element {
     let entry = |objecting: Objecting, label: Label| Command::Object(objecting).entry(label, paint);
     let mut items = vec![
         entry(Objecting::Cut, tr!("paint.command.cut")),
@@ -109,10 +99,9 @@ fn figure_menu(paint: &Paint, tab: u64) -> Element {
     ]);
     menu()
         .items(items)
-        .width(MENU)
         .on_activate(|paint: &mut Paint, _: usize| paint.close_figure_menu())
         .on_dismiss(Paint::close_figure_menu)
         .build()
         .keyed(("paint-figure-menu", tab))
-        .anchored(Anchor::new((SPOT, tab), AnchorEdge::BelowStart))
+        .anchored(Anchor::at(at))
 }

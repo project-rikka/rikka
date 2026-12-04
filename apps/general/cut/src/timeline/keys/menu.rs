@@ -8,7 +8,6 @@ use crate::cut::{Cut, Popup};
 use crate::wording;
 
 const PIN: &str = "cut-key-pin";
-const WIDTH: f32 = 240.0;
 
 fn shared(cut: &Cut) -> Option<Interpolation> {
     let clip = cut.selected_animated()?;
@@ -77,11 +76,10 @@ pub(crate) fn context_menu(cut: &Cut) -> Option<Element> {
     Some(
         menu()
             .items(items)
-            .width(WIDTH)
             .on_activate(|cut: &mut Cut, _: usize| cut.close_key_menu())
             .on_dismiss(Cut::close_key_menu)
             .build()
             .keyed("cut-key-menu")
-            .anchored(anchor()),
+            .anchored(Anchor::within(PIN, Point::ZERO)),
     )
 }

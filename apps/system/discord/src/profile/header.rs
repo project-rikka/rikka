@@ -3,7 +3,7 @@ use rikka_ui::Handler;
 
 use super::look::Look;
 use crate::pictures;
-use crate::widgets::avatar_with_status;
+use crate::widgets::status_color;
 
 const ACTION: f32 = 30.0;
 const ACTION_ICON: f32 = 18.0;
@@ -92,13 +92,11 @@ pub(super) fn header(
         ),
     };
     let ringed = frame.ringed();
-    let mut face = container(avatar_with_status(
-        look.face.as_ref(),
-        &look.name,
-        frame.face,
-        look.presence.status,
-        backdrop,
-    ))
+    let mut face = container(
+        pictures::face(look.face.as_ref(), &look.name, frame.face)
+            .status(status_color(look.presence.status))
+            .ring(backdrop),
+    )
     .padding(Inset::all(frame.ring))
     .background(backdrop)
     .radius(ringed / 2.0)

@@ -6,7 +6,7 @@ use rikka_ui::Command as Standard;
 
 use crate::devices::{Command, Devices};
 use crate::tabs::Tabs;
-use crate::window::menus::{Menu, Menus, Rows};
+use crate::window::menus::{Menu, Rows};
 use crate::window::{WindowState, keys};
 use crate::wording;
 
@@ -19,10 +19,19 @@ impl WindowState {
             }
             Menu::Context { pastable, .. } => self.folder_items(&mut rows, pastable),
             Menu::Places { index, .. } => self.places_items(&mut rows, index),
-            Menu::Tools => self.tool_items(&mut rows),
-            Menu::Sort => self.sort_items(&mut rows),
-            Menu::OpenWith => self.open_with_items(&mut rows),
         }
+        rows.finish()
+    }
+
+    pub(crate) fn tool_menu_items(&self) -> Vec<MenuItem> {
+        let mut rows = Rows::default();
+        self.tool_items(&mut rows);
+        rows.finish()
+    }
+
+    pub(crate) fn sort_menu_items(&self) -> Vec<MenuItem> {
+        let mut rows = Rows::default();
+        self.sort_items(&mut rows);
         rows.finish()
     }
 
@@ -43,10 +52,10 @@ impl WindowState {
             );
         }
         if tab.at().is_local() {
-            rows.command(
+            rows.branch(
                 tr!("files.menu.open-with"),
                 MaterialSymbol::APPS,
-                |menus: &mut Menus| menus.show(Menu::OpenWith),
+                self.open_with_items(),
             );
         }
         if tab.at().is_local() && tab.chosen_count() == 1 && tab.any_folder_selected() {
@@ -403,9 +412,10 @@ impl WindowState {
         }
     }
 
-    fn open_with_items(&self, rows: &mut Rows) {
+    fn open_with_items(&self) -> Rows {
+        let mut rows = Rows::default();
         let Some(entry) = self.tabs.active().selected_entries().first().copied() else {
-            return;
+            return rows;
         };
         let applications = self.services.applications();
         let handlers = applications.for_type(&entry.mime, &self.services.mime);
@@ -426,6 +436,7 @@ impl WindowState {
             MaterialSymbol::OPEN_IN_NEW,
             WindowState::open_with_desktop,
         );
+        rows
     }
 }
 

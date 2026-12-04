@@ -158,7 +158,7 @@ pub(crate) fn caption_bar(manager: &Manager) -> Option<CaptionBar> {
         Tab::Processes => bar.center(
             scope(
                 |manager: &mut Manager| &mut manager.processes,
-                processes::search_field(&manager.processes),
+                processes::filter_field(&manager.processes),
             )
             .build()
             .keyed(Tab::Processes.index())
@@ -167,7 +167,7 @@ pub(crate) fn caption_bar(manager: &Manager) -> Option<CaptionBar> {
         Tab::Details => bar.center(
             scope(
                 |manager: &mut Manager| &mut manager.details,
-                processes::search_field(&manager.details),
+                processes::filter_field(&manager.details),
             )
             .build()
             .keyed(Tab::Details.index())

@@ -142,7 +142,7 @@ fn body(desk: Desk<'_>, figure: &Figure, weights: MorphWeights, pending: MorphWe
     };
     column! {
         tabs;
-        text_field(desk.morph_query())
+        search_field(desk.morph_query())
             .placeholder(tr!("animate.morph.search"))
             .control_size(ControlSize::Small)
             .fill_width();

@@ -61,7 +61,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
     let any = downloads.items(profile).any(|item| item.state.ended());
     drop(downloads);
     let bar = row! {
-        text_field(&page.search)
+        search_field(&page.search)
             .placeholder(tr!("browser.downloads.search"))
             .on_change(|page: &mut DownloadsPage| page.searched())
             .grow(1.0)

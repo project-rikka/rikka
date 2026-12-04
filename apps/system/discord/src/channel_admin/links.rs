@@ -5,8 +5,8 @@ use rikka_widgets::{column, row};
 use super::{ChannelAdmin, Opened};
 use crate::account::LinkedAccount;
 use crate::chat::Chat;
+use crate::pictures;
 use crate::space_admin::{hint, invite_row, loading};
-use crate::widgets::avatar;
 
 pub(super) fn invites(admin: &ChannelAdmin, opened: &Opened) -> Element {
     loading(&admin.invites, |invites| {
@@ -45,7 +45,7 @@ fn hook_row(hook: &Webhook) -> Element {
     let id = hook.id;
     card(
         row! {
-            avatar(hook.avatar.as_ref(), &hook.name, 32.0);
+            pictures::face(hook.avatar.as_ref(), &hook.name, 32.0);
             text(hook.name.clone()).label().semibold().grow(1.0).min_width(0.0);
             button(text(tr!("discord.admin.webhook-copy-url")))
                 .secondary()

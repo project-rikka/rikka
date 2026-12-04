@@ -8,7 +8,7 @@ use rikka_ui::{
 
 use crate::control::ControlSize;
 use crate::navigation::menu::{
-    Cascade, DEFAULT_WIDTH, Keyed, Laid, MenuItem, Panel, Pointed, Press, leaf, slide,
+    Cascade, DEFAULT_WIDTH, Keyed, Laid, MenuItem, Panel, Pick, Pointed, Press, leaf, slide,
 };
 
 const DROP: f32 = 4.0;
@@ -118,6 +118,7 @@ impl MenuBar {
                 (PointerButton::Primary, Some(menu)) => {
                     ctx.set_handled();
                     self.open(state, menu, ctx);
+                    state.pick = Pick::held_from(at);
                 }
                 _ => ctx.keep_focus(),
             }
@@ -132,18 +133,18 @@ impl MenuBar {
                 let Some(Pointed::Pressed(press)) = state.cascade.pointer(&laid, event) else {
                     return;
                 };
+                state.pick.cancel();
                 match press {
                     Press::Away => self.fold(state, Phase::Releasing, ctx),
-                    Press::Leaf { level, row } if button == PointerButton::Primary => {
-                        self.fold(state, Phase::Releasing, ctx);
-                        self.run(leaf(&laid, level, row), ctx);
-                    }
                     Press::Slide { level, row, value } if button == PointerButton::Primary => {
                         slide(&laid, (level, row), value, ctx);
                         ctx.request_paint();
                     }
-                    Press::Opened => ctx.request_paint(),
-                    Press::Inert | Press::Leaf { .. } | Press::Slide { .. } => {}
+                    Press::Inert | Press::Opened | Press::Leaf { .. } if Pick::arms(button) => {
+                        state.pick.press();
+                        ctx.request_paint();
+                    }
+                    Press::Inert | Press::Opened | Press::Leaf { .. } | Press::Slide { .. } => {}
                 }
             }
         }
@@ -159,14 +160,34 @@ impl MenuBar {
             return;
         }
         match state.phase {
-            Phase::Open => {}
+            Phase::Open => self.picked(state, event, ctx),
             Phase::Releasing => self.close(state, ctx),
             Phase::Closed => return,
         }
         ctx.set_handled();
     }
 
+    fn picked(&self, state: &mut MenuBarState, event: &Event, ctx: &mut EventCtx<'_>) {
+        let Event::PointerReleased { position, .. } = *event else {
+            state.pick.cancel();
+            return;
+        };
+        if !state.pick.release() || state.title_at(position - ctx.bounds().origin).is_some() {
+            return;
+        }
+        let laid = self.laid(state, ctx);
+        match state.cascade.press(&laid, position) {
+            Press::Leaf { level, row } => {
+                self.close(state, ctx);
+                self.run(leaf(&laid, level, row), ctx);
+            }
+            Press::Inert | Press::Opened | Press::Slide { .. } => ctx.request_paint(),
+            Press::Away => {}
+        }
+    }
+
     fn pointed(&self, state: &mut MenuBarState, event: &Event, at: Point, ctx: &mut EventCtx<'_>) {
+        state.pick.moved(at);
         let title = state.title_at(at - ctx.bounds().origin);
         if state.phase != Phase::Open {
             if state.hovered != title {
@@ -288,6 +309,7 @@ pub struct MenuBarState {
     titles: Vec<Rect>,
     dropped: Rect,
     cascade: Cascade,
+    pick: Pick,
     lit: Indicator,
 }
 

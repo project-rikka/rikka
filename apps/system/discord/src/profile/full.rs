@@ -10,7 +10,7 @@ use super::popout::actions;
 use super::{ProfileTarget, Profiles, Tab};
 use crate::chat::Chat;
 use crate::desk::BODY;
-use crate::widgets::{avatar, picture_tile};
+use crate::pictures;
 
 const NAME: f32 = 24.0;
 const ROOM: f32 = 280.0;
@@ -157,12 +157,9 @@ fn listing(rows: Vec<Element>, empty: Label) -> Element {
 fn space_row(space: &discord_core::Space) -> Element {
     let space_id = space.id;
     entry(
-        picture_tile(
-            space.icon.as_ref(),
-            &space.name,
-            FACE,
-            Corner::Item.radius(),
-        ),
+        pictures::face(space.icon.as_ref(), &space.name, FACE)
+            .radius(Corner::Item.radius())
+            .any(),
         text(space.name.clone()).label().semibold().no_wrap().any(),
     )
     .on_press(move |chat: &mut Chat| chat.open_mutual_space(&space_id))
@@ -176,7 +173,7 @@ fn friend_row(target: &ProfileTarget, friend: &User) -> Element {
         space: None,
     };
     entry(
-        avatar(friend.avatar.as_ref(), friend.name(), FACE),
+        pictures::face(friend.avatar.as_ref(), friend.name(), FACE).any(),
         column! {
             text(friend.name().to_owned()).label().semibold().no_wrap();
             text(friend.handle.clone()).caption().muted().no_wrap();

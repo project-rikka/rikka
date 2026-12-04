@@ -4,7 +4,8 @@ use rikka_app::prelude::*;
 use rikka_ui::hash_of;
 use rikka_widgets::column;
 
-use crate::performance::graph::Graph;
+use crate::performance::graph::unit;
+use crate::performance::history::SPAN;
 use crate::performance::monitor::{Cpu, CpuView, Disk, Gpu, Memory, Monitor, MonitorData, Network};
 use crate::performance::resource::Resource;
 use crate::performance::series::Charts;
@@ -43,15 +44,9 @@ struct Card {
 
 impl Card {
     fn view(&self) -> Element {
-        let graph = Element::new(Graph {
-            samples: Rc::clone(&self.samples),
-            second: None,
-            scale: self.scale,
-            colour: self.colour,
-            ruled: false,
-        })
-        .width(MINI * 1.6)
-        .height(MINI);
+        let graph = sparkline(unit(&self.samples, self.scale), SPAN, self.colour)
+            .width(MINI * 1.6)
+            .height(MINI);
         let opened = self.resource.clone();
         container(
             row! {

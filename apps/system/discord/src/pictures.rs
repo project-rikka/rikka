@@ -50,3 +50,11 @@ fn disk_cache() -> Option<&'static DiskCache> {
         .get_or_init(|| disk_cache_in("pictures"))
         .as_ref()
 }
+
+pub(crate) fn face(picture: Option<&Picture>, name: &str, side: f32) -> Avatar {
+    avatar(name.to_owned()).extent(side).picture(
+        picture
+            .and_then(|picture| fetched(picture, side))
+            .map(ImageSource::from),
+    )
+}

@@ -11,7 +11,7 @@ use crate::launcher::{Confirm, Launcher};
 use crate::load::{Load, loading};
 use crate::pictures;
 use crate::runs::Activity;
-use crate::widgets::{chip, heading, icon_button, labelled};
+use crate::widgets::{heading, icon_button, labelled};
 
 const ICON: f32 = 48.0;
 
@@ -152,11 +152,11 @@ fn world_row(world: &World, instance: &str, idle: bool) -> Element {
         column! {
             row! {
                 text(world.name.clone()).label().semibold().no_wrap().min_width(0.0);
-                chip(mode_label(world), match world.hardcore {
+                badge(mode_label(world)).tint(match world.hardcore {
                     true => palette().danger,
                     false => palette().accent,
                 });
-                world.version.as_ref().map(|version| chip(version.clone(), palette().text_muted));
+                world.version.as_ref().map(|version| badge(version.clone()).tint(palette().text_muted));
             }
             .gap(Space::SNUG)
             .align_items(Align::Center);

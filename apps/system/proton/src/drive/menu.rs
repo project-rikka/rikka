@@ -1,17 +1,13 @@
 use rikka_app::prelude::*;
 
 use crate::drive::Drive;
-use crate::drive::sheet::MARK;
-
-const WIDTH: f32 = 248.0;
 
 pub(crate) fn view(drive: &Drive, at: Point) -> Element {
     menu()
         .items(items(drive))
-        .width(WIDTH)
         .on_dismiss(|drive: &mut Drive| drive.close_menu())
         .build()
-        .anchored(Anchor::new(MARK, AnchorEdge::BesideTop).offset(at.x, at.y))
+        .anchored(Anchor::at(at))
 }
 
 fn items(drive: &Drive) -> Vec<MenuItem> {

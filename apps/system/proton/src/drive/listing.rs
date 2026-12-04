@@ -7,10 +7,9 @@ use rikka_app::prelude::*;
 use rikka_ui::{Handler, hash_of};
 use rikka_widgets::{Surface, column, row};
 
-use crate::drive::backdrop::backdrop;
+use crate::drive::Drive;
 use crate::drive::cell::{Cell, Shown};
 use crate::drive::layout::{Column, GUTTER, ROW, TILE, TILE_LINES, tile_height};
-use crate::drive::{Drive, sheet};
 use crate::pane;
 
 pub(crate) fn toolbar(drive: &Drive) -> impl View {
@@ -131,19 +130,17 @@ fn crumbs(drive: &Drive) -> Element {
 }
 
 pub(crate) fn view(drive: &Drive) -> Element {
-    let aside = Handler::new(|drive: &mut Drive, at: Point| drive.open_menu_aside(at));
     let folder = drive.tree().crumbs().last().map(|crumb| crumb.id.clone());
     let page = page_stack(drive.tree().depth(), body(drive))
         .named(folder)
-        .fill()
-        .build();
+        .fill();
 
-    row! {
-        sheet::mark();
-        backdrop(page, aside).grow(1.0).fill_height();
-    }
+    context_request(page, |drive: &mut Drive, at: Point| {
+        drive.open_menu_aside(at)
+    })
     .grow(1.0)
     .fill_width()
+    .fill_height()
     .build()
 }
 
@@ -155,7 +152,7 @@ fn body(drive: &Drive) -> Element {
             true => motion::swap("reading", pane::working(tr!("proton.drive.reading"))),
             false => motion::swap(
                 "empty",
-                pane::nothing(MaterialSymbol::CLOUD, tr!("proton.drive.empty")),
+                status_page(MaterialSymbol::CLOUD, tr!("proton.drive.empty")).fill(),
             ),
         };
     }
@@ -172,10 +169,6 @@ fn body(drive: &Drive) -> Element {
         widths: drive.widths().clone(),
     });
     let secondary = Secondary {
-        above: match tiles {
-            true => 0.0,
-            false => COLUMN_HEADER,
-        },
         chosen,
         opened: Handler::new(|drive: &mut Drive, at: Point| drive.open_menu(at)),
         picked: Handler::new(|drive: &mut Drive, at: Option<usize>| drive.pick(at)),
@@ -241,7 +234,6 @@ fn body(drive: &Drive) -> Element {
 }
 
 struct Secondary {
-    above: f32,
     chosen: Option<usize>,
     opened: Handler<(Point,)>,
     picked: Handler<(Option<usize>,)>,
@@ -266,12 +258,7 @@ impl Secondary {
             ctx.call(&self.picked, (hit,));
         }
 
-        let bounds = ctx.bounds();
-        let at = Point::new(
-            position.x - bounds.origin.x,
-            position.y - bounds.origin.y + self.above,
-        );
-        ctx.call(&self.opened, (at,));
+        ctx.call(&self.opened, (position,));
         ctx.set_handled();
         true
     }

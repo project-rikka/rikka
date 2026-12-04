@@ -91,6 +91,6 @@ pub use waiting_service::{ARRIVED, EDIT, WaitingDescriptor, WaitingService};
 pub use wall::{Need, Period, WallClock};
 pub use widgets::{
     CURSOR, EDITOR_EDGE, EDITOR_GAP, EDITOR_ICON, EDITOR_WIDTH, EXIT_DURATION, HighlightButton,
-    Spot, clip, cursor, editor_error, editor_loading, editor_window, finder, fit, floating, framed,
-    glass_scrim, highlight_button, mark, nothing, popover, presses, scrim, sheet,
+    Spot, clip, cursor, editor_error, editor_loading, editor_window, fit, floating, framed,
+    glass_scrim, highlight_button, mark, popover, popup_menu, presses, scrim, sheet,
 };

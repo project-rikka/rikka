@@ -33,7 +33,6 @@ use ruler::Ruler;
 use scrollbar::Scrollbar;
 
 const MENU_PIN: &str = "cut-menu-pin";
-const MENU: f32 = 220.0;
 
 pub(crate) fn timeline(cut: &Cut) -> impl View {
     let project = cut.project();
@@ -185,10 +184,9 @@ fn menu_at(cut: &Cut, pointing: Pointing) -> Element {
             entry(Command::ReplaceMedia),
             entry(Command::RelinkMedia),
         ])
-        .width(MENU)
         .on_activate(|cut: &mut Cut, _: usize| cut.close_menu())
         .on_dismiss(Cut::close_menu)
         .build()
         .keyed(("cut-menu", pointing.layer, pointing.frame))
-        .anchored(Anchor::new(MENU_PIN, AnchorEdge::BelowStart))
+        .anchored(Anchor::within(MENU_PIN, Point::ZERO))
 }

@@ -74,10 +74,3 @@ pub(crate) fn details(rows: Vec<(Label, String)>) -> impl View {
     .gap(Space::SNUG)
     .fill_width()
 }
-
-pub(crate) fn badge(label: String, tint: Color) -> impl View {
-    container(text(label).caption().color(tint).no_wrap())
-        .border(1.0, tint.with_alpha(0.5))
-        .radius(Corner::Item)
-        .padding(Inset::xy(8.0, 2.0))
-}

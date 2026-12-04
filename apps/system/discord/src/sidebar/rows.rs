@@ -1,8 +1,6 @@
 use discord_core::{ChannelKind, Unseen};
 use rikka_app::prelude::*;
 
-use crate::widgets::badge;
-
 pub(crate) const ROW: f32 = 34.0;
 const DOT: f32 = 8.0;
 
@@ -55,5 +53,5 @@ pub(crate) fn unread_dot(look: Look) -> Element {
 }
 
 pub(crate) fn trailing_badge(look: Look) -> Option<Element> {
-    (look.unseen.mentions > 0).then(|| badge(look.unseen.mentions).any())
+    (look.unseen.mentions > 0).then(|| count_badge(look.unseen.mentions).any())
 }

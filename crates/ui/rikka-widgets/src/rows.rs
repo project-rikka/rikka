@@ -1,7 +1,9 @@
 use rikka_text::Align as TextAlign;
 use rikka_types::{Color, Point, Rect, Size};
 use rikka_ui::text::TextRun;
-use rikka_ui::{Action, EventCtx, PaintCtx, measure_text};
+use rikka_ui::{Action, Corner, EventCtx, PaintCtx, Quad, measure_text};
+
+use crate::blocks::badge::{PADDING_X, PADDING_Y, TONE};
 
 const TRAILING_SHARE: f32 = 0.3;
 
@@ -48,12 +50,21 @@ pub(crate) fn draw_tag(
     run: TextRun,
     color: Color,
 ) -> Option<f32> {
-    let width = measure_text(&run, None).width.ceil();
-    if width > room.width() {
+    let written = measure_text(&run, None);
+    let width = written.width.ceil();
+    let outer = width + PADDING_X * 2.0;
+    if outer > room.width() {
         return None;
     }
-    let x = room.max_x() - width;
-    draw_cell(ctx, room, x, width, run, color);
+    let x = room.max_x() - outer;
+    let height = written.height + PADDING_Y * 2.0;
+    let pill = Rect::new(x, room.center().y - height / 2.0, outer, height);
+    ctx.draw_quad(
+        Quad::new(pill)
+            .fill(color.with_alpha(TONE))
+            .radius(Corner::Item),
+    );
+    draw_cell(ctx, room, x + PADDING_X, width, run, color);
     Some(x)
 }
 

@@ -6,7 +6,6 @@ use rikka_widgets::{column, row};
 use super::look::Look;
 use crate::conversation::open_link;
 use crate::pictures;
-use crate::widgets::with_tooltip;
 
 pub(super) fn identity(look: &Look<'_>, size: f32, on_open: Option<Handler<()>>) -> Element {
     let mut name = container(
@@ -80,9 +79,6 @@ fn shown_badge(look: &Look<'_>, badge: &Badge, side: f32) -> Element {
             skip_view();
         });
     }
-    with_tooltip(
-        ("discord-badge", look.mark(), &badge.id),
-        body,
-        badge.description.clone(),
-    )
+    body.tooltip(badge.description.clone())
+        .keyed(("discord-badge", look.mark(), &badge.id))
 }

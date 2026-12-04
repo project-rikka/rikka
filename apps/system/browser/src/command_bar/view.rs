@@ -4,7 +4,7 @@ use rikka_widgets::{column, row};
 use crate::command_bar::state::CommandBar;
 use crate::omnibox::rows;
 use crate::shell::Shell;
-use crate::widgets::{floating, presence};
+use crate::widgets::presence;
 
 const WIDTH: f32 = 640.0;
 const TOP: f32 = 72.0;
@@ -62,9 +62,11 @@ fn panel(bar: &CommandBar) -> Element {
     .background(palette().surface.with_alpha(0.92))
     .border(1.0, palette().outline.with_alpha(0.5))
     .radius(Corner::Panel);
-    container(floating(card, |shell: &mut Shell| {
-        shell.close_command_bar()
-    }))
+    container(
+        popover(card)
+            .bare()
+            .on_dismiss(|shell: &mut Shell| shell.close_command_bar()),
+    )
     .align_x(Align::Center)
     .padding(Inset::xy(Space::NONE, TOP))
     .fill_width()

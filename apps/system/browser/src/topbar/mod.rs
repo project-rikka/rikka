@@ -5,14 +5,14 @@ pub(crate) use address::{Address, FIELD};
 
 use rikka_app::prelude::*;
 
-use crate::menus::{Menus, Subject};
+use crate::menus::main_items;
 use crate::shell::Shell;
-use crate::widgets::glyph_button;
+use crate::widgets::glyph_menu;
 
-const MAIN_MENU: &str = "rikka-browser-main-menu";
 const ADDRESS: f32 = 760.0;
 
-pub(crate) fn caption_bar(_: &Shell) -> Option<CaptionBar> {
+pub(crate) fn caption_bar(shell: &Shell) -> Option<CaptionBar> {
+    let private = shell.private();
     Some(
         caption()
             .leading(component(|shell: &Shell| shell, navigation::view))
@@ -29,10 +29,9 @@ pub(crate) fn caption_bar(_: &Shell) -> Option<CaptionBar> {
                 row_of([
                     component(|shell: &Shell| shell, crate::split::button).any(),
                     component(|shell: &Shell| shell, crate::downloads::button).any(),
-                    glyph_button(MaterialSymbol::MORE_VERT, 18.0)
-                        .on_press(|menus: &mut Menus| menus.open_below(Subject::Main, MAIN_MENU))
-                        .build()
-                        .keyed(MAIN_MENU),
+                    glyph_menu(MaterialSymbol::MORE_VERT, 18.0, move || main_items(private))
+                        .align_end()
+                        .any(),
                 ])
                 .gap(Space::HAIR)
                 .align_items(Align::Center),

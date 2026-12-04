@@ -1,17 +1,19 @@
 use rikka_tray::{Entry, State, Toggle};
 use rikka_types::{Color, Key, Modifiers, Point, PointerButton, Rect};
 use rikka_ui::{
-    Align, Anchor, AnchorEdge, Element, Inset, Label, Length, Space, Styled, TextStyled, View,
-    is_exiting, motion, palette, text, theme, tr,
+    Align, Anchor, AnchorEdge, Element, Inset, Label, Length, MaterialSymbol, Space, Styled,
+    TextStyled, View, is_exiting, motion, palette, text, theme, tr,
 };
-use rikka_widgets::{MenuItem, column, container, icon, menu, menu_item, menu_separator, row};
+use rikka_widgets::{
+    MenuItem, column, container, icon, menu, menu_item, menu_separator, row, status_page,
+};
 use shell_apps::AppIcons;
 use shell_kit::{presses, scrim};
 
 use crate::dropdown_panel::{DETAIL, ROW_DEPTH, ROW_INSET, ROW_RADIUS, dropdown_panel};
 use crate::tray::flyout::open::Open;
 use crate::tray::flyout::state::Flyout;
-use crate::tray::flyout::{ICON, MENU, MENU_WIDTH, ROW, WIDTH};
+use crate::tray::flyout::{ICON, MENU, ROW, WIDTH};
 use crate::tray::look::{self, Look};
 
 const EMPTY: &str = "tray.empty";
@@ -49,8 +51,7 @@ fn rows(flyout: &Flyout, tray: &State) -> Vec<Element> {
 }
 
 fn empty() -> impl View {
-    container(text(tr!("shell.tray.empty")).label().muted())
-        .padding(Inset::xy(ROW_INSET, ROW_DEPTH))
+    status_page(MaterialSymbol::INBOX, tr!("shell.tray.empty")).compact()
 }
 
 fn line(flyout: &Flyout, index: usize, look: &Look) -> Element {
@@ -129,7 +130,6 @@ fn panel(flyout: &Flyout, open: &Open, level: usize, entries: &[Entry]) -> Eleme
 
     let mut panel = menu()
         .items(rows)
-        .width(MENU_WIDTH)
         .on_activate(move |flyout: &mut Flyout, row| flyout.chose(level, row))
         .on_highlight(move |flyout: &mut Flyout, _: Option<usize>| flyout.highlight(level))
         .on_open(move |flyout: &mut Flyout, row, rect: Rect| {

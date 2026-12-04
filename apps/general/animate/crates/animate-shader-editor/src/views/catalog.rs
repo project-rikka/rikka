@@ -110,7 +110,7 @@ pub(crate) fn catalog(desk: Desk<'_>, menu: CanvasMenu) -> Element {
     .activates_on_press(true)
     .height(LIST)
     .fill_width();
-    let search = text_field(&desk.shader().query)
+    let search = search_field(&desk.shader().query)
         .placeholder(tr!("animate.shader.search"))
         .control_size(ControlSize::Small)
         .autofocus(true)

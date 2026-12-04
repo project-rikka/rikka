@@ -1,7 +1,9 @@
-use rikka_ui::{Align, Element, Inset, Space, Styled, TextStyled, View, fade, text, tr};
+use rikka_ui::{
+    Align, Element, Inset, MaterialSymbol, Space, Styled, TextStyled, View, fade, text, tr,
+};
 use rikka_widgets::{
     ButtonVariant, ControlSize, button, collapsible, column, column_of, container, dismissible,
-    row, scrollable, spacer,
+    row, scrollable, spacer, status_page,
 };
 use shell_notifications::{HistoryRow, card};
 
@@ -59,11 +61,17 @@ fn heading(any: bool) -> impl View {
 
 fn nothing() -> impl View {
     tile::tile(vec![
-        container(text(tr!("shell.centre.no-notifications")).caption().muted())
-            .height(tile::ROW)
-            .fill_width()
-            .center()
-            .build(),
+        container(
+            status_page(
+                MaterialSymbol::NOTIFICATIONS_OFF,
+                tr!("shell.centre.no-notifications"),
+            )
+            .compact(),
+        )
+        .height(tile::ROW)
+        .fill_width()
+        .center()
+        .build(),
     ])
 }
 

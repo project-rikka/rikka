@@ -13,7 +13,6 @@ use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::conversation::overlay::{Overlay, PickerTarget, Tab};
 use crate::pictures;
-use crate::widgets::avatar;
 
 pub(crate) const FIELD: &str = "discord-composer-field";
 pub(crate) const EMOJI_BUTTON: &str = "discord-composer-emoji";
@@ -410,7 +409,7 @@ fn offered(composer: &Composer) -> Option<Element> {
 
 fn offer_face(look: &Look, label: &str) -> Element {
     match look {
-        Look::Person(picture) => avatar(picture.as_ref(), label, 24.0),
+        Look::Person(picture) => pictures::face(picture.as_ref(), label, 24.0).any(),
         Look::Role(color) => icon(MaterialSymbol::ALTERNATE_EMAIL)
             .extent(Length::px(20.0))
             .color(color.map_or(palette().text_muted, Color::hex))

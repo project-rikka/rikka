@@ -10,20 +10,6 @@ use crate::servers::state::Servers;
 const GLYPH: f32 = 18.0;
 const CHEVRON: f32 = 16.0;
 const DOT: f32 = 8.0;
-const GAP: f32 = 4.0;
-
-const MORE: &str = "chat.servers.more";
-
-#[derive(Clone, Copy)]
-enum Choice {
-    Move(usize),
-    Copy(usize),
-    SignIn,
-    SignOut,
-    Reconnect,
-    Apart,
-    Remove,
-}
 
 enum CardState<'a> {
     Off,
@@ -41,7 +27,7 @@ pub(crate) fn card(server: &Server, servers: &Servers, titled: Titled) -> impl V
     let status = card_state(server, servers, titled);
 
     column! {
-        heading(server, colour(&status), servers);
+        heading(server, colour(&status), servers, titled);
         text(server.transport().to_string()).caption().muted().no_wrap();
         motion::swap(
             status_key(&status),
@@ -52,9 +38,6 @@ pub(crate) fn card(server: &Server, servers: &Servers, titled: Titled) -> impl V
                 other => text(status_label(other)).caption().color(colour(other)).any(),
             },
         );
-        if servers.shows_menu(name) {
-            menu_panel(server, servers, titled);
-        }
     }
     .gap(Space::TIGHT)
     .fill_width()
@@ -155,10 +138,10 @@ fn status_label(status: &CardState<'_>) -> Label {
     }
 }
 
-fn heading(server: &Server, colour: Color, servers: &Servers) -> impl View {
+fn heading(server: &Server, colour: Color, servers: &Servers, titled: Titled) -> impl View {
     let switching = server.name().to_owned();
     let editing = server.name().to_owned();
-    let opening = server.name().to_owned();
+    let items = menu_items(server, servers, titled);
 
     row! {
         container(spacer())
@@ -175,10 +158,16 @@ fn heading(server: &Server, colour: Color, servers: &Servers) -> impl View {
             .enabled(!servers.is_drafting())
             .on_press(move |servers: &mut Servers| servers.edit(&editing))
             .tooltip(tr!("chat.servers.edit"));
-        glyph(MaterialSymbol::MORE_VERT)
-            .on_press(move |servers: &mut Servers| servers.open_menu(&opening))
-            .build()
-            .keyed((MORE, server.name()));
+        menu_button(
+            icon(MaterialSymbol::MORE_VERT)
+                .extent(Length::px(GLYPH))
+                .color(palette().text_muted),
+            move || items.clone(),
+        )
+        .ghost()
+        .icon_only()
+        .small()
+        .align_end();
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)
@@ -236,74 +225,63 @@ fn signing(name: &str, waiting: bool) -> impl View {
     .fill_width()
 }
 
-fn menu_panel(server: &Server, servers: &Servers, titled: Titled) -> Element {
+fn acting(name: &str, act: fn(&mut Servers, &str)) -> impl Fn(&mut Servers) + 'static {
+    let name = name.to_owned();
+    move |servers| act(servers, &name)
+}
+
+fn carrying(name: &str, to: usize, moving: bool) -> impl Fn(&mut Servers) + 'static {
+    let name = name.to_owned();
+    move |servers| servers.carry(&name, to, moving)
+}
+
+fn menu_items(server: &Server, servers: &Servers, titled: Titled) -> Vec<MenuItem> {
     let name = server.name();
     let carriable = servers.carriable(name);
-    let mut choices = Vec::new();
+    let mut items = Vec::new();
     for (at, place) in servers.places().iter().enumerate() {
-        if at != servers.scope() {
-            choices.push((Choice::Move(at), place.name()));
-            choices.push((Choice::Copy(at), place.name()));
+        if at == servers.scope() {
+            continue;
         }
+        let scope = titled(place.name()).to_string();
+        let carries = carriable.contains(&at);
+        items.push(
+            menu_item(tr!("chat.servers.move", scope = &scope))
+                .icon(MaterialSymbol::DRIVE_FILE_MOVE)
+                .enabled(carries)
+                .on_press(carrying(name, at, true)),
+        );
+        items.push(
+            menu_item(tr!("chat.servers.copy", scope = &scope))
+                .icon(MaterialSymbol::CONTENT_COPY)
+                .enabled(carries)
+                .on_press(carrying(name, at, false)),
+        );
     }
-    let remote = matches!(server.transport(), Transport::Http(_));
-    if remote {
-        match servers.is_signed_in(name) {
-            true => choices.push((Choice::SignOut, "")),
-            false => choices.push((Choice::SignIn, "")),
-        }
+    if matches!(server.transport(), Transport::Http(_)) {
+        items.push(match servers.is_signed_in(name) {
+            true => menu_item(tr!("chat.servers.sign-out"))
+                .icon(MaterialSymbol::LOGOUT)
+                .on_press(acting(name, Servers::sign_out)),
+            false => menu_item(tr!("chat.servers.sign-in"))
+                .icon(MaterialSymbol::LOGIN)
+                .on_press(acting(name, Servers::sign_in)),
+        });
     }
     if !server.is_disabled() {
-        choices.push((Choice::Reconnect, ""));
+        items.push(
+            menu_item(tr!("chat.servers.reconnect"))
+                .icon(MaterialSymbol::REFRESH)
+                .on_press(acting(name, Servers::reconnect)),
+        );
     }
-    choices.push((Choice::Apart, ""));
-    choices.push((Choice::Remove, ""));
-
-    let items: Vec<MenuItem> = choices
-        .iter()
-        .map(|(choice, place)| match choice {
-            Choice::Move(at) => {
-                menu_item(tr!("chat.servers.move", scope = &titled(place).to_string()))
-                    .icon(MaterialSymbol::DRIVE_FILE_MOVE)
-                    .enabled(carriable.contains(at))
-            }
-            Choice::Copy(at) => {
-                menu_item(tr!("chat.servers.copy", scope = &titled(place).to_string()))
-                    .icon(MaterialSymbol::CONTENT_COPY)
-                    .enabled(carriable.contains(at))
-            }
-            Choice::SignIn => menu_item(tr!("chat.servers.sign-in")).icon(MaterialSymbol::LOGIN),
-            Choice::SignOut => menu_item(tr!("chat.servers.sign-out")).icon(MaterialSymbol::LOGOUT),
-            Choice::Reconnect => {
-                menu_item(tr!("chat.servers.reconnect")).icon(MaterialSymbol::REFRESH)
-            }
-            Choice::Apart => menu_separator(),
-            Choice::Remove => menu_item(tr!("chat.servers.remove")).icon(MaterialSymbol::DELETE),
-        })
-        .collect();
-
-    let selected_name = name.to_owned();
-    let choices_list: Vec<Choice> = choices.iter().map(|(choice, _)| *choice).collect();
-    menu()
-        .items(items)
-        .control_size(ControlSize::Small)
-        .on_activate(move |servers: &mut Servers, row: usize| {
-            let Some(choice) = choices_list.get(row).copied() else {
-                return;
-            };
-            match choice {
-                Choice::Move(to) => servers.carry(&selected_name, to, true),
-                Choice::Copy(to) => servers.carry(&selected_name, to, false),
-                Choice::SignIn => servers.sign_in(&selected_name),
-                Choice::SignOut => servers.sign_out(&selected_name),
-                Choice::Reconnect => servers.reconnect(&selected_name),
-                Choice::Apart => servers.close_menu(),
-                Choice::Remove => servers.remove(&selected_name),
-            }
-        })
-        .on_dismiss(Servers::close_menu)
-        .build()
-        .anchored(Anchor::new((MORE, name), AnchorEdge::BelowEnd).offset(0.0, GAP))
+    items.push(menu_separator());
+    items.push(
+        menu_item(tr!("chat.servers.remove"))
+            .icon(MaterialSymbol::DELETE)
+            .on_press(acting(name, Servers::remove)),
+    );
+    items
 }
 
 fn wrong(nonsense: ServerConfigError) -> Label {

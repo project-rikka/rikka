@@ -7,8 +7,8 @@ use rikka_ui::{
     Align, Element, Label, Length, MaterialSymbol, Space, Styled, Text, TextAlign, TextStyled,
     View, motion, palette, text, tr,
 };
-use rikka_widgets::{column, column_of, container, row, spacer};
-use shell_feeds::marks::{columns, span, sparkline};
+use rikka_widgets::{column, column_of, container, row, spacer, sparkline};
+use shell_feeds::marks::{columns, span};
 use shell_feeds::vitals::{SAMPLES, uptime};
 
 use crate::widgets::card::padded;
@@ -71,7 +71,7 @@ impl MeterSample {
         }
         let line = sparkline(self.trace.iter().copied(), SAMPLES, palette().accent);
         match gridded {
-            true => line.gridded(),
+            true => line.grid(4, 0),
             false => line,
         }
         .grow(1.0)

@@ -13,7 +13,7 @@ use crate::menus::{self, Subject, TrackContext, TrackTarget};
 use crate::music::Music;
 use crate::nav::Place;
 use crate::player::Player;
-use crate::widgets::{bars, fidelity_label, high, lift};
+use crate::widgets::{bars, fidelity_label, high};
 use crate::wording::{self, length};
 
 pub(crate) const ROW: f32 = 58.0;
@@ -407,10 +407,10 @@ pub(crate) fn tile(
     radius: f32,
     title: String,
     under: String,
-    badge: Option<Container>,
+    badge: Option<Badge>,
     open: impl Fn(&mut Music) + 'static,
 ) -> Element {
-    lift(
+    hover_lift(
         container(
             column! {
                 cover(artwork, CARD - 16.0, radius);
@@ -431,6 +431,7 @@ pub(crate) fn tile(
         .on_press(open)
         .width(Length::px(CARD)),
     )
+    .any()
 }
 
 pub(crate) fn heading(title: impl Into<Label>, above: Space) -> Element {

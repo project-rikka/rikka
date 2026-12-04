@@ -8,9 +8,13 @@ use crate::pane;
 const PICTURED: &str = "pictured";
 const LOGO_INSET: f32 = 6.0;
 
-pub(crate) fn emblem(initial: &str, tint: Color, logo: Option<&Logo>) -> Container {
+pub(crate) fn emblem(name: &str, tint: Color, logo: Option<&Logo>) -> Container {
     container(column_of(vec![
-        pane::avatar(initial, tint).position(0.0, 0.0).build(),
+        avatar(name.to_owned())
+            .tint(tint)
+            .extent(pane::AVATAR)
+            .position(0.0, 0.0)
+            .build(),
         Element::new(Pictured {
             logo: logo.cloned(),
         })

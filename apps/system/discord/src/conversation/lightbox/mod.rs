@@ -16,7 +16,7 @@ use crate::chat::Chat;
 use crate::conversation::media::{notice_bar, open_link};
 use crate::conversation::widgets::context_row;
 use crate::conversation::{Overlay, time};
-use crate::widgets::{avatar, picture_tile, with_tooltip};
+use crate::pictures;
 pub(crate) use actions::picture_items;
 use chrome::{CHIP, backdrop, chip, hidden_while, tapped};
 use copying::copy_picture;
@@ -234,7 +234,7 @@ fn top_bar(gallery: &Gallery) -> Element {
     let url_to_open = shot.url.clone();
     let saved = (shot.url.clone(), shot.name.clone());
     row! {
-        avatar(sender.avatar.as_ref(), &sender.name, FACE);
+        pictures::face(sender.avatar.as_ref(), &sender.name, FACE);
         column! {
             text(sender.name.clone()).label().semibold().no_wrap();
             text(when).caption().muted().no_wrap();
@@ -242,44 +242,32 @@ fn top_bar(gallery: &Gallery) -> Element {
         .gap(Space::HAIR)
         .grow(1.0)
         .min_width(0.0);
-        with_tooltip(
-            "discord-lightbox-copy",
-            chip(
-                MaterialSymbol::CONTENT_COPY,
-                Some(Handler::new(move || {
-                    copy_picture(copied.clone());
-                    skip_view();
-                })),
-            ),
-            tr!("discord.conversation.copy-image"),
-        );
-        with_tooltip(
-            "discord-lightbox-open",
-            chip(
-                MaterialSymbol::OPEN_IN_NEW,
-                Some(Handler::new(move || {
-                    open_link(&url_to_open);
-                    skip_view();
-                })),
-            ),
-            tr!("discord.conversation.open-original"),
-        );
-        with_tooltip(
-            "discord-lightbox-save",
-            chip(
-                MaterialSymbol::DOWNLOAD,
-                Some(Handler::new(move |chat: &mut Chat| chat.save_as(&saved.0, &saved.1))),
-            ),
-            tr!("discord.conversation.save"),
-        );
-        with_tooltip(
-            "discord-lightbox-close",
-            chip(
-                MaterialSymbol::CLOSE,
-                Some(Handler::new(|overlay: &mut Overlay| overlay.close())),
-            ),
-            tr!("discord.conversation.close"),
-        );
+        chip(
+            MaterialSymbol::CONTENT_COPY,
+            Some(Handler::new(move || {
+                copy_picture(copied.clone());
+                skip_view();
+            })),
+        )
+        .tooltip(tr!("discord.conversation.copy-image"));
+        chip(
+            MaterialSymbol::OPEN_IN_NEW,
+            Some(Handler::new(move || {
+                open_link(&url_to_open);
+                skip_view();
+            })),
+        )
+        .tooltip(tr!("discord.conversation.open-original"));
+        chip(
+            MaterialSymbol::DOWNLOAD,
+            Some(Handler::new(move |chat: &mut Chat| chat.save_as(&saved.0, &saved.1))),
+        )
+        .tooltip(tr!("discord.conversation.save"));
+        chip(
+            MaterialSymbol::CLOSE,
+            Some(Handler::new(|overlay: &mut Overlay| overlay.close())),
+        )
+        .tooltip(tr!("discord.conversation.close"));
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)
@@ -298,17 +286,11 @@ fn middle(gallery: &Gallery, over: Option<Element>, zoomed: bool) -> Element {
         let press = gallery
             .stepped(forward)
             .map(|_| Handler::new(move |overlay: &mut Overlay| overlay.step_gallery(forward)));
-        let (subject, tip) = match forward {
-            true => (
-                "discord-lightbox-next",
-                tr!("discord.conversation.next-picture"),
-            ),
-            false => (
-                "discord-lightbox-back",
-                tr!("discord.conversation.previous-picture"),
-            ),
+        let tip = match forward {
+            true => tr!("discord.conversation.next-picture"),
+            false => tr!("discord.conversation.previous-picture"),
         };
-        hidden_while(zoomed, with_tooltip(subject, chip(symbol, press), tip)).width(CHIP)
+        hidden_while(zoomed, chip(symbol, press).tooltip(tip)).width(CHIP)
     };
     row! {
         if many {
@@ -348,12 +330,14 @@ fn failure(shot: &Shot) -> Element {
 fn strip(gallery: &Gallery) -> Element {
     let tiles = gallery.album.shots.iter().enumerate().map(|(index, shot)| {
         let chosen = index == gallery.at;
-        let tile = container(picture_tile(
-            shot.preview.as_ref().or(Some(&shot.full)),
-            &shot.name,
-            THUMB,
-            Corner::Item.radius(),
-        ))
+        let tile = container(
+            pictures::face(
+                shot.preview.as_ref().or(Some(&shot.full)),
+                &shot.name,
+                THUMB,
+            )
+            .radius(Corner::Item.radius()),
+        )
         .padding(Inset::all(Space::HAIR))
         .border(
             2.0,

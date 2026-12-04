@@ -3,8 +3,7 @@ use rikka_ui::{
     Align, Family, Inset, Label, Length, MaterialSymbol, Motion, Space, Styled, TextStyled, View,
     motion, palette, text,
 };
-use rikka_widgets::{column, container, icon, row, spacer};
-use shell_feeds::marks::sparkline;
+use rikka_widgets::{column, container, icon, row, spacer, sparkline};
 use shell_feeds::vitals::SAMPLES;
 use shell_kit::highlight_button;
 
@@ -44,7 +43,7 @@ pub(crate) fn fact(label: impl Into<Label>, value: impl Into<Label>) -> impl Vie
 
 #[must_use]
 pub(crate) fn graph(trace: Vec<f32>, color: Color) -> impl View {
-    container(sparkline(trace, SAMPLES, color).gridded().fill())
+    container(sparkline(trace, SAMPLES, color).grid(4, 0).fill())
         .height(Length::px(GRAPH))
         .fill_width()
         .padding(Inset::xy(ROW_INSET, Space::TIGHT))

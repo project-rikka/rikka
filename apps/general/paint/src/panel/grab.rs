@@ -98,10 +98,7 @@ impl Widget for Grab {
                 ..
             } => {
                 ctx.set_handled();
-                ctx.call(
-                    &self.on_menu,
-                    (Point::new(position.x - bounds.origin.x, 0.0),),
-                );
+                ctx.call(&self.on_menu, (position,));
             }
             Event::PointerMoved(position) => {
                 let Some(from) = state.pressed else {

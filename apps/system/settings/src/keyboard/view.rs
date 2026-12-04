@@ -182,7 +182,7 @@ fn adding(keyboard: &Keyboard, pending: &Pending) -> impl View {
             .gap(Space::SNUG)
             .align_items(Align::Center)
             .fill_width();
-            text_field(query)
+            search_field(query)
                 .placeholder(tr!("settings.keyboard.search"))
                 .on_change(|| {})
                 .fill_width();

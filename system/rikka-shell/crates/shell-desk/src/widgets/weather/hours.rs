@@ -2,11 +2,10 @@ use std::time::SystemTime;
 
 use rikka_ui::{Align, Element, Length, Space, Styled, TextAlign, TextStyled, View, palette, tr};
 use rikka_weather::Hour;
-use rikka_widgets::{column, column_of, row_of};
+use rikka_widgets::{column, column_of, row_of, sparkline};
 use shell_feeds::{sky, symbol};
 
 use crate::widgets::kit::{monospaced, rolled};
-use crate::widgets::paint::trend;
 use crate::widgets::weather::parts::{SMALL_TEXT, WeatherView, chance, wet};
 
 const SKY: f32 = 18.0;
@@ -83,10 +82,13 @@ pub(crate) fn hours(forecast_view: &WeatherView<'_>, chart: Chart) -> Element {
         [
             Some(row_of(heads).fill_width().build()),
             Some(
-                trend(
+                sparkline(
                     degrees.iter().map(|degrees| (degrees - floor) / spread),
+                    degrees.len(),
                     palette().accent,
                 )
+                .filled(false)
+                .dots()
                 .height(Length::px(chart.trend))
                 .fill_width()
                 .build(),

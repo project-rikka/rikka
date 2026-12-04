@@ -4,7 +4,7 @@ use rikka_widgets::column;
 
 use super::{Monitor, MonitorData};
 use crate::format;
-use crate::performance::cores::Cores;
+use crate::performance::cores::cores;
 use crate::performance::history::History;
 use crate::performance::{pane, readout};
 
@@ -38,14 +38,14 @@ impl<'a> Cpu<'a> {
                 spacer();
                 text(tr!("tasks.graph.full")).caption().muted();
             };
-            Element::new(Cores {
-                series: self
+            cores(
+                &self
                     .data
                     .series
-                    .map(|series| series.cores.iter().map(History::samples).collect())
+                    .map(|series| series.cores.iter().map(History::samples).collect::<Vec<_>>())
                     .unwrap_or_default(),
-                colour: COLOUR,
-            })
+                COLOUR,
+            )
             .fill_width()
             .grow(1.0);
         }

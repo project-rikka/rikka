@@ -22,7 +22,7 @@ use crate::launcher::Launcher;
 use crate::pictures;
 use crate::runs::Activity;
 use crate::target;
-use crate::widgets::{chip, icon_button, labelled, stat};
+use crate::widgets::{icon_button, labelled, stat};
 
 const ICON: f32 = 72.0;
 
@@ -201,15 +201,13 @@ fn header(launcher: &Launcher, id: &str) -> Option<Element> {
             column! {
                 text(instance.config.name.clone()).title().bold().no_wrap().fill_width();
                 row! {
-                    chip(tr!("launcher.instance.minecraft", version = minecraft.as_str()), palette().accent);
-                    chip(tr!("launcher.instance.fabric", version = loader.as_str()), palette().text_muted);
+                    badge(tr!("launcher.instance.minecraft", version = minecraft.as_str())).tint(palette().accent);
+                    badge(tr!("launcher.instance.fabric", version = loader.as_str())).tint(palette().text_muted);
                     if outdated {
                         motion::mark(
                             "outdated",
-                            chip(
-                                tr!("launcher.instance.update-pending", version = target.minecraft.as_str()),
-                                palette().warning,
-                            ),
+                            badge(tr!("launcher.instance.update-pending", version = target.minecraft.as_str()))
+                                .tint(palette().warning),
                         );
                     }
                 }

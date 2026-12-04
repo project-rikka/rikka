@@ -180,14 +180,6 @@ impl Picker {
         }
     }
 
-    pub(crate) fn escape(&mut self) {
-        if !self.is_searching() {
-            return self.close();
-        }
-        self.query = TextDocument::default();
-        self.narrow();
-    }
-
     pub(crate) fn close(&self) {
         self.seam.notify(Request::new(CAPABILITY, CLOSE));
     }

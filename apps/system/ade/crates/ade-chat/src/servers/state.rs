@@ -22,7 +22,6 @@ pub struct Servers {
     troubles: Vec<String>,
     drafts: Vec<Option<Draft>>,
     unfolded: BTreeSet<(String, Offered)>,
-    menu: Option<String>,
     trouble: Option<String>,
 }
 
@@ -38,7 +37,6 @@ impl Servers {
             troubles: Vec::new(),
             drafts: (0..places).map(|_| None).collect(),
             unfolded: BTreeSet::new(),
-            menu: None,
             trouble: None,
         };
         servers.reread();
@@ -125,10 +123,6 @@ impl Servers {
         self.unfolded.retain(|(unfolded, _)| unfolded != name);
     }
 
-    pub(crate) fn shows_menu(&self, name: &str) -> bool {
-        self.menu.as_deref() == Some(name)
-    }
-
     pub(crate) fn is_signing_in(&self, name: &str) -> bool {
         self.hub.is_signing_in(name)
     }
@@ -169,11 +163,9 @@ impl Servers {
         if scope < self.places().len() {
             self.scope = scope;
         }
-        self.menu = None;
     }
 
     pub(crate) fn add(&mut self) {
-        self.menu = None;
         if let Some(slot) = self.drafts.get_mut(self.scope) {
             motion::reshape();
             slot.get_or_insert_with(Draft::blank);
@@ -181,7 +173,6 @@ impl Servers {
     }
 
     pub(crate) fn edit(&mut self, name: &str) {
-        self.menu = None;
         let Some(server) = self
             .declared()
             .ok()
@@ -308,7 +299,6 @@ impl Servers {
     }
 
     pub(crate) fn remove(&mut self, name: &str) {
-        self.menu = None;
         self.fold(name);
         motion::reshape();
         self.change(self.scope, |catalog| {
@@ -317,7 +307,6 @@ impl Servers {
     }
 
     pub(crate) fn carry(&mut self, name: &str, to: usize, moving: bool) {
-        self.menu = None;
         if !self.carriable(name).contains(&to) {
             return;
         }
@@ -335,7 +324,6 @@ impl Servers {
     }
 
     pub(crate) fn sign_in(&mut self, name: &str) {
-        self.menu = None;
         let hub = self.hub.clone();
         let server = name.to_owned();
         spawn_keyed(
@@ -351,7 +339,6 @@ impl Servers {
     }
 
     pub(crate) fn sign_out(&mut self, name: &str) {
-        self.menu = None;
         let hub = self.hub.clone();
         let server = name.to_owned();
         spawn(
@@ -365,7 +352,6 @@ impl Servers {
     }
 
     pub(crate) fn reconnect(&mut self, name: &str) {
-        self.menu = None;
         let hub = self.hub.clone();
         let server = name.to_owned();
         spawn(
@@ -384,14 +370,6 @@ impl Servers {
         if !self.unfolded.remove(&key) {
             self.unfolded.insert(key);
         }
-    }
-
-    pub(crate) fn open_menu(&mut self, name: &str) {
-        self.menu = Some(name.to_owned());
-    }
-
-    pub(crate) fn close_menu(&mut self) {
-        self.menu = None;
     }
 
     fn alter(&mut self, change: impl FnOnce(&mut Draft)) {
@@ -457,7 +435,6 @@ impl std::fmt::Debug for Servers {
             .debug_struct("Servers")
             .field("hub", &self.hub)
             .field("scope", &self.scope)
-            .field("menu", &self.menu)
             .finish_non_exhaustive()
     }
 }

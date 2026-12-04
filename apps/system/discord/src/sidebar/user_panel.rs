@@ -4,8 +4,9 @@ use rikka_widgets::{column, row};
 
 use super::{Sidebar, account_menu};
 use crate::chat::Chat;
+use crate::pictures;
 use crate::settings::Section;
-use crate::widgets::{avatar_with_status, status_label};
+use crate::widgets::{status_color, status_label};
 
 pub(crate) const MARK: &str = "discord-user-panel";
 const HEIGHT: f32 = 56.0;
@@ -35,7 +36,9 @@ pub(crate) fn view(chat: &Chat) -> Element {
             row! {
                 container(
                     row! {
-                        avatar_with_status(picture.as_ref(), &name, FACE, status, ground);
+                        pictures::face(picture.as_ref(), &name, FACE)
+                            .status(status_color(status))
+                            .ring(ground);
                         column! {
                             motion::swap(name.clone(), text(name.clone()).label().semibold().no_wrap());
                             motion::swap(below.as_str().to_owned(), text(below).caption().muted().no_wrap());
