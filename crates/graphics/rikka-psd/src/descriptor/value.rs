@@ -68,13 +68,10 @@ pub struct Unit(pub Key);
 
 impl Unit {
     pub const ANGLE: Unit = Unit(Key(*b"#Ang"));
-    pub const DENSITY: Unit = Unit(Key(*b"#Rsl"));
-    pub const DISTANCE: Unit = Unit(Key(*b"#Rlt"));
     pub const NONE: Unit = Unit(Key(*b"#Nne"));
     pub const PERCENT: Unit = Unit(Key(*b"#Prc"));
     pub const PIXELS: Unit = Unit(Key(*b"#Pxl"));
     pub const POINTS: Unit = Unit(Key(*b"#Pnt"));
-    pub const INCHES: Unit = Unit(Key(*b"RrIn"));
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

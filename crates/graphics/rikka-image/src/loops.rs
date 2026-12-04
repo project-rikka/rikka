@@ -7,11 +7,6 @@ pub enum Loops {
 
 impl Loops {
     #[must_use]
-    pub const fn is_infinite(self) -> bool {
-        matches!(self, Loops::Infinite)
-    }
-
-    #[must_use]
     pub const fn count(self) -> Option<u32> {
         match self {
             Loops::Infinite => None,

@@ -30,7 +30,6 @@ pub mod id {
     pub const ALPHA_IDENTIFIERS: u16 = 1053;
     pub const URL_LIST: u16 = 1054;
     pub const VERSION_INFO: u16 = 1057;
-    pub const EXIF: u16 = 1058;
     pub const XMP: u16 = 1060;
     pub const CAPTION_DIGEST: u16 = 1061;
     pub const PRINT_SCALE: u16 = 1062;

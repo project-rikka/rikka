@@ -21,14 +21,6 @@ impl MaskFlags {
     pub fn has_parameters(self) -> bool {
         self.0 & 0x10 != 0
     }
-
-    pub fn with_disabled(self, disabled: bool) -> Self {
-        MaskFlags(if disabled {
-            self.0 | 0x02
-        } else {
-            self.0 & !0x02
-        })
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

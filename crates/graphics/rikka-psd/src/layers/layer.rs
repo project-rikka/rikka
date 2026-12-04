@@ -4,7 +4,6 @@ use crate::descriptor::Descriptor;
 use crate::error::{Error, Result};
 use crate::geometry::Rect;
 use crate::info::{Info, Section, SectionKind};
-use crate::key::Key;
 use crate::layers::channel::{Channel, ChannelId};
 use crate::layers::mask::{BlendingRanges, LayerMask};
 use crate::pixels::{Depth, Plane};
@@ -141,21 +140,12 @@ impl Layer {
         })
     }
 
-    pub fn find_mut(&mut self, key: &[u8; 4]) -> Option<&mut Info> {
-        self.info.iter_mut().find(|info| info.key().0 == *key)
-    }
-
     pub fn set_info(&mut self, info: Info) {
         let key = info.key();
         match self.info.iter_mut().find(|entry| entry.key() == key) {
             Some(slot) => *slot = info,
             None => self.info.push(info),
         }
-    }
-
-    pub fn remove_info(&mut self, key: &[u8; 4]) -> Option<Info> {
-        let index = self.info.iter().position(|info| info.key() == Key(*key))?;
-        Some(self.info.remove(index))
     }
 
     pub fn channel(&self, id: ChannelId) -> Option<&Channel> {
