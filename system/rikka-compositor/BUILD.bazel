@@ -65,6 +65,7 @@ rikka_library(
         "//crates/ui/rikka-seat",
         "@crates//:arc-swap",
         "@crates//:jiff",
+        "@crates//:rustc-hash",
         "@crates//:rustix",
         "@crates//:serde",
         "@crates//:slotmap",

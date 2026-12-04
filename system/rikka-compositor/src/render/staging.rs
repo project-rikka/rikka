@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use rikka_compositor_desktop::{SnapshotId, Target, WindowId};
@@ -7,6 +6,7 @@ use rikka_compositor_surface::SurfaceId;
 use rikka_renderer::{Node, Stroke};
 use rikka_text::{Align, TextSpec, Wrap};
 use rikka_types::{Color, Rect as SceneRect, RoundedRect};
+use rustc_hash::FxHashMap;
 
 use super::caption::CaptionPaint;
 use super::outline::Outline;
@@ -205,18 +205,53 @@ pub(crate) struct Portrayed {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Staging {
-    pub(crate) moved: HashMap<Target, Moved>,
+    pub(crate) moved: FxHashMap<Target, Moved>,
     pub(crate) hidden: Vec<Target>,
-    pub(crate) exiting: HashMap<SnapshotId, Visual>,
+    pub(crate) exiting: FxHashMap<SnapshotId, Visual>,
     pub(crate) leaving: Vec<Leaving>,
     pub(crate) beneath: Option<(WindowId, Panel)>,
     pub(crate) frosted: Option<Frosted>,
     pub(crate) over: Option<Panel>,
     pub(crate) lifted: Vec<Target>,
     pub(crate) top: Option<Panel>,
-    pub(crate) portrayed: HashMap<SurfaceId, Vec<Portrayed>>,
-    pub(crate) scrims: HashMap<Target, f32>,
+    pub(crate) portrayed: FxHashMap<SurfaceId, Vec<Portrayed>>,
+    pub(crate) scrims: FxHashMap<Target, f32>,
     pub(crate) outlines: Vec<Outline>,
-    pub(crate) shapes: HashMap<WindowId, WindowShape>,
-    pub(crate) captions: HashMap<WindowId, CaptionPaint>,
+    pub(crate) shapes: FxHashMap<WindowId, WindowShape>,
+    pub(crate) captions: FxHashMap<WindowId, CaptionPaint>,
+}
+
+impl Staging {
+    pub(crate) fn clear(&mut self) {
+        let Staging {
+            moved,
+            hidden,
+            exiting,
+            leaving,
+            beneath,
+            frosted,
+            over,
+            lifted,
+            top,
+            portrayed,
+            scrims,
+            outlines,
+            shapes,
+            captions,
+        } = self;
+        moved.clear();
+        hidden.clear();
+        exiting.clear();
+        leaving.clear();
+        *beneath = None;
+        *frosted = None;
+        *over = None;
+        lifted.clear();
+        *top = None;
+        portrayed.clear();
+        scrims.clear();
+        outlines.clear();
+        shapes.clear();
+        captions.clear();
+    }
 }
