@@ -153,10 +153,6 @@ crate.spec(
     version = "2.2",
 )
 crate.spec(
-    package = "ed25519-dalek",
-    version = "3",
-)
-crate.spec(
     package = "encoding_rs",
     version = "0.8",
 )
@@ -275,10 +271,6 @@ crate.spec(
     version = "0.2",
 )
 crate.spec(
-    package = "jiff-tzdb",
-    version = "0.1",
-)
-crate.spec(
     package = "libc",
     version = "0.2",
 )
@@ -361,15 +353,6 @@ crate.spec(
     features = ["v1_0_0"],
     package = "pipewire",
     version = "0.10",
-)
-crate.spec(
-    features = [
-        "encryption",
-        "pem",
-        "std",
-    ],
-    package = "pkcs8",
-    version = "0.11",
 )
 crate.spec(
     package = "png",
@@ -639,16 +622,6 @@ crate.spec(
 crate.spec(
     default_features = False,
     features = [
-        "aws_lc_rs",
-        "logging",
-        "tls12",
-    ],
-    package = "tokio-rustls",
-    version = "0.26",
-)
-crate.spec(
-    default_features = False,
-    features = [
         "connect",
         "handshake",
         "rustls-tls-native-roots",
@@ -881,10 +854,6 @@ crate.spec(
     ],
     package = "x11rb-protocol",
     version = "0.13",
-)
-crate.spec(
-    package = "x25519-dalek",
-    version = "3",
 )
 crate.spec(
     package = "x509-cert",
