@@ -13,6 +13,18 @@ struct Atom {
     exact: bool,
 }
 
+impl Atom {
+    fn occurs_in(&self, text: &str) -> bool {
+        let mut letters = text.chars();
+        self.letters.iter().all(|wanted| {
+            letters.any(|letter| match self.exact {
+                true => letter == *wanted,
+                false => fold(letter) == *wanted,
+            })
+        })
+    }
+}
+
 impl Needle {
     #[must_use]
     pub fn new(text: &str) -> Needle {
@@ -48,6 +60,9 @@ impl Needle {
     pub fn score(&self, candidate: &str) -> Option<Score> {
         if self.atoms.is_empty() {
             return Some(Score::NEUTRAL);
+        }
+        if !self.atoms.iter().all(|atom| atom.occurs_in(candidate)) {
+            return None;
         }
         self.find(&Haystack::new(candidate))
     }
