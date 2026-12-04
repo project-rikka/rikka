@@ -76,37 +76,53 @@ pub(crate) struct Grouped {
     pub(crate) track_genres: Vec<(i64, i64)>,
 }
 
-pub(crate) fn is_various(name: &str) -> bool {
-    VARIOUS_NAMES.contains(&fold(name).as_str())
+#[derive(Default)]
+struct Folds(HashMap<String, String>);
+
+impl Folds {
+    fn of(&mut self, text: &str) -> &str {
+        if !self.0.contains_key(text) {
+            self.0.insert(text.to_owned(), fold(text));
+        }
+        &self.0[text]
+    }
+}
+
+fn is_various(folds: &mut Folds, name: &str) -> bool {
+    VARIOUS_NAMES.contains(&folds.of(name))
 }
 
 pub(crate) fn group(members: Vec<Member>) -> Grouped {
     let mut grouped = Grouped::default();
+    let mut folds = Folds::default();
     let mut artists: BTreeMap<i64, NameRow> = BTreeMap::new();
     let mut genres: BTreeMap<i64, NameRow> = BTreeMap::new();
     let mut albums: HashMap<String, Vec<Member>> = HashMap::new();
     for member in members {
         for (position, name) in member.artists.iter().enumerate() {
-            if let Some(id) = remember(&mut artists, name, sort_of(&member, false)) {
+            if let Some(id) = remember(&mut folds, &mut artists, name, sort_of(&member, false)) {
                 grouped.track_artists.push((member.id, position as i64, id));
             }
         }
         for name in &member.album_artists {
-            remember(&mut artists, name, sort_of(&member, true));
+            remember(&mut folds, &mut artists, name, sort_of(&member, true));
         }
         let first_genre = grouped.track_genres.len();
         for name in &member.genres {
-            if let Some(id) = remember(&mut genres, name, None)
+            if let Some(id) = remember(&mut folds, &mut genres, name, None)
                 && !grouped.track_genres[first_genre..].contains(&(member.id, id))
             {
                 grouped.track_genres.push((member.id, id));
             }
         }
-        albums.entry(key(&member)).or_default().push(member);
+        albums
+            .entry(key(&mut folds, &member))
+            .or_default()
+            .push(member);
     }
     grouped.albums = albums
         .into_iter()
-        .map(|(key, members)| album(&key, members, &mut artists))
+        .map(|(key, members)| album(&mut folds, &key, members, &mut artists))
         .collect();
     grouped.artists = artists.into_values().collect();
     grouped.genres = genres.into_values().collect();
@@ -125,65 +141,76 @@ fn sort_of(member: &Member, album_artist: bool) -> Option<&str> {
     }
 }
 
-fn remember(names: &mut BTreeMap<i64, NameRow>, name: &str, sort: Option<&str>) -> Option<i64> {
-    let folded = fold(name);
-    if folded.is_empty() || VARIOUS_NAMES.contains(&folded.as_str()) {
+fn remember(
+    folds: &mut Folds,
+    names: &mut BTreeMap<i64, NameRow>,
+    name: &str,
+    sort: Option<&str>,
+) -> Option<i64> {
+    let folded = folds.of(name);
+    if folded.is_empty() || VARIOUS_NAMES.contains(&folded) {
         return None;
     }
-    let id = stable_hash([folded.as_str()]);
+    let id = stable_hash([folded]);
     let row = names.entry(id).or_insert_with(|| NameRow {
         id,
         name: name.to_owned(),
-        sort_name: folded.clone(),
-        folded,
+        sort_name: folded.to_owned(),
+        folded: folded.to_owned(),
     });
-    if let Some(sort) = sort.map(fold).filter(|sort| !sort.is_empty()) {
-        row.sort_name = sort;
+    if let Some(sort) = sort
+        .map(|sort| folds.of(sort))
+        .filter(|sort| !sort.is_empty())
+    {
+        row.sort_name = sort.to_owned();
     }
     Some(id)
 }
 
-fn key(member: &Member) -> String {
+fn key(folds: &mut Folds, member: &Member) -> String {
     if let Some(release) = &member.mb_release {
         return format!("mb\u{1f}{release}");
     }
-    let root = album_root(&member.folder);
+    let root = album_root(folds, &member.folder);
     let title = member
         .album
         .as_deref()
-        .map(fold)
+        .map(|album| folds.of(album).to_owned())
         .unwrap_or_else(|| format!("\u{1f}{}", root.display()));
     let artist = member.album_artists.join("\u{1f}");
-    if member.album_artists.is_empty() || (member.compilation && is_various(&artist)) {
+    if member.album_artists.is_empty() || (member.compilation && is_various(folds, &artist)) {
         format!("dir\u{1f}{title}\u{1f}{}", root.display())
     } else {
         format!(
             "aa\u{1f}{}\u{1f}{title}\u{1f}{}",
-            fold(&artist),
+            folds.of(&artist),
             root.display()
         )
     }
 }
 
-pub(crate) fn album_root(folder: &Path) -> PathBuf {
-    let is_disc = folder
-        .file_name()
-        .map(|name| fold(&name.to_string_lossy()))
-        .is_some_and(|name| {
-            DISC_WORDS.iter().any(|word| {
-                name.strip_prefix(word).is_some_and(|rest| {
-                    rest.trim_start_matches([' ', '_', '-', '.', '#'])
-                        .starts_with(|character: char| character.is_ascii_digit())
-                })
+fn album_root(folds: &mut Folds, folder: &Path) -> PathBuf {
+    let is_disc = folder.file_name().is_some_and(|name| {
+        let name = folds.of(&name.to_string_lossy());
+        DISC_WORDS.iter().any(|word| {
+            name.strip_prefix(word).is_some_and(|rest| {
+                rest.trim_start_matches([' ', '_', '-', '.', '#'])
+                    .starts_with(|character: char| character.is_ascii_digit())
             })
-        });
+        })
+    });
     match folder.parent() {
         Some(parent) if is_disc => parent.to_path_buf(),
         _ => folder.to_path_buf(),
     }
 }
 
-fn album(key: &str, mut members: Vec<Member>, artists: &mut BTreeMap<i64, NameRow>) -> AlbumRow {
+fn album(
+    folds: &mut Folds,
+    key: &str,
+    mut members: Vec<Member>,
+    artists: &mut BTreeMap<i64, NameRow>,
+) -> AlbumRow {
     members.sort_by(|a, b| {
         (
             a.disc.unwrap_or(1),
@@ -199,7 +226,7 @@ fn album(key: &str, mut members: Vec<Member>, artists: &mut BTreeMap<i64, NameRo
             ))
     });
     let first = &members[0];
-    let root = album_root(&first.folder);
+    let root = album_root(folds, &first.folder);
     let title = members
         .iter()
         .find_map(|member| member.album.clone())
@@ -218,11 +245,14 @@ fn album(key: &str, mut members: Vec<Member>, artists: &mut BTreeMap<i64, NameRo
         .collect();
     let shared_lead = leads
         .first()
-        .filter(|lead| leads.iter().all(|other| fold(other) == fold(lead)))
+        .filter(|lead| {
+            let lead = folds.of(lead).to_owned();
+            leads.iter().all(|other| folds.of(other) == lead)
+        })
         .map(|lead| (*lead).to_owned());
     let flagged = members.iter().any(|member| member.compilation);
     let (artist_names, compilation) = match named {
-        Some(names) if !names.iter().any(|name| is_various(name)) => (names, flagged),
+        Some(names) if !names.iter().any(|name| is_various(folds, name)) => (names, flagged),
         Some(_) => (Vec::new(), true),
         None => match shared_lead {
             Some(lead) if !flagged => (vec![lead], false),
@@ -236,16 +266,21 @@ fn album(key: &str, mut members: Vec<Member>, artists: &mut BTreeMap<i64, NameRo
     };
     let artist_ids = artist_names
         .iter()
-        .filter_map(|name| remember(artists, name, None))
+        .filter_map(|name| remember(folds, artists, name, None))
         .collect();
     let sort_artist = members
         .iter()
-        .find_map(|member| sort_of(member, true).map(fold))
-        .unwrap_or_else(|| fold(&artist));
+        .find_map(|member| sort_of(member, true).map(|sort| folds.of(sort).to_owned()))
+        .unwrap_or_else(|| folds.of(&artist).to_owned());
     let sort_title = members
         .iter()
-        .find_map(|member| member.sort_album.as_deref().map(fold))
-        .unwrap_or_else(|| fold(&title));
+        .find_map(|member| {
+            member
+                .sort_album
+                .as_deref()
+                .map(|sort| folds.of(sort).to_owned())
+        })
+        .unwrap_or_else(|| folds.of(&title).to_owned());
     let mut folders: Vec<PathBuf> = vec![root];
     for member in &members {
         if !folders.contains(&member.folder) {
@@ -261,7 +296,7 @@ fn album(key: &str, mut members: Vec<Member>, artists: &mut BTreeMap<i64, NameRo
         let mut disc_folders: Vec<&Path> = members
             .iter()
             .map(|member| member.folder.as_path())
-            .filter(|folder| album_root(folder) != *folder)
+            .filter(|folder| album_root(folds, folder) != *folder)
             .collect();
         disc_folders.sort();
         disc_folders.dedup();
@@ -269,9 +304,10 @@ fn album(key: &str, mut members: Vec<Member>, artists: &mut BTreeMap<i64, NameRo
     });
     let codec = most_common(members.iter().map(|member| member.codec.clone())).unwrap_or_default();
     let same_codec = || members.iter().filter(|member| member.codec == codec);
+    let folded_title = folds.of(&title).to_owned();
     AlbumRow {
         id: stable_hash([key]),
-        folded: format!("{} | {}", fold(&title), fold(&artist)),
+        folded: format!("{folded_title} | {}", folds.of(&artist)),
         title,
         artist,
         artists: artist_ids,
