@@ -1,0 +1,51 @@
+load("//benchmarks:defs.bzl", "bench_binary", "bench_library")
+
+bench_library(
+    name = "startup_bench",
+)
+
+bench_binary(
+    name = "icons",
+    srcs = ["benches/icons.rs"],
+    crate_root = "benches/icons.rs",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":startup_bench",
+        "//crates/desktop/rikka-xdg",
+        "//crates/graphics/rikka-icons",
+    ],
+)
+
+bench_binary(
+    name = "fonts",
+    srcs = ["benches/fonts.rs"],
+    crate_root = "benches/fonts.rs",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":startup_bench",
+        "//crates/text/rikka-text-catalog",
+        "@crates//:tempfile",
+    ],
+)
+
+bench_binary(
+    name = "locales",
+    srcs = ["benches/locales.rs"],
+    crate_root = "benches/locales.rs",
+    deps = [
+        ":startup_bench",
+        "//crates/foundation/rikka-i18n",
+    ],
+)
+
+bench_binary(
+    name = "gpu",
+    srcs = ["benches/gpu.rs"],
+    crate_root = "benches/gpu.rs",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":startup_bench",
+        "//crates/graphics/rikka-gpu",
+        "//crates/graphics/rikka-renderer",
+    ],
+)
