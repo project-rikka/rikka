@@ -58,11 +58,6 @@ impl MailAddress {
     pub fn group(&self) -> Option<&str> {
         self.group.as_deref()
     }
-
-    #[must_use]
-    pub fn is_proton(&self) -> bool {
-        self.proton
-    }
 }
 
 impl From<&str> for MailAddress {

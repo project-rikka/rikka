@@ -137,18 +137,8 @@ impl SendBuilder {
         self
     }
 
-    pub fn deliver_at(mut self, at: Timestamp) -> Self {
-        self.delivery_time = Some(at);
-        self
-    }
-
     pub fn expires_in(mut self, lifetime: Duration) -> Self {
         self.expires_in = Some(i64::try_from(lifetime.as_secs()).unwrap_or(i64::MAX));
-        self
-    }
-
-    pub fn expires_at(mut self, at: Timestamp) -> Self {
-        self.expiration_time = Some(at);
         self
     }
 

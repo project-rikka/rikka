@@ -151,10 +151,6 @@ impl<K: QueryKind> Query<K> {
         self.set("Unread", flag::to_query_value(unread))
     }
 
-    pub fn with_attachments(self, attachments: bool) -> Self {
-        self.set("Attachments", flag::to_query_value(attachments))
-    }
-
     pub fn auto_wildcard(self, wildcard: bool) -> Self {
         self.set("AutoWildcard", flag::to_query_value(wildcard))
     }

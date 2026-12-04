@@ -25,11 +25,6 @@ impl MessageIds {
         }
     }
 
-    pub fn starting_after(mut self, id: &MessageId) -> Self {
-        self.after = Some(id.clone());
-        self
-    }
-
     pub fn limit(mut self, limit: u32) -> Self {
         self.limit = limit.clamp(1, MAX_LIMIT);
         self

@@ -14,12 +14,9 @@ impl MessageFlags {
     pub const REPLIED: MessageFlags = MessageFlags(1 << 5);
     pub const FORWARDED: MessageFlags = MessageFlags(1 << 7);
     pub const IMPORTED: MessageFlags = MessageFlags(1 << 9);
-    pub const OPENED: MessageFlags = MessageFlags(1 << 10);
-    pub const TOUCHED: MessageFlags = MessageFlags(1 << 13);
     pub const RECEIPT: MessageFlags = MessageFlags(1 << 14);
     pub const PUBLIC_KEY: MessageFlags = MessageFlags(1 << 17);
     pub const SIGN: MessageFlags = MessageFlags(1 << 18);
-    pub const ALIAS: MessageFlags = MessageFlags(1 << 21);
 
     #[must_use]
     pub const fn empty() -> MessageFlags {

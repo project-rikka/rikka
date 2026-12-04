@@ -120,16 +120,6 @@ impl AutoResponder {
     pub fn message(&self) -> &str {
         &self.message
     }
-
-    #[must_use]
-    pub fn is_enabled(&self) -> bool {
-        self.enabled
-    }
-
-    #[must_use]
-    pub fn time_zone(&self) -> &str {
-        &self.zone
-    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,11 +132,6 @@ pub struct Toolbar {
 }
 
 impl Toolbar {
-    #[must_use]
-    pub fn is_custom(&self) -> bool {
-        self.custom
-    }
-
     #[must_use]
     pub fn actions(&self) -> &[ToolbarAction] {
         &self.actions

@@ -402,12 +402,6 @@ impl MailClient {
         }
     }
 
-    pub fn forget_cached(&self) {
-        if let Some(cache) = self.cache() {
-            cached::clear(cache);
-        }
-    }
-
     #[must_use]
     pub fn cached_message(&self, id: &MessageId) -> Option<MessageMetadata> {
         self.cache()?.get(&cached::MESSAGES, id.as_str())
