@@ -62,6 +62,19 @@ let
     coreTools ++ env.bindingTools ++ env.websiteTools
   );
 
+  geckoTools = buildEnv {
+    name = "rikka-bazel-gecko-tools";
+    paths = [
+      bashNonInteractive
+      coreutils
+      stdenv.cc.cc.lib
+    ];
+    pathsToLink = [
+      "/bin"
+      "/lib"
+    ];
+  };
+
   compiler =
     cc:
     let
@@ -216,11 +229,8 @@ let
   };
 
   geckoImage = rbeImage {
-    paths = tools;
-    environment = [
-      "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
-      "RIKKA_BAZEL_GECKO=${gecko}"
-    ];
+    paths = geckoTools;
+    environment = [ "RIKKA_BAZEL_GECKO=${gecko}" ];
     root = ''
       mkdir -p lib64
       ln -s ${glibc}/lib/ld-linux-x86-64.so.2 lib64/ld-linux-x86-64.so.2
