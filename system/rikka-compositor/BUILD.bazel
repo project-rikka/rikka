@@ -99,6 +99,7 @@ rikka_test(
         "//crates/desktop/rikka-clipboard",
         "//crates/foundation/rikka-input",
         "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-test-property",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-wayland",
         "//crates/foundation/rikka-wayland-client",
