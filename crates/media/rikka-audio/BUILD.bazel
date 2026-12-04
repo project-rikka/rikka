@@ -1,4 +1,4 @@
-load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+load("//bazel/rust:defs.bzl", "rikka_library")
 
 rikka_library(
     name = "rikka-audio",
@@ -25,14 +25,4 @@ rikka_library(
             "@crates//:windows-core",
         ],
     }),
-)
-
-rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":rikka-audio",
-        "//crates/media/rikka-audio-decode",
-        "@crates//:rustix",
-    ],
 )

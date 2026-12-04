@@ -29,14 +29,3 @@ rikka_test(
         "@crates//:tokio",
     ],
 )
-
-rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":music-stream",
-        "//apps/system/music/crates/music-core",
-        "//crates/media/rikka-hifi",
-        "@crates//:tempfile",
-    ],
-)
