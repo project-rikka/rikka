@@ -44,11 +44,6 @@ impl SecureLinkContent {
     pub fn files(&self) -> &[SharedFile] {
         &self.files
     }
-
-    #[must_use]
-    pub fn into_item(self) -> Item {
-        self.item
-    }
 }
 
 impl fmt::Debug for SecureLinkContent {

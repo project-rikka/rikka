@@ -87,14 +87,6 @@ impl PassFile {
     }
 
     #[must_use]
-    pub fn is_present_in(&self, revision: i64) -> bool {
-        revision >= self.revision_added()
-            && self
-                .revision_removed()
-                .is_none_or(|removed| revision < removed)
-    }
-
-    #[must_use]
     pub fn key(&self) -> &EncryptionKey {
         &self.key
     }

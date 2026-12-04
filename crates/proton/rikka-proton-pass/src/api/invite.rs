@@ -148,11 +148,6 @@ impl UserInviteResponse {
     }
 
     #[must_use]
-    pub fn is_from_new_user(&self) -> bool {
-        self.from_new_user
-    }
-
-    #[must_use]
     pub fn create_time(&self) -> Timestamp {
         self.create_time
     }
@@ -357,8 +352,6 @@ pub struct InviteSuggestion {
     email: String,
     #[serde(rename = "AddressID", default)]
     address_id: Option<AddressId>,
-    #[serde(rename = "IsGroup", default)]
-    group: bool,
 }
 
 impl InviteSuggestion {
@@ -370,11 +363,6 @@ impl InviteSuggestion {
     #[must_use]
     pub fn address_id(&self) -> Option<&AddressId> {
         self.address_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn is_group(&self) -> bool {
-        self.group
     }
 }
 
@@ -466,25 +454,7 @@ pub(crate) struct CreateNewUserInviteRequest {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub(crate) struct CreateInvitesRequest {
-    #[serde(rename = "Invites")]
-    pub(crate) invites: Vec<CreateInviteRequest>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct CreateNewUserInvitesRequest {
-    #[serde(rename = "NewUserInvites")]
-    pub(crate) invites: Vec<CreateNewUserInviteRequest>,
-}
-
-#[derive(Debug, Clone, Serialize)]
 pub(crate) struct InviteKeysRequest {
     #[serde(rename = "Keys")]
     pub(crate) keys: Vec<InviteKey>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct CheckAddressesRequest<'a> {
-    #[serde(rename = "Emails")]
-    pub(crate) emails: &'a [String],
 }

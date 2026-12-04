@@ -81,55 +81,6 @@ impl PasswordPolicy {
     }
 
     #[must_use]
-    pub fn with_random_length(mut self, min: Option<u32>, max: Option<u32>) -> PasswordPolicy {
-        self.random_min_length = min;
-        self.random_max_length = max;
-        self
-    }
-
-    #[must_use]
-    pub fn with_random_numbers(mut self, required: Option<bool>) -> PasswordPolicy {
-        self.random_numbers = required;
-        self
-    }
-
-    #[must_use]
-    pub fn with_random_symbols(mut self, required: Option<bool>) -> PasswordPolicy {
-        self.random_symbols = required;
-        self
-    }
-
-    #[must_use]
-    pub fn with_random_uppercase(mut self, required: Option<bool>) -> PasswordPolicy {
-        self.random_uppercase = required;
-        self
-    }
-
-    #[must_use]
-    pub fn with_memorable_words(mut self, min: Option<u32>, max: Option<u32>) -> PasswordPolicy {
-        self.memorable_min_words = min;
-        self.memorable_max_words = max;
-        self
-    }
-
-    #[must_use]
-    pub fn with_memorable_capitalize(mut self, required: Option<bool>) -> PasswordPolicy {
-        self.memorable_capitalize = required;
-        self
-    }
-
-    #[must_use]
-    pub fn with_memorable_numbers(mut self, required: Option<bool>) -> PasswordPolicy {
-        self.memorable_numbers = required;
-        self
-    }
-
-    #[must_use]
-    pub fn allows_random(&self) -> bool {
-        self.random_allowed
-    }
-
-    #[must_use]
     pub fn random_min_length(&self) -> Option<u32> {
         self.random_min_length
     }
@@ -152,11 +103,6 @@ impl PasswordPolicy {
     #[must_use]
     pub fn random_uppercase(&self) -> Option<bool> {
         self.random_uppercase
-    }
-
-    #[must_use]
-    pub fn allows_memorable(&self) -> bool {
-        self.memorable_allowed
     }
 
     #[must_use]

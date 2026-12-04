@@ -26,11 +26,6 @@ impl PendingGroupInvite {
     }
 
     #[must_use]
-    pub fn group_email(&self) -> &str {
-        self.response.invited_email()
-    }
-
-    #[must_use]
     pub fn inviter_email(&self) -> &str {
         self.response.inviter_email()
     }

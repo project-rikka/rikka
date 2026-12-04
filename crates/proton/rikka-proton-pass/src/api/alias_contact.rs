@@ -39,11 +39,6 @@ impl AliasContact {
     }
 
     #[must_use]
-    pub fn is_blocked(&self) -> bool {
-        self.blocked
-    }
-
-    #[must_use]
     pub fn reverse_alias(&self) -> &str {
         &self.reverse_alias
     }
@@ -59,39 +54,7 @@ impl AliasContact {
     }
 
     #[must_use]
-    pub fn replied_emails(&self) -> i64 {
-        self.replied
-    }
-
-    #[must_use]
-    pub fn forwarded_emails(&self) -> i64 {
-        self.forwarded
-    }
-
-    #[must_use]
     pub fn blocked_emails(&self) -> i64 {
         self.blocked_emails
     }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct AliasContactsEnvelope {
-    #[serde(rename = "Contacts", default)]
-    pub(crate) contacts: Vec<AliasContact>,
-    #[serde(rename = "LastID", default)]
-    pub(crate) last_id: Option<i64>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct CreateAliasContactRequest<'a> {
-    #[serde(rename = "Email")]
-    pub(crate) email: &'a str,
-    #[serde(rename = "Name", skip_serializing_if = "Option::is_none")]
-    pub(crate) name: Option<&'a str>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct BlockAliasContactRequest {
-    #[serde(rename = "Blocked")]
-    pub(crate) blocked: bool,
 }

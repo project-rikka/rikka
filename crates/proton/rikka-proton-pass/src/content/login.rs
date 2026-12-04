@@ -55,8 +55,4 @@ impl ItemLogin {
     pub fn totp(&self) -> Option<&str> {
         non_empty(&self.totp_uri)
     }
-
-    pub fn has_password(&self) -> bool {
-        !self.password.is_empty()
-    }
 }

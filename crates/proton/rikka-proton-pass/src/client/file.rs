@@ -7,10 +7,8 @@ use rikka_proton_api::{Multipart, Page, Paging};
 use tokio::io::AsyncReadExt as _;
 
 use crate::ItemRevision;
-use crate::api::RestoredFiles;
 use crate::api::{
-    CreatePendingFileRequest, EncryptedFileKey, FileMetadataRequest, FilePage, FileResponse,
-    LinkFilesRequest, RestoreFilesRequest,
+    CreatePendingFileRequest, EncryptedFileKey, FilePage, FileResponse, LinkFilesRequest,
 };
 use crate::client::{LARGE_BATCH, PREFIX, PassClient, SMALL_BATCH};
 use crate::content::FileMetadata;
@@ -24,7 +22,6 @@ use crate::pass_item::PassItem;
 use crate::pending_file::PendingFile;
 
 const CHUNK_SIZE: usize = 4 * 1024 * 1024;
-const RESTORE_BATCH: usize = 50;
 
 impl PassClient {
     pub fn attach(&self, name: impl Into<String>) -> Attachment<'_> {
@@ -33,34 +30,6 @@ impl PassClient {
             name: name.into(),
             media_type: None,
         }
-    }
-
-    pub async fn rename_pending_file(
-        &self,
-        file: &PendingFile,
-        name: impl Into<String>,
-    ) -> Result<PendingFile> {
-        let metadata = FileMetadata {
-            name: name.into(),
-            mime_type: file.mime_type().unwrap_or_default().to_owned(),
-        };
-        let request = FileMetadataRequest {
-            metadata: crate::crypto::file::encrypt_metadata(
-                file.key(),
-                &metadata,
-                ENCRYPTION_VERSION,
-            )?,
-        };
-
-        let id = file.id();
-        let _: FileId = self
-            .api()
-            .put(format!("{PREFIX}/file/{id}/metadata"))
-            .json(&request)
-            .send_field_at(&["File", "FileID"])
-            .await?;
-
-        Ok(file.with_metadata(metadata))
     }
 
     pub async fn link_files(
@@ -122,78 +91,6 @@ impl PassClient {
             .await?;
 
         self.decrypt_files(item, responses).await
-    }
-
-    pub async fn rename_file(&self, file: &PassFile, name: impl Into<String>) -> Result<PassFile> {
-        let metadata = FileMetadata {
-            name: name.into(),
-            mime_type: file.metadata().mime_type.clone(),
-        };
-        let request = FileMetadataRequest {
-            metadata: crate::crypto::file::encrypt_metadata(
-                file.key(),
-                &metadata,
-                file.response().encryption_version(),
-            )?,
-        };
-
-        let (share, item, id) = (file.share_id(), file.item_id(), file.id());
-        let envelope: FileResponse = self
-            .api()
-            .put(format!(
-                "{PREFIX}/share/{share}/item/{item}/file/{id}/metadata"
-            ))
-            .json(&request)
-            .send_field("File")
-            .await?;
-
-        Ok(PassFile::new(
-            share.clone(),
-            item.clone(),
-            envelope,
-            metadata,
-            file.key().clone(),
-        ))
-    }
-
-    pub async fn restore_files(
-        &self,
-        item: &PassItem,
-        files: &[PassFile],
-    ) -> Result<(PassItem, Vec<PassFile>)> {
-        let item_key = item.key();
-        let sealed = files
-            .iter()
-            .map(|file| {
-                Ok(EncryptedFileKey {
-                    id: file.id().clone(),
-                    key: crate::crypto::file::encrypt_file_key(item_key.key(), file.key())?,
-                })
-            })
-            .collect::<Result<Vec<EncryptedFileKey>>>()?;
-
-        let (share, id) = (item.share_id(), item.id());
-        let mut current = item.clone();
-        let mut restored = Vec::with_capacity(files.len());
-
-        for batch in sealed.chunks(RESTORE_BATCH) {
-            let request = RestoreFilesRequest {
-                files: batch.to_vec(),
-                item_key_rotation: item_key.rotation(),
-            };
-            let envelope: RestoredFiles = self
-                .api()
-                .post(format!("{PREFIX}/share/{share}/item/{id}/file/restore"))
-                .json(&request)
-                .send_field("Result")
-                .await?;
-
-            current = self.decrypt_item(share, envelope.item).await?;
-            restored.extend(envelope.files);
-        }
-
-        let decrypted = self.decrypt_files(&current, restored).await?;
-        Ok((current, decrypted))
     }
 
     pub fn download_file(&self, file: &PassFile) -> Download {

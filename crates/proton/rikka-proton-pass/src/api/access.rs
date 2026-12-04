@@ -98,23 +98,8 @@ impl PassPlan {
     }
 
     #[must_use]
-    pub fn hides_upgrade(&self) -> bool {
-        self.hide_upgrade
-    }
-
-    #[must_use]
     pub fn trial_end(&self) -> Option<Timestamp> {
         self.trial_end
-    }
-
-    #[must_use]
-    pub fn manages_aliases(&self) -> bool {
-        self.manage_alias
-    }
-
-    #[must_use]
-    pub fn allows_storage(&self) -> bool {
-        self.storage_allowed
     }
 
     #[must_use]
@@ -161,17 +146,7 @@ pub struct MonitorState {
     aliases: bool,
 }
 
-impl MonitorState {
-    #[must_use]
-    pub fn watches_proton_addresses(&self) -> bool {
-        self.proton_addresses
-    }
-
-    #[must_use]
-    pub fn watches_aliases(&self) -> bool {
-        self.aliases
-    }
-}
+impl MonitorState {}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UserData {
@@ -191,11 +166,6 @@ impl UserData {
     #[must_use]
     pub fn default_share(&self) -> Option<&ShareId> {
         self.default_share.as_ref()
-    }
-
-    #[must_use]
-    pub fn syncs_aliases(&self) -> bool {
-        self.alias_sync
     }
 
     #[must_use]

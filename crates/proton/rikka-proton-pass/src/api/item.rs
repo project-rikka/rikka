@@ -469,31 +469,3 @@ impl MovedItem {
         self.revision_time
     }
 }
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct ImportItemsRequest {
-    #[serde(rename = "Items")]
-    pub(crate) items: Vec<ImportItemRequest>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct ImportItemRequest {
-    #[serde(rename = "Item")]
-    pub(crate) item: CreateItemRequest,
-    #[serde(rename = "AliasEmail", skip_serializing_if = "Option::is_none")]
-    pub(crate) alias_email: Option<String>,
-    #[serde(rename = "Trashed")]
-    pub(crate) trashed: bool,
-    #[serde(
-        rename = "CreateTime",
-        skip_serializing_if = "Option::is_none",
-        with = "rikka_proton_api::unix_seconds::optional"
-    )]
-    pub(crate) create_time: Option<Timestamp>,
-    #[serde(
-        rename = "ModifyTime",
-        skip_serializing_if = "Option::is_none",
-        with = "rikka_proton_api::unix_seconds::optional"
-    )]
-    pub(crate) modify_time: Option<Timestamp>,
-}

@@ -30,13 +30,6 @@ impl PendingFile {
         }
     }
 
-    pub(crate) fn with_metadata(&self, metadata: FileMetadata) -> PendingFile {
-        PendingFile {
-            metadata,
-            ..self.clone()
-        }
-    }
-
     #[must_use]
     pub fn id(&self) -> &FileId {
         &self.id

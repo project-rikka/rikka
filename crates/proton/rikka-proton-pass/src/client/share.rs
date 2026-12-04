@@ -37,17 +37,6 @@ impl PassClient {
             .cloned())
     }
 
-    pub async fn leave_share(&self, share: &ShareId) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/share/{share}"))
-            .send_unit()
-            .await?;
-        self.keyring.remove_share(share);
-        self.remove_cached_share(share);
-
-        Ok(())
-    }
-
     pub(crate) async fn share_keys_for_rotations(
         &self,
         share: &ShareId,

@@ -28,15 +28,6 @@ impl PassClient {
         Ok(())
     }
 
-    pub async fn force_lock_session(&self) -> Result<()> {
-        self.api()
-            .post(format!("{PREFIX}/user/session/lock/force_lock"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
     pub async fn unlock_session(&self, code: impl Into<String>) -> Result<()> {
         let request = SessionCodeRequest {
             lock_code: code.into(),
@@ -44,20 +35,6 @@ impl PassClient {
 
         self.api()
             .post(format!("{PREFIX}/user/session/lock/unlock"))
-            .json(&request)
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn remove_session_lock(&self, code: impl Into<String>) -> Result<()> {
-        let request = SessionCodeRequest {
-            lock_code: code.into(),
-        };
-
-        self.api()
-            .delete(format!("{PREFIX}/user/session/lock"))
             .json(&request)
             .send_unit()
             .await?;

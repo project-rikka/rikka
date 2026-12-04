@@ -1,11 +1,8 @@
 use std::fmt;
-use std::path::Path;
-use std::pin::pin;
 use std::time::Duration;
 
 use futures_util::{Stream, StreamExt as _, TryStreamExt as _, stream};
 use rikka_proton_api::Api;
-use tokio::io::AsyncWriteExt as _;
 
 use crate::api::FileChunk;
 use crate::client::PREFIX;
@@ -109,20 +106,6 @@ impl Download {
 
     pub async fn into_vec(self) -> Result<Vec<u8>> {
         self.into_stream().try_concat().await
-    }
-
-    pub async fn write_to_file(self, path: impl AsRef<Path>) -> Result<u64> {
-        let mut file = tokio::fs::File::create(path.as_ref()).await?;
-        let mut chunks = pin!(self.into_stream());
-        let mut bytes_written = 0u64;
-
-        while let Some(chunk) = chunks.try_next().await? {
-            file.write_all(&chunk).await?;
-            bytes_written += chunk.len() as u64;
-        }
-        file.flush().await?;
-
-        Ok(bytes_written)
     }
 }
 

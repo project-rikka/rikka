@@ -8,7 +8,6 @@ mod extra_password;
 mod file;
 mod folder;
 mod group;
-mod import;
 mod invite;
 mod item;
 mod keyring;

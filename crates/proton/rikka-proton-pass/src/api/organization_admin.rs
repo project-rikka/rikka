@@ -148,36 +148,6 @@ impl MonitorReport {
     }
 
     #[must_use]
-    pub fn with_reused_passwords(mut self, count: u32) -> MonitorReport {
-        self.reused_passwords = count;
-        self
-    }
-
-    #[must_use]
-    pub fn with_inactive_two_factor(mut self, count: u32) -> MonitorReport {
-        self.inactive_two_factor = count;
-        self
-    }
-
-    #[must_use]
-    pub fn with_excluded_items(mut self, count: u32) -> MonitorReport {
-        self.excluded_items = count;
-        self
-    }
-
-    #[must_use]
-    pub fn with_weak_passwords(mut self, count: u32) -> MonitorReport {
-        self.weak_passwords = count;
-        self
-    }
-
-    #[must_use]
-    pub fn with_compromised_passwords(mut self, count: u32) -> MonitorReport {
-        self.compromised_passwords = count;
-        self
-    }
-
-    #[must_use]
     pub fn reused_passwords(&self) -> u32 {
         self.reused_passwords
     }
@@ -336,28 +306,4 @@ impl PausedUrl {
     pub fn create_time(&self) -> Timestamp {
         self.create_time
     }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ReportPage {
-    #[serde(rename = "MemberReports", default)]
-    pub(crate) members: Vec<MemberReport>,
-    #[serde(rename = "TotalMemberCount", default)]
-    pub(crate) total: Option<usize>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct PausedUrlPage {
-    #[serde(rename = "Entries", default)]
-    pub(crate) entries: Vec<PausedUrl>,
-    #[serde(rename = "LastID", default)]
-    pub(crate) last_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct PauseUrlRequest<'a> {
-    #[serde(rename = "Url")]
-    pub(crate) url: &'a str,
-    #[serde(rename = "Values")]
-    pub(crate) values: PauseValues,
 }

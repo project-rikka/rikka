@@ -81,11 +81,6 @@ impl ShareMember {
     }
 
     #[must_use]
-    pub fn is_group_share(&self) -> bool {
-        self.group_share
-    }
-
-    #[must_use]
     pub fn expire_time(&self) -> Option<Timestamp> {
         self.expire_time
     }
@@ -102,22 +97,4 @@ pub(crate) struct MembersEnvelope {
     pub(crate) shares: Vec<ShareMember>,
     #[serde(rename = "LastToken", default)]
     pub(crate) last_token: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct UpdateMemberRequest {
-    #[serde(rename = "ShareRoleID")]
-    pub(crate) role_id: &'static str,
-    #[serde(
-        rename = "ExpireTime",
-        skip_serializing_if = "Option::is_none",
-        with = "rikka_proton_api::unix_seconds::optional"
-    )]
-    pub(crate) expire_time: Option<Timestamp>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct TransferOwnershipRequest<'a> {
-    #[serde(rename = "NewOwnerShareID")]
-    pub(crate) new_owner: &'a ShareId,
 }

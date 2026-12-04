@@ -11,7 +11,7 @@ use crate::api::{
 use crate::client::{PREFIX, PassClient};
 use crate::crypto::group::GroupKeyUnlocker;
 use crate::error::{Error, Result};
-use crate::identifier::{GroupId, InviteToken};
+use crate::identifier::GroupId;
 use crate::pending_group_invite::PendingGroupInvite;
 
 const MEMBER_PAGE: u32 = 1000;
@@ -218,15 +218,6 @@ impl PassClient {
         self.api()
             .post(format!("{PREFIX}/invite/group/{token}"))
             .json(&InviteKeysRequest { keys: sealed })
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn reject_group_invite(&self, invite: &InviteToken) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/invite/group/{invite}"))
             .send_unit()
             .await?;
 

@@ -29,11 +29,6 @@ impl ImportItem {
         self
     }
 
-    pub fn in_trash(mut self) -> ImportItem {
-        self.trashed = true;
-        self
-    }
-
     pub fn created_at(mut self, at: Timestamp) -> ImportItem {
         self.created_at = Some(at);
         self

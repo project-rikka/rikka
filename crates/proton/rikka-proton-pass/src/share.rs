@@ -87,11 +87,6 @@ impl Share {
     pub fn response(&self) -> &ShareResponse {
         &self.response
     }
-
-    #[must_use]
-    pub fn into_response(self) -> ShareResponse {
-        self.response
-    }
 }
 
 impl fmt::Debug for Share {
