@@ -11,12 +11,10 @@ pub struct MetricsVariations<'a> {
     store: ItemVariationStore<'a>,
     advance_map: Option<DeltaSetIndexMap<'a>>,
     leading_map: Option<DeltaSetIndexMap<'a>>,
-    trailing_map: Option<DeltaSetIndexMap<'a>>,
-    origin_map: Option<DeltaSetIndexMap<'a>>,
 }
 
 impl<'a> MetricsVariations<'a> {
-    fn new(data: &'a [u8], vertical: bool) -> Option<Self> {
+    fn new(data: &'a [u8]) -> Option<Self> {
         if data.u16_at(0)? != 1 {
             return None;
         }
@@ -25,8 +23,6 @@ impl<'a> MetricsVariations<'a> {
             store: ItemVariationStore::new(data.offset32(0, 4)?)?,
             advance_map: map(8),
             leading_map: map(12),
-            trailing_map: map(16),
-            origin_map: if vertical { map(20) } else { None },
         })
     }
 
@@ -63,16 +59,6 @@ impl<'a> MetricsVariations<'a> {
         Self::mapped_delta(self.store, self.leading_map?, glyph, coords)
     }
 
-    #[inline]
-    pub fn trailing_bearing_delta(&self, glyph: GlyphId, coords: &[F2Dot14]) -> Option<f32> {
-        Self::mapped_delta(self.store, self.trailing_map?, glyph, coords)
-    }
-
-    #[inline]
-    pub fn vertical_origin_delta(&self, glyph: GlyphId, coords: &[F2Dot14]) -> Option<f32> {
-        Self::mapped_delta(self.store, self.origin_map?, glyph, coords)
-    }
-
     fn mapped_delta(
         store: ItemVariationStore<'a>,
         map: DeltaSetIndexMap<'a>,
@@ -85,10 +71,10 @@ impl<'a> MetricsVariations<'a> {
 
 impl<'a> Font<'a> {
     pub fn hvar(&self) -> Option<MetricsVariations<'a>> {
-        MetricsVariations::new(self.table_data(TableId::Hvar)?, false)
+        MetricsVariations::new(self.table_data(TableId::Hvar)?)
     }
 
     pub fn vvar(&self) -> Option<MetricsVariations<'a>> {
-        MetricsVariations::new(self.table_data(TableId::Vvar)?, true)
+        MetricsVariations::new(self.table_data(TableId::Vvar)?)
     }
 }

@@ -77,11 +77,6 @@ impl<'a> Script<'a> {
         self.records.len()
     }
 
-    #[inline]
-    pub fn lang_sys_tag(&self, index: usize) -> Option<Tag> {
-        self.records.tag(index)
-    }
-
     pub fn lang_sys_at(&self, index: usize) -> Option<LangSys<'a>> {
         LangSys::new(self.records.data(index)?)
     }

@@ -30,32 +30,8 @@ impl<'a> MetricsHeader<'a> {
         self.i16(8)
     }
 
-    pub fn advance_max(&self) -> u16 {
-        self.data.u16_at(10).unwrap_or(0)
-    }
-
-    pub fn min_leading_bearing(&self) -> i16 {
-        self.i16(12)
-    }
-
-    pub fn min_trailing_bearing(&self) -> i16 {
-        self.i16(14)
-    }
-
     pub fn max_extent(&self) -> i16 {
         self.i16(16)
-    }
-
-    pub fn caret_slope_rise(&self) -> i16 {
-        self.i16(18)
-    }
-
-    pub fn caret_slope_run(&self) -> i16 {
-        self.i16(20)
-    }
-
-    pub fn caret_offset(&self) -> i16 {
-        self.i16(22)
     }
 
     pub fn long_metric_count(&self) -> u16 {

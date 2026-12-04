@@ -5,14 +5,12 @@ use crate::sfnt::glyph_id::GlyphId;
 use crate::sfnt::table_id::TableId;
 use crate::sfnt::tag::Tag;
 
-const DRAW_OUTLINES: u16 = 0x0002;
 const GLYPH_HEADER_SIZE: usize = 8;
 const DUPE: Tag = Tag::new(b"dupe");
 
 #[derive(Clone, Copy, Debug)]
 pub struct Sbix<'a> {
     data: &'a [u8],
-    flags: u16,
     strike_count: usize,
     glyph_count: u16,
 }
@@ -59,20 +57,13 @@ impl<'a> Sbix<'a> {
         if data.u16_at(0)? != 1 {
             return None;
         }
-        let flags = data.u16_at(2)?;
         let strike_count = data.u32_at(4)? as usize;
         data.range(8, strike_count.checked_mul(4)?)?;
         Some(Self {
             data,
-            flags,
             strike_count,
             glyph_count,
         })
-    }
-
-    #[inline]
-    pub fn draws_outlines(&self) -> bool {
-        self.flags & DRAW_OUTLINES != 0
     }
 
     #[inline]

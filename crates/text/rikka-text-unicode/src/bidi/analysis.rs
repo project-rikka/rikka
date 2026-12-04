@@ -141,10 +141,6 @@ impl Bidi {
         &self.levels
     }
 
-    pub fn is_left_to_right(&self) -> bool {
-        !self.mixed
-    }
-
     pub(super) fn is_uniform(&self) -> bool {
         self.uniform
     }

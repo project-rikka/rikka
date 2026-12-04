@@ -26,19 +26,6 @@ impl GeneralCategory {
         )
     }
 
-    pub const fn is_punctuation(self) -> bool {
-        matches!(
-            self,
-            Self::ConnectorPunctuation
-                | Self::DashPunctuation
-                | Self::ClosePunctuation
-                | Self::FinalPunctuation
-                | Self::InitialPunctuation
-                | Self::OtherPunctuation
-                | Self::OpenPunctuation
-        )
-    }
-
     pub const fn is_symbol(self) -> bool {
         matches!(
             self,

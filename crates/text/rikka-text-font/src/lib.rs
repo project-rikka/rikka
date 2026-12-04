@@ -24,7 +24,7 @@ pub use color::color_line::{ColorStop, ColorStops, Extend};
 pub use color::color_value::{Color, ColorIndex};
 pub use color::colr::{ColorGlyph, ColorGlyphPaint, Colr};
 pub use color::composite_mode::CompositeMode;
-pub use color::cpal::{Cpal, Palette, PaletteBackground};
+pub use color::cpal::{Cpal, Palette};
 pub use color::paint::{Paint, PaintId};
 pub use color::painter::{Brush, ColorPainter};
 pub use color::sbix::{Sbix, SbixFormat, SbixGlyph, SbixStrike};

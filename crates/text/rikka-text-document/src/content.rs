@@ -141,15 +141,6 @@ impl Content {
         self.line_ending
     }
 
-    pub fn set_line_ending(&mut self, ending: LineEnding) -> bool {
-        if self.line_ending == ending {
-            return false;
-        }
-        self.line_ending = ending;
-        self.revision += 1;
-        true
-    }
-
     pub fn text(&self) -> String {
         self.rope.to_string()
     }

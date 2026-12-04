@@ -44,11 +44,6 @@ impl<'a> LigatureSubst<'a> {
             ligatures: OffsetList::new(self.sets.get(usize::from(coverage_index))?, 0)?,
         })
     }
-
-    #[inline]
-    pub fn ligature_set(&self, first: GlyphId) -> Option<LigatureSet<'a>> {
-        self.ligature_set_at(self.coverage().get(first)?)
-    }
 }
 
 impl<'a> LigatureSet<'a> {

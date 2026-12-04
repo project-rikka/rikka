@@ -171,16 +171,6 @@ impl KernSubtable<'_> {
     }
 
     #[inline]
-    pub fn is_minimum(&self) -> bool {
-        self.minimum
-    }
-
-    #[inline]
-    pub fn is_override(&self) -> bool {
-        self.override_sum
-    }
-
-    #[inline]
     pub fn is_variation(&self) -> bool {
         self.variation
     }

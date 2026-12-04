@@ -127,10 +127,6 @@ impl<'a> Colr<'a> {
         })
     }
 
-    pub fn has_color_glyph(&self, glyph: GlyphId) -> bool {
-        self.base_glyph_paint(glyph).is_some() || self.base_glyph_layers(glyph).is_some()
-    }
-
     fn base_glyph_layers(&self, glyph: GlyphId) -> Option<(u16, u16)> {
         let count = self.base_glyphs.len() / BASE_GLYPH_RECORD_SIZE;
         let index = binary_search(count, |index| {

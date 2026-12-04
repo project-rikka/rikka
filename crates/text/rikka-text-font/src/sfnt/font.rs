@@ -135,12 +135,6 @@ impl<'a> Font<'a> {
     pub fn has_table(&self, tag: Tag) -> bool {
         self.table(tag).is_some()
     }
-
-    pub fn table_tags(&self) -> impl Iterator<Item = Tag> + use<'a> {
-        let records = self.records;
-        (0..records.len() / TABLE_RECORD_SIZE)
-            .filter_map(move |index| records.tag_at(index * TABLE_RECORD_SIZE))
-    }
 }
 
 impl fmt::Debug for Font<'_> {
