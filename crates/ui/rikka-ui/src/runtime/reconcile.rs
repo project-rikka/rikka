@@ -14,7 +14,7 @@ use crate::runtime::graveyard::Graveyard;
 use crate::runtime::handle::{Marks, serving};
 use crate::runtime::holding::{ComponentSlot, Outer};
 use crate::runtime::images::Images;
-use crate::runtime::instance::{Exit, Instance};
+use crate::runtime::instance::{Exit, Instance, Slot};
 use crate::runtime::layout::{Fix, Layouts, Node};
 use crate::runtime::readers::{Producer, Readers};
 use crate::runtime::scene_sync::forget_prims;
@@ -237,12 +237,13 @@ impl Below {
 }
 
 pub(crate) fn current_element(cx: &mut ReconcileCx<'_>, node: Node) -> Option<(Element, Env)> {
-    cx.table
-        .get_mut(node)
+    let instance = cx.table.get_mut(node);
+    let slot = instance.slot;
+    instance
         .component
         .as_mut()
         .filter(|component| component.dirty)?
-        .current_element()
+        .current_element(slot)
 }
 
 fn settle_children(
@@ -399,6 +400,7 @@ fn note_singular(cx: &mut ReconcileCx<'_>, behavior: Behavior, id: u64, componen
 }
 
 struct Resolution {
+    slot: Slot,
     locals: Vec<(TypeId, Store)>,
     component: Option<Box<ComponentSlot>>,
 }
@@ -409,8 +411,10 @@ fn resolve(
     previous_producer: &[(TypeId, Store)],
     parent_env: &Env,
 ) -> Resolution {
+    let slot = Slot::of(element);
     if element.source.is_none() && element.deferred.is_none() {
         return Resolution {
+            slot,
             locals: Vec::new(),
             component: None,
         };
@@ -433,7 +437,11 @@ fn resolve(
         }
         None => cx.attribute(cx.producer, keys),
     }
-    Resolution { locals, component }
+    Resolution {
+        slot,
+        locals,
+        component,
+    }
 }
 
 fn view(cx: &mut ReconcileCx<'_>, element: &mut Element, parent_env: &Env) -> Box<ComponentSlot> {
@@ -493,10 +501,6 @@ fn view_once(
 
 fn adopt_outer(inner: &mut Element, outer: &mut Element) {
     inner.key = inner.key.or(outer.key);
-    inner.branch = match (outer.branch, inner.branch) {
-        (Some(outer), Some(inner)) => Some(crate::view::hash_of((outer, inner))),
-        (outer, inner) => outer.or(inner),
-    };
     inner.anchor = inner.anchor.or(outer.anchor);
     if inner.style.is_none() {
         inner.style = outer.style.take();
@@ -587,7 +591,11 @@ fn instantiate(
     resolution: Resolution,
     parent_env: &Env,
 ) -> Node {
-    let Resolution { locals, component } = resolution;
+    let Resolution {
+        slot,
+        locals,
+        component,
+    } = resolution;
     let env = surroundings(cx, &element, parent_env);
 
     *cx.has_anchors |= element.anchor.is_some();
@@ -629,7 +637,7 @@ fn instantiate(
         layout,
         settled,
         key: element.key,
-        branch: element.branch,
+        slot,
         anchor: element.anchor,
         style: element.style,
         visual: element.visual,
@@ -723,10 +731,12 @@ pub(crate) fn reconcile(
     crate::stats::reconciled();
     let mut instance = cx.table.take(node);
     let resolution = resolve(cx, &mut element, &instance.locals, parent_env);
-    if element.widget.widget_type() != instance.widget.widget_type() {
+    if element.widget.widget_type() != instance.widget.widget_type() || element.key != instance.key
+    {
         cx.table.put(node, instance);
+        let born = instantiate(cx, element, resolution, parent_env);
         teardown(cx, node);
-        return instantiate(cx, element, resolution, parent_env);
+        return born;
     }
     reconcile_taken(cx, &mut instance, element, resolution, parent_env);
     cx.table.put(node, instance);
@@ -740,6 +750,7 @@ fn keeps(cx: &ReconcileCx<'_>, node: Node, element: &Element, parent_env: &Env) 
     let instance = cx.table.get(node);
     instance.leaving.is_none()
         && instance.built_in == cx.epoch
+        && instance.slot == Slot::of(element)
         && instance
             .component
             .as_ref()
@@ -753,7 +764,11 @@ fn reconcile_taken(
     resolution: Resolution,
     parent_env: &Env,
 ) {
-    let Resolution { locals, component } = resolution;
+    let Resolution {
+        slot,
+        locals,
+        component,
+    } = resolution;
     let env = surroundings(cx, &element, parent_env);
     let same = instance.widget.same(&*element.widget)
         && element.visual == instance.visual
@@ -766,12 +781,7 @@ fn reconcile_taken(
     instance.locals = locals;
     hold(cx, instance, component);
     instance.widget = element.widget;
-    if instance.key != element.key {
-        cx.anchors.note(instance.key, false);
-        cx.anchors.note(element.key, false);
-    }
-    instance.key = element.key;
-    instance.branch = element.branch;
+    instance.slot = slot;
     instance.scopes = element.scopes;
     instance.tooltip = element.tooltip;
     *cx.has_anchors |= element.anchor.is_some();
@@ -863,8 +873,8 @@ fn match_children(cx: &mut ReconcileCx<'_>, parent: Node, elements: Vec<Element>
     let mut keyed: Scratch<(u64, usize)> = old
         .iter()
         .enumerate()
-        .filter_map(|(index, slot)| {
-            let key = cx.table.get((*slot)?).key?;
+        .filter_map(|(index, entry)| {
+            let key = cx.table.get((*entry)?).slot.key?;
             Some((key, index))
         })
         .collect();
@@ -959,8 +969,7 @@ fn revivable(table: &Table, ghosts: &[Node], index: usize, element: &Element) ->
         let instance = table.get(*ghost);
         instance.leaving.is_some_and(|leaving| {
             !leaving.done && (element.key.is_some() || leaving.index == index)
-        }) && instance.key == element.key
-            && instance.branch == element.branch
+        }) && instance.slot == Slot::of(element)
             && instance.identity() == identity
     })
 }
@@ -996,9 +1005,9 @@ fn settled_match(table: &Table, children: &[Node], elements: &[Element]) -> bool
                 }
                 let instance = table.get(*node);
                 instance.leaving.is_none()
-                    && instance.key == element.key
+                    && instance.slot.key == element.key
                     && (element.is_kept()
-                        || (instance.branch == element.branch
+                        || (instance.slot.branch == element.branch
                             && instance.identity() == element.identity()))
             })
 }
@@ -1044,9 +1053,8 @@ impl PositionalMatch {
 
 fn is_same_widget(table: &Table, layouts: &Layouts, node: Node, element: &Element) -> bool {
     let instance = table.get(node);
-    let own = instance.key == element.key
+    let own = instance.slot == Slot::of(element)
         && instance.identity() == element.identity()
-        && instance.branch == element.branch
         && instance.style == element.style
         && instance.visual == element.visual
         && instance.builds == element.children.is_empty()
@@ -1082,24 +1090,25 @@ fn take_match(
     let identity = element.identity();
     let fits = |node: &Node| {
         let instance = table.get(*node);
-        element.is_kept() || (instance.identity() == identity && instance.branch == element.branch)
+        element.is_kept()
+            || (instance.identity() == identity && instance.slot.branch == element.branch)
     };
     if let Some(key) = element.key {
         let found = keyed.binary_search_by_key(&key, |(key, _)| *key).ok()?;
         let position = std::mem::replace(&mut keyed[found].1, TAKEN);
-        let slot = old.get_mut(position)?;
-        if slot.as_ref().is_some_and(fits) {
-            slot.take()
+        let entry = old.get_mut(position)?;
+        if entry.as_ref().is_some_and(fits) {
+            entry.take()
         } else {
             None
         }
     } else {
-        let slot = old.get_mut(index)?;
-        if slot
+        let entry = old.get_mut(index)?;
+        if entry
             .as_ref()
-            .is_some_and(|node| table.get(*node).key.is_none() && fits(node))
+            .is_some_and(|node| table.get(*node).slot.key.is_none() && fits(node))
         {
-            slot.take()
+            entry.take()
         } else {
             None
         }

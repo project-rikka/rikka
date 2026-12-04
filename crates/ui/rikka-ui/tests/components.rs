@@ -291,3 +291,99 @@ fn external_document_change_repaints() {
     );
     assert_eq!(harness.ui.state().paints.get(), paints + 1);
 }
+
+thread_local! {
+    static BORN: Cell<u32> = const { Cell::new(0) };
+}
+
+struct Birth;
+
+impl Default for Birth {
+    fn default() -> Self {
+        BORN.with(|born| born.set(born.get() + 1));
+        Birth
+    }
+}
+
+struct Keepsake;
+
+impl Widget for Keepsake {
+    type State = Birth;
+
+    fn layout(&self) -> Layout {
+        Layout::row()
+            .width(Length::px(10.0))
+            .height(Length::px(10.0))
+    }
+}
+
+#[derive(Default, State)]
+struct Shelf {
+    outer: Option<&'static str>,
+    shelved: Tracked<u32>,
+    #[state]
+    drawer: Drawer,
+}
+
+#[derive(Default, State)]
+struct Drawer {
+    opened: Tracked<u32>,
+    label: Tracked<&'static str>,
+}
+
+fn shelf(shelf: &Shelf) -> impl View {
+    let keepsake = component(|shelf: &Shelf| &shelf.drawer, drawer);
+    let keepsake = match shelf.outer {
+        Some(outer) => keepsake.keyed(outer),
+        None => keepsake,
+    };
+    pile(vec![
+        text(format!("{} shelved", *shelf.shelved)).build(),
+        keepsake,
+    ])
+}
+
+fn drawer(drawer: &Drawer) -> impl View {
+    let _ = *drawer.opened;
+    Element::new(Keepsake).keyed(("keepsake", *drawer.label))
+}
+
+#[test]
+fn component_with_keyed_output_keeps_its_node() {
+    for outer in [Some("drawer"), None] {
+        BORN.with(|born| born.set(0));
+        let shelf = Shelf {
+            outer,
+            ..Shelf::default()
+        };
+        let mut harness = Harness::new(TypedUi::new(shelf, self::shelf, Theme::dark()));
+
+        harness.ui.start(|shelf: &mut Shelf| *shelf.shelved += 1);
+        harness.frame();
+        harness.ui.start(|drawer: &mut Drawer| *drawer.opened += 1);
+        harness.frame();
+        harness.ui.start(|shelf: &mut Shelf| *shelf.shelved += 1);
+        harness.frame();
+
+        assert_eq!(BORN.with(Cell::get), 1, "outer key {outer:?}");
+    }
+}
+
+#[test]
+fn component_output_with_another_key_remounts() {
+    BORN.with(|born| born.set(0));
+    let shelf = Shelf {
+        outer: Some("drawer"),
+        ..Shelf::default()
+    };
+    let mut harness = Harness::new(TypedUi::new(shelf, self::shelf, Theme::dark()));
+
+    harness
+        .ui
+        .start(|drawer: &mut Drawer| *drawer.label = "relabelled");
+    harness.frame();
+    harness.ui.start(|shelf: &mut Shelf| *shelf.shelved += 1);
+    harness.frame();
+
+    assert_eq!(BORN.with(Cell::get), 2);
+}

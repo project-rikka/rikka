@@ -11,7 +11,7 @@ use crate::runtime::scene_sync::{GroupScroll, PrimSlot};
 use crate::runtime::scratch::Recycled;
 use crate::runtime::walk::{Context, NodeGeometry, Outputs, Walked};
 use crate::style::{Axis, Layout, Style};
-use crate::view::{Anchor, AnyWidget, Behavior, Env, Scoped, Store, Tooltip, Visual};
+use crate::view::{Anchor, AnyWidget, Behavior, Element, Env, Scoped, Store, Tooltip, Visual};
 
 use crate::runtime::table::Bound;
 
@@ -20,8 +20,7 @@ pub(crate) struct Instance {
     pub(crate) id: u64,
     pub(crate) widget: Box<dyn AnyWidget>,
     pub(crate) state: Box<dyn Any>,
-    pub(crate) key: Option<u64>,
-    pub(crate) branch: Option<u64>,
+    pub(crate) slot: Slot,
     pub(crate) component: Option<Box<ComponentSlot>>,
     pub(crate) locals: Vec<(TypeId, Store)>,
     pub(crate) scopes: Vec<Rc<Scoped>>,
@@ -46,6 +45,7 @@ pub(crate) struct Instance {
     pub(crate) moves: bool,
     pub(crate) hosts: bool,
     pub(crate) settled: Option<f32>,
+    pub(crate) key: Option<u64>,
     pub(crate) anchor: Option<Anchor>,
     pub(crate) last_context: Option<Context>,
     pub(crate) drawn: Option<NodeGeometry>,
@@ -66,6 +66,21 @@ pub(crate) struct Instance {
     pub(crate) build_stamp: u64,
     pub(crate) told: Point,
     pub(crate) walked: Option<Walked>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Slot {
+    pub(crate) key: Option<u64>,
+    pub(crate) branch: Option<u64>,
+}
+
+impl Slot {
+    pub(crate) fn of(element: &Element) -> Slot {
+        Slot {
+            key: element.key,
+            branch: element.branch,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

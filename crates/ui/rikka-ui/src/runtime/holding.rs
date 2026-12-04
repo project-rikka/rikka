@@ -1,6 +1,7 @@
 use std::any::TypeId;
 use std::rc::Rc;
 
+use crate::runtime::instance::Slot;
 use crate::style::Style;
 use crate::view::{Anchor, Element, Env, Scoped, Source, Visual};
 
@@ -23,9 +24,9 @@ impl ComponentSlot {
         same && !self.dirty && self.env == *env && self.outer.matches(element)
     }
 
-    pub(crate) fn current_element(&mut self) -> Option<(Element, Env)> {
+    pub(crate) fn current_element(&mut self, slot: Slot) -> Option<(Element, Env)> {
         let source = self.source.take()?;
-        Some((self.outer.element(source), self.env))
+        Some((self.outer.element(source, slot), self.env))
     }
 
     pub(crate) fn name(&self) -> &'static str {
@@ -36,8 +37,6 @@ impl ComponentSlot {
 }
 
 pub(crate) struct Outer {
-    key: Option<u64>,
-    branch: Option<u64>,
     anchor: Option<Anchor>,
     style: Option<Box<Style>>,
     visual: Option<Box<Visual>>,
@@ -47,8 +46,6 @@ pub(crate) struct Outer {
 impl Outer {
     pub(crate) fn from_element(element: &Element) -> Outer {
         Outer {
-            key: element.key,
-            branch: element.branch,
             anchor: element.anchor,
             style: element.style.clone(),
             visual: element.visual.clone(),
@@ -57,9 +54,7 @@ impl Outer {
     }
 
     fn matches(&self, element: &Element) -> bool {
-        self.key == element.key
-            && self.branch == element.branch
-            && self.anchor == element.anchor
+        self.anchor == element.anchor
             && self.style == element.style
             && self.visual == element.visual
             && self.scopes.len() == element.scopes.len()
@@ -67,10 +62,10 @@ impl Outer {
                 .all(|(component, new)| component.same(new))
     }
 
-    fn element(&self, source: Box<dyn Source>) -> Element {
+    fn element(&self, source: Box<dyn Source>, slot: Slot) -> Element {
         let mut element = Element::sourced(source);
-        element.key = self.key;
-        element.branch = self.branch;
+        element.key = slot.key;
+        element.branch = slot.branch;
         element.anchor = self.anchor;
         element.style = self.style.clone();
         element.visual = self.visual.clone();
