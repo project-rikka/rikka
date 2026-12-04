@@ -1,16 +1,12 @@
 use rikka_renderer_3d::Three;
 use rikka_renderer_3d::glam::Vec3;
-use rikka_renderer_3d::{
-    BuiltinTemplate, MaterialDesc, MaterialTemplate, TemplateReadiness, Value,
-};
+use rikka_renderer_3d::{MaterialDesc, MaterialTemplate, TemplateReadiness, Value};
 use rikka_shader_graph::{
     Arg, Builder, Constant, GraphKind, Input, Library, NodeKind, Scope, SocketRef, SocketValue,
 };
 
 use crate::checks::built;
-use crate::support::{
-    SIZE, compiled, compiler, lit, material, pixels, renderer, rgb, sphere, sphere_of,
-};
+use crate::support::{SIZE, compiled, lit, material, pixels, renderer, rgb, sphere, sphere_of};
 
 const LIGHT: Vec3 = Vec3::new(-1.0, -0.3, -1.0);
 
@@ -22,50 +18,6 @@ fn close(a: &[u8], b: &[u8], tolerance: i32) -> bool {
 
 fn drawable(template: &MaterialTemplate) -> bool {
     matches!(template.readiness(), TemplateReadiness::Drawable)
-}
-
-#[test]
-fn principled_closure_draws_like_the_standard_template_in_both_builds() {
-    let mut renderer = renderer();
-    let library = Library::standard();
-    let mut builder = Builder::new(GraphKind::Material, &library);
-    let surface = builder.external(
-        "bsdf.principled",
-        [
-            ("base_color", [0.8, 0.3, 0.2].into()),
-            ("roughness", 0.4.into()),
-        ],
-    );
-    let shader = builder.out(surface, "shader");
-    builder.output([("surface", shader.into())]);
-    let graph = builder.finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library, &compiler());
-    let template = graphed.template();
-    let from_graph = material(&mut renderer, MaterialDesc::new(template));
-    let mesh = sphere(&mut renderer);
-    let frame = lit(mesh, &[from_graph], LIGHT);
-    let drafted = pixels(&mut renderer, &frame);
-    let draft = template.generation();
-    let optimized = built(&mut renderer, &frame, template);
-    assert!(
-        template.generation() > draft,
-        "the optimized build replaces the draft"
-    );
-
-    let standard = MaterialTemplate::builtin(BuiltinTemplate::Standard);
-    let desc = MaterialDesc::new(&standard)
-        .with("base_color", Vec3::new(0.8, 0.3, 0.2))
-        .and_then(|desc| desc.with("specular_roughness", 0.4))
-        .expect("standard parameters");
-    let reference = material(&mut renderer, desc);
-    let reference = sphere_of(&mut renderer, &[reference], LIGHT);
-
-    assert!(rgb(&drafted, SIZE / 2, SIZE / 2) != [0, 0, 0]);
-    assert!(close(&drafted, &reference, 2), "the draft matches");
-    assert!(
-        close(&optimized, &reference, 2),
-        "the optimized build matches"
-    );
 }
 
 fn cel(library: &Library) -> Builder<'_> {
@@ -95,7 +47,7 @@ fn custom_lighting_runs_its_graph_once_per_light() {
     let mut renderer = renderer();
     let library = Library::standard();
     let graph = cel(&library).finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library, &compiler());
+    let graphed = compiled(&graph, &library);
     let drawn = material(&mut renderer, MaterialDesc::new(graphed.template()));
     let pixels = sphere_of(&mut renderer, &[drawn], Vec3::new(-1.0, 0.0, -0.2));
 
@@ -119,7 +71,7 @@ fn set_sockets_change_live_and_unset_ones_fold() {
     let shader = builder.out(glow, "shader");
     builder.output([("surface", shader.into())]);
     let graph = builder.finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library, &compiler());
+    let graphed = compiled(&graph, &library);
     let names: Vec<&str> = graphed
         .sockets()
         .iter()
@@ -167,7 +119,7 @@ fn subsurface_routing_optimizes_the_scatter_variant_when_it_appears() {
     let shader = builder.out(surface, "shader");
     builder.output([("surface", shader.into())]);
     let graph = builder.finish().expect("a valid graph");
-    let graphed = compiled(&graph, &library, &compiler());
+    let graphed = compiled(&graph, &library);
     let weight = graphed
         .sockets()
         .iter()

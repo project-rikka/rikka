@@ -101,7 +101,7 @@ fn pixel_maths_runs_as_a_generated_pass() {
     let graph = tinted(&library);
     let plan = planned(&graph, &library);
     let compiler = compiler();
-    let look = look_with(&mut renderer, Some(&compiler), &graph, &plan);
+    let look = look_with(&mut renderer, Some(compiler), &graph, &plan);
     assert_eq!(look.composite.nodes.len(), 1);
 
     let shown = pixels(&mut renderer, &grey(look));

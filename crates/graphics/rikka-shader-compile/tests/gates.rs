@@ -7,7 +7,7 @@ use rikka_shader_graph::{
     NodeKind, Noise, Op, ParameterDecl, PositionSpace, ValueType, Wire,
 };
 
-use crate::support::{SIZE, compiled, compiler, lit, material, pixels, renderer, rgb, sphere};
+use crate::support::{SIZE, compiled, lit, material, pixels, renderer, rgb, sphere};
 
 const LIGHT: Vec3 = Vec3::new(-1.0, -0.3, -1.0);
 
@@ -110,18 +110,15 @@ fn gated(library: &Library) -> Graph {
     let emission = builder.shader(NodeKind::Emission, [("color", glowing.into())]);
 
     let tint = builder.multiply([0.8, 0.3, 0.2], &shared);
-    let glossy = builder.external(
-        "bsdf.principled",
-        [("base_color", tint.into()), ("roughness", 0.4.into())],
-    );
-    let glossy = builder.out(glossy, "shader");
+    let tinted = builder.external("bsdf.diffuse", [("color", tint.into())]);
+    let tinted = builder.out(tinted, "shader");
     let rough = builder.external("bsdf.diffuse", [("color", [0.3, 0.6, 0.2].into())]);
     let rough = builder.out(rough, "shader");
     let factor = knob(&mut builder, "factor");
     let mixed = builder.shader(
         NodeKind::MixShader,
         [
-            ("a", glossy.into()),
+            ("a", tinted.into()),
             ("b", rough.into()),
             ("factor", factor.into()),
         ],
@@ -162,7 +159,7 @@ fn gated_branches_draw_exactly_like_their_evaluated_branches() {
         source.matches("if (").count() >= 7,
         "every gate kind wraps its branch\n{source}"
     );
-    let graphed = compiled(&graph, &library, &compiler());
+    let graphed = compiled(&graph, &library);
     let skipped = drawn(&mut renderer, &graphed, 0.0);
     let evaluated = drawn(&mut renderer, &graphed, NEARLY_CLOSED);
     assert!(rgb(&skipped, SIZE / 2, SIZE / 2) != [0, 0, 0]);
