@@ -203,7 +203,7 @@ impl Scene {
         }
         for (id, state) in frame.layers.drain(..) {
             if let Some((parent, opacity)) = state {
-                self.set_layer(id, parent, opacity);
+                self.assign_layer(id, parent, opacity);
             }
         }
         for id in frame.removed.drain(..) {

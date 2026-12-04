@@ -231,8 +231,17 @@ impl Scene {
     }
 
     pub fn set_layer(&mut self, id: LayerId, parent: Option<LayerId>, opacity: f32) -> bool {
-        let opacity = opacity.clamp(0.0, 1.0);
         let parent = parent.filter(|above| self.is_nested_in(*above, id));
+        self.assign_layer(id, parent, opacity)
+    }
+
+    pub(super) fn assign_layer(
+        &mut self,
+        id: LayerId,
+        parent: Option<LayerId>,
+        opacity: f32,
+    ) -> bool {
+        let opacity = opacity.clamp(0.0, 1.0);
         let Some(layer) = self.layers.get_mut(id.index, id.generation) else {
             return false;
         };
