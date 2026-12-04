@@ -5,15 +5,21 @@ binary="$PWD/{binary}"
 runner={runner}
 seconds={limit}
 jobs={jobs}
+lavapipe="{lavapipe}"
 arguments=("$@")
-session_runtime="${XDG_RUNTIME_DIR:-}"
 
 export LANG=C.UTF-8 TZ=UTC
 export PATH="{path}"
 export FONTCONFIG_FILE="{fontconfig_file}"
 export XDG_DATA_DIRS="{xdg_data_dirs}"
 export SSL_CERT_FILE="{ssl_cert_file}"
-unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY DBUS_SESSION_BUS_ADDRESS
+unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY DBUS_SESSION_BUS_ADDRESS PIPEWIRE_RUNTIME_DIR PULSE_RUNTIME_PATH
+if [ -n "$lavapipe" ] && [ "${RIKKA_TEST_GPU:-}" != system ]; then
+    unset VK_ICD_FILENAMES VK_ADD_DRIVER_FILES VK_LOADER_DRIVERS_SELECT VK_LOADER_DRIVERS_DISABLE \
+        __NV_PRIME_RENDER_OFFLOAD DRI_PRIME
+    export VK_DRIVER_FILES="$lavapipe" VK_LOADER_LAYERS_DISABLE=~implicit~
+    export LP_NUM_THREADS={rasterizer_threads} GALLIVM_PERF=nopt
+fi
 for variable in "${!RIKKA_@}"; do
     case "$variable" in
     RIKKA_*_PATH)
@@ -45,13 +51,7 @@ isolate() {
     export XDG_CONFIG_DIRS="$root/system"
     export TMPDIR="$root/tmp" TMP="$root/tmp" TEMP="$root/tmp" TEMPDIR="$root/tmp"
     export DBUS_SYSTEM_BUS_ADDRESS="unix:path=$root/runtime/no-system-bus"
-    if [ -n "$session_runtime" ]; then
-        export XDG_RUNTIME_DIR="$session_runtime"
-        export PIPEWIRE_RUNTIME_DIR="$session_runtime"
-        export PULSE_RUNTIME_PATH="$session_runtime/pulse"
-    else
-        export XDG_RUNTIME_DIR="$root/runtime"
-    fi
+    export XDG_RUNTIME_DIR="$root/runtime"
 }
 
 if [ "$runner" = program ]; then
