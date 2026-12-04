@@ -1,17 +1,15 @@
 use jiff::Timestamp;
-use rikka_proton_api::{Outcome, Page, Paging, offload};
-use serde::{Deserialize, Serialize};
+use rikka_proton_api::offload;
+use serde::Serialize;
 
 use crate::client::DriveClient;
 use crate::crypto;
 use crate::error::{Error, Result};
-use crate::identifier::{LinkId, ShareId, ShareUrlId, VolumeId};
+use crate::identifier::ShareId;
 use crate::role::Role;
 use crate::share_keys::ShareKeys;
-use crate::sharing::share_url::{ShareUrl, ShareUrlContext, ShareUrlSettings, ShareUrlWire};
+use crate::sharing::share_url::{ShareUrl, ShareUrlSettings, ShareUrlWire};
 use crate::sharing::url_password::{self, Sealing, UrlCrypto};
-
-const CONTEXTS_PER_PAGE: u32 = 50;
 
 impl DriveClient {
     pub async fn share_urls(&self, share: &ShareId) -> Result<Vec<ShareUrl>> {
@@ -54,83 +52,6 @@ impl DriveClient {
             password: generated,
             custom_password: settings.custom_password,
         })
-    }
-
-    pub async fn update_share_url(
-        &self,
-        share: &ShareKeys,
-        url: &ShareUrl,
-        settings: ShareUrlSettings,
-    ) -> Result<ShareUrl> {
-        let generated = url.password().clone();
-        let sealed = self.sealed_url(share, &generated, &settings).await?;
-
-        let urls_response: ShareUrlWire = self
-            .api()
-            .put(format!("drive/shares/{}/urls/{}", share.id(), url.id()))
-            .json(&sealed)
-            .send_field("ShareURL")
-            .await?;
-
-        Ok(ShareUrl {
-            wire: urls_response,
-            password: generated,
-            custom_password: settings.custom_password,
-        })
-    }
-
-    pub async fn delete_share_url(&self, share: &ShareId, url: &ShareUrlId) -> Result<()> {
-        self.api()
-            .delete(format!("drive/shares/{share}/urls/{url}"))
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
-    pub async fn delete_share_urls(&self, share: &ShareId, urls: &[ShareUrlId]) -> Result<()> {
-        let outcomes: Vec<Outcome<String>> = self
-            .api()
-            .post(format!("drive/shares/{share}/urls/delete_multiple"))
-            .json(&DeleteUrlsRequest { ids: urls })
-            .send_field_or_default("Responses")
-            .await?;
-
-        match outcomes.into_iter().find(|outcome| !outcome.is_ok()) {
-            Some(refused) => Err(Error::Refused {
-                code: refused.code(),
-                message: refused.error().unwrap_or_default().to_owned(),
-            }),
-            None => Ok(()),
-        }
-    }
-
-    pub async fn volume_share_urls(&self, volume: &VolumeId) -> Result<Vec<ShareUrlContext>> {
-        let contexts = self
-            .api()
-            .get(format!("drive/volumes/{volume}/urls"))
-            .pages(Paging::numbered(CONTEXTS_PER_PAGE))
-            .field("ShareURLContexts")
-            .collect(Page::<UrlContextWire>::new)
-            .await?;
-        let client = self.clone();
-
-        offload(move || {
-            contexts
-                .into_iter()
-                .map(|context| {
-                    Ok(ShareUrlContext {
-                        context_share_id: context.context_share_id,
-                        urls: context
-                            .urls
-                            .into_iter()
-                            .map(|wire| client.decrypt_url(wire))
-                            .collect::<Result<Vec<_>>>()?,
-                        link_ids: context.link_ids,
-                    })
-                })
-                .collect()
-        })
-        .await
     }
 
     async fn sealed_url(
@@ -200,20 +121,4 @@ struct CreateUrlRequest<'a> {
     creator_email: &'a str,
     #[serde(flatten)]
     sealed: &'a UrlCrypto,
-}
-
-#[derive(Debug, Serialize)]
-struct DeleteUrlsRequest<'a> {
-    #[serde(rename = "ShareURLIDs")]
-    ids: &'a [ShareUrlId],
-}
-
-#[derive(Debug, Deserialize)]
-struct UrlContextWire {
-    #[serde(rename = "ContextShareID")]
-    context_share_id: ShareId,
-    #[serde(rename = "ShareURLs", default)]
-    urls: Vec<ShareUrlWire>,
-    #[serde(rename = "LinkIDs", default)]
-    link_ids: Vec<LinkId>,
 }

@@ -20,9 +20,4 @@ impl SharingDetails {
     pub fn share_url_id(&self) -> Option<&ShareUrlId> {
         self.share_url_id.as_ref()
     }
-
-    #[must_use]
-    pub fn is_shared_by_url(&self) -> bool {
-        self.share_url_id.is_some()
-    }
 }

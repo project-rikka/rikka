@@ -25,12 +25,6 @@ impl MediaAttributes {
     }
 
     #[must_use]
-    pub fn with_duration_seconds(mut self, seconds: u64) -> MediaAttributes {
-        self.duration = Some(seconds as f64);
-        self
-    }
-
-    #[must_use]
     pub fn width(&self) -> Option<u32> {
         self.width
     }
@@ -98,24 +92,6 @@ impl CameraAttributes {
     #[must_use]
     pub fn new() -> CameraAttributes {
         CameraAttributes::default()
-    }
-
-    #[must_use]
-    pub fn with_captured_at(mut self, at: Timestamp) -> CameraAttributes {
-        self.capture_time = Some(at.to_string());
-        self
-    }
-
-    #[must_use]
-    pub fn with_device(mut self, device: impl Into<String>) -> CameraAttributes {
-        self.device = Some(device.into());
-        self
-    }
-
-    #[must_use]
-    pub fn with_orientation(mut self, orientation: u8) -> CameraAttributes {
-        self.orientation = Some(orientation);
-        self
     }
 
     #[must_use]

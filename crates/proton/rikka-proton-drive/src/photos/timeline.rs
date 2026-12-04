@@ -136,16 +136,6 @@ impl Timeline {
         self
     }
 
-    pub fn captured_since(mut self, at: Timestamp) -> Self {
-        self.since = Some(at);
-        self
-    }
-
-    pub fn with_tag(mut self, tag: PhotoTag) -> Self {
-        self.tag = Some(tag);
-        self
-    }
-
     pub fn pages(self) -> impl Stream<Item = Result<Vec<PhotoEntry>>> + Send + 'static {
         let mut query = vec![(
             "Desc",

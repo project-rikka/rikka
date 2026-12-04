@@ -2,7 +2,6 @@ mod albums;
 mod duplicates;
 mod library;
 mod payload;
-mod tags;
 mod timeline;
 mod transfers;
 

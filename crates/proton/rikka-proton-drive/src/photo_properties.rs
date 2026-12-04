@@ -82,11 +82,6 @@ impl PhotoProperties {
     pub fn tags(&self) -> &[PhotoTag] {
         &self.tags
     }
-
-    #[must_use]
-    pub fn is_favorite(&self) -> bool {
-        self.tags.contains(&PhotoTag::Favorites)
-    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

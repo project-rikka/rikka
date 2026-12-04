@@ -11,18 +11,10 @@ use crate::folder::Folder;
 use crate::identifier::{LinkId, VolumeId};
 use crate::photos::albums::match_outcomes;
 use crate::photos::library::PhotoLibrary;
-use crate::photos::payload::{
-    AlbumEntry, CopyRequest, FavoriteData, Payload, Sealing, TransferEntry,
-};
+use crate::photos::payload::{AlbumEntry, CopyRequest, Payload, Sealing};
 
 const ENTRIES_PER_REQUEST: usize = 10;
 const MISSING: &str = "Missing";
-
-#[derive(Debug, Clone, Copy)]
-enum Destination<'a> {
-    Album(&'a Folder),
-    Timeline,
-}
 
 struct Queued {
     photo: File,
@@ -37,18 +29,7 @@ impl DriveClient {
         from: &Folder,
         photos: &[File],
     ) -> Result<Vec<Outcome<LinkId>>> {
-        self.transfer(library, Destination::Album(album), from, photos)
-            .await
-    }
-
-    pub async fn save_to_timeline(
-        &self,
-        library: &PhotoLibrary,
-        from: &Folder,
-        photos: &[File],
-    ) -> Result<Vec<Outcome<LinkId>>> {
-        self.transfer(library, Destination::Timeline, from, photos)
-            .await
+        self.transfer(library, album, from, photos).await
     }
 
     pub async fn copy_photo(
@@ -72,56 +53,13 @@ impl DriveClient {
         self.copy_to_volume(library, target, &payload, &email).await
     }
 
-    pub async fn favorite_photo(
-        &self,
-        library: &PhotoLibrary,
-        from: &Folder,
-        photo: &File,
-    ) -> Result<()> {
-        let volume = photo_volume(library, photo);
-        let in_timeline =
-            volume == *library.volume_id() && photo.parent_id() == Some(library.root().id());
-        let payload = match in_timeline {
-            true => None,
-            false => {
-                let queued = [Queued {
-                    photo: photo.clone(),
-                    extra: Vec::new(),
-                }];
-                self.seal_payloads(library, library.root(), from, &queued)
-                    .await?
-                    .pop()
-            }
-        };
-        let email = crypto::email(self.keys(), library.share().address_id())?;
-
-        self.api()
-            .post(format!(
-                "drive/photos/volumes/{volume}/links/{}/favorite",
-                photo.id()
-            ))
-            .json(&FavoriteRequest {
-                photo_data: payload
-                    .as_ref()
-                    .map(|payload| FavoriteData::new(payload, &email)),
-            })
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
     async fn transfer(
         &self,
         library: &PhotoLibrary,
-        destination: Destination<'_>,
+        album: &Folder,
         from: &Folder,
         photos: &[File],
     ) -> Result<Vec<Outcome<LinkId>>> {
-        let target = match destination {
-            Destination::Album(album) => album,
-            Destination::Timeline => library.root(),
-        };
         let email = crypto::email(self.keys(), library.share().address_id())?;
         let mut queue: Vec<Queued> = photos
             .iter()
@@ -135,7 +73,7 @@ impl DriveClient {
 
         while !queue.is_empty() {
             let pending = std::mem::take(&mut queue);
-            let payloads = self.seal_payloads(library, target, from, &pending).await?;
+            let payloads = self.seal_payloads(library, album, from, &pending).await?;
             let (same, cross): (Vec<Payload>, Vec<Payload>) = payloads
                 .into_iter()
                 .partition(|payload| payload.volume == *library.volume_id());
@@ -143,7 +81,7 @@ impl DriveClient {
             let mut finished = Vec::new();
             for batch in payload_batches(&same) {
                 let response = self
-                    .transfer_within_volume(library, destination, &email, &batch)
+                    .transfer_within_volume(library, album, &email, &batch)
                     .await?;
                 finished.extend(match_outcomes(
                     batch.iter().map(|payload| &payload.main.link_id),
@@ -151,7 +89,7 @@ impl DriveClient {
                 ));
             }
             for payload in &cross {
-                let outcome = match self.copy_to_volume(library, target, payload, &email).await {
+                let outcome = match self.copy_to_volume(library, album, payload, &email).await {
                     Ok(_) => Outcome::succeeded(payload.main.link_id.clone()),
                     Err(Error::Api(error)) => {
                         Outcome::refused(payload.main.link_id.clone(), &error)
@@ -187,51 +125,27 @@ impl DriveClient {
     async fn transfer_within_volume(
         &self,
         library: &PhotoLibrary,
-        destination: Destination<'_>,
+        album: &Folder,
         email: &str,
         batch: &[&Payload],
     ) -> Result<Vec<Outcome<LinkId>>> {
         let volume = library.volume_id();
-        let outcomes: Vec<Outcome<LinkId>> = match destination {
-            Destination::Album(album) => {
-                let entries: Vec<AlbumEntry<'_>> = batch
-                    .iter()
-                    .flat_map(|payload| payload.all())
-                    .map(|sealed| AlbumEntry::new(sealed, email))
-                    .collect();
-                self.api()
-                    .post(format!(
-                        "drive/photos/volumes/{volume}/albums/{}/add-multiple",
-                        album.id()
-                    ))
-                    .json(&AddRequest {
-                        album_data: &entries,
-                    })
-                    .send_field_or_default("Responses")
-                    .await?
-            }
-            Destination::Timeline => {
-                let links: Vec<TransferEntry<'_>> = batch
-                    .iter()
-                    .flat_map(|payload| payload.all())
-                    .map(TransferEntry::from)
-                    .collect();
-                self.api()
-                    .put(format!(
-                        "drive/photos/volumes/{volume}/links/transfer-multiple"
-                    ))
-                    .json(&TransferRequest {
-                        parent_link_id: library.root().id(),
-                        links: &links,
-                        name_signature_email: email,
-                        signature_email: None,
-                    })
-                    .send_field_or_default("Responses")
-                    .await?
-            }
-        };
-
-        Ok(outcomes)
+        let entries: Vec<AlbumEntry<'_>> = batch
+            .iter()
+            .flat_map(|payload| payload.all())
+            .map(|sealed| AlbumEntry::new(sealed, email))
+            .collect();
+        Ok(self
+            .api()
+            .post(format!(
+                "drive/photos/volumes/{volume}/albums/{}/add-multiple",
+                album.id()
+            ))
+            .json(&AddRequest {
+                album_data: &entries,
+            })
+            .send_field_or_default("Responses")
+            .await?)
     }
 
     async fn copy_to_volume(
@@ -348,22 +262,4 @@ fn payload_batches(payloads: &[Payload]) -> Vec<Vec<&Payload>> {
 struct AddRequest<'a> {
     #[serde(rename = "AlbumData")]
     album_data: &'a [AlbumEntry<'a>],
-}
-
-#[derive(Debug, Serialize)]
-struct TransferRequest<'a> {
-    #[serde(rename = "ParentLinkID")]
-    parent_link_id: &'a LinkId,
-    #[serde(rename = "Links")]
-    links: &'a [TransferEntry<'a>],
-    #[serde(rename = "NameSignatureEmail")]
-    name_signature_email: &'a str,
-    #[serde(rename = "SignatureEmail")]
-    signature_email: Option<&'a str>,
-}
-
-#[derive(Debug, Serialize)]
-struct FavoriteRequest<'a> {
-    #[serde(rename = "PhotoData")]
-    photo_data: Option<FavoriteData<'a>>,
 }

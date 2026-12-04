@@ -17,9 +17,8 @@ use crate::sharing::invitation::{
 };
 use crate::sharing::wire::{
     AcceptRequest, EmailDetails, ExternalInvitationResponse, ExternalInvitationWire,
-    ExternalInvitationsResponse, InvitationResponse, InvitationWire, InvitationsResponse,
-    InviteExternalRequest, InviteRequest, NewExternalInvitation, NewInvitation, PendingResponse,
-    ReceivedResponse, RoleRequest,
+    InvitationResponse, InvitationWire, InvitationsResponse, InviteExternalRequest, InviteRequest,
+    NewExternalInvitation, NewInvitation, PendingResponse, ReceivedResponse,
 };
 
 pub(super) const INVITER_CONTEXT: &str = "drive.share-member.inviter";
@@ -61,133 +60,6 @@ impl DriveClient {
             .into_iter()
             .map(|wire| verify_invitation(&pgp, &keys, &share, wire))
             .collect())
-    }
-
-    pub async fn external_invitations(&self, share: &ShareKeys) -> Result<Vec<ExternalInvitation>> {
-        let response: ExternalInvitationsResponse = self
-            .api()
-            .get(format!(
-                "drive/v2/shares/{}/external-invitations",
-                share.id()
-            ))
-            .send()
-            .await?;
-        let keys = self
-            .inviter_keys(
-                response
-                    .invitations
-                    .iter()
-                    .map(|listed_invitation| listed_invitation.inviter.as_str()),
-            )
-            .await?;
-        let pgp = *self.pgp();
-
-        Ok(response
-            .invitations
-            .into_iter()
-            .map(|wire| verify_external_invitation(&pgp, &keys, share, wire))
-            .collect())
-    }
-
-    pub async fn update_invitation(
-        &self,
-        share: &ShareId,
-        invitation: &InvitationId,
-        role: Role,
-    ) -> Result<()> {
-        self.api()
-            .put(format!("drive/v2/shares/{share}/invitations/{invitation}"))
-            .json(&RoleRequest { role })
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
-    pub async fn resend_invitation(
-        &self,
-        share: &ShareId,
-        invitation: &InvitationId,
-    ) -> Result<()> {
-        self.api()
-            .post(format!(
-                "drive/v2/shares/{share}/invitations/{invitation}/sendemail"
-            ))
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
-    pub async fn delete_invitation(
-        &self,
-        share: &ShareId,
-        invitation: &InvitationId,
-    ) -> Result<()> {
-        self.api()
-            .delete(format!("drive/v2/shares/{share}/invitations/{invitation}"))
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
-    pub async fn update_external_invitation(
-        &self,
-        share: &ShareId,
-        invitation: &InvitationId,
-        role: Role,
-    ) -> Result<()> {
-        self.api()
-            .put(format!(
-                "drive/v2/shares/{share}/external-invitations/{invitation}"
-            ))
-            .json(&RoleRequest { role })
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
-    pub async fn resend_external_invitation(
-        &self,
-        share: &ShareId,
-        invitation: &InvitationId,
-    ) -> Result<()> {
-        self.api()
-            .post(format!(
-                "drive/v2/shares/{share}/external-invitations/{invitation}/sendemail"
-            ))
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
-    pub async fn delete_external_invitation(
-        &self,
-        share: &ShareId,
-        invitation: &InvitationId,
-    ) -> Result<()> {
-        self.api()
-            .delete(format!(
-                "drive/v2/shares/{share}/external-invitations/{invitation}"
-            ))
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
-    pub async fn convert_external_invitation(
-        &self,
-        share: &ShareKeys,
-        invitation: &ExternalInvitation,
-    ) -> Result<Invitation> {
-        let invitee = self.encryption_key(invitation.invitee()).await?;
-        self.invite_member(
-            share,
-            invitation.invitee(),
-            invitation.role(),
-            invitee,
-            None,
-            Some(invitation.id()),
-        )
-        .await
     }
 
     pub async fn pending_invitations(&self) -> Result<Vec<PendingInvitation>> {
@@ -242,14 +114,6 @@ impl DriveClient {
         Ok(())
     }
 
-    pub async fn reject_invitation(&self, id: &InvitationId) -> Result<()> {
-        self.api()
-            .post(format!("drive/v2/shares/invitations/{id}/reject"))
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
     pub(super) async fn inviter_keys<'a>(
         &self,
         emails: impl Iterator<Item = &'a str>,
@@ -263,13 +127,6 @@ impl DriveClient {
             .buffer_unordered(CONCURRENT_INVITER_LOOKUPS)
             .try_collect()
             .await
-    }
-
-    async fn encryption_key(&self, email: &str) -> Result<PublicKey> {
-        self.published_keys(email)
-            .await?
-            .encryption
-            .ok_or_else(|| Error::NoPublicKey(email.to_owned()))
     }
 
     async fn invite_member(

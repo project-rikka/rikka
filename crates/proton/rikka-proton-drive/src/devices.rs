@@ -1,4 +1,3 @@
-use jiff::Timestamp;
 use rikka_proton_api::offload;
 use serde::Serialize;
 
@@ -7,7 +6,6 @@ use crate::client::DriveClient;
 use crate::device::{Device, DeviceSync, DeviceType, OpenedDevice};
 use crate::error::{Error, Result};
 use crate::identifier::DeviceId;
-use crate::node::{Node, Parent};
 
 impl DriveClient {
     pub async fn devices(&self) -> Result<Vec<Device>> {
@@ -56,61 +54,6 @@ impl DriveClient {
 
         Ok(OpenedDevice::new(device, share, root))
     }
-
-    pub async fn rename_device(&self, device: &OpenedDevice, name: &str) -> Result<()> {
-        if device.device().legacy_name().is_some() {
-            self.update_device(
-                device.device().id(),
-                &UpdateDeviceRequest {
-                    device: None,
-                    share: Some(DeviceShareUpdate { name: "" }),
-                },
-            )
-            .await?;
-        }
-
-        let root = Node::Folder(device.root().clone());
-        self.rename(device.share(), Parent::Share(device.share()), &root, name)
-            .await
-    }
-
-    pub async fn set_device_sync(
-        &self,
-        id: &DeviceId,
-        sync: DeviceSync,
-        last_synced_at: Option<Timestamp>,
-    ) -> Result<()> {
-        self.update_device(
-            id,
-            &UpdateDeviceRequest {
-                device: Some(DeviceUpdate {
-                    sync,
-                    last_sync_time: last_synced_at,
-                }),
-                share: None,
-            },
-        )
-        .await
-    }
-
-    pub async fn delete_device(&self, id: &DeviceId) -> Result<()> {
-        self.api()
-            .delete(format!("drive/devices/{id}"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    async fn update_device(&self, id: &DeviceId, request: &UpdateDeviceRequest<'_>) -> Result<()> {
-        self.api()
-            .put(format!("drive/devices/{id}"))
-            .json(request)
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
 }
 
 #[derive(Debug, Serialize)]
@@ -129,29 +72,4 @@ struct NewDevice {
     kind: DeviceType,
     #[serde(rename = "SyncState")]
     sync: DeviceSync,
-}
-
-#[derive(Debug, Serialize)]
-struct UpdateDeviceRequest<'a> {
-    #[serde(rename = "Device")]
-    device: Option<DeviceUpdate>,
-    #[serde(rename = "Share")]
-    share: Option<DeviceShareUpdate<'a>>,
-}
-
-#[derive(Debug, Serialize)]
-struct DeviceUpdate {
-    #[serde(rename = "SyncState")]
-    sync: DeviceSync,
-    #[serde(
-        rename = "LastSyncTime",
-        with = "rikka_proton_api::unix_seconds::optional"
-    )]
-    last_sync_time: Option<Timestamp>,
-}
-
-#[derive(Debug, Serialize)]
-struct DeviceShareUpdate<'a> {
-    #[serde(rename = "Name")]
-    name: &'a str,
 }

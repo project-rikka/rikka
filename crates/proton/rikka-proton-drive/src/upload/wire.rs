@@ -33,14 +33,6 @@ pub(super) struct CreateFileRequest<'a> {
 }
 
 #[derive(Debug, Serialize)]
-pub(super) struct CreateRevisionRequest<'a> {
-    #[serde(rename = "CurrentRevisionID")]
-    pub(super) current_revision_id: Option<&'a RevisionId>,
-    #[serde(rename = "ClientUID")]
-    pub(super) client_uid: Option<&'a str>,
-}
-
-#[derive(Debug, Serialize)]
 pub(super) struct BlocksRequest<'a> {
     #[serde(rename = "AddressID")]
     pub(super) address_id: &'a AddressId,
@@ -126,18 +118,6 @@ pub(super) struct CreatedFile {
     pub(super) id: LinkId,
     #[serde(rename = "RevisionID")]
     pub(super) revision_id: RevisionId,
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct CreateRevisionResponse {
-    #[serde(rename = "Revision")]
-    pub(super) revision: CreatedRevision,
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct CreatedRevision {
-    #[serde(rename = "ID")]
-    pub(super) id: RevisionId,
 }
 
 #[derive(Debug, Deserialize)]

@@ -86,8 +86,6 @@ pub struct RevisionInfo {
     signature_email: Option<String>,
     #[serde(rename = "XAttr", default)]
     extended_attributes: Option<String>,
-    #[serde(rename = "ChecksumVerified", default)]
-    checksum_verified: bool,
     #[serde(rename = "Blocks", default)]
     blocks: Vec<Block>,
     #[serde(rename = "Thumbnails", default)]
@@ -132,11 +130,6 @@ impl RevisionInfo {
     #[must_use]
     pub fn extended_attributes(&self) -> Option<&str> {
         self.extended_attributes.as_deref()
-    }
-
-    #[must_use]
-    pub fn is_checksum_verified(&self) -> bool {
-        self.checksum_verified
     }
 
     #[must_use]

@@ -21,7 +21,7 @@ use crate::folder::Folder;
 use crate::share_keys::ShareKeys;
 use crate::thumbnail::ThumbnailType;
 use crate::upload::block_stream::{Batch, BlockStream};
-use crate::upload::draft::{Commit, Draft, DraftContext, Target};
+use crate::upload::draft::{Commit, Draft, DraftContext};
 use crate::upload::resume::Reporter;
 use crate::upload::source::Source;
 
@@ -37,23 +37,8 @@ impl DriveClient {
         parent: &'a Folder,
         name: impl Into<String>,
     ) -> Upload<'a> {
-        Upload::new(self, share, parent, Destination::File(name.into()))
+        Upload::new(self, share, parent, name.into())
     }
-
-    pub fn upload_revision<'a>(
-        &'a self,
-        share: &'a ShareKeys,
-        parent: &'a Folder,
-        file: &'a File,
-    ) -> Upload<'a> {
-        Upload::new(self, share, parent, Destination::Revision(file))
-    }
-}
-
-#[derive(Debug)]
-enum Destination<'a> {
-    File(String),
-    Revision(&'a File),
 }
 
 #[must_use]
@@ -62,7 +47,7 @@ pub struct Upload<'a> {
     client: &'a DriveClient,
     share: &'a ShareKeys,
     parent: &'a Folder,
-    destination: Destination<'a>,
+    name: String,
     media_type: Option<String>,
     modified_at: Option<Timestamp>,
     thumbnails: Vec<(ThumbnailType, Vec<u8>)>,
@@ -93,13 +78,13 @@ impl<'a> Upload<'a> {
         client: &'a DriveClient,
         share: &'a ShareKeys,
         parent: &'a Folder,
-        destination: Destination<'a>,
+        name: String,
     ) -> Upload<'a> {
         Upload {
             client,
             share,
             parent,
-            destination,
+            name,
             media_type: None,
             modified_at: None,
             thumbnails: Vec::new(),
@@ -123,10 +108,6 @@ impl<'a> Upload<'a> {
 
     pub fn thumbnail(self, picture: impl Into<Vec<u8>>) -> Self {
         self.thumbnail_with_kind(ThumbnailType::Preview, picture)
-    }
-
-    pub fn hd_thumbnail(self, picture: impl Into<Vec<u8>>) -> Self {
-        self.thumbnail_with_kind(ThumbnailType::HighDefinition, picture)
     }
 
     pub fn thumbnail_with_kind(mut self, kind: ThumbnailType, picture: impl Into<Vec<u8>>) -> Self {
@@ -182,13 +163,13 @@ impl<'a> Upload<'a> {
             parent: self.parent,
         };
         let resumed = match self.resume.take() {
-            Some(point) => Draft::resume(context, self.target(&media_type), &point).await?,
+            Some(point) => Draft::resume(context, &point).await?,
             None => None,
         };
         let (draft, uploaded_blocks) = match resumed {
             Some(resumed) => resumed,
             None => {
-                let draft = Draft::create(context, self.target(&media_type)).await?;
+                let draft = Draft::create(context, &self.name, &media_type).await?;
                 (draft, HashMap::new())
             }
         };
@@ -211,13 +192,6 @@ impl<'a> Upload<'a> {
                 }
                 Err(error)
             }
-        }
-    }
-
-    fn target<'t>(&'t self, media_type: &'t str) -> Target<'t> {
-        match &self.destination {
-            Destination::File(name) => Target::File { name, media_type },
-            Destination::Revision(file) => Target::Revision(file),
         }
     }
 
@@ -283,11 +257,8 @@ impl<'a> Upload<'a> {
         if let Some(selected) = &self.media_type {
             return selected.clone();
         }
-        match &self.destination {
-            Destination::File(name) => mime_guess::from_path(name)
-                .first_or_octet_stream()
-                .to_string(),
-            Destination::Revision(file) => file.media_type().to_owned(),
-        }
+        mime_guess::from_path(&self.name)
+            .first_or_octet_stream()
+            .to_string()
     }
 }

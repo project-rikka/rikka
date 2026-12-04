@@ -1,15 +1,13 @@
 use jiff::Timestamp;
-use rikka_proton_account::{AddressId, KeyId};
 use rikka_proton_api::offload;
 use rikka_proton_pgp::{Secret, Srp};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::client::DriveClient;
 use crate::crypto;
 use crate::error::{Error, Result};
 use crate::identifier::{LinkId, VolumeId};
 use crate::link::LinkType;
-use crate::public_link::parse_public_url;
 use crate::sharing::ShareUrlFlags;
 use crate::sharing::url_password::split;
 
@@ -93,42 +91,6 @@ impl DriveClient {
         .await)
     }
 
-    pub async fn save_bookmark(&self, url: &str, custom_password: Option<&str>) -> Result<()> {
-        let (token, generated) = parse_public_url(url)?;
-        let password = format!("{generated}{}", custom_password.unwrap_or_default());
-        let address_id = self.primary_address()?;
-        let (address_key_id, address_key) = crypto::primary_address_key(self.keys(), &address_id)?;
-        let encrypted = crypto::encrypt_text(
-            self.pgp(),
-            &address_key.public_key(),
-            Some(&address_key),
-            &password,
-        )?;
-
-        self.api()
-            .post(format!("drive/v2/urls/{token}/bookmark"))
-            .json(&SaveRequest {
-                bookmark: SavedBookmark {
-                    encrypted_url_password: &encrypted,
-                    address_id: &address_id,
-                    address_key_id: &address_key_id,
-                },
-            })
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn delete_bookmark(&self, token: &str) -> Result<()> {
-        self.api()
-            .delete(format!("drive/v2/urls/{token}/bookmark"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
     fn decrypt_bookmark(&self, wire: BookmarkWire) -> Result<Bookmark> {
         let encrypted = wire
             .encrypted_url_password
@@ -167,22 +129,6 @@ impl DriveClient {
             name,
         })
     }
-}
-
-#[derive(Debug, Serialize)]
-struct SaveRequest<'a> {
-    #[serde(rename = "BookmarkShareURL")]
-    bookmark: SavedBookmark<'a>,
-}
-
-#[derive(Debug, Serialize)]
-struct SavedBookmark<'a> {
-    #[serde(rename = "EncryptedUrlPassword")]
-    encrypted_url_password: &'a str,
-    #[serde(rename = "AddressID")]
-    address_id: &'a AddressId,
-    #[serde(rename = "AddressKeyID")]
-    address_key_id: &'a KeyId,
 }
 
 #[derive(Debug, Deserialize)]

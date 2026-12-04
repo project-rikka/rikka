@@ -23,17 +23,11 @@ use crate::upload::resume::{ResumePoint, UploadedBlock};
 use crate::upload::verifier::Verifier;
 use crate::upload::wire::{
     BlockRequest, BlocksRequest, BlocksResponse, CommitRequest, CreateFileRequest,
-    CreateFileResponse, CreateRevisionRequest, CreateRevisionResponse, PhotoCommit,
-    ThumbnailRequest, VerificationResponse, VerifierToken,
+    CreateFileResponse, PhotoCommit, ThumbnailRequest, VerificationResponse, VerifierToken,
 };
 
 const DISCARD_ATTEMPTS: u32 = 3;
 const DISCARD_RETRY_DELAY: Duration = Duration::from_millis(250);
-
-pub(super) enum Target<'a> {
-    File { name: &'a str, media_type: &'a str },
-    Revision(&'a File),
-}
 
 pub(super) struct Commit<'a> {
     pub(super) sealed: SealedRevision,
@@ -56,7 +50,6 @@ pub(super) struct Draft<'a> {
     parent: &'a Folder,
     link: LinkId,
     revision: RevisionId,
-    new_file: bool,
     node_key: PrivateKey,
     content_key: SessionKey,
     signer: PrivateKey,
@@ -84,30 +77,25 @@ struct CreatedDraft {
     revision: RevisionId,
     node_key: PrivateKey,
     content_key: SessionKey,
-    is_new_file: bool,
 }
 
 impl<'a> Draft<'a> {
-    pub(super) async fn create(context: DraftContext<'a>, target: Target<'_>) -> Result<Draft<'a>> {
+    pub(super) async fn create(
+        context: DraftContext<'a>,
+        name: &str,
+        media_type: &str,
+    ) -> Result<Draft<'a>> {
         let author = Author::for_share(context.client, context.share)?;
-        let created = match target {
-            Target::File { name, media_type } => {
-                create_file_draft(context, &author, name, media_type).await?
-            }
-            Target::Revision(file) => {
-                create_revision_draft(context.client, context.share, file).await?
-            }
-        };
+        let created = create_file_draft(context, &author, name, media_type).await?;
 
         Draft::with_verifier(context, created, author).await
     }
 
     pub(super) async fn resume(
         context: DraftContext<'a>,
-        target: Target<'_>,
         point: &ResumePoint,
     ) -> Result<Option<(Draft<'a>, HashMap<u32, UploadedBlock>)>> {
-        match Draft::try_resume(context, target, point).await {
+        match Draft::try_resume(context, point).await {
             Err(error) if cannot_resume(&error) => Ok(None),
             result => result,
         }
@@ -115,7 +103,6 @@ impl<'a> Draft<'a> {
 
     async fn try_resume(
         context: DraftContext<'a>,
-        target: Target<'_>,
         point: &ResumePoint,
     ) -> Result<Option<(Draft<'a>, HashMap<u32, UploadedBlock>)>> {
         let DraftContext {
@@ -124,29 +111,16 @@ impl<'a> Draft<'a> {
             parent,
         } = context;
         let volume = share.volume_id();
-        let (node_key, content_key, is_new_file) = match target {
-            Target::File { .. } => {
-                let link = client.link(volume, point.link()).await?;
-                if link.state() != LinkState::Draft || link.parent_id() != Some(parent.id()) {
-                    return Ok(None);
-                }
-                let file = client
-                    .decrypt_link(link, parent)?
-                    .into_file()
-                    .ok_or_else(|| Error::NotAFile(point.link().clone()))?;
-                (file.keys().key().clone(), file.content_key()?.clone(), true)
-            }
-            Target::Revision(file) => {
-                if file.id() != point.link() {
-                    return Ok(None);
-                }
-                (
-                    file.keys().key().clone(),
-                    file.content_key()?.clone(),
-                    false,
-                )
-            }
-        };
+        let link = client.link(volume, point.link()).await?;
+        if link.state() != LinkState::Draft || link.parent_id() != Some(parent.id()) {
+            return Ok(None);
+        }
+        let file = client
+            .decrypt_link(link, parent)?
+            .into_file()
+            .ok_or_else(|| Error::NotAFile(point.link().clone()))?;
+        let node_key = file.keys().key().clone();
+        let content_key = file.content_key()?.clone();
 
         let info = client
             .revision_info(volume, point.link(), point.revision())
@@ -175,7 +149,6 @@ impl<'a> Draft<'a> {
             revision: point.revision().clone(),
             node_key,
             content_key,
-            is_new_file,
         };
         let draft = Draft::with_verifier(context, created, author).await?;
         Ok(Some((draft, uploaded)))
@@ -207,7 +180,6 @@ impl<'a> Draft<'a> {
             parent,
             link: created.link,
             revision: created.revision,
-            new_file: created.is_new_file,
             verifier: Verifier::open(client.pgp(), &created.node_key, &response)?,
             node_key: created.node_key,
             content_key: created.content_key,
@@ -365,10 +337,7 @@ impl<'a> Draft<'a> {
     }
 
     async fn delete(&self) -> Result<()> {
-        match self.new_file {
-            true => discard_file(self.client, self.share, &self.link).await,
-            false => discard_revision(self.client, self.share, &self.link, &self.revision).await,
-        }
+        discard_file(self.client, self.share, &self.link).await
     }
 
     async fn request_blocks(
@@ -472,51 +441,6 @@ async fn create_file_draft(
         revision: created.file.revision_id,
         node_key: new_key.key,
         content_key,
-        is_new_file: true,
-    })
-}
-
-async fn create_revision_draft(
-    client: &DriveClient,
-    share: &ShareKeys,
-    file: &File,
-) -> Result<CreatedDraft> {
-    let request = CreateRevisionRequest {
-        current_revision_id: file.active_revision().map(|revision| revision.id()),
-        client_uid: client.client_uid(),
-    };
-    let path = format!(
-        "drive/v2/volumes/{}/files/{}/revisions",
-        share.volume_id(),
-        file.id()
-    );
-
-    let created: CreateRevisionResponse = match client.api().post(&path).json(&request).send().await
-    {
-        Ok(created) => created,
-        Err(error) => match api_errors::conflict(&error) {
-            Some(conflict) => match conflict.draft_revision {
-                Some(draft) if is_own_draft(client, conflict.draft_client.as_deref()) => {
-                    discard_revision(client, share, file.id(), &draft).await?;
-                    client.api().post(&path).json(&request).send().await?
-                }
-                draft => {
-                    return Err(Error::Conflict {
-                        link: conflict.link,
-                        draft,
-                    });
-                }
-            },
-            None => return Err(error.into()),
-        },
-    };
-
-    Ok(CreatedDraft {
-        link: file.id().clone(),
-        revision: created.revision.id,
-        node_key: file.keys().key().clone(),
-        content_key: file.content_key()?.clone(),
-        is_new_file: false,
     })
 }
 
@@ -535,23 +459,6 @@ async fn discard_file(client: &DriveClient, share: &ShareKeys, link: &LinkId) ->
         }),
         None => Ok(()),
     }
-}
-
-async fn discard_revision(
-    client: &DriveClient,
-    share: &ShareKeys,
-    link: &LinkId,
-    revision: &RevisionId,
-) -> Result<()> {
-    client
-        .api()
-        .delete(format!(
-            "drive/v2/volumes/{}/files/{link}/revisions/{revision}",
-            share.volume_id()
-        ))
-        .send_unit()
-        .await?;
-    Ok(())
 }
 
 fn cannot_resume(error: &Error) -> bool {

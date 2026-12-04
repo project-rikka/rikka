@@ -11,7 +11,6 @@ use crate::identifier::{LinkId, VolumeId};
 pub(super) struct Sealed {
     pub(super) link_id: LinkId,
     pub(super) hash: String,
-    pub(super) original_hash: Option<String>,
     pub(super) name: String,
     pub(super) node_passphrase: String,
     pub(super) node_passphrase_signature: Option<String>,
@@ -64,7 +63,6 @@ impl Sealing<'_> {
         Ok(Sealed {
             link_id: photo.id().clone(),
             hash: self.target.hash(photo.name())?,
-            original_hash: photo.link().hash().map(str::to_owned),
             name,
             node_passphrase,
             node_passphrase_signature: unsigned.then_some(signature),
@@ -104,38 +102,6 @@ impl<'a> AlbumEntry<'a> {
             content_hash: &sealed.content_hash,
             node_passphrase_signature: sealed.node_passphrase_signature.as_deref(),
             signature_email: sealed.node_passphrase_signature.as_ref().map(|_| email),
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-pub(super) struct TransferEntry<'a> {
-    #[serde(rename = "LinkID")]
-    link_id: &'a LinkId,
-    #[serde(rename = "Hash")]
-    hash: &'a str,
-    #[serde(rename = "OriginalHash")]
-    original_hash: Option<&'a str>,
-    #[serde(rename = "Name")]
-    name: &'a str,
-    #[serde(rename = "NodePassphrase")]
-    node_passphrase: &'a str,
-    #[serde(rename = "ContentHash")]
-    content_hash: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
-    node_passphrase_signature: Option<&'a str>,
-}
-
-impl<'a> From<&'a Sealed> for TransferEntry<'a> {
-    fn from(sealed: &'a Sealed) -> TransferEntry<'a> {
-        TransferEntry {
-            link_id: &sealed.link_id,
-            hash: &sealed.hash,
-            original_hash: sealed.original_hash.as_deref(),
-            name: &sealed.name,
-            node_passphrase: &sealed.node_passphrase,
-            content_hash: &sealed.content_hash,
-            node_passphrase_signature: sealed.node_passphrase_signature.as_deref(),
         }
     }
 }
@@ -217,54 +183,6 @@ impl<'a> CopyRequest<'a> {
                 content_hash: &main.content_hash,
                 related: payload.related.iter().map(RelatedCopy::from).collect(),
             },
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-pub(super) struct FavoriteData<'a> {
-    #[serde(flatten)]
-    main: AlbumEntryFields<'a>,
-    #[serde(rename = "RelatedPhotos")]
-    related: Vec<AlbumEntry<'a>>,
-}
-
-#[derive(Debug, Serialize)]
-struct AlbumEntryFields<'a> {
-    #[serde(rename = "Hash")]
-    hash: &'a str,
-    #[serde(rename = "Name")]
-    name: &'a str,
-    #[serde(rename = "NameSignatureEmail")]
-    name_signature_email: &'a str,
-    #[serde(rename = "NodePassphrase")]
-    node_passphrase: &'a str,
-    #[serde(rename = "ContentHash")]
-    content_hash: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
-    node_passphrase_signature: Option<&'a str>,
-    #[serde(rename = "SignatureEmail")]
-    signature_email: Option<&'a str>,
-}
-
-impl<'a> FavoriteData<'a> {
-    pub(super) fn new(payload: &'a Payload, email: &'a str) -> FavoriteData<'a> {
-        let main = &payload.main;
-        FavoriteData {
-            main: AlbumEntryFields {
-                hash: &main.hash,
-                name: &main.name,
-                name_signature_email: email,
-                node_passphrase: &main.node_passphrase,
-                content_hash: &main.content_hash,
-                node_passphrase_signature: main.node_passphrase_signature.as_deref(),
-                signature_email: main.node_passphrase_signature.as_ref().map(|_| email),
-            },
-            related: payload
-                .related
-                .iter()
-                .map(|sealed| AlbumEntry::new(sealed, email))
-                .collect(),
         }
     }
 }
