@@ -143,11 +143,6 @@ impl HeightField {
     }
 
     #[inline]
-    pub fn is_clockwise(&self) -> bool {
-        self.header().clockwise != 0
-    }
-
-    #[inline]
     pub fn materials(&self) -> &[u8] {
         self.blob.section(self.header().materials)
     }

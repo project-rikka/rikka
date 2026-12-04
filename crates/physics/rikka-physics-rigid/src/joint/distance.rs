@@ -66,10 +66,6 @@ impl Distance {
         self.motor
     }
 
-    pub fn set_length(&mut self, length: f32) {
-        self.length = length;
-    }
-
     pub fn set_motor_speed(&mut self, speed: f32) {
         if let Some((motor_speed, _)) = &mut self.motor {
             *motor_speed = speed;

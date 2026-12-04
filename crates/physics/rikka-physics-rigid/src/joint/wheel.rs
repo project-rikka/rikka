@@ -32,15 +32,6 @@ impl Joint<Wheel> {
         self.params.axes.set_spring(Axis::LinearY, spring);
         self
     }
-
-    pub fn steering(mut self, spring: Spring, max_torque: f32) -> Self {
-        let axes = &mut self.params.axes;
-        if axes.motion(Axis::SwingY).is_locked() {
-            axes.set_motion(Axis::SwingY, Motion::Free);
-        }
-        axes.set_drive(Axis::SwingY, Drive::spring(spring).max_effort(max_torque));
-        self
-    }
 }
 
 impl rikka_file_format::Codec for Wheel {

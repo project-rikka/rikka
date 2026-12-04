@@ -143,16 +143,6 @@ impl Broadphase {
         self.trees[kind.index()].remove(proxy);
     }
 
-    pub fn set_kind(&mut self, proxy: u32, kind: ProxyKind) {
-        let info = self.info[proxy as usize];
-        if info.kind == kind {
-            return;
-        }
-        let fat = self.fat[proxy as usize];
-        self.destroy(proxy);
-        self.create(proxy, kind, fat, info.filter, info.owner, info.contacts);
-    }
-
     pub fn set_filter(&mut self, proxy: u32, filter: Filter) {
         self.info[proxy as usize].filter = filter;
         self.mark_moved(proxy);

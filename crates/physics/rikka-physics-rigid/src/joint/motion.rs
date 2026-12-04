@@ -25,10 +25,6 @@ impl Axis {
     pub(crate) fn index(self) -> usize {
         self as usize
     }
-
-    pub fn is_linear(self) -> bool {
-        self.index() < 3
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,14 +35,6 @@ pub enum Motion {
 }
 
 impl Motion {
-    pub fn from_bounds(lower: f32, upper: f32) -> Self {
-        if lower > upper {
-            Motion::Free
-        } else {
-            Motion::Limited { lower, upper }
-        }
-    }
-
     pub(crate) fn encode(self) -> (f32, f32) {
         match self {
             Motion::Free => (f32::INFINITY, f32::NEG_INFINITY),
@@ -72,10 +60,6 @@ impl Motion {
             Motion::Locked => Some((0.0, 0.0)),
             Motion::Limited { lower, upper } => Some((lower, upper)),
         }
-    }
-
-    pub(crate) fn is_locked(self) -> bool {
-        self.bounds().is_some_and(|(lower, upper)| lower == upper)
     }
 
     pub(crate) fn is_free(self) -> bool {

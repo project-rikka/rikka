@@ -117,10 +117,6 @@ impl Axes {
         Vec3::new(self.velocities[3], self.velocities[4], self.velocities[5])
     }
 
-    pub fn target_value(&self, axis: Axis) -> f32 {
-        self.targets[axis.index()]
-    }
-
     pub fn drive(&self, axis: Axis) -> Option<Drive> {
         self.drives.get(axis.index())
     }

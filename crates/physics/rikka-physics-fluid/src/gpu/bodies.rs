@@ -176,24 +176,6 @@ impl Bodies {
         Ok(id)
     }
 
-    pub(crate) fn remove(&mut self, compute: &Compute, id: BodyId) -> Result<()> {
-        let at = self
-            .list
-            .iter()
-            .position(|body| body.id == id)
-            .ok_or(Error::UnknownBody(id))?;
-        let sources: Vec<Option<(u32, u32)>> = self
-            .list
-            .iter()
-            .enumerate()
-            .filter(|&(index, _)| index != at)
-            .map(|(_, body)| Some((body.first_vertex, body.mesh.vertex_count())))
-            .collect();
-        self.regions.retain(|_, region| region.body != id);
-        self.list.remove(at);
-        self.rebuild(compute, &sources)
-    }
-
     pub(crate) fn add_region(
         &mut self,
         body: BodyId,
