@@ -39,6 +39,17 @@ bench_binary(
 )
 
 bench_binary(
+    name = "scene",
+    srcs = ["benches/scene.rs"],
+    crate_root = "benches/scene.rs",
+    deps = [
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-gpu",
+        "//crates/graphics/rikka-renderer",
+    ],
+)
+
+bench_binary(
     name = "materials",
     srcs = ["benches/materials.rs"],
     crate_root = "benches/materials.rs",

@@ -20,6 +20,7 @@ filegroup(
         "//benchmarks/physics:rigid",
         "//benchmarks/render:gpu",
         "//benchmarks/render:materials",
+        "//benchmarks/render:scene",
         "//benchmarks/text:fonts",
         "//benchmarks/text:paragraphs",
         "//benchmarks/text:raster",
