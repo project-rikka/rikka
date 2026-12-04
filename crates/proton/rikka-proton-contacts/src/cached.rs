@@ -47,14 +47,6 @@ impl ContactsClient {
         writer.batch.commit();
     }
 
-    pub fn forget_cached(&self) {
-        if let Some(cache) = self.cache() {
-            let mut batch = cache.batch();
-            batch.clear(&CONTACTS).clear(&EMAILS).clear(&GROUPS);
-            batch.commit();
-        }
-    }
-
     pub(crate) fn cache_contacts(&self, contacts: &[Contact]) {
         let Some(cache) = self.cache() else {
             return;

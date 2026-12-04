@@ -1,13 +1,10 @@
 use std::collections::HashMap;
 
-use crate::contact::Contact;
-use crate::identifier::ContactId;
 use crate::preparation::{PREF_PROPERTIES, prepare_for_saving};
 use crate::property::Property;
 use crate::vcard::{VCard, free_group_name};
 
 const SINGLE_VALUED: [&str; 7] = ["N", "BDAY", "ANNIVERSARY", "GENDER", "PRODID", "REV", "UID"];
-const PLACEHOLDER_NAMES: [&str; 2] = ["unknown", "<unknown>"];
 const FN: &str = "FN";
 const EMAIL: &str = "EMAIL";
 
@@ -144,72 +141,4 @@ fn same_value(current: &Property, candidate: &Property) -> bool {
 
 fn normalized(text: &str) -> String {
     text.trim().to_lowercase()
-}
-
-#[must_use]
-pub fn find_duplicates(contacts: &[Contact]) -> Vec<Vec<ContactId>> {
-    let mut parent: Vec<usize> = (0..contacts.len()).collect();
-    let mut first_by_key: HashMap<String, usize> = HashMap::new();
-
-    for (index, contact) in contacts.iter().enumerate() {
-        let name = normalized(contact.name());
-        let mut keys = Vec::new();
-        if !name.is_empty() && !PLACEHOLDER_NAMES.contains(&name.as_str()) {
-            keys.push(format!("name:{name}"));
-        }
-        for email in contact.emails() {
-            let address = normalized(email.email());
-            if !address.is_empty() {
-                keys.push(format!("email:{address}"));
-            }
-        }
-        for key in keys {
-            match first_by_key.get(&key) {
-                Some(other) => union(&mut parent, *other, index),
-                None => {
-                    first_by_key.insert(key, index);
-                }
-            }
-        }
-    }
-
-    let mut groups: Vec<(usize, Vec<ContactId>)> = Vec::new();
-    for (index, contact) in contacts.iter().enumerate() {
-        let root = find_root(&mut parent, index);
-        match groups
-            .iter_mut()
-            .find(|(group_root, _)| *group_root == root)
-        {
-            Some((_, members)) => members.push(contact.id().clone()),
-            None => groups.push((root, vec![contact.id().clone()])),
-        }
-    }
-
-    groups
-        .into_iter()
-        .map(|(_, members)| members)
-        .filter(|members| members.len() > 1)
-        .collect()
-}
-
-fn find_root(parent: &mut [usize], index: usize) -> usize {
-    let mut root = index;
-    while parent[root] != root {
-        root = parent[root];
-    }
-    let mut node = index;
-    while parent[node] != root {
-        let next = parent[node];
-        parent[node] = root;
-        node = next;
-    }
-    root
-}
-
-fn union(parent: &mut [usize], left: usize, right: usize) {
-    let left = find_root(parent, left);
-    let right = find_root(parent, right);
-    if left != right {
-        parent[right.max(left)] = right.min(left);
-    }
 }

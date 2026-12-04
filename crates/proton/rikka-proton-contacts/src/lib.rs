@@ -13,7 +13,6 @@ mod error;
 mod event;
 mod feed;
 mod group;
-mod group_draft;
 mod identifier;
 mod import;
 mod kt;
@@ -56,13 +55,12 @@ pub use event::{
     ContactBook, ContactChange, ContactEmailChange, ContactEvents, ContactModel, GroupChange,
 };
 pub use group::ContactGroup;
-pub use group_draft::GroupDraft;
 pub use identifier::{ContactEmailId, ContactId, GroupId};
 pub use import::parse_vcf;
 pub use kt::{
     KEY_VERIFICATION_ERROR, KtActivation, KtAvailability, KtStatus, KtVerdicts, KtVerification,
 };
-pub use merging::{find_duplicates, merge_vcards};
+pub use merging::merge_vcards;
 pub use opening::decrypt_cards;
 pub use outcome::ContactReply;
 pub use pinned_keys::PinnedKeys;

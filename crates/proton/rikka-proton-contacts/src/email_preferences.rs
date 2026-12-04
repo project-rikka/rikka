@@ -1,7 +1,6 @@
 use rikka_proton_api::base64;
 use rikka_proton_pgp::PublicKey;
 
-use crate::error::{Error, Result};
 use crate::property::Property;
 use crate::scheme::{MimeType, PgpScheme};
 use crate::vcard::VCard;
@@ -12,8 +11,6 @@ const ENCRYPT_UNTRUSTED: &str = "X-PM-ENCRYPT-UNTRUSTED";
 const SIGN: &str = "X-PM-SIGN";
 const SCHEME: &str = "X-PM-SCHEME";
 const MIME_TYPE: &str = "X-PM-MIMETYPE";
-const KEY_PREFIX: &str = "data:application/pgp-keys;base64,";
-const FIELDS: [&str; 6] = [KEY, ENCRYPT, ENCRYPT_UNTRUSTED, SIGN, SCHEME, MIME_TYPE];
 
 #[derive(Debug, Clone, Default)]
 pub struct EmailPreferences {
@@ -26,12 +23,6 @@ pub struct EmailPreferences {
 }
 
 impl EmailPreferences {
-    #[must_use]
-    pub fn from_card(card: &VCard, email: &str) -> Option<EmailPreferences> {
-        let group = card.email_group(email)?;
-        Some(EmailPreferences::for_group(card, group))
-    }
-
     #[must_use]
     pub fn for_group(card: &VCard, group: &str) -> EmailPreferences {
         let in_group = |name: &'static str| {
@@ -58,47 +49,6 @@ impl EmailPreferences {
             mime_type: in_group(MIME_TYPE)
                 .and_then(|property| MimeType::from_vcard(&property.text_value())),
         }
-    }
-
-    pub fn apply_to(&self, card: &mut VCard, email: &str) -> Result<()> {
-        let group = card
-            .email_group(email)
-            .map(str::to_owned)
-            .ok_or_else(|| Error::NoSuchEmail(email.to_owned()))?;
-
-        card.retain(|property| {
-            !(property.in_group(&group) && FIELDS.iter().any(|name| property.is(name)))
-        });
-
-        for (index, key) in self.pinned_keys.iter().enumerate() {
-            let exported = key.export()?;
-            card.push(
-                Property::raw(KEY, format!("{KEY_PREFIX}{}", base64::encode(exported)))
-                    .with_group(group.clone())
-                    .with_pref(u32::try_from(index + 1).unwrap_or(u32::MAX)),
-            );
-        }
-        let flags = [
-            (ENCRYPT, self.encrypt_to_pinned),
-            (ENCRYPT_UNTRUSTED, self.encrypt_to_untrusted),
-            (SIGN, self.sign),
-        ];
-        for (name, value) in flags {
-            if let Some(value) = value {
-                card.push(
-                    Property::text(name, if value { "true" } else { "false" })
-                        .with_group(group.clone()),
-                );
-            }
-        }
-        if let Some(scheme) = self.scheme {
-            card.push(Property::text(SCHEME, scheme.as_str()).with_group(group.clone()));
-        }
-        if self.mime_type == Some(MimeType::PlainText) {
-            card.push(Property::text(MIME_TYPE, MimeType::PlainText.as_str()).with_group(group));
-        }
-
-        Ok(())
     }
 }
 

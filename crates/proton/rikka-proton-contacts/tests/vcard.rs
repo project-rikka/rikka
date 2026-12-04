@@ -1,8 +1,4 @@
-use rikka_proton_contacts::{
-    Contact, ContactId, Error, Property, VCard, Version, find_duplicates, parse_vcf,
-    prepare_for_saving,
-};
-use serde_json::json;
+use rikka_proton_contacts::{Error, Property, VCard, Version, parse_vcf, prepare_for_saving};
 
 const RFC_6350_EXAMPLE: &str = "BEGIN:VCARD\r
 VERSION:4.0\r
@@ -164,34 +160,6 @@ fn save_groups_emails_and_sets_uid() {
                 Some("item2".to_owned())
             ),
         ]
-    );
-}
-
-#[test]
-fn mergeable_contacts_match_names_or_emails() {
-    let contact = |id: &str, name: &str, email: &str| -> Contact {
-        serde_json::from_value(json!({
-            "ID": id,
-            "Name": name,
-            "ContactEmails": [{"ID": format!("{id}-email"), "Email": email, "ContactID": id}]
-        }))
-        .unwrap()
-    };
-    let contacts = vec![
-        contact("a", "Jane Doe", "jane@example.com"),
-        contact("b", "jane doe", "other@example.com"),
-        contact("c", "Somebody", "OTHER@example.com"),
-        contact("d", "Unknown", "lonely@example.com"),
-        contact("e", "Unknown", "single@example.com"),
-    ];
-
-    assert_eq!(
-        find_duplicates(&contacts),
-        vec![vec![
-            ContactId::from("a"),
-            ContactId::from("b"),
-            ContactId::from("c")
-        ]]
     );
 }
 

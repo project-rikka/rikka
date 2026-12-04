@@ -170,11 +170,6 @@ impl ContactBook {
     pub fn groups(&self) -> impl Iterator<Item = &ContactGroup> {
         self.groups.values()
     }
-
-    #[must_use]
-    pub fn is_stale(&self) -> bool {
-        self.stale
-    }
 }
 
 impl ContactModel for ContactBook {
