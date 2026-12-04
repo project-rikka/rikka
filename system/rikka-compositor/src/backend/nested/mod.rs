@@ -70,7 +70,6 @@ pub(crate) struct Nested {
 enum Drawn {
     Presentable(Recorded),
     Unchanged,
-    Deferred,
     Busy,
 }
 
@@ -338,11 +337,6 @@ impl Nested {
         let frame = self.renderer.submitted_frame();
         let recorded = match drawn {
             Ok(Drawn::Presentable(recorded)) => recorded,
-            Ok(Drawn::Deferred) => {
-                parts.scenes.damage_whole(self.output);
-                parts.frames.request(self.output);
-                return self.undrawn(parts, frame);
-            }
             Ok(Drawn::Busy) => {
                 self.wanted = true;
                 self.retry();
@@ -466,7 +460,6 @@ fn record(
     let recorded = presenter.record_image(renderer, scene, image)?;
     Ok(match recorded.is_presentable() {
         true => Drawn::Presentable(recorded),
-        false if recorded.into_output().needs_full_redraw => Drawn::Deferred,
         false => Drawn::Unchanged,
     })
 }
