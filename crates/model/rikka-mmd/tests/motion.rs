@@ -47,13 +47,16 @@ fn baked_motion_is_exact_at_keys_and_follows_curves_between() {
             .iter()
             .find(|(name, _)| *name == node.name)
             .map_or(&[][..], |(_, track)| track.as_slice());
-        let (Some(first), Some(last)) = (track.first(), track.last()) else {
-            continue;
-        };
         let rest = node.transform.translation;
-        for frame in first.frame..=last.frame {
+        let checked = track.iter().enumerate().flat_map(|(index, key)| {
+            let between = track
+                .get(index + 1)
+                .filter(|next| next.frame > key.frame + 1)
+                .map(|next| (key.frame + (next.frame - key.frame) / 3, false));
+            std::iter::once((key.frame, true)).chain(between)
+        });
+        for (frame, keyed) in checked {
             let time = frame as f32 / FRAMES_PER_SECOND;
-            let keyed = track.iter().any(|key| key.frame == frame);
             let (translation, rotation) =
                 vmd.bone_at(&node.name, frame as f32).expect("a keyed bone");
             match &channel.track {

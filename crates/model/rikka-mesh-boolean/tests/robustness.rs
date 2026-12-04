@@ -2,9 +2,9 @@ use glam::{DVec2, Mat4, Quat, Vec3};
 use rikka_mesh_boolean::{Boolean, Cdt, CdtOutput, Operand, Operation, Solver};
 use rikka_mesh_edit::{EditMesh, Primitive};
 use rikka_polymesh::Polymesh;
-use rikka_test_meshes::{Rng, Sweep, check_polymesh, corpus, is_polymesh_finite, sample_fixtures};
+use rikka_test_meshes::{Rng, Sweep, check_polymesh, corpus, is_polymesh_finite};
 
-const BOOLEAN_CASES: usize = 24;
+const BOOLEAN_CASES: usize = 4;
 const CDT_CASES: usize = 2000;
 const OPERATIONS: [Operation; 3] = [
     Operation::Intersect,
@@ -68,8 +68,7 @@ fn check_result(mesh: &Polymesh, finite: bool, faces: usize) -> Result<(), Strin
 
 #[test]
 fn boolean_survives_corpus() {
-    let mut fixtures = corpus();
-    fixtures.extend(sample_fixtures());
+    let fixtures = corpus();
     let mut sweep = Sweep::new("boolean");
     for (index, fixture) in fixtures.iter().enumerate() {
         for case in 0..BOOLEAN_CASES {

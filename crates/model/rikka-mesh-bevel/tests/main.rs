@@ -6,6 +6,7 @@ mod options;
 mod oracle;
 mod profiles;
 mod regressions;
+mod robustness;
 mod support;
 mod tool;
 mod vertices;

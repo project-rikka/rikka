@@ -33,20 +33,6 @@ rikka_test(
     ],
 )
 
-rikka_test(
-    name = "large",
-    compile_data = [
-        "assets/avatar.vrm",
-    ],
-    large = True,
-    deps = [
-        ":rikka-vrm",
-        "//crates/model/rikka-gltf",
-        "//crates/model/rikka-model-core",
-        "@crates//:serde_json",
-    ],
-)
-
 filegroup(
     name = "assets",
     srcs = glob(["assets/**"]),

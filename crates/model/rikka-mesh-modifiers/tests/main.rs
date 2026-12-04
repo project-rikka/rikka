@@ -7,6 +7,7 @@ mod decimate;
 mod deform;
 mod displace;
 mod mirror;
+mod robustness;
 mod shrinkwrap;
 mod solidify;
 mod stack;

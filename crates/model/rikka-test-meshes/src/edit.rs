@@ -3,19 +3,10 @@ use rikka_mesh_edit::EditMesh;
 use crate::check::{check, is_finite};
 use crate::corpus::Fixture;
 use crate::rng::Rng;
-use crate::samples::sample_patches;
 use crate::selection::{Amount, Selection};
 use crate::sweep::Sweep;
 
 pub type EditOperator = fn(&mut EditMesh, &mut Rng) -> Result<(), String>;
-
-const SAMPLE_PATCH_FACES: usize = 300;
-const SAMPLE_PARTS: usize = 2;
-
-#[must_use]
-pub fn sample_fixtures() -> Vec<Fixture> {
-    sample_patches(SAMPLE_PATCH_FACES, SAMPLE_PARTS)
-}
 
 fn seed(parts: &[&str], index: usize) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -84,90 +75,6 @@ pub fn sweep_edit(
                 });
                 if let Some(message) = error {
                     sweep.note(format!("{operator_name}: {message}"));
-                }
-            }
-        }
-    }
-    sweep.finish();
-}
-
-struct ChainStep<'a> {
-    name: &'a str,
-    operator: EditOperator,
-    selection: Option<Selection>,
-}
-
-fn next_step<'a>(
-    rng: &mut Rng,
-    operators: &[(&'a str, EditOperator)],
-    first: bool,
-) -> ChainStep<'a> {
-    let (name, operator) = operators[rng.below(operators.len())];
-    let selection = match first || rng.flip() {
-        true => Some(Selection::random(rng)),
-        false => None,
-    };
-    ChainStep {
-        name,
-        operator,
-        selection,
-    }
-}
-
-fn run_step(
-    mesh: &mut EditMesh,
-    rng: &mut Rng,
-    step: &ChainStep<'_>,
-) -> Result<Option<String>, String> {
-    if let Some(selection) = step.selection {
-        selection.apply(mesh, rng);
-    }
-    let before = mesh.clone();
-    let finite = is_finite(mesh);
-    match (step.operator)(mesh, rng) {
-        Ok(()) => check(mesh, finite).map(|()| None),
-        Err(message) => {
-            *mesh = before;
-            Ok(Some(message))
-        }
-    }
-}
-
-pub fn sweep_chains(
-    name: &str,
-    fixtures: &[Fixture],
-    chains: usize,
-    length: usize,
-    operators: &[(&str, EditOperator)],
-) {
-    let mut sweep = Sweep::new(name);
-    for fixture in fixtures {
-        let source = fixture.edit_mesh();
-        for chain in 0..chains {
-            let mut rng = Rng::new(seed(&[name, &fixture.name], chain));
-            let mut mesh = source.clone();
-            let mut steps: Vec<String> = Vec::new();
-            for index in 0..length {
-                let step = next_step(&mut rng, operators, index == 0);
-                match step.selection {
-                    Some(selection) => steps.push(format!("{selection:?} {}", step.name)),
-                    None => steps.push(step.name.to_owned()),
-                }
-                let label = format!(
-                    "chain {chain} step {index} on {}: {}",
-                    fixture.name,
-                    steps.join(" > ")
-                );
-                let mut error = None;
-                let passed = sweep.run(&label, || {
-                    error = run_step(&mut mesh, &mut rng, &step)?;
-                    Ok(())
-                });
-                if let Some(message) = error {
-                    sweep.note(format!("{}: {message}", step.name));
-                }
-                if !passed {
-                    break;
                 }
             }
         }

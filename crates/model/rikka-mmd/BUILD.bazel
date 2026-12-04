@@ -46,16 +46,6 @@ rikka_test(
     ],
 )
 
-rikka_test(
-    name = "large",
-    compile_data = _TEST_ASSETS,
-    large = True,
-    deps = [
-        ":rikka-mmd",
-        "//crates/model/rikka-model-core",
-    ],
-)
-
 filegroup(
     name = "assets",
     srcs = glob(["assets/**"]),

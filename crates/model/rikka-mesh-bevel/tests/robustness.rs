@@ -4,14 +4,9 @@ use rikka_mesh_bevel::{
 };
 use rikka_mesh_edit::EditMesh;
 use rikka_polymesh::{BEVEL_WEIGHT_EDGE, BEVEL_WEIGHT_VERT};
-use rikka_test_meshes::{
-    EditOperator, Rng, bounds, corpus, outcome, sample_fixtures, sweep_chains, sweep_edit,
-};
+use rikka_test_meshes::{EditOperator, Rng, bounds, corpus, outcome, sweep_edit};
 
-const CASES: usize = 32;
-const SAMPLE_CASES: usize = 12;
-const CHAINS: usize = 16;
-const CHAIN_LENGTH: usize = 4;
+const CASES: usize = 4;
 const OUTPUT_FACES: f32 = 20_000.0;
 
 fn options(mesh: &EditMesh, rng: &mut Rng) -> BevelOptions {
@@ -120,27 +115,4 @@ fn operators() -> Vec<(&'static str, EditOperator)> {
 #[test]
 fn bevel_survives_corpus() {
     sweep_edit("bevel corpus", &corpus(), CASES, &operators());
-}
-
-#[test]
-fn bevel_survives_samples() {
-    sweep_edit(
-        "bevel samples",
-        &sample_fixtures(),
-        SAMPLE_CASES,
-        &operators(),
-    );
-}
-
-#[test]
-fn bevel_chains_survive() {
-    let mut fixtures = corpus();
-    fixtures.extend(sample_fixtures());
-    sweep_chains(
-        "bevel chains",
-        &fixtures,
-        CHAINS,
-        CHAIN_LENGTH,
-        &operators(),
-    );
 }

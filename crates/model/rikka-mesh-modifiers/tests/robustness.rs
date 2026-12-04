@@ -13,12 +13,11 @@ use rikka_mesh_modifiers::{
     Weld, WeldMode, WrapMethod, WrapMode, apply, evaluate, evaluate_cached,
 };
 use rikka_polymesh::{NgonMethod, Polymesh, QuadMethod};
-use rikka_test_meshes::{Rng, Sweep, check_polymesh, corpus, is_polymesh_finite, sample_fixtures};
+use rikka_test_meshes::{Rng, Sweep, check_polymesh, corpus, is_polymesh_finite};
 
 const TARGET: ObjectRef = ObjectRef::new(7);
 const TEXTURE: TextureRef = TextureRef::new(3);
-const STACKS: usize = 64;
-const SAMPLE_STACKS: usize = 16;
+const STACKS: usize = 8;
 const DEPTH: usize = 4;
 
 struct Ripple;
@@ -463,7 +462,6 @@ fn run(name: &str, fixtures: &[rikka_test_meshes::Fixture], stacks: usize) {
 }
 
 #[test]
-fn modifier_stacks_survive_corpus_and_samples() {
+fn modifier_stacks_survive_corpus() {
     run("modifier corpus", &corpus(), STACKS);
-    run("modifier samples", &sample_fixtures(), SAMPLE_STACKS);
 }

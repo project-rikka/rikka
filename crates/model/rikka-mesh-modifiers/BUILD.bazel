@@ -27,20 +27,9 @@ rikka_test(
         ":rikka-mesh-modifiers",
         "//crates/foundation/rikka-file-format",
         "//crates/model/rikka-polymesh",
+        "//crates/model/rikka-test-meshes",
         "@crates//:glam",
         "@crates//:serde",
         "@crates//:serde_json",
-    ],
-)
-
-rikka_test(
-    name = "large",
-    large = True,
-    limit = 180,
-    deps = [
-        ":rikka-mesh-modifiers",
-        "//crates/model/rikka-polymesh",
-        "//crates/model/rikka-test-meshes",
-        "@crates//:glam",
     ],
 )

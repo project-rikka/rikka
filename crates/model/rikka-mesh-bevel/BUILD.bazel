@@ -19,18 +19,7 @@ rikka_test(
         ":rikka-mesh-bevel",
         "//crates/model/rikka-mesh-edit",
         "//crates/model/rikka-polymesh",
-        "@crates//:glam",
-    ],
-)
-
-rikka_test(
-    name = "large",
-    large = True,
-    limit = 180,
-    deps = [
-        ":rikka-mesh-bevel",
-        "//crates/model/rikka-mesh-edit",
-        "//crates/model/rikka-polymesh",
         "//crates/model/rikka-test-meshes",
+        "@crates//:glam",
     ],
 )
