@@ -20,6 +20,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-nix-edit",
+        "//crates/foundation/rikka-test-property",
         "//crates/nix/rikka-test-nixfmt",
     ],
 )
