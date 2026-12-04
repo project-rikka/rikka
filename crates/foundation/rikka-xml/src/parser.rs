@@ -76,11 +76,11 @@ impl<'a> Parser<'a> {
             self.position += open;
             let markup = self.rest();
             if markup.starts_with("<!--") {
-                self.skip_past("-->", Markup::Comment)?;
+                self.skip_past("<!--", "-->", Markup::Comment)?;
             } else if let Some(data) = markup.strip_prefix("<![CDATA[") {
                 self.character_data(data)?;
             } else if markup.starts_with("<?") {
-                self.skip_past("?>", Markup::ProcessingInstruction)?;
+                self.skip_past("<?", "?>", Markup::ProcessingInstruction)?;
             } else if markup.starts_with("<!") {
                 self.declaration()?;
             } else if markup.starts_with("</") {
@@ -123,9 +123,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn skip_past(&mut self, terminator: &str, markup: Markup) -> Result<()> {
-        self.position = match self.rest().find(terminator) {
-            Some(offset) => self.position + offset + terminator.len(),
+    fn skip_past(&mut self, opener: &str, terminator: &str, markup: Markup) -> Result<()> {
+        self.position = match self.rest()[opener.len()..].find(terminator) {
+            Some(offset) => self.position + opener.len() + offset + terminator.len(),
             None => {
                 self.tolerate(self.position, |at| Error::Unterminated { markup, at })?;
                 self.source.len()
@@ -139,9 +139,9 @@ impl<'a> Parser<'a> {
         let close = rest.find('>');
         match rest.find('[') {
             Some(subset) if close.is_none_or(|close| subset < close) => {
-                self.skip_past("]>", Markup::Declaration)
+                self.skip_past("<!", "]>", Markup::Declaration)
             }
-            _ => self.skip_past(">", Markup::Declaration),
+            _ => self.skip_past("<!", ">", Markup::Declaration),
         }
     }
 
@@ -277,7 +277,7 @@ impl<'a> Parser<'a> {
                 return Ok(TagEnd::Open);
             }
             let Some((key, value, consumed)) = self.attribute(trimmed)? else {
-                self.skip_past(">", Markup::Tag)?;
+                self.skip_past("", ">", Markup::Tag)?;
                 return Ok(TagEnd::Dropped);
             };
             if !key.is_empty() {
