@@ -6,21 +6,9 @@ use serde::Deserialize;
 #[serde(rename_all = "PascalCase")]
 pub struct UndoToken {
     #[serde(default)]
-    token: String,
+    pub token: String,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    valid_until: Timestamp,
-}
-
-impl UndoToken {
-    #[must_use]
-    pub fn token(&self) -> &str {
-        &self.token
-    }
-
-    #[must_use]
-    pub fn valid_until(&self) -> Timestamp {
-        self.valid_until
-    }
+    pub valid_until: Timestamp,
 }
 
 #[derive(Debug, Clone, Default)]

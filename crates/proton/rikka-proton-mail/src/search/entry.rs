@@ -23,14 +23,14 @@ pub(crate) struct Entry {
 
 impl Entry {
     pub(crate) fn new(metadata: MessageMetadata, content: Option<String>) -> Entry {
-        let subject = normalize(metadata.subject());
-        let senders = normalized_addresses(std::slice::from_ref(metadata.sender()));
+        let subject = normalize(&metadata.subject);
+        let senders = normalized_addresses(std::slice::from_ref(&metadata.sender));
         let recipients = normalized_addresses(
             &metadata
-                .to()
+                .to
                 .iter()
-                .chain(metadata.cc())
-                .chain(metadata.bcc())
+                .chain(&metadata.cc)
+                .chain(&metadata.bcc)
                 .cloned()
                 .collect::<Vec<_>>(),
         );

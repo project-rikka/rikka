@@ -76,33 +76,33 @@ pub struct OpenedMessage {
 impl OpenedMessage {
     #[must_use]
     pub fn from_message(message: &Message, decrypted: &DecryptedMessage) -> OpenedMessage {
-        let metadata = message.metadata();
+        let metadata = &message.metadata;
         OpenedMessage {
-            id: metadata.id().clone(),
-            address: metadata.address_id().clone(),
-            subject: metadata.subject().to_owned(),
-            sender: Person::from_address(metadata.sender()),
-            to: metadata.to().iter().map(Person::from_address).collect(),
-            cc: metadata.cc().iter().map(Person::from_address).collect(),
-            bcc: metadata.bcc().iter().map(Person::from_address).collect(),
+            id: metadata.id.clone(),
+            address: metadata.address_id.clone(),
+            subject: metadata.subject.to_owned(),
+            sender: Person::from_address(&metadata.sender),
+            to: metadata.to.iter().map(Person::from_address).collect(),
+            cc: metadata.cc.iter().map(Person::from_address).collect(),
+            bcc: metadata.bcc.iter().map(Person::from_address).collect(),
             reply_to: metadata
-                .reply_tos()
+                .reply_tos
                 .iter()
                 .map(Person::from_address)
                 .collect(),
-            time: metadata.time(),
-            unread: metadata.is_unread(),
+            time: metadata.time,
+            unread: metadata.unread,
             starred: metadata.is_starred(),
             draft: metadata.is_draft(),
             words: decode(decrypted.mime_type(), decrypted.bytes()),
             signature: Verification::from_status(decrypted.signature()),
             files: message
-                .attachments()
+                .attachments
                 .iter()
                 .map(MessageAttachment::from_attachment)
                 .collect(),
-            labels: metadata.label_ids().to_vec(),
-            external: metadata.external_id().map(str::to_owned),
+            labels: metadata.label_ids.to_vec(),
+            external: metadata.external_id.as_deref().map(str::to_owned),
         }
     }
 

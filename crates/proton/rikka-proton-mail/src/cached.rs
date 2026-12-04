@@ -33,13 +33,13 @@ pub(crate) fn cache_labels(cache: &Cache, kind: LabelType, labels: &[Label]) {
 }
 
 pub(crate) fn apply(cache: &Cache, event: &Event) {
-    if event.refresh().includes_mail() {
+    if event.refresh.includes_mail() {
         clear(cache);
         return;
     }
 
     let mut batch = cache.batch();
-    for change in event.messages() {
+    for change in &event.messages {
         match (change.action(), change.message()) {
             (EventAction::Delete, _) | (_, None) => {
                 batch.remove(&MESSAGES, change.id().as_str());
@@ -49,7 +49,7 @@ pub(crate) fn apply(cache: &Cache, event: &Event) {
             }
         }
     }
-    for change in event.conversations() {
+    for change in &event.conversations {
         match (change.action(), change.conversation()) {
             (EventAction::Delete, _) | (_, None) => {
                 batch.remove(&CONVERSATIONS, change.id().as_str());
@@ -64,26 +64,26 @@ pub(crate) fn apply(cache: &Cache, event: &Event) {
             continue;
         };
         let mut changed = false;
-        for change in event.labels() {
+        for change in &event.labels {
             let before = cached_labels.len();
-            cached_labels.retain(|label| label.id() != change.id());
+            cached_labels.retain(|label| &label.id != change.id());
             changed |= cached_labels.len() != before;
             if let Some(label) = change
                 .label()
-                .filter(|label| change.action() != EventAction::Delete && label.kind() == *kind)
+                .filter(|label| change.action() != EventAction::Delete && label.kind == *kind)
             {
                 cached_labels.push(label.clone());
                 changed = true;
             }
         }
         if changed {
-            cached_labels.sort_by_key(Label::order);
+            cached_labels.sort_by_key(|label| label.order);
             batch.put(&LABELS, &kind.number().to_string(), cached_labels);
         }
     }
     for (collection, counts) in [
-        (MESSAGE_COUNTS, event.message_counts()),
-        (CONVERSATION_COUNTS, event.conversation_counts()),
+        (MESSAGE_COUNTS, event.message_counts.as_deref()),
+        (CONVERSATION_COUNTS, event.conversation_counts.as_deref()),
     ] {
         if let Some(counts) = counts {
             batch.put(&COUNTS, collection, counts.to_vec());

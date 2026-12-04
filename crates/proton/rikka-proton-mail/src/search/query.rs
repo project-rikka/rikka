@@ -115,16 +115,16 @@ impl SearchQuery {
         if self
             .address
             .as_ref()
-            .is_some_and(|address| metadata.address_id() != address)
+            .is_some_and(|address| &metadata.address_id != address)
         {
             return false;
         }
-        let expiry = metadata.expiration_time();
+        let expiry = metadata.expiration_time;
         if expiry > Timestamp::UNIX_EPOCH && expiry <= now {
             return false;
         }
-        if self.begin.is_some_and(|begin| metadata.time() < begin)
-            || self.end.is_some_and(|end| metadata.time() > end)
+        if self.begin.is_some_and(|begin| metadata.time < begin)
+            || self.end.is_some_and(|end| metadata.time > end)
         {
             return false;
         }
@@ -152,14 +152,11 @@ impl SearchQuery {
         }
         if self
             .attachments
-            .is_some_and(|has_attachments| (metadata.attachment_count() > 0) != has_attachments)
+            .is_some_and(|has_attachments| (metadata.attachment_count > 0) != has_attachments)
         {
             return false;
         }
-        if self
-            .unread
-            .is_some_and(|unread| metadata.is_unread() != unread)
-        {
+        if self.unread.is_some_and(|unread| metadata.unread != unread) {
             return false;
         }
         true

@@ -83,11 +83,11 @@ impl SearchIndex {
     pub fn insert(&mut self, metadata: MessageMetadata, text: Option<&str>) {
         let content = text.map(normalize);
         self.entries
-            .insert(metadata.id().clone(), Entry::new(metadata, content));
+            .insert(metadata.id.clone(), Entry::new(metadata, content));
     }
 
     pub fn index(&mut self, message: &Message, decrypted: &DecryptedMessage) {
-        self.insert(message.metadata().clone(), Some(decrypted.content().text()));
+        self.insert(message.metadata.clone(), Some(decrypted.content().text()));
     }
 
     pub fn remove(&mut self, id: &MessageId) -> bool {
@@ -97,7 +97,7 @@ impl SearchIndex {
     pub fn apply(&mut self, event: &Event) -> Vec<MessageId> {
         let mut needs_content = Vec::new();
 
-        for change in event.messages() {
+        for change in &event.messages {
             let id = change.id();
             match change.action() {
                 EventAction::Delete => {
@@ -142,7 +142,7 @@ impl SearchIndex {
             .collect();
 
         results.sort_by(|left, right| {
-            let ordering = (left.time(), left.order()).cmp(&(right.time(), right.order()));
+            let ordering = (left.time, left.order).cmp(&(right.time, right.order));
             match query.is_oldest_first() {
                 true => ordering,
                 false => ordering.reverse(),
@@ -191,7 +191,7 @@ impl SearchIndex {
                 .entries
                 .into_iter()
                 .map(Entry::from_stored)
-                .map(|entry| (entry.metadata().id().clone(), entry))
+                .map(|entry| (entry.metadata().id.clone(), entry))
                 .collect(),
             progress: serialized.progress,
         })

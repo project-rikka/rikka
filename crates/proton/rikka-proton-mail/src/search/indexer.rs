@@ -6,7 +6,7 @@ use futures_util::stream::{self, StreamExt};
 use crate::client::MailClient;
 use crate::error::Result;
 use crate::identifier::MessageId;
-use crate::message::{Message, MessageMetadata};
+use crate::message::Message;
 use crate::search::index::{Cursor, SearchIndex};
 use crate::sort::Sort;
 use crate::system_label::SystemLabel;
@@ -65,8 +65,8 @@ impl Indexer {
             return Ok(IndexStep::Done);
         };
         let cursor = Cursor {
-            time: oldest.time(),
-            id: oldest.id().clone(),
+            time: oldest.time,
+            id: oldest.id.clone(),
         };
         if index.cursor() == Some(&cursor) {
             index.finish();
@@ -76,7 +76,7 @@ impl Indexer {
         let is_last_page = page.len() < self.batch as usize;
         let unindexed: Vec<MessageId> = page
             .iter()
-            .map(MessageMetadata::id)
+            .map(|metadata| &metadata.id)
             .filter(|id| !index.has_content(id))
             .cloned()
             .collect();
@@ -156,7 +156,7 @@ impl Indexer {
 
         let count = decrypted.len();
         for (message, text) in decrypted {
-            index.insert(message.metadata().clone(), text.as_deref());
+            index.insert(message.metadata.clone(), text.as_deref());
         }
         count
     }

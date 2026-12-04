@@ -54,7 +54,7 @@ async fn draft_body_encrypted_and_signed_by_sender() {
 
     assert_eq!(created.sender().address(), EMAIL);
     assert_eq!(created.sender().name(), "Tester");
-    assert!(created.body().starts_with("-----BEGIN PGP MESSAGE-----"));
+    assert!(created.body.starts_with("-----BEGIN PGP MESSAGE-----"));
 
     let decrypted = signed
         .client

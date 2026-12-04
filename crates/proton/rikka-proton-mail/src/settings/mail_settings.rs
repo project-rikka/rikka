@@ -121,27 +121,20 @@ impl AutoResponder {
 #[serde(default)]
 pub struct Toolbar {
     #[serde(rename = "IsCustom")]
-    custom: bool,
+    pub custom: bool,
     #[serde(rename = "Actions")]
-    actions: Vec<ToolbarAction>,
-}
-
-impl Toolbar {
-    #[must_use]
-    pub fn actions(&self) -> &[ToolbarAction] {
-        &self.actions
-    }
+    pub actions: Vec<ToolbarAction>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MobileSettings {
     #[serde(rename = "ListToolbar")]
-    list: Toolbar,
+    pub list: Toolbar,
     #[serde(rename = "MessageToolbar")]
-    message: Toolbar,
+    pub message: Toolbar,
     #[serde(rename = "ConversationToolbar")]
-    conversation: Toolbar,
+    pub conversation: Toolbar,
 }
 
 impl MobileSettings {
@@ -160,21 +153,6 @@ impl MobileSettings {
             message: custom(message.into_iter().collect()),
             conversation: custom(conversation.into_iter().collect()),
         }
-    }
-
-    #[must_use]
-    pub fn list(&self) -> &Toolbar {
-        &self.list
-    }
-
-    #[must_use]
-    pub fn message(&self) -> &Toolbar {
-        &self.message
-    }
-
-    #[must_use]
-    pub fn conversation(&self) -> &Toolbar {
-        &self.conversation
     }
 }
 

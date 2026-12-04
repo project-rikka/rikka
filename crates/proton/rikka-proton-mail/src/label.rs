@@ -37,70 +37,30 @@ impl LabelType {
 #[serde(rename_all = "PascalCase")]
 pub struct Label {
     #[serde(rename = "ID", default)]
-    id: LabelId,
+    pub id: LabelId,
     #[serde(rename = "ParentID", default, skip_serializing_if = "Option::is_none")]
-    parent_id: Option<LabelId>,
+    pub parent_id: Option<LabelId>,
     #[serde(default)]
-    name: String,
+    pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    path: Option<String>,
+    pub path: Option<String>,
     #[serde(default)]
-    color: String,
+    pub color: String,
     #[serde(rename = "Type", default)]
-    kind: LabelType,
+    pub kind: LabelType,
     #[serde(default)]
-    order: i32,
+    pub order: i32,
     #[serde(default, with = "rikka_proton_api::flag")]
-    notify: bool,
+    pub notify: bool,
     #[serde(default, with = "rikka_proton_api::flag")]
-    display: bool,
+    pub display: bool,
     #[serde(default, with = "rikka_proton_api::flag")]
-    sticky: bool,
+    pub sticky: bool,
     #[serde(default, with = "rikka_proton_api::flag")]
-    expanded: bool,
+    pub expanded: bool,
 }
 
 impl Label {
-    #[must_use]
-    pub fn id(&self) -> &LabelId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn parent_id(&self) -> Option<&LabelId> {
-        self.parent_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    #[must_use]
-    pub fn path(&self) -> Option<&str> {
-        self.path.as_deref()
-    }
-
-    #[must_use]
-    pub fn color(&self) -> &str {
-        &self.color
-    }
-
-    #[must_use]
-    pub fn kind(&self) -> LabelType {
-        self.kind
-    }
-
-    #[must_use]
-    pub fn order(&self) -> i32 {
-        self.order
-    }
-
-    #[must_use]
-    pub fn notifies(&self) -> bool {
-        self.notify
-    }
-
     #[must_use]
     pub fn system(&self) -> Option<SystemLabel> {
         match self.kind {

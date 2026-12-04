@@ -11,7 +11,7 @@ impl MailClient {
         self.api()
             .post(UNDO)
             .json(&UndoRequest {
-                token: token.token(),
+                token: &token.token,
             })
             .send_unit()
             .await?;

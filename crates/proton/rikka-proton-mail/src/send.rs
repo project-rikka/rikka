@@ -217,7 +217,7 @@ impl SendBuilder {
 
     async fn load_draft_attachments(&self, with_data: bool) -> Result<Vec<AttachmentFile>> {
         let draft = self.client.message(&self.message).await?;
-        stream::iter(draft.attachments().to_vec())
+        stream::iter(draft.attachments.to_vec())
             .map(|attachment| {
                 let client = self.client.clone();
                 async move {

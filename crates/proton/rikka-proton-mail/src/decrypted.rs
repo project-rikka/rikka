@@ -26,7 +26,7 @@ impl DecryptedMessage {
 
         DecryptedMessage {
             id: message.id().clone(),
-            mime_type: message.mime_type().clone(),
+            mime_type: message.mime_type.clone(),
             signature,
             body: plaintext.into_data(),
             mime,

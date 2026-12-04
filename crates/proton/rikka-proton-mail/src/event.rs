@@ -23,81 +23,31 @@ change!(AddressEvent, AddressId, address, Address, "Address");
 #[serde(rename_all = "PascalCase")]
 pub struct Event {
     #[serde(rename = "EventID", default)]
-    id: EventId,
+    pub id: EventId,
     #[serde(default)]
-    refresh: Refresh,
+    pub refresh: Refresh,
     #[serde(default, deserialize_with = "rikka_proton_api::flag::deserialize")]
-    more: bool,
+    pub more: bool,
     #[serde(default)]
-    messages: Vec<MessageEvent>,
+    pub messages: Vec<MessageEvent>,
     #[serde(default)]
-    conversations: Vec<ConversationEvent>,
+    pub conversations: Vec<ConversationEvent>,
     #[serde(default)]
-    labels: Vec<LabelEvent>,
+    pub labels: Vec<LabelEvent>,
     #[serde(default)]
-    addresses: Vec<AddressEvent>,
+    pub addresses: Vec<AddressEvent>,
     #[serde(default)]
-    message_counts: Option<Vec<LabelCount>>,
+    pub message_counts: Option<Vec<LabelCount>>,
     #[serde(default)]
-    conversation_counts: Option<Vec<LabelCount>>,
+    pub conversation_counts: Option<Vec<LabelCount>>,
     #[serde(default)]
-    used_space: Option<i64>,
+    pub used_space: Option<i64>,
 }
 
 impl Event {
     #[must_use]
-    pub fn id(&self) -> &EventId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn refresh(&self) -> Refresh {
-        self.refresh
-    }
-
-    #[must_use]
     pub fn needs_refresh(&self) -> bool {
         !self.refresh.is_none()
-    }
-
-    #[must_use]
-    pub fn has_more(&self) -> bool {
-        self.more
-    }
-
-    #[must_use]
-    pub fn messages(&self) -> &[MessageEvent] {
-        &self.messages
-    }
-
-    #[must_use]
-    pub fn conversations(&self) -> &[ConversationEvent] {
-        &self.conversations
-    }
-
-    #[must_use]
-    pub fn labels(&self) -> &[LabelEvent] {
-        &self.labels
-    }
-
-    #[must_use]
-    pub fn addresses(&self) -> &[AddressEvent] {
-        &self.addresses
-    }
-
-    #[must_use]
-    pub fn message_counts(&self) -> Option<&[LabelCount]> {
-        self.message_counts.as_deref()
-    }
-
-    #[must_use]
-    pub fn conversation_counts(&self) -> Option<&[LabelCount]> {
-        self.conversation_counts.as_deref()
-    }
-
-    #[must_use]
-    pub fn used_space(&self) -> Option<i64> {
-        self.used_space
     }
 
     #[must_use]
