@@ -1,7 +1,7 @@
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use rikka_archive::{Archive, ArchiveWriter, CreateOptions, Error, ExtractOptions, Format};
+use rikka_archive::{Archive, ArchiveWriter, CreateOptions, Error, Format};
 
 const ALPHABET: [char; 4] = ['a', '.', '/', '\\'];
 const ABOVE: [&str; 4] = ["w", "x", "y", "out"];
@@ -72,29 +72,26 @@ impl Nest {
 }
 
 pub(crate) fn entry_names_stay_inside(longest: u32) {
-    let names: Vec<String> = every_string(0..=longest).collect();
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    for name in &names {
+    let nest = Nest::new();
+    for name in every_string(0..=longest) {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         zip.start_file(name.as_str(), zip::write::SimpleFileOptions::default())
             .unwrap();
-    }
-    let mut archive = Archive::from_bytes(zip.finish().unwrap().into_inner()).unwrap();
-    assert_eq!(archive.len(), names.len());
-    let nest = Nest::new();
-    for (index, name) in names.iter().enumerate() {
-        let parts = components(name);
+        let packed = Cursor::new(zip.finish().unwrap().into_inner());
+        let mut archive = Archive::from_reader(packed).unwrap();
+        assert_eq!(archive.len(), 1);
+        let parts = components(&name);
         let safe = !parts.is_empty() && !parts.contains(&"..");
-        let result = archive.extract_entries(nest.out(), &[index], ExtractOptions::new());
-        match (safe, result) {
+        match (safe, archive.extract(nest.out())) {
             (true, Ok(_)) => {
                 assert!(
                     nest.out().join(parts.join("/")).symlink_metadata().is_ok(),
                     "{name:?} was not written where it names"
                 );
-                nest.assert_nothing_escaped(name);
+                nest.assert_nothing_escaped(&name);
                 nest.clear();
             }
-            (false, Err(Error::UnsafeEntryPath(_))) => nest.assert_nothing_escaped(name),
+            (false, Err(Error::UnsafeEntryPath(_))) => nest.assert_nothing_escaped(&name),
             (_, result) => panic!("{name:?} (safe: {safe}) extracted as {result:?}"),
         }
     }
@@ -120,23 +117,21 @@ fn resolves_inside(depth: usize, target: &str) -> bool {
 
 pub(crate) fn link_targets_stay_inside(longest: u32) {
     let directory = tempfile::tempdir().unwrap();
-    let targets: Vec<String> = every_string(1..=longest).collect();
+    let path = directory.path().join("link.tar");
     for (depth, folder) in LINK_FOLDERS.into_iter().enumerate() {
-        let path = directory.path().join(format!("links{depth}.tar"));
-        let mut writer =
-            ArchiveWriter::create_as(&path, Format::Tar, CreateOptions::new()).unwrap();
-        for (index, target) in targets.iter().enumerate() {
+        let nest = Nest::new();
+        for (index, target) in every_string(1..=longest).enumerate() {
+            let target = target.as_str();
+            let mut writer =
+                ArchiveWriter::create_as(&path, Format::Tar, CreateOptions::new()).unwrap();
             writer
                 .add_symlink(&format!("{folder}l{index}"), target)
                 .unwrap();
-        }
-        writer.finish().unwrap();
-        let mut archive = Archive::open(&path).unwrap();
-        let nest = Nest::new();
-        for (index, target) in targets.iter().enumerate() {
+            writer.finish().unwrap();
+            let mut archive = Archive::open(&path).unwrap();
             let link = nest.out().join(format!("{folder}l{index}"));
             let plain = !target.starts_with(['/', '\\']) && !components(target).contains(&"..");
-            match archive.extract_entries(nest.out(), &[index], ExtractOptions::new()) {
+            match archive.extract(nest.out()) {
                 Ok(_) => {
                     assert!(
                         resolves_inside(depth, target),
