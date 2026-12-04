@@ -98,7 +98,11 @@ impl MaterialGraphs for Animate {
                     prop.material_class(index)
                 }))
             }
-            Subject::Emitter(_) | Subject::Camera | Subject::Look | Subject::Wind => None,
+            Subject::Emitter(_)
+            | Subject::Camera
+            | Subject::Look
+            | Subject::Wind
+            | Subject::Sound(_) => None,
         }
     }
 

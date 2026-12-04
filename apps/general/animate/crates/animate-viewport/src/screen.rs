@@ -7,6 +7,7 @@ use animate_cloth::Brush;
 use animate_fluid::EmitterId;
 use animate_motion::Take;
 use animate_sheet::Lane;
+use animate_sound::TrackId;
 use animate_stage::{Aiming, Lens, Local, Nudge, Pending, SharedStage, Space, Stage, nudged};
 use animate_timeline::Timeline;
 use animate_transport::Transport;
@@ -25,6 +26,7 @@ use crate::fluid::{self, Gizmo};
 use crate::handles::{self, Handle, Layout, Offer, Target};
 use crate::overlay::{self, Lettering};
 use crate::prop::{self, PropGizmo};
+use crate::speaker::{SpeakerGizmo, SpeakerMark, Speakers};
 use crate::wind::{self, Grip};
 
 #[derive(Clone, Debug)]
@@ -78,6 +80,7 @@ pub enum Aim {
     Camera,
     Wind,
     Prop(PropRole),
+    Speaker(TrackId),
 }
 
 pub struct Screen {
@@ -87,6 +90,7 @@ pub struct Screen {
     timeline: Timeline,
     aim: Aim,
     marked: Option<Marked>,
+    speakers: Vec<SpeakerMark>,
     resolution: Resolution,
     lettering: Lettering,
     on_gesture: Handler<(Gesture,)>,
@@ -102,6 +106,7 @@ pub struct ScreenState {
     gizmo: Gizmo,
     emitter: EmitterGizmo,
     prop: PropGizmo,
+    speaker: SpeakerGizmo,
     grip: Grip,
     stroke: Option<Stroke>,
     pointer: Option<Point>,
@@ -116,6 +121,7 @@ enum Grab {
     Gizmo,
     Emitter,
     Prop,
+    Speaker,
     Vane,
     Paint,
 }
@@ -142,6 +148,7 @@ impl Screen {
             timeline: timeline.clone(),
             aim,
             marked: None,
+            speakers: Vec::new(),
             resolution: Resolution::default(),
             lettering: Lettering {
                 global: tr!("animate.handles.global"),
@@ -159,6 +166,30 @@ impl Screen {
     pub fn marking(mut self, marked: Option<Marked>) -> Self {
         self.marked = marked;
         self
+    }
+
+    pub fn speakers(mut self, speakers: Vec<SpeakerMark>) -> Self {
+        self.speakers = speakers;
+        self
+    }
+
+    fn chosen_speaker(&self) -> Option<TrackId> {
+        match self.aim {
+            Aim::Speaker(track) => Some(track),
+            _ => None,
+        }
+    }
+
+    fn speakers_on<'a>(&'a self, stage: &'a Stage, rect: Rect) -> Speakers<'a> {
+        Speakers {
+            frames: stage.speaker_frames(),
+            marks: match self.transport.is_playing() {
+                true => &[],
+                false => &self.speakers,
+            },
+            chosen: self.chosen_speaker(),
+            rect,
+        }
     }
 
     fn movable(&self) -> Option<NodeId> {
@@ -266,7 +297,8 @@ impl Screen {
             | Aim::Emitter(_)
             | Aim::Camera
             | Aim::Wind
-            | Aim::Prop(_) => Offer {
+            | Aim::Prop(_)
+            | Aim::Speaker(_) => Offer {
                 target: None,
                 turns: false,
                 slides: false,
@@ -307,6 +339,25 @@ impl Screen {
                 .is_some_and(|placed| state.prop.press(placed, frame, position))
         {
             return Some(Grab::Prop);
+        }
+        if let Aim::Speaker(track) = self.aim
+            && !self.transport.is_playing()
+            && self
+                .stage()
+                .speaker_frame(track)
+                .is_some_and(|speaker| state.speaker.press(speaker, frame, position))
+        {
+            return Some(Grab::Speaker);
+        }
+        let chosen = {
+            let stage = self.stage();
+            state
+                .speaker
+                .choose(&self.speakers_on(&stage, frame), position)
+        };
+        if let Some(gesture) = chosen {
+            ctx.call(&self.on_gesture, (gesture,));
+            return None;
         }
         if self.is_easy() {
             let Some(scene) = self.scene(frame) else {
@@ -416,7 +467,12 @@ impl Screen {
             }
             (
                 Handle::Turn(_) | Handle::Slide(_),
-                Aim::Idle | Aim::Cloth(_) | Aim::Emitter(_) | Aim::Wind | Aim::Prop(_),
+                Aim::Idle
+                | Aim::Cloth(_)
+                | Aim::Emitter(_)
+                | Aim::Wind
+                | Aim::Prop(_)
+                | Aim::Speaker(_),
             )
             | (Handle::Space, _) => {}
         }
@@ -465,6 +521,15 @@ impl Screen {
             if state.prop.hover(placed, frame, position) {
                 ctx.request_paint();
             }
+        }
+        let lit = {
+            let stage = self.stage();
+            state
+                .speaker
+                .hover(&self.speakers_on(&stage, frame), position)
+        };
+        if lit {
+            ctx.request_paint();
         }
         if matches!(self.aim, Aim::Cloth(_)) {
             if state.pointer != position {
@@ -613,6 +678,10 @@ impl Screen {
         {
             return;
         }
+        if let Some(reverted) = state.speaker.cancel() {
+            ctx.call(&self.on_gesture, (reverted,));
+            return;
+        }
         if let Aim::Emitter(id) = self.aim
             && state.gizmo.cancel(&mut self.stage(), id)
         {
@@ -679,6 +748,7 @@ impl Widget for Screen {
         {
             prop::paint(ctx, placed, frame, &state.prop);
         }
+        state.speaker.paint(ctx, &self.speakers_on(&stage, frame));
         if let Aim::Figure(figure_aim) = &self.aim
             && figure_aim.body.is_none()
             && !playing
@@ -759,6 +829,7 @@ impl Widget for Screen {
                             | Grab::Gizmo
                             | Grab::Emitter
                             | Grab::Prop
+                            | Grab::Speaker
                             | Grab::Vane
                             | Grab::Paint
                     )
@@ -785,6 +856,7 @@ impl Widget for Screen {
                     | Grab::Gizmo
                     | Grab::Emitter
                     | Grab::Prop
+                    | Grab::Speaker
                     | Grab::Vane
                     | Grab::Paint => {
                         ctx.capture_pointer();
@@ -818,6 +890,12 @@ impl Widget for Screen {
                     state.prop.travel(&mut self.stage(), at, position);
                     ctx.request_paint();
                 }
+                Some(Grab::Speaker) => {
+                    if let Some(drafted) = state.speaker.travel(position) {
+                        ctx.call(&self.on_gesture, (drafted,));
+                    }
+                    ctx.request_paint();
+                }
                 Some(Grab::Vane) => self.blow(state, frame, position, ctx),
                 Some(Grab::Paint) => self.paint_cloth(state, frame, position, ctx),
                 Some(Grab::Handle(..)) => {}
@@ -837,6 +915,11 @@ impl Widget for Screen {
                     }
                     Some(Grab::Prop) => {
                         if let Some(gesture) = state.prop.release() {
+                            ctx.call(&self.on_gesture, (gesture,));
+                        }
+                    }
+                    Some(Grab::Speaker) => {
+                        if let Some(gesture) = state.speaker.release() {
                             ctx.call(&self.on_gesture, (gesture,));
                         }
                     }
@@ -888,6 +971,7 @@ impl Widget for Screen {
             && self.timeline == other.timeline
             && self.aim == other.aim
             && self.marked == other.marked
+            && self.speakers == other.speakers
             && self.resolution == other.resolution
             && self.lettering.global == other.lettering.global
             && self.lettering.local == other.lettering.local

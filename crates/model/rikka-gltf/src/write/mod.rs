@@ -3,6 +3,7 @@ mod buffer;
 mod khr;
 mod material;
 mod mesh;
+mod property;
 mod scene;
 
 use std::path::Path;
@@ -16,6 +17,7 @@ use crate::{glb, uri};
 use buffer::Buffered;
 use material::Images;
 pub use material::Toon;
+pub(crate) use property::ANIMATED_PROPERTIES;
 
 const GENERATOR: &str = "rikka-model";
 

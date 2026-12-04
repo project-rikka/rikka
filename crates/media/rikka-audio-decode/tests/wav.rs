@@ -23,6 +23,7 @@ fn wav_round_trips() {
         (WavDepth::Pcm24, 2, 4800, 1.0 / 4_000_000.0),
         (WavDepth::Pcm24, 1, 4801, 1.0 / 4_000_000.0),
         (WavDepth::Pcm16, 6, 480, 2.5 / 32768.0),
+        (WavDepth::Float32, 2, 4801, 0.0),
     ];
     for (depth, channels, frames, slack) in cases {
         let path = scratch(&format!("{depth:?}-{channels}-{frames}"));

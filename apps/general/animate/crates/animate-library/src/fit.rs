@@ -69,23 +69,26 @@ impl Content {
             (Format::Vrma | Format::Fbx | Format::Gltf | Format::Glb, Details::Motion(motion)) => {
                 content.motion = !motion.clips.is_empty();
             }
-            (Format::Vmd | Format::Motion, Details::Motion(motion)) => match motion.document {
-                Some(DocumentKind::Figure) => content.motion = true,
-                Some(DocumentKind::Camera) => content.camera = true,
-                Some(
-                    DocumentKind::Look
-                    | DocumentKind::Fluid
-                    | DocumentKind::Wind
-                    | DocumentKind::Stage
-                    | DocumentKind::Accessory,
-                ) => {
-                    content.unsupported = true;
+            (Format::Vmd | Format::Bvh | Format::Motion, Details::Motion(motion)) => {
+                match motion.document {
+                    Some(DocumentKind::Figure) => content.motion = true,
+                    Some(DocumentKind::Camera) => content.camera = true,
+                    Some(
+                        DocumentKind::Look
+                        | DocumentKind::Fluid
+                        | DocumentKind::Wind
+                        | DocumentKind::Stage
+                        | DocumentKind::Accessory
+                        | DocumentKind::Sound,
+                    ) => {
+                        content.unsupported = true;
+                    }
+                    None => {
+                        content.motion = motion.body || motion.morphs;
+                        content.camera = motion.camera;
+                    }
                 }
-                None => {
-                    content.motion = motion.body || motion.morphs;
-                    content.camera = motion.camera;
-                }
-            },
+            }
             _ => return None,
         }
         Some(content)

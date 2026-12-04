@@ -11,6 +11,8 @@ use rikka_model_core::Warning;
 use rikka_model_core::{Camera, CameraId, Projection};
 use rikka_model_core::{Light, LightId, LightKind};
 use rikka_model_core::{Node, NodeId};
+use rikka_model_core::{Property, PropertyValue};
+use serde_json::Value;
 
 pub(crate) fn read(
     document: &Document,
@@ -73,8 +75,34 @@ pub(crate) fn read(
             .filter(|light| (*light as usize) < known_lights)
             .map(LightId);
         node.morph_weights = morph_weights(document, described);
+        node.hidden = described
+            .extensions
+            .visibility
+            .is_some_and(|visibility| !visibility.visible);
+        node.properties = properties(described.extras.as_ref());
     }
     Ok(())
+}
+
+fn properties(extras: Option<&Value>) -> Vec<Property> {
+    let Some(Value::Object(entries)) = extras else {
+        return Vec::new();
+    };
+    entries
+        .iter()
+        .filter_map(|(name, value)| {
+            let value = match value {
+                Value::Number(number) => PropertyValue::Number(number.as_f64()? as f32),
+                Value::Bool(flag) => PropertyValue::Flag(*flag),
+                Value::String(text) => PropertyValue::Text(text.clone()),
+                _ => return None,
+            };
+            Some(Property {
+                name: name.clone(),
+                value,
+            })
+        })
+        .collect()
 }
 
 fn placement(described: &document::Node) -> Transform {

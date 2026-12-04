@@ -5,6 +5,7 @@ mod offering;
 mod parse;
 mod prompts;
 mod request;
+mod sound;
 mod tool;
 mod tool_error;
 mod tool_host;
@@ -20,11 +21,13 @@ pub use look::{
     describe_figure, describe_graph, overview, reset_look,
 };
 pub use offering::{KIT, functions, offering};
+pub use parse::EXPORT_FORMATS;
 pub use request::{
-    CameraKey, CameraPosition, Extremity, GazeRequest, Hips, JointRotation, KeysAction,
-    KeysRequest, KeysSubject, PieceRequest, Placement, PoseKey, RenderRequest, RenderView,
-    ToolRequest, WindEdit, WindKeyRequest,
+    CameraKey, CameraPosition, ExportRequest, Extremity, GazeRequest, Hips, JointRotation,
+    KeysAction, KeysRequest, KeysSubject, PieceRequest, Placement, PoseKey, RenderRequest,
+    RenderView, ToolRequest, WindEdit, WindKeyRequest,
 };
+pub use sound::{SoundEdits, SoundMode, SoundOp, TrackRef};
 pub use tool_error::ToolError;
 pub use tool_host::{ToolHost, ToolResponse};
 pub use vocabulary::{curve_name, dof_name, is_posable, number, side_name};

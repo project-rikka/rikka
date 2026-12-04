@@ -1,0 +1,68 @@
+[i18n]
+locale = "zh-Hans"
+name = "简体中文"
+
+[animate.sound]
+empty = "将声音文件拖放到这里，或添加音轨"
+add_track = "添加音轨"
+snapping = "吸附"
+mute = "静音"
+mute_short = "M"
+solo = "独奏"
+solo_short = "S"
+volume = "音量"
+to_stereo = "切换为立体声"
+to_spatial = "切换为空间音频"
+mode = "模式"
+stereo = "立体声"
+spatial = "空间音频"
+front = "前方"
+top_view = "俯视图（下方为前方）"
+around_holder = "附着对象周围"
+follows = "声源"
+attenuation = "距离衰减"
+distance_model = "模型"
+reference = "参考距离"
+maximum = "最大距离"
+rolloff = "衰减系数"
+metres = "米"
+silent = "静音"
+decibels = "{value} dB"
+pan_value = "声像 {value}"
+metres_value = "{value} 米"
+
+[animate.sound.menu]
+cut = "剪切"
+copy = "复制"
+paste = "粘贴到播放头"
+duplicate = "创建副本"
+split = "在播放头处分割"
+delete = "删除"
+fade_in = "淡入"
+fade_out = "淡出"
+gain = "片段增益"
+add_key = "添加音量关键帧"
+remove_key = "删除音量关键帧"
+clear_keys = "清除音量关键帧"
+rename = "重命名"
+remove_track = "删除音轨"
+
+[animate.sound.fade]
+linear = "线性"
+equal_power = "等功率"
+logarithmic = "对数"
+exponential = "指数"
+s_curve = "S 形曲线"
+
+[animate.sound.model]
+inverse = "反比"
+linear = "线性"
+exponential = "指数"
+
+[animate.sound.rendering]
+headphones = "正在为耳机输出（切换为扬声器）"
+speakers = "正在为扬声器输出（切换为耳机）"
+
+[animate.sound.source]
+free = "自由放置"
+stage = "舞台：{name}"

@@ -80,7 +80,11 @@ impl Paint {
                 match active_layer {
                     Ok(ChooserResponse::Files(paths)) => match paths.into_iter().next() {
                         Some(path) => {
-                            paint.save_to(id, &with_extension(path, suggested), offers_options);
+                            paint.save_to(
+                                id,
+                                &with_format_extension(path, suggested),
+                                offers_options,
+                            );
                         }
                         None => paint.abandon_question(id),
                     },
@@ -150,12 +154,12 @@ fn filters(first: FileFormat) -> Vec<Filter> {
     filters
 }
 
-fn with_extension(path: PathBuf, suggested: FileFormat) -> PathBuf {
-    if FileFormat::for_path(&path).is_some() {
-        return path;
+fn with_format_extension(path: PathBuf, suggested: FileFormat) -> PathBuf {
+    match FileFormat::for_path(&path) {
+        Some(_) => path,
+        None => rikka_fs::with_extension(
+            &path,
+            suggested.extensions().first().copied().unwrap_or("png"),
+        ),
     }
-    let mut named = path.into_os_string();
-    named.push(".");
-    named.push(suggested.extensions().first().copied().unwrap_or("png"));
-    PathBuf::from(named)
 }

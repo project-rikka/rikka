@@ -122,8 +122,14 @@ impl PanoramaSun {
     /// The shadow-casting directional light standing in for this sun under `image`, turned by
     /// its rotation and scaled by its intensity and tint.
     pub fn light(&self, image: &EnvironmentImage) -> Light {
-        let towards = Quat::from_rotation_y(image.rotation) * self.direction;
-        let color = self.color * self.illuminance * image.radiance_scale();
+        self.turned_light(image.rotation, image.radiance_scale())
+    }
+
+    /// [`PanoramaSun::light`] for a panorama turned by `rotation` radians about +Y whose
+    /// radiance is scaled by `radiance_scale` (its tint times its intensity), without a texture.
+    pub fn turned_light(&self, rotation: f32, radiance_scale: Vec3) -> Light {
+        let towards = Quat::from_rotation_y(rotation) * self.direction;
+        let color = self.color * self.illuminance * radiance_scale.max(Vec3::ZERO);
         let strength = color.max_element();
         Light::directional(-towards)
             .color(color / strength.max(f32::MIN_POSITIVE))

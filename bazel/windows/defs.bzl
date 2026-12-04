@@ -172,6 +172,7 @@ WindowsRuntimeInfo = provider(
         "libraries": "depset of DLL paths, placed beside the binary that loads them",
         "files": "depset of `FILE=ENTRY` placements",
         "trees": "depset of `DIRECTORY=ENTRY` placements",
+        "inputs": "depset of build files that placements read",
     },
 )
 
@@ -183,10 +184,16 @@ def _windows_runtime_impl(ctx):
         for name, entry in ctx.attr.icon_font_licenses.items()
     ]
     trees = ["{}/share/licenses/{}=licenses/{}".format(runtime, name, name) for name in ctx.attr.licenses]
+    inputs = []
+    for target, folder in ctx.attr.assets.items():
+        for file in target.files.to_list():
+            inputs.append(file)
+            files.append("{}={}".format(file.path, _entry(folder, file.basename)))
     return [WindowsRuntimeInfo(
         libraries = depset(libraries),
         files = depset(files),
         trees = depset(trees),
+        inputs = depset(inputs),
     )]
 
 windows_runtime = rule(
@@ -197,6 +204,10 @@ windows_runtime = rule(
     beside the binary that reaches it, and their licences.
     """,
     attrs = {
+        "assets": attr.label_keyed_string_dict(
+            allow_files = True,
+            doc = "build files placed under their own names in the folder each maps to",
+        ),
         "icon_font_licenses": attr.string_dict(doc = "licence files of the icon fonts and their entries"),
         "libraries": attr.string_list(doc = "DLLs in the runtime's `bin`, placed beside the binary"),
         "licenses": attr.string_list(doc = "folders in the runtime's `share/licenses`, placed in `licenses/`"),
@@ -209,6 +220,7 @@ _ShippedInfo = provider(
         "libraries": "depset of DLL paths",
         "files": "depset of `FILE=ENTRY` placements",
         "trees": "depset of `DIRECTORY=ENTRY` placements",
+        "inputs": "depset of build files that placements read",
     },
 )
 
@@ -218,10 +230,12 @@ def _shipped_impl(target, ctx):
     libraries = []
     files = []
     trees = []
+    inputs = []
     if WindowsRuntimeInfo in target:
         libraries.append(target[WindowsRuntimeInfo].libraries)
         files.append(target[WindowsRuntimeInfo].files)
         trees.append(target[WindowsRuntimeInfo].trees)
+        inputs.append(target[WindowsRuntimeInfo].inputs)
     for attribute in _SHIPPED_ATTRIBUTES:
         dependencies = getattr(ctx.rule.attr, attribute, [])
         if type(dependencies) != "list":
@@ -231,10 +245,12 @@ def _shipped_impl(target, ctx):
                 libraries.append(dependency[_ShippedInfo].libraries)
                 files.append(dependency[_ShippedInfo].files)
                 trees.append(dependency[_ShippedInfo].trees)
+                inputs.append(dependency[_ShippedInfo].inputs)
     return [_ShippedInfo(
         libraries = depset(transitive = libraries),
         files = depset(transitive = files),
         trees = depset(transitive = trees),
+        inputs = depset(transitive = inputs),
     )]
 
 _shipped = aspect(
@@ -318,7 +334,7 @@ def _windows_zip_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._package,
         arguments = [args],
-        inputs = inputs,
+        inputs = depset(inputs, transitive = [info.inputs for _, info in shipped]),
         outputs = [ctx.outputs.out],
         mnemonic = "WindowsZip",
         progress_message = "Packing %{output}",

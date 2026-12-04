@@ -1,7 +1,7 @@
 mod exporting;
 mod sizing;
 
-pub(crate) use exporting::{Exporting, frame};
+pub(crate) use exporting::{Contents, Exporting, frame};
 pub(crate) use sizing::Sizing;
 
 use animate_cast::Resolution;
@@ -80,13 +80,13 @@ impl Output {
         self.sheet = Some(Sheet::Size(Sizing::new(self.resolution, self.opened)));
     }
 
-    pub(crate) fn start_exporting(&mut self, last_frame: u32, sound: bool) {
+    pub(crate) fn start_exporting(&mut self, last_frame: u32, figures: bool, sound: bool) {
         self.opened += 1;
         self.sheet = Some(Sheet::Export(Box::new(Exporting::new(
             self.resolution,
             self.encoding,
             last_frame,
-            sound,
+            Contents { figures, sound },
             self.opened,
         ))));
     }
@@ -104,6 +104,11 @@ impl Output {
         };
         self.sheet = None;
         self.resize(drafted);
+    }
+
+    pub(crate) fn adopt(&mut self, resolution: Resolution) {
+        self.sheet = None;
+        self.resolution = resolution;
     }
 
     pub(crate) fn settle(&mut self, export: &Export) {

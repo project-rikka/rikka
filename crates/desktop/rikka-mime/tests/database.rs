@@ -128,8 +128,9 @@ fn ancestry_follows_subclasses_and_aliases() {
 fn builtin_types_files_without_shared_mime_info() {
     let database = Database::builtin();
     let root = tempfile::tempdir().expect("a folder");
-    let cases: [(&str, &[u8], &str); 6] = [
+    let cases: [(&str, &[u8], &str); 7] = [
         ("figure.pmx", b"anything", "model/x.pmx"),
+        ("capture", b"HIERARCHY\nROOT Hips", "model/x.bvh"),
         ("avatar.vrm", b"glTF\x02\0\0\0", "model/vrm"),
         (
             "take.rmotion",

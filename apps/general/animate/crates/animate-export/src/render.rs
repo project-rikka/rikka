@@ -3,21 +3,24 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, channel, sync_channel};
 
+use animate_sound::Source;
 use animate_stage::{Recorder, Replica, StageError};
-use rikka_audio_decode::Sound;
 use rikka_renderer::{Readback, Renderer};
 use rikka_types::PixelSize;
 use rikka_video::{AudioConfig, EncoderConfig, RateControl, VideoEncoder};
 
-use super::encode::Encoder;
+use super::encode::{Encoder, Shot};
+use super::mixdown::Mixdown;
 use super::plan::Plan;
+use super::tape::tape;
 use super::{ExportError, Report, Reporter, Request, Summary};
-use crate::encoding::Rate;
+use crate::encoding::{Rate, Target};
 use crate::export::Export;
+use crate::{MIX_CHANNELS, MIX_RATE};
 
 const READBACKS: usize = 4;
 const AHEAD: usize = 2;
-const KILO: u64 = 1000;
+pub(crate) const KILO: u64 = 1000;
 const MEGA: u64 = 1_000_000;
 
 enum Halt {
@@ -33,7 +36,10 @@ pub(crate) fn run(
     cancel: &Arc<AtomicBool>,
 ) {
     let path = request.path.clone();
-    let ended = film(request, staged, report, cancel);
+    let ended = match request.export.encoding.target {
+        Target::Video => film(request, staged, report, cancel),
+        Target::Audio => tape(request, staged, report, cancel),
+    };
     let last = match ended {
         Ok(Some(summary)) => Report::Finished(summary),
         Ok(None) => {
@@ -56,19 +62,11 @@ fn discard(path: &std::path::Path) {
     }
 }
 
-fn film(
-    request: Request,
+pub(crate) fn open_recorder(
     staged: &Receiver<Replica>,
-    report: &Reporter,
-    cancel: &Arc<AtomicBool>,
-) -> Result<Option<Summary>, ExportError> {
-    let Request {
-        export,
-        sound,
-        path,
-    } = request;
-    let size = PixelSize::new(export.resolution.width(), export.resolution.height());
-    let plan = Plan::for_export(&export);
+    size: PixelSize,
+    cancel: &AtomicBool,
+) -> Result<Option<Recorder>, ExportError> {
     let renderer = Renderer::new(
         &rikka_gpu::Gpu::builder()
             .app_name("rikka-animate")
@@ -84,20 +82,50 @@ fn film(
     if cancel.load(Ordering::Relaxed) {
         return Ok(None);
     }
-    let mut recorder = Recorder::open(stage, renderer, size)?;
+    let recorder = Recorder::open(stage, renderer, size)?;
+    match cancel.load(Ordering::Relaxed) {
+        true => Ok(None),
+        false => Ok(Some(recorder)),
+    }
+}
+
+fn film(
+    request: Request,
+    staged: &Receiver<Replica>,
+    report: &Reporter,
+    cancel: &Arc<AtomicBool>,
+) -> Result<Option<Summary>, ExportError> {
+    let Request {
+        export,
+        sound,
+        path,
+    } = request;
+    let size = PixelSize::new(export.resolution.width(), export.resolution.height());
+    let plan = Plan::for_export(&export);
+    let Some(mut recorder) = open_recorder(staged, size, cancel)? else {
+        return Ok(None);
+    };
+    let sound = sound.filter(|sound| export.encoding.sound && !sound.arrangement.is_empty());
+    let anchors = sound
+        .as_ref()
+        .map(|sound| sound.anchors())
+        .unwrap_or_default();
+    let mixdown = sound.as_ref().map(Mixdown::open);
+    let undecodable = mixdown.as_ref().map_or(0, Mixdown::undecodable);
     if cancel.load(Ordering::Relaxed) {
         return Ok(None);
     }
-    let sound = sound.filter(|_| export.encoding.sound);
     let encoder = VideoEncoder::new(
         Some(recorder.renderer().gpu()),
         &path,
-        config(&export, sound.as_ref()),
+        config(&export, mixdown.is_some()),
     )?;
     let backend = encoder.backend();
-    report(Report::Opened { backend });
+    report(Report::Opened {
+        backend: Some(backend),
+    });
 
-    let (shots, receiver) = sync_channel::<Readback>(READBACKS);
+    let (shots, receiver) = sync_channel::<Shot>(READBACKS);
     let (returned, free) = channel::<Readback>();
     for _ in 0..READBACKS {
         let _ = returned.send(recorder.readback());
@@ -105,7 +133,7 @@ fn film(
     let pressing = Encoder {
         encoder,
         plan,
-        sound,
+        mixdown,
         size,
         report: Arc::clone(report),
         cancel: Arc::clone(cancel),
@@ -115,7 +143,7 @@ fn film(
         .spawn(move || pressing.run(&receiver, &returned))
         .map_err(ExportError::Thread)?;
 
-    let rendered = render(&mut recorder, &plan, &shots, &free, cancel);
+    let rendered = render(&mut recorder, &plan, &anchors, &shots, &free, cancel);
     drop(shots);
     let encoded = encoder.join().unwrap_or(Err(ExportError::EncoderPanicked));
     drop(free);
@@ -133,7 +161,8 @@ fn film(
             frames: encoded.frames,
             duration: encoded.duration,
             sound: encoded.audio,
-            backend,
+            backend: Some(backend),
+            undecodable,
         })),
     }
 }
@@ -141,14 +170,17 @@ fn film(
 fn render(
     recorder: &mut Recorder,
     plan: &Plan,
-    shots: &SyncSender<Readback>,
+    anchors: &[Source],
+    shots: &SyncSender<Shot>,
     free: &Receiver<Readback>,
     cancel: &AtomicBool,
 ) -> Result<(), Halt> {
-    let mut waiting = VecDeque::with_capacity(READBACKS);
-    let deliver = |recorder: &mut Recorder, mut readback: Readback| {
-        recorder.read_back(&mut readback).map_err(Halt::Failed)?;
-        shots.send(readback).map_err(|_| Halt::Encoder)
+    let mut waiting: VecDeque<Shot> = VecDeque::with_capacity(READBACKS);
+    let deliver = |recorder: &mut Recorder, mut shot: Shot| {
+        recorder
+            .read_back(&mut shot.readback)
+            .map_err(Halt::Failed)?;
+        shots.send(shot).map_err(|_| Halt::Encoder)
     };
     for index in 0..plan.frames() {
         if cancel.load(Ordering::Relaxed) {
@@ -164,10 +196,11 @@ fn render(
                 Err(TryRecvError::Disconnected) => return Err(Halt::Encoder),
             }
         };
-        recorder
-            .render_frame(plan.time(index), &mut readback)
+        let time = plan.time(index);
+        let poses = recorder
+            .render_frame(time, anchors, &mut readback)
             .map_err(Halt::Failed)?;
-        waiting.push_back(readback);
+        waiting.push_back(Shot { readback, poses });
         if waiting.len() > AHEAD
             && let Some(oldest) = waiting.pop_front()
         {
@@ -180,7 +213,7 @@ fn render(
     Ok(())
 }
 
-fn config(export: &Export, sound: Option<&Sound>) -> EncoderConfig {
+fn config(export: &Export, sound: bool) -> EncoderConfig {
     let encoding = export.encoding;
     let rate = match encoding.rate {
         Rate::Quality => RateControl::Quality(encoding.quality),
@@ -197,10 +230,10 @@ fn config(export: &Export, sound: Option<&Sound>) -> EncoderConfig {
         .speed(encoding.speed)
         .fast_start();
     match sound {
-        Some(sound) => config.audio(
-            AudioConfig::new(sound.sample_rate(), sound.channels())
+        true => config.audio(
+            AudioConfig::new(MIX_RATE, MIX_CHANNELS)
                 .bitrate(u64::from(encoding.sound_bitrate) * KILO),
         ),
-        None => config,
+        false => config,
     }
 }

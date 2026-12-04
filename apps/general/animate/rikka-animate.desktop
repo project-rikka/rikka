@@ -17,4 +17,4 @@ Categories=Graphics;3DGraphics;AudioVideo;
 Keywords=animation;motion;mmd;pmx;vmd;vrm;vrma;fbx;gltf;glb;dance;3d;character;timeline;
 Keywords[ja]=アニメーション;モーション;MMD;ダンス;3D;キャラクター;タイムライン;
 StartupNotify=true
-MimeType=model/x.pmx;model/x.vmd;model/vrm;model/x.vrma;model/x.fbx;model/gltf-binary;model/gltf+json;model/x.rikka-motion;
+MimeType=model/x.pmx;model/x.vmd;model/vrm;model/x.vrma;model/x.bvh;model/x.fbx;model/gltf-binary;model/gltf+json;model/x.rikka-motion;model/x.rikka-animate;

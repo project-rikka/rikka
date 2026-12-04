@@ -7,6 +7,7 @@ mod bar;
 mod caption;
 mod command;
 mod dialogs;
+mod opening;
 mod output;
 mod view;
 mod wording;
@@ -35,8 +36,10 @@ fn main() -> rikka_app::Result<()> {
                 .embedded(animate_viewport::CATALOGS)
                 .embedded(animate_inspector::CATALOGS)
                 .embedded(animate_shader_editor::CATALOGS)
+                .embedded(animate_sound_editor::CATALOGS)
                 .embedded(animate_library_browser::CATALOGS)
-                .embedded(animate_export::CATALOGS),
+                .embedded(animate_export::CATALOGS)
+                .embedded(animate_transport::CATALOGS),
         )
         .windows(windows)
         .run()
@@ -50,10 +53,12 @@ fn windows(open: LaunchRequest) -> Vec<Window<Animate>> {
             view::view,
         )
         .title(tr!("animate.title"))
+        .title_from(caption::window_title)
         .size(SIZE.0, SIZE.1)
         .min_size(SMALLEST.0, SMALLEST.1)
         .caption(caption::bar)
         .on_start(|animate: &mut Animate| animate.start())
-        .on_focus(|animate: &mut Animate| animate.focused()),
+        .on_focus(|animate: &mut Animate| animate.focused())
+        .on_close_request(Animate::ask_to_close),
     ]
 }

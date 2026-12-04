@@ -1,3 +1,4 @@
+mod animation;
 mod legacy;
 mod mtoon;
 
@@ -24,6 +25,7 @@ use super::meta::Meta;
 use super::spring::{ColliderShape, SpringBone};
 use super::vrm_legacy::VrmLegacy;
 
+pub(crate) use animation::write as write_animation;
 pub(crate) use legacy::write as write_legacy;
 
 pub(crate) fn write(model: &Model, ctx: &mut ExportCtx<'_>) -> Result<Vec<u8>> {

@@ -9,7 +9,7 @@ use rikka_app::prelude::*;
 use rikka_ui::{Accept, DragAction, DragOffer};
 use rikka_widgets::{column, row};
 
-use crate::animate::{Animate, DockTab, shelving, studio, workshop};
+use crate::animate::{Animate, DockLayout, DockTab, shelving, sound_editing, studio, workshop};
 use crate::command::Command;
 use crate::{bar, dialogs};
 
@@ -39,13 +39,17 @@ pub(crate) fn view(animate: &Animate) -> impl View {
         if animate.is_inspector_open() {
             row! {
                 rule_upright();
-                inspector(Desk::new(animate, Reach::new(studio)), || {
-                    animate_shader_editor::node_properties(animate_shader_editor::Desk::new(
-                        animate,
-                        animate_shader_editor::Reach::new(workshop),
-                    ))
-                    .any()
-                });
+                inspector(
+                    Desk::new(animate, Reach::new(studio)),
+                    || {
+                        animate_shader_editor::node_properties(animate_shader_editor::Desk::new(
+                            animate,
+                            animate_shader_editor::Reach::new(workshop),
+                        ))
+                        .any()
+                    },
+                    || animate_sound_editor::placement(sound_desk(animate)),
+                );
             }
             .fill_height()
             .transition(slide(Edge::Trailing))
@@ -61,6 +65,7 @@ pub(crate) fn view(animate: &Animate) -> impl View {
 
     let mut layers = vec![
         drop_zone(whole)
+            .content_first(true)
             .accepts(|offer: &DragOffer| offer.offers(URI_LIST).then(|| Accept::copy(URI_LIST)))
             .on_drop(|animate: &mut Animate, offer: DragOffer, _: DragAction| {
                 if !(offer.is_ours() && animate.dropped_entry(&offer)) {
@@ -104,10 +109,17 @@ fn stage(animate: &Animate) -> impl View {
                 }
                 Gesture::Place(node, by) => animate.place(node, by),
                 Gesture::Arrange { role, settings } => animate.arrange(role, &settings),
+                Gesture::DraftSound { track, levels } => animate.draft_sound_levels(track, &levels),
+                Gesture::Sound { track, levels } => animate.apply_sound_levels(track, &levels),
+                Gesture::RevertSound { track, levels } => {
+                    animate.revert_sound_levels(track, &levels)
+                }
+                Gesture::ChooseTrack(track) => animate.choose_track(track),
             },
         )
         .framed(animate.output().resolution())
-        .marking(animate.marked()),
+        .marking(animate.marked())
+        .speakers(animate.speaker_marks()),
     )
     .grow(1.0);
     let corner = spacer()
@@ -126,34 +138,49 @@ fn stage(animate: &Animate) -> impl View {
 
 fn dock(animate: &Animate) -> impl View {
     let dock = animate.dock();
-    let content = match (dock.split, dock.tab) {
-        (true, _) => {
-            let ratio = dock.ratio.clone();
-            split(
-                Axis::Horizontal,
-                dock.ratio.first(),
-                timeline(animate),
-                nodes(animate),
-            )
-            .on_resize(move |share: f32| {
-                ratio.set(share);
-                skip_view();
-            })
-            .fill()
-            .any()
-        }
-        (false, DockTab::Timeline) => timeline(animate).any(),
-        (false, DockTab::Nodes) => nodes(animate).any(),
+    let layout = dock.layout();
+    let content = match layout {
+        DockLayout::TimelineBesideNodes => halves(
+            Axis::Horizontal,
+            &dock.ratio,
+            timeline(animate),
+            nodes(animate),
+        ),
+        DockLayout::TimelineOverSound => halves(
+            Axis::Vertical,
+            &dock.stack,
+            timeline(animate),
+            sound(animate),
+        ),
+        DockLayout::Tab(DockTab::Timeline) => timeline(animate).any(),
+        DockLayout::Tab(DockTab::Nodes) => nodes(animate).any(),
+        DockLayout::Tab(DockTab::Sound) => sound(animate).any(),
     };
-    let content = motion::swap(
-        (dock.split, !dock.split && dock.tab == DockTab::Nodes),
-        content,
-    );
+    let content = motion::swap(layout, content);
     column! {
         bar::bar(animate);
         container(content).grow(1.0).fill_width();
     }
     .fill()
+}
+
+fn halves(axis: Axis, ratio: &Ratio, first: impl View, second: impl View) -> Element {
+    let resized = ratio.clone();
+    split(axis, ratio.first(), first, second)
+        .on_resize(move |share: f32| {
+            resized.set(share);
+            skip_view();
+        })
+        .fill()
+        .any()
+}
+
+fn sound_desk(animate: &Animate) -> animate_sound_editor::Desk<'_> {
+    animate_sound_editor::Desk::new(animate, animate_sound_editor::Reach::new(sound_editing))
+}
+
+fn sound(animate: &Animate) -> impl View {
+    animate_sound_editor::sound_editor(sound_desk(animate))
 }
 
 fn nodes(animate: &Animate) -> impl View {
@@ -168,7 +195,7 @@ fn timeline(animate: &Animate) -> impl View {
             Element::new(Dope::new(
                 animate.timeline(),
                 animate.transport(),
-                Names::new(animate.transport().sound_name()),
+                Names::new(),
                 |animate: &mut Animate, by: i64| animate.shift_keys(by),
                 |animate: &mut Animate, pour: Pour| animate.retime_pour(pour),
                 |animate: &mut Animate, span: HoldSpan| animate.retime_chosen_hold(span),

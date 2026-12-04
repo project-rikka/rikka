@@ -3,6 +3,11 @@ load(":paths.bzl", "NIX")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["rust/host_tools"])
+exports_files(["rust/host_tools"] + glob(["hrtf/*"]))
+
+filegroup(
+    name = "hrtf",
+    srcs = glob(["hrtf/*"]),
+)
 
 nix_toolchains(NIX)

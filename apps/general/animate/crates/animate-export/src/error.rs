@@ -10,6 +10,10 @@ pub enum ExportError {
     Stage(#[from] StageError),
     #[error("cannot encode the video")]
     Encode(#[from] rikka_video::Error),
+    #[error("cannot write the sound")]
+    Sound(#[from] rikka_audio_decode::Error),
+    #[error("there is no sound to export")]
+    Silent,
     #[error("the encoder stopped unexpectedly")]
     EncoderPanicked,
     #[error("the encoder stopped before the last frame")]

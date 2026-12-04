@@ -19,6 +19,7 @@ impl Animate {
             Subject::Stage | Subject::Accessory(_) => {
                 SubjectMotion::Prop(Arc::clone(&self.cast.prop(subject)?.prop))
             }
+            Subject::Sound(id) => SubjectMotion::Sound(Arc::clone(self.cast.sound_track(id)?)),
         })
     }
 
@@ -73,6 +74,13 @@ impl Animate {
                     self.subject = next;
                 }
             }
+            (Subject::Sound(id), motion) => self.put_sound_track(
+                id,
+                match motion {
+                    Some(SubjectMotion::Sound(track)) => Some(track),
+                    _ => None,
+                },
+            ),
             (subject, motion) => unreachable!("{subject:?} cannot hold {motion:?}"),
         }
         self.refresh();
@@ -129,6 +137,7 @@ impl Animate {
                     self.set_cloth_settings(id, Arc::clone(pair.toward(forward)));
                 }
             }
+            Edit::Sound(pair) => self.restore_sound(Arc::clone(pair.toward(forward))),
         }
     }
 
@@ -141,6 +150,7 @@ impl Animate {
             Subject::Emitter(_) => KeyKind::Fluid,
             Subject::Wind => KeyKind::Wind,
             Subject::Stage | Subject::Accessory(_) => KeyKind::Prop,
+            Subject::Sound(_) => KeyKind::Sound,
         })
     }
 }

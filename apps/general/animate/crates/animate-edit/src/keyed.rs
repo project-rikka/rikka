@@ -4,6 +4,7 @@ use animate_fluid::Emitter;
 use animate_look::Look;
 use animate_motion::{CameraMotion, PartKey, Take};
 use animate_prop::PropMotion;
+use animate_sound::{SoundAutomation, SoundTrack};
 use animate_track::Tracks;
 use animate_wind::WindMotion;
 use rustc_hash::FxHashSet;
@@ -67,6 +68,7 @@ keyed_tracks! {
     Look;
     Emitter;
     WindMotion;
+    SoundAutomation;
 }
 
 impl Keyed for PropMotion {
@@ -89,6 +91,20 @@ impl Keyed for PropMotion {
         for key in laid(keys) {
             self.anchors_mut().insert(key);
         }
+    }
+}
+
+impl Keyed for SoundTrack {
+    fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
+        self.automation().gather_keys(ids)
+    }
+
+    fn remove_keys(&mut self, ids: &FxHashSet<KeyId>) {
+        self.automation_mut().remove_keys(ids);
+    }
+
+    fn insert_keys(&mut self, keys: &[Key]) {
+        self.automation_mut().insert_keys(keys);
     }
 }
 

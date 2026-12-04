@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use animate_body::{Expression, HandPreset, Limb, Side, muscle_of, muscles};
 use animate_motion::{GazeMode, Part, Tag};
@@ -13,8 +14,9 @@ use serde_json::Value as Json;
 use crate::argument_error::ArgumentError;
 use crate::look::look_lane;
 use crate::request::{
-    CameraKey, CameraPosition, Extremity, GazeRequest, Hips, JointRotation, KeysAction,
-    KeysRequest, KeysSubject, Placement, PoseKey, RenderRequest, RenderView, ToolRequest,
+    CameraKey, CameraPosition, ExportRequest, Extremity, GazeRequest, Hips, JointRotation,
+    KeysAction, KeysRequest, KeysSubject, Placement, PoseKey, RenderRequest, RenderView,
+    ToolRequest,
 };
 use crate::vocabulary::{
     curve_named, curves, dof_name, dof_named, is_posable, joint_named, side_name,
@@ -36,6 +38,8 @@ pub(crate) const ACTIONS: [&str; 5] = [LIST, DELETE, SHIFT, CURVE, TAG];
 const FILM: &str = "film";
 const VIEW: &str = "view";
 pub(crate) const FILMS: [&str; 2] = [FILM, VIEW];
+
+pub const EXPORT_FORMATS: [&str; 7] = ["rmotion", "vmd", "glb", "gltf", "fbx", "vrma", "bvh"];
 
 pub(crate) fn read<T: DeserializeOwned>(input: Json) -> Parsed<T> {
     serde_json::from_value(input).map_err(ArgumentError::Malformed)
@@ -743,5 +747,73 @@ pub(crate) fn render(input: Json, most_frames: usize, widest: u32) -> Parsed<Too
         frames: args.frames,
         view,
         width,
+    }))
+}
+
+fn absolute(path: PathBuf) -> Parsed<PathBuf> {
+    match path.is_absolute() {
+        true => Ok(path),
+        false => Err(ArgumentError::Refused(format!(
+            "the path \"{}\" is not absolute",
+            path.display()
+        ))),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveSceneArgs {
+    #[serde(default)]
+    path: Option<PathBuf>,
+}
+
+pub(crate) fn save_scene(input: Json) -> Parsed<ToolRequest> {
+    let args: SaveSceneArgs = read(input)?;
+    Ok(ToolRequest::SaveScene {
+        path: args.path.map(absolute).transpose()?,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenSceneArgs {
+    path: PathBuf,
+    #[serde(default)]
+    discard: bool,
+}
+
+pub(crate) fn open_scene(input: Json) -> Parsed<ToolRequest> {
+    let args: OpenSceneArgs = read(input)?;
+    Ok(ToolRequest::OpenScene {
+        path: absolute(args.path)?,
+        discard: args.discard,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExportMotionArgs {
+    subject: String,
+    format: String,
+    path: PathBuf,
+    #[serde(default)]
+    meshes: bool,
+}
+
+pub(crate) fn export_motion(input: Json) -> Parsed<ToolRequest> {
+    let args: ExportMotionArgs = read(input)?;
+    let format = args.format.to_ascii_lowercase();
+    if !EXPORT_FORMATS.contains(&format.as_str()) {
+        return Err(ArgumentError::Unknown {
+            kind: "format",
+            name: args.format,
+            expected: format!("the formats are {}", EXPORT_FORMATS.join(", ")),
+        });
+    }
+    Ok(ToolRequest::ExportMotion(ExportRequest {
+        subject: args.subject,
+        format,
+        path: absolute(args.path)?,
+        meshes: args.meshes,
     }))
 }

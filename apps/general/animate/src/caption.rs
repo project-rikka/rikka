@@ -17,6 +17,7 @@ pub(crate) fn bar(animate: &Animate) -> Option<CaptionBar> {
                 .extent(Length::px(GLYPH))
                 .color(palette().accent);
             menus(animate);
+            scene_title(animate);
             if animate.is_loading() {
                 spinner().extent(Length::px(SPINNER));
             }
@@ -25,6 +26,26 @@ pub(crate) fn bar(animate: &Animate) -> Option<CaptionBar> {
         .align_items(Align::Center),
     );
     Some(bar.into())
+}
+
+pub(crate) fn window_title(animate: &Animate) -> Label {
+    tr!(
+        "animate.window_title",
+        scene = scene_label(animate).to_string().as_str()
+    )
+}
+
+fn scene_label(animate: &Animate) -> Label {
+    let name = animate.scene_name();
+    match animate.is_modified() {
+        true => tr!("animate.scene.modified", name = name.as_str()),
+        false => Label::from(name),
+    }
+}
+
+fn scene_title(animate: &Animate) -> impl View {
+    let label = scene_label(animate);
+    motion::swap(label.to_string(), text(label).caption().muted().no_wrap())
 }
 
 fn menus(animate: &Animate) -> MenuBar {
@@ -42,11 +63,17 @@ fn menus(animate: &Animate) -> MenuBar {
         .menu(
             tr!("animate.menu.file"),
             [
+                entry(Command::NewScene, tr!("animate.command.new_scene")),
+                entry(Command::OpenScene, tr!("animate.command.open_scene")),
+                entry(Command::SaveScene, tr!("animate.command.save_scene")),
+                entry(Command::SaveSceneAs, tr!("animate.command.save_scene_as")),
+                entry(Command::CollectScene, tr!("animate.command.collect_scene")),
+                menu_separator(),
                 entry(Command::AddStage, tr!("animate.command.add_stage")),
                 entry(Command::AddAccessory, tr!("animate.command.add_accessory")),
                 menu_separator(),
-                entry(Command::Save, tr!("animate.command.save")),
                 entry(Command::SaveCloth, tr!("animate.command.save_cloth")),
+                entry(Command::ExportMotion, tr!("animate.command.export_motion")),
                 entry(Command::ExportVideo, tr!("animate.command.export_video")),
                 menu_separator(),
                 entry(Command::Close, tr!("animate.command.close")),
@@ -58,15 +85,22 @@ fn menus(animate: &Animate) -> MenuBar {
                 entry(Command::Undo, tr!("animate.command.undo")),
                 entry(Command::Redo, tr!("animate.command.redo")),
                 menu_separator(),
-                entry(Command::Cut, tr!("animate.command.cut")),
-                entry(Command::Copy, tr!("animate.command.copy")),
-                entry(Command::Paste, tr!("animate.command.paste")),
-                entry(Command::DeleteKeys, tr!("animate.command.delete_keys")),
+                entry(Command::Cut, wording::cut(animate.picking())),
+                entry(Command::Copy, wording::copy(animate.picking())),
+                entry(
+                    Command::Paste,
+                    wording::paste(animate.pasting().unwrap_or(animate.picking())),
+                ),
+                entry(Command::DeleteKeys, wording::delete(animate.picking())),
+                entry(Command::Duplicate, tr!("animate.command.duplicate_clips")),
                 menu_separator(),
                 entry(Command::Register, tr!("animate.command.register")),
                 entry(Command::ResetPose, tr!("animate.command.reset_pose")),
                 entry(Command::Pin, tr!("animate.command.pin")),
                 entry(Command::ReleaseHold, tr!("animate.command.release_hold")),
+                menu_separator(),
+                entry(Command::AddTrack, tr!("animate.command.add_track")),
+                entry(Command::SplitClips, tr!("animate.command.split_clips")),
                 menu_separator(),
                 entry(Command::AddLiquid, tr!("animate.command.add_liquid")),
                 entry(
@@ -92,8 +126,12 @@ fn menus(animate: &Animate) -> MenuBar {
                     .selected(animate.is_inspector_open()),
                 entry(Command::NodeDock, tr!("animate.command.node_dock"))
                     .selected(animate.dock().shows_nodes()),
-                entry(Command::SplitDock, tr!("animate.command.split_dock"))
+                entry(Command::SoundDock, tr!("animate.command.sound_dock"))
+                    .selected(animate.dock().shows_sound()),
+                entry(Command::SplitDock, wording::split_dock(animate.dock().tab))
                     .selected(animate.dock().split),
+                entry(Command::Snapping, tr!("animate.command.snapping"))
+                    .selected(animate.sound_board().snaps()),
                 menu_separator(),
                 entry(Command::ZoomIn, tr!("animate.command.zoom_in")),
                 entry(Command::ZoomOut, tr!("animate.command.zoom_out")),

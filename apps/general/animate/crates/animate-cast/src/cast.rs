@@ -8,6 +8,7 @@ use animate_fluid::{Emitter, EmitterId};
 use animate_look::Look;
 use animate_motion::{CameraMotion, GazeMode, Part, PartValues, Take};
 use animate_sheet::{Listing, Sheet};
+use animate_sound::{Arrangement, SoundTrack, TrackId};
 use animate_wind::WindMotion;
 use rikka_model::Model;
 use rikka_model::humanoid::Anatomy;
@@ -21,6 +22,7 @@ use crate::mode::Mode;
 use crate::playback::{Performer, TakePlayback};
 use crate::prop::{Prop, PropId, PropTrack};
 use crate::skeleton::Skeleton;
+use crate::sound::Score;
 
 fn everything(_: &str) -> bool {
     true
@@ -60,6 +62,7 @@ pub enum Subject {
     Camera,
     Look,
     Wind,
+    Sound(TrackId),
 }
 
 #[derive(Debug)]
@@ -268,6 +271,7 @@ pub struct Cast {
     wind: WindTrack,
     stage: Option<PropTrack>,
     accessories: Vec<PropTrack>,
+    sound: Score,
 }
 
 impl Cast {
@@ -434,6 +438,13 @@ impl Cast {
                     .map(|track| Subject::Emitter(track.motion.id)),
             )
             .chain([Subject::Camera, Subject::Look, Subject::Wind])
+            .chain(
+                self.sound
+                    .arrangement()
+                    .tracks()
+                    .iter()
+                    .map(|track| Subject::Sound(track.id())),
+            )
             .collect()
     }
 
@@ -456,7 +467,20 @@ impl Cast {
             Subject::Stage | Subject::Accessory(_) => self
                 .prop(subject)
                 .map_or_else(Arc::default, |track| Arc::clone(&track.sheet)),
+            Subject::Sound(id) => self.sound.sheet(id).map_or_else(Arc::default, Arc::clone),
         }
+    }
+
+    pub fn sound(&self) -> &Arc<Arrangement> {
+        self.sound.arrangement()
+    }
+
+    pub fn sound_track(&self, id: TrackId) -> Option<&Arc<SoundTrack>> {
+        self.sound.arrangement().track(id)
+    }
+
+    pub fn set_sound(&mut self, arrangement: Arc<Arrangement>) {
+        self.sound.set(arrangement);
     }
 
     pub fn look(&self) -> &LookTrack {
@@ -482,7 +506,11 @@ impl Cast {
             .chain(self.camera.iter().map(|camera| camera.motion.last_frame()))
             .chain(self.emitters.iter().map(|track| track.motion.last_frame()))
             .chain(self.props().map(|track| track.prop.last_key()))
-            .chain([self.look.motion.last_frame(), self.wind.motion.last_frame()])
+            .chain([
+                self.look.motion.last_frame(),
+                self.wind.motion.last_frame(),
+                self.sound.last_key(),
+            ])
             .max()
             .unwrap_or(0)
     }

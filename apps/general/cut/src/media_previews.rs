@@ -3,8 +3,8 @@ use std::rc::Rc;
 
 use cut_filmstrip::Filmstrips;
 pub(crate) use cut_preferences::Display;
-use cut_waveform::Waveforms;
 use rikka_ui::Watchers;
+use rikka_waveform::Waveforms;
 
 #[derive(Clone)]
 pub(crate) struct MediaPreviews(Rc<Inner>);

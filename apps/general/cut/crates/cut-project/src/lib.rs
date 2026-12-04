@@ -27,7 +27,6 @@ mod rate;
 mod reformat;
 mod region;
 mod relink;
-mod relocation;
 mod snap;
 mod timecode;
 mod transitions;
@@ -68,7 +67,6 @@ pub use property::Property;
 pub use rate::Rate;
 pub use region::{Area, Region};
 pub use relink::{Mismatch, Relink};
-pub use relocation::{Catalog, Relocation};
 pub use snap::Snap;
 pub use timecode::Timecode;
 pub use transitions::{

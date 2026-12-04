@@ -143,18 +143,52 @@
         {
           "name": "export-sound",
           "default": true,
-          "summary": "Whether exported videos carry the music"
+          "summary": "Whether exported videos carry the sound mix"
         },
         {
           "name": "export-sound-bitrate",
           "default": 256,
-          "summary": "Audio bitrate of exported videos in kbit/s",
+          "summary": "AAC bitrate of exported videos and sound in kbit/s",
           "constraint": {
             "choices": [
               128,
               192,
               256,
               320
+            ]
+          }
+        },
+        {
+          "name": "export-target",
+          "default": "video",
+          "summary": "Whether exports write a video or only the sound mix",
+          "constraint": {
+            "choices": [
+              "video",
+              "audio"
+            ]
+          }
+        },
+        {
+          "name": "export-audio-codec",
+          "default": "wav",
+          "summary": "File format of sound-only exports",
+          "constraint": {
+            "choices": [
+              "wav",
+              "aac"
+            ]
+          }
+        },
+        {
+          "name": "export-wav-depth",
+          "default": "24",
+          "summary": "Sample format of WAV sound exports",
+          "constraint": {
+            "choices": [
+              "16",
+              "24",
+              "float"
             ]
           }
         },

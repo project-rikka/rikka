@@ -1,6 +1,7 @@
 mod commands;
 mod components;
 mod diff_paint;
+mod edge_scroll;
 mod fetch;
 mod hit_testing;
 mod layout;

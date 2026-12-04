@@ -1,11 +1,13 @@
 use crate::document::{
     Camera as DescribedCamera, CameraKind, Document, DocumentExtensions, Index,
     Light as DescribedLight, LightKind as DescribedKind, LightsPunctual, Node as DescribedNode,
-    NodeExtensions, NodeLight, Orthographic, Perspective, Scene, Spot,
+    NodeExtensions, NodeLight, NodeVisibility, Orthographic, Perspective, Scene, Spot,
 };
+use crate::write::property::{VISIBILITY, extras};
 use rikka_model_core::LightKind;
 use rikka_model_core::Model;
 use rikka_model_core::Projection;
+use rikka_model_core::PropertyTrack;
 use rikka_model_core::Transform;
 
 const LIGHTS: &str = "KHR_lights_punctual";
@@ -66,11 +68,25 @@ pub(crate) fn write(
         document.extensions_used.push(LIGHTS.to_owned());
     }
 
+    let mut switched = vec![false; model.nodes.len()];
+    for channel in &model.property_channels {
+        if matches!(channel.track, PropertyTrack::Visibility(_)) {
+            switched[channel.target.index()] = true;
+        }
+    }
     document.nodes = model
         .nodes
         .iter()
-        .map(|node| described_node(node, meshes, skins))
+        .zip(&switched)
+        .map(|(node, switched)| described_node(node, *switched, meshes, skins))
         .collect();
+    if document
+        .nodes
+        .iter()
+        .any(|node| node.extensions.visibility.is_some())
+    {
+        document.extensions_used.push(VISIBILITY.to_owned());
+    }
     document.scenes = vec![Scene {
         nodes: model.roots.iter().map(|root| root.0).collect(),
         name: None,
@@ -80,6 +96,7 @@ pub(crate) fn write(
 
 fn described_node(
     node: &rikka_model_core::Node,
+    switched: bool,
     meshes: &[Option<Index>],
     skins: &[Option<Index>],
 ) -> DescribedNode {
@@ -99,8 +116,12 @@ fn described_node(
         name: Some(node.name.clone()).filter(|name| !name.is_empty()),
         extensions: NodeExtensions {
             lights_punctual: node.light.map(|light| NodeLight { light: light.0 }),
+            visibility: (node.hidden || switched).then_some(NodeVisibility {
+                visible: !node.hidden,
+            }),
             ..NodeExtensions::default()
         },
+        extras: extras(&node.properties),
     }
 }
 

@@ -1,7 +1,6 @@
 mod animation_presets;
 mod items;
 mod markers;
-mod paths;
 mod tracks;
 mod transitions;
 
@@ -32,7 +31,7 @@ use items::{
     stored_treatment,
 };
 use markers::{StoredMarker, restored_markers, stored_markers};
-use paths::{located, relative};
+use rikka_fs::{locate, relative_path};
 use tracks::{StoredKey, ordered, restored_scalar, stored_motion, stored_track};
 use transitions::{StoredEnds, restored_ends, stored_ends};
 
@@ -179,7 +178,7 @@ fn stored(project: &Project, folder: Option<&Path>) -> Stored {
             .map(|(id, media)| StoredMedia {
                 id: id.0,
                 path: media.path().to_path_buf(),
-                relative: folder.and_then(|folder| relative(media.path(), folder)),
+                relative: folder.and_then(|folder| relative_path(media.path(), folder)),
                 duration_us: media.duration().as_micros().min(u128::from(u64::MAX)) as u64,
                 picture: media.picture().map(|picture| StoredPicture {
                     width: picture.width,
@@ -221,7 +220,7 @@ fn restored(stored: Stored, folder: &Path) -> Result<Project, String> {
 
     let mut media = BTreeMap::new();
     for stored_media in &stored.media {
-        let path = located(&stored_media.path, stored_media.relative.as_deref(), folder);
+        let path = locate(&stored_media.path, stored_media.relative.as_deref(), folder);
         let mut restored = Media::new(path, Duration::from_micros(stored_media.duration_us));
         if let Some(picture) = &stored_media.picture {
             restored = restored.with_picture(Picture {

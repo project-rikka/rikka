@@ -1,4 +1,4 @@
-load("//bazel/rust:defs.bzl", "rikka_library")
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "animate-transport",
@@ -7,8 +7,31 @@ rikka_library(
     ],
     deps = [
         "//apps/general/animate/crates/animate-cast",
+        "//apps/general/animate/crates/animate-sound",
+        "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-i18n",
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-worker",
         "//crates/media/rikka-audio",
         "//crates/media/rikka-audio-decode",
+        "//crates/media/rikka-resample",
+        "//crates/media/rikka-spatial-audio",
+        "//crates/media/rikka-waveform",
         "//crates/ui/rikka-ui",
+        "@crates//:glam",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":animate-transport",
+        "//apps/general/animate/crates/animate-sound",
+        "//crates/media/rikka-audio-decode",
+        "//crates/model/rikka-mmd",
+        "//crates/model/rikka-model-core",
+        "@crates//:tempfile",
     ],
 )

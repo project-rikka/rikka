@@ -391,6 +391,35 @@ pub struct LayerChannels {
 }
 
 impl MaterialTextures {
+    pub(crate) fn each_mut(&mut self) -> [&mut Option<TextureId>; 24] {
+        [
+            &mut self.base_color,
+            &mut self.normal,
+            &mut self.metallic_roughness,
+            &mut self.occlusion,
+            &mut self.emissive,
+            &mut self.shade,
+            &mut self.shading_shift,
+            &mut self.matcap,
+            &mut self.rim,
+            &mut self.outline_width,
+            &mut self.uv_animation_mask,
+            &mut self.shading_ramp,
+            &mut self.specular,
+            &mut self.specular_color,
+            &mut self.anisotropy,
+            &mut self.coat,
+            &mut self.coat_roughness,
+            &mut self.coat_normal,
+            &mut self.sheen_color,
+            &mut self.sheen_roughness,
+            &mut self.transmission,
+            &mut self.thickness,
+            &mut self.iridescence,
+            &mut self.iridescence_thickness,
+        ]
+    }
+
     pub(crate) fn each(&self) -> [Option<TextureId>; 24] {
         [
             self.base_color,

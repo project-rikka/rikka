@@ -69,7 +69,7 @@ pub(crate) enum Command {
     Interpolate(cut_project::Interpolation),
     Quality(Quality),
     Thumbnails(cut_filmstrip::Mode),
-    Waveform(cut_waveform::Scale),
+    Waveform(rikka_waveform::Scale),
     LayerHeight(cut_project::Height),
     Trimmer(Trimmer),
     RippleTrimTo(EditDirection),

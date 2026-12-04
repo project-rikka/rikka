@@ -9,6 +9,9 @@ const EXTENSIBLE: u16 = 0xFFFE;
 const PCM_SUBFORMAT: [u8; 16] = [
     0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
 ];
+const FLOAT_SUBFORMAT: [u8; 16] = [
+    0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
+];
 const PLAIN_FORMAT: u32 = 16;
 const EXTENSIBLE_FORMAT: u32 = 40;
 const EXTENSION_SIZE: u16 = 22;
@@ -21,6 +24,7 @@ const WRITE_BUFFER: usize = 1 << 16;
 pub enum WavDepth {
     Pcm16,
     Pcm24,
+    Float32,
 }
 
 impl WavDepth {
@@ -28,6 +32,14 @@ impl WavDepth {
         match self {
             WavDepth::Pcm16 => 2,
             WavDepth::Pcm24 => 3,
+            WavDepth::Float32 => 4,
+        }
+    }
+
+    fn subformat(self) -> [u8; 16] {
+        match self {
+            WavDepth::Pcm16 | WavDepth::Pcm24 => PCM_SUBFORMAT,
+            WavDepth::Float32 => FLOAT_SUBFORMAT,
         }
     }
 }
@@ -92,6 +104,11 @@ impl WavWriter {
                     self.encoded.extend_from_slice(&value.to_le_bytes()[..3]);
                 }
             }
+            WavDepth::Float32 => {
+                for sample in samples {
+                    self.encoded.extend_from_slice(&sample.to_le_bytes());
+                }
+            }
         }
         self.file.write_all(&self.encoded)?;
         self.data += bytes;
@@ -152,7 +169,7 @@ fn header(file: &mut impl Write, sample_rate: u32, channels: u16, depth: WavDept
         head.extend_from_slice(&EXTENSION_SIZE.to_le_bytes());
         head.extend_from_slice(&bits.to_le_bytes());
         head.extend_from_slice(&speakers(channels).to_le_bytes());
-        head.extend_from_slice(&PCM_SUBFORMAT);
+        head.extend_from_slice(&depth.subformat());
     }
     head.extend_from_slice(b"data");
     head.extend_from_slice(&0u32.to_le_bytes());

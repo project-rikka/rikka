@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use animate_edit::{Change, Undoable};
+use animate_sound::Arrangement;
 use rikka_physics_tailor::ClothSettings;
 
 use crate::animate::subject_motion::SubjectMotion;
@@ -35,12 +36,15 @@ pub(crate) enum Edit {
     Keys(Change),
     Replaced(Pair<Option<SubjectMotion>>),
     Cloth(Pair<Arc<ClothSettings>>),
+    Sound(Pair<Arc<Arrangement>>),
 }
 
 impl Edit {
     pub(crate) fn merge(held: &mut Self, next: Self) {
-        if let (Self::Replaced(held), Self::Replaced(next)) = (held, next) {
-            held.after = next.after;
+        match (held, next) {
+            (Self::Replaced(held), Self::Replaced(next)) => held.after = next.after,
+            (Self::Sound(held), Self::Sound(next)) => held.after = next.after,
+            _ => {}
         }
     }
 }
@@ -51,6 +55,7 @@ impl Undoable for Edit {
             Self::Keys(change) => change.is_empty(),
             Self::Replaced(pair) => pair.is_empty(),
             Self::Cloth(pair) => pair.is_empty(),
+            Self::Sound(pair) => pair.is_empty(),
         }
     }
 }

@@ -11,6 +11,28 @@ pub(crate) const DANCE: &[u8] =
     include_bytes!("../../../../../../crates/model/rikka-mmd/assets/mmd/motion.vmd");
 pub(crate) const AVATAR: &[u8] =
     include_bytes!("../../../../../../crates/model/rikka-vrm/assets/avatar.vrm");
+pub(crate) const WALK: &[u8] = b"HIERARCHY
+ROOT Hips
+{
+	OFFSET 0 90 0
+	CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+	JOINT Spine
+	{
+		OFFSET 0 10 0
+		CHANNELS 3 Zrotation Xrotation Yrotation
+		End Site
+		{
+			OFFSET 0 10 0
+		}
+	}
+}
+MOTION
+Frames: 3
+Frame Time: 0.5
+0 90 0 0 0 0 0 0 0
+0 90 1 0 0 0 0 5 0
+0 90 2 0 0 0 0 10 0
+";
 
 const PATIENCE: Duration = Duration::from_secs(30);
 

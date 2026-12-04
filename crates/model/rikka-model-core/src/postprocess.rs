@@ -4,6 +4,7 @@ use crate::error::Result;
 use crate::mesh::Repeats;
 use crate::model::Model;
 use crate::options::{ImportOptions, Limit, Limits};
+use crate::property::PropertyTrack;
 
 pub fn convert_coordinates(model: &mut Model, to: CoordinateSystem, scale: f32) {
     let conversion = Conversion::new(model.metadata.coordinates, to, scale);
@@ -34,6 +35,13 @@ pub fn convert_coordinates(model: &mut Model, to: CoordinateSystem, scale: f32) 
     }
     for light in &mut model.lights {
         light.kind = light.kind.scaled(scale);
+    }
+    for channel in &mut model.property_channels {
+        if let PropertyTrack::LightRange(curve) = &mut channel.track {
+            for range in &mut curve.values {
+                *range *= scale;
+            }
+        }
     }
     for skin in &mut model.skins {
         for bind in &mut skin.inverse_bind {

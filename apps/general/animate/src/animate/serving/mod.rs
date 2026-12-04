@@ -2,11 +2,13 @@ mod camera;
 mod cloth;
 mod error;
 mod figure;
+mod file;
 mod keys;
 mod look;
 mod pose;
 mod render;
 mod scene;
+mod sound;
 mod timeline;
 mod wind;
 
@@ -49,7 +51,18 @@ impl Animate {
                 } => animate.set_cloth(&figure, &feel, &pieces),
                 ToolRequest::Wind { frame } => Ok(animate.read_wind(frame)),
                 ToolRequest::SetWind(edit) => Ok(animate.set_wind(&edit)),
+                ToolRequest::Sound { frame } => Ok(animate.read_sound(frame)),
+                ToolRequest::SetSound(edits) => return animate.set_sound(edits, reply),
                 ToolRequest::Render(request) => return animate.render(request, reply),
+                ToolRequest::SaveScene { path } => {
+                    return animate.save_scene_for_tool(path, reply);
+                }
+                ToolRequest::OpenScene { path, discard } => {
+                    return animate.open_scene_by_tool(path, discard, reply);
+                }
+                ToolRequest::ExportMotion(request) => {
+                    return animate.export_motion_for_tool(request, reply);
+                }
             };
             let _ = reply.send(result);
         });

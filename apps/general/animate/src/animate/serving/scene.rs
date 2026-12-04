@@ -11,7 +11,7 @@ use super::{round, rounded};
 use crate::animate::Animate;
 
 impl Animate {
-    pub(super) fn describe_scene(&self) -> Reply {
+    pub(crate) fn describe_scene(&self) -> Reply {
         let transport = &self.transport;
         let handles = self.handles();
         let subject = match self.subject {
@@ -23,6 +23,10 @@ impl Animate {
             Some(Subject::Look) => Json::from("look"),
             Some(Subject::Emitter(_)) => Json::from("liquid"),
             Some(Subject::Wind) => Json::from("wind"),
+            Some(Subject::Sound(id)) => self
+                .cast
+                .sound_track(id)
+                .map_or(Json::Null, |track| Json::from(track.name())),
             Some(Subject::Stage) => Json::from("stage"),
             Some(subject @ Subject::Accessory(_)) => self
                 .cast
@@ -88,10 +92,14 @@ impl Animate {
                 "width": self.output.resolution().width(),
                 "height": self.output.resolution().height(),
             },
-            "sound": transport.sound_name().map(|name| json!({
-                "name": name,
-                "seconds": transport.sound_length().map(round),
-            })),
+            "sound": self.cast.sound().tracks().iter().map(|track| json!({
+                "name": track.name(),
+                "clips": track.clips().len(),
+                "muted": track.is_muted(),
+                "solo": track.is_solo(),
+                "spatial": track.placement().is_spatial(),
+                "seconds": round(track.end() as f32),
+            })).collect::<Vec<_>>(),
             "figures": figures,
             "stage": self.cast.stage().map(|track| self.describe_prop(&track.prop)),
             "accessories": self

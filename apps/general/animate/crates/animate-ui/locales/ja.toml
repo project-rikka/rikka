@@ -41,6 +41,14 @@ gust = "突風 (Hz)"
 [animate.prop]
 anchor = "取り付け先"
 
+[animate.sound.setting]
+volume = "音量 (dB)"
+pan = "パン"
+distance = "距離 (m)"
+x = "位置 X (m)"
+y = "位置 Y (m)"
+z = "位置 Z (m)"
+
 [animate.prop.setting]
 x = "位置 X (m)"
 y = "位置 Y (m)"

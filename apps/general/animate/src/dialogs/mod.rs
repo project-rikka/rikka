@@ -1,6 +1,9 @@
 mod export;
 mod import;
+mod motion;
 mod progress;
+mod recovery;
+mod relink;
 mod size;
 
 use rikka_app::prelude::*;
@@ -13,10 +16,29 @@ pub(crate) const STAGE: &str = "animate-stage";
 const CAPTION_WIDTH: f32 = 96.0;
 
 pub(crate) fn is_open(animate: &Animate) -> bool {
-    animate.output().sheet().is_some() || animate.job().is_some() || animate.choosing().is_some()
+    animate.output().sheet().is_some()
+        || animate.job().is_some()
+        || animate.choosing().is_some()
+        || animate.motion_exporting().is_some()
+        || animate.relinking().is_some()
+        || animate.recovering().is_some()
+        || animate.unsaved_prompt().is_some()
 }
 
 pub(crate) fn view(animate: &Animate) -> Vec<Element> {
+    let mut layers = sheets(animate);
+    if let Some(prompt) = animate.unsaved_prompt() {
+        layers.extend(
+            unsaved_prompt(&animate.scene_name(), prompt.is_saving(), Animate::answer)
+                .keyed(("animate-unsaved", 0))
+                .centered_on(STAGE)
+                .with_scrim(),
+        );
+    }
+    layers
+}
+
+fn sheets(animate: &Animate) -> Vec<Element> {
     if let Some(job) = animate.job() {
         return vec![outside(None), progress::sheet(job)];
     }
@@ -28,13 +50,29 @@ pub(crate) fn view(animate: &Animate) -> Vec<Element> {
                 export::sheet(exporting, animate.transport().last_frame()),
             ]
         }
-        None => match animate.choosing() {
-            Some(choosing) => vec![
-                outside(None),
-                import::sheet(choosing, animate.subject_figure(), animate.can_settle()),
-            ],
-            None => Vec::new(),
-        },
+        None => {
+            if let Some(exporting) = animate.motion_exporting() {
+                return vec![
+                    outside(Some(
+                        (|animate: &mut Animate| animate.close_motion_export()).into_handler(),
+                    )),
+                    motion::sheet(animate, exporting),
+                ];
+            }
+            if let Some(relinking) = animate.relinking() {
+                return relink::sheet(relinking);
+            }
+            if let Some(stale) = animate.recovering() {
+                return recovery::sheet(stale);
+            }
+            match animate.choosing() {
+                Some(choosing) => vec![
+                    outside(None),
+                    import::sheet(choosing, animate.subject_figure(), animate.can_settle()),
+                ],
+                None => Vec::new(),
+            }
+        }
     }
 }
 

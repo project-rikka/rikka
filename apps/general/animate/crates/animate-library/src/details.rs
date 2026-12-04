@@ -76,6 +76,7 @@ pub enum DocumentKind {
     Wind,
     Stage,
     Accessory,
+    Sound,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

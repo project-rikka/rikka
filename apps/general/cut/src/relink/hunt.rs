@@ -1,7 +1,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use cut_project::{Catalog, Error, Media, MediaId, Project, Relocation};
+use cut_project::{Error, Media, MediaId, Project};
+use rikka_fs::{Catalog, Relocation};
 
 use crate::probe::{self, ProbeError};
 

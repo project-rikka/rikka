@@ -5,15 +5,11 @@ use rikka_app::prelude::*;
 use rikka_model::glam::{EulerRot, Quat, Vec3};
 
 use crate::Gesture;
-use crate::easy::Follow;
-use crate::prop::rig::{Part, Rig};
+use crate::prop::rig::{Part, Rig, Slide};
 
 #[derive(Clone, Copy, Debug)]
 enum Motion {
-    Slide {
-        follow: Follow,
-        axis: Option<Vec3>,
-    },
+    Slide(Slide),
     Turn {
         centre: Point,
         last: f32,
@@ -47,25 +43,9 @@ impl PropGizmo {
         let (Some(part), Some(centre)) = (rig.hit(at), rig.lens.project(rig.origin)) else {
             return false;
         };
-        let ahead = rig.lens.ahead(rig.origin);
-        let motion = match part {
-            Part::Free => Motion::Slide {
-                follow: Follow::facing(&rig.lens, rig.origin, centre, at),
-                axis: None,
-            },
-            Part::Plane(normal) => Motion::Slide {
-                follow: Follow::across(rig.origin, rig.axes[normal], centre, at),
-                axis: None,
-            },
-            Part::Axis(axis) => {
-                let along = rig.axes[axis];
-                let facing = (ahead - along * ahead.dot(along)).normalize_or(ahead);
-                Motion::Slide {
-                    follow: Follow::across(rig.origin, facing, centre, at),
-                    axis: Some(along),
-                }
-            }
-            Part::Ring(_) => Motion::Turn {
+        let motion = match rig.slide(part, centre, at) {
+            Some(slide) => Motion::Slide(slide),
+            None => Motion::Turn {
                 centre,
                 last: angle_of(centre, at),
                 turned: 0.0,
@@ -89,13 +69,8 @@ impl PropGizmo {
         let rig = drag.rig;
         let mut levels = drag.start;
         match &mut drag.motion {
-            Motion::Slide { follow, axis } => {
-                let reached = follow.advance(&rig.lens, at) - rig.origin;
-                let shift = match axis {
-                    Some(axis) => *axis * reached.dot(*axis),
-                    None => reached,
-                };
-                let position = drag.start.position() + rig.local(shift);
+            Motion::Slide(slide) => {
+                let position = drag.start.position() + slide.shift(&rig, at);
                 levels.x = position.x;
                 levels.y = position.y;
                 levels.z = position.z;

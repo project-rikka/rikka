@@ -1,8 +1,8 @@
 use cut_filmstrip::Mode;
 use cut_project::{Height, TransitionFamily};
-use cut_waveform::Scale;
 use rikka_app::prelude::*;
 use rikka_effects::Family;
+use rikka_waveform::Scale;
 use rikka_widgets::row;
 
 use crate::command::Command;

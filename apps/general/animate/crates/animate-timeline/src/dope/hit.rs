@@ -22,7 +22,7 @@ pub(crate) fn lane_at(geometry: &Geometry, position: Point) -> Option<Axis> {
 
 pub(crate) fn row_keys(board: &Board, row: Row) -> &[u32] {
     match row {
-        Row::Sound | Row::Pour | Row::Hold(_) => &[],
+        Row::Pour | Row::Hold(_) => &[],
         Row::Group(group) => &board.sheet.groups()[group].keys,
         Row::Track(group, track) => &board.sheet.groups()[group].tracks[track].keys,
     }
@@ -30,7 +30,7 @@ pub(crate) fn row_keys(board: &Board, row: Row) -> &[u32] {
 
 pub(crate) fn ids_at(board: &Board, row: Row, frame: u32) -> FxHashSet<KeyId> {
     match row {
-        Row::Sound | Row::Pour | Row::Hold(_) => FxHashSet::default(),
+        Row::Pour | Row::Hold(_) => FxHashSet::default(),
         Row::Group(group) => board.sheet.groups()[group]
             .lanes_keyed_at(frame)
             .into_iter()

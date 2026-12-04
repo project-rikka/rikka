@@ -104,6 +104,17 @@ pub(crate) fn moon_color(sky: &Sky) -> Vec3 {
         * sky.moon_illumination()
 }
 
+impl Sky {
+    /// The sun and moon as the directional lights the renderer adds for this sky, the
+    /// shadow-casting leading one first; lights too faint to matter are left out.
+    #[must_use]
+    pub fn lights(&self) -> Vec<Light> {
+        let mut lights = Vec::new();
+        celestial_lights(self, &mut lights);
+        lights
+    }
+}
+
 fn celestial_lights(sky: &Sky, lights: &mut Vec<Light>) {
     let sun = sun_color(sky);
     let moon = moon_color(sky);

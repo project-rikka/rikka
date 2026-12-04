@@ -110,7 +110,8 @@ impl PieceSettings {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SettingsFile", into = "SettingsFile")]
 pub struct ClothSettings {
     paint: BTreeMap<VertexKey, Paint>,
     pieces: Vec<PieceSettings>,
@@ -154,12 +155,12 @@ impl ClothSettings {
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<ClothSettings> {
-        Ok(ClothSettings::restored(FORMAT.load(path)?))
+        Ok(FORMAT.load(path)?)
     }
 
     pub fn load_for_model(model_path: &Path) -> Result<ClothSettings> {
         match FORMAT.load(ClothSettings::sidecar_path(model_path)) {
-            Ok(file) => Ok(ClothSettings::restored(file)),
+            Ok(cloth_settings) => Ok(cloth_settings),
             Err(rikka_file_format::Error::Read { source, .. })
                 if source.kind() == std::io::ErrorKind::NotFound =>
             {
@@ -170,7 +171,7 @@ impl ClothSettings {
     }
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
-        Ok(FORMAT.save(path, &self.stored())?)
+        Ok(FORMAT.save(path, self)?)
     }
 
     pub fn save_for_model(&self, model_path: &Path) -> Result<()> {
@@ -193,8 +194,16 @@ impl ClothSettings {
             tuning: self.tuning,
         }
     }
+}
 
-    fn restored(file: SettingsFile) -> ClothSettings {
+impl From<ClothSettings> for SettingsFile {
+    fn from(cloth_settings: ClothSettings) -> SettingsFile {
+        cloth_settings.stored()
+    }
+}
+
+impl From<SettingsFile> for ClothSettings {
+    fn from(file: SettingsFile) -> ClothSettings {
         let mut cloth_settings = ClothSettings::new();
         for entry in file.paint {
             cloth_settings.paint(
@@ -214,7 +223,9 @@ impl ClothSettings {
         cloth_settings.tuning = file.tuning.clamped();
         cloth_settings
     }
+}
 
+impl ClothSettings {
     pub fn paint(&mut self, vertex: VertexKey, paint: Paint) {
         let paint = paint.sanitized();
         if paint.is_empty() {

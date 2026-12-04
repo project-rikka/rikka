@@ -3,9 +3,11 @@ mod encoding;
 mod error;
 mod export;
 mod labels;
+mod mixdown;
 mod plan;
 mod preview;
 mod render;
+mod tape;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,19 +17,22 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use animate_stage::Replica;
-use rikka_audio_decode::Sound;
+pub use animate_transport::{MIX_CHANNELS, MIX_RATE};
 use rikka_ui::ImageSource;
 use rikka_video::EncoderBackend;
 
 pub use encoding::{
-    BITRATES, CODECS, CONTAINERS, Container, ENCODERS, Encoding, FRAME_RATES, FrameRate, QUALITIES,
-    RATES, Rate, SOUND_BITRATES, SPEEDS, name_of, named, position,
+    AUDIO_CODECS, AudioCodec, BITRATES, CODECS, CONTAINERS, Container, ENCODERS, Encoding,
+    FRAME_RATES, FrameRate, QUALITIES, RATES, Rate, SOUND_BITRATES, SPEEDS, TARGETS, Target,
+    WAV_DEPTHS, name_of, named, position,
 };
 pub use error::ExportError;
 pub use export::Export;
 pub use labels::{
-    backend_label, codec_label, container_label, encoder_label, rate_label, speed_label,
+    audio_codec_label, backend_label, codec_label, container_label, depth_label, encoder_label,
+    rate_label, speed_label, target_label,
 };
+pub use mixdown::Soundtrack;
 pub use plan::Plan;
 
 pub type Reporter = Arc<dyn Fn(Report) + Send + Sync>;
@@ -35,7 +40,7 @@ pub type Reporter = Arc<dyn Fn(Report) + Send + Sync>;
 #[derive(Debug)]
 pub struct Request {
     pub export: Export,
-    pub sound: Option<Sound>,
+    pub sound: Option<Soundtrack>,
     pub path: PathBuf,
 }
 
@@ -45,12 +50,13 @@ pub struct Summary {
     pub frames: u64,
     pub duration: Duration,
     pub sound: bool,
-    pub backend: EncoderBackend,
+    pub backend: Option<EncoderBackend>,
+    pub undecodable: usize,
 }
 
 #[derive(Debug)]
 pub enum Report {
-    Opened { backend: EncoderBackend },
+    Opened { backend: Option<EncoderBackend> },
     Advanced { frames: u64 },
     Previewed(ImageSource),
     Finishing,
@@ -71,6 +77,7 @@ pub enum Phase {
 
 pub struct Job {
     path: PathBuf,
+    target: Target,
     total: u64,
     frames: u64,
     started: Option<Instant>,
@@ -86,6 +93,11 @@ impl Job {
     pub fn start(request: Request, report: Reporter) -> Result<Self, ExportError> {
         let total = Plan::for_export(&request.export).frames();
         let path = request.path.clone();
+        let target = request.export.encoding.target;
+        let staging = match target {
+            Target::Video => true,
+            Target::Audio => request.sound.as_ref().is_some_and(Soundtrack::needs_stage),
+        };
         let cancel = Arc::new(AtomicBool::new(false));
         let stopping = Arc::clone(&cancel);
         let (stager, staged) = mpsc::channel();
@@ -95,6 +107,7 @@ impl Job {
             .map_err(ExportError::Thread)?;
         Ok(Self {
             path,
+            target,
             total,
             frames: 0,
             started: None,
@@ -102,7 +115,7 @@ impl Job {
             preview: None,
             phase: Phase::Preparing,
             cancel,
-            stager: Some(stager),
+            stager: staging.then_some(stager),
             worker: Some(worker),
         })
     }
@@ -110,7 +123,7 @@ impl Job {
     pub fn apply_report(&mut self, report: Report) {
         match report {
             Report::Opened { backend } => {
-                self.backend = Some(backend);
+                self.backend = backend;
                 self.started = Some(Instant::now());
                 self.phase = Phase::Rendering;
             }
@@ -162,6 +175,10 @@ impl Job {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub fn target(&self) -> Target {
+        self.target
     }
 
     pub fn frames(&self) -> u64 {

@@ -5,7 +5,7 @@ use crate::document::Node;
 use crate::euler;
 use crate::read::curve::Curve as Keyframes;
 use crate::read::graph::{Graph, synthetic};
-use crate::read::scene::Scene;
+use crate::read::scene::{Scene, UserKind};
 use rikka_model_core::EulerOrder;
 use rikka_model_core::ImportCtx;
 use rikka_model_core::ModelBuilder;
@@ -13,7 +13,10 @@ use rikka_model_core::NodeId;
 use rikka_model_core::Result;
 use rikka_model_core::Transform;
 use rikka_model_core::bake::{self, Subdivision, TransformParts, TransformSamples};
-use rikka_model_core::{Animation, Channel, Interpolation, Track, Weights};
+use rikka_model_core::{
+    Animation, Channel, Curve, Interpolation, PropertyChannel, PropertyTrack, Switches, Track,
+    Weights,
+};
 
 use crate::PARALLEL;
 
@@ -21,6 +24,8 @@ const TRANSLATION: &str = "Lcl Translation";
 const ROTATION: &str = "Lcl Rotation";
 const SCALING: &str = "Lcl Scaling";
 const DEFORM: &str = "DeformPercent";
+const VISIBILITY: &str = "Visibility";
+const COLOR: &str = "Color";
 
 const REFINEMENT: Subdivision = Subdivision::Halves { rounds: 4 };
 const TAKES_PER_CHECKPOINT: usize = 16;
@@ -46,8 +51,20 @@ pub(crate) fn read(
     for batch in takes.chunks(TAKES_PER_CHECKPOINT) {
         ctx.checkpoint()?;
         let baked = PARALLEL.map(batch, |take| bake(take, scene, shaped));
-        for animation in baked.into_iter().flatten() {
-            builder.add_animation(animation);
+        for (animation, properties) in baked.into_iter().flatten() {
+            let id = builder.add_animation(animation);
+            builder
+                .model_mut()
+                .property_channels
+                .extend(
+                    properties
+                        .into_iter()
+                        .map(|(target, track)| PropertyChannel {
+                            animation: id,
+                            target,
+                            track,
+                        }),
+                );
         }
     }
     Ok(())
@@ -266,7 +283,13 @@ fn slot(component: &str) -> usize {
     }
 }
 
-fn bake(take: &Take, scene: &Scene, shaped: &FxHashMap<i64, BlendShapeSlot>) -> Option<Animation> {
+type Properties = Vec<(NodeId, PropertyTrack)>;
+
+fn bake(
+    take: &Take,
+    scene: &Scene,
+    shaped: &FxHashMap<i64, BlendShapeSlot>,
+) -> Option<(Animation, Properties)> {
     let mut moved: Vec<i64> = Vec::new();
     let mut seen: FxHashSet<i64> = FxHashSet::default();
     let mut weighted: FxHashMap<NodeId, Vec<i64>> = FxHashMap::default();
@@ -306,7 +329,122 @@ fn bake(take: &Take, scene: &Scene, shaped: &FxHashMap<i64, BlendShapeSlot>) -> 
             .iter()
             .filter_map(|(node, channels)| blend(take, shaped, *node, channels)),
     );
-    (!animation.channels.is_empty()).then_some(animation)
+    let properties = properties(take, scene);
+    (!animation.channels.is_empty() || !properties.is_empty()).then_some((animation, properties))
+}
+
+fn properties(take: &Take, scene: &Scene) -> Properties {
+    let Some(base) = take.layers.first() else {
+        return Vec::new();
+    };
+    let mut read = Vec::new();
+    for &model in &scene.models {
+        let Some(&node) = scene.nodes.get(&model) else {
+            continue;
+        };
+        if let Some(driven) = base.driven(model, VISIBILITY)
+            && let Some((times, values)) = sampled(driven, take, 1.0)
+        {
+            let switches = Switches {
+                times,
+                values: values.iter().map(|shown| *shown >= 0.5).collect(),
+            };
+            read.push((node, PropertyTrack::Visibility(switches)));
+        }
+        for (name, kind) in scene.users.get(&model).into_iter().flatten() {
+            let Some(driven) = base.driven(model, name) else {
+                continue;
+            };
+            let Some((times, values)) = sampled(driven, take, 0.0) else {
+                continue;
+            };
+            read.push((
+                node,
+                match kind {
+                    UserKind::Number => PropertyTrack::Number {
+                        name: name.clone(),
+                        curve: Curve::linear(times, values),
+                    },
+                    UserKind::Flag => PropertyTrack::Flag {
+                        name: name.clone(),
+                        switches: Switches {
+                            times,
+                            values: values.iter().map(|on| *on >= 0.5).collect(),
+                        },
+                    },
+                },
+            ));
+        }
+    }
+    let mut lights: Vec<(&i64, &NodeId)> = scene.lights.iter().collect();
+    lights.sort_by_key(|(_, node)| node.index());
+    for (attribute, node) in lights {
+        if let Some(driven) = base.driven(*attribute, COLOR) {
+            let times = driven_times(driven, take);
+            if let Some(start) = times.first().copied() {
+                let values = times
+                    .iter()
+                    .map(|time| driven.at(*time, Vec3::ONE))
+                    .collect();
+                let times = times.iter().map(|time| (time - start) as f32).collect();
+                read.push((
+                    *node,
+                    PropertyTrack::LightColor(Curve::linear(times, values)),
+                ));
+            }
+        }
+        for (property, track, read_value) in LIGHT_SCALARS {
+            if let Some(driven) = base.driven(*attribute, property)
+                && let Some((times, values)) = sampled(driven, take, 0.0)
+            {
+                let values = values.into_iter().map(read_value).collect();
+                read.push((*node, track(Curve::linear(times, values))));
+            }
+        }
+    }
+    read
+}
+
+type LightScalar = (
+    &'static str,
+    fn(Curve<f32>) -> PropertyTrack,
+    fn(f32) -> f32,
+);
+
+const LIGHT_SCALARS: [LightScalar; 4] = [
+    ("Intensity", PropertyTrack::LightIntensity, |value| {
+        value * 0.01
+    }),
+    ("FarAttenuationEnd", PropertyTrack::LightRange, |value| {
+        value
+    }),
+    ("InnerAngle", PropertyTrack::SpotInnerAngle, half_cone),
+    ("OuterAngle", PropertyTrack::SpotOuterAngle, half_cone),
+];
+
+fn half_cone(degrees: f32) -> f32 {
+    degrees.to_radians() * 0.5
+}
+
+fn driven_times(driven: &Driven, take: &Take) -> Vec<f64> {
+    let mut times: Vec<f64> = driven.times().collect();
+    match span(&mut times, take) {
+        Some(_) => times,
+        None => Vec::new(),
+    }
+}
+
+fn sampled(driven: &Driven, take: &Take, fallback: f32) -> Option<(Vec<f32>, Vec<f32>)> {
+    let times = driven_times(driven, take);
+    let start = times.first().copied()?;
+    let values = times
+        .iter()
+        .map(|time| driven.at(*time, Vec3::splat(fallback)).x)
+        .collect();
+    Some((
+        times.iter().map(|time| (time - start) as f32).collect(),
+        values,
+    ))
 }
 
 fn place(take: &Take, scene: &Scene, target: i64) -> Vec<Channel> {

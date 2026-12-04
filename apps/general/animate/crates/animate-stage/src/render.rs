@@ -21,7 +21,7 @@ use crate::physics::{Simulation, StepInput, Wanted};
 use crate::pour::{CastMember, LiquidScene, step_of};
 use crate::props::PropActor;
 use crate::scene::Scene;
-use crate::{Drafts, EmitterMarks, Input, Outputs, Published, StageError};
+use crate::{Drafts, EmitterMarks, Hearing, Input, Outputs, Published, StageError};
 
 const LONGEST_STEP: f32 = 0.25;
 const FIGURE_CHANNELS: usize = 31;
@@ -64,6 +64,7 @@ pub struct Render {
     pub(super) prop_gpus: FxHashMap<PropId, GpuModel>,
     pub(super) prop_prepared: FxHashMap<PropId, Prepared>,
     pub(super) unloadable_props: FxHashSet<PropId>,
+    pub(super) hearing: Option<Hearing>,
 }
 
 impl Render {
@@ -91,6 +92,7 @@ impl Render {
             prop_gpus: FxHashMap::default(),
             prop_prepared: FxHashMap::default(),
             unloadable_props: FxHashSet::default(),
+            hearing: None,
         }
     }
 
@@ -344,6 +346,7 @@ impl Render {
                 bounds: outputs.bounds.clone(),
                 prop_bounds: outputs.prop_bounds.clone(),
                 prop_frame: outputs.prop_frame,
+                speaker_frames: outputs.speaker_frames.clone(),
                 progress: outputs.progress.clone(),
             },
             errors: std::mem::take(&mut self.errors),
@@ -403,6 +406,8 @@ impl Render {
         let view_projection = camera.view_projection();
         let mut frame = self.compose(renderer, scene, camera, time);
         self.outputs.prop_frame = self.project_prop(scene, view_projection);
+        self.hear(scene, camera.view, time);
+        self.outputs.speaker_frames = self.project_speakers(scene, view_projection, time);
         let marks = self.dressing.marks();
         self.outputs.emitters = (!marks.is_empty()).then(|| {
             Arc::new(EmitterMarks {
@@ -420,12 +425,14 @@ impl Render {
         Some(frame)
     }
 
-    pub(super) fn pose_at(&mut self, renderer: &Renderer, scene: &Scene, time: f32) {
+    pub(super) fn pose_at(&mut self, renderer: &Renderer, scene: &Scene, time: f32) -> f32 {
         self.request_cloth_assets(scene);
+        let mut shown = time;
         for lead_time in self.simulation.lead_in(time) {
-            self.step_physics(renderer, scene, lead_time, true, Instant::now());
+            shown = self.step_physics(renderer, scene, lead_time, true, Instant::now());
         }
         self.posed_at = None;
+        shown
     }
 
     pub(crate) fn request_cloth_assets(&mut self, scene: &Scene) {
@@ -468,7 +475,7 @@ impl Render {
         time: f32,
         running: bool,
         now: Instant,
-    ) {
+    ) -> f32 {
         let input = StepInput {
             time,
             running,
@@ -485,6 +492,7 @@ impl Render {
         if output.cloth_changed {
             self.update_liquid_scene(scene, None);
         }
+        output.shown
     }
 
     pub(super) fn cloth_from_liquid(&self) -> bool {

@@ -10,6 +10,12 @@ use crate::animate::{Animate, LookPart, Starter};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
+    NewScene,
+    OpenScene,
+    SaveScene,
+    SaveSceneAs,
+    CollectScene,
+    ExportMotion,
     Add,
     AddStage,
     AddAccessory,
@@ -37,13 +43,13 @@ pub(crate) enum Command {
     ResetPhysics,
     Liquids(bool),
     RecomputeLiquids,
-    Save,
     SaveCloth,
     Undo,
     Redo,
     Cut,
     Copy,
     Paste,
+    Duplicate,
     DeleteKeys,
     Register,
     ResetPose,
@@ -53,7 +59,11 @@ pub(crate) enum Command {
     Pin,
     ReleaseHold,
     NodeDock,
+    SoundDock,
     SplitDock,
+    AddTrack,
+    SplitClips,
+    Snapping,
     ResetLook(LookPart, Starter),
 }
 
@@ -63,8 +73,13 @@ const SHIFT_CONTROL: Modifiers = Modifiers {
     ..Modifiers::NONE
 };
 
-const BINDINGS: [(Modifiers, Key, Command); 33] = [
-    (Modifiers::CONTROL, Key::Char('o'), Command::Add),
+const BINDINGS: [(Modifiers, Key, Command); 42] = [
+    (Modifiers::CONTROL, Key::Char('n'), Command::NewScene),
+    (Modifiers::CONTROL, Key::Char('o'), Command::OpenScene),
+    (Modifiers::CONTROL, Key::Char('s'), Command::SaveScene),
+    (SHIFT_CONTROL, Key::Char('s'), Command::SaveSceneAs),
+    (SHIFT_CONTROL, Key::Char('m'), Command::ExportMotion),
+    (SHIFT_CONTROL, Key::Char('a'), Command::Add),
     (Modifiers::NONE, Key::Space, Command::PlayPause),
     (Modifiers::NONE, Key::ArrowLeft, Command::StepBack),
     (Modifiers::NONE, Key::ArrowRight, Command::StepForward),
@@ -81,7 +96,6 @@ const BINDINGS: [(Modifiers, Key, Command); 33] = [
     (Modifiers::NONE, Key::Char('-'), Command::ZoomOut),
     (Modifiers::NONE, Key::Char('\\'), Command::ZoomToFit),
     (Modifiers::NONE, Key::Char('f'), Command::FrameEveryone),
-    (Modifiers::CONTROL, Key::Char('s'), Command::Save),
     (SHIFT_CONTROL, Key::Char('e'), Command::ExportVideo),
     (Modifiers::CONTROL, Key::Char('z'), Command::Undo),
     (Modifiers::CONTROL, Key::Char('y'), Command::Redo),
@@ -89,7 +103,11 @@ const BINDINGS: [(Modifiers, Key, Command); 33] = [
     (Modifiers::CONTROL, Key::Char('x'), Command::Cut),
     (Modifiers::CONTROL, Key::Char('c'), Command::Copy),
     (Modifiers::CONTROL, Key::Char('v'), Command::Paste),
+    (Modifiers::CONTROL, Key::Char('d'), Command::Duplicate),
     (Modifiers::NONE, Key::Delete, Command::DeleteKeys),
+    (Modifiers::NONE, Key::Backspace, Command::DeleteKeys),
+    (Modifiers::CONTROL, Key::Char('b'), Command::SplitClips),
+    (Modifiers::NONE, Key::Char('s'), Command::Snapping),
     (Modifiers::NONE, Key::Enter, Command::Register),
     (Modifiers::CONTROL, Key::Char('i'), Command::Inspector),
     (Modifiers::CONTROL, Key::Char('l'), Command::Library),
@@ -97,6 +115,7 @@ const BINDINGS: [(Modifiers, Key, Command); 33] = [
     (Modifiers::NONE, Key::Char('p'), Command::Pin),
     (Modifiers::NONE, Key::Char('g'), Command::ReleaseHold),
     (SHIFT_CONTROL, Key::Char('g'), Command::NodeDock),
+    (SHIFT_CONTROL, Key::Char('u'), Command::SoundDock),
 ];
 
 static KEYMAP: LazyLock<ActionMap<Command>> = LazyLock::new(|| {
@@ -141,12 +160,18 @@ impl Command {
 
     pub(crate) fn run(self, animate: &mut Animate) {
         match self {
+            Self::NewScene => animate.ask_for_new_scene(),
+            Self::OpenScene => animate.ask_to_open_scene(),
+            Self::SaveScene => animate.save_scene(),
+            Self::SaveSceneAs => animate.save_scene_as(),
+            Self::CollectScene => animate.collect_scene(),
+            Self::ExportMotion => animate.open_motion_export(),
             Self::Add => animate.add(),
             Self::AddStage => animate.choose_stage(),
             Self::AddAccessory => animate.choose_accessories(),
             Self::AddLiquid => animate.add_liquid(),
             Self::DuplicateLiquid => animate.duplicate_liquid(),
-            Self::Close => request_window(WindowRequest::Close),
+            Self::Close => animate.ask_to_close(),
             Self::PlayPause => animate.play_pause(),
             Self::Repeat => animate.toggle_repeat(),
             Self::StepBack => animate.step(-1),
@@ -168,14 +193,14 @@ impl Command {
             Self::ResetPhysics => animate.reset_physics(),
             Self::Liquids(on) => animate.set_pouring(on),
             Self::RecomputeLiquids => animate.recompute_liquids(),
-            Self::Save => animate.save_motion(),
             Self::SaveCloth => animate.save_cloth(),
             Self::Undo => animate.undo(),
             Self::Redo => animate.redo(),
-            Self::Cut => animate.cut_keys(),
-            Self::Copy => animate.copy_keys(),
-            Self::Paste => animate.paste_keys(),
-            Self::DeleteKeys => animate.delete_keys(),
+            Self::Cut => animate.cut(),
+            Self::Copy => animate.copy(),
+            Self::Paste => animate.paste(),
+            Self::Duplicate => animate.duplicate_sound_picks(),
+            Self::DeleteKeys => animate.delete(),
             Self::Register => animate.register(),
             Self::ResetPose => animate.reset_pose(),
             Self::Inspector => animate.toggle_inspector(),
@@ -184,7 +209,11 @@ impl Command {
             Self::Pin => animate.pin_chosen(),
             Self::ReleaseHold => animate.release_holds(),
             Self::NodeDock => animate.toggle_node_dock(),
+            Self::SoundDock => animate.toggle_sound_dock(),
             Self::SplitDock => animate.split_dock(),
+            Self::AddTrack => animate.add_track(),
+            Self::SplitClips => animate.split_sound(),
+            Self::Snapping => animate.toggle_snapping(),
             Self::ResetLook(part, starter) => animate.reset_look(part, starter),
         }
     }
@@ -200,13 +229,21 @@ impl Command {
             Self::PlayPause | Self::PreviousKey | Self::NextKey | Self::GoToEnd => {
                 animate.transport().length() > 0.0
             }
-            Self::Save => animate.can_save(),
+            Self::NewScene
+            | Self::OpenScene
+            | Self::SaveScene
+            | Self::SaveSceneAs
+            | Self::CollectScene => animate.can_file(),
+            Self::ExportMotion => animate.can_export_motion(),
             Self::SaveCloth => animate.can_save_cloth(),
             Self::ExportVideo => animate.can_export(),
             Self::Undo => animate.can_undo(),
             Self::Redo => animate.can_redo(),
-            Self::Cut | Self::Copy => animate.has_picks(),
-            Self::DeleteKeys => animate.has_picks() || animate.chosen_hold().is_some(),
+            Self::Cut | Self::Copy => animate.can_copy(),
+            Self::Duplicate => animate.can_duplicate(),
+            Self::DeleteKeys => animate.can_delete(),
+            Self::SplitClips => animate.can_split_sound(),
+            Self::Snapping => animate.dock().shows_sound(),
             Self::Paste => animate.can_paste(),
             Self::Register => animate.can_register(),
             Self::ResetPose => animate.can_reset_pose(),
@@ -236,7 +273,9 @@ impl Command {
             | Self::Library
             | Self::SwitchMode
             | Self::NodeDock
+            | Self::SoundDock
             | Self::SplitDock
+            | Self::AddTrack
             | Self::ResetLook(..) => true,
         }
     }

@@ -3,6 +3,7 @@ use std::sync::{Arc, LazyLock};
 use animate_body::Body;
 use rikka_humanoid::Anatomy;
 use rikka_mmd::standard_skeleton;
+use rikka_model_core::Model;
 
 use super::Performer;
 
@@ -15,3 +16,8 @@ pub(crate) static STANDARD: LazyLock<Performer> = LazyLock::new(|| {
         body: Arc::new(body),
     }
 });
+
+#[must_use]
+pub fn standard_figure() -> (&'static Arc<Model>, &'static Arc<Body>) {
+    (&STANDARD.model, &STANDARD.body)
+}

@@ -159,7 +159,7 @@ impl Cut {
             move || chooser.run(),
             |cut: &mut Cut, selected: rikka_dialog::Result<ChooserResponse>| match selected {
                 Ok(ChooserResponse::Files(paths)) => match paths.into_iter().next() {
-                    Some(path) => cut.write(with_extension(path)),
+                    Some(path) => cut.write(rikka_fs::with_extension(&path, EXTENSION)),
                     None => cut.saved_then(false),
                 },
                 Ok(ChooserResponse::Cancelled) => cut.saved_then(false),
@@ -343,16 +343,4 @@ fn missing(linked: &Linked) -> BTreeSet<MediaId> {
         .filter(|(_, path)| !path.is_file())
         .map(|(media, _)| *media)
         .collect()
-}
-
-fn with_extension(path: PathBuf) -> PathBuf {
-    match is_project(&path) {
-        true => path,
-        false => {
-            let mut named = path.into_os_string();
-            named.push(".");
-            named.push(EXTENSION);
-            PathBuf::from(named)
-        }
-    }
 }

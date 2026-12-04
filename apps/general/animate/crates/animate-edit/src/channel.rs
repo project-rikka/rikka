@@ -2,6 +2,7 @@ use animate_fluid::EmitterKey;
 use animate_look::LookKey;
 use animate_motion::{MorphKey, PartKey};
 use animate_prop::{AnchorKey, PropKey};
+use animate_sound::SoundKey;
 use animate_wind::WindKey;
 use rikka_mmd::{VmdBoneFrame, VmdCameraFrame, VmdCameraInterpolation, VmdCurve, VmdInterpolation};
 
@@ -36,9 +37,12 @@ impl Channel {
             KeyKind::Bone => &Self::OF_BONES,
             KeyKind::Camera => &Self::OF_CAMERAS,
             KeyKind::Part | KeyKind::Anchor => &[],
-            KeyKind::Morph | KeyKind::Look | KeyKind::Fluid | KeyKind::Wind | KeyKind::Prop => {
-                &Self::OF_VALUES
-            }
+            KeyKind::Morph
+            | KeyKind::Look
+            | KeyKind::Fluid
+            | KeyKind::Wind
+            | KeyKind::Prop
+            | KeyKind::Sound => &Self::OF_VALUES,
         }
     }
 
@@ -159,4 +163,4 @@ macro_rules! eased {
     };
 }
 
-eased!(MorphKey, LookKey, EmitterKey, WindKey, PropKey);
+eased!(MorphKey, LookKey, EmitterKey, WindKey, PropKey, SoundKey);

@@ -14,6 +14,7 @@ pub enum Format {
     Stl,
     Vmd,
     Vrma,
+    Bvh,
     Motion,
     Sound(&'static str),
 }
@@ -32,6 +33,7 @@ impl Format {
             "stl" => Format::Stl,
             "vmd" => Format::Vmd,
             "vrma" => Format::Vrma,
+            "bvh" => Format::Bvh,
             extension if extension == Motion::EXTENSION => Format::Motion,
             _ => {
                 let sound = rikka_media_format::Format::from_path(path)
@@ -54,6 +56,7 @@ impl Format {
             Format::Stl => "STL",
             Format::Vmd => "VMD",
             Format::Vrma => "VRMA",
+            Format::Bvh => "BVH",
             Format::Motion => "Rikka Motion",
             Format::Sound(name) => name,
         }
@@ -75,7 +78,7 @@ impl Format {
 
     pub(crate) const fn cost(self) -> Cost {
         match self {
-            Format::Pmx | Format::Vmd | Format::Stl | Format::Blend => Cost::Header,
+            Format::Pmx | Format::Vmd | Format::Bvh | Format::Stl | Format::Blend => Cost::Header,
             Format::Vrm
             | Format::Vrma
             | Format::Gltf

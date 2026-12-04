@@ -2,6 +2,7 @@ use crate::camera::CameraId;
 use crate::id::model_id;
 use crate::light::LightId;
 use crate::mesh::MeshId;
+use crate::property::Property;
 use crate::skin::SkinId;
 use crate::transform::Transform;
 
@@ -19,6 +20,8 @@ pub struct Node {
     pub camera: Option<CameraId>,
     pub light: Option<LightId>,
     pub morph_weights: Vec<f32>,
+    pub hidden: bool,
+    pub properties: Vec<Property>,
 }
 
 impl Node {
@@ -56,6 +59,16 @@ impl Node {
 
     pub fn morph_weights(mut self, weights: impl Into<Vec<f32>>) -> Self {
         self.morph_weights = weights.into();
+        self
+    }
+
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.hidden = hidden;
+        self
+    }
+
+    pub fn property(mut self, property: Property) -> Self {
+        self.properties.push(property);
         self
     }
 }

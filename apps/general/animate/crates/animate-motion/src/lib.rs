@@ -28,7 +28,7 @@ pub use detail_playback::DetailPlayback;
 pub use error::{Error, Result};
 pub use evaluate::Evaluator;
 pub use file::{CameraFile, TakeFile};
-pub use import::{Clip, Recipient, Retarget, Target};
+pub use import::{Clip, Recipient, Retarget, Target, standard_figure};
 pub use incoming::{Incoming, Merge};
 pub use intensity::Intensity;
 pub use morph_playback::MorphPlayback;

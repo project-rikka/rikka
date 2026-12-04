@@ -9,6 +9,7 @@ mod morphs;
 mod parts;
 mod prop;
 mod sheet;
+mod sound;
 mod wind;
 
 pub use display::BoneDisplay;

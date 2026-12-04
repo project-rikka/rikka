@@ -13,7 +13,7 @@ const PICKER_WIDTH: f32 = 200.0;
 const VOLUME_WIDTH: f32 = 96.0;
 const NOTICE_WIDTH: f32 = 320.0;
 const READOUT_HEIGHT: f32 = 28.0;
-const DOCK_TABS: [DockTab; 2] = [DockTab::Timeline, DockTab::Nodes];
+const DOCK_TABS: [DockTab; 3] = [DockTab::Timeline, DockTab::Nodes, DockTab::Sound];
 
 pub(crate) fn bar(animate: &Animate) -> impl View {
     let transport = animate.transport();
@@ -23,6 +23,7 @@ pub(crate) fn bar(animate: &Animate) -> impl View {
         Some(Subject::Camera) => animate.has_camera(),
         Some(Subject::Look) => true,
         Some(Subject::Wind) => !animate.cast().wind().motion.is_empty(),
+        Some(Subject::Sound(_)) => true,
         None => false,
     };
     let clearable = match animate.subject() {
@@ -34,6 +35,10 @@ pub(crate) fn bar(animate: &Animate) -> impl View {
             .cast()
             .prop(subject)
             .is_some_and(|track| !track.prop.is_still()),
+        Some(Subject::Sound(id)) => animate
+            .cast()
+            .sound_track(id)
+            .is_some_and(|track| !track.automation().tracks().is_empty()),
         _ => false,
     };
     let (play, playing) = match transport.is_playing() {
@@ -170,13 +175,13 @@ pub(crate) fn bar(animate: &Animate) -> impl View {
         Some(notice) => bar.group(tool_group([notice_tool(notice.clone())]).keyed("notice")),
         None => bar,
     };
-    let bar = match transport.volume() {
-        Some(volume) => bar.group(
-            sound_tools(volume)
+    let bar = match animate.arrangement().is_empty() {
+        false => bar.group(
+            monitor_tools(transport.monitor_volume())
                 .priority(ToolPriority::Low)
                 .keyed("sound"),
         ),
-        None => bar,
+        true => bar,
     };
     bar.group(
         tool_group([
@@ -205,7 +210,11 @@ pub(crate) fn bar(animate: &Animate) -> impl View {
 fn dock_tools(animate: &Animate) -> ToolGroup {
     let dock = animate.dock();
     let chosen = DOCK_TABS.iter().position(|tab| *tab == dock.tab);
-    let labels = [tr!("animate.dock.timeline"), tr!("animate.dock.nodes")];
+    let labels = [
+        tr!("animate.dock.timeline"),
+        tr!("animate.dock.nodes"),
+        tr!("animate.dock.sound"),
+    ];
     let show = |animate: &mut Animate, index: usize| {
         if let Some(tab) = DOCK_TABS.get(index) {
             animate.show_dock(*tab);
@@ -224,8 +233,11 @@ fn dock_tools(animate: &Animate) -> ToolGroup {
             .choices(labels, chosen, show)]),
         Command::SplitDock
             .tool(
-                MaterialSymbol::VERTICAL_SPLIT,
-                tr!("animate.command.split_dock"),
+                match dock.tab {
+                    DockTab::Sound => MaterialSymbol::SPLITSCREEN,
+                    DockTab::Timeline | DockTab::Nodes => MaterialSymbol::VERTICAL_SPLIT,
+                },
+                wording::split_dock(dock.tab),
                 animate,
             )
             .checked(dock.split)
@@ -251,6 +263,9 @@ fn subject_picker(animate: &Animate) -> ToolItem {
             Subject::Camera => tr!("animate.subject.camera"),
             Subject::Look => tr!("animate.subject.look"),
             Subject::Wind => tr!("animate.subject.wind"),
+            Subject::Sound(id) => cast
+                .sound_track(*id)
+                .map_or_else(Label::default, |track| Label::from(track.name())),
             Subject::Stage | Subject::Accessory(_) => {
                 cast.prop(*subject).map_or_else(Label::default, |track| {
                     wording::prop_subject(track.prop.kind, &track.prop.name)
@@ -293,8 +308,8 @@ fn notice_tool(notice: Label) -> ToolItem {
         .on_press(dismiss)])
 }
 
-fn sound_tools(volume: f32) -> ToolGroup {
-    let change = |animate: &mut Animate, volume: f32| animate.set_volume(volume);
+fn monitor_tools(volume: f32) -> ToolGroup {
+    let change = |animate: &mut Animate, volume: f32| animate.set_monitor_volume(volume);
     let level = row! {
         icon(MaterialSymbol::VOLUME_UP).extent(Length::px(GLYPH));
         slider(volume)
@@ -305,12 +320,8 @@ fn sound_tools(volume: f32) -> ToolGroup {
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center);
-    tool_group([
-        tool_item(level).overflow([menu_slider(tr!("animate.tip.volume"), volume, 0.0..=1.0)
-            .icon(MaterialSymbol::VOLUME_UP)
-            .on_change(change)]),
-        tool_button(MaterialSymbol::MUSIC_OFF, tr!("animate.tip.remove_music"))
-            .on_press(|animate: &mut Animate| animate.clear_sound())
-            .into(),
-    ])
+    let menu = menu_slider(tr!("animate.tip.volume"), volume, 0.0..=1.0)
+        .icon(MaterialSymbol::VOLUME_UP)
+        .on_change(change);
+    tool_group([tool_item(level).overflow([menu])])
 }

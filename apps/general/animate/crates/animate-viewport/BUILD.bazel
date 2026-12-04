@@ -15,6 +15,7 @@ rikka_library(
         "//apps/general/animate/crates/animate-prop",
         "//apps/general/animate/crates/animate-sheet",
         "//apps/general/animate/crates/animate-solve",
+        "//apps/general/animate/crates/animate-sound",
         "//apps/general/animate/crates/animate-stage",
         "//apps/general/animate/crates/animate-timeline",
         "//apps/general/animate/crates/animate-transport",

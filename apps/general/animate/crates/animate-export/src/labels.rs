@@ -1,7 +1,8 @@
+use rikka_audio_decode::WavDepth;
 use rikka_i18n::{Label, tr};
 use rikka_video::{EncodeSpeed, EncoderBackend, EncoderChoice, VideoCodec};
 
-use crate::encoding::{Container, Rate};
+use crate::encoding::{AudioCodec, Container, Rate, Target};
 
 pub fn container_label(container: Container) -> Label {
     Label::from(match container {
@@ -51,5 +52,27 @@ pub fn rate_label(rate: Rate) -> Label {
     match rate {
         Rate::Quality => tr!("animate.export.rate_quality"),
         Rate::Bitrate => tr!("animate.export.rate_bitrate"),
+    }
+}
+
+pub fn target_label(target: Target) -> Label {
+    match target {
+        Target::Video => tr!("animate.export.target_video"),
+        Target::Audio => tr!("animate.export.target_audio"),
+    }
+}
+
+pub fn audio_codec_label(codec: AudioCodec) -> Label {
+    Label::from(match codec {
+        AudioCodec::Wav => "WAV",
+        AudioCodec::Aac => "AAC (M4A)",
+    })
+}
+
+pub fn depth_label(depth: WavDepth) -> Label {
+    match depth {
+        WavDepth::Pcm16 => tr!("animate.export.depth_16"),
+        WavDepth::Pcm24 => tr!("animate.export.depth_24"),
+        WavDepth::Float32 => tr!("animate.export.depth_float"),
     }
 }

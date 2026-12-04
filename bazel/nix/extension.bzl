@@ -81,6 +81,7 @@ def _nix_repository_impl(rctx):
         "{}/libexec/rust-analyzer-proc-macro-srv".format(analyzer),
     )
     rctx.symlink("{}/lib/rustlib/src/rust".format(analyzer), "rust/src")
+    rctx.symlink(local["hrtf"], "hrtf")
     rctx.file("rust/host_tools", "")
 
     rctx.file("paths.bzl", "NIX = {}\n".format(json.encode_indent(nix | cross | languages | local | graphics | images | gecko, indent = "    ")))

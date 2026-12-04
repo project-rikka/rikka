@@ -266,6 +266,10 @@ impl PropActor {
         self.member.id()
     }
 
+    pub(crate) fn world(&self) -> Mat4 {
+        self.parent * self.levels.transform()
+    }
+
     pub(crate) fn recast(&mut self, member: &PropMember) {
         if !self.member.same_as(member) {
             self.look_name = Name::new(&member.prop.name);

@@ -1,0 +1,68 @@
+[i18n]
+locale = "ja"
+name = "日本語"
+
+[animate.sound]
+empty = "ここに音声ファイルをドロップするか、トラックを追加します"
+add_track = "トラックを追加"
+snapping = "スナップ"
+mute = "ミュート"
+mute_short = "M"
+solo = "ソロ"
+solo_short = "S"
+volume = "音量"
+to_stereo = "ステレオに切り替え"
+to_spatial = "立体音響に切り替え"
+mode = "モード"
+stereo = "ステレオ"
+spatial = "立体音響"
+front = "正面"
+top_view = "上から見た図（下が正面）"
+around_holder = "取り付け先の周り"
+follows = "音源"
+attenuation = "距離減衰"
+distance_model = "モデル"
+reference = "基準距離"
+maximum = "最大距離"
+rolloff = "減衰率"
+metres = "m"
+silent = "無音"
+decibels = "{value} dB"
+pan_value = "パン {value}"
+metres_value = "{value} m"
+
+[animate.sound.menu]
+cut = "切り取り"
+copy = "コピー"
+paste = "再生位置に貼り付け"
+duplicate = "複製"
+split = "再生位置で分割"
+delete = "削除"
+fade_in = "フェードイン"
+fade_out = "フェードアウト"
+gain = "クリップゲイン"
+add_key = "音量キーを追加"
+remove_key = "音量キーを削除"
+clear_keys = "音量キーをすべて消去"
+rename = "名前を変更"
+remove_track = "トラックを削除"
+
+[animate.sound.fade]
+linear = "リニア"
+equal_power = "等パワー"
+logarithmic = "対数"
+exponential = "指数"
+s_curve = "S字カーブ"
+
+[animate.sound.model]
+inverse = "逆数"
+linear = "リニア"
+exponential = "指数"
+
+[animate.sound.rendering]
+headphones = "ヘッドホン向けに出力中（スピーカーに切り替え）"
+speakers = "スピーカー向けに出力中（ヘッドホンに切り替え）"
+
+[animate.sound.source]
+free = "自由配置"
+stage = "ステージ: {name}"

@@ -12,6 +12,7 @@ use animate_hold::HoldLane;
 use animate_sheet::{Group, GroupKind, Lane, Track};
 use rikka_app::prelude::*;
 
+pub use paint::{ruler as paint_ruler, selection as paint_selection};
 pub use widget::Dope;
 
 use crate::wording;
@@ -33,8 +34,9 @@ pub struct Names {
     pub placement: Label,
     pub props: Vec<Label>,
     pub anchor: Label,
+    pub automation: Label,
+    pub sounds: Vec<Label>,
     pub hands: [Label; 2],
-    pub sound: Option<String>,
 }
 
 impl Names {
@@ -64,6 +66,7 @@ impl Names {
                 .map_or("", Label::as_str),
             GroupKind::Wind => self.wind.as_str(),
             GroupKind::Prop => self.placement.as_str(),
+            GroupKind::Sound => self.automation.as_str(),
         })
     }
 
@@ -75,6 +78,7 @@ impl Names {
             Lane::Wind(setting) => label(&self.winds, *setting as usize),
             Lane::Prop(setting) => label(&self.props, *setting as usize),
             Lane::Anchor => self.anchor.as_str(),
+            Lane::Sound(setting) => label(&self.sounds, *setting as usize),
             _ => track.name(),
         }
     }

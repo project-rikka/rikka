@@ -19,9 +19,14 @@ pub(crate) enum Tool {
     SetCloth,
     Wind,
     SetWind,
+    Sound,
+    SetSound,
+    SaveScene,
+    OpenScene,
+    ExportMotion,
 }
 
-pub(crate) static TOOLS: [KitTool; 17] = [
+pub(crate) static TOOLS: [KitTool; 22] = [
     KitTool {
         stem: "scene",
         document: include_str!("../../../prompts/tools/scene.md"),
@@ -107,10 +112,35 @@ pub(crate) static TOOLS: [KitTool; 17] = [
         document: include_str!("../../../prompts/tools/set_wind.md"),
         gist: &["keys[].frame"],
     },
+    KitTool {
+        stem: "sound",
+        document: include_str!("../../../prompts/tools/sound.md"),
+        gist: &[],
+    },
+    KitTool {
+        stem: "set_sound",
+        document: include_str!("../../../prompts/tools/set_sound.md"),
+        gist: &["edits[].op"],
+    },
+    KitTool {
+        stem: "save_scene",
+        document: include_str!("../../../prompts/tools/save_scene.md"),
+        gist: &["path"],
+    },
+    KitTool {
+        stem: "open_scene",
+        document: include_str!("../../../prompts/tools/open_scene.md"),
+        gist: &["path"],
+    },
+    KitTool {
+        stem: "export_motion",
+        document: include_str!("../../../prompts/tools/export_motion.md"),
+        gist: &["subject", "format"],
+    },
 ];
 
 impl Tool {
-    pub(crate) const ALL: [Self; 17] = [
+    pub(crate) const ALL: [Self; 22] = [
         Self::Scene,
         Self::Figure,
         Self::Pose,
@@ -128,5 +158,10 @@ impl Tool {
         Self::SetCloth,
         Self::Wind,
         Self::SetWind,
+        Self::Sound,
+        Self::SetSound,
+        Self::SaveScene,
+        Self::OpenScene,
+        Self::ExportMotion,
     ];
 }

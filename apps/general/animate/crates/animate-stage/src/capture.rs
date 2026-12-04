@@ -121,8 +121,8 @@ impl Render {
         time: f32,
         view: CaptureView,
         renders: usize,
-    ) -> Result<(), StageError> {
-        self.pose_at(renderer, scene, time);
+    ) -> Result<f32, StageError> {
+        let shown = self.pose_at(renderer, scene, time);
         let shot = match view {
             CaptureView::CameraMotion => scene
                 .camera
@@ -139,6 +139,6 @@ impl Render {
                 .three()
                 .render(offscreen.viewport_mut(), &composed)?;
         }
-        Ok(())
+        Ok(shown)
     }
 }

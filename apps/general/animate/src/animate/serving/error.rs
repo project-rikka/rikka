@@ -47,6 +47,40 @@ pub(crate) enum ServeError {
     ContactSheet(#[source] rikka_image::Error),
     #[error("cannot assemble the contact sheet")]
     ContactSheetTask(#[source] tokio::task::JoinError),
+    #[error("the scene is busy loading; try again when it settles")]
+    Busy,
+    #[error("the scene is untitled; give a path to save it to")]
+    Untitled,
+    #[error("the scene has unsaved changes; save it first, or pass `discard` to lose them")]
+    Unsaved,
+    #[error("cannot use the file")]
+    Document(#[from] animate_document::Error),
+    #[error("cannot make the look's files relative")]
+    Look(#[from] animate_look::Error),
+    #[error(transparent)]
+    MotionExport(#[from] animate_motion_export::Error),
+    #[error("the subject has no motion to export")]
+    NothingToExport,
+    #[error("there is no subject \"{name}\" with motion; the subjects are {subjects}")]
+    UnknownSubject { name: String, subjects: String },
+    #[error("\"{subject}\" cannot be exported as {format}: {reason}")]
+    UnsupportedFormat {
+        format: String,
+        subject: String,
+        reason: animate_motion_export::Reason,
+    },
+    #[error("the whole scene is written as glb, gltf or fbx; SaveScene keeps it as a scene file")]
+    SceneAsMotion,
+    #[error("there is no export format \"{format}\"")]
+    UnknownFormat { format: String },
+    #[error(transparent)]
+    Sound(#[from] animate_sound::Error),
+    #[error("there is no sound track {track}; the tracks are {tracks}")]
+    UnknownTrack { track: String, tracks: String },
+    #[error("there is no sound clip {clip}; read the arrangement for clip ids")]
+    UnknownClip { clip: u32 },
+    #[error("cannot read the sound {file}: {reason}")]
+    UnreadableSound { file: String, reason: String },
     #[error("the window closed")]
     WindowClosed,
     #[error("the window closed before replying")]

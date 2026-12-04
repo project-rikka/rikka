@@ -24,6 +24,7 @@ use seeds::Seeds;
 
 pub use clip::Clip;
 pub use retarget::{Recipient, Retarget};
+pub use standard::standard_figure;
 
 const FRAMES_PER_WORKER: usize = 32;
 

@@ -1,0 +1,40 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+load("//bazel/windows:defs.bzl", "windows_runtime")
+
+rikka_library(
+    name = "rikka-spatial-audio",
+    cranelift = False,
+    data = select({
+        "@platforms//os:windows": [":windows_runtime"],
+        "//conditions:default": [],
+    }),
+    visibility = [
+        "//visibility:public",
+    ],
+    deps = [
+        "//crates/foundation/rikka-file-format",
+        "//crates/foundation/rikka-shipped",
+        "//crates/foundation/rikka-simd",
+        "//crates/media/rikka-pan",
+        "//crates/media/rikka-resample",
+        "@crates//:glam",
+        "@crates//:thiserror",
+    ],
+)
+
+windows_runtime(
+    name = "windows_runtime",
+    assets = {"@nix//:hrtf": "hrtf"},
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+rikka_test(
+    name = "main",
+    data = glob(["tests/data/**"]) + ["@nix//:hrtf/sadie-ii-d1.rhrtf"],
+    env = {"RIKKA_SHIPPED_HRTF": "$(rootpath @nix//:hrtf/sadie-ii-d1.rhrtf)"},
+    deps = [
+        ":rikka-spatial-audio",
+        "//crates/media/rikka-pan",
+        "@crates//:glam",
+    ],
+)

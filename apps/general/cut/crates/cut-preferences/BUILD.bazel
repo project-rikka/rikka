@@ -10,9 +10,9 @@ rikka_library(
         "//apps/general/cut/crates/cut-export",
         "//apps/general/cut/crates/cut-filmstrip",
         "//apps/general/cut/crates/cut-project",
-        "//apps/general/cut/crates/cut-waveform",
         "//crates/media/rikka-audio-decode",
         "//crates/media/rikka-video",
+        "//crates/media/rikka-waveform",
         "//crates/session/rikka-settings",
     ],
 )

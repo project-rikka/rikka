@@ -130,6 +130,12 @@ fn key_entry(look: &Animate, key: &Key) -> Json {
             "value": key.value,
             "curve": curve_of(key.curve),
         }),
+        Key::Sound(key) => json!({
+            "lane": key.setting.id(),
+            "frame": key.frame,
+            "value": key.value,
+            "curve": curve_of(key.curve),
+        }),
         Key::Anchor(key) => json!({
             "lane": "anchor",
             "frame": key.frame,

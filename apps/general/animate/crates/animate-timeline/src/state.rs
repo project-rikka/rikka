@@ -6,7 +6,6 @@ use animate_cast::{LiquidCache, Skeleton, Subject};
 use animate_edit::KeyId;
 use animate_hold::HoldId;
 use animate_sheet::{Lane, Sheet};
-use animate_transport::Peaks;
 use rikka_timeline::{ScrollExtent, TimeScale, ZoomRange};
 use rikka_types::Rect;
 use rikka_ui::{Observed, Observers};
@@ -39,7 +38,6 @@ struct TimelineState {
     subject: Option<Subject>,
     sheet: Arc<Sheet>,
     open: FxHashMap<Subject, FxHashSet<usize>>,
-    peaks: Option<Arc<Peaks>>,
     length: u32,
     liquid: LiquidCache,
     scale: TimeScale,
@@ -56,7 +54,6 @@ impl Default for TimelineState {
             subject: None,
             sheet: Arc::default(),
             open: FxHashMap::default(),
-            peaks: None,
             length: 0,
             liquid: LiquidCache::default(),
             scale: TimeScale::new(RESTING_ZOOM, ZOOMS),
@@ -89,7 +86,6 @@ impl TimelineState {
 pub struct Board {
     pub sheet: Arc<Sheet>,
     pub rows: Vec<Row>,
-    pub peaks: Option<Arc<Peaks>>,
     pub length: u32,
     pub liquid: LiquidCache,
     pub chosen: Option<Row>,
@@ -139,20 +135,6 @@ impl Timeline {
         }
     }
 
-    pub fn set_peaks(&self, peaks: Option<Arc<Peaks>>) {
-        let mut state = self.0.state.borrow_mut();
-        let same = match (&state.peaks, &peaks) {
-            (Some(one), Some(two)) => Arc::ptr_eq(one, two),
-            (one, two) => one.is_none() && two.is_none(),
-        };
-        if same {
-            return;
-        }
-        state.peaks = peaks;
-        drop(state);
-        self.changed();
-    }
-
     pub fn set_length(&self, length: u32) {
         let mut state = self.0.state.borrow_mut();
         if state.length == length {
@@ -162,6 +144,11 @@ impl Timeline {
         state.scale.set_end(f64::from(length));
         drop(state);
         self.changed();
+    }
+
+    pub fn length(&self) -> u32 {
+        self.0.observers.read();
+        self.0.state.borrow().length
     }
 
     pub fn set_liquid(&self, liquid: LiquidCache) {
@@ -179,7 +166,7 @@ impl Timeline {
         let state = self.0.state.borrow();
         let closed = FxHashSet::default();
         let open = state.open_groups().unwrap_or(&closed);
-        layout::rows(&state.sheet, open, state.peaks.is_some())
+        layout::rows(&state.sheet, open)
     }
 
     pub fn board(&self) -> Board {
@@ -188,9 +175,8 @@ impl Timeline {
         let state = self.0.state.borrow();
         let open = state.open_groups().cloned().unwrap_or_default();
         Board {
-            rows: layout::rows(&state.sheet, &open, state.peaks.is_some()),
+            rows: layout::rows(&state.sheet, &open),
             sheet: Arc::clone(&state.sheet),
-            peaks: state.peaks.clone(),
             length: state.length,
             liquid: state.liquid.clone(),
             chosen: state.chosen,
@@ -203,13 +189,13 @@ impl Timeline {
     pub fn pour_row(&self) -> Option<PourRow> {
         self.0.observers.read();
         let state = self.0.state.borrow();
-        layout::pour_row(&state.sheet, state.peaks.is_some())
+        layout::pour_row(&state.sheet)
     }
 
     pub fn hold_rows(&self) -> HoldRows {
         self.0.observers.read();
         let state = self.0.state.borrow();
-        layout::hold_rows(&state.sheet, state.peaks.is_some())
+        layout::hold_rows(&state.sheet)
     }
     pub fn geometry(&self, bounds: Rect) -> Geometry {
         self.0.observers.read();
@@ -222,10 +208,14 @@ impl Timeline {
     }
 
     pub fn measured(&self, bounds: Rect) {
-        let width = (bounds.width() - NAMES_WIDTH - LEADING_INSET - SCROLLBAR_SIZE).max(1.0);
         self.0
             .room
             .set((bounds.height() - RULER_HEIGHT - SCROLLBAR_SIZE).max(0.0));
+        self.measured_time(bounds);
+    }
+
+    pub fn measured_time(&self, bounds: Rect) {
+        let width = (bounds.width() - NAMES_WIDTH - LEADING_INSET - SCROLLBAR_SIZE).max(1.0);
         self.0.state.borrow_mut().scale.set_width(width);
     }
 
@@ -334,7 +324,8 @@ impl Timeline {
             | Lane::Fluid(_)
             | Lane::Wind(_)
             | Lane::Prop(_)
-            | Lane::Anchor => None,
+            | Lane::Anchor
+            | Lane::Sound(_) => None,
         }
     }
 
@@ -474,7 +465,7 @@ fn lane_of(sheet: &Sheet, row: Row) -> Option<Lane> {
             Some(sheet.groups().get(group)?.tracks.get(track)?.lane.clone())
         }
         Row::Group(group) => sheet.groups().get(group)?.lane.clone(),
-        Row::Sound | Row::Pour | Row::Hold(_) => None,
+        Row::Pour | Row::Hold(_) => None,
     }
 }
 

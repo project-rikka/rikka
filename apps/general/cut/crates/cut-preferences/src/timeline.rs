@@ -1,6 +1,6 @@
 use cut_filmstrip::Mode;
-use cut_waveform::Scale;
 use rikka_settings::Schema;
+use rikka_waveform::Scale;
 
 use super::{Preferences, choice, name_of, named};
 

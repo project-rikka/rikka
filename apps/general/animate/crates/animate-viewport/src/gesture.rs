@@ -6,6 +6,7 @@ use animate_fluid::{Anchor, EmitterId, EmitterSetting, EmitterValue};
 use animate_hold::{Hold, HoldId};
 use animate_motion::PoseSample;
 use animate_prop::PropSetting;
+use animate_sound::{SoundSetting, TrackId};
 use rikka_model::glam::Vec3;
 use rikka_physics_tailor::ClothSettings;
 use rikka_shader_graph::NodeId;
@@ -33,4 +34,17 @@ pub enum Gesture {
         role: PropRole,
         settings: Vec<(PropSetting, f32)>,
     },
+    DraftSound {
+        track: TrackId,
+        levels: Vec<(SoundSetting, f32)>,
+    },
+    Sound {
+        track: TrackId,
+        levels: Vec<(SoundSetting, f32)>,
+    },
+    RevertSound {
+        track: TrackId,
+        levels: Vec<(SoundSetting, f32)>,
+    },
+    ChooseTrack(TrackId),
 }

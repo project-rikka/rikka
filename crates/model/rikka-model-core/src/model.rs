@@ -10,6 +10,7 @@ use crate::material::{Material, MaterialAlias, MaterialId};
 use crate::mesh::{Mesh, MeshId};
 use crate::metadata::Metadata;
 use crate::node::{Node, NodeId};
+use crate::property::PropertyChannel;
 use crate::rig_facts::RigFacts;
 use crate::skin::{Skin, SkinId};
 use crate::texture::{Image, ImageId, Texture, TextureId};
@@ -26,6 +27,7 @@ pub struct Model {
     pub images: Vec<Image>,
     pub skins: Vec<Skin>,
     pub animations: Vec<Animation>,
+    pub property_channels: Vec<PropertyChannel>,
     pub cameras: Vec<Camera>,
     pub lights: Vec<Light>,
     pub metadata: Metadata,
@@ -88,6 +90,31 @@ impl Model {
     #[must_use]
     pub fn animation_id(&self, index: usize) -> Option<AnimationId> {
         (index < self.animations.len()).then_some(AnimationId(index as u32))
+    }
+
+    pub fn property_channels_of(
+        &self,
+        animation: AnimationId,
+    ) -> impl Iterator<Item = &PropertyChannel> {
+        self.property_channels
+            .iter()
+            .filter(move |channel| channel.animation == animation)
+    }
+
+    #[must_use]
+    pub fn animation_duration(&self, animation: AnimationId) -> f32 {
+        self.property_channels_of(animation)
+            .map(|channel| channel.track.duration())
+            .fold(self.animation(animation).duration(), f32::max)
+    }
+
+    #[must_use]
+    pub fn has_properties(&self) -> bool {
+        !self.property_channels.is_empty()
+            || self
+                .nodes
+                .iter()
+                .any(|node| node.hidden || !node.properties.is_empty())
     }
 
     #[must_use]
@@ -191,6 +218,9 @@ impl Model {
         }
         for animation in &self.animations {
             animation.validate(self.nodes.len())?;
+        }
+        for channel in &self.property_channels {
+            channel.validate(self.animations.len(), self.nodes.len())?;
         }
         for texture in &self.textures {
             if texture.image.index() >= self.images.len() {

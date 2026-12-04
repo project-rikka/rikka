@@ -5,17 +5,15 @@ use rikka_timeline::{Orientation, TimeLane, TimeScale};
 use rikka_types::Rect;
 use rustc_hash::FxHashSet;
 
-pub(crate) const NAMES_WIDTH: f32 = 220.0;
-pub(crate) const RULER_HEIGHT: f32 = 26.0;
+pub const NAMES_WIDTH: f32 = 220.0;
+pub const RULER_HEIGHT: f32 = 26.0;
 pub(crate) const ROW_HEIGHT: f32 = 22.0;
-pub(crate) const SOUND_ROW_HEIGHT: f32 = 48.0;
 pub(crate) const POUR_ROW_HEIGHT: f32 = 28.0;
 pub(crate) const LEADING_INSET: f32 = 12.0;
-pub(crate) const SCROLLBAR_SIZE: f32 = 12.0;
+pub const SCROLLBAR_SIZE: f32 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
-    Sound,
     Pour,
     Hold(usize),
     Group(usize),
@@ -25,7 +23,6 @@ pub enum Row {
 impl Row {
     pub fn height(self) -> f32 {
         match self {
-            Self::Sound => SOUND_ROW_HEIGHT,
             Self::Pour | Self::Hold(_) => POUR_ROW_HEIGHT,
             Self::Group(_) | Self::Track(..) => ROW_HEIGHT,
         }
@@ -44,34 +41,26 @@ pub struct HoldRows {
     pub offset: f32,
 }
 
-fn sound_offset(sound: bool) -> f32 {
-    match sound {
-        true => Row::Sound.height(),
-        false => 0.0,
-    }
+pub(crate) fn pour_row(sheet: &Sheet) -> Option<PourRow> {
+    sheet.pouring().map(|pouring| PourRow {
+        pouring,
+        offset: 0.0,
+    })
 }
 
-pub(crate) fn pour_row(sheet: &Sheet, sound: bool) -> Option<PourRow> {
-    let offset = sound_offset(sound);
-    sheet.pouring().map(|pouring| PourRow { pouring, offset })
-}
-
-pub(crate) fn hold_rows(sheet: &Arc<Sheet>, sound: bool) -> HoldRows {
+pub(crate) fn hold_rows(sheet: &Arc<Sheet>) -> HoldRows {
     let pour = match sheet.pouring() {
         Some(_) => Row::Pour.height(),
         None => 0.0,
     };
     HoldRows {
         sheet: Arc::clone(sheet),
-        offset: sound_offset(sound) + pour,
+        offset: pour,
     }
 }
 
-pub(crate) fn rows(sheet: &Sheet, open: &FxHashSet<usize>, sound: bool) -> Vec<Row> {
+pub(crate) fn rows(sheet: &Sheet, open: &FxHashSet<usize>) -> Vec<Row> {
     let mut rows = Vec::new();
-    if sound {
-        rows.push(Row::Sound);
-    }
     if sheet.pouring().is_some() {
         rows.push(Row::Pour);
     }

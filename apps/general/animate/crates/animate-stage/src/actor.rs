@@ -1,13 +1,12 @@
 use std::sync::Arc;
 
-use animate_body::{Body, Faces, HandPreset, HumanBone, HumanPose, MorphWeights, Side, Worlds};
-use animate_cast::{FigureId, Skeleton, TakePlayback};
+use animate_body::{Body, Faces, HumanPose, MorphWeights, Worlds};
+use animate_cast::{FigureId, Skeleton, TakePlayback, close_hands, gaze, release, rest_pose};
 use animate_hold::Holds;
 use animate_look::Name;
-use animate_motion::{MotionBake, Written};
-use rikka_model::glam::{EulerRot, Mat4, Quat, Vec3};
-use rikka_model::mmd::{FRAMES_PER_SECOND, Puppet};
-use rikka_model::vrm::{Avatar, Expressive, Gaze, LookAtKind, Vrm};
+use animate_motion::MotionBake;
+use rikka_model::glam::{Mat4, Quat, Vec3};
+use rikka_model::mmd::Puppet;
 use rikka_model::{Instance, NodeId, Transform};
 use rikka_model_gpu::HeadRest;
 use rikka_physics::FigureMotion;
@@ -150,7 +149,7 @@ impl Actor {
             self.faces.write(&self.morphs, &mut self.instance);
         }
         if let (Some(body), Some(pose)) = (&self.body, &self.human) {
-            look(&mut self.instance, body, pose);
+            gaze(&mut self.instance, body, pose);
         }
         true
     }
@@ -231,86 +230,25 @@ pub(crate) fn perform(
     instance: &mut Instance,
     time: f32,
 ) -> Performance {
-    let model = Arc::clone(instance.model());
-    instance.pose_mut().reset(&model);
-    instance.clear_expressions();
-    let mut human = body.map(|body| *body.rest_pose());
     let Some(playback) = playback else {
+        rest_pose(instance);
         if let Some(puppet) = instance.rig_as_mut::<Puppet>() {
             puppet.reach_everywhere();
         }
         return Performance {
             motion: FigureMotion::Resting,
             visible: true,
-            human,
+            human: body.map(|body| *body.rest_pose()),
             estimated: false,
         };
     };
-    playback.detail().write(time, instance.pose_mut());
-    if let Some(puppet) = instance.rig_as_mut::<Puppet>() {
-        playback.detail().switch(time, puppet);
-    }
-    let mut estimated = false;
-    if let (Some(motion_bake), Some(body)) = (playback.motion_bake(), body) {
-        let written = motion_bake.write(time, instance.pose_mut());
-        release(instance, body);
-        estimated = written == Written::Estimated;
-        human = Some(match written {
-            Written::Baked => fingers_between(motion_bake, time),
-            Written::Estimated => motion_bake.pose_at(frame_at(time).round() as u32),
-        });
-    }
-    playback.morph_playback().write(time, morphs, instance);
-    if let (Some(body), Some(pose)) = (body, human) {
-        human = Some(close_hands(playback.holds(), body, instance, time, pose));
-    }
+    let posed = playback.perform(body, morphs, instance, time);
     Performance {
         motion: FigureMotion::Moving,
-        visible: playback.detail().visible(time),
-        human,
-        estimated,
+        visible: posed.visible,
+        human: posed.human,
+        estimated: posed.estimated,
     }
-}
-
-fn frame_at(time: f32) -> f32 {
-    (time * FRAMES_PER_SECOND).max(0.0)
-}
-
-fn fingers_between(motion_bake: &MotionBake, time: f32) -> HumanPose {
-    let frame = frame_at(time);
-    let mut pose = motion_bake.pose_at(frame.round() as u32);
-    let before = motion_bake.pose_at(frame.floor() as u32);
-    let after = motion_bake.pose_at(frame.floor() as u32 + 1);
-    let share = frame.fract();
-    for side in Side::BOTH {
-        for muscle in side.fingers() {
-            pose.muscles[muscle] =
-                before.muscles[muscle] + (after.muscles[muscle] - before.muscles[muscle]) * share;
-        }
-    }
-    pose
-}
-
-fn close_hands(
-    holds: &Holds,
-    body: &Body,
-    instance: &mut Instance,
-    time: f32,
-    mut pose: HumanPose,
-) -> HumanPose {
-    let frame = time * FRAMES_PER_SECOND;
-    let closing: Vec<Side> = Side::BOTH
-        .into_iter()
-        .filter(|side| {
-            let closing = holds.closing(*side, frame);
-            if closing > 0.0 {
-                HandPreset::Pinch.blend(*side, &mut pose, closing);
-            }
-            closing > 0.0
-        })
-        .collect();
-    body.write_fingers(&pose, &closing, instance.pose_mut());
-    pose
 }
 
 fn write(instance: &mut Instance, body: &Body, locals: &[Transform]) {
@@ -319,28 +257,4 @@ fn write(instance: &mut Instance, body: &Body, locals: &[Transform]) {
         pose.set_local(*node, *local);
     }
     release(instance, body);
-}
-
-fn release(instance: &mut Instance, body: &Body) {
-    if let Some(puppet) = instance.rig_as_mut::<Puppet>() {
-        body.release(puppet);
-    }
-}
-
-fn look(instance: &mut Instance, body: &Body, pose: &HumanPose) {
-    let expressed = instance
-        .model()
-        .extensions
-        .get::<Vrm>()
-        .is_some_and(|vrm| vrm.look_at.kind == LookAtKind::Expression);
-    let Some(avatar) = instance.rig_as_mut::<Avatar>() else {
-        return;
-    };
-    let gaze = expressed.then(|| {
-        let left = body.local_rotation(HumanBone::LeftEye, pose);
-        let right = body.local_rotation(HumanBone::RightEye, pose);
-        let (yaw, pitch, _) = left.slerp(right, 0.5).to_euler(EulerRot::YXZ);
-        Gaze { yaw, pitch }
-    });
-    avatar.set_gaze(gaze);
 }

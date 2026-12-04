@@ -1,6 +1,6 @@
 use cut_filmstrip::Mode;
 use cut_project::{Edit, Height};
-use cut_waveform::Scale;
+use rikka_waveform::Scale;
 
 use super::Cut;
 use crate::media_previews::{Display, MediaPreviews};

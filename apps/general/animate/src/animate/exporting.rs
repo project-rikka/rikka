@@ -1,16 +1,15 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use animate_export::{Export, Job, Report, Reporter, Request};
+use animate_export::{Export, Job, Report, Reporter, Request, Soundtrack, Target};
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
 
-use super::saving::with_extension;
 use crate::animate::Animate;
 
 impl Animate {
     pub(crate) fn can_export(&self) -> bool {
-        !self.cast.figures().is_empty() && self.job.is_none()
+        (!self.cast.figures().is_empty() || !self.cast.sound().is_empty()) && self.job.is_none()
     }
 
     pub(crate) fn job(&self) -> Option<&Job> {
@@ -23,7 +22,8 @@ impl Animate {
         }
         self.output.start_exporting(
             self.transport.last_frame(),
-            self.transport.sound().is_some(),
+            !self.cast.figures().is_empty(),
+            !self.cast.sound().is_empty(),
         );
     }
 
@@ -38,15 +38,23 @@ impl Animate {
             return;
         };
         exporting.ask(true);
-        let container = export.encoding.container;
-        let chooser = Chooser::save(tr!("animate.export.choose").to_string())
+        let encoding = export.encoding;
+        let extension = encoding.extension();
+        let (title, format) = match encoding.target {
+            Target::Video => (
+                tr!("animate.export.choose"),
+                animate_export::container_label(encoding.container),
+            ),
+            Target::Audio => (
+                tr!("animate.export.choose_sound"),
+                animate_export::audio_codec_label(encoding.audio_codec),
+            ),
+        };
+        let chooser = Chooser::save(title.to_string())
             .parent(window_identifier())
             .accept_label(tr!("animate.export.accept").to_string())
-            .current_name(format!("{}.{}", self.film_name(), container.extension()))
-            .filter(
-                Filter::named(animate_export::container_label(container).to_string())
-                    .mime_type(container.mime_type()),
-            );
+            .current_name(format!("{}.{extension}", self.film_name()))
+            .filter(Filter::named(format.to_string()).mime_type(encoding.mime_type()));
         let chooser = match &self.folder {
             Some(folder) => chooser.current_folder(folder),
             None => chooser,
@@ -61,7 +69,7 @@ impl Animate {
                     Ok(ChooserResponse::Files(paths)) => match paths.into_iter().next() {
                         Some(path) => {
                             animate
-                                .begin_export(export, with_extension(path, container.extension()));
+                                .begin_export(export, rikka_fs::with_extension(&path, extension));
                         }
                         None => skip_view(),
                     },
@@ -85,9 +93,17 @@ impl Animate {
         }
         self.folder = path.parent().map(PathBuf::from);
         self.output.settle(&export);
+        let arrangement = self.transport.arrangement();
+        let sound = match arrangement.is_empty() {
+            true => None,
+            false => self
+                .transport
+                .media()
+                .map(|media| Soundtrack { arrangement, media }),
+        };
         let request = Request {
             export,
-            sound: self.transport.sound(),
+            sound,
             path,
         };
         let sender = self.sender.clone();

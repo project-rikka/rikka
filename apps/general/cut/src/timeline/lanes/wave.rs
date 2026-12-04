@@ -1,6 +1,6 @@
 use cut_project::{Clip, Rate};
-use cut_waveform::{Peaks, Scale as Loudness, Summary};
 use rikka_app::prelude::*;
+use rikka_waveform::{Peaks, Scale as Loudness, Summary};
 
 use crate::timeline::scale::Scale;
 

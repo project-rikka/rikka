@@ -46,7 +46,7 @@ impl Pops {
 pub(super) fn lane_of(board: &Board, row: Row) -> Option<u64> {
     match row {
         Row::Track(group, track) => Some(hash_of(&board.sheet.groups()[group].tracks[track].lane)),
-        Row::Sound | Row::Pour | Row::Hold(_) | Row::Group(_) => None,
+        Row::Pour | Row::Hold(_) | Row::Group(_) => None,
     }
 }
 

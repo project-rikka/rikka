@@ -11,6 +11,7 @@ rikka_library(
         "//crates/foundation/rikka-worker",
         "//crates/media/rikka-audio-decode",
         "//crates/media/rikka-opus",
+        "//crates/media/rikka-pan",
         "//crates/media/rikka-resample",
         "//crates/media/rikka-ring",
         "@crates//:thiserror",

@@ -7,7 +7,9 @@ rikka_library(
     ],
     deps = [
         "//apps/general/animate/crates/animate-cast",
+        "//apps/general/animate/crates/animate-sound",
         "//apps/general/animate/crates/animate-stage",
+        "//apps/general/animate/crates/animate-transport",
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-gpu",
@@ -25,5 +27,10 @@ rikka_test(
     name = "main",
     deps = [
         ":animate-export",
+        "//apps/general/animate/crates/animate-cast",
+        "//apps/general/animate/crates/animate-sound",
+        "//apps/general/animate/crates/animate-transport",
+        "//crates/media/rikka-audio-decode",
+        "@crates//:tempfile",
     ],
 )

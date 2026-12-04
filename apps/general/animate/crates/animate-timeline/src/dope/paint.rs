@@ -7,7 +7,6 @@ use animate_hold::{HoldId, HoldLane};
 use animate_motion::Tag;
 use animate_sheet::{HoldRow, HoldSpan, Lane, Pouring};
 use animate_track::Edge;
-use animate_transport::Peaks;
 use animate_ui::{LEFT_HAND_TINT, PIN_TINT, RIGHT_HAND_TINT};
 use rikka_app::prelude::*;
 use rikka_model::mmd::FRAMES_PER_SECOND;
@@ -34,8 +33,6 @@ const GROUP_KEY: f32 = 8.0;
 const CROWDED: f32 = 2.0;
 const MAJOR_TICK: f32 = 10.0;
 const MINOR_TICK: f32 = 5.0;
-const WAVE_STEP: f32 = 2.0;
-const WAVE_BAR: f32 = 1.5;
 const LINE: f32 = 1.0;
 const BEYOND_SHADE: f32 = 0.05;
 const CACHE_BAND: f32 = 3.0;
@@ -151,7 +148,7 @@ pub(crate) fn sheet(
     );
 }
 
-pub(crate) fn selection(ctx: &mut PaintCtx<'_>, geometry: &Geometry, area: Rect) {
+pub fn selection(ctx: &mut PaintCtx<'_>, geometry: &Geometry, area: Rect) {
     let accent = palette().accent;
     ctx.clipped(geometry.keys(), |ctx| {
         ctx.draw_quad(
@@ -195,7 +192,7 @@ fn chosen_band(ctx: &mut PaintCtx<'_>, geometry: &Geometry, board: &Board) {
     }
 }
 
-fn ruler(ctx: &mut PaintCtx<'_>, geometry: &Geometry, length: u32) {
+pub fn ruler(ctx: &mut PaintCtx<'_>, geometry: &Geometry, length: u32) {
     let palette = palette();
     let ruler = geometry.ruler();
     let keys = geometry.keys();
@@ -322,12 +319,6 @@ fn rows(
                 let titled: std::borrow::Cow<'_, str>;
                 let (indent, glyph, name, ink): (f32, Option<MaterialSymbol>, &str, Color) =
                     match *row {
-                        Row::Sound => (
-                            INSET,
-                            Some(MaterialSymbol::MUSIC_NOTE),
-                            names.sound.as_deref().unwrap_or_default(),
-                            palette.text,
-                        ),
                         Row::Pour => (
                             INSET,
                             Some(MaterialSymbol::WATER_DROP),
@@ -428,12 +419,6 @@ fn rows(
 
                 ctx.clipped(Rect::new(keys.x(), band.y(), keys.width(), height), |ctx| {
                     let (group, size, highlighted) = match *row {
-                        Row::Sound => {
-                            if let Some(peaks) = &board.peaks {
-                                wave(ctx, geometry, peaks, band);
-                            }
-                            return;
-                        }
                         Row::Pour => {
                             if let Some(pouring) = board.sheet.pouring() {
                                 pour(ctx, geometry, band, pouring, moving);
@@ -460,7 +445,7 @@ fn rows(
                         Row::Track(group, track) => {
                             board.sheet.groups()[group].tracks[track].tags.as_slice()
                         }
-                        Row::Group(_) | Row::Sound | Row::Pour | Row::Hold(_) => &[],
+                        Row::Group(_) | Row::Pour | Row::Hold(_) => &[],
                     };
                     let strip = Strip {
                         keys: row_keys(board, *row),
@@ -716,25 +701,6 @@ fn tinted(tag: Tag) -> Color {
     }
 }
 
-fn wave(ctx: &mut PaintCtx<'_>, geometry: &Geometry, peaks: &Peaks, band: Rect) {
-    let tint = palette().accent.scale_alpha(0.75);
-    let keys = geometry.keys();
-    let middle = band.center().y;
-    let half = band.height() / 2.0 - 3.0;
-    let seconds = |x: f32| geometry.frame_at(x) / FRAMES_PER_SECOND;
-    let mut x = keys.min_x().max(geometry.x_of(0.0));
-    while x < keys.max_x() {
-        if let Some((low, high)) = peaks.within(seconds(x), seconds(x + WAVE_STEP)) {
-            let top = middle - high * half;
-            let bottom = middle - low * half;
-            ctx.draw_quad(
-                Quad::new(Rect::new(x, top, WAVE_BAR, (bottom - top).max(LINE))).fill(tint),
-            );
-        }
-        x += WAVE_STEP;
-    }
-}
-
 fn picked_by_lane(board: &Board) -> FxHashMap<&Lane, Vec<u32>> {
     let mut by_lane: FxHashMap<&Lane, Vec<u32>> = FxHashMap::default();
     for id in &board.picked {
@@ -746,7 +712,7 @@ fn picked_by_lane(board: &Board) -> FxHashMap<&Lane, Vec<u32>> {
 fn picked_on(board: &Board, by_lane: &FxHashMap<&Lane, Vec<u32>>, row: Row) -> FxHashSet<u32> {
     let frames = |lane: &Lane| by_lane.get(lane).into_iter().flatten().copied();
     match row {
-        Row::Sound | Row::Pour | Row::Hold(_) => FxHashSet::default(),
+        Row::Pour | Row::Hold(_) => FxHashSet::default(),
         Row::Group(group) => board.sheet.groups()[group]
             .lanes()
             .flat_map(frames)

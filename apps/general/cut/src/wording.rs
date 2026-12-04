@@ -6,10 +6,10 @@ use cut_project::{
     KeyFit, LoopKind, Mismatch, Order, Piece, Point, Redraw, Region, Smooth, Switch,
     TransitionAlignment, TransitionFamily, TransitionKind, TransitionKnob,
 };
-use cut_waveform::Scale;
 use rikka_app::prelude::*;
 use rikka_figure::ShapeKind;
 use rikka_timeline::{ease_label, family_label};
+use rikka_waveform::Scale;
 
 use crate::command::Command;
 use crate::cut::{EditDirection, PresetSlot};

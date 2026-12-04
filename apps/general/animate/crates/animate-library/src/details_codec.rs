@@ -158,6 +158,7 @@ impl Codec for DocumentKind {
             DocumentKind::Wind => 4,
             DocumentKind::Stage => 5,
             DocumentKind::Accessory => 6,
+            DocumentKind::Sound => 7,
         });
     }
 
@@ -170,6 +171,7 @@ impl Codec for DocumentKind {
             4 => DocumentKind::Wind,
             5 => DocumentKind::Stage,
             6 => DocumentKind::Accessory,
+            7 => DocumentKind::Sound,
             _ => return Err(MALFORMED),
         })
     }

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use animate_body::{Expression, Faces, MorphWeights};
+use animate_body::{Expression, Faces, MorphAmounts, MorphWeights};
 use rikka_model_core::Instance;
 
 use crate::blink::Blinking;
@@ -41,6 +41,12 @@ impl MorphPlayback {
         if self.take.morphs.is_empty() && self.blinking.is_none() && over.is_empty() {
             return;
         }
+        self.faces
+            .write_amounts(&self.amounts(seconds, over), instance);
+    }
+
+    #[must_use]
+    pub fn amounts(&self, seconds: f32, over: &MorphWeights) -> MorphAmounts {
         let frame = (seconds * FRAMES_PER_SECOND).max(0.0);
         let faces = &self.faces;
         let mut amounts = faces.amounts();
@@ -63,6 +69,6 @@ impl MorphPlayback {
                 faces.express_in(&mut amounts, Expression::Blink, blink);
             }
         }
-        faces.write_amounts(&amounts, instance);
+        amounts
     }
 }

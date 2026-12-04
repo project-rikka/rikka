@@ -1,6 +1,6 @@
 use animate_export::{
-    CODECS, CONTAINERS, ENCODERS, Encoding, FRAME_RATES, Plan, QUALITIES, RATES, Rate,
-    SOUND_BITRATES, SPEEDS, position,
+    AUDIO_CODECS, AudioCodec, CODECS, CONTAINERS, ENCODERS, Encoding, FRAME_RATES, Plan, QUALITIES,
+    RATES, Rate, SOUND_BITRATES, SPEEDS, TARGETS, Target, WAV_DEPTHS, position,
 };
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
@@ -23,12 +23,16 @@ pub(super) fn sheet(exporting: &Exporting, last_frame: u32) -> Element {
     .gap(Space::LOOSE)
     .align_items(Align::Start)
     .fill_width();
-    dialog(tr!("animate.export.title"), body)
+    let title = match exporting.encoding().target {
+        Target::Video => tr!("animate.export.title"),
+        Target::Audio => tr!("animate.export.choose_sound"),
+    };
+    dialog(title, body)
         .cancel(tr!("animate.output.cancel"), |animate: &mut Animate| {
             animate.output_mut().close();
         })
         .accept(tr!("animate.export.export"), Animate::export)
-        .ready(exporting.export().is_some() && !exporting.is_asking())
+        .ready(exporting.can_export())
         .width(WIDTH)
         .keyed(("animate-export-sheet", exporting.key()))
         .centered_on(STAGE)
@@ -117,6 +121,74 @@ fn length(exporting: &Exporting) -> impl View {
 
 fn encoding(exporting: &Exporting) -> impl View {
     let encoding = exporting.encoding();
+    let rows = match encoding.target {
+        Target::Video => motion::swap("video", video(exporting)),
+        Target::Audio => motion::swap("audio", audio(encoding)),
+    };
+    column! {
+        heading(tr!("animate.export.encoding"));
+        labelled(
+            tr!("animate.export.target"),
+            segmented(position(&TARGETS, encoding.target).unwrap_or(0))
+                .segments(TARGETS.iter().map(|(target, _)| animate_export::target_label(*target)))
+                .control_size(ControlSize::Small)
+                .on_select(|animate: &mut Animate, chosen: usize| {
+                    motion::reshape();
+                    tune(animate, |encoding| encoding.target = TARGETS[chosen].0);
+                })
+                .grow(1.0),
+        );
+        rows;
+    }
+    .gap(Space::ROOMY)
+    .fill_width()
+}
+
+fn audio(encoding: &Encoding) -> impl View {
+    let detail = match encoding.audio_codec {
+        AudioCodec::Wav => motion::swap(
+            "depth",
+            labelled(
+                tr!("animate.export.depth"),
+                segmented(position(&WAV_DEPTHS, encoding.wav_depth).unwrap_or(0))
+                    .segments(
+                        WAV_DEPTHS
+                            .iter()
+                            .map(|(depth, _)| animate_export::depth_label(*depth)),
+                    )
+                    .control_size(ControlSize::Small)
+                    .on_select(|animate: &mut Animate, chosen: usize| {
+                        tune(animate, |encoding| {
+                            encoding.wav_depth = WAV_DEPTHS[chosen].0
+                        });
+                    })
+                    .grow(1.0),
+            ),
+        ),
+        AudioCodec::Aac => motion::swap(
+            "bitrate",
+            labelled(tr!("animate.export.bitrate"), sound_bitrate(encoding, true)),
+        ),
+    };
+    column! {
+        labelled(
+            tr!("animate.export.format"),
+            segmented(position(&AUDIO_CODECS, encoding.audio_codec).unwrap_or(0))
+                .segments(AUDIO_CODECS.iter().map(|(codec, _)| animate_export::audio_codec_label(*codec)))
+                .control_size(ControlSize::Small)
+                .on_select(|animate: &mut Animate, chosen: usize| {
+                    tune(animate, |encoding| encoding.audio_codec = AUDIO_CODECS[chosen].0);
+                })
+                .grow(1.0),
+        );
+        detail;
+    }
+    .gap(Space::ROOMY)
+    .fill_width()
+}
+
+fn video(exporting: &Exporting) -> impl View {
+    let encoding = exporting.encoding();
     let amount = match encoding.rate {
         Rate::Quality => motion::swap(
             "quality",
@@ -128,7 +200,6 @@ fn encoding(exporting: &Exporting) -> impl View {
         ),
     };
     column! {
-        heading(tr!("animate.export.encoding"));
         labelled(
             tr!("animate.export.format"),
             choices(&CONTAINERS, encoding.container, |container| animate_export::container_label(*container))
@@ -227,15 +298,25 @@ fn sound(exporting: &Exporting) -> impl View {
             .control_size(ControlSize::Small)
             .enabled(has_sound)
             .on_toggle(|animate: &mut Animate, on: bool| tune(animate, |encoding| encoding.sound = on));
-        combo(SOUND_BITRATES.iter().position(|bitrate| *bitrate == encoding.sound_bitrate))
-        .options(SOUND_BITRATES.map(|bitrate| format!("AAC {bitrate} kbit/s")))
-        .enabled(has_sound && encoding.sound)
-        .on_select(|animate: &mut Animate, chosen: usize| {
-            tune(animate, |encoding| encoding.sound_bitrate = SOUND_BITRATES[chosen]);
-        })
-        .grow(1.0);
+        sound_bitrate(encoding, has_sound && encoding.sound);
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)
+    .grow(1.0)
+}
+
+fn sound_bitrate(encoding: &Encoding, enabled: bool) -> Combo {
+    combo(
+        SOUND_BITRATES
+            .iter()
+            .position(|bitrate| *bitrate == encoding.sound_bitrate),
+    )
+    .options(SOUND_BITRATES.map(|bitrate| format!("AAC {bitrate} kbit/s")))
+    .enabled(enabled)
+    .on_select(|animate: &mut Animate, chosen: usize| {
+        tune(animate, |encoding| {
+            encoding.sound_bitrate = SOUND_BITRATES[chosen]
+        });
+    })
     .grow(1.0)
 }

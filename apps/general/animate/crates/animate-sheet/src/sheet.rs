@@ -19,6 +19,7 @@ pub enum Lane {
     Wind(animate_wind::WindSetting),
     Prop(animate_prop::PropSetting),
     Anchor,
+    Sound(animate_sound::SoundSetting),
 }
 
 impl Lane {
@@ -33,6 +34,7 @@ impl Lane {
             Self::Wind(setting) => setting.id(),
             Self::Prop(setting) => setting.id(),
             Self::Anchor => "anchor",
+            Self::Sound(setting) => setting.id(),
         }
     }
 }
@@ -54,12 +56,16 @@ pub enum GroupKind {
     Fluid(EmitterSection),
     Wind,
     Prop,
+    Sound,
 }
 
 impl GroupKind {
     #[must_use]
     pub fn stays_open(&self) -> bool {
-        matches!(self, Self::Parts | Self::Fluid(_) | Self::Wind | Self::Prop)
+        matches!(
+            self,
+            Self::Parts | Self::Fluid(_) | Self::Wind | Self::Prop | Self::Sound
+        )
     }
 }
 

@@ -284,6 +284,8 @@ pub(crate) struct Node {
     pub(crate) name: Option<String>,
     #[serde(default, skip_serializing_if = "NodeExtensions::is_empty")]
     pub(crate) extensions: NodeExtensions,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) extras: Option<Value>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -314,6 +316,8 @@ pub(crate) struct Animation {
     pub(crate) samplers: Vec<AnimationSampler>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) extras: Option<Value>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -329,6 +333,31 @@ pub(crate) struct ChannelTarget {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) node: Option<Index>,
     pub(crate) path: Path,
+    #[serde(default, skip_serializing_if = "ChannelTargetExtensions::is_empty")]
+    pub(crate) extensions: ChannelTargetExtensions,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct ChannelTargetExtensions {
+    #[serde(
+        rename = "KHR_animation_pointer",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) animation_pointer: Option<AnimationPointer>,
+    #[serde(flatten)]
+    pub(crate) other: Map<String, Value>,
+}
+
+impl ChannelTargetExtensions {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.animation_pointer.is_none() && self.other.is_empty()
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(crate) struct AnimationPointer {
+    pub(crate) pointer: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -339,6 +368,7 @@ pub(crate) enum Path {
     Rotation,
     Scale,
     Weights,
+    Pointer,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -588,14 +618,30 @@ pub(crate) struct NodeExtensions {
         skip_serializing_if = "Option::is_none"
     )]
     pub(crate) lights_punctual: Option<NodeLight>,
+    #[serde(
+        rename = "KHR_node_visibility",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) visibility: Option<NodeVisibility>,
     #[serde(flatten)]
     pub(crate) other: Map<String, Value>,
 }
 
 impl NodeExtensions {
     pub(crate) fn is_empty(&self) -> bool {
-        self.lights_punctual.is_none() && self.other.is_empty()
+        self.lights_punctual.is_none() && self.visibility.is_none() && self.other.is_empty()
     }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub(crate) struct NodeVisibility {
+    #[serde(default = "shown")]
+    pub(crate) visible: bool,
+}
+
+fn shown() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

@@ -10,6 +10,7 @@ pub(crate) struct Curves {
     fluid: VmdCurve,
     wind: VmdCurve,
     prop: VmdCurve,
+    sound: VmdCurve,
 }
 
 impl Curves {
@@ -34,6 +35,7 @@ impl Curves {
             KeyKind::Fluid => self.fluid,
             KeyKind::Wind => self.wind,
             KeyKind::Prop => self.prop,
+            KeyKind::Sound => self.sound,
             KeyKind::Part | KeyKind::Anchor => VmdCurve::default(),
         }
     }
@@ -47,6 +49,7 @@ impl Curves {
             KeyKind::Fluid => self.fluid = curve,
             KeyKind::Wind => self.wind = curve,
             KeyKind::Prop => self.prop = curve,
+            KeyKind::Sound => self.sound = curve,
             KeyKind::Part | KeyKind::Anchor => {}
         }
     }

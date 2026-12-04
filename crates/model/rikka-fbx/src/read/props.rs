@@ -7,6 +7,8 @@ use crate::document::{Node, Value};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Prop {
+    pub kind: String,
+    pub flags: String,
     pub values: Vec<Value>,
 }
 
@@ -18,6 +20,10 @@ impl Prop {
     pub(crate) fn text(&self) -> Option<&str> {
         self.values.first()?.as_text()
     }
+
+    pub(crate) fn is_user(&self) -> bool {
+        self.flags.contains('U')
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -28,10 +34,10 @@ pub(crate) struct Props {
 
 impl Props {
     pub(crate) fn read(node: &Node) -> Self {
-        let (block, skip) = match node.child("Properties70") {
-            Some(block) => (block, 4),
+        let (block, skip, flags) = match node.child("Properties70") {
+            Some(block) => (block, 4, 3),
             None => match node.child("Properties60") {
-                Some(block) => (block, 3),
+                Some(block) => (block, 3, 2),
                 None => return Self::default(),
             },
         };
@@ -43,6 +49,8 @@ impl Props {
             props.insert(
                 name.to_owned(),
                 Prop {
+                    kind: entry.text(1).unwrap_or_default().to_owned(),
+                    flags: entry.text(flags).unwrap_or_default().to_owned(),
                     values: entry.values.iter().skip(skip).cloned().collect(),
                 },
             );
@@ -71,6 +79,13 @@ impl Props {
 
     pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
         self.props.keys().map(String::as_str)
+    }
+
+    pub(crate) fn users(&self) -> impl Iterator<Item = (&str, &Prop)> {
+        self.props
+            .iter()
+            .filter(|(_, prop)| prop.is_user())
+            .map(|(name, prop)| (name.as_str(), prop))
     }
 
     pub(crate) fn number(&self, name: &str) -> Option<f64> {

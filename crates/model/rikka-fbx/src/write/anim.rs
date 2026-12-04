@@ -4,15 +4,20 @@ use crate::KTIME;
 use crate::document::{Node, Value};
 use crate::euler;
 use crate::write::deform::BlendChannels;
-use crate::write::scene::NodeIds;
+use crate::write::scene::{NodeIds, VISIBILITY};
 use crate::write::{Composer, named, prop};
 use rikka_model_core::EulerOrder;
 use rikka_model_core::ExportCtx;
 use rikka_model_core::Model;
 use rikka_model_core::Result;
-use rikka_model_core::{Interpolation, Track};
+use rikka_model_core::{AnimationId, Interpolation, PropertyChannel, PropertyTrack, Track};
 
 const DEFORM: &str = "DeformPercent";
+pub(crate) const INTENSITY: &str = "Intensity";
+pub(crate) const FAR_ATTENUATION_END: &str = "FarAttenuationEnd";
+pub(crate) const INNER_ANGLE: &str = "InnerAngle";
+pub(crate) const OUTER_ANGLE: &str = "OuterAngle";
+pub(crate) const INTENSITY_SCALE: f32 = 100.0;
 
 const HOLD: i32 = 0x2;
 const LINEAR: i32 = 0x4;
@@ -25,10 +30,11 @@ pub(crate) fn write(
     shaped: &BlendChannels,
     ctx: &mut ExportCtx<'_>,
 ) -> Result<()> {
-    for animation in &model.animations {
+    for (index, animation) in model.animations.iter().enumerate() {
         ctx.checkpoint()?;
+        let id = AnimationId(index as u32);
         let stack = composer.id();
-        let stop = (f64::from(animation.duration()) * KTIME as f64) as i64;
+        let stop = (f64::from(model.animation_duration(id)) * KTIME as f64) as i64;
         composer.add(
             "AnimationStack",
             Node::new("AnimationStack")
@@ -57,8 +63,112 @@ pub(crate) fn write(
         for channel in &animation.channels {
             drive(model, composer, node_ids, shaped, layer, channel);
         }
+        for channel in model.property_channels_of(id) {
+            drive_property(composer, node_ids, layer, channel);
+        }
     }
     Ok(())
+}
+
+fn drive_property(
+    composer: &mut Composer,
+    node_ids: &NodeIds,
+    layer: i64,
+    channel: &PropertyChannel,
+) {
+    let node = node_ids.node(channel.target);
+    let flags = |values: &[bool]| -> Vec<f32> {
+        values.iter().map(|on| f32::from(u8::from(*on))).collect()
+    };
+    match &channel.track {
+        PropertyTrack::Visibility(switches) => single(
+            composer,
+            layer,
+            node,
+            VISIBILITY,
+            &switches.times,
+            &flags(&switches.values),
+            Interpolation::Step,
+        ),
+        PropertyTrack::LightColor(curve) => {
+            if let Some(light) = node_ids.light(channel.target) {
+                triple(
+                    composer,
+                    layer,
+                    light,
+                    Part::Color,
+                    &SampledCurve::from_curve(curve),
+                );
+            }
+        }
+        PropertyTrack::LightIntensity(curve)
+        | PropertyTrack::LightRange(curve)
+        | PropertyTrack::SpotInnerAngle(curve)
+        | PropertyTrack::SpotOuterAngle(curve) => {
+            if let Some(light) = node_ids.light(channel.target)
+                && let Some((property, written)) = light_property(&channel.track)
+            {
+                let values: Vec<f32> = (0..curve.times.len())
+                    .filter_map(|index| Some(written(curve.key(index)?)))
+                    .collect();
+                single(
+                    composer,
+                    layer,
+                    light,
+                    property,
+                    &curve.times,
+                    &values,
+                    plain(curve.interpolation),
+                );
+            }
+        }
+        PropertyTrack::Number { name, curve } => {
+            let values: Vec<f32> = (0..curve.times.len())
+                .filter_map(|index| curve.key(index))
+                .collect();
+            single(
+                composer,
+                layer,
+                node,
+                name,
+                &curve.times,
+                &values,
+                plain(curve.interpolation),
+            );
+        }
+        PropertyTrack::Flag { name, switches } => single(
+            composer,
+            layer,
+            node,
+            name,
+            &switches.times,
+            &flags(&switches.values),
+            Interpolation::Step,
+        ),
+    }
+}
+
+type Written = fn(f32) -> f32;
+
+fn light_property(track: &PropertyTrack) -> Option<(&'static str, Written)> {
+    match track {
+        PropertyTrack::LightIntensity(_) => Some((INTENSITY, |value| value * INTENSITY_SCALE)),
+        PropertyTrack::LightRange(_) => Some((FAR_ATTENUATION_END, |value| value)),
+        PropertyTrack::SpotInnerAngle(_) => Some((INNER_ANGLE, cone_degrees)),
+        PropertyTrack::SpotOuterAngle(_) => Some((OUTER_ANGLE, cone_degrees)),
+        _ => None,
+    }
+}
+
+pub(crate) fn cone_degrees(half_angle: f32) -> f32 {
+    half_angle.to_degrees() * 2.0
+}
+
+fn plain(interpolation: Interpolation) -> Interpolation {
+    match interpolation {
+        Interpolation::Step => Interpolation::Step,
+        _ => Interpolation::Linear,
+    }
 }
 
 fn drive(
@@ -113,6 +223,7 @@ fn drive(
                     composer,
                     layer,
                     target,
+                    DEFORM,
                     &weights.times,
                     &values,
                     weights.interpolation,
@@ -127,6 +238,7 @@ enum Part {
     Translation,
     Rotation,
     Scaling,
+    Color,
 }
 
 impl Part {
@@ -135,6 +247,7 @@ impl Part {
             Self::Translation => ("T", "Lcl Translation"),
             Self::Rotation => ("R", "Lcl Rotation"),
             Self::Scaling => ("S", "Lcl Scaling"),
+            Self::Color => ("Color", "Color"),
         }
     }
 }
@@ -249,12 +362,13 @@ fn single(
     composer: &mut Composer,
     layer: i64,
     target: i64,
+    property: &str,
     times: &[f32],
     values: &[f32],
     interpolation: Interpolation,
 ) {
-    let property = DEFORM;
     let curve_node = composer.id();
+    let component_name = format!("d|{property}");
     composer.add(
         "AnimationCurveNode",
         Node::new("AnimationCurveNode")
@@ -262,7 +376,7 @@ fn single(
             .with_text(named(property, "AnimCurveNode"))
             .with_text("")
             .adding(Node::new("Properties70").adding(component(
-                "d|DeformPercent",
+                &component_name,
                 values.first().copied().unwrap_or(0.0),
             ))),
     );
@@ -274,7 +388,7 @@ fn single(
         "AnimationCurve",
         keyframes(curve, times, values, interpolation, None),
     );
-    composer.connect_property(curve, curve_node, "d|DeformPercent");
+    composer.connect_property(curve, curve_node, &component_name);
 }
 
 fn component(name: &str, value: f32) -> Node {

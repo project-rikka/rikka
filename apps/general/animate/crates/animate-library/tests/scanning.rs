@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use animate_library::{Details, Fit, Locations, Shelf};
 
-use crate::support::{AVATAR, DANCE, MIKU, Opened, names, put, stl, vmd, wav};
+use crate::support::{AVATAR, DANCE, MIKU, Opened, WALK, names, put, stl, vmd, wav};
 
 #[test]
 fn unchanged_files_keep_their_details_across_starts() {
@@ -64,6 +64,7 @@ fn library_reads_shelves_through_aliases() {
     put(root.path(), "Models/Miku/miku.pmx", MIKU);
     put(root.path(), "Models/Miku/tex/skin.png", b"png");
     put(root.path(), "motion/Dances/dance.vmd", DANCE);
+    put(root.path(), "motion/Dances/walk.bvh", WALK);
     put(root.path(), "BackGround/hall.stl", &stl(2));
     put(root.path(), "Wave/song.wav", &wav(800));
     put(root.path(), "Camera/.hidden.vmd", &vmd(0, 0, 3, 90));
@@ -74,7 +75,7 @@ fn library_reads_shelves_through_aliases() {
     let catalog = opened.probed();
 
     assert_eq!(names(&catalog, Shelf::Models), ["miku"]);
-    assert_eq!(names(&catalog, Shelf::Motions), ["dance"]);
+    assert_eq!(names(&catalog, Shelf::Motions), ["dance", "walk"]);
     assert_eq!(names(&catalog, Shelf::Stages), ["hall"]);
     assert_eq!(names(&catalog, Shelf::Music), ["song"]);
     assert!(catalog.shelf(Shelf::Cameras).entries().is_empty());

@@ -1,7 +1,8 @@
 use animate_stage::{Lens, PropFrame};
 use rikka_app::prelude::*;
-use rikka_model::glam::{Quat, Vec3};
+use rikka_model::glam::{Mat4, Quat, Vec3};
 
+use crate::easy::Follow;
 use crate::strokes::{RING_POINTS, basis};
 
 pub(crate) const ARM: f32 = 72.0;
@@ -32,9 +33,18 @@ pub(crate) struct Rig {
 
 impl Rig {
     pub(crate) fn new(frame: &PropFrame, rect: Rect) -> Self {
-        let lens = Lens::new(frame.view_projection, rect);
-        let (stretch, turn, _) = frame.parent.to_scale_rotation_translation();
-        let origin = frame.parent.transform_point3(frame.levels.position());
+        Self::at(
+            frame.view_projection,
+            frame.parent,
+            frame.levels.position(),
+            rect,
+        )
+    }
+
+    pub(crate) fn at(view_projection: Mat4, parent: Mat4, position: Vec3, rect: Rect) -> Self {
+        let lens = Lens::new(view_projection, rect);
+        let (stretch, turn, _) = parent.to_scale_rotation_translation();
+        let origin = parent.transform_point3(position);
         let (_, _, pixel) = lens.sideways(origin);
         Self {
             lens,
@@ -69,6 +79,28 @@ impl Rig {
 
     pub(crate) fn local(&self, world: Vec3) -> Vec3 {
         (self.turn.inverse() * world) / self.stretch.max(Vec3::splat(1e-6))
+    }
+
+    pub(crate) fn slide(&self, part: Part, centre: Point, at: Point) -> Option<Slide> {
+        let (follow, axis) = match part {
+            Part::Free => (Follow::facing(&self.lens, self.origin, centre, at), None),
+            Part::Plane(normal) => (
+                Follow::across(self.origin, self.axes[normal], centre, at),
+                None,
+            ),
+            Part::Axis(axis) => {
+                let along = self.axes[axis];
+                let ahead = self.lens.ahead(self.origin);
+                let facing = (ahead - along * ahead.dot(along)).normalize_or(ahead);
+                (Follow::across(self.origin, facing, centre, at), Some(along))
+            }
+            Part::Ring(_) => return None,
+        };
+        Some(Slide { follow, axis })
+    }
+
+    pub(crate) fn hit_sliding(&self, at: Point) -> Option<Part> {
+        self.hit(at).filter(|part| !matches!(part, Part::Ring(_)))
     }
 
     pub(crate) fn hit(&self, at: Point) -> Option<Part> {
@@ -113,6 +145,23 @@ impl Rig {
                 (Part::Ring(axis), near(&ring))
             }))
         })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Slide {
+    follow: Follow,
+    axis: Option<Vec3>,
+}
+
+impl Slide {
+    pub(crate) fn shift(&mut self, rig: &Rig, at: Point) -> Vec3 {
+        let reached = self.follow.advance(&rig.lens, at) - rig.origin;
+        let along = match self.axis {
+            Some(axis) => axis * reached.dot(axis),
+            None => reached,
+        };
+        rig.local(along)
     }
 }
 

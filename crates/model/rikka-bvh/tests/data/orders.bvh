@@ -1,0 +1,29 @@
+HIERARCHY
+ROOT Base
+{
+  OFFSET 1 2 3
+  CHANNELS 6 Xrotation Yrotation Zrotation Xposition Yposition Zposition
+  JOINT Arm {
+    OFFSET 0 5 0
+    CHANNELS 3 Yrotation Xrotation Zrotation
+    JOINT Hand
+    {
+      OFFSET 0 5 0
+      CHANNELS 0
+      End site
+      {
+        OFFSET 0 2 0
+      }
+    }
+  }
+}
+ROOT Prop
+{
+  OFFSET 50 0 0
+  CHANNELS 4 Yposition Zrotation Yrotation Xposition
+}
+MOTION
+Frames : 2
+Frame Time : 0.04
+0 0 0 1 2 3 0 0 0 7 0 0 0
+90 0 0 4 5 6 0 90 0 8 90 0 9

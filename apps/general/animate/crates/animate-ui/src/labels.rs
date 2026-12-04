@@ -4,6 +4,7 @@ use animate_body::Side;
 use animate_fluid::EmitterSetting;
 use animate_motion::Part;
 use animate_prop::PropSetting;
+use animate_sound::SoundSetting;
 use animate_wind::WindSetting;
 use rikka_i18n::{Label, tr};
 use rikka_model::mmd::FRAMES_PER_SECOND;
@@ -54,6 +55,10 @@ pub fn wind_setting_label(setting: WindSetting) -> Label {
 
 pub fn prop_setting_label(setting: PropSetting) -> Label {
     tr!(&format!("animate.prop.setting.{}", setting.id()))
+}
+
+pub fn sound_setting_label(setting: SoundSetting) -> Label {
+    tr!(&format!("animate.sound.setting.{}", setting.id()))
 }
 
 pub fn anchor_label() -> Label {

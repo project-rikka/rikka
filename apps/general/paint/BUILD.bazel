@@ -31,6 +31,7 @@ rikka_application(
         "//crates/desktop/rikka-dialog",
         "//crates/desktop/rikka-open",
         "//crates/desktop/rikka-xdg",
+        "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-input",
         "//crates/foundation/rikka-sync",

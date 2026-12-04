@@ -20,7 +20,11 @@ pub(crate) const WIDTH: f32 = 340.0;
 const EDITOR: f32 = 240.0;
 const CHANNEL_WIDTH: f32 = 120.0;
 
-pub fn inspector(desk: Desk<'_>, node: impl FnOnce() -> Element) -> impl View {
+pub fn inspector(
+    desk: Desk<'_>,
+    node: impl FnOnce() -> Element,
+    sound: impl FnOnce() -> Option<Element>,
+) -> impl View {
     let pane = desk.controls().pane;
     let chosen = Pane::ALL
         .iter()
@@ -36,7 +40,7 @@ pub fn inspector(desk: Desk<'_>, node: impl FnOnce() -> Element) -> impl View {
         }))
         .fill_width();
     let body = match pane {
-        Pane::Motion => scrolled(motion(desk)),
+        Pane::Motion => scrolled(motion(desk, sound)),
         Pane::Node => node(),
         Pane::Physics => scrolled(physics::physics(desk)),
     };
@@ -60,12 +64,27 @@ fn scrolled(body: Element) -> Element {
         .any()
 }
 
-fn motion(desk: Desk<'_>) -> Element {
-    let (layout, body) = layout(desk);
+fn motion(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> Element {
+    let (layout, body) = layout(desk, sound);
     motion::swap((layout, desk.subject()), body)
 }
 
-fn layout(desk: Desk<'_>) -> (&'static str, Element) {
+fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static str, Element) {
+    if let Some(Subject::Sound(_)) = desk.subject()
+        && let Some(placement) = sound()
+    {
+        return (
+            "sound",
+            column! {
+                placement;
+                rule();
+                detail(desk);
+            }
+            .gap(Space::SNUG)
+            .fill_width()
+            .any(),
+        );
+    }
     if let Some(placement) = desk
         .subject()
         .and_then(PropRole::of)

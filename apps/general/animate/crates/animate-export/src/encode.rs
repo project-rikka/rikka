@@ -3,22 +3,29 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use rikka_audio_decode::Sound;
+use animate_sound::Poses;
 use rikka_renderer::Readback;
 use rikka_types::PixelSize;
 use rikka_video::{EncodedVideo, VideoEncoder};
 
+use super::mixdown::Mixdown;
 use super::plan::Plan;
 use super::preview::preview;
 use super::{ExportError, Report, Reporter};
+use crate::MIX_RATE;
 
-const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 const PREVIEW_EVERY: Duration = Duration::from_millis(400);
+
+pub(crate) struct Shot {
+    pub(crate) readback: Readback,
+    pub(crate) poses: Poses,
+}
 
 pub(crate) struct Encoder {
     pub(crate) encoder: VideoEncoder,
     pub(crate) plan: Plan,
-    pub(crate) sound: Option<Sound>,
+    pub(crate) mixdown: Option<Mixdown>,
     pub(crate) size: PixelSize,
     pub(crate) report: Reporter,
     pub(crate) cancel: Arc<AtomicBool>,
@@ -27,20 +34,25 @@ pub(crate) struct Encoder {
 impl Encoder {
     pub(crate) fn run(
         mut self,
-        shots: &Receiver<Readback>,
+        shots: &Receiver<Shot>,
         returned: &Sender<Readback>,
     ) -> Result<Option<EncodedVideo>, ExportError> {
         let total = self.plan.frames();
         let PixelSize { width, height } = self.size;
         let mut pushed = 0;
-        let mut samples = Vec::new();
         let mut reported_at: Option<Instant> = None;
         let mut last_preview: Option<Instant> = None;
-        for readback in shots {
+        for Shot { readback, poses } in shots {
             if self.cancel.load(Ordering::Relaxed) {
                 return Ok(None);
             }
-            self.push_sound(pushed, &mut samples)?;
+            if let Some(mixdown) = &mut self.mixdown {
+                mixdown.hear(poses);
+                if pushed > 0 {
+                    let mixed = mixdown.mix(self.plan.samples(pushed - 1, MIX_RATE));
+                    self.encoder.push_audio(mixed)?;
+                }
+            }
             self.encoder.push_frame(readback.pixels())?;
             pushed += 1;
             let last = pushed == total;
@@ -58,22 +70,11 @@ impl Encoder {
         if self.cancel.load(Ordering::Relaxed) || pushed < total {
             return Ok(None);
         }
+        if let Some(mixdown) = &mut self.mixdown {
+            let mixed = mixdown.mix(self.plan.samples(pushed - 1, MIX_RATE));
+            self.encoder.push_audio(mixed)?;
+        }
         (self.report)(Report::Finishing);
         Ok(Some(self.encoder.finish()?))
-    }
-
-    fn push_sound(&mut self, index: u64, samples: &mut Vec<f32>) -> rikka_video::Result<()> {
-        let Some(sound) = &self.sound else {
-            return Ok(());
-        };
-        let channels = usize::from(sound.channels());
-        let range = self.plan.samples(index, sound.sample_rate());
-        let all = sound.samples();
-        let from = (range.start as usize * channels).min(all.len());
-        let to = (range.end as usize * channels).min(all.len());
-        samples.clear();
-        samples.extend_from_slice(&all[from..to]);
-        samples.resize((range.end - range.start) as usize * channels, 0.0);
-        self.encoder.push_audio(samples)
     }
 }

@@ -1,3 +1,5 @@
+use rikka_pan::{Channels, StereoMatrix};
+
 use crate::frame::{Frame, MAX_CHANNELS};
 
 const SILENCE: f32 = 1e-4;
@@ -43,33 +45,20 @@ impl BlockGains {
     };
 
     pub(crate) fn target(amplitude: f32, pan: f32, mono_source: bool) -> BlockGains {
-        if mono_source {
-            let theta = (pan.clamp(-1.0, 1.0) + 1.0) * std::f32::consts::FRAC_PI_4;
-            BlockGains {
-                ll: amplitude * theta.cos(),
-                lr: 0.0,
-                rl: amplitude * theta.sin(),
-                rr: 0.0,
-                rest: amplitude,
-            }
-        } else if pan >= 0.0 {
-            let theta = pan.min(1.0) * std::f32::consts::FRAC_PI_2;
-            BlockGains {
-                ll: amplitude * theta.cos(),
-                lr: 0.0,
-                rl: amplitude * theta.sin(),
-                rr: amplitude,
-                rest: amplitude,
-            }
-        } else {
-            let theta = (-pan).min(1.0) * std::f32::consts::FRAC_PI_2;
-            BlockGains {
-                ll: amplitude,
-                lr: amplitude * theta.sin(),
-                rl: 0.0,
-                rr: amplitude * theta.cos(),
-                rest: amplitude,
-            }
+        let channels = match mono_source {
+            true => Channels::Mono,
+            false => Channels::Stereo,
+        };
+        let StereoMatrix {
+            left: [ll, lr],
+            right: [rl, rr],
+        } = StereoMatrix::balance(pan, channels).scaled(amplitude);
+        BlockGains {
+            ll,
+            lr,
+            rl,
+            rr,
+            rest: amplitude,
         }
     }
 

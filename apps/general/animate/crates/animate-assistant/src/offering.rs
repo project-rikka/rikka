@@ -10,7 +10,7 @@ use crate::tools;
 
 pub static KIT: Kit = Kit::new(
     "Animate",
-    "Physics-driven character animation of PMX, VRM, FBX and glTF figures: the open scene's figures, poses and motion keys, cloth and hair, wind, camera, look, timeline and renders.",
+    "Physics-driven character animation of PMX, VRM, FBX and glTF figures: the open scene's figures, poses and motion keys, cloth and hair, wind, camera, look, sound tracks, timeline and renders.",
     SYSTEM,
     &TOOLS,
     facts,

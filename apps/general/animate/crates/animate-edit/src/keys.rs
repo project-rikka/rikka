@@ -3,6 +3,7 @@ use animate_look::LookKey;
 use animate_motion::{MorphKey, PartKey};
 use animate_prop::{AnchorKey, PropKey};
 use animate_sheet::Lane;
+use animate_sound::SoundKey;
 use animate_track::Keyframe;
 use animate_wind::WindKey;
 use rikka_keyframe::Framed;
@@ -33,6 +34,7 @@ pub enum KeyKind {
     Wind,
     Prop,
     Anchor,
+    Sound,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +48,7 @@ pub enum Key {
     Wind(WindKey),
     Prop(PropKey),
     Anchor(AnchorKey),
+    Sound(SoundKey),
 }
 
 macro_rules! each_key {
@@ -60,6 +63,7 @@ macro_rules! each_key {
             $crate::keys::Key::Wind($bound) => $body,
             $crate::keys::Key::Prop($bound) => $body,
             $crate::keys::Key::Anchor($bound) => $body,
+            $crate::keys::Key::Sound($bound) => $body,
         }
     };
 }
@@ -76,6 +80,7 @@ macro_rules! map_key {
             $crate::keys::Key::Wind($bound) => $crate::keys::Key::Wind($body),
             $crate::keys::Key::Prop($bound) => $crate::keys::Key::Prop($body),
             $crate::keys::Key::Anchor($bound) => $crate::keys::Key::Anchor($body),
+            $crate::keys::Key::Sound($bound) => $crate::keys::Key::Sound($body),
         }
     };
 }
@@ -128,6 +133,7 @@ laned! {
     EmitterKey => Fluid;
     WindKey => Wind;
     PropKey => Prop;
+    SoundKey => Sound;
 }
 
 impl Laned for VmdCameraFrame {
@@ -204,6 +210,7 @@ impl Key {
             Self::Wind(_) => KeyKind::Wind,
             Self::Prop(_) => KeyKind::Prop,
             Self::Anchor(_) => KeyKind::Anchor,
+            Self::Sound(_) => KeyKind::Sound,
         }
     }
 }

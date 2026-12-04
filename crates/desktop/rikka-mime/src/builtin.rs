@@ -88,6 +88,7 @@ pub(crate) const GLOBS: &str = "\
 50:model/x.fbx:*.fbx
 50:model/x.pmx:*.pmx
 50:model/x.vmd:*.vmd
+50:model/x.bvh:*.bvh
 50:model/stl:*.stl
 50:model/obj:*.obj
 50:model/x.rikka-motion:*.rmotion
@@ -123,6 +124,7 @@ model/vrm model/gltf-binary
 model/x.vrma model/gltf-binary
 model/gltf+json application/json
 model/x.rikka-motion application/json
+model/x.bvh text/plain
 audio/x-vorbis+ogg audio/ogg
 audio/x-opus+ogg audio/ogg
 image/svg+xml application/xml
@@ -235,6 +237,7 @@ const MAGIC: &[(u32, &str, &[Match])] = &[
     (60, "model/x.fbx", &[at(0, b"Kaydara FBX Binary")]),
     (60, "model/x.pmx", &[at(0, b"PMX ")]),
     (60, "model/x.vmd", &[at(0, b"Vocaloid Motion Data")]),
+    (60, "model/x.bvh", &[at(0, b"HIERARCHY")]),
     (
         60,
         "model/x.rikka-motion",

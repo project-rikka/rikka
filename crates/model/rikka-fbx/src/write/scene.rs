@@ -2,6 +2,9 @@ use rikka_model_core::glam::{Mat4, Vec3};
 
 use crate::document::{Node, Value};
 use crate::euler::{self, camera_facing, light_facing};
+use crate::write::anim::{
+    FAR_ATTENUATION_END, INNER_ANGLE, INTENSITY, INTENSITY_SCALE, OUTER_ANGLE, cone_degrees,
+};
 use crate::write::geometry::Meshes;
 use crate::write::material::MaterialIds;
 use crate::write::{Composer, doubles, integer, named, number, prop, vector};
@@ -9,14 +12,22 @@ use rikka_model_core::EulerOrder;
 use rikka_model_core::LightKind;
 use rikka_model_core::Model;
 use rikka_model_core::NodeId;
+use rikka_model_core::{PropertyTrack, PropertyValue};
+
+pub(crate) const VISIBILITY: &str = "Visibility";
 
 pub(crate) struct NodeIds {
     nodes: Vec<i64>,
+    lights: Vec<Option<i64>>,
 }
 
 impl NodeIds {
     pub(crate) fn node(&self, id: NodeId) -> i64 {
         self.nodes[id.index()]
+    }
+
+    pub(crate) fn light(&self, id: NodeId) -> Option<i64> {
+        self.lights[id.index()]
     }
 }
 
@@ -27,9 +38,11 @@ pub(crate) fn write(
     painted: &MaterialIds,
 ) -> NodeIds {
     let joints = joints(model);
-    let node_ids = NodeIds {
+    let mut node_ids = NodeIds {
         nodes: model.nodes.iter().map(|_| composer.id()).collect(),
+        lights: vec![None; model.nodes.len()],
     };
+    let declared = Declared::of(model);
 
     for (index, node) in model.nodes.iter().enumerate() {
         let id = node_ids.nodes[index];
@@ -40,7 +53,15 @@ pub(crate) fn write(
             (.., true) => "LimbNode",
             _ => "Null",
         };
-        composer.add("Model", model_node(&node.name, id, node, kind));
+        let mut record = model_node(&node.name, id, node, kind);
+        if let Some(props) = record
+            .children
+            .iter_mut()
+            .find(|child| child.name == "Properties70")
+        {
+            declared.extend(NodeId(index as u32), node, props);
+        }
+        composer.add("Model", record);
 
         match node.parent {
             Some(parent) => composer.connect(id, node_ids.node(parent)),
@@ -66,6 +87,7 @@ pub(crate) fn write(
             let attribute = composer.id();
             composer.add("NodeAttribute", light_attribute(model, light, attribute));
             composer.connect(attribute, id);
+            node_ids.lights[index] = Some(attribute);
         }
     }
 
@@ -169,7 +191,7 @@ fn light_attribute(model: &Model, light_id: rikka_model_core::LightId, id: i64) 
     let light = model.light(light_id);
     let mut props = Node::new("Properties70")
         .adding(vector("Color", "Color", light.color))
-        .adding(number("Intensity", f64::from(light.intensity) * 100.0));
+        .adding(animatable(INTENSITY, light.intensity * INTENSITY_SCALE));
 
     let range = match light.kind {
         LightKind::Directional => {
@@ -186,20 +208,14 @@ fn light_attribute(model: &Model, light_id: rikka_model_core::LightId, id: i64) 
             outer_angle,
         } => {
             props.add(prop("LightType", "enum", "", "").with_i32(2));
-            props.add(number(
-                "InnerAngle",
-                f64::from(inner_angle.to_degrees()) * 2.0,
-            ));
-            props.add(number(
-                "OuterAngle",
-                f64::from(outer_angle.to_degrees()) * 2.0,
-            ));
+            props.add(animatable(INNER_ANGLE, cone_degrees(inner_angle)));
+            props.add(animatable(OUTER_ANGLE, cone_degrees(outer_angle)));
             Some(range)
         }
     };
     if let Some(range) = range.filter(|range| range.is_finite()) {
         props.add(prop("EnableFarAttenuation", "bool", "", "").with_i32(1));
-        props.add(number("FarAttenuationEnd", f64::from(range)));
+        props.add(animatable(FAR_ATTENUATION_END, range));
     }
 
     Node::new("NodeAttribute")
@@ -209,6 +225,78 @@ fn light_attribute(model: &Model, light_id: rikka_model_core::LightId, id: i64) 
         .adding(Node::new("TypeFlags").with_text("Light"))
         .adding(Node::new("GeometryVersion").with_i32(124))
         .adding(props)
+}
+
+struct Declared<'a> {
+    switched: Vec<bool>,
+    animated: Vec<(NodeId, &'a PropertyTrack)>,
+}
+
+impl<'a> Declared<'a> {
+    fn of(model: &'a Model) -> Self {
+        let mut switched = vec![false; model.nodes.len()];
+        let mut animated = Vec::new();
+        for channel in &model.property_channels {
+            match &channel.track {
+                PropertyTrack::Visibility(_) => switched[channel.target.index()] = true,
+                track @ (PropertyTrack::Number { .. } | PropertyTrack::Flag { .. }) => {
+                    animated.push((channel.target, track));
+                }
+                PropertyTrack::LightColor(_)
+                | PropertyTrack::LightIntensity(_)
+                | PropertyTrack::LightRange(_)
+                | PropertyTrack::SpotInnerAngle(_)
+                | PropertyTrack::SpotOuterAngle(_) => {}
+            }
+        }
+        Self { switched, animated }
+    }
+
+    fn extend(&self, id: NodeId, node: &rikka_model_core::Node, props: &mut Node) {
+        if node.hidden || self.switched[id.index()] {
+            props.add(
+                prop(VISIBILITY, VISIBILITY, "", "A").with_f64(match node.hidden {
+                    true => 0.0,
+                    false => 1.0,
+                }),
+            );
+        }
+        for property in &node.properties {
+            props.add(user_property(&property.name, &property.value));
+        }
+        for (target, track) in &self.animated {
+            let first = match track {
+                PropertyTrack::Number { name, curve } => curve
+                    .key(0)
+                    .map(|value| (name, PropertyValue::Number(value))),
+                PropertyTrack::Flag { name, switches } => switches
+                    .values
+                    .first()
+                    .map(|value| (name, PropertyValue::Flag(*value))),
+                _ => None,
+            };
+            if let Some((name, value)) = first
+                && *target == id
+                && !node.properties.iter().any(|held| held.name == *name)
+            {
+                props.add(user_property(name, &value));
+            }
+        }
+    }
+}
+
+fn animatable(name: &str, value: f32) -> Node {
+    prop(name, "Number", "", "A").with_f64(f64::from(value))
+}
+
+fn user_property(name: &str, value: &PropertyValue) -> Node {
+    match value {
+        PropertyValue::Number(number) => {
+            prop(name, "double", "Number", "A+U").with_f64(f64::from(*number))
+        }
+        PropertyValue::Flag(flag) => prop(name, "bool", "", "A+U").with_i32(i32::from(*flag)),
+        PropertyValue::Text(text) => prop(name, "KString", "", "U").with_text(text.as_str()),
+    }
 }
 
 fn bind_pose(model: &Model, node_ids: &NodeIds, composer: &mut Composer) -> Option<Node> {

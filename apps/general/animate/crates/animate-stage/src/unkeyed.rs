@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use animate_cast::PropRole;
 use animate_fluid::{EmitterId, EmitterSetting, EmitterValue};
 use animate_prop::PropSetting;
+use animate_sound::{SoundSetting, TrackId};
 use animate_wind::WindSetting;
 
 use crate::wind::Blowing;
@@ -106,6 +107,7 @@ pub struct Drafts {
     pub pour: Unkeyed<EmitterId, EmitterSetting, EmitterValue>,
     pub wind: Unkeyed<Blowing, WindSetting, f32>,
     pub props: Unkeyed<PropRole, PropSetting, f32>,
+    pub sound: Unkeyed<TrackId, SoundSetting, f32>,
 }
 
 impl Drafts {
@@ -113,6 +115,7 @@ impl Drafts {
         self.pour.is_stale(running, frame)
             || self.wind.is_stale(running, frame)
             || self.props.is_stale(running, frame)
+            || self.sound.is_stale(running, frame)
     }
 
     pub fn discard_stale(&mut self, running: bool, frame: u32) {
@@ -124,6 +127,9 @@ impl Drafts {
         }
         if self.props.is_stale(running, frame) {
             self.props.discard();
+        }
+        if self.sound.is_stale(running, frame) {
+            self.sound.discard();
         }
     }
 }

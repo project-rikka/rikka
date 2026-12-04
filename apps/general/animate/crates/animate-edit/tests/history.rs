@@ -60,3 +60,27 @@ fn gesture_merges_into_one_step_until_sealed() {
     assert_eq!(subjects(history.undo()), [1]);
     assert!(!history.can_undo());
 }
+
+#[test]
+fn position_returns_with_undo_and_moves_with_every_change() {
+    let mut history = History::default();
+    let clean = history.position();
+    history.record(1, change(0));
+    let saved = history.position();
+    assert_ne!(saved, clean);
+    history.record_in(Some(5), 1, change(1));
+    let grouped = history.position();
+    history.record_in(Some(5), 2, change(2));
+    assert_ne!(history.position(), grouped, "growing a step moves it");
+    history.undo();
+    assert_eq!(history.position(), saved);
+    history.redo();
+    history.undo();
+    assert_eq!(history.position(), saved);
+    history.forget(2);
+    assert_ne!(history.position(), saved, "forgetting cannot be undone");
+    let forgotten = history.position();
+    history.clear();
+    assert!(!history.can_undo());
+    assert_ne!(history.position(), forgotten);
+}

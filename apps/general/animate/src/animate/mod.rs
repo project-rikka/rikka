@@ -1,10 +1,12 @@
 mod baking;
 mod booth;
+mod clipboard;
 mod cloth;
 mod curves;
 mod edit;
 mod editing;
 mod exporting;
+mod filing;
 mod focusing;
 mod holding;
 mod importing;
@@ -12,14 +14,19 @@ mod library;
 mod liquids;
 mod look;
 mod morphing;
+mod motion_export;
 mod placing;
 mod posing;
 mod pouring;
 mod props;
-mod saving;
+mod recovery;
+mod relinking;
+mod scene;
 mod serving;
 mod settings;
 mod shaping;
+mod sound;
+mod sound_editing;
 mod subject_motion;
 mod subjects;
 mod timing;
@@ -31,12 +38,19 @@ use animate_library_browser::Shelving;
 use animate_shader_editor::{ShaderEditor, Workshop};
 use curves::Curves;
 use edit::{Edit, Pair};
+use filing::Filing;
 pub(crate) use importing::Choosing;
 use library::Shelves;
 use subject_motion::SubjectMotion;
 
+pub(crate) use clipboard::Picking;
+pub(crate) use filing::is_scene;
 pub(crate) use look::{LookPart, Starter};
+pub(crate) use motion_export::{Exported, MotionExporting, Offer, Target};
+pub(crate) use recovery::Stale;
+pub(crate) use relinking::{Busy as RelinkBusy, Relinking};
 pub(crate) use serving::ServeError;
+pub(crate) use sound_editing::sound_editing;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -45,8 +59,8 @@ use std::time::Duration;
 
 use animate_body::Body;
 use animate_cast::{Cast, Eye, FigureId, Mode, PropId, PropRole, Subject, TakePlayback, time_of};
-use animate_document::Motion;
-use animate_edit::{Channel, Clip, History};
+use animate_document::{Motion, Scene};
+use animate_edit::{Channel, History, Position};
 use animate_export::Job;
 use animate_fluid::{EmitterId, FluidSettings};
 use animate_inspector::{Controls, Studio, StudioCore};
@@ -55,6 +69,8 @@ use animate_look::{Plans, shared_library};
 use animate_motion::{Incoming, Take};
 use animate_preferences::Preferences;
 use animate_shader::{SharedCompiler, SharedShaders, Workbench};
+use animate_sound::SoundEdit;
+use animate_sound_editor::SoundBoard;
 use animate_stage::{Dressing, Render, SharedRender, SharedStage, Stage};
 use animate_timeline::Timeline;
 use animate_transport::{PlaybackState, Transport};
@@ -73,7 +89,7 @@ use crate::arrival::{
 use crate::output::Output;
 use crate::{assistant, wording};
 
-const TICKING: &str = "animate.ticking";
+pub(super) const TICKING: &str = "animate.ticking";
 const TICK: Duration = Duration::from_millis(30);
 const RESTING_SPLIT: f32 = 0.62;
 const RESTING_DOCK: f32 = 0.5;
@@ -90,7 +106,7 @@ const SOUNDS: [&str; 9] = [
     "audio/aac",
 ];
 const FIGURES: [&str; 2] = ["model/x.pmx", "model/vrm"];
-const MOTIONS: [&str; 2] = ["model/x.vmd", "model/x.vrma"];
+const MOTIONS: [&str; 3] = ["model/x.vmd", "model/x.vrma", "model/x.bvh"];
 const SCENES: [&str; 3] = ["model/x.fbx", "model/gltf-binary", "model/gltf+json"];
 
 #[derive(Debug, Default)]
@@ -124,11 +140,19 @@ struct Pouring {
     named: Option<(EmitterId, String)>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum DockTab {
     #[default]
     Timeline,
     Nodes,
+    Sound,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum DockLayout {
+    Tab(DockTab),
+    TimelineBesideNodes,
+    TimelineOverSound,
 }
 
 #[derive(Debug)]
@@ -136,11 +160,30 @@ pub(crate) struct Dock {
     pub(crate) tab: DockTab,
     pub(crate) split: bool,
     pub(crate) ratio: Ratio,
+    pub(crate) stack: Ratio,
 }
 
 impl Dock {
+    pub(crate) fn layout(&self) -> DockLayout {
+        match (self.split, self.tab) {
+            (false, tab) => DockLayout::Tab(tab),
+            (true, DockTab::Sound) => DockLayout::TimelineOverSound,
+            (true, DockTab::Timeline | DockTab::Nodes) => DockLayout::TimelineBesideNodes,
+        }
+    }
+
     pub(crate) fn shows_nodes(&self) -> bool {
-        self.split || self.tab == DockTab::Nodes
+        matches!(
+            self.layout(),
+            DockLayout::Tab(DockTab::Nodes) | DockLayout::TimelineBesideNodes
+        )
+    }
+
+    pub(crate) fn shows_sound(&self) -> bool {
+        matches!(
+            self.layout(),
+            DockLayout::Tab(DockTab::Sound) | DockLayout::TimelineOverSound
+        )
     }
 }
 
@@ -160,7 +203,8 @@ pub(crate) struct Animate {
     physics: bool,
     history: History<Subject, Edit>,
     undo_group: Option<u64>,
-    clip: Option<Clip>,
+    clipboard: Option<clipboard::Clipboard>,
+    held_at: Option<Position>,
     curves: Curves,
     channel: Channel,
     inspecting: bool,
@@ -181,8 +225,11 @@ pub(crate) struct Animate {
     sampling: Sampling,
     shader: ShaderEditor,
     dock: Dock,
+    sound_board: SoundBoard,
     preparing: FxHashSet<PropId>,
     shelves: Shelves,
+    filing: Filing,
+    motion_export: Option<MotionExporting>,
 }
 
 impl Animate {
@@ -206,6 +253,13 @@ impl Animate {
         );
         let notify = baking::notifier(&sender);
         built.notify_with(Arc::clone(&notify));
+        if let Some(ears) = transport.ears() {
+            built.hear_with(Arc::new(move |poses| ears.hear(poses)));
+        }
+        let noticing = sender.clone();
+        transport.notify_with(Arc::new(move |notice| {
+            let _ = noticing.send(move |animate: &mut Animate| animate.on_sound_notice(notice));
+        }));
         match animate_stage::bake(notify) {
             Ok(bake) => built.attach_bake(bake),
             Err(error) => tracing::warn!(%error, "cannot start liquid bake"),
@@ -235,7 +289,8 @@ impl Animate {
             physics,
             history: History::default(),
             undo_group: None,
-            clip: None,
+            clipboard: None,
+            held_at: None,
             curves: Curves::default(),
             channel: Channel::X,
             inspecting: true,
@@ -264,9 +319,13 @@ impl Animate {
                 tab: DockTab::default(),
                 split: false,
                 ratio: Ratio::new(RESTING_DOCK),
+                stack: Ratio::new(RESTING_DOCK),
             },
+            sound_board: SoundBoard::default(),
             preparing: FxHashSet::default(),
             shelves,
+            filing: Filing::default(),
+            motion_export: None,
         }
     }
 
@@ -390,7 +449,7 @@ impl Animate {
     }
 
     pub(crate) fn is_loading(&self) -> bool {
-        self.loading.busy
+        self.loading.busy || self.is_opening()
     }
 
     pub(crate) fn notice(&self) -> Option<&Label> {
@@ -403,6 +462,7 @@ impl Animate {
 
     pub(crate) fn start(&mut self) {
         self.refresh();
+        self.start_filing();
         let opening = std::mem::take(&mut self.loading.opening);
         self.load(opening);
         self.offer();
@@ -432,7 +492,12 @@ impl Animate {
     }
 
     pub(crate) fn load(&mut self, paths: Vec<PathBuf>) {
-        self.load_as(paths, Placement::Figure);
+        let (scenes, files): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.into_iter().partition(|path| is_scene(path));
+        match scenes.into_iter().next() {
+            Some(scene) => self.ask_to_open_scene_file(scene, files),
+            None => self.load_as(files, Placement::Figure),
+        }
     }
 
     pub(crate) fn dropped(offer: DragOffer) {
@@ -458,7 +523,7 @@ impl Animate {
             .chain(FIGURES)
             .chain(SCENES)
             .chain(MOTIONS)
-            .chain([Motion::MIME])
+            .chain([Motion::MIME, Scene::MIME])
             .fold(
                 Filter::named(tr!("animate.add.everything").to_string()),
                 Filter::mime_type,
@@ -482,6 +547,7 @@ impl Animate {
                 Filter::named(tr!("animate.add.rikka_motion_files").to_string())
                     .mime_type(Motion::MIME),
             )
+            .filter(Filter::named(tr!("animate.scene.files").to_string()).mime_type(Scene::MIME))
             .filter(sounds);
         let chooser = match &self.folder {
             Some(folder) => chooser.current_folder(folder),
@@ -594,9 +660,8 @@ impl Animate {
                 };
                 self.replace(Subject::Camera, Some(SubjectMotion::Camera(after)));
             }
-            Arrival::Sound(sound) => {
-                self.transport.set_soundtrack(Some(sound));
-            }
+            Arrival::Sound { path, length } => self.add_sound_clip(path, length, None),
+            Arrival::SoundTrack(track) => self.land_sound_track(*track),
             Arrival::Look(look) => self.replace(Subject::Look, Some(SubjectMotion::Look(look))),
             Arrival::Emitter { emitter, replacing } => self.add_loaded_emitter(*emitter, replacing),
             Arrival::Wind(wind) => self.replace(Subject::Wind, Some(SubjectMotion::Wind(wind))),
@@ -647,14 +712,14 @@ impl Animate {
 
     fn relength(&mut self) {
         let motion = time_of(self.cast.last_key());
-        let sound = self.transport.sound_length().unwrap_or(0.0);
-        self.transport.set_length(motion.max(sound));
+        self.transport.set_length(motion.max(self.sound_end()));
         self.timeline.set_length(self.transport.last_frame());
     }
 
     fn refresh(&mut self) {
+        self.sync_sound();
+        self.sync_sound_editor();
         self.relength();
-        self.timeline.set_peaks(self.transport.peaks());
         if self.subject.is_none() {
             self.subject = self.cast.subjects().first().copied();
         }
@@ -675,7 +740,8 @@ impl Animate {
                 | Subject::Emitter(_)
                 | Subject::Camera
                 | Subject::Look
-                | Subject::Wind,
+                | Subject::Wind
+                | Subject::Sound(_),
             )
             | None => None,
         });
@@ -722,6 +788,10 @@ impl Animate {
             self.replace(subject, None);
             return;
         }
+        if let Subject::Sound(track) = subject {
+            self.change_sound(&SoundEdit::RemoveTrack(track), None);
+            return;
+        }
         if subject == Subject::Look {
             self.in_undo_group(|animate| {
                 animate.reset_look(LookPart::World, Starter::Bare);
@@ -747,6 +817,10 @@ impl Animate {
                 self.clear_prop_motion(subject);
                 return;
             }
+            Some(Subject::Sound(track)) => {
+                self.clear_sound_keys(track);
+                return;
+            }
             _ => return,
         };
         let Some(figure) = self.cast.figure_mut(id) else {
@@ -764,11 +838,6 @@ impl Animate {
         self.refresh();
     }
 
-    pub(crate) fn clear_sound(&mut self) {
-        self.transport.set_soundtrack(None);
-        self.refresh();
-    }
-
     pub(crate) fn play_pause(&mut self) {
         self.transport.toggle();
         if self.transport.is_playing() {
@@ -777,7 +846,7 @@ impl Animate {
     }
 
     fn on_tick(&mut self) {
-        match self.transport.sync_to_sound() {
+        match self.transport.sync() {
             PlaybackState::Running => self.timeline.follow(self.transport.frame()),
             PlaybackState::Ended => cancel(TICKING),
         }
@@ -819,8 +888,8 @@ impl Animate {
         self.transport.set_repeat(!self.transport.repeats());
     }
 
-    pub(crate) fn set_volume(&mut self, volume: f32) {
-        self.transport.set_volume(volume);
+    pub(crate) fn set_monitor_volume(&mut self, volume: f32) {
+        self.transport.set_monitor_volume(volume);
     }
 
     pub(crate) fn zoom(&mut self, closer: bool) {
@@ -878,14 +947,27 @@ impl Animate {
             true => DockTab::Timeline,
             false => DockTab::Nodes,
         };
+        self.sync_speakers();
+    }
+
+    pub(crate) fn toggle_sound_dock(&mut self) {
+        let shown = self.dock.shows_sound();
+        self.dock.split = false;
+        self.dock.tab = match shown {
+            true => DockTab::Timeline,
+            false => DockTab::Sound,
+        };
+        self.sync_speakers();
     }
 
     pub(crate) fn show_dock(&mut self, tab: DockTab) {
         self.dock.tab = tab;
+        self.sync_speakers();
     }
 
     pub(crate) fn split_dock(&mut self) {
         self.dock.split = !self.dock.split;
+        self.sync_speakers();
     }
 }
 

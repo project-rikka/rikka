@@ -12,6 +12,7 @@ mod prop;
 mod resolution;
 mod shot;
 mod skeleton;
+mod sound;
 mod survey;
 mod tuning;
 
@@ -26,7 +27,9 @@ pub use liquid_cache::LiquidCache;
 pub use mmd_axis::MmdAxis;
 pub use mode::Mode;
 pub use physique::{BodyFit, BodyFitError, fit_physique};
-pub use playback::{Eye, Performer, TakePlayback};
+pub use playback::{
+    Eye, Performer, Posed, TakePlayback, close_hands, gaze, release, rest as rest_pose,
+};
 pub use prop::{LoadedProp, Prop, PropId, PropRole, PropTrack};
 pub use resolution::{
     LARGEST_SIDE, RESOLUTION_PRESETS, Resolution, ResolutionPreset, SMALLEST_SIDE, parse_side,

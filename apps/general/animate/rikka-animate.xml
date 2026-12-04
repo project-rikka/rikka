@@ -10,6 +10,16 @@
       <match type="string" value="&quot;rikka-motion&quot;" offset="0:64"/>
     </magic>
   </mime-type>
+  <mime-type type="model/x.rikka-animate">
+    <comment>Rikka animation scene</comment>
+    <comment xml:lang="ja">Rikka アニメーションシーン</comment>
+    <comment xml:lang="zh_CN">Rikka 动画场景</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.ranimate"/>
+    <magic priority="60">
+      <match type="string" value="&quot;rikka-animate&quot;" offset="0:64"/>
+    </magic>
+  </mime-type>
   <mime-type type="model/x.vrma">
     <comment>VRM animation</comment>
     <comment xml:lang="ja">VRM アニメーション</comment>

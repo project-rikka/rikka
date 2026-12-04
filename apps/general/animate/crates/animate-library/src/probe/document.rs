@@ -49,6 +49,14 @@ pub(super) fn read(path: &Path) -> Probed<Details> {
             document: Some(DocumentKind::Accessory),
             ..MotionDetails::default()
         },
+        Motion::Sound(track) => MotionDetails {
+            frames: Some(
+                ((track.end() * f64::from(FRAMES_PER_SECOND)).ceil() as u32)
+                    .max(track.automation().last_frame()),
+            ),
+            document: Some(DocumentKind::Sound),
+            ..MotionDetails::default()
+        },
     };
     Ok(Details::Motion(Box::new(MotionDetails {
         seconds: details.frames.unwrap_or(0) as f32 / FRAMES_PER_SECOND,

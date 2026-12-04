@@ -7,12 +7,12 @@ use rikka_tool::Function;
 use rikka_tool::{Schema, ToolBuilder, Value};
 use serde_json::json;
 
-use crate::parse::{self, ACTIONS, FILMS, Parsed};
+use crate::parse::{self, ACTIONS, EXPORT_FORMATS, FILMS, Parsed};
 use crate::request::ToolRequest;
 use crate::tool::Tool;
 use crate::tool_error::ToolError;
 use crate::tool_host::ToolHost;
-use crate::{cloth, look, wind};
+use crate::{cloth, look, sound, wind};
 
 type RequestParser = Arc<dyn Fn(Value) -> Parsed<ToolRequest> + Send + Sync>;
 
@@ -118,6 +118,11 @@ pub(crate) fn declare(prepared: &Prepared, tool_host: &Arc<dyn ToolHost>) -> Res
             Tool::SetCloth => Arc::new(cloth::set_cloth),
             Tool::Wind => Arc::new(wind::wind),
             Tool::SetWind => Arc::new(wind::set_wind),
+            Tool::Sound => Arc::new(sound::sound),
+            Tool::SetSound => Arc::new(sound::set_sound),
+            Tool::SaveScene => Arc::new(parse::save_scene),
+            Tool::OpenScene => Arc::new(parse::open_scene),
+            Tool::ExportMotion => Arc::new(parse::export_motion),
         }
     };
     Tool::ALL
@@ -387,5 +392,63 @@ fn schema(
                 .optional("keys")
                 .optional("clear")
         }
+        Tool::Sound => tool
+            .param("frame", params.integer("frame")?)
+            .optional("frame"),
+        Tool::SetSound => {
+            let edit = Schema::object()
+                .param(
+                    "op",
+                    Schema::string()
+                        .enumerate(sound::OPS)
+                        .describe(params.description("op")?),
+                )
+                .optional("track", params.any("track")?)
+                .optional("clip", params.integer("clip")?)
+                .optional("file", params.string("file")?)
+                .optional("name", params.string("name")?)
+                .optional("at", params.number("at")?)
+                .optional("edge", params.string("edge")?)
+                .optional("length", params.number("length")?)
+                .optional("shape", params.string("shape")?)
+                .optional("gain_db", params.number("gain_db")?)
+                .optional("muted", params.boolean("muted")?)
+                .optional("solo", params.boolean("solo")?)
+                .optional("mode", params.string("mode")?)
+                .optional("source", params.any("source")?)
+                .optional("attenuation", params.any("attenuation")?)
+                .optional("frame", params.integer("frame")?)
+                .optional("values", params.map("values", Schema::number())?)
+                .optional("curve", params.curve("curve")?)
+                .optional("settings", params.strings("settings")?);
+            tool.param(
+                "rendering",
+                Schema::string()
+                    .enumerate(["headphones", "speakers"])
+                    .describe(params.description("rendering")?),
+            )
+            .param(
+                "edits",
+                Schema::array(edit).describe(params.description("edits")?),
+            )
+            .optional("rendering")
+            .optional("edits")
+        }
+        Tool::SaveScene => tool.param("path", params.string("path")?).optional("path"),
+        Tool::OpenScene => tool
+            .param("path", params.string("path")?)
+            .param("discard", params.boolean("discard")?)
+            .optional("discard"),
+        Tool::ExportMotion => tool
+            .param("subject", params.string("subject")?)
+            .param(
+                "format",
+                Schema::string()
+                    .enumerate(EXPORT_FORMATS)
+                    .describe(params.description("format")?),
+            )
+            .param("path", params.string("path")?)
+            .param("meshes", params.boolean("meshes")?)
+            .optional("meshes"),
     })
 }

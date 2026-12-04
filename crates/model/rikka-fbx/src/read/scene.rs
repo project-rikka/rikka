@@ -13,6 +13,7 @@ use rikka_model_core::Warning;
 use rikka_model_core::{Camera, Projection};
 use rikka_model_core::{Light, LightKind};
 use rikka_model_core::{Node, NodeId};
+use rikka_model_core::{Property, PropertyValue};
 
 pub(crate) struct Scene {
     pub nodes: FxHashMap<i64, NodeId>,
@@ -21,6 +22,14 @@ pub(crate) struct Scene {
     pub pipelines: FxHashMap<i64, Pipeline>,
     pub statics: FxHashMap<i64, (Vec3, Vec3, Vec3)>,
     pub models: Vec<i64>,
+    pub lights: FxHashMap<i64, NodeId>,
+    pub users: FxHashMap<i64, Vec<(String, UserKind)>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UserKind {
+    Number,
+    Flag,
 }
 
 pub(crate) fn read(
@@ -42,6 +51,8 @@ pub(crate) fn read(
         pipelines: FxHashMap::default(),
         statics: FxHashMap::default(),
         models: ordered.iter().map(|object| object.id).collect(),
+        lights: FxHashMap::default(),
+        users: FxHashMap::default(),
     };
     let mut inherited: FxHashMap<i64, Vec3> = FxHashMap::default();
     let mut warned = false;
@@ -68,10 +79,19 @@ pub(crate) fn read(
             inherited.insert(object.id, handed * local.scale);
         }
 
+        let (properties, users) = user_properties(&object.props);
         let node = builder.add_node(Node {
             parent: parent.and_then(|parent| scene.nodes.get(&parent).copied()),
+            hidden: object
+                .props
+                .number("Visibility")
+                .is_some_and(|shown| shown < 0.5),
+            properties,
             ..Node::new(object.name.clone()).transform(local)
         });
+        if !users.is_empty() {
+            scene.users.insert(object.id, users);
+        }
         scene.nodes.insert(object.id, node);
         scene.pipelines.insert(object.id, pipeline);
         scene.statics.insert(
@@ -99,13 +119,50 @@ pub(crate) fn read(
         };
         scene.carriers.insert(object.id, carrier);
 
-        attach(object, graph, node, builder);
+        attach(object, graph, node, builder, &mut scene.lights);
     }
     Ok(scene)
 }
 
-fn attach(object: &Object<'_>, graph: &Graph<'_>, node: NodeId, builder: &mut ModelBuilder) {
-    for (kind, props) in attributes(object, graph) {
+fn user_properties(props: &Props) -> (Vec<Property>, Vec<(String, UserKind)>) {
+    let mut users: Vec<(&str, &crate::read::props::Prop)> = props.users().collect();
+    users.sort_by_key(|(name, _)| *name);
+    let mut properties = Vec::with_capacity(users.len());
+    let mut animatable = Vec::new();
+    for (name, prop) in users {
+        let value = match prop.kind.as_str() {
+            "KString" => prop.text().map(|text| PropertyValue::Text(text.to_owned())),
+            "bool" | "Bool" => prop
+                .number(0)
+                .map(|value| PropertyValue::Flag(value != 0.0)),
+            _ => prop
+                .number(0)
+                .map(|value| PropertyValue::Number(value as f32)),
+        };
+        let Some(value) = value else {
+            continue;
+        };
+        match value {
+            PropertyValue::Number(_) => animatable.push((name.to_owned(), UserKind::Number)),
+            PropertyValue::Flag(_) => animatable.push((name.to_owned(), UserKind::Flag)),
+            PropertyValue::Text(_) => {}
+        }
+        properties.push(Property {
+            name: name.to_owned(),
+            value,
+        });
+    }
+    (properties, animatable)
+}
+
+fn attach(
+    object: &Object<'_>,
+    graph: &Graph<'_>,
+    node: NodeId,
+    builder: &mut ModelBuilder,
+    lights: &mut FxHashMap<i64, NodeId>,
+) {
+    for (attribute, kind, props) in attributes(object, graph) {
         match kind {
             "Camera" => {
                 let unit_scale = builder.model_mut().metadata.unit_scale;
@@ -121,7 +178,7 @@ fn attach(object: &Object<'_>, graph: &Graph<'_>, node: NodeId, builder: &mut Mo
             }
             "Light" => {
                 let light = builder.add_light(light(&object.name, props));
-                builder.add_node(Node {
+                let holder = builder.add_node(Node {
                     parent: Some(node),
                     light: Some(light),
                     ..Node::new(object.name.clone()).transform(Transform {
@@ -129,21 +186,22 @@ fn attach(object: &Object<'_>, graph: &Graph<'_>, node: NodeId, builder: &mut Mo
                         ..Transform::IDENTITY
                     })
                 });
+                lights.insert(attribute, holder);
             }
             _ => {}
         }
     }
 }
 
-fn attributes<'a>(object: &'a Object<'_>, graph: &'a Graph<'_>) -> Vec<(&'a str, &'a Props)> {
-    let attributes: Vec<(&str, &Props)> = graph
+fn attributes<'a>(object: &'a Object<'_>, graph: &'a Graph<'_>) -> Vec<(i64, &'a str, &'a Props)> {
+    let attributes: Vec<(i64, &str, &Props)> = graph
         .sources(object.id)
         .filter(|(source, _)| source.kind == "NodeAttribute")
-        .map(|(source, _)| (source.sub_kind.as_str(), &source.props))
+        .map(|(source, _)| (source.id, source.sub_kind.as_str(), &source.props))
         .collect();
     match attributes.is_empty() {
         false => attributes,
-        true => vec![(object.sub_kind.as_str(), &object.props)],
+        true => vec![(object.id, object.sub_kind.as_str(), &object.props)],
     }
 }
 

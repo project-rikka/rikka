@@ -177,6 +177,7 @@ let
     builtins.toJSON {
       minecraft_library_path = lib.makeLibraryPath env.minecraftLibraries;
       minecraft_runtime = env.shipped.RIKKA_MINECRAFT;
+      hrtf = env.shipped.RIKKA_HRTF;
       rust_analyzer = "${env.analyzerToolchain}";
     }
   );

@@ -1,4 +1,4 @@
-use animate_export::{Job, Phase, Summary};
+use animate_export::{Job, Phase, Summary, Target};
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 
@@ -9,7 +9,7 @@ const WIDTH: f32 = 520.0;
 const PREVIEW_HEIGHT: f32 = 270.0;
 
 pub(super) fn sheet(job: &Job) -> Element {
-    let title = title(job.phase());
+    let title = title(job.phase(), job.target());
     let frame = match job.phase() {
         Phase::Failed(error) => dialog(
             title,
@@ -49,27 +49,35 @@ pub(super) fn sheet(job: &Job) -> Element {
         .build()
 }
 
-fn title(phase: &Phase) -> Label {
-    match phase {
-        Phase::Preparing => tr!("animate.export.preparing"),
-        Phase::Rendering => tr!("animate.export.rendering"),
-        Phase::Finishing => tr!("animate.export.finishing"),
-        Phase::Cancelling => tr!("animate.export.cancelling"),
-        Phase::Done(_) => tr!("animate.export.done"),
-        Phase::Failed(_) => tr!("animate.export.failed"),
+fn title(phase: &Phase, target: Target) -> Label {
+    match (phase, target) {
+        (Phase::Preparing, _) => tr!("animate.export.preparing"),
+        (Phase::Rendering, Target::Video) => tr!("animate.export.rendering"),
+        (Phase::Rendering, Target::Audio) => tr!("animate.export.rendering_sound"),
+        (Phase::Finishing, _) => tr!("animate.export.finishing"),
+        (Phase::Cancelling, _) => tr!("animate.export.cancelling"),
+        (Phase::Done(_), Target::Video) => tr!("animate.export.done"),
+        (Phase::Done(_), Target::Audio) => tr!("animate.export.done_sound"),
+        (Phase::Failed(_), Target::Video) => tr!("animate.export.failed"),
+        (Phase::Failed(_), Target::Audio) => tr!("animate.export.failed_sound"),
     }
 }
 
-fn screen(job: &Job) -> impl View {
+fn screen(job: &Job) -> Option<impl View> {
+    if job.target() == Target::Audio {
+        return None;
+    }
     let previews = job
         .preview()
         .cloned()
         .map(|preview| motion::swap("preview", image(preview).fit(ImageFit::Contain).fill()));
-    container(column_of(previews.into_iter().collect::<Vec<Element>>()).fill())
-        .background(Color::BLACK)
-        .radius(Corner::Item)
-        .fill_width()
-        .height(PREVIEW_HEIGHT)
+    Some(
+        container(column_of(previews.into_iter().collect::<Vec<Element>>()).fill())
+            .background(Color::BLACK)
+            .radius(Corner::Item)
+            .fill_width()
+            .height(PREVIEW_HEIGHT),
+    )
 }
 
 fn running(job: &Job) -> impl View {
@@ -96,7 +104,9 @@ fn running(job: &Job) -> impl View {
         ));
     }
     column! {
-        screen(job);
+        if let Some(screen) = screen(job) {
+            screen;
+        }
         bar.fill_width();
         row! {
             text(joined(&facts)).caption().grow(1.0);
@@ -117,13 +127,17 @@ fn done(job: &Job, summary: &Summary) -> impl View {
         .path
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    let facts = [
+    let facts: Vec<Label> = [
         Label::from(rikka_format::format_duration(summary.duration)),
         tr!("animate.export.frame_count", frames = summary.frames),
-        animate_export::backend_label(summary.backend),
-    ];
+    ]
+    .into_iter()
+    .chain(summary.backend.map(animate_export::backend_label))
+    .collect();
     column! {
-        screen(job);
+        if let Some(screen) = screen(job) {
+            screen;
+        }
         column! {
             text(name).semibold().no_wrap();
             text(joined(&facts)).caption().muted();

@@ -1,11 +1,17 @@
 use animate_cast::Resolution;
-use animate_export::{BITRATES, Encoding, Export, Rate};
+use animate_export::{BITRATES, Encoding, Export, Rate, Target};
 use rikka_app::prelude::*;
 use rikka_model::mmd::FRAMES_PER_SECOND;
 
 use super::sizing::Sizing;
 
 const LAST_FRAME: u32 = FRAMES_PER_SECOND as u32 * 60 * 60 * 4;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Contents {
+    pub(crate) figures: bool,
+    pub(crate) sound: bool,
+}
 
 #[derive(Debug)]
 pub(crate) struct Exporting {
@@ -14,7 +20,7 @@ pub(crate) struct Exporting {
     first: TextDocument,
     last: TextDocument,
     bitrate: TextDocument,
-    sound: bool,
+    contents: Contents,
     asking: bool,
 }
 
@@ -23,7 +29,7 @@ impl Exporting {
         resolution: Resolution,
         encoding: Encoding,
         last_frame: u32,
-        sound: bool,
+        contents: Contents,
         key: u64,
     ) -> Self {
         Self {
@@ -32,7 +38,7 @@ impl Exporting {
             first: TextDocument::new("0"),
             last: TextDocument::new(last_frame.to_string()),
             bitrate: TextDocument::new(encoding.bitrate.to_string()),
-            sound,
+            contents,
             asking: false,
         }
     }
@@ -70,7 +76,15 @@ impl Exporting {
     }
 
     pub(crate) fn has_sound(&self) -> bool {
-        self.sound
+        self.contents.sound
+    }
+
+    pub(crate) fn can_export(&self) -> bool {
+        let filled = match self.encoding.target {
+            Target::Video => self.contents.figures,
+            Target::Audio => self.contents.sound,
+        };
+        filled && self.export().is_some() && !self.asking
     }
 
     pub(crate) fn is_asking(&self) -> bool {

@@ -4,6 +4,7 @@ use animate_body::{Dof, EYES, Expression, HandPreset, HumanBone, Side, muscles, 
 use animate_cloth::{Knob, preset_id};
 use animate_edit::{CurvePreset, EasingPreset};
 use animate_motion::{Part, Tag};
+use animate_sound::{FadeShape, SoundSetting};
 use animate_wind::WindSetting;
 use rikka_keyframe::{Ease, Family};
 use rikka_mmd::VmdCurve;
@@ -135,6 +136,35 @@ pub(crate) fn presets() -> String {
 
 pub(crate) fn knobs() -> String {
     listed(Knob::ALL.into_iter().map(Knob::id))
+}
+
+pub(crate) fn sound_settings() -> String {
+    listed(SoundSetting::ALL.iter().map(|setting| setting.id()))
+}
+
+pub(crate) fn sound_ranges() -> String {
+    SoundSetting::ALL
+        .iter()
+        .map(|setting| {
+            let range = setting.range();
+            format!(
+                "`{}` {} to {}",
+                setting.id(),
+                number(*range.start()),
+                number(*range.end())
+            )
+        })
+        .collect::<Vec<String>>()
+        .join(", ")
+}
+
+pub(crate) fn fade_shapes() -> String {
+    let names: Vec<String> = FadeShape::ALL
+        .iter()
+        .filter_map(|shape| serde_json::to_value(shape).ok())
+        .filter_map(|name| name.as_str().map(str::to_owned))
+        .collect();
+    listed(names.iter().map(String::as_str))
 }
 
 pub(crate) fn wind_settings() -> String {

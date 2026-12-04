@@ -1,7 +1,7 @@
 use animate_cast::{LARGEST_SIDE, Resolution, SMALLEST_SIDE};
 use animate_export::{
-    BITRATES, CODECS, CONTAINERS, ENCODERS, Encoding, FRAME_RATES, QUALITIES, RATES,
-    SOUND_BITRATES, SPEEDS, name_of, named,
+    AUDIO_CODECS, BITRATES, CODECS, CONTAINERS, ENCODERS, Encoding, FRAME_RATES, QUALITIES, RATES,
+    SOUND_BITRATES, SPEEDS, TARGETS, WAV_DEPTHS, name_of, named,
 };
 use rikka_settings::{Key, Schema};
 
@@ -19,6 +19,9 @@ const QUALITY: &str = "export-quality";
 const BITRATE: &str = "export-bitrate";
 const SOUND: &str = "export-sound";
 const SOUND_BITRATE: &str = "export-sound-bitrate";
+const TARGET: &str = "export-target";
+const AUDIO_CODEC: &str = "export-audio-codec";
+const WAV_DEPTH: &str = "export-wav-depth";
 
 impl Preferences {
     pub fn resolution(&self) -> Resolution {
@@ -54,6 +57,9 @@ impl Preferences {
             sound_bitrate: Some(settings.get::<u32>(SOUND_BITRATE))
                 .filter(|bitrate| SOUND_BITRATES.contains(bitrate))
                 .unwrap_or(fallback.sound_bitrate),
+            target: named(&TARGETS, &choice(TARGET)).unwrap_or(fallback.target),
+            audio_codec: named(&AUDIO_CODECS, &choice(AUDIO_CODEC)).unwrap_or(fallback.audio_codec),
+            wav_depth: named(&WAV_DEPTHS, &choice(WAV_DEPTH)).unwrap_or(fallback.wav_depth),
         }
     }
 
@@ -69,6 +75,9 @@ impl Preferences {
         settings.set(BITRATE, encoding.bitrate);
         settings.set(SOUND, encoding.sound);
         settings.set(SOUND_BITRATE, encoding.sound_bitrate);
+        settings.set(TARGET, name_of(&TARGETS, encoding.target));
+        settings.set(AUDIO_CODEC, name_of(&AUDIO_CODECS, encoding.audio_codec));
+        settings.set(WAV_DEPTH, name_of(&WAV_DEPTHS, encoding.wav_depth));
     }
 }
 
@@ -120,11 +129,33 @@ pub(super) fn keys(schema: Schema) -> Schema {
                 .range(i64::from(*BITRATES.start())..=i64::from(*BITRATES.end()))
                 .summary("Video bitrate of exported videos in Mbit/s"),
         )
-        .key(Key::bool(SOUND, encoding.sound).summary("Whether exported videos carry the music"))
+        .key(
+            Key::bool(SOUND, encoding.sound).summary("Whether exported videos carry the sound mix"),
+        )
         .key(
             Key::int(SOUND_BITRATE, i64::from(encoding.sound_bitrate))
                 .choices(SOUND_BITRATES.map(i64::from))
-                .summary("Audio bitrate of exported videos in kbit/s"),
+                .summary("AAC bitrate of exported videos and sound in kbit/s"),
+        )
+        .key(
+            choice(TARGET, &TARGETS, name_of(&TARGETS, encoding.target))
+                .summary("Whether exports write a video or only the sound mix"),
+        )
+        .key(
+            choice(
+                AUDIO_CODEC,
+                &AUDIO_CODECS,
+                name_of(&AUDIO_CODECS, encoding.audio_codec),
+            )
+            .summary("File format of sound-only exports"),
+        )
+        .key(
+            choice(
+                WAV_DEPTH,
+                &WAV_DEPTHS,
+                name_of(&WAV_DEPTHS, encoding.wav_depth),
+            )
+            .summary("Sample format of WAV sound exports"),
         )
 }
 

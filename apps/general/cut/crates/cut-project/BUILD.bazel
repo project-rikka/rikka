@@ -7,6 +7,7 @@ rikka_library(
     ],
     deps = [
         "//crates/foundation/rikka-file-format",
+        "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-keyframe",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-effects",

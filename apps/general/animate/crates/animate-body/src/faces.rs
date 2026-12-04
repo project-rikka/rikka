@@ -130,6 +130,13 @@ fn recipe(expression: Expression) -> Recipe {
     }
 }
 
+impl Expression {
+    #[must_use]
+    pub fn mmd_name(self) -> &'static str {
+        recipe(self)[0].0[0]
+    }
+}
+
 impl Faces {
     #[must_use]
     pub fn from_model(model: &Model) -> Self {

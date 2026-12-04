@@ -12,8 +12,15 @@ impl Undoable for Change {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Position {
+    step: Option<u64>,
+    era: u64,
+}
+
 #[derive(Debug)]
 struct Step<S, C> {
+    serial: u64,
     group: Option<u64>,
     gesture: Option<u64>,
     edits: Vec<(S, C)>,
@@ -23,6 +30,8 @@ struct Step<S, C> {
 pub struct History<S, C = Change> {
     done: Vec<Step<S, C>>,
     undone: Vec<Step<S, C>>,
+    serials: u64,
+    era: u64,
 }
 
 impl<S, C> Default for History<S, C> {
@@ -30,6 +39,8 @@ impl<S, C> Default for History<S, C> {
         Self {
             done: Vec::new(),
             undone: Vec::new(),
+            serials: 0,
+            era: 0,
         }
     }
 }
@@ -44,14 +55,17 @@ impl<S: Copy + PartialEq, C: Undoable> History<S, C> {
             return;
         }
         self.undone.clear();
+        let serial = self.next_serial();
         if let Some(step) = self.done.last_mut()
             && group.is_some()
             && step.group == group
         {
+            step.serial = serial;
             step.edits.push((subject, edit));
             return;
         }
         self.push(Step {
+            serial,
             group,
             gesture: None,
             edits: vec![(subject, edit)],
@@ -65,12 +79,14 @@ impl<S: Copy + PartialEq, C: Undoable> History<S, C> {
         edit: C,
         merge: impl FnOnce(&mut C, C),
     ) {
+        let serial = self.next_serial();
         if let Some(step) = self.done.last_mut()
             && step.gesture == Some(gesture)
             && let [(held, last)] = step.edits.as_mut_slice()
             && *held == subject
         {
             self.undone.clear();
+            step.serial = serial;
             merge(last, edit);
             if last.is_empty() {
                 self.done.pop();
@@ -82,6 +98,7 @@ impl<S: Copy + PartialEq, C: Undoable> History<S, C> {
         }
         self.undone.clear();
         self.push(Step {
+            serial,
             group: None,
             gesture: Some(gesture),
             edits: vec![(subject, edit)],
@@ -92,6 +109,25 @@ impl<S: Copy + PartialEq, C: Undoable> History<S, C> {
         if let Some(step) = self.done.last_mut() {
             step.gesture = None;
         }
+    }
+
+    fn next_serial(&mut self) -> u64 {
+        self.serials += 1;
+        self.serials
+    }
+
+    #[must_use]
+    pub fn position(&self) -> Position {
+        Position {
+            step: self.done.last().map(|step| step.serial),
+            era: self.era,
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.done.clear();
+        self.undone.clear();
+        self.era += 1;
     }
 
     fn push(&mut self, step: Step<S, C>) {
@@ -117,12 +153,20 @@ impl<S: Copy + PartialEq, C: Undoable> History<S, C> {
     }
 
     pub fn forget(&mut self, subject: S) {
+        self.era += 1;
         for steps in [&mut self.done, &mut self.undone] {
             for step in steps.iter_mut() {
                 step.edits.retain(|(owner, _)| *owner != subject);
             }
             steps.retain(|step| !step.edits.is_empty());
         }
+    }
+
+    pub fn edits(&self) -> impl Iterator<Item = &C> {
+        self.done
+            .iter()
+            .chain(&self.undone)
+            .flat_map(|step| step.edits.iter().map(|(_, edit)| edit))
     }
 
     #[must_use]

@@ -12,7 +12,7 @@ use animate_library::Format;
 use animate_look::{Look, shared_library};
 use animate_motion::{CameraMotion, Clip, Incoming, Merge, Take, Target};
 use animate_prop::PropKind;
-use animate_transport::Soundtrack;
+use animate_sound::SoundTrack;
 use animate_wind::WindMotion;
 use rikka_model::mmd::{Pmx, Vmd};
 use rikka_model::vrm::Vrm;
@@ -20,6 +20,8 @@ use rikka_model::{Import, ImportOptions, Model, registry};
 use rikka_model_gpu::Prepared;
 use rikka_physics_tailor::ClothSettings;
 use rikka_renderer::Uploads;
+
+use crate::wording::file_name;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FileKind {
@@ -35,7 +37,13 @@ fn classify(path: &Path) -> FileKind {
     match Format::from_path(path) {
         Some(Format::Pmx | Format::Vrm) => FileKind::Figure,
         Some(
-            Format::Fbx | Format::Gltf | Format::Glb | Format::Vrma | Format::Blend | Format::Stl,
+            Format::Fbx
+            | Format::Gltf
+            | Format::Glb
+            | Format::Vrma
+            | Format::Bvh
+            | Format::Blend
+            | Format::Stl,
         ) => FileKind::Scene,
         Some(Format::Vmd) => FileKind::Motion,
         Some(Format::Motion) => FileKind::RikkaMotion,
@@ -211,7 +219,7 @@ pub(crate) enum ReadError {
     #[error("cannot use the look")]
     Look(#[from] animate_look::Error),
     #[error("cannot read the sound")]
-    Sound(#[from] rikka_audio::Error),
+    Sound(#[from] animate_transport::Error),
 }
 
 #[derive(Debug)]
@@ -257,7 +265,11 @@ pub(crate) enum Arrival {
         incoming: Box<Incoming<CameraMotion>>,
         motion: Arc<CameraMotion>,
     },
-    Sound(Soundtrack),
+    Sound {
+        path: PathBuf,
+        length: f64,
+    },
+    SoundTrack(Box<SoundTrack>),
     Look(Arc<Look>),
     Emitter {
         emitter: Box<Emitter>,
@@ -283,7 +295,7 @@ struct Loader {
     emitter: Option<EmitterId>,
     posed: Option<Incoming<Take>>,
     filmed: Option<Incoming<CameraMotion>>,
-    sound: Option<PathBuf>,
+    sounds: Vec<PathBuf>,
     uploads: Option<Uploads>,
 }
 
@@ -302,7 +314,7 @@ pub(crate) fn load(order: LoadRequest) -> Vec<Arrival> {
         emitter: order.emitter,
         posed: None,
         filmed: None,
-        sound: None,
+        sounds: Vec::new(),
         uploads: order.uploads,
     };
     if let Some(settled) = order.settled {
@@ -354,7 +366,7 @@ impl Loader {
                 Ok(motion) => self.rikka_motion(&path, motion),
                 Err(rejection) => self.reject(&path, rejection),
             },
-            (FileKind::Sound, _) => self.sound = Some(path),
+            (FileKind::Sound, _) => self.sounds.push(path),
             (FileKind::Unknown, _) => self.reject(&path, Rejection::Unsupported),
         }
     }
@@ -497,6 +509,7 @@ impl Loader {
                 kind: PropKind::Accessory,
                 record,
             }),
+            Motion::Sound(track) => self.arrivals.push(Arrival::SoundTrack(track)),
         }
     }
 
@@ -557,9 +570,12 @@ impl Loader {
                 motion,
             });
         }
-        if let Some(path) = self.sound {
-            self.arrivals.push(match Soundtrack::read(&path) {
-                Ok(sound) => Arrival::Sound(sound),
+        for path in self.sounds {
+            self.arrivals.push(match animate_transport::probe(&path) {
+                Ok(probe) => Arrival::Sound {
+                    path,
+                    length: probe.length,
+                },
                 Err(error) => Arrival::Rejected {
                     file: file_name(&path),
                     rejection: Rejection::Unreadable(error.into()),
@@ -575,13 +591,6 @@ fn gather<M: Merge>(gathered: &mut Option<Incoming<M>>, next: Incoming<M>) {
         Some(incoming) => incoming.then(next),
         None => *gathered = Some(next),
     }
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }
 
 fn read_model(path: &Path) -> Result<Model, ReadError> {

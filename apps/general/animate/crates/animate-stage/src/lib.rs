@@ -8,6 +8,7 @@ mod floor;
 mod fluid;
 mod holding;
 mod lens;
+mod listening;
 mod locator;
 mod marks;
 mod pacer;
@@ -18,6 +19,7 @@ mod props;
 mod recorder;
 mod render;
 mod scene;
+mod speaker;
 mod unkeyed;
 mod wind;
 
@@ -51,6 +53,7 @@ pub use fluid::{Aiming, Joint, Liquids, Placed, Placing};
 use holding::Pinches;
 pub use holding::{ClothSnapshot, Spot};
 pub use lens::{Lens, project};
+pub use listening::Hearing;
 pub use marks::{EmitterMark, EmitterMarks};
 pub use pending::{Local, Nudge, Pending, PendingPose, Posture, Space, nudged};
 use pour::CastMember;
@@ -60,6 +63,7 @@ pub use recorder::Recorder;
 pub use render::Render;
 pub use rikka_physics::ProgressCallback as Notify;
 use scene::Scene;
+pub use speaker::SpeakerFrame;
 pub use unkeyed::{Drafts, Unkeyed};
 pub use wind::{Blowing, Vane};
 
@@ -84,6 +88,7 @@ struct Outputs {
     bounds: FxHashMap<FigureId, Bounds>,
     prop_bounds: Vec<Bounds>,
     prop_frame: Option<PropFrame>,
+    speaker_frames: Vec<SpeakerFrame>,
     progress: Option<Progress>,
 }
 

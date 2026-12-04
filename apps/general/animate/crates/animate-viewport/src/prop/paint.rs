@@ -6,7 +6,7 @@ use crate::prop::gizmo::PropGizmo;
 use crate::prop::rig::{Part, Rig};
 use crate::strokes::{line, polyline};
 
-const AXIS_TINTS: [Color; 3] = [
+pub(crate) const AXIS_TINTS: [Color; 3] = [
     Color::rgb(0.95, 0.35, 0.38),
     Color::rgb(0.45, 0.85, 0.35),
     Color::rgb(0.35, 0.55, 1.0),

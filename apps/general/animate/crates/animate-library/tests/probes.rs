@@ -2,7 +2,7 @@ use std::path::Path;
 
 use animate_library::{Details, Format};
 
-use crate::support::{AVATAR, CLIP_ONLY, DANCE, MIKU, glb, vmd};
+use crate::support::{AVATAR, CLIP_ONLY, DANCE, MIKU, WALK, glb, vmd};
 
 fn read(bytes: &[u8], name: &str) -> Details {
     let folder = tempfile::tempdir().expect("temporary folder");
@@ -40,6 +40,16 @@ fn vmd_counts_keys_and_last_frame() {
 }
 
 #[test]
+fn bvh_header_gives_frames_and_length() {
+    let Details::Motion(motion) = read(WALK, "walk.bvh") else {
+        panic!("bvh reads as a motion");
+    };
+    assert_eq!(motion.frames, Some(3));
+    assert!((motion.seconds - 1.5).abs() < 1e-4);
+    assert!(motion.body && !motion.morphs && !motion.camera);
+}
+
+#[test]
 fn malformed_files_are_unreadable() {
     let mut huge_vmd = vmd(0, 0, 0, 0);
     huge_vmd[50..54].copy_from_slice(&u32::MAX.to_le_bytes());
@@ -47,7 +57,7 @@ fn malformed_files_are_unreadable() {
     huge_pmx.extend_from_slice(&i32::MAX.to_le_bytes());
     let mut huge_glb = glb(CLIP_ONLY);
     huge_glb[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
-    let cases: [(&str, &[u8]); 19] = [
+    let cases: [(&str, &[u8]); 22] = [
         ("empty.pmx", b""),
         ("garbage.pmx", b"not a model at all"),
         ("short.pmx", &MIKU[..100]),
@@ -67,6 +77,12 @@ fn malformed_files_are_unreadable() {
         ("garbage.wav", b"RIFF\x04\x00\x00\x00WAVE"),
         ("text.wav", b"plain text"),
         ("empty.mp3", b""),
+        ("garbage.bvh", b"not a hierarchy"),
+        ("short.bvh", &WALK[..120]),
+        (
+            "timeless.bvh",
+            b"HIERARCHY ROOT Hips { } MOTION Frames: 2 Frame Time: 0",
+        ),
     ];
     for (name, bytes) in cases {
         assert!(

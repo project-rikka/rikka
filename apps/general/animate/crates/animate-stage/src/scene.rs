@@ -4,6 +4,8 @@ use animate_cast::{FigureId, PropId, PropRole, Shot, frame_of};
 use animate_fluid::{Emitter, EmitterId, EmitterState};
 use animate_look::Look;
 use animate_motion::CameraMotion;
+use animate_sound::SoundTrack;
+use animate_sound::Source;
 use animate_wind::{Wind, WindLevels, WindMotion};
 use rikka_model::MaterialId;
 use rikka_model::mmd::FRAMES_PER_SECOND;
@@ -32,6 +34,7 @@ pub(super) struct Scene {
     pub(super) highlight: Option<(FigureId, Arc<[MaterialId]>)>,
     pub(super) prop_highlight: Option<(PropId, Arc<[MaterialId]>)>,
     pub(super) chosen_prop: Option<PropRole>,
+    pub(super) speakers: Vec<Arc<SoundTrack>>,
     pub(super) liquids: Arc<Liquids>,
     pub(super) pouring: Option<EmitterId>,
     pub(super) wind: Arc<WindMotion>,
@@ -43,6 +46,7 @@ pub(super) struct Scene {
     pub(super) paint_figure: Option<FigureId>,
     pub(super) liquid_paused: bool,
     pub(super) recomputes: u64,
+    pub(super) listening: Option<Arc<[Source]>>,
 }
 
 impl Scene {
@@ -60,6 +64,7 @@ impl Scene {
             highlight: None,
             prop_highlight: None,
             chosen_prop: None,
+            speakers: Vec::new(),
             liquids: Arc::default(),
             pouring: None,
             wind: Arc::default(),
@@ -71,6 +76,7 @@ impl Scene {
             paint_figure: None,
             liquid_paused: false,
             recomputes: 0,
+            listening: None,
         }
     }
 

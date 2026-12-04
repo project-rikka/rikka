@@ -16,6 +16,7 @@ pub struct Supports {
     pub morph_targets: bool,
     pub cameras: bool,
     pub lights: bool,
+    pub properties: bool,
 }
 
 impl Supports {
@@ -30,6 +31,7 @@ impl Supports {
             morph_targets: true,
             cameras: true,
             lights: true,
+            properties: true,
         }
     }
 
@@ -58,6 +60,11 @@ impl Supports {
         self
     }
 
+    pub fn properties(mut self, supported: bool) -> Self {
+        self.properties = supported;
+        self
+    }
+
     pub(crate) fn dropped_from(&self, model: &Model) -> Vec<Warning> {
         let checks = [
             (!self.skins && !model.skins.is_empty(), "skins"),
@@ -75,6 +82,10 @@ impl Supports {
             ),
             (!self.cameras && !model.cameras.is_empty(), "cameras"),
             (!self.lights && !model.lights.is_empty(), "lights"),
+            (
+                !self.properties && model.has_properties(),
+                "node visibility and custom properties",
+            ),
         ];
         checks
             .into_iter()

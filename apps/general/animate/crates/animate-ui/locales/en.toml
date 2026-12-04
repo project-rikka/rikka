@@ -41,6 +41,14 @@ gust = "Gusts (Hz)"
 [animate.prop]
 anchor = "Attached to"
 
+[animate.sound.setting]
+volume = "Volume (dB)"
+pan = "Pan"
+distance = "Distance (m)"
+x = "Position X (m)"
+y = "Position Y (m)"
+z = "Position Z (m)"
+
 [animate.prop.setting]
 x = "Position X (m)"
 y = "Position Y (m)"

@@ -104,12 +104,15 @@ rec {
 
   discordKrisp = callPackage ./packages/discord-krisp.nix { };
 
+  hrtf = callPackage ./packages/hrtf.nix { };
+
   minecraftRuntime = callPackage ./dist/minecraft-runtime.nix { };
 
   shipped = {
     RIKKA_ICON_FONTS = "${iconFonts}/share/rikka/fonts";
     RIKKA_ICON_LISTINGS = "${iconFonts}/share/rikka/listings";
     RIKKA_GRAMMARS = "${grammars}/lib/rikka/grammars";
+    RIKKA_HRTF = "${hrtf}/share/rikka/hrtf";
     RIKKA_MESA = "${mesa}";
     RIKKA_MINECRAFT = "${minecraftRuntime}/lib/rikka-minecraft";
   };

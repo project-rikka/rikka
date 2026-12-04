@@ -1,0 +1,21 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "rikka-bvh",
+    visibility = [
+        "//benchmarks:__subpackages__",
+        "//crates:__subpackages__",
+        "//xtask:__subpackages__",
+    ],
+    deps = [
+        "//crates/model/rikka-model-core",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":rikka-bvh",
+        "//crates/model/rikka-model-core",
+    ],
+)

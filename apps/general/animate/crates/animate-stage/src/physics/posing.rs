@@ -40,7 +40,7 @@ impl LivePose for Posing<'_> {
     }
 }
 
-pub(super) fn animate_actors(actors: &mut [Actor], time: f32) {
+pub(crate) fn animate_actors(actors: &mut [Actor], time: f32) {
     for actor in actors {
         if actor.animate(time) {
             actor.instance.refresh();

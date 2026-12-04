@@ -1,4 +1,7 @@
+use std::path::PathBuf;
+
 use crate::look::{GraphEdits, LookKeys, LookQuery, LookReset, MaterialEdits, NodesQuery};
+use crate::sound::SoundEdits;
 use animate_body::{Dof, Expression, HandPreset, HumanBone, Limb, Side};
 use animate_cloth::Knob;
 use animate_motion::{GazeMode, Part, Tag};
@@ -47,6 +50,26 @@ pub enum ToolRequest {
         frame: Option<u32>,
     },
     SetWind(WindEdit),
+    Sound {
+        frame: Option<u32>,
+    },
+    SetSound(SoundEdits),
+    SaveScene {
+        path: Option<PathBuf>,
+    },
+    OpenScene {
+        path: PathBuf,
+        discard: bool,
+    },
+    ExportMotion(ExportRequest),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExportRequest {
+    pub subject: String,
+    pub format: String,
+    pub path: PathBuf,
+    pub meshes: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

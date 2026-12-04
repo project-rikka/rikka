@@ -20,7 +20,8 @@ use super::holding::{ClothSnapshot, FigureParticles, Performer};
 pub(crate) use cloth_assets::Wanted;
 use cloth_assets::{ClothAssets, Fit};
 pub(crate) use cloth_error::ClothError;
-use posing::{Posing, animate_actors, performers};
+pub(crate) use posing::animate_actors;
+use posing::{Posing, performers};
 use stillness::Stillness;
 
 const GRAVITY: f32 = 7.84;
@@ -56,10 +57,11 @@ impl ClothScene {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct StepOutput {
     pub(super) error: Option<ClothError>,
     pub(super) cloth_changed: bool,
+    pub(super) shown: f32,
 }
 
 pub(super) struct Simulation {
@@ -236,7 +238,11 @@ impl Simulation {
             stepping,
             wind,
         } = input;
-        let mut output = StepOutput::default();
+        let mut output = StepOutput {
+            error: None,
+            cloth_changed: false,
+            shown: time,
+        };
         if std::mem::take(&mut self.stale) {
             for actor in actors.iter_mut() {
                 actor.rested = false;
@@ -288,6 +294,7 @@ impl Simulation {
             Err(_) => time,
         };
         posing.animate_to(shown);
+        output.shown = shown;
         match followed {
             Ok(Step::Advance(_)) if !running => self.stillness.watch(live.motion(), idle),
             Ok(_) => self.stillness.wake(),

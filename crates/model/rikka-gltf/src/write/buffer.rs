@@ -25,6 +25,15 @@ impl Buffered {
         self.accessor(Some(view), FLOAT, values.len() / shape.components(), shape)
     }
 
+    pub(crate) fn flags(&mut self, values: &[bool]) -> Index {
+        let view = self.view(None, |bytes| {
+            for &value in values {
+                bytes.u8(u8::from(value));
+            }
+        });
+        self.accessor(Some(view), UNSIGNED_BYTE, values.len(), Shape::Scalar)
+    }
+
     pub(crate) fn times(&mut self, values: &[f32]) -> Index {
         let accessor = self.plain(values, Shape::Scalar);
         let accessor_entry = &mut self.accessors[accessor as usize];

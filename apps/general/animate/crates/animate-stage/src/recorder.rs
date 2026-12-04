@@ -2,11 +2,14 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Instant;
 
+use animate_cast::Shot;
+use animate_sound::{Poses, Source};
 use rikka_renderer::{Readback, Renderer};
 use rikka_renderer_3d::OffscreenViewport;
 use rikka_types::PixelSize;
 
 use super::capture::{SETTLE_LIMIT, WARMUP_RENDERS, still_config};
+use super::physics::animate_actors;
 use super::render::Render;
 use super::scene::Scene;
 use super::{CaptureView, Replica, StageError};
@@ -16,6 +19,7 @@ pub struct Recorder {
     render: Render,
     offscreen: OffscreenViewport,
     shots: u64,
+    posed_at: Option<f32>,
     renderer: Renderer,
     roused: Receiver<()>,
 }
@@ -50,6 +54,7 @@ impl Recorder {
             render,
             offscreen,
             shots: 0,
+            posed_at: None,
             renderer,
             roused,
         })
@@ -63,14 +68,19 @@ impl Recorder {
         self.renderer.create_readback()
     }
 
-    pub fn render_frame(&mut self, time: f32, into: &mut Readback) -> Result<(), StageError> {
+    pub fn render_frame(
+        &mut self,
+        time: f32,
+        anchors: &[Source],
+        into: &mut Readback,
+    ) -> Result<Poses, StageError> {
         let mut renders = match self.shots {
             0 => WARMUP_RENDERS,
             _ => 1,
         };
         let deadline = Instant::now() + SETTLE_LIMIT;
         loop {
-            self.render.render_still(
+            let shown = self.render.render_still(
                 &mut self.renderer,
                 &self.scene,
                 &mut self.offscreen,
@@ -78,6 +88,7 @@ impl Recorder {
                 CaptureView::CameraMotion,
                 renders,
             )?;
+            self.posed_at = Some(shown);
             if self.render.dressing.is_settled() {
                 break;
             }
@@ -96,7 +107,22 @@ impl Recorder {
         let target = self.offscreen.present(&mut self.renderer)?;
         self.renderer.start_readback(target, into)?;
         self.shots += 1;
-        Ok(())
+        Ok(self.poses(time, anchors))
+    }
+
+    pub fn poses(&mut self, time: f32, anchors: &[Source]) -> Poses {
+        if !anchors.is_empty() && self.posed_at != Some(time) {
+            animate_actors(&mut self.render.actors, time);
+            self.render.place_props(&self.scene, time);
+            self.posed_at = Some(time);
+        }
+        let shot = self
+            .scene
+            .camera
+            .as_ref()
+            .and_then(|camera| camera.pose_at(time))
+            .map_or(self.scene.free, Shot::from);
+        self.render.poses(anchors, shot.camera(1.0).view, time)
     }
 
     pub fn read_back(&mut self, readback: &mut Readback) -> Result<(), StageError> {

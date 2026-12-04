@@ -13,6 +13,7 @@ use rikka_model::mmd::{VmdBoneFrame, VmdCurve};
 use rustc_hash::FxHashSet;
 
 use crate::animate::Animate;
+use crate::animate::clipboard::Clipboard;
 use crate::animate::edit::Edit;
 use crate::animate::subject_motion::SubjectMotion;
 
@@ -40,6 +41,14 @@ impl Animate {
             Some(Subject::Wind) => Aim::Wind,
             Some(Subject::Stage) => Aim::Prop(PropRole::Stage),
             Some(Subject::Accessory(id)) => Aim::Prop(PropRole::Accessory(id)),
+            Some(Subject::Sound(id)) => match self
+                .cast
+                .sound_track(id)
+                .is_some_and(|track| track.placement().is_spatial())
+            {
+                true => Aim::Speaker(id),
+                false => Aim::Idle,
+            },
             Some(Subject::Look) | None => Aim::Idle,
         }
     }
@@ -121,8 +130,8 @@ impl Animate {
         Some((subject, subject_motion.gather_keys(&self.timeline.picked())))
     }
 
-    pub(crate) fn can_paste(&self) -> bool {
-        let Some(clip) = &self.clip else {
+    pub(crate) fn can_paste_keys(&self) -> bool {
+        let Some(Clipboard::Keys(clip)) = &self.clipboard else {
             return false;
         };
         let Some((subject, motion)) = self.subject_motion() else {
@@ -156,7 +165,7 @@ impl Animate {
         };
         let keys = subject_motion.gather_keys(&self.timeline.picked());
         if !keys.is_empty() {
-            self.clip = Some(Clip::lifted(keys));
+            self.clipboard = Some(Clipboard::Keys(Clip::lifted(keys)));
         }
     }
 
@@ -166,10 +175,11 @@ impl Animate {
     }
 
     pub(crate) fn paste_keys(&mut self) {
-        if !self.can_paste() {
+        if !self.can_paste_keys() {
             return;
         }
-        let (Some((subject, subject_motion)), Some(clip)) = (self.subject_motion(), &self.clip)
+        let (Some((subject, subject_motion)), Some(Clipboard::Keys(clip))) =
+            (self.subject_motion(), &self.clipboard)
         else {
             return;
         };
@@ -215,6 +225,7 @@ impl Animate {
                 .is_some_and(|pending| pending.bones().is_some() || !pending.morphs.is_empty()),
             Some(Subject::Emitter(id)) => self.has_unkeyed(id),
             Some(Subject::Wind) => self.has_unkeyed(Blowing),
+            Some(Subject::Sound(id)) => self.has_unkeyed(id),
             Some(subject) => PropRole::of(subject).is_some_and(|role| self.has_unkeyed(role)),
             None => false,
         }
@@ -234,6 +245,7 @@ impl Animate {
                     || self.chosen_morph().is_some()
                     || self.stage.lock().pending_at(id, frame).is_some()
             }
+            Some(Subject::Sound(id)) => self.cast.sound_track(id).is_some(),
             Some(subject @ (Subject::Stage | Subject::Accessory(_))) => {
                 self.cast.prop(subject).is_some()
             }
@@ -264,6 +276,7 @@ impl Animate {
             Some(Subject::Wind) => self.register_settings(Blowing, frame),
             Some(Subject::Stage) => self.register_prop(PropRole::Stage, frame),
             Some(Subject::Accessory(id)) => self.register_prop(PropRole::Accessory(id), frame),
+            Some(Subject::Sound(id)) => self.register_settings(id, frame),
             None => {}
         }
     }
@@ -328,6 +341,7 @@ impl Animate {
             Some(Subject::Wind) => self.has_unkeyed(Blowing),
             Some(Subject::Stage) => self.has_unkeyed(PropRole::Stage),
             Some(Subject::Accessory(id)) => self.has_unkeyed(PropRole::Accessory(id)),
+            Some(Subject::Sound(id)) => self.has_unkeyed(id),
             Some(Subject::Figure(_)) => {
                 self.chosen_bone().is_some() || self.chosen_morph().is_some()
             }
@@ -357,6 +371,9 @@ impl Animate {
             }
             Some(Subject::Wind) => {
                 self.stage.lock().drafts_mut().wind.discard();
+            }
+            Some(Subject::Sound(_)) => {
+                self.stage.lock().drafts_mut().sound.discard();
             }
             Some(Subject::Stage | Subject::Accessory(_)) => {
                 self.stage.lock().drafts_mut().props.discard();

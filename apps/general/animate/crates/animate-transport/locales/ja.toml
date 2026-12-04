@@ -1,0 +1,8 @@
+[i18n]
+locale = "ja"
+name = "日本語"
+
+[animate.transport]
+undecodable = "{file} を再生できません: {reason}"
+binaural_unavailable = "バイノーラル音響がインストールされていないため、ヘッドホン用のトラックはスピーカー用として再生されます。"
+output_failed = "音声出力が停止しました: {reason}"

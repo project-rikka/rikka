@@ -41,6 +41,14 @@ gust = "阵风 (Hz)"
 [animate.prop]
 anchor = "附着于"
 
+[animate.sound.setting]
+volume = "音量 (dB)"
+pan = "声像"
+distance = "距离 (m)"
+x = "位置 X (m)"
+y = "位置 Y (m)"
+z = "位置 Z (m)"
+
 [animate.prop.setting]
 x = "位置 X (m)"
 y = "位置 Y (m)"

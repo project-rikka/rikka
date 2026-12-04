@@ -115,6 +115,7 @@ pub(crate) fn depth(depth: WavDepth) -> Label {
     Label::from(match depth {
         WavDepth::Pcm16 => "16-bit",
         WavDepth::Pcm24 => "24-bit",
+        WavDepth::Float32 => "32-bit float",
     })
 }
 

@@ -7,6 +7,7 @@ use animate_fluid::Emitter;
 use animate_look::Look;
 use animate_motion::{CameraMotion, Take};
 use animate_prop::PropKind;
+use animate_sound::SoundTrack;
 use animate_wind::WindMotion;
 use rustc_hash::FxHashSet;
 
@@ -18,6 +19,7 @@ pub(crate) enum SubjectMotion {
     Emitter(Arc<Emitter>),
     Wind(Arc<WindMotion>),
     Prop(Arc<Prop>),
+    Sound(Arc<SoundTrack>),
 }
 
 macro_rules! each_motion {
@@ -29,6 +31,7 @@ macro_rules! each_motion {
             SubjectMotion::Emitter($bound) => $body,
             SubjectMotion::Wind($bound) => $body,
             SubjectMotion::Prop($bound) => $body,
+            SubjectMotion::Sound($bound) => $body,
         }
     };
 }
@@ -63,6 +66,7 @@ subjective! {
     Emitter => Emitter;
     WindMotion => Wind;
     Prop => Prop;
+    SoundTrack => Sound;
 }
 
 impl SubjectMotion {
@@ -74,6 +78,7 @@ impl SubjectMotion {
             Self::Emitter(_) => false,
             Self::Wind(wind) => wind.is_empty(),
             Self::Prop(prop) => prop.motion.is_empty() && prop.take.is_still(),
+            Self::Sound(track) => track.is_empty(),
         }
     }
 
@@ -94,6 +99,7 @@ impl SubjectMotion {
                     PropKind::Accessory => Motion::Accessory(record),
                 }
             }
+            Self::Sound(track) => Motion::Sound(Box::new((**track).clone())),
         }
     }
 
@@ -107,6 +113,7 @@ impl SubjectMotion {
             (Self::Wind(_), KeyKind::Wind) => true,
             (Self::Prop(_), KeyKind::Prop | KeyKind::Bone | KeyKind::Morph) => true,
             (Self::Prop(prop), KeyKind::Anchor) => prop.kind.attaches(),
+            (Self::Sound(_), KeyKind::Sound) => true,
             _ => false,
         }
     }

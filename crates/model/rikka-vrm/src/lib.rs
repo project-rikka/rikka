@@ -74,6 +74,8 @@ use rikka_model_core::{ExportCtx, Exporter, ExporterInfo, Supports};
 
 const NAME: &str = "VRM";
 
+const ANIMATION_NAME: &str = "VRM Animation";
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct VrmImporter;
 
@@ -98,7 +100,7 @@ impl Importer for VrmImporter {
 pub struct VrmAnimationImporter;
 
 impl VrmAnimationImporter {
-    pub const NAME: &'static str = "VRM Animation";
+    pub const NAME: &'static str = ANIMATION_NAME;
 }
 
 impl Importer for VrmAnimationImporter {
@@ -115,6 +117,27 @@ impl Importer for VrmAnimationImporter {
 
     fn read(&self, input: &Input<'_>, ctx: &mut ImportCtx<'_>) -> Result<Model> {
         read::animation::read(input, ctx)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct VrmAnimationExporter;
+
+impl VrmAnimationExporter {
+    pub const NAME: &'static str = ANIMATION_NAME;
+}
+
+impl Exporter for VrmAnimationExporter {
+    fn info(&self) -> ExporterInfo {
+        ExporterInfo {
+            name: Self::NAME,
+            extensions: &["vrma"],
+            supports: Supports::none().animations(true),
+        }
+    }
+
+    fn write(&self, model: &Model, ctx: &mut ExportCtx<'_>) -> Result<Vec<u8>> {
+        write::write_animation(model, ctx)
     }
 }
 

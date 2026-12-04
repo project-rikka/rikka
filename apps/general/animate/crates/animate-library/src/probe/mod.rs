@@ -1,4 +1,5 @@
 mod blend;
+mod bvh;
 mod document;
 mod fault;
 mod fbx;
@@ -23,6 +24,7 @@ pub(crate) fn read(path: &Path, format: Format, cancel: &CancelToken) -> Result<
     match format {
         Format::Pmx => pmx::read(path),
         Format::Vmd => vmd::read(path),
+        Format::Bvh => bvh::read(path),
         Format::Vrm | Format::Gltf | Format::Glb | Format::Vrma => gltf::read(path, format),
         Format::Fbx => fbx::read(path, cancel),
         Format::Blend => blend::read(path),

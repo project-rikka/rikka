@@ -152,6 +152,15 @@ pub(crate) const SHARED: &[Shared] = &[
         into: "lib/rikka/grammars",
     },
     Shared {
+        name: "hrtf",
+        library: "//crates/media/rikka-spatial-audio",
+        provision: Provision::Asset {
+            variable: "RIKKA_HRTF",
+        },
+        found_by: "RIKKA_HRTF_PATH",
+        into: "share/rikka/hrtf",
+    },
+    Shared {
         name: "icon-fonts",
         library: "//crates/graphics/rikka-text",
         provision: Provision::Flake {

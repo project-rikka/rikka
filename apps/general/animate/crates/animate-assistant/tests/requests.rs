@@ -1,5 +1,9 @@
 use serde_json::json;
 
+use std::path::PathBuf;
+
+use animate_assistant::{ExportRequest, ToolRequest};
+
 use crate::support::ordered;
 
 #[tokio::test]
@@ -45,5 +49,45 @@ async fn rejects_invalid_pose_with_choices() {
         )
         .await
         .is_err()
+    );
+}
+
+#[tokio::test]
+async fn file_tools_want_absolute_paths_and_known_formats() {
+    let exported = ordered(
+        "ExportMotion",
+        json!({ "subject": "camera", "format": "GLB", "path": "/tmp/lens" }),
+    )
+    .await
+    .expect("an export reads");
+    assert_eq!(
+        exported,
+        ToolRequest::ExportMotion(ExportRequest {
+            subject: "camera".into(),
+            format: "glb".into(),
+            path: PathBuf::from("/tmp/lens"),
+            meshes: false,
+        })
+    );
+    let error = ordered(
+        "ExportMotion",
+        json!({ "subject": "camera", "format": "mp4", "path": "/tmp/lens" }),
+    )
+    .await
+    .expect_err("video is not a motion format");
+    assert!(error.contains("vmd"), "{error}");
+    assert!(
+        ordered("SaveScene", json!({ "path": "relative.ranimate" }))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        ordered("OpenScene", json!({ "path": "/scenes/dance.ranimate" }))
+            .await
+            .expect("an open reads"),
+        ToolRequest::OpenScene {
+            path: PathBuf::from("/scenes/dance.ranimate"),
+            discard: false,
+        }
     );
 }

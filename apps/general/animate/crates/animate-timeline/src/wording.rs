@@ -45,8 +45,14 @@ pub(crate) fn look_group(group: &LookGroup, title: Option<&str>) -> Label {
     }
 }
 
+impl Default for Names {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Names {
-    pub fn new(sound: Option<String>) -> Names {
+    pub fn new() -> Names {
         Names {
             switches: tr!("animate.track.switches"),
             unlisted: tr!("animate.track.unlisted"),
@@ -75,8 +81,13 @@ impl Names {
                 .map(animate_ui::prop_setting_label)
                 .collect(),
             anchor: animate_ui::anchor_label(),
+            automation: tr!("animate.track.automation"),
+            sounds: animate_sound::SoundSetting::ALL
+                .iter()
+                .copied()
+                .map(animate_ui::sound_setting_label)
+                .collect(),
             hands: Side::BOTH.map(animate_ui::holding_hand_label),
-            sound,
         }
     }
 }

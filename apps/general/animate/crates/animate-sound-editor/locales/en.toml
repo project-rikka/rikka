@@ -1,0 +1,68 @@
+[i18n]
+locale = "en"
+name = "English"
+
+[animate.sound]
+empty = "Drop sound files here, or add a track"
+add_track = "Add Track"
+snapping = "Snapping"
+mute = "Mute"
+mute_short = "M"
+solo = "Solo"
+solo_short = "S"
+volume = "Volume"
+to_stereo = "Switch to Stereo"
+to_spatial = "Switch to Spatial"
+mode = "Mode"
+stereo = "Stereo"
+spatial = "Spatial"
+front = "Front"
+top_view = "Top view, front at the bottom"
+around_holder = "Around the holder"
+follows = "Source"
+attenuation = "Attenuation"
+distance_model = "Model"
+reference = "Reference"
+maximum = "Maximum"
+rolloff = "Rolloff"
+metres = "m"
+silent = "Silent"
+decibels = "{value} dB"
+pan_value = "Pan {value}"
+metres_value = "{value} m"
+
+[animate.sound.menu]
+cut = "Cut"
+copy = "Copy"
+paste = "Paste at Playhead"
+duplicate = "Duplicate"
+split = "Split at Playhead"
+delete = "Delete"
+fade_in = "Fade In"
+fade_out = "Fade Out"
+gain = "Clip Gain"
+add_key = "Add Volume Key"
+remove_key = "Remove Volume Key"
+clear_keys = "Clear Volume Keys"
+rename = "Rename"
+remove_track = "Remove Track"
+
+[animate.sound.fade]
+linear = "Linear"
+equal_power = "Equal power"
+logarithmic = "Logarithmic"
+exponential = "Exponential"
+s_curve = "S-curve"
+
+[animate.sound.model]
+inverse = "Inverse"
+linear = "Linear"
+exponential = "Exponential"
+
+[animate.sound.rendering]
+headphones = "Rendering for headphones (switch to speakers)"
+speakers = "Rendering for speakers (switch to headphones)"
+
+[animate.sound.source]
+free = "Free"
+stage = "Stage: {name}"

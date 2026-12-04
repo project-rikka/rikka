@@ -1,5 +1,7 @@
 use std::error::Error;
+use std::path::Path;
 
+use animate_document::FileKind;
 use animate_fluid::EmitterId;
 use animate_prop::PropKind;
 use animate_stage::StageError;
@@ -8,6 +10,7 @@ use rikka_i18n::tr;
 use rikka_model::{Error as ModelError, Limit};
 use rikka_ui::Label;
 
+use crate::animate::{DockTab, Picking};
 use crate::arrival::{ReadError, Rejection};
 
 pub(crate) fn rejection(file: &str, rejection: &Rejection) -> Label {
@@ -111,6 +114,34 @@ pub(crate) fn physics(on: bool) -> Label {
     }
 }
 
+pub(crate) fn cut(picking: Picking) -> Label {
+    match picking {
+        Picking::Keys => tr!("animate.command.cut"),
+        Picking::Clips => tr!("animate.command.cut_clips"),
+    }
+}
+
+pub(crate) fn copy(picking: Picking) -> Label {
+    match picking {
+        Picking::Keys => tr!("animate.command.copy"),
+        Picking::Clips => tr!("animate.command.copy_clips"),
+    }
+}
+
+pub(crate) fn paste(picking: Picking) -> Label {
+    match picking {
+        Picking::Keys => tr!("animate.command.paste"),
+        Picking::Clips => tr!("animate.command.paste_clips"),
+    }
+}
+
+pub(crate) fn delete(picking: Picking) -> Label {
+    match picking {
+        Picking::Keys => tr!("animate.command.delete_keys"),
+        Picking::Clips => tr!("animate.command.delete_clips"),
+    }
+}
+
 pub(crate) fn liquid_name(id: EmitterId) -> String {
     tr!("animate.liquid.named", number = id.0 + 1).to_string()
 }
@@ -124,4 +155,39 @@ pub(crate) fn prop_subject(kind: PropKind, name: &str) -> Label {
 
 pub(crate) fn copy_name(name: &str) -> String {
     tr!("animate.liquid.copy", name = name).to_string()
+}
+
+pub(crate) fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+pub(crate) fn track_name(path: &Path) -> String {
+    path.file_stem().map_or_else(
+        || path.display().to_string(),
+        |stem| stem.to_string_lossy().into_owned(),
+    )
+}
+
+pub(crate) fn fresh_track_name(tracks: usize) -> String {
+    let number = (tracks + 1).to_string();
+    tr!("animate.sound.track_name", number = number.as_str()).to_string()
+}
+
+pub(crate) fn split_dock(tab: DockTab) -> Label {
+    match tab {
+        DockTab::Sound => tr!("animate.command.stack_dock"),
+        DockTab::Timeline | DockTab::Nodes => tr!("animate.command.split_dock"),
+    }
+}
+
+pub(crate) fn file_kind(kind: FileKind) -> Label {
+    match kind {
+        FileKind::Model => tr!("animate.relink.kind_model"),
+        FileKind::Prop => tr!("animate.relink.kind_prop"),
+        FileKind::Sound => tr!("animate.relink.kind_sound"),
+        FileKind::LookAsset => tr!("animate.relink.kind_look"),
+    }
 }
