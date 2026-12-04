@@ -3,9 +3,8 @@
 	"package": "sh.rikka.client.mixin.culling",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
-		"BlockEntityMixin",
-		"EntityMixin",
-		"LevelChunkMixin"
+		"LevelChunkMixin",
+		"OccludableMixin"
 	],
 	"client": [
 		"ClientChunkCacheMixin",

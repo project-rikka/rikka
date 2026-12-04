@@ -5,11 +5,14 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.object.skull.SkullModel;
 import net.minecraft.client.model.object.skull.SkullModelBase;
 import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.PlayerSkinRenderCache;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.component.ResolvableProfile;
 import org.jspecify.annotations.Nullable;
 
 public final class SkinLayerHooks {
@@ -24,6 +27,17 @@ public final class SkinLayerHooks {
 	@FunctionalInterface
 	public interface SkullSubmit {
 		void submit(SkullModelBase model);
+	}
+
+	public static @Nullable Identifier playerSkullTexture(
+		boolean playerHead,
+		PlayerSkinRenderCache skins,
+		@Nullable ResolvableProfile profile
+	) {
+		if (!playerHead || !isActive()) {
+			return null;
+		}
+		return profile != null ? skins.getOrDefault(profile).playerSkin().body().texturePath() : DefaultPlayerSkin.getDefaultTexture();
 	}
 
 	public static void avatarExtracted(AvatarRenderState state, boolean slim) {
