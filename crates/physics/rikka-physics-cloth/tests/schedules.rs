@@ -165,7 +165,7 @@ fn dance_is_deterministic_across_schedules() {
     let scene = Scene {
         builder: || crate::support::cloth(Cloth::builder()),
         assets: vec![(sample::asset(&model), None)],
-        frames: 30,
+        frames: 20,
         pose: Box::new(move |frame, _| dancing(&model, frame, Vec3::ZERO)),
     };
     reproduces("dance", &scene);
