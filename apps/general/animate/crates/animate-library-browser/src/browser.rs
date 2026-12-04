@@ -6,11 +6,6 @@ use animate_library::{Catalog, Details, Entry, EntryId, Shelf, ThumbnailSize};
 use rikka_picture::Feed;
 use rikka_ui::TextDocument;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Popup {
-    Menu,
-}
-
 #[derive(Debug)]
 struct Previewing {
     entry: EntryId,
@@ -24,7 +19,6 @@ pub struct Browser {
     terms: Vec<String>,
     folder: Option<Arc<str>>,
     size: ThumbnailSize,
-    popup: Option<Popup>,
     previewing: Option<Previewing>,
     lifted: Option<Arc<Entry>>,
     selected: Option<EntryId>,
@@ -49,7 +43,6 @@ impl Browser {
             terms: Vec::new(),
             folder: None,
             size,
-            popup: None,
             previewing: None,
             lifted: None,
             selected: None,
@@ -100,22 +93,6 @@ impl Browser {
 
     pub fn set_size(&mut self, size: ThumbnailSize) {
         self.size = size;
-    }
-
-    #[must_use]
-    pub fn popup(&self) -> Option<Popup> {
-        self.popup
-    }
-
-    pub fn toggle_popup(&mut self, popup: Popup) {
-        self.popup = match self.popup == Some(popup) {
-            true => None,
-            false => Some(popup),
-        };
-    }
-
-    pub fn close_popup(&mut self) {
-        self.popup = None;
     }
 
     #[must_use]

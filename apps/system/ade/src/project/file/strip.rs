@@ -15,7 +15,6 @@ use crate::project::tab::Tab;
 const HEIGHT: f32 = 34.0;
 const GLYPH: f32 = 14.0;
 const FONT: f32 = 13.0;
-const MARK: &str = "ade-tabs-mark";
 const MENU: &str = "ade-tabs-menu";
 
 #[derive(Clone, Debug)]
@@ -38,7 +37,6 @@ pub(in crate::project) fn view(viewer: &Viewer) -> Element {
     let named = Rc::clone(&looks);
     let count = looks.len();
     rikka_widgets::column! {
-        spacer().width(0.0).height(0.0).build().keyed(MARK);
         lazy_row(count, move |slot| tab_view(slot.index, &drawn[slot.index]))
             .named(move |at| hash_of(&named[at].path))
             .estimate(160.0)
@@ -96,13 +94,11 @@ fn pointed(
         }
         PointerButton::Secondary => {
             ctx.set_handled();
-            let origin = ctx.bounds().origin;
-            let point = Point::new(position.x - origin.x, position.y - origin.y);
             ctx.call(
                 &Handler::new(given(|project, (at, point): (usize, Point)| {
                     project.viewer(|viewer, _| viewer.summon(at, point));
                 })),
-                ((at, point),),
+                ((at, position),),
             );
             true
         }
@@ -233,11 +229,10 @@ fn menu_view(menu: TabMenu, path: &Path, root: &Path, count: usize) -> Element {
     ];
     rikka_widgets::menu()
         .items(items)
-        .width(240.0)
         .on_dismiss(act(|project| project.viewer(|viewer, _| viewer.dismiss())))
         .build()
         .keyed((MENU, menu.key))
-        .anchored(Anchor::new(MARK, AnchorEdge::BesideTop).offset(menu.at.x, menu.at.y))
+        .anchored(Anchor::at(menu.at))
 }
 
 fn reveal(project: &mut Project, path: &Path) {

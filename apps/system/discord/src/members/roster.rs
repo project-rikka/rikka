@@ -8,7 +8,8 @@ use rikka_widgets::{column, row};
 
 use crate::account::LinkedAccount;
 use crate::chat::Chat;
-use crate::widgets::{avatar_with_status, context_area, mark_of};
+use crate::pictures;
+use crate::widgets::{context_area, mark_of, status_color};
 
 const GROUP: f32 = 40.0;
 const MEMBER: f32 = 44.0;
@@ -176,13 +177,9 @@ fn member_row(member: &MemberLine) -> Element {
     let (shown, menu_member) = (member.clone(), member.clone());
     let body = container(
         row! {
-            avatar_with_status(
-                member.picture.as_ref(),
-                &member.name,
-                FACE,
-                member.status,
-                palette().surface,
-            );
+            pictures::face(member.picture.as_ref(), &member.name, FACE)
+                .status(status_color(member.status))
+                .ring(palette().surface);
             column! {
                 text(member.name.clone())
                     .label()
@@ -214,12 +211,12 @@ fn member_row(member: &MemberLine) -> Element {
     .fill_width()
     .opacity(if away { 0.5 } else { 1.0 });
     context_area(
-        mark,
         body,
         Handler::new(move |chat: &mut Chat, anchor: Anchor| {
             chat.open_member_menu(&menu_member.user, menu_member.space.as_ref(), anchor);
         }),
     )
+    .keyed(mark)
 }
 
 impl Chat {

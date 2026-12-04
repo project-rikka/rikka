@@ -519,11 +519,10 @@ pub(crate) fn context_view(
     Some(
         rikka_widgets::menu()
             .items(items)
-            .width(WIDTH)
             .on_dismiss(move |shell: &mut Shell| shell.dismiss_pointing(tab))
             .build()
             .keyed(("rikka-browser-context-menu", *opened))
-            .anchored(Anchor::new(mark, AnchorEdge::BelowStart).offset(at.x, at.y)),
+            .anchored(Anchor::within(mark, at)),
     )
 }
 

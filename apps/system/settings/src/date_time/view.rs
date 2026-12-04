@@ -209,7 +209,7 @@ fn chooser(page: &DateTimePage, typed: &TextDocument) -> impl View {
     let now = Timestamp::now();
     column! {
         row! {
-            text_field(typed)
+            search_field(typed)
                 .placeholder(tr!("settings.date-time.zone-search"))
                 .on_change(|| {})
                 .fill_width();

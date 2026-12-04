@@ -7,8 +7,6 @@ use crate::chat::Chat;
 use crate::screen::{self, Phase as Showing};
 use crate::widgets::live_badge;
 
-const MARK: &str = "discord-voice-privacy";
-
 pub(crate) fn view(chat: &Chat) -> Collapsible {
     collapsible(shown(chat)).fill_width()
 }
@@ -228,36 +226,14 @@ fn wide(symbol: MaterialSymbol, label: Label, tint: Color) -> Button {
 }
 
 fn lock(code: Option<String>) -> Element {
-    local_state(false, move |hovered: bool, set: Setter<bool>| {
-        let mut layers = vec![
-            container(
-                icon(MaterialSymbol::ENHANCED_ENCRYPTION)
-                    .extent(Length::px(14.0))
-                    .color(palette().success),
-            )
-            .on_hover(move |inside: bool| {
-                set(inside);
-                skip_view();
-            })
-            .build()
-            .keyed(MARK),
-        ];
-        if hovered {
-            let caption = match &code {
-                Some(code) => tr!("discord.voice.privacy-code", code = code.as_str()),
-                None => tr!("discord.voice.end-to-end"),
-            };
-            layers.push(
-                container(text(caption).caption().no_wrap())
-                    .padding(Inset::xy(Space::SNUG, Space::TIGHT))
-                    .background(palette().surface)
-                    .border(1.0, palette().outline)
-                    .radius(Corner::Control)
-                    .build()
-                    .anchored(Anchor::above(MARK).offset(0.0, -4.0))
-                    .transition(pop()),
-            );
-        }
-        row_of(layers)
-    })
+    let caption = match &code {
+        Some(code) => tr!("discord.voice.privacy-code", code = code.as_str()),
+        None => tr!("discord.voice.end-to-end"),
+    };
+    container(
+        icon(MaterialSymbol::ENHANCED_ENCRYPTION)
+            .extent(Length::px(14.0))
+            .color(palette().success),
+    )
+    .tooltip(caption)
 }

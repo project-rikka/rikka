@@ -13,7 +13,6 @@ use rikka_shader_graph::{Change, Graph, GraphError, Library, NodeId, Scope};
 use rikka_widgets::node_canvas::{CanvasMenu, Item, Selection};
 
 use crate::canvas_data::node_key;
-use crate::state::Popup;
 use crate::traits::Workshop;
 
 impl dyn Workshop + '_ {
@@ -106,16 +105,13 @@ impl dyn Workshop + '_ {
         self.select(Selection::of([Item::Node(node_key(id))]));
     }
 
-    pub(crate) fn toggle_popup(&mut self, popup: Popup) {
+    pub(crate) fn toggle_problems(&mut self) {
         let shader = self.shader_mut();
-        shader.popup = match shader.popup == Some(popup) {
-            true => None,
-            false => Some(popup),
-        };
+        shader.problems_open = !shader.problems_open;
     }
 
-    pub(crate) fn close_popup(&mut self) {
-        self.shader_mut().popup = None;
+    pub(crate) fn close_problems(&mut self) {
+        self.shader_mut().problems_open = false;
     }
 
     pub(crate) fn open_menu(&mut self, menu: CanvasMenu) {
@@ -163,7 +159,7 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn focus(&mut self, diagnostic: &Diagnostic) {
-        self.close_popup();
+        self.close_problems();
         if let Some((scope, node)) = diagnostic.node() {
             let scope = scope.clone();
             self.show_scope(&scope);

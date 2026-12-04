@@ -1,9 +1,11 @@
+use rikka_symbols::MaterialSymbol;
+use rikka_text::IconSpec;
 use rikka_theme::Theme;
-use rikka_types::{Key, Modifiers, Point, Rect};
+use rikka_types::{Key, Modifiers, Point, PointerButton, Rect, Size};
 use rikka_ui::text::{Label, TextDocument, TextRun};
 use rikka_ui::{
     Action, Align, Behavior, Command, Element, Env, Event, EventCtx, Inset, IntoHandler, Justify,
-    Layout, Length, PaintCtx, Style, Styled, View, Widget,
+    Layout, Length, PaintCtx, Style, Styled, Tooltip, View, Widget, motion, tr,
 };
 
 use crate::control::ControlSize;
@@ -21,9 +23,12 @@ pub struct TextField {
     autofocus: bool,
     claims_focus: bool,
     plain: bool,
+    searching: bool,
     font_size: Option<f32>,
     style: Style,
 }
+
+const CLEAR: &str = "text-field.clear";
 
 pub fn text_field(document: &TextDocument) -> TextField {
     TextField {
@@ -35,9 +40,16 @@ pub fn text_field(document: &TextDocument) -> TextField {
         autofocus: false,
         claims_focus: false,
         plain: false,
+        searching: false,
         font_size: None,
         style: Style::default(),
     }
+}
+
+pub fn search_field(document: &TextDocument) -> TextField {
+    let mut field = text_field(document).placeholder(tr!("widgets.search.placeholder"));
+    field.searching = true;
+    field
 }
 
 impl TextField {
@@ -145,6 +157,134 @@ impl TextField {
         self.size.text_inset()
     }
 
+    fn glyph(&self) -> f32 {
+        self.size.icon_size()
+    }
+
+    fn left(&self) -> f32 {
+        match self.searching {
+            true => self.padding() + self.glyph() + self.size.gap(),
+            false => self.padding(),
+        }
+    }
+
+    fn clear_room(&self) -> f32 {
+        match self.searching {
+            true => self.glyph() + self.size.gap(),
+            false => 0.0,
+        }
+    }
+
+    fn clear_rect(&self, bounds: Rect, trailing: Option<Rect>) -> Rect {
+        let end = match trailing {
+            Some(rect) => rect.min_x() - self.size.gap(),
+            None => bounds.max_x() - self.padding(),
+        };
+        let side = self.size.height() * 0.7;
+        Rect::from_center(
+            Point::new(end - self.glyph() / 2.0, bounds.center().y),
+            Size::new(side, side),
+        )
+    }
+
+    fn clears(&self) -> bool {
+        self.searching && self.enabled && !self.editing.document.is_empty()
+    }
+
+    fn clear(&self, ctx: &mut EventCtx<'_>) {
+        self.editing.document.clear();
+        self.editing.changed(ctx);
+        ctx.request_focus();
+        ctx.set_handled();
+    }
+
+    fn paint_search(&self, state: &mut TextFieldState, ctx: &mut PaintCtx<'_>, hint: Rect) {
+        let palette = ctx.theme().palette();
+        let bounds = ctx.bounds();
+        let glyph = self.glyph();
+        let muted = ctx.theme().dim(palette.text_muted, !self.enabled);
+        ctx.draw_icon(
+            Rect::from_center(
+                Point::new(bounds.x() + self.padding() + glyph / 2.0, bounds.center().y),
+                Size::new(glyph, glyph),
+            ),
+            IconSpec::new(MaterialSymbol::SEARCH.codepoint(), glyph),
+            muted,
+        );
+        state.clear = Rect::new(
+            hint.x() - bounds.x(),
+            hint.y() - bounds.y(),
+            hint.width(),
+            hint.height(),
+        );
+        let shown = ctx.progress(CLEAR, self.clears(), motion::POP, motion::POP_OUT);
+        let hovered = state.over_clear && self.clears();
+        ctx.popped(shown, hint.center(), |ctx| {
+            let layer = ctx.animate_curve(
+                (CLEAR, "layer"),
+                match hovered {
+                    true => ctx.theme().hover_layer(),
+                    false => ctx.theme().hover_layer().with_alpha(0.0),
+                },
+                motion::HOVER,
+            );
+            ctx.draw_circle(hint.center(), hint.width(), layer);
+            ctx.draw_icon(
+                Rect::from_center(hint.center(), Size::new(glyph, glyph)),
+                IconSpec::new(MaterialSymbol::CLOSE.codepoint(), glyph),
+                muted,
+            );
+        });
+    }
+
+    fn searched(&self, state: &mut TextFieldState, event: &Event, ctx: &mut EventCtx<'_>) -> bool {
+        let clear = Rect::new(
+            ctx.bounds().x() + state.clear.x(),
+            ctx.bounds().y() + state.clear.y(),
+            state.clear.width(),
+            state.clear.height(),
+        );
+        match *event {
+            Event::PointerMoved(at) => {
+                let over = clear.contains(at);
+                if state.over_clear != over {
+                    state.over_clear = over;
+                    ctx.request_paint();
+                }
+                false
+            }
+            Event::PointerExited if state.over_clear => {
+                state.over_clear = false;
+                ctx.request_paint();
+                false
+            }
+            Event::PointerPressed {
+                button: PointerButton::Primary,
+                position,
+                ..
+            } if self.clears() && clear.contains(position) => {
+                self.clear(ctx);
+                true
+            }
+            Event::KeyPressed {
+                key: Key::Escape,
+                modifiers,
+                ..
+            } if modifiers == Modifiers::NONE
+                && ctx.focused()
+                && self.clears()
+                && self.editing.document.content().preedit().is_empty() =>
+            {
+                if ctx.answer(&self.editing.on_key, (Key::Escape, modifiers)) != Some(true) {
+                    self.clear(ctx);
+                }
+                ctx.set_handled();
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn text_size(&self, theme: &Theme) -> f32 {
         self.font_size.unwrap_or_else(|| self.size.font_size(theme))
     }
@@ -155,10 +295,11 @@ impl TextField {
     }
 
     fn right(&self, bounds: Rect, trailing: Option<Rect>) -> f32 {
-        match trailing {
+        let end = match trailing {
             Some(rect) => (bounds.max_x() - rect.min_x() + self.size.gap()).max(0.0),
             None => self.padding(),
-        }
+        };
+        end + self.clear_room()
     }
 }
 
@@ -166,6 +307,8 @@ impl TextField {
 #[doc(hidden)]
 pub struct TextFieldState {
     editing: EditingState,
+    clear: Rect,
+    over_clear: bool,
 }
 
 impl Widget for TextField {
@@ -215,11 +358,17 @@ impl Widget for TextField {
             field::paint_frame(ctx, bounds, radius, mood);
         }
 
+        let trailing = ctx.child_rect(0);
+        if self.searching {
+            let hint = self.clear_rect(bounds, trailing);
+            self.paint_search(state, ctx, hint);
+        }
+
         let template = self.template(ctx);
         let room = Room {
             bounds,
-            left: self.padding(),
-            right: self.right(bounds, ctx.child_rect(0)),
+            left: self.left(),
+            right: self.right(bounds, trailing),
             top: field::text_top(ctx, bounds, template.line_height),
             ink: ctx.env().text_color,
             hint,
@@ -231,7 +380,26 @@ impl Widget for TextField {
         if !self.enabled {
             return;
         }
+        if self.searching && self.searched(state, event, ctx) {
+            return;
+        }
         self.editing.event(&mut state.editing, event, ctx);
+    }
+
+    fn tooltip_at(
+        &self,
+        state: &TextFieldState,
+        bounds: Rect,
+        point: Point,
+    ) -> Option<(Tooltip, Rect)> {
+        let clear = Rect::new(
+            bounds.x() + state.clear.x(),
+            bounds.y() + state.clear.y(),
+            state.clear.width(),
+            state.clear.height(),
+        );
+        (self.clears() && clear.contains(point))
+            .then(|| (Tooltip::new(tr!("widgets.search.clear")), clear))
     }
 
     fn caret(&self, state: &TextFieldState) -> Option<Rect> {
@@ -253,6 +421,7 @@ impl Widget for TextField {
             && self.autofocus == other.autofocus
             && self.claims_focus == other.claims_focus
             && self.plain == other.plain
+            && self.searching == other.searching
             && self.font_size == other.font_size
             && self.style == other.style
     }

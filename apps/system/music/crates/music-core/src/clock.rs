@@ -59,10 +59,12 @@ impl Clock {
     }
 
     #[must_use]
-    pub fn progress(&self, now: Instant) -> f32 {
-        match self.length.is_zero() {
-            true => 0.0,
-            false => (self.position(now).as_secs_f64() / self.length.as_secs_f64()) as f32,
-        }
+    pub fn anchor(&self) -> Duration {
+        self.at
+    }
+
+    #[must_use]
+    pub fn since(&self) -> Option<Instant> {
+        self.since
     }
 }

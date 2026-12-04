@@ -13,7 +13,6 @@ mod composer;
 mod console;
 mod diff;
 mod drafts;
-mod empty_state;
 mod expanded;
 mod finding;
 mod jobs;
@@ -49,7 +48,6 @@ pub use code::{CODE_ROW_HEIGHT, Ink, diff_counts, diff_stat, highlighted_code, l
 pub use command::{Invoked, invoked};
 pub use composer::{Composer, attach, context_fill, outgoing_message};
 pub use drafts::{Draft, Drafts};
-pub use empty_state::empty_state;
 pub use finding::Finding;
 pub use mcp::{
     Gathered, argument_offers, gather, kept_attachments, needs_mcp, prompt_offers, resource_offers,

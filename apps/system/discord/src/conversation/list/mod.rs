@@ -6,15 +6,14 @@ use std::rc::Rc;
 
 use discord_core::{ChannelId, ChannelKind, MessageId};
 use rikka_app::prelude::*;
-use rikka_ui::{Element, Handler, hash_of};
+use rikka_ui::{Element, hash_of};
 use rikka_widgets::{column, row};
 
 use crate::chat::Chat;
 use crate::conversation::header::symbol_of;
 use crate::conversation::media::notice_bar;
 use crate::conversation::message::{self, Props};
-use crate::conversation::overlay::{MARK, Overlay};
-use crate::conversation::widgets::context_area;
+use crate::conversation::overlay::Overlay;
 use crate::conversation::{Conversation, time};
 use items::{Item, items};
 pub(crate) use reading::{JumpTarget, Reading, Viewport};
@@ -115,7 +114,6 @@ fn page(chat: &Chat, channel: &ChannelId) -> Element {
     .on_visible(move |chat: &mut Chat, shown: Range<usize>| chat.visible_rows(&viewport, shown))
     .fill_width()
     .grow(1.0);
-    let open = Handler::new(|overlay: &mut Overlay, at: Point| overlay.open_menu_at(at));
     let error_banner = conversation.error_message().map(|error_message| {
         banner(error_message.to_owned())
             .on_dismiss(
@@ -131,12 +129,9 @@ fn page(chat: &Chat, channel: &ChannelId) -> Element {
             collapsible(error_banner).fill_width();
             collapsible(notice).fill_width();
             jump_to_end(
-                row! {
-                    spacer().width(0.0).fill_height().build().keyed(MARK);
-                    context_area(list, open).grow(1.0).fill_height();
-                }
-                .grow(1.0)
-                .fill_width(),
+                context_request(list, |overlay: &mut Overlay, at: Point| overlay.open_menu_at(at))
+                    .grow(1.0)
+                    .fill_width(),
                 reading.place(),
             )
             .unseen(fresh)

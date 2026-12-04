@@ -1,18 +1,6 @@
-mod lift;
-
 use rikka_app::prelude::*;
 use rikka_ui::IntoHandler;
 use rikka_widgets::row;
-
-pub(crate) use lift::lift;
-
-pub(crate) fn chip(label: impl Into<Label>, tint: Color) -> Element {
-    container(text(label).caption().semibold().color(tint).no_wrap())
-        .padding(Inset::xy(Space::SNUG, Space::HAIR))
-        .radius(Corner::Control)
-        .background(tint.with_alpha(0.14))
-        .any()
-}
 
 pub(crate) fn stat(symbol: MaterialSymbol, value: impl Into<Label>) -> Element {
     row! {

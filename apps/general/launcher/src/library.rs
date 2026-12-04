@@ -12,7 +12,7 @@ use crate::launcher::{Confirm, Launcher, Page, STAGE};
 use crate::pictures;
 use crate::runs::Activity;
 use crate::target;
-use crate::widgets::{chip, lift, stat};
+use crate::widgets::stat;
 
 const CARD: f32 = 252.0;
 const ICON: f32 = 56.0;
@@ -248,7 +248,7 @@ fn tile(tile: &Tile) -> Element {
         Some(unix) => format::ago(unix),
         None => tr!("launcher.time.never-played"),
     };
-    lift(
+    hover_lift(
         container(
             column! {
                 row! {
@@ -261,7 +261,7 @@ fn tile(tile: &Tile) -> Element {
                     column! {
                         text(tile.name.clone()).label().semibold().no_wrap().fill_width();
                         if tile.activity == Activity::Running {
-                            chip(tr!("launcher.run.playing"), palette().success);
+                            badge(tr!("launcher.run.playing")).tint(palette().success);
                         }
                     }
                     .gap(Space::TIGHT)
@@ -289,6 +289,7 @@ fn tile(tile: &Tile) -> Element {
         .on_press(move |launcher: &mut Launcher| launcher.open_instance(opened.clone()))
         .width(Length::px(CARD)),
     )
+    .any()
 }
 
 pub(crate) fn creating_sheet(launcher: &Launcher) -> Vec<Element> {

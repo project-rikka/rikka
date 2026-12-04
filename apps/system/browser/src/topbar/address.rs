@@ -1,6 +1,5 @@
 use rikka_app::prelude::*;
 use rikka_omnibox::UrlDisplay;
-use rikka_ui::Handler;
 use rikka_widgets::row;
 use url::Url;
 
@@ -9,7 +8,6 @@ use crate::internal::route::Presented;
 use crate::omnibox::{self, Omnibox};
 use crate::shell::Shell;
 use crate::translate::Tool;
-use crate::widgets::context_area;
 use browser_model::TabId;
 
 pub(crate) const FIELD: &str = "rikka-browser-address";
@@ -221,17 +219,18 @@ pub(crate) fn view(shell: &Shell) -> Element {
     .fill_width()
     .build()
     .keyed(FIELD);
-    let open = Handler::new(|shell: &mut Shell, _: Point| shell.summon_address_menu());
     let translation = crate::translate::popover(shell, TRANSLATE);
     let actions = tab
         .filter(|_| !editing)
         .and_then(|tab| crate::extensions::actions(shell, tab));
     row_of([
-        context_area(bar, open)
-            .height(HEIGHT)
-            .grow(1.0)
-            .min_width(0.0)
-            .any(),
+        context_request(bar, |shell: &mut Shell, _: Point| {
+            shell.summon_address_menu()
+        })
+        .height(HEIGHT)
+        .grow(1.0)
+        .min_width(0.0)
+        .any(),
         actions.unwrap_or_else(Element::empty),
         component(|omnibox: &Omnibox| omnibox, omnibox::dropdown).any(),
         translation.unwrap_or_else(Element::empty),

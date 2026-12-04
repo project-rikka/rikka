@@ -28,16 +28,6 @@ pub(crate) enum Renaming {
     Function(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Popup {
-    Materials,
-    Scopes,
-    Problems,
-    AddParameter,
-    Assign,
-    Classes,
-}
-
 #[derive(Debug)]
 struct Drawn {
     graph: GraphRef,
@@ -59,7 +49,7 @@ pub struct ShaderEditor {
     pub(crate) catalog_pick: Option<usize>,
     pub(crate) naming: TextDocument,
     pub(crate) renaming: Option<Renaming>,
-    pub(crate) popup: Option<Popup>,
+    pub(crate) problems_open: bool,
     pub(crate) port_type: usize,
     pub(crate) notice: Option<String>,
     pub(crate) slot_figure: Option<Name>,
@@ -124,7 +114,7 @@ impl ShaderEditor {
         self.path.truncate(depth);
         self.selection = Selection::default();
         self.menu = None;
-        self.popup = None;
+        self.problems_open = false;
         self.renaming = None;
     }
 

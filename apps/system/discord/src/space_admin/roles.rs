@@ -9,7 +9,7 @@ use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::manage::rgb_of;
 use crate::permission_catalog::{self, Group, Scope};
-use crate::widgets::avatar;
+use crate::pictures;
 
 const LIST: f32 = 220.0;
 const DOT: f32 = 12.0;
@@ -388,7 +388,7 @@ fn members(
             let picture = linked.user(user).and_then(|known| known.avatar.clone());
             let removed = *user;
             row! {
-                avatar(picture.as_ref(), &name, 28.0);
+                pictures::face(picture.as_ref(), &name, 28.0);
                 text(name.clone()).label().grow(1.0).min_width(0.0);
                 if editable {
                     button(icon(MaterialSymbol::CLOSE).extent(Length::px(14.0)))
@@ -419,7 +419,7 @@ fn members(
                 .map(|hit| {
                     let added = hit.user.id;
                     row! {
-                        avatar(hit.user.avatar.as_ref(), hit.user.name(), 24.0);
+                        pictures::face(hit.user.avatar.as_ref(), hit.user.name(), 24.0);
                         text(hit.user.name().to_owned()).label().grow(1.0).min_width(0.0);
                         button(text(tr!("discord.admin.add")))
                             .secondary()
@@ -438,7 +438,7 @@ fn members(
     }));
     column! {
         if editable {
-            text_field(&admin.docs.search)
+            search_field(&admin.docs.search)
                 .placeholder(tr!("discord.admin.search-members"))
                 .on_submit(|chat: &mut Chat| chat.search_admin_members())
                 .fill_width();

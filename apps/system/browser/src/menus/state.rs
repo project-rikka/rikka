@@ -5,7 +5,6 @@ use rikka_app::prelude::*;
 
 use browser_model::{FavoriteId, FolderId, PinnedTabId, SpaceId, TabId};
 
-pub(crate) const MARK: &str = "rikka-browser-menu-mark";
 const BELOW: f32 = 4.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -16,10 +15,8 @@ pub(crate) enum Subject {
     Favorite(FavoriteId),
     TopSite(PlaceId),
     Space(SpaceId),
-    Main,
     Back,
     Forward,
-    ClearHistory,
     Split,
 }
 
@@ -60,8 +57,7 @@ impl Menus {
         let Some(subject) = self.aimed.take() else {
             return;
         };
-        let anchor = Anchor::new(MARK, AnchorEdge::BesideTop).offset(at.x, at.y);
-        self.show(subject, anchor);
+        self.show(subject, Anchor::at(at));
     }
 
     pub(crate) fn open_below(&mut self, subject: Subject, button: impl Hash) {

@@ -3,8 +3,9 @@ use rikka_app::prelude::*;
 use rikka_widgets::{ImageFit, column, row};
 
 use crate::chat::Chat;
+use crate::pictures;
 use crate::screen::{Phase, Viewing};
-use crate::widgets::{avatar, live_badge};
+use crate::widgets::live_badge;
 
 const FACE: f32 = 28.0;
 const VOLUME: f32 = 120.0;
@@ -44,7 +45,7 @@ fn watched_header(chat: &Chat, viewing: &Viewing) -> Element {
         .and_then(|user| user.avatar.clone());
     let volume = viewing.volume;
     row! {
-        avatar(picture.as_ref(), &name, FACE);
+        pictures::face(picture.as_ref(), &name, FACE);
         text(name.clone()).label().semibold().no_wrap().min_width(0.0);
         live_badge();
         watchers(viewing.viewers.len());

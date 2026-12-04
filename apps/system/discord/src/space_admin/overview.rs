@@ -10,7 +10,7 @@ use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::manage::{pick_icon, pick_picture};
 use crate::menus::level_label;
-use crate::widgets::picture_tile;
+use crate::pictures;
 
 const ICON: f32 = 96.0;
 const LONGEST_NAME: usize = 100;
@@ -129,7 +129,7 @@ fn identity(admin: &SpaceAdmin, settings: &SpaceSettings) -> Element {
     let marker = pending_or(pending, settings.icon.as_ref());
     row! {
         column! {
-            picture_tile(shown, &settings.name, ICON, ICON / 2.0);
+            pictures::face(shown, &settings.name, ICON);
             if marker == Some(true) {
                 text(tr!("discord.admin.picture-pending")).caption().muted();
             }
@@ -291,7 +291,7 @@ fn artwork(admin: &SpaceAdmin, settings: &SpaceSettings, backdrop: Backdrop) -> 
     let marker = pending_or(pending, current);
     column! {
         match (pending, current) {
-            (None, Some(picture)) => picture_tile(Some(picture), &settings.name, 240.0, 8.0),
+            (None, Some(picture)) => pictures::face(Some(picture), &settings.name, 240.0).radius(8.0).any(),
             _ => spacer().any(),
         };
         if marker == Some(true) {

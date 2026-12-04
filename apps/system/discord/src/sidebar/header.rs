@@ -20,7 +20,6 @@ pub(crate) fn area(scope: Option<&Scope>) -> Element {
     };
     let space = *space;
     context_area(
-        mark_of(("discord-space-header-menu", space)),
         header,
         Handler::new(move |chat: &mut Chat, anchor: Anchor| {
             chat.open_context_menu(Subject::Space(space), anchor);
@@ -89,7 +88,7 @@ fn bar(name: String, space: SpaceId) -> Container {
 
 fn search(sidebar: &Sidebar) -> impl View {
     container(
-        text_field(sidebar.search())
+        search_field(sidebar.search())
             .placeholder(tr!("discord.sidebar.find"))
             .control_size(ControlSize::Small)
             .on_change(|sidebar: &mut Sidebar| sidebar.searched())

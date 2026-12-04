@@ -6,7 +6,8 @@ use rikka_widgets::{column, row};
 use super::{Friends, Tab};
 use crate::account::LinkedAccount;
 use crate::chat::Chat;
-use crate::widgets::{avatar_with_status, status_label};
+use crate::pictures;
+use crate::widgets::{status_color, status_label};
 
 const HEADER: f32 = 48.0;
 const ROW: f32 = 62.0;
@@ -196,7 +197,9 @@ fn row_of_line(line: &Line) -> Element {
     };
     container(
         row! {
-            avatar_with_status(line.picture.as_ref(), &line.name, FACE, line.status, palette().surface);
+            pictures::face(line.picture.as_ref(), &line.name, FACE)
+                .status(status_color(line.status))
+                .ring(palette().surface);
             column! {
                 row! {
                     text(line.name.clone()).label().semibold().no_wrap();

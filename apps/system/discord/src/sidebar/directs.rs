@@ -6,7 +6,8 @@ use rikka_widgets::{column, row};
 use super::rows::{Look, ROW, trailing_badge, unread_dot};
 use crate::account::{LinkedAccount, Scope};
 use crate::chat::Chat;
-use crate::widgets::{avatar, avatar_with_status};
+use crate::pictures;
+use crate::widgets::status_color;
 
 const DIRECT: f32 = 44.0;
 const DIRECT_AVATAR: f32 = 32.0;
@@ -181,16 +182,9 @@ fn direct_row(direct: &DirectLine) -> Element {
         let look = direct.look;
         let ink = look.ink();
         let (to_open, to_close) = (direct.id, direct.id);
-        let face = match direct.group {
-            true => avatar(direct.picture.as_ref(), &direct.title, DIRECT_AVATAR),
-            false => avatar_with_status(
-                direct.picture.as_ref(),
-                &direct.title,
-                DIRECT_AVATAR,
-                direct.status,
-                palette().surface,
-            ),
-        };
+        let face = pictures::face(direct.picture.as_ref(), &direct.title, DIRECT_AVATAR)
+            .status((!direct.group).then(|| status_color(direct.status)))
+            .ring(palette().surface);
         let mut title = text(direct.title.clone()).label().no_wrap().color(ink);
         title = match look.bold() {
             true => title.semibold(),

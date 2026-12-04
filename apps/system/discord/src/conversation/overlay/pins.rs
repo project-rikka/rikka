@@ -9,7 +9,7 @@ use super::{Listing, Overlay, Shown};
 use crate::chat::Chat;
 use crate::conversation::header::PINS;
 use crate::conversation::time;
-use crate::widgets::avatar;
+use crate::pictures;
 
 const WIDTH: f32 = 420.0;
 const HEIGHT: f32 = 480.0;
@@ -121,7 +121,7 @@ fn row_of_pin(
     let id = message.id;
     container(
         row! {
-            avatar(message.author.avatar.as_ref(), &name, 32.0);
+            pictures::face(message.author.avatar.as_ref(), &name, 32.0);
             column! {
                 row! {
                     text(name.clone()).label().semibold().no_wrap().min_width(0.0);

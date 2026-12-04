@@ -15,10 +15,25 @@ const MARK_GAP: f32 = 6.0;
 const WIDEST: f32 = 92.0;
 
 #[derive(Debug)]
-enum Origin {
+pub(super) enum Origin {
     Pointer(Point, AnchorEdge),
+    Point(Point),
     Mark(Rect),
     Centre,
+}
+
+impl Origin {
+    pub(super) fn place(self) -> (Element, Anchor) {
+        match self {
+            Origin::Pointer(at, edge) => (cursor(at).build(), pointer_anchor(edge)),
+            Origin::Point(at) => (whole().build(), Anchor::at(at)),
+            Origin::Mark(rect) => (
+                mark(rect).build(),
+                Anchor::below(CURSOR).offset(0.0, MARK_GAP),
+            ),
+            Origin::Centre => (whole().build(), Anchor::centered_on(CURSOR)),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -107,14 +122,7 @@ impl View for Popover {
             on_reopen,
         } = self;
 
-        let (target, anchor) = match standing {
-            Origin::Pointer(at, edge) => (cursor(at).build(), pointer_anchor(edge)),
-            Origin::Mark(rect) => (
-                mark(rect).build(),
-                Anchor::below(CURSOR).offset(0.0, MARK_GAP),
-            ),
-            Origin::Centre => (whole().build(), Anchor::centered_on(CURSOR)),
-        };
+        let (target, anchor) = standing.place();
 
         let panel = (!is_exiting()).then(|| {
             let on_key = on_key.unwrap_or_else(|| Handler::new(|_: Key, _: Modifiers| false));

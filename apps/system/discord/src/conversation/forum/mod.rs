@@ -17,11 +17,9 @@ use crate::conversation::Seat;
 use crate::conversation::composer::Picked;
 use crate::conversation::composer::uploads::{self, Pending};
 
-pub(crate) use menus::sort_menu;
 pub(crate) use view::view;
 
 pub(crate) const EMOJI_BUTTON: &str = "discord-post-emoji";
-pub(crate) const SORT_BUTTON: &str = "discord-forum-sort";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Posts {
@@ -51,7 +49,6 @@ pub(crate) struct Forum {
     view: Tracked<ForumView>,
     filter: Tracked<Vec<TagId>>,
     searched: Tracked<String>,
-    typed: Tracked<bool>,
     writing: Tracked<bool>,
     filled: Tracked<bool>,
     chosen: Tracked<Vec<TagId>>,
@@ -73,7 +70,6 @@ impl Forum {
             view: Tracked::new(ForumView::default()),
             filter: Tracked::new(Vec::new()),
             searched: Tracked::new(String::new()),
-            typed: Tracked::new(false),
             writing: Tracked::new(false),
             filled: Tracked::new(false),
             chosen: Tracked::new(Vec::new()),
@@ -143,7 +139,6 @@ impl Forum {
         self.seat = Some(seat.clone());
         self.cancel();
         self.search.clear();
-        self.typed.set(false);
         self.searched.set(String::new());
         self.filter.set(Vec::new());
         self.view.set(view);

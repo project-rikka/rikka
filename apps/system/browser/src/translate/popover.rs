@@ -8,7 +8,6 @@ use rikka_widgets::{column, row};
 
 use crate::shell::Shell;
 use crate::translate::tabs::{Progress, TabStatus};
-use crate::widgets::floating;
 use browser_model::TabId;
 use browser_pages::{Internal, Section};
 
@@ -59,7 +58,10 @@ pub(crate) fn popover(shell: &Shell, target: &'static str) -> Option<Element> {
         .border(1.0, palette().outline.with_alpha(0.5))
         .radius(Corner::Panel);
     Some(
-        floating(panel, |shell: &mut Shell| shell.close_translate_popover())
+        rikka_widgets::popover(panel)
+            .bare()
+            .on_dismiss(|shell: &mut Shell| shell.close_translate_popover())
+            .build()
             .keyed("rikka-browser-translate-popover")
             .anchored(Anchor::new(target, AnchorEdge::BelowEnd).offset(0.0, BELOW))
             .transition(pop()),

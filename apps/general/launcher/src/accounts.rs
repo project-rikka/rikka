@@ -9,6 +9,7 @@ use crate::skins;
 const SIGN_IN: &str = "launcher-sign-in";
 const SHEET: f32 = 440.0;
 const AVATAR: f32 = 32.0;
+const FACE_RADIUS: f32 = 6.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Prompt {
@@ -140,29 +141,11 @@ impl Launcher {
     }
 }
 
-fn initial_avatar(name: &str, side: f32) -> Element {
-    let initial: String = name
-        .chars()
-        .next()
-        .map(|first| first.to_uppercase().collect())
-        .unwrap_or_default();
-    container(text(initial).label().bold().color(palette().on_accent))
-        .center()
-        .background(palette().accent)
-        .radius(side / 2.0)
-        .size(Length::px(side), Length::px(side))
-        .any()
-}
-
-fn avatar(launcher: &Launcher, account: &Account, side: f32) -> Element {
-    match skins::face(launcher, &account.id) {
-        Some(face) => motion::swap(
-            "face",
-            container(image(face).fit(ImageFit::Cover).radius(6.0).fill())
-                .size(Length::px(side), Length::px(side)),
-        ),
-        None => motion::swap("initial", initial_avatar(&account.name, side)),
-    }
+fn portrait(launcher: &Launcher, account: &Account, side: f32) -> Avatar {
+    avatar(account.name.clone())
+        .picture(skins::face(launcher, &account.id))
+        .extent(side)
+        .radius(FACE_RADIUS)
 }
 
 pub(crate) fn sidebar_card(launcher: &Launcher) -> Element {
@@ -172,7 +155,7 @@ pub(crate) fn sidebar_card(launcher: &Launcher) -> Element {
             account.id.clone(),
             container(
                 row! {
-                    avatar(launcher, account, AVATAR);
+                    portrait(launcher, account, AVATAR);
                     column! {
                         text(account.name.clone()).label().semibold().no_wrap().fill_width();
                         text(tr!("launcher.accounts.microsoft")).caption().muted().no_wrap();
@@ -248,7 +231,7 @@ fn account_line(launcher: &Launcher, account: &Account, active: Option<&Account>
     row! {
         container(
             row! {
-                avatar(launcher, account, 24.0);
+                portrait(launcher, account, 24.0);
                 text(account.name.clone()).label().no_wrap().grow(1.0).min_width(0.0);
                 if chosen {
                     motion::mark(

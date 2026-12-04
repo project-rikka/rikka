@@ -5,7 +5,7 @@ use rikka_widgets::{column, row};
 use super::{SpaceAdmin, hint, loading};
 use crate::chat::Chat;
 use crate::manage::Prompt;
-use crate::widgets::avatar;
+use crate::pictures;
 
 pub(super) fn view(admin: &SpaceAdmin) -> Element {
     let filter = admin.ban_filter.to_lowercase();
@@ -21,7 +21,7 @@ pub(super) fn view(admin: &SpaceAdmin) -> Element {
             .collect();
         column! {
             hint(tr!("discord.admin.bans-hint", count = bans.len() as i64));
-            text_field(&admin.docs.ban_filter)
+            search_field(&admin.docs.ban_filter)
                 .placeholder(tr!("discord.admin.search-bans"))
                 .on_change(|admin: &mut SpaceAdmin| {
                     let filter = admin.docs.ban_filter.text().trim().to_owned();
@@ -41,7 +41,7 @@ fn ban_row(ban: &Ban) -> Element {
     let name = ban.user.name().to_owned();
     card(
         row! {
-            avatar(ban.user.avatar.as_ref(), &name, 32.0);
+            pictures::face(ban.user.avatar.as_ref(), &name, 32.0);
             column! {
                 text(name.clone()).label().semibold().no_wrap();
                 text(ban.reason.clone().unwrap_or_else(|| tr!("discord.admin.no-reason").to_string()))

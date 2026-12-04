@@ -88,7 +88,8 @@ impl Canvas {
                 ctx.call(&Handler::new(Paint::pick_figures), (layer, vec![figure.id]));
             }
             ctx.set_handled();
-            ctx.call(&Handler::new(Paint::open_figure_menu), (at,));
+            let window_at = ctx.bounds().origin + at;
+            ctx.call(&Handler::new(Paint::open_figure_menu), (window_at,));
             return PressOutcome::Handled(None);
         }
         if button != PointerButton::Primary {

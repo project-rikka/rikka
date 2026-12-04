@@ -14,7 +14,7 @@ use crate::load::{Load, loading_with};
 use crate::pictures;
 use crate::services::{scan, update};
 use crate::target;
-use crate::widgets::{chip, icon_button, labelled};
+use crate::widgets::{icon_button, labelled};
 
 const ROW: f32 = 64.0;
 const ICON: f32 = 40.0;
@@ -393,9 +393,9 @@ fn row_view(line: &Line, instance: &str) -> Element {
             row! {
                 text(line.title.clone()).label().semibold().no_wrap().min_width(0.0);
                 if line.incompatible {
-                    chip(tr!("launcher.content.incompatible"), palette().danger);
+                    badge(tr!("launcher.content.incompatible")).tint(palette().danger);
                 }
-                line.world.as_ref().map(|world| chip(world.clone(), palette().text_muted));
+                line.world.as_ref().map(|world| badge(world.clone()).tint(palette().text_muted));
             }
             .gap(Space::SNUG)
             .align_items(Align::Center);
@@ -448,7 +448,7 @@ pub(super) fn view(launcher: &Launcher, id: &str) -> Element {
                     launcher.set_content_filter(*filter);
                 }
             });
-        text_field(&state.search)
+        search_field(&state.search)
             .placeholder(tr!("launcher.content.search"))
             .on_change(|| {})
             .width(Length::px(220.0));

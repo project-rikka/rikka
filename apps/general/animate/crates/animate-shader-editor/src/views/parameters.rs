@@ -1,16 +1,13 @@
 use animate_shader::Merge;
-use animate_ui::{choice, glyph, heading, labelled};
+use animate_ui::{choice, glyph, glyph_menu, heading, labelled};
 use rikka_app::prelude::*;
 use rikka_renderer_3d::{Bounds, Hint, Literal, ParameterKind, Role, TextureKind};
 use rikka_shader_graph::{Graph, ParameterDecl};
 
-use crate::state::Popup;
 use crate::traits::{Desk, Reach, Workshop};
 use crate::views::rows::number_fields;
 use crate::views::wording;
 
-const ADD: &str = "animate-shader-add-parameter";
-const MENU_WIDTH: f32 = 200.0;
 const RANGE: f32 = 70.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,41 +140,28 @@ fn set(decl: ParameterDecl) -> impl Fn(&mut dyn Workshop) + Clone {
 }
 
 pub(crate) fn parameters(desk: Desk<'_>, graph: &Graph) -> Element {
-    let open = desk.shader().popup == Some(Popup::AddParameter);
-    let mut header = vec![
-        container(heading(tr!("animate.shader.parameters")))
-            .grow(1.0)
-            .any(),
-        glyph(MaterialSymbol::ADD)
-            .ghost()
-            .on_press(desk.act(|studio| studio.toggle_popup(Popup::AddParameter)))
-            .tooltip(tr!("animate.shader.add_parameter"))
-            .build()
-            .keyed(ADD),
-    ];
-    if open {
-        let name = fresh_name(graph);
-        let items = Shape::ALL.map(|shape| {
+    let name = fresh_name(graph);
+    let items: Vec<MenuItem> = Shape::ALL
+        .map(|shape| {
             let name = name.clone();
             menu_item(wording::parameter_shape(shape)).on_press(desk.act(move |studio| {
-                studio.close_popup();
                 let mut decl = ParameterDecl::new(name.clone(), shape.kind());
                 decl.default = shape.default();
                 studio.edit_graph(None, |graph, library| {
                     graph.add_parameter(library, decl.clone())
                 });
             }))
-        });
-        header.push(
-            menu()
-                .items(items)
-                .width(MENU_WIDTH)
-                .on_dismiss(desk.act(|studio| studio.close_popup()))
-                .build()
-                .keyed((ADD, "menu"))
-                .anchored(Anchor::below(ADD)),
-        );
-    }
+        })
+        .into();
+    let header = vec![
+        container(heading(tr!("animate.shader.parameters")))
+            .grow(1.0)
+            .any(),
+        glyph_menu(MaterialSymbol::ADD, move || items.clone())
+            .ghost()
+            .tooltip(tr!("animate.shader.add_parameter"))
+            .any(),
+    ];
     let mut parts = vec![row_of(header).align_items(Align::Center).fill_width().any()];
     if graph.parameters().is_empty() {
         parts.push(

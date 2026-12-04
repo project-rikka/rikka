@@ -11,16 +11,13 @@ use rikka_widgets::node_canvas::{
 
 use crate::actions::{Starter, users};
 use crate::canvas_data::node_id;
-use crate::state::{Popup, Renaming, Tab};
+use crate::state::{Renaming, Tab};
 use crate::traits::{Desk, Workshop};
 use crate::views::{catalog, slots, wording};
 
 const CANVAS: &str = "animate-shader-canvas";
 const CONTEXT: &str = "animate-shader-context";
-const MATERIALS: &str = "animate-shader-materials";
-const SCOPES: &str = "animate-shader-scopes";
 const PROBLEMS: &str = "animate-shader-problems";
-const MENU_WIDTH: f32 = 220.0;
 const COMBO: f32 = 170.0;
 const NAMING: f32 = 160.0;
 const PROBLEMS_WIDTH: f32 = 360.0;
@@ -91,15 +88,9 @@ fn header(desk: Desk<'_>) -> impl View {
         .padding(Inset::xy(12.0, 6.0))
         .group(tab_tools(desk).priority(ToolPriority::High));
     if shader.tab() == Tab::Material {
-        if shader.popup == Some(Popup::Materials) {
-            popups.push(materials_menu(desk));
-        }
         bar = bar.group(material_tools(desk).priority(ToolPriority::High));
     }
     if let Some(at) = shader.graph() {
-        if shader.popup == Some(Popup::Scopes) {
-            popups.push(scopes_menu(desk));
-        }
         popups.extend(problems_list(desk, &at));
         bar = bar
             .group(scope_tools(desk))
@@ -182,28 +173,16 @@ fn material_tools(desk: Desk<'_>) -> ToolGroup {
             .no_wrap(),
         ));
     }
-    let more = glyph(MaterialSymbol::MORE_VERT)
-        .ghost()
-        .on_press(desk.act(|studio| studio.toggle_popup(Popup::Materials)))
-        .tooltip(tr!("animate.shader.materials"))
-        .build()
-        .keyed(MATERIALS);
+    let items = material_items(desk, chosen);
     tools.push(
-        tool_item(more).overflow([menu_item(tr!("animate.shader.materials"))
-            .icon(MaterialSymbol::MORE_VERT)
-            .items(material_items(desk, chosen))]),
+        tool_menu(
+            MaterialSymbol::MORE_VERT,
+            tr!("animate.shader.materials"),
+            move || items.clone(),
+        )
+        .into(),
     );
     tool_group(tools)
-}
-
-fn materials_menu(desk: Desk<'_>) -> Element {
-    menu()
-        .items(material_items(desk, desk.shader().material.clone()))
-        .width(MENU_WIDTH)
-        .on_dismiss(desk.act(|studio| studio.close_popup()))
-        .build()
-        .keyed((MATERIALS, "menu"))
-        .anchored(Anchor::below(MATERIALS))
 }
 
 fn material_items(desk: Desk<'_>, chosen: Option<String>) -> Vec<MenuItem> {
@@ -261,16 +240,14 @@ fn scope_tools(desk: Desk<'_>) -> ToolGroup {
             _ => crumb(desk, Label::from(step.clone()), depth + 1, last),
         }));
     }
-    let groups = glyph(MaterialSymbol::ACCOUNT_TREE)
-        .ghost()
-        .on_press(desk.act(|studio| studio.toggle_popup(Popup::Scopes)))
-        .tooltip(tr!("animate.shader.groups"))
-        .build()
-        .keyed(SCOPES);
+    let items = scope_items(desk);
     tools.push(
-        tool_item(groups).overflow([menu_item(tr!("animate.shader.groups"))
-            .icon(MaterialSymbol::ACCOUNT_TREE)
-            .items(scope_items(desk))]),
+        tool_menu(
+            MaterialSymbol::ACCOUNT_TREE,
+            tr!("animate.shader.groups"),
+            move || items.clone(),
+        )
+        .into(),
     );
     tool_group(tools)
 }
@@ -286,16 +263,6 @@ fn crumb(desk: Desk<'_>, label: Label, depth: usize, current: bool) -> Element {
     }
 }
 
-fn scopes_menu(desk: Desk<'_>) -> Element {
-    menu()
-        .items(scope_items(desk))
-        .width(MENU_WIDTH)
-        .on_dismiss(desk.act(|studio| studio.close_popup()))
-        .build()
-        .keyed((SCOPES, "menu"))
-        .anchored(Anchor::below(SCOPES))
-}
-
 fn scope_items(desk: Desk<'_>) -> Vec<MenuItem> {
     let current = desk.shader().scope();
     let names: Vec<String> = desk
@@ -305,20 +272,14 @@ fn scope_items(desk: Desk<'_>) -> Vec<MenuItem> {
     let mut items = vec![
         menu_item(tr!("animate.shader.scope.main"))
             .selected(current == Scope::Main)
-            .on_press(desk.act(|studio| {
-                studio.close_popup();
-                studio.leave_to(0);
-            })),
+            .on_press(desk.act(|studio| studio.leave_to(0))),
     ];
     for name in names {
         let scope = Scope::Function(name.clone());
         items.push(
             menu_item(Label::from(name))
                 .selected(current == scope)
-                .on_press(desk.act(move |studio| {
-                    studio.close_popup();
-                    studio.show_scope(&scope);
-                })),
+                .on_press(desk.act(move |studio| studio.show_scope(&scope))),
         );
     }
     items.push(menu_separator());
@@ -364,7 +325,7 @@ fn problems_chip(desk: Desk<'_>, at: &GraphRef) -> Element {
     .small()
     .focusless()
     .enabled(failed)
-    .on_press(desk.act(|studio| studio.toggle_popup(Popup::Problems)))
+    .on_press(desk.act(|studio| studio.toggle_problems()))
     .build()
     .keyed(PROBLEMS)
 }
@@ -373,7 +334,7 @@ fn problems_list(desk: Desk<'_>, at: &GraphRef) -> Option<Element> {
     let Status::Failed(diagnostics) = desk.status_of(at) else {
         return None;
     };
-    if desk.shader().popup != Some(Popup::Problems) {
+    if !desk.shader().problems_open {
         return None;
     }
     let lines = diagnostics.iter().cloned().map(|diagnostic| {
@@ -399,7 +360,7 @@ fn problems_list(desk: Desk<'_>, at: &GraphRef) -> Option<Element> {
                 .padding(Inset::all(8.0))
                 .width(PROBLEMS_WIDTH),
         )
-        .on_dismiss(desk.act(|studio| studio.close_popup()))
+        .on_dismiss(desk.act(|studio| studio.close_problems()))
         .build()
         .keyed((PROBLEMS, "list"))
         .anchored(Anchor::below(PROBLEMS)),
@@ -462,7 +423,7 @@ fn activate(studio: &mut dyn Workshop, item: Item) {
 }
 
 pub(crate) fn at_pointer(menu: &CanvasMenu) -> Anchor {
-    Anchor::below(CANVAS).offset(menu.local.x, menu.local.y)
+    Anchor::within(CANVAS, menu.local)
 }
 
 fn context_menu(desk: Desk<'_>, request: CanvasMenu) -> Element {
@@ -548,7 +509,6 @@ fn context_menu(desk: Desk<'_>, request: CanvasMenu) -> Element {
     ));
     menu()
         .items(items)
-        .width(MENU_WIDTH)
         .on_dismiss(desk.act(|studio| studio.close_menu()))
         .build()
         .keyed(CONTEXT)

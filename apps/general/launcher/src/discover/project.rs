@@ -15,7 +15,7 @@ use crate::launcher::{Launcher, Page};
 use crate::load::{Load, loading, loading_with};
 use crate::pictures;
 use crate::target;
-use crate::widgets::{chip, icon_button, labelled, stat};
+use crate::widgets::{icon_button, labelled, stat};
 
 const ICON: f32 = 96.0;
 const GALLERY: f32 = 300.0;
@@ -148,11 +148,11 @@ impl Launcher {
     }
 }
 
-fn version_type(kind: VersionType) -> Element {
+fn version_type(kind: VersionType) -> Badge {
     match kind {
-        VersionType::Release => chip(tr!("launcher.project.release"), palette().success),
-        VersionType::Beta => chip(tr!("launcher.project.beta"), palette().warning),
-        VersionType::Alpha => chip(tr!("launcher.project.alpha"), palette().danger),
+        VersionType::Release => badge(tr!("launcher.project.release")).tint(palette().success),
+        VersionType::Beta => badge(tr!("launcher.project.beta")).tint(palette().warning),
+        VersionType::Alpha => badge(tr!("launcher.project.alpha")).tint(palette().danger),
     }
 }
 
@@ -211,7 +211,7 @@ fn header(launcher: &Launcher, project: &Project, page: &ProjectPage) -> Element
             text(project.title.clone()).title().bold().fill_width();
             text(project.description.clone()).label().muted().fill_width();
             row! {
-                kind.map(|kind| chip(kind_label(kind), palette().accent));
+                kind.map(|kind| badge(kind_label(kind)).tint(palette().accent));
                 stat(MaterialSymbol::DOWNLOAD, format::count(project.downloads));
                 stat(MaterialSymbol::FAVORITE, format::count(project.followers));
                 format::iso_ago(&project.updated).map(|updated| stat(MaterialSymbol::UPDATE, updated));
@@ -376,7 +376,7 @@ pub(crate) fn project_view(launcher: &Launcher) -> Element {
                         }
                     });
                 spacer().grow(1.0);
-                project.license.as_ref().map(|license| chip(license.id.clone(), palette().text_muted));
+                project.license.as_ref().map(|license| badge(license.id.clone()).tint(palette().text_muted));
             }
             .align_items(Align::Center)
             .fill_width();

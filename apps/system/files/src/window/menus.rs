@@ -4,9 +4,6 @@ use rikka_app::prelude::*;
 pub(crate) enum Menu {
     Context { at: Point, pastable: bool },
     Places { index: usize, at: Point },
-    Tools,
-    OpenWith,
-    Sort,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

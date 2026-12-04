@@ -58,14 +58,6 @@ pub(crate) fn count(number: usize) -> String {
     rikka_format::format_count(u64::try_from(number).unwrap_or(u64::MAX))
 }
 
-#[must_use]
-pub(crate) fn initial(text: &str) -> String {
-    text.chars()
-        .find(|letter| letter.is_alphanumeric())
-        .map(|letter| letter.to_uppercase().to_string())
-        .unwrap_or_else(|| "?".to_owned())
-}
-
 fn month(number: i8) -> String {
     named("month", i64::from(number).clamp(1, 12))
 }

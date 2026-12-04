@@ -8,9 +8,7 @@ use ade_tree::Row;
 use rikka_app::prelude::{Event as Input, *};
 use rikka_clipboard::Offer;
 use rikka_open::path_to_uri;
-use rikka_ui::{
-    Accept, DRAG_SLOP, DragAction, DragActions, DragOffer, DragStart, URI_LIST, hash_of,
-};
+use rikka_ui::{Accept, DragAction, DragActions, DragOffer, DragStart, URI_LIST, hash_of};
 use rikka_widgets::{Surface, column, drag_chip, row};
 
 use crate::hint::hint;
@@ -20,7 +18,7 @@ use crate::project::act::{act, given};
 use crate::project::explorer::actions::{self, ExplorerAction};
 use crate::project::explorer::clipboard;
 use crate::project::explorer::jobs;
-use crate::project::explorer::state::{Explorer, Gesture, Naming, Pressed, Summoned};
+use crate::project::explorer::state::{Explorer, Gesture, Naming, Summoned};
 use crate::project::state::Project;
 use crate::project::workspace::Workspace;
 use crate::project::{git, glyph};
@@ -30,8 +28,8 @@ const INDENT: f32 = 12.0;
 const GLYPH: f32 = 16.0;
 const FONT: f32 = 13.0;
 const TOOL: f32 = 16.0;
-const MARK: &str = "ade-explorer-mark";
 const MENU: &str = "ade-explorer-menu";
+const KEYED_MENU_INSET: f32 = 16.0;
 const JOB: &str = "ade-explorer-job";
 const NO_FILES: &str = "ade-explorer-no-files";
 const READING: &str = "ade-explorer-reading";
@@ -90,16 +88,14 @@ pub(in crate::project) fn view(workspace: &Workspace, place: &Place) -> Element 
                 .fill_width()
             })).fill_width();
         collapsible(explorer.erasing().map(erasing_asked)).fill_width();
-        spacer().width(0.0).height(0.0).build().keyed(MARK);
         tree(workspace, place);
         if let Some(summoned) = explorer.menu() {
             menu()
                 .items(menu_items(explorer, summoned))
-                .width(248.0)
                 .on_dismiss(act(|project| project.explore(|explorer, _| explorer.dismiss())))
                 .build()
                 .keyed((MENU, summoned.key))
-                .anchored(Anchor::new(MARK, AnchorEdge::BesideTop).offset(summoned.at.x, summoned.at.y));
+                .anchored(Anchor::at(summoned.at));
         }
     }
     .grow(1.0)
@@ -237,6 +233,7 @@ fn tree(workspace: &Workspace, place: &Place) -> Element {
     let has_error = explorer.error_message().is_some();
     let root = workspace.root().to_owned();
     let pointing = Pointing::new(explorer, Rc::clone(&lines), root);
+    let lifting = pointing.lifting();
     let walking = Rc::clone(&lines);
 
     let drawn = Rc::clone(&lines);
@@ -264,6 +261,7 @@ fn tree(workspace: &Workspace, place: &Place) -> Element {
             project.settle();
         },
     )
+    .drags(lifting)
     .on_pointer(move |event, ctx, surface| pointing.event(event, ctx, surface))
     .grow(1.0)
     .fill_width()
@@ -672,12 +670,11 @@ impl Pointing {
             } if ctx.bounds().contains(position) => {
                 self.pressed(button, position, modifiers, ctx, surface)
             }
-            Input::PointerMoved(position) => self.pulled(position, ctx),
             Input::PointerReleased {
                 button: PointerButton::Primary,
                 ..
             } => {
-                if self.gesture.borrow_mut().pressed.take().is_none() {
+                if !std::mem::take(&mut self.gesture.borrow_mut().pressed) {
                     return false;
                 }
                 ctx.release_pointer();
@@ -736,55 +733,39 @@ impl Pointing {
                     ctx.call(&self.cleared, ());
                     return true;
                 };
-                self.gesture.borrow_mut().pressed = Some(Pressed {
-                    index,
-                    at: position,
-                });
+                self.gesture.borrow_mut().pressed = true;
                 ctx.capture_pointer();
                 let presses = ctx.presses().min(2) as u8;
                 ctx.call(&self.press, ((index, modifiers, presses),));
             }
             PointerButton::Secondary => {
-                let origin = ctx.bounds().origin;
-                let at = Point::new(position.x - origin.x, position.y - origin.y);
-                ctx.call(&self.summon, ((index, at),));
+                ctx.call(&self.summon, ((index, position),));
             }
             _ => return false,
         }
         true
     }
 
-    fn pulled(&self, position: Point, ctx: &mut EventCtx<'_>) -> bool {
-        let pressed = self.gesture.borrow().pressed;
-        let Some(pressed) = pressed else {
-            return false;
-        };
-        ctx.set_handled();
-        if position.distance(pressed.at) <= DRAG_SLOP {
-            return true;
+    fn lifting(&self) -> impl Fn(usize, &Theme) -> Option<DragStart> + 'static {
+        let lines = Rc::clone(&self.lines);
+        let chosen = Rc::clone(&self.chosen);
+        let gesture = Rc::clone(&self.gesture);
+        move |index, theme| {
+            let row = lines.get(index).and_then(Line::row)?;
+            gesture.borrow_mut().pressed = false;
+            let files: Vec<PathBuf> = match chosen.contains(row.path()) {
+                true => (*chosen).clone(),
+                false => vec![row.path().clone()],
+            };
+            let uris: Vec<String> = files.iter().map(|path| path_to_uri(path)).collect();
+            let offer = Offer::uris(&uris).with_text(clipboard::paths_text(&files, None));
+            let label = match files.len() {
+                1 => row.name().to_owned(),
+                count => format!("{} +{}", row.name(), count - 1),
+            };
+            let icon = drag_chip(theme.clone(), symbol_of(row), &label);
+            Some(DragStart::new(offer, icon).actions(DragActions::COPY_OR_MOVE))
         }
-        self.gesture.borrow_mut().pressed = None;
-        ctx.release_pointer();
-        self.lift(pressed.index, ctx);
-        true
-    }
-
-    fn lift(&self, index: usize, ctx: &mut EventCtx<'_>) {
-        let Some(row) = self.lines.get(index).and_then(Line::row) else {
-            return;
-        };
-        let files: Vec<PathBuf> = match self.chosen.contains(row.path()) {
-            true => (*self.chosen).clone(),
-            false => vec![row.path().clone()],
-        };
-        let uris: Vec<String> = files.iter().map(|path| path_to_uri(path)).collect();
-        let offer = Offer::uris(&uris).with_text(clipboard::paths_text(&files, None));
-        let label = match files.len() {
-            1 => row.name().to_owned(),
-            count => format!("{} +{}", row.name(), count - 1),
-        };
-        let icon = drag_chip(ctx.theme().clone(), symbol_of(row), &label);
-        ctx.start_drag(DragStart::new(offer, icon).actions(DragActions::COPY_OR_MOVE));
     }
 
     fn aiming(
@@ -867,7 +848,9 @@ impl Pointing {
             Command::Delete => ExplorerAction::Trash,
             Command::ContextMenu => {
                 ctx.set_handled();
-                ctx.call(&self.summon, ((None, Point::new(16.0, 16.0)),));
+                let origin = ctx.bounds().origin;
+                let at = Point::new(origin.x + KEYED_MENU_INSET, origin.y + KEYED_MENU_INSET);
+                ctx.call(&self.summon, ((None, at),));
                 return true;
             }
             _ => return false,

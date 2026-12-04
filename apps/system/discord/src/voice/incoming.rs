@@ -3,7 +3,7 @@ use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
 
 use crate::chat::Chat;
-use crate::widgets::avatar;
+use crate::pictures;
 
 const WIDTH: f32 = 300.0;
 const FACE: f32 = 72.0;
@@ -68,7 +68,7 @@ fn card(ringing: Ringing) -> Element {
     let (accepted, declined) = (ringing.clone(), ringing.clone());
     container(
         column! {
-            avatar(ringing.picture.as_ref(), &ringing.title, FACE);
+            pictures::face(ringing.picture.as_ref(), &ringing.title, FACE);
             text(ringing.title.clone()).heading().semibold().no_wrap();
             text(tr!("discord.voice.incoming")).caption().muted();
             if let Some(account) = &ringing.account {

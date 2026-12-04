@@ -6,9 +6,9 @@ use rikka_ui::{
 };
 use rikka_widgets::{
     AnimatedPosition, ButtonVariant, ControlSize, ImageFit, button, column, container, icon, image,
-    row, scrollable, spacer, text_field,
+    row, scrollable, search_field, spacer, status_page,
 };
-use shell_kit::{clip, finder, nothing, popover};
+use shell_kit::{clip, popover};
 
 use crate::entry::{Content, Entry, Picture};
 use crate::picker::Picker;
@@ -44,7 +44,7 @@ fn on_key(picker: &mut Picker, key: Key, modifiers: Modifiers, selected: usize) 
         Key::ArrowUp => picker.walk(-1),
         Key::PageDown => picker.walk(PAGE),
         Key::PageUp => picker.walk(-PAGE),
-        Key::Escape => picker.escape(),
+        Key::Escape => picker.close(),
         Key::Enter if control => picker.copy(selected),
         Key::Char('d') if control && modifiers.shift => picker.clear(),
         Key::Char('d') if control => picker.forget(selected),
@@ -106,19 +106,23 @@ fn clearing(picker: &Picker) -> Label {
 
 fn search(picker: &Picker) -> impl View {
     let selected = picker.selected();
-    finder(
-        text_field(picker.field())
-            .placeholder(tr!("shell.clipboard.search"))
-            .on_change(Picker::typed)
-            .on_submit(move |picker: &mut Picker| picker.paste(selected)),
-    )
+    search_field(picker.field())
+        .placeholder(tr!("shell.clipboard.search"))
+        .plain(true)
+        .autofocus(true)
+        .on_change(Picker::typed)
+        .on_submit(move |picker: &mut Picker| picker.paste(selected))
 }
 
 fn rows(picker: &Picker) -> Element {
     if picker.count() == 0 {
         return match picker.is_empty() {
-            true => nothing(MaterialSymbol::INBOX, tr!("shell.clipboard.empty")).build(),
-            false => nothing(MaterialSymbol::SEARCH_OFF, tr!("shell.clipboard.no-match")).build(),
+            true => status_page(MaterialSymbol::INBOX, tr!("shell.clipboard.empty"))
+                .compact()
+                .build(),
+            false => status_page(MaterialSymbol::SEARCH_OFF, tr!("shell.clipboard.no-match"))
+                .compact()
+                .build(),
         };
     }
     let list = column! {

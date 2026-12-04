@@ -7,7 +7,6 @@ title = "文件"
 
 [files.toolbar]
 path = "路径或 URI"
-search = "搜索"
 sort = "排序"
 tools = "更多"
 view = "视图"
@@ -22,7 +21,7 @@ home = "主目录"
 
 [files.menu]
 open = "打开"
-open-with = "用其他应用程序打开"
+open-with = "打开方式"
 open-tab = "在新标签页中打开"
 terminal = "在终端中打开"
 wallpaper = "设为壁纸"

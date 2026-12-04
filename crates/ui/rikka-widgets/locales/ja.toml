@@ -44,6 +44,10 @@ copied = "コピーしました"
 [widgets.toolbar]
 more = "その他"
 
+[widgets.search]
+placeholder = "検索"
+clear = "消去"
+
 [widgets.unsaved]
 title = "“{name}” への変更を保存しますか？"
 body = "保存しないと変更は失われます。"

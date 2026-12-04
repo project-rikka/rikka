@@ -8,9 +8,10 @@ mod shuffle;
 mod spans;
 mod walk;
 
+use rikka_theme::Theme;
 use rikka_ui::{
-    Action, Arranged, Axis, Behavior, Element, Event, EventCtx, Inset, Layout, Length, PaintCtx,
-    Reveal, ScrollAnchor, Style, Version, View, Widget, hash_of,
+    Action, Arranged, Axis, Behavior, DRAG_SLOP, DragStart, Element, Event, EventCtx, Inset,
+    Layout, Length, PaintCtx, Reveal, ScrollAnchor, Style, Version, View, Widget, hash_of,
 };
 use rustc_hash::FxHashSet;
 use std::ops::Range;
@@ -62,6 +63,7 @@ type KeyFn = Rc<dyn Fn(usize) -> u64>;
 type Memo = Rc<dyn Fn(usize) -> Option<Version>>;
 type Reaches = Rc<dyn Fn(usize) -> bool>;
 type PointerFn = Rc<dyn Fn(&Event, &mut EventCtx<'_>, &Surface<'_>) -> bool>;
+type DragFn = Rc<dyn Fn(usize, &Theme) -> Option<DragStart>>;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Slot {
@@ -97,6 +99,7 @@ pub(crate) struct Props {
     pub(crate) on_key: Action<(Key, Modifiers, Option<usize>), bool>,
     pub(crate) press: Action<(PointerButton, Modifiers)>,
     pub(crate) on_pointer: Option<PointerFn>,
+    pub(crate) drags: Option<DragFn>,
     pub(crate) on_visible: Action<(Range<usize>,)>,
     pub(crate) activates_on_press: bool,
     pub(crate) focusable: bool,
@@ -129,6 +132,7 @@ impl Default for Props {
             on_key: Action::default(),
             press: Action::default(),
             on_pointer: None,
+            drags: None,
             on_visible: Action::default(),
             activates_on_press: false,
             focusable: false,
@@ -154,6 +158,7 @@ impl Clone for Props {
             on_key: self.on_key.clone(),
             press: self.press.clone(),
             on_pointer: self.on_pointer.clone(),
+            drags: self.drags.clone(),
             on_visible: self.on_visible.clone(),
             ..*self
         }
@@ -317,6 +322,53 @@ impl Collection {
             subject: self.props.subject,
             chosen: self.selection(),
             made: self.made,
+        }
+    }
+
+    fn lifted(
+        &self,
+        state: &mut CollectionState,
+        event: &Event,
+        body: Rect,
+        ctx: &mut EventCtx<'_>,
+    ) -> bool {
+        let Some(drags) = &self.props.drags else {
+            return false;
+        };
+        match *event {
+            Event::PointerPressed {
+                button: PointerButton::Primary,
+                position,
+                ..
+            } => {
+                state.lifting = self
+                    .surface(state, body)
+                    .at(position)
+                    .filter(|index| self.reaches(*index))
+                    .map(|index| (index, position));
+                false
+            }
+            Event::PointerMoved(to) => {
+                let Some((index, from)) = state.lifting else {
+                    return false;
+                };
+                if to.distance(from) <= DRAG_SLOP {
+                    return false;
+                }
+                state.lifting = None;
+                let Some(drag) = drags(index, ctx.theme()) else {
+                    return false;
+                };
+                ctx.release_pointer();
+                ctx.start_drag(drag);
+                ctx.set_handled();
+                true
+            }
+            Event::PointerReleased { .. } | Event::PointerCancelled => {
+                state.lifting = None;
+                false
+            }
+            _ => false,
         }
     }
 
@@ -502,6 +554,7 @@ pub struct CollectionState {
     heading: Heading,
     ordering: Option<u64>,
     reordered: bool,
+    lifting: Option<(usize, Point)>,
 }
 
 impl CollectionState {
@@ -839,6 +892,9 @@ impl Widget for Collection {
             ctx,
         ) {
             state.retries = 0;
+            return;
+        }
+        if self.lifted(state, event, body, ctx) {
             return;
         }
         if let Some(on_pointer) = &self.props.on_pointer {
@@ -1311,6 +1367,14 @@ macro_rules! collection_methods {
             >,
         ) -> Self {
             self.props.press = ::rikka_ui::Action::new(press);
+            self
+        }
+
+        pub fn drags(
+            mut self,
+            drags: impl Fn(usize, &::rikka_theme::Theme) -> Option<::rikka_ui::DragStart> + 'static,
+        ) -> Self {
+            self.props.drags = Some(::std::rc::Rc::new(drags));
             self
         }
 

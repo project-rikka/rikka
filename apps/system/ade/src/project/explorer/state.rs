@@ -40,15 +40,9 @@ pub(crate) struct Summoned {
     pub(crate) key: u64,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Pressed {
-    pub(crate) index: usize,
-    pub(crate) at: Point,
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct Gesture {
-    pub(crate) pressed: Option<Pressed>,
+    pub(crate) pressed: bool,
     pub(crate) aim: Option<PathBuf>,
 }
 

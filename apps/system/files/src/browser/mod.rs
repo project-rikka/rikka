@@ -330,29 +330,37 @@ impl Browser {
     }
 
     fn contextual(&self, event: &Input, ctx: &mut EventCtx<'_>, surface: &Surface<'_>) -> bool {
-        let Input::PointerPressed {
-            position,
-            button: PointerButton::Secondary,
-            ..
-        } = *event
-        else {
-            return false;
+        let at = match *event {
+            Input::PointerPressed {
+                position,
+                button: PointerButton::Secondary,
+                ..
+            } => {
+                if ctx.captured() {
+                    return true;
+                }
+                ctx.request_focus();
+                match hit(surface, position) {
+                    Some(index) if !self.chosen.contains(&index) => {
+                        self.select(HashSet::from([index]), Some(index), ctx);
+                    }
+                    None if !self.chosen.is_empty() || self.focus.is_some() => {
+                        self.select(HashSet::new(), None, ctx);
+                    }
+                    _ => {}
+                }
+                position
+            }
+            Input::Command(rikka_ui::Command::ContextMenu) => self
+                .focus
+                .filter(|index| surface.visible().contains(index))
+                .map_or(ctx.bounds().origin, |index| {
+                    let cell = surface.cell(index);
+                    Point::new(cell.x(), cell.max_y())
+                }),
+            _ => return false,
         };
-        if ctx.captured() {
-            return true;
-        }
-        ctx.request_focus();
-        match hit(surface, position) {
-            Some(index) if !self.chosen.contains(&index) => {
-                self.select(HashSet::from([index]), Some(index), ctx);
-            }
-            None if !self.chosen.is_empty() || self.focus.is_some() => {
-                self.select(HashSet::new(), None, ctx);
-            }
-            _ => {}
-        }
         if let Some(on_context) = &self.on_context {
-            let at = self.anchored(position, ctx.bounds());
             ctx.call(on_context, (at,));
         }
         ctx.set_handled();
@@ -496,17 +504,6 @@ impl Browser {
             symbol: row.symbol(),
             tint: faded_tint(row, palette),
         })
-    }
-
-    fn anchored(&self, position: Point, bounds: Rect) -> Point {
-        let above = match self.mode {
-            ViewMode::Details => COLUMN_HEADER,
-            ViewMode::Icons => 0.0,
-        };
-        Point::new(
-            position.x - bounds.origin.x,
-            position.y - bounds.origin.y + above,
-        )
     }
 
     fn after_click(&self, index: usize, modifiers: Modifiers) -> HashSet<usize> {

@@ -1,49 +1,26 @@
-use rikka_ui::palette;
 use std::rc::Rc;
 
-use rikka_app::prelude::{PaintCtx, Quad, RoundedRect, Widget};
-use rikka_types::{Color, Rect};
+use rikka_app::prelude::*;
 
-use crate::performance::graph;
+use crate::performance::history::SPAN;
 
 const GAP: f32 = 6.0;
 const ACROSS: usize = 8;
 
-pub(crate) struct Cores {
-    pub(crate) series: Vec<Rc<Vec<f32>>>,
-    pub(crate) colour: Color,
-}
-
-impl Widget for Cores {
-    type State = ();
-
-    fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
-        if self.series.is_empty() {
-            return;
-        }
-        let bounds = ctx.bounds();
-        let palette = palette();
-        let across = ACROSS.min(self.series.len());
-        let down = self.series.len().div_ceil(across);
-        let width = (bounds.size.width - GAP * (across - 1) as f32) / across as f32;
-        let height = (bounds.size.height - GAP * (down.saturating_sub(1)) as f32) / down as f32;
-
-        for (index, samples) in self.series.iter().enumerate() {
-            let cell = Rect::new(
-                bounds.origin.x + (index % across) as f32 * (width + GAP),
-                bounds.origin.y + (index / across) as f32 * (height + GAP),
-                width.max(0.0),
-                height.max(0.0),
-            );
-            ctx.draw_quad(
-                Quad::new(cell)
-                    .fill(palette.surface)
-                    .stroke(1.0, palette.outline),
-            );
-            let plot = cell.inflate(-1.0);
-            ctx.clipped(RoundedRect::new(plot, 0.0), |ctx| {
-                graph::trace(ctx, plot, samples, 1.0, self.colour, true);
-            });
-        }
-    }
+pub(crate) fn cores(series: &[Rc<Vec<f32>>], colour: Color) -> Flex {
+    let across = ACROSS.min(series.len()).max(1);
+    let rows = series.chunks(across).map(|chunk| {
+        let cells = chunk
+            .iter()
+            .map(|samples| {
+                sparkline(samples.iter().copied(), SPAN, colour)
+                    .framed()
+                    .grow(1.0)
+                    .height(Length::FILL)
+                    .build()
+            })
+            .chain((chunk.len()..across).map(|_| spacer().grow(1.0).build()));
+        row_of(cells).gap(GAP).grow(1.0).fill_width()
+    });
+    column_of(rows).gap(GAP)
 }

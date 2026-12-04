@@ -9,7 +9,8 @@ use crate::account::{LinkedAccount, Scope};
 use crate::brand;
 use crate::chat::Chat;
 use crate::menus::Subject;
-use crate::widgets::{Pointing, badge, context_area, mark_of, picture_tile, pointing};
+use crate::pictures;
+use crate::widgets::context_area;
 
 pub(crate) const WIDTH: f32 = 72.0;
 const TILE: f32 = 48.0;
@@ -239,7 +240,7 @@ fn folder_lines(
 fn line_view(line: &Line) -> Element {
     match line {
         Line::Space { space, look, band } => {
-            let face = picture_tile(space.icon.as_ref(), &space.name, TILE, ROUND);
+            let face = pictures::face(space.icon.as_ref(), &space.name, TILE).any();
             let tile = tile(Target::Space(space.id), face, space.name.clone(), *look);
             banded(band.map(|(band, tint)| band_view(band, tint, 1.0)), tile)
         }
@@ -259,9 +260,9 @@ fn line_view(line: &Line) -> Element {
             let grid = container(
                 grid_of(
                     2,
-                    minis.iter().map(|space| {
-                        picture_tile(space.icon.as_ref(), &space.name, MINI, MINI / 2.0)
-                    }),
+                    minis
+                        .iter()
+                        .map(|space| pictures::face(space.icon.as_ref(), &space.name, MINI)),
                 )
                 .gap(Space::HAIR),
             )
@@ -327,83 +328,63 @@ fn band_view(band: Band, tint: Color, shown: f32) -> Element {
 
 fn tile(target: Target, face: Element, name: String, look: Look) -> Element {
     let subject = target.subject();
-    let anchor = mark_of(("discord-rail", &target));
-    let tile = local_state(
-        Pointing::Away,
-        move |pointed: Pointing, set: Setter<Pointing>| {
-            let hovered = pointed.is_over();
-            let pill = match () {
-                _ if look.selected => 40.0,
-                _ if hovered => 20.0,
-                _ if look.unseen.unread => 8.0,
-                _ => 0.0,
-            };
-            let radius = match look.selected || hovered {
-                true => SQUARE,
-                false => ROUND,
-            };
-            let mut shaped = container(face)
-                .radius(radius)
-                .clip_content()
-                .size(Length::px(TILE), Length::px(TILE))
-                .any();
-            if look.dimmed {
-                shaped = shaped.opacity(0.4).any();
+    let tile = local_state(false, move |hovered: bool, set: Setter<bool>| {
+        let pill = match () {
+            _ if look.selected => 40.0,
+            _ if hovered => 20.0,
+            _ if look.unseen.unread => 8.0,
+            _ => 0.0,
+        };
+        let radius = match look.selected || hovered {
+            true => SQUARE,
+            false => ROUND,
+        };
+        let mut shaped = container(face)
+            .radius(radius)
+            .clip_content()
+            .size(Length::px(TILE), Length::px(TILE))
+            .any();
+        if look.dimmed {
+            shaped = shaped.opacity(0.4).any();
+        }
+        let mut layers = vec![
+            row! {
+                container(spacer())
+                    .background(palette().text)
+                    .radius(CornerRadii::new(0.0, PILL, PILL, 0.0))
+                    .size(Length::px(PILL), Length::px(pill));
+                spacer().grow(1.0);
+                shaped;
+                spacer().grow(1.0);
+                spacer().width(PILL);
             }
-            let mut layers = vec![
-                row! {
-                    container(spacer())
-                        .background(palette().text)
-                        .radius(CornerRadii::new(0.0, PILL, PILL, 0.0))
-                        .size(Length::px(PILL), Length::px(pill));
-                    spacer().grow(1.0);
-                    shaped;
-                    spacer().grow(1.0);
-                    spacer().width(PILL);
-                }
-                .align_items(Align::Center)
-                .height(TILE)
-                .fill_width()
-                .build()
-                .keyed(anchor),
-            ];
-            if look.unseen.mentions > 0 {
-                layers.push(
-                    container(badge(look.unseen.mentions))
-                        .border(3.0, palette().background)
-                        .radius(11.0)
-                        .position(WIDTH / 2.0 + 6.0, TILE - 18.0)
-                        .any(),
-                );
-            }
-            if pointed == Pointing::Hovered {
-                layers.push(
-                    container(text(name.clone()).label().semibold().no_wrap())
-                        .padding(Inset::xy(Space::NORMAL, Space::SNUG))
-                        .background(palette().surface)
-                        .border(1.0, palette().outline)
-                        .radius(Corner::Control)
-                        .build()
-                        .anchored(Anchor::beside(anchor).offset(-Space::SNUG.px(), 8.0))
-                        .transition(pop()),
-                );
-            }
-            let target = target.clone();
-            pointing(
-                container(column_of(layers).fill_width())
-                    .on_press(move |chat: &mut Chat| target.go(chat))
-                    .focusless()
-                    .fill_width(),
-                move |pointed: Pointing| {
-                    set(pointed);
-                    skip_view();
-                },
-            )
-        },
-    );
+            .align_items(Align::Center)
+            .height(TILE)
+            .fill_width()
+            .build(),
+        ];
+        if look.unseen.mentions > 0 {
+            layers.push(
+                container(count_badge(look.unseen.mentions))
+                    .border(3.0, palette().background)
+                    .radius(11.0)
+                    .position(WIDTH / 2.0 + 6.0, TILE - 18.0)
+                    .any(),
+            );
+        }
+        let target = target.clone();
+        container(column_of(layers).fill_width())
+            .on_press(move |chat: &mut Chat| target.go(chat))
+            .on_hover(move |inside: bool| {
+                set(inside);
+                skip_view();
+            })
+            .focusless()
+            .fill_width()
+            .tooltip(Tooltip::new(name.clone()).side(TooltipSide::After))
+    });
     match subject {
         Some(subject) => context_area(
-            mark_of(("discord-rail-menu", &subject)),
             tile,
             Handler::new(move |chat: &mut Chat, anchor: Anchor| {
                 chat.open_context_menu(subject.clone(), anchor);

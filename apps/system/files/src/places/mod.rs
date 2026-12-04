@@ -444,7 +444,6 @@ impl Places {
         match button {
             PointerButton::Secondary if self.managed => {
                 if let Some(on_context) = &self.on_context {
-                    let at = Point::new(at.x - bounds.origin.x, at.y - bounds.origin.y);
                     ctx.call(on_context, (index, at));
                 }
             }

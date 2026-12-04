@@ -161,7 +161,7 @@ fn kinds(defaults: &Defaults) -> impl View {
         .and_then(|picked| shown.iter().position(|kind| kind.mime == picked.mime));
     column! {
         defaults.picked().map(|kind| motion::unfold(PICKED, picked(kind)));
-        text_field(defaults.search())
+        search_field(defaults.search())
             .placeholder(tr!("settings.defaults.search"))
             .on_change(|| {})
             .fill_width();

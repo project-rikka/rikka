@@ -54,12 +54,10 @@ impl Pass {
     }
 
     pub(crate) fn begin_folder(&mut self, parent: Location) {
-        self.popup = None;
         self.sheet = Some(FolderSheet::new(Task::Create(parent), ""));
     }
 
     pub(crate) fn begin_rename(&mut self, at: Location) {
-        self.popup = None;
         let name = self
             .vaults
             .folder(&at)
@@ -69,17 +67,14 @@ impl Pass {
     }
 
     pub(crate) fn begin_delete(&mut self, at: Location) {
-        self.popup = None;
         self.sheet = Some(FolderSheet::new(Task::Delete(at), ""));
     }
 
     pub(crate) fn begin_relocate(&mut self, at: Location) {
-        self.popup = None;
         self.sheet = Some(FolderSheet::new(Task::Relocate(at), ""));
     }
 
     pub(crate) fn begin_move_all(&mut self, from: Location) {
-        self.popup = None;
         let entries = self
             .vaults
             .filed_in(&from)
@@ -96,7 +91,6 @@ impl Pass {
     }
 
     pub(crate) fn begin_move(&mut self) {
-        self.popup = None;
         let Some(entry) = self.entry() else {
             return;
         };

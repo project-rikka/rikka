@@ -6,7 +6,7 @@ use super::{SpaceAdmin, loading};
 use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::conversation::time::sent_at;
-use crate::widgets::avatar;
+use crate::pictures;
 
 const FILTERS: [AuditAction; 16] = [
     AuditAction::GUILD_UPDATE,
@@ -193,7 +193,7 @@ fn entry_row(linked: &LinkedAccount, space: &SpaceId, entry: &AuditEntry) -> Ele
     card(
         column! {
             row! {
-                avatar(entry.actor.as_ref().and_then(|user| user.avatar.as_ref()), &actor, 28.0);
+                pictures::face(entry.actor.as_ref().and_then(|user| user.avatar.as_ref()), &actor, 28.0);
                 text(actor.clone()).label().semibold().no_wrap();
                 text(action_label(entry.action)).label().no_wrap();
                 if let Some(target) = target {

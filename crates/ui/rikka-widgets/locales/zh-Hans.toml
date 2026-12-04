@@ -44,6 +44,10 @@ copied = "已复制"
 [widgets.toolbar]
 more = "更多"
 
+[widgets.search]
+placeholder = "搜索"
+clear = "清除"
+
 [widgets.unsaved]
 title = "要保存对“{name}”的更改吗？"
 body = "如果不保存，更改将会丢失。"

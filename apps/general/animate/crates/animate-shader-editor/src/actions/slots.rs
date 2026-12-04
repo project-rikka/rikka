@@ -52,7 +52,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn choose_slots(&mut self, figure: Name, materials: Vec<u32>) {
-        self.close_popup();
         let shader = self.shader_mut();
         shader.slot_figure = Some(figure);
         shader.slots = materials;
@@ -85,7 +84,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn assign_slots(&mut self, key: Option<String>) {
-        self.close_popup();
         let Some((figure, chosen)) = self.chosen_figure_slots() else {
             return;
         };
@@ -98,7 +96,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn assign_new(&mut self, starter: Starter) {
-        self.close_popup();
         let Some((figure, chosen)) = self.chosen_figure_slots() else {
             return;
         };
@@ -120,7 +117,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn make_slots_unique(&mut self) {
-        self.close_popup();
         let Some((figure, chosen)) = self.chosen_figure_slots() else {
             return;
         };
@@ -164,7 +160,6 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn reset_slots(&mut self) {
-        self.close_popup();
         let Some((figure, chosen)) = self.chosen_figure_slots() else {
             return;
         };

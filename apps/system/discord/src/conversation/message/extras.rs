@@ -7,7 +7,7 @@ use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::conversation::emoji::sticker_face;
 use crate::conversation::time;
-use crate::widgets::avatar;
+use crate::pictures;
 
 pub(crate) const GUTTER: f32 = 56.0;
 const STICKER: f32 = 160.0;
@@ -36,7 +36,7 @@ pub(crate) fn reply_line(
                 excerpt = tr!("discord.conversation.click-to-see").to_string();
             }
             row! {
-                avatar(quoted.author.avatar.as_ref(), &name, 16.0);
+                pictures::face(quoted.author.avatar.as_ref(), &name, 16.0);
                 text(match quoted.mentions_author {
                     true => format!("@{name}"),
                     false => name.clone(),

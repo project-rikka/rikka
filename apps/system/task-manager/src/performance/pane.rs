@@ -3,7 +3,11 @@ use std::rc::Rc;
 use rikka_app::prelude::*;
 use rikka_widgets::column;
 
-use crate::performance::graph::Graph;
+use crate::performance::graph::unit;
+use crate::performance::history::SPAN;
+
+const RULES: usize = 10;
+const UNDER_MIX: f32 = 0.35;
 
 pub(crate) struct Plot {
     pub(crate) samples: Rc<Vec<f32>>,
@@ -26,21 +30,14 @@ pub(crate) fn header(title: String, detail: String) -> impl View {
 
 pub(crate) fn plot(plot: Plot, grow: f32) -> impl View {
     let muted = palette().text_muted;
+    let line = series(&plot);
     column! {
         row! {
             text(plot.caption).caption().color(muted);
             spacer();
             text(plot.ceiling).caption().color(muted);
         };
-        Element::new(Graph {
-            samples: plot.samples,
-            second: plot.second,
-            scale: plot.scale,
-            colour: plot.colour,
-            ruled: true,
-        })
-        .fill_width()
-        .grow(grow);
+        line.fill_width().grow(grow);
         row! {
             text(tr!("tasks.graph.span")).caption().color(muted);
             spacer();
@@ -49,6 +46,19 @@ pub(crate) fn plot(plot: Plot, grow: f32) -> impl View {
     }
     .gap(Space::TIGHT)
     .grow(grow)
+}
+
+fn series(plot: &Plot) -> Sparkline {
+    let line = sparkline(unit(&plot.samples, plot.scale), SPAN, plot.colour)
+        .framed()
+        .grid(RULES, RULES);
+    match &plot.second {
+        Some(second) => line.under(
+            unit(second, plot.scale),
+            plot.colour.mix(palette().text, UNDER_MIX),
+        ),
+        None => line,
+    }
 }
 
 pub(crate) fn footer(stats: impl View, details: impl View) -> impl View {

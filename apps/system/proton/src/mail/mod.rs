@@ -727,7 +727,7 @@ fn content(mail: &Mail) -> Element {
         (true, _) => motion::swap("opening", pane::working(tr!("proton.mail.opening"))),
         (false, None) => motion::swap(
             "nothing",
-            pane::nothing(MaterialSymbol::MAIL, tr!("proton.mail.nothing-open")),
+            status_page(MaterialSymbol::MAIL, tr!("proton.mail.nothing-open")).fill(),
         ),
     }
 }

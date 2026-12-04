@@ -16,7 +16,7 @@ pub(crate) fn toolbar(mail: &Mail) -> impl View {
 
     pane::toolbar(
         row! {
-            text_field(mail.search())
+            search_field(mail.search())
                 .placeholder(tr!("proton.mail.search"))
                 .claims_focus(mail.seeking())
                 .on_blur(Mail::sought)
@@ -66,7 +66,7 @@ fn rows(mail: &Mail) -> Element {
             true => motion::swap("reading", pane::working(tr!("proton.mail.reading-list"))),
             false => motion::swap(
                 "empty",
-                pane::nothing(MaterialSymbol::INBOX, tr!("proton.mail.no-messages")),
+                status_page(MaterialSymbol::INBOX, tr!("proton.mail.no-messages")).fill(),
             ),
         };
     }
@@ -152,7 +152,7 @@ fn cell(row: &Row, recipients: bool) -> Container {
                     .no_wrap()
                     .grow(1.0);
                 if row.count > 1 {
-                    pane::badge(row.count.to_string(), palette().text_muted);
+                    badge(row.count.to_string());
                 }
                 text(wording::moment(row.time)).caption().muted().no_wrap();
             }
@@ -173,7 +173,7 @@ fn cell(row: &Row, recipients: bool) -> Container {
                         .color(palette().text_muted);
                 }
                 if row.draft && !recipients {
-                    pane::badge(tr!("proton.mail.draft"), palette().accent);
+                    badge(tr!("proton.mail.draft")).tint(palette().accent);
                 }
             }
             .gap(Space::TIGHT)

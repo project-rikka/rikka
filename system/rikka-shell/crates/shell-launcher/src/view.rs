@@ -1,12 +1,12 @@
 use rikka_theme::Corner;
 use rikka_types::{Key, Modifiers};
 use rikka_ui::{
-    Align, Curve, DurationToken, Easing, Element, IconSource, Inset, Justify, Label, Length,
-    MaterialSymbol, Motion, Property, Space, Styled, TextStyled, View, fade, is_exiting, motion,
-    offset, palette, scale, text, tr,
+    Align, Curve, DurationToken, Easing, Element, IconSource, Inset, Label, Length, MaterialSymbol,
+    Motion, Property, Space, Styled, View, fade, is_exiting, motion, offset, palette, scale, tr,
 };
 use rikka_widgets::{
-    ControlSize, Rearrange, column, container, icon, list, list_item, row, spacer, text_field,
+    ControlSize, Rearrange, badge, column, container, list, list_item, row, search_field, spacer,
+    status_page,
 };
 use shell_kit::{scrim, sheet};
 
@@ -22,7 +22,6 @@ const BORDER: f32 = 1.0;
 const SEARCH_HEIGHT: f32 = 60.0;
 const QUERY_SIZE: f32 = 22.0;
 const SEARCH_GAP: f32 = 14.0;
-const SEARCH_ICON: f32 = 24.0;
 
 const RESULTS_HEIGHT: f32 = 336.0;
 
@@ -123,11 +122,14 @@ fn contents(launcher: &Launcher) -> impl View {
 fn search(launcher: &Launcher) -> impl View {
     let selected = launcher.selected();
     row! {
-        icon(MaterialSymbol::SEARCH)
-            .extent(Length::px(SEARCH_ICON))
-            .color(palette().text_muted);
-        text_field(launcher.field())
+        search_field(launcher.field())
             .placeholder(tr!("shell.launcher.search"))
+            .on_key(|launcher: &mut Launcher, key: Key, _: Modifiers| {
+                key == Key::Escape && {
+                    launcher.escape();
+                    true
+                }
+            })
             .control_size(ControlSize::Large)
             .font_size(QUERY_SIZE)
             .plain(true)
@@ -139,7 +141,8 @@ fn search(launcher: &Launcher) -> impl View {
         if let Some(index) = launcher.triggered()
             && let Some(info) = launcher.provider(index)
         {
-            chip(info.label())
+            badge(info.label())
+                .tint(palette().accent)
                 .transition((fade() + scale(CHIP_FROM)).enter(ARRIVAL))
                 .keyed(index);
         }
@@ -148,14 +151,6 @@ fn search(launcher: &Launcher) -> impl View {
     .align_items(Align::Center)
     .padding(Inset::xy(SEARCH_GAP, 0.0))
     .height(SEARCH_HEIGHT)
-}
-
-fn chip(label: Label) -> impl View {
-    let palette = palette();
-    container(text(label).caption().color(palette.on_accent).medium())
-        .background(palette.accent)
-        .radius(Corner::Item)
-        .padding(Inset::xy(8.0, 3.0))
 }
 
 fn results(launcher: &Launcher) -> Option<Element> {
@@ -224,15 +219,7 @@ fn lines(launcher: &Launcher) -> impl View {
 }
 
 fn nothing_found() -> impl View {
-    row! {
-        icon(MaterialSymbol::SEARCH_OFF)
-            .extent(Length::px(16.0))
-            .color(palette().text_muted);
-        text(tr!("shell.launcher.empty")).label().muted()
-    }
-    .gap(Space::SNUG)
-    .align_items(Align::Center)
-    .justify(Justify::Center)
-    .padding(Inset::xy(SEARCH_GAP, 18.0))
-    .fill_width()
+    status_page(MaterialSymbol::SEARCH_OFF, tr!("shell.launcher.empty"))
+        .compact()
+        .fill_width()
 }

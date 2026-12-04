@@ -12,10 +12,8 @@ mod sheet;
 mod shelves;
 mod vaults;
 
-use std::cell::Cell;
 use std::collections::HashSet;
 use std::ops::Range;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -43,26 +41,12 @@ use crate::workspace::{ProductState, Workspace, WorkspaceId};
 const TICK: Duration = Duration::from_secs(1);
 const TICK_KEY: &str = "pass.tick";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Popup {
-    New,
-    Sort,
-    Deeds,
-    Shelf(Location),
-}
-
 #[derive(Clone, Debug)]
 pub(crate) enum Row {
     All,
     Shelf(Shelf),
     Divider,
     Trash,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Lift {
-    index: usize,
-    at: Point,
 }
 
 #[derive(Debug, State)]
@@ -74,7 +58,6 @@ pub(crate) struct Pass {
     access: Option<FolderAccess>,
     expansion: Expansion,
     expanded: Slot<Vec<Location>>,
-    lifting: Rc<Cell<Option<Lift>>>,
     visible: Range<usize>,
     chosen: Option<(ShareId, ItemId)>,
     opened: Option<OpenedItem>,
@@ -84,7 +67,6 @@ pub(crate) struct Pass {
     now: jiff::Timestamp,
     loading: bool,
     started: bool,
-    popup: Option<Popup>,
     telling: bool,
     error: ErrorBanner,
     place: Place,
@@ -112,7 +94,6 @@ impl Pass {
             access: None,
             expansion: Expansion::default(),
             expanded: cache.slot(&EXPANDED, SINGLETON_ID),
-            lifting: Rc::default(),
             visible: 0..0,
             chosen: None,
             opened: None,
@@ -122,7 +103,6 @@ impl Pass {
             now: jiff::Timestamp::now(),
             loading: false,
             started: false,
-            popup: None,
             telling: false,
             error: ErrorBanner::default(),
             place: Place::default(),
@@ -191,27 +171,8 @@ impl Pass {
         self.sheet.as_ref()
     }
 
-    pub(crate) fn lifting(&self) -> &Rc<Cell<Option<Lift>>> {
-        &self.lifting
-    }
-
     pub(crate) fn entry_of(&self, share: &ShareId, id: &ItemId) -> Option<&Entry> {
         self.vaults.entry(share, id)
-    }
-
-    pub(crate) fn popped(&mut self, popup: Option<Popup>) {
-        self.popup = popup;
-    }
-
-    pub(crate) fn is_popped(&self, popup: &Popup) -> bool {
-        self.popup.as_ref() == Some(popup)
-    }
-
-    pub(crate) fn shelf_menu(&self) -> Option<&Location> {
-        match &self.popup {
-            Some(Popup::Shelf(at)) => Some(at),
-            _ => None,
-        }
     }
 
     pub(crate) fn tells_more(&self) -> bool {
@@ -330,7 +291,6 @@ impl Pass {
     }
 
     pub(crate) fn sort(&mut self, sorted: SortKey) {
-        self.popup = None;
         self.vaults.sort(sorted);
         self.want_logos();
     }
@@ -415,7 +375,6 @@ impl Pass {
     }
 
     pub(crate) fn edit_vault(&mut self, share: &ShareId) {
-        self.popup = None;
         let Some(vault) = self.vaults.vault(share) else {
             return;
         };
@@ -456,7 +415,6 @@ impl Pass {
     }
 
     pub(crate) fn did(&mut self, deed: Deed) {
-        self.popup = None;
         match deed {
             Deed::Pin => self.pin(),
             Deed::Move => self.begin_move(),
@@ -529,20 +487,6 @@ pub(crate) fn view(vault: &Pass) -> impl View {
         .fill_height();
         rule_upright();
         body(vault).grow(1.0).fill_height();
-        if vault.is_popped(&Popup::New) {
-            list::creations();
-        }
-        if vault.is_popped(&Popup::Sort) {
-            list::sorts(vault.vaults().sorted());
-        }
-        if vault.is_popped(&Popup::Deeds)
-            && let Some(opened) = vault.shown()
-        {
-            detail::deeds(vault, opened);
-        }
-        if let Some(at) = vault.shelf_menu() {
-            shelves::shelf_menu(vault, at);
-        }
         if let Some(shown) = vault.sheet() {
             sheet::view(vault, shown);
         }
@@ -581,7 +525,7 @@ fn content(vault: &Pass) -> Element {
             true => motion::swap("opening", pane::working(tr!("proton.pass.opening"))),
             false => motion::swap(
                 "nothing",
-                pane::nothing(MaterialSymbol::SHIELD_LOCK, tr!("proton.pass.nothing-open")),
+                status_page(MaterialSymbol::SHIELD_LOCK, tr!("proton.pass.nothing-open")).fill(),
             ),
         },
     }

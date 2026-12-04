@@ -290,11 +290,6 @@ impl Player {
         self.set_volume(*self.volume + step);
     }
 
-    pub(crate) fn seek_fraction(&mut self, fraction: f32) {
-        let length = self.clock.length();
-        self.seek(length.mul_f32(fraction.clamp(0.0, 1.0)));
-    }
-
     pub(crate) fn set_volume(&mut self, volume: f32) {
         self.volume.set(volume.clamp(0.0, 1.0));
         self.output.set_volume(*self.volume);

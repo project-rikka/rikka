@@ -4,7 +4,7 @@ use rikka_widgets::column;
 
 use crate::listing::Line;
 use crate::manager::Manager;
-use crate::pane::{self, card, details};
+use crate::pane::{card, details};
 
 pub(crate) fn view(line: &Line<'_>, package: Option<&Package>, busy: bool) -> impl View {
     let body = match package {
@@ -51,11 +51,11 @@ fn header(line: &Line<'_>) -> impl View {
             if let Some(label) = line.mark.label() {
                 motion::mark(
                     label.to_string(),
-                    pane::badge(label.to_string(), line.mark.tint(&palette())),
+                    badge(label.to_string()).tint(line.mark.tint(&palette())),
                 );
             }
             if line.unfree {
-                pane::badge(tr!("packages.detail.unfree").to_string(), palette().warning);
+                badge(tr!("packages.detail.unfree")).tint(palette().warning);
             }
         }
         .gap(Space::SNUG)

@@ -7,7 +7,6 @@ title = "ファイル"
 
 [files.toolbar]
 path = "パスまたは URI"
-search = "検索"
 sort = "並べ替え"
 tools = "その他"
 view = "表示"
@@ -22,7 +21,7 @@ home = "ホーム"
 
 [files.menu]
 open = "開く"
-open-with = "別のアプリで開く"
+open-with = "プログラムから開く"
 open-tab = "新しいタブで開く"
 terminal = "端末で開く"
 wallpaper = "壁紙に設定"

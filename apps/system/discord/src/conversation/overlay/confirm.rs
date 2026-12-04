@@ -6,7 +6,7 @@ use rikka_widgets::{column, row};
 use super::Overlay;
 use crate::chat::Chat;
 use crate::conversation::{AREA, time};
-use crate::widgets::avatar;
+use crate::pictures;
 
 const WIDTH: f32 = 440.0;
 const EXCERPT: usize = 300;
@@ -28,7 +28,7 @@ pub(super) fn view(chat: &Chat, message: &MessageId) -> Option<Element> {
                 text(tr!("discord.conversation.delete-ask")).body().muted().fill_width();
                 container(
                     row! {
-                        avatar(target.author.avatar.as_ref(), &name, 32.0);
+                        pictures::face(target.author.avatar.as_ref(), &name, 32.0);
                         column! {
                             row! {
                                 text(name.clone()).label().semibold().no_wrap();

@@ -6,10 +6,10 @@ use rikka_ui::{
     palette, text, tr,
 };
 use rikka_widgets::{
-    ButtonVariant, ControlSize, button, column, container, lazy_grid, page_stack, row, segmented,
-    spacer, text_field,
+    ButtonVariant, ControlSize, button, column, container, lazy_grid, page_stack, row,
+    search_field, segmented, spacer, status_page,
 };
-use shell_kit::{finder, nothing, popover};
+use shell_kit::popover;
 
 use crate::picker::Picker;
 use crate::tab::Tab;
@@ -55,7 +55,7 @@ fn on_key(picker: &mut Picker, key: Key, modifiers: Modifiers, selected: usize, 
         Key::PageDown => picker.walk(PAGE),
         Key::PageUp => picker.walk(-PAGE),
         Key::Enter => picker.activate(selected),
-        Key::Escape => picker.escape(),
+        Key::Escape => picker.close(),
         _ => return false,
     }
     true
@@ -136,13 +136,13 @@ fn swatch(picker: &Picker, tone: Tone) -> impl View {
 
 fn search(picker: &Picker) -> impl View {
     let selected = picker.selected();
-    finder(
-        text_field(picker.field())
-            .placeholder(tr!("shell.emoji.search"))
-            .leaves_arrows(true)
-            .on_change(Picker::narrow)
-            .on_submit(move |picker: &mut Picker| picker.activate(selected)),
-    )
+    search_field(picker.field())
+        .placeholder(tr!("shell.emoji.search"))
+        .plain(true)
+        .autofocus(true)
+        .leaves_arrows(true)
+        .on_change(Picker::narrow)
+        .on_submit(move |picker: &mut Picker| picker.activate(selected))
 }
 
 fn at(picker: &Picker) -> usize {
@@ -168,8 +168,12 @@ fn tabs(picker: &Picker) -> impl View {
 fn cells(picker: &Picker) -> Element {
     if picker.count() == 0 {
         return match picker.is_searching() {
-            true => nothing(MaterialSymbol::SEARCH_OFF, tr!("shell.emoji.no-match")).build(),
-            false => nothing(MaterialSymbol::HISTORY, tr!("shell.emoji.no-recent")).build(),
+            true => status_page(MaterialSymbol::SEARCH_OFF, tr!("shell.emoji.no-match"))
+                .compact()
+                .build(),
+            false => status_page(MaterialSymbol::HISTORY, tr!("shell.emoji.no-recent"))
+                .compact()
+                .build(),
         };
     }
     let palette = palette();

@@ -6,7 +6,7 @@ use super::{Section, SpaceAdmin, hint, loading};
 use crate::account::LinkedAccount;
 use crate::chat::Chat;
 use crate::conversation::time::sent_at;
-use crate::widgets::avatar;
+use crate::pictures;
 
 pub(super) fn view(admin: &SpaceAdmin, linked: &LinkedAccount, space: &SpaceId) -> Element {
     let (key, space) = (linked.key().to_owned(), *space);
@@ -51,7 +51,7 @@ pub(crate) fn invite_row(key: &str, invite: &SpaceInvite) -> Element {
     };
     card(
         row! {
-            avatar(invite.inviter.as_ref().and_then(|user| user.avatar.as_ref()), &inviter, 28.0);
+            pictures::face(invite.inviter.as_ref().and_then(|user| user.avatar.as_ref()), &inviter, 28.0);
             column! {
                 text(inviter.clone()).label().semibold().no_wrap();
                 text(invite.code.clone()).caption().muted().no_wrap();

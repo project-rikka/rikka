@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use music_core::Repeat;
 use rikka_app::prelude::*;
 use rikka_widgets::{column, row};
@@ -10,7 +12,6 @@ use crate::music::Music;
 use crate::nav::Place;
 use crate::player::Player;
 use crate::signal;
-use crate::widgets::scrubber;
 use crate::wording::service;
 
 pub(crate) const BAR: f32 = 88.0;
@@ -20,6 +21,7 @@ const DISC: f32 = 40.0;
 
 pub(crate) fn view(music: &Music) -> impl View {
     let player = music.player();
+    let clock = player.clock();
     row! {
         container(playing(music))
             .align_y(Align::Center)
@@ -28,8 +30,10 @@ pub(crate) fn view(music: &Music) -> impl View {
             .fill_height();
         column! {
             transport(player);
-            scrubber(player.clock())
-                .on_seek(|player: &mut Player, fraction: f32| player.seek_fraction(fraction));
+            seek_bar(clock.anchor(), clock.length())
+                .running_since(clock.since())
+                .times()
+                .on_seek(|player: &mut Player, at: Duration| player.seek(at));
         }
         .gap(Space::HAIR)
         .align_items(Align::Center)

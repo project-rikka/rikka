@@ -12,7 +12,7 @@ use rikka_widgets::{column, row};
 
 use crate::internal::days;
 use crate::internal::status::Status;
-use crate::menus::{Menus, Subject};
+use crate::menus::clear_history_items;
 use crate::shell::Shell;
 use crate::widgets::glyph_button;
 
@@ -24,7 +24,6 @@ const WIDEST: f32 = 860.0;
 const FETCH: &str = "rikka-browser-history";
 const SEARCH: &str = "rikka-browser-history-search";
 const SEARCH_PAUSE: Duration = Duration::from_millis(150);
-pub(crate) const CLEAR_BUTTON: &str = "rikka-browser-history-clear";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Item {
@@ -240,7 +239,7 @@ pub(crate) fn view(page: &HistoryPage) -> Element {
     }
     let chosen = page.chosen().len();
     let bar = row! {
-        text_field(&page.search)
+        search_field(&page.search)
             .placeholder(tr!("browser.history.search"))
             .on_change(|page: &mut HistoryPage| page.searched())
             .grow(1.0)
@@ -257,12 +256,9 @@ pub(crate) fn view(page: &HistoryPage) -> Element {
                 .on_press(|page: &mut HistoryPage| page.forget_chosen()),
             )
         });
-        button(text(tr!("browser.history.clear")))
+        menu_button(text(tr!("browser.history.clear")), clear_history_items)
             .secondary()
-            .small()
-            .on_press(|menus: &mut Menus| menus.open_below(Subject::ClearHistory, CLEAR_BUTTON))
-            .build()
-            .keyed(CLEAR_BUTTON);
+            .small();
     }
     .gap(Space::SNUG)
     .align_items(Align::Center)

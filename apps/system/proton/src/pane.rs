@@ -53,23 +53,6 @@ pub(crate) fn toolbar(content: impl View) -> Container {
         .fill_width()
 }
 
-pub(crate) fn nothing(symbol: MaterialSymbol, label: impl Into<Label>) -> Container {
-    container(
-        column! {
-            icon(symbol).extent(Length::px(34.0)).color(palette().text_muted);
-            text(label)
-                .label()
-                .muted()
-                .align(TextAlign::Center)
-                .max_width(360.0);
-        }
-        .gap(Space::NORMAL)
-        .align_items(Align::Center),
-    )
-    .center()
-    .fill()
-}
-
 pub(crate) fn working(label: impl Into<Label>) -> Container {
     container(
         row! {
@@ -115,21 +98,6 @@ pub(crate) fn error_banner<T: 'static>(
         .fill_width()
     });
     collapsible(shown).fill_width()
-}
-
-pub(crate) fn badge(label: impl Into<Label>, tint: Color) -> Container {
-    container(text(label).caption().color(tint).no_wrap())
-        .background(tint.with_alpha(0.14))
-        .radius(Corner::Item)
-        .padding(Inset::xy(6.0, 1.0))
-}
-
-pub(crate) fn avatar(initial: &str, tint: Color) -> Container {
-    container(text(initial.to_owned()).caption().color(tint))
-        .background(tint.with_alpha(0.18))
-        .radius(AVATAR / 2.0)
-        .size(AVATAR, AVATAR)
-        .center()
 }
 
 pub(crate) fn fact(name: impl Into<Label>, value: impl Into<Label>) -> impl View {

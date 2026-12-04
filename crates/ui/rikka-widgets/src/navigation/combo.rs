@@ -13,7 +13,9 @@ use rikka_ui::{
 use crate::controls::track::TrackState;
 use crate::navigation::dropdown::{DropdownState, Trigger, TriggerProps};
 use crate::navigation::group_tabs::{Group, GroupTabs};
-use crate::navigation::menu::{Cascade, Keyed, Laid, MenuItem, Panel, Pointed, Press, menu_item};
+use crate::navigation::menu::{
+    Cascade, Keyed, Laid, MenuItem, Panel, Pick, Pointed, Press, menu_item,
+};
 use crate::rows;
 
 const DROP: f32 = 4.0;
@@ -295,6 +297,7 @@ impl Combo {
         let ComboState {
             listed,
             cascade,
+            pick,
             tabs: strip,
             ..
         } = state;
@@ -303,6 +306,7 @@ impl Combo {
         match *event {
             Event::PointerMoved(at) => {
                 ctx.set_handled();
+                pick.moved(at);
                 let hovered = strip.hover(tab_at(at));
                 let pointed = cascade.pointer(&laid, event) == Some(Pointed::Changed);
                 Act::painted(hovered | pointed)
@@ -313,21 +317,32 @@ impl Combo {
                 ..
             } => {
                 ctx.set_handled();
+                pick.cancel();
                 if let Some(tab) = tab_at(position) {
                     return Act::Tab(tab);
                 }
                 match cascade.pointer(&laid, event) {
-                    Some(Pointed::Pressed(Press::Leaf { row, .. })) => Act::Choose(Some(row)),
-                    _ => Act::Choose(None),
+                    Some(Pointed::Pressed(Press::Away)) | None => Act::Choose(None),
+                    Some(_) => {
+                        pick.press();
+                        Act::Paint
+                    }
                 }
             }
             Event::Scroll { .. } => {
                 ctx.set_handled();
                 Act::painted(cascade.pointer(&laid, event) == Some(Pointed::Changed))
             }
-            Event::PointerReleased { .. } => {
+            Event::PointerReleased { position, .. } => {
                 ctx.set_handled();
-                Act::Kept
+                if !pick.release() || tab_at(position).is_some() {
+                    return Act::Kept;
+                }
+                match cascade.press(&laid, position) {
+                    Press::Leaf { row, .. } => Act::Choose(Some(row)),
+                    Press::Away => Act::Kept,
+                    Press::Inert | Press::Opened | Press::Slide { .. } => Act::Paint,
+                }
             }
             Event::KeyPressed { key, modifiers, .. } if ctx.focused() => {
                 let act = match cascade.key(&laid, key, modifiers) {
@@ -399,6 +414,7 @@ pub struct ComboState {
     unfolded: bool,
     trigger: DropdownState,
     cascade: Cascade,
+    pick: Pick,
     listed: Option<Listed>,
     tabs: TrackState,
 }

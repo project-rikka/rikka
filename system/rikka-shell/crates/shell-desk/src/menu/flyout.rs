@@ -1,14 +1,11 @@
 use desk_layout::WidgetId;
-use rikka_seam::Request;
 use rikka_session::settings_app::{Link, Section, Spot};
 use rikka_types::{Point, Rect};
 use rikka_ui::State;
 use shell_kit::toplevels::Toplevels;
-use shell_kit::{AimTarget, CLOSE, Placement};
+use shell_kit::{AimTarget, Placement};
 
-use crate::MENU;
 use crate::desk_scene::DeskScene;
-use crate::menu::rows::{MenuAction, rows};
 
 #[derive(Debug, State)]
 pub(crate) struct Flyout {
@@ -47,7 +44,7 @@ impl Flyout {
     }
 
     pub(crate) fn dismiss(&mut self) {
-        self.desk_scene.seam.notify(Request::new(MENU, CLOSE));
+        self.desk_scene.menu.set(false);
     }
 
     pub(crate) fn reopen(&mut self, at: Point) {
@@ -61,33 +58,29 @@ impl Flyout {
         desk_scene.reopen_menu_at(widget, &self.screen, at);
     }
 
-    pub(crate) fn chose(&mut self, row: usize) {
-        let Some(doing) = rows(self.on_widget())
-            .into_iter()
-            .nth(row)
-            .map(|row| row.doing)
-        else {
-            return;
-        };
-        if doing == MenuAction::Nothing {
-            return;
-        }
+    pub(super) fn edit(&mut self) {
         self.dismiss();
-        match doing {
-            MenuAction::Edit => self.desk_scene.edit(self.widget),
-            MenuAction::Wallpaper => self.desk_scene.launch(Link::Spot(Spot::Wallpaper).argv()),
-            MenuAction::Remove => {
-                if let Some(widget) = self.widget {
-                    let board = &self.desk_scene.board;
-                    board.change(board.showing().as_deref(), |layout| {
-                        layout.remove(widget);
-                    });
-                }
-            }
-            MenuAction::Settings => self
-                .desk_scene
-                .launch(Link::Section(Section::Appearance).argv()),
-            MenuAction::Nothing => {}
+        self.desk_scene.edit(self.widget);
+    }
+
+    pub(super) fn remove(&mut self) {
+        self.dismiss();
+        if let Some(widget) = self.widget {
+            let board = &self.desk_scene.board;
+            board.change(board.showing().as_deref(), |layout| {
+                layout.remove(widget);
+            });
         }
+    }
+
+    pub(super) fn change_wallpaper(&mut self) {
+        self.dismiss();
+        self.desk_scene.launch(Link::Spot(Spot::Wallpaper).argv());
+    }
+
+    pub(super) fn open_settings(&mut self) {
+        self.dismiss();
+        self.desk_scene
+            .launch(Link::Section(Section::Appearance).argv());
     }
 }

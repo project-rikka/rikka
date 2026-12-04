@@ -5,7 +5,6 @@ use rikka_app::prelude::*;
 use rikka_widgets::column;
 
 use crate::processes::column::{Column, Sorting};
-use crate::processes::context::context_area;
 use crate::processes::grid::{Grid, Sizing};
 use crate::processes::mode::Mode;
 use crate::processes::row::{Builder, Scale};
@@ -16,8 +15,6 @@ use tasks_process::{Error, Group, Process};
 
 const SEARCH: f32 = 300.0;
 const SEARCH_FLOOR: f32 = 120.0;
-const MENU: f32 = 220.0;
-const MARK: &str = "tasks-processes-mark";
 
 #[derive(State)]
 pub(crate) struct Processes {
@@ -204,8 +201,8 @@ impl Processes {
     }
 }
 
-pub(crate) fn search_field(processes: &Processes) -> impl View {
-    text_field(&processes.search)
+pub(crate) fn filter_field(processes: &Processes) -> impl View {
+    search_field(&processes.search)
         .placeholder(tr!("tasks.search"))
         .claims_focus(*processes.search_focused)
         .on_blur(Processes::search_blurred)
@@ -236,23 +233,20 @@ pub(crate) fn view(processes: &Processes) -> impl View {
         tree: *processes.mode == Mode::Grouped,
     };
 
-    let mode = *processes.mode;
-    let open = Handler::new(|processes: &mut Processes, at: Point| processes.open_menu(at));
     column! {
-        row! {
-            spacer().width(0.0).fill_height().build().keyed((MARK, mode));
-            context_area(grid.view(), open).grow(1.0).fill_height();
-        }
+        context_request(grid.view(), |processes: &mut Processes, at: Point| {
+            processes.open_menu(at);
+        })
         .grow(1.0)
         .fill_width();
         if let Some((pid, at)) = *processes.menu {
-            commands(mode, pid, at);
+            commands(pid, at);
         }
     }
     .grow(1.0)
 }
 
-fn commands(mode: Mode, pid: i32, at: Point) -> Element {
+fn commands(pid: i32, at: Point) -> Element {
     menu()
         .items([
             menu_item(tr!("tasks.end-task"))
@@ -262,11 +256,10 @@ fn commands(mode: Mode, pid: i32, at: Point) -> Element {
                 .icon(MaterialSymbol::STOP_CIRCLE)
                 .on_press(|processes: &mut Processes| processes.end_task(tasks_process::kill)),
         ])
-        .width(MENU)
         .on_dismiss(|processes: &mut Processes| processes.dismiss())
         .build()
         .keyed(pid)
-        .anchored(Anchor::new((MARK, mode), AnchorEdge::BesideTop).offset(at.x, at.y))
+        .anchored(Anchor::at(at))
 }
 
 impl std::fmt::Debug for Processes {

@@ -8,7 +8,6 @@ use crate::chat::Chat;
 use crate::conversation::composer::preview;
 use crate::conversation::composer::uploads::{self, Attach};
 use crate::conversation::overlay::{Overlay, PickerTarget, Tab};
-use crate::widgets::with_tooltip;
 
 const TITLE_CHARS: usize = 100;
 const TITLE_SIZE: f32 = 20.0;
@@ -26,16 +25,13 @@ pub(super) fn view(forum: &Channel, settings: &ForumSettings, state: &Forum) -> 
     let ready = state.ready(settings);
     let posting = *state.posting;
     let head = row! {
-        with_tooltip(
-            "discord-post-close",
-            button(icon(MaterialSymbol::CLOSE).extent(Length::px(ICON)))
-                .icon_only()
-                .ghost()
-                .small()
-                .focusless()
-                .on_press(|forum: &mut Forum| forum.cancel()),
-            tr!("discord.forum.close"),
-        );
+        button(icon(MaterialSymbol::CLOSE).extent(Length::px(ICON)))
+            .icon_only()
+            .ghost()
+            .small()
+            .focusless()
+            .on_press(|forum: &mut Forum| forum.cancel())
+            .tooltip(tr!("discord.forum.close"));
         column! {
             text_field(&state.title)
                 .placeholder(tr!("discord.forum.title"))
@@ -59,21 +55,18 @@ pub(super) fn view(forum: &Channel, settings: &ForumSettings, state: &Forum) -> 
         .grow(1.0)
         .min_width(0.0);
         if attaching {
-            with_tooltip(
-                "discord-post-media",
-                container(
-                    icon(MaterialSymbol::ADD_PHOTO_ALTERNATE)
-                        .extent(Length::px(28.0))
-                        .color(palette().text_muted),
-                )
-                .center()
-                .background(palette().surface_variant)
-                .radius(Corner::Control)
-                .size(Length::px(ADD_MEDIA), Length::px(ADD_MEDIA))
-                .focusless()
-                .on_press(|chat: &mut Chat| chat.attach(Attach::Post)),
-                tr!("discord.forum.add-media"),
-            );
+            container(
+                icon(MaterialSymbol::ADD_PHOTO_ALTERNATE)
+                    .extent(Length::px(28.0))
+                    .color(palette().text_muted),
+            )
+            .center()
+            .background(palette().surface_variant)
+            .radius(Corner::Control)
+            .size(Length::px(ADD_MEDIA), Length::px(ADD_MEDIA))
+            .focusless()
+            .on_press(|chat: &mut Chat| chat.attach(Attach::Post))
+            .tooltip(tr!("discord.forum.add-media"));
         }
     }
     .gap(Space::SNUG)

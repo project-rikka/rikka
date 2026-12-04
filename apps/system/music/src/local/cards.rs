@@ -7,7 +7,7 @@ use crate::artwork::cover;
 use crate::blocks::{CARD, UNAVAILABLE, tile};
 use crate::music::Music;
 use crate::nav::Place;
-use crate::widgets::badge;
+use crate::widgets::fidelity_badge;
 use crate::wording::{albums, songs};
 
 const AVATAR: f32 = 44.0;
@@ -26,7 +26,7 @@ pub(super) fn album_card(album: &Album) -> Element {
         12.0,
         album.title.clone(),
         under,
-        badge(album.fidelity),
+        fidelity_badge(album.fidelity),
         move |music: &mut Music| music.go(Place::Album(id.clone())),
     );
     match album.available {

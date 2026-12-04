@@ -14,11 +14,8 @@ use crate::music::Music;
 use crate::widgets::aimed;
 use rows::Rows;
 
-pub(crate) const MARK: &str = "music-menu-mark";
 const MAIN: &str = "music-menu";
 const BRANCH: &str = "music-menu-branch";
-const WIDTH: f32 = 256.0;
-const BRANCH_WIDTH: f32 = 240.0;
 const OVERLAP: f32 = -4.0;
 const BELOW: f32 = 4.0;
 
@@ -95,8 +92,7 @@ impl Menus {
         let Some(subject) = self.aimed.take() else {
             return;
         };
-        let anchor = Anchor::new(MARK, AnchorEdge::BesideTop).offset(at.x, at.y);
-        self.show(subject, anchor);
+        self.show(subject, Anchor::at(at));
     }
 
     pub(crate) fn open_below(&mut self, subject: Subject, button: impl Hash) {
@@ -194,7 +190,6 @@ fn main(rows: Rows, shown: &Shown) -> Element {
     let opening = branches.clone();
     menu()
         .items(items)
-        .width(WIDTH)
         .on_activate(move |menus: &mut Menus, index: usize| {
             if branches.get(index).copied().flatten().is_none() {
                 menus.close();
@@ -216,7 +211,6 @@ fn branched(rows: Rows, key: u64, branch: Branch, at: f32) -> Element {
     let (items, _) = rows.finish();
     menu()
         .items(items)
-        .width(BRANCH_WIDTH)
         .on_activate(|menus: &mut Menus, _: usize| menus.close())
         .on_dismiss(|menus: &mut Menus| menus.close_branch())
         .build()

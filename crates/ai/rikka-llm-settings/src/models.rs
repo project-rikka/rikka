@@ -288,7 +288,7 @@ fn picker(models: &Models, account: &Account) -> impl View {
         if !unlisted {
             motion::unfold(
                 SEARCH,
-                text_field(&models.search)
+                search_field(&models.search)
                     .placeholder(tr!("llm-settings.models-search"))
                     .control_size(ControlSize::Small)
                     .on_change(|| {})

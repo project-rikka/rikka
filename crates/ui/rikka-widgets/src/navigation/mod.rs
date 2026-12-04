@@ -6,6 +6,7 @@ pub(crate) mod dropdown;
 pub(crate) mod group_tabs;
 pub(crate) mod menu;
 pub(crate) mod menu_bar;
+pub(crate) mod menu_button;
 pub(crate) mod page_stack;
 pub(crate) mod panes;
 pub(crate) mod split_view;

@@ -6,14 +6,14 @@ use rikka_ui::hash_of;
 use rikka_widgets::{column, row};
 
 use crate::codes::Codes;
-use crate::{pane, wording};
+use crate::pane;
 
 const ROW: f32 = 76.0;
 
 pub(crate) fn toolbar(codes: &Codes) -> impl View {
     pane::toolbar(
         row! {
-            text_field(codes.search())
+            search_field(codes.search())
                 .placeholder(tr!("proton.codes.search"))
                 .claims_focus(codes.seeking())
                 .on_blur(Codes::sought)
@@ -53,7 +53,7 @@ pub(crate) fn view(codes: &Codes) -> Element {
             true => motion::swap("reading", pane::working(tr!("proton.codes.reading"))),
             false => motion::swap(
                 "empty",
-                pane::nothing(MaterialSymbol::PASSWORD, tr!("proton.codes.empty")),
+                status_page(MaterialSymbol::PASSWORD, tr!("proton.codes.empty")).fill(),
             ),
         };
     }
@@ -83,7 +83,7 @@ fn cell(entry: &StoredCode, now: jiff::Timestamp) -> Container {
 
     container(
         row! {
-            pane::avatar(&wording::initial(entry.title()), palette().accent);
+            avatar(entry.title().to_owned()).extent(pane::AVATAR);
             column! {
                 text(entry.title().to_owned()).label().semibold().no_wrap();
                 text(match entry.subtitle().is_empty() {

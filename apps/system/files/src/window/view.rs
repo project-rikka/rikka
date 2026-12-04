@@ -25,13 +25,11 @@ use crate::wording;
 const MENU_KEY: &str = "files-menu";
 const DIALOG_KEY: &str = "files-dialog";
 const CONFLICT_KEY: &str = "files-conflict";
-const TOOLS_BUTTON: &str = "files-tools";
 const STATUS_JOB: &str = "files-status-job";
 const STATUS_FAILURE: &str = "files-status-failure";
 const PACK_PASSWORD: &str = "files-pack-password";
 const CONVERT_QUALITY: &str = "files-convert-quality";
 const CONVERT_SIZE: &str = "files-convert-size";
-const SORT_BUTTON: &str = "files-sort";
 
 pub(crate) fn view(window: &WindowState) -> Element {
     if window.tabs.is_empty() {
@@ -122,8 +120,7 @@ fn bar(window: &WindowState) -> impl View {
     ])
     .gap(Space::HAIR)
     .priority(ToolPriority::Pinned);
-    let search = text_field(tab.finding().text())
-        .placeholder(tr!("files.toolbar.search"))
+    let search = search_field(tab.finding().text())
         .claims_focus(window.seeking())
         .on_change(WindowState::search)
         .on_blur(WindowState::sought)
@@ -148,16 +145,14 @@ fn bar(window: &WindowState) -> impl View {
         .group(tool_group([
             view_tool(tab.mode()),
             menu_tool(
-                window,
-                (Menu::Sort, SORT_BUTTON),
                 MaterialSymbol::SORT,
                 tr!("files.toolbar.sort"),
+                window.sort_menu_items(),
             ),
             menu_tool(
-                window,
-                (Menu::Tools, TOOLS_BUTTON),
                 MaterialSymbol::MORE_VERT,
                 tr!("files.toolbar.tools"),
+                window.tool_menu_items(),
             ),
         ]))
 }
@@ -184,20 +179,10 @@ fn view_tool(mode: ViewMode) -> ToolItem {
         )])
 }
 
-fn menu_tool(
-    window: &WindowState,
-    (menu, anchor): (Menu, &'static str),
-    symbol: MaterialSymbol,
-    label: Label,
-) -> ToolItem {
-    let opener = button(icon(symbol))
-        .ghost()
-        .icon_only()
-        .focusless()
-        .on_press(move |menus: &mut Menus| menus.show(menu))
-        .tooltip(label.clone())
-        .keyed(anchor);
-    tool_item(opener).overflow([menu_item(label).icon(symbol).items(window.menu_items(menu))])
+fn menu_tool(symbol: MaterialSymbol, label: Label, items: Vec<MenuItem>) -> ToolItem {
+    tool_menu(symbol, label, move || items.clone())
+        .control_size(ControlSize::Medium)
+        .into()
 }
 
 fn sidebar(window: &WindowState) -> impl View {
@@ -292,19 +277,10 @@ fn status(window: &WindowState) -> impl View {
 
 fn overlay_menu(window: &WindowState, shown: Shown) -> Element {
     let anchor = match shown.menu {
-        Menu::Context { at, .. } => {
-            Anchor::new(frame::MARK, AnchorEdge::BesideTop).offset(at.x, at.y)
-        }
-        Menu::Places { at, .. } => {
-            Anchor::new(frame::PLACES_MARK, AnchorEdge::BesideTop).offset(at.x, at.y)
-        }
-        Menu::Tools => Anchor::below(TOOLS_BUTTON).offset(0.0, 4.0),
-        Menu::Sort => Anchor::below(SORT_BUTTON).offset(0.0, 4.0),
-        Menu::OpenWith => Anchor::new(frame::MARK, AnchorEdge::BesideTop).offset(24.0, 24.0),
+        Menu::Context { at, .. } | Menu::Places { at, .. } => Anchor::at(at),
     };
     menu()
         .items(window.menu_items(shown.menu))
-        .width(272.0)
         .on_dismiss(Menus::close)
         .build()
         .keyed((MENU_KEY, shown.key))

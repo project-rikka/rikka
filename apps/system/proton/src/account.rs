@@ -54,12 +54,8 @@ pub(crate) fn view(account: &Account, config: &Config) -> impl View {
             tr!("proton.account.who"),
             column! {
                 row! {
-                    pane::avatar(
-                        &wording::initial(
-                            user.display_name().or_else(|| user.name()).unwrap_or("?"),
-                        ),
-                        palette().accent,
-                    );
+                    avatar(user.display_name().or_else(|| user.name()).unwrap_or_default().to_owned())
+                        .extent(pane::AVATAR);
                     column! {
                         text(user.display_name().or_else(|| user.name()).unwrap_or_default().to_owned())
                             .label()

@@ -11,6 +11,7 @@ pub struct Popover {
     content: Element,
     dismiss: Action,
     padding: f32,
+    bare: bool,
 }
 
 pub fn popover(content: impl View) -> Popover {
@@ -18,6 +19,7 @@ pub fn popover(content: impl View) -> Popover {
         content: content.build(),
         dismiss: Action::default(),
         padding: PADDING,
+        bare: false,
     }
 }
 
@@ -29,6 +31,12 @@ impl Popover {
 
     pub fn flush(mut self) -> Self {
         self.padding = 0.0;
+        self
+    }
+
+    pub fn bare(mut self) -> Self {
+        self.padding = 0.0;
+        self.bare = true;
         self
     }
 
@@ -52,6 +60,9 @@ impl Widget for Popover {
     }
 
     fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
+        if self.bare {
+            return;
+        }
         let palette = ctx.theme().palette();
         ctx.draw_pane(
             Quad::new(ctx.bounds())
@@ -93,6 +104,11 @@ impl std::fmt::Debug for Popover {
 impl View for Popover {
     fn build(mut self) -> Element {
         let content = std::mem::replace(&mut self.content, Element::empty());
-        Element::with_children(self, vec![content]).transition(emerge())
+        let bare = self.bare;
+        let element = Element::with_children(self, vec![content]);
+        match bare {
+            true => element,
+            false => element.transition(emerge()),
+        }
     }
 }

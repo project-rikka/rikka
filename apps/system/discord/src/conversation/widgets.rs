@@ -4,24 +4,35 @@ use std::time::{Duration, Instant};
 use rikka_app::prelude::*;
 use rikka_ui::{Element, Handler, ImageSource, Layout};
 
-use crate::widgets::{Press, right_click};
-
-pub(crate) fn context_area(body: impl View, open: Handler<(Point,)>) -> Element {
-    right_click(
-        Layout::column().size(Length::FILL, Length::FILL),
-        true,
-        body,
-        open.map(|(press,): (Press,)| (press.at,)),
-    )
+pub(crate) fn context_row(aim: Handler<(Modifiers,)>, body: impl View) -> Element {
+    Element::with_children(ContextRow { aim }, vec![body.build()])
 }
 
-pub(crate) fn context_row(open_menu: Handler<(Modifiers,)>, body: impl View) -> Element {
-    right_click(
-        Layout::column(),
-        false,
-        body,
-        open_menu.map(|(press,): (Press,)| (press.modifiers,)),
-    )
+struct ContextRow {
+    aim: Handler<(Modifiers,)>,
+}
+
+impl Widget for ContextRow {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        Layout::column()
+    }
+
+    fn event(&self, (): &mut (), event: &Event, ctx: &mut EventCtx<'_>) {
+        if let Event::PointerPressed {
+            button: PointerButton::Secondary,
+            modifiers,
+            ..
+        } = *event
+        {
+            ctx.call(&self.aim, (modifiers,));
+        }
+    }
+
+    fn debug_name(&self) -> &'static str {
+        "ContextRow"
+    }
 }
 
 pub(crate) fn tap(body: impl View, press: Handler<(Modifiers,)>) -> Element {

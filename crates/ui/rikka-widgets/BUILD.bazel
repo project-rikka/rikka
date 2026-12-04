@@ -9,6 +9,7 @@ rikka_library(
         "//visibility:public",
     ],
     deps = [
+        "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-input",
         "//crates/foundation/rikka-sync",

@@ -4,17 +4,12 @@ use rikka_widgets::{column, row};
 
 use crate::drive::{Drive, Sheet};
 
-pub(crate) const MARK: &str = "proton-drive-mark";
 pub(crate) const STAGE: &str = "proton-drive-stage";
 
 const WIDTH: f32 = 380.0;
 
 pub(crate) fn stage(body: impl View) -> Element {
     body.build().keyed(STAGE)
-}
-
-pub(crate) fn mark() -> Element {
-    spacer().width(0.0).fill_height().build().keyed(MARK)
 }
 
 pub(crate) fn view(shown: &Sheet) -> Element {

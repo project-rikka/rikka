@@ -8,9 +8,7 @@ use crate::crumbs::Crumbs;
 use crate::places::Places;
 use crate::tab::Tab;
 
-pub(crate) const MARK: &str = "files-mark";
 const STAGE: &str = "files-stage";
-pub(crate) const PLACES_MARK: &str = "files-places-mark";
 const CRUMBS: &str = "files-crumbs";
 const PATH_FIELD: &str = "files-path-field";
 pub(crate) const SIDEBAR: f32 = 208.0;
@@ -20,13 +18,7 @@ pub(crate) fn places(list: Places) -> impl View {
     let height = list.height();
     row! {
         container(
-            scrollable(
-                row! {
-                    spacer().width(0.0).height(height).build().keyed(PLACES_MARK);
-                    list.build().grow(1.0).height(height);
-                }
-                .fill_width(),
-            )
+            scrollable(list.build().fill_width().height(height))
             .fill_width()
             .fill_height(),
         )
@@ -38,14 +30,13 @@ pub(crate) fn places(list: Places) -> impl View {
 }
 
 pub(crate) fn listing(tab: &Tab, at: usize, browser: Browser) -> impl View {
-    row! {
-        spacer().width(0.0).fill_height().build().keyed(MARK);
-        page_stack((at, tab.history().at()), browser.build().keyed((tab.id(), tab.mode())))
-            .named((tab.id(), tab.history().at()))
-            .grow(1.0)
-            .fill_height();
-    }
+    page_stack(
+        (at, tab.history().at()),
+        browser.build().keyed((tab.id(), tab.mode())),
+    )
+    .named((tab.id(), tab.history().at()))
     .grow(1.0)
+    .fill_width()
     .fill_height()
 }
 

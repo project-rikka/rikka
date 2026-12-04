@@ -59,7 +59,9 @@ fn body(history: &History) -> Element {
         return pane::working(tr!("proton.pass.reading-history")).build();
     }
     if history.history_entries.is_empty() {
-        return pane::nothing(MaterialSymbol::HISTORY, tr!("proton.pass.no-history")).build();
+        return status_page(MaterialSymbol::HISTORY, tr!("proton.pass.no-history"))
+            .fill()
+            .build();
     }
 
     scrollable(
@@ -102,7 +104,7 @@ fn entry(at: usize, moment: &HistoryEntry) -> impl View {
                 .gap(Space::HAIR)
                 .grow(1.0);
                 if newest {
-                    pane::badge(tr!("proton.pass.now"), palette().success);
+                    badge(tr!("proton.pass.now")).tint(palette().success);
                 } else {
                     button(text(tr!("proton.pass.restore-revision")).caption())
                         .ghost()
@@ -115,7 +117,7 @@ fn entry(at: usize, moment: &HistoryEntry) -> impl View {
             .fill_width();
             if !moment.changes.is_empty() && !moment.is_first() {
                 row_of(moment.changes.iter().map(|change| {
-                    pane::badge(named(*change), palette().accent).build()
+                    badge(named(*change)).tint(palette().accent).build()
                 }))
                 .gap(Space::TIGHT)
                 .wrap_items()

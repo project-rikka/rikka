@@ -141,15 +141,6 @@ impl Picker {
         self.reread();
     }
 
-    pub(crate) fn escape(&mut self) {
-        if self.query.is_empty() {
-            return self.close();
-        }
-        self.query = TextDocument::default();
-        self.narrow();
-        self.selected = 0;
-    }
-
     pub(crate) fn close(&self) {
         self.seam.notify(Request::new(CAPABILITY, CLOSE));
     }

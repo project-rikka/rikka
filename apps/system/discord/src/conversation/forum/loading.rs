@@ -178,9 +178,10 @@ impl Chat {
     }
 
     pub(crate) fn search_typed(&mut self) {
-        let state = &mut self.conversation_mut().forum;
-        let typed = !state.search.text().trim().is_empty();
-        state.typed.set(typed);
+        if self.conversation().forum().search.text().trim().is_empty() {
+            self.search_now();
+            return;
+        }
         after_keyed(SEARCH_TIMER, SEARCH_SETTLE, |chat: &mut Chat| {
             chat.search_posts()
         });
@@ -189,13 +190,6 @@ impl Chat {
     pub(crate) fn search_now(&mut self) {
         cancel(SEARCH_TIMER);
         self.search_posts();
-    }
-
-    pub(crate) fn clear_search(&mut self) {
-        let state = &mut self.conversation_mut().forum;
-        state.search.clear();
-        state.typed.set(false);
-        self.search_now();
     }
 
     fn search_posts(&mut self) {

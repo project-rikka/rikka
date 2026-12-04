@@ -19,7 +19,7 @@ use crate::conversation::lightbox::{Album, Sender};
 use crate::conversation::overlay::{Overlay, row_key};
 use crate::conversation::time;
 use crate::conversation::widgets::context_row;
-use crate::widgets::avatar;
+use crate::pictures;
 use extras::GUTTER;
 use hover::Allowed;
 use rich::{Reveal, Shaping};
@@ -178,7 +178,7 @@ pub(crate) fn view(chat: &Chat, props: &Props) -> Element {
                 let user = author.id;
                 let space = profile_space;
                 let anchor = ("discord-author", id);
-                container(avatar(author.avatar.as_ref(), &name, FACE))
+                container(pictures::face(author.avatar.as_ref(), &name, FACE))
                     .focusless()
                     .on_press(move |chat: &mut Chat| {
                         chat.open_profile(&user, space.as_ref(), Anchor::beside(anchor))

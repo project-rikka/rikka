@@ -10,7 +10,7 @@ use rikka_widgets::{column, row};
 use crate::format;
 use crate::launcher::{Confirm, Launcher};
 use crate::load::{Load, loading_with};
-use crate::widgets::{icon_button, lift};
+use crate::widgets::icon_button;
 
 const TILE: f32 = 280.0;
 const PICTURE: f32 = 158.0;
@@ -68,7 +68,7 @@ fn tile(shot: &Screenshot) -> Element {
     let opened = shot.path.clone();
     let revealed = shot.path.clone();
     let deleted = shot.path.clone();
-    lift(
+    hover_lift(
         container(
             column! {
                 container(
@@ -110,6 +110,7 @@ fn tile(shot: &Screenshot) -> Element {
         .border(1.0, palette().outline)
         .width(Length::px(TILE)),
     )
+    .any()
 }
 
 pub(super) fn view(launcher: &Launcher) -> Element {

@@ -7,7 +7,7 @@ use rikka_ui::{
     Element, Fetch, Label, Length, MaterialSymbol, Space, Styled, TextDocument, fetch_blocking,
     hash_of, local_state, tr,
 };
-use rikka_widgets::{Rearrange, column, list_item, list_of, text_field};
+use rikka_widgets::{Rearrange, column, list_item, list_of, search_field};
 
 use crate::widgets::clock::{Offset, city, offset};
 
@@ -73,7 +73,7 @@ pub(super) fn zones(current: Option<String>, pick: Pick) -> Element {
         let (ordered, known) = (Rc::clone(&rows), Arc::clone(&listing));
         let pick = Rc::clone(&pick);
         column! {
-            text_field(&query).placeholder(tr!("shell.desk.widget.options.zone-search"));
+            search_field(&query).placeholder(tr!("shell.desk.widget.options.zone-search"));
             list_of(listed.len(), move |index| match listed[index].map(|at| &listing.places[at]) {
                 None => list_item(tr!("shell.desk.widget.clock.local"))
                     .icon(MaterialSymbol::HOME)

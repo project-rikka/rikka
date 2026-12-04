@@ -3,7 +3,7 @@ mod shelving;
 mod thumbnail;
 mod view;
 
-pub use browser::{Browser, Popup};
+pub use browser::Browser;
 pub use shelving::{Desk, Painter, Painting, Performer, Picture, Reach, Shelving, Thumbnailing};
 pub use thumbnail::variant;
 pub use view::{WIDTH, library};

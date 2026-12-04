@@ -44,6 +44,10 @@ copied = "Copied"
 [widgets.toolbar]
 more = "More"
 
+[widgets.search]
+placeholder = "Search"
+clear = "Clear"
+
 [widgets.unsaved]
 title = "Save changes to “{name}”?"
 body = "Your changes will be lost if you don’t save them."
