@@ -4,6 +4,7 @@ use crate::config::aliases::Aliases;
 use crate::config::environment::Environment;
 use crate::config::glob::Glob;
 use crate::config::loader::Loader;
+use crate::discovery::Witness;
 use crate::report::LoadProblem;
 
 #[derive(Debug, Default)]
@@ -12,6 +13,8 @@ pub(crate) struct Fontconfig {
     pub(crate) accept: Vec<Glob>,
     pub(crate) reject: Vec<Glob>,
     pub(crate) aliases: Aliases,
+    pub(crate) witnesses: Vec<Witness>,
+    pub(crate) uses_cwd: bool,
 }
 
 impl Fontconfig {
@@ -22,6 +25,14 @@ impl Fontconfig {
     ) -> Self {
         let mut loader = Loader::new(environment, problems);
         loader.load_main(file);
+        loader.finish()
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn load_main(environment: &Environment, problems: &mut Vec<LoadProblem>) -> Self {
+        let mut loader = Loader::new(environment, problems);
+        let file = loader.main_config();
+        loader.load_main(&file);
         loader.finish()
     }
 

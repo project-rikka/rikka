@@ -23,6 +23,7 @@ fn main() {
             0,
             "the warm load rescanned files"
         );
+        eprintln!("warm discovery: {:?}", warm.report().discovery);
         drop(warm);
         sample.repeat("warm, median of 5 loads", 5, || Catalog::load(&config));
     });

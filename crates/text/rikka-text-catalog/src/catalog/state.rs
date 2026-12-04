@@ -45,11 +45,11 @@ impl Catalog {
     pub fn load(config: &CatalogConfig) -> Self {
         let Loaded {
             faces,
-            fontconfig,
+            aliases,
             report,
         } = load(config);
         let families = FamilyTable::build(&faces);
-        let generics = Generics::build(&families, &fontconfig.aliases);
+        let generics = Generics::build(&families, &aliases);
         let default_family = default_family(&faces, &families);
         Self {
             fonts: faces.iter().map(|_| OnceLock::new()).collect(),
@@ -60,7 +60,7 @@ impl Catalog {
             fallbacks: ShardedCache::new(),
             codepoints: OnceLock::new(),
             script_faces: RwLock::default(),
-            aliases: fontconfig.aliases,
+            aliases,
             default_family,
             locale: config.locale,
             report,

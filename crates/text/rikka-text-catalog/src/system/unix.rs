@@ -9,7 +9,7 @@ use crate::system::SystemFonts;
 
 pub(crate) fn fonts(environment: &Environment, problems: &mut Vec<LoadProblem>) -> SystemFonts {
     SystemFonts {
-        fontconfig: Fontconfig::load(&environment.main_config(), environment, problems),
+        fontconfig: Fontconfig::load_main(environment, problems),
         ..SystemFonts::default()
     }
 }

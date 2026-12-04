@@ -3,9 +3,11 @@ use std::path::PathBuf;
 use rikka_file_format::{BinaryFormat, DecodeError, Reader, Writer};
 use rikka_text_font::Tag;
 
+use crate::config::Alias;
 use crate::coverage::{PAGE_COUNT, Page};
-use crate::discovery::FileStamp;
+use crate::discovery::{FileStamp, Witness};
 use crate::face::{Axis, AxisRange, ColorFormats, FaceRecord, Slope};
+use crate::index::snapshot::{Listed, Snapshot};
 use crate::index::{checksum, path};
 
 const FORMAT: BinaryFormat = BinaryFormat::new("font index", *b"RKFONTIX");
@@ -14,6 +16,11 @@ const FILE_BYTES: usize = 40;
 const FACE_BYTES: usize = 50;
 const AXIS_BYTES: usize = 17;
 const COVERAGE_BYTES: usize = 6;
+const SNAPSHOT_BYTES: usize = 21;
+const WITNESS_BYTES: usize = 5;
+const ALIAS_BYTES: usize = 16;
+const LISTED_BYTES: usize = 5;
+const NAME_BYTES: usize = 4;
 
 const UPRIGHT: u8 = 1;
 const ITALIC: u8 = 2;
@@ -27,6 +34,7 @@ const SVG: u8 = 8;
 pub(crate) struct IndexContents {
     pub(crate) pages: Vec<Page>,
     pub(crate) files: Vec<IndexedFile>,
+    pub(crate) snapshots: Vec<Snapshot>,
 }
 
 #[derive(Debug)]
@@ -52,18 +60,75 @@ pub(crate) fn encode(contents: &IndexContents) -> Vec<u8> {
     writer.count32(files.len());
     for (path, file) in files {
         writer.bytes(path);
-        let stamp = &file.stamp;
-        writer.put(&stamp.size);
-        writer.put(&stamp.modified);
-        writer.put(&stamp.modified_nanos);
-        writer.put(&stamp.inode);
-        writer.put(&stamp.device);
+        encode_stamp(&mut writer, &file.stamp);
         writer.count32(file.faces.len());
         for face in &file.faces {
             encode_face(&mut writer, face);
         }
     }
+    let snapshots: Vec<&Snapshot> = contents
+        .snapshots
+        .iter()
+        .filter(|snapshot| encodable(snapshot))
+        .collect();
+    writer.count32(snapshots.len());
+    for snapshot in snapshots {
+        encode_snapshot(&mut writer, snapshot);
+    }
     checksum::seal(bytes)
+}
+
+fn encode_stamp(writer: &mut Writer<'_>, stamp: &FileStamp) {
+    writer.put(&stamp.size);
+    writer.put(&stamp.modified);
+    writer.put(&stamp.modified_nanos);
+    writer.put(&stamp.inode);
+    writer.put(&stamp.device);
+}
+
+fn encodable(snapshot: &Snapshot) -> bool {
+    snapshot.cwd.iter().all(|cwd| path::encode(cwd).is_some())
+        && snapshot
+            .witnesses
+            .iter()
+            .all(|witness| path::encode(&witness.path).is_some())
+        && snapshot
+            .files
+            .iter()
+            .all(|listed| path::encode(&listed.path).is_some())
+}
+
+fn encoded(path: &std::path::Path) -> &[u8] {
+    path::encode(path).unwrap_or_default()
+}
+
+fn encode_snapshot(writer: &mut Writer<'_>, snapshot: &Snapshot) {
+    writer.bytes(&snapshot.key);
+    writer.put(&snapshot.cwd.is_some());
+    writer.bytes(snapshot.cwd.as_deref().map_or(&[][..], encoded));
+    writer.count32(snapshot.witnesses.len());
+    for witness in &snapshot.witnesses {
+        writer.bytes(encoded(&witness.path));
+        writer.put(&witness.stamp.is_some());
+        if let Some(stamp) = &witness.stamp {
+            encode_stamp(writer, stamp);
+        }
+    }
+    writer.count32(snapshot.aliases.len());
+    for (family, alias) in &snapshot.aliases {
+        writer.str(family);
+        for names in [&alias.prefer, &alias.accept, &alias.default] {
+            writer.count32(names.len());
+            for name in names {
+                writer.str(name);
+            }
+        }
+    }
+    writer.count32(snapshot.files.len());
+    for listed in &snapshot.files {
+        writer.bytes(encoded(&listed.path));
+        writer.put(&listed.sealed);
+    }
 }
 
 fn encode_face(writer: &mut Writer<'_>, face: &FaceRecord) {
@@ -138,21 +203,85 @@ fn decode_contents(reader: &mut Reader<'_>) -> Result<IndexContents, DecodeError
     let mut files = Vec::with_capacity(file_count);
     for _ in 0..file_count {
         let path = path::decode(reader.bytes()?)?;
-        let stamp = FileStamp {
-            size: reader.get()?,
-            modified: reader.get()?,
-            modified_nanos: reader.get()?,
-            inode: reader.get()?,
-            device: reader.get()?,
-        };
+        let stamp = decode_stamp(reader)?;
         let face_count = reader.count32(FACE_BYTES)?;
         let faces = (0..face_count)
             .map(|_| decode_face(reader, pages.len()))
             .collect::<Result<Vec<_>, _>>()?;
         files.push(IndexedFile { path, stamp, faces });
     }
+    let snapshot_count = reader.count32(SNAPSHOT_BYTES)?;
+    let snapshots = (0..snapshot_count)
+        .map(|_| decode_snapshot(reader))
+        .collect::<Result<Vec<_>, _>>()?;
     reader.finish()?;
-    Ok(IndexContents { pages, files })
+    Ok(IndexContents {
+        pages,
+        files,
+        snapshots,
+    })
+}
+
+fn decode_stamp(reader: &mut Reader<'_>) -> Result<FileStamp, DecodeError> {
+    Ok(FileStamp {
+        size: reader.get()?,
+        modified: reader.get()?,
+        modified_nanos: reader.get()?,
+        inode: reader.get()?,
+        device: reader.get()?,
+    })
+}
+
+fn decode_snapshot(reader: &mut Reader<'_>) -> Result<Snapshot, DecodeError> {
+    let key = reader.bytes()?.to_vec();
+    let has_cwd: bool = reader.get()?;
+    let cwd = path::decode(reader.bytes()?)?;
+    let witness_count = reader.count32(WITNESS_BYTES)?;
+    let witnesses = (0..witness_count)
+        .map(|_| {
+            let path = path::decode(reader.bytes()?)?;
+            let present: bool = reader.get()?;
+            let stamp = match present {
+                true => Some(decode_stamp(reader)?),
+                false => None,
+            };
+            Ok(Witness { path, stamp })
+        })
+        .collect::<Result<Vec<_>, DecodeError>>()?;
+    let alias_count = reader.count32(ALIAS_BYTES)?;
+    let aliases = (0..alias_count)
+        .map(|_| {
+            let family = reader.str()?.to_owned();
+            let mut names = || {
+                let count = reader.count32(NAME_BYTES)?;
+                (0..count)
+                    .map(|_| reader.str().map(str::to_owned))
+                    .collect::<Result<Vec<_>, _>>()
+            };
+            let alias = Alias {
+                prefer: names()?,
+                accept: names()?,
+                default: names()?,
+            };
+            Ok((family, alias))
+        })
+        .collect::<Result<Vec<_>, DecodeError>>()?;
+    let listed_count = reader.count32(LISTED_BYTES)?;
+    let files = (0..listed_count)
+        .map(|_| {
+            Ok(Listed {
+                path: path::decode(reader.bytes()?)?,
+                sealed: reader.get()?,
+            })
+        })
+        .collect::<Result<Vec<_>, DecodeError>>()?;
+    Ok(Snapshot {
+        key,
+        cwd: has_cwd.then_some(cwd),
+        witnesses,
+        aliases,
+        files,
+    })
 }
 
 fn decode_face(reader: &mut Reader<'_>, page_count: usize) -> Result<FaceRecord, DecodeError> {

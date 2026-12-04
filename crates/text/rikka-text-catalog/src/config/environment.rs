@@ -4,8 +4,6 @@ use std::path::{Path, PathBuf};
 const SYSTEM_CONFIG_DIRS: &[&str] = &["/etc/fonts"];
 #[cfg(windows)]
 const SYSTEM_CONFIG_DIRS: &[&str] = &[];
-#[cfg(unix)]
-const DEFAULT_CONFIG_NAME: &str = "fonts.conf";
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Environment {
@@ -38,28 +36,6 @@ impl Environment {
             config_file: set("FONTCONFIG_FILE").map(PathBuf::from),
             config_path,
         }
-    }
-
-    #[cfg(unix)]
-    pub(crate) fn main_config(&self) -> PathBuf {
-        let name = self
-            .config_file
-            .clone()
-            .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_NAME));
-        self.find_config(&name).unwrap_or(name)
-    }
-
-    pub(crate) fn find_config(&self, name: &Path) -> Option<PathBuf> {
-        if let Some(expanded) = self.expand_home(name) {
-            return Some(expanded);
-        }
-        if name.is_absolute() {
-            return Some(name.to_owned());
-        }
-        self.config_path
-            .iter()
-            .map(|dir| dir.join(name))
-            .find(|candidate| candidate.exists())
     }
 
     pub(crate) fn expand_home(&self, path: &Path) -> Option<PathBuf> {

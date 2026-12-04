@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config::Fontconfig;
 use crate::discovery::stamp::FileStamp;
+use crate::discovery::witness::Witness;
 
 const FONT_EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
 
@@ -13,16 +14,18 @@ pub(crate) struct FontPath {
     pub(crate) stamp: FileStamp,
 }
 
-pub(crate) fn font_files(
-    files: &[PathBuf],
-    dirs: &[PathBuf],
-    config: &Fontconfig,
-) -> Vec<FontPath> {
+#[derive(Debug, Default)]
+pub(crate) struct Found {
+    pub(crate) files: Vec<FontPath>,
+    pub(crate) folders: Vec<Witness>,
+}
+
+pub(crate) fn font_files(files: &[PathBuf], dirs: &[PathBuf], config: &Fontconfig) -> Found {
     let mut walk = Walk {
         config,
         visited_dirs: HashSet::new(),
         seen_files: HashSet::new(),
-        found: Vec::new(),
+        found: Found::default(),
     };
     for file in files {
         if let Ok(metadata) = std::fs::metadata(file)
@@ -41,18 +44,18 @@ struct Walk<'a> {
     config: &'a Fontconfig,
     visited_dirs: HashSet<(u64, u64)>,
     seen_files: HashSet<(u64, u64)>,
-    found: Vec<FontPath>,
+    found: Found,
 }
 
 impl Walk<'_> {
     fn dir(&mut self, dir: &Path) {
-        let Ok(metadata) = std::fs::metadata(dir) else {
-            return;
-        };
-        if !metadata.is_dir() {
+        let (witness, metadata) = Witness::observe(dir);
+        let stamp = witness.stamp;
+        self.found.folders.push(witness);
+        if !metadata.is_some_and(|metadata| metadata.is_dir()) {
             return;
         }
-        let Ok(stamp) = FileStamp::of_path(dir, &metadata) else {
+        let Some(stamp) = stamp else {
             return;
         };
         if !self.visited_dirs.insert(stamp.identity()) {
@@ -79,7 +82,8 @@ impl Walk<'_> {
                         continue;
                     }
                     Ok(target) if target.is_file() => self.file(path, &target),
-                    _ => {}
+                    Ok(target) => self.found.folders.push(Witness::of(&path, &target)),
+                    Err(_) => self.found.folders.push(Witness { path, stamp: None }),
                 }
             } else if file_type.is_file()
                 && let Ok(metadata) = entry.metadata()
@@ -97,7 +101,7 @@ impl Walk<'_> {
             return;
         };
         if self.seen_files.insert(stamp.identity()) {
-            self.found.push(FontPath { path, stamp });
+            self.found.files.push(FontPath { path, stamp });
         }
     }
 }

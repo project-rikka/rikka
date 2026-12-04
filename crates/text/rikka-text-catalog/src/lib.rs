@@ -23,5 +23,5 @@ pub use family::Family;
 pub use locale::Locale;
 pub use matching::FaceMatch;
 pub use query::Query;
-pub use report::{LoadProblem, LoadReport};
+pub use report::{Discovery, LoadProblem, LoadReport};
 pub use style::{FontStyle, Weight, Width};

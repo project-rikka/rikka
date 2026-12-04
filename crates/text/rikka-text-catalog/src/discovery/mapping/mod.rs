@@ -12,7 +12,11 @@ use std::ptr::NonNull;
 use std::sync::OnceLock;
 
 #[cfg(unix)]
+pub(crate) use unix::sealed;
+#[cfg(unix)]
 use unix::{map, mappable, unmap};
+#[cfg(windows)]
+pub(crate) use windows::sealed;
 #[cfg(windows)]
 use windows::{map, mappable, unmap};
 

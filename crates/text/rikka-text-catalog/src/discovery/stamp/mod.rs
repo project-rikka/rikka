@@ -3,6 +3,8 @@ mod unix;
 #[cfg(windows)]
 mod windows;
 
+use std::time::Duration;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct FileStamp {
     pub(crate) size: u64,
@@ -22,5 +24,13 @@ impl FileStamp {
 
     pub(crate) fn identity(&self) -> (u64, u64) {
         (self.device, self.inode)
+    }
+
+    pub(crate) fn modified_before(&self, moment: Duration) -> bool {
+        let at = Duration::new(
+            u64::try_from(self.modified).unwrap_or(0),
+            self.modified_nanos,
+        );
+        self.modified < 0 || at < moment
     }
 }
