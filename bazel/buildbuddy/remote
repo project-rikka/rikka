@@ -15,8 +15,11 @@ export GIT_REPO_DEFAULT_BRANCH=main
 script="bazel/buildbuddy/runner -- bazel$(printf ' %q' "$@")"
 
 cd "$workspace"
-exec bb remote \
+bb remote \
     --runner_exec_properties=EstimatedCPU=8 \
-    --runner_exec_properties=EstimatedMemory=16GB \
+    --runner_exec_properties=EstimatedMemory=8GB \
     --runner_exec_properties=EstimatedFreeDiskBytes=60GB \
-    --script="$script"
+    --runner_exec_properties=remote-snapshot-save-policy=always \
+    --runner_exec_properties=snapshot-read-policy=newest \
+    --script="$script" |
+    sed -u -e '/^Checking patch /d' -e '/^Applied patch /d'

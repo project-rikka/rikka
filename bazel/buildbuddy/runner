@@ -30,6 +30,8 @@ http-connections = 64
 max-substitution-jobs = 64
 EOF
 
+export RIKKA_BAZEL_USER_ROOT="$HOME/.cache/bazel/rikka"
+
 cd "$workspace"
 git add --intent-to-add --all
 exec nix develop "$workspace" --command "$@"

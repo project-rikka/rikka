@@ -3,14 +3,48 @@ set -euo pipefail
 
 workspace="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-if [ "${1:-}" = remote ]; then
-    shift
-    exec "$workspace/bazel/buildbuddy/remote" "$@"
-fi
+needs_this_machine() {
+    local argument
+    case "${1:-}" in
+        build | test) ;;
+        *) return 0 ;;
+    esac
+    for argument in "$@"; do
+        case "$argument" in
+            --config=full | --config=machine | --config=bench | --config=local | --config=cache) return 0 ;;
+            --remote_download_* | --profile=* | --*_file=* | --run_under=*) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+on_a_runner() {
+    [ -n "${BUILDBUDDY_CI_RUNNER_ROOT_DIR:-}" ]
+}
+
+place=
+case "${1:-}" in
+    remote | local)
+        place=$1
+        shift
+        ;;
+esac
 
 execution=local
 if "$workspace/bazel/buildbuddy/api-key" >/dev/null 2>&1; then
     execution=remote
+fi
+
+if [ -z "$place" ]; then
+    place=local
+    if [ "$execution" = remote ] && ! on_a_runner && [ -z "${CARGO_BAZEL_REPIN:-}" ] &&
+        type -P bb >/dev/null && ! needs_this_machine "$@"; then
+        place=remote
+    fi
+fi
+
+if [ "$place" = remote ]; then
+    exec "$workspace/bazel/buildbuddy/remote" "$@"
 fi
 
 selection="common --config=$execution"
@@ -20,6 +54,10 @@ if [ ! -r "$rc" ] || [ "$(<"$rc")" != "$selection" ]; then
     staged="$(mktemp "$rc.XXXXXX")"
     printf '%s\n' "$selection" >"$staged"
     mv -f "$staged" "$rc"
+fi
+
+if [ -n "${RIKKA_BAZEL_USER_ROOT:-}" ]; then
+    set -- --output_user_root="$RIKKA_BAZEL_USER_ROOT" "$@"
 fi
 
 exec "$BAZEL_REAL" "$@"
