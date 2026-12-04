@@ -75,11 +75,7 @@ impl Widget for Radio {
     }
 
     fn surroundings(&self, env: &mut Env) {
-        let theme = rikka_ui::theme();
-        env.font_size = self.size.font_size(&theme);
-        if !self.enabled {
-            env.text_color = theme.disabled(env.text_color);
-        }
+        choice::surroundings(env, self.size, self.enabled);
     }
 
     fn paint(&self, state: &mut RadioState, ctx: &mut PaintCtx<'_>) {

@@ -7,10 +7,7 @@ fn key() -> [u8; KEY_LEN] {
 }
 
 fn hex(text: &str) -> Vec<u8> {
-    (0..text.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap())
-        .collect()
+    rikka_types::hex::decode(text).unwrap()
 }
 
 fn opus(payload: &[u8]) -> Vec<u8> {

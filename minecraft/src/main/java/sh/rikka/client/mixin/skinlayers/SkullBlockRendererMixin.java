@@ -12,9 +12,7 @@ import net.minecraft.client.renderer.blockentity.state.SkullBlockRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.block.SkullBlock;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import net.minecraft.world.phys.Vec3;
@@ -51,11 +49,11 @@ abstract class SkullBlockRendererMixin {
 		ModelFeatureRenderer.@Nullable CrumblingOverlay breakProgress,
 		CallbackInfo callback
 	) {
-		Identifier texture = null;
-		if (state.skullType == SkullBlock.Types.PLAYER && SkinLayerHooks.isActive()) {
-			ResolvableProfile profile = blockEntity.getOwnerProfile();
-			texture = profile != null ? this.playerSkinRenderCache.getOrDefault(profile).playerSkin().body().texturePath() : DefaultPlayerSkin.getDefaultTexture();
-		}
+		Identifier texture = SkinLayerHooks.playerSkullTexture(
+			state.skullType == SkullBlock.Types.PLAYER,
+			this.playerSkinRenderCache,
+			blockEntity.getOwnerProfile()
+		);
 		((SkullTexture) (Object) state).rikka$skullTexture(texture);
 	}
 

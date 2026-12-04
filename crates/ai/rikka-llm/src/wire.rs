@@ -13,7 +13,7 @@ pub use crate::responses::{Responses, ResponsesDialect};
 pub use crate::transport::{Authorize, Transport, client, count_of, text_of};
 
 pub mod random {
-    pub use crate::random::{bytes, hex, uuid};
+    pub use crate::random::{bytes, uuid};
 }
 
 pub mod listing {

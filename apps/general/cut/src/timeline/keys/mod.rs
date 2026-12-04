@@ -120,18 +120,12 @@ impl Keys {
         modifiers: Modifiers,
         ctx: &mut EventCtx<'_>,
     ) {
-        let end = self.project.end();
-        let offset = delta.offset();
-        if modifiers.control || modifiers.alt {
-            self.scale.zoom_notches(delta, local.x);
-        } else if modifiers.shift {
-            self.scale.scroll_by(offset.y + offset.x, end);
-        } else if offset.x != 0.0 {
-            self.scale.scroll_by(offset.x, end);
-        } else {
-            return;
+        if self
+            .scale
+            .wheel(delta, modifiers, local.x, self.project.end())
+        {
+            ctx.set_handled();
         }
-        ctx.set_handled();
     }
 }
 

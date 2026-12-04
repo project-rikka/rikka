@@ -1,5 +1,5 @@
 use rikka_types::{Rect, RoundedRect};
-use rikka_ui::{Align, Inset, Layout, Length, PaintCtx, Style};
+use rikka_ui::{Align, Env, Inset, Layout, Length, PaintCtx, Style};
 
 use crate::control::ControlSize;
 use crate::controls::press::Press;
@@ -20,6 +20,14 @@ pub(crate) fn layout(size: ControlSize, props: &Style) -> Layout {
         ))
         .min_height(Length::px(size.height()))
         .with(props)
+}
+
+pub(crate) fn surroundings(env: &mut Env, size: ControlSize, enabled: bool) {
+    let theme = rikka_ui::theme();
+    env.font_size = size.font_size(&theme);
+    if !enabled {
+        env.text_color = theme.disabled(env.text_color);
+    }
 }
 
 pub(crate) fn paint_row(

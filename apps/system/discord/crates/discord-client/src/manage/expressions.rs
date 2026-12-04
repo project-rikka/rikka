@@ -4,6 +4,7 @@ use discord_core::{
 };
 use discord_translate as translate;
 use discord_wire as wire;
+use rikka_net::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -27,15 +28,10 @@ fn sound_emoji(emoji: Option<&Emoji>) -> (Value, Value) {
 
 impl Client {
     pub async fn space_emojis(&self, space: &SpaceId) -> discord_core::Result<Vec<SpaceEmoji>> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let emojis: Vec<wire::Emoji> = session
-                .rest()
-                .get(format!("/guilds/{space}/emojis"))
-                .parse()
-                .await?;
-            Ok(emojis.iter().filter_map(translate::space_emoji).collect())
-        })
+        self.fetch(
+            format!("/guilds/{space}/emojis"),
+            |emojis: Vec<wire::Emoji>| emojis.iter().filter_map(translate::space_emoji).collect(),
+        )
         .await
     }
 
@@ -44,21 +40,21 @@ impl Client {
         space: &SpaceId,
         draft: EmojiDraft,
     ) -> discord_core::Result<SpaceEmoji> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let emoji: wire::Emoji = session
-                .rest()
-                .post(format!("/guilds/{space}/emojis"))
-                .json(json!({
-                    "name": draft.name,
-                    "image": data_uri(&draft.image.mime, &draft.image.bytes),
-                    "roles": [],
-                }))
-                .parse()
-                .await?;
-            translate::space_emoji(&emoji)
-                .ok_or_else(|| Error::Unreadable("Discord answered with an unnamed emoji".into()))
-        })
+        let body = json!({
+            "name": draft.name,
+            "image": data_uri(&draft.image.mime, &draft.image.bytes),
+            "roles": [],
+        });
+        self.exchange(
+            Method::POST,
+            format!("/guilds/{space}/emojis"),
+            move |request| request.json(body),
+            |emoji: wire::Emoji| {
+                translate::space_emoji(&emoji).ok_or_else(|| {
+                    Error::Unreadable("Discord answered with an unnamed emoji".into())
+                })
+            },
+        )
         .await
     }
 
@@ -69,40 +65,23 @@ impl Client {
         name: &str,
         roles: Vec<RoleId>,
     ) -> discord_core::Result<()> {
-        let (space, emoji, name) = (space.to_string(), emoji.to_string(), name.to_owned());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/emojis/{emoji}"))
-                .json(json!({ "name": name, "roles": snowflakes(&roles) }))
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}/emojis/{emoji}"),
+            json!({ "name": name, "roles": snowflakes(&roles) }),
+        )
         .await
     }
 
     pub async fn delete_emoji(&self, space: &SpaceId, emoji: &EmojiId) -> discord_core::Result<()> {
-        let (space, emoji) = (space.to_string(), emoji.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/guilds/{space}/emojis/{emoji}"))
-                .done()
-                .await
-        })
-        .await
+        self.remove(format!("/guilds/{space}/emojis/{emoji}")).await
     }
 
     pub async fn space_stickers(&self, space: &SpaceId) -> discord_core::Result<Vec<SpaceSticker>> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let stickers: Vec<wire::Sticker> = session
-                .rest()
-                .get(format!("/guilds/{space}/stickers"))
-                .parse()
-                .await?;
-            Ok(stickers.iter().map(translate::space_sticker).collect())
-        })
+        self.fetch(
+            format!("/guilds/{space}/stickers"),
+            |stickers: Vec<wire::Sticker>| stickers.iter().map(translate::space_sticker).collect(),
+        )
         .await
     }
 
@@ -111,29 +90,25 @@ impl Client {
         space: &SpaceId,
         draft: StickerDraft,
     ) -> discord_core::Result<SpaceSticker> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let fields = vec![
-                ("name".to_owned(), FormField::Text(draft.name)),
-                ("description".to_owned(), FormField::Text(draft.description)),
-                ("tags".to_owned(), FormField::Text(draft.tags)),
-                (
-                    "file".to_owned(),
-                    FormField::File {
-                        name: draft.file_name,
-                        mime: draft.mime,
-                        bytes: rikka_net::Bytes::copy_from_slice(&draft.bytes),
-                    },
-                ),
-            ];
-            let sticker: wire::Sticker = session
-                .rest()
-                .post(format!("/guilds/{space}/stickers"))
-                .form(fields)
-                .parse()
-                .await?;
-            Ok(translate::space_sticker(&sticker))
-        })
+        let fields = vec![
+            ("name".to_owned(), FormField::Text(draft.name)),
+            ("description".to_owned(), FormField::Text(draft.description)),
+            ("tags".to_owned(), FormField::Text(draft.tags)),
+            (
+                "file".to_owned(),
+                FormField::File {
+                    name: draft.file_name,
+                    mime: draft.mime,
+                    bytes: rikka_net::Bytes::copy_from_slice(&draft.bytes),
+                },
+            ),
+        ];
+        self.exchange(
+            Method::POST,
+            format!("/guilds/{space}/stickers"),
+            move |request| request.form(fields),
+            |sticker: wire::Sticker| Ok(translate::space_sticker(&sticker)),
+        )
         .await
     }
 
@@ -145,16 +120,11 @@ impl Client {
         description: &str,
         tags: &str,
     ) -> discord_core::Result<()> {
-        let (space, sticker) = (space.to_string(), sticker.to_string());
-        let body = json!({ "name": name, "description": description, "tags": tags });
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/stickers/{sticker}"))
-                .json(body)
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}/stickers/{sticker}"),
+            json!({ "name": name, "description": description, "tags": tags }),
+        )
         .await
     }
 
@@ -163,27 +133,15 @@ impl Client {
         space: &SpaceId,
         sticker: &StickerId,
     ) -> discord_core::Result<()> {
-        let (space, sticker) = (space.to_string(), sticker.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/guilds/{space}/stickers/{sticker}"))
-                .done()
-                .await
-        })
-        .await
+        self.remove(format!("/guilds/{space}/stickers/{sticker}"))
+            .await
     }
 
     pub async fn space_sounds(&self, space: &SpaceId) -> discord_core::Result<Vec<SpaceSound>> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let sounds: Sounds = session
-                .rest()
-                .get(format!("/guilds/{space}/soundboard-sounds"))
-                .parse()
-                .await?;
-            Ok(sounds.items.iter().map(translate::space_sound).collect())
-        })
+        self.fetch(
+            format!("/guilds/{space}/soundboard-sounds"),
+            |sounds: Sounds| sounds.items.iter().map(translate::space_sound).collect(),
+        )
         .await
     }
 
@@ -192,23 +150,19 @@ impl Client {
         space: &SpaceId,
         draft: SoundDraft,
     ) -> discord_core::Result<SpaceSound> {
-        let space = space.to_string();
         let (emoji_id, emoji_name) = sound_emoji(draft.emoji.as_ref());
-        self.work(move |session| async move {
-            let sound: wire::Sound = session
-                .rest()
-                .post(format!("/guilds/{space}/soundboard-sounds"))
-                .json(json!({
-                    "name": draft.name,
-                    "sound": data_uri(&draft.mime, &draft.bytes),
-                    "volume": draft.volume,
-                    "emoji_id": emoji_id,
-                    "emoji_name": emoji_name,
-                }))
-                .parse()
-                .await?;
-            Ok(translate::space_sound(&sound))
-        })
+        self.submit(
+            Method::POST,
+            format!("/guilds/{space}/soundboard-sounds"),
+            json!({
+                "name": draft.name,
+                "sound": data_uri(&draft.mime, &draft.bytes),
+                "volume": draft.volume,
+                "emoji_id": emoji_id,
+                "emoji_name": emoji_name,
+            }),
+            |sound: wire::Sound| translate::space_sound(&sound),
+        )
         .await
     }
 
@@ -220,7 +174,6 @@ impl Client {
         volume: f32,
         emoji: Option<Emoji>,
     ) -> discord_core::Result<()> {
-        let (space, sound) = (space.to_string(), sound.to_string());
         let (emoji_id, emoji_name) = sound_emoji(emoji.as_ref());
         let body = json!({
             "name": name,
@@ -228,26 +181,16 @@ impl Client {
             "emoji_id": emoji_id,
             "emoji_name": emoji_name,
         });
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/soundboard-sounds/{sound}"))
-                .json(body)
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}/soundboard-sounds/{sound}"),
+            body,
+        )
         .await
     }
 
     pub async fn delete_sound(&self, space: &SpaceId, sound: &SoundId) -> discord_core::Result<()> {
-        let (space, sound) = (space.to_string(), sound.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/guilds/{space}/soundboard-sounds/{sound}"))
-                .done()
-                .await
-        })
-        .await
+        self.remove(format!("/guilds/{space}/soundboard-sounds/{sound}"))
+            .await
     }
 }

@@ -5,11 +5,12 @@ use discord_core::{
 use discord_translate as translate;
 use discord_wire as wire;
 use discord_wire::{automod_action, onboarding_mode, prompt_kind};
+use rikka_net::Method;
 use serde_json::{Value, json};
 
 use super::snowflakes;
 use crate::client::Client;
-use crate::error::Error;
+use crate::error::{Error, Result};
 
 fn rule_body(rule: &AutomodRule) -> Value {
     let actions: Vec<Value> = rule
@@ -99,17 +100,19 @@ fn onboarding_body(onboarding: &Onboarding) -> Value {
     })
 }
 
+fn automod_rule(rule: wire::AutomodRule) -> Result<AutomodRule> {
+    translate::automod_rule(&rule)
+        .ok_or_else(|| Error::Unreadable("Discord answered with an unknown rule".into()))
+}
+
 impl Client {
     pub async fn automod_rules(&self, space: &SpaceId) -> discord_core::Result<Vec<AutomodRule>> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let rules: Vec<wire::AutomodRule> = session
-                .rest()
-                .get(format!("/guilds/{space}/auto-moderation/rules"))
-                .parse()
-                .await?;
-            Ok(rules.iter().filter_map(translate::automod_rule).collect())
-        })
+        self.fetch(
+            format!("/guilds/{space}/auto-moderation/rules"),
+            |rules: Vec<wire::AutomodRule>| {
+                rules.iter().filter_map(translate::automod_rule).collect()
+            },
+        )
         .await
     }
 
@@ -118,22 +121,23 @@ impl Client {
         space: &SpaceId,
         rule: &AutomodRule,
     ) -> discord_core::Result<AutomodRule> {
-        let space = space.to_string();
+        let (method, path) = match rule.id {
+            Some(id) => (
+                Method::PATCH,
+                format!("/guilds/{space}/auto-moderation/rules/{id}"),
+            ),
+            None => (
+                Method::POST,
+                format!("/guilds/{space}/auto-moderation/rules"),
+            ),
+        };
         let body = rule_body(rule);
-        let id = rule.id;
-        self.work(move |session| async move {
-            let request = match id {
-                Some(id) => session
-                    .rest()
-                    .patch(format!("/guilds/{space}/auto-moderation/rules/{id}")),
-                None => session
-                    .rest()
-                    .post(format!("/guilds/{space}/auto-moderation/rules")),
-            };
-            let saved: wire::AutomodRule = request.json(body).parse().await?;
-            translate::automod_rule(&saved)
-                .ok_or_else(|| Error::Unreadable("Discord answered with an unknown rule".into()))
-        })
+        self.exchange(
+            method,
+            path,
+            move |request| request.json(body),
+            automod_rule,
+        )
         .await
     }
 
@@ -142,15 +146,8 @@ impl Client {
         space: &SpaceId,
         rule: &RuleId,
     ) -> discord_core::Result<()> {
-        let (space, rule) = (space.to_string(), rule.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/guilds/{space}/auto-moderation/rules/{rule}"))
-                .done()
-                .await
-        })
-        .await
+        self.remove(format!("/guilds/{space}/auto-moderation/rules/{rule}"))
+            .await
     }
 
     pub async fn welcome_screen(
@@ -158,15 +155,10 @@ impl Client {
         space: &SpaceId,
         enabled: bool,
     ) -> discord_core::Result<WelcomeScreen> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let screen: wire::WelcomeScreen = session
-                .rest()
-                .get(format!("/guilds/{space}/welcome-screen"))
-                .parse()
-                .await?;
-            Ok(translate::welcome_screen(&screen, enabled))
-        })
+        self.fetch(
+            format!("/guilds/{space}/welcome-screen"),
+            move |screen: wire::WelcomeScreen| translate::welcome_screen(&screen, enabled),
+        )
         .await
     }
 
@@ -175,7 +167,6 @@ impl Client {
         space: &SpaceId,
         screen: &WelcomeScreen,
     ) -> discord_core::Result<()> {
-        let space = space.to_string();
         let channels: Vec<Value> = screen
             .channels
             .iter()
@@ -193,27 +184,19 @@ impl Client {
             "description": screen.description,
             "welcome_channels": channels,
         });
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/welcome-screen"))
-                .json(body)
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}/welcome-screen"),
+            body,
+        )
         .await
     }
 
     pub async fn onboarding(&self, space: &SpaceId) -> discord_core::Result<Onboarding> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let onboarding: wire::Onboarding = session
-                .rest()
-                .get(format!("/guilds/{space}/onboarding"))
-                .parse()
-                .await?;
-            Ok(translate::onboarding(&onboarding))
-        })
+        self.fetch(
+            format!("/guilds/{space}/onboarding"),
+            |onboarding: wire::Onboarding| translate::onboarding(&onboarding),
+        )
         .await
     }
 
@@ -222,60 +205,36 @@ impl Client {
         space: &SpaceId,
         onboarding: &Onboarding,
     ) -> discord_core::Result<Onboarding> {
-        let space = space.to_string();
-        let body = onboarding_body(onboarding);
-        self.work(move |session| async move {
-            let saved: wire::Onboarding = session
-                .rest()
-                .put(format!("/guilds/{space}/onboarding"))
-                .json(body)
-                .parse()
-                .await?;
-            Ok(translate::onboarding(&saved))
-        })
+        self.submit(
+            Method::PUT,
+            format!("/guilds/{space}/onboarding"),
+            onboarding_body(onboarding),
+            |saved: wire::Onboarding| translate::onboarding(&saved),
+        )
         .await
     }
 
     pub async fn widget(&self, space: &SpaceId) -> discord_core::Result<Widget> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let widget: wire::Widget = session
-                .rest()
-                .get(format!("/guilds/{space}/widget"))
-                .parse()
-                .await?;
-            Ok(translate::widget(&widget))
+        self.fetch(format!("/guilds/{space}/widget"), |widget: wire::Widget| {
+            translate::widget(&widget)
         })
         .await
     }
 
     pub async fn save_widget(&self, space: &SpaceId, widget: &Widget) -> discord_core::Result<()> {
-        let space = space.to_string();
         let body = json!({
             "enabled": widget.enabled,
             "channel_id": widget.channel.map(|id| id.to_string()),
         });
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/widget"))
-                .json(body)
-                .done()
-                .await
-        })
-        .await
+        self.command(Method::PATCH, format!("/guilds/{space}/widget"), body)
+            .await
     }
 
     pub async fn templates(&self, space: &SpaceId) -> discord_core::Result<Vec<Template>> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let templates: Vec<wire::Template> = session
-                .rest()
-                .get(format!("/guilds/{space}/templates"))
-                .parse()
-                .await?;
-            Ok(templates.iter().map(translate::template).collect())
-        })
+        self.fetch(
+            format!("/guilds/{space}/templates"),
+            |templates: Vec<wire::Template>| templates.iter().map(translate::template).collect(),
+        )
         .await
     }
 
@@ -285,17 +244,12 @@ impl Client {
         name: &str,
         description: &str,
     ) -> discord_core::Result<Template> {
-        let space = space.to_string();
-        let body = json!({ "name": name.trim(), "description": description.trim() });
-        self.work(move |session| async move {
-            let template: wire::Template = session
-                .rest()
-                .post(format!("/guilds/{space}/templates"))
-                .json(body)
-                .parse()
-                .await?;
-            Ok(translate::template(&template))
-        })
+        self.submit(
+            Method::POST,
+            format!("/guilds/{space}/templates"),
+            json!({ "name": name.trim(), "description": description.trim() }),
+            |template: wire::Template| translate::template(&template),
+        )
         .await
     }
 
@@ -304,53 +258,34 @@ impl Client {
         space: &SpaceId,
         code: &str,
     ) -> discord_core::Result<Template> {
-        let (space, code) = (space.to_string(), code.to_owned());
-        self.work(move |session| async move {
-            let template: wire::Template = session
-                .rest()
-                .put(format!("/guilds/{space}/templates/{code}"))
-                .parse()
-                .await?;
-            Ok(translate::template(&template))
-        })
+        self.exchange(
+            Method::PUT,
+            format!("/guilds/{space}/templates/{code}"),
+            |request| request,
+            |template: wire::Template| Ok(translate::template(&template)),
+        )
         .await
     }
 
     pub async fn delete_template(&self, space: &SpaceId, code: &str) -> discord_core::Result<()> {
-        let (space, code) = (space.to_string(), code.to_owned());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/guilds/{space}/templates/{code}"))
-                .done()
-                .await
-        })
-        .await
+        self.remove(format!("/guilds/{space}/templates/{code}"))
+            .await
     }
 
     pub async fn vanity(&self, space: &SpaceId) -> discord_core::Result<Vanity> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let vanity: wire::Vanity = session
-                .rest()
-                .get(format!("/guilds/{space}/vanity-url"))
-                .parse()
-                .await?;
-            Ok(translate::vanity(&vanity))
-        })
+        self.fetch(
+            format!("/guilds/{space}/vanity-url"),
+            |vanity: wire::Vanity| translate::vanity(&vanity),
+        )
         .await
     }
 
     pub async fn save_vanity(&self, space: &SpaceId, code: &str) -> discord_core::Result<()> {
-        let (space, code) = (space.to_string(), code.trim().to_owned());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/vanity-url"))
-                .json(json!({ "code": code }))
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}/vanity-url"),
+            json!({ "code": code.trim() }),
+        )
         .await
     }
 }

@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
-use rikka_assist::Prepared;
+use rikka_assist::{Error, Prepared, Result};
 use rikka_prompt::{Facts, Prompt};
 use rikka_tool::Function;
 use rikka_tool::{Schema, ToolBuilder, Value};
 
-use crate::error::{Error, Result};
 use crate::ops::{self, Parsed};
 use crate::order::Order;
 use crate::parse;

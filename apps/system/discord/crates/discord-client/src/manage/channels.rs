@@ -5,11 +5,12 @@ use discord_core::{
 use discord_translate as translate;
 use discord_wire as wire;
 use discord_wire::{overwrite_kind, snowflake, video_quality};
+use rikka_net::Method;
 use serde_json::{Value, json};
 
 use super::edits_body;
 use crate::client::{Client, adopt_one};
-use crate::error::Error;
+use crate::error::{Error, Result};
 
 fn edit_entry(edit: &ChannelEdit) -> (&'static str, Value) {
     match edit {
@@ -47,21 +48,22 @@ fn overwrite_body(overwrite: &Overwrite) -> Value {
     })
 }
 
+fn channel_settings(wire: wire::Channel) -> Result<ChannelSettings> {
+    translate::channel_settings(&wire)
+        .ok_or_else(|| Error::Unreadable("Discord answered with an unknown channel".into()))
+}
+
 impl Client {
     pub async fn channel_settings(
         &self,
         channel: &ChannelId,
     ) -> discord_core::Result<ChannelSettings> {
-        let channel = channel.to_string();
-        self.work(move |session| async move {
-            let wire: wire::Channel = session
-                .rest()
-                .get(format!("/channels/{channel}"))
-                .parse()
-                .await?;
-            translate::channel_settings(&wire)
-                .ok_or_else(|| Error::Unreadable("Discord answered with an unknown channel".into()))
-        })
+        self.exchange(
+            Method::GET,
+            format!("/channels/{channel}"),
+            |request| request,
+            channel_settings,
+        )
         .await
     }
 
@@ -70,18 +72,13 @@ impl Client {
         channel: &ChannelId,
         edits: Vec<ChannelEdit>,
     ) -> discord_core::Result<ChannelSettings> {
-        let channel = channel.to_string();
         let body = edits_body(&edits, edit_entry);
-        self.work(move |session| async move {
-            let wire: wire::Channel = session
-                .rest()
-                .patch(format!("/channels/{channel}"))
-                .json(body)
-                .parse()
-                .await?;
-            translate::channel_settings(&wire)
-                .ok_or_else(|| Error::Unreadable("Discord answered with an unknown channel".into()))
-        })
+        self.exchange(
+            Method::PATCH,
+            format!("/channels/{channel}"),
+            move |request| request.json(body),
+            channel_settings,
+        )
         .await
     }
 
@@ -90,18 +87,11 @@ impl Client {
         channel: &ChannelId,
         overwrite: Overwrite,
     ) -> discord_core::Result<()> {
-        let channel = channel.to_string();
-        self.work(move |session| async move {
-            session
-                .rest()
-                .put(format!(
-                    "/channels/{channel}/permissions/{}",
-                    overwrite.target.raw()
-                ))
-                .json(overwrite_body(&overwrite))
-                .done()
-                .await
-        })
+        self.command(
+            Method::PUT,
+            format!("/channels/{channel}/permissions/{}", overwrite.target.raw()),
+            overwrite_body(&overwrite),
+        )
         .await
     }
 
@@ -110,15 +100,8 @@ impl Client {
         channel: &ChannelId,
         target: OverwriteTarget,
     ) -> discord_core::Result<()> {
-        let channel = channel.to_string();
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/channels/{channel}/permissions/{}", target.raw()))
-                .done()
-                .await
-        })
-        .await
+        self.remove(format!("/channels/{channel}/permissions/{}", target.raw()))
+            .await
     }
 
     pub async fn sync_permissions(
@@ -126,15 +109,11 @@ impl Client {
         channel: &ChannelId,
         parent: &ChannelId,
     ) -> discord_core::Result<()> {
-        let (channel, parent) = (channel.to_string(), parent.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/channels/{channel}"))
-                .json(json!({ "parent_id": parent, "lock_permissions": true }))
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/channels/{channel}"),
+            json!({ "parent_id": parent.to_string(), "lock_permissions": true }),
+        )
         .await
     }
 
@@ -214,14 +193,6 @@ impl Client {
     }
 
     pub async fn delete_channel(&self, channel: &ChannelId) -> discord_core::Result<()> {
-        let channel = channel.to_string();
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/channels/{channel}"))
-                .done()
-                .await
-        })
-        .await
+        self.remove(format!("/channels/{channel}")).await
     }
 }

@@ -1,4 +1,3 @@
-mod error;
 mod framing;
 mod masking;
 mod measure;
@@ -14,7 +13,6 @@ mod tool_host;
 mod tools;
 mod vocabulary;
 
-pub use error::{Error, Result};
 pub use framing::{Framing, LONGEST, MAX_PATCHES, MAX_SIDE, PATCH, number};
 pub use masking::{MaskOrder, MaskShape};
 pub use measure::{Statistics, sample_line};

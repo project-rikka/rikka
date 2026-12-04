@@ -19,18 +19,6 @@ static const float GOLDEN_ANGLE = 2.39996323;
 groupshared float3 gathered[THREADS][9];
 groupshared float lowest[THREADS];
 
-void basis(float3 n, out float y[9]) {
-    y[0] = 0.282095;
-    y[1] = 0.488603 * n.y;
-    y[2] = 0.488603 * n.z;
-    y[3] = 0.488603 * n.x;
-    y[4] = 1.092548 * n.x * n.y;
-    y[5] = 1.092548 * n.y * n.z;
-    y[6] = 0.315392 * (3.0 * n.z * n.z - 1.0);
-    y[7] = 1.092548 * n.x * n.z;
-    y[8] = 0.546274 * (n.x * n.x - n.y * n.y);
-}
-
 float band_window(uint band, float narrowing) {
     float x = RIKKA_PI * float(band) * narrowing;
     if (band == 0u || x <= 0.0) {
@@ -45,7 +33,7 @@ float band_window(uint band, float narrowing) {
 
 float3 irradiance(float3 c[9], float3 n, float narrowing) {
     float y[9];
-    basis(n, y);
+    rikka_sh_basis(n, y);
     float first = band_window(1u, narrowing);
     float second = band_window(2u, narrowing);
     float3 result = c[0] * y[0];
@@ -111,7 +99,7 @@ void compute_main(uint local_index: SV_GroupIndex) {
         float3 n = rikka_panorama_to_world(sky, rikka_panorama_direction(uv));
         float3 radiance = rikka_fetch(atlas, int2(rect.xy + at), 0).rgb * solid_angle;
         float y[9];
-        basis(n, y);
+        rikka_sh_basis(n, y);
         [unroll]
         for (uint k = 0u; k < 9u; ++k) {
             sums[k] += radiance * y[k];

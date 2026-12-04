@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use rikka_app::prelude::ScrollDelta;
+use rikka_app::prelude::{Modifiers, ScrollDelta};
 use rikka_timeline::{ScrollExtent, TimeScale, ZoomRange};
 use rikka_ui::Observers;
 
@@ -102,6 +102,26 @@ impl Scale {
 
     pub(crate) fn zoom_notches(&self, delta: ScrollDelta, around: f32) {
         self.update(|scale| scale.zoom_notches(delta.zoom(), around));
+    }
+
+    pub(crate) fn wheel(
+        &self,
+        delta: ScrollDelta,
+        modifiers: Modifiers,
+        around: f32,
+        end: i64,
+    ) -> bool {
+        let offset = delta.offset();
+        if modifiers.control || modifiers.alt {
+            self.zoom_notches(delta, around);
+        } else if modifiers.shift {
+            self.scroll_by(offset.y + offset.x, end);
+        } else if offset.x != 0.0 {
+            self.scroll_by(offset.x, end);
+        } else {
+            return false;
+        }
+        true
     }
 
     pub(crate) fn set_level(&self, level: f32, around: f32) {

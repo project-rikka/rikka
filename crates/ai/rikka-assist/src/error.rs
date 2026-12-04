@@ -20,6 +20,16 @@ pub enum Error {
 
     #[error("failed to prepare the kit's prompts: {0}")]
     Unprepared(String),
+
+    #[error(transparent)]
+    Prompt(#[from] rikka_prompt::Error),
+
+    #[error("cannot declare tool `{name}`")]
+    Declaration {
+        name: String,
+        #[source]
+        source: rikka_tool::Error,
+    },
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

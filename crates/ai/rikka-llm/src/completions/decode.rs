@@ -64,7 +64,10 @@ pub(crate) fn arguments_of(function: &Value) -> String {
 }
 
 pub(crate) fn minted_call_id() -> String {
-    format!("call_{}", random::hex(&random::bytes::<CALL_ID_BYTES>()))
+    format!(
+        "call_{}",
+        rikka_types::hex::encode(random::bytes::<CALL_ID_BYTES>())
+    )
 }
 
 fn collect(

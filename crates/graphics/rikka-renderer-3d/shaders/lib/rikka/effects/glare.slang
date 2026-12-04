@@ -23,6 +23,29 @@ float4 rikka_glare_extract(uint source, int2 pixel, uint2 size, float threshold,
     return float4(sum / max(total, 1e-6), 1.0);
 }
 
+interface IGlareParameters {
+    property float amount { get; }
+    property float threshold { get; }
+    property float knee { get; }
+}
+
+struct RikkaGlarePush<P : IGlareParameters> {
+    P* parameters;
+    uint source;
+    uint target;
+    uint2 size;
+
+    void extract(uint3 id) {
+        if (rikka_effect_outside(id.xy, size) || parameters.amount <= 0.0) {
+            return;
+        }
+        P values = *parameters;
+        int2 pixel = int2(id.xy);
+        rikka_effect_store(target, pixel,
+            rikka_glare_extract(source, pixel, size, values.threshold, values.knee));
+    }
+};
+
 float3 rikka_glare_lod(uint base, uint middle, uint coarse, uint coarsest, float2 uv, float lod) {
     float level = clamp(lod, 0.0, RIKKA_GLARE_DEEPEST);
     uint low = uint(floor(level));

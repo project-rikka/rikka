@@ -252,20 +252,11 @@ fn discord_locale(system: &str) -> String {
 fn random_uuid(mask: Option<[u8; 16]>) -> String {
     let mut bytes = [0u8; 16];
     rand::rng().fill_bytes(&mut bytes);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    rikka_types::uuid::mark_v4(&mut bytes);
     if let Some(mask) = mask {
         for (byte, keep) in bytes.iter_mut().zip(mask) {
             *byte &= keep;
         }
     }
-    let hex = rikka_types::hex::encode(bytes);
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..]
-    )
+    rikka_types::uuid::encode(&bytes)
 }

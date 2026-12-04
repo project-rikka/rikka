@@ -11,9 +11,6 @@ import net.minecraft.client.renderer.entity.layers.CustomHeadLayer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.block.SkullBlock;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
@@ -48,14 +45,9 @@ abstract class CustomHeadLayerMixin {
 		Operation<Void> original,
 		@Local(argsOnly = true) LivingEntityRenderState state
 	) {
-		Identifier texture = null;
-		if (state.wornHeadType == SkullBlock.Types.PLAYER && SkinLayerHooks.isActive()) {
-			ResolvableProfile profile = state.wornHeadProfile;
-			texture = profile != null ? this.playerSkinRenderCache.getOrDefault(profile).playerSkin().body().texturePath() : DefaultPlayerSkin.getDefaultTexture();
-		}
 		SkinLayerHooks.skull(
 			SkullKind.WORN,
-			texture,
+			SkinLayerHooks.playerSkullTexture(state.wornHeadType == SkullBlock.Types.PLAYER, this.playerSkinRenderCache, state.wornHeadProfile),
 			0.0,
 			model,
 			shown -> original.call(animationValue, poseStack, collector, lightCoords, shown, renderType, outlineColor, breakProgress)

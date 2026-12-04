@@ -76,3 +76,36 @@ impl RequestOptions {
         }
     }
 }
+
+macro_rules! request_option_methods {
+    () => {
+        #[must_use]
+        pub fn header<K, V>(mut self, name: K, value: V) -> Self
+        where
+            K: TryInto<::http::HeaderName>,
+            V: TryInto<::http::HeaderValue>,
+        {
+            self.options.header(name, value);
+            self
+        }
+
+        #[must_use]
+        pub fn auth(mut self, auth: $crate::auth::Auth) -> Self {
+            self.options.auth(auth);
+            self
+        }
+
+        #[must_use]
+        pub fn bearer_auth(self, token: impl Into<String>) -> Self {
+            self.auth($crate::auth::Auth::bearer(token))
+        }
+
+        #[must_use]
+        pub fn cancel_token(mut self, token: $crate::cancel::CancelToken) -> Self {
+            self.options.set_cancel(token);
+            self
+        }
+    };
+}
+
+pub(crate) use request_option_methods;

@@ -147,6 +147,13 @@ impl QuantizedNode4 {
 }
 
 #[inline]
+pub(crate) fn occupied_mask(children: &[u32; 4]) -> u32 {
+    (0..4).fold(0, |mask, slot| {
+        mask | (u32::from(children[slot] != EMPTY_CHILD) << slot)
+    })
+}
+
+#[inline]
 pub(crate) fn decode_child(reference: u32) -> Child {
     if reference == EMPTY_CHILD {
         Child::Empty

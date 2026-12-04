@@ -1,14 +1,11 @@
 use std::time::Duration;
 
-use http::{HeaderName, HeaderValue};
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use url::Url;
 
-use crate::auth::Auth;
-use crate::cancel::CancelToken;
 use crate::client::Client;
 use crate::error::{Error, Result};
-use crate::request_options::RequestOptions;
+use crate::request_options::{RequestOptions, request_option_methods};
 use crate::retry::RetryPolicy;
 use crate::websocket::connector::Connector;
 use crate::websocket::handle::SocketHandle;
@@ -47,26 +44,7 @@ impl WebSocketBuilder {
         }
     }
 
-    #[must_use]
-    pub fn header<K, V>(mut self, name: K, value: V) -> Self
-    where
-        K: TryInto<HeaderName>,
-        V: TryInto<HeaderValue>,
-    {
-        self.options.header(name, value);
-        self
-    }
-
-    #[must_use]
-    pub fn auth(mut self, auth: Auth) -> Self {
-        self.options.auth(auth);
-        self
-    }
-
-    #[must_use]
-    pub fn bearer_auth(self, token: impl Into<String>) -> Self {
-        self.auth(Auth::bearer(token))
-    }
+    request_option_methods!();
 
     #[must_use]
     pub fn protocols<I, S>(mut self, protocols: I) -> Self
@@ -121,12 +99,6 @@ impl WebSocketBuilder {
         M: Into<Message>,
     {
         self.on_reconnect = messages.into_iter().map(Into::into).collect();
-        self
-    }
-
-    #[must_use]
-    pub fn cancel_token(mut self, token: CancelToken) -> Self {
-        self.options.set_cancel(token);
         self
     }
 

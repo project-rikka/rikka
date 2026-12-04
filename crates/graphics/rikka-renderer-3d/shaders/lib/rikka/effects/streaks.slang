@@ -11,3 +11,5 @@ struct Parameters {
     [Default(1.0)] [Range(0.0, 4.0)] [Label("knee (EV)")] float knee;
     [Default(1.0, 1.0, 1.0)] [Color] float3 tint;
 };
+
+extension Parameters : IGlareParameters {}

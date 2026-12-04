@@ -1,14 +1,17 @@
 use std::path::PathBuf;
 
 use ade_chat::{Servers, servers};
+use ade_command::Commands;
 use ade_mcp::Hub;
+use ade_skill::Skills;
 use rikka_app::prelude::*;
 use rikka_llm_settings::{LlmSettings, llm_settings};
 
 use crate::project;
-use crate::settings::commands::{self, Commands};
+use crate::settings::catalog::Listing;
+use crate::settings::commands;
 use crate::settings::section::Section;
-use crate::settings::skills::{self, Skills};
+use crate::settings::skills;
 
 #[derive(Debug, Default, State)]
 pub(crate) struct Settings {
@@ -17,8 +20,8 @@ pub(crate) struct Settings {
     llm: Option<LlmSettings>,
     #[state]
     servers: Option<Servers>,
-    skills: Skills,
-    commands: Commands,
+    skills: Listing<Skills>,
+    commands: Listing<Commands>,
 }
 
 impl Settings {
