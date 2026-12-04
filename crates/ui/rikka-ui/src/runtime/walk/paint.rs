@@ -92,7 +92,7 @@ impl Walk<'_> {
         outputs.subtree_opacity = subtree_opacity;
         outputs.subtree_scale = subtree_scale;
         if subtree_scale.is_some() != self.table.has(node, ZOOMED) {
-            self.out.rezoomed = true;
+            self.reorder_around(node);
         }
         match subtree_scale {
             Some(_) => self.table.raise(node, ZOOMED),

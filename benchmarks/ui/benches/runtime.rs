@@ -1,6 +1,10 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+use tracing::span::{Attributes, Id, Record};
+use tracing::{Metadata, Subscriber};
 
 use rikka_gpu::Pixels;
 use rikka_renderer::{Renderer, Scene, SceneFrame, TextureId};
@@ -37,19 +41,23 @@ const IMAGE_SIDE: f32 = 12.0;
 
 const TARGET: &str = "target";
 
+const NESTED_ROW: usize = 50;
+
 #[derive(Clone, Copy, Debug)]
 enum Case {
     AnchorRebuild,
     PlainRebuild,
+    NestedRebuild,
     ImageArrivals,
     HitGrid,
     HitGridFramed,
 }
 
 impl Case {
-    const ALL: [Case; 5] = [
+    const ALL: [Case; 6] = [
         Case::AnchorRebuild,
         Case::PlainRebuild,
+        Case::NestedRebuild,
         Case::ImageArrivals,
         Case::HitGrid,
         Case::HitGridFramed,
@@ -59,6 +67,7 @@ impl Case {
         match self {
             Case::AnchorRebuild => "anchor-rebuild",
             Case::PlainRebuild => "plain-rebuild",
+            Case::NestedRebuild => "nested-rebuild",
             Case::ImageArrivals => "image-arrivals",
             Case::HitGrid => "hit-grid",
             Case::HitGridFramed => "hit-grid-framed",
@@ -67,7 +76,7 @@ impl Case {
 
     fn sizes(self) -> &'static [usize] {
         match self {
-            Case::AnchorRebuild | Case::PlainRebuild => &ROW_COUNTS,
+            Case::AnchorRebuild | Case::PlainRebuild | Case::NestedRebuild => &ROW_COUNTS,
             Case::ImageArrivals => &IMAGE_COUNTS,
             Case::HitGrid | Case::HitGridFramed => &CELL_COUNTS,
         }
@@ -111,23 +120,41 @@ fn shade(index: usize) -> Color {
     Color::rgb((index % 200) as f32 / 255.0, 0.4, 0.6)
 }
 
-fn rows(size: usize, anchored: bool) -> Element {
-    let rows = (0..size).map(|index| {
-        tile(
-            row_of((0..3).map(|cell| tile(Element::empty(), shade(index + cell)).size(4.0, 4.0))),
-            shade(index),
-        )
+#[derive(Clone, Copy, PartialEq)]
+enum Rebuilt {
+    Top,
+    Anchored,
+    Nested,
+}
+
+fn row(index: usize, rebuilt: Rebuilt) -> Element {
+    let mut cells: Vec<Element> = (0..3)
+        .map(|cell| {
+            tile(Element::empty(), shade(index + cell))
+                .size(4.0, 4.0)
+                .any()
+        })
+        .collect();
+    if rebuilt == Rebuilt::Nested && index == NESTED_ROW {
+        cells.push(Rebuilder.any());
+    }
+    tile(row_of(cells), shade(index))
         .height(ROW_HEIGHT)
         .fill_width()
         .any()
-    });
+}
+
+fn rows(size: usize, rebuilt: Rebuilt) -> Element {
     let target = tile(Element::empty(), shade(0))
         .size(40.0, 10.0)
         .build()
         .keyed(TARGET);
-    let mut children: Vec<Element> = vec![target, Rebuilder.any()];
-    children.extend(rows);
-    if anchored {
+    let mut children: Vec<Element> = vec![target];
+    if rebuilt != Rebuilt::Nested {
+        children.push(Rebuilder.any());
+    }
+    children.extend((0..size).map(|index| row(index, rebuilt)));
+    if rebuilt == Rebuilt::Anchored {
         children.push(
             tile(Element::empty(), shade(1))
                 .size(120.0, 60.0)
@@ -168,8 +195,9 @@ fn cells(size: usize, animated: bool) -> Element {
 
 fn shown(shown: &Shown) -> Element {
     match shown.case {
-        Case::AnchorRebuild => rows(shown.size, true),
-        Case::PlainRebuild => rows(shown.size, false),
+        Case::AnchorRebuild => rows(shown.size, Rebuilt::Anchored),
+        Case::PlainRebuild => rows(shown.size, Rebuilt::Top),
+        Case::NestedRebuild => rows(shown.size, Rebuilt::Nested),
         Case::ImageArrivals => images(shown.size),
         Case::HitGrid => cells(shown.size, false),
         Case::HitGridFramed => cells(shown.size, true),
@@ -222,7 +250,7 @@ impl Bench {
 
     fn step(&mut self, case: Case, size: usize, at: usize, textures: &[TextureId]) -> Duration {
         match case {
-            Case::AnchorRebuild | Case::PlainRebuild => {
+            Case::AnchorRebuild | Case::PlainRebuild | Case::NestedRebuild => {
                 let started = Instant::now();
                 self.render();
                 started.elapsed()
@@ -273,13 +301,116 @@ fn textures(renderer: &mut Renderer) -> Vec<TextureId> {
         .collect()
 }
 
-fn run(case: Case, size: usize, frames: usize, textures: &[TextureId]) -> Vec<Duration> {
+static PHASE_LOG: Mutex<PhaseLog> = Mutex::new(PhaseLog {
+    names: Vec::new(),
+    open: Vec::new(),
+    totals: Vec::new(),
+});
+
+struct PhaseLog {
+    names: Vec<&'static str>,
+    open: Vec<(usize, Instant)>,
+    totals: Vec<Duration>,
+}
+
+impl PhaseLog {
+    fn take(&mut self) -> Vec<(&'static str, Duration)> {
+        self.names
+            .iter()
+            .copied()
+            .zip(self.totals.iter_mut().map(std::mem::take))
+            .collect()
+    }
+}
+
+struct Phases;
+
+impl Subscriber for Phases {
+    fn enabled(&self, _: &Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, attributes: &Attributes<'_>) -> Id {
+        let name = attributes.metadata().name();
+        let mut log = PHASE_LOG.lock().expect("phase log");
+        let index = match log.names.iter().position(|known| *known == name) {
+            Some(index) => index,
+            None => {
+                log.names.push(name);
+                log.totals.push(Duration::ZERO);
+                log.names.len() - 1
+            }
+        };
+        Id::from_u64(index as u64 + 1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn event(&self, _: &tracing::Event<'_>) {}
+
+    fn enter(&self, span: &Id) {
+        let mut log = PHASE_LOG.lock().expect("phase log");
+        log.open
+            .push((span.into_u64() as usize - 1, Instant::now()));
+    }
+
+    fn exit(&self, _: &Id) {
+        let mut log = PHASE_LOG.lock().expect("phase log");
+        if let Some((index, entered)) = log.open.pop() {
+            log.totals[index] += entered.elapsed();
+        }
+    }
+}
+
+#[derive(Default)]
+struct PhaseSamples {
+    samples: Vec<(&'static str, Vec<Duration>)>,
+}
+
+impl PhaseSamples {
+    fn record(&mut self, frame: Vec<(&'static str, Duration)>) {
+        for (name, took) in frame {
+            match self.samples.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, samples)) => samples.push(took),
+                None => self.samples.push((name, vec![took])),
+            }
+        }
+    }
+
+    fn print(mut self, case: Case, size: usize) {
+        let mut medians: Vec<(&'static str, f64)> = self
+            .samples
+            .iter_mut()
+            .map(|(name, samples)| (*name, median(samples)))
+            .filter(|(_, micros)| *micros > 0.0)
+            .collect();
+        medians.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (name, micros) in medians {
+            println!("|   {} {size} · {name} | | {micros:.1} | |", case.name());
+        }
+    }
+}
+
+fn run(
+    case: Case,
+    size: usize,
+    frames: usize,
+    textures: &[TextureId],
+    phases: Option<&mut PhaseSamples>,
+) -> Vec<Duration> {
     let mut bench = Bench::open(case, size);
     let mut timings = Vec::with_capacity(frames);
+    let mut phases = phases;
     for at in 0..WARM_FRAMES + frames {
+        PHASE_LOG.lock().expect("phase log").take();
         let took = bench.step(case, size, at, textures);
         if at >= WARM_FRAMES {
             timings.push(took);
+            if let Some(phases) = phases.as_deref_mut() {
+                phases.record(PHASE_LOG.lock().expect("phase log").take());
+            }
         }
     }
     timings
@@ -301,6 +432,10 @@ fn percentile_90(timings: &mut [Duration]) -> f64 {
 
 fn main() {
     let benching = std::env::args().any(|argument| argument == "--bench");
+    let phased = std::env::args().any(|argument| argument == "--phases");
+    if phased {
+        tracing::subscriber::set_global_default(Phases).expect("phase subscriber");
+    }
     let frames = std::env::args()
         .find_map(|argument| argument.strip_prefix("--frames=")?.parse().ok())
         .unwrap_or(match benching {
@@ -326,13 +461,17 @@ fn main() {
             continue;
         }
         for &size in case.sizes() {
-            let mut timings = run(case, size, frames, &textures);
+            let mut phases = phased.then(PhaseSamples::default);
+            let mut timings = run(case, size, frames, &textures, phases.as_mut());
             println!(
                 "| {} | {size} | {:.1} | {:.1} |",
                 case.name(),
                 median(&mut timings),
                 percentile_90(&mut timings),
             );
+            if let Some(phases) = phases {
+                phases.print(case, size);
+            }
         }
     }
     for texture in textures {

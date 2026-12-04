@@ -4,6 +4,7 @@ mod labels;
 
 use rikka_types::{Point, Rect};
 
+use crate::runtime::descents::Descents;
 use crate::runtime::instance::Instance;
 use crate::runtime::layout::{Layouts, Node};
 use crate::runtime::scene_sync::PrimSlot;
@@ -34,6 +35,7 @@ pub(crate) struct Table {
     clipping: Vec<Clipping>,
     reach: Vec<Reach>,
     flags: Vec<u16>,
+    pended: Vec<Node>,
     entered: Vec<Node>,
     pub(crate) labels: Labels,
     pub(crate) islands: Islands,
@@ -62,6 +64,7 @@ impl Table {
         self.clipping[at] = Clipping::default();
         self.reach[at] = Reach::OPEN;
         self.flags[at] = PAINT;
+        self.pended.push(node);
         self.labels.single(node);
         self.islands.insert(node);
         (u64::from(self.generation[at]) << 32) | u64::from(node.slot())
@@ -134,7 +137,7 @@ impl Table {
                 node,
             );
             if self.clipping(node).raises {
-                mark_path(&mut self.flags, layouts, node, VISIT);
+                mark_path(&mut self.flags, &mut self.pended, layouts, node, VISIT);
             }
         }
         self.labels.settle_relabeled();
@@ -230,7 +233,7 @@ impl Table {
     }
 
     pub(crate) fn raise(&mut self, node: Node, flag: u16) {
-        self.flags[node.index()] |= flag;
+        raise(&mut self.flags, &mut self.pended, node, flag);
     }
 
     pub(crate) fn lower(&mut self, node: Node, flag: u16) {
@@ -242,18 +245,35 @@ impl Table {
     }
 
     pub(crate) fn mark(&mut self, layouts: &Layouts, node: Node, flag: u16) {
-        mark_path(&mut self.flags, layouts, node, flag);
+        mark_path(&mut self.flags, &mut self.pended, layouts, node, flag);
+    }
+
+    pub(crate) fn pending_descents(&mut self, layouts: &Layouts, descents: &mut Descents) {
+        let (flags, cold) = (&self.flags, &self.cold);
+        self.pended
+            .retain(|node| flags[node.index()] & PENDING != 0 && cold[node.index()].is_some());
+        self.pended.sort_unstable_by_key(|node| node.slot());
+        self.pended.dedup();
+        descents.gather_parents(layouts, &self.pended);
     }
 }
 
-fn mark_path(flags: &mut [u16], layouts: &Layouts, node: Node, flag: u16) {
-    flags[node.index()] |= flag;
+fn raise(flags: &mut [u16], pended: &mut Vec<Node>, node: Node, flag: u16) {
+    let held = flags[node.index()];
+    if held & PENDING == 0 && flag & PENDING != 0 {
+        pended.push(node);
+    }
+    flags[node.index()] = held | flag;
+}
+
+fn mark_path(flags: &mut [u16], pended: &mut Vec<Node>, layouts: &Layouts, node: Node, flag: u16) {
+    raise(flags, pended, node, flag);
     let mut above = layouts.parent(node);
     while let Some(parent) = above {
         if flags[parent.index()] & BELOW != 0 {
             break;
         }
-        flags[parent.index()] |= BELOW;
+        raise(flags, pended, parent, BELOW);
         above = layouts.parent(parent);
     }
 }

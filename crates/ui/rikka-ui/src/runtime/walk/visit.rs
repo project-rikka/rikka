@@ -11,7 +11,7 @@ use crate::runtime::table::{
     CULLED, Clipping, ENTERED, PAINT, PENDING, Reach, TRACKS, TRACKS_BELOW, Table, ZOOMED,
 };
 use crate::runtime::visuals::{self, Look};
-use crate::runtime::walk::{BLEED, Clip, Context, EnterContext, NodeGeometry, Space, Walk};
+use crate::runtime::walk::{BLEED, Clip, Context, EnterContext, NodeGeometry, Sealed, Space, Walk};
 use crate::view::Behavior;
 
 impl Walk<'_> {
@@ -84,7 +84,14 @@ impl Walk<'_> {
                 cull(instance);
                 self.table.raise(node, CULLED);
                 self.table.set_extent(node, Rect::ZERO);
-                hide_subtree(self.table, self.layouts, &mut self.sink, node);
+                self.reorder_around(node);
+                hide_subtree(
+                    self.table,
+                    self.layouts,
+                    &mut self.sink,
+                    node,
+                    &mut self.out.reordered,
+                );
             }
             if requested || self.all {
                 self.table.raise(node, PAINT);
@@ -94,7 +101,10 @@ impl Walk<'_> {
             }
             return None;
         }
-        self.table.lower(node, CULLED);
+        if culled {
+            self.table.lower(node, CULLED);
+            self.reorder_around(node);
+        }
         let force = force || culled;
         crate::stats::visited();
 
@@ -214,7 +224,7 @@ impl Walk<'_> {
                 },
             );
             self.note_moved(node, before, culled);
-            self.seal(node, instance, context.origin, bounds.origin);
+            self.seal(node, instance, context.origin, bounds.origin, false);
             return None;
         }
 
@@ -320,12 +330,20 @@ impl Walk<'_> {
         }
     }
 
-    pub(super) fn close(&mut self, node: Node, within: Context) {
+    pub(super) fn close(&mut self, node: Node, within: Context, changed: Option<bool>) {
         let mut instance = self.table.take(node);
         let origin = instance
             .last_context
             .map_or(Point::ZERO, |context| context.origin);
-        let extent = self.seal(node, &mut instance, origin, within.origin);
+        let sealed = self.seal(
+            node,
+            &mut instance,
+            origin,
+            within.origin,
+            changed == Some(false),
+        );
+        instance.walked = self.walked(node, within, sealed);
+        let extent = self.table.extent(node);
         if let (Some(island), Some(last_context)) =
             (self.table.islands.owned(node), instance.last_context)
             && let Some(group) = self.table.islands.island(island).group
@@ -349,29 +367,33 @@ impl Walk<'_> {
         }
     }
 
-    fn seal(&mut self, node: Node, instance: &mut Instance, origin: Point, within: Point) -> Rect {
+    fn seal(
+        &mut self,
+        node: Node,
+        instance: &mut Instance,
+        origin: Point,
+        within: Point,
+        kept: bool,
+    ) -> Sealed {
         let local = self.table.placed(node);
-        let offset = within - origin;
-        let raises = self.table.clipping(node).raises;
-        let mut extent = instance.widget.hit_area(local);
-        let mut reach = self.table.reach(node);
-        let mut below = false;
-        for &child in self.layouts.children(node) {
-            extent = extent.union(&self.table.extent(child).translate(offset));
-            below |= self.table.flags(child) & (TRACKS | TRACKS_BELOW) != 0;
-            if !raises {
-                reach.join(self.table.reach(child), offset);
-            }
+        let own = self.table.reach(node);
+        let mut sealed = Sealed {
+            area: instance.widget.hit_area(local),
+            offset: within - origin,
+            own,
+            raises: self.table.clipping(node).raises,
+            joined: own,
+        };
+        let held = instance
+            .walked
+            .as_ref()
+            .map(|walked| walked.sealed)
+            .filter(|held| kept && sealed.holds(held));
+        match held {
+            Some(held) => sealed.joined = held.joined,
+            None => sealed.joined = self.join_children(node, &sealed),
         }
-        if extent != self.table.extent(node) {
-            self.out.moved = true;
-        }
-        self.table.set_extent(node, extent);
-        self.table.set_reach(node, reach);
-        match below {
-            true => self.table.raise(node, TRACKS_BELOW),
-            false => self.table.lower(node, TRACKS_BELOW),
-        }
+        self.table.set_reach(node, sealed.joined);
         if let Some(revealing) = self.reveal.take_if(|revealing| revealing.reaches(node)) {
             let bounds = local.translate(origin);
             let room = instance.room(bounds);
@@ -393,7 +415,36 @@ impl Walk<'_> {
                 }
             }
         }
-        extent
+        sealed
+    }
+
+    pub(super) fn reorder_around(&mut self, node: Node) {
+        if let Some(parent) = self.layouts.parent(node) {
+            self.out.reordered.push(parent);
+        }
+    }
+
+    fn join_children(&mut self, node: Node, sealed: &Sealed) -> Reach {
+        let mut extent = sealed.area;
+        let mut reach = sealed.own;
+        let mut below = false;
+        for &child in self.layouts.children(node) {
+            extent = extent.union(&self.table.extent(child).translate(sealed.offset));
+            below |= self.table.flags(child) & (TRACKS | TRACKS_BELOW) != 0;
+            if !sealed.raises {
+                reach.join(self.table.reach(child), sealed.offset);
+            }
+        }
+        if extent != self.table.extent(node) {
+            self.out.moved = true;
+            self.reorder_around(node);
+        }
+        self.table.set_extent(node, extent);
+        match below {
+            true => self.table.raise(node, TRACKS_BELOW),
+            false => self.table.lower(node, TRACKS_BELOW),
+        }
+        reach
     }
 
     fn replace(
@@ -565,7 +616,14 @@ fn cull(instance: &mut Instance) {
     instance.wants_build = false;
 }
 
-fn hide_subtree(table: &mut Table, layouts: &Layouts, sink: &mut Sink<'_>, node: Node) {
+fn hide_subtree(
+    table: &mut Table,
+    layouts: &Layouts,
+    sink: &mut Sink<'_>,
+    node: Node,
+    reordered: &mut Vec<Node>,
+) {
+    reordered.push(node);
     for &child in layouts.children(node) {
         if !table.holds(child) {
             continue;
@@ -575,7 +633,7 @@ fn hide_subtree(table: &mut Table, layouts: &Layouts, sink: &mut Sink<'_>, node:
         cull(instance);
         table.raise(child, CULLED);
         table.set_extent(child, Rect::ZERO);
-        hide_subtree(table, layouts, sink, child);
+        hide_subtree(table, layouts, sink, child, reordered);
     }
 }
 

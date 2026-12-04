@@ -145,6 +145,7 @@ bench_binary(
         "//crates/graphics/rikka-theme",
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-widgets",
+        "@crates//:tracing",
     ],
 )
 

@@ -16,6 +16,7 @@ use crate::motion::Clock;
 use crate::picture::SourceKey;
 use crate::picture::TextureResolver;
 use crate::runtime::arrange::AnchorPass;
+use crate::runtime::descents::Descents;
 use crate::runtime::graveyard::Graveyard;
 use crate::runtime::handle::{Mark, Marks};
 use crate::runtime::images::Images;
@@ -67,6 +68,8 @@ pub(crate) struct UiTree {
     pub(crate) animating: bool,
     pub(crate) wants_view: bool,
     pub(crate) wants_build: bool,
+    build_origins: Vec<Node>,
+    build_descents: Descents,
     pub(crate) requests: Vec<WindowRequest>,
     pub(crate) drag_start: Option<DragStart>,
     pub(crate) drag_origin: Option<u64>,
@@ -157,6 +160,8 @@ impl UiTree {
             animating: false,
             wants_view: false,
             wants_build: false,
+            build_origins: Vec::new(),
+            build_descents: Descents::default(),
             requests: Vec::new(),
             drag_start: None,
             drag_origin: None,
@@ -294,6 +299,7 @@ impl UiTree {
         body: impl FnOnce(&mut ReconcileCx<'_>, Option<Node>) -> R,
     ) -> (R, bool) {
         let root = self.root;
+        self.trace_build_origins();
         let (result, attributed, retained) = {
             let mut cx = ReconcileCx {
                 layouts: &mut self.layouts,
@@ -321,15 +327,33 @@ impl UiTree {
                 retained: false,
                 taken_at: self.taken_at,
                 graveyard: &mut self.graveyard,
+                wanted: &self.build_descents,
             };
             let result = body(&mut cx, root);
             (result, cx.attributed, cx.retained)
         };
         self.graveyard.bury_overflow();
-        self.hit_orders.get_mut().clear();
         self.refresh_islands(scene);
         self.attribute(attributed);
         (result, retained)
+    }
+
+    fn trace_build_origins(&mut self) {
+        let table = &self.table;
+        self.build_origins.retain(|&node| {
+            table.holds(node) && {
+                let instance = table.get(node);
+                instance.wants_build
+                    || instance
+                        .component
+                        .as_ref()
+                        .is_some_and(|component| component.dirty)
+            }
+        });
+        self.build_origins.sort_unstable_by_key(|node| node.slot());
+        self.build_origins.dedup();
+        self.build_descents
+            .gather_paths(&self.layouts, &self.build_origins);
     }
 
     fn attribute(&mut self, attributed: Vec<(Producer, Vec<u64>)>) {
@@ -559,6 +583,7 @@ impl UiTree {
     }
 
     pub(super) fn wants_build_above(&mut self, node: Node) {
+        self.build_origins.push(node);
         let mut at = Some(node);
         while let Some(node) = at {
             self.table.get_mut(node).wants_build = true;
@@ -881,8 +906,9 @@ impl UiTree {
             self.spare = walk.spare;
             walk.out
         };
-        if walked.moved || walked.rezoomed {
-            self.hit_orders.get_mut().clear();
+        let orders = self.hit_orders.get_mut();
+        for &parent in &walked.reordered {
+            orders.forget(parent);
         }
         self.settle_walked(&mut walked, root, scene);
         self.walked = walked;
