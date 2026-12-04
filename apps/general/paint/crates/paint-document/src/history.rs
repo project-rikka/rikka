@@ -6,7 +6,7 @@ use crate::figure::FigureKind;
 use crate::layer::LayerId;
 use crate::reductions::DirtyRegion;
 use crate::reshape::Reshape;
-use crate::state::{State, Swap};
+use crate::state::{Held, State, Swap};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -158,7 +158,8 @@ impl Entry {
             }
         }
         let before = self.bytes;
-        self.bytes = self.swaps.iter().map(Swap::bytes).sum();
+        let held = Held::of(&state.content);
+        self.bytes = self.swaps.iter().map(|swap| swap.bytes(&held)).sum();
         Ok(before)
     }
 
@@ -195,7 +196,7 @@ impl Timeline {
         }
     }
 
-    pub(crate) fn record(&mut self, action: Action, swaps: Vec<Swap>, focus: Focus) {
+    pub(crate) fn record(&mut self, action: Action, swaps: Vec<Swap>, focus: Focus, state: &State) {
         let keep_until = self.current + 1;
         self.total_bytes -= self
             .entries
@@ -206,7 +207,8 @@ impl Timeline {
         if self.saved.is_some_and(|saved| saved >= keep_until) {
             self.saved = None;
         }
-        let bytes = swaps.iter().map(Swap::bytes).sum();
+        let held = Held::of(&state.content);
+        let bytes = swaps.iter().map(|swap| swap.bytes(&held)).sum();
         self.total_bytes += bytes;
         self.entries.push(Entry {
             swaps,

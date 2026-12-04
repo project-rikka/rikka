@@ -3,11 +3,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use rikka_psd::{
-    ColorMode, Depth, Document, FillContent, Gradient, GradientFill, GradientKind, GradientStyle,
-    PatternFill, Rect,
+    BlendMode, ColorMode, Depth, Document, FillContent, Gradient, GradientFill, GradientKind,
+    GradientStyle, PatternFill, Rect,
 };
 
+use crate::composite::Painting;
 use crate::raster::Raster;
+use crate::rows::Rows;
 use crate::space::{Space, SpaceKind};
 
 pub(crate) struct GradientLut {
@@ -218,6 +220,7 @@ pub(crate) struct PatternRaster {
 pub(crate) struct PaintContext<'a> {
     pub(crate) document: &'a Document,
     pub(crate) space: Space,
+    pub(crate) rows: Rows,
     patterns: RefCell<HashMap<String, Option<Rc<PatternRaster>>>>,
 }
 
@@ -230,11 +233,20 @@ impl std::fmt::Debug for PaintContext<'_> {
 }
 
 impl<'a> PaintContext<'a> {
-    pub(crate) fn new(document: &'a Document, space: Space) -> Self {
+    pub(crate) fn new(document: &'a Document, space: Space, rows: Rows) -> Self {
         Self {
             document,
             space,
+            rows,
             patterns: RefCell::new(HashMap::new()),
+        }
+    }
+
+    pub(crate) fn painting(&self, mode: BlendMode) -> Painting<'_> {
+        Painting {
+            mode,
+            space: &self.space,
+            rows: self.rows,
         }
     }
 

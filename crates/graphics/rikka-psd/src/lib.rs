@@ -22,7 +22,7 @@ pub use color::{
     Color, cmyk_to_rgb, hsb_to_rgb, hsl_to_rgb, lab_decoded, lab_encoded, lab_to_rgb, luminosity,
     rgb_to_cmyk, rgb_to_gray, rgb_to_hsb, rgb_to_hsl, rgb_to_lab,
 };
-pub use compression::{Compression, Encoded};
+pub use compression::{ChannelRows, Compression, Encoded};
 pub use descriptor::{Class, Descriptor, Id, ObjectArray, Reference, Unit, Value};
 pub use document::{
     ColorMode, ColorModeData, Composite, Document, FileHeader, GlobalMask, Preamble, Version,

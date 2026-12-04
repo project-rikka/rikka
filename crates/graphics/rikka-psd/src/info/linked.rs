@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::descriptor::{Descriptor, read_versioned, write_versioned};
 use crate::error::{Error, Result};
 use crate::io::{Reader, Writer};
@@ -51,7 +53,7 @@ pub struct LinkedFile {
     pub link_descriptor: Option<Descriptor>,
     pub time: Option<LinkTime>,
     pub external_size: u64,
-    pub data: Vec<u8>,
+    pub data: Arc<[u8]>,
     pub child_document_id: Option<String>,
     pub asset_modified: Option<f64>,
     pub asset_locked: Option<u8>,
@@ -74,7 +76,7 @@ impl LinkedFile {
         unique_id: impl Into<String>,
         name: impl Into<String>,
         file_type: Key,
-        data: Vec<u8>,
+        data: impl Into<Arc<[u8]>>,
     ) -> Self {
         Self {
             kind: LinkKind::Data,
@@ -87,7 +89,7 @@ impl LinkedFile {
             link_descriptor: None,
             time: None,
             external_size: 0,
-            data,
+            data: data.into(),
             child_document_id: Some(String::new()),
             asset_modified: Some(0.0),
             asset_locked: Some(0),
@@ -117,7 +119,7 @@ impl LinkedFile {
         let mut link_descriptor = None;
         let mut time = None;
         let mut external_size = 0;
-        let mut data = Vec::new();
+        let mut data: Arc<[u8]> = Arc::default();
         match kind {
             LinkKind::External => {
                 link_descriptor = Some(read_versioned(reader)?);
@@ -133,11 +135,11 @@ impl LinkedFile {
                 }
                 external_size = reader.u64()?;
                 if version > 2 {
-                    data = reader.bytes(data_size)?.to_vec();
+                    data = reader.bytes(data_size)?.into();
                 }
             }
             LinkKind::Alias => reader.skip(8)?,
-            LinkKind::Data => data = reader.bytes(data_size)?.to_vec(),
+            LinkKind::Data => data = reader.bytes(data_size)?.into(),
         }
         let child_document_id = if version >= 5 {
             Some(reader.unicode()?)
@@ -155,7 +157,7 @@ impl LinkedFile {
             None
         };
         if kind == LinkKind::External && version == 2 {
-            data = reader.bytes(data_size)?.to_vec();
+            data = reader.bytes(data_size)?.into();
         }
         Ok(Self {
             kind,

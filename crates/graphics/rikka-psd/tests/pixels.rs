@@ -47,6 +47,70 @@ fn every_compression_round_trips_every_depth() {
     }
 }
 
+fn rows_read_like_decoding(encoded: &Encoded, width: u32, height: u32, depth: Depth) {
+    let whole = encoded.decode(width, height, depth);
+    let rows = encoded.rows(width, height, depth);
+    match (whole, rows) {
+        (Err(whole), Err(rows)) => assert_eq!(whole.to_string(), rows.to_string()),
+        (Ok(plane), Ok(rows)) => {
+            for band in [0..height, 0..1, 2..5, height - 1..height + 3] {
+                let mut read = vec![f32::NAN; band.len() * width as usize];
+                rows.normalized_into(band.clone(), &mut read);
+                let expected = plane.normalized_rows(band.clone());
+                let read = &read[..expected.len()];
+                assert!(
+                    read.iter()
+                        .map(|value| value.to_bits())
+                        .eq(expected.iter().map(|value| value.to_bits())),
+                    "rows {band:?} differ"
+                );
+            }
+        }
+        (whole, rows) => panic!("decoding gave {whole:?} but rows gave {:?}", rows.err()),
+    }
+}
+
+#[test]
+fn channel_rows_read_exactly_what_decoding_gives() {
+    let (width, height) = (37, 11);
+    for depth in [Depth::One, Depth::Eight, Depth::Sixteen, Depth::ThirtyTwo] {
+        let values: Vec<f32> = (0..width * height)
+            .map(|index| ((index * 31) % 101) as f32 / 100.0)
+            .collect();
+        let plane = Plane::from_normalized(width, height, depth, &values).unwrap();
+        for compression in [
+            Compression::Raw,
+            Compression::Rle,
+            Compression::Zip,
+            Compression::ZipPredicted,
+        ] {
+            let encoded = Encoded::encode(&plane, compression);
+            rows_read_like_decoding(&encoded, width, height, depth);
+        }
+        let Encoded::Rle { rows, packed } = Encoded::encode(&plane, Compression::Rle) else {
+            unreachable!("an RLE encoding");
+        };
+        let damaged = [
+            Encoded::Raw(Plane::to_bytes(&plane)[..50].into()),
+            Encoded::Rle {
+                rows: rows[..height as usize - 1].into(),
+                packed: packed.clone(),
+            },
+            Encoded::Rle {
+                rows: rows[..3].into(),
+                packed: packed.clone(),
+            },
+            Encoded::Rle {
+                rows: rows.clone(),
+                packed: packed[..packed.len() * 3 / 4].into(),
+            },
+        ];
+        for encoded in &damaged {
+            rows_read_like_decoding(encoded, width, height, depth);
+        }
+    }
+}
+
 #[test]
 fn indexed_and_bitmap_composites_decode() {
     let mut indexed = Document::new(2, 1, Depth::Eight, ColorMode::Indexed);

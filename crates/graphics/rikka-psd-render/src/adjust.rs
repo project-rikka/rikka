@@ -583,7 +583,7 @@ fn brightness_contrast(brightness: f32, contrast: f32, legacy: bool) -> Lut {
 
 pub(crate) enum Operation {
     Luts(ChannelLuts),
-    Pixel(Box<dyn Fn([f32; 3]) -> [f32; 3]>),
+    Pixel(Box<dyn Fn([f32; 3]) -> [f32; 3] + Send + Sync>),
     Invert,
 }
 

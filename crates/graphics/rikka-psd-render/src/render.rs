@@ -1,8 +1,12 @@
+mod backdrop;
+
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::ops::Range;
 
 use rikka_psd::{
-    BlendMode, BlendRange, ChannelId, Document, Effects, FillContent, Group, Knockout, Layer,
-    LayerKind, LayerMask, Node, Plane, Rect, ResourceData, Result, resource_id,
+    BlendMode, BlendRange, ChannelId, ChannelRows, Document, Effects, FillContent, Group, Knockout,
+    Layer, LayerKind, LayerMask, Node, Rect, ResourceData, Result, resource_id,
 };
 
 use crate::adjust::Operation;
@@ -13,10 +17,16 @@ use crate::mask::{Mask, coverage_row};
 use crate::paint::PaintContext;
 use crate::planar::Planar;
 use crate::raster::{Raster, lerp_row};
+use crate::rows::Rows;
 use crate::space::Space;
 use crate::vector;
+use rikka_parallel::Threads;
+
+pub use backdrop::Backdrop;
 
 const BAND: usize = 64;
+
+const COVERAGE_PIXELS_PER_WORKER: usize = 1 << 18;
 
 const DEFAULT_GLOBAL_ANGLE: i32 = 120;
 
@@ -27,6 +37,7 @@ pub struct Renderer<'a> {
     paint: PaintContext<'a>,
     light: Light,
     effects_visible: bool,
+    spare: RefCell<Option<Vec<f32>>>,
 }
 
 impl std::fmt::Debug for Renderer<'_> {
@@ -37,7 +48,7 @@ impl std::fmt::Debug for Renderer<'_> {
     }
 }
 
-struct Backdrops<'s> {
+struct Knockouts<'s> {
     initial: &'s Raster,
     deep: &'s Raster,
     adjustment_clip: Option<&'s Mask>,
@@ -71,13 +82,28 @@ impl<'a> Renderer<'a> {
         );
         Self {
             document,
-            paint: PaintContext::new(document, space),
+            paint: PaintContext::new(document, space, Rows::new(Threads::available())),
             light,
             effects_visible,
+            spare: RefCell::new(None),
         }
+    }
+
+    #[must_use]
+    pub fn threads(mut self, threads: Threads) -> Self {
+        self.paint.rows = Rows::new(threads);
+        self
+    }
+
+    pub(crate) fn rows(&self) -> Rows {
+        self.paint.rows
     }
     pub(crate) fn space(&self) -> Space {
         self.paint.space
+    }
+
+    pub(crate) fn document(&self) -> &Document {
+        self.document
     }
 
     pub(crate) fn bounds(&self) -> Rect {
@@ -156,31 +182,11 @@ impl<'a> Renderer<'a> {
     pub(crate) fn render_nodes(&self, nodes: &[Node], area: Rect) -> Result<Raster> {
         let mut canvas = Raster::new(area, self.paint.space.channels());
         let empty = Raster::new(area, self.paint.space.channels());
-        let background = match nodes.first() {
-            Some(Node::Layer(layer))
-                if layer.visible()
-                    && layer.channel(ChannelId::Transparency).is_none()
-                    && !layer.bounds.is_empty() =>
-            {
-                let mut backdrop = empty.clone();
-                self.draw_node(
-                    &nodes[0],
-                    &[],
-                    &mut backdrop,
-                    &Backdrops {
-                        initial: &empty,
-                        deep: &empty,
-                        adjustment_clip: None,
-                    },
-                )?;
-                Some(backdrop)
-            }
-            _ => None,
-        };
+        let background = self.background(nodes, &empty)?;
         self.draw_nodes(
             nodes,
             &mut canvas,
-            &Backdrops {
+            &Knockouts {
                 initial: &empty,
                 deep: background.as_ref().unwrap_or(&empty),
                 adjustment_clip: None,
@@ -189,19 +195,53 @@ impl<'a> Renderer<'a> {
         Ok(canvas)
     }
 
+    fn background(&self, nodes: &[Node], empty: &Raster) -> Result<Option<Raster>> {
+        let Some(Node::Layer(layer)) = nodes.first() else {
+            return Ok(None);
+        };
+        if !layer.visible()
+            || layer.channel(ChannelId::Transparency).is_some()
+            || layer.bounds.is_empty()
+        {
+            return Ok(None);
+        }
+        let mut backdrop = empty.clone();
+        self.draw_node(
+            &nodes[0],
+            &[],
+            &mut backdrop,
+            &Knockouts {
+                initial: empty,
+                deep: empty,
+                adjustment_clip: None,
+            },
+        )?;
+        Ok(Some(backdrop))
+    }
+
     fn draw_nodes(
         &self,
         nodes: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
-        let mut index = 0;
-        while index < nodes.len() {
+        self.draw_units(nodes, 0..nodes.len(), canvas, knockouts)
+    }
+
+    fn draw_units(
+        &self,
+        nodes: &[Node],
+        heads: Range<usize>,
+        canvas: &mut Raster,
+        knockouts: &Knockouts<'_>,
+    ) -> Result<()> {
+        let mut index = heads.start;
+        while index < heads.end {
             let mut end = index + 1;
             while end < nodes.len() && nodes[end].layer().clipping {
                 end += 1;
             }
-            self.draw_node(&nodes[index], &nodes[index + 1..end], canvas, backdrops)?;
+            self.draw_node(&nodes[index], &nodes[index + 1..end], canvas, knockouts)?;
             index = end;
         }
         Ok(())
@@ -212,23 +252,23 @@ impl<'a> Renderer<'a> {
         node: &Node,
         clips: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         let layer = node.layer();
         if !layer.visible() {
             return Ok(());
         }
         match node {
-            Node::Group(group) => self.draw_group(group, clips, canvas, backdrops),
+            Node::Group(group) => self.draw_group(group, clips, canvas, knockouts),
             Node::Layer(layer) => {
                 if layer.kind() == LayerKind::Adjustment {
-                    self.draw_adjustment(layer, canvas, backdrops.adjustment_clip)?;
-                    return self.draw_nodes_unclipped(clips, canvas, backdrops);
+                    self.draw_adjustment(layer, canvas, knockouts.adjustment_clip)?;
+                    return self.draw_nodes_unclipped(clips, canvas, knockouts);
                 }
                 let Some(content) = self.content(layer)? else {
                     return Ok(());
                 };
-                self.draw_styled(layer, layer.blend_mode, content, clips, canvas, backdrops)
+                self.draw_content(layer, layer.blend_mode, content, clips, canvas, knockouts)
             }
         }
     }
@@ -237,10 +277,10 @@ impl<'a> Renderer<'a> {
         &self,
         nodes: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         for node in nodes {
-            self.draw_node(node, &[], canvas, backdrops)?;
+            self.draw_node(node, &[], canvas, knockouts)?;
         }
         Ok(())
     }
@@ -250,22 +290,17 @@ impl<'a> Renderer<'a> {
         group: &Group,
         clips: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         let layer = &group.layer;
         let mode = group.blend_mode();
-        let styled = self.effects(layer).is_some();
         let artboard = artboard(layer, &self.paint.space);
-        if mode == BlendMode::PassThrough
-            && !styled
-            && artboard.is_none()
-            && layer.knockout() == Knockout::None
-        {
+        if self.passes_through(group, artboard.is_some()) {
             let fill = layer.fill_opacity();
             let opacity = layer.opacity() * fill;
             let global = self.combined_mask(layer, canvas.bounds)?;
             if opacity >= 1.0 && clips.is_empty() && global.is_none() {
-                return self.draw_through(group, canvas, backdrops);
+                return self.draw_through(group, canvas, knockouts);
             }
             let mut target = canvas.clone();
             let isolated_shape = if fill < 1.0 || !clips.is_empty() {
@@ -274,9 +309,9 @@ impl<'a> Renderer<'a> {
                 self.draw_nodes(
                     &group.children,
                     &mut children_raster,
-                    &Backdrops {
+                    &Knockouts {
                         initial: &initial,
-                        deep: backdrops.deep,
+                        deep: knockouts.deep,
                         adjustment_clip: None,
                     },
                 )?;
@@ -284,7 +319,7 @@ impl<'a> Renderer<'a> {
             } else {
                 None
             };
-            let clip = match (isolated_shape.as_ref(), backdrops.adjustment_clip) {
+            let clip = match (isolated_shape.as_ref(), knockouts.adjustment_clip) {
                 (Some(shape), Some(outer)) => {
                     let mut combined = shape.clone();
                     combined.multiply(outer);
@@ -297,18 +332,18 @@ impl<'a> Renderer<'a> {
             self.draw_nodes(
                 &group.children,
                 &mut target,
-                &Backdrops {
+                &Knockouts {
                     initial: canvas,
-                    deep: backdrops.deep,
+                    deep: knockouts.deep,
                     adjustment_clip: clip.as_deref(),
                 },
             )?;
             if let Some(shape) = &isolated_shape {
                 for node in clips {
-                    self.draw_clipped(node, &mut target, shape, backdrops)?;
+                    self.draw_clipped(node, &mut target, shape, knockouts)?;
                 }
             }
-            canvas.lerp_from(&target, opacity, global.as_slice());
+            canvas.lerp_from(&target, opacity, global.as_slice(), self.paint.rows);
             return Ok(());
         }
         let mut isolated = Raster::new(canvas.bounds, canvas.channels);
@@ -323,8 +358,7 @@ impl<'a> Renderer<'a> {
                 &mut isolated,
                 &fill,
                 *color,
-                BlendMode::Normal,
-                &self.paint.space,
+                self.paint.painting(BlendMode::Normal),
                 1.0,
             );
         }
@@ -332,10 +366,10 @@ impl<'a> Renderer<'a> {
         self.draw_nodes(
             &group.children,
             &mut isolated,
-            &Backdrops {
+            &Knockouts {
                 initial: &initial,
                 deep: if mode == BlendMode::PassThrough {
-                    backdrops.deep
+                    knockouts.deep
                 } else {
                     &initial
                 },
@@ -350,14 +384,14 @@ impl<'a> Renderer<'a> {
                     clip.set(x, y, 1.0);
                 }
             }
-            isolated.multiply_alpha(&clip);
+            isolated.multiply_alpha(&clip, self.paint.rows);
         }
         let mode = if mode == BlendMode::PassThrough {
             BlendMode::Normal
         } else {
             mode
         };
-        self.draw_styled(
+        self.draw_content(
             layer,
             mode,
             Content {
@@ -366,7 +400,7 @@ impl<'a> Renderer<'a> {
             },
             clips,
             canvas,
-            backdrops,
+            knockouts,
         )
     }
 
@@ -374,22 +408,44 @@ impl<'a> Renderer<'a> {
         &self,
         group: &Group,
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
-        let before = group
-            .children
-            .iter()
-            .any(|node| node.layer().knockout() == Knockout::Shallow)
-            .then(|| canvas.clone());
+        let before = shallow_backdrop(group, canvas);
         self.draw_nodes(
             &group.children,
             canvas,
-            &Backdrops {
-                initial: before.as_ref().unwrap_or(backdrops.initial),
-                deep: backdrops.deep,
-                adjustment_clip: backdrops.adjustment_clip,
+            &Knockouts {
+                initial: before.as_ref().unwrap_or(knockouts.initial),
+                deep: knockouts.deep,
+                adjustment_clip: knockouts.adjustment_clip,
             },
         )
+    }
+
+    fn passes_through(&self, group: &Group, artboard: bool) -> bool {
+        let layer = &group.layer;
+        group.blend_mode() == BlendMode::PassThrough
+            && self.effects(layer).is_none()
+            && !artboard
+            && layer.knockout() == Knockout::None
+    }
+
+    fn draws_through(&self, nodes: &[Node], index: usize) -> Result<bool> {
+        let Node::Group(group) = &nodes[index] else {
+            return Ok(false);
+        };
+        let layer = &group.layer;
+        let heads_its_unit = index == 0 || !layer.clipping;
+        let unclipped = nodes
+            .get(index + 1)
+            .is_none_or(|next| !next.layer().clipping);
+        let artboard = artboard(layer, &self.paint.space).is_some();
+        Ok(layer.visible()
+            && heads_its_unit
+            && unclipped
+            && self.passes_through(group, artboard)
+            && layer.opacity() * layer.fill_opacity() >= 1.0
+            && self.combined_mask(layer, self.bounds())?.is_none())
     }
 
     fn effects(&self, layer: &Layer) -> Option<Effects> {
@@ -422,40 +478,51 @@ impl<'a> Renderer<'a> {
         let space = self.paint.space;
         let channels = space.channels();
         let depth = self.document.depth;
-        let planes = (0..channels)
-            .map(|index| layer.decode_channel(ChannelId::Color(index as u16), depth))
+        let ids = (0..channels as u16)
+            .map(ChannelId::Color)
+            .chain([ChannelId::Transparency])
+            .collect();
+        let mut planes = self
+            .paint
+            .rows
+            .map(ids, |id| layer.channel_rows(id, depth))
+            .into_iter()
             .collect::<Result<Vec<_>>>()?;
-        let transparency = layer.decode_channel(ChannelId::Transparency, depth)?;
+        let transparency = planes.pop().flatten();
         let fallback = if space.kind == crate::space::SpaceKind::Cmyk {
             1.0
         } else {
             0.0
         };
-        let mut raster = Raster::new(layer.bounds, channels);
+        let bounds = layer.bounds;
+        let mut raster = self.reused(bounds, channels);
         let stride = raster.stride();
-        let row = layer.bounds.width() as usize * stride;
-        if row == 0 {
-            return Ok(raster);
-        }
-        for (top, pixels) in (0..).step_by(BAND).zip(raster.data.chunks_mut(BAND * row)) {
-            let rows = top..top + (pixels.len() / row) as u32;
-            let count = pixels.len() / stride;
-            let normalized = |plane: &Option<Plane>, value: f32| match plane {
-                Some(plane) => plane.normalized_rows(rows.clone()),
-                None => vec![value; count],
-            };
-            let alpha = normalized(&transparency, 1.0);
-            let mut color: [Vec<f32>; 4] = Default::default();
-            for (slot, plane) in color.iter_mut().zip(&planes) {
-                *slot = normalized(plane, fallback);
-                if transparency.is_some() {
-                    for (value, alpha) in slot.iter_mut().zip(&alpha) {
-                        *value *= alpha;
+        let rows = bounds.top..bounds.bottom;
+        let scratch = || Planar::new(BAND * bounds.width() as usize);
+        self.paint
+            .rows
+            .bands(&mut raster, rows, BAND, scratch, |planar, rows, pixels| {
+                let rows = (rows.start - bounds.top) as u32..(rows.end - bounds.top) as u32;
+                let count = pixels.len() / stride;
+                let normalize =
+                    |plane: &Option<ChannelRows<'_>>, value: f32, out: &mut Vec<f32>| {
+                        out.resize(count, 0.0);
+                        match plane {
+                            Some(plane) => plane.normalized_into(rows.clone(), out),
+                            None => out.fill(value),
+                        }
+                    };
+                normalize(&transparency, 1.0, &mut planar.alpha);
+                for (slot, plane) in planar.color.iter_mut().zip(&planes) {
+                    normalize(plane, fallback, slot);
+                    if transparency.is_some() {
+                        for (value, alpha) in slot.iter_mut().zip(&planar.alpha) {
+                            *value *= alpha;
+                        }
                     }
                 }
-            }
-            Planar { color, alpha }.join(pixels, channels);
-        }
+                planar.join(pixels, channels);
+            });
         Ok(raster)
     }
 
@@ -491,8 +558,7 @@ impl<'a> Renderer<'a> {
             composite_raster(
                 &mut raster,
                 &painted,
-                BlendMode::Normal,
-                &self.paint.space,
+                self.paint.painting(BlendMode::Normal),
                 None,
                 1.0,
             );
@@ -516,8 +582,7 @@ impl<'a> Renderer<'a> {
             composite_raster(
                 &mut raster,
                 &painted,
-                BlendMode::Normal,
-                &self.paint.space,
+                self.paint.painting(BlendMode::Normal),
                 Some(&coverage),
                 1.0,
             );
@@ -548,8 +613,7 @@ impl<'a> Renderer<'a> {
                 composite_raster(
                     &mut raster,
                     &painted,
-                    stroke.blend_mode,
-                    &self.paint.space,
+                    self.paint.painting(stroke.blend_mode),
                     Some(&band),
                     stroke.opacity as f32,
                 );
@@ -667,38 +731,72 @@ impl<'a> Renderer<'a> {
         let has_blend_mode =
             !matches!(layer.blend_mode, BlendMode::Normal | BlendMode::PassThrough);
         let adjuster = operation.adjuster(space);
-        let mut factors = vec![0.0; columns.len()];
-        let mut adjusted = vec![0.0; columns.len() * canvas.stride()];
-        for y in bounds.top..bounds.bottom {
-            coverage_row(amount, &masks, y, bounds.left, &mut factors);
-            if factors.iter().all(|&factor| factor <= 0.0) {
-                continue;
-            }
-            let span = canvas.span(y, columns.clone());
-            let row = &mut canvas.data[span];
-            adjusted.copy_from_slice(row);
-            adjuster.apply(&mut adjusted);
-            if has_blend_mode {
-                blend_adjusted(&mut adjusted, row, layer.blend_mode, &space);
-            }
-            lerp_row(row, &adjusted, &factors, canvas.channels + 1);
-        }
+        let stride = canvas.stride();
+        let scratch = || (vec![0.0; columns.len()], vec![0.0; columns.len() * stride]);
+        let rows = bounds.top..bounds.bottom;
+        self.paint
+            .rows
+            .each(canvas, rows, scratch, |(factors, adjusted), mut row| {
+                coverage_row(amount, &masks, row.y, bounds.left, factors);
+                if factors.iter().all(|&factor| factor <= 0.0) {
+                    return;
+                }
+                let pixels = row.span(columns.clone());
+                adjusted.copy_from_slice(pixels);
+                adjuster.apply(adjusted);
+                if has_blend_mode {
+                    blend_adjusted(adjusted, pixels, layer.blend_mode, &space);
+                }
+                lerp_row(pixels, adjusted, factors, stride);
+            });
         Ok(())
+    }
+
+    fn draw_content(
+        &self,
+        layer: &Layer,
+        mode: BlendMode,
+        mut content: Content,
+        clips: &[Node],
+        canvas: &mut Raster,
+        knockouts: &Knockouts<'_>,
+    ) -> Result<()> {
+        let drawn = self.draw_styled(layer, mode, &mut content, clips, canvas, knockouts);
+        self.recycle(content.raster);
+        drawn
+    }
+
+    fn recycle(&self, raster: Raster) {
+        let mut spare = self.spare.borrow_mut();
+        if spare
+            .as_ref()
+            .is_none_or(|held| held.capacity() < raster.data.capacity())
+        {
+            *spare = Some(raster.data);
+        }
+    }
+
+    fn reused(&self, bounds: Rect, channels: usize) -> Raster {
+        match self.spare.borrow_mut().take() {
+            Some(data) => Raster::reusing(bounds, channels, data),
+            None => Raster::new(bounds, channels),
+        }
     }
 
     fn draw_styled(
         &self,
         layer: &Layer,
         mode: BlendMode,
-        content: Content,
+        content: &mut Content,
         clips: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         let space = self.paint.space;
         let effects = self.effects(layer);
         let reach = effects.as_ref().map_or(0, effects::reach);
-        let content_bounds = raster_coverage(&content.raster).unwrap_or(Rect::EMPTY);
+        let content_bounds =
+            raster_coverage(&content.raster, self.paint.rows).unwrap_or(Rect::EMPTY);
         let area = content_bounds
             .expanded(reach)
             .intersection(&canvas.bounds.expanded(reach + 2));
@@ -716,7 +814,7 @@ impl<'a> Renderer<'a> {
         };
         let user_global = layer.layer_mask_hides_effects();
         let vector_global = layer.vector_mask_hides_effects();
-        let mut masked = content.raster;
+        let masked = &mut content.raster;
         let mut shape_masks = Vec::new();
         let mut global_masks = Vec::new();
         for (mask, global) in [(user, user_global), (vector, vector_global)] {
@@ -729,7 +827,7 @@ impl<'a> Renderer<'a> {
             }
         }
         for mask in &shape_masks {
-            masked.multiply_alpha(mask);
+            masked.multiply_alpha(mask, self.paint.rows);
         }
         let restricted = restricted_channels(layer, &space);
         if effects.is_none()
@@ -743,13 +841,14 @@ impl<'a> Renderer<'a> {
                 opacity: layer.opacity(),
                 masks: &global_masks,
             };
-            composite_faded(canvas, &masked, mode, &space, layer.fill_opacity(), fade);
+            let painting = self.paint.painting(mode);
+            composite_faded(canvas, masked, painting, layer.fill_opacity(), fade);
             return Ok(());
         }
         let shape = masked.alpha_mask().resized(area);
         if !layer.blending_ranges.is_neutral() {
-            let weights = self.blend_if(layer, &masked, canvas, area);
-            masked.multiply_alpha(&weights);
+            let weights = self.blend_if(layer, masked, canvas, area);
+            masked.multiply_alpha(&weights, self.paint.rows);
         }
         let faded = layer.opacity() < 1.0 || !global_masks.is_empty() || !restricted.is_empty();
         let mut region = faded.then(|| canvas.region(area));
@@ -763,8 +862,10 @@ impl<'a> Renderer<'a> {
         }
         match layer.knockout() {
             Knockout::None => {}
-            Knockout::Shallow => target.lerp_from(backdrops.initial, 1.0, &[&shape]),
-            Knockout::Deep => target.lerp_from(backdrops.deep, 1.0, &[&shape]),
+            Knockout::Shallow => {
+                target.lerp_from(knockouts.initial, 1.0, &[&shape], self.paint.rows)
+            }
+            Knockout::Deep => target.lerp_from(knockouts.deep, 1.0, &[&shape], self.paint.rows),
         }
         let before = (!restricted.is_empty()).then(|| target.clone());
         let fill = layer.fill_opacity();
@@ -773,9 +874,8 @@ impl<'a> Renderer<'a> {
             let interior_inside = layer.blend_interior_effects();
             composite_raster(
                 &mut grouped,
-                &masked,
-                BlendMode::Normal,
-                &space,
+                masked,
+                self.paint.painting(BlendMode::Normal),
                 None,
                 if interior_inside { 1.0 } else { fill },
             );
@@ -786,14 +886,14 @@ impl<'a> Renderer<'a> {
                 grouped.scale(fill);
             }
             for clip in clips {
-                self.draw_clipped(clip, &mut grouped, &shape, backdrops)?;
+                self.draw_clipped(clip, &mut grouped, &shape, knockouts)?;
             }
             if !interior_inside && let Some(effects) = &effects {
                 effects::interior(effects, &inputs, &mut grouped);
             }
-            composite_raster(target, &grouped, mode, &space, None, 1.0);
+            composite_raster(target, &grouped, self.paint.painting(mode), None, 1.0);
         } else {
-            composite_raster(target, &masked, mode, &space, None, fill);
+            composite_raster(target, masked, self.paint.painting(mode), None, fill);
             if let Some(effects) = &effects {
                 effects::interior(effects, &inputs, target);
             }
@@ -805,7 +905,7 @@ impl<'a> Renderer<'a> {
             effects::top(effects, &inputs, target);
         }
         if let Some(region) = &region {
-            canvas.lerp_from(region, layer.opacity(), &global_masks);
+            canvas.lerp_from(region, layer.opacity(), &global_masks, self.paint.rows);
         }
         Ok(())
     }
@@ -815,7 +915,7 @@ impl<'a> Renderer<'a> {
         node: &Node,
         grouped: &mut Raster,
         shape: &Mask,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         if !node.layer().visible() {
             return Ok(());
@@ -826,8 +926,8 @@ impl<'a> Renderer<'a> {
             return self.draw_adjustment(layer, grouped, Some(shape));
         }
         let mut drawn = grouped.clone();
-        self.draw_node(node, &[], &mut drawn, backdrops)?;
-        grouped.lerp_from(&drawn, 1.0, &[shape]);
+        self.draw_node(node, &[], &mut drawn, knockouts)?;
+        grouped.lerp_from(&drawn, 1.0, &[shape], self.paint.rows);
         Ok(())
     }
 
@@ -872,6 +972,22 @@ impl<'a> Renderer<'a> {
         }
         weights
     }
+}
+
+fn shallow_backdrop(group: &Group, canvas: &Raster) -> Option<Raster> {
+    group
+        .children
+        .iter()
+        .any(|node| node.layer().knockout() == Knockout::Shallow)
+        .then(|| canvas.clone())
+}
+
+fn unit_head(nodes: &[Node], index: usize) -> usize {
+    let mut head = index;
+    while head > 0 && nodes[head].layer().clipping {
+        head -= 1;
+    }
+    head
 }
 
 fn artboard(layer: &Layer, space: &Space) -> Option<(Rect, Option<[f32; 4]>)> {
@@ -923,8 +1039,27 @@ fn mask_coverage(mask: &Mask) -> Option<Rect> {
     coverage(mask.bounds, &mask.data, 1, 1e-3)
 }
 
-fn raster_coverage(raster: &Raster) -> Option<Rect> {
-    coverage(raster.bounds, &raster.data, raster.stride(), 0.0)
+fn raster_coverage(raster: &Raster, rows: Rows) -> Option<Rect> {
+    let bounds = raster.bounds;
+    let row = bounds.width() as usize * raster.stride();
+    if row == 0 {
+        return None;
+    }
+    let grain = COVERAGE_PIXELS_PER_WORKER.div_ceil(bounds.width() as usize);
+    rows.chunks(bounds.height() as usize, grain, |band| {
+        let top = bounds.top + band.start as i32;
+        let bottom = bounds.top + band.end as i32;
+        let part = Rect::new(bounds.left, top, bounds.right, bottom);
+        coverage(
+            part,
+            &raster.data[band.start * row..band.end * row],
+            raster.stride(),
+            0.0,
+        )
+    })
+    .into_iter()
+    .flatten()
+    .reduce(|left, right| left.union(&right))
 }
 
 fn coverage(bounds: Rect, data: &[f32], stride: usize, threshold: f32) -> Option<Rect> {

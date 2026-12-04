@@ -4,6 +4,7 @@ rikka_library(
     name = "paint-document",
     visibility = [
         "//apps/general/paint:__subpackages__",
+        "//benchmarks/paint:__pkg__",
     ],
     deps = [
         "//crates/foundation/rikka-fs",

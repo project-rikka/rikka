@@ -31,7 +31,7 @@ pub(crate) fn read_layer_info(reader: &mut Reader<'_>, psb: bool) -> Result<Laye
         for (id, length) in lengths {
             let mut body = reader.sub(length.min(reader.remaining() as u64))?;
             let data = if body.remaining() < 2 {
-                Encoded::Raw(Vec::new())
+                Encoded::default()
             } else {
                 let code = body.u16()?;
                 let compression = Compression::from_code(code).ok_or(Error::Invalid {

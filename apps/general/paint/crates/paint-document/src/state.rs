@@ -1,4 +1,6 @@
+use std::collections::HashSet;
 use std::mem;
+use std::sync::Arc;
 
 use rikka_image_edit::{Depth, Picture, Profile};
 use rikka_psd::Encoded;
@@ -65,6 +67,39 @@ pub(crate) enum Swap {
         previous_overlays: Overlays,
         bytes: u64,
     },
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Held {
+    payloads: HashSet<*const u8>,
+}
+
+impl Held {
+    pub(crate) fn of(content: &Content) -> Held {
+        let mut held = Held::default();
+        if let Content::Photoshop { document, .. } = content {
+            let composite = document.composite.planes.iter();
+            let layers = document.layer_records().into_iter();
+            let channels =
+                layers.flat_map(|record| record.channels.iter().map(|channel| &channel.data));
+            held.payloads.extend(
+                composite
+                    .chain(channels)
+                    .map(|encoded| Arc::as_ptr(encoded.payload()).cast()),
+            );
+        }
+        held
+    }
+
+    fn unshared(&self, encoded: &Encoded) -> u64 {
+        match self
+            .payloads
+            .contains(&Arc::as_ptr(encoded.payload()).cast())
+        {
+            true => 0,
+            false => encoded.held_bytes() as u64,
+        }
+    }
 }
 
 impl State {
@@ -211,17 +246,17 @@ impl Swap {
         }
     }
 
-    pub(crate) fn bytes(&self) -> u64 {
+    pub(crate) fn bytes(&self, held: &Held) -> u64 {
         ENTRY_BYTES
             + match self {
                 Swap::Picture(picture) | Swap::Patch { piece: picture, .. } => {
                     picture_bytes(picture)
                 }
                 Swap::Shown { .. } => 0,
-                Swap::Layer { record, .. } => layer_bytes(record),
-                Swap::Photoshop { document, .. } => document_bytes(document),
+                Swap::Layer { record, .. } => layer_bytes(record, held),
+                Swap::Photoshop { document, .. } => document_bytes(document, held),
                 Swap::Selection(region) => region.held_bytes(),
-                Swap::Content(content) => content_bytes(content),
+                Swap::Content(content) => content_bytes(content, held),
                 Swap::Overlays { bytes, .. } => *bytes,
             }
     }
@@ -236,30 +271,32 @@ pub(crate) fn picture_bytes(picture: &Picture) -> u64 {
     u64::from(picture.width()) * u64::from(picture.height()) * per_pixel
 }
 
-fn content_bytes(content: &Content) -> u64 {
+fn content_bytes(content: &Content, held: &Held) -> u64 {
     match content {
         Content::Picture { picture, .. } => picture_bytes(picture),
-        Content::Photoshop { document, .. } => document_bytes(document),
+        Content::Photoshop { document, .. } => document_bytes(document, held),
     }
 }
 
-fn layer_bytes(record: &rikka_psd::Layer) -> u64 {
+fn layer_bytes(record: &rikka_psd::Layer, held: &Held) -> u64 {
     record
         .channels
         .iter()
-        .map(|channel| encoded_bytes(&channel.data))
+        .map(|channel| held.unshared(&channel.data))
         .sum()
 }
 
-fn document_bytes(document: &rikka_psd::Document) -> u64 {
-    let composite: u64 = document.composite.planes.iter().map(encoded_bytes).sum();
-    let layers: u64 = document.layer_records().into_iter().map(layer_bytes).sum();
+fn document_bytes(document: &rikka_psd::Document, held: &Held) -> u64 {
+    let composite: u64 = document
+        .composite
+        .planes
+        .iter()
+        .map(|plane| held.unshared(plane))
+        .sum();
+    let layers: u64 = document
+        .layer_records()
+        .into_iter()
+        .map(|record| layer_bytes(record, held))
+        .sum();
     composite + layers
-}
-
-fn encoded_bytes(encoded: &Encoded) -> u64 {
-    match encoded {
-        Encoded::Raw(data) | Encoded::Zip(data) | Encoded::ZipPredicted(data) => data.len() as u64,
-        Encoded::Rle { rows, packed } => (rows.len() * 4 + packed.len()) as u64,
-    }
 }

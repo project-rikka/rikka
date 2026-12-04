@@ -11,7 +11,7 @@ use rikka_image_edit::{
     Recipe, Shown, Step,
 };
 use rikka_psd::{Compression, FileHeader};
-use rikka_psd_render::render_rgba;
+use rikka_psd_render::{Renderer, render_rgba};
 use rikka_types::Color;
 
 use crate::area::Area;
@@ -38,6 +38,7 @@ use crate::{convert, crop};
 const WORKING_MEMORY: u64 = 2 << 30;
 const SHOWN_BYTES_PER_PIXEL: u64 = 4;
 const PREVIEW_TILE: u32 = 2048;
+const BACKDROP_BYTES_PER_PIXEL: u64 = 32;
 const HISTORY: Limits = Limits {
     states: 50,
     bytes: WORKING_MEMORY / 2,
@@ -416,7 +417,9 @@ impl Document {
         let layers = focus.after.is_some() || matches!(made.action, Action::Show { .. });
         match &mut self.gathering {
             Some(gathered) => gathered.gather(made.swaps, focus),
-            None => self.timeline.record(made.action, made.swaps, focus),
+            None => self
+                .timeline
+                .record(made.action, made.swaps, focus, &self.state),
         }
         Change {
             pixels: made.pixels,
@@ -463,7 +466,7 @@ impl Document {
             Ok(made) if swaps.is_empty() => Ok((made, Change::NONE)),
             Ok(made) => {
                 self.timeline
-                    .record(Action::Batch(name.to_owned()), swaps, focus);
+                    .record(Action::Batch(name.to_owned()), swaps, focus, &self.state);
                 Ok((
                     made,
                     Change {
@@ -957,6 +960,7 @@ impl Document {
                 placed,
                 overlaid: overlay.is_some(),
                 figures: overlay.map(|overlay| overlay.figures).unwrap_or_default(),
+                backdrop: None,
             });
         }
         Ok(self
@@ -978,16 +982,29 @@ impl Document {
         else {
             unreachable!("only Photoshop documents preview through rikka-psd-render");
         };
+        let (width, height) = (document.width, document.height);
+        check_memory_budget(
+            width,
+            height,
+            pixels(width, height) * (RENDERED_BYTES_PER_PIXEL + BACKDROP_BYTES_PER_PIXEL),
+        )?;
+        let previewing = self
+            .previewing
+            .as_mut()
+            .unwrap_or_else(|| unreachable!("the preview was just made"));
+        let backdrop = match previewing.backdrop.take() {
+            Some(backdrop) => backdrop,
+            None => Renderer::new(document).backdrop(&layer::located(document, layer)?)?,
+        };
+        let backdrop = previewing.backdrop.insert(backdrop);
         let record = placed.rewritten_layer(document, &developed, Compression::Raw)?;
         let node = layer::node_mut(document, layer).ok_or_else(|| no_layer(layer))?;
         let previous = mem::replace(node.layer_mut(), record);
-        let (width, height) = (document.width, document.height);
-        let rendered = check_memory_budget(
-            width,
-            height,
-            pixels(width, height) * RENDERED_BYTES_PER_PIXEL,
-        )
-        .and_then(|()| render_rgba(document).map_err(Error::from));
+        let renderer = Renderer::new(document);
+        let rendered = renderer
+            .render_over(backdrop)
+            .map(|raster| renderer.to_rgba(&raster))
+            .map_err(Error::from);
         if let Some(node) = layer::node_mut(document, layer) {
             *node.layer_mut() = previous;
         }

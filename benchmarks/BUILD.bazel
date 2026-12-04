@@ -18,6 +18,7 @@ filegroup(
         "//benchmarks/files:listing",
         "//benchmarks/ipc:round_trips",
         "//benchmarks/layout",
+        "//benchmarks/paint:document",
         "//benchmarks/physics:internals",
         "//benchmarks/physics:rigid",
         "//benchmarks/render:gpu",
