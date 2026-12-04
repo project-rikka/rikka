@@ -5,7 +5,6 @@ use serde::de::DeserializeOwned;
 use crate::identifier::{LinkId, RevisionId, ShareId};
 
 const ALREADY_EXISTS: i32 = 2500;
-const ALBUM_OUTSIDE_TIMELINE: i32 = 200_302;
 
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct Conflict {
@@ -23,15 +22,6 @@ pub(crate) fn conflict(error: &rikka_proton_api::Error) -> Option<Conflict> {
 
 pub(crate) fn share_conflict(error: &rikka_proton_api::Error) -> Option<ShareId> {
     detail(error, ALREADY_EXISTS, "ConflictShareID")
-}
-
-pub(crate) fn album_outside_timeline(error: &rikka_proton_api::Error) -> Option<Vec<LinkId>> {
-    match error.code() {
-        Some(code) if code.value() == ALBUM_OUTSIDE_TIMELINE => {
-            Some(detail(error, ALBUM_OUTSIDE_TIMELINE, "ChildLinkIDs").unwrap_or_default())
-        }
-        _ => None,
-    }
 }
 
 pub(crate) fn is_missing(error: &rikka_proton_api::Error) -> bool {

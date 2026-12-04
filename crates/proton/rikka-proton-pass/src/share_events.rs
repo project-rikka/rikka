@@ -42,9 +42,4 @@ impl ShareEvents {
     pub fn is_pending(&self) -> bool {
         self.pending
     }
-
-    #[must_use]
-    pub fn into_updated(self) -> Vec<PassItem> {
-        self.updated
-    }
 }

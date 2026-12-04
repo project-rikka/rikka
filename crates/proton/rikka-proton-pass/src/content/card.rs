@@ -1,7 +1,5 @@
 use std::fmt;
 
-use crate::content::non_empty;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, prost::Enumeration)]
 #[repr(i32)]
 pub enum CardType {
@@ -35,10 +33,6 @@ pub struct ItemCreditCard {
 }
 
 impl ItemCreditCard {
-    pub fn cardholder(&self) -> Option<&str> {
-        non_empty(&self.cardholder_name)
-    }
-
     pub fn expiration(&self) -> Option<Expiration> {
         let (year, month) = self.expiration_date.split_once('-')?;
         if month.len() != 2 {

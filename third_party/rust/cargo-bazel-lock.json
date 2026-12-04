@@ -1,5 +1,5 @@
 {
-  "checksum": "671788532fdda1707300d8dd46677bb0fcb484d8f610f12f037feed80cdd54f3",
+  "checksum": "fb4509b60799b29f59705e4e355d540f70d4387339bdeb21af9ce52390032c09",
   "conditions": {
     "aarch64-linux-android": [],
     "aarch64-pc-windows-gnullvm": [],
@@ -7297,7 +7297,6 @@
         "crate_features": [
           "alloc",
           "default",
-          "digest",
           "precomputed-tables",
           "zeroize"
         ],
@@ -7306,10 +7305,6 @@
             {
               "id": "cfg-if 1.0.4",
               "target": "cfg_if"
-            },
-            {
-              "id": "digest 0.11.3",
-              "target": "digest"
             },
             {
               "id": "subtle 2.6.1",
@@ -8263,7 +8258,6 @@
         "crate_features": [
           "alloc",
           "oid",
-          "pem",
           "std",
           "zeroize"
         ],
@@ -8271,10 +8265,6 @@
           {
             "id": "const-oid 0.10.2",
             "target": "const_oid"
-          },
-          {
-            "id": "pem-rfc7468 1.0.0",
-            "target": "pem_rfc7468"
           },
           {
             "id": "zeroize 1.9.0",
@@ -8953,10 +8943,6 @@
             "target": "drm_fourcc"
           },
           {
-            "id": "ed25519-dalek 3.0.0",
-            "target": "ed25519_dalek"
-          },
-          {
             "id": "encoding_rs 0.8.40",
             "target": "encoding_rs"
           },
@@ -9049,10 +9035,6 @@
             "target": "jiff"
           },
           {
-            "id": "jiff-tzdb 0.1.8",
-            "target": "jiff_tzdb"
-          },
-          {
             "id": "libc 0.2.189",
             "target": "libc"
           },
@@ -9120,10 +9102,6 @@
           {
             "id": "pipewire 0.10.1",
             "target": "pipewire"
-          },
-          {
-            "id": "pkcs8 0.11.0",
-            "target": "pkcs8"
           },
           {
             "id": "png 0.18.1",
@@ -9299,10 +9277,6 @@
             "target": "tokio"
           },
           {
-            "id": "tokio-rustls 0.26.5",
-            "target": "tokio_rustls"
-          },
-          {
             "id": "tokio-tungstenite 0.30.0",
             "target": "tokio_tungstenite"
           },
@@ -9461,10 +9435,6 @@
           {
             "id": "x11rb-protocol 0.13.2",
             "target": "x11rb_protocol"
-          },
-          {
-            "id": "x25519-dalek 3.0.0",
-            "target": "x25519_dalek"
           },
           {
             "id": "x509-cert 0.2.5",
@@ -10195,41 +10165,6 @@
       ],
       "version": "2.2.3"
     },
-    "ed25519 3.0.0": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "signature 3.0.0",
-            "target": "signature"
-          }
-        ],
-        "edition": "2024"
-      },
-      "library_target_name": "ed25519",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "ed25519",
-      "package_url": "https://github.com/RustCrypto/signatures",
-      "repository": {
-        "Http": {
-          "sha256": "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a",
-          "url": "https://static.crates.io/crates/ed25519/3.0.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "ed25519",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "3.0.0"
-    },
     "ed25519-dalek 2.2.0": {
       "common_attrs": {
         "crate_features": [
@@ -10291,61 +10226,6 @@
         }
       ],
       "version": "2.2.0"
-    },
-    "ed25519-dalek 3.0.0": {
-      "common_attrs": {
-        "crate_features": [
-          "default",
-          "fast",
-          "zeroize"
-        ],
-        "deps": [
-          {
-            "id": "curve25519-dalek 5.0.0",
-            "target": "curve25519_dalek"
-          },
-          {
-            "id": "ed25519 3.0.0",
-            "target": "ed25519"
-          },
-          {
-            "id": "sha2 0.11.0",
-            "target": "sha2"
-          },
-          {
-            "id": "subtle 2.6.1",
-            "target": "subtle"
-          },
-          {
-            "id": "zeroize 1.9.0",
-            "target": "zeroize"
-          }
-        ],
-        "edition": "2024"
-      },
-      "library_target_name": "ed25519_dalek",
-      "license": "BSD-3-Clause",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "BSD-3-Clause"
-      ],
-      "name": "ed25519-dalek",
-      "package_url": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek",
-      "repository": {
-        "Http": {
-          "sha256": "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de",
-          "url": "https://static.crates.io/crates/ed25519-dalek/3.0.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "ed25519_dalek",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "3.0.0"
     },
     "either 1.18.0": {
       "common_attrs": {
@@ -23124,44 +23004,6 @@
       ],
       "version": "0.7.0"
     },
-    "pem-rfc7468 1.0.0": {
-      "common_attrs": {
-        "crate_features": [
-          "alloc"
-        ],
-        "deps": [
-          {
-            "id": "base64ct 1.8.3",
-            "target": "base64ct"
-          }
-        ],
-        "edition": "2024"
-      },
-      "library_target_name": "pem_rfc7468",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "pem-rfc7468",
-      "package_url": "https://github.com/RustCrypto/formats",
-      "repository": {
-        "Http": {
-          "sha256": "a6305423e0e7738146434843d1694d621cce767262b2a86910beab705e4493d9",
-          "url": "https://static.crates.io/crates/pem-rfc7468/1.0.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "pem_rfc7468",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "1.0.0"
-    },
     "percent-encoding 2.3.2": {
       "common_attrs": {
         "crate_features": [
@@ -24506,78 +24348,6 @@
       ],
       "version": "0.7.5"
     },
-    "pkcs5 0.8.1": {
-      "common_attrs": {
-        "crate_features": [
-          "alloc",
-          "pbes2",
-          "rand_core"
-        ],
-        "deps": [
-          {
-            "id": "aes 0.9.3",
-            "target": "aes"
-          },
-          {
-            "id": "aes-gcm 0.11.1",
-            "target": "aes_gcm"
-          },
-          {
-            "id": "cbc 0.2.1",
-            "target": "cbc"
-          },
-          {
-            "id": "der 0.8.2",
-            "target": "der"
-          },
-          {
-            "id": "pbkdf2 0.13.0",
-            "target": "pbkdf2"
-          },
-          {
-            "id": "rand_core 0.10.1",
-            "target": "rand_core"
-          },
-          {
-            "id": "scrypt 0.12.0",
-            "target": "scrypt"
-          },
-          {
-            "id": "sha2 0.11.0",
-            "target": "sha2"
-          },
-          {
-            "id": "spki 0.8.1",
-            "target": "spki"
-          }
-        ],
-        "edition": "2024"
-      },
-      "library_target_name": "pkcs5",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "pkcs5",
-      "package_url": "https://github.com/RustCrypto/formats",
-      "repository": {
-        "Http": {
-          "sha256": "63d440a804ec8d6fafbb6b84471e013286658d373248927692ab3366686220ca",
-          "url": "https://static.crates.io/crates/pkcs5/0.8.1/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "pkcs5",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.8.1"
-    },
     "pkcs8 0.10.2": {
       "common_attrs": {
         "crate_features": [
@@ -24624,25 +24394,10 @@
     },
     "pkcs8 0.11.0": {
       "common_attrs": {
-        "crate_features": [
-          "alloc",
-          "encryption",
-          "pem",
-          "pkcs5",
-          "std"
-        ],
         "deps": [
           {
             "id": "der 0.8.2",
             "target": "der"
-          },
-          {
-            "id": "pkcs5 0.8.1",
-            "target": "pkcs5"
-          },
-          {
-            "id": "rand_core 0.10.1",
-            "target": "rand_core"
           },
           {
             "id": "spki 0.8.1",
@@ -32427,9 +32182,7 @@
     "spki 0.8.1": {
       "common_attrs": {
         "crate_features": [
-          "alloc",
-          "pem",
-          "std"
+          "alloc"
         ],
         "deps": [
           {
@@ -34746,7 +34499,6 @@
         "crate_features": [
           "aws-lc-rs",
           "aws_lc_rs",
-          "logging",
           "tls12"
         ],
         "deps": [
@@ -41725,53 +41477,6 @@
       ],
       "version": "2.0.1"
     },
-    "x25519-dalek 3.0.0": {
-      "common_attrs": {
-        "crate_features": [
-          "default",
-          "precomputed-tables",
-          "zeroize"
-        ],
-        "deps": [
-          {
-            "id": "curve25519-dalek 5.0.0",
-            "target": "curve25519_dalek"
-          },
-          {
-            "id": "rand_core 0.10.1",
-            "target": "rand_core"
-          },
-          {
-            "id": "zeroize 1.9.0",
-            "target": "zeroize"
-          }
-        ],
-        "edition": "2024"
-      },
-      "library_target_name": "x25519_dalek",
-      "license": "BSD-3-Clause",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "BSD-3-Clause"
-      ],
-      "name": "x25519-dalek",
-      "package_url": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/x25519-dalek",
-      "repository": {
-        "Http": {
-          "sha256": "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6",
-          "url": "https://static.crates.io/crates/x25519-dalek/3.0.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "x25519_dalek",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "3.0.0"
-    },
     "x509-cert 0.2.5": {
       "common_attrs": {
         "crate_features": [
@@ -43664,7 +43369,6 @@
     "drm 0.14.1",
     "drm-ffi 0.9.1",
     "drm-fourcc 2.2.0",
-    "ed25519-dalek 3.0.0",
     "encoding_rs 0.8.40",
     "etagere 0.3.0",
     "fend-core 1.5.8",
@@ -43688,7 +43392,6 @@
     "imara-diff 0.2.0",
     "input 0.9.1",
     "jiff 0.2.35",
-    "jiff-tzdb 0.1.8",
     "libc 0.2.189",
     "libloading 0.8.9",
     "libseat 0.2.4",
@@ -43706,7 +43409,6 @@
     "p256 0.14.0",
     "percent-encoding 2.3.2",
     "pipewire 0.10.1",
-    "pkcs8 0.11.0",
     "png 0.18.1",
     "proc-macro2 1.0.107",
     "prost 0.14.4",
@@ -43750,7 +43452,6 @@
     "tempfile 3.27.0",
     "thiserror 2.0.20",
     "tokio 1.53.1",
-    "tokio-rustls 0.26.5",
     "tokio-tungstenite 0.30.0",
     "toml 1.1.5+spec-1.1.0",
     "tracing 0.1.44",
@@ -43791,7 +43492,6 @@
     "windows-core 0.62.2",
     "x11rb 0.13.2",
     "x11rb-protocol 0.13.2",
-    "x25519-dalek 3.0.0",
     "x509-cert 0.2.5",
     "xkbcommon 0.8.0",
     "xkeysym 0.2.1",

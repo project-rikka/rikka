@@ -17,7 +17,6 @@ use crate::identifier::AddressId;
 use crate::key_salt::KeySalt;
 use crate::key_setup::KeySetup;
 use crate::login::Login;
-use crate::login_password_change::LoginPasswordChange;
 use crate::mdm_login::MdmLogin;
 use crate::modulus::SignedModulus;
 use crate::passphrase;
@@ -119,10 +118,6 @@ impl Account {
 
     pub fn change_password<'a>(&self, keys: &'a AccountKeys) -> PasswordChange<'a> {
         PasswordChange::new(self.clone(), keys)
-    }
-
-    pub fn change_login_password(&self) -> LoginPasswordChange {
-        LoginPasswordChange::new(self.clone())
     }
 
     pub async fn ensure_session(&self) -> Result<Session> {

@@ -25,10 +25,6 @@ impl RecoveryCodesRequest {
     pub async fn execute(self) -> Result<RecoveryCodes> {
         self.request.send().await
     }
-
-    pub(crate) fn new(request: ReauthenticatedRequest) -> RecoveryCodesRequest {
-        RecoveryCodesRequest { request }
-    }
 }
 
 #[derive(Clone, Deserialize)]

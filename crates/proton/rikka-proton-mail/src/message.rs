@@ -154,21 +154,6 @@ impl MessageMetadata {
     }
 
     #[must_use]
-    pub fn is_replied(&self) -> bool {
-        self.replied
-    }
-
-    #[must_use]
-    pub fn is_replied_all(&self) -> bool {
-        self.replied_all
-    }
-
-    #[must_use]
-    pub fn is_forwarded(&self) -> bool {
-        self.forwarded
-    }
-
-    #[must_use]
     pub fn is_draft(&self) -> bool {
         self.flags.is_draft()
     }

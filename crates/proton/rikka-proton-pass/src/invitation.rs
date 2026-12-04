@@ -21,16 +21,6 @@ impl Invitation {
         }
     }
 
-    pub fn for_item(mut self, item: ItemId) -> Invitation {
-        self.item = Some(item);
-        self
-    }
-
-    pub fn with_expiration(mut self, at: Timestamp) -> Invitation {
-        self.expires_at = Some(at);
-        self
-    }
-
     #[must_use]
     pub fn email(&self) -> &str {
         &self.email

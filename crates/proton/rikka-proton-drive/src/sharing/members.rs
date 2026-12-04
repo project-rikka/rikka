@@ -1,10 +1,9 @@
 use crate::client::DriveClient;
 use crate::error::Result;
-use crate::identifier::{MemberId, ShareId};
-use crate::role::Role;
+use crate::identifier::ShareId;
 use crate::sharing::invitation::Member;
 use crate::sharing::invitations::{INVITER_CONTEXT, verify_key_packet};
-use crate::sharing::wire::{MembersResponse, RoleRequest};
+use crate::sharing::wire::MembersResponse;
 
 impl DriveClient {
     pub async fn members(&self, share: &ShareId) -> Result<Vec<Member>> {
@@ -45,27 +44,5 @@ impl DriveClient {
                 }
             })
             .collect())
-    }
-
-    pub async fn update_member(
-        &self,
-        share: &ShareId,
-        member: &MemberId,
-        role: Role,
-    ) -> Result<()> {
-        self.api()
-            .put(format!("drive/v2/shares/{share}/members/{member}"))
-            .json(&RoleRequest { role })
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
-    pub async fn remove_member(&self, share: &ShareId, member: &MemberId) -> Result<()> {
-        self.api()
-            .delete(format!("drive/v2/shares/{share}/members/{member}"))
-            .send_unit()
-            .await?;
-        Ok(())
     }
 }

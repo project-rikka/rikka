@@ -67,12 +67,6 @@ impl Property {
     }
 
     #[must_use]
-    pub fn with_types<S: Into<String>>(mut self, types: impl IntoIterator<Item = S>) -> Property {
-        self.line.set_parameter(Parameter::with_values(TYPE, types));
-        self
-    }
-
-    #[must_use]
     pub fn with_pref(self, pref: u32) -> Property {
         self.with_parameter(PREF, pref.to_string())
     }

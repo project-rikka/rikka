@@ -26,24 +26,6 @@ impl ExtendedAttributes {
     }
 
     #[must_use]
-    pub fn with_media(mut self, media: MediaAttributes) -> ExtendedAttributes {
-        self.media = Some(media);
-        self
-    }
-
-    #[must_use]
-    pub fn with_location(mut self, location: Location) -> ExtendedAttributes {
-        self.location = Some(location);
-        self
-    }
-
-    #[must_use]
-    pub fn with_camera(mut self, camera: CameraAttributes) -> ExtendedAttributes {
-        self.camera = Some(camera);
-        self
-    }
-
-    #[must_use]
     pub fn media(&self) -> Option<&MediaAttributes> {
         self.media.as_ref()
     }

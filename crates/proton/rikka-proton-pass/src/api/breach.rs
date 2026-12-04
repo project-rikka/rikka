@@ -1,7 +1,7 @@
 use jiff::Timestamp;
 use rikka_proton_account::AddressId;
 use rikka_proton_api::wire_enum;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::identifier::CustomEmailId;
 
@@ -37,8 +37,6 @@ pub struct MonitoredEmail {
     custom_email_id: Option<CustomEmailId>,
     #[serde(rename = "Email", default)]
     email: String,
-    #[serde(rename = "Verified", default)]
-    verified: bool,
     #[serde(rename = "BreachCounter", default)]
     breach_counter: i64,
     #[serde(rename = "Flags", default)]
@@ -57,8 +55,6 @@ pub struct MonitoredEmail {
     last_check_time: Option<Timestamp>,
 }
 
-const MONITORING_DISABLED: i64 = 1;
-
 impl MonitoredEmail {
     #[must_use]
     pub fn address_id(&self) -> Option<&AddressId> {
@@ -73,11 +69,6 @@ impl MonitoredEmail {
     #[must_use]
     pub fn email(&self) -> &str {
         &self.email
-    }
-
-    #[must_use]
-    pub fn is_verified(&self) -> bool {
-        self.verified
     }
 
     #[must_use]
@@ -98,11 +89,6 @@ impl MonitoredEmail {
     #[must_use]
     pub fn last_check_time(&self) -> Option<Timestamp> {
         self.last_check_time
-    }
-
-    #[must_use]
-    pub fn is_monitored(&self) -> bool {
-        self.flags & MONITORING_DISABLED == 0
     }
 }
 
@@ -157,18 +143,11 @@ wire_enum! {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct BreachSource {
-    #[serde(rename = "IsAggregated", default)]
-    aggregated: bool,
     #[serde(rename = "Domain", default)]
     domain: Option<String>,
 }
 
 impl BreachSource {
-    #[must_use]
-    pub fn is_aggregated(&self) -> bool {
-        self.aggregated
-    }
-
     #[must_use]
     pub fn domain(&self) -> Option<&str> {
         self.domain.as_deref()
@@ -236,11 +215,6 @@ impl Breach {
     }
 
     #[must_use]
-    pub fn is_resolved(&self) -> bool {
-        self.state == BreachState::Resolved
-    }
-
-    #[must_use]
     pub fn severity(&self) -> f64 {
         self.severity
     }
@@ -278,8 +252,6 @@ impl Breach {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct EmailBreaches {
-    #[serde(rename = "IsEligible", default)]
-    eligible: bool,
     #[serde(rename = "Count", default)]
     count: i64,
     #[serde(rename = "Breaches", default)]
@@ -287,11 +259,6 @@ pub struct EmailBreaches {
 }
 
 impl EmailBreaches {
-    #[must_use]
-    pub fn is_eligible(&self) -> bool {
-        self.eligible
-    }
-
     #[must_use]
     pub fn count(&self) -> i64 {
         self.count
@@ -301,24 +268,4 @@ impl EmailBreaches {
     pub fn breaches(&self) -> &[Breach] {
         &self.breaches
     }
-}
-
-#[derive(Debug, Serialize)]
-pub(crate) struct CustomEmailRequest<'a> {
-    #[serde(rename = "Email")]
-    pub(crate) email: &'a str,
-}
-
-#[derive(Debug, Serialize)]
-pub(crate) struct MonitorRequest {
-    #[serde(rename = "Monitor")]
-    pub(crate) monitor: bool,
-}
-
-#[derive(Debug, Serialize)]
-pub(crate) struct UserMonitorRequest {
-    #[serde(rename = "ProtonAddress", skip_serializing_if = "Option::is_none")]
-    pub(crate) proton_addresses: Option<bool>,
-    #[serde(rename = "Aliases", skip_serializing_if = "Option::is_none")]
-    pub(crate) aliases: Option<bool>,
 }

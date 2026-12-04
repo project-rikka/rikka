@@ -126,23 +126,8 @@ pub struct Timeline {
 }
 
 impl Timeline {
-    pub fn oldest_first(mut self) -> Self {
-        self.descending = false;
-        self
-    }
-
     pub fn page_size(mut self, size: u32) -> Self {
         self.page_size = size.max(1);
-        self
-    }
-
-    pub fn captured_since(mut self, at: Timestamp) -> Self {
-        self.since = Some(at);
-        self
-    }
-
-    pub fn with_tag(mut self, tag: PhotoTag) -> Self {
-        self.tag = Some(tag);
         self
     }
 

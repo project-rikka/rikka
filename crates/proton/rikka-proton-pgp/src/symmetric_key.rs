@@ -36,7 +36,6 @@ pub struct SymmetricKey {
 
 impl SymmetricKey {
     pub const LENGTH: usize = 32;
-    pub const NONCE_LENGTH: usize = NonceLength::Standard.bytes();
 
     #[must_use]
     pub fn generate() -> SymmetricKey {

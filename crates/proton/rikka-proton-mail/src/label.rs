@@ -81,14 +81,6 @@ impl Label {
     }
 
     #[must_use]
-    pub fn path_segments(&self) -> Vec<&str> {
-        self.path
-            .as_deref()
-            .map(|path| path.split('/').collect())
-            .unwrap_or_default()
-    }
-
-    #[must_use]
     pub fn color(&self) -> &str {
         &self.color
     }
@@ -106,21 +98,6 @@ impl Label {
     #[must_use]
     pub fn notifies(&self) -> bool {
         self.notify
-    }
-
-    #[must_use]
-    pub fn is_displayed(&self) -> bool {
-        self.display
-    }
-
-    #[must_use]
-    pub fn is_sticky(&self) -> bool {
-        self.sticky
-    }
-
-    #[must_use]
-    pub fn is_expanded(&self) -> bool {
-        self.expanded
     }
 
     #[must_use]

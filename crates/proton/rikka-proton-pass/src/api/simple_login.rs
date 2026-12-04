@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::api::CreateItemRequest;
-use crate::identifier::{PendingAliasId, ShareId};
+use crate::identifier::PendingAliasId;
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct AliasSyncStatus {
@@ -12,11 +11,6 @@ pub struct AliasSyncStatus {
 }
 
 impl AliasSyncStatus {
-    #[must_use]
-    pub fn is_enabled(&self) -> bool {
-        self.enabled
-    }
-
     #[must_use]
     pub fn pending_alias_count(&self) -> i64 {
         self.pending_alias_count
@@ -68,26 +62,6 @@ impl AliasDomain {
     #[must_use]
     pub fn domain(&self) -> &str {
         &self.domain
-    }
-
-    #[must_use]
-    pub fn is_custom(&self) -> bool {
-        self.custom
-    }
-
-    #[must_use]
-    pub fn is_premium(&self) -> bool {
-        self.premium
-    }
-
-    #[must_use]
-    pub fn is_mx_verified(&self) -> bool {
-        self.mx_verified
-    }
-
-    #[must_use]
-    pub fn is_default(&self) -> bool {
-        self.default
     }
 }
 
@@ -146,30 +120,9 @@ impl UserMailbox {
     }
 
     #[must_use]
-    pub fn is_verified(&self) -> bool {
-        self.verified
-    }
-
-    #[must_use]
-    pub fn is_default(&self) -> bool {
-        self.default
-    }
-
-    #[must_use]
     pub fn alias_count(&self) -> i64 {
         self.alias_count
     }
-
-    #[must_use]
-    pub fn can_be_edited(&self) -> bool {
-        self.editable.unwrap_or(true)
-    }
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct EnableSyncRequest<'a> {
-    #[serde(rename = "DefaultShareID", skip_serializing_if = "Option::is_none")]
-    pub(crate) default_share: Option<&'a ShareId>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -178,48 +131,4 @@ pub(crate) struct PendingAliasPage {
     pub(crate) aliases: Vec<PendingAlias>,
     #[serde(rename = "LastToken", default)]
     pub(crate) last_token: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct CreatePendingAliasesRequest {
-    #[serde(rename = "Items")]
-    pub(crate) items: Vec<CreatePendingAlias>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct CreatePendingAlias {
-    #[serde(rename = "PendingAliasID")]
-    pub(crate) id: PendingAliasId,
-    #[serde(rename = "Item")]
-    pub(crate) item: CreateItemRequest,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct DefaultDomainRequest<'a> {
-    #[serde(rename = "DefaultAliasDomain")]
-    pub(crate) domain: Option<&'a str>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct DefaultMailboxRequest {
-    #[serde(rename = "DefaultMailboxID")]
-    pub(crate) mailbox: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct MailboxEmailRequest<'a> {
-    #[serde(rename = "Email")]
-    pub(crate) email: &'a str,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct VerificationCodeRequest<'a> {
-    #[serde(rename = "Code")]
-    pub(crate) code: &'a str,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct DeleteMailboxRequest {
-    #[serde(rename = "TransferMailboxID")]
-    pub(crate) transfer_to: Option<i64>,
 }

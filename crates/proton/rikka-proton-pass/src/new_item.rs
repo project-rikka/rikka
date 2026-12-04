@@ -24,11 +24,6 @@ impl NewItem {
         self.folder = Some(folder);
         self
     }
-
-    pub fn without_url_matching(mut self) -> NewItem {
-        self.url_matching = false;
-        self
-    }
 }
 
 impl fmt::Debug for NewItem {

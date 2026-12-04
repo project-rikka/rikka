@@ -38,11 +38,6 @@ impl BatchOutcome {
         &self.items
     }
 
-    #[must_use]
-    pub fn undo_tokens(&self) -> &[UndoToken] {
-        &self.undo
-    }
-
     pub fn failures(&self) -> impl Iterator<Item = &Outcome<String>> {
         self.items.iter().filter(|item| !item.is_ok())
     }

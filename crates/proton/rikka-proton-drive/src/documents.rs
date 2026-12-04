@@ -1,4 +1,4 @@
-use rikka_proton_api::{percent, wire_enum};
+use rikka_proton_api::wire_enum;
 use serde::Serialize;
 
 use crate::client::DriveClient;
@@ -6,11 +6,9 @@ use crate::crypto;
 use crate::error::{Error, Result};
 use crate::file::File;
 use crate::folder::Folder;
-use crate::identifier::{LinkId, VolumeId};
+use crate::identifier::LinkId;
 use crate::link::{PROTON_DOCUMENT_MEDIA_TYPE, PROTON_SHEET_MEDIA_TYPE};
 use crate::share_keys::ShareKeys;
-
-const DOCS_ORIGIN: &str = "https://docs.proton.me";
 
 wire_enum! {
     pub enum DocumentType: default Document {
@@ -26,13 +24,6 @@ impl DocumentType {
             PROTON_DOCUMENT_MEDIA_TYPE => Some(DocumentType::Document),
             PROTON_SHEET_MEDIA_TYPE => Some(DocumentType::Spreadsheet),
             _ => None,
-        }
-    }
-
-    fn path(self) -> &'static str {
-        match self {
-            DocumentType::Spreadsheet => "sheet",
-            DocumentType::Document | DocumentType::Other(_) => "doc",
         }
     }
 }
@@ -79,20 +70,6 @@ impl DriveClient {
             .await?
             .into_file()
             .ok_or(Error::NotAFile(created))
-    }
-}
-
-impl File {
-    pub fn document_url(&self, volume: &VolumeId) -> Result<String> {
-        let kind =
-            DocumentType::from_file(self).ok_or_else(|| Error::NotADocument(self.id().clone()))?;
-
-        Ok(format!(
-            "{DOCS_ORIGIN}/{}?mode=open&volumeId={}&linkId={}",
-            kind.path(),
-            percent::encode(volume.as_str()),
-            percent::encode(self.id().as_str()),
-        ))
     }
 }
 

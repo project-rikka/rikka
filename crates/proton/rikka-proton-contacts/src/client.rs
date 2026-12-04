@@ -19,8 +19,7 @@ use crate::encryption_preferences::{
 };
 use crate::error::{Error, Result};
 use crate::group::{CONTACT_GROUP, ContactGroup};
-use crate::group_draft::GroupDraft;
-use crate::identifier::{ContactEmailId, ContactId, GroupId};
+use crate::identifier::{ContactEmailId, ContactId};
 use crate::import::parse_vcf;
 use crate::kt::{KtActivation, KtAvailability, KtVerdicts};
 use crate::merging::merge_vcards;
@@ -37,7 +36,6 @@ use crate::verifiers::{self, KnownVerifiers, Verifiers};
 pub(crate) const CONTACTS: &str = "contacts/v4/contacts";
 pub(crate) const LABELS: &str = "core/v4/labels";
 const DELETE_BATCH: usize = 100;
-const LABEL_BATCH: usize = 50;
 
 #[derive(Clone)]
 pub struct ContactsClient {
@@ -70,22 +68,6 @@ struct CardsBody {
 struct IdsBody<'a> {
     #[serde(rename = "IDs")]
     ids: &'a [ContactId],
-}
-
-#[derive(Serialize)]
-struct LabelContactsBody<'a> {
-    #[serde(rename = "LabelID")]
-    group: &'a GroupId,
-    #[serde(rename = "ContactIDs")]
-    contacts: &'a [ContactId],
-}
-
-#[derive(Serialize)]
-struct LabelEmailsBody<'a> {
-    #[serde(rename = "LabelID")]
-    group: &'a GroupId,
-    #[serde(rename = "ContactEmailIDs")]
-    emails: &'a [ContactEmailId],
 }
 
 impl ContactsClient {
@@ -247,11 +229,6 @@ impl ContactsClient {
         .await
     }
 
-    pub async fn delete_all(&self) -> Result<()> {
-        self.api().delete(CONTACTS).send_unit().await?;
-        Ok(())
-    }
-
     pub async fn merge(&self, ids: &[ContactId]) -> Result<Contact> {
         let [primary, others @ ..] = ids else {
             return Err(Error::NothingToMerge);
@@ -294,69 +271,6 @@ impl ContactsClient {
             .collect();
         self.cache_groups(&groups);
         Ok(groups)
-    }
-
-    pub fn new_group(&self, name: impl Into<String>) -> GroupDraft {
-        GroupDraft::new(self.clone(), name)
-    }
-
-    pub async fn delete_group(&self, id: &GroupId) -> Result<()> {
-        self.api()
-            .delete(format!("{LABELS}/{id}"))
-            .send_unit()
-            .await?;
-        Ok(())
-    }
-
-    pub async fn add_contacts_to_group(
-        &self,
-        group: &GroupId,
-        contacts: &[ContactId],
-    ) -> Result<Vec<Outcome<String, ContactReply>>> {
-        self.put_in_batches(
-            format!("{CONTACTS}/label"),
-            contacts,
-            LABEL_BATCH,
-            |batch| LabelContactsBody {
-                group,
-                contacts: batch,
-            },
-        )
-        .await
-    }
-
-    pub async fn add_emails_to_group(
-        &self,
-        group: &GroupId,
-        emails: &[ContactEmailId],
-    ) -> Result<Vec<Outcome<String, ContactReply>>> {
-        self.label_emails("label", group, emails).await
-    }
-
-    pub async fn remove_emails_from_group(
-        &self,
-        group: &GroupId,
-        emails: &[ContactEmailId],
-    ) -> Result<Vec<Outcome<String, ContactReply>>> {
-        self.label_emails("unlabel", group, emails).await
-    }
-
-    async fn label_emails(
-        &self,
-        action: &str,
-        group: &GroupId,
-        emails: &[ContactEmailId],
-    ) -> Result<Vec<Outcome<String, ContactReply>>> {
-        self.put_in_batches(
-            format!("{CONTACTS}/emails/{action}"),
-            emails,
-            LABEL_BATCH,
-            |batch| LabelEmailsBody {
-                group,
-                emails: batch,
-            },
-        )
-        .await
     }
 
     async fn put_in_batches<'a, T, B: Serialize>(

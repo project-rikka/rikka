@@ -64,13 +64,4 @@ impl PassClient {
 
         Ok(())
     }
-
-    pub async fn make_vault_primary(&self, share: &ShareId) -> Result<()> {
-        self.api()
-            .put(format!("{PREFIX}/vault/{share}/primary"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
 }

@@ -8,7 +8,6 @@ use crate::account::Account;
 use crate::account_keys::AccountKeys;
 use crate::active_keys::ActiveKeys;
 use crate::address::Address;
-use crate::address_key_creation::uses_tokens;
 use crate::address_key_token::AddressKeyToken;
 use crate::error::{Error, Result};
 use crate::identifier::{AddressId, KeyId};
@@ -95,9 +94,9 @@ impl KeyReactivation<'_> {
                 }
                 let list = reactivated.into_iter().fold(
                     ActiveKeys::for_address(address, &keys),
-                    |list, (key_id, key, flags)| {
+                    |list, (key, flags)| {
                         fingerprints.push(key.fingerprint().into_string());
-                        list.with_key(key_id, key, flags, false)
+                        list.with_key(key, flags, false)
                     },
                 );
                 signed_key_lists.insert(address.id().clone(), list.sign(&pgp)?);
@@ -149,7 +148,7 @@ impl KeyReactivation<'_> {
             let armored = unlocked.lock(token.secret.expose())?.export_armored()?;
             let flags = AddressKeyFlags::from(inactive.flags()).for_reactivation();
             let signed_key_list = ActiveKeys::for_address(&address, &keys)
-                .with_key(id, unlocked, flags, false)
+                .with_key(unlocked, flags, false)
                 .sign(&pgp)?;
 
             Ok::<_, Error>(TokenKeyRequest::new(armored, token, signed_key_list))
@@ -182,7 +181,7 @@ fn reactivatable_address_keys(
     keys: &AccountKeys,
     ring: &KeyRing,
     passphrase: &SecretBytes,
-) -> Vec<(KeyId, PrivateKey, AddressKeyFlags)> {
+) -> Vec<(PrivateKey, AddressKeyFlags)> {
     address
         .keys()
         .iter()
@@ -190,7 +189,7 @@ fn reactivatable_address_keys(
         .filter_map(|key| {
             let unlocked = unlock::address_key(pgp, key, ring, Some(passphrase)).ok()?;
             let flags = AddressKeyFlags::from(key.flags()).for_reactivation();
-            Some((key.id().clone(), unlocked, flags))
+            Some((unlocked, flags))
         })
         .collect()
 }
@@ -198,89 +197,6 @@ fn reactivatable_address_keys(
 impl Account {
     pub fn reactivate_key<'a>(&self, keys: &'a AccountKeys, key: &KeyId) -> KeyReactivation<'a> {
         KeyReactivation::new(self.clone(), keys, key.clone())
-    }
-
-    pub async fn activate_address_keys(&self, keys: &AccountKeys) -> Result<usize> {
-        let relock = match uses_tokens(keys) {
-            true => Relock::Token(keys.primary_user_key().ok_or(Error::NoUserKey)?.clone()),
-            false => Relock::Passphrase(keys.passphrase().ok_or(Error::NoPassphrase)?.clone()),
-        };
-        let mut activated = 0;
-
-        for cached_address in keys.addresses() {
-            let pending: Vec<(KeyId, PrivateKey)> = cached_address
-                .keys()
-                .iter()
-                .filter(|key| key.activation().is_some())
-                .filter_map(|key| {
-                    keys.address_key(key.id())
-                        .map(|unlocked| (key.id().clone(), unlocked.clone()))
-                })
-                .collect();
-            if pending.is_empty() {
-                continue;
-            }
-            let address = self.address(cached_address.id()).await?;
-
-            for (id, unlocked) in pending {
-                let pgp = *self.pgp();
-                let list = ActiveKeys::for_address(&address, keys);
-                let relock = relock.clone();
-                let activation =
-                    offload(move || build_activation(&pgp, &list, &unlocked, &relock)).await?;
-
-                let request = match &activation {
-                    Activation::Token(body) => self
-                        .api()
-                        .put(format!("core/v4/keys/address/{id}"))
-                        .json(body),
-                    Activation::Legacy(body) => self
-                        .api()
-                        .put(format!("core/v4/keys/{id}/activate"))
-                        .json(body),
-                };
-                request.send_unit().await?;
-                activated += 1;
-            }
-        }
-
-        Ok(activated)
-    }
-}
-
-#[derive(Clone)]
-enum Relock {
-    Token(PrivateKey),
-    Passphrase(SecretBytes),
-}
-
-enum Activation {
-    Token(TokenKeyRequest),
-    Legacy(LegacyKeyRequest),
-}
-
-fn build_activation(
-    pgp: &Pgp,
-    list: &ActiveKeys,
-    unlocked: &PrivateKey,
-    relock: &Relock,
-) -> Result<Activation> {
-    let signed_key_list = list.sign(pgp)?;
-
-    match relock {
-        Relock::Token(user_key) => {
-            let token = AddressKeyToken::generate(pgp, user_key)?;
-            let armored = unlocked.lock(token.secret.expose())?.export_armored()?;
-            Ok(Activation::Token(TokenKeyRequest::new(
-                armored,
-                token,
-                signed_key_list,
-            )))
-        }
-        Relock::Passphrase(passphrase) => Ok(Activation::Legacy(LegacyKeyRequest {
-            private_key: unlocked.lock(passphrase)?.export_armored()?,
-            signed_key_list,
-        })),
     }
 }
 
@@ -319,12 +235,4 @@ impl TokenKeyRequest {
             signature: token.signature,
         }
     }
-}
-
-#[derive(Debug, Serialize)]
-struct LegacyKeyRequest {
-    #[serde(rename = "PrivateKey")]
-    private_key: String,
-    #[serde(rename = "SignedKeyList")]
-    signed_key_list: SignedKeyList,
 }

@@ -20,11 +20,6 @@ impl LockedKey {
         Ok(LockedKey::from_inner(inner))
     }
 
-    pub fn import_many(data: impl AsRef<[u8]>) -> Result<Vec<Self>> {
-        let keys = proton_rpgp::LockedPrivateKey::import_many(data.as_ref())?;
-        Ok(keys.into_iter().map(LockedKey::from_inner).collect())
-    }
-
     pub fn unlock(&self, passphrase: impl AsRef<[u8]>) -> Result<PrivateKey> {
         let passphrase = if self.is_locked() {
             passphrase.as_ref()

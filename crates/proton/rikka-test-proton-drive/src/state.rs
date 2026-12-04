@@ -32,11 +32,6 @@ pub(crate) const FOLDER_KIND: i64 = 1;
 pub(crate) const FILE_KIND: i64 = 2;
 pub(crate) const ALBUM_KIND: i64 = 3;
 
-const DELETE: i64 = 0;
-const CREATE: i64 = 1;
-const UPDATE: i64 = 2;
-const UPDATE_METADATA: i64 = 3;
-
 const MAIN_SHARE_KIND: i64 = 1;
 const DEVICE_SHARE_KIND: i64 = 3;
 
@@ -132,7 +127,6 @@ pub(crate) struct DriveState {
     shares: Vec<StoredShare>,
     devices: Vec<Device>,
     pub(crate) links: HashMap<String, Link>,
-    events: Vec<Value>,
     pending: HashMap<String, Upload>,
     blobs: HashMap<String, Vec<u8>>,
     uploaded: HashMap<u32, Vec<u8>>,
@@ -161,7 +155,6 @@ impl DriveState {
             issued: 0,
             devices: Vec::new(),
             links: HashMap::new(),
-            events: Vec::new(),
             pending: HashMap::new(),
             blobs: HashMap::new(),
             uploaded: HashMap::new(),
@@ -474,10 +467,6 @@ impl DriveState {
             ["drive", "volumes", VOLUME] if method == "GET" => {
                 json_response(200, &json!({"Code": 1000, "Volume": volume()}))
             }
-            ["drive", "volumes", VOLUME, "events", "latest"] if method == "GET" => json_response(
-                200,
-                &json!({"Code": 1000, "EventID": event_id(self.events.len())}),
-            ),
             ["drive", "volumes", VOLUME, "thumbnails"] if method == "POST" => {
                 self.thumbnail_addresses(&request.json())
             }
@@ -572,7 +561,6 @@ impl DriveState {
             return not_found();
         }
         match (method, rest) {
-            ("GET", ["events", since]) => self.events_since(since),
             ("GET", ["folders", folder, "children"]) => {
                 self.children(folder, request.query("AnchorID"))
             }
@@ -635,64 +623,10 @@ impl DriveState {
         format!("{prefix}-{}", self.issued)
     }
 
-    fn event(&mut self, action: i64, link: &str) {
-        let (parent, trashed, shared) = match self.links.get(link) {
-            Some(candidate) => (
-                candidate.parent.clone(),
-                candidate.state == TRASHED,
-                candidate.shared,
-            ),
-            None => (None, false, false),
-        };
-        let id = event_id(self.events.len() + 1);
-        self.events.push(json!({
-            "EventID": id,
-            "EventType": action,
-            "Link": {"LinkID": link, "ParentLinkID": parent, "IsTrashed": trashed, "IsShared": shared},
-        }));
-    }
-
     pub(crate) fn mark_shared(&mut self, link: &str) {
         if let Some(candidate) = self.links.get_mut(link) {
             candidate.shared = true;
         }
-        self.event(UPDATE_METADATA, link);
-    }
-
-    fn events_since(&self, since: &str) -> ResponseFuture {
-        let Some(start) = since
-            .strip_prefix("event-")
-            .and_then(|number| number.parse::<usize>().ok())
-        else {
-            return json_response(
-                200,
-                &json!({
-                    "Code": 1000, "EventID": event_id(self.events.len()), "Events": [], "More": 0, "Refresh": 1,
-                }),
-            );
-        };
-        let start = start.min(self.events.len());
-        let end = (start + self.shape.events_page).min(self.events.len());
-        let convertible: Vec<Value> = match end == self.events.len() {
-            true => self
-                .shape
-                .convertible
-                .iter()
-                .map(|link| json!({"LinkID": link}))
-                .collect(),
-            false => Vec::new(),
-        };
-        json_response(
-            200,
-            &json!({
-                "Code": 1000,
-                "EventID": event_id(end),
-                "Events": self.events[start..end],
-                "More": i64::from(end < self.events.len()),
-                "Refresh": 0,
-                "ConvertibleExternalInvitations": convertible,
-            }),
-        )
     }
 
     fn create_device(&mut self, request: &Value) -> ResponseFuture {
@@ -752,7 +686,6 @@ impl DriveState {
             Link::sent(&id, Some(parent), FOLDER_KIND, request)
                 .with_hash_key(text(&request["NodeHashKey"])),
         );
-        self.event(CREATE, &id);
         json_response(200, &json!({"Code": 1000, "Folder": {"ID": id}}))
     }
 
@@ -801,7 +734,6 @@ impl DriveState {
             revisions: vec![revision],
             ..Link::sent_file(&id, parent, request)
         });
-        self.event(CREATE, &id);
         json_response(
             200,
             &json!({
@@ -984,10 +916,8 @@ impl DriveState {
                 revision_entry.state = OBSOLETE;
             }
         }
-        let created = candidate.state == DRAFT;
         candidate.state = ACTIVE;
         candidate.modified += 1;
-        self.event(if created { CREATE } else { UPDATE }, link);
         success()
     }
 
@@ -1198,7 +1128,6 @@ impl DriveState {
             }
             candidate.modified += 1;
         }
-        self.event(UPDATE_METADATA, link);
         success()
     }
 
@@ -1221,7 +1150,6 @@ impl DriveState {
             }
             candidate.modified += 1;
         }
-        self.event(UPDATE_METADATA, link);
         success()
     }
 
@@ -1244,7 +1172,6 @@ impl DriveState {
                 Some(candidate) => {
                     candidate.state = state;
                     candidate.modified += 1;
-                    self.event(UPDATE, &id);
                     responses.push(json!({"LinkID": id, "Response": {"Code": 1000}}));
                 }
                 None => responses
@@ -1262,9 +1189,6 @@ impl DriveState {
                 .get(&id)
                 .is_some_and(|candidate| !drafts || candidate.state == DRAFT);
             if removable {
-                if !drafts {
-                    self.event(DELETE, &id);
-                }
                 self.links.remove(&id);
                 responses.push(json!({"LinkID": id, "Response": {"Code": 1000}}));
             } else {
@@ -1481,10 +1405,6 @@ fn device_json(device: &Device) -> Value {
         },
         "Share": {"ShareID": device.share, "LinkID": device.root, "Name": device.name},
     })
-}
-
-fn event_id(number: usize) -> String {
-    format!("event-{number}")
 }
 
 pub(crate) fn text(value: &Value) -> String {

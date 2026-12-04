@@ -24,11 +24,6 @@ impl ContactsClient {
     }
 
     #[must_use]
-    pub fn cached_contact(&self, id: &ContactId) -> Option<Contact> {
-        self.cache()?.get(&CONTACTS, id.as_str())
-    }
-
-    #[must_use]
     pub fn cached_book(&self) -> Option<ContactBook> {
         let cache = self.cache()?;
         let contacts = cache.values(&CONTACTS);
@@ -50,14 +45,6 @@ impl ContactsClient {
         };
         events.apply(&mut writer);
         writer.batch.commit();
-    }
-
-    pub fn forget_cached(&self) {
-        if let Some(cache) = self.cache() {
-            let mut batch = cache.batch();
-            batch.clear(&CONTACTS).clear(&EMAILS).clear(&GROUPS);
-            batch.commit();
-        }
     }
 
     pub(crate) fn cache_contacts(&self, contacts: &[Contact]) {

@@ -81,12 +81,6 @@ pub(super) struct InvitationsResponse {
 }
 
 #[derive(Debug, Deserialize)]
-pub(super) struct ExternalInvitationsResponse {
-    #[serde(rename = "ExternalInvitations", default)]
-    pub(super) invitations: Vec<ExternalInvitationWire>,
-}
-
-#[derive(Debug, Deserialize)]
 pub(super) struct MembersResponse {
     #[serde(rename = "Members", default)]
     pub(super) members: Vec<MemberWire>,
@@ -200,12 +194,6 @@ pub(super) struct EmailDetails<'a> {
     pub(super) message: Option<&'a str>,
     #[serde(rename = "ItemName", skip_serializing_if = "Option::is_none")]
     pub(super) item_name: Option<&'a str>,
-}
-
-#[derive(Debug, Serialize)]
-pub(super) struct RoleRequest {
-    #[serde(rename = "Permissions")]
-    pub(super) role: Role,
 }
 
 #[derive(Debug, Serialize)]

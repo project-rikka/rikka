@@ -78,11 +78,6 @@ impl UserSettings {
     }
 
     #[must_use]
-    pub fn logs_authentication(&self) -> bool {
-        self.log_auth != 0
-    }
-
-    #[must_use]
     pub fn density(&self) -> i32 {
         self.density
     }
@@ -100,31 +95,6 @@ impl UserSettings {
     #[must_use]
     pub fn time_format(&self) -> i32 {
         self.time_format
-    }
-
-    #[must_use]
-    pub fn has_early_access(&self) -> bool {
-        self.early_access
-    }
-
-    #[must_use]
-    pub fn has_device_recovery(&self) -> bool {
-        self.device_recovery
-    }
-
-    #[must_use]
-    pub fn sends_telemetry(&self) -> bool {
-        self.telemetry
-    }
-
-    #[must_use]
-    pub fn sends_crash_reports(&self) -> bool {
-        self.crash_reports
-    }
-
-    #[must_use]
-    pub fn has_session_account_recovery(&self) -> bool {
-        self.session_account_recovery
     }
 
     #[must_use]
@@ -149,28 +119,8 @@ pub struct SettingsFlags {
 
 impl SettingsFlags {
     #[must_use]
-    pub fn is_welcomed(&self) -> bool {
-        self.welcomed != 0
-    }
-
-    #[must_use]
     pub fn supports_v6_keys(&self) -> bool {
         self.supports_v6_keys != 0
-    }
-
-    #[must_use]
-    pub fn opted_out_of_email_marketing(&self) -> bool {
-        self.edm_opt_out != 0
-    }
-
-    #[must_use]
-    pub fn opted_out_of_password_reminders(&self) -> bool {
-        self.password_reminder_opt_out != 0
-    }
-
-    #[must_use]
-    pub fn opted_into_fido2_credential_pin(&self) -> bool {
-        self.fido2_credentials_pin_opt_in != 0
     }
 }
 

@@ -8,7 +8,6 @@ mod extra_password;
 mod file;
 mod folder;
 mod group;
-mod import;
 mod invite;
 mod item;
 mod keyring;
@@ -99,12 +98,6 @@ impl PassClient {
             self.address = Some(address.id().clone());
         }
         Ok(self)
-    }
-
-    #[must_use]
-    pub fn for_address(mut self, address: AddressId) -> PassClient {
-        self.address = Some(address);
-        self
     }
 
     #[must_use]

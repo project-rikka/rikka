@@ -37,16 +37,6 @@ impl NotificationCta {
     }
 
     #[must_use]
-    pub fn is_external_link(&self) -> bool {
-        self.kind == "external_link"
-    }
-
-    #[must_use]
-    pub fn is_internal_navigation(&self) -> bool {
-        self.kind == "internal_navigation"
-    }
-
-    #[must_use]
     pub fn kind(&self) -> &str {
         &self.kind
     }
@@ -99,11 +89,6 @@ pub struct NotificationPromo {
 }
 
 impl NotificationPromo {
-    #[must_use]
-    pub fn starts_minimized(&self) -> bool {
-        self.start_minimized
-    }
-
     #[must_use]
     pub fn close_text(&self) -> &str {
         &self.close_text
@@ -237,13 +222,6 @@ impl Notification {
     pub fn content(&self) -> &NotificationContent {
         &self.content
     }
-
-    #[must_use]
-    pub fn is_shown_at(&self, at: Timestamp) -> bool {
-        self.state == NotificationState::Unread
-            && self.start_time <= at
-            && self.end_time.is_none_or(|end| at < end)
-    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -252,10 +230,4 @@ pub(crate) struct NotificationPage {
     pub(crate) notifications: Vec<Notification>,
     #[serde(rename = "LastID", default)]
     pub(crate) last_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct NotificationStateRequest {
-    #[serde(rename = "State")]
-    pub(crate) state: NotificationState,
 }

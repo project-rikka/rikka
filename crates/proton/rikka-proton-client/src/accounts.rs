@@ -61,11 +61,6 @@ impl AccountInfo {
     pub fn state(&self) -> AccountState {
         self.state
     }
-
-    #[must_use]
-    pub fn is_primary(&self) -> bool {
-        self.primary
-    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -193,18 +188,6 @@ impl Accounts {
             .list
             .get(user)
             .map_or(AccountState::Removed, |account| account.state)
-    }
-
-    pub async fn set_primary(&self, user: &UserId) -> Result<()> {
-        let list = {
-            let mut registry = self.registry();
-            if !registry.list.is_ready(user) {
-                return Err(Error::NoSuchAccount(user.clone()));
-            }
-            registry.list.primary = Some(user.clone());
-            registry.list.clone()
-        };
-        self.persist(list).await
     }
 
     pub fn signing_in(&self) -> Result<Proton> {

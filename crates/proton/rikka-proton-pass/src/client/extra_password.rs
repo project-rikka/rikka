@@ -44,15 +44,6 @@ impl PassClient {
         Ok(())
     }
 
-    pub async fn remove_extra_password(&self) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/user/srp"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
     pub async fn unlock_with_extra_password(&self, password: impl AsRef<str>) -> Result<()> {
         let envelope: SrpChallenge = self
             .api()

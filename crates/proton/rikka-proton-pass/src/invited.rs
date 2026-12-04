@@ -13,9 +13,4 @@ impl Invited {
     pub fn email(&self) -> &str {
         &self.email
     }
-
-    #[must_use]
-    pub fn is_new_user(&self) -> bool {
-        self.new_user
-    }
 }

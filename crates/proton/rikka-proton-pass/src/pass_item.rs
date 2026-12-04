@@ -70,11 +70,6 @@ impl PassItem {
     }
 
     #[must_use]
-    pub fn is_trashed(&self) -> bool {
-        self.revision.state() == ItemState::Trashed
-    }
-
-    #[must_use]
     pub fn folder_id(&self) -> Option<&FolderId> {
         self.revision.folder_id()
     }
@@ -107,11 +102,6 @@ impl PassItem {
     #[must_use]
     pub fn response(&self) -> &ItemRevision {
         &self.revision
-    }
-
-    #[must_use]
-    pub fn into_content(self) -> Item {
-        self.content
     }
 }
 

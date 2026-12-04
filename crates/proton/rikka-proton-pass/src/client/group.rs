@@ -4,17 +4,12 @@ use rikka_proton_account::AddressKey;
 use rikka_proton_api::{Page, Paging};
 use rikka_proton_pgp::{PrivateKey, PublicKey};
 
-use crate::api::{
-    Group, GroupInvitePage, GroupInviteResponse, GroupMember, GroupMembersEnvelope,
-    InviteKeysRequest,
-};
+use crate::api::{Group, GroupInvitePage, GroupInviteResponse, InviteKeysRequest};
 use crate::client::{PREFIX, PassClient};
 use crate::crypto::group::GroupKeyUnlocker;
 use crate::error::{Error, Result};
-use crate::identifier::{GroupId, InviteToken};
+use crate::identifier::GroupId;
 use crate::pending_group_invite::PendingGroupInvite;
-
-const MEMBER_PAGE: u32 = 1000;
 
 impl PassClient {
     pub async fn groups(&self) -> Result<Vec<Group>> {
@@ -35,17 +30,6 @@ impl PassClient {
             .await?;
 
         Ok(envelope)
-    }
-
-    pub async fn group_members(&self, group: &GroupId) -> Result<Vec<GroupMember>> {
-        Ok(self
-            .api()
-            .get(format!("core/v4/groups/{group}/members"))
-            .pages(Paging::numbered(MEMBER_PAGE))
-            .collect(|envelope: GroupMembersEnvelope| {
-                Page::new(envelope.members).total(envelope.total)
-            })
-            .await?)
     }
 
     pub async fn group_invites(&self) -> Result<Vec<PendingGroupInvite>> {
@@ -218,15 +202,6 @@ impl PassClient {
         self.api()
             .post(format!("{PREFIX}/invite/group/{token}"))
             .json(&InviteKeysRequest { keys: sealed })
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn reject_group_invite(&self, invite: &InviteToken) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/invite/group/{invite}"))
             .send_unit()
             .await?;
 

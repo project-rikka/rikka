@@ -80,11 +80,6 @@ impl File {
     }
 
     #[must_use]
-    pub fn is_proton_document(&self) -> bool {
-        self.parts.link.is_proton_document()
-    }
-
-    #[must_use]
     pub fn sha1(&self) -> Option<&str> {
         self.attributes().and_then(ExtendedAttributes::sha1)
     }

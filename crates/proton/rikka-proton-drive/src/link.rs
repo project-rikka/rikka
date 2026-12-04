@@ -91,8 +91,6 @@ pub struct ActiveRevision {
         deserialize_with = "rikka_proton_api::unix_seconds::optional::deserialize"
     )]
     created_at: Option<Timestamp>,
-    #[serde(rename = "ChecksumVerified", default)]
-    checksum_verified: bool,
     #[serde(rename = "Photo", default)]
     photo: Option<PhotoInfo>,
 }
@@ -148,11 +146,6 @@ impl ActiveRevision {
         self.thumbnails
             .iter()
             .find(|candidate| candidate.kind() == kind)
-    }
-
-    #[must_use]
-    pub fn is_checksum_verified(&self) -> bool {
-        self.checksum_verified
     }
 
     #[must_use]
@@ -235,23 +228,6 @@ impl Link {
     }
 
     #[must_use]
-    pub fn is_album(&self) -> bool {
-        self.kind == LinkType::Album
-    }
-
-    #[must_use]
-    pub fn is_photo(&self) -> bool {
-        self.active_revision()
-            .and_then(ActiveRevision::photo)
-            .is_some()
-    }
-
-    #[must_use]
-    pub fn is_proton_document(&self) -> bool {
-        self.media_type == PROTON_DOCUMENT_MEDIA_TYPE || self.media_type == PROTON_SHEET_MEDIA_TYPE
-    }
-
-    #[must_use]
     pub fn encrypted_name(&self) -> &str {
         &self.name
     }
@@ -324,11 +300,6 @@ impl Link {
     #[must_use]
     pub fn photo(&self) -> Option<&PhotoProperties> {
         self.photo.as_ref()
-    }
-
-    #[must_use]
-    pub fn is_shared(&self) -> bool {
-        self.sharing.is_some()
     }
 
     #[must_use]

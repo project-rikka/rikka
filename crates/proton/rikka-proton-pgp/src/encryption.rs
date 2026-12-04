@@ -53,11 +53,6 @@ impl Encryption {
         self
     }
 
-    pub fn signed_by_keys(mut self, keys: impl IntoIterator<Item = PrivateKey>) -> Self {
-        self.signers.extend(keys);
-        self
-    }
-
     pub fn with_session_key(mut self, session_key: SessionKey) -> Self {
         self.session_key = Some(session_key);
         self

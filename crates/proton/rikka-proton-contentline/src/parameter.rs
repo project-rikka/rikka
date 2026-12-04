@@ -43,13 +43,6 @@ impl Parameter {
         self.values.first().map(String::as_str)
     }
 
-    #[must_use]
-    pub fn has_value(&self, value: &str) -> bool {
-        self.values
-            .iter()
-            .any(|member| member.eq_ignore_ascii_case(value))
-    }
-
     pub fn push(&mut self, value: impl Into<String>) {
         self.values.push(value.into());
     }

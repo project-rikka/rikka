@@ -71,11 +71,6 @@ impl PendingInvite {
     }
 
     #[must_use]
-    pub fn is_from_new_user(&self) -> bool {
-        self.response.is_from_new_user()
-    }
-
-    #[must_use]
     pub fn create_time(&self) -> jiff::Timestamp {
         self.response.create_time()
     }

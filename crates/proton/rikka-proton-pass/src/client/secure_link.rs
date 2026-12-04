@@ -5,7 +5,7 @@ use crate::api::{CreateSecureLinkRequest, SecureLinkResponse};
 use crate::client::{PREFIX, PassClient};
 use crate::crypto::{EncryptionKey, ItemKey};
 use crate::error::{Error, Result};
-use crate::identifier::{ItemId, SecureLinkId, ShareId};
+use crate::identifier::{ItemId, ShareId};
 use crate::new_secure_link::NewSecureLink;
 use crate::pass_item::PassItem;
 use crate::secure_link::SecureLink;
@@ -100,24 +100,6 @@ impl PassClient {
         }
 
         Ok(links)
-    }
-
-    pub async fn delete_secure_link(&self, link: &SecureLinkId) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/public_link/{link}"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn delete_inactive_secure_links(&self) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/public_link/inactive"))
-            .send_unit()
-            .await?;
-
-        Ok(())
     }
 }
 

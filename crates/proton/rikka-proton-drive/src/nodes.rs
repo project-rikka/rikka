@@ -35,24 +35,6 @@ impl DriveClient {
             .await
     }
 
-    pub async fn photo_links(&self, volume: &VolumeId, links: &[LinkId]) -> Result<Vec<Link>> {
-        self.fetch_links(
-            format!("drive/photos/volumes/{volume}/links"),
-            volume,
-            links,
-        )
-        .await
-    }
-
-    pub async fn child_ids(&self, volume: &VolumeId, folder: &LinkId) -> Result<Vec<LinkId>> {
-        let collected: Vec<LinkId> = self
-            .child_id_pages(volume, folder, None)
-            .try_concat()
-            .await?;
-        self.cache_children(folder, &collected);
-        Ok(collected)
-    }
-
     pub(crate) fn child_id_pages(
         &self,
         volume: &VolumeId,

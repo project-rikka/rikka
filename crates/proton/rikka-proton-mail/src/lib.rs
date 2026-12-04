@@ -16,9 +16,7 @@ mod flags;
 mod identifier;
 mod import;
 mod label;
-mod label_draft;
 mod label_query;
-mod label_selection;
 mod listing;
 mod message;
 mod message_ids;
@@ -36,6 +34,7 @@ mod send_options;
 mod settings;
 mod sort;
 mod system_label;
+mod undo;
 mod upload;
 
 pub use address::MailAddress;
@@ -58,9 +57,7 @@ pub use flags::MessageFlags;
 pub use identifier::{AttachmentId, ConversationId, FilterId, LabelId, MessageId};
 pub use import::{Import, ImportMessage, ImportOutcome};
 pub use label::{Label, LabelType};
-pub use label_draft::LabelDraft;
 pub use label_query::LabelQuery;
-pub use label_selection::LabelSelection;
 pub use message::{Message, MessageMetadata};
 pub use message_ids::MessageIds;
 pub use mime::{

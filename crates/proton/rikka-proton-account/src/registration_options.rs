@@ -22,11 +22,6 @@ impl RegistrationOptions {
     }
 
     #[must_use]
-    pub fn relying_party_name(&self) -> &str {
-        &self.parsed.rp.name
-    }
-
-    #[must_use]
     pub fn challenge(&self) -> &[u8] {
         &self.parsed.challenge
     }

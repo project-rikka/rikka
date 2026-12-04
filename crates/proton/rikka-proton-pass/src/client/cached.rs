@@ -23,12 +23,6 @@ struct CachedItems {
 
 impl PassClient {
     #[must_use]
-    pub fn with_cache(mut self, cache: Cache) -> PassClient {
-        self.account = self.account.with_cache(cache);
-        self
-    }
-
-    #[must_use]
     pub fn cache(&self) -> Option<&Cache> {
         self.account.cache()
     }

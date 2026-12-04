@@ -278,14 +278,6 @@ impl GroupInviteResponse {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GroupMembersEnvelope {
-    #[serde(rename = "Members", default)]
-    pub(crate) members: Vec<GroupMember>,
-    #[serde(rename = "Total", default)]
-    pub(crate) total: Option<usize>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GroupInvitePage {
     #[serde(rename = "Invites", default)]
     pub(crate) invites: Vec<GroupInviteResponse>,

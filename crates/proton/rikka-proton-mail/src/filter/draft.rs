@@ -25,15 +25,6 @@ pub struct FilterDraft {
 }
 
 impl FilterDraft {
-    pub(crate) fn new(client: MailClient, name: impl Into<String>) -> FilterDraft {
-        FilterDraft {
-            client,
-            name: name.into(),
-            rule: None,
-            enabled: true,
-        }
-    }
-
     pub fn simple(mut self, filter: SimpleFilter) -> Self {
         self.rule = Some(Rule::Simple(filter));
         self

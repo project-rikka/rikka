@@ -78,22 +78,6 @@ impl AuditReport {
     pub fn error(&self) -> Option<&AuditError> {
         self.error.as_ref()
     }
-
-    #[must_use]
-    pub fn has_failures(&self) -> bool {
-        self.addresses
-            .iter()
-            .any(|audit| matches!(audit.outcome, AddressOutcome::Failed(_)))
-            || self
-                .own_pending
-                .iter()
-                .chain(&self.others_pending)
-                .any(|audit| audit.failure.is_some())
-            || self
-                .error
-                .as_ref()
-                .is_some_and(AuditError::retries_exhausted)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,11 +156,6 @@ impl PendingAudit {
     #[must_use]
     pub fn failure(&self) -> Option<&Failure> {
         self.failure.as_ref()
-    }
-
-    #[must_use]
-    pub fn is_passed(&self) -> bool {
-        self.failure.is_none()
     }
 }
 

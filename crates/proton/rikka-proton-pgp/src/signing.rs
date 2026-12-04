@@ -66,11 +66,6 @@ impl Signing {
         Ok(self.signer().sign(data.as_ref(), DataEncoding::Unarmored)?)
     }
 
-    pub fn armored_inline(self, data: impl AsRef<[u8]>) -> Result<String> {
-        let message = self.signer().sign(data.as_ref(), DataEncoding::Armored)?;
-        armored_text(message)
-    }
-
     pub fn cleartext(self, data: impl AsRef<[u8]>) -> Result<String> {
         let message = self.signer().sign_cleartext(data.as_ref())?;
         armored_text(message)

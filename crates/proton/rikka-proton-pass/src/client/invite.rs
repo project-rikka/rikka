@@ -5,15 +5,14 @@ use rikka_proton_account::UserKeys;
 use rikka_proton_pgp::PublicKey;
 
 use crate::api::{
-    CheckAddressesRequest, CreateInviteRequest, CreateInvitesRequest, CreateNewUserInviteRequest,
-    CreateNewUserInvitesRequest, InviteKeysRequest, InviteSuggestion, NewUserInvite,
-    OrganizationRecommendations, ShareInvites, ShareResponse, ShareTarget, UserInviteResponse,
+    CreateInviteRequest, CreateNewUserInviteRequest, InviteKeysRequest, NewUserInvite,
+    ShareInvites, ShareResponse, ShareTarget, UserInviteResponse,
 };
 use crate::client::public_keys::select_encryption_key;
-use crate::client::{PREFIX, PassClient, SMALL_BATCH};
+use crate::client::{PREFIX, PassClient};
 use crate::crypto::{RotatedKey, ShareKeys};
 use crate::error::{Error, Result};
-use crate::identifier::{InviteId, InviteToken, ItemId, NewUserInviteId, ShareId};
+use crate::identifier::{ItemId, ShareId};
 use crate::invitation::Invitation;
 use crate::invited::Invited;
 use crate::pending_invite::PendingInvite;
@@ -56,89 +55,12 @@ impl PassClient {
         }
     }
 
-    pub async fn invite_all(
-        &self,
-        share: &ShareId,
-        invitations: impl IntoIterator<Item = Invitation>,
-    ) -> Result<Vec<Invited>> {
-        let mut inviter = self.inviter_context(share).await?;
-        let mut existing_users = Vec::new();
-        let mut new_users = Vec::new();
-        let mut invited = Vec::new();
-
-        for invitation in invitations {
-            let email = invitation.email().to_owned();
-            match self.prepare_invite(&mut inviter, invitation).await? {
-                PreparedInvite::Existing(request) => {
-                    existing_users.push(request);
-                    invited.push(Invited::new(email, false));
-                }
-                PreparedInvite::NewUser(request) => {
-                    new_users.push(request);
-                    invited.push(Invited::new(email, true));
-                }
-            }
-        }
-
-        for batch in existing_users.chunks(SMALL_BATCH) {
-            self.api()
-                .post(format!("{PREFIX}/share/{share}/invite/batch"))
-                .json(&CreateInvitesRequest {
-                    invites: batch.to_vec(),
-                })
-                .send_unit()
-                .await?;
-        }
-        for batch in new_users.chunks(SMALL_BATCH) {
-            self.api()
-                .post(format!("{PREFIX}/share/{share}/invite/new_user/batch"))
-                .json(&CreateNewUserInvitesRequest {
-                    invites: batch.to_vec(),
-                })
-                .send_unit()
-                .await?;
-        }
-
-        Ok(invited)
-    }
-
     pub async fn share_invites(&self, share: &ShareId) -> Result<ShareInvites> {
         Ok(self
             .api()
             .get(format!("{PREFIX}/share/{share}/invite"))
             .send()
             .await?)
-    }
-
-    pub async fn resend_invite(&self, share: &ShareId, invite: &InviteId) -> Result<()> {
-        self.api()
-            .post(format!("{PREFIX}/share/{share}/invite/{invite}/reminder"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn delete_invite(&self, share: &ShareId, invite: &InviteId) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/share/{share}/invite/{invite}"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn delete_new_user_invite(
-        &self,
-        share: &ShareId,
-        invite: &NewUserInviteId,
-    ) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/share/{share}/invite/new_user/{invite}"))
-            .send_unit()
-            .await?;
-
-        Ok(())
     }
 
     pub async fn confirm_new_user_invite(
@@ -178,61 +100,6 @@ impl PassClient {
             .await?;
 
         Ok(())
-    }
-
-    pub async fn invite_suggestions(
-        &self,
-        share: &ShareId,
-        contains: Option<&str>,
-    ) -> Result<Vec<InviteSuggestion>> {
-        let envelope: Vec<InviteSuggestion> = self
-            .api()
-            .get(format!(
-                "{PREFIX}/share/{share}/invite/recommended_emails/suggested"
-            ))
-            .query(&present(&[("Contains", contains)]))
-            .send_field_or_default("Suggested")
-            .await?;
-
-        Ok(envelope)
-    }
-
-    pub async fn organization_invite_recommendations(
-        &self,
-        share: &ShareId,
-        contains: Option<&str>,
-        since: Option<&str>,
-    ) -> Result<OrganizationRecommendations> {
-        let envelope: OrganizationRecommendations = self
-            .api()
-            .get(format!(
-                "{PREFIX}/share/{share}/invite/recommended_emails/organization"
-            ))
-            .query(&present(&[("Contains", contains), ("PlanSince", since)]))
-            .query(&[("PlanPageSize", crate::client::PAGE_SIZE)])
-            .send_field("Recommendation")
-            .await?;
-
-        Ok(envelope)
-    }
-
-    pub async fn invitable_addresses(
-        &self,
-        share: &ShareId,
-        emails: &[String],
-    ) -> Result<Vec<String>> {
-        let mut allowed = Vec::new();
-        for batch in emails.chunks(SMALL_BATCH) {
-            let envelope: Vec<String> = self
-                .api()
-                .post(format!("{PREFIX}/share/{share}/invite/check_address"))
-                .json(&CheckAddressesRequest { emails: batch })
-                .send_field_or_default("Emails")
-                .await?;
-            allowed.extend(envelope);
-        }
-
-        Ok(allowed)
     }
 
     pub async fn invites(&self) -> Result<Vec<PendingInvite>> {
@@ -357,15 +224,6 @@ impl PassClient {
         self.decrypt_share(envelope).await
     }
 
-    pub async fn reject_invite(&self, invite: &InviteToken) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/invite/{invite}"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
     async fn inviter_context(&self, share: &ShareId) -> Result<InviterContext> {
         let response = self.share_response(share).await?;
         if !matches!(response.target(), ShareTarget::Vault | ShareTarget::Item) {
@@ -474,11 +332,4 @@ impl PassClient {
 
 fn rotation_keys(keys: &ShareKeys) -> Vec<RotatedKey> {
     keys.keys().iter().cloned().map(RotatedKey::from).collect()
-}
-
-fn present<'a>(pairs: &[(&'static str, Option<&'a str>)]) -> Vec<(&'static str, &'a str)> {
-    pairs
-        .iter()
-        .filter_map(|(name, value)| value.map(|value| (*name, value)))
-        .collect()
 }

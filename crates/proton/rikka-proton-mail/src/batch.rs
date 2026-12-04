@@ -112,14 +112,6 @@ impl<'a> Batch<'a, ConversationId> {
     pub fn in_label(self, label: &'a LabelId) -> ConversationsInLabel<'a> {
         ConversationsInLabel { batch: self, label }
     }
-
-    pub async fn snooze(self, until: Timestamp) -> Result<BatchOutcome> {
-        self.put("snooze", |ids| SnoozeRequest { ids, until }).await
-    }
-
-    pub async fn unsnooze(self) -> Result<BatchOutcome> {
-        self.put("unsnooze", |ids| IdsRequest { ids }).await
-    }
 }
 
 impl ConversationsInLabel<'_> {
@@ -161,14 +153,6 @@ struct ExpireRequest<'a, I> {
         with = "rikka_proton_api::unix_seconds::optional"
     )]
     expiration_time: Option<Timestamp>,
-}
-
-#[derive(Debug, Serialize)]
-struct SnoozeRequest<'a, I> {
-    #[serde(rename = "IDs")]
-    ids: &'a [I],
-    #[serde(rename = "SnoozeTime", with = "rikka_proton_api::unix_seconds")]
-    until: Timestamp,
 }
 
 #[derive(Debug, Deserialize)]

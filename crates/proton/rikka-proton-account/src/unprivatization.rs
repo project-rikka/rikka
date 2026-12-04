@@ -1,11 +1,10 @@
-use rikka_proton_api::{parallel_map_each, wire_enum};
+use rikka_proton_api::wire_enum;
 use rikka_proton_pgp::{
     Pgp, PrivateKey, PublicKey, Secret, SignatureContext, SignatureStatus, VerificationContext,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::account::Account;
-use crate::account_keys::AccountKeys;
 use crate::error::{Error, Result};
 
 const UNPRIVATIZE_PATH: &str = "core/v4/members/me/unprivatize";
@@ -56,11 +55,6 @@ impl Unprivatization {
     #[must_use]
     pub fn invitation_email(&self) -> Option<&str> {
         self.invitation_email.as_deref()
-    }
-
-    #[must_use]
-    pub fn has_private_intent(&self) -> bool {
-        self.private_intent
     }
 }
 
@@ -170,52 +164,6 @@ impl Account {
             admin_email: unprivatization.admin_email.clone(),
         }))
     }
-
-    pub async fn accept_unprivatization(
-        &self,
-        keys: &AccountKeys,
-        unprivatization: &VerifiedUnprivatization,
-    ) -> Result<()> {
-        let address = match unprivatization.invitation_address() {
-            Some(email) => keys
-                .address_by_email(email)
-                .ok_or_else(|| Error::NoInvitationAddress(email.to_owned()))?,
-            None => keys.primary_address()?,
-        };
-        let signer = keys
-            .signing_key(address.id())
-            .ok_or_else(|| Error::NoPrimaryAddressKey(address.id().clone()))?
-            .clone();
-        let user_keys: Vec<PrivateKey> = keys.user_keys().private_keys().to_vec();
-        if user_keys.is_empty() {
-            return Err(Error::NoUserKey);
-        }
-
-        let (token, activation_token) = unprivatization.encrypt_token(self.pgp(), &signer)?;
-        let locked_keys: Vec<String> = parallel_map_each(user_keys, move |key| {
-            Ok::<_, Error>(key.lock(token.expose())?.export_armored()?)
-        })
-        .await
-        .into_iter()
-        .collect::<Result<_>>()?;
-
-        self.api()
-            .post(UNPRIVATIZE_PATH)
-            .json(&AcceptRequest {
-                user_keys: locked_keys,
-                activation_token,
-            })
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn decline_unprivatization(&self) -> Result<()> {
-        self.api().delete(UNPRIVATIZE_PATH).send_unit().await?;
-
-        Ok(())
-    }
 }
 
 fn require_valid(status: SignatureStatus) -> Result<()> {
@@ -229,12 +177,4 @@ fn require_valid(status: SignatureStatus) -> Result<()> {
 struct Invitation {
     #[serde(rename = "Address")]
     address: String,
-}
-
-#[derive(Debug, Serialize)]
-struct AcceptRequest {
-    #[serde(rename = "OrgUserKeys")]
-    user_keys: Vec<String>,
-    #[serde(rename = "OrgActivationToken")]
-    activation_token: String,
 }

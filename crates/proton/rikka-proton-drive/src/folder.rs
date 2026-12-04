@@ -50,11 +50,6 @@ impl Folder {
     }
 
     #[must_use]
-    pub fn is_album(&self) -> bool {
-        self.parts.link.is_album()
-    }
-
-    #[must_use]
     pub fn album(&self) -> Option<&AlbumProperties> {
         self.parts.link.album()
     }

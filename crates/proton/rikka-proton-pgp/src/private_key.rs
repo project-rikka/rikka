@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use proton_rpgp::{AccessKeyInfo as _, DEFAULT_PROFILE, DataEncoding, KeyModifier};
 
-use crate::armor::armored_text;
 use crate::error::Result;
 use crate::identifier::{Fingerprint, KeyId};
 use crate::key_flags::KeyFlags;
@@ -23,11 +22,6 @@ impl PrivateKey {
 
     pub fn export_unlocked(&self) -> Result<Vec<u8>> {
         Ok(self.inner.export_unlocked(DataEncoding::Unarmored)?)
-    }
-
-    pub fn export_unlocked_armored(&self) -> Result<String> {
-        let armored = self.inner.export_unlocked(DataEncoding::Armored)?;
-        armored_text(armored)
     }
 
     pub fn lock(&self, passphrase: impl AsRef<[u8]>) -> Result<LockedKey> {

@@ -134,11 +134,6 @@ impl User {
     }
 
     #[must_use]
-    pub fn is_private(&self) -> bool {
-        self.private
-    }
-
-    #[must_use]
     pub fn subscribed(&self) -> i32 {
         self.subscribed
     }

@@ -39,11 +39,6 @@ impl Filter {
     }
 
     #[must_use]
-    pub fn is_enabled(&self) -> bool {
-        self.status == ENABLED
-    }
-
-    #[must_use]
     pub fn priority(&self) -> i64 {
         self.priority
     }
@@ -69,10 +64,5 @@ impl Filter {
             .as_ref()
             .and_then(SimpleFilter::from_wire)
             .or_else(|| SimpleFilter::from_sieve(&self.sieve))
-    }
-
-    #[must_use]
-    pub fn is_advanced(&self) -> bool {
-        self.simple().is_none()
     }
 }

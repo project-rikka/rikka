@@ -2,12 +2,8 @@ use rikka_proton_cache::{BlobArea, Cache, SINGLETON_ID, Table, Wired};
 use serde::{Deserialize, Serialize};
 
 use crate::client::DriveClient;
-use crate::error::Result;
-use crate::events::{EventAction, EventBatch, EventLog};
-use crate::folder::Folder;
-use crate::identifier::{LinkId, ShareId, ThumbnailId, VolumeId};
+use crate::identifier::{LinkId, ThumbnailId, VolumeId};
 use crate::link::Link;
-use crate::node::Node;
 use crate::share::Share;
 use crate::volume::Volume;
 
@@ -25,67 +21,8 @@ struct CachedLink {
 
 impl DriveClient {
     #[must_use]
-    pub fn with_cache(mut self, cache: Cache) -> DriveClient {
-        self.account = self.account.with_cache(cache);
-        self
-    }
-
-    #[must_use]
     pub fn cache(&self) -> Option<&Cache> {
         self.account.cache()
-    }
-
-    #[must_use]
-    pub fn cached_volumes(&self) -> Option<Vec<Volume>> {
-        let cached = self.cache()?.get(&VOLUMES, SINGLETON_ID)?;
-        Some(cached.into_iter().map(Wired::into_value).collect())
-    }
-
-    #[must_use]
-    pub fn cached_share(&self, id: &ShareId) -> Option<Share> {
-        self.cache()?
-            .get(&SHARES, id.as_str())
-            .map(Wired::into_value)
-    }
-
-    #[must_use]
-    pub fn cached_link(&self, id: &LinkId) -> Option<Link> {
-        let cached = self.cache()?.get(&LINKS, id.as_str())?;
-        Some(cached.link.into_value().in_volume(&cached.volume))
-    }
-
-    #[must_use]
-    pub fn cached_child_ids(&self, folder: &LinkId) -> Option<Vec<LinkId>> {
-        self.cache()?.get(&CHILDREN, folder.as_str())
-    }
-
-    pub async fn cached_children(&self, folder: &Folder) -> Result<Option<Vec<Node>>> {
-        let Some(ids) = self.cached_child_ids(folder.id()) else {
-            return Ok(None);
-        };
-        let Some(links) = ids
-            .iter()
-            .map(|id| self.cached_link(id))
-            .collect::<Option<Vec<Link>>>()
-        else {
-            return Ok(None);
-        };
-        let listed = links
-            .into_iter()
-            .filter(crate::listing::is_listed)
-            .collect();
-        Ok(Some(
-            self.decrypt_links_with_key(listed, folder.keys().key().clone())
-                .await?,
-        ))
-    }
-
-    pub fn apply_events(&self, batch: &EventBatch) {
-        self.invalidate_for_events(batch.needs_refresh(), batch.events());
-    }
-
-    pub fn apply_event_log(&self, log: &EventLog) {
-        self.invalidate_for_events(log.needs_refresh(), log.events());
     }
 
     pub fn forget_cached(&self) {
@@ -144,36 +81,5 @@ impl DriveClient {
         if let Some(cache) = self.cache() {
             cache.put_blob(&THUMBNAILS, id.as_str(), sealed);
         }
-    }
-
-    fn invalidate_for_events(&self, refresh: bool, events: &[crate::events::DriveEvent]) {
-        let Some(cache) = self.cache() else {
-            return;
-        };
-        if refresh {
-            self.forget_cached();
-            return;
-        }
-
-        let mut batch = cache.batch();
-        for event in events {
-            let link = event.link();
-            let moves_link = event.action() != EventAction::UpdateMetadata;
-            if moves_link {
-                if let Some(cached) = cache.get(&LINKS, link.id().as_str())
-                    && let Some(parent) = cached.link.parent_id()
-                {
-                    batch.remove(&CHILDREN, parent.as_str());
-                }
-                if let Some(parent) = link.parent_id() {
-                    batch.remove(&CHILDREN, parent.as_str());
-                }
-            }
-            if event.action() == EventAction::Delete {
-                batch.remove(&CHILDREN, link.id().as_str());
-            }
-            batch.remove(&LINKS, link.id().as_str());
-        }
-        batch.commit();
     }
 }

@@ -48,16 +48,6 @@ impl AliasSuffix {
     }
 
     #[must_use]
-    pub fn is_custom(&self) -> bool {
-        self.custom
-    }
-
-    #[must_use]
-    pub fn is_premium(&self) -> bool {
-        self.premium
-    }
-
-    #[must_use]
     pub fn domain(&self) -> &str {
         &self.domain
     }
@@ -137,11 +127,6 @@ impl AliasDetails {
     }
 
     #[must_use]
-    pub fn can_modify(&self) -> bool {
-        self.modify
-    }
-
-    #[must_use]
     pub fn mailboxes(&self) -> &[AliasMailbox] {
         &self.mailboxes
     }
@@ -184,28 +169,4 @@ pub(crate) struct CreateAliasRequest {
     pub(crate) alias_name: Option<String>,
     #[serde(rename = "Item")]
     pub(crate) item: CreateItemRequest,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct AliasMailboxesRequest {
-    #[serde(rename = "MailboxIDs")]
-    pub(crate) mailbox_ids: Vec<i64>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct AliasStatusRequest {
-    #[serde(rename = "Enable")]
-    pub(crate) enable: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct AliasNameRequest {
-    #[serde(rename = "Name")]
-    pub(crate) name: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct AliasNoteRequest {
-    #[serde(rename = "Note")]
-    pub(crate) note: String,
 }

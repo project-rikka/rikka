@@ -2,7 +2,6 @@ use rikka_proton_account::AddressId;
 use rikka_proton_api::offload;
 use serde::{Deserialize, Serialize};
 
-use crate::anchor::{Anchor, anchored};
 use crate::api_errors;
 use crate::client::DriveClient;
 use crate::crypto;
@@ -139,34 +138,6 @@ impl DriveClient {
 
         Ok(())
     }
-
-    pub async fn set_editors_can_share(&self, share: &ShareId, allowed: bool) -> Result<()> {
-        self.api()
-            .put(format!("drive/shares/{share}/editors-can-share"))
-            .json(&EditorsCanShareRequest { value: allowed })
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn shared_by_me(&self, volume: &VolumeId) -> Result<Vec<SharedByMe>> {
-        self.shared_links(format!("drive/v2/volumes/{volume}/shares"))
-            .await
-    }
-
-    pub async fn shared_with_me(&self) -> Result<Vec<SharedWithMe>> {
-        self.shared_links("drive/v2/sharedwithme".to_owned()).await
-    }
-
-    async fn shared_links<T: serde::de::DeserializeOwned>(&self, path: String) -> Result<Vec<T>> {
-        Ok(self
-            .api()
-            .get(path)
-            .pages(anchored())
-            .collect(|response: LinksResponse<T>| response.anchor.page(response.links))
-            .await?)
-    }
 }
 
 #[derive(Debug, Serialize)]
@@ -187,19 +158,4 @@ struct CreateShareRequest<'a> {
     name_key_packet: String,
     #[serde(rename = "Name")]
     name: &'a str,
-}
-
-#[derive(Debug, Serialize)]
-struct EditorsCanShareRequest {
-    #[serde(rename = "Value")]
-    value: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(bound = "T: Deserialize<'de>")]
-struct LinksResponse<T> {
-    #[serde(rename = "Links", default = "Vec::new")]
-    links: Vec<T>,
-    #[serde(flatten)]
-    anchor: Anchor,
 }

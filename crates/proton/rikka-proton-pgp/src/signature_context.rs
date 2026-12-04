@@ -23,11 +23,6 @@ impl SignatureContext {
     pub fn value(&self) -> &str {
         &self.value
     }
-
-    #[must_use]
-    pub fn is_critical(&self) -> bool {
-        self.critical
-    }
 }
 
 impl From<&SignatureContext> for proton_rpgp::SignatureContext {
@@ -68,16 +63,6 @@ impl VerificationContext {
     #[must_use]
     pub fn value(&self) -> &str {
         &self.value
-    }
-
-    #[must_use]
-    pub fn is_required(&self) -> bool {
-        self.required
-    }
-
-    #[must_use]
-    pub fn required_after_time(&self) -> Option<u64> {
-        self.required_after
     }
 }
 

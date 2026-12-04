@@ -8,7 +8,6 @@ use crate::error::Result;
 use crate::folder::Folder;
 use crate::identifier::{ShareId, VolumeId};
 use crate::share_keys::ShareKeys;
-use crate::upload::{PhotoDetails, Upload};
 use crate::volume::Volume;
 
 const ROOT_NAME: &str = "root";
@@ -55,15 +54,6 @@ impl DriveClient {
         let root = self.root(&share).await?;
 
         Ok(PhotoLibrary { share, root })
-    }
-
-    pub fn upload_photo<'a>(
-        &'a self,
-        library: &'a PhotoLibrary,
-        name: impl Into<String>,
-    ) -> Upload<'a> {
-        self.upload(library.share(), library.root(), name)
-            .photo(PhotoDetails::new())
     }
 
     async fn create_photo_volume(&self) -> Result<Volume> {

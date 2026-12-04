@@ -1,7 +1,6 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::api::ItemRevision;
 use crate::identifier::{ChunkId, FileId};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,12 +161,6 @@ pub(crate) struct CreatePendingFileRequest {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub(crate) struct FileMetadataRequest {
-    #[serde(rename = "Metadata")]
-    pub(crate) metadata: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
 pub(crate) struct LinkFilesRequest {
     #[serde(rename = "ItemRevision")]
     pub(crate) revision: i64,
@@ -183,22 +176,6 @@ pub(crate) struct EncryptedFileKey {
     pub(crate) id: FileId,
     #[serde(rename = "FileKey")]
     pub(crate) key: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct RestoreFilesRequest {
-    #[serde(rename = "FilesToRestore")]
-    pub(crate) files: Vec<EncryptedFileKey>,
-    #[serde(rename = "ItemKeyRotation")]
-    pub(crate) item_key_rotation: i64,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct RestoredFiles {
-    #[serde(rename = "Item")]
-    pub(crate) item: ItemRevision,
-    #[serde(rename = "Files", default)]
-    pub(crate) files: Vec<FileResponse>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

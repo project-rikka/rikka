@@ -58,16 +58,6 @@ impl AddressKeyFlags {
     pub fn can_encrypt(self) -> bool {
         self.contains(AddressKeyFlags::NOT_OBSOLETE)
     }
-
-    #[must_use]
-    pub fn encrypts_email(self) -> bool {
-        !self.contains(AddressKeyFlags::EMAIL_NO_ENCRYPT)
-    }
-
-    #[must_use]
-    pub fn expects_signed_email(self) -> bool {
-        !self.contains(AddressKeyFlags::EMAIL_NO_SIGN)
-    }
 }
 
 impl BitOr for AddressKeyFlags {

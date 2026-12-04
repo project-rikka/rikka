@@ -107,11 +107,6 @@ impl SessionInfo {
     }
 
     #[must_use]
-    pub fn has_temporary_password(&self) -> bool {
-        self.temporary_password.unwrap_or_default()
-    }
-
-    #[must_use]
     pub fn session(&self) -> Session {
         let session = Session::new(&self.uid, &self.access_token, &self.refresh_token)
             .with_scopes(self.scopes.clone());

@@ -154,20 +154,6 @@ impl DirectSend {
         self
     }
 
-    pub fn attach_inline(
-        self,
-        name: impl Into<String>,
-        mime_type: impl Into<String>,
-        content_id: impl Into<String>,
-        data: impl Into<Vec<u8>>,
-    ) -> Self {
-        let mut attached = self.attach(name, mime_type, data);
-        if let Some(last) = attached.files.last_mut() {
-            last.content_id = Some(content_id.into());
-        }
-        attached
-    }
-
     pub fn in_reply_to(mut self, parent: &MessageId, action: DirectAction) -> Self {
         self.parent = Some((parent.clone(), action));
         self

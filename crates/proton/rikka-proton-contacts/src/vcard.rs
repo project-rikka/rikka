@@ -97,10 +97,6 @@ impl VCard {
         &self.version
     }
 
-    pub fn set_version(&mut self, version: Version) {
-        self.version = version;
-    }
-
     #[must_use]
     pub fn properties(&self) -> &[Property] {
         &self.properties

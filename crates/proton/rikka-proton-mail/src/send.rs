@@ -99,18 +99,6 @@ impl SendBuilder {
         self.recipient(email, Delivery::Cleartext { signed: false })
     }
 
-    pub fn to_pgp_inline(self, email: impl Into<String>, key: PublicKey) -> Self {
-        self.recipient(email, Delivery::PgpInline(key))
-    }
-
-    pub fn to_pgp_mime(self, email: impl Into<String>, key: PublicKey) -> Self {
-        self.recipient(email, Delivery::PgpMime(key))
-    }
-
-    pub fn to_clear_mime(self, email: impl Into<String>) -> Self {
-        self.recipient(email, Delivery::ClearMime)
-    }
-
     pub fn to_password(self, email: impl Into<String>, password: impl Into<String>) -> Self {
         self.recipient(
             email,
@@ -149,18 +137,8 @@ impl SendBuilder {
         self
     }
 
-    pub fn deliver_at(mut self, at: Timestamp) -> Self {
-        self.delivery_time = Some(at);
-        self
-    }
-
     pub fn expires_in(mut self, lifetime: Duration) -> Self {
         self.expires_in = Some(i64::try_from(lifetime.as_secs()).unwrap_or(i64::MAX));
-        self
-    }
-
-    pub fn expires_at(mut self, at: Timestamp) -> Self {
-        self.expiration_time = Some(at);
         self
     }
 

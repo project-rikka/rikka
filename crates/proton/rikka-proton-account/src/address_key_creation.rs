@@ -7,7 +7,7 @@ use crate::active_keys::ActiveKeys;
 use crate::address::Address;
 use crate::address_key::AddressKey;
 use crate::error::{Error, Result};
-use crate::identifier::{AddressId, KeyId};
+use crate::identifier::AddressId;
 use crate::key_flags::AddressKeyFlags;
 use crate::key_setup::AddressKeyRequest;
 use crate::new_key::{AddressKeyLock, NewAddressKey, key_version};
@@ -65,7 +65,7 @@ impl AddressKeyCreation<'_> {
             };
             let generated = NewAddressKey::generate(&pgp, &email, kind, lock)?;
             let signed_key_list = list
-                .with_key(KeyId::default(), generated.key.clone(), flags, primary)
+                .with_key(generated.key.clone(), flags, primary)
                 .sign(&pgp)?;
             Ok::<_, Error>(AddressKeyRequest::new(
                 address_id,

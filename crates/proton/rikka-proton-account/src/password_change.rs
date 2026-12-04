@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 use crate::identifier::KeyId;
 use crate::passphrase;
 use crate::password_mode::PasswordMode;
-use crate::reauthenticated_request::{ReauthenticatedRequest, Verb};
+use crate::reauthenticated_request::ReauthenticatedRequest;
 use crate::reauthentication::reauthenticated;
 use crate::verifier::{self, Verifier};
 
@@ -98,7 +98,7 @@ impl PasswordChange<'_> {
 
     pub(crate) fn new(account: Account, keys: &AccountKeys) -> PasswordChange<'_> {
         PasswordChange {
-            request: ReauthenticatedRequest::new(account, Verb::Put, PRIVATE_KEYS_PATH),
+            request: ReauthenticatedRequest::new(account, PRIVATE_KEYS_PATH),
             keys,
             new_password: Secret::default(),
             mode: PasswordMode::default(),

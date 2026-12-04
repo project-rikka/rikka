@@ -3,9 +3,8 @@ use std::time::Duration;
 
 use futures_util::stream::{self, StreamExt};
 
-use crate::client::{MailClient, PAGE};
+use crate::client::MailClient;
 use crate::error::Result;
-use crate::event::Event;
 use crate::identifier::MessageId;
 use crate::message::{Message, MessageMetadata};
 use crate::search::index::{Cursor, SearchIndex};
@@ -37,11 +36,6 @@ impl Indexer {
             batch: BATCH_SIZE,
             pause: BATCH_INTERVAL,
         }
-    }
-
-    pub fn batch_size(mut self, size: u32) -> Self {
-        self.batch = size.clamp(1, PAGE);
-        self
     }
 
     pub fn pause(mut self, pause: Duration) -> Self {
@@ -138,11 +132,6 @@ impl Indexer {
         }
 
         Ok(filled)
-    }
-
-    pub async fn catch_up(&self, index: &mut SearchIndex, event: &Event) -> Result<usize> {
-        let needs_content = index.apply(event);
-        self.fill(index, &needs_content).await
     }
 
     async fn index_messages(&self, index: &mut SearchIndex, messages: Vec<Message>) -> usize {

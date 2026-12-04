@@ -122,10 +122,6 @@ impl<K: QueryKind> Query<K> {
         self.set("End", at.as_second().to_string())
     }
 
-    pub fn begin_id(self, id: &K::Id) -> Self {
-        self.set("BeginID", id.to_string())
-    }
-
     pub fn end_id(self, id: &K::Id) -> Self {
         self.set("EndID", id.to_string())
     }
@@ -155,10 +151,6 @@ impl<K: QueryKind> Query<K> {
         self.set("Unread", flag::to_query_value(unread))
     }
 
-    pub fn with_attachments(self, attachments: bool) -> Self {
-        self.set("Attachments", flag::to_query_value(attachments))
-    }
-
     pub fn auto_wildcard(self, wildcard: bool) -> Self {
         self.set("AutoWildcard", flag::to_query_value(wildcard))
     }
@@ -178,11 +170,6 @@ impl<K: QueryKind> Query<K> {
     #[must_use]
     pub fn cached(&self) -> Option<Vec<K::Item>> {
         self.load_from_cache(false)
-    }
-
-    #[must_use]
-    pub fn cached_all(&self) -> Option<Vec<K::Item>> {
-        self.load_from_cache(true)
     }
 
     fn store_in_cache(&self, all_pages: bool, listed: &[K::Item]) {

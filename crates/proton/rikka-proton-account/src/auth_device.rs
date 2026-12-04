@@ -1,7 +1,7 @@
 use jiff::Timestamp;
 use std::fmt;
 
-use rikka_proton_api::{ResponseCode, identifier, wire_enum};
+use rikka_proton_api::{identifier, wire_enum};
 use serde::{Deserialize, Serialize};
 
 use crate::identifier::{AddressId, UserId};
@@ -106,11 +106,6 @@ impl AuthDevice {
     }
 
     #[must_use]
-    pub fn is_pending_admin_activation(&self) -> bool {
-        self.state == AuthDeviceState::PendingAdminActivation
-    }
-
-    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -170,27 +165,6 @@ pub enum AuthDeviceError {
     TokenInvalid,
     Rejected,
     SessionAlreadyAssociated,
-}
-
-impl AuthDeviceError {
-    pub(crate) fn from_api_error(error: &rikka_proton_api::Error) -> Option<AuthDeviceError> {
-        match error.code()? {
-            ResponseCode::AuthDeviceNotFound => Some(AuthDeviceError::NotFound),
-            ResponseCode::AuthDeviceNotActive => Some(AuthDeviceError::NotActive),
-            ResponseCode::AuthDeviceTokenInvalid => Some(AuthDeviceError::TokenInvalid),
-            ResponseCode::AuthDeviceRejected => Some(AuthDeviceError::Rejected),
-            ResponseCode::NotAllowed => Some(AuthDeviceError::SessionAlreadyAssociated),
-            _ => None,
-        }
-    }
-
-    #[must_use]
-    pub fn invalidates_device(self) -> bool {
-        matches!(
-            self,
-            AuthDeviceError::NotFound | AuthDeviceError::TokenInvalid | AuthDeviceError::Rejected
-        )
-    }
 }
 
 impl fmt::Display for AuthDeviceError {

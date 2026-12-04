@@ -94,11 +94,6 @@ impl SearchQuery {
         self
     }
 
-    #[must_use]
-    pub fn parsed_keywords(&self) -> &[String] {
-        &self.keywords
-    }
-
     pub(crate) fn is_oldest_first(&self) -> bool {
         self.oldest_first
     }

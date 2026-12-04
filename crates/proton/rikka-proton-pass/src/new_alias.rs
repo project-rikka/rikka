@@ -27,18 +27,8 @@ impl NewAlias {
         }
     }
 
-    pub fn with_mailbox(mut self, mailbox: i64) -> NewAlias {
-        self.mailboxes.push(mailbox);
-        self
-    }
-
     pub fn with_mailboxes(mut self, mailboxes: impl IntoIterator<Item = i64>) -> NewAlias {
         self.mailboxes.extend(mailboxes);
-        self
-    }
-
-    pub fn with_name(mut self, name: impl Into<String>) -> NewAlias {
-        self.name = Some(name.into());
         self
     }
 }
