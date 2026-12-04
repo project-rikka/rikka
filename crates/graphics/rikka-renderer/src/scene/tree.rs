@@ -28,12 +28,39 @@ pub(super) struct Members {
     stale: usize,
 }
 
+impl Members {
+    fn join(list: &mut Vec<Members>, slot: usize, id: NodeId) {
+        if list.len() <= slot {
+            list.resize_with(slot + 1, Members::default);
+        }
+        list[slot].ids.push(id);
+    }
+
+    fn needs_compaction(&mut self) -> bool {
+        self.stale += 1;
+        self.stale * 2 >= self.ids.len()
+    }
+
+    fn compact(&mut self, keeps: impl Fn(NodeId) -> bool) {
+        self.ids.sort_unstable();
+        self.ids.dedup();
+        self.ids.retain(|id| keeps(*id));
+        self.stale = 0;
+    }
+
+    fn clear(&mut self) {
+        self.ids.clear();
+        self.stale = 0;
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Layer {
     pub(super) parent: Option<LayerId>,
     pub(super) opacity: f32,
     bounds: Rect,
     chain: Vec<(LayerId, f32)>,
+    children: Vec<LayerId>,
 }
 
 impl Layer {
@@ -43,6 +70,7 @@ impl Layer {
             opacity: 1.0,
             bounds: Rect::ZERO,
             chain: Vec::new(),
+            children: Vec::new(),
         }
     }
 }
@@ -224,6 +252,7 @@ impl Scene {
         self.journal.layers.push(id);
         let shows = |opacity: f32| (fades(opacity), opacity <= INVISIBLE);
         if was_within != parent {
+            self.relink_layer(id, was_within, parent);
             self.order_dirty = true;
             self.journal.restacked_layers = true;
         } else if shows(was) != shows(opacity) {
@@ -236,9 +265,26 @@ impl Scene {
     }
 
     pub(super) fn put_layer(&mut self, id: LayerId) {
-        if self.layers.get(id.index, id.generation).is_none() {
-            self.layers.put(id.index, id.generation, Layer::new());
-            self.layers_dirty = true;
+        if self.layers.get(id.index, id.generation).is_some() {
+            return;
+        }
+        if let Some((index, generation)) = self.layers.id_at(id.index as usize) {
+            self.remove_layer(LayerId { index, generation });
+        }
+        self.layers.put(id.index, id.generation, Layer::new());
+        self.layers_dirty = true;
+    }
+
+    fn relink_layer(&mut self, id: LayerId, from: Option<LayerId>, to: Option<LayerId>) {
+        if let Some(from) = from
+            && let Some(parent) = self.layers.get_mut(from.index, from.generation)
+        {
+            parent.children.retain(|child| *child != id);
+        }
+        if let Some(to) = to
+            && let Some(parent) = self.layers.get_mut(to.index, to.generation)
+        {
+            parent.children.push(id);
         }
     }
 
@@ -267,6 +313,10 @@ impl Scene {
         self.damage.add(layer.bounds);
         self.order_dirty = true;
         self.layers_dirty = true;
+        self.relink_layer(id, layer.parent, None);
+        if let Some(members) = self.layered.get_mut(id.index as usize) {
+            members.clear();
+        }
     }
 
     pub(super) fn resolve_layers(&mut self) {
@@ -296,29 +346,62 @@ impl Scene {
 
     fn layer_member_bounds(&self, target: LayerId) -> Rect {
         let mut bounds = Rect::ZERO;
-        for (_, node) in self.nodes.iter() {
-            if !node.paints() {
+        let mut pending: SmallVec<[(LayerId, usize); 8]> = SmallVec::new();
+        pending.push((target, 1));
+        while let Some((layer, depth)) = pending.pop() {
+            let Some(entry) = self.layers.get(layer.index, layer.generation) else {
                 continue;
+            };
+            if depth < LAYER_DEPTH {
+                pending.extend(entry.children.iter().map(|child| (*child, depth + 1)));
             }
-            let mut current = node.layer;
-            let mut belongs = false;
-            for _ in 0..LAYER_DEPTH {
-                let Some(at) = current else { break };
-                if at == target {
-                    belongs = true;
-                    break;
+            let members = self.layered.get(layer.index as usize);
+            for member in members.into_iter().flat_map(|members| &members.ids) {
+                if let Some(node) = self
+                    .nodes
+                    .get(member.index, member.generation)
+                    .filter(|node| node.layer == Some(layer) && node.paints())
+                {
+                    extend_union(&mut bounds, self.bounds_of(node));
                 }
-                current = self
-                    .layers
-                    .get(at.index, at.generation)
-                    .and_then(|layer| layer.parent);
             }
-            if !belongs {
-                continue;
-            }
-            extend_union(&mut bounds, self.bounds_of(node));
         }
         bounds
+    }
+
+    pub(super) fn join_layer(&mut self, id: NodeId, layer: Option<LayerId>) {
+        if let Some(layer) = layer {
+            Members::join(&mut self.layered, layer.index as usize, id);
+        }
+    }
+
+    pub(super) fn leave_layer(&mut self, layer: Option<LayerId>) {
+        let Some(layer) = layer else { return };
+        let slot = layer.index as usize;
+        let Some(members) = self.layered.get_mut(slot) else {
+            return;
+        };
+        if !members.needs_compaction() {
+            return;
+        }
+        let mut members = std::mem::take(members);
+        let holder = self
+            .layers
+            .id_at(slot)
+            .map(|(index, generation)| LayerId { index, generation });
+        members.compact(|id| {
+            self.nodes
+                .get(id.index, id.generation)
+                .is_some_and(|node| node.layer.is_some() && node.layer == holder)
+        });
+        self.layered[slot] = members;
+    }
+
+    pub(super) fn move_layer(&mut self, id: NodeId, from: Option<LayerId>, to: Option<LayerId>) {
+        if from != to {
+            self.leave_layer(from);
+            self.join_layer(id, to);
+        }
     }
 
     pub(crate) fn layer_chain(&self, layer: Option<LayerId>) -> &[(LayerId, f32)] {
@@ -457,12 +540,9 @@ impl Scene {
     }
 
     pub(super) fn add_member(&mut self, id: NodeId, group: Option<GroupId>) {
-        let Some(group) = group else { return };
-        let slot = group.index as usize;
-        if self.grouped.len() <= slot {
-            self.grouped.resize_with(slot + 1, Members::default);
+        if let Some(group) = group {
+            Members::join(&mut self.grouped, group.index as usize, id);
         }
-        self.grouped[slot].ids.push(id);
     }
 
     pub(super) fn remove_from_groups(&mut self, node: &Node) {
@@ -494,8 +574,7 @@ impl Scene {
         let Some(members) = self.grouped.get_mut(slot) else {
             return;
         };
-        members.stale += 1;
-        if members.stale * 2 < members.ids.len() {
+        if !members.needs_compaction() {
             return;
         }
         let mut members = std::mem::take(members);
@@ -503,12 +582,7 @@ impl Scene {
             .groups
             .id_at(slot)
             .map(|(index, generation)| GroupId { index, generation });
-        members.ids.sort_unstable();
-        members.ids.dedup();
-        members
-            .ids
-            .retain(|id| holder.is_some_and(|holder| self.belongs(*id, holder)));
-        members.stale = 0;
+        members.compact(|id| holder.is_some_and(|holder| self.belongs(id, holder)));
         self.grouped[slot] = members;
     }
     fn member_bounds(&self, id: GroupId) -> Option<Rect> {

@@ -44,6 +44,7 @@ pub struct Scene {
     pub(super) sorting: Sorting,
     pub(super) journal: Journal,
     pub(super) grouped: Vec<Members>,
+    pub(super) layered: Vec<Members>,
     pub(super) tracking: FrameTracking,
     pub(super) resolving: Vec<GroupId>,
     backdrop_caches: BackdropCaches,
@@ -84,6 +85,7 @@ impl Scene {
             sorting: Sorting::default(),
             journal: Journal::default(),
             grouped: Vec::new(),
+            layered: Vec::new(),
             tracking: FrameTracking::default(),
             resolving: Vec::new(),
             backdrop_caches: BackdropCaches::default(),
@@ -127,8 +129,12 @@ impl Scene {
         let before = node.dirt;
         node.dirt |= dirt;
         let (texture, backdrop) = (texture_of(node), node.backdrop.is_some());
-        let (group, clip_group, unclipped) =
-            (node.group, node.clip_group, node.escapes_group_clip());
+        let (group, clip_group, layer, unclipped) = (
+            node.group,
+            node.clip_group,
+            node.layer,
+            node.escapes_group_clip(),
+        );
         if before == 0 && dirt != 0 {
             self.journal.nodes.push(id);
         }
@@ -149,6 +155,7 @@ impl Scene {
             if clip_group != group {
                 self.add_member(id, clip_group);
             }
+            self.join_layer(id, layer);
         }
     }
 
@@ -187,6 +194,7 @@ impl Scene {
         if node.escapes_group_clip() {
             self.count_unclipped(id, true, false);
         }
+        self.leave_layer(node.layer);
     }
 
     fn forget_backdrop(&mut self, id: NodeId) {
@@ -268,6 +276,7 @@ impl Scene {
         self.backdrop_caches.forget();
         self.by_texture.clear();
         self.grouped.clear();
+        self.layered.clear();
         self.journal.restart(reset);
     }
 

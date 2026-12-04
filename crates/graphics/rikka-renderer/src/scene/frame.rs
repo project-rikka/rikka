@@ -235,7 +235,7 @@ impl Scene {
                     old.backdrop.is_some(),
                     old.escapes_group_clip(),
                 );
-                let (new_texture, has_backdrop, is_unclipped, group, clip_group) = {
+                let (new_texture, has_backdrop, is_unclipped, group, clip_group, layer) = {
                     let now = self
                         .nodes
                         .get_mut(id.index, id.generation)
@@ -247,6 +247,7 @@ impl Scene {
                         now.escapes_group_clip(),
                         now.group,
                         now.clip_group,
+                        now.layer,
                     )
                 };
                 if old_texture != new_texture {
@@ -266,6 +267,7 @@ impl Scene {
                 if clip_group != old.clip_group {
                     self.move_clip(id, group, old.clip_group, clip_group);
                 }
+                self.move_layer(id, old.layer, layer);
                 false
             }
             Some(generation) => {

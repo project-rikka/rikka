@@ -211,7 +211,19 @@ impl NodeEdit<'_> {
 
     pub fn layer(&mut self, layer: impl Into<Option<LayerId>>) -> &mut Self {
         let layer = layer.into();
-        self.touch(ORDER | LAYER, |node| replace(&mut node.layer, layer))
+        let mut left = None;
+        self.touch(ORDER | LAYER, |node| {
+            let was = node.layer;
+            let changed = replace(&mut node.layer, layer);
+            if changed {
+                left = Some(was);
+            }
+            changed
+        });
+        if let Some(was) = left {
+            self.scene.move_layer(self.id, was, layer);
+        }
+        self
     }
 
     pub fn radii(&mut self, radii: impl Into<CornerRadii>) -> &mut Self {
