@@ -1,3 +1,4 @@
+mod ahead;
 mod block;
 mod broadcast;
 mod command;
@@ -11,6 +12,7 @@ mod stream;
 mod wall;
 mod worker;
 
+pub use ahead::Ahead;
 pub use block::{block_on, block_on_timeout};
 pub use broadcast::{Broadcast, Subscriber, Subscription, subscription};
 pub use command::{CommandReceiver, CommandSender, Reply, command_channel};

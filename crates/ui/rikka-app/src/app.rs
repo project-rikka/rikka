@@ -5,7 +5,7 @@ use rikka_theme::Theme;
 use rikka_ui_host::VideoPlayback;
 
 use crate::backend;
-use crate::device::Device;
+use crate::device::{Device, RendererStart};
 use crate::error::Result;
 use crate::instance::{Inbox, Instance};
 use crate::launch::Launch;
@@ -117,6 +117,7 @@ impl App {
                 Startup::Standalone => {}
             }
         }
+        let renderer = RendererStart::begin(self.device, &name);
 
         #[cfg(unix)]
         let language = self.i18n.is_some();
@@ -138,7 +139,7 @@ impl App {
         inbox.install(proxy.clone());
         let outcome = backend::run(Launch {
             app_name: name,
-            device: self.device,
+            renderer,
             videos: self.videos,
             theme,
             appearance,

@@ -29,7 +29,7 @@ use crate::wayland::runner::{Runner, RunnerConfig};
 pub(crate) fn run(launch: Launch) -> Result<()> {
     let Launch {
         app_name,
-        device,
+        renderer,
         videos,
         theme,
         appearance,
@@ -53,7 +53,7 @@ pub(crate) fn run(launch: Launch) -> Result<()> {
     let mut runner = Runner::new(
         RunnerConfig {
             app_name,
-            device,
+            renderer,
             videos,
             theme,
             windows,

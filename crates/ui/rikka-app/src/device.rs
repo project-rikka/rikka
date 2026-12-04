@@ -1,4 +1,8 @@
-use rikka_gpu::GpuBuilder;
+use rikka_gpu::{Gpu, GpuBuilder};
+use rikka_renderer::{Error, Renderer};
+use rikka_worker::Ahead;
+
+const STARTING: &str = "rikka-gpu-start";
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Device {
@@ -9,7 +13,7 @@ pub(crate) struct Device {
 }
 
 impl Device {
-    pub(crate) fn ask(self, builder: GpuBuilder) -> GpuBuilder {
+    fn ask(self, builder: GpuBuilder) -> GpuBuilder {
         let builder = match self.video {
             true => builder.video_decode(),
             false => builder,
@@ -22,6 +26,36 @@ impl Device {
         match self.three {
             true => builder.with_3d(),
             false => builder,
+        }
+    }
+
+    fn renderer(self, app_name: &str) -> Result<Renderer, Error> {
+        let gpu = self.ask(Gpu::builder().app_name(app_name)).build()?;
+        Renderer::new(&gpu)
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct RendererStart {
+    device: Device,
+    app_name: String,
+    started: Option<Ahead<Result<Renderer, Error>>>,
+}
+
+impl RendererStart {
+    pub(crate) fn begin(device: Device, app_name: &str) -> RendererStart {
+        let named = app_name.to_owned();
+        RendererStart {
+            device,
+            app_name: app_name.to_owned(),
+            started: Some(Ahead::start(STARTING, move || device.renderer(&named))),
+        }
+    }
+
+    pub(crate) fn take(&mut self) -> Result<Renderer, Error> {
+        match self.started.take() {
+            Some(started) => started.join(),
+            None => self.device.renderer(&self.app_name),
         }
     }
 }
