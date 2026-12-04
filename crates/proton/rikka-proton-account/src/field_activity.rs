@@ -12,11 +12,6 @@ impl FieldActivity {
     pub fn new() -> FieldActivity {
         FieldActivity::default()
     }
-
-    pub fn record_copy(&mut self, text: impl Into<String>) {
-        self.keys.push("Copy".to_owned());
-        self.copies.push(text.into());
-    }
 }
 
 impl std::fmt::Debug for FieldActivity {

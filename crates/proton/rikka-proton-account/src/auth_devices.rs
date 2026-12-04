@@ -1,7 +1,5 @@
-use std::fmt;
-
 use rikka_proton_api::offload;
-use rikka_proton_pgp::{KeyRing, PrivateKey, Secret};
+use rikka_proton_pgp::{KeyRing, Secret};
 use serde::{Deserialize, Serialize};
 
 use crate::account::Account;
@@ -9,7 +7,6 @@ use crate::account_keys::AccountKeys;
 use crate::auth_device::{AuthDevice, AuthDeviceId};
 use crate::device_secret::{self, ConfirmationCodeVersion, DeviceSecret};
 use crate::error::{Error, Result};
-use crate::identifier::KeyId;
 
 const DEVICES_PATH: &str = "auth/v4/devices";
 const CONFIRMATION_CODE_VERSION: ConfirmationCodeVersion = ConfirmationCodeVersion::HexDigest;
@@ -172,41 +169,6 @@ impl CreatedDevice {
     #[must_use]
     pub fn into_parts(self) -> (AuthDevice, DeviceSecret) {
         (self.device, self.secret)
-    }
-}
-
-#[derive(Clone, Default)]
-pub struct MemberKeys {
-    user_keys: Vec<(KeyId, PrivateKey)>,
-    address_keys: KeyRing,
-}
-
-impl MemberKeys {
-    #[must_use]
-    pub fn new() -> MemberKeys {
-        MemberKeys::default()
-    }
-
-    #[must_use]
-    pub fn user_key(mut self, id: KeyId, key: PrivateKey) -> MemberKeys {
-        self.user_keys.push((id, key));
-        self
-    }
-
-    #[must_use]
-    pub fn address_key(mut self, key: PrivateKey) -> MemberKeys {
-        self.address_keys = self.address_keys.with_private(key);
-        self
-    }
-}
-
-impl fmt::Debug for MemberKeys {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("MemberKeys")
-            .field("user_keys", &self.user_keys.len())
-            .field("address_keys", &self.address_keys.len())
-            .finish()
     }
 }
 

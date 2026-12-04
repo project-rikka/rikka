@@ -35,11 +35,6 @@ impl Fido2Info {
     pub fn registered_keys(&self) -> &[RegisteredKey] {
         &self.registered_keys
     }
-
-    #[must_use]
-    pub fn is_usable(&self) -> bool {
-        self.authentication_options.is_some() && !self.registered_keys.is_empty()
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

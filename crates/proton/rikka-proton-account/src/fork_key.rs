@@ -18,12 +18,6 @@ impl ForkKey {
         Ok(ForkKey(key.with_nonce(NonceLength::Long)))
     }
 
-    pub fn from_base64(encoded: impl AsRef<str>) -> Result<ForkKey> {
-        let bytes = rikka_proton_api::base64::decode(encoded.as_ref())
-            .map_err(|_| Error::MalformedForkKey)?;
-        ForkKey::from_bytes(bytes)
-    }
-
     #[must_use]
     pub fn to_base64(&self) -> String {
         rikka_proton_api::base64::encode(self.as_bytes())
