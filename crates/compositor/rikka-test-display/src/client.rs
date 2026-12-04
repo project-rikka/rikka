@@ -8,7 +8,7 @@ use rikka_sync::Mutex;
 use rikka_wayland_client::wl_display::WlDisplay;
 use rikka_wayland_client::wl_registry::{self, WlRegistry};
 use rikka_wayland_client::wl_shm;
-use rikka_wayland_client::{Connection, Error, Global, ProtocolError, Proxy, Queue, Route};
+use rikka_wayland_client::{Connection, Global, Proxy, Queue, Route};
 
 use crate::canvas::Canvas;
 use crate::display::PATIENCE;
@@ -105,13 +105,6 @@ impl<R> Client<R> {
 
     pub fn fails(&mut self) -> bool {
         self.queue.roundtrip(&mut self.received).is_err()
-    }
-
-    pub fn protocol_error(&mut self) -> Option<ProtocolError> {
-        match self.queue.roundtrip(&mut self.received) {
-            Err(Error::Protocol(error)) => Some(error),
-            _ => None,
-        }
     }
 
     pub fn display(&self) -> WlDisplay {

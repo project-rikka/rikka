@@ -48,10 +48,6 @@ impl Swapchain {
         })
     }
 
-    pub fn forget_ages(&mut self) {
-        self.ring.forget_ages();
-    }
-
     pub fn dmabuf(&self, framebuffer: FramebufferId) -> Option<&Dmabuf> {
         self.ring.items().find_map(|buffer| match &buffer.memory {
             Memory::Dmabuf(dmabuf) if buffer.framebuffer.id() == framebuffer => Some(dmabuf),

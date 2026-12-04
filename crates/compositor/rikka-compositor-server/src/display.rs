@@ -2,7 +2,6 @@ use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
 use std::rc::{Rc, Weak};
 
 use rikka_compositor_reactor::{Interest, Reactor, Token};
@@ -118,10 +117,6 @@ impl<S: 'static> DisplayHandle<S> {
 
     pub fn listen(&self, name: Option<&str>) -> Result<Socket> {
         listen::socket(self, name)
-    }
-
-    pub fn listen_at(&self, path: &Path, options: ClientOptions) -> Result<Socket> {
-        listen::socket_at(self, path, options)
     }
 
     pub fn accept_on(&self, listener: UnixListener, options: ClientOptions) -> Result<Listener> {

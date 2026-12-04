@@ -83,14 +83,6 @@ pub(crate) fn socket<S: 'static>(display: &DisplayHandle<S>, name: Option<&str>)
     Err(Error::NoFreeSocket)
 }
 
-pub(crate) fn socket_at<S: 'static>(
-    display: &DisplayHandle<S>,
-    path: &Path,
-    options: ClientOptions,
-) -> Result<Socket> {
-    bind(display, &path.to_string_lossy(), path.to_owned(), options)
-}
-
 fn resolve(name: &str) -> Result<PathBuf> {
     if name.starts_with('/') {
         return Ok(PathBuf::from(name));

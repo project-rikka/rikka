@@ -198,53 +198,9 @@ impl<S> Rect<f64, S> {
     pub fn to_i32_round<N: Coordinate>(self) -> Rect<N, S> {
         Rect::new(self.loc.to_i32_round(), self.size.to_i32_round())
     }
-
-    pub fn to_i32_down<N: Coordinate>(self) -> Rect<N, S> {
-        Rect::from_extremities(
-            self.loc.to_i32_ceil(),
-            (self.loc + self.size).to_i32_floor(),
-        )
-    }
-
-    pub fn to_i32_up<N: Coordinate>(self) -> Rect<N, S> {
-        Rect::from_extremities(
-            self.loc.to_i32_floor(),
-            (self.loc + self.size).to_i32_ceil(),
-        )
-    }
 }
 
 impl<N: Coordinate> Rect<N, Logical> {
-    pub fn to_physical(self, scale: impl Into<Scale<N>>) -> Rect<N, Physical> {
-        let scale = scale.into();
-        Rect::new(self.loc.to_physical(scale), self.size.to_physical(scale))
-    }
-
-    pub fn to_physical_precise_round<F: Coordinate, R: Coordinate>(
-        self,
-        scale: impl Into<Scale<F>>,
-    ) -> Rect<R, Physical> {
-        self.to_f64()
-            .to_physical(scale.into().to_f64())
-            .to_i32_round()
-    }
-
-    pub fn to_physical_precise_down<F: Coordinate, R: Coordinate>(
-        self,
-        scale: impl Into<Scale<F>>,
-    ) -> Rect<R, Physical> {
-        self.to_f64()
-            .to_physical(scale.into().to_f64())
-            .to_i32_down()
-    }
-
-    pub fn to_physical_precise_up<F: Coordinate, R: Coordinate>(
-        self,
-        scale: impl Into<Scale<F>>,
-    ) -> Rect<R, Physical> {
-        self.to_f64().to_physical(scale.into().to_f64()).to_i32_up()
-    }
-
     pub fn to_buffer(
         self,
         scale: impl Into<Scale<N>>,

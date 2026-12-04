@@ -100,10 +100,6 @@ impl Toplevel {
         self.lifecycle.current()
     }
 
-    pub fn current_serial(&self) -> Option<u32> {
-        self.lifecycle.current_serial()
-    }
-
     pub fn latest(&self) -> Option<&ToplevelConfigure> {
         self.lifecycle.latest()
     }
