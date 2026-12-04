@@ -51,19 +51,11 @@ impl<'a> IntoIterator for &'a Damage {
 #[derive(Debug, Default)]
 pub struct RenderOutput {
     pub damage: Damage,
-    pub needs_full_redraw: bool,
 }
 
 impl RenderOutput {
     pub fn rendered(&self) -> bool {
         !self.damage.is_empty()
-    }
-
-    pub(crate) fn deferred() -> Self {
-        Self {
-            damage: Damage::default(),
-            needs_full_redraw: true,
-        }
     }
 }
 
@@ -77,13 +69,6 @@ pub struct Recorded {
 impl Recorded {
     pub fn is_presentable(&self) -> bool {
         self.image.is_some()
-    }
-
-    pub fn deferred() -> Self {
-        Self {
-            output: RenderOutput::deferred(),
-            image: None,
-        }
     }
 
     pub fn new(output: RenderOutput, image: u32) -> Self {

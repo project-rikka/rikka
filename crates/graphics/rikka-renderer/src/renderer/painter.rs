@@ -309,10 +309,7 @@ impl Painter {
                     .map(|rect| plan.transform.map_rect(*rect, scene_size))
                     .collect();
                 targets.record(plan.target, plan.buffer, &rects.entry, composes);
-                Ok(RenderOutput {
-                    damage,
-                    needs_full_redraw: false,
-                })
+                Ok(RenderOutput { damage })
             }
             Err(error) => {
                 self.abandon(gpu, sources, scene);

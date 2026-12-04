@@ -132,7 +132,7 @@ impl Present for Presenter {
     ) -> Result<Recorded> {
         let Image(index) = image;
         let Some(swapchain) = self.swapchain.as_mut() else {
-            return Ok(Recorded::deferred());
+            return Ok(Recorded::default());
         };
         let draw = renderer.swapchain_draw(&mut self.output, swapchain, index);
         let frame = match renderer.draw(scene, draw) {
@@ -144,12 +144,9 @@ impl Present for Presenter {
         };
         match frame {
             SwapchainFrame::Submitted(output) => Ok(Recorded::new(output, index)),
-            SwapchainFrame::Untouched(output) => {
+            SwapchainFrame::Untouched(_) => {
                 self.held = Some(index);
-                Ok(match output.needs_full_redraw {
-                    true => Recorded::deferred(),
-                    false => Recorded::default(),
-                })
+                Ok(Recorded::default())
             }
         }
     }
