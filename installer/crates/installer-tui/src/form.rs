@@ -1,9 +1,13 @@
+mod key;
+
 use std::borrow::Cow;
 
-use installer_core::{Disk, Secret, byte_index};
+use installer_core::{Secret, byte_index};
+
+pub(crate) use key::Action;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FieldId {
+pub(crate) enum FieldId {
     Start,
     BackupPath,
     BackupPassphrase,
@@ -12,12 +16,14 @@ pub enum FieldId {
     EnglishMessages,
     Keyboard,
     Timezone,
+    Method,
     Disk,
     Filesystem,
-    Swap,
     Encrypt,
     Passphrase,
     PassphraseConfirm,
+    Zram,
+    Partitions,
     Hostname,
     Username,
     FullName,
@@ -32,17 +38,67 @@ pub enum FieldId {
     Nvidia,
     SudoRs,
     App(usize),
+    Size,
+    Content,
+    MountPoint,
+    Encrypted,
+    Compress,
+    Subvolumes,
+    SubvolumeName(usize),
+    SubvolumeMount(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ButtonId {
+    Back,
+    Next,
+    Install,
+    Reboot,
+    Quit,
+    Cancel,
+    Apply,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ButtonTone {
+    Plain,
+    Primary,
+    Danger,
+}
+
+impl ButtonId {
+    #[must_use]
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Back => "Back",
+            Self::Next => "Next",
+            Self::Install => "Install",
+            Self::Reboot => "Reboot",
+            Self::Quit => "Quit",
+            Self::Cancel => "Cancel",
+            Self::Apply => "OK",
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn tone(self) -> ButtonTone {
+        match self {
+            Self::Next | Self::Apply | Self::Reboot => ButtonTone::Primary,
+            Self::Install => ButtonTone::Danger,
+            Self::Back | Self::Quit | Self::Cancel => ButtonTone::Plain,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Choice {
-    pub label: String,
-    pub note: String,
+pub(crate) struct Choice {
+    pub(crate) label: String,
+    pub(crate) note: String,
 }
 
 impl Choice {
     #[must_use]
-    pub fn new(label: impl Into<String>) -> Self {
+    pub(crate) fn new(label: impl Into<String>) -> Self {
         Self {
             label: label.into(),
             note: String::new(),
@@ -50,7 +106,7 @@ impl Choice {
     }
 
     #[must_use]
-    pub fn with_note(label: impl Into<String>, note: impl Into<String>) -> Self {
+    pub(crate) fn with_note(label: impl Into<String>, note: impl Into<String>) -> Self {
         Self {
             label: label.into(),
             note: note.into(),
@@ -59,14 +115,14 @@ impl Choice {
 }
 
 #[derive(Debug)]
-pub enum TextValue {
+pub(crate) enum TextValue {
     Plain(String),
     Hidden(Secret),
 }
 
 impl TextValue {
     #[must_use]
-    pub fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         match self {
             Self::Plain(text) => text,
             Self::Hidden(secret) => secret.as_str(),
@@ -74,7 +130,7 @@ impl TextValue {
     }
 
     #[must_use]
-    pub fn chars(&self) -> usize {
+    pub(crate) fn chars(&self) -> usize {
         match self {
             Self::Plain(text) => text.chars().count(),
             Self::Hidden(secret) => secret.chars(),
@@ -104,74 +160,88 @@ impl TextValue {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tone {
+pub(crate) enum Tone {
     Plain,
     Warning,
     Danger,
 }
 
 #[derive(Debug)]
-pub enum Field {
+pub(crate) enum Field {
     Text {
         id: FieldId,
-        label: &'static str,
-        placeholder: &'static str,
+        label: Cow<'static, str>,
+        placeholder: String,
         value: TextValue,
         cursor: usize,
     },
-    Choice {
+    Radio {
         id: FieldId,
         label: &'static str,
         options: Vec<Choice>,
         index: usize,
     },
-    Toggle {
+    Checkbox {
         id: FieldId,
         label: Cow<'static, str>,
         on: bool,
     },
-    Picker {
+    Dropdown {
         id: FieldId,
         label: &'static str,
         options: Vec<Choice>,
         index: usize,
     },
-    Disks {
+    List {
         id: FieldId,
         label: &'static str,
-        disks: Vec<Disk>,
+        rows: Vec<Choice>,
         index: usize,
+    },
+    Editor {
+        id: FieldId,
+        rows: usize,
+        cursor: usize,
     },
 }
 
 impl Field {
     #[must_use]
-    pub fn text(id: FieldId, label: &'static str, value: impl Into<String>) -> Self {
+    pub(crate) fn text(
+        id: FieldId,
+        label: impl Into<Cow<'static, str>>,
+        value: impl Into<String>,
+    ) -> Self {
         let value = TextValue::Plain(value.into());
         Self::Text {
             id,
-            label,
-            placeholder: "",
+            label: label.into(),
+            placeholder: String::new(),
             cursor: value.chars(),
             value,
         }
     }
 
     #[must_use]
-    pub fn secret(id: FieldId, label: &'static str, value: Secret) -> Self {
+    pub(crate) fn secret(id: FieldId, label: &'static str, value: Secret) -> Self {
         let cursor = value.chars();
         Self::Text {
             id,
-            label,
-            placeholder: "",
+            label: label.into(),
+            placeholder: String::new(),
             value: TextValue::Hidden(value),
             cursor,
         }
     }
 
     #[must_use]
-    pub fn choice(id: FieldId, label: &'static str, options: Vec<Choice>, index: usize) -> Self {
-        Self::Choice {
+    pub(crate) fn radio(
+        id: FieldId,
+        label: &'static str,
+        options: Vec<Choice>,
+        index: usize,
+    ) -> Self {
+        Self::Radio {
             id,
             label,
             index: index.min(options.len().saturating_sub(1)),
@@ -180,8 +250,8 @@ impl Field {
     }
 
     #[must_use]
-    pub fn toggle(id: FieldId, label: impl Into<Cow<'static, str>>, on: bool) -> Self {
-        Self::Toggle {
+    pub(crate) fn checkbox(id: FieldId, label: impl Into<Cow<'static, str>>, on: bool) -> Self {
+        Self::Checkbox {
             id,
             label: label.into(),
             on,
@@ -189,8 +259,13 @@ impl Field {
     }
 
     #[must_use]
-    pub fn picker(id: FieldId, label: &'static str, options: Vec<Choice>, index: usize) -> Self {
-        Self::Picker {
+    pub(crate) fn dropdown(
+        id: FieldId,
+        label: &'static str,
+        options: Vec<Choice>,
+        index: usize,
+    ) -> Self {
+        Self::Dropdown {
             id,
             label,
             index: index.min(options.len().saturating_sub(1)),
@@ -199,82 +274,67 @@ impl Field {
     }
 
     #[must_use]
-    pub fn disks(id: FieldId, label: &'static str, disks: Vec<Disk>, index: usize) -> Self {
-        Self::Disks {
+    pub(crate) fn list(id: FieldId, label: &'static str, rows: Vec<Choice>, index: usize) -> Self {
+        Self::List {
             id,
             label,
-            index: index.min(disks.len().saturating_sub(1)),
-            disks,
+            index: index.min(rows.len().saturating_sub(1)),
+            rows,
         }
     }
 
     #[must_use]
-    pub fn placeholder(mut self, text: &'static str) -> Self {
+    pub(crate) fn editor(id: FieldId, rows: usize, cursor: usize) -> Self {
+        Self::Editor {
+            id,
+            rows,
+            cursor: cursor.min(rows.saturating_sub(1)),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn placeholder(mut self, text: impl Into<String>) -> Self {
         if let Self::Text { placeholder, .. } = &mut self {
-            *placeholder = text;
+            *placeholder = text.into();
         }
         self
     }
 
     #[must_use]
-    pub fn id(&self) -> FieldId {
+    pub(crate) fn id(&self) -> FieldId {
         match self {
             Self::Text { id, .. }
-            | Self::Choice { id, .. }
-            | Self::Toggle { id, .. }
-            | Self::Picker { id, .. }
-            | Self::Disks { id, .. } => *id,
+            | Self::Radio { id, .. }
+            | Self::Checkbox { id, .. }
+            | Self::Dropdown { id, .. }
+            | Self::List { id, .. }
+            | Self::Editor { id, .. } => *id,
         }
     }
 
-    pub fn insert(&mut self, ch: char) {
-        if let Self::Text { value, cursor, .. } = self
-            && value.insert(*cursor, ch)
-        {
-            *cursor += 1;
-        }
-    }
-
-    pub fn backspace(&mut self) {
-        if let Self::Text { value, cursor, .. } = self {
-            value.remove_before(*cursor);
-            *cursor = cursor.saturating_sub(1);
-        }
-    }
-
-    pub fn cycle(&mut self, delta: isize) {
+    fn rows(&self) -> usize {
         match self {
-            Self::Text { cursor, value, .. } => {
-                *cursor = cursor.saturating_add_signed(delta).min(value.chars());
+            Self::List { rows, .. } => rows.len(),
+            Self::Editor { rows, .. } => *rows,
+            Self::Radio { options, .. } | Self::Dropdown { options, .. } => options.len(),
+            Self::Text { .. } | Self::Checkbox { .. } => 0,
+        }
+    }
+
+    fn carry(&mut self, old: &Field) {
+        match (self, old) {
+            (Self::Editor { cursor, rows, .. }, Self::Editor { cursor: kept, .. }) => {
+                *cursor = (*kept).min(rows.saturating_sub(1));
             }
-            Self::Choice { index, options, .. } | Self::Picker { index, options, .. } => {
-                *index = wrap(*index, delta, options.len());
-            }
-            Self::Disks { index, disks, .. } => *index = wrap(*index, delta, disks.len()),
-            Self::Toggle { on, .. } => *on = !*on,
-        }
-    }
-
-    #[must_use]
-    pub fn is_list(&self) -> bool {
-        matches!(self, Self::Disks { .. })
-    }
-
-    pub fn activate(&mut self) {
-        if let Self::Toggle { on, .. } = self {
-            *on = !*on;
-        }
-    }
-
-    pub fn go_home(&mut self) {
-        if let Self::Text { cursor, .. } = self {
-            *cursor = 0;
-        }
-    }
-
-    pub fn go_end(&mut self) {
-        if let Self::Text { cursor, value, .. } = self {
-            *cursor = value.chars();
+            (
+                Self::Text { cursor, value, .. },
+                Self::Text {
+                    cursor: kept,
+                    value: old_value,
+                    ..
+                },
+            ) if value.as_str() == old_value.as_str() => *cursor = *kept,
+            _ => {}
         }
     }
 }
@@ -287,66 +347,132 @@ fn wrap(index: usize, delta: isize, len: usize) -> usize {
     ((index as isize + delta).rem_euclid(len)) as usize
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Focus {
+    Field(usize),
+    Button(ButtonId),
+}
+
 #[derive(Debug)]
-pub struct Form {
+pub(crate) struct Form {
     fields: Vec<Field>,
+    buttons: Vec<ButtonId>,
     focus: usize,
 }
 
 impl Form {
     #[must_use]
-    pub fn new(fields: Vec<Field>) -> Self {
-        Self { fields, focus: 0 }
+    pub(crate) fn new(fields: Vec<Field>, buttons: Vec<ButtonId>) -> Self {
+        let focus = match fields.is_empty() {
+            true => buttons.len().saturating_sub(1),
+            false => 0,
+        };
+        Self {
+            fields,
+            buttons,
+            focus,
+        }
     }
 
     #[must_use]
-    pub fn fields(&self) -> &[Field] {
+    pub(crate) fn fields(&self) -> &[Field] {
         &self.fields
     }
 
     #[must_use]
-    pub fn focus(&self) -> usize {
-        self.focus
+    pub(crate) fn buttons(&self) -> &[ButtonId] {
+        &self.buttons
     }
 
     #[must_use]
-    pub fn on_last(&self) -> bool {
-        self.focus + 1 >= self.fields.len()
+    pub(crate) fn focus(&self) -> Option<Focus> {
+        if self.focus < self.fields.len() {
+            return Some(Focus::Field(self.focus));
+        }
+        self.buttons
+            .get(self.focus - self.fields.len())
+            .map(|id| Focus::Button(*id))
     }
 
     #[must_use]
-    pub fn focused(&self) -> Option<&Field> {
+    pub(crate) fn focused(&self) -> Option<&Field> {
         self.fields.get(self.focus)
     }
 
-    pub fn focused_mut(&mut self) -> Option<&mut Field> {
-        self.fields.get_mut(self.focus)
+    #[must_use]
+    pub(crate) fn is_focused(&self, id: FieldId) -> bool {
+        self.focused().is_some_and(|field| field.id() == id)
     }
 
-    pub fn step_focus(&mut self, delta: isize) {
-        self.focus = wrap(self.focus, delta, self.fields.len());
+    pub(crate) fn focus_field(&mut self, id: FieldId) -> bool {
+        match self.fields.iter().position(|field| field.id() == id) {
+            Some(index) => {
+                self.focus = index;
+                true
+            }
+            None => false,
+        }
     }
 
-    pub fn set_focus(&mut self, index: usize) {
-        self.focus = index.min(self.fields.len().saturating_sub(1));
+    pub(crate) fn focus_button(&mut self, id: ButtonId) {
+        if let Some(index) = self.buttons.iter().position(|button| *button == id) {
+            self.focus = self.fields.len() + index;
+        }
+    }
+
+    pub(crate) fn focus_onward(&mut self) {
+        if self.focus + 1 < self.fields.len() {
+            self.focus += 1;
+            return;
+        }
+        let primary = self
+            .buttons
+            .iter()
+            .rposition(|id| id.tone() != ButtonTone::Plain)
+            .unwrap_or(self.buttons.len().saturating_sub(1));
+        self.focus = self.fields.len() + primary;
+    }
+
+    pub(crate) fn step_focus(&mut self, delta: isize) {
+        self.focus = wrap(self.focus, delta, self.fields.len() + self.buttons.len());
     }
 
     #[must_use]
-    pub fn shape(&self) -> Vec<FieldId> {
-        self.fields.iter().map(Field::id).collect()
+    pub(crate) fn shape(&self) -> Vec<(FieldId, usize)> {
+        self.fields
+            .iter()
+            .map(|field| (field.id(), field.rows()))
+            .collect()
+    }
+
+    pub(crate) fn carry_from(&mut self, old: &Form) {
+        for field in &mut self.fields {
+            if let Some(kept) = old.get(field.id()) {
+                field.carry(kept);
+            }
+        }
+        match old.focus() {
+            Some(Focus::Field(index)) if self.focus_field(old.fields[index].id()) => {}
+            Some(Focus::Button(id)) if self.buttons.contains(&id) => self.focus_button(id),
+            _ => {
+                self.focus = old
+                    .focus
+                    .min((self.fields.len() + self.buttons.len()).saturating_sub(1));
+            }
+        }
     }
 
     #[must_use]
-    pub fn get(&self, id: FieldId) -> Option<&Field> {
+    pub(crate) fn get(&self, id: FieldId) -> Option<&Field> {
         self.fields.iter().find(|field| field.id() == id)
     }
 
-    pub fn get_mut(&mut self, id: FieldId) -> Option<&mut Field> {
+    pub(crate) fn get_mut(&mut self, id: FieldId) -> Option<&mut Field> {
         self.fields.iter_mut().find(|field| field.id() == id)
     }
 
     #[must_use]
-    pub fn value(&self, id: FieldId) -> &str {
+    pub(crate) fn value(&self, id: FieldId) -> &str {
         match self.get(id) {
             Some(Field::Text { value, .. }) => value.as_str(),
             _ => "",
@@ -354,7 +480,7 @@ impl Form {
     }
 
     #[must_use]
-    pub fn secret(&self, id: FieldId) -> Secret {
+    pub(crate) fn secret(&self, id: FieldId) -> Secret {
         match self.get(id) {
             Some(Field::Text {
                 value: TextValue::Hidden(secret),
@@ -365,27 +491,34 @@ impl Form {
     }
 
     #[must_use]
-    pub fn index(&self, id: FieldId) -> usize {
+    pub(crate) fn index(&self, id: FieldId) -> usize {
         match self.get(id) {
             Some(
-                Field::Choice { index, .. }
-                | Field::Picker { index, .. }
-                | Field::Disks { index, .. },
+                Field::Radio { index, .. }
+                | Field::Dropdown { index, .. }
+                | Field::List { index, .. },
             ) => *index,
+            Some(Field::Editor { cursor, .. }) => *cursor,
             _ => 0,
         }
     }
 
     #[must_use]
-    pub fn is_checked(&self, id: FieldId) -> bool {
-        matches!(self.get(id), Some(Field::Toggle { on: true, .. }))
+    pub(crate) fn is_checked(&self, id: FieldId) -> bool {
+        matches!(self.get(id), Some(Field::Checkbox { on: true, .. }))
     }
 
     #[must_use]
-    pub fn on_or(&self, id: FieldId, fallback: bool) -> bool {
+    pub(crate) fn on_or(&self, id: FieldId, fallback: bool) -> bool {
         match self.get(id) {
-            Some(Field::Toggle { on, .. }) => *on,
+            Some(Field::Checkbox { on, .. }) => *on,
             _ => fallback,
+        }
+    }
+
+    pub(crate) fn choose(&mut self, id: FieldId, chosen: usize) {
+        if let Some(Field::Dropdown { index, options, .. }) = self.get_mut(id) {
+            *index = chosen.min(options.len().saturating_sub(1));
         }
     }
 }

@@ -4,15 +4,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error("no disk chosen")]
-    NoDisk,
-
-    #[error("{disk} is {size}; this layout needs at least {needed}")]
-    DiskTooSmall {
-        disk: String,
-        size: String,
-        needed: String,
-    },
+    #[error("{0}")]
+    Layout(#[from] crate::layout::LayoutError),
 
     #[error("failed to hash password: {0}")]
     Hash(String),

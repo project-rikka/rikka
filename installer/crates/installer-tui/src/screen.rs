@@ -1,8 +1,8 @@
-use installer_core::{
-    Answers, Disk, Filesystem, KEYBOARDS, LOCALES, Offer, PartitionPlan, Start, Step, Strength,
-};
+mod storage;
 
-use crate::form::{Choice, Field, FieldId, Form, Tone};
+use installer_core::{Answers, KEYBOARDS, LOCALES, Offer, Start, Step, Strength, Topic};
+
+use crate::form::{ButtonId, Choice, Field, FieldId, Form, Tone};
 
 fn index_of<T>(options: &[T], predicate: impl FnMut(&T) -> bool) -> usize {
     options.iter().position(predicate).unwrap_or_default()
@@ -12,37 +12,53 @@ fn picked<'a, T>(options: &'a [T], form: &Form, id: FieldId) -> Option<&'a T> {
     options.get(form.index(id))
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Context<'a> {
-    pub(crate) answers: &'a Answers,
-    pub(crate) disks: &'a [Disk],
-    pub(crate) timezones: &'a [String],
-}
-
 #[must_use]
-pub(crate) fn build(step: Step, cx: Context<'_>) -> Form {
-    let answers = cx.answers;
+pub(crate) fn build(step: Step, answers: &Answers, timezones: &[String]) -> Form {
     let fields = match step {
         Step::Restore => restore(answers),
         Step::Language => language(answers),
         Step::Keyboard => keyboard(answers),
-        Step::Timezone => timezone(answers, cx.timezones),
-        Step::Disk => disk(answers, cx.disks),
+        Step::Timezone => timezone(answers, timezones),
+        Step::Storage => storage::fields(answers),
         Step::Account => account(answers),
         Step::System => system(answers),
         Step::Apps => apps(answers),
         Step::Summary | Step::Install => Vec::new(),
     };
-    Form::new(fields)
+    Form::new(fields, buttons(step))
 }
 
-pub(crate) fn commit(
-    step: Step,
-    form: &Form,
-    answers: &mut Answers,
-    disks: &[Disk],
-    timezones: &[String],
-) {
+fn buttons(step: Step) -> Vec<ButtonId> {
+    match step {
+        Step::Restore => vec![ButtonId::Next],
+        Step::Summary => vec![ButtonId::Back, ButtonId::Install],
+        Step::Install => Vec::new(),
+        _ => vec![ButtonId::Back, ButtonId::Next],
+    }
+}
+
+#[must_use]
+pub(crate) fn field_for(topic: Topic) -> Option<FieldId> {
+    Some(match topic {
+        Topic::BackupPath => FieldId::BackupPath,
+        Topic::BackupPassphrase => FieldId::BackupPassphrase,
+        Topic::Repository => FieldId::Repository,
+        Topic::Timezone => FieldId::Timezone,
+        Topic::Disk => FieldId::Disk,
+        Topic::Passphrase => FieldId::Passphrase,
+        Topic::PassphraseConfirm => FieldId::PassphraseConfirm,
+        Topic::Hostname => FieldId::Hostname,
+        Topic::Username => FieldId::Username,
+        Topic::Password => FieldId::Password,
+        Topic::PasswordConfirm => FieldId::PasswordConfirm,
+        Topic::RootPassword => FieldId::RootPassword,
+        Topic::RootPasswordConfirm => FieldId::RootPasswordConfirm,
+        Topic::Unfree => FieldId::AllowUnfree,
+        Topic::Restore | Topic::Layout | Topic::Catalog => return None,
+    })
+}
+
+pub(crate) fn commit(step: Step, form: &Form, answers: &mut Answers, timezones: &[String]) {
     match step {
         Step::Restore => commit_restore(form, answers),
         Step::Language => {
@@ -62,20 +78,7 @@ pub(crate) fn commit(
                 answers.timezone.clone_from(zone);
             }
         }
-        Step::Disk => {
-            answers.disk = picked(disks, form, FieldId::Disk).cloned();
-            if let Some(filesystem) = picked(Filesystem::ALL, form, FieldId::Filesystem) {
-                answers.filesystem = *filesystem;
-            }
-            let chosen = picked(&answers.swap_choices(), form, FieldId::Swap).copied();
-
-            answers.encrypt = form.is_checked(FieldId::Encrypt);
-            answers.swap = chosen
-                .filter(|swap| answers.swap_choices().contains(swap))
-                .unwrap_or_default();
-            answers.passphrase = form.secret(FieldId::Passphrase);
-            answers.passphrase_confirm = form.secret(FieldId::PassphraseConfirm);
-        }
+        Step::Storage => storage::commit(form, answers),
         Step::Account => {
             answers.hostname = form.value(FieldId::Hostname).to_owned();
             answers.username = form.value(FieldId::Username).to_owned();
@@ -112,7 +115,7 @@ pub(crate) fn commit(
 pub(crate) fn detail(step: Step, answers: &Answers) -> Vec<(String, Tone)> {
     match step {
         Step::Restore => restore_detail(answers),
-        Step::Disk => disk_detail(answers),
+        Step::Storage => storage::detail(answers),
 
         Step::Account => {
             let password = answers.password.as_str();
@@ -157,7 +160,7 @@ pub(crate) fn detail(step: Step, answers: &Answers) -> Vec<(String, Tone)> {
 }
 
 fn restore(answers: &Answers) -> Vec<Field> {
-    let mut fields = vec![Field::choice(
+    let mut fields = vec![Field::radio(
         FieldId::Start,
         "Start from",
         Start::ALL
@@ -230,8 +233,7 @@ fn restore_detail(answers: &Answers) -> Vec<(String, Tone)> {
         return match answers.start {
             Start::Fresh => Vec::new(),
             Start::Backup | Start::Repository => vec![(
-                "Press Enter to read it; the answers that follow start from what it holds."
-                    .to_owned(),
+                "Next reads it; the answers that follow start from what it holds.".to_owned(),
                 Tone::Plain,
             )],
         };
@@ -252,26 +254,6 @@ fn restore_detail(answers: &Answers) -> Vec<(String, Tone)> {
     lines
 }
 
-fn disk_detail(answers: &Answers) -> Vec<(String, Tone)> {
-    let Some(disk) = &answers.disk else {
-        return Vec::new();
-    };
-
-    let mut lines = match PartitionPlan::build(answers) {
-        Ok(plan) => plan
-            .describe()
-            .into_iter()
-            .map(|line| (line, Tone::Plain))
-            .collect(),
-        Err(error) => vec![(error.to_string(), Tone::Danger)],
-    };
-    lines.push((
-        format!("Everything on {} will be erased.", disk.name),
-        Tone::Danger,
-    ));
-    lines
-}
-
 fn language(answers: &Answers) -> Vec<Field> {
     let selected = index_of(LOCALES, |locale| locale == answers.locale);
     let options = LOCALES
@@ -279,9 +261,14 @@ fn language(answers: &Answers) -> Vec<Field> {
         .map(|locale| Choice::with_note(locale.label, locale.name))
         .collect();
 
-    let mut fields = vec![Field::picker(FieldId::Locale, "Locale", options, selected)];
+    let mut fields = vec![Field::dropdown(
+        FieldId::Locale,
+        "Locale",
+        options,
+        selected,
+    )];
     if !answers.locale.english {
-        fields.push(Field::toggle(
+        fields.push(Field::checkbox(
             FieldId::EnglishMessages,
             "English messages",
             answers.english_messages,
@@ -302,7 +289,7 @@ fn keyboard(answers: &Answers) -> Vec<Field> {
         })
         .collect();
 
-    vec![Field::picker(
+    vec![Field::dropdown(
         FieldId::Keyboard,
         "Keyboard",
         options,
@@ -317,61 +304,12 @@ fn timezone(answers: &Answers, timezones: &[String]) -> Vec<Field> {
         .map(|zone| Choice::new(zone.as_str()))
         .collect();
 
-    vec![Field::picker(
+    vec![Field::dropdown(
         FieldId::Timezone,
         "Time zone",
         options,
         selected,
     )]
-}
-
-fn disk(answers: &Answers, disks: &[Disk]) -> Vec<Field> {
-    let selected = answers
-        .disk
-        .as_ref()
-        .and_then(|chosen| disks.iter().position(|disk| disk.path == chosen.path))
-        .unwrap_or_default();
-
-    let filesystems = Filesystem::ALL
-        .iter()
-        .map(|filesystem| Choice::new(filesystem.label()))
-        .collect();
-    let swaps = answers.swap_choices();
-    let swap_index = index_of(&swaps, |swap| *swap == answers.swap);
-
-    let mut fields = vec![
-        Field::disks(FieldId::Disk, "Target", disks.to_vec(), selected),
-        Field::choice(
-            FieldId::Filesystem,
-            "Filesystem",
-            filesystems,
-            index_of(Filesystem::ALL, |filesystem| {
-                *filesystem == answers.filesystem
-            }),
-        ),
-        Field::choice(
-            FieldId::Swap,
-            "Swap",
-            swaps.iter().map(|swap| Choice::new(swap.label())).collect(),
-            swap_index,
-        ),
-        Field::toggle(FieldId::Encrypt, "Encrypt with LUKS2", answers.encrypt),
-    ];
-
-    if answers.encrypt {
-        fields.push(Field::secret(
-            FieldId::Passphrase,
-            "Passphrase",
-            answers.passphrase.clone(),
-        ));
-        fields.push(Field::secret(
-            FieldId::PassphraseConfirm,
-            "Confirm",
-            answers.passphrase_confirm.clone(),
-        ));
-    }
-
-    fields
 }
 
 fn account(answers: &Answers) -> Vec<Field> {
@@ -386,7 +324,7 @@ fn account(answers: &Answers) -> Vec<Field> {
             "Confirm",
             answers.password_confirm.clone(),
         ),
-        Field::toggle(
+        Field::checkbox(
             FieldId::SetRootPassword,
             "Set a root password",
             answers.set_root_password,
@@ -410,14 +348,14 @@ fn account(answers: &Answers) -> Vec<Field> {
 }
 
 fn system(answers: &Answers) -> Vec<Field> {
-    let mut fields = vec![Field::toggle(
+    let mut fields = vec![Field::checkbox(
         FieldId::OpenSsh,
         "OpenSSH server",
         answers.openssh,
     )];
 
     if answers.openssh {
-        fields.push(Field::toggle(
+        fields.push(Field::checkbox(
             FieldId::SshPasswordAuth,
             "SSH password authentication",
             answers.ssh_password_auth,
@@ -425,18 +363,18 @@ fn system(answers: &Answers) -> Vec<Field> {
     }
 
     if answers.nvidia_offer().is_some() {
-        fields.push(Field::toggle(
+        fields.push(Field::checkbox(
             FieldId::Nvidia,
             "NVIDIA driver",
             answers.nvidia,
         ));
     }
-    fields.push(Field::toggle(
+    fields.push(Field::checkbox(
         FieldId::AllowUnfree,
         "Allow unfree packages",
         answers.allow_unfree,
     ));
-    fields.push(Field::toggle(
+    fields.push(Field::checkbox(
         FieldId::SudoRs,
         "Use sudo-rs",
         answers.sudo_rs,
@@ -450,7 +388,7 @@ fn apps(answers: &Answers) -> Vec<Field> {
         .optional()
         .enumerate()
         .map(|(index, component)| {
-            Field::toggle(
+            Field::checkbox(
                 FieldId::App(index),
                 format!("{} — {}", component.name, component.summary),
                 answers.apps.contains(&component.id),

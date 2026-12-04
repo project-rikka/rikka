@@ -1,6 +1,6 @@
 use installer_core::{
-    Answers, BASE_PACKAGES, BINARY_CACHE, KERNEL_PACKAGES, Offer, PartitionPlan, RIKKA_FLAKE,
-    RIKKA_NIXPKGS, fcitx5_addons,
+    Answers, BASE_PACKAGES, BINARY_CACHE, Change, KERNEL_PACKAGES, Offer, RIKKA_FLAKE,
+    RIKKA_NIXPKGS, Storage, fcitx5_addons,
 };
 use ratatui::{
     layout::Rect,
@@ -13,18 +13,20 @@ use crate::{app::App, glyphs::Glyphs, paint::Painter};
 
 const KEY: usize = 18;
 
-pub(super) fn draw(painter: &mut Painter<'_, '_>, area: Rect, app: &App) {
+pub(super) fn draw(painter: &mut Painter<'_, '_>, area: Rect, app: &mut App) {
     let mut sheet = Sheet::new(painter);
     let answers = app.answers();
 
     locale(&mut sheet, answers);
-    disk(&mut sheet, answers);
+    storage(&mut sheet, answers);
     system(&mut sheet, answers);
     configuration(&mut sheet, answers);
     warnings(&mut sheet, app);
 
     let lines = sheet.finish();
-    painter.render(Paragraph::new(lines), area);
+    app.clamp_summary(lines.len(), area.height as usize);
+    let scroll = u16::try_from(app.summary_scroll()).unwrap_or(u16::MAX);
+    painter.render(Paragraph::new(lines).scroll((scroll, 0)), area);
 }
 
 fn locale(sheet: &mut Sheet<'_, '_, '_>, answers: &Answers) {
@@ -37,24 +39,39 @@ fn locale(sheet: &mut Sheet<'_, '_, '_>, answers: &Answers) {
     sheet.row("Time zone", &answers.timezone);
 }
 
-fn disk(sheet: &mut Sheet<'_, '_, '_>, answers: &Answers) {
-    sheet.heading("Disk");
-    let plan = match PartitionPlan::build(answers) {
-        Ok(plan) => plan,
+fn storage(sheet: &mut Sheet<'_, '_, '_>, answers: &Answers) {
+    sheet.heading("Storage");
+    let storage = &answers.storage;
+    sheet.row("Method", storage.method.label());
+    let layout = match storage.layout() {
+        Ok(layout) => layout,
         Err(error) => return sheet.message(&error.to_string(), sheet.danger()),
     };
-
-    sheet.row("Target", &plan.disk.describe());
-    for entry in plan.describe() {
-        sheet.note(&entry);
+    let changes = layout.changes();
+    let mut first = true;
+    for change in &changes {
+        let style = match change.destroys() {
+            true => sheet.danger(),
+            false => sheet.plain(),
+        };
+        let key = match first {
+            true => "Changes",
+            false => "",
+        };
+        first = false;
+        sheet.styled_row(key, &change.to_string(), style);
     }
-    sheet.row("Filesystem", answers.filesystem.label());
-    sheet.row("Swap", &answers.swap.label());
+    if changes
+        .iter()
+        .all(|change| matches!(change, Change::Mount { .. }))
+    {
+        sheet.note("no partition is created, deleted or formatted");
+    }
     sheet.row(
-        "Encryption",
-        match answers.encrypt {
-            true => "LUKS2 (argon2id)",
-            false => "none",
+        "Swap",
+        &match storage.zram {
+            true => format!("zram (up to {}% of RAM)", Storage::ZRAM_PERCENT),
+            false => "none in memory".to_owned(),
         },
     );
 }
@@ -124,14 +141,9 @@ fn warnings(sheet: &mut Sheet<'_, '_, '_>, app: &App) {
         sheet.message(&format!("{mark} {}", blocker.message), sheet.warn());
     }
 
-    let target = app
-        .answers()
-        .disk
-        .as_ref()
-        .map_or("the disk", |disk| disk.path.as_str());
     sheet.blank();
     sheet.message(
-        &format!("{mark} Enter starts writing to {target}."),
+        &format!("{mark} Install writes the changes above to disk."),
         sheet.danger().add_modifier(Modifier::BOLD),
     );
 }
@@ -200,6 +212,10 @@ impl<'a, 'b, 'c> Sheet<'a, 'b, 'c> {
         Style::new().fg(self.painter.theme().danger)
     }
 
+    fn plain(&self) -> Style {
+        Style::new().fg(self.painter.theme().text)
+    }
+
     fn heading(&mut self, title: &'static str) {
         if !self.lines.is_empty() {
             self.blank();
@@ -213,11 +229,16 @@ impl<'a, 'b, 'c> Sheet<'a, 'b, 'c> {
     }
 
     fn row(&mut self, key: &str, value: &str) {
+        let style = Style::new().fg(self.painter.theme().text);
+        self.styled_row(key, value, style);
+    }
+
+    fn styled_row(&mut self, key: &str, value: &str, style: Style) {
         let theme = self.painter.theme();
         self.lines.push(Line::from(vec![
             Span::raw("  "),
             Span::styled(self.painter.pad(key, KEY), Style::new().fg(theme.muted)),
-            Span::styled(value.to_owned(), Style::new().fg(theme.text)),
+            Span::styled(value.to_owned(), style),
         ]));
     }
 

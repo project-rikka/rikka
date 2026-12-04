@@ -1,4 +1,4 @@
-use installer_core::{Answers, Secret, Step, validate_step};
+use installer_core::{Answers, Method, Secret, Step, Topic, validate_step};
 
 use crate::support::answers;
 
@@ -51,4 +51,33 @@ fn account_takes_any_matching_password() {
             "{password:?} {confirm:?}"
         );
     }
+}
+
+#[test]
+fn storage_problems_name_their_field() {
+    let topics = |answers: &Answers| -> Vec<Topic> {
+        validate_step(answers, Step::Storage)
+            .into_iter()
+            .map(|problem| problem.topic)
+            .collect()
+    };
+
+    let mut mismatched = answers();
+    mismatched.storage.encrypt = true;
+    mismatched.storage.passphrase = Secret::from("one passphrase");
+    mismatched.storage.passphrase_confirm = Secret::from("another one");
+    assert_eq!(topics(&mismatched), [Topic::PassphraseConfirm]);
+
+    let mut untouched = answers();
+    untouched.storage.method = Method::Manual;
+    let found = topics(&untouched);
+    assert!(!found.is_empty());
+    assert!(
+        found.iter().all(|topic| *topic == Topic::Layout),
+        "{found:?}"
+    );
+
+    let mut nothing = answers();
+    nothing.storage.target = None;
+    assert_eq!(topics(&nothing), [Topic::Disk]);
 }

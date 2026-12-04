@@ -24,27 +24,27 @@ impl Log {
         self.lines.iter()
     }
 
-    pub fn visible(&self, height: usize) -> impl Iterator<Item = &String> {
+    pub(crate) fn visible(&self, height: usize) -> impl Iterator<Item = &String> {
         let end = self.lines.len().saturating_sub(self.scroll);
         let start = end.saturating_sub(height);
         self.lines.iter().skip(start).take(end - start)
     }
 
     #[must_use]
-    pub fn following(&self) -> bool {
+    pub(crate) fn following(&self) -> bool {
         self.scroll == 0
     }
 
-    pub fn set_viewport(&mut self, height: usize) {
+    pub(crate) fn set_viewport(&mut self, height: usize) {
         self.viewport = height;
     }
 
     #[must_use]
-    pub fn viewport(&self) -> usize {
+    pub(crate) fn viewport(&self) -> usize {
         self.viewport.max(1)
     }
 
-    pub fn scroll(&mut self, delta: isize) {
+    pub(crate) fn scroll(&mut self, delta: isize) {
         let ceiling = self.lines.len().saturating_sub(self.viewport);
         self.scroll = self.scroll.saturating_add_signed(-delta).min(ceiling);
     }

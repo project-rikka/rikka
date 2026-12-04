@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use installer_core::{
-    Answers, BINARY_CACHE, ByteSize, Filesystem, Location, PartitionPlan, PartitionRole,
-    PartitionSpec, SECRETS_DIR, SECRETS_MODE, Swap, TARGET_ROOT, generate,
+    Answers, BINARY_CACHE, Filesystem, Format, Layout, Location, Planned, SECRETS_DIR,
+    SECRETS_MODE, TARGET_ROOT, generate,
 };
 
 use rikka_backup::{HOME_STATE, PENDING};
@@ -21,21 +21,21 @@ pub enum Event {
 }
 
 pub fn install(host: &dyn Host, answers: &Answers, report: &mut dyn FnMut(Event)) {
-    let plan = match PartitionPlan::build(answers) {
-        Ok(plan) => plan,
+    let layout = match answers.storage.layout() {
+        Ok(layout) => layout,
         Err(error) => {
             report(Event::Failed(error.to_string()));
             return;
         }
     };
 
-    let stages = Stage::plan(answers);
+    let stages = Stage::plan(answers, &layout);
     report(Event::Planned(stages.clone()));
 
     let mut run = Run {
         host,
         answers,
-        plan,
+        layout: &layout,
         acquired: Acquired::default(),
         report,
     };
@@ -52,16 +52,16 @@ pub fn install(host: &dyn Host, answers: &Answers, report: &mut dyn FnMut(Event)
 struct Run<'a> {
     host: &'a dyn Host,
     answers: &'a Answers,
-    plan: PartitionPlan,
+    layout: &'a Layout,
     acquired: Acquired,
     report: &'a mut dyn FnMut(Event),
 }
 
 #[derive(Default)]
 struct Acquired {
-    swap: bool,
-    luks: bool,
-    mounts: bool,
+    swaps: Vec<String>,
+    mappers: Vec<String>,
+    mounted: bool,
 }
 
 impl Run<'_> {
@@ -101,71 +101,83 @@ impl Run<'_> {
     }
 
     fn partition(&mut self) -> Result<()> {
-        let disk = self.plan.disk.path.clone();
+        let layout = self.layout;
+        let mut created = Vec::new();
 
-        self.run(Command::new("wipefs").args(["--all", "--force", &disk]))?;
-        self.run(Command::new("sgdisk").args(["--zap-all", &disk]))?;
+        for plan in layout.disks() {
+            if !layout.rewrites_table(plan) {
+                continue;
+            }
+            let disk = plan.disk().path.clone();
+            let sector = plan.disk().sector_size;
+            let mut edits = Vec::new();
 
-        for spec in self.plan.partitions.clone() {
-            let range = match spec.size {
-                Some(size) => format!("{}:0:+{}M", spec.number, size.bytes() / ByteSize::MIB),
-                None => format!("{}:0:0", spec.number),
-            };
-            self.run(Command::new("sgdisk").args([
-                format!("--new={range}"),
-                format!("--typecode={}:{}", spec.number, spec.type_code),
-                format!("--change-name={}:{}", spec.number, spec.label),
-                disk.clone(),
-            ]))?;
+            if plan.is_wiped() {
+                self.run(Command::new("wipefs").args(["--all", "--force", &disk]))?;
+                self.run(Command::new("sgdisk").args(["--zap-all", &disk]))?;
+                edits.push("--clear".to_owned());
+            } else {
+                edits.extend(
+                    plan.deleted()
+                        .iter()
+                        .map(|old| format!("--delete={}", old.number)),
+                );
+            }
+
+            for partition in plan.created() {
+                let number = partition.number;
+                let first = partition.extent.start / sector;
+                let last = partition.extent.end() / sector - 1;
+                edits.push(format!("--new={number}:{first}:{last}"));
+                edits.push(format!(
+                    "--typecode={number}:{}",
+                    type_code(layout, partition)
+                ));
+                edits.push(format!(
+                    "--change-name={number}:{}",
+                    layout.gpt_name(partition)
+                ));
+                created.push(partition.node.clone());
+            }
+
+            for (partition, kind) in layout.retyped(plan) {
+                let code = kind.gpt_code().expect("a retyped partition has a GPT type");
+                edits.push(format!("--typecode={}:{code}", partition.number));
+            }
+
+            self.run(Command::new("sgdisk").args(edits).arg(&disk))?;
         }
 
-        self.wait_for_nodes()?;
-
-        for node in self.nodes() {
-            self.run(Command::new("wipefs").args(["--all", "--force", &node]))?;
+        self.settle()?;
+        if created.is_empty() {
+            return Ok(());
         }
-
-        self.wait_for_nodes()
+        self.run(
+            Command::new("udevadm")
+                .args(["wait", "--settle", UDEV_TIMEOUT])
+                .args(created),
+        )
     }
 
     fn settle(&mut self) -> Result<()> {
         self.run(Command::new("udevadm").args(["settle", UDEV_TIMEOUT]))
     }
 
-    fn nodes(&self) -> Vec<String> {
-        self.plan
-            .partitions
-            .iter()
-            .map(|spec| spec.node.clone())
-            .collect()
-    }
-
-    fn wait_for_nodes(&mut self) -> Result<()> {
-        let nodes = self.nodes();
-        self.run(
-            Command::new("udevadm")
-                .args(["wait", "--settle", UDEV_TIMEOUT])
-                .args(nodes),
-        )
-    }
-
     fn roll_back(&mut self) {
-        if !self.acquired.swap && !self.acquired.luks && !self.acquired.mounts {
+        let acquired = std::mem::take(&mut self.acquired);
+        if acquired.swaps.is_empty() && acquired.mappers.is_empty() && !acquired.mounted {
             return;
         }
         self.log("Rolling back".to_owned());
 
-        if self.acquired.swap
-            && let Some(spec) = self.plan.find(PartitionRole::Swap).cloned()
-        {
-            self.run_best_effort(Command::new("swapoff").arg(&spec.node));
+        for swap in &acquired.swaps {
+            self.run_best_effort(Command::new("swapoff").arg(swap));
         }
-        if self.acquired.mounts {
+        if acquired.mounted {
             self.run_best_effort(Command::new("umount").args(["--recursive", TARGET_ROOT]));
         }
-        if self.acquired.luks {
-            let name = self.plan.luks_name.to_owned();
-            self.run_best_effort(Command::new("cryptsetup").args(["close", &name]));
+        for name in acquired.mappers.iter().rev() {
+            self.run_best_effort(Command::new("cryptsetup").args(["close", name]));
         }
     }
 
@@ -182,115 +194,140 @@ impl Run<'_> {
         }
     }
 
+    fn wipe_signatures(&mut self, node: &str) -> Result<()> {
+        self.run(Command::new("wipefs").args(["--all", "--force", node]))
+    }
+
     fn encrypt(&mut self) -> Result<()> {
-        let node = self.plan.root().node.clone();
-        let name = self.plan.luks_name.to_owned();
+        let layout = self.layout;
+        for plan in layout.disks() {
+            for partition in plan.partitions().iter().filter(|p| p.encrypted()) {
+                let node = partition.node.clone();
+                let name = layout
+                    .mapper(partition)
+                    .expect("an encrypted partition has a mapping");
 
-        self.log("Creating the LUKS2 container (argon2id takes a few seconds)".to_owned());
-        self.run(
-            Command::new("cryptsetup")
-                .args([
-                    "luksFormat",
-                    "--type",
-                    "luks2",
-                    "--pbkdf",
-                    "argon2id",
-                    "--batch-mode",
-                    "--key-file",
-                    "-",
-                    &node,
-                ])
-                .stdin(self.answers.passphrase.clone()),
-        )?;
+                self.wipe_signatures(&node)?;
+                self.log(format!(
+                    "Creating the LUKS2 container on {node} (argon2id takes a few seconds)"
+                ));
+                self.run(
+                    Command::new("cryptsetup")
+                        .args([
+                            "luksFormat",
+                            "--type",
+                            "luks2",
+                            "--pbkdf",
+                            "argon2id",
+                            "--batch-mode",
+                            "--key-file",
+                            "-",
+                            &node,
+                        ])
+                        .stdin(self.answers.storage.passphrase.clone()),
+                )?;
 
-        let mut open = Command::new("cryptsetup").args(["open", "--key-file", "-"]);
-        if self.plan.disk.kind.trims() {
-            open = open.args(["--persistent", "--allow-discards"]);
+                let mut open = Command::new("cryptsetup").args(["open", "--key-file", "-"]);
+                if plan.disk().kind.trims() {
+                    open = open.args(["--persistent", "--allow-discards"]);
+                }
+                self.run(
+                    open.args([&node, &name])
+                        .stdin(self.answers.storage.passphrase.clone()),
+                )?;
+                self.acquired.mappers.push(name);
+            }
         }
-        self.run(
-            open.args([&node, &name])
-                .stdin(self.answers.passphrase.clone()),
-        )?;
-        self.acquired.luks = true;
         Ok(())
     }
 
     fn format(&mut self) -> Result<()> {
-        let esp = self.plan.esp().node.clone();
-        self.run(Command::new("mkfs.fat").args(["-F", "32", "-n", "ESP", &esp]))?;
-
-        if let Some(swap) = self.plan.find(PartitionRole::Swap).cloned() {
-            self.make_swap(&swap)?;
-        }
-
-        let root = self.plan.root_device();
-        match self.answers.filesystem {
-            Filesystem::Ext4 => {
-                self.run(Command::new("mkfs.ext4").args(["-F", "-L", "nixos", &root]))?;
+        let layout = self.layout;
+        for (partition, format) in layout.formatted() {
+            let device = layout.device(partition);
+            let label = layout.filesystem_label(partition);
+            if !format.encrypt {
+                self.wipe_signatures(&partition.node)?;
             }
-            Filesystem::Btrfs => {
-                self.run(Command::new("mkfs.btrfs").args(["--force", "--label", "nixos", &root]))?;
+            match format.filesystem {
+                Filesystem::Fat32 => {
+                    self.run(Command::new("mkfs.fat").args(["-F", "32", "-n", &label, &device]))?;
+                }
+                Filesystem::Ext4 => {
+                    self.run(Command::new("mkfs.ext4").args(["-F", "-L", &label, &device]))?;
+                }
+                Filesystem::Btrfs => {
+                    self.run(
+                        Command::new("mkfs.btrfs").args(["--force", "--label", &label, &device]),
+                    )?;
+                }
+                Filesystem::Swap => {
+                    self.run(Command::new("mkswap").args(["--label", &label, &device]))?;
+                    self.run(Command::new("swapon").arg(&device))?;
+                    self.acquired.swaps.push(device);
+                }
             }
         }
 
         self.settle()?;
 
-        if self.answers.filesystem == Filesystem::Btrfs {
-            self.make_subvolumes(&root)?;
+        for (partition, format) in layout.formatted() {
+            self.make_subvolumes(&layout.device(partition), format)?;
         }
         Ok(())
     }
 
-    fn make_swap(&mut self, spec: &PartitionSpec) -> Result<()> {
-        self.run(Command::new("mkswap").args(["--label", "swap", &spec.node]))?;
-        self.run(Command::new("swapon").arg(&spec.node))?;
-        self.acquired.swap = true;
-        Ok(())
-    }
-
-    fn make_subvolumes(&mut self, root: &str) -> Result<()> {
-        let options = Filesystem::Btrfs.base_options().join(",");
-        self.mount_device(Filesystem::Btrfs.label(), &options, root, TARGET_ROOT)?;
-        for (subvolume, _) in Filesystem::SUBVOLUMES {
+    fn make_subvolumes(&mut self, device: &str, format: &Format) -> Result<()> {
+        if format.filesystem != Filesystem::Btrfs || format.subvolumes.is_empty() {
+            return Ok(());
+        }
+        self.mount_device(Filesystem::Btrfs.fstype(), &[], device, TARGET_ROOT)?;
+        for subvolume in &format.subvolumes {
             self.run(Command::new("btrfs").args([
                 "subvolume",
                 "create",
-                &format!("{TARGET_ROOT}/{subvolume}"),
+                &format!("{TARGET_ROOT}/{}", subvolume.name),
             ]))?;
         }
         self.run(Command::new("umount").arg(TARGET_ROOT))?;
-        self.acquired.mounts = false;
+        self.acquired.mounted = false;
         Ok(())
     }
 
-    fn mount_device(&mut self, kind: &str, options: &str, device: &str, at: &str) -> Result<()> {
-        self.run(Command::new("mount").args(["-t", kind, "-o", options, device, at]))?;
-        self.acquired.mounts = true;
+    fn mount_device(
+        &mut self,
+        kind: &str,
+        options: &[String],
+        device: &str,
+        at: &str,
+    ) -> Result<()> {
+        let mut command = Command::new("mount").args(["-t", kind]);
+        if !options.is_empty() {
+            command = command.args(["-o".to_owned(), options.join(",")]);
+        }
+        self.run(command.args([device, at]))?;
+        self.acquired.mounted = true;
         Ok(())
     }
 
     fn mount(&mut self) -> Result<()> {
-        let root = self.plan.root_device();
-        let kind = self.answers.filesystem.label();
-        let base = self.answers.filesystem.base_options().join(",");
-
-        match self.answers.filesystem {
-            Filesystem::Ext4 => self.mount_device(kind, &base, &root, TARGET_ROOT)?,
-            Filesystem::Btrfs => {
-                for (subvolume, at) in Filesystem::SUBVOLUMES {
-                    let target = format!("{TARGET_ROOT}{at}");
-                    if !at.is_empty() {
-                        self.mkdir(&target, 0o755)?;
-                    }
-                    self.mount_device(kind, &format!("{base},subvol={subvolume}"), &root, &target)?;
+        for mount in self.layout.mounts() {
+            let target = match mount.point.as_str() {
+                "/" => TARGET_ROOT.to_owned(),
+                point => {
+                    let target = format!("{TARGET_ROOT}{point}");
+                    self.mkdir(&target, 0o755)?;
+                    target
                 }
-            }
+            };
+            self.mount_device(
+                &mount.fstype,
+                &mount.mount_options(),
+                &mount.device,
+                &target,
+            )?;
         }
-
-        let boot = format!("{TARGET_ROOT}/boot");
-        self.mkdir(&boot, 0o755)?;
-        let esp = self.plan.esp().node.clone();
-        self.mount_device("vfat", "fmask=0077,dmask=0077", &esp, &boot)
+        Ok(())
     }
 
     fn scan(&mut self) -> Result<()> {
@@ -409,10 +446,8 @@ impl Run<'_> {
 
     fn finish(&mut self) -> Result<()> {
         self.run(Command::new("sync"))?;
-        if let Swap::Partition { .. } = self.answers.swap
-            && let Some(spec) = self.plan.find(PartitionRole::Swap).cloned()
-        {
-            self.run(Command::new("swapoff").arg(&spec.node))?;
+        for swap in std::mem::take(&mut self.acquired.swaps) {
+            self.run(Command::new("swapoff").arg(&swap))?;
         }
         self.log(format!(
             "Installation complete. Reboot; Rikka starts on tty1 as {}.",
@@ -429,4 +464,11 @@ impl Run<'_> {
 
 fn on_target(path: &Path) -> String {
     format!("{TARGET_ROOT}{}", path.display())
+}
+
+fn type_code(layout: &Layout, partition: &Planned) -> &'static str {
+    layout
+        .kind(partition)
+        .gpt_code()
+        .expect("a partition the installer creates has a GPT type")
 }

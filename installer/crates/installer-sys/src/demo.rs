@@ -114,6 +114,8 @@ fn script_for(command: &Command) -> Script {
     let joined = command.args.join(" ");
     let (text, millis): (&str, u64) = match command.program.as_str() {
         "lsblk" => (LSBLK, 0),
+        "sfdisk" if joined.ends_with("/dev/nvme0n1") => (SFDISK_NVME, 0),
+        "sfdisk" if joined.ends_with("/dev/sdb") => (SFDISK_USB, 0),
         "udevadm" if joined.starts_with("info") => (UDEVADM, 0),
         "timedatectl" if joined.starts_with("show") => ("Asia/Tokyo", 0),
         "timedatectl" => (TIMEZONES, 0),
@@ -160,19 +162,52 @@ const FLAKE_LOCK: &str = r#"warning: creating lock file "/mnt/etc/nixos/flake.lo
 
 const LSBLK: &str = r#"{
   "blockdevices": [
-    {"name":"nvme0n1","path":"/dev/nvme0n1","size":512110190592,"model":"Samsung SSD 980 PRO 512GB","type":"disk","rm":false,"ro":false,"rota":false,"tran":"nvme","mountpoints":[null],
+    {"name":"nvme0n1","path":"/dev/nvme0n1","size":512110190592,"model":"Samsung SSD 980 PRO 512GB","type":"disk","rm":false,"ro":false,"rota":false,"tran":"nvme","mountpoints":[null],"pttype":"gpt","fstype":null,"label":null,"log-sec":512,
      "children":[
-       {"name":"nvme0n1p1","path":"/dev/nvme0n1p1","size":1073741824,"model":null,"type":"part","rm":false,"ro":false,"rota":false,"tran":null,"mountpoints":[null]},
-       {"name":"nvme0n1p2","path":"/dev/nvme0n1p2","size":511034359808,"model":null,"type":"part","rm":false,"ro":false,"rota":false,"tran":null,"mountpoints":[null]}
+       {"name":"nvme0n1p1","path":"/dev/nvme0n1p1","size":104857600,"model":null,"type":"part","rm":false,"ro":false,"rota":false,"tran":null,"mountpoints":[null],"pttype":"gpt","fstype":"vfat","label":"SYSTEM","log-sec":512},
+       {"name":"nvme0n1p2","path":"/dev/nvme0n1p2","size":16777216,"model":null,"type":"part","rm":false,"ro":false,"rota":false,"tran":null,"mountpoints":[null],"pttype":"gpt","fstype":null,"label":null,"log-sec":512},
+       {"name":"nvme0n1p3","path":"/dev/nvme0n1p3","size":322122547200,"model":null,"type":"part","rm":false,"ro":false,"rota":false,"tran":null,"mountpoints":[null],"pttype":"gpt","fstype":"ntfs","label":"Windows","log-sec":512},
+       {"name":"nvme0n1p4","path":"/dev/nvme0n1p4","size":796917760,"model":null,"type":"part","rm":false,"ro":false,"rota":false,"tran":null,"mountpoints":[null],"pttype":"gpt","fstype":"ntfs","label":"Recovery","log-sec":512}
      ]},
-    {"name":"sda","path":"/dev/sda","size":1000204886016,"model":"WDC WD10EZEX-08WN4A0","type":"disk","rm":false,"ro":false,"rota":true,"tran":"sata","mountpoints":[null]},
-    {"name":"sdb","path":"/dev/sdb","size":31037849600,"model":"SanDisk Ultra Fit","type":"disk","rm":true,"ro":false,"rota":false,"tran":"usb","mountpoints":[null],
+    {"name":"sda","path":"/dev/sda","size":1000204886016,"model":"WDC WD10EZEX-08WN4A0","type":"disk","rm":false,"ro":false,"rota":true,"tran":"sata","mountpoints":[null],"pttype":null,"fstype":null,"label":null,"log-sec":512},
+    {"name":"sdb","path":"/dev/sdb","size":31037849600,"model":"SanDisk Ultra Fit","type":"disk","rm":true,"ro":false,"rota":false,"tran":"usb","mountpoints":[null],"pttype":"dos","fstype":"iso9660","label":"nixos-minimal","log-sec":512,
      "children":[
-       {"name":"sdb1","path":"/dev/sdb1","size":1073741824,"model":null,"type":"part","rm":true,"ro":false,"rota":false,"tran":null,"mountpoints":["/iso"]}
+       {"name":"sdb1","path":"/dev/sdb1","size":1073741824,"model":null,"type":"part","rm":true,"ro":false,"rota":false,"tran":null,"mountpoints":["/iso"],"pttype":"dos","fstype":"iso9660","label":"nixos-minimal","log-sec":512}
      ]},
     {"name":"zram0","path":"/dev/zram0","size":8589934592,"model":null,"type":"disk","rm":false,"ro":false,"rota":false,"tran":null,"mountpoints":["[SWAP]"]},
     {"name":"loop0","path":"/dev/loop0","size":1849688064,"model":null,"type":"loop","rm":false,"ro":true,"rota":false,"tran":null,"mountpoints":["/nix/.ro-store"]}
   ]
+}"#;
+
+const SFDISK_NVME: &str = r#"{
+   "partitiontable": {
+      "label": "gpt",
+      "id": "5B1F3C2A-9E4D-4F61-8A7B-0C2D3E4F5A6B",
+      "device": "/dev/nvme0n1",
+      "unit": "sectors",
+      "firstlba": 34,
+      "lastlba": 1000215182,
+      "sectorsize": 512,
+      "partitions": [
+         {"node": "/dev/nvme0n1p1", "start": 2048, "size": 204800, "type": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "uuid": "0A1B2C3D-0001-4000-8000-000000000001", "name": "EFI system partition"},
+         {"node": "/dev/nvme0n1p2", "start": 206848, "size": 32768, "type": "E3C9E316-0B5C-4DB8-817D-F92DF00215AE", "uuid": "0A1B2C3D-0002-4000-8000-000000000002", "name": "Microsoft reserved partition"},
+         {"node": "/dev/nvme0n1p3", "start": 239616, "size": 629145600, "type": "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7", "uuid": "0A1B2C3D-0003-4000-8000-000000000003", "name": "Basic data partition"},
+         {"node": "/dev/nvme0n1p4", "start": 629385216, "size": 1556480, "type": "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC", "uuid": "0A1B2C3D-0004-4000-8000-000000000004", "attrs": "RequiredPartition"}
+      ]
+   }
+}"#;
+
+const SFDISK_USB: &str = r#"{
+   "partitiontable": {
+      "label": "dos",
+      "id": "0x2f3a1b4c",
+      "device": "/dev/sdb",
+      "unit": "sectors",
+      "sectorsize": 512,
+      "partitions": [
+         {"node": "/dev/sdb1", "start": 0, "size": 2097152, "bootable": true, "type": "0"}
+      ]
+   }
 }"#;
 
 const UDEVADM: &str = "\

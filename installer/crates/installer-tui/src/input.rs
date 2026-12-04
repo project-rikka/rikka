@@ -3,12 +3,15 @@ use installer_core::Step;
 
 use crate::{
     app::{App, Outcome},
-    form::Field,
+    dialog,
+    form::{Action, ButtonId, Field, FieldId},
     overlay::{Confirm, Decision, Overlay},
 };
 
+const PAGE: isize = 10;
+
 impl App {
-    pub fn key(&mut self, key: KeyEvent) {
+    pub(crate) fn key(&mut self, key: KeyEvent) {
         if key.kind == KeyEventKind::Release {
             return;
         }
@@ -22,7 +25,9 @@ impl App {
             return;
         }
 
-        if key.code == KeyCode::F(1) && self.overlay().is_none() {
+        let typing = matches!(self.form().focused(), Some(Field::Text { .. }));
+        let help = key.code == KeyCode::F(1) || (key.code == KeyCode::Char('?') && !typing);
+        if help && self.overlay().is_none() {
             self.show(Overlay::Help);
             return;
         }
@@ -31,20 +36,41 @@ impl App {
             self.key_overlay(key);
         } else if self.step() == Step::Install {
             self.key_install(key);
-        } else {
-            self.key_form(key);
+        } else if !(self.step() == Step::Summary && self.scroll_summary_by(key.code)) {
+            let action = self.form_mut().key(key);
+            self.act(action);
+        }
+    }
+
+    fn act(&mut self, action: Action) {
+        match action {
+            Action::Edited => self.refresh(),
+            Action::Default | Action::Press(ButtonId::Next | ButtonId::Install) => self.advance(),
+            Action::Back | Action::Press(ButtonId::Back) => self.retreat(),
+            Action::Open(id) => self.open_picker(id),
+            Action::Activate(FieldId::Partitions) => self.open_editor_menu(),
+            Action::Remove(FieldId::Partitions) => self.remove_at_cursor(),
+            Action::Press(ButtonId::Quit) => self.quit(Outcome::Quit),
+            Action::Press(ButtonId::Reboot) => self.quit(Outcome::Reboot),
+            Action::None
+            | Action::Cancel
+            | Action::Activate(_)
+            | Action::Remove(_)
+            | Action::Press(ButtonId::Cancel | ButtonId::Apply) => {}
         }
     }
 
     fn ask_to_quit(&mut self) {
-        let running = self.step() == Step::Install && !self.install().finished();
-        let body = if running {
-            vec![
+        if self.install().finished() {
+            self.quit(Outcome::Quit);
+            return;
+        }
+        let body = match self.step() {
+            Step::Install => vec![
                 "The install is still running.".to_owned(),
                 "Leaving now leaves the disk half written.".to_owned(),
-            ]
-        } else {
-            vec!["The answers are not kept.".to_owned()]
+            ],
+            _ => vec!["The answers are not kept.".to_owned()],
         };
         self.show(Overlay::Confirm(Confirm::new(
             "Quit the installer",
@@ -53,186 +79,104 @@ impl App {
         )));
     }
 
-    fn key_form(&mut self, key: KeyEvent) {
-        let typing = matches!(self.form().focused(), Some(Field::Text { .. }));
-        let list = self.form().focused().is_some_and(Field::is_list);
-
-        match key.code {
-            KeyCode::Enter => self.forward(),
-            KeyCode::Esc => self.retreat(),
-            KeyCode::Tab => self.form_mut().step_focus(1),
-            KeyCode::BackTab => self.form_mut().step_focus(-1),
-
-            KeyCode::Down if list => self.cycle(1),
-            KeyCode::Up if list => self.cycle(-1),
-            KeyCode::Down => self.form_mut().step_focus(1),
-            KeyCode::Up => self.form_mut().step_focus(-1),
-
-            KeyCode::Left => self.cycle(-1),
-            KeyCode::Right => self.cycle(1),
-            KeyCode::Home => {
-                if let Some(field) = self.form_mut().focused_mut() {
-                    field.go_home();
-                }
-            }
-            KeyCode::End => {
-                if let Some(field) = self.form_mut().focused_mut() {
-                    field.go_end();
-                }
-            }
-            KeyCode::Backspace => {
-                if let Some(field) = self.form_mut().focused_mut() {
-                    field.backspace();
-                }
-                self.commit();
-            }
-
-            KeyCode::Char('?') if !typing => self.show(Overlay::Help),
-
-            KeyCode::Char(' ') if !typing => self.activate(),
-            KeyCode::Char(ch) if typing && !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                if let Some(field) = self.form_mut().focused_mut() {
-                    field.insert(ch);
-                }
-                self.commit();
-            }
-            _ => {}
-        }
-    }
-
-    fn forward(&mut self) {
-        if self.form().on_last() {
-            self.advance();
-        } else {
-            self.form_mut().step_focus(1);
-        }
-    }
-
-    fn activate(&mut self) {
-        if matches!(self.form().focused(), Some(Field::Picker { .. })) {
-            self.open_picker();
-            return;
-        }
-        if let Some(field) = self.form_mut().focused_mut() {
-            field.activate();
-        }
-        self.refresh();
-    }
-
-    fn cycle(&mut self, delta: isize) {
-        let text = matches!(self.form().focused(), Some(Field::Text { .. }));
-        if let Some(field) = self.form_mut().focused_mut() {
-            field.cycle(delta);
-        }
-        if !text {
-            self.refresh();
-        }
+    fn scroll_summary_by(&mut self, code: KeyCode) -> bool {
+        let delta = match code {
+            KeyCode::Up => -1,
+            KeyCode::Down => 1,
+            KeyCode::PageUp => -PAGE,
+            KeyCode::PageDown => PAGE,
+            KeyCode::Home => isize::MIN,
+            KeyCode::End => isize::MAX,
+            _ => return false,
+        };
+        self.scroll_summary(delta);
+        true
     }
 
     fn key_overlay(&mut self, key: KeyEvent) {
-        match self.overlay() {
-            Some(Overlay::Help) => self.dismiss(),
-            Some(Overlay::Picker(_)) => self.key_picker(key),
-            Some(Overlay::Confirm(_)) => self.key_confirm(key),
+        let Some(overlay) = self.overlay_mut() else {
+            return;
+        };
+        match overlay {
+            Overlay::Help | Overlay::Notice(_) => self.dismiss(),
+            Overlay::Picker(picker) => match key.code {
+                KeyCode::Enter => {
+                    let (field, chosen) = (picker.field, picker.selected());
+                    match chosen {
+                        Some(chosen) => self.take_pick(field, chosen),
+                        None => self.dismiss(),
+                    }
+                }
+                KeyCode::Esc => self.dismiss(),
+                KeyCode::Up => picker.move_by(-1),
+                KeyCode::Down => picker.move_by(1),
+                KeyCode::PageUp => picker.move_by(-PAGE),
+                KeyCode::PageDown => picker.move_by(PAGE),
+                KeyCode::Backspace => picker.pop(),
+                KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    picker.push(ch);
+                }
+                _ => {}
+            },
+            Overlay::Confirm(confirm) => match key.code {
+                KeyCode::Esc | KeyCode::Char('n' | 'N') => self.dismiss(),
+                KeyCode::Enter => {
+                    let decision = confirm.yes.then_some(confirm.action);
+                    self.decide(decision);
+                }
+                KeyCode::Char('y' | 'Y') => {
+                    let decision = Some(confirm.action);
+                    self.decide(decision);
+                }
+                KeyCode::Left | KeyCode::Right | KeyCode::Tab | KeyCode::BackTab => {
+                    confirm.yes = !confirm.yes;
+                }
+                _ => {}
+            },
+            Overlay::Menu(menu) => match key.code {
+                KeyCode::Up => menu.move_by(-1),
+                KeyCode::Down => menu.move_by(1),
+                KeyCode::Enter | KeyCode::Char(' ') => match menu.chosen() {
+                    Some(command) => self.run(command),
+                    None => self.dismiss(),
+                },
+                KeyCode::Esc => self.dismiss(),
+                _ => {}
+            },
+            Overlay::Partition(dialog) => match dialog.key(key) {
+                dialog::Outcome::Stay => {}
+                dialog::Outcome::Close => self.dismiss(),
+                dialog::Outcome::Apply => self.apply_dialog(),
+            },
+        }
+    }
+
+    fn decide(&mut self, decision: Option<Decision>) {
+        self.dismiss();
+        match decision {
+            Some(Decision::BeginInstall) => self.begin_install(),
+            Some(Decision::Quit) => self.quit(Outcome::Quit),
             None => {}
-        }
-    }
-
-    fn key_picker(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Enter => return self.take_pick(),
-            KeyCode::Esc => return self.dismiss(),
-            _ => {}
-        }
-
-        let Some(picker) = self.picker_mut() else {
-            return;
-        };
-        match key.code {
-            KeyCode::Up => picker.move_by(-1),
-            KeyCode::Down => picker.move_by(1),
-            KeyCode::PageUp => picker.move_by(-10),
-            KeyCode::PageDown => picker.move_by(10),
-            KeyCode::Backspace => picker.pop(),
-            KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => picker.push(ch),
-            _ => {}
-        }
-    }
-
-    fn key_confirm(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc | KeyCode::Char('n' | 'N') => return self.dismiss(),
-            KeyCode::Enter => return self.decide(),
-            _ => {}
-        }
-
-        let Some(confirm) = self.confirm_mut() else {
-            return;
-        };
-        match key.code {
-            KeyCode::Left | KeyCode::Right | KeyCode::Tab | KeyCode::BackTab => {
-                confirm.yes = !confirm.yes;
-            }
-            KeyCode::Char('y' | 'Y') => {
-                confirm.yes = true;
-                self.decide();
-            }
-            _ => {}
-        }
-    }
-
-    fn take_pick(&mut self) {
-        let Some(picker) = self.picker_mut() else {
-            return;
-        };
-        let (field, chosen) = (picker.field, picker.selected());
-        self.dismiss();
-
-        let Some(chosen) = chosen else {
-            return;
-        };
-        if let Some(Field::Picker { index, .. }) = self.form_mut().get_mut(field) {
-            *index = chosen;
-        }
-        self.refresh();
-    }
-
-    fn decide(&mut self) {
-        let Some(confirm) = self.confirm_mut() else {
-            return;
-        };
-        let (yes, action) = (confirm.yes, confirm.action);
-        self.dismiss();
-        if !yes {
-            return;
-        }
-        match action {
-            Decision::BeginInstall => self.begin_install(),
-            Decision::Quit => self.quit(Outcome::Quit),
         }
     }
 
     fn key_install(&mut self, key: KeyEvent) {
         let page = self.install().log().viewport() as isize;
+        let log = self.install_mut().log_mut();
         match key.code {
-            KeyCode::Up => self.install_mut().log_mut().scroll(-1),
-            KeyCode::Down => self.install_mut().log_mut().scroll(1),
-            KeyCode::PageUp => self.install_mut().log_mut().scroll(-page),
-            KeyCode::PageDown => self.install_mut().log_mut().scroll(page),
-            KeyCode::End => self.install_mut().log_mut().scroll(isize::MAX),
-
-            KeyCode::Char('r' | 'R') if matches!(self.install().outcome(), Some(Ok(()))) => {
-                self.quit(Outcome::Reboot);
+            KeyCode::Up => log.scroll(-1),
+            KeyCode::Down => log.scroll(1),
+            KeyCode::PageUp => log.scroll(-page),
+            KeyCode::PageDown => log.scroll(page),
+            KeyCode::End => log.scroll(isize::MAX),
+            _ => {
+                let action = self.form_mut().key(key);
+                self.act(action);
             }
-            KeyCode::Enter | KeyCode::Char('q' | 'Q') if self.install().finished() => {
-                self.quit(Outcome::Quit);
-            }
-            _ => {}
         }
     }
 }
 
 fn quits(key: &KeyEvent) -> bool {
-    key.modifiers.contains(KeyModifiers::CONTROL)
-        && matches!(key.code, KeyCode::Char('q') | KeyCode::Char('c'))
+    key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('q' | 'c'))
 }

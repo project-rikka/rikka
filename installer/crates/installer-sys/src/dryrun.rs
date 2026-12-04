@@ -21,9 +21,16 @@ const HARMLESS: &[&str] = &[
     "udevadm",
 ];
 
+fn harmless(command: &Command) -> bool {
+    match command.program.as_str() {
+        "sfdisk" => command.args.first().is_some_and(|arg| arg == "--json"),
+        program => HARMLESS.contains(&program),
+    }
+}
+
 impl Host for DryRunHost {
     fn execute(&self, command: &Command, on_line: &mut dyn FnMut(&str)) -> Result<Output> {
-        if HARMLESS.contains(&command.program.as_str()) {
+        if harmless(command) {
             return self.inner.execute(command, on_line);
         }
 
@@ -38,7 +45,7 @@ impl Host for DryRunHost {
     }
 
     fn capture(&self, command: &Command) -> Result<String> {
-        if HARMLESS.contains(&command.program.as_str()) {
+        if harmless(command) {
             return self.inner.capture(command);
         }
         self.journal.command(command);

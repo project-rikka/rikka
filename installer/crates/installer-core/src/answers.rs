@@ -3,13 +3,12 @@ use std::collections::BTreeSet;
 use crate::{
     FALLBACK_RELEASE,
     catalog::{Catalog, Offer},
-    disk::Disk,
     gpu::{Gpu, GpuVendor, NvidiaDriver},
     keyboard::{KEYBOARDS, Keyboard},
     locale::{LOCALES, Locale},
     restore::{Restored, Start},
     secret::Secret,
-    storage::{Filesystem, Swap},
+    storage::Storage,
 };
 
 #[derive(Clone, Debug)]
@@ -26,12 +25,7 @@ pub struct Answers {
     pub keyboard: &'static Keyboard,
     pub timezone: String,
 
-    pub disk: Option<Disk>,
-    pub filesystem: Filesystem,
-    pub swap: Swap,
-    pub encrypt: bool,
-    pub passphrase: Secret,
-    pub passphrase_confirm: Secret,
+    pub storage: Storage,
 
     pub hostname: String,
     pub username: String,
@@ -70,12 +64,7 @@ impl Default for Answers {
             keyboard: &KEYBOARDS[0],
             timezone: "UTC".to_owned(),
 
-            disk: None,
-            filesystem: Filesystem::default(),
-            swap: Swap::default(),
-            encrypt: false,
-            passphrase: Secret::new(),
-            passphrase_confirm: Secret::new(),
+            storage: Storage::default(),
 
             hostname: "nixos".to_owned(),
             username: String::new(),
@@ -102,8 +91,6 @@ impl Default for Answers {
 }
 
 impl Answers {
-    pub const LUKS_NAME: &'static str = "cryptroot";
-
     #[must_use]
     pub fn password_file(&self) -> String {
         format!("{}/{}", crate::SECRETS_DIR, self.username)
@@ -180,14 +167,5 @@ impl Answers {
                 format!("{}: {with}", gpu.model)
             })
             .collect()
-    }
-
-    #[must_use]
-    pub fn swap_choices(&self) -> Vec<Swap> {
-        let mut choices = vec![Swap::Zram { percent: 50 }, Swap::None];
-        if !self.encrypt {
-            choices.insert(1, Swap::Partition { gib: 8 });
-        }
-        choices
     }
 }
