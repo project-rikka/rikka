@@ -3,6 +3,7 @@ use material_colors::dynamic_color::{DynamicScheme, Variant as OracleVariant};
 use material_colors::quantize::{Quantizer, QuantizerCelebi};
 use material_colors::score::Score;
 use rikka_material_color::{Hct, Rgb, Scheme, TonalPalette, Variant, quantize, score};
+use rikka_test_property::{Source, check};
 
 const VARIANTS: [(Variant, OracleVariant); 9] = [
     (Variant::TonalSpot, OracleVariant::TonalSpot),
@@ -33,18 +34,6 @@ fn plain(color: Argb) -> Rgb {
     Rgb::new(color.red, color.green, color.blue)
 }
 
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> u32 {
-        self.0 = self
-            .0
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
-        (self.0 >> 33) as u32
-    }
-}
-
 #[test]
 fn solving_hue_chroma_and_tone_matches_the_reference() {
     for hue in (0..360).step_by(7) {
@@ -66,6 +55,23 @@ fn solving_hue_chroma_and_tone_matches_the_reference() {
             }
         }
     }
+}
+
+#[test]
+fn any_hue_chroma_and_tone_solves_like_the_reference() {
+    check(
+        |source| {
+            (
+                source.float(0.0..=360.0f64),
+                source.float(0.0..=200.0f64),
+                source.float(0.0..=100.0f64),
+            )
+        },
+        |(hue, chroma, tone)| {
+            let theirs = material_colors::hct::Hct::from(hue, chroma, tone);
+            assert_eq!(Hct::solve(hue, chroma, tone).rgb(), plain(theirs.into()));
+        },
+    );
 }
 
 #[test]
@@ -107,7 +113,7 @@ fn every_scheme_role_matches_the_reference_at_every_contrast() {
 }
 
 fn pictures() -> Vec<(&'static str, Vec<Rgb>)> {
-    let mut random = Random(5);
+    let mut random = Source::from_seed(5);
     let side = 128usize;
     let gradient = (0..side * side)
         .map(|index| {
@@ -116,10 +122,7 @@ fn pictures() -> Vec<(&'static str, Vec<Rgb>)> {
         })
         .collect();
     let noise = (0..side * side)
-        .map(|_| {
-            let value = random.next();
-            Rgb::new(value as u8, (value >> 8) as u8, (value >> 16) as u8)
-        })
+        .map(|_| Rgb::new(random.int(..), random.int(..), random.int(..)))
         .collect();
     let poster = (0..side * side)
         .map(|index| rgb(SOURCES[(index / 97 + index % 5) % SOURCES.len()]))
@@ -127,7 +130,7 @@ fn pictures() -> Vec<(&'static str, Vec<Rgb>)> {
     let sunset = (0..side * side)
         .map(|index| {
             let (x, y) = (index % side, index / side);
-            let wobble = (random.next() % 12) as u8;
+            let wobble = random.int(0..12u8);
             Rgb::new(
                 200u8.saturating_add((y / 3) as u8).saturating_sub(wobble),
                 (60 + y) as u8,
