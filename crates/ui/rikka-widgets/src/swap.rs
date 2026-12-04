@@ -62,7 +62,20 @@ impl<T: Clone + PartialEq> Swap<T> {
         *self = Self::default();
     }
 
-    fn is_swapping(&self) -> bool {
+    pub(crate) fn shown(&self) -> Option<&T> {
+        self.shown.as_ref()
+    }
+
+    pub(crate) fn settle(&mut self, current: &T) {
+        if self.shown.as_ref() != Some(current) {
+            *self = Self {
+                shown: Some(current.clone()),
+                ..Self::default()
+            };
+        }
+    }
+
+    pub(crate) fn is_swapping(&self) -> bool {
         self.leaving.is_some() || self.arrived < 1.0
     }
 

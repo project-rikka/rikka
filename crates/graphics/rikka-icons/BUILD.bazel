@@ -2,6 +2,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "rikka-icons",
+    target_compatible_with = ["@platforms//os:linux"],
     visibility = [
         "//visibility:public",
     ],
@@ -9,6 +10,7 @@ rikka_library(
         "//crates/desktop/rikka-xdg",
         "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-sync",
+        "@crates//:rustix",
         "@crates//:tracing",
     ],
 )

@@ -27,7 +27,7 @@ fn main() {
                 .count()
         };
         for theme in &themes {
-            let mut icons = sample.time(format!("{theme}: Icons::new"), || Icons::new(theme));
+            let icons = sample.time(format!("{theme}: Icons::new"), || Icons::new(theme));
             sample.time(format!("{theme}: first lookup (cold)"), || {
                 icons.lookup(&first, SIZE, 1)
             });
@@ -39,8 +39,7 @@ fn main() {
                 lookups(&icons)
             });
             sample.time(format!("{theme}: rescan, then app icons"), || {
-                icons.clear_cache();
-                lookups(&icons)
+                lookups(&icons.refreshed())
             });
         }
     });

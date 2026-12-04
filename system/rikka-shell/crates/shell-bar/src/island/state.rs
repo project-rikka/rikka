@@ -145,6 +145,10 @@ impl Island {
             let changed = island.tasks.settle();
             island.retasked(changed);
         });
+        stream(apps.icons().indexed(), |island: &mut Island, ()| {
+            let changed = island.tasks.settle();
+            island.retasked(changed);
+        });
     }
 
     pub(crate) fn moved(&mut self, placement: &Placement) {

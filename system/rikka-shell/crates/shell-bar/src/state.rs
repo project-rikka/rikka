@@ -63,6 +63,7 @@ impl Bar {
         stream(self.shared.tray.changes().map(|_| ()), moved);
         stream(self.shared.fold.changes().map(|_| ()), moved);
         stream(self.shared.apps.installed().changes(), moved);
+        stream(self.shared.apps.icons().indexed(), moved);
         stream(self.shared.history.changes(), moved);
         stream(self.shared.quiet.changes().map(|_| ()), moved);
         stream(self.shared.shelf.changes(), Bar::shelved);
