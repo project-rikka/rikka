@@ -19,6 +19,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-color-formats",
+        "//crates/foundation/rikka-test-property",
         "//crates/session/rikka-settings",
         "@crates//:serde_json",
     ],
