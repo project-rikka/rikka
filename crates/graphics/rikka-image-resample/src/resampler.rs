@@ -1,3 +1,4 @@
+use rikka_parallel::{Parallel, Threads as Cores};
 use rikka_simd::Level;
 
 use crate::axis::Axis;
@@ -136,34 +137,31 @@ impl Resampler {
             width: x.target_len,
             pitch: target.len() / y.target_len,
         };
-        let bands = match threads {
-            Threads::Available if x.source_len * y.source_len >= BANDED_FROM_TEXELS => {
-                std::thread::available_parallelism()
-                    .map_or(1, |cores| cores.get())
-                    .min(MOST_BANDS)
-                    .min(y.target_len / FEWEST_BAND_ROWS)
-                    .max(1)
-            }
-            _ => 1,
-        };
-        if bands == 1 {
+        let parallel = Parallel::new("rikka-image-resample")
+            .threads(match threads {
+                Threads::Available if x.source_len * y.source_len >= BANDED_FROM_TEXELS => {
+                    Cores::new(Cores::available().get().min(MOST_BANDS))
+                }
+                _ => Cores::ONE,
+            })
+            .grain(FEWEST_BAND_ROWS);
+        let bands = parallel.ranges(y.target_len);
+        if bands.len() == 1 {
             pass.run(&mut self.band, 0, target, &load, &store);
             return;
         }
-        let band_rows = y.target_len.div_ceil(bands);
-        let (first, rest) = target.split_at_mut(band_rows * pass.pitch);
-        let (pass, load, store) = (&pass, &load, &store);
-        std::thread::scope(|scope| {
-            for (index, rows) in rest.chunks_mut(band_rows * pass.pitch).enumerate() {
-                std::thread::Builder::new()
-                    .name(format!("rikka-image-resample-{index}"))
-                    .spawn_scoped(scope, move || {
-                        let first_row = (index + 1) * band_rows;
-                        pass.run(&mut Band::default(), first_row, rows, load, store);
-                    })
-                    .expect("failed to spawn image resampler");
-            }
-            pass.run(&mut self.band, 0, first, load, store);
+        let spans: Vec<_> = bands
+            .iter()
+            .map(|rows| rows.start * pass.pitch..rows.end * pass.pitch)
+            .collect();
+        parallel.split_mut(target, &spans, |index, rows| {
+            pass.run(
+                &mut Band::default(),
+                bands[index].start,
+                rows,
+                &load,
+                &store,
+            );
         });
     }
 }

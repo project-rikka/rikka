@@ -197,7 +197,8 @@ fn replace(
     let mut album_artist = transaction.prepare(
         "INSERT OR IGNORE INTO album_artists (album, position, artist) VALUES (?1, ?2, ?3)",
     )?;
-    let mut member = transaction.prepare("UPDATE tracks SET album_id = ?1 WHERE id = ?2")?;
+    let mut member = transaction
+        .prepare("UPDATE tracks SET album_id = ?1 WHERE id = ?2 AND album_id IS NOT ?1")?;
     for row in &grouped.albums {
         album.execute(params![
             row.id,

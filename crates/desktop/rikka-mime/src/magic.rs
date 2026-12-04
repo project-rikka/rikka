@@ -2,7 +2,8 @@ use crate::mime_type::MimeType;
 
 const SIGNATURE: &[u8] = b"MIME-Magic\0\n";
 
-pub(crate) const SNIFF_BYTES: usize = 64 * 1024;
+const SNIFF_BYTES: usize = 64 * 1024;
+pub(crate) const TEXT_BYTES: usize = 4096;
 
 const CONTENT_BEATS_NAME: u32 = 80;
 
@@ -21,6 +22,15 @@ impl Rule {
             return false;
         }
         self.children.is_empty() || self.children.iter().any(|child| child.matches(data))
+    }
+
+    fn extent(&self) -> usize {
+        let own = self
+            .offset
+            .saturating_add(self.range)
+            .saturating_add(self.value.len())
+            .saturating_sub(1);
+        self.children.iter().map(Rule::extent).fold(own, usize::max)
     }
 
     fn matches_here(&self, data: &[u8]) -> bool {
@@ -52,6 +62,7 @@ struct Section {
 #[derive(Debug, Default)]
 pub(crate) struct Magic {
     sections: Vec<Section>,
+    extent: usize,
 }
 
 impl Magic {
@@ -65,6 +76,16 @@ impl Magic {
         }
         self.sections
             .sort_by_key(|section| std::cmp::Reverse(section.priority));
+        self.extent = self
+            .sections
+            .iter()
+            .flat_map(|section| &section.roots)
+            .map(Rule::extent)
+            .fold(0, usize::max);
+    }
+
+    pub(crate) fn sniff_bytes(&self) -> usize {
+        self.extent.clamp(TEXT_BYTES, SNIFF_BYTES)
     }
 
     pub(crate) fn lookup(
