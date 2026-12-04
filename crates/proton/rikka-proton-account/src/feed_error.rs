@@ -1,7 +1,5 @@
 use std::error::Error as StdError;
 
-use crate::error::Error;
-
 type Source = Box<dyn StdError + Send + Sync>;
 
 #[derive(Debug, thiserror::Error)]
@@ -17,25 +15,30 @@ pub enum FeedError {
     InvalidEvent(#[from] serde_json::Error),
 }
 
-impl FeedError {
-    pub fn new<E>(error: E, api: impl FnOnce(&E) -> Option<&rikka_proton_api::Error>) -> FeedError
-    where
-        E: StdError + Send + Sync + 'static,
-    {
-        match api(&error).is_some_and(rikka_proton_api::Error::is_signed_out) {
-            true => FeedError::SignedOut(Box::new(error)),
-            false => FeedError::Failed(Box::new(error)),
-        }
-    }
+pub trait ApiFailure {
+    fn api(&self) -> Option<&rikka_proton_api::Error>;
 
+    fn is_signed_out(&self) -> bool {
+        self.api()
+            .is_some_and(rikka_proton_api::Error::is_signed_out)
+    }
+}
+
+impl FeedError {
     #[must_use]
     pub fn is_signed_out(&self) -> bool {
         matches!(self, FeedError::SignedOut(_))
     }
 }
 
-impl From<Error> for FeedError {
-    fn from(error: Error) -> FeedError {
-        FeedError::new(error, Error::api)
+impl<E> From<E> for FeedError
+where
+    E: ApiFailure + StdError + Send + Sync + 'static,
+{
+    fn from(error: E) -> FeedError {
+        match error.is_signed_out() {
+            true => FeedError::SignedOut(Box::new(error)),
+            false => FeedError::Failed(Box::new(error)),
+        }
     }
 }

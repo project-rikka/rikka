@@ -1,3 +1,4 @@
+use rikka_proton_account::ApiFailure;
 use rikka_proton_pgp::SignatureStatus;
 
 #[derive(Debug, thiserror::Error)]
@@ -89,9 +90,8 @@ impl Error {
     }
 }
 
-impl Error {
-    #[must_use]
-    pub fn api(&self) -> Option<&rikka_proton_api::Error> {
+impl ApiFailure for Error {
+    fn api(&self) -> Option<&rikka_proton_api::Error> {
         match self {
             Error::Api(error) => Some(error),
             Error::Account(error) => error.api(),

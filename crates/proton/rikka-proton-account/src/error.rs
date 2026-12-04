@@ -1,6 +1,7 @@
 use rikka_proton_pgp::SignatureStatus;
 
 use crate::auth_device::{AuthDeviceError, AuthDeviceId};
+use crate::feed_error::ApiFailure;
 use crate::identifier::{AddressId, KeyId};
 use crate::signed_key_list::SignedKeyListCheck;
 
@@ -172,9 +173,8 @@ pub enum Error {
     SecurityKeyNameTooLong { length: usize, limit: usize },
 }
 
-impl Error {
-    #[must_use]
-    pub fn api(&self) -> Option<&rikka_proton_api::Error> {
+impl ApiFailure for Error {
+    fn api(&self) -> Option<&rikka_proton_api::Error> {
         match self {
             Error::Api(error) => Some(error),
             _ => None,

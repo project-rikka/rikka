@@ -2,7 +2,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rikka_proton_account::{AccountKeys, LoginOutcome};
+use rikka_proton_account::{AccountKeys, ApiFailure, LoginOutcome};
 use rikka_proton_api::{Environment, offload};
 use rikka_proton_client::{Proton, Renewal, Session};
 

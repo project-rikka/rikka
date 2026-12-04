@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use rikka_proton_account::ApiFailure;
 use rikka_proton_client::Error as ProtonError;
 
 #[derive(Debug, thiserror::Error)]
@@ -33,13 +34,17 @@ pub enum Error {
     UnsupportedSignIn,
 }
 
-impl Error {
-    #[must_use]
-    pub fn is_signed_out(&self) -> bool {
-        self.api()
-            .is_some_and(rikka_proton_api::Error::is_signed_out)
+impl ApiFailure for Error {
+    fn api(&self) -> Option<&rikka_proton_api::Error> {
+        match self {
+            Error::Account(error) => error.api(),
+            Error::Proton(error) => error.api(),
+            _ => None,
+        }
     }
+}
 
+impl Error {
     #[must_use]
     pub fn is_unreachable(&self) -> bool {
         matches!(
@@ -50,14 +55,6 @@ impl Error {
                     | rikka_proton_api::Error::TooManyRequests { .. }
             )
         )
-    }
-
-    fn api(&self) -> Option<&rikka_proton_api::Error> {
-        match self {
-            Error::Account(error) => error.api(),
-            Error::Proton(error) => error.api(),
-            _ => None,
-        }
     }
 }
 
