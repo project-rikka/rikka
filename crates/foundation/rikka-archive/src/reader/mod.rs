@@ -6,7 +6,7 @@ mod zip;
 
 use std::fmt;
 use std::fs::File;
-use std::io::{BufReader, Cursor, Read, Seek, Write};
+use std::io::{BufReader, Read, Seek, Write};
 use std::path::Path;
 
 use crate::detect;
@@ -80,10 +80,6 @@ impl Archive {
     ) -> Result<Archive> {
         let format = detect::detect_reader(&mut source)?;
         Archive::with_source(format, source, password.into(), None)
-    }
-
-    pub fn from_bytes(bytes: impl Into<Vec<u8>>) -> Result<Archive> {
-        Archive::from_reader(Cursor::new(bytes.into()))
     }
 
     fn with_source<R: Read + Seek + 'static>(
@@ -234,14 +230,5 @@ impl Archive {
     ) -> Result<ExtractSummary> {
         let indices = (0..self.len()).collect::<Vec<_>>();
         crate::extract::run(self, destination.as_ref(), &indices, options)
-    }
-
-    pub fn extract_entries(
-        &mut self,
-        destination: impl AsRef<Path>,
-        indices: &[usize],
-        options: ExtractOptions<'_>,
-    ) -> Result<ExtractSummary> {
-        crate::extract::run(self, destination.as_ref(), indices, options)
     }
 }

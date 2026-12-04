@@ -97,11 +97,6 @@ impl MenuItem {
         self
     }
 
-    pub fn no_shortcut(mut self) -> Self {
-        self.shortcut = None;
-        self
-    }
-
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
         self.icon = Some(icon.into());
         self

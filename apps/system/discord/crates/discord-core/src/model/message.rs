@@ -30,11 +30,6 @@ pub struct Message {
 
 impl Message {
     #[must_use]
-    pub fn is_from(&self, user: &UserId) -> bool {
-        &self.author.id == user
-    }
-
-    #[must_use]
     pub fn is_system(&self) -> bool {
         matches!(self.kind, MessageKind::System(_))
     }

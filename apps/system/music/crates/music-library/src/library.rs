@@ -113,10 +113,6 @@ impl Library {
         self.request(true)
     }
 
-    pub fn cancel_scan(&self) {
-        self.inner.scanner.cancel();
-    }
-
     #[must_use]
     pub fn progress(&self) -> Observable<Progress> {
         self.inner.shared.progress.clone()

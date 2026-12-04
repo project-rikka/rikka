@@ -20,7 +20,6 @@ const THREAD: &str = "rikka-discord-stream-send";
 
 pub(crate) enum Command {
     Pause(bool),
-    Quality(Quality),
     Stop,
 }
 
@@ -93,10 +92,6 @@ impl Broadcaster {
 
     pub fn pause(&self, paused: bool) {
         self.tell(Command::Pause(paused));
-    }
-
-    pub fn set_quality(&self, quality: Quality) {
-        self.tell(Command::Quality(quality));
     }
 
     pub fn end(mut self) {

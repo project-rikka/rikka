@@ -63,11 +63,6 @@ impl ColumnSpec {
     pub fn heading(&self) -> &str {
         &self.heading
     }
-
-    #[must_use]
-    pub fn is_right_aligned(&self) -> bool {
-        self.right_aligned
-    }
 }
 
 #[derive(Clone, Debug, Default)]

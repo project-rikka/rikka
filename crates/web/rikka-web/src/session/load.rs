@@ -44,11 +44,6 @@ impl Load {
         self
     }
 
-    pub fn without_header(mut self, name: impl Into<String>) -> Load {
-        self.headers.insert(name.into(), None);
-        self
-    }
-
     pub fn referrer(mut self, uri: impl Into<String>) -> Load {
         self.referrer = Some(Referrer::Uri(uri.into()));
         self

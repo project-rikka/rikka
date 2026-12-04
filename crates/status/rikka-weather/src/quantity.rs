@@ -32,11 +32,6 @@ impl Temperature {
 
 impl Speed {
     #[must_use]
-    pub fn metres_per_second(self) -> f32 {
-        self.0
-    }
-
-    #[must_use]
     pub fn in_unit(self, unit: SpeedUnit) -> f32 {
         match unit {
             SpeedUnit::MetresPerSecond => self.0,
@@ -57,11 +52,6 @@ impl Speed {
 
 impl Precipitation {
     #[must_use]
-    pub fn millimetres(self) -> f32 {
-        self.0
-    }
-
-    #[must_use]
     pub fn in_unit(self, unit: PrecipitationUnit) -> f32 {
         match unit {
             PrecipitationUnit::Millimetres => self.0,
@@ -71,11 +61,6 @@ impl Precipitation {
 }
 
 impl Pressure {
-    #[must_use]
-    pub fn hectopascals(self) -> f32 {
-        self.0
-    }
-
     #[must_use]
     pub fn in_unit(self, unit: PressureUnit) -> f32 {
         match unit {

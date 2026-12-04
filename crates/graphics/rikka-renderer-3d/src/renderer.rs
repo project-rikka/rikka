@@ -14,7 +14,6 @@ use crate::gpu::NONE_INDEX;
 use crate::light::LightProfileId;
 use crate::material::{MaterialDesc, MaterialId, TextureBinding, Value};
 use crate::mesh::{Indices, MeshData, MeshId, MeshUpdate, Submesh};
-use crate::overlay::{OverlayBufferId, OverlayData, OverlayUpdate};
 use crate::pick::{self, Pick, PickArea};
 use crate::reclaim::Reclaimed;
 use crate::record::Record;
@@ -118,14 +117,6 @@ impl Renderer3d<'_> {
         }
     }
 
-    pub fn replace_mesh(&mut self, id: MeshId, data: &MeshData<'_>) -> Result<()> {
-        let RendererParts { gpu, extension, .. } = self.renderer.parts();
-        match built(extension, gpu)? {
-            Some(state) => state.replace_mesh(id, data),
-            None => Err(Error::Unknown(Resource::Mesh(id))),
-        }
-    }
-
     pub fn replace_mesh_indices(
         &mut self,
         id: MeshId,
@@ -139,52 +130,9 @@ impl Renderer3d<'_> {
         }
     }
 
-    pub fn set_mesh_edges(&mut self, id: MeshId, submesh: u32, edges: &[[u32; 4]]) -> Result<()> {
-        let RendererParts { gpu, extension, .. } = self.renderer.parts();
-        match built(extension, gpu)? {
-            Some(state) => state.set_mesh_edges(id, submesh, edges),
-            None => Err(Error::Unknown(Resource::Mesh(id))),
-        }
-    }
-
     pub fn destroy_mesh(&mut self, id: MeshId) -> Result<bool> {
         let RendererParts { gpu, extension, .. } = self.renderer.parts();
         Ok(built(extension, gpu)?.is_some_and(|mesh| mesh.destroy_mesh(id)))
-    }
-
-    pub fn create_overlay_buffer(&mut self, data: &OverlayData<'_>) -> Result<OverlayBufferId> {
-        let RendererParts { gpu, extension, .. } = self.renderer.parts();
-        ensured(extension, gpu)?.overlays.create(data)
-    }
-
-    pub fn update_overlay_buffer(
-        &mut self,
-        id: OverlayBufferId,
-        update: &OverlayUpdate<'_>,
-    ) -> Result<()> {
-        let RendererParts { gpu, extension, .. } = self.renderer.parts();
-        match built(extension, gpu)? {
-            Some(state) => state.overlays.update(id, update),
-            None => Err(Error::Unknown(Resource::OverlayBuffer(id))),
-        }
-    }
-
-    pub fn update_overlay_indices(
-        &mut self,
-        id: OverlayBufferId,
-        first: u32,
-        indices: &[u32],
-    ) -> Result<()> {
-        let RendererParts { gpu, extension, .. } = self.renderer.parts();
-        match built(extension, gpu)? {
-            Some(state) => state.overlays.update_indices(id, first, indices),
-            None => Err(Error::Unknown(Resource::OverlayBuffer(id))),
-        }
-    }
-
-    pub fn destroy_overlay_buffer(&mut self, id: OverlayBufferId) -> Result<bool> {
-        let RendererParts { gpu, extension, .. } = self.renderer.parts();
-        Ok(built(extension, gpu)?.is_some_and(|state| state.overlays.destroy(id)))
     }
 
     pub fn create_material(&mut self, desc: MaterialDesc) -> Result<MaterialId> {
@@ -246,21 +194,9 @@ impl Renderer3d<'_> {
         ensured(extension, gpu)?.profiles.create(profile, finished)
     }
 
-    /// Frees a profile once frames that may use it finish; lights still naming it fail to draw.
-    pub fn destroy_light_profile(&mut self, id: LightProfileId) -> Result<bool> {
-        let RendererParts { gpu, extension, .. } = self.renderer.parts();
-        let after = gpu.next_value();
-        Ok(built(extension, gpu)?.is_some_and(|mesh| mesh.profiles.destroy(id, after)))
-    }
-
     pub fn create_effect(&mut self, effect: &Effect) -> Result<EffectId> {
         let RendererParts { gpu, extension, .. } = self.renderer.parts();
         ensured(extension, gpu)?.create_effect(effect)
-    }
-
-    pub fn reload_effect(&mut self, id: EffectId, effect: &Effect) -> Result<()> {
-        let RendererParts { gpu, extension, .. } = self.renderer.parts();
-        ensured(extension, gpu)?.reload_effect(id, effect)
     }
 
     pub fn destroy_effect(&mut self, id: EffectId) -> Result<bool> {

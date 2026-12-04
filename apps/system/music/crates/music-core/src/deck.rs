@@ -97,11 +97,6 @@ impl std::fmt::Debug for Deck {
 
 impl Lease {
     #[must_use]
-    pub fn is_current(&self) -> bool {
-        self.deck.state().generation == self.generation
-    }
-
-    #[must_use]
     pub fn owns(&self, source: SourceId) -> bool {
         let state = self.deck.state();
         self.is_active(&state)

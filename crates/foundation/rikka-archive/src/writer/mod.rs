@@ -160,13 +160,6 @@ impl<'a> ArchiveWriter<'a> {
         self.write_file(entry, &mut &data[..])
     }
 
-    pub fn add_reader(&mut self, name: &str, size: u64, data: impl Read) -> Result<()> {
-        let entry = NewEntry::file(name, size)?;
-        self.reporter.expect(1, size);
-        let mut data = data;
-        self.write_file(entry, &mut data)
-    }
-
     pub fn add_directory(&mut self, name: &str) -> Result<()> {
         let entry = NewEntry::directory(name)?;
         self.reporter.expect(1, 0);

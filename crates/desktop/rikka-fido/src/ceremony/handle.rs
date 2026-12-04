@@ -65,10 +65,6 @@ impl<T> Ceremony<T> {
         self.events.blocking_recv()
     }
 
-    pub fn try_event(&mut self) -> Option<Event> {
-        self.events.try_recv().ok()
-    }
-
     pub fn pin(&self, pin: impl Into<Pin>) {
         self.answer(Answer::Pin(pin.into()));
     }
@@ -85,11 +81,6 @@ impl<T> Ceremony<T> {
         if self.answers.send(answer).is_err() {
             tracing::debug!("ceremony finished before the answer arrived");
         }
-    }
-
-    #[must_use]
-    pub fn cancel_token(&self) -> CancelToken {
-        self.cancel.clone()
     }
 
     pub async fn finish(mut self) -> Result<T> {

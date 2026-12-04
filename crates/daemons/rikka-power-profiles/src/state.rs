@@ -13,12 +13,7 @@ pub struct State {
     pub error: Option<Refused<Profile>>,
 }
 
-impl State {
-    #[must_use]
-    pub fn is_available(&self) -> bool {
-        self.active.is_some()
-    }
-}
+impl State {}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Reading {

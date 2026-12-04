@@ -145,13 +145,6 @@ impl<A> ActionMap<A> {
     }
 
     #[must_use]
-    pub fn has_binding_with_modifiers(&self, modifiers: Modifiers) -> bool {
-        self.bindings
-            .iter()
-            .any(|binding| binding.chord.modifiers() == modifiers)
-    }
-
-    #[must_use]
     pub fn chord_for(&self, action: &A) -> Option<Chord>
     where
         A: PartialEq,

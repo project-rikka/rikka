@@ -73,22 +73,6 @@ impl Codec {
             .find(|(codec, _, _)| *codec == self)
             .map_or("Unknown", |(_, _, label)| label)
     }
-
-    #[must_use]
-    pub fn is_lossless(self) -> bool {
-        matches!(
-            self,
-            Codec::Flac
-                | Codec::Alac
-                | Codec::Pcm
-                | Codec::FloatPcm
-                | Codec::Ape
-                | Codec::WavPack
-                | Codec::Tak
-                | Codec::Tta
-                | Codec::Dsd
-        )
-    }
 }
 
 impl From<rikka_audio_decode::Codec> for Codec {

@@ -98,11 +98,6 @@ impl Schema {
         self.value
     }
 
-    #[must_use]
-    pub fn as_value(&self) -> &Value {
-        &self.value
-    }
-
     pub(crate) fn declares(&self, name: &str) -> bool {
         self.value
             .get("properties")

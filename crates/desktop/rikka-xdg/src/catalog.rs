@@ -65,15 +65,6 @@ impl Catalog {
         &self.entries
     }
 
-    pub fn into_listable(self) -> Vec<DesktopEntry> {
-        self.entries
-            .into_iter()
-            .zip(self.listable)
-            .filter(|(_, listable)| *listable)
-            .map(|(entry, _)| entry)
-            .collect()
-    }
-
     pub fn listable(&self) -> impl Iterator<Item = &DesktopEntry> {
         self.entries
             .iter()

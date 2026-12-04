@@ -64,11 +64,6 @@ impl Pixmap {
     }
 
     #[must_use]
-    pub fn into_premultiplied(self) -> Vec<u8> {
-        self.data
-    }
-
-    #[must_use]
     pub fn into_straight(mut self) -> Vec<u8> {
         for pixel in self.data.as_chunks_mut::<4>().0 {
             let alpha = u32::from(pixel[3]);

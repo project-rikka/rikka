@@ -1,11 +1,9 @@
-use glam::{Mat4, Vec3, Vec4};
+use glam::{Mat4, Vec3};
 
 use crate::camera::Camera;
 use crate::compute_inputs::ComputeSource;
 use crate::drape::Drape;
-use crate::editor::{
-    CLIP_PLANES, ClipBounds, Editor, EditorGrid, SelectionOutline, StudioLighting, WorkbenchEffects,
-};
+use crate::editor::{ClipBounds, Editor, EditorGrid, SelectionOutline, WorkbenchEffects};
 use crate::fluid::{FluidLayer, Wetness};
 use crate::light::{DEFAULT_LIGHT_CHANNELS, Light};
 use crate::look::{Figure, FigureId, Look};
@@ -315,18 +313,8 @@ impl Frame {
         self
     }
 
-    pub fn clip_planes(&mut self, planes: [Vec4; CLIP_PLANES]) -> &mut Self {
-        self.editor.clip = Some(planes);
-        self
-    }
-
     pub fn clip_bounds(&mut self, bounds: ClipBounds) -> &mut Self {
         self.editor.bounds = Some(bounds);
-        self
-    }
-
-    pub fn studio_lighting(&mut self, studio: StudioLighting) -> &mut Self {
-        self.editor.studio = Some(studio);
         self
     }
 
@@ -343,9 +331,6 @@ impl Frame {
     pub fn look(&mut self, look: Look) -> &mut Self {
         self.look = Some(look);
         self
-    }
-    pub fn look_mut(&mut self) -> Option<&mut Look> {
-        self.look.as_mut()
     }
 
     pub fn figure(&mut self, figure: Figure) -> FigureId {

@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::stream::StreamShared;
 use crate::suspend::OutputWaker;
 use crate::time::{duration_to_frames, frames_to_duration};
-use crate::voice::{MAX_SPEED, MIN_SPEED, VoiceShared};
+use crate::voice::VoiceShared;
 use crate::watch::{PlaybackEvent, PlaybackWatch, Watched};
 
 #[derive(Debug, Clone)]
@@ -26,10 +26,6 @@ impl PlaybackHandle {
 
     pub fn volume(&self) -> f32 {
         self.shared.volume.get()
-    }
-
-    pub fn set_speed(&self, speed: f32) {
-        self.shared.speed.set(speed.clamp(MIN_SPEED, MAX_SPEED));
     }
 
     pub fn speed(&self) -> f32 {

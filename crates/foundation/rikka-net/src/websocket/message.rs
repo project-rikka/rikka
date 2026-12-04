@@ -1,6 +1,5 @@
 use bytes::Bytes;
 use serde::Serialize;
-use serde::de::DeserializeOwned;
 use tokio_tungstenite::tungstenite::Message as TungsteniteMessage;
 
 use crate::error::{Error, Result};
@@ -32,13 +31,6 @@ impl Message {
             source: Box::new(error),
         })?;
         Ok(Message::Text(text))
-    }
-
-    pub fn parse_json<T: DeserializeOwned>(&self) -> Result<T> {
-        serde_json::from_slice(self.as_bytes()).map_err(|error| Error::Decode {
-            format: "JSON",
-            source: Box::new(error),
-        })
     }
 
     #[must_use]

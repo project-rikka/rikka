@@ -68,10 +68,6 @@ pub struct AVDictionaryEntry {
 }
 
 pub type AVChannelOrder = c_int;
-pub const AV_CHANNEL_ORDER_UNSPEC: AVChannelOrder = 0;
-pub const AV_CHANNEL_ORDER_NATIVE: AVChannelOrder = 1;
-pub const AV_CHANNEL_ORDER_CUSTOM: AVChannelOrder = 2;
-pub const AV_CHANNEL_ORDER_AMBISONIC: AVChannelOrder = 3;
 
 #[repr(C)]
 pub union AVChannelLayout_union {

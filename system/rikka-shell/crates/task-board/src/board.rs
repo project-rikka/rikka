@@ -43,11 +43,6 @@ pub struct Group {
 
 impl Group {
     #[must_use]
-    pub fn is_focused(&self) -> bool {
-        self.windows.iter().any(|window| window.focused)
-    }
-
-    #[must_use]
     pub fn is_minimized(&self) -> bool {
         self.windows.iter().all(|window| window.minimized)
     }

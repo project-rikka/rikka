@@ -111,20 +111,6 @@ impl QueueTransfer {
             dst: vk::QUEUE_FAMILY_FOREIGN_EXT,
         }
     }
-
-    pub const fn acquire_external(family: u32) -> Self {
-        Self {
-            src: vk::QUEUE_FAMILY_EXTERNAL,
-            dst: family,
-        }
-    }
-
-    pub const fn release_external(family: u32) -> Self {
-        Self {
-            src: family,
-            dst: vk::QUEUE_FAMILY_EXTERNAL,
-        }
-    }
 }
 
 pub fn color_subresource_range() -> vk::ImageSubresourceRange {

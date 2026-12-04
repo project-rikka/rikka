@@ -43,7 +43,6 @@ impl Permissions {
     pub const SEND_MESSAGES_IN_THREADS: Permissions = Permissions(1 << 38);
     pub const USE_EMBEDDED_ACTIVITIES: Permissions = Permissions(1 << 39);
     pub const MODERATE_MEMBERS: Permissions = Permissions(1 << 40);
-    pub const VIEW_CREATOR_MONETIZATION_ANALYTICS: Permissions = Permissions(1 << 41);
     pub const USE_SOUNDBOARD: Permissions = Permissions(1 << 42);
     pub const CREATE_GUILD_EXPRESSIONS: Permissions = Permissions(1 << 43);
     pub const CREATE_EVENTS: Permissions = Permissions(1 << 44);

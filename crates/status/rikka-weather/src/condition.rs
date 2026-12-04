@@ -62,34 +62,4 @@ impl Condition {
             _ => Condition::Unknown,
         }
     }
-
-    #[must_use]
-    pub fn is_wet(self) -> bool {
-        matches!(
-            self,
-            Condition::Drizzle(_)
-                | Condition::FreezingDrizzle(_)
-                | Condition::Rain(_)
-                | Condition::FreezingRain(_)
-                | Condition::RainShowers(_)
-                | Condition::Thunderstorm
-                | Condition::ThunderstormWithHail(_)
-        )
-    }
-
-    #[must_use]
-    pub fn is_snowy(self) -> bool {
-        matches!(
-            self,
-            Condition::Snow(_) | Condition::SnowGrains | Condition::SnowShowers(_)
-        )
-    }
-
-    #[must_use]
-    pub fn is_stormy(self) -> bool {
-        matches!(
-            self,
-            Condition::Thunderstorm | Condition::ThunderstormWithHail(_)
-        )
-    }
 }

@@ -72,21 +72,6 @@ impl EffectPool {
         })
     }
 
-    pub(crate) fn replace(
-        &mut self,
-        id: EffectId,
-        effect: &Effect,
-        pipelines: &mut MeshPipelines,
-        builtin: &Builtin,
-    ) -> Result<()> {
-        self.program(id)?;
-        let program = Arc::new(program::compile(effect)?);
-        let entry = &mut self.entries[id.index as usize];
-        prepare(&program, &entry.readiness, pipelines, builtin);
-        entry.pending = Some(program);
-        Ok(())
-    }
-
     pub(crate) fn adopt_ready(&mut self) {
         for entry in &mut self.entries {
             if entry

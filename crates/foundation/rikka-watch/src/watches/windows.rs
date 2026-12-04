@@ -120,11 +120,6 @@ impl Watches {
         self.spots.remove(path);
     }
 
-    #[must_use]
-    pub fn is_watching(&self, path: &Path) -> bool {
-        self.spots.contains_key(path)
-    }
-
     pub fn read(&mut self) -> Result<Vec<Event>> {
         unsafe { ResetEvent(raw(self.ready.as_handle())) }
             .map_err(|error| Error::Read(error.into()))?;

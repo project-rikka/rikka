@@ -12,7 +12,7 @@ use crate::request_options::RequestOptions;
 use crate::retry::RetryPolicy;
 use crate::websocket::connector::Connector;
 use crate::websocket::handle::SocketHandle;
-use crate::websocket::heartbeat::{self, Heartbeat};
+use crate::websocket::heartbeat::Heartbeat;
 use crate::websocket::message::Message;
 use crate::websocket::socket::WebSocket;
 
@@ -94,12 +94,6 @@ impl WebSocketBuilder {
     pub fn heartbeat(mut self, every: Duration, timeout: Duration) -> Self {
         self.heartbeat = Some((every, timeout));
         self
-    }
-
-    #[must_use]
-    pub fn heartbeat_every(self, every: Duration) -> Self {
-        let timeout = heartbeat::response_window(every);
-        self.heartbeat(every, timeout)
     }
 
     #[must_use]

@@ -51,19 +51,6 @@ impl LightProfilePool {
         })
     }
 
-    pub(crate) fn destroy(&mut self, id: LightProfileId, after: u64) -> bool {
-        let Some(slot) = self.slots.get_mut(id.index as usize) else {
-            return false;
-        };
-        if !slot.live || slot.generation != id.generation {
-            return false;
-        }
-        slot.live = false;
-        slot.generation = slot.generation.wrapping_add(1);
-        self.table.retire(id.index, after);
-        true
-    }
-
     pub(crate) fn slot(&self, id: LightProfileId) -> Option<u32> {
         self.slots
             .get(id.index as usize)

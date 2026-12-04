@@ -6,7 +6,7 @@ use discord_wire as wire;
 use discord_wire::snowflake;
 use serde_json::{Value, json};
 
-use super::{edits_body, image, snowflakes};
+use super::{edits_body, image};
 use crate::client::Client;
 
 fn edit_entry(edit: &RoleEdit) -> (&'static str, Value) {
@@ -132,24 +132,6 @@ impl Client {
                 session.send(command);
             }
             Ok(users)
-        })
-        .await
-    }
-
-    pub async fn add_role_members(
-        &self,
-        space: &SpaceId,
-        role: &RoleId,
-        users: Vec<UserId>,
-    ) -> discord_core::Result<()> {
-        let (space, role) = (space.to_string(), role.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/roles/{role}/members"))
-                .json(json!({ "member_ids": snowflakes(&users) }))
-                .done()
-                .await
         })
         .await
     }

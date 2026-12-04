@@ -1,10 +1,8 @@
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use rikka_i18n_catalog::{Catalog, Error, IntoLocale, Locale, Result, negotiate};
 
 use crate::i18n::I18n;
-use crate::loader;
 
 const FALLBACK: &str = "en";
 
@@ -27,15 +25,6 @@ impl I18nBuilder {
 
     pub fn source(mut self, name: &str, source: &str) -> Self {
         self.add(Catalog::parse(name, source));
-        self
-    }
-
-    pub fn load_dir(mut self, dir: impl AsRef<Path>) -> Self {
-        let report = loader::load_dir(dir);
-        report.warn();
-        for catalog in report.loaded {
-            self.add(Ok(catalog));
-        }
         self
     }
 

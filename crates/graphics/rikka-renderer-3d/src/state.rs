@@ -311,12 +311,6 @@ impl Renderer3dState {
         self.meshes.destroy(id)
     }
 
-    pub(crate) fn replace_mesh(&mut self, id: MeshId, data: &MeshData<'_>) -> Result<()> {
-        self.meshes.replace(id, data)?;
-        self.forget_structures(id);
-        Ok(())
-    }
-
     pub(crate) fn update_mesh(&mut self, id: MeshId, update: &MeshUpdate<'_>) -> Result<()> {
         self.meshes.update(id, update)?;
         if !update.positions.is_empty() {
@@ -334,15 +328,6 @@ impl Renderer3dState {
         self.meshes.replace_indices(id, indices, submeshes)?;
         self.forget_structures(id);
         Ok(())
-    }
-
-    pub(crate) fn set_mesh_edges(
-        &mut self,
-        id: MeshId,
-        submesh: u32,
-        edges: &[[u32; 4]],
-    ) -> Result<()> {
-        self.meshes.set_edges(id, submesh, edges)
     }
 
     fn forget_structures(&mut self, id: MeshId) {
@@ -415,13 +400,6 @@ impl Renderer3dState {
             .create(effect, &mut self.pipelines, &self.builtin)?;
         self.prepare_effect_support();
         Ok(id)
-    }
-
-    pub(crate) fn reload_effect(&mut self, id: EffectId, effect: &Effect) -> Result<()> {
-        self.effects
-            .replace(id, effect, &mut self.pipelines, &self.builtin)?;
-        self.prepare_effect_support();
-        Ok(())
     }
 
     fn prepare_effect_support(&mut self) {

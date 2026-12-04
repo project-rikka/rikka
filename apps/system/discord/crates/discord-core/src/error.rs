@@ -55,11 +55,6 @@ impl Error {
     pub fn voice(error: impl std::fmt::Display) -> Error {
         Error::Voice(error.to_string())
     }
-
-    #[must_use]
-    pub fn signs_out(&self) -> bool {
-        matches!(self, Error::Refused(_))
-    }
 }
 
 impl From<rikka_account_book::Error> for Error {

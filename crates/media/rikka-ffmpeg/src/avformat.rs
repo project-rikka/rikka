@@ -38,11 +38,6 @@ pub struct AVStreamGroup {
 }
 
 #[repr(C)]
-pub struct AVCodecTag {
-    _opaque: [u8; 0],
-}
-
-#[repr(C)]
 pub struct AVIOInterruptCB {
     pub callback: Option<unsafe extern "C" fn(*mut c_void) -> c_int>,
     pub opaque: *mut c_void,

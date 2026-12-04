@@ -2,12 +2,6 @@ use std::time::{Duration, Instant};
 
 use tokio::time::{Interval, MissedTickBehavior, interval_at};
 
-const RESPONSE_SHARE: u32 = 3;
-
-pub(crate) fn response_window(every: Duration) -> Duration {
-    every / RESPONSE_SHARE
-}
-
 #[derive(Debug)]
 pub(crate) struct Heartbeat {
     interval: Interval,

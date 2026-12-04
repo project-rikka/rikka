@@ -80,10 +80,6 @@ impl TextDocument {
         self.read().line_ending()
     }
 
-    pub fn set_line_ending(&self, ending: LineEnding) {
-        self.alter(|content| content.set_line_ending(ending));
-    }
-
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.read().revision()

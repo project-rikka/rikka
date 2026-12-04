@@ -11,9 +11,4 @@ impl Llm {
             None => self.selected_account()?.model_info(),
         }
     }
-
-    #[must_use]
-    pub fn window_of(&self, selection: Option<&Selection>) -> u64 {
-        self.model_of(selection).map_or(0, ModelInfo::context)
-    }
 }

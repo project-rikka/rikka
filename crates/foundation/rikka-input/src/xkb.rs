@@ -17,13 +17,7 @@ pub const CONTROL: u32 = 1 << 2;
 
 pub const MOD1: u32 = 1 << 3;
 
-pub const MOD2: u32 = 1 << 4;
-
-pub const MOD3: u32 = 1 << 5;
-
 pub const MOD4: u32 = 1 << 6;
-
-pub const MOD5: u32 = 1 << 7;
 
 #[must_use]
 pub fn mask(modifiers: Modifiers) -> u32 {
@@ -178,33 +172,5 @@ pub fn keysym(key: Key) -> Option<Keysym> {
         Key::MetaLeft => Keysym::Super_L,
         Key::MetaRight => Keysym::Super_R,
         Key::Char(_) | Key::Unidentified => return None,
-    })
-}
-#[must_use]
-pub fn keysym_at(key: Key, location: KeyLocation) -> Option<Keysym> {
-    if location == KeyLocation::Keypad
-        && let Some(keypad) = keypad_keysym(key)
-    {
-        return Some(keypad);
-    }
-    match key {
-        Key::Char(character) => Some(Keysym::from_char(character)),
-        named => keysym(named),
-    }
-}
-
-fn keypad_keysym(key: Key) -> Option<Keysym> {
-    Some(match key {
-        Key::Enter => Keysym::KP_Enter,
-        Key::Char(digit @ '0'..='9') => {
-            Keysym::new(Keysym::KP_0.raw() + u32::from(digit) - u32::from('0'))
-        }
-        Key::Char('.' | ',') => Keysym::KP_Decimal,
-        Key::Char('+') => Keysym::KP_Add,
-        Key::Char('-') => Keysym::KP_Subtract,
-        Key::Char('*') => Keysym::KP_Multiply,
-        Key::Char('/') => Keysym::KP_Divide,
-        Key::Char('=') => Keysym::KP_Equal,
-        _ => return None,
     })
 }

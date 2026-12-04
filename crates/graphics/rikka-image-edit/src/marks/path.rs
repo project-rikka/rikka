@@ -42,11 +42,6 @@ impl Path {
     }
 
     #[must_use]
-    pub fn polyline(points: impl IntoIterator<Item = Point>) -> Path {
-        Path::from_points(points, false)
-    }
-
-    #[must_use]
     pub fn polygon(points: impl IntoIterator<Item = Point>) -> Path {
         Path::from_points(points, true)
     }

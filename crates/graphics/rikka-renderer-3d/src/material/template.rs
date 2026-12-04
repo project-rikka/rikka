@@ -255,23 +255,6 @@ impl MaterialTemplate {
         readiness(&program, &progress)
     }
 
-    pub fn on_built(&self, notify: impl FnOnce(Result<(), Arc<Error>>) + Send + 'static) {
-        let program = self.program();
-        let mut progress = self.shared.progress.lock();
-        let settled = match readiness(&program, &progress) {
-            TemplateReadiness::Built => Some(Ok(())),
-            TemplateReadiness::Failed(error) => Some(Err(error)),
-            TemplateReadiness::Pending | TemplateReadiness::Drawable => None,
-        };
-        match settled {
-            Some(result) => {
-                drop(progress);
-                notify(result);
-            }
-            None => progress.wait_built(program.revision, Box::new(notify)),
-        }
-    }
-
     pub fn watch(&self, notify: impl FnOnce() + Send + 'static) -> TemplateReadiness {
         let mut progress = self.shared.progress.lock();
         let readiness = readiness(&self.program(), &progress);

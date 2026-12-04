@@ -13,16 +13,14 @@ use rikka_gecko_protocol::geckoview::navigation::{
     GoBack, GoForward, GotoHistoryIndex, LoadFlags, PurgeHistory, Reload, Stop,
 };
 use rikka_gecko_protocol::geckoview::session::UpdateSettings;
-use rikka_gecko_protocol::geckoview::session_state::{
-    ContainsFormData, FlushSessionState, RestoreState,
-};
+use rikka_gecko_protocol::geckoview::session_state::{FlushSessionState, RestoreState};
 use rikka_gecko_protocol::rikka::capture::StopCapture;
 use rikka_gecko_protocol::rikka::editing::{
     AddToDictionary, Edit, EditCommand, ReplaceMisspelling,
 };
 use rikka_gecko_protocol::rikka::user_content::{CallFunction, Evaluate};
 use rikka_gecko_protocol::rikka::view::{
-    Download, PermitUnload, PrintToPdf, SetZoom, Snapshot as WireSnapshot, SnapshotRegion,
+    Download, PrintToPdf, SetZoom, Snapshot as WireSnapshot, SnapshotRegion,
 };
 use serde_json::{Map, Value};
 
@@ -219,13 +217,6 @@ impl Session {
         self.send(&RestoreState(state.0.clone()));
     }
 
-    pub async fn has_form_data(&self) -> Result<bool> {
-        self.core
-            .link
-            .ask(self.core.target(), &ContainsFormData)
-            .await
-    }
-
     pub fn user_content(&self) -> UserContent {
         self.core.content()
     }
@@ -299,10 +290,6 @@ impl Session {
 
     pub async fn user_agent(&self) -> Result<String> {
         self.core.link.ask(self.core.target(), &GetUserAgent).await
-    }
-
-    pub async fn permit_unload(&self) -> Result<bool> {
-        self.core.link.ask(self.core.target(), &PermitUnload).await
     }
 
     pub async fn allow_certificate(

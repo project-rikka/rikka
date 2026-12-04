@@ -61,14 +61,6 @@ impl TunnelReason {
             _ => TunnelReason::Unknown,
         }
     }
-
-    #[must_use]
-    pub fn is_deliberate(self) -> bool {
-        matches!(
-            self,
-            TunnelReason::UserDisconnected | TunnelReason::ConnectionRemoved
-        )
-    }
 }
 
 impl TunnelState {
@@ -84,15 +76,5 @@ impl TunnelState {
             state: ActiveState::Deactivated,
             reason: TunnelReason::ConnectionRemoved,
         }
-    }
-
-    #[must_use]
-    pub fn is_up(self) -> bool {
-        self.state == ActiveState::Activated
-    }
-
-    #[must_use]
-    pub fn is_down(self) -> bool {
-        self.state == ActiveState::Deactivated
     }
 }

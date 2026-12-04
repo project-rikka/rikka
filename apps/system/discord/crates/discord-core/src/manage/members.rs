@@ -160,9 +160,6 @@ impl AuditAction {
     pub const INTEGRATION_CREATE: AuditAction = AuditAction(80);
     pub const INTEGRATION_UPDATE: AuditAction = AuditAction(81);
     pub const INTEGRATION_DELETE: AuditAction = AuditAction(82);
-    pub const STAGE_INSTANCE_CREATE: AuditAction = AuditAction(83);
-    pub const STAGE_INSTANCE_UPDATE: AuditAction = AuditAction(84);
-    pub const STAGE_INSTANCE_DELETE: AuditAction = AuditAction(85);
     pub const STICKER_CREATE: AuditAction = AuditAction(90);
     pub const STICKER_UPDATE: AuditAction = AuditAction(91);
     pub const STICKER_DELETE: AuditAction = AuditAction(92);
@@ -172,7 +169,6 @@ impl AuditAction {
     pub const THREAD_CREATE: AuditAction = AuditAction(110);
     pub const THREAD_UPDATE: AuditAction = AuditAction(111);
     pub const THREAD_DELETE: AuditAction = AuditAction(112);
-    pub const COMMAND_PERMISSION_UPDATE: AuditAction = AuditAction(121);
     pub const SOUND_CREATE: AuditAction = AuditAction(130);
     pub const SOUND_UPDATE: AuditAction = AuditAction(131);
     pub const SOUND_DELETE: AuditAction = AuditAction(132);
@@ -187,8 +183,6 @@ impl AuditAction {
     pub const ONBOARDING_PROMPT_DELETE: AuditAction = AuditAction(165);
     pub const ONBOARDING_CREATE: AuditAction = AuditAction(166);
     pub const ONBOARDING_UPDATE: AuditAction = AuditAction(167);
-    pub const HOME_SETTINGS_CREATE: AuditAction = AuditAction(190);
-    pub const HOME_SETTINGS_UPDATE: AuditAction = AuditAction(191);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

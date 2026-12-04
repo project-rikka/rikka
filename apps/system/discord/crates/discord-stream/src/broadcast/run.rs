@@ -98,7 +98,6 @@ pub(crate) fn run(
         for command in commands.drain() {
             match command {
                 Command::Pause(paused) => sending.pause(paused),
-                Command::Quality(quality) => sending.apply_quality(quality),
                 Command::Stop => {
                     line.show_video(None);
                     return;
@@ -201,14 +200,6 @@ impl Sending<'_> {
 
     fn interval(&self) -> Duration {
         Duration::from_secs(1) / self.quality.frame_rate.per_second()
-    }
-
-    fn apply_quality(&mut self, quality: Quality) {
-        if quality == self.quality && self.coder.is_some() {
-            return;
-        }
-        self.quality = quality;
-        self.coder = None;
     }
 
     fn pause(&mut self, paused: bool) {

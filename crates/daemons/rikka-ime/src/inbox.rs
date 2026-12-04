@@ -57,11 +57,6 @@ impl Inbox {
         Arc::clone(&self.snapshot().status_area)
     }
 
-    #[must_use]
-    pub(crate) fn is_composing(&self) -> bool {
-        !self.snapshot().composing.is_empty()
-    }
-
     fn snapshot(&self) -> MutexGuard<'_, Snapshot> {
         self.shown.lock()
     }

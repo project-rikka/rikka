@@ -74,17 +74,6 @@ impl AssertionRequest {
         self
     }
 
-    pub fn prf_for(
-        mut self,
-        credential_id: impl Into<Vec<u8>>,
-        eval: PrfValues,
-    ) -> AssertionRequest {
-        self.extensions
-            .prf_by_credential
-            .push((credential_id.into(), eval));
-        self
-    }
-
     pub fn hmac_secret(mut self, first: [u8; 32], second: Option<[u8; 32]>) -> AssertionRequest {
         self.extensions.hmac_secret = Some(Salts { first, second });
         self

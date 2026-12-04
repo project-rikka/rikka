@@ -1,9 +1,6 @@
-use std::path::PathBuf;
 use std::time::SystemTime;
 
 use crate::compression::Compression;
-use crate::error::Result;
-use crate::path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
@@ -47,10 +44,6 @@ impl Entry {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
-    }
-
-    pub fn relative_path(&self) -> Result<PathBuf> {
-        path::relative(&self.name)
     }
 
     #[must_use]

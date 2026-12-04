@@ -2,7 +2,6 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use http::{HeaderName, HeaderValue};
-use serde::Serialize;
 use url::Url;
 
 use crate::auth::Auth;
@@ -131,10 +130,6 @@ impl BlockingWebSocket {
 
     pub fn send_binary(&mut self, bytes: impl Into<Bytes>) -> Result<()> {
         runtime::block_on_local(self.inner.send_binary(bytes))
-    }
-
-    pub fn send_json<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<()> {
-        runtime::block_on_local(self.inner.send_json(value))
     }
 
     pub fn recv(&mut self) -> Option<Result<Message>> {

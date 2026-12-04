@@ -371,12 +371,7 @@ impl<W: Widget> AnyWidget for TypedWidget<W> {
     }
 }
 
-impl Behavior {
-    #[must_use]
-    pub fn for_widget<W: Widget>(widget: &W) -> Behavior {
-        widget.behavior(&W::State::default())
-    }
-}
+impl Behavior {}
 
 fn short_name(path: &'static str) -> &'static str {
     let bare = path.split('<').next().unwrap_or(path);

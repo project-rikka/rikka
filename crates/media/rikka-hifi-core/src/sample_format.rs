@@ -65,11 +65,6 @@ impl SampleFormat {
     }
 
     #[must_use]
-    pub fn is_float(self) -> bool {
-        matches!(self, SampleFormat::F32 | SampleFormat::F64)
-    }
-
-    #[must_use]
     pub fn is_dsd(self) -> bool {
         Self::DSD.contains(&self)
     }

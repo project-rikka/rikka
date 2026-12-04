@@ -53,11 +53,6 @@ impl Format {
     }
 
     #[must_use]
-    pub const fn has_per_entry_compression(self) -> bool {
-        matches!(self, Format::Zip | Format::SevenZ)
-    }
-
-    #[must_use]
     pub const fn stream_compression(self) -> Option<StreamCompression> {
         match self {
             Format::TarGzip | Format::Gzip => Some(StreamCompression::Gzip),
