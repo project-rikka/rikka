@@ -1,5 +1,5 @@
 {
-  "checksum": "fb4509b60799b29f59705e4e355d540f70d4387339bdeb21af9ce52390032c09",
+  "checksum": "e3b60067409c5948867558d3ed2856836f1c1a09ef5c17082eb2f7e6184cb84e",
   "conditions": {
     "aarch64-linux-android": [],
     "aarch64-pc-windows-gnullvm": [],
@@ -9164,10 +9164,6 @@
             "target": "rnix"
           },
           {
-            "id": "ropey 1.6.1",
-            "target": "ropey"
-          },
-          {
             "id": "rowan 0.16.1",
             "target": "rowan"
           },
@@ -9198,10 +9194,6 @@
           {
             "id": "rustls-native-certs 0.8.4",
             "target": "rustls_native_certs"
-          },
-          {
-            "id": "rustls-pemfile 2.2.0",
-            "target": "rustls_pemfile"
           },
           {
             "id": "rustls-pki-types 1.15.1",
@@ -28208,48 +28200,6 @@
       ],
       "version": "0.14.0"
     },
-    "ropey 1.6.1": {
-      "common_attrs": {
-        "crate_features": [
-          "cr_lines",
-          "simd"
-        ],
-        "deps": [
-          {
-            "id": "smallvec 1.16.3",
-            "target": "smallvec"
-          },
-          {
-            "id": "str_indices 0.4.4",
-            "target": "str_indices"
-          }
-        ],
-        "edition": "2015"
-      },
-      "library_target_name": "ropey",
-      "license": "MIT",
-      "license_file": "LICENSE.md",
-      "license_ids": [
-        "MIT"
-      ],
-      "name": "ropey",
-      "package_url": "https://github.com/cessen/ropey",
-      "repository": {
-        "Http": {
-          "sha256": "93411e420bcd1a75ddd1dc3caf18c23155eda2c090631a85af21ba19e97093b5",
-          "url": "https://static.crates.io/crates/ropey/1.6.1/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "ropey",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "1.6.1"
-    },
     "rowan 0.16.1": {
       "common_attrs": {
         "deps": [
@@ -29191,47 +29141,6 @@
         }
       ],
       "version": "0.8.4"
-    },
-    "rustls-pemfile 2.2.0": {
-      "common_attrs": {
-        "crate_features": [
-          "default",
-          "std"
-        ],
-        "deps": [
-          {
-            "alias": "pki_types",
-            "id": "rustls-pki-types 1.15.1",
-            "target": "rustls_pki_types"
-          }
-        ],
-        "edition": "2018"
-      },
-      "library_target_name": "rustls_pemfile",
-      "license": "Apache-2.0 OR ISC OR MIT",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "Apache-2.0",
-        "ISC",
-        "MIT"
-      ],
-      "name": "rustls-pemfile",
-      "package_url": "https://github.com/rustls/pemfile",
-      "repository": {
-        "Http": {
-          "sha256": "dce314e5fee3f39953d46bb63bb8a46d40c2f8fb7cc5a3b6cab2bde9721d6e50",
-          "url": "https://static.crates.io/crates/rustls-pemfile/2.2.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "rustls_pemfile",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "2.2.0"
     },
     "rustls-pki-types 1.15.1": {
       "common_attrs": {
@@ -32334,38 +32243,6 @@
         }
       ],
       "version": "1.1.0"
-    },
-    "str_indices 0.4.4": {
-      "common_attrs": {
-        "crate_features": [
-          "simd"
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "str_indices",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "str_indices",
-      "package_url": "https://github.com/cessen/str_indices",
-      "repository": {
-        "Http": {
-          "sha256": "d08889ec5408683408db66ad89e0e1f93dff55c73a4ccc71c427d5b277ee47e6",
-          "url": "https://static.crates.io/crates/str_indices/0.4.4/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "str_indices",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.4.4"
     },
     "streaming-iterator 0.1.9": {
       "common_attrs": {
@@ -43424,7 +43301,6 @@
     "reqwest 0.13.4",
     "resvg 0.48.1",
     "rnix 0.14.0",
-    "ropey 1.6.1",
     "rowan 0.16.1",
     "rquickjs 0.14.0",
     "rsa 0.9.10",
@@ -43433,7 +43309,6 @@
     "rustix 1.1.4",
     "rustls 0.23.44",
     "rustls-native-certs 0.8.4",
-    "rustls-pemfile 2.2.0",
     "rustls-pki-types 1.15.1",
     "rustls-webpki 0.103.15",
     "scrypt 0.12.0",

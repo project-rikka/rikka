@@ -446,15 +446,6 @@ crate.spec(
     version = "0.14",
 )
 crate.spec(
-    default_features = False,
-    features = [
-        "cr_lines",
-        "simd",
-    ],
-    package = "ropey",
-    version = "1.6",
-)
-crate.spec(
     package = "rowan",
     version = "0.16",
 )
@@ -513,10 +504,6 @@ crate.spec(
 crate.spec(
     package = "rustls-native-certs",
     version = "0.8",
-)
-crate.spec(
-    package = "rustls-pemfile",
-    version = "2",
 )
 crate.spec(
     package = "rustls-pki-types",
