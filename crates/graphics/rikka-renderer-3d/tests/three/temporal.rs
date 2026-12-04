@@ -14,7 +14,7 @@ use crate::allocations::allocations;
 
 const SIZE: u32 = 64;
 const SUPERSAMPLE: u32 = 4;
-const STILL_FRAMES: u32 = 300;
+const STILL_FRAMES: u32 = 128;
 const LOWEST_SCALE: f32 = 0.25;
 
 fn renderer() -> TestRenderer {

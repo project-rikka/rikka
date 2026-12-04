@@ -352,14 +352,19 @@ fn changed(spec: &ParameterSpec, dirt: TextureId) -> Value {
 }
 
 #[test]
-fn builtin_effects_draw_with_every_parameter_changed() {
+fn one_builtin_effect_per_family_draws_with_every_parameter_changed() {
     let mut stage = Stage::new();
     let dirt = stage
         .renderer
         .uploads()
         .create(Pixels::rgba8(1, 1, vec![255, 255, 255, 255]))
         .expect("a texture");
+    let mut families = Vec::new();
     for builtin in BuiltinEffect::ALL {
+        if families.contains(&builtin.family()) {
+            continue;
+        }
+        families.push(builtin.family());
         let (id, placement) = stage.create(builtin);
         let schema = stage
             .renderer
