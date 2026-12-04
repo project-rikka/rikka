@@ -101,10 +101,6 @@ impl<'a> Os2<'a> {
         Selection(self.u16(62))
     }
 
-    pub fn first_char(&self) -> u16 {
-        self.u16(64)
-    }
-
     pub fn typo_ascender(&self) -> Option<i16> {
         self.data.i16_at(68)
     }

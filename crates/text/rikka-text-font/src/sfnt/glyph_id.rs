@@ -7,11 +7,6 @@ impl GlyphId {
     pub const NOTDEF: Self = Self(0);
 
     #[inline]
-    pub const fn to_u16(self) -> u16 {
-        self.0
-    }
-
-    #[inline]
     pub const fn index(self) -> usize {
         self.0 as usize
     }
