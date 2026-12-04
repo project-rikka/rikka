@@ -19,18 +19,6 @@ pub async fn rename(
     Ok(())
 }
 
-pub async fn move_nodes(
-    client: &DriveClient,
-    share: &ShareKeys,
-    parent: &Folder,
-    id: &LinkId,
-    into: &Folder,
-) -> Result<()> {
-    let node = client.node(share.volume_id(), id, parent).await?;
-    client.move_node(share, &node, into).await?;
-    Ok(())
-}
-
 pub async fn open_viewer(
     client: &DriveClient,
     volume: &VolumeId,
