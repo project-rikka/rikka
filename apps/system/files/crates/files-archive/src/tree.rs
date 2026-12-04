@@ -51,7 +51,11 @@ impl Tree {
         Ok(Self {
             inside: building
                 .into_iter()
-                .map(|(at, nodes)| (at, nodes.into_values().collect()))
+                .map(|(at, nodes)| {
+                    let mut nodes: Vec<Node> = nodes.into_values().collect();
+                    nodes.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+                    (at, nodes)
+                })
                 .collect(),
         })
     }
@@ -63,10 +67,11 @@ impl Tree {
     pub(crate) fn node(&self, at: &Path) -> Option<&Node> {
         let parent = at.parent()?;
         let name = at.file_name()?.to_str()?;
-        self.inside
-            .get(parent)?
-            .iter()
-            .find(|node| node.name == name)
+        let nodes = self.inside.get(parent)?;
+        let found = nodes
+            .binary_search_by(|node| node.name.as_str().cmp(name))
+            .ok()?;
+        nodes.get(found)
     }
 }
 
