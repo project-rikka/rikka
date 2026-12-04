@@ -34,7 +34,6 @@ mod send_options;
 mod settings;
 mod sort;
 mod system_label;
-mod undo;
 mod upload;
 
 pub use address::MailAddress;
@@ -66,7 +65,7 @@ pub use mime::{
     html_to_text,
 };
 pub use opened_message::OpenedMessage;
-pub use outcome::{BatchOutcome, UndoToken};
+pub use outcome::BatchOutcome;
 pub use outside::{OutsideClient, OutsideMessage, OutsideReply, OutsideSession, SentReply};
 pub use package::{
     AddressPackage, ExposedKey, OutsideAuth, Package, PackageKind, PackageTypes, SignatureMode,

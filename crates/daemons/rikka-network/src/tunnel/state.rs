@@ -61,14 +61,6 @@ impl TunnelReason {
             _ => TunnelReason::Unknown,
         }
     }
-
-    #[must_use]
-    pub fn is_deliberate(self) -> bool {
-        matches!(
-            self,
-            TunnelReason::UserDisconnected | TunnelReason::ConnectionRemoved
-        )
-    }
 }
 
 impl TunnelState {

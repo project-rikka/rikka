@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::client::{CONVERSATIONS, MESSAGES, MailClient, PAGE};
 use crate::error::Result;
 use crate::identifier::{ConversationId, LabelId, MessageId};
-use crate::outcome::{BatchOutcome, UndoToken};
+use crate::outcome::BatchOutcome;
 
 mod sealed {
     pub trait Sealed {}
@@ -83,7 +83,7 @@ impl<'a, I: BatchTarget> Batch<'a, I> {
                 .send()
                 .await?;
 
-            outcome.merge(response.responses, response.undo);
+            outcome.merge(response.responses);
         }
 
         Ok(outcome)
@@ -159,6 +159,4 @@ struct ExpireRequest<'a, I> {
 struct BatchResponse {
     #[serde(rename = "Responses", default)]
     responses: Vec<Outcome<String>>,
-    #[serde(rename = "UndoToken", default)]
-    undo: Option<UndoToken>,
 }

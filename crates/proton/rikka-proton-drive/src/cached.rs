@@ -25,18 +25,6 @@ impl DriveClient {
         self.account.cache()
     }
 
-    pub fn forget_cached(&self) {
-        if let Some(cache) = self.cache() {
-            let mut batch = cache.batch();
-            batch
-                .clear(&VOLUMES)
-                .clear(&SHARES)
-                .clear(&LINKS)
-                .clear(&CHILDREN);
-            batch.commit();
-        }
-    }
-
     pub(crate) fn cache_volumes(&self, volumes: &[Wired<Volume>]) {
         if let Some(cache) = self.cache() {
             cache.put(&VOLUMES, SINGLETON_ID, volumes.to_vec());

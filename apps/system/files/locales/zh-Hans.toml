@@ -130,7 +130,6 @@ searching = "正在搜索… 已找到 {count} 个"
 items = "{count} 个项目"
 selected = "已选择 {total} 个中的 {count} 个"
 selected-size = "已选择 {total} 个中的 {count} 个（{size}）"
-empty = "此文件夹为空"
 
 [files.job]
 copy = "正在复制"
