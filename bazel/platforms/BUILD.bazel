@@ -69,6 +69,23 @@ constraint_value(
 )
 
 constraint_setting(
+    name = "graphics",
+    default_constraint_value = ":with_graphics",
+)
+
+constraint_value(
+    name = "with_graphics",
+    constraint_setting = ":graphics",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "without_graphics",
+    constraint_setting = ":graphics",
+    visibility = ["//visibility:public"],
+)
+
+constraint_setting(
     name = "cross",
     default_constraint_value = ":with_cross",
 )
@@ -114,6 +131,7 @@ platform(
     constraint_values = [
         ":without_cross",
         ":without_gecko",
+        ":without_graphics",
         ":without_languages",
     ],
     exec_properties = {
@@ -130,6 +148,7 @@ platform(
     name = "rbe_cross",
     constraint_values = [
         ":without_gecko",
+        ":without_graphics",
         ":without_languages",
     ],
     exec_properties = {
@@ -147,6 +166,7 @@ platform(
     constraint_values = [
         ":without_cross",
         ":without_gecko",
+        ":without_graphics",
     ],
     exec_properties = {
         "OSFamily": "Linux",
@@ -159,9 +179,27 @@ platform(
 )
 
 platform(
+    name = "rbe_graphics",
+    constraint_values = [
+        ":without_cross",
+        ":without_gecko",
+        ":without_languages",
+    ],
+    exec_properties = {
+        "OSFamily": "Linux",
+        "container-image": "docker://" + NIX["graphics_image"],
+        "network": "off",
+        "recycle-runner": "true",
+    },
+    parents = [":linux"],
+    visibility = ["//visibility:public"],
+)
+
+platform(
     name = "rbe_gecko",
     constraint_values = [
         ":without_cross",
+        ":without_graphics",
         ":without_languages",
     ],
     exec_properties = {

@@ -67,6 +67,7 @@
   librsvg,
   shared-mime-info,
   gccForLibs,
+  writeText,
 }:
 
 let
@@ -117,6 +118,50 @@ let
 
   interpreter = "/lib64/ld-linux-x86-64.so.2";
 
+  linked = [
+    alsa-lib
+    bzip2
+    dbus
+    dbus-glib
+    fontconfig
+    freetype
+    glib
+    gtk3
+    libGL
+    libdrm
+    libkrb5
+    libpulseaudio
+    libx11
+    libxcursor
+    libxdamage
+    libxext
+    libxft
+    libxi
+    libxkbcommon
+    libxrender
+    libxt
+    libxtst
+    pango
+    xorgproto
+    zlib
+  ];
+
+  runtimeEnvironment = {
+    prefix = {
+      XDG_DATA_DIRS = lib.concatStringsSep ":" [
+        (schemas gsettings-desktop-schemas)
+        (schemas gtk3)
+        "${adwaita-icon-theme}/share"
+        "${hicolor-icon-theme}/share"
+        "${shared-mime-info}/share"
+      ];
+      GIO_EXTRA_MODULES = "${dconf.lib}/lib/gio/modules";
+    };
+    set = {
+      GDK_PIXBUF_MODULE_FILE = "${librsvg}/${gdk-pixbuf.binaryDir}/loaders.cache";
+    };
+  };
+
   description = {
     libclang = "${lib.getLib llvmPackagesBuildBuild.libclang}/lib";
     wasi_sysroot = "${wasiSysroot}";
@@ -138,21 +183,7 @@ let
         ];
       };
     };
-    runtime_environment = {
-      prefix = {
-        XDG_DATA_DIRS = lib.concatStringsSep ":" [
-          (schemas gsettings-desktop-schemas)
-          (schemas gtk3)
-          "${adwaita-icon-theme}/share"
-          "${hicolor-icon-theme}/share"
-          "${shared-mime-info}/share"
-        ];
-        GIO_EXTRA_MODULES = "${dconf.lib}/lib/gio/modules";
-      };
-      set = {
-        GDK_PIXBUF_MODULE_FILE = "${librsvg}/${gdk-pixbuf.binaryDir}/loaders.cache";
-      };
-    };
+    runtime_environment = runtimeEnvironment;
   };
 
   captured = lib.concatStringsSep "|" [
@@ -209,33 +240,21 @@ stdenv.mkDerivation {
     zip
   ];
 
-  buildInputs = [
-    alsa-lib
-    bzip2
-    dbus
-    dbus-glib
-    fontconfig
-    freetype
-    glib
-    gtk3
-    libGL
-    libdrm
-    libkrb5
-    libpulseaudio
-    libx11
-    libxcursor
-    libxdamage
-    libxext
-    libxft
-    libxi
-    libxkbcommon
-    libxrender
-    libxt
-    libxtst
-    pango
-    xorgproto
-    zlib
-  ];
+  buildInputs = linked;
+
+  passthru.runtime = writeText "rikka-gecko-runtime.json" (
+    builtins.toJSON {
+      library_path = lib.makeLibraryPath (
+        map lib.getLib linked
+        ++ lib.remove pipewire dlopened
+        ++ [
+          gccForLibs.lib
+          gccForLibs.libgcc
+        ]
+      );
+      environment = runtimeEnvironment;
+    }
+  );
 
   hardeningDisable = [ "format" ];
 

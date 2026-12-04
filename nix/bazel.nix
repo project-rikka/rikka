@@ -175,7 +175,6 @@ let
 
   local = writeText "rikka-bazel-local.json" (
     builtins.toJSON {
-      mesa = env.shipped.RIKKA_MESA;
       minecraft_library_path = lib.makeLibraryPath env.minecraftLibraries;
       minecraft_runtime = env.shipped.RIKKA_MINECRAFT;
       rust_analyzer = "${env.analyzerToolchain}";
@@ -183,6 +182,14 @@ let
   );
 
   gecko = callPackage ./gecko-toolchain.nix { };
+
+  graphics = writeText "rikka-bazel-graphics.json" (
+    builtins.toJSON {
+      mesa = env.shipped.RIKKA_MESA;
+      lavapipe = "${env.shipped.RIKKA_MESA}/share/vulkan/icd.d/lvp_icd.x86_64.json";
+      gecko_runtime = "${gecko.runtime}";
+    }
+  );
 
   rbeImage =
     {
@@ -228,6 +235,14 @@ let
     ];
   };
 
+  graphicsImage = rbeImage {
+    paths = tools;
+    environment = [
+      "RIKKA_BAZEL_TOOLCHAIN=${toolchain}"
+      "RIKKA_BAZEL_GRAPHICS=${graphics}"
+    ];
+  };
+
   geckoImage = rbeImage {
     paths = geckoTools;
     environment = [ "RIKKA_BAZEL_GECKO=${gecko}" ];
@@ -243,6 +258,7 @@ in
     image
     crossImage
     languagesImage
+    graphicsImage
     geckoImage
     ;
 
@@ -251,10 +267,12 @@ in
     RIKKA_BAZEL_CROSS = "${cross}";
     RIKKA_BAZEL_LANGUAGES = "${languages}";
     RIKKA_BAZEL_LOCAL = "${local}";
+    RIKKA_BAZEL_GRAPHICS = "${graphics}";
     RIKKA_BAZEL_GECKO = "${gecko}";
     RIKKA_RBE_IMAGE = "${registry}:${image.imageTag}";
     RIKKA_RBE_CROSS_IMAGE = "${registry}:${crossImage.imageTag}";
     RIKKA_RBE_LANGUAGES_IMAGE = "${registry}:${languagesImage.imageTag}";
+    RIKKA_RBE_GRAPHICS_IMAGE = "${registry}:${graphicsImage.imageTag}";
     RIKKA_RBE_GECKO_IMAGE = "${registry}:${geckoImage.imageTag}";
   };
 }

@@ -50,6 +50,7 @@
         rbe-image = bazel.image;
         rbe-cross-image = bazel.crossImage;
         rbe-languages-image = bazel.languagesImage;
+        rbe-graphics-image = bazel.graphicsImage;
         rbe-gecko-image = bazel.geckoImage;
         bazel-toolchain = bazel.toolchain;
       };
