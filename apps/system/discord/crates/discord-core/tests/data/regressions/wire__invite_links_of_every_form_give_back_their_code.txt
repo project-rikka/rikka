@@ -1,0 +1,2 @@
+# "discord.gg/A": a code inside an invite link was not recognised (e1224af4b)
+0,0,0,0,1

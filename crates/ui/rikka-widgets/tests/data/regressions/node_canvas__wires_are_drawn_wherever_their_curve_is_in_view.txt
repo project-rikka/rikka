@@ -1,0 +1,2 @@
+# nodes 100 000 apart, framed: the wire through the middle of the view was culled with its far ends (3444fa569)
+2

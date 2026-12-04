@@ -1,8 +1,9 @@
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::Three;
-use rikka_renderer_3d::glam::{Mat4, Vec2, Vec3};
+use rikka_renderer_3d::glam::{Mat4, Vec2, Vec3, Vec4};
 use rikka_renderer_3d::{
-    Draw, Frame, Light, MaterialDesc, ShaderCompiler, ShadowQuality, ToneMapping,
+    Draw, Frame, Light, MaterialDesc, MaterialPass, MaterialState, ShaderCompiler, ShadowQuality,
+    ToneMapping,
 };
 
 use crate::support::{SIZE, ambient_frame, flat, quad, read, renderer, viewport};
@@ -42,6 +43,45 @@ struct Model : IShadingModel {
     [constref]
     float4 resolve(State state, RikkaPixel pixel, RikkaContext context) {
         return float4(float3(state.w), 1.0);
+    }
+};
+"#;
+
+const SHADOW_MAP: &str = r#"
+import rikka;
+
+struct Surface : ISurface<RikkaNoData> {
+    [Default(1.0)] float gain;
+
+    [constref]
+    RikkaSurfaceData<RikkaNoData> evaluate(RikkaPixel pixel, RikkaContext context) {
+        RikkaNoData data;
+        data.unused = 0u;
+        return rikka_surface_data(pixel, data);
+    }
+};
+
+struct Model : IShadingModel {
+    typealias Data = RikkaNoData;
+    typealias State = float;
+
+    [constref]
+    State prepare(RikkaPixel pixel, RikkaSurfaceData<Data> surface, RikkaContext context) {
+        return 1.0;
+    }
+
+    [constref]
+    void direct(inout State state, RikkaLightSample light, inout RikkaShadowQuery shadow, RikkaContext context) {
+        state *= shadow.map();
+    }
+
+    [constref]
+    void indirect(inout State state, RikkaIndirect indirect, RikkaContext context) {
+    }
+
+    [constref]
+    float4 resolve(State state, RikkaPixel pixel, RikkaContext context) {
+        return float4(float3(state), 1.0);
     }
 };
 "#;
@@ -133,6 +173,64 @@ fn area_light_irradiance_matches_the_analytic_integral() {
             error < 0.05,
             "{name}: irradiance {measured} against the analytic {expected}"
         );
+    }
+}
+
+#[test]
+fn shadow_map_holds_every_caster_but_transparent_ones_that_write_no_depth() {
+    let mut renderer = renderer();
+    let mut view = viewport(&mut renderer, 1);
+    let floor = quad(&mut renderer, 0.0, 1.5);
+    let pane = quad(&mut renderer, 0.0, 0.3);
+    let template = ShaderCompiler::new()
+        .and_then(|compiler| compiler.template("shadow_map", SHADOW_MAP))
+        .expect("the shadow map template compiles");
+    let receiver = renderer
+        .three()
+        .create_material(MaterialDesc::new(&template))
+        .expect("a receiver");
+    let passes = [
+        (MaterialPass::Opaque, MaterialState::opaque()),
+        (MaterialPass::Masked, MaterialState::masked()),
+        (MaterialPass::Transparent, MaterialState::transparent()),
+    ];
+    for (pass, state) in passes {
+        for depth_write in [false, true] {
+            let caster = renderer
+                .three()
+                .create_material(rikka_test_renderer_3d::standard(
+                    Vec4::ONE,
+                    state.depth(true, depth_write).shadows(true, true),
+                ))
+                .expect("a caster");
+            let mut frame = lit_frame();
+            frame
+                .light(
+                    Light::directional(Vec3::new(1.0, 0.0, -1.0))
+                        .intensity(2.0)
+                        .shadow(ShadowQuality::High),
+                )
+                .draw(Draw::new(floor, receiver))
+                .draw(
+                    Draw::new(pane, caster)
+                        .transform(Mat4::from_translation(Vec3::new(-0.5, 0.0, 0.5))),
+                );
+            let pixels = read(&mut renderer, &mut view, &frame);
+            let lit = luminance(&pixels, screen(Vec3::new(0.9, 0.0, 0.0)));
+            let under = luminance(&pixels, screen(Vec3::new(0.1, 0.0, 0.0)));
+            let case = format!("{pass:?} caster, depth write {depth_write}");
+            assert!(lit > 200.0, "{case}: the open floor sees the light: {lit}");
+            match pass == MaterialPass::Transparent && !depth_write {
+                true => assert!(
+                    under > 0.9 * lit,
+                    "{case} only tints, so the map passes the light: {under} of {lit}"
+                ),
+                false => assert!(
+                    under < 0.05 * lit,
+                    "{case} occludes like a solid: {under} of {lit}"
+                ),
+            }
+        }
     }
 }
 

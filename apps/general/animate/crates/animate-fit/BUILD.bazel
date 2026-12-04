@@ -23,6 +23,7 @@ rikka_test(
         ":animate-fit",
         "//apps/general/animate/crates/animate-body",
         "//apps/general/animate/crates/animate-solve",
+        "//crates/foundation/rikka-test-property",
         "//crates/model/rikka-humanoid",
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",

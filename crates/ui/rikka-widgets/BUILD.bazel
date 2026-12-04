@@ -30,6 +30,7 @@ rikka_test(
     deps = [
         ":rikka-widgets",
         "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-test-property",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-renderer",
         "//crates/graphics/rikka-test-renderer",

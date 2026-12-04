@@ -24,6 +24,7 @@ rikka_test(
     gpu = True,
     deps = [
         ":rikka-physics",
+        "//crates/foundation/rikka-test-property",
         "//crates/graphics/rikka-gpu",
         "//crates/graphics/rikka-renderer-3d",
         "//crates/model/rikka-model-core",
