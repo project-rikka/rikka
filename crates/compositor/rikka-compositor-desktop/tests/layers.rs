@@ -3,7 +3,8 @@ use rikka_compositor_desktop::LayerConfigure;
 use rikka_compositor_geometry::Size;
 use rikka_compositor_protocols::zwlr_layer_shell_v1::Layer as Level;
 use rikka_compositor_protocols::zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity};
-use rikka_compositor_shell::Margins;
+use rikka_compositor_shell::{LayerState, Margins};
+use rikka_test_property::{Source, check};
 
 fn across_top() -> Anchor {
     Anchor::TOP | Anchor::LEFT | Anchor::RIGHT
@@ -84,33 +85,78 @@ fn topmost_exclusive_layer_takes_keyboard() {
     assert_eq!(world.desktop.keyboard_layer(output), None);
 }
 
-#[test]
-fn extreme_margins_and_zones_arrange_without_overflow() {
-    let extremes = [i32::MIN, i32::MAX];
-    for (margin, zone) in extremes
+fn edgy(source: &mut Source) -> i32 {
+    match source.below(3) {
+        0 => source.pick(&[i32::MIN, i32::MIN + 1, -1, 0, 1, i32::MAX - 1, i32::MAX]),
+        _ => source.int(-2000..=4000),
+    }
+}
+
+fn anchor(source: &mut Source) -> Anchor {
+    [Anchor::TOP, Anchor::BOTTOM, Anchor::LEFT, Anchor::RIGHT]
         .into_iter()
-        .flat_map(|margin| extremes.map(|zone| (margin, zone)))
-    {
-        for (anchor, size) in [
-            (across_top(), (0, 40)),
-            (Anchor::BOTTOM | Anchor::RIGHT, (i32::MAX, i32::MAX)),
-        ] {
+        .filter(|_| source.bool())
+        .fold(Anchor::empty(), |anchor, edge| anchor | edge)
+}
+
+fn layer(source: &mut Source) -> LayerState {
+    let mut state = layer_state(
+        source.pick(&[Level::Background, Level::Bottom, Level::Top, Level::Overlay]),
+        anchor(source),
+        edgy(source),
+        edgy(source).saturating_abs(),
+        edgy(source).saturating_abs(),
+    );
+    state.exclusive_edge = anchor(source);
+    state.margins = Margins {
+        top: edgy(source),
+        right: edgy(source),
+        bottom: edgy(source),
+        left: edgy(source),
+    };
+    state
+}
+
+#[test]
+fn any_layers_arrange_inside_the_output_once() {
+    check(
+        |source| source.vec(1..=5, layer),
+        |states| {
             let mut world = World::new(10);
-            let output = world.output(rect(0, 0, 1920, 1080));
-            let mut state = layer_state(Level::Top, anchor, zone, size.0, size.1);
-            state.margins = Margins {
-                top: margin,
-                right: margin,
-                bottom: margin,
-                left: margin,
-            };
-            world.layer(output, state);
-            world.arrange(output);
+            let screen = rect(0, 0, 1920, 1080);
+            let output = world.output(screen);
+            let layers: Vec<_> = states
+                .into_iter()
+                .map(|state| world.layer(output, state))
+                .collect();
+            let arrangement = world.arrange(output);
             let work_area = world
                 .desktop
                 .output(output)
                 .map(|output| output.work_area());
-            assert!(work_area.is_some_and(|area| area.size.w >= 0 && area.size.h >= 0));
-        }
-    }
+            assert!(
+                work_area.is_some_and(|area| area.size.w >= 0
+                    && area.size.h >= 0
+                    && (area.size.w == 0 || area.size.h == 0 || screen.contains_rect(area))),
+                "work area {work_area:?}"
+            );
+            for configure in &arrangement.configures {
+                assert!(
+                    configure.size.w >= 0 && configure.size.h >= 0,
+                    "configured {configure:?}"
+                );
+            }
+            for layer in layers {
+                let closed = arrangement.closed.contains(&layer);
+                assert_eq!(world.desktop.layer(layer).is_none(), closed, "{layer:?}");
+            }
+            let again = world.arrange(output);
+            assert_eq!(again.configures, [], "arranging again configured");
+            assert_eq!(again.closed, [], "arranging again closed");
+            assert!(
+                !again.work_area_changed,
+                "arranging again moved the work area"
+            );
+        },
+    );
 }
