@@ -200,7 +200,7 @@ impl KeyTransparency {
         let Some(signed_key_list) = signed_key_list else {
             let (epoch, proofs) = self.proofs_in_latest(&identifier, &[1]).await?;
             for proof in &proofs {
-                proof.verify_absence_of_all(self.realm(), epoch.tree_hash(), &identifier)?;
+                proof.verify_absence_of_all(self.realm(), &epoch.tree_hash, &identifier)?;
             }
             return Ok(Verdict::Unverifiable(Unverifiable::Absent));
         };
@@ -237,22 +237,17 @@ impl KeyTransparency {
         let [proof, next_proof] = proofs.as_slice() else {
             return Err(Failure::IncompleteSignedKeyList.into());
         };
-        next_proof.verify_absence(self.realm(), epoch.tree_hash(), &identifier, next)?;
+        next_proof.verify_absence(self.realm(), &epoch.tree_hash, &identifier, next)?;
         if unsigned {
             proof.verify_obsolescence(
                 self.realm(),
-                epoch.tree_hash(),
+                &epoch.tree_hash,
                 &identifier,
                 signed_key_list,
             )?;
             Ok(Verdict::Unverifiable(Unverifiable::Obsolete))
         } else {
-            proof.verify_existence(
-                self.realm(),
-                epoch.tree_hash(),
-                &identifier,
-                signed_key_list,
-            )?;
+            proof.verify_existence(self.realm(), &epoch.tree_hash, &identifier, signed_key_list)?;
             Ok(Verdict::Verified)
         }
     }

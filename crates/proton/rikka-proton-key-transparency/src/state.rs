@@ -34,7 +34,7 @@ impl AuditState {
     pub fn is_audit_due(&self, now: u64) -> bool {
         self.last_audit
             .as_ref()
-            .is_none_or(|report| now >= report.next_audit_at())
+            .is_none_or(|report| now >= report.next_audit_at)
     }
 
     pub fn seal(&self, pgp: &Pgp, user_key: &PrivateKey) -> Result<String> {

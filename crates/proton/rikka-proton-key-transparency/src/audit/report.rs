@@ -4,16 +4,16 @@ use crate::failure::Failure;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditReport {
-    audited_at: u64,
-    next_audit_at: u64,
+    pub audited_at: u64,
+    pub next_audit_at: u64,
     #[serde(default)]
-    addresses: Vec<AddressAudit>,
+    pub addresses: Vec<AddressAudit>,
     #[serde(default)]
-    own_pending: Vec<PendingAudit>,
+    pub own_pending: Vec<PendingAudit>,
     #[serde(default)]
-    others_pending: Vec<PendingAudit>,
+    pub others_pending: Vec<PendingAudit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    error: Option<AuditError>,
+    pub error: Option<AuditError>,
 }
 
 impl AuditReport {
@@ -48,42 +48,12 @@ impl AuditReport {
             error: Some(error),
         }
     }
-
-    #[must_use]
-    pub fn audited_at(&self) -> u64 {
-        self.audited_at
-    }
-
-    #[must_use]
-    pub fn next_audit_at(&self) -> u64 {
-        self.next_audit_at
-    }
-
-    #[must_use]
-    pub fn addresses(&self) -> &[AddressAudit] {
-        &self.addresses
-    }
-
-    #[must_use]
-    pub fn own_pending(&self) -> &[PendingAudit] {
-        &self.own_pending
-    }
-
-    #[must_use]
-    pub fn others_pending(&self) -> &[PendingAudit] {
-        &self.others_pending
-    }
-
-    #[must_use]
-    pub fn error(&self) -> Option<&AuditError> {
-        self.error.as_ref()
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddressAudit {
-    email: String,
-    outcome: AddressOutcome,
+    pub email: String,
+    pub outcome: AddressOutcome,
 }
 
 impl AddressAudit {
@@ -92,16 +62,6 @@ impl AddressAudit {
             email: email.into(),
             outcome,
         }
-    }
-
-    #[must_use]
-    pub fn email(&self) -> &str {
-        &self.email
-    }
-
-    #[must_use]
-    pub fn outcome(&self) -> &AddressOutcome {
-        &self.outcome
     }
 }
 
@@ -123,11 +83,11 @@ pub enum AuditWarning {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingAudit {
-    email: String,
+    pub email: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    primary_fingerprint: Option<String>,
+    pub primary_fingerprint: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    failure: Option<Failure>,
+    pub failure: Option<Failure>,
 }
 
 impl PendingAudit {
@@ -142,30 +102,15 @@ impl PendingAudit {
             failure,
         }
     }
-
-    #[must_use]
-    pub fn email(&self) -> &str {
-        &self.email
-    }
-
-    #[must_use]
-    pub fn primary_fingerprint(&self) -> Option<&str> {
-        self.primary_fingerprint.as_deref()
-    }
-
-    #[must_use]
-    pub fn failure(&self) -> Option<&Failure> {
-        self.failure.as_ref()
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditError {
     #[serde(rename = "failed_trials")]
-    failed_attempts: u32,
+    pub failed_attempts: u32,
     #[serde(rename = "too_many_retries")]
-    retries_exhausted: bool,
-    reason: String,
+    pub retries_exhausted: bool,
+    pub reason: String,
 }
 
 impl AuditError {
@@ -175,20 +120,5 @@ impl AuditError {
             retries_exhausted,
             reason,
         }
-    }
-
-    #[must_use]
-    pub fn failed_attempts(&self) -> u32 {
-        self.failed_attempts
-    }
-
-    #[must_use]
-    pub fn retries_exhausted(&self) -> bool {
-        self.retries_exhausted
-    }
-
-    #[must_use]
-    pub fn reason(&self) -> &str {
-        &self.reason
     }
 }

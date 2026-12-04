@@ -170,7 +170,7 @@ impl KeyTransparency {
     pub async fn epoch(&self, id: u32) -> Result<Epoch> {
         let log_list = self.log_list().await?;
         let epoch = routes::epoch(self.api(), id).await?;
-        let claimed_time = epoch.claimed_time();
+        let claimed_time = epoch.claimed_time;
         if is_past_certificate_lifetime(claimed_time, self.now()) {
             return Err(Failure::ExpiredEpoch.into());
         }
@@ -277,7 +277,7 @@ impl KeyTransparency {
         try_join_all(
             revisions
                 .into_iter()
-                .map(|revision| routes::proof(self.api(), epoch.id(), identifier, revision)),
+                .map(|revision| routes::proof(self.api(), epoch.id, identifier, revision)),
         )
         .await
     }

@@ -40,15 +40,15 @@ impl KeyTransparency {
     async fn check_entry(&self, epoch: &Epoch, entry: &PendingKeyList) -> Result<PendingCheck> {
         let now = self.now();
         let created_at = entry.created_at();
-        if !is_past_epoch_interval(created_at, now) && entry.expected_min_epoch_id() > epoch.id() {
+        if !is_past_epoch_interval(created_at, now) && entry.expected_min_epoch_id() > epoch.id {
             return Ok(PendingCheck::Deferred);
         }
 
         let identifier = Identifier::for_scope(entry.email(), entry.scope())?;
         let revision = entry.revision();
-        let proof = routes::proof(self.api(), epoch.id(), &identifier, revision).await?;
+        let proof = routes::proof(self.api(), epoch.id, &identifier, revision).await?;
 
-        if proof.kind() == ProofKind::Absence {
+        if proof.kind == ProofKind::Absence {
             return if is_past_certificate_lifetime(created_at, now) {
                 Ok(PendingCheck::Resolved)
             } else if is_past_epoch_interval(created_at, now) {
@@ -65,7 +65,7 @@ impl KeyTransparency {
         if included.data() != content && included.obsolescence_token() != content {
             return Err(Failure::PendingKeyListChanged { revision }.into());
         }
-        proof.verify_inclusion(self.realm(), epoch.tree_hash(), &identifier, &included)?;
+        proof.verify_inclusion(self.realm(), &epoch.tree_hash, &identifier, &included)?;
         Ok(PendingCheck::Resolved)
     }
 }

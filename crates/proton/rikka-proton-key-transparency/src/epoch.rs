@@ -21,59 +21,19 @@ wire_enum! {
 #[serde(rename_all = "PascalCase")]
 pub struct Epoch {
     #[serde(rename = "EpochID")]
-    id: u32,
-    tree_hash: String,
-    chain_hash: String,
+    pub id: u32,
+    pub tree_hash: String,
+    pub chain_hash: String,
     #[serde(rename = "PrevChainHash", default)]
-    previous_chain_hash: String,
-    certificate: String,
-    certificate_issuer: CertificateIssuer,
-    certificate_time: u64,
+    pub previous_chain_hash: String,
+    pub certificate: String,
+    pub certificate_issuer: CertificateIssuer,
+    pub certificate_time: u64,
     #[serde(default)]
-    claimed_time: u64,
+    pub claimed_time: u64,
 }
 
 impl Epoch {
-    #[must_use]
-    pub fn id(&self) -> u32 {
-        self.id
-    }
-
-    #[must_use]
-    pub fn tree_hash(&self) -> &str {
-        &self.tree_hash
-    }
-
-    #[must_use]
-    pub fn chain_hash(&self) -> &str {
-        &self.chain_hash
-    }
-
-    #[must_use]
-    pub fn previous_chain_hash(&self) -> &str {
-        &self.previous_chain_hash
-    }
-
-    #[must_use]
-    pub fn certificate(&self) -> &str {
-        &self.certificate
-    }
-
-    #[must_use]
-    pub fn certificate_issuer(&self) -> CertificateIssuer {
-        self.certificate_issuer
-    }
-
-    #[must_use]
-    pub fn certificate_time(&self) -> u64 {
-        self.certificate_time
-    }
-
-    #[must_use]
-    pub fn claimed_time(&self) -> u64 {
-        self.claimed_time
-    }
-
     pub fn verify(&self, realm: &Realm, log_list: &LogList, time: u64) -> Result<u64, Failure> {
         self.verify_chain_hash()?;
         let certificate = EpochCertificate::parse(&self.certificate)?;
