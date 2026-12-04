@@ -13,14 +13,17 @@ _LINTS = Label("//bazel/rust:lints")
 
 _GECKO_LAUNCHER = Label("//engine/gecko:launcher")
 
-_DEVELOPMENT = [
-    "-Copt-level=1",
+_CHECKED = [
     "-Cdebuginfo=line-tables-only",
     "-Cdebug-assertions=on",
     "-Coverflow-checks=on",
     "-Zshare-generics=y",
     "-Zmir-move-elimination=yes",
 ]
+
+_DEVELOPMENT = ["-Copt-level=1"] + _CHECKED
+
+_TEST_DEVELOPMENT = ["-Copt-level=0"] + _CHECKED
 
 _CRANELIFT = "-Zcodegen-backend=cranelift"
 
@@ -34,9 +37,9 @@ _WRAPPED = "wrapped"
 
 _TEST_JOBS = 4
 
-def _profile(cranelift):
+def _profile(cranelift, test):
     development = select({
-        Label("//bazel/config:fastbuild"): _DEVELOPMENT,
+        Label("//bazel/config:fastbuild"): _TEST_DEVELOPMENT if test else _DEVELOPMENT,
         "//conditions:default": [],
     })
     if not cranelift:
@@ -54,8 +57,8 @@ def _layout(kwargs, folder, crate_root):
         layout["crate_root"] = crate_root
     return kwargs | layout
 
-def _crate(kwargs, cranelift, link = None):
-    rustc_flags = kwargs.pop("rustc_flags", []) + _profile(cranelift)
+def _crate(kwargs, cranelift, link = None, test = False):
+    rustc_flags = kwargs.pop("rustc_flags", []) + _profile(cranelift, test)
     if link != None:
         rustc_flags = rustc_flags + link
     rustc_env = dict(kwargs.pop("rustc_env", {}))
@@ -187,7 +190,7 @@ def rikka_test(name, gpu = False, gecko = False, shared = False, large = False, 
         name = name + "_bin",
         tags = tags + [_WRAPPED],
         target_compatible_with = _TESTED_ON,
-        **_crate(kwargs, cranelift = False, link = linkage(executable = True, prefix = _LINK_ARG))
+        **_crate(kwargs, cranelift = False, link = linkage(executable = True, prefix = _LINK_ARG), test = True)
     )
     hermetic_test(
         name = name,
