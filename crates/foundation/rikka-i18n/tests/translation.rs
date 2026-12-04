@@ -65,11 +65,16 @@ fn later_sources_override_earlier() {
         .embedded(&[
             ("en.toml", "a = \"one\"\nb = \"two\""),
             ("ja.toml", "a = \"いち\""),
+            ("zh-Hans.toml", "a = \"一\""),
         ])
         .locale("ja")
         .build()
         .expect("valid catalogs");
     assert_eq!(&*embedded.tr("b"), "two");
+    assert_eq!(
+        &*embedded.with_locale("zh-Hans".parse().unwrap()).tr("a"),
+        "一"
+    );
 }
 
 #[test]

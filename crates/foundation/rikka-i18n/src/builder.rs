@@ -5,12 +5,13 @@ use rikka_i18n_catalog::{Catalog, Error, IntoLocale, Locale, Result, negotiate};
 
 use crate::i18n::I18n;
 use crate::loader;
+use crate::shelf::{Shelf, Source};
 
 const FALLBACK: &str = "en";
 
 #[derive(Debug, Default)]
 pub struct I18nBuilder {
-    catalogs: BTreeMap<Locale, Catalog>,
+    catalogs: BTreeMap<Locale, Vec<Source>>,
     fallbacks: Vec<Locale>,
     preferences: Vec<Locale>,
     locale: Option<Locale>,
@@ -18,9 +19,16 @@ pub struct I18nBuilder {
 }
 
 impl I18nBuilder {
-    pub fn embedded(mut self, catalogs: &[(&str, &str)]) -> Self {
-        for (name, source) in catalogs {
-            self.add(Catalog::parse(name, source));
+    pub fn embedded(mut self, catalogs: &'static [(&'static str, &'static str)]) -> Self {
+        for &(name, text) in catalogs {
+            match Source::named_locale(name) {
+                Some(locale) => self
+                    .catalogs
+                    .entry(locale)
+                    .or_default()
+                    .push(Source::Embedded { name, text }),
+                None => self.add(Catalog::parse(name, text)),
+            }
         }
         self.fallback(FALLBACK)
     }
@@ -81,7 +89,15 @@ impl I18nBuilder {
                 .or_else(|| fallbacks.first().cloned())
                 .unwrap_or_default()
         });
-        Ok(I18n::new(catalogs, fallbacks, locale))
+        let shelves = catalogs
+            .into_iter()
+            .map(|(locale, sources)| (locale.clone(), Shelf::new(locale, sources)))
+            .collect();
+        let (i18n, mut errors) = I18n::shelved(shelves, fallbacks, locale);
+        match errors.is_empty() {
+            true => Ok(i18n),
+            false => Err(errors.swap_remove(0)),
+        }
     }
 
     pub fn install(self) -> Result<()> {
@@ -94,11 +110,10 @@ impl I18nBuilder {
             Ok(catalog) => catalog,
             Err(error) => return self.fail(error),
         };
-        match self.catalogs.get_mut(catalog.locale()) {
-            Some(loaded) => loaded.merge(catalog),
-            None => {
-                self.catalogs.insert(catalog.locale().clone(), catalog);
-            }
+        let sources = self.catalogs.entry(catalog.locale().clone()).or_default();
+        match sources.last_mut() {
+            Some(Source::Parsed(loaded)) => loaded.merge(catalog),
+            _ => sources.push(Source::Parsed(catalog)),
         }
     }
 

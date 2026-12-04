@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
-use rikka_i18n_catalog::{Args, Catalog, Locale, Message};
+use rikka_i18n_catalog::{Args, Catalog, Error, Locale, Message};
 
 use crate::builder::I18nBuilder;
+use crate::shelf::Shelf;
 
 #[derive(Clone, Debug)]
 pub struct I18n {
-    catalogs: Arc<BTreeMap<Locale, Catalog>>,
+    catalogs: Arc<BTreeMap<Locale, Shelf>>,
     fallbacks: Arc<[Locale]>,
     locale: Locale,
     chain: Vec<Locale>,
@@ -19,29 +20,31 @@ impl I18n {
     }
 
     pub fn empty() -> Self {
-        Self::new(BTreeMap::new(), Vec::new(), Locale::und())
+        Self::shelved(BTreeMap::new(), Vec::new(), Locale::und()).0
     }
 
-    pub(crate) fn new(
-        catalogs: BTreeMap<Locale, Catalog>,
+    pub(crate) fn shelved(
+        catalogs: BTreeMap<Locale, Shelf>,
         fallbacks: Vec<Locale>,
         locale: Locale,
-    ) -> Self {
+    ) -> (Self, Vec<Error>) {
         Self::from_parts(Arc::new(catalogs), fallbacks.into(), locale)
     }
 
     fn from_parts(
-        catalogs: Arc<BTreeMap<Locale, Catalog>>,
+        catalogs: Arc<BTreeMap<Locale, Shelf>>,
         fallbacks: Arc<[Locale]>,
         locale: Locale,
-    ) -> Self {
-        let chain = resolve_chain(&catalogs, &fallbacks, &locale);
-        Self {
+    ) -> (Self, Vec<Error>) {
+        let mut errors = Vec::new();
+        let chain = resolve_chain(&catalogs, &fallbacks, &locale, &mut errors);
+        let i18n = Self {
             catalogs,
             fallbacks,
             locale,
             chain,
-        }
+        };
+        (i18n, errors)
     }
 
     pub fn install(self) {
@@ -53,11 +56,15 @@ impl I18n {
     }
 
     pub fn with_locale(&self, locale: Locale) -> Self {
-        Self::from_parts(
+        let (i18n, errors) = Self::from_parts(
             Arc::clone(&self.catalogs),
             Arc::clone(&self.fallbacks),
             locale,
-        )
+        );
+        for error in errors {
+            tracing::warn!(%error, "skipping an unloadable catalog");
+        }
+        i18n
     }
 
     pub fn chain(&self) -> &[Locale] {
@@ -65,7 +72,12 @@ impl I18n {
     }
 
     pub fn catalogs(&self) -> impl Iterator<Item = &Catalog> {
-        self.catalogs.values()
+        self.catalogs.values().filter_map(|shelf| {
+            shelf
+                .open()
+                .inspect_err(|error| tracing::warn!(%error, "skipping an unloadable catalog"))
+                .ok()
+        })
     }
 
     pub fn negotiate<'a>(&self, requested: impl IntoIterator<Item = &'a Locale>) -> Option<Locale> {
@@ -80,7 +92,7 @@ impl I18n {
     fn lookup(&self, key: &str) -> Option<(&Locale, &Message)> {
         self.chain
             .iter()
-            .find_map(|locale| Some((locale, self.catalogs.get(locale)?.get(key)?)))
+            .find_map(|locale| Some((locale, self.catalogs.get(locale)?.opened()?.get(key)?)))
     }
 
     pub fn contains(&self, key: &str) -> bool {
@@ -110,9 +122,10 @@ impl I18n {
 }
 
 fn resolve_chain(
-    catalogs: &BTreeMap<Locale, Catalog>,
+    catalogs: &BTreeMap<Locale, Shelf>,
     fallbacks: &[Locale],
     locale: &Locale,
+    errors: &mut Vec<Error>,
 ) -> Vec<Locale> {
     let mut queue: VecDeque<Locale> = VecDeque::with_capacity(1 + fallbacks.len());
     queue.push_back(locale.clone());
@@ -121,12 +134,19 @@ fn resolve_chain(
     let mut chain: Vec<Locale> = Vec::new();
     while let Some(requested) = queue.pop_front() {
         for candidate in requested.ancestry() {
-            let Some(catalog) = catalogs.get(&candidate) else {
+            let Some(shelf) = catalogs.get(&candidate) else {
                 continue;
             };
             if chain.contains(&candidate) {
                 continue;
             }
+            let catalog = match shelf.open() {
+                Ok(catalog) => catalog,
+                Err(error) => {
+                    errors.push(error);
+                    continue;
+                }
+            };
             if let Some(fallback) = catalog.fallback() {
                 queue.push_back(fallback.clone());
             }

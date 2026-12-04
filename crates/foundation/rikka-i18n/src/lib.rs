@@ -5,6 +5,7 @@ mod label;
 mod language;
 mod loader;
 mod macros;
+mod shelf;
 
 pub use builder::I18nBuilder;
 pub use global::{
