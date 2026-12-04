@@ -1,3 +1,4 @@
+mod algebra;
 mod mapping;
 mod primaries;
 mod transfer;
