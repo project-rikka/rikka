@@ -47,27 +47,27 @@ wire_enum! {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PasswordPolicy {
     #[serde(rename = "RandomPasswordAllowed", default)]
-    random_allowed: bool,
+    pub random_allowed: bool,
     #[serde(rename = "RandomPasswordMinLength", default)]
-    random_min_length: Option<u32>,
+    pub random_min_length: Option<u32>,
     #[serde(rename = "RandomPasswordMaxLength", default)]
-    random_max_length: Option<u32>,
+    pub random_max_length: Option<u32>,
     #[serde(rename = "RandomPasswordMustIncludeNumbers", default)]
-    random_numbers: Option<bool>,
+    pub random_numbers: Option<bool>,
     #[serde(rename = "RandomPasswordMustIncludeSymbols", default)]
-    random_symbols: Option<bool>,
+    pub random_symbols: Option<bool>,
     #[serde(rename = "RandomPasswordMustIncludeUppercase", default)]
-    random_uppercase: Option<bool>,
+    pub random_uppercase: Option<bool>,
     #[serde(rename = "MemorablePasswordAllowed", default)]
-    memorable_allowed: bool,
+    pub memorable_allowed: bool,
     #[serde(rename = "MemorablePasswordMinWords", default)]
-    memorable_min_words: Option<u32>,
+    pub memorable_min_words: Option<u32>,
     #[serde(rename = "MemorablePasswordMaxWords", default)]
-    memorable_max_words: Option<u32>,
+    pub memorable_max_words: Option<u32>,
     #[serde(rename = "MemorablePasswordMustCapitalize", default)]
-    memorable_capitalize: Option<bool>,
+    pub memorable_capitalize: Option<bool>,
     #[serde(rename = "MemorablePasswordMustIncludeNumbers", default)]
-    memorable_numbers: Option<bool>,
+    pub memorable_numbers: Option<bool>,
 }
 
 impl PasswordPolicy {
@@ -78,51 +78,6 @@ impl PasswordPolicy {
             memorable_allowed,
             ..PasswordPolicy::default()
         }
-    }
-
-    #[must_use]
-    pub fn random_min_length(&self) -> Option<u32> {
-        self.random_min_length
-    }
-
-    #[must_use]
-    pub fn random_max_length(&self) -> Option<u32> {
-        self.random_max_length
-    }
-
-    #[must_use]
-    pub fn random_numbers(&self) -> Option<bool> {
-        self.random_numbers
-    }
-
-    #[must_use]
-    pub fn random_symbols(&self) -> Option<bool> {
-        self.random_symbols
-    }
-
-    #[must_use]
-    pub fn random_uppercase(&self) -> Option<bool> {
-        self.random_uppercase
-    }
-
-    #[must_use]
-    pub fn memorable_min_words(&self) -> Option<u32> {
-        self.memorable_min_words
-    }
-
-    #[must_use]
-    pub fn memorable_max_words(&self) -> Option<u32> {
-        self.memorable_max_words
-    }
-
-    #[must_use]
-    pub fn memorable_capitalize(&self) -> Option<bool> {
-        self.memorable_capitalize
-    }
-
-    #[must_use]
-    pub fn memorable_numbers(&self) -> Option<bool> {
-        self.memorable_numbers
     }
 }
 
@@ -204,19 +159,7 @@ impl OrganizationSettings {
 #[serde(rename_all = "PascalCase")]
 pub struct Organization {
     #[serde(default)]
-    can_update: bool,
+    pub can_update: bool,
     #[serde(default)]
-    settings: Option<OrganizationSettings>,
-}
-
-impl Organization {
-    #[must_use]
-    pub fn can_update(&self) -> bool {
-        self.can_update
-    }
-
-    #[must_use]
-    pub fn settings(&self) -> Option<&OrganizationSettings> {
-        self.settings.as_ref()
-    }
+    pub settings: Option<OrganizationSettings>,
 }

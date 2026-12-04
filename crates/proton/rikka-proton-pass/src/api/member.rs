@@ -8,49 +8,34 @@ use crate::identifier::ShareId;
 #[serde(rename_all = "PascalCase")]
 pub struct ShareMember {
     #[serde(rename = "ShareID")]
-    share_id: ShareId,
+    pub share_id: ShareId,
     #[serde(default)]
-    user_name: String,
+    pub user_name: String,
     #[serde(default)]
-    user_email: String,
+    pub user_email: String,
     #[serde(default)]
-    owner: Option<bool>,
+    pub owner: Option<bool>,
     #[serde(rename = "TargetType", default)]
-    target: ShareTarget,
+    pub target: ShareTarget,
     #[serde(rename = "TargetID", default)]
-    target_id: String,
+    pub target_id: String,
     #[serde(default)]
-    permission: i64,
+    pub permission: i64,
     #[serde(rename = "ShareRoleID", default)]
-    role_id: Option<String>,
+    pub role_id: Option<String>,
     #[serde(rename = "IsGroupShare", default)]
-    group_share: bool,
+    pub group_share: bool,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]
-    expire_time: Option<Timestamp>,
+    pub expire_time: Option<Timestamp>,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    create_time: Timestamp,
+    pub create_time: Timestamp,
 }
 
 impl ShareMember {
-    #[must_use]
-    pub fn share_id(&self) -> &ShareId {
-        &self.share_id
-    }
-
-    #[must_use]
-    pub fn user_name(&self) -> &str {
-        &self.user_name
-    }
-
-    #[must_use]
-    pub fn user_email(&self) -> &str {
-        &self.user_email
-    }
-
     #[must_use]
     pub fn is_owner(&self) -> bool {
         self.owner.unwrap_or_default()
@@ -59,31 +44,6 @@ impl ShareMember {
     #[must_use]
     pub fn role(&self) -> ShareRole {
         ShareRole::from_role_id(self.role_id.as_deref().unwrap_or_default(), self.is_owner())
-    }
-
-    #[must_use]
-    pub fn target(&self) -> ShareTarget {
-        self.target
-    }
-
-    #[must_use]
-    pub fn target_id(&self) -> &str {
-        &self.target_id
-    }
-
-    #[must_use]
-    pub fn permission(&self) -> i64 {
-        self.permission
-    }
-
-    #[must_use]
-    pub fn expire_time(&self) -> Option<Timestamp> {
-        self.expire_time
-    }
-
-    #[must_use]
-    pub fn create_time(&self) -> Timestamp {
-        self.create_time
     }
 }
 

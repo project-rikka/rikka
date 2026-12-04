@@ -23,203 +23,73 @@ wire_enum! {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationCta {
     #[serde(rename = "Text", default)]
-    text: String,
+    pub text: String,
     #[serde(rename = "Type", default)]
-    kind: String,
+    pub kind: String,
     #[serde(rename = "Ref", default)]
-    reference: String,
-}
-
-impl NotificationCta {
-    #[must_use]
-    pub fn text(&self) -> &str {
-        &self.text
-    }
-
-    #[must_use]
-    pub fn kind(&self) -> &str {
-        &self.kind
-    }
-
-    #[must_use]
-    pub fn reference(&self) -> &str {
-        &self.reference
-    }
+    pub reference: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct NotificationTheme {
     #[serde(default)]
-    background_image_url: String,
+    pub background_image_url: String,
     #[serde(default)]
-    content_image_url: String,
+    pub content_image_url: String,
     #[serde(rename = "ClosePromoTextColor", default)]
-    close_text_color: String,
-}
-
-impl NotificationTheme {
-    #[must_use]
-    pub fn background_image_url(&self) -> &str {
-        &self.background_image_url
-    }
-
-    #[must_use]
-    pub fn content_image_url(&self) -> &str {
-        &self.content_image_url
-    }
-
-    #[must_use]
-    pub fn close_text_color(&self) -> &str {
-        &self.close_text_color
-    }
+    pub close_text_color: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationPromo {
     #[serde(rename = "StartMinimized", default)]
-    start_minimized: bool,
+    pub start_minimized: bool,
     #[serde(rename = "ClosePromoText", default)]
-    close_text: String,
+    pub close_text: String,
     #[serde(rename = "MinimizedPromoText", default)]
-    minimized_text: String,
+    pub minimized_text: String,
     #[serde(rename = "LightThemeContents")]
-    light: NotificationTheme,
+    pub light: NotificationTheme,
     #[serde(rename = "DarkThemeContents")]
-    dark: NotificationTheme,
-}
-
-impl NotificationPromo {
-    #[must_use]
-    pub fn close_text(&self) -> &str {
-        &self.close_text
-    }
-
-    #[must_use]
-    pub fn minimized_text(&self) -> &str {
-        &self.minimized_text
-    }
-
-    #[must_use]
-    pub fn light(&self) -> &NotificationTheme {
-        &self.light
-    }
-
-    #[must_use]
-    pub fn dark(&self) -> &NotificationTheme {
-        &self.dark
-    }
+    pub dark: NotificationTheme,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct NotificationContent {
     #[serde(default)]
-    image_url: Option<String>,
+    pub image_url: Option<String>,
     #[serde(rename = "DisplayType", default)]
-    display: NotificationDisplay,
+    pub display: NotificationDisplay,
     #[serde(default)]
-    title: String,
+    pub title: String,
     #[serde(default)]
-    message: String,
+    pub message: String,
     #[serde(default)]
-    theme: Option<String>,
+    pub theme: Option<String>,
     #[serde(default)]
-    cta: Option<NotificationCta>,
+    pub cta: Option<NotificationCta>,
     #[serde(rename = "PromoContents", default)]
-    promo: Option<NotificationPromo>,
-}
-
-impl NotificationContent {
-    #[must_use]
-    pub fn image_url(&self) -> Option<&str> {
-        self.image_url.as_deref()
-    }
-
-    #[must_use]
-    pub fn display(&self) -> NotificationDisplay {
-        self.display
-    }
-
-    #[must_use]
-    pub fn title(&self) -> &str {
-        &self.title
-    }
-
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-
-    #[must_use]
-    pub fn theme(&self) -> Option<&str> {
-        self.theme.as_deref()
-    }
-
-    #[must_use]
-    pub fn cta(&self) -> Option<&NotificationCta> {
-        self.cta.as_ref()
-    }
-
-    #[must_use]
-    pub fn promo(&self) -> Option<&NotificationPromo> {
-        self.promo.as_ref()
-    }
+    pub promo: Option<NotificationPromo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Notification {
     #[serde(rename = "ID")]
-    id: NotificationId,
+    pub id: NotificationId,
     #[serde(rename = "NotificationKey", default)]
-    key: String,
+    pub key: String,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    start_time: Timestamp,
+    pub start_time: Timestamp,
     #[serde(default, with = "rikka_proton_api::unix_seconds::optional")]
-    end_time: Option<Timestamp>,
+    pub end_time: Option<Timestamp>,
     #[serde(default)]
-    state: NotificationState,
+    pub state: NotificationState,
     #[serde(default)]
-    priority: i64,
-    content: NotificationContent,
-}
-
-impl Notification {
-    #[must_use]
-    pub fn id(&self) -> &NotificationId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn key(&self) -> &str {
-        &self.key
-    }
-
-    #[must_use]
-    pub fn start_time(&self) -> Timestamp {
-        self.start_time
-    }
-
-    #[must_use]
-    pub fn end_time(&self) -> Option<Timestamp> {
-        self.end_time
-    }
-
-    #[must_use]
-    pub fn state(&self) -> NotificationState {
-        self.state
-    }
-
-    #[must_use]
-    pub fn priority(&self) -> i64 {
-        self.priority
-    }
-
-    #[must_use]
-    pub fn content(&self) -> &NotificationContent {
-        &self.content
-    }
+    pub priority: i64,
+    pub content: NotificationContent,
 }
 
 #[derive(Debug, Clone, Deserialize)]

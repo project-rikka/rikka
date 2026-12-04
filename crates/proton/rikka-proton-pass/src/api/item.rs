@@ -15,134 +15,47 @@ wire_enum! {
 #[serde(rename_all = "PascalCase")]
 pub struct ItemRevision {
     #[serde(rename = "ItemID")]
-    item_id: ItemId,
+    pub item_id: ItemId,
     #[serde(default)]
-    revision: i64,
+    pub revision: i64,
     #[serde(default)]
-    content_format_version: i32,
+    pub content_format_version: i32,
     #[serde(default)]
-    key_rotation: i64,
+    pub key_rotation: i64,
     #[serde(default)]
-    content: String,
+    pub content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    item_key: Option<String>,
+    pub item_key: Option<String>,
     #[serde(default)]
-    state: ItemState,
+    pub state: ItemState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    alias_email: Option<String>,
+    pub alias_email: Option<String>,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    create_time: Timestamp,
+    pub create_time: Timestamp,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    modify_time: Timestamp,
+    pub modify_time: Timestamp,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]
-    last_use_time: Option<Timestamp>,
+    pub last_use_time: Option<Timestamp>,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    revision_time: Timestamp,
+    pub revision_time: Timestamp,
     #[serde(default)]
-    pinned: bool,
+    pub pinned: bool,
     #[serde(
         default,
         with = "rikka_proton_api::unix_seconds::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pin_time: Option<Timestamp>,
+    pub pin_time: Option<Timestamp>,
     #[serde(default)]
-    flags: i64,
+    pub flags: i64,
     #[serde(default)]
-    share_count: i64,
+    pub share_count: i64,
     #[serde(rename = "FolderID", default, skip_serializing_if = "Option::is_none")]
-    folder_id: Option<FolderId>,
-}
-
-impl ItemRevision {
-    #[must_use]
-    pub fn item_id(&self) -> &ItemId {
-        &self.item_id
-    }
-
-    #[must_use]
-    pub fn revision(&self) -> i64 {
-        self.revision
-    }
-
-    #[must_use]
-    pub fn content_format_version(&self) -> i32 {
-        self.content_format_version
-    }
-
-    #[must_use]
-    pub fn key_rotation(&self) -> i64 {
-        self.key_rotation
-    }
-
-    #[must_use]
-    pub fn content(&self) -> &str {
-        &self.content
-    }
-
-    #[must_use]
-    pub fn item_key(&self) -> Option<&str> {
-        self.item_key.as_deref()
-    }
-
-    #[must_use]
-    pub fn state(&self) -> ItemState {
-        self.state
-    }
-
-    #[must_use]
-    pub fn alias_email(&self) -> Option<&str> {
-        self.alias_email.as_deref()
-    }
-
-    #[must_use]
-    pub fn create_time(&self) -> Timestamp {
-        self.create_time
-    }
-
-    #[must_use]
-    pub fn modify_time(&self) -> Timestamp {
-        self.modify_time
-    }
-
-    #[must_use]
-    pub fn last_use_time(&self) -> Option<Timestamp> {
-        self.last_use_time
-    }
-
-    #[must_use]
-    pub fn revision_time(&self) -> Timestamp {
-        self.revision_time
-    }
-
-    #[must_use]
-    pub fn is_pinned(&self) -> bool {
-        self.pinned
-    }
-
-    #[must_use]
-    pub fn pin_time(&self) -> Option<Timestamp> {
-        self.pin_time
-    }
-
-    #[must_use]
-    pub fn flags(&self) -> i64 {
-        self.flags
-    }
-
-    #[must_use]
-    pub fn share_count(&self) -> i64 {
-        self.share_count
-    }
-
-    #[must_use]
-    pub fn folder_id(&self) -> Option<&FolderId> {
-        self.folder_id.as_ref()
-    }
+    pub folder_id: Option<FolderId>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -168,9 +81,9 @@ pub(crate) struct UpdateItemRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ItemTarget {
     #[serde(rename = "ItemID")]
-    item_id: ItemId,
+    pub item_id: ItemId,
     #[serde(rename = "Revision")]
-    revision: i64,
+    pub revision: i64,
 }
 
 impl ItemTarget {
@@ -178,88 +91,36 @@ impl ItemTarget {
     pub fn new(item_id: ItemId, revision: i64) -> ItemTarget {
         ItemTarget { item_id, revision }
     }
-
-    #[must_use]
-    pub fn item_id(&self) -> &ItemId {
-        &self.item_id
-    }
-
-    #[must_use]
-    pub fn revision(&self) -> i64 {
-        self.revision
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct TrashedItem {
     #[serde(rename = "ItemID")]
-    item_id: ItemId,
+    pub item_id: ItemId,
     #[serde(default)]
-    revision: i64,
+    pub revision: i64,
     #[serde(default)]
-    state: ItemState,
+    pub state: ItemState,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    modify_time: Timestamp,
+    pub modify_time: Timestamp,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    revision_time: Timestamp,
+    pub revision_time: Timestamp,
     #[serde(default)]
-    flags: i64,
-}
-
-impl TrashedItem {
-    #[must_use]
-    pub fn item_id(&self) -> &ItemId {
-        &self.item_id
-    }
-
-    #[must_use]
-    pub fn revision(&self) -> i64 {
-        self.revision
-    }
-
-    #[must_use]
-    pub fn state(&self) -> ItemState {
-        self.state
-    }
-
-    #[must_use]
-    pub fn modify_time(&self) -> Timestamp {
-        self.modify_time
-    }
-
-    #[must_use]
-    pub fn revision_time(&self) -> Timestamp {
-        self.revision_time
-    }
-
-    #[must_use]
-    pub fn flags(&self) -> i64 {
-        self.flags
-    }
+    pub flags: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ItemLatestKey {
     #[serde(rename = "KeyRotation")]
-    rotation: i64,
+    pub rotation: i64,
     #[serde(rename = "Key")]
-    key: String,
+    pub key: String,
 }
 
 impl ItemLatestKey {
     pub(crate) fn new(rotation: i64, key: String) -> ItemLatestKey {
         ItemLatestKey { rotation, key }
-    }
-
-    #[must_use]
-    pub fn rotation(&self) -> i64 {
-        self.rotation
-    }
-
-    #[must_use]
-    pub fn key(&self) -> &str {
-        &self.key
     }
 }
 
@@ -373,54 +234,17 @@ pub(crate) struct MoveToFolderItem {
 #[serde(rename_all = "PascalCase")]
 pub struct MovedItem {
     #[serde(rename = "ItemID")]
-    item_id: ItemId,
+    pub item_id: ItemId,
     #[serde(default)]
-    revision: i64,
+    pub revision: i64,
     #[serde(default)]
-    state: ItemState,
+    pub state: ItemState,
     #[serde(default)]
-    flags: i64,
+    pub flags: i64,
     #[serde(rename = "FolderID", default, skip_serializing_if = "Option::is_none")]
-    folder_id: Option<FolderId>,
+    pub folder_id: Option<FolderId>,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    modify_time: Timestamp,
+    pub modify_time: Timestamp,
     #[serde(default, with = "rikka_proton_api::unix_seconds")]
-    revision_time: Timestamp,
-}
-
-impl MovedItem {
-    #[must_use]
-    pub fn item_id(&self) -> &ItemId {
-        &self.item_id
-    }
-
-    #[must_use]
-    pub fn revision(&self) -> i64 {
-        self.revision
-    }
-
-    #[must_use]
-    pub fn state(&self) -> ItemState {
-        self.state
-    }
-
-    #[must_use]
-    pub fn flags(&self) -> i64 {
-        self.flags
-    }
-
-    #[must_use]
-    pub fn folder_id(&self) -> Option<&FolderId> {
-        self.folder_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn modify_time(&self) -> Timestamp {
-        self.modify_time
-    }
-
-    #[must_use]
-    pub fn revision_time(&self) -> Timestamp {
-        self.revision_time
-    }
+    pub revision_time: Timestamp,
 }

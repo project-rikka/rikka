@@ -19,10 +19,10 @@ impl PassClient {
         let events = self.share_event_list(share, since).await?;
         self.apply_events(share, since, &events);
 
-        let latest_event = events.latest_event().clone();
-        let pending = events.is_pending();
-        let new_key_rotation = events.new_key_rotation();
-        let deleted = events.deleted_items().to_vec();
+        let latest_event = events.latest_event.clone();
+        let pending = events.pending;
+        let new_key_rotation = events.new_key_rotation;
+        let deleted = events.deleted_items.to_vec();
 
         let (updated_share, revisions) = events.into_parts();
         if let Some(rotation) = new_key_rotation {

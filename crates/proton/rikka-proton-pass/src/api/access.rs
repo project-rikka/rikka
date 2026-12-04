@@ -7,115 +7,43 @@ use crate::identifier::ShareId;
 #[serde(rename_all = "PascalCase")]
 pub struct PassPlan {
     #[serde(rename = "Type", default)]
-    kind: String,
+    pub kind: String,
     #[serde(default)]
-    internal_name: String,
+    pub internal_name: String,
     #[serde(default)]
-    display_name: String,
+    pub display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    vault_limit: Option<i64>,
+    pub vault_limit: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    alias_limit: Option<i64>,
+    pub alias_limit: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    totp_limit: Option<i64>,
+    pub totp_limit: Option<i64>,
     #[serde(default)]
-    hide_upgrade: bool,
+    pub hide_upgrade: bool,
     #[serde(
         default,
         with = "rikka_proton_api::unix_seconds::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    trial_end: Option<Timestamp>,
+    pub trial_end: Option<Timestamp>,
     #[serde(default)]
-    manage_alias: bool,
+    pub manage_alias: bool,
     #[serde(default)]
-    storage_allowed: bool,
+    pub storage_allowed: bool,
     #[serde(default)]
-    storage_used: i64,
+    pub storage_used: i64,
     #[serde(default)]
-    storage_quota: i64,
+    pub storage_quota: i64,
     #[serde(default)]
-    storage_max_file_size: i64,
+    pub storage_max_file_size: i64,
     #[serde(default)]
-    folder_allowed: bool,
+    pub folder_allowed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    folder_max_count: Option<i64>,
+    pub folder_max_count: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    folder_max_children: Option<i64>,
+    pub folder_max_children: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    folder_max_depth: Option<i64>,
-}
-
-impl PassPlan {
-    #[must_use]
-    pub fn kind(&self) -> &str {
-        &self.kind
-    }
-
-    #[must_use]
-    pub fn internal_name(&self) -> &str {
-        &self.internal_name
-    }
-
-    #[must_use]
-    pub fn display_name(&self) -> &str {
-        &self.display_name
-    }
-
-    #[must_use]
-    pub fn vault_limit(&self) -> Option<i64> {
-        self.vault_limit
-    }
-
-    #[must_use]
-    pub fn alias_limit(&self) -> Option<i64> {
-        self.alias_limit
-    }
-
-    #[must_use]
-    pub fn totp_limit(&self) -> Option<i64> {
-        self.totp_limit
-    }
-
-    #[must_use]
-    pub fn trial_end(&self) -> Option<Timestamp> {
-        self.trial_end
-    }
-
-    #[must_use]
-    pub fn storage_used(&self) -> i64 {
-        self.storage_used
-    }
-
-    #[must_use]
-    pub fn storage_quota(&self) -> i64 {
-        self.storage_quota
-    }
-
-    #[must_use]
-    pub fn storage_max_file_size(&self) -> i64 {
-        self.storage_max_file_size
-    }
-
-    #[must_use]
-    pub fn allows_folders(&self) -> bool {
-        self.folder_allowed
-    }
-
-    #[must_use]
-    pub fn folder_max_count(&self) -> Option<i64> {
-        self.folder_max_count
-    }
-
-    #[must_use]
-    pub fn folder_max_children(&self) -> Option<i64> {
-        self.folder_max_children
-    }
-
-    #[must_use]
-    pub fn folder_max_depth(&self) -> Option<i64> {
-        self.folder_max_depth
-    }
+    pub folder_max_depth: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
@@ -133,69 +61,25 @@ pub struct UserData {
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    default_share: Option<ShareId>,
+    pub default_share: Option<ShareId>,
     #[serde(rename = "AliasSyncEnabled", default)]
-    alias_sync: bool,
+    pub alias_sync: bool,
     #[serde(rename = "PendingAliasToSync", default)]
-    pending_aliases: i64,
-}
-
-impl UserData {
-    #[must_use]
-    pub fn default_share(&self) -> Option<&ShareId> {
-        self.default_share.as_ref()
-    }
-
-    #[must_use]
-    pub fn pending_aliases(&self) -> i64 {
-        self.pending_aliases
-    }
+    pub pending_aliases: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct UserAccess {
-    plan: PassPlan,
+    pub plan: PassPlan,
     #[serde(default)]
-    monitor: MonitorState,
+    pub monitor: MonitorState,
     #[serde(default)]
-    pending_invites: i64,
+    pub pending_invites: i64,
     #[serde(default)]
-    waiting_new_user_invites: i64,
+    pub waiting_new_user_invites: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    min_version_upgrade: Option<String>,
+    pub min_version_upgrade: Option<String>,
     #[serde(default)]
-    user_data: UserData,
-}
-
-impl UserAccess {
-    #[must_use]
-    pub fn plan(&self) -> &PassPlan {
-        &self.plan
-    }
-
-    #[must_use]
-    pub fn monitor(&self) -> MonitorState {
-        self.monitor
-    }
-
-    #[must_use]
-    pub fn pending_invites(&self) -> i64 {
-        self.pending_invites
-    }
-
-    #[must_use]
-    pub fn waiting_new_user_invites(&self) -> i64 {
-        self.waiting_new_user_invites
-    }
-
-    #[must_use]
-    pub fn min_version_upgrade(&self) -> Option<&str> {
-        self.min_version_upgrade.as_deref()
-    }
-
-    #[must_use]
-    pub fn user_data(&self) -> &UserData {
-        &self.user_data
-    }
+    pub user_data: UserData,
 }

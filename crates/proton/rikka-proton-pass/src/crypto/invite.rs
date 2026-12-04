@@ -39,7 +39,7 @@ pub(crate) fn decrypt_invite_key(
     inviter_keys: &[PublicKey],
     key: &InviteKey,
 ) -> Result<EncryptionKey> {
-    let message = decode_base64("invite key", key.key())?;
+    let message = decode_base64("invite key", &key.key)?;
     let decrypted = pgp
         .decrypt()
         .with_ring(invited.ring())
@@ -69,10 +69,7 @@ pub(crate) fn reencrypt_for_account(
         .map(|key| {
             let decrypted = decrypt_invite_key(pgp, invited, inviter, inviter_keys, key)?;
 
-            Ok(InviteKey::new(
-                key.rotation(),
-                decrypted.wrap(pgp, account)?,
-            ))
+            Ok(InviteKey::new(key.rotation, decrypted.wrap(pgp, account)?))
         })
         .collect()
 }

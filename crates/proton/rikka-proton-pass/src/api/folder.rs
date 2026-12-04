@@ -6,60 +6,23 @@ use crate::identifier::{FolderId, VaultId};
 #[serde(rename_all = "PascalCase")]
 pub struct FolderResponse {
     #[serde(rename = "FolderID")]
-    folder_id: FolderId,
+    pub folder_id: FolderId,
     #[serde(rename = "VaultID", default)]
-    vault_id: VaultId,
+    pub vault_id: VaultId,
     #[serde(
         rename = "ParentFolderID",
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    parent_folder_id: Option<FolderId>,
+    pub parent_folder_id: Option<FolderId>,
     #[serde(default)]
-    key_rotation: i64,
+    pub key_rotation: i64,
     #[serde(default)]
-    folder_key: String,
+    pub folder_key: String,
     #[serde(default)]
-    content_format_version: i32,
+    pub content_format_version: i32,
     #[serde(default)]
-    content: String,
-}
-
-impl FolderResponse {
-    #[must_use]
-    pub fn folder_id(&self) -> &FolderId {
-        &self.folder_id
-    }
-
-    #[must_use]
-    pub fn vault_id(&self) -> &VaultId {
-        &self.vault_id
-    }
-
-    #[must_use]
-    pub fn parent_folder_id(&self) -> Option<&FolderId> {
-        self.parent_folder_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn key_rotation(&self) -> i64 {
-        self.key_rotation
-    }
-
-    #[must_use]
-    pub fn folder_key(&self) -> &str {
-        &self.folder_key
-    }
-
-    #[must_use]
-    pub fn content_format_version(&self) -> i32 {
-        self.content_format_version
-    }
-
-    #[must_use]
-    pub fn content(&self) -> &str {
-        &self.content
-    }
+    pub content: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

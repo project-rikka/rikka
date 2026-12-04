@@ -17,28 +17,28 @@ impl PendingGroupInvite {
 
     #[must_use]
     pub fn token(&self) -> &InviteToken {
-        self.response.token()
+        &self.response.token
     }
 
     #[must_use]
     pub fn group_id(&self) -> &GroupId {
-        self.response.group_id()
+        &self.response.group_id
     }
 
     #[must_use]
     pub fn inviter_email(&self) -> &str {
-        self.response.inviter_email()
+        &self.response.inviter_email
     }
 
     #[must_use]
     pub fn target(&self) -> ShareTarget {
-        self.response.target()
+        self.response.target
     }
 
     #[must_use]
     pub fn item_id(&self) -> Option<ItemId> {
-        match self.response.target() {
-            ShareTarget::Item => Some(ItemId::from(self.response.target_id())),
+        match self.response.target {
+            ShareTarget::Item => Some(ItemId::from(self.response.target_id.as_str())),
             _ => None,
         }
     }
@@ -50,22 +50,28 @@ impl PendingGroupInvite {
 
     #[must_use]
     pub fn member_count(&self) -> Option<i64> {
-        self.response.vault_data().map(|data| data.member_count())
+        self.response
+            .vault_data
+            .as_ref()
+            .map(|data| data.member_count)
     }
 
     #[must_use]
     pub fn item_count(&self) -> Option<i64> {
-        self.response.vault_data().map(|data| data.item_count())
+        self.response
+            .vault_data
+            .as_ref()
+            .map(|data| data.item_count)
     }
 
     #[must_use]
     pub fn is_group_owner(&self) -> bool {
-        self.response.is_group_owner()
+        self.response.group_owner
     }
 
     #[must_use]
     pub fn create_time(&self) -> jiff::Timestamp {
-        self.response.create_time()
+        self.response.create_time
     }
 
     #[must_use]

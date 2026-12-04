@@ -7,28 +7,11 @@ use crate::identifier::{ChunkId, FileId};
 #[serde(rename_all = "PascalCase")]
 pub struct FileChunk {
     #[serde(rename = "ChunkID")]
-    id: ChunkId,
+    pub id: ChunkId,
     #[serde(default)]
-    index: usize,
+    pub index: usize,
     #[serde(default)]
-    size: u64,
-}
-
-impl FileChunk {
-    #[must_use]
-    pub fn id(&self) -> &ChunkId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn index(&self) -> usize {
-        self.index
-    }
-
-    #[must_use]
-    pub fn size(&self) -> u64 {
-        self.size
-    }
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

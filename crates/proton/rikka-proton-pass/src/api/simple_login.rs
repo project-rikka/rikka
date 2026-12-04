@@ -6,125 +6,60 @@ use crate::identifier::PendingAliasId;
 #[serde(rename_all = "PascalCase")]
 pub struct AliasSyncStatus {
     #[serde(default)]
-    enabled: bool,
+    pub enabled: bool,
     #[serde(default)]
-    pending_alias_count: i64,
-}
-
-impl AliasSyncStatus {
-    #[must_use]
-    pub fn pending_alias_count(&self) -> i64 {
-        self.pending_alias_count
-    }
+    pub pending_alias_count: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingAlias {
     #[serde(rename = "PendingAliasID")]
-    id: PendingAliasId,
+    pub id: PendingAliasId,
     #[serde(rename = "AliasEmail", default)]
-    email: String,
+    pub email: String,
     #[serde(rename = "AliasNote", default)]
-    note: String,
-}
-
-impl PendingAlias {
-    #[must_use]
-    pub fn id(&self) -> &PendingAliasId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn email(&self) -> &str {
-        &self.email
-    }
-
-    #[must_use]
-    pub fn note(&self) -> &str {
-        &self.note
-    }
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AliasDomain {
     #[serde(rename = "Domain", default)]
-    domain: String,
+    pub domain: String,
     #[serde(rename = "IsCustom", default)]
-    custom: bool,
+    pub custom: bool,
     #[serde(rename = "IsPremium", default)]
-    premium: bool,
+    pub premium: bool,
     #[serde(rename = "MXVerified", default)]
-    mx_verified: bool,
+    pub mx_verified: bool,
     #[serde(rename = "IsDefault", default)]
-    default: bool,
-}
-
-impl AliasDomain {
-    #[must_use]
-    pub fn domain(&self) -> &str {
-        &self.domain
-    }
+    pub default: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AliasSettings {
     #[serde(rename = "DefaultAliasDomain", default)]
-    default_alias_domain: Option<String>,
+    pub default_alias_domain: Option<String>,
     #[serde(rename = "DefaultMailboxID", default)]
-    default_mailbox_id: i64,
-}
-
-impl AliasSettings {
-    #[must_use]
-    pub fn default_alias_domain(&self) -> Option<&str> {
-        self.default_alias_domain.as_deref()
-    }
-
-    #[must_use]
-    pub fn default_mailbox_id(&self) -> i64 {
-        self.default_mailbox_id
-    }
+    pub default_mailbox_id: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct UserMailbox {
     #[serde(rename = "MailboxID")]
-    id: i64,
+    pub id: i64,
     #[serde(default)]
-    email: String,
+    pub email: String,
     #[serde(default)]
-    pending_email: Option<String>,
+    pub pending_email: Option<String>,
     #[serde(default)]
-    verified: bool,
+    pub verified: bool,
     #[serde(rename = "IsDefault", default)]
-    default: bool,
+    pub default: bool,
     #[serde(default)]
-    alias_count: i64,
+    pub alias_count: i64,
     #[serde(rename = "CanBeEdited", default)]
-    editable: Option<bool>,
-}
-
-impl UserMailbox {
-    #[must_use]
-    pub fn id(&self) -> i64 {
-        self.id
-    }
-
-    #[must_use]
-    pub fn email(&self) -> &str {
-        &self.email
-    }
-
-    #[must_use]
-    pub fn pending_email(&self) -> Option<&str> {
-        self.pending_email.as_deref()
-    }
-
-    #[must_use]
-    pub fn alias_count(&self) -> i64 {
-        self.alias_count
-    }
+    pub editable: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

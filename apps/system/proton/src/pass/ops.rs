@@ -10,7 +10,7 @@ use proton_vaults::{
 };
 use rikka_app::prelude::*;
 use rikka_proton_api::offload;
-use rikka_proton_pass::{AliasOptions, ItemId, ShareId, UserEventFolder, UserEvents};
+use rikka_proton_pass::{AliasOptions, ItemId, ShareId, UserEvents};
 
 use crate::pass::Pass;
 use crate::pass::history::History;
@@ -405,15 +405,15 @@ impl Pass {
         let unknown = changed_shares
             .iter()
             .any(|share| self.vaults.vault(share).is_none());
-        if events.is_full_refresh() || unknown {
+        if events.full_refresh || unknown {
             self.refresh();
             return;
         }
         let filed: BTreeSet<&ShareId> = events
-            .folders_updated()
+            .folders_updated
             .iter()
-            .chain(events.folders_deleted())
-            .map(UserEventFolder::share_id)
+            .chain(&events.folders_deleted)
+            .map(|folder| &folder.share_id)
             .collect();
         if changed_shares.is_empty() {
             skip_view();

@@ -88,7 +88,7 @@ impl PassClient {
         };
         match cached
             .iter_mut()
-            .find(|cached| cached.share_id() == share.share_id())
+            .find(|cached| cached.share_id == share.share_id)
         {
             Some(cached) => *cached = share.clone(),
             None => cached.push(share.clone()),
@@ -107,7 +107,7 @@ impl PassClient {
         let cached = self.cache()?.get(&SHARE_KEYS, share.as_str())?;
         rotations
             .iter()
-            .all(|rotation| cached.iter().any(|key| key.rotation() == *rotation))
+            .all(|rotation| cached.iter().any(|key| key.rotation == *rotation))
             .then_some(cached)
     }
 
@@ -136,7 +136,7 @@ impl PassClient {
     }
 
     pub(crate) fn apply_events(&self, share: &ShareId, since: &EventId, events: &ShareEventList) {
-        if let Some(updated) = events.updated_share() {
+        if let Some(updated) = events.updated_share.as_ref() {
             self.cache_share(updated);
         }
         let Some(cache) = self.cache() else {
@@ -149,7 +149,7 @@ impl PassClient {
             return;
         }
         apply_to_revisions(&mut cached.revisions, events);
-        cached.event = Some(events.latest_event().clone());
+        cached.event = Some(events.latest_event.clone());
         cache.put(&ITEMS, share.as_str(), cached);
     }
 
@@ -158,7 +158,7 @@ impl PassClient {
             return;
         };
         if let Some(mut cached) = self.stored_shares() {
-            cached.retain(|cached| cached.share_id() != share);
+            cached.retain(|cached| &cached.share_id != share);
             cache.put(&SHARES, SINGLETON_ID, cached);
         }
         let mut batch = cache.batch();
@@ -194,15 +194,15 @@ impl PassClient {
     ) -> Result<Vec<ItemRevision>> {
         loop {
             let events = self.share_event_list(share, &event).await?;
-            if let Some(rotation) = events.new_key_rotation() {
+            if let Some(rotation) = events.new_key_rotation {
                 self.share_keys_for_rotations(share, &[rotation]).await?;
             }
-            if let Some(updated) = events.updated_share() {
+            if let Some(updated) = events.updated_share.as_ref() {
                 self.cache_share(updated);
             }
             apply_to_revisions(&mut revisions, &events);
-            event = events.latest_event().clone();
-            if !events.is_pending() {
+            event = events.latest_event.clone();
+            if !events.pending {
                 break;
             }
         }
@@ -213,11 +213,11 @@ impl PassClient {
 }
 
 fn apply_to_revisions(revisions: &mut Vec<ItemRevision>, events: &ShareEventList) {
-    revisions.retain(|revision| !events.deleted_items().contains(revision.item_id()));
-    for updated in events.updated_items() {
+    revisions.retain(|revision| !events.deleted_items.contains(&revision.item_id));
+    for updated in &events.updated_items {
         match revisions
             .iter_mut()
-            .find(|cached| cached.item_id() == updated.item_id())
+            .find(|cached| cached.item_id == updated.item_id)
         {
             Some(cached) => *cached = updated.clone(),
             None => revisions.push(updated.clone()),

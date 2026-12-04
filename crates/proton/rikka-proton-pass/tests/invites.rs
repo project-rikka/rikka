@@ -216,8 +216,8 @@ async fn new_user_invite_confirm_requires_signature() {
         .share_invites(&fixture.share())
         .await
         .unwrap();
-    let pending = invites.new_user_invites();
-    assert_eq!(pending[0].state(), NewUserInviteState::Ready);
+    let pending = &invites.new_user_invites;
+    assert_eq!(pending[0].state, NewUserInviteState::Ready);
 
     fixture
         .client

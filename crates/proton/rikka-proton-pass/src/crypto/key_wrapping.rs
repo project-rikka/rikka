@@ -83,10 +83,10 @@ impl ShareKey {
         share: &ShareId,
         key: &ShareKeyResponse,
     ) -> Result<ShareKey> {
-        let message = decode_base64("share key", key.key())?;
+        let message = decode_base64("share key", &key.key)?;
 
         Ok(ShareKey::new(
-            key.rotation(),
+            key.rotation,
             EncryptionKey::unwrap(pgp, keys, share, message)?,
         ))
     }
@@ -98,10 +98,10 @@ impl ShareKey {
         group_keys: &[PublicKey],
         key: &ShareKeyResponse,
     ) -> Result<ShareKey> {
-        let message = decode_base64("share key", key.key())?;
+        let message = decode_base64("share key", &key.key)?;
 
         Ok(ShareKey::new(
-            key.rotation(),
+            key.rotation,
             EncryptionKey::unwrap_from_group(pgp, keys, share, group_keys, message)?,
         ))
     }

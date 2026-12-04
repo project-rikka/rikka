@@ -55,7 +55,7 @@ impl PassClient {
 
     pub(crate) async fn latest_share_key(&self, share: &ShareId) -> Result<ShareKey> {
         let response = self.share_response(share).await?;
-        let keys = match response.content_key_rotation() {
+        let keys = match response.content_key_rotation {
             Some(rotation) => self.share_keys_for_rotations(share, &[rotation]).await?,
             None => self.refresh_share_keys(share).await?,
         };
@@ -79,8 +79,7 @@ impl PassClient {
             .send_field_or_default("Shares")
             .await?;
         for share in &envelope {
-            self.keyring
-                .set_share_group(share.share_id(), share.group());
+            self.keyring.set_share_group(&share.share_id, share.group());
         }
         self.cache_shares(&envelope);
 
@@ -94,7 +93,7 @@ impl PassClient {
             .send_field("Share")
             .await?;
         self.keyring
-            .set_share_group(envelope.share_id(), envelope.group());
+            .set_share_group(&envelope.share_id, envelope.group());
         self.cache_share(&envelope);
 
         Ok(envelope)
@@ -102,15 +101,16 @@ impl PassClient {
 
     pub(crate) async fn decrypt_share(&self, response: ShareResponse) -> Result<Share> {
         self.keyring
-            .set_share_group(response.share_id(), response.group());
+            .set_share_group(&response.share_id, response.group());
 
-        let (Some(content), Some(rotation)) = (response.content(), response.content_key_rotation())
+        let (Some(content), Some(rotation)) =
+            (response.content.as_deref(), response.content_key_rotation)
         else {
             return Ok(Share::new(response, None));
         };
 
         let Some(key) = self
-            .share_keys_for_rotations(response.share_id(), &[rotation])
+            .share_keys_for_rotations(&response.share_id, &[rotation])
             .await?
             .get(rotation)
             .cloned()
@@ -160,7 +160,7 @@ impl PassClient {
         }
         let cached = self
             .stored_shares()
-            .and_then(|shares| shares.into_iter().find(|cached| cached.share_id() == share));
+            .and_then(|shares| shares.into_iter().find(|cached| &cached.share_id == share));
         match cached {
             Some(cached) => {
                 self.keyring.set_share_group(share, cached.group());

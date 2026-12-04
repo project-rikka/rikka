@@ -19,36 +19,36 @@ impl Share {
 
     #[must_use]
     pub fn id(&self) -> &ShareId {
-        self.response.share_id()
+        &self.response.share_id
     }
 
     #[must_use]
     pub fn vault_id(&self) -> &VaultId {
-        self.response.vault_id()
+        &self.response.vault_id
     }
 
     #[must_use]
     pub fn address_id(&self) -> &AddressId {
-        self.response.address_id()
+        &self.response.address_id
     }
 
     #[must_use]
     pub fn target(&self) -> ShareTarget {
-        self.response.target()
+        self.response.target
     }
 
     #[must_use]
     pub fn item_id(&self) -> Option<ItemId> {
-        match self.response.target() {
-            ShareTarget::Item => Some(ItemId::from(self.response.target_id())),
+        match self.response.target {
+            ShareTarget::Item => Some(ItemId::from(self.response.target_id.as_str())),
             _ => None,
         }
     }
 
     #[must_use]
     pub fn folder_id(&self) -> Option<FolderId> {
-        match self.response.target() {
-            ShareTarget::Folder => Some(FolderId::from(self.response.target_id())),
+        match self.response.target {
+            ShareTarget::Folder => Some(FolderId::from(self.response.target_id.as_str())),
             _ => None,
         }
     }
@@ -70,12 +70,12 @@ impl Share {
 
     #[must_use]
     pub fn is_owner(&self) -> bool {
-        self.response.is_owner()
+        self.response.owner
     }
 
     #[must_use]
     pub fn key_rotation(&self) -> Option<i64> {
-        self.response.content_key_rotation()
+        self.response.content_key_rotation
     }
 
     #[must_use]

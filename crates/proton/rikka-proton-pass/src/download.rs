@@ -57,7 +57,7 @@ impl Download {
         chunks: &[FileChunk],
     ) -> Download {
         let mut chunks = chunks.to_vec();
-        chunks.sort_by_key(FileChunk::index);
+        chunks.sort_by_key(|chunk| chunk.index);
 
         Download {
             api,
@@ -80,7 +80,7 @@ impl Download {
 
         stream::iter(chunks)
             .map(move |chunk| {
-                let (api, path, key) = (api.clone(), route.path(chunk.id()), key.clone());
+                let (api, path, key) = (api.clone(), route.path(&chunk.id), key.clone());
                 async move {
                     let sealed = api
                         .get(path)
@@ -93,7 +93,7 @@ impl Download {
                         crate::crypto::file::decrypt_chunk(
                             &key,
                             &sealed,
-                            chunk.index(),
+                            chunk.index,
                             total,
                             version,
                         )

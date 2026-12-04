@@ -66,17 +66,17 @@ pub(crate) fn reencrypt_key(key: &FolderKey, parent: &RotatedKey) -> Result<Fold
 }
 
 pub(crate) fn decrypt_key(parent: &EncryptionKey, folder: &FolderResponse) -> Result<FolderKey> {
-    let sealed = decode_base64("folder key", folder.folder_key())?;
+    let sealed = decode_base64("folder key", &folder.folder_key)?;
     let decrypted = parent.open(sealed, &EncryptionTag::FolderKey)?;
 
     Ok(FolderKey::new(
-        folder.key_rotation(),
+        folder.key_rotation,
         EncryptionKey::from_bytes(decrypted)?,
     ))
 }
 
 pub(crate) fn decrypt_content(key: &FolderKey, folder: &FolderResponse) -> Result<Folder> {
-    let sealed = decode_base64("folder content", folder.content())?;
+    let sealed = decode_base64("folder content", &folder.content)?;
     let decrypted = key.key().open(sealed, &EncryptionTag::FolderContent)?;
 
     Folder::decode(&decrypted)
