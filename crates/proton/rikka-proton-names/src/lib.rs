@@ -34,19 +34,6 @@ pub fn numbered_local_name(name: &str, number: u32) -> String {
     numbered(stem, number, extension)
 }
 
-#[must_use]
-pub fn fitted_name(name: &str) -> String {
-    if name.len() <= NAME_LIMIT {
-        return name.to_owned();
-    }
-    let (stem, extension) = kept_extension(name);
-    let stem = cut(stem, stem_room(extension));
-    match extension {
-        "" => stem.to_owned(),
-        extension => format!("{stem}.{extension}"),
-    }
-}
-
 fn stem_room(extension: &str) -> usize {
     match extension {
         "" => NAME_LIMIT,
