@@ -27,13 +27,12 @@ rikka_test(
 )
 
 rikka_test(
-    name = "machine",
+    name = "gecko",
     compile_data = [
         "tests/fixtures/hostile.html",
         "tests/fixtures/news.html",
     ],
     gecko = True,
-    machine = True,
     deps = [
         ":browser-reader",
         "//crates/graphics/rikka-picture",
