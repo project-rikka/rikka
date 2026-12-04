@@ -20,6 +20,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-text-shape",
+        "//crates/foundation/rikka-test-property",
         "//crates/text/rikka-test-fonts",
         "//crates/text/rikka-text-font",
         "//crates/text/rikka-text-unicode",

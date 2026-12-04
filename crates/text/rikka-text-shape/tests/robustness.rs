@@ -1,18 +1,11 @@
+use rikka_test_property::Property;
 use rikka_text_font::{FontFile, Tag};
 
 use crate::support::{Request, shape_with};
 use rikka_test_fonts::loaded_font;
 
-struct Corruptor(u64);
-
-impl Corruptor {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-}
+const CASES: usize = 40;
+const EDITS: std::ops::RangeInclusive<usize> = 1..=24;
 
 fn table_ranges(data: &[u8], tags: &[&[u8; 4]]) -> Vec<std::ops::Range<usize>> {
     let file = FontFile::new(data).unwrap();
@@ -26,32 +19,36 @@ fn table_ranges(data: &[u8], tags: &[&[u8; 4]]) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
-fn corrupt_and_shape(
-    original: &[u8],
-    tables: &[&[u8; 4]],
-    text: &str,
-    seed: u64,
-    request: &Request<'_>,
-) {
-    let ranges = table_ranges(original, tables);
-    let mut corruptor = Corruptor(seed | 1);
-    for _ in 0..60 {
-        let mut data = original.to_vec();
-        for _ in 0..24 {
-            let range = &ranges[corruptor.next() as usize % ranges.len()];
-            let at = range.start + corruptor.next() as usize % range.len().max(1);
-            data[at] = corruptor.next() as u8;
-        }
-        if FontFile::new(&data).and_then(|file| file.face(0)).is_err() {
-            continue;
-        }
-        shape_with(data.leak(), text, request);
-    }
+fn corrupt_and_shape(original: &[u8], tables: &[&[u8; 4]], text: &str, request: &Request<'_>) {
+    let ranges: Vec<_> = table_ranges(original, tables)
+        .into_iter()
+        .filter(|range| !range.is_empty())
+        .collect();
+    Property::new().cases(CASES).check(
+        |source| {
+            source.vec(EDITS, |source| {
+                let range = source.pick(&ranges);
+                (
+                    range.start + source.below(range.len()),
+                    source.int::<u8>(..),
+                )
+            })
+        },
+        |edits| {
+            let mut data = original.to_vec();
+            for (at, byte) in edits {
+                data[at] = byte;
+            }
+            if FontFile::new(&data).and_then(|file| file.face(0)).is_ok() {
+                shape_with(data.leak(), text, request);
+            }
+        },
+    );
 }
 
 #[test]
 fn corrupted_layout_never_panics_in_shapers() {
-    for (seed, (file_name, text)) in [
+    for (file_name, text) in [
         ("NotoSans.ttf", "office affluent AVATAR é ñ 1/2"),
         ("NotoNaskhArabic.ttf", "بِسْمِ ٱللَّٰهِ ٱلرَّحْمَٰنِ لا"),
         ("NotoNastaliqUrdu.ttf", "پاکستان زندہ باد"),
@@ -61,15 +58,11 @@ fn corrupted_layout_never_panics_in_shapers() {
         ("NotoSansMyanmar.ttf", "သင်္ဘော ကြွ \u{103C}"),
         ("NotoSansJavanese.ttf", "ꦲꦏ꧀ꦱꦫ ꦏꦿꦺ ꦁꦏ"),
         ("NotoSerifTibetan.ttf", "བསྒྲུབས་ ཧཱུྃ \u{F71}"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    ] {
         corrupt_and_shape(
             loaded_font(file_name),
             &[b"GSUB", b"GPOS", b"GDEF", b"cmap", b"hmtx"],
             text,
-            7 + 4 * seed as u64,
             &Request::default(),
         );
     }
