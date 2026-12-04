@@ -1,7 +1,7 @@
 use rikka_types::{Point, Rect, RoundedRect};
 use smallvec::SmallVec;
 
-use crate::scene::dirt::SHIFTED;
+use crate::scene::dirt::{LAYER, SHIFTED};
 use crate::scene::node::{GroupClip, GroupId, LayerId, Node, NodeId};
 use crate::scene::scene_impl::Scene;
 use crate::scene::slab::Slab;
@@ -263,9 +263,9 @@ impl Scene {
         if was_within != parent {
             self.relink_layer(id, was_within, parent);
             self.restack_layer(id);
-            self.journal.restacked_layers = true;
+            self.mark_restacked(id);
         } else if shows(was) != shows(opacity) {
-            self.journal.restacked_layers = true;
+            self.mark_restacked(id);
         } else {
             self.journal.faded_layers = true;
         }
@@ -313,11 +313,15 @@ impl Scene {
     }
 
     pub fn remove_layer(&mut self, id: LayerId) {
-        let Some(layer) = self.layers.remove(id.index, id.generation) else {
+        if self.layers.get(id.index, id.generation).is_none() {
             return;
-        };
+        }
+        self.mark_restacked(id);
+        let layer = self
+            .layers
+            .remove(id.index, id.generation)
+            .expect("layer exists");
         self.journal.gone_layers.push(id);
-        self.journal.restacked_layers = true;
         self.faded -= usize::from(fades(layer.opacity));
         self.damage.add(layer.bounds);
         self.restack_layer(id);
@@ -358,6 +362,26 @@ impl Scene {
 
     fn layer_member_bounds(&self, target: LayerId) -> Rect {
         let mut bounds = Rect::ZERO;
+        self.visit_layer_members(target, |_, node| {
+            if node.paints() {
+                extend_union(&mut bounds, self.bounds_of(node));
+            }
+        });
+        bounds
+    }
+
+    fn mark_restacked(&mut self, target: LayerId) {
+        self.journal.restacked_layers = true;
+        let mut members = std::mem::take(&mut self.restacking);
+        self.visit_layer_members(target, |id, _| members.push(id));
+        for &id in &members {
+            self.mark(id, LAYER);
+        }
+        members.clear();
+        self.restacking = members;
+    }
+
+    fn visit_layer_members(&self, target: LayerId, mut visit: impl FnMut(NodeId, &Node)) {
         let mut pending: SmallVec<[(LayerId, usize); 8]> = SmallVec::new();
         pending.push((target, 1));
         while let Some((layer, depth)) = pending.pop() {
@@ -372,13 +396,12 @@ impl Scene {
                 if let Some(node) = self
                     .nodes
                     .get(member.index, member.generation)
-                    .filter(|node| node.layer == Some(layer) && node.paints())
+                    .filter(|node| node.layer == Some(layer))
                 {
-                    extend_union(&mut bounds, self.bounds_of(node));
+                    visit(*member, node);
                 }
             }
         }
-        bounds
     }
 
     pub(super) fn join_layer(&mut self, id: NodeId, layer: Option<LayerId>) {

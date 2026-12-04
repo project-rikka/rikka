@@ -4,7 +4,7 @@ mod prepare_retained;
 mod sources;
 
 use crate::draw::arena::Span;
-use crate::draw::chunks::{Run, Segment};
+use crate::draw::chunks::{Chunk, Run, Segment};
 use crate::draw::emit::{emit_node, glass_instance, shown_band};
 use crate::draw::fades::Fades;
 use crate::draw::instance::GpuInstance;
@@ -38,6 +38,10 @@ pub(crate) struct Batcher {
     rows: Vec<(f32, f32, bool)>,
     scratch: Vec<GpuInstance>,
     fades: Fades,
+    local_chunks: Vec<Chunk>,
+    local_segments: Vec<Segment>,
+    surface: Vec<bool>,
+    spliced: Vec<Segment>,
 }
 
 impl Batcher {

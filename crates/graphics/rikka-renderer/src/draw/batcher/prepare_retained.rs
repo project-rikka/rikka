@@ -1,20 +1,21 @@
+use std::ops::Range;
 use std::sync::Arc;
 
 use rikka_types::Point;
 
 use crate::draw::arena::Span;
-use crate::draw::chunks::{Run, Segment, too_scattered};
+use crate::draw::chunks::{Chunk, Run, Segment, too_scattered};
 use crate::draw::emit::{
     Band, ahead_band, collect_ahead_keys, emit_node, glass_instance, resident_band, shown_band,
 };
-use crate::draw::fades::{reframe, update_fades};
+use crate::draw::fades::{Fades, reframe, update_fades};
 use crate::draw::groups::GroupTables;
 use crate::draw::instance::{GpuGroupClip, GpuInstance, KIND_TEXTURED};
 use crate::draw::retained::{RetainedBatch, SceneCache, UNPLACED};
 use crate::draw::shown::VisibilityTable;
 use crate::draw::zooms::{Phase, Zooms};
 use crate::scene::{
-    BOUNDS, CONTENT, Dirt, LAYER, MOVED, NEW, Node, NodeId, SHIFTED, SHOWN, Scene, Shape,
+    BOUNDS, CONTENT, Dirt, INVISIBLE, LAYER, MOVED, NEW, Node, NodeId, SHIFTED, SHOWN, Scene, Shape,
 };
 use crate::text::atlas::AtlasKey;
 use rikka_gpu::error::Result;
@@ -40,7 +41,23 @@ struct Emission {
 struct Applied {
     walked: usize,
     restructure: bool,
+    restacked: bool,
 }
+
+#[derive(Clone, Copy)]
+enum Layout {
+    Kept,
+    Local(usize),
+    Whole,
+}
+
+struct Splice {
+    nodes: Range<usize>,
+    chunks: Range<usize>,
+    from_start: bool,
+}
+
+const PLACED_SLACK: usize = 1024;
 
 fn pack(scene: &Scene, retained: &mut RetainedBatch) {
     let RetainedBatch { slots, arena, .. } = retained;
@@ -117,7 +134,8 @@ impl Batcher {
         }
         let (retained, changes) = cache.split(sources.owner, scene.id());
         let fresh = !retained.built;
-        let mut restructure = fresh || changes.resequenced || changes.restacked_layers;
+        let mut restructure = fresh || changes.resequenced;
+        let mut restacked = changes.restacked_layers;
         self.open_frame(retained);
         self.remove_nodes(retained, &changes.removed);
         if fresh {
@@ -126,6 +144,7 @@ impl Batcher {
         let applied = self.apply_changes(scene, retained, &changes.nodes);
         let mut walked = applied.walked;
         restructure |= applied.restructure;
+        restacked |= applied.restacked;
         self.requeue_relisted(scene, retained, sources.book);
         self.queue_zoom_ticks(scene, retained, zooms);
 
@@ -142,15 +161,28 @@ impl Batcher {
             sources.atlas.lock().release(&self.dropped);
         }
 
-        if !restructure {
-            restructure = !self.place_inserted(scene, retained);
-        }
+        let layout = match (restructure, restacked) {
+            (true, _) => Layout::Whole,
+            (false, true) => self
+                .relayout_locally(scene, retained, &changes.nodes)
+                .map_or(Layout::Whole, Layout::Local),
+            (false, false) => Layout::Kept,
+        };
+        restructure = match layout {
+            Layout::Whole => true,
+            Layout::Local(local) => {
+                walked += local;
+                !self.place_inserted(scene, retained)
+            }
+            Layout::Kept => !self.place_inserted(scene, retained),
+        };
         match restructure {
             true => walked += self.relayout_retained(scene, retained),
             false => self.refresh_stale_chunks(scene, retained, changes.faded_layers),
         }
         let placed = retained.placed.len();
-        self.resample_textures(scene, retained, &changes.nodes, restructure);
+        let relaid = matches!(layout, Layout::Local(_));
+        self.resample_textures(scene, retained, &changes.nodes, restructure, relaid);
         retained.groups.refresh(
             scene,
             &changes.moved_groups,
@@ -188,6 +220,7 @@ impl Batcher {
         retained: &mut RetainedBatch,
         changed: &[(NodeId, Dirt)],
         restructured: bool,
+        relaid: bool,
     ) {
         if !scene.has_textures() {
             if retained.has_samples() {
@@ -202,9 +235,13 @@ impl Batcher {
             }
             return;
         }
+        let restacked = match relaid {
+            true => LAYER,
+            false => 0,
+        };
         let shown = changed
             .iter()
-            .filter(|(_, dirt)| dirt & SHOWN != 0)
+            .filter(|(_, dirt)| dirt & (SHOWN | restacked) != 0)
             .map(|(id, _)| id);
         for &id in self.queue.iter().chain(&self.arrivals).chain(shown) {
             resample(scene, retained, id);
@@ -259,6 +296,7 @@ impl Batcher {
             if emit {
                 retained.slot(id).ahead = Band::default();
             }
+            applied.restacked |= dirt & LAYER != 0;
             applied.restructure |= self.note_segment_change(retained, id, node, dirt);
             if dirt & SHOWN != 0 {
                 applied.restructure |= self.note_visibility_change(retained, id, node);
@@ -295,7 +333,7 @@ impl Batcher {
         if dirt & (NEW | CONTENT | BOUNDS | SHIFTED | MOVED | SHOWN) != 0 {
             self.reframed.push(id);
         }
-        dirt & LAYER != 0 || has_segment != (is_glass(node) && node.paints())
+        has_segment != (is_glass(node) && node.paints())
     }
 
     fn note_visibility_change(
@@ -543,10 +581,19 @@ impl Batcher {
         for span in self.vacated.drain(..) {
             retained.arena.clear(span);
         }
+        if retained.placed.len() > 2 * scene.settled_order().len() + PLACED_SLACK {
+            return false;
+        }
         if !self.arrivals.is_empty() {
             scene.index_order();
         }
         for &id in &self.arrivals {
+            if retained
+                .holds(id)
+                .is_some_and(|slot| slot.chunk != UNPLACED)
+            {
+                continue;
+            }
             if !retained.place(scene, id) {
                 return false;
             }
@@ -590,69 +637,322 @@ impl Batcher {
     }
 
     fn lay_out(&mut self, scene: &mut Scene, retained: &mut RetainedBatch) -> usize {
-        let fades = &mut self.fades;
-        fades.reset();
-        retained.chunks.clear();
-        retained.segments.clear();
+        self.fades.reset();
         retained.placed.clear();
-        let mut run = Run::default();
-        let mut walked = 0;
-        for &id in scene.settled_order() {
-            let Some(node) = scene.get(id) else { continue };
-            walked += 1;
-            let paints = node.paints();
-            let Some(slot) = retained.tracked_slot(id) else {
-                continue;
-            };
-            slot.chunk = UNPLACED;
-            slot.is_glass = is_glass(node);
-            slot.has_backdrop_segment = false;
-            let span = slot.span;
-            if span.room == 0 || (!paints && node.layer.is_some()) {
-                continue;
-            }
-            let bounds = match paints {
-                true => scene.bounds_of(node),
-                false => rikka_types::Rect::ZERO,
-            };
-            if !fades.enter(
-                scene,
-                node,
-                bounds,
-                &mut run,
-                &mut retained.chunks,
-                &mut retained.segments,
-            ) {
-                continue;
-            }
-            if is_glass(node) && paints {
-                run.flush(&mut retained.chunks, &mut retained.segments);
-                retained.segments.push(Segment::Backdrop {
-                    node: id,
-                    instance: span.first,
-                    region: node.rect.translate(scene.offset_of(node.group)),
-                });
-                if let Some(slot) = retained.tracked_slot(id) {
-                    slot.has_backdrop_segment = true;
-                }
-                continue;
-            }
-            let has_textured = paints && node.is_textured();
-            let member = retained.placed.len() as u32;
-            run.take(&mut retained.chunks, span, bounds, has_textured, member);
-            retained.placed.push(id);
-            let open = retained.chunks.len() as u32;
-            if let Some(slot) = retained.tracked_slot(id) {
-                slot.chunk = open;
-            }
-        }
-        fades.close_all(&mut run, &mut retained.chunks, &mut retained.segments);
-        run.flush(&mut retained.chunks, &mut retained.segments);
-        fades.settle_bounds(scene);
+        let mut chunks = std::mem::take(&mut retained.chunks);
+        let mut segments = std::mem::take(&mut retained.segments);
+        chunks.clear();
+        segments.clear();
+        let order = scene.settled_order();
+        let walked = lay_out_into(
+            &mut self.fades,
+            scene,
+            retained,
+            order,
+            &mut chunks,
+            &mut segments,
+        );
+        retained.chunks = chunks;
+        retained.segments = segments;
+        self.fades.settle_bounds(scene);
         retained.next_chunk = 0;
         retained.reindex();
         walked
     }
+
+    fn relayout_locally(
+        &mut self,
+        scene: &mut Scene,
+        retained: &mut RetainedBatch,
+        changed: &[(NodeId, Dirt)],
+    ) -> Option<usize> {
+        scene.index_order();
+        let splice = match self.find_splice(scene, retained, changed) {
+            Affected::Nothing => return Some(0),
+            Affected::Everything => return None,
+            Affected::Within(splice) => splice,
+        };
+        let mut chunks = std::mem::take(&mut self.local_chunks);
+        let mut segments = std::mem::take(&mut self.local_segments);
+        chunks.clear();
+        segments.clear();
+        self.fades.reset();
+        let order = &scene.settled_order()[splice.nodes.clone()];
+        let walked = lay_out_into(
+            &mut self.fades,
+            scene,
+            retained,
+            order,
+            &mut chunks,
+            &mut segments,
+        );
+        let base = retained.next_chunk;
+        for chunk in &mut chunks {
+            chunk.id += base;
+        }
+        for &id in order {
+            if let Some(slot) = retained.tracked_slot(id)
+                && slot.chunk != UNPLACED
+            {
+                slot.chunk += base;
+            }
+        }
+        retained.next_chunk += chunks.len() as u32;
+        self.splice_segments(retained, &splice, &segments, chunks.len());
+        retained
+            .chunks
+            .splice(splice.chunks.clone(), chunks.drain(..));
+        retained.reindex();
+        self.fades.widen_bounds(scene);
+        self.local_chunks = chunks;
+        self.local_segments = segments;
+        Some(walked)
+    }
+
+    fn find_splice(
+        &mut self,
+        scene: &Scene,
+        retained: &RetainedBatch,
+        changed: &[(NodeId, Dirt)],
+    ) -> Affected {
+        let order = scene.settled_order();
+        let mut reach: Option<(usize, usize)> = None;
+        for &(id, dirt) in changed {
+            if dirt & LAYER == 0 {
+                continue;
+            }
+            let Some(node) = scene.get(id) else { continue };
+            let Some(at) = scene.order_position(id, node) else {
+                return Affected::Everything;
+            };
+            reach = Some(reach.map_or((at, at), |(low, high)| (low.min(at), high.max(at))));
+        }
+        let Some((low, high)) = reach else {
+            return Affected::Nothing;
+        };
+        if retained.chunks.is_empty() {
+            return Affected::Everything;
+        }
+        let surface = &mut self.surface;
+        surface.clear();
+        surface.resize(retained.chunks.len(), false);
+        let mut depth = 0usize;
+        for segment in &retained.segments {
+            match *segment {
+                Segment::Capture { .. } => depth += 1,
+                Segment::Fade { .. } => depth = depth.saturating_sub(1),
+                Segment::Draw { first, count } => {
+                    surface[first as usize..(first + count) as usize].fill(depth == 0);
+                }
+                Segment::Backdrop { .. } => {}
+            }
+        }
+        let chunk_of = |id: NodeId| {
+            retained
+                .holds(id)
+                .filter(|slot| slot.chunk != UNPLACED)
+                .and_then(|slot| retained.chunk_index(slot.chunk))
+        };
+        let mut opening = None;
+        let mut below = low + 1;
+        while let Some(at) = order[..below]
+            .iter()
+            .rposition(|id| chunk_of(*id).is_some_and(|chunk| surface[chunk]))
+        {
+            let chunk = chunk_of(order[at]).expect("position holds a placed node");
+            let (from, to) = retained.chunks[chunk].members;
+            let owner = retained.chunks[chunk].id;
+            let Some(first) = retained.placed[from as usize..to as usize]
+                .iter()
+                .filter(|id| retained.holds(**id).is_some_and(|slot| slot.chunk == owner))
+                .filter_map(|id| {
+                    scene
+                        .get(*id)
+                        .and_then(|node| scene.order_position(*id, node))
+                })
+                .min()
+            else {
+                return Affected::Everything;
+            };
+            if !fades_across(scene, retained, order, first) {
+                opening = Some((first, chunk));
+                break;
+            }
+            below = first;
+        }
+        let (first_node, first_chunk) = opening.unwrap_or((0, 0));
+        let mut highest = first_chunk;
+        let mut closing = None;
+        for (at, id) in order.iter().enumerate().skip(first_node) {
+            let Some(chunk) = chunk_of(*id) else { continue };
+            if at > high
+                && chunk > highest
+                && surface[chunk]
+                && !fades_across(scene, retained, order, at)
+            {
+                closing = Some((at, chunk));
+                break;
+            }
+            highest = highest.max(chunk);
+        }
+        let (end_node, end_chunk) = closing.unwrap_or((order.len(), retained.chunks.len()));
+        if (end_node - first_node) * 2 > order.len() {
+            return Affected::Everything;
+        }
+        Affected::Within(Splice {
+            nodes: first_node..end_node,
+            chunks: first_chunk..end_chunk,
+            from_start: opening.is_none(),
+        })
+    }
+
+    fn splice_segments(
+        &mut self,
+        retained: &mut RetainedBatch,
+        splice: &Splice,
+        local: &[Segment],
+        local_chunks: usize,
+    ) {
+        let chunks = retained.chunks.len();
+        let (start, end) = (splice.chunks.start, splice.chunks.end);
+        let holding = |chunk: usize| {
+            retained.segments.iter().position(|segment| {
+                matches!(segment, Segment::Draw { first, count }
+                    if (*first as usize..(*first + *count) as usize).contains(&chunk))
+            })
+        };
+        let spliced = &mut self.spliced;
+        spliced.clear();
+        let head = match splice.from_start {
+            true => 0,
+            false => {
+                let at = holding(start).expect("a placed chunk is drawn by a segment");
+                if let Segment::Draw { first, .. } = retained.segments[at]
+                    && (first as usize) < start
+                {
+                    spliced.push(Segment::Draw {
+                        first,
+                        count: start as u32 - first,
+                    });
+                }
+                at
+            }
+        };
+        spliced.extend(local.iter().map(|segment| match *segment {
+            Segment::Draw { first, count } => Segment::Draw {
+                first: first + start as u32,
+                count,
+            },
+            other => other,
+        }));
+        let tail = match end < chunks {
+            true => {
+                let at = holding(end).expect("a placed chunk is drawn by a segment");
+                if let Segment::Draw { first, count } = retained.segments[at] {
+                    spliced.push(Segment::Draw {
+                        first: (start + local_chunks) as u32,
+                        count: first + count - end as u32,
+                    });
+                }
+                at + 1
+            }
+            false => retained.segments.len(),
+        };
+        let shift = local_chunks as i64 - (end - start) as i64;
+        for segment in &mut retained.segments[tail..] {
+            if let Segment::Draw { first, .. } = segment {
+                *first = (*first as i64 + shift) as u32;
+            }
+        }
+        retained.segments.splice(head..tail, spliced.drain(..));
+    }
+}
+
+enum Affected {
+    Nothing,
+    Within(Splice),
+    Everything,
+}
+
+fn fades_across(scene: &Scene, retained: &RetainedBatch, order: &[NodeId], at: usize) -> bool {
+    let entering = |id: &NodeId| {
+        let node = scene.get(*id)?;
+        let slot = retained.holds(*id)?;
+        let chain = scene.layer_chain(node.layer);
+        let enters = slot.span.room > 0
+            && (node.paints() || node.layer.is_none())
+            && chain.iter().all(|(_, opacity)| *opacity > INVISIBLE);
+        enters.then_some(((node.z, node.stack), chain))
+    };
+    let (Some((before, outer)), Some((after, inner))) = (
+        order[..at].iter().rev().find_map(entering),
+        order[at..].iter().find_map(entering),
+    ) else {
+        return false;
+    };
+    before == after
+        && outer
+            .iter()
+            .zip(inner)
+            .take_while(|((left, _), (right, _))| left == right)
+            .any(|((_, opacity), _)| *opacity < 1.0)
+}
+
+fn lay_out_into(
+    fades: &mut Fades,
+    scene: &Scene,
+    retained: &mut RetainedBatch,
+    order: &[NodeId],
+    chunks: &mut Vec<Chunk>,
+    segments: &mut Vec<Segment>,
+) -> usize {
+    let mut run = Run::default();
+    let mut walked = 0;
+    for &id in order {
+        let Some(node) = scene.get(id) else { continue };
+        walked += 1;
+        let paints = node.paints();
+        let Some(slot) = retained.tracked_slot(id) else {
+            continue;
+        };
+        slot.chunk = UNPLACED;
+        slot.is_glass = is_glass(node);
+        slot.has_backdrop_segment = false;
+        let span = slot.span;
+        if span.room == 0 || (!paints && node.layer.is_some()) {
+            continue;
+        }
+        let bounds = match paints {
+            true => scene.bounds_of(node),
+            false => rikka_types::Rect::ZERO,
+        };
+        if !fades.enter(scene, node, bounds, &mut run, chunks, segments) {
+            continue;
+        }
+        if is_glass(node) && paints {
+            run.flush(chunks, segments);
+            segments.push(Segment::Backdrop {
+                node: id,
+                instance: span.first,
+                region: node.rect.translate(scene.offset_of(node.group)),
+            });
+            if let Some(slot) = retained.tracked_slot(id) {
+                slot.has_backdrop_segment = true;
+            }
+            continue;
+        }
+        let has_textured = paints && node.is_textured();
+        let member = retained.placed.len() as u32;
+        run.take(chunks, span, bounds, has_textured, member);
+        retained.placed.push(id);
+        let open = chunks.len() as u32;
+        if let Some(slot) = retained.tracked_slot(id) {
+            slot.chunk = open;
+        }
+    }
+    fades.close_all(&mut run, chunks, segments);
+    run.flush(chunks, segments);
+    walked
 }
 
 fn prefetch_ahead(scene: &Scene, retained: &RetainedBatch, ahead: &[NodeId]) {

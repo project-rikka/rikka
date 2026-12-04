@@ -36,6 +36,12 @@ impl Fades {
         self.covered.clear();
     }
 
+    pub(crate) fn widen_bounds(&mut self, scene: &mut Scene) {
+        for (layer, covered) in self.covered.drain(..) {
+            scene.widen_layer_bounds(layer, covered);
+        }
+    }
+
     pub(crate) fn enter(
         &mut self,
         scene: &Scene,

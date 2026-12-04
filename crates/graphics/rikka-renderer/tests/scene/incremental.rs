@@ -13,6 +13,16 @@ const FLAT_SEEDS: u64 = 24;
 
 const OPENING_NODES: usize = 30;
 
+const BANDED_OPENING_NODES: usize = 150;
+
+const BANDED_SEEDS: u64 = 48;
+
+const BAND: u64 = 100;
+
+const BAND_WIDTH: usize = 5;
+
+const ROOT_LABELS: usize = 1000;
+
 const OPACITIES: [f32; 4] = [0.0, 0.25, 0.6, 1.0];
 
 fn renderer() -> TestRenderer {
@@ -85,15 +95,43 @@ struct Fade {
     live: bool,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Spread {
+    Flat,
+    Layered,
+    Banded,
+}
+
 struct Model {
     random: Random,
-    layered: bool,
+    spread: Spread,
     shapes: Vec<Shape>,
     fades: Vec<Fade>,
     textures: Vec<TextureId>,
 }
 
 impl Model {
+    fn layered(&self) -> bool {
+        self.spread != Spread::Flat
+    }
+
+    fn plane(&mut self) -> (i32, u64) {
+        match self.spread {
+            Spread::Banded => (0, 0),
+            _ => (self.random.below(2) as i32, self.random.below(2) as u64),
+        }
+    }
+
+    fn label(&mut self, layer: Option<usize>) -> u64 {
+        match (self.spread, layer) {
+            (Spread::Banded, Some(fade)) => {
+                BAND * (fade as u64 + 1) + self.random.below(BAND_WIDTH) as u64
+            }
+            (Spread::Banded, None) => self.random.below(ROOT_LABELS) as u64,
+            _ => self.random.below(8) as u64,
+        }
+    }
+
     fn live_fade(&mut self) -> Option<usize> {
         let live: Vec<usize> = (0..self.fades.len())
             .filter(|at| self.fades[*at].live)
@@ -136,17 +174,19 @@ impl Model {
             self.random.unit(),
             alpha,
         );
-        let layer = match self.layered && self.random.chance(60) {
+        let layer = match self.layered() && self.random.chance(60) {
             true => self.live_fade(),
             false => None,
         };
+        let (z, stack) = self.plane();
+        let label = self.label(layer);
         let mut shape = Shape {
             id: None,
             rect,
             fill,
-            z: self.random.below(2) as i32,
-            stack: self.random.below(2) as u64,
-            label: self.random.below(8) as u64,
+            z,
+            stack,
+            label,
             layer,
             visible: true,
             image: self.random.chance(15).then(|| self.random.below(2)),
@@ -190,6 +230,11 @@ impl Model {
                 let shape = self.shapes.remove(at);
                 assert!(scene.remove(shape.id()));
             }
+            (45..55, Some(at)) if self.spread == Spread::Banded => {
+                let label = self.label(self.shapes[at].layer);
+                self.shapes[at].label = label;
+                scene.edit(self.shapes[at].id()).order(label);
+            }
             (45..55, Some(at)) => {
                 let shape = &mut self.shapes[at];
                 let mut edit = scene.edit(shape.id());
@@ -208,14 +253,19 @@ impl Model {
                     }
                 }
             }
-            (55..65, Some(at)) if self.layered => {
+            (55..65, Some(at)) if self.layered() => {
                 let layer = match self.random.chance(30) {
                     true => None,
                     false => self.live_fade(),
                 };
+                let label = match self.spread {
+                    Spread::Banded => self.label(layer),
+                    _ => self.shapes[at].label,
+                };
                 self.shapes[at].layer = layer;
+                self.shapes[at].label = label;
                 let id = layer.map(|layer| self.fades[layer].id);
-                scene.edit(self.shapes[at].id()).layer(id);
+                scene.edit(self.shapes[at].id()).layer(id).order(label);
             }
             (55..75, Some(at)) => {
                 let shape = &mut self.shapes[at];
@@ -244,7 +294,7 @@ impl Model {
                 shape.visible = !shape.visible;
                 scene.edit(shape.id()).visible(shape.visible);
             }
-            (85..100, Some(_)) if self.layered => match self.random.below(10) {
+            (85..100, Some(_)) if self.layered() => match self.random.below(10) {
                 0..5 => {
                     if let Some(at) = self.live_fade() {
                         let opacity = OPACITIES[self.random.below(OPACITIES.len())];
@@ -268,9 +318,9 @@ impl Model {
                 }
             },
             (_, Some(at)) => {
-                let shape = &mut self.shapes[at];
-                shape.label = self.random.below(8) as u64;
-                scene.edit(shape.id()).order(shape.label);
+                let label = self.label(self.shapes[at].layer);
+                self.shapes[at].label = label;
+                scene.edit(self.shapes[at].id()).order(label);
             }
         }
     }
@@ -315,10 +365,10 @@ fn pixels(renderer: &mut TestRenderer, scene: &mut Scene, target: &mut Offscreen
     renderer.read_pixels(target).expect("pixels read back")
 }
 
-fn replay(renderer: &mut TestRenderer, seed: u64, layered: bool) {
+fn replay(renderer: &mut TestRenderer, seed: u64, spread: Spread) {
     let mut model = Model {
         random: Random(seed),
-        layered,
+        spread,
         shapes: Vec::new(),
         fades: Vec::new(),
         textures: textures(renderer),
@@ -329,12 +379,16 @@ fn replay(renderer: &mut TestRenderer, seed: u64, layered: bool) {
     let mut kept = renderer.create_target(SIDE, SIDE).unwrap();
     let mut whole = renderer.create_target(SIDE, SIDE).unwrap();
     source.set_background(Color::rgb(0.1, 0.1, 0.2));
-    if layered {
+    if model.layered() {
         for _ in 0..3 {
             model.create_fade(&mut source);
         }
     }
-    for _ in 0..OPENING_NODES {
+    let opening = match spread {
+        Spread::Banded => BANDED_OPENING_NODES,
+        _ => OPENING_NODES,
+    };
+    for _ in 0..opening {
         let shape = model.random_shape(&mut source);
         model.shapes.push(shape);
     }
@@ -369,7 +423,15 @@ fn replay(renderer: &mut TestRenderer, seed: u64, layered: bool) {
 fn layered_edits_through_a_mirror_match_a_fresh_draw() {
     let mut renderer = renderer();
     for seed in 0x5EED_0001..0x5EED_0001 + LAYERED_SEEDS {
-        replay(&mut renderer, seed, true);
+        replay(&mut renderer, seed, Spread::Layered);
+    }
+}
+
+#[test]
+fn banded_layer_edits_through_a_mirror_match_a_fresh_draw() {
+    let mut renderer = renderer();
+    for seed in 0x5EED_2001..0x5EED_2001 + BANDED_SEEDS {
+        replay(&mut renderer, seed, Spread::Banded);
     }
 }
 
@@ -377,6 +439,6 @@ fn layered_edits_through_a_mirror_match_a_fresh_draw() {
 fn flat_edits_through_a_mirror_match_a_fresh_draw() {
     let mut renderer = renderer();
     for seed in 0x5EED_1001..0x5EED_1001 + FLAT_SEEDS {
-        replay(&mut renderer, seed, false);
+        replay(&mut renderer, seed, Spread::Flat);
     }
 }
