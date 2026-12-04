@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io;
 use std::os::windows::io::AsRawHandle;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -9,6 +10,10 @@ use windows::Win32::System::Memory::{
     UnmapViewOfFile,
 };
 use windows::core::PCWSTR;
+
+pub(super) fn mappable(path: &Path) -> io::Result<Option<PathBuf>> {
+    Ok(Some(path.to_path_buf()))
+}
 
 pub(super) fn map(file: &File, len: usize) -> io::Result<NonNull<u8>> {
     let section = unsafe {

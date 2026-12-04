@@ -163,9 +163,7 @@ impl BitmapRenderer {
 
 fn strike_key(font: &Font<'_>, glyph: GlyphId, ppem: u16, table: StrikeTable) -> StrikeKey {
     StrikeKey {
-        font: font.data().as_ptr() as usize,
-        len: font.data().len(),
-        face: font.face_index(),
+        font: font.identity(),
         glyph: glyph.0,
         ppem,
         table,

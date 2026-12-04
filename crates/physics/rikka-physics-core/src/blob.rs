@@ -143,6 +143,12 @@ impl<H: Pod> Blob<H> {
 
     #[inline]
     pub fn header(&self) -> &H {
+        const {
+            assert!(
+                align_of::<H>() <= ALIGN,
+                "blob headers align to at most 16 bytes"
+            )
+        };
         bytemuck::from_bytes(&self.stored.bytes()[..size_of::<H>()])
     }
 
@@ -156,6 +162,12 @@ impl<H: Pod> Blob<H> {
 
     #[inline]
     pub fn try_section<T: Pod>(&self, section: Section<T>) -> Result<&[T], BlobError> {
+        const {
+            assert!(
+                align_of::<T>() <= ALIGN,
+                "blob items align to at most 16 bytes"
+            )
+        };
         if section.len == 0 {
             return Ok(&[]);
         }
@@ -224,10 +236,12 @@ impl<H: Pod> BlobWriter<H> {
     }
 
     pub fn push<T: Pod>(&mut self, items: &[T]) -> Section<T> {
-        assert!(
-            align_of::<T>() <= ALIGN,
-            "blob items align to at most 16 bytes"
-        );
+        const {
+            assert!(
+                align_of::<T>() <= ALIGN,
+                "blob items align to at most 16 bytes"
+            )
+        };
         if items.is_empty() {
             return Section::EMPTY;
         }

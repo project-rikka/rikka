@@ -13,7 +13,7 @@ use crate::catalog::families::{FamilyId, FamilyTable};
 use crate::catalog::load::{Loaded, load};
 use crate::catalog::resolver::{Generics, resolve};
 use crate::config::Aliases;
-use crate::discovery::mapped_file;
+use crate::discovery::file_bytes;
 use crate::face::{Face, FaceClass, FaceId, FaceSource};
 use crate::fallback::CodepointIndex;
 use crate::family::Family;
@@ -97,7 +97,7 @@ impl Catalog {
         *self.fonts[id.index()].get_or_init(|| {
             let face = &self.faces[id.index()];
             let bytes = match &face.source {
-                FaceSource::File { path, stamp } => mapped_file(path, stamp)?,
+                FaceSource::File { path, stamp } => file_bytes(path, stamp)?,
                 FaceSource::Embedded(bytes) => bytes,
             };
             FontFile::new(bytes).ok()?.face(face.record.index).ok()

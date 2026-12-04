@@ -1,10 +1,10 @@
+use rikka_text_font::FontIdentity;
+
 const CAPACITY: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct StrikeKey {
-    pub(crate) font: usize,
-    pub(crate) len: usize,
-    pub(crate) face: u32,
+    pub(crate) font: FontIdentity,
     pub(crate) glyph: u16,
     pub(crate) ppem: u16,
     pub(crate) table: StrikeTable,

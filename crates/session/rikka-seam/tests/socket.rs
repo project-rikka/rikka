@@ -1,4 +1,5 @@
-use std::io::{Read, Write};
+use std::collections::BTreeSet;
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -136,6 +137,41 @@ async fn remote_event_is_delivered() {
 }
 
 #[tokio::test]
+async fn every_remote_subscriber_gets_each_event_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::start(&directory);
+    let sockets = [connect(&host), connect(&host)];
+    let mut streams: Vec<_> = sockets
+        .iter()
+        .map(|socket| socket.client().subscribe())
+        .collect();
+    for socket in &sockets {
+        socket
+            .client()
+            .call(Request::new("example.counter", "total"))
+            .await
+            .expect("each connection should be subscribed before it is answered");
+    }
+    let seam = sockets[0].client();
+
+    for by in [3i64, 4] {
+        seam.call(Request::new("example.counter", "add").encode(&by))
+            .await
+            .expect("counter should reply");
+    }
+
+    for events in &mut streams {
+        let mut totals = Vec::new();
+        while totals.len() < 2 {
+            let delivery = events.next().await.expect("counter should announce");
+            let event = delivery.event().expect("delivery should be an event");
+            totals.push(event.decode::<i64>().unwrap());
+        }
+        assert_eq!(totals, [3, 7]);
+    }
+}
+
+#[tokio::test]
 async fn remote_error_keeps_code_and_message() {
     let directory = tempfile::tempdir().unwrap();
     let host = Host::start(&directory);
@@ -220,6 +256,99 @@ async fn flooding_peer_is_rejected() {
     assert!(
         matches!(&first, Some(Err(error)) if error.code() == 501),
         "asking past the connection's limit is answered with the overload code, not {first:?}"
+    );
+}
+
+const STALL: Duration = Duration::from_secs(1);
+const ANSWER_WAIT: Duration = Duration::from_secs(10);
+const UNREAD_CALLS: usize = 100_000;
+const HELD_CALLS: usize = 64;
+
+fn framed(body: &str) -> Vec<u8> {
+    let mut frame = (body.len() as u32).to_le_bytes().to_vec();
+    frame.extend_from_slice(body.as_bytes());
+    frame
+}
+
+fn read_frame(stream: &mut UnixStream) -> std::io::Result<serde_json::Value> {
+    let mut header = [0u8; 4];
+    stream.read_exact(&mut header)?;
+    let mut body = vec![0u8; u32::from_le_bytes(header) as usize];
+    stream.read_exact(&mut body)?;
+    serde_json::from_slice(&body).map_err(std::io::Error::other)
+}
+
+#[test]
+fn peer_that_never_reads_replies_is_throttled_and_answered_once_per_call() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::start(&directory);
+    let mut peer = UnixStream::connect(&host.path).expect("host should be listening");
+    peer.set_write_timeout(Some(STALL)).unwrap();
+    peer.set_read_timeout(Some(ANSWER_WAIT)).unwrap();
+
+    let mut started = 0;
+    let mut frame = Vec::new();
+    let mut written = 0;
+    while started < UNREAD_CALLS {
+        if written == frame.len() {
+            frame = framed(&format!(
+                r#"{{"t":"call","id":{started},"capability":"example.sink","method":"hold","payload":null}}"#
+            ));
+            written = 0;
+            started += 1;
+        }
+        match peer.write(&frame[written..]) {
+            Ok(count) => written += count,
+            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                break;
+            }
+            Err(error) => panic!("failed to write a call: {error}"),
+        }
+    }
+    assert!(
+        started < UNREAD_CALLS,
+        "the host kept reading {started} calls while none of its replies were read"
+    );
+
+    let rest = frame[written..].to_vec();
+    let mut finishing = peer.try_clone().unwrap();
+    finishing.set_write_timeout(None).unwrap();
+    let finisher = std::thread::spawn(move || finishing.write_all(&rest));
+
+    let mut refused = BTreeSet::new();
+    while refused.len() < started - HELD_CALLS {
+        let frame = read_frame(&mut peer).expect("every refused call should be answered");
+        assert_eq!(frame["code"], 501, "{frame}");
+        let id = frame["id"].as_u64().unwrap() as usize;
+        assert!(id >= HELD_CALLS, "held call {id} was refused");
+        assert!(refused.insert(id), "call {id} was answered twice");
+    }
+    finisher
+        .join()
+        .unwrap()
+        .expect("the last call should be written");
+}
+
+#[test]
+fn peer_subscribing_without_end_is_disconnected() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::start(&directory);
+    let mut peer = UnixStream::connect(&host.path).expect("host should be listening");
+    peer.set_read_timeout(Some(ANSWER_WAIT)).unwrap();
+    let subscribe = framed(r#"{"t":"subscribe"}"#);
+    for _ in 0..1000 {
+        if peer.write_all(&subscribe).is_err() {
+            break;
+        }
+    }
+    let mut answer = [0u8; 64];
+    let read = peer.read(&mut answer);
+    assert!(
+        match &read {
+            Ok(count) => *count == 0,
+            Err(error) => !matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
+        },
+        "the host hangs up on a peer that subscribes without end: {read:?}"
     );
 }
 

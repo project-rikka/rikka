@@ -121,3 +121,27 @@ fn corrupt_index_is_rebuilt() {
     );
     assert_eq!(Catalog::load(&config).report().indexed_files, 1);
 }
+
+#[test]
+fn rewritten_user_font_keeps_the_bytes_its_face_was_loaded_from() {
+    let fonts = scratch_dir("rewritten-fonts");
+    let original = session_font("NotoSansCherokee.ttf");
+    let copy = fonts.join("Cherokee.ttf");
+    std::fs::copy(original, &copy).expect("failed to copy font");
+    let catalog = Catalog::load(
+        &CatalogConfig::default()
+            .font_dir(&fonts)
+            .cache_dir(scratch_dir("rewritten-index")),
+    );
+    let (id, _) = catalog.faces().next().expect("catalog has no faces");
+    let font = catalog.font(id).expect("copied font should load");
+
+    std::fs::write(&copy, b"").expect("failed to truncate the font copy");
+
+    let expected = std::fs::read(original).expect("failed to read the session font");
+    assert!(font.data() == expected.as_slice());
+    assert_eq!(
+        catalog.font(id).map(|again| again.glyph_count()),
+        Some(font.glyph_count())
+    );
+}

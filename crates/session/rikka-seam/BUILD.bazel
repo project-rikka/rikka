@@ -24,6 +24,7 @@ rikka_test(
         ":rikka-seam",
         "//crates/session/rikka-test-seam",
         "@crates//:futures-util",
+        "@crates//:serde_json",
         "@crates//:tempfile",
         "@crates//:tokio",
     ],

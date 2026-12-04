@@ -1,5 +1,6 @@
 use crate::common::{Server, Wayland};
 use rikka_compositor_surface::unblock;
+use rikka_compositor_types::Fourcc;
 use rikka_test_display::Canvas;
 use rikka_wayland_client::wl_shm::Format;
 use rikka_wayland_client::wl_surface;
@@ -60,6 +61,17 @@ fn source_checked_against_pending_commits() {
         applied,
         (3, Some(rikka_compositor_geometry::Size::new(10, 10)))
     );
+}
+
+#[test]
+fn shm_format_without_a_known_pixel_size_is_refused() {
+    let server = Server::start();
+    server.call(|state| state.surfaces.set_shm_formats([Fourcc::NV12]));
+    let mut client = server.connect();
+    let shm = client.canvas(16, 16, Format::Argb8888);
+    shm.pool.create_buffer(0, 16, 16, 16, Format::Nv12);
+    assert!(client.fails());
+    server.expect("protocol error 0 on wl_shm_pool");
 }
 
 #[test]

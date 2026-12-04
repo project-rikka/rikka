@@ -16,7 +16,7 @@ mod style;
 mod system;
 
 pub use catalog::{Catalog, CatalogConfig, catalog};
-pub use discovery::mapped_font;
+pub use discovery::font_bytes;
 pub use face::{Axis, ColorFormats, Face, FaceId};
 pub use fallback::FallbackRequest;
 pub use family::Family;
