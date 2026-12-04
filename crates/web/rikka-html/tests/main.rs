@@ -1,3 +1,4 @@
+mod escaping;
 mod markdown;
 mod selectors;
 mod text;

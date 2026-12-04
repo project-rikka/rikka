@@ -14,5 +14,6 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-html",
+        "//crates/foundation/rikka-test-property",
     ],
 )
