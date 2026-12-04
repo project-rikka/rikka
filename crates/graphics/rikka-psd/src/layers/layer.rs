@@ -1,5 +1,5 @@
 use crate::blend::BlendMode;
-use crate::compression::Compression;
+use crate::compression::{ChannelRows, Compression};
 use crate::descriptor::Descriptor;
 use crate::error::{Error, Result};
 use crate::geometry::Rect;
@@ -187,6 +187,20 @@ impl Layer {
                 .map_or(Rect::EMPTY, |real| real.bounds),
             _ => self.bounds,
         }
+    }
+
+    pub fn channel_rows(&self, id: ChannelId, depth: Depth) -> Result<Option<ChannelRows<'_>>> {
+        let Some(channel) = self.channel(id) else {
+            return Ok(None);
+        };
+        let bounds = self.channel_bounds(id);
+        if bounds.is_empty() {
+            return Ok(None);
+        }
+        channel
+            .data
+            .rows(bounds.width(), bounds.height(), depth)
+            .map(Some)
     }
 
     pub fn decode_channel(&self, id: ChannelId, depth: Depth) -> Result<Option<Plane>> {

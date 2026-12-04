@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::error::{Error, Result};
@@ -190,18 +191,35 @@ impl Plane {
     pub fn normalized_rows(&self, rows: Range<u32>) -> Vec<f32> {
         let end = rows.end.min(self.height);
         let rows = rows.start.min(end)..end;
+        let mut out = vec![0.0; rows.len() * self.width as usize];
+        self.normalized_rows_into(rows, &mut out);
+        out
+    }
+
+    pub fn normalized_rows_into(&self, rows: Range<u32>, out: &mut [f32]) {
+        let end = rows.end.min(self.height);
+        let rows = rows.start.min(end)..end;
         let width = self.width as usize;
         let span = rows.start as usize * width..rows.end as usize * width;
+        let out = &mut out[..span.len()];
         match &self.samples {
-            Samples::U8(values) => values[span].iter().map(|&v| f32::from(v) / 255.0).collect(),
-            Samples::U16(values) => values[span]
-                .iter()
-                .map(|&v| f32::from(v) / 65535.0)
-                .collect(),
-            Samples::F32(values) => values[span].to_vec(),
-            Samples::Bits(_) => rows
-                .flat_map(|y| (0..self.width).map(move |x| self.normalized(x, y)))
-                .collect(),
+            Samples::U8(values) => {
+                for (slot, &value) in out.iter_mut().zip(&values[span]) {
+                    *slot = f32::from(value) / 255.0;
+                }
+            }
+            Samples::U16(values) => {
+                for (slot, &value) in out.iter_mut().zip(&values[span]) {
+                    *slot = f32::from(value) / 65535.0;
+                }
+            }
+            Samples::F32(values) => out.copy_from_slice(&values[span]),
+            Samples::Bits(_) => {
+                let pixels = rows.flat_map(|y| (0..self.width).map(move |x| (x, y)));
+                for (slot, (x, y)) in out.iter_mut().zip(pixels) {
+                    *slot = self.normalized(x, y);
+                }
+            }
         }
     }
 
@@ -214,13 +232,21 @@ impl Plane {
     }
 
     pub fn from_bytes(width: u32, height: u32, depth: Depth, bytes: &[u8]) -> Result<Self> {
-        let expected = depth.plane_bytes(width, height);
-        if bytes.len() as u64 != expected {
+        Self::from_stored(width, height, depth, Cow::Borrowed(bytes))
+    }
+
+    pub(crate) fn from_stored(
+        width: u32,
+        height: u32,
+        depth: Depth,
+        bytes: Cow<'_, [u8]>,
+    ) -> Result<Self> {
+        if bytes.len() as u64 != depth.plane_bytes(width, height) {
             return Err(Error::Planes("the byte count does not match the size"));
         }
         let samples = match depth {
-            Depth::One => Samples::Bits(bytes.to_vec()),
-            Depth::Eight => Samples::U8(bytes.to_vec()),
+            Depth::One => Samples::Bits(bytes.into_owned()),
+            Depth::Eight => Samples::U8(bytes.into_owned()),
             Depth::Sixteen => Samples::U16(
                 bytes
                     .as_chunks::<2>()

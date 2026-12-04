@@ -1,4 +1,5 @@
 use std::io::{Read, Write};
+use std::ops::Range;
 use std::sync::Arc;
 
 use crate::error::{Error, Result};
@@ -63,7 +64,116 @@ impl Default for Encoded {
     }
 }
 
+#[derive(Debug)]
+pub struct ChannelRows<'a> {
+    width: u32,
+    height: u32,
+    depth: Depth,
+    source: RowSource<'a>,
+}
+
+#[derive(Debug)]
+enum RowSource<'a> {
+    Raw(&'a [u8]),
+    Rle {
+        packed: &'a [u8],
+        starts: Vec<usize>,
+    },
+    Decoded(Plane),
+}
+
+impl ChannelRows<'_> {
+    pub fn normalized_into(&self, rows: Range<u32>, out: &mut [f32]) {
+        let end = rows.end.min(self.height);
+        let rows = rows.start.min(end)..end;
+        let (packed, starts) = match &self.source {
+            RowSource::Decoded(plane) => return plane.normalized_rows_into(rows, out),
+            RowSource::Raw(data) => (*data, None),
+            RowSource::Rle { packed, starts } => (*packed, Some(starts)),
+        };
+        let width = self.width as usize;
+        let row_bytes = self.depth.row_bytes(self.width);
+        let mut line = Vec::with_capacity(row_bytes);
+        for (index, y) in rows.map(|y| y as usize).enumerate() {
+            line.clear();
+            match starts {
+                None => {
+                    let start = (y * row_bytes).min(packed.len());
+                    let end = ((y + 1) * row_bytes).min(packed.len());
+                    line.extend_from_slice(&packed[start..end]);
+                }
+                Some(starts) if y + 1 < starts.len() => {
+                    unpack_bits(&packed[starts[y]..starts[y + 1]], &mut line, row_bytes);
+                }
+                Some(_) => {}
+            }
+            line.resize(row_bytes, 0);
+            normalize_row(
+                self.depth,
+                &line,
+                &mut out[index * width..(index + 1) * width],
+            );
+        }
+    }
+}
+
+fn normalize_row(depth: Depth, bytes: &[u8], out: &mut [f32]) {
+    match depth {
+        Depth::Eight => {
+            for (slot, &value) in out.iter_mut().zip(bytes) {
+                *slot = f32::from(value) / 255.0;
+            }
+        }
+        Depth::Sixteen => {
+            for (slot, pair) in out.iter_mut().zip(bytes.as_chunks::<2>().0) {
+                *slot = f32::from(u16::from_be_bytes(*pair)) / 65535.0;
+            }
+        }
+        Depth::ThirtyTwo => {
+            for (slot, quad) in out.iter_mut().zip(bytes.as_chunks::<4>().0) {
+                *slot = f32::from_be_bytes(*quad);
+            }
+        }
+        Depth::One => unreachable!("1-bit channels are read whole"),
+    }
+}
+
 impl Encoded {
+    pub fn rows(&self, width: u32, height: u32, depth: Depth) -> Result<ChannelRows<'_>> {
+        let expected =
+            usize::try_from(depth.plane_bytes(width, height)).map_err(|_| Error::Oversized)?;
+        let row_bytes = depth.row_bytes(width);
+        if self.max_decoded_len().saturating_add(row_bytes) < expected {
+            return Err(Error::CorruptChannel);
+        }
+        let source = match (self, depth) {
+            (_, Depth::One) | (Encoded::Zip(_) | Encoded::ZipPredicted(_), _) => {
+                RowSource::Decoded(self.decode(width, height, depth)?)
+            }
+            (Encoded::Raw(data), _) => RowSource::Raw(data),
+            (Encoded::Rle { rows, packed }, _) => {
+                let kept = rows.len().min(height as usize);
+                if (kept + 1) * row_bytes < expected {
+                    return Err(Error::CorruptChannel);
+                }
+                let mut starts = Vec::with_capacity(kept + 1);
+                starts.push(0);
+                let mut offset = 0;
+                for &count in &rows[..kept] {
+                    offset = (offset + count as usize).min(packed.len());
+                    starts.push(offset);
+                }
+                RowSource::Rle { packed, starts }
+            }
+        };
+        Ok(ChannelRows {
+            width,
+            height,
+            depth,
+            source,
+        })
+    }
+
     pub fn compression(&self) -> Compression {
         match self {
             Encoded::Raw(_) => Compression::Raw,
@@ -128,7 +238,7 @@ impl Encoded {
         let expected =
             usize::try_from(depth.plane_bytes(width, height)).map_err(|_| Error::Oversized)?;
         let raw = self.decode_bytes(width, height, depth, expected)?;
-        Plane::from_bytes(width, height, depth, &raw)
+        Plane::from_stored(width, height, depth, raw.into())
     }
 
     pub(crate) fn decode_bytes(
