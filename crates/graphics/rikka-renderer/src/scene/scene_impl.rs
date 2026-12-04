@@ -36,6 +36,7 @@ pub struct Scene {
     backdrops: Vec<NodeId>,
     pub(super) unclipped: Vec<NodeId>,
     by_texture: FxHashMap<TextureId, Vec<NodeId>>,
+    texture_use_at: Vec<u32>,
     pub(super) layers: Slab<Layer>,
     pub(super) layers_dirty: bool,
     pub(super) faded: usize,
@@ -75,6 +76,7 @@ impl Scene {
             backdrops: Vec::new(),
             unclipped: Vec::new(),
             by_texture: FxHashMap::default(),
+            texture_use_at: Vec::new(),
             layers: Slab::new(),
             layers_dirty: false,
             faded: 0,
@@ -156,7 +158,13 @@ impl Scene {
     }
 
     pub(super) fn add_texture_use(&mut self, texture: TextureId, id: NodeId) {
-        self.by_texture.entry(texture).or_default().push(id);
+        let users = self.by_texture.entry(texture).or_default();
+        let at = id.index as usize;
+        if self.texture_use_at.len() <= at {
+            self.texture_use_at.resize(at + 1, 0);
+        }
+        self.texture_use_at[at] = users.len() as u32;
+        users.push(id);
     }
 
     pub fn remove(&mut self, id: NodeId) -> bool {
@@ -223,8 +231,17 @@ impl Scene {
         let Some(users) = self.by_texture.get_mut(&texture) else {
             return;
         };
-        if let Some(pos) = users.iter().position(|used| *used == id) {
-            users.swap_remove(pos);
+        let Some(at) = self
+            .texture_use_at
+            .get(id.index as usize)
+            .map(|at| *at as usize)
+            .filter(|at| users.get(*at) == Some(&id))
+        else {
+            return;
+        };
+        users.swap_remove(at);
+        if let Some(moved) = users.get(at) {
+            self.texture_use_at[moved.index as usize] = at as u32;
         }
         if users.is_empty() {
             self.by_texture.remove(&texture);
@@ -236,7 +253,7 @@ impl Scene {
             return;
         }
         self.forget_texture_use(old, id);
-        self.by_texture.entry(new).or_default().push(id);
+        self.add_texture_use(new, id);
     }
 
     pub(super) fn count_backdrop(&mut self, id: NodeId, had: bool, has: bool) {
