@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use files_core::{Entry, Location};
-use rikka_file_operations::{Sink, Store};
+use rikka_file_operations::{Landed, Sink, Store};
 use rikka_mime::Database;
 
 use crate::backend::{Backend, Capabilities, ListOptions};
@@ -132,6 +132,18 @@ impl Store for Vfs {
 
     fn write(&self, at: &Location) -> Result<Box<dyn Sink>> {
         self.backend(at)?.write(at)
+    }
+
+    fn copy_contents(
+        &self,
+        from: &Location,
+        to: &Location,
+        landed: &mut Landed<'_>,
+    ) -> Option<Result<Box<dyn Sink>>> {
+        if from.scheme() != to.scheme() {
+            return None;
+        }
+        self.backend(from).ok()?.copy_contents(from, to, landed)
     }
 
     fn link(&self, target: &Path, at: &Location) -> Result<()> {

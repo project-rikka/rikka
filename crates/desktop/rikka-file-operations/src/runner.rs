@@ -1,5 +1,5 @@
-use std::cell::RefCell;
-use std::io::{Read, Write};
+use std::io::Read;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use crate::address::Address;
@@ -10,9 +10,8 @@ use crate::operation::{
     Conflict, Failure, Inner, Operation, Outcome, Phase, Placement, Resolution, Shared, Task,
 };
 use crate::plan::Plan;
-use crate::store::Store;
-
-const CHUNK: usize = 128 * 1024;
+use crate::store::{Sink, Store};
+use crate::transfer;
 
 const BATCH: usize = 1024;
 
@@ -22,7 +21,6 @@ pub fn run<S: Store>(store: Arc<S>, task: Task<S::Location>) -> Operation<S::Ite
         Runner {
             store,
             shared: Arc::clone(reporter.shared()),
-            buffer: RefCell::new(vec![0; CHUNK]),
         }
         .run(&task)
     })
@@ -31,7 +29,6 @@ pub fn run<S: Store>(store: Arc<S>, task: Task<S::Location>) -> Operation<S::Ite
 struct Runner<S: Store> {
     store: Arc<S>,
     shared: Arc<Shared<S::Item>>,
-    buffer: RefCell<Vec<u8>>,
 }
 
 type Located<S> = <S as Store>::Location;
@@ -281,22 +278,65 @@ impl<S: Store> Runner<S> {
         outcome: &mut Outcome<S::Location>,
     ) -> Result<(), Located<S>> {
         let pending = std::mem::take(batch);
+        let mut failures = Vec::new();
+        let mut placed = Vec::new();
+        let mut streamed = Vec::new();
+        let mut stopped = None;
+        for pending in pending {
+            if self.stopped() {
+                stopped = Some(Error::Cancelled);
+                break;
+            }
+            let Some(filled) = self.store.copy_contents(
+                pending.entry.location(),
+                &pending.destination,
+                &mut |bytes| self.landed(bytes),
+            ) else {
+                streamed.push(pending);
+                continue;
+            };
+            match filled.and_then(|sink| self.land(&pending, sink, &mut placed)) {
+                Err(Error::Cancelled) => {
+                    stopped = Some(Error::Cancelled);
+                    break;
+                }
+                Err(error) => {
+                    failures.push(Failure::new(pending.entry.location().clone(), error));
+                }
+                Ok(()) => {}
+            }
+        }
+        if stopped.is_none() {
+            stopped = self.stream(&streamed, &mut failures, &mut placed);
+        }
+        outcome.failures.extend(failures);
+        outcome.placed.extend(placed);
+        match stopped {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    fn stream(
+        &self,
+        pending: &[Pending<S::Item>],
+        failures: &mut Vec<Failure<S::Location>>,
+        placed: &mut Vec<Placement<S::Location>>,
+    ) -> Option<Error<Located<S>>> {
         if pending.is_empty() {
-            return Ok(());
+            return None;
         }
         let sources: Vec<S::Location> = pending
             .iter()
             .map(|pending| pending.entry.location().clone())
             .collect();
-        let mut failures = Vec::new();
-        let mut placed = Vec::new();
         let mut served = vec![false; pending.len()];
         let read = self.store.read_each(&sources, &mut |position, source| {
             let Some(pending) = pending.get(position) else {
                 return Ok(());
             };
             served[position] = true;
-            match source.and_then(|source| self.copy_file(pending, source, &mut placed)) {
+            match source.and_then(|source| self.copy_file(pending, source, placed)) {
                 Err(Error::Cancelled) => Err(Error::Cancelled),
                 Err(error) => {
                     failures.push(Failure::new(pending.entry.location().clone(), error));
@@ -305,7 +345,7 @@ impl<S: Store> Runner<S> {
                 Ok(()) => Ok(()),
             }
         });
-        let stopped = match read {
+        match read {
             Err(Error::Cancelled) => Some(Error::Cancelled),
             Err(error) => {
                 failures.extend(
@@ -320,12 +360,6 @@ impl<S: Store> Runner<S> {
                 None
             }
             Ok(()) => None,
-        };
-        outcome.failures.extend(failures);
-        outcome.placed.extend(placed);
-        match stopped {
-            Some(error) => Err(error),
-            None => Ok(()),
         }
     }
 
@@ -335,27 +369,23 @@ impl<S: Store> Runner<S> {
         source: &mut dyn Read,
         placed: &mut Vec<Placement<S::Location>>,
     ) -> Result<(), Located<S>> {
+        let mut sink = self.store.write(&pending.destination)?;
+        transfer::pump(source, &mut sink, &mut |bytes| self.landed(bytes))
+            .map_err(|stop| stop.located(pending.entry.location(), &pending.destination))?;
+        self.land(pending, sink, placed)
+    }
+
+    fn land(
+        &self,
+        pending: &Pending<S::Item>,
+        sink: Box<dyn Sink>,
+        placed: &mut Vec<Placement<S::Location>>,
+    ) -> Result<(), Located<S>> {
         let Pending {
             entry,
             destination,
             placing,
         } = pending;
-        let mut sink = self.store.write(destination)?;
-        let mut buffer = self.buffer.borrow_mut();
-        loop {
-            if self.stopped() {
-                return Err(Error::Cancelled);
-            }
-            let read = match source.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(read) => read,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(Error::from_io(&error, entry.location())),
-            };
-            sink.write_all(&buffer[..read])
-                .map_err(|error| Error::from_io(&error, destination))?;
-            self.update(|inner| inner.progress.bytes_done += read as u64);
-        }
         sink.commit()
             .map_err(|error| Error::from_io(&error, destination))?;
         if placing.recorded {
@@ -478,6 +508,16 @@ impl<S: Store> Runner<S> {
 
     fn update(&self, change: impl FnOnce(&mut Inner<S::Item>)) {
         self.shared.update(change);
+    }
+
+    fn landed(&self, bytes: u64) -> ControlFlow<()> {
+        if self.stopped() {
+            return ControlFlow::Break(());
+        }
+        if bytes > 0 {
+            self.update(|inner| inner.progress.bytes_done += bytes);
+        }
+        ControlFlow::Continue(())
     }
 
     fn stopped(&self) -> bool {

@@ -1,3 +1,4 @@
+use std::fs::File;
 use std::io::{BufWriter, ErrorKind, Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -7,7 +8,9 @@ use rikka_fs::Staged;
 
 use crate::entry::Entry;
 use crate::error::{Action, Error, Result, check_name, name_of};
-use crate::store::{Sink, Store};
+use crate::kernel::{self, Copied};
+use crate::store::{Landed, Sink, Store};
+use crate::transfer;
 use crate::trash;
 
 const LINK_ATTEMPTS: u32 = 64;
@@ -118,11 +121,16 @@ impl Store for Local {
     }
 
     fn write(&self, at: &PathBuf) -> Result<Box<dyn Sink>, PathBuf> {
-        let staged = rikka_fs::Replace::new(at)
-            .unsynced()
-            .stage()
-            .map_err(|error| io(&error, at))?;
-        Ok(Box::new(Draft(BufWriter::new(staged))))
+        Ok(Box::new(Draft(BufWriter::new(stage(at)?))))
+    }
+
+    fn copy_contents(
+        &self,
+        from: &PathBuf,
+        to: &PathBuf,
+        landed: &mut Landed<'_>,
+    ) -> Option<Result<Box<dyn Sink>, PathBuf>> {
+        Some(copied(from, to, landed))
     }
 
     fn link(&self, target: &Path, at: &PathBuf) -> Result<(), PathBuf> {
@@ -187,6 +195,25 @@ impl Sink for Draft {
             .map_err(std::io::IntoInnerError::into_error)?
             .commit()
     }
+}
+
+fn stage(at: &Path) -> Result<Staged, PathBuf> {
+    rikka_fs::Replace::new(at)
+        .unsynced()
+        .stage()
+        .map_err(|error| io(&error, at))
+}
+
+fn copied(from: &Path, to: &Path, landed: &mut Landed<'_>) -> Result<Box<dyn Sink>, PathBuf> {
+    let source = File::open(from).map_err(|error| io(&error, from))?;
+    let mut staged = stage(to)?;
+    let filled = match kernel::copy(&source, &staged, landed) {
+        Ok(Copied::Whole) => Ok(()),
+        Ok(Copied::Refused) => transfer::pump(&mut &source, &mut staged, landed),
+        Err(stop) => Err(stop),
+    };
+    filled.map_err(|stop| stop.located(&from.to_path_buf(), &to.to_path_buf()))?;
+    Ok(Box::new(Draft(BufWriter::new(staged))))
 }
 
 fn io(error: &std::io::Error, at: &Path) -> Error<PathBuf> {

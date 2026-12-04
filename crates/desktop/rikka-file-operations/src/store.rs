@@ -1,4 +1,5 @@
 use std::io::{Read, Write};
+use std::ops::ControlFlow;
 use std::path::Path;
 
 use crate::address::Address;
@@ -10,6 +11,8 @@ pub trait Sink: Write + Send {
 }
 
 pub type ReadSink<'a, L> = dyn FnMut(usize, Result<&mut dyn Read, L>) -> Result<(), L> + 'a;
+
+pub type Landed<'a> = dyn FnMut(u64) -> ControlFlow<()> + 'a;
 
 pub trait Store: Send + Sync + 'static {
     type Location: Address;
@@ -44,6 +47,15 @@ pub trait Store: Send + Sync + 'static {
     }
 
     fn write(&self, at: &Self::Location) -> Result<Box<dyn Sink>, Self::Location>;
+
+    fn copy_contents(
+        &self,
+        _from: &Self::Location,
+        _to: &Self::Location,
+        _landed: &mut Landed<'_>,
+    ) -> Option<Result<Box<dyn Sink>, Self::Location>> {
+        None
+    }
 
     fn link(&self, _target: &Path, at: &Self::Location) -> Result<(), Self::Location> {
         Err(Error::Unsupported {

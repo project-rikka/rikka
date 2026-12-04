@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use files_core::{Entry, Location, SCHEME_FILE, SCHEME_TRASH};
-use rikka_file_operations::{Action, Local, Sink, Store};
+use rikka_file_operations::{Action, Landed, Local, Sink, Store};
 use rikka_mime::Database;
 
 use crate::backend::{Backend, Capabilities, Detail, ListOptions};
@@ -86,6 +86,20 @@ impl Store for LocalBackend {
 
     fn write(&self, at: &Location) -> Result<Box<dyn Sink>> {
         Local.write(&Self::path_of(at)?).map_err(located)
+    }
+
+    fn copy_contents(
+        &self,
+        from: &Location,
+        to: &Location,
+        landed: &mut Landed<'_>,
+    ) -> Option<Result<Box<dyn Sink>>> {
+        let (Some(from), Some(to)) = (from.to_path(), to.to_path()) else {
+            return None;
+        };
+        Local
+            .copy_contents(&from, &to, landed)
+            .map(|filled| filled.map_err(located))
     }
 
     fn link(&self, target: &Path, at: &Location) -> Result<()> {

@@ -3,11 +3,13 @@ mod entry;
 mod error;
 mod item;
 mod job;
+mod kernel;
 mod local;
 mod operation;
 mod plan;
 mod runner;
 mod store;
+mod transfer;
 mod trash;
 
 pub use address::Address;
@@ -22,4 +24,4 @@ pub use operation::{
 };
 pub use plan::Plan;
 pub use runner::run;
-pub use store::{ReadSink, Sink, Store};
+pub use store::{Landed, ReadSink, Sink, Store};
