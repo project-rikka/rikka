@@ -15,6 +15,8 @@ const LONGEST_RUN: usize = 127;
 const LONGEST_LITERAL: usize = 128;
 const SMALLEST: f32 = 1e-32;
 const MOST_EXPANSION: usize = 1024;
+const RUN_MARKER: [u8; 3] = [1, 1, 1];
+const LONGEST_RUN_SHIFT: u32 = 24;
 
 struct Header {
     width: u32,
@@ -131,12 +133,15 @@ fn flat_scanline(reader: &mut Reader<'_>, first: [u8; 4], scanline: &mut [[u8; 4
             Some(pixel) => pixel,
             None => reader.array()?,
         };
-        if pixel[..3] == [1, 1, 1] && column > 0 {
-            let count = (usize::from(pixel[3]) << shift.min(24)).min(scanline.len() - column);
+        if pixel[..3] == RUN_MARKER && column > 0 {
+            if pixel[3] == 0 {
+                return Err(damaged(Format::Hdr, "empty run"));
+            }
+            let count = (usize::from(pixel[3]) << shift).min(scanline.len() - column);
             let previous = scanline[column - 1];
             scanline[column..column + count].fill(previous);
             column += count;
-            shift += 8;
+            shift = (shift + 8).min(LONGEST_RUN_SHIFT);
         } else {
             scanline[column] = pixel;
             column += 1;

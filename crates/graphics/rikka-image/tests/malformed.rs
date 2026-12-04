@@ -49,3 +49,50 @@ fn png_checksums_bombs_and_giant_headers_are_refused() {
         Err(Error::Decoding(_))
     ));
 }
+
+fn radiance(width: usize, pixels: &[[u8; 4]]) -> Vec<u8> {
+    let mut out = format!("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X {width}\n").into_bytes();
+    out.extend(pixels.iter().flatten());
+    out
+}
+
+#[test]
+fn radiance_runs_fill_their_count_and_empty_runs_are_refused() {
+    const PIXEL: [u8; 4] = [64, 32, 16, 129];
+    const RUN: [u8; 3] = [1, 1, 1];
+    let run = |count: u8| [RUN[0], RUN[1], RUN[2], count];
+    let empty_runs = [[PIXEL].as_slice(), &[run(0); 1024]].concat();
+    let cases: [(&str, usize, Vec<[u8; 4]>, bool); 5] = [
+        ("short run", 4, vec![PIXEL, run(3)], true),
+        (
+            "run continued in higher digits",
+            300,
+            vec![PIXEL, run(1), run(2)],
+            true,
+        ),
+        (
+            "runs past the scanline end",
+            40,
+            vec![PIXEL, run(255), run(255), run(255), run(255)],
+            true,
+        ),
+        ("empty run", 4, vec![PIXEL, run(0), run(3)], false),
+        ("many empty runs", 4, empty_runs, false),
+    ];
+    for (name, width, pixels, decodes) in cases {
+        let decoded = read(radiance(width, &pixels)).decode();
+        if !decodes {
+            assert!(
+                matches!(decoded, Err(Error::Decoding(_))),
+                "{name}: {decoded:?}"
+            );
+            continue;
+        }
+        let image = decoded.unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(image.width() as usize, width, "{name}");
+        let samples = image.rgba32f();
+        let (texels, _) = samples.as_chunks::<4>();
+        assert!(texels.iter().all(|texel| *texel == texels[0]), "{name}");
+        assert_eq!(texels[0], [0.5, 0.25, 0.125, 1.0], "{name}");
+    }
+}
