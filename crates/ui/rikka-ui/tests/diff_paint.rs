@@ -3,8 +3,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use rikka_renderer::{Scene, SceneFrame};
+use rikka_test_property::{Property, Source};
 use rikka_theme::Theme;
-use rikka_types::{Color, Modifiers, Point, Rect, ScrollDelta, Size};
+use rikka_types::{Color, Modifiers, Point, Rect, ScrollDelta, Size, WindowView};
 use rikka_ui::{
     Axis, Behavior, Element, Event, EventCtx, Layout, Length, PaintCtx, Quad, Rendering,
     ScrollSource, State, TextRun, TypedUi, View, Widget, can_retain, stats,
@@ -266,6 +267,196 @@ fn retained_child_repaints_on_theme_change() {
         [false, true, false],
         "children kept across theme change"
     );
+}
+
+const PORTAL: f32 = 60.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Hosting {
+    window: u8,
+    view: Rect,
+    glass: Option<Rect>,
+    ink: bool,
+}
+
+struct Portal(Hosting);
+
+impl Widget for Portal {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        Layout::row().size(Length::FILL, Length::px(PORTAL))
+    }
+
+    fn paint(&self, _state: &mut (), ctx: &mut PaintCtx<'_>) {
+        let Portal(hosting) = self;
+        ctx.draw_window(WindowView::new(
+            format!("window {}", hosting.window),
+            hosting.view,
+        ));
+        if let Some(glass) = hosting.glass {
+            ctx.glass(glass);
+        }
+        if hosting.ink {
+            ctx.draw_quad(Quad::new(Rect::new(0.0, 0.0, 4.0, 4.0)).fill(Color::WHITE));
+        }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+#[derive(State)]
+struct Hosted {
+    portals: Vec<Hosting>,
+}
+
+fn hosted(hosted: &Hosted) -> impl View {
+    Column(
+        hosted
+            .portals
+            .iter()
+            .map(|hosting| Element::new(Portal(*hosting)))
+            .collect(),
+    )
+}
+
+fn area(source: &mut Source) -> Rect {
+    Rect::new(
+        f32::from(source.int(-40..=180i16)),
+        f32::from(source.int(-20..=40i16)),
+        f32::from(source.int(0..=120u8)),
+        f32::from(source.int(0..=80u8)),
+    )
+}
+
+fn hosting(source: &mut Source) -> Hosting {
+    Hosting {
+        window: source.int(0..=3u8),
+        view: area(source),
+        glass: source.bool().then(|| area(source)),
+        ink: source.bool(),
+    }
+}
+
+#[derive(Debug)]
+enum Change {
+    Move { portal: usize, by: Point },
+    Replace { portal: usize, with: Hosting },
+    Insert { at: usize, with: Hosting },
+    Remove { portal: usize },
+}
+
+#[derive(Debug)]
+struct Hostings {
+    scale: f32,
+    first: Vec<Hosting>,
+    changes: Vec<Change>,
+}
+
+fn hostings(source: &mut Source) -> Hostings {
+    Hostings {
+        scale: source.pick(&[1.0, 1.5, 2.0]),
+        first: source.vec(0..=3, hosting),
+        changes: source.vec(1..=12, |source| {
+            let portal = source.below(4);
+            match source.below(5) {
+                0 => Change::Replace {
+                    portal,
+                    with: hosting(source),
+                },
+                1 => Change::Insert {
+                    at: portal,
+                    with: hosting(source),
+                },
+                2 => Change::Remove { portal },
+                _ => Change::Move {
+                    portal,
+                    by: Point::new(
+                        f32::from(source.int(-60..=60i8)),
+                        f32::from(source.int(-30..=30i8)),
+                    ),
+                },
+            }
+        }),
+    }
+}
+
+fn change(portals: &mut Vec<Hosting>, change: &Change) {
+    let len = portals.len();
+    match *change {
+        Change::Move { portal, by } if portal < len => {
+            let view = &mut portals[portal].view;
+            *view = Rect::new(
+                view.x() + by.x,
+                view.y() + by.y,
+                view.width(),
+                view.height(),
+            );
+        }
+        Change::Replace { portal, with } if portal < len => portals[portal] = with,
+        Change::Insert { at, with } => portals.insert(at.min(len), with),
+        Change::Remove { portal } if portal < len => {
+            portals.remove(portal);
+        }
+        Change::Move { .. } | Change::Replace { .. } | Change::Remove { .. } => {}
+    }
+}
+
+type Seen = (Vec<(String, Rect)>, Vec<Rect>);
+
+fn seen(ui: &TypedUi<Hosted>) -> Seen {
+    let screen = Rect::new(0.0, 0.0, VIEW.width, VIEW.height);
+    let windows = ui
+        .windows()
+        .iter()
+        .filter_map(|view| {
+            let shown = view.rect.intersection(&screen)?;
+            Some((view.window.to_string(), shown))
+        })
+        .collect();
+    let glass = ui
+        .glass()
+        .iter()
+        .filter_map(|pane| pane.rect.intersection(&screen))
+        .collect();
+    (windows, glass)
+}
+
+#[test]
+fn changed_hosted_outputs_always_produce_a_frame() {
+    Property::new().check(hostings, |hostings| {
+        let mut ui = TypedUi::new(
+            Hosted {
+                portals: hostings.first,
+            },
+            hosted,
+            Theme::dark(),
+        );
+        ui.set_background(Some(Color::TRANSPARENT));
+        ui.set_viewport(VIEW, hostings.scale);
+        let mut scene = Scene::new();
+        let mut frame = SceneFrame::default();
+        let mut now = Instant::now();
+        ui.render(Rendering::new(&mut scene).with_time(now));
+        scene.take_frame(&mut frame);
+        let mut presented = seen(&ui);
+        for (at, changed) in hostings.changes.iter().enumerate() {
+            ui.update(|hosted| change(&mut hosted.portals, changed));
+            now += Duration::from_millis(16);
+            ui.render(Rendering::new(&mut scene).with_time(now));
+            let current = seen(&ui);
+            if current != presented {
+                assert!(
+                    scene.has_changes(),
+                    "change {at} ({changed:?}) moved hosted outputs without a frame"
+                );
+            }
+            scene.take_frame(&mut frame);
+            presented = current;
+        }
+    });
 }
 
 fn scroll_shelf(ui: &mut TypedUi<Shelving>) {
