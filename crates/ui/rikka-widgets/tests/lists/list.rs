@@ -1,9 +1,10 @@
-use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use rikka_renderer::Scene;
+use rikka_test_property::{Property, Source};
 use rikka_theme::Theme;
 use rikka_types::{Modifiers, Point, Size};
 use rikka_ui::*;
@@ -267,6 +268,228 @@ impl Talking {
             .collect();
         ended.into_iter().collect()
     }
+}
+
+const ROW: f32 = 20.0;
+const NAMES: u64 = 16;
+const MOST_ROWS: usize = 12;
+const FRAME: Duration = Duration::from_millis(16);
+const LEAP: f32 = 16.0;
+
+#[derive(Clone, Copy, Debug)]
+struct Drawn {
+    name: u64,
+    painter: u64,
+    at: f32,
+}
+
+#[derive(Default)]
+struct Painters {
+    drawn: RefCell<Vec<Drawn>>,
+    count: Cell<u64>,
+}
+
+struct NamedRow {
+    name: u64,
+    painters: Rc<Painters>,
+}
+
+impl Widget for NamedRow {
+    type State = Option<u64>;
+
+    fn layout(&self) -> Layout {
+        Layout::row().size(Length::FILL, Length::px(ROW))
+    }
+
+    fn paint(&self, painter: &mut Option<u64>, ctx: &mut PaintCtx<'_>) {
+        let painter = *painter.get_or_insert_with(|| {
+            let next = self.painters.count.get() + 1;
+            self.painters.count.set(next);
+            next
+        });
+        if ctx.visible().height() > 0.5 {
+            self.painters.drawn.borrow_mut().push(Drawn {
+                name: self.name,
+                painter,
+                at: ctx.bounds().y(),
+            });
+        }
+    }
+}
+
+#[derive(State)]
+struct Results {
+    names: Vec<u64>,
+    rearrange: Rearrange,
+    measured: bool,
+    painters: Rc<Painters>,
+}
+
+fn results_view(results: &Results) -> Element {
+    let painters = Rc::clone(&results.painters);
+    let names: Rc<[u64]> = results.names.clone().into();
+    let drawn = Rc::clone(&names);
+    let column = lazy_column(names.len(), move |slot| {
+        let name = drawn[slot.index];
+        Element::new(NamedRow {
+            name,
+            painters: Rc::clone(&painters),
+        })
+    })
+    .named(move |index| names[index])
+    .rearrange(results.rearrange);
+    let column = match results.measured {
+        true => column.estimate(Length::px(ROW)),
+        false => column.uniform(Length::px(ROW)),
+    };
+    column.fill().build()
+}
+
+#[derive(Debug)]
+struct Rearranging {
+    rearrange: Rearrange,
+    measured: bool,
+    first: Vec<u64>,
+    changes: Vec<(usize, Vec<u64>)>,
+}
+
+fn named_rows(source: &mut Source) -> Vec<u64> {
+    let mut names: Vec<u64> = source.subsequence(&(0..NAMES).collect::<Vec<_>>());
+    source.shuffle(&mut names);
+    names.truncate(MOST_ROWS);
+    names
+}
+
+fn rearranging(source: &mut Source) -> Rearranging {
+    Rearranging {
+        rearrange: source.pick(&[Rearrange::Glide, Rearrange::Ride, Rearrange::Settle]),
+        measured: source.bool(),
+        first: named_rows(source),
+        changes: source.vec(1..=4, |source| (source.int(0..=6usize), named_rows(source))),
+    }
+}
+
+struct Showing {
+    ui: TypedUi<Results>,
+    scene: Scene,
+    now: Instant,
+    painters: Rc<Painters>,
+    owners: HashMap<u64, u64>,
+}
+
+impl Showing {
+    fn frame(&mut self, by: Duration) -> HashMap<u64, Drawn> {
+        self.painters.drawn.borrow_mut().clear();
+        self.now += by;
+        self.ui.request_frame();
+        self.ui
+            .render(Rendering::new(&mut self.scene).with_time(self.now));
+        let mut last: HashMap<u64, Drawn> = HashMap::new();
+        for drawn in self.painters.drawn.borrow().iter() {
+            let owner = *self.owners.entry(drawn.painter).or_insert(drawn.name);
+            assert_eq!(
+                owner, drawn.name,
+                "row {owner}'s state shows row {}",
+                drawn.name
+            );
+            last.insert(drawn.painter, *drawn);
+        }
+        last.into_values()
+            .map(|drawn| (drawn.name, drawn))
+            .collect()
+    }
+
+    fn rests(&mut self) -> HashMap<u64, Drawn> {
+        (0..SETTLE_FRAMES)
+            .map(|_| self.frame(Duration::from_millis(200)))
+            .last()
+            .unwrap_or_default()
+    }
+}
+
+fn assert_settled(names: &[u64], shown: &HashMap<u64, Drawn>) {
+    let mut order: Vec<(u64, i32)> = shown
+        .values()
+        .map(|drawn| (drawn.name, drawn.at.round() as i32))
+        .collect();
+    order.sort_by_key(|&(_, at)| at);
+    let expected: Vec<(u64, i32)> = names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (*name, (index as f32 * ROW) as i32))
+        .collect();
+    assert_eq!(order, expected, "settled rows");
+}
+
+#[test]
+fn rearranged_rows_keep_their_own_content() {
+    Property::new().cases(32).check(rearranging, |case| {
+        let painters = Rc::new(Painters::default());
+        let results = Results {
+            names: case.first.clone(),
+            rearrange: case.rearrange,
+            measured: case.measured,
+            painters: Rc::clone(&painters),
+        };
+        let mut ui = TypedUi::new(results, results_view, Theme::dark());
+        ui.set_viewport(VIEW, 1.0);
+        let mut showing = Showing {
+            ui,
+            scene: Scene::new(),
+            now: Instant::now(),
+            painters,
+            owners: HashMap::new(),
+        };
+        let mut drawn = showing.rests();
+        assert_settled(&case.first, &drawn);
+        let mut names = case.first.clone();
+        for (waited, next) in case.changes {
+            for _ in 0..waited {
+                drawn = showing.frame(FRAME);
+            }
+            let before = std::mem::replace(&mut names, next.clone());
+            showing.ui.update(|results| results.names = next);
+            for frame in 0..3 {
+                let shown = showing.frame(FRAME);
+                for now in shown
+                    .values()
+                    .filter(|_| case.rearrange == Rearrange::Glide)
+                {
+                    let listed = names.contains(&now.name);
+                    let kept = listed && (frame > 0 || before.contains(&now.name));
+                    if let Some(was) = drawn.get(&now.name).filter(|_| kept) {
+                        assert_eq!(
+                            now.painter, was.painter,
+                            "row {} lost its state at frame {frame}",
+                            now.name
+                        );
+                    }
+                    let place = names.iter().position(|name| *name == now.name);
+                    let place = place.unwrap_or_else(|| {
+                        panic!("removed row {} drawn at frame {frame}", now.name)
+                    });
+                    match drawn.get(&now.name).filter(|_| kept) {
+                        Some(was) if frame == 0 => assert!(
+                            (now.at - was.at).abs() < LEAP,
+                            "kept row {} leapt from {} to {} at frame {frame}",
+                            now.name,
+                            was.at,
+                            now.at
+                        ),
+                        None if frame == 0 && !kept => assert!(
+                            (now.at - place as f32 * ROW).abs() < 0.5,
+                            "new row {} arrived at {} away from its place",
+                            now.name,
+                            now.at
+                        ),
+                        _ => {}
+                    }
+                }
+                drawn = shown;
+            }
+        }
+        assert_settled(&names, &showing.rests());
+    });
 }
 
 #[test]
