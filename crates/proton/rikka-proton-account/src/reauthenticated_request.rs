@@ -9,16 +9,9 @@ use crate::reauthentication::Reauthentication;
 const PERSIST_PASSWORD_SCOPE: &str = "PersistPasswordScope";
 const SERVER_PROOF: &str = "ServerProof";
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Verb {
-    Put,
-    Post,
-}
-
 #[derive(Debug)]
 pub(crate) struct ReauthenticatedRequest {
     account: Account,
-    verb: Verb,
     path: String,
     body: Map<String, Value>,
     pub(crate) reauthentication: Reauthentication,
@@ -26,10 +19,9 @@ pub(crate) struct ReauthenticatedRequest {
 }
 
 impl ReauthenticatedRequest {
-    pub(crate) fn new(account: Account, verb: Verb, path: impl Into<String>) -> Self {
+    pub(crate) fn new(account: Account, path: impl Into<String>) -> Self {
         ReauthenticatedRequest {
             account,
-            verb,
             path: path.into(),
             body: Map::new(),
             reauthentication: Reauthentication::default(),
@@ -85,11 +77,7 @@ impl ReauthenticatedRequest {
         }
 
         let api = self.account.api();
-        let request = match self.verb {
-            Verb::Put => api.put(&self.path),
-            Verb::Post => api.post(&self.path),
-        };
-        let response: Value = request.json(&body).send().await?;
+        let response: Value = api.put(&self.path).json(&body).send().await?;
 
         if let Some(proof) = &proof {
             proof.verify(response.get(SERVER_PROOF).and_then(Value::as_str))?;

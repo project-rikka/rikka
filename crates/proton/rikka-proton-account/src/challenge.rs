@@ -50,21 +50,6 @@ impl Challenge {
         self.payload([frame(&self.device, field)])
     }
 
-    #[must_use]
-    pub fn signup_payload(&self, username: &FieldActivity, recovery: &FieldActivity) -> Value {
-        self.payload([
-            frame(&self.device, Some(FieldFrame::username(username))),
-            frame(
-                &self.device,
-                Some(FieldFrame {
-                    name: "recovery",
-                    suffix: "Recovery",
-                    activity: recovery,
-                }),
-            ),
-        ])
-    }
-
     fn payload<const N: usize>(&self, frames: [Value; N]) -> Value {
         let frames: Map<String, Value> = frames
             .into_iter()

@@ -54,16 +54,6 @@ impl AddressCreation {
 
         Ok(response)
     }
-
-    pub(crate) fn new(account: Account, domain: String) -> AddressCreation {
-        AddressCreation {
-            account,
-            local_part: None,
-            domain,
-            display_name: None,
-            signature: None,
-        }
-    }
 }
 
 #[derive(Debug, Serialize)]

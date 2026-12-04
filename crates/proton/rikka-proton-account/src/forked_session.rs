@@ -20,11 +20,6 @@ impl ForkedSession {
     }
 
     #[must_use]
-    pub fn into_session(self) -> SessionInfo {
-        self.session
-    }
-
-    #[must_use]
     pub fn sealed_payload(&self) -> Option<&str> {
         self.payload.as_deref()
     }

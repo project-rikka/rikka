@@ -3,7 +3,6 @@ use rikka_proton_pgp::{Pgp, PrivateKey};
 use crate::account_keys::AccountKeys;
 use crate::address::Address;
 use crate::error::{Error, Result};
-use crate::identifier::KeyId;
 use crate::key_flags::AddressKeyFlags;
 use crate::key_list::SignedKeyListItem;
 use crate::signed_key_list::SignedKeyList;
@@ -48,7 +47,6 @@ pub(crate) struct ActiveKeys {
 }
 
 struct KeyListEntry {
-    id: KeyId,
     key: PrivateKey,
     item: SignedKeyListItem,
 }
@@ -83,7 +81,6 @@ impl ActiveKeys {
                     });
 
                 KeyListEntry {
-                    id: key.id().clone(),
                     key: unlocked_key.clone(),
                     item,
                 }
@@ -98,7 +95,6 @@ impl ActiveKeys {
             .iter()
             .filter(|active| !active.key.is_forwarding_key())
             .map(|active| KeyListEntry {
-                id: KeyId::default(),
                 key: active.key.clone(),
                 item: SignedKeyListItem::new(
                     &active.key.public_key(),
@@ -117,12 +113,6 @@ impl ActiveKeys {
             .any(|entry| entry.key.version() == version)
     }
 
-    pub(crate) fn is_primary(&self, id: &KeyId) -> bool {
-        self.entries
-            .iter()
-            .any(|entry| &entry.id == id && entry.item.is_primary())
-    }
-
     pub(crate) fn primary(&self) -> Option<&PrivateKey> {
         self.entries
             .iter()
@@ -132,13 +122,12 @@ impl ActiveKeys {
 
     pub(crate) fn with_key(
         mut self,
-        id: KeyId,
         key: PrivateKey,
         flags: AddressKeyFlags,
         primary: bool,
     ) -> ActiveKeys {
         let item = SignedKeyListItem::new(&key.public_key(), primary, flags);
-        let entry = KeyListEntry { id, key, item };
+        let entry = KeyListEntry { key, item };
 
         match primary {
             true => {
@@ -157,26 +146,6 @@ impl ActiveKeys {
         self.normalized()
     }
 
-    pub(crate) fn with_primary(mut self, id: &KeyId) -> Result<ActiveKeys> {
-        let index = self.position(id)?;
-        let v6 = self.entries[index].is_v6();
-
-        for (position, entry) in self.entries.iter_mut().enumerate() {
-            if entry.is_v6() == v6 {
-                entry.item = entry.item.clone().with_primary(position == index);
-            }
-        }
-        Ok(self.normalized())
-    }
-
-    pub(crate) fn with_flags(mut self, id: &KeyId, flags: AddressKeyFlags) -> Result<ActiveKeys> {
-        let index = self.position(id)?;
-        let entry = &mut self.entries[index];
-        entry.item = entry.item.clone().with_flags(flags);
-
-        Ok(self)
-    }
-
     pub(crate) fn map_flags(
         mut self,
         change: impl Fn(AddressKeyFlags) -> AddressKeyFlags,
@@ -185,22 +154,6 @@ impl ActiveKeys {
             entry.item = entry.item.clone().with_flags(change(entry.item.flags()));
         }
         self
-    }
-
-    pub(crate) fn without_v6_primary(mut self, id: &KeyId) -> Result<ActiveKeys> {
-        let index = self.position(id)?;
-        let entry = &mut self.entries[index];
-        if !entry.is_v6() || !entry.item.is_primary() {
-            return Err(Error::NoSuchKey(id.clone()));
-        }
-        entry.item = entry.item.clone().with_primary(false);
-
-        Ok(self.normalized())
-    }
-
-    pub(crate) fn without_key(mut self, id: &KeyId) -> ActiveKeys {
-        self.entries.retain(|entry| &entry.id != id);
-        self.normalized()
     }
 
     pub(crate) fn sign_if_any(&self, pgp: &Pgp) -> Result<Option<SignedKeyList>> {
@@ -227,13 +180,6 @@ impl ActiveKeys {
 
     pub(crate) fn sign(&self, pgp: &Pgp) -> Result<SignedKeyList> {
         self.sign_if_any(pgp)?.ok_or(Error::KeyListWithoutPrimary)
-    }
-
-    fn position(&self, id: &KeyId) -> Result<usize> {
-        self.entries
-            .iter()
-            .position(|entry| &entry.id == id)
-            .ok_or_else(|| Error::NoSuchKey(id.clone()))
     }
 
     fn normalized(self) -> ActiveKeys {

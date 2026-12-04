@@ -8,7 +8,6 @@ mod address_key;
 mod address_key_creation;
 mod address_key_token;
 mod address_key_updates;
-mod address_management;
 mod auth_device;
 mod auth_devices;
 mod auth_info;
@@ -39,7 +38,6 @@ mod login;
 mod login_password_change;
 mod mailbox;
 mod mdm_login;
-mod member_unprivatization;
 mod modulus;
 mod new_key;
 mod news;
@@ -76,7 +74,6 @@ mod unlocked;
 mod unprivatization;
 mod user;
 mod user_key;
-mod user_key_creation;
 mod user_keys;
 mod verifier;
 
@@ -88,7 +85,6 @@ pub use address_creation::AddressCreation;
 pub use address_encryption::AddressEncryption;
 pub use address_key::AddressKey;
 pub use address_key_creation::AddressKeyCreation;
-pub use address_management::AddressUpdate;
 pub use auth_device::{AuthDevice, AuthDeviceError, AuthDeviceId, AuthDeviceState};
 pub use auth_devices::{CreatedDevice, MemberKeys};
 pub use auth_info::{AuthInfo, AuthIntent};
@@ -105,7 +101,7 @@ pub use fido2::{
     AuthenticationOptions, Fido2Assertion, Fido2Info, PublicKeyCredentialDescriptor,
     PublicKeyCredentialRequestOptions, RegisteredKey,
 };
-pub use field_activity::{FieldActivity, FieldKey};
+pub use field_activity::FieldActivity;
 pub use fork::SessionFork;
 pub use fork_invitation::ForkInvitation;
 pub use fork_key::ForkKey;
@@ -151,5 +147,4 @@ pub use unlocked::Unlocked;
 pub use unprivatization::{Unprivatization, UnprivatizationState, VerifiedUnprivatization};
 pub use user::User;
 pub use user_key::UserKey;
-pub use user_key_creation::UserKeyCreation;
 pub use user_keys::UserKeys;

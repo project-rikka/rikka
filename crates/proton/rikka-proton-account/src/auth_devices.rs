@@ -1,22 +1,18 @@
 use std::fmt;
 
 use rikka_proton_api::offload;
-use rikka_proton_pgp::{KeyRing, PrivateKey, Secret, SecretBytes};
+use rikka_proton_pgp::{KeyRing, PrivateKey, Secret};
 use serde::{Deserialize, Serialize};
 
 use crate::account::Account;
 use crate::account_keys::AccountKeys;
-use crate::auth_device::{AuthDevice, AuthDeviceError, AuthDeviceId};
+use crate::auth_device::{AuthDevice, AuthDeviceId};
 use crate::device_secret::{self, ConfirmationCodeVersion, DeviceSecret};
 use crate::error::{Error, Result};
 use crate::identifier::KeyId;
-use crate::passphrase;
-use crate::password_change::{RelockedKey, relock_keys};
 
 const DEVICES_PATH: &str = "auth/v4/devices";
-const MEMBERS_PATH: &str = "core/v4/members";
 const CONFIRMATION_CODE_VERSION: ConfirmationCodeVersion = ConfirmationCodeVersion::HexDigest;
-const MEMBER_PASSWORD_LEN: usize = 12;
 
 impl Account {
     pub async fn auth_devices(&self) -> Result<Vec<AuthDevice>> {
@@ -90,44 +86,6 @@ impl Account {
         })
     }
 
-    pub async fn device_passphrase(&self, secret: &DeviceSecret) -> Result<SecretBytes> {
-        let request = AssociateRequest {
-            token: secret.token().expose(),
-        };
-        let encrypted_secret: Secret = self
-            .api()
-            .post(format!("{DEVICES_PATH}/{}/associate", secret.device()))
-            .json(&request)
-            .send_field_at(&["AuthDevice", "EncryptedSecret"])
-            .await
-            .map_err(|error| match AuthDeviceError::from_api_error(&error) {
-                Some(reason) => Error::AuthDevice {
-                    device: secret.device().clone(),
-                    reason,
-                },
-                None => error.into(),
-            })?;
-
-        secret.open(encrypted_secret.expose())
-    }
-
-    pub async fn unlock_with_device(&self, secret: &DeviceSecret) -> Result<AccountKeys> {
-        let passphrase = self.device_passphrase(secret).await?;
-
-        self.unlock_with_passphrase(passphrase.expose()).await
-    }
-
-    pub async fn activate_auth_device(
-        &self,
-        keys: &AccountKeys,
-        secret: &DeviceSecret,
-    ) -> Result<()> {
-        let passphrase = keys.passphrase().ok_or(Error::NoPassphrase)?;
-
-        self.activate_device(secret.device(), secret.seal(passphrase)?)
-            .await
-    }
-
     pub async fn approve_auth_device(
         &self,
         keys: &AccountKeys,
@@ -148,111 +106,6 @@ impl Account {
 
         self.activate_device(device.id(), device_secret::seal(&secret, passphrase)?)
             .await
-    }
-
-    pub async fn reject_auth_device(&self, id: &AuthDeviceId) -> Result<()> {
-        self.api()
-            .put(format!("{DEVICES_PATH}/{id}/reject"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn delete_auth_device(&self, id: &AuthDeviceId) -> Result<()> {
-        self.api()
-            .delete(format!("{DEVICES_PATH}/{id}"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn delete_other_auth_devices(&self) -> Result<()> {
-        self.api().delete(DEVICES_PATH).send_unit().await?;
-
-        Ok(())
-    }
-
-    pub async fn request_admin_approval(&self, id: &AuthDeviceId) -> Result<()> {
-        self.api()
-            .put(format!("{DEVICES_PATH}/{id}/admin"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn revoke_session_and_device(&self) -> Result<()> {
-        self.api()
-            .delete("auth/v4")
-            .query(&[("AuthDevice", 1)])
-            .send_unit()
-            .await?;
-        self.api().clear_session()?;
-
-        Ok(())
-    }
-
-    pub async fn pending_member_devices(&self) -> Result<Vec<AuthDevice>> {
-        Ok(self
-            .api()
-            .get(format!("{MEMBERS_PATH}/devices/pending"))
-            .send_field_or_default("MemberAuthDevices")
-            .await?)
-    }
-
-    pub async fn member_auth_device(&self, id: &AuthDeviceId) -> Result<AuthDevice> {
-        Ok(self
-            .api()
-            .get(format!("{MEMBERS_PATH}/devices/{id}"))
-            .send_field("MemberAuthDevice")
-            .await?)
-    }
-
-    pub async fn approve_member_device(
-        &self,
-        device: &AuthDevice,
-        confirmation_code: &str,
-        member: &MemberKeys,
-    ) -> Result<()> {
-        let member_id = device.member_id().ok_or(Error::Incomplete("MemberID"))?;
-        let secret = self
-            .decrypt_confirmed_secret(device, &member.address_keys, confirmation_code)
-            .await?;
-
-        let password = Secret::new(rikka_proton_api::base64::encode(
-            rikka_proton_pgp::random_bytes::<MEMBER_PASSWORD_LEN>(),
-        ));
-        let salted = passphrase::derive_with_new_salt(password).await?;
-        let user_keys = relock_keys(member.user_keys.clone(), &salted.passphrase).await?;
-
-        let request = MemberResetRequest {
-            device: device.id(),
-            encrypted_secret: device_secret::seal(&secret, &salted.passphrase)?,
-            user_keys,
-        };
-        self.api()
-            .post(format!("{MEMBERS_PATH}/{member_id}/devices/reset"))
-            .json(&request)
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
-    pub async fn reject_member_device(&self, device: &AuthDevice) -> Result<()> {
-        let member_id = device.member_id().ok_or(Error::Incomplete("MemberID"))?;
-
-        self.api()
-            .put(format!(
-                "{MEMBERS_PATH}/{member_id}/devices/{}/reject",
-                device.id()
-            ))
-            .send_unit()
-            .await?;
-
-        Ok(())
     }
 
     async fn activate_device(&self, id: &AuthDeviceId, encrypted_secret: String) -> Result<()> {
@@ -368,25 +221,9 @@ struct CreateRequest<'a> {
 }
 
 #[derive(Debug, Serialize)]
-struct AssociateRequest<'a> {
-    #[serde(rename = "DeviceToken")]
-    token: &'a str,
-}
-
-#[derive(Debug, Serialize)]
 struct ActivateRequest {
     #[serde(rename = "EncryptedSecret")]
     encrypted_secret: String,
-}
-
-#[derive(Debug, Serialize)]
-struct MemberResetRequest<'a> {
-    #[serde(rename = "AuthDeviceID")]
-    device: &'a AuthDeviceId,
-    #[serde(rename = "EncryptedSecret")]
-    encrypted_secret: String,
-    #[serde(rename = "UserKeys")]
-    user_keys: Vec<RelockedKey>,
 }
 
 #[derive(Debug, Deserialize)]

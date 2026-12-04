@@ -1,14 +1,11 @@
 use rikka_proton_pgp::Secret;
 use serde::Serialize;
 
-use crate::account::Account;
 use crate::error::Result;
-use crate::reauthenticated_request::{ReauthenticatedRequest, Verb};
+use crate::reauthenticated_request::ReauthenticatedRequest;
 use crate::reauthentication::reauthenticated;
 use crate::settings::UserSettings;
 use crate::verifier::{self, Verifier};
-
-const LOGIN_PASSWORD_PATH: &str = "core/v4/settings/password";
 
 #[must_use]
 #[derive(Debug)]
@@ -35,13 +32,6 @@ impl LoginPasswordChange {
 
         self.request.extend(&AuthRequest { auth })?;
         self.request.send_field_or_default("UserSettings").await
-    }
-
-    pub(crate) fn new(account: Account) -> LoginPasswordChange {
-        LoginPasswordChange {
-            request: ReauthenticatedRequest::new(account, Verb::Put, LOGIN_PASSWORD_PATH),
-            new_password: Secret::default(),
-        }
     }
 }
 

@@ -89,17 +89,6 @@ impl DeviceSecret {
     pub(crate) fn seal(&self, passphrase: &SecretBytes) -> Result<String> {
         seal(&self.secret, passphrase)
     }
-
-    pub(crate) fn open(&self, sealed: &str) -> Result<SecretBytes> {
-        let key = secret_key(&self.secret)?;
-        let sealed =
-            rikka_proton_api::base64::decode(sealed).map_err(|_| Error::DeviceSecretDecryption)?;
-        let decrypted = key
-            .open(sealed, SECRET_CONTEXT)
-            .map_err(|_| Error::DeviceSecretDecryption)?;
-
-        Ok(SecretBytes::new(decrypted))
-    }
 }
 
 impl fmt::Debug for DeviceSecret {
