@@ -673,15 +673,6 @@ impl DriveState {
         };
         let start = start.min(self.events.len());
         let end = (start + self.shape.events_page).min(self.events.len());
-        let convertible: Vec<Value> = match end == self.events.len() {
-            true => self
-                .shape
-                .convertible
-                .iter()
-                .map(|link| json!({"LinkID": link}))
-                .collect(),
-            false => Vec::new(),
-        };
         json_response(
             200,
             &json!({
@@ -690,7 +681,6 @@ impl DriveState {
                 "Events": self.events[start..end],
                 "More": i64::from(end < self.events.len()),
                 "Refresh": 0,
-                "ConvertibleExternalInvitations": convertible,
             }),
         )
     }

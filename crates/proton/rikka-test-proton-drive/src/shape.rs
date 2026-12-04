@@ -33,7 +33,6 @@ pub struct Shape {
     pub(crate) photo_library_missing: bool,
     pub(crate) member_share: bool,
     pub(crate) events_page: usize,
-    pub(crate) convertible: Vec<String>,
 }
 
 impl Shape {
@@ -54,7 +53,6 @@ impl Shape {
             photo_library_missing: false,
             member_share: false,
             events_page: EVENTS_PAGE,
-            convertible: Vec::new(),
         }
     }
 
@@ -142,12 +140,6 @@ impl Shape {
     #[must_use]
     pub fn events_page(mut self, size: usize) -> Shape {
         self.events_page = size.max(1);
-        self
-    }
-
-    #[must_use]
-    pub fn convertible_invitation(mut self, link: impl Into<String>) -> Shape {
-        self.convertible.push(link.into());
         self
     }
 }
