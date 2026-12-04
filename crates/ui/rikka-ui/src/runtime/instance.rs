@@ -9,7 +9,7 @@ use crate::runtime::holding::ComponentSlot;
 use crate::runtime::layout::Node;
 use crate::runtime::scene_sync::{GroupScroll, PrimSlot};
 use crate::runtime::scratch::Recycled;
-use crate::runtime::walk::{Context, NodeGeometry, Outputs};
+use crate::runtime::walk::{Context, NodeGeometry, Outputs, Walked};
 use crate::style::{Axis, Layout, Style};
 use crate::view::{Anchor, AnyWidget, Behavior, Env, Scoped, Store, Tooltip, Visual};
 
@@ -65,6 +65,7 @@ pub(crate) struct Instance {
     pub(crate) build_reads: Vec<u64>,
     pub(crate) build_stamp: u64,
     pub(crate) told: Point,
+    pub(crate) walked: Option<Walked>,
 }
 
 #[derive(Clone, Copy, Debug)]

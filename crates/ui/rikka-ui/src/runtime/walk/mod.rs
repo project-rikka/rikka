@@ -12,10 +12,11 @@ use rustc_hash::FxHashMap;
 use crate::ambient::ThemeHandle;
 use crate::motion::Clock;
 use crate::paint::{Fade, PaintedPrimitive, Revealing, Section, narrowed, on_grid};
+use crate::runtime::descents::Descents;
 use crate::runtime::handle::Marks;
 use crate::runtime::layout::{Layouts, Node};
 use crate::runtime::scene_sync::{Frame, Regrouping, Sink};
-use crate::runtime::table::{PENDING, Table};
+use crate::runtime::table::{PENDING, Reach, TRACKS, TRACKS_BELOW, Table};
 use crate::runtime::tips::Bubble;
 use rikka_picture::Pulse;
 
@@ -246,13 +247,58 @@ pub(crate) struct Spare {
     pub(crate) sections: Vec<Section>,
     pub(crate) regrouping: Regrouping,
     open: Vec<Open>,
+    pending: Descents,
+    listed: Vec<u32>,
 }
 
 struct Open {
     end: u32,
-    node: Node,
+    node: Option<Node>,
     within: Context,
     force: bool,
+    listing: Option<Listing>,
+    before: Option<Sealing>,
+}
+
+#[derive(Clone, Copy)]
+struct Listing {
+    start: u32,
+    next: u32,
+    stop: u32,
+    changed: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Sealing {
+    extent: Rect,
+    reach: Reach,
+    tracks: u16,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Walked {
+    within: Context,
+    island: u32,
+    version: u64,
+    sealed: Sealed,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Sealed {
+    area: Rect,
+    offset: Point,
+    own: Reach,
+    raises: bool,
+    joined: Reach,
+}
+
+impl Sealed {
+    fn holds(&self, held: &Sealed) -> bool {
+        self.area == held.area
+            && self.offset == held.offset
+            && self.own == held.own
+            && self.raises == held.raises
+    }
 }
 
 impl Walk<'_> {
@@ -260,51 +306,163 @@ impl Walk<'_> {
         let Some(island) = self.table.islands.root() else {
             return;
         };
+        self.table
+            .pending_descents(self.layouts, &mut self.spare.pending);
         let mut open = std::mem::take(&mut self.spare.open);
         open.clear();
-        self.island(island, Context::root(scale), force, &mut open);
+        self.spare.listed.clear();
+        self.island(island, Context::root(scale), force, None, &mut open);
         self.spare.open = open;
     }
 
-    fn island(&mut self, island: u32, entry: Context, force: bool, open: &mut Vec<Open>) {
+    fn island(
+        &mut self,
+        island: u32,
+        entry: Context,
+        force: bool,
+        listing: Option<Listing>,
+        open: &mut Vec<Open>,
+    ) -> Option<bool> {
         let (nodes, end) = self.table.islands.take_order(island);
-        let base = open.len();
+        open.push(Open {
+            end: nodes.len() as u32,
+            node: None,
+            within: entry,
+            force,
+            listing,
+            before: None,
+        });
         let mut at = 0usize;
-        while at < nodes.len() {
+        let changed = 'walk: loop {
+            loop {
+                let top = open.last_mut().expect("island level is open");
+                if let Some(listing) = top.listing.as_mut() {
+                    at = match listing.next < listing.stop {
+                        true => {
+                            listing.next += 1;
+                            self.spare.listed[listing.next as usize - 1] as usize
+                        }
+                        false => top.end as usize,
+                    };
+                }
+                if at != top.end as usize {
+                    break;
+                }
+                let done = open.pop().expect("island level is open");
+                if let Some(listing) = done.listing {
+                    self.spare.listed.truncate(listing.start as usize);
+                }
+                let changed = done.listing.map(|listing| listing.changed);
+                let Some(node) = done.node else {
+                    break 'walk changed;
+                };
+                self.close(node, done.within, changed);
+                self.tell(open, done.before, node);
+            }
             let node = nodes[at];
             self.prefetch_ahead(&nodes[at + 1..]);
-            let (context, forced) = open[base..]
-                .last()
-                .map_or((entry, force), |top| (top.within, top.force));
+            let top = open.last().expect("island level is open");
+            let (context, forced) = (top.within, top.force);
+            let before = top.listing.map(|_| self.sealing(node));
             match self.visit(node, context, forced) {
-                None => at = end[at] as usize,
+                None => {
+                    self.tell(open, before, node);
+                    at = end[at] as usize;
+                }
                 Some(entered) => {
+                    let listing = self.listing(node, &entered);
                     if let Some(nested) = self.table.islands.owned(node) {
-                        self.island(nested, entered.within, entered.force, open);
-                        self.close(node, entered.within);
+                        let changed =
+                            self.island(nested, entered.within, entered.force, listing, open);
+                        self.close(node, entered.within, changed);
+                        self.tell(open, before, node);
                     } else if end[at] as usize > at + 1 {
                         open.push(Open {
                             end: end[at],
-                            node,
+                            node: Some(node),
                             within: entered.within,
                             force: entered.force,
+                            listing,
+                            before,
                         });
                     } else {
-                        self.close(node, entered.within);
+                        if let Some(listing) = listing {
+                            self.spare.listed.truncate(listing.start as usize);
+                        }
+                        self.close(node, entered.within, None);
+                        self.tell(open, before, node);
                     }
                     at += 1;
                 }
             }
-            while let Some(top) = open[base..].last() {
-                if top.end as usize != at {
-                    break;
-                }
-                let (node, within) = (top.node, top.within);
-                open.pop();
-                self.close(node, within);
+        };
+        self.table.islands.restore_order(island, nodes, end);
+        changed
+    }
+
+    fn listing(&mut self, node: Node, entered: &EnterContext) -> Option<Listing> {
+        if entered.force || self.all {
+            return None;
+        }
+        let island = self.table.islands.holding_children(node)?;
+        let walked = self.table.get(node).walked.as_ref()?;
+        if walked.within != entered.within
+            || walked.island != island
+            || walked.version != self.table.islands.version(island)
+        {
+            return None;
+        }
+        let Spare {
+            pending, listed, ..
+        } = &mut self.spare;
+        let start = listed.len();
+        listed.extend(pending.children(node).filter_map(|child| {
+            (self.table.holds(child) && self.layouts.parent(child) == Some(node))
+                .then(|| self.table.islands.seated(child, island))
+                .flatten()
+        }));
+        listed[start..].sort_unstable();
+        let mut kept = start;
+        for index in start..listed.len() {
+            if kept == start || listed[kept - 1] != listed[index] {
+                listed[kept] = listed[index];
+                kept += 1;
             }
         }
-        self.table.islands.restore_order(island, nodes, end);
+        listed.truncate(kept);
+        Some(Listing {
+            start: start as u32,
+            next: start as u32,
+            stop: kept as u32,
+            changed: false,
+        })
+    }
+
+    fn sealing(&self, node: Node) -> Sealing {
+        Sealing {
+            extent: self.table.extent(node),
+            reach: self.table.reach(node),
+            tracks: self.table.flags(node) & (TRACKS | TRACKS_BELOW),
+        }
+    }
+
+    fn tell(&self, open: &mut [Open], before: Option<Sealing>, node: Node) {
+        if let Some(before) = before
+            && before != self.sealing(node)
+            && let Some(listing) = open.last_mut().and_then(|top| top.listing.as_mut())
+        {
+            listing.changed = true;
+        }
+    }
+
+    fn walked(&self, node: Node, within: Context, sealed: Sealed) -> Option<Walked> {
+        let island = self.table.islands.holding_children(node)?;
+        Some(Walked {
+            within,
+            island,
+            version: self.table.islands.version(island),
+            sealed,
+        })
     }
 
     fn prefetch_ahead(&self, ahead: &[Node]) {

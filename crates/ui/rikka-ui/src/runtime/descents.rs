@@ -6,6 +6,16 @@ pub(crate) struct Descents {
 }
 
 impl Descents {
+    pub(crate) fn gather_parents(&mut self, layouts: &Layouts, nodes: &[Node]) {
+        self.pairs.clear();
+        self.pairs.extend(
+            nodes
+                .iter()
+                .filter_map(|&node| Some((layouts.parent(node)?, node))),
+        );
+        self.settle();
+    }
+
     pub(crate) fn gather_paths(&mut self, layouts: &Layouts, origins: &[Node]) {
         self.pairs.clear();
         for &origin in origins {

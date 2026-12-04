@@ -22,6 +22,7 @@ pub(crate) struct Island {
     nested: Vec<u32>,
     pub(crate) group: Option<GroupId>,
     packed: u64,
+    version: u64,
     stale: bool,
     live: bool,
 }
@@ -36,6 +37,7 @@ impl Island {
             nested: Vec::new(),
             group: None,
             packed: 0,
+            version: 0,
             stale: true,
             live: true,
         }
@@ -66,6 +68,7 @@ pub(crate) struct Islands {
     free: Vec<u32>,
     owned: Vec<u32>,
     seat: Vec<u32>,
+    position: Vec<u32>,
     stale: Vec<u32>,
     packs: u64,
     root: Option<(u32, Node)>,
@@ -94,6 +97,23 @@ impl Islands {
             .filter(|island| *island != NO_ISLAND)
     }
 
+    pub(crate) fn holding_children(&self, node: Node) -> Option<u32> {
+        self.owned(node).or_else(|| {
+            self.seat
+                .get(node.index())
+                .copied()
+                .filter(|island| *island != NO_ISLAND)
+        })
+    }
+
+    pub(crate) fn version(&self, index: u32) -> u64 {
+        self.list[index as usize].version
+    }
+
+    pub(crate) fn seated(&self, node: Node, index: u32) -> Option<u32> {
+        (self.seat.get(node.index()) == Some(&index)).then(|| self.position[node.index()])
+    }
+
     pub(crate) fn take_order(&mut self, index: u32) -> (Vec<Node>, Vec<u32>) {
         let island = &mut self.list[index as usize];
         (
@@ -117,6 +137,7 @@ impl Islands {
         if self.owned.len() < needed_len {
             self.owned.resize(needed_len, NO_ISLAND);
             self.seat.resize(needed_len, NO_ISLAND);
+            self.position.resize(needed_len, 0);
         }
     }
 
@@ -196,6 +217,7 @@ impl Islands {
         self.packs += 1;
         let island = &mut self.list[index as usize];
         island.stale = false;
+        island.version = self.packs;
         let mut root_node = std::mem::take(&mut self.spare);
         root_node.clear();
         root_node.extend_from_slice(&island.nested);
@@ -242,6 +264,7 @@ impl Islands {
         packing.nodes.push(node);
         packing.end.push(position as u32 + 1);
         self.seat[node.index()] = packing.index;
+        self.position[node.index()] = position as u32;
         let owns = match bound(node) {
             Bound::Always => true,
             Bound::Fixed => at_least(layouts, node, MERGED_BELOW),

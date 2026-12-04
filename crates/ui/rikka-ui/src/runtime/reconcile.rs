@@ -670,6 +670,7 @@ fn instantiate(
         drawn: None,
         outputs: Outputs::default(),
         told: Point::ZERO,
+        walked: None,
     });
     hold(cx, &mut instance, component);
     let born = match builds {
