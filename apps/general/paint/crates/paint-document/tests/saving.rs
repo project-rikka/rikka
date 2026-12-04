@@ -4,7 +4,7 @@ use rikka_image::{ColorType, Image};
 use rikka_image_edit::Profile;
 
 use crate::support::*;
-use paint_document::Saving;
+use paint_document::{Layer, Placement, Saving};
 
 fn saved_psd(path: &std::path::Path) -> rikka_psd::Document {
     rikka_psd::Document::read(&std::fs::read(path).expect("the saved bytes"))
@@ -32,6 +32,54 @@ fn sixteen_bit_psd_keeps_depth_and_profile() {
         saved.resources.icc_profile(),
         Some(&Profile::display_p3().icc()[..])
     );
+}
+
+fn named(document: &Document, name: &str) -> LayerId {
+    fn find(layers: &[Layer], name: &str) -> Option<LayerId> {
+        layers.iter().find_map(|layer| match layer.name == name {
+            true => Some(layer.id),
+            false => find(&layer.children, name),
+        })
+    }
+    find(&document.layers(), name).unwrap_or_else(|| panic!("no layer named {name}"))
+}
+
+#[test]
+fn undone_layer_edits_save_the_same_bytes() {
+    let mut document = opened_psd("undone.psd");
+    let folder = folder("undone");
+    let (before, after) = (folder.join("before.psd"), folder.join("after.psd"));
+    document.save(&before, &Saving::default()).expect("a save");
+    let steps: [fn(&Document) -> Edit; 5] = [
+        |document| Edit::NewLayer {
+            above: named(document, "paper"),
+            name: String::from("fresh"),
+        },
+        |document| Edit::DuplicateLayer {
+            layer: named(document, "ink"),
+            name: String::from("copy"),
+        },
+        |document| Edit::MoveLayer {
+            layer: named(document, "paper"),
+            to: Placement::Forward,
+        },
+        |document| Edit::DeleteLayer {
+            layer: named(document, "ink"),
+        },
+        |_| Edit::MergeVisible,
+    ];
+    for step in steps {
+        let edit = step(&document);
+        document.apply(&edit).expect("a layer edit");
+    }
+    document
+        .apply(&Edit::Revisit(0))
+        .expect("back to the opened state");
+
+    document.save(&after, &Saving::default()).expect("a save");
+
+    let read = |path: &std::path::Path| std::fs::read(path).expect("the saved bytes");
+    assert!(read(&before) == read(&after));
 }
 
 #[test]

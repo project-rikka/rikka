@@ -416,7 +416,9 @@ impl Document {
         let layers = focus.after.is_some() || matches!(made.action, Action::Show { .. });
         match &mut self.gathering {
             Some(gathered) => gathered.gather(made.swaps, focus),
-            None => self.timeline.record(made.action, made.swaps, focus),
+            None => self
+                .timeline
+                .record(made.action, made.swaps, focus, &self.state),
         }
         Change {
             pixels: made.pixels,
@@ -463,7 +465,7 @@ impl Document {
             Ok(made) if swaps.is_empty() => Ok((made, Change::NONE)),
             Ok(made) => {
                 self.timeline
-                    .record(Action::Batch(name.to_owned()), swaps, focus);
+                    .record(Action::Batch(name.to_owned()), swaps, focus, &self.state);
                 Ok((
                     made,
                     Change {

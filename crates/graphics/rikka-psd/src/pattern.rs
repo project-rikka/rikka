@@ -49,7 +49,7 @@ impl VirtualChannel {
             value: i64::from(self.pixel_depth),
         })?;
         let encoded = match self.compression {
-            0 => Encoded::Raw(self.data.clone()),
+            0 => Encoded::Raw(self.data.as_slice().into()),
             1 => {
                 let mut reader = Reader::new(&self.data);
                 Encoded::read_channel(
@@ -59,8 +59,8 @@ impl VirtualChannel {
                     false,
                 )?
             }
-            2 => Encoded::Zip(self.data.clone()),
-            3 => Encoded::ZipPredicted(self.data.clone()),
+            2 => Encoded::Zip(self.data.as_slice().into()),
+            3 => Encoded::ZipPredicted(self.data.as_slice().into()),
             other => {
                 return Err(Error::Invalid {
                     what: "pattern compression",
