@@ -6,7 +6,6 @@ mod download;
 mod error;
 mod feed;
 mod identifier;
-mod import_item;
 mod invitation;
 mod invited;
 mod item_flags;
@@ -60,7 +59,6 @@ pub use identifier::{
     ChunkId, CustomEmailId, EventId, FileId, FolderId, GroupId, InviteId, InviteToken, ItemId,
     NewUserInviteId, NotificationId, PausedUrlId, PendingAliasId, SecureLinkId, ShareId, VaultId,
 };
-pub use import_item::ImportItem;
 pub use invitation::Invitation;
 pub use invited::Invited;
 pub use item_flags::ItemFlags;

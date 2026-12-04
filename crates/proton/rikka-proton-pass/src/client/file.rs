@@ -1,10 +1,8 @@
 use std::fmt;
-use std::path::Path;
 
 use bytes::Bytes;
 use futures_util::future;
 use rikka_proton_api::{Multipart, Page, Paging};
-use tokio::io::AsyncReadExt as _;
 
 use crate::ItemRevision;
 use crate::api::{
@@ -79,15 +77,6 @@ impl PassClient {
         let (share, id) = (item.share_id(), item.id());
         let responses = self
             .paged_files(format!("{PREFIX}/share/{share}/item/{id}/files"))
-            .await?;
-
-        self.decrypt_files(item, responses).await
-    }
-
-    pub async fn file_history(&self, item: &PassItem) -> Result<Vec<PassFile>> {
-        let (share, id) = (item.share_id(), item.id());
-        let responses = self
-            .paged_files(format!("{PREFIX}/share/{share}/item/{id}/revisions/files"))
             .await?;
 
         self.decrypt_files(item, responses).await
@@ -194,17 +183,10 @@ impl Attachment<'_> {
         let data = data.into();
         let size = data.len() as u64;
 
-        self.upload(UploadSource::Bytes(data), size).await
+        self.upload(data, size).await
     }
 
-    pub async fn upload_file(self, path: impl AsRef<Path>) -> Result<PendingFile> {
-        let file = tokio::fs::File::open(path.as_ref()).await?;
-        let size = file.metadata().await?.len();
-
-        self.upload(UploadSource::File(file), size).await
-    }
-
-    async fn upload(self, mut source: UploadSource, size: u64) -> Result<PendingFile> {
+    async fn upload(self, mut source: Bytes, size: u64) -> Result<PendingFile> {
         if size == 0 {
             return Err(Error::EmptyFile);
         }
@@ -302,37 +284,13 @@ impl PassClient {
     }
 }
 
-enum UploadSource {
-    Bytes(Bytes),
-    File(tokio::fs::File),
-}
-
-impl UploadSource {
-    async fn read(&mut self, size: usize) -> Result<Vec<u8>> {
-        match self {
-            UploadSource::Bytes(bytes) => {
-                let taken = size.min(bytes.len());
-                Ok(bytes.split_to(taken).to_vec())
-            }
-            UploadSource::File(file) => {
-                let mut chunk = Vec::with_capacity(size);
-                (&mut *file)
-                    .take(size as u64)
-                    .read_to_end(&mut chunk)
-                    .await?;
-                Ok(chunk)
-            }
-        }
-    }
-}
-
 async fn read_encrypted_chunk(
-    source: &mut UploadSource,
+    source: &mut Bytes,
     key: &EncryptionKey,
     index: usize,
     chunks: usize,
 ) -> Result<Option<(Vec<u8>, u64)>> {
-    let plaintext = source.read(CHUNK_SIZE).await?;
+    let plaintext = source.split_to(CHUNK_SIZE.min(source.len())).to_vec();
     if plaintext.is_empty() {
         return Ok(None);
     }

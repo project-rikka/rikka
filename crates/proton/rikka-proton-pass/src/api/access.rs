@@ -146,8 +146,6 @@ pub struct MonitorState {
     aliases: bool,
 }
 
-impl MonitorState {}
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UserData {
     #[serde(
@@ -224,18 +222,4 @@ impl UserAccess {
     pub fn user_data(&self) -> &UserData {
         &self.user_data
     }
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct LockSessionRequest {
-    #[serde(rename = "LockCode")]
-    pub(crate) lock_code: String,
-    #[serde(rename = "UnlockedSecs")]
-    pub(crate) unlocked_seconds: u32,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct SessionCodeRequest {
-    #[serde(rename = "LockCode")]
-    pub(crate) lock_code: String,
 }

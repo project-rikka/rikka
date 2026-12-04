@@ -74,11 +74,6 @@ impl Share {
     }
 
     #[must_use]
-    pub fn is_shared(&self) -> bool {
-        self.response.is_shared()
-    }
-
-    #[must_use]
     pub fn key_rotation(&self) -> Option<i64> {
         self.response.content_key_rotation()
     }

@@ -37,8 +37,6 @@ pub struct MonitoredEmail {
     custom_email_id: Option<CustomEmailId>,
     #[serde(rename = "Email", default)]
     email: String,
-    #[serde(rename = "Verified", default)]
-    verified: bool,
     #[serde(rename = "BreachCounter", default)]
     breach_counter: i64,
     #[serde(rename = "Flags", default)]
@@ -71,11 +69,6 @@ impl MonitoredEmail {
     #[must_use]
     pub fn email(&self) -> &str {
         &self.email
-    }
-
-    #[must_use]
-    pub fn is_verified(&self) -> bool {
-        self.verified
     }
 
     #[must_use]

@@ -103,11 +103,6 @@ impl PassItem {
     pub fn response(&self) -> &ItemRevision {
         &self.revision
     }
-
-    #[must_use]
-    pub fn into_content(self) -> Item {
-        self.content
-    }
 }
 
 impl fmt::Debug for PassItem {

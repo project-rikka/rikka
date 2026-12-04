@@ -20,7 +20,6 @@ rikka_library(
         "@crates//:prost",
         "@crates//:serde",
         "@crates//:thiserror",
-        "@crates//:tokio",
         "@crates//:tracing",
     ],
 )

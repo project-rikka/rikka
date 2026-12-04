@@ -53,7 +53,6 @@ pub use organization_admin::{
 pub use share::{MemberRole, ShareKeyResponse, ShareResponse, ShareRole, ShareTarget};
 pub use simple_login::{AliasDomain, AliasSettings, AliasSyncStatus, PendingAlias, UserMailbox};
 
-pub(crate) use access::{LockSessionRequest, SessionCodeRequest};
 pub(crate) use alias::CreateAliasRequest;
 pub(crate) use extra_password::{ExtraPasswordProofRequest, SetExtraPasswordRequest};
 pub(crate) use file::{CreatePendingFileRequest, EncryptedFileKey, FilePage, LinkFilesRequest};
@@ -61,7 +60,7 @@ pub(crate) use folder::{
     CreateFolderRequest, DeleteFoldersRequest, FolderContentRequest, FolderKeyRequest, FolderPage,
     MoveFolderRequest, UpdateFolderRequest,
 };
-pub(crate) use group::{GroupInvitePage, GroupMembersEnvelope};
+pub(crate) use group::GroupInvitePage;
 pub(crate) use invite::{CreateInviteRequest, CreateNewUserInviteRequest, InviteKeysRequest};
 pub(crate) use item::{
     CreateItemRequest, ItemPage, ItemTargets, LastUsedRequest, MoveToFolderItem,

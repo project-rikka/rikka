@@ -101,12 +101,6 @@ impl PassClient {
     }
 
     #[must_use]
-    pub fn for_address(mut self, address: AddressId) -> PassClient {
-        self.address = Some(address);
-        self
-    }
-
-    #[must_use]
     pub fn with_address_keys(mut self, address: AddressId, keys: UserKeys) -> PassClient {
         Arc::make_mut(&mut self.addresses).insert(address, keys);
         self

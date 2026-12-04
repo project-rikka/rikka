@@ -48,11 +48,6 @@ impl AliasSuffix {
     }
 
     #[must_use]
-    pub fn is_custom(&self) -> bool {
-        self.custom
-    }
-
-    #[must_use]
     pub fn domain(&self) -> &str {
         &self.domain
     }

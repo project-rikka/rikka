@@ -12,11 +12,6 @@ pub struct AliasSyncStatus {
 
 impl AliasSyncStatus {
     #[must_use]
-    pub fn is_enabled(&self) -> bool {
-        self.enabled
-    }
-
-    #[must_use]
     pub fn pending_alias_count(&self) -> i64 {
         self.pending_alias_count
     }
@@ -67,16 +62,6 @@ impl AliasDomain {
     #[must_use]
     pub fn domain(&self) -> &str {
         &self.domain
-    }
-
-    #[must_use]
-    pub fn is_custom(&self) -> bool {
-        self.custom
-    }
-
-    #[must_use]
-    pub fn is_default(&self) -> bool {
-        self.default
     }
 }
 
@@ -132,16 +117,6 @@ impl UserMailbox {
     #[must_use]
     pub fn pending_email(&self) -> Option<&str> {
         self.pending_email.as_deref()
-    }
-
-    #[must_use]
-    pub fn is_verified(&self) -> bool {
-        self.verified
-    }
-
-    #[must_use]
-    pub fn is_default(&self) -> bool {
-        self.default
     }
 
     #[must_use]

@@ -31,11 +31,6 @@ impl NewAlias {
         self.mailboxes.extend(mailboxes);
         self
     }
-
-    pub fn with_name(mut self, name: impl Into<String>) -> NewAlias {
-        self.name = Some(name.into());
-        self
-    }
 }
 
 impl fmt::Debug for NewAlias {

@@ -11,15 +11,6 @@ impl PassClient {
             .await
     }
 
-    pub async fn remove_member(&self, share: &ShareId, member: &ShareId) -> Result<()> {
-        self.api()
-            .delete(format!("{PREFIX}/share/{share}/user/{member}"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
     async fn paged_members(&self, path: String) -> Result<Vec<ShareMember>> {
         Ok(self
             .api()
