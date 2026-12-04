@@ -7,4 +7,5 @@ mod gradient;
 mod loader;
 mod malformed;
 mod support;
+mod sweeps;
 mod transform;

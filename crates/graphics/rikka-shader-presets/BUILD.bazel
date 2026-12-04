@@ -19,13 +19,3 @@ rikka_test(
         "//crates/graphics/rikka-slang",
     ],
 )
-
-rikka_test(
-    name = "large",
-    large = True,
-    deps = [
-        ":rikka-shader-presets",
-        "//crates/graphics/rikka-shader-graph",
-        "//crates/graphics/rikka-slang",
-    ],
-)

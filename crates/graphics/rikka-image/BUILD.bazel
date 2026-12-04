@@ -47,11 +47,3 @@ rikka_test(
         "@crates//:tempfile",
     ],
 )
-
-rikka_test(
-    name = "large",
-    large = True,
-    deps = [
-        ":rikka-image",
-    ],
-)
