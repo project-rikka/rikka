@@ -14,6 +14,8 @@ filegroup(
     name = "programs",
     testonly = True,
     srcs = [
+        "//benchmarks/files:copies",
+        "//benchmarks/files:listing",
         "//benchmarks/ipc:round_trips",
         "//benchmarks/layout",
         "//benchmarks/physics:internals",

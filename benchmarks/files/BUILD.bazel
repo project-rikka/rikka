@@ -1,0 +1,26 @@
+load("//benchmarks:defs.bzl", "bench_binary")
+
+bench_binary(
+    name = "copies",
+    srcs = ["benches/copies.rs"],
+    crate_root = "benches/copies.rs",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//crates/desktop/rikka-file-operations",
+        "@crates//:rustix",
+        "@crates//:tempfile",
+    ],
+)
+
+bench_binary(
+    name = "listing",
+    srcs = ["benches/listing.rs"],
+    crate_root = "benches/listing.rs",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//apps/system/files/crates/files-core",
+        "//apps/system/files/crates/files-vfs",
+        "//crates/desktop/rikka-mime",
+        "@crates//:tempfile",
+    ],
+)

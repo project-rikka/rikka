@@ -5,6 +5,7 @@ rikka_library(
     target_compatible_with = ["@platforms//os:linux"],
     visibility = [
         "//apps/system/files:__subpackages__",
+        "//benchmarks/files:__pkg__",
     ],
     deps = [
         "//crates/desktop/rikka-file-operations",
