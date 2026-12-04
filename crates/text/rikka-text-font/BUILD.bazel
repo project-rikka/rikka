@@ -18,6 +18,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-text-font",
+        "//crates/foundation/rikka-test-property",
         "//crates/text/rikka-test-fonts",
     ],
 )

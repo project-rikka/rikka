@@ -1,3 +1,4 @@
+use rikka_test_property::Source;
 use rikka_text_font::{
     ChainedSequenceContext, Coverage, Font, GlyphId, Gpos, Gsub, LayoutTable, PairPos, PosSubtable,
     SequenceContext, SubstSubtable, Tag,
@@ -318,14 +319,11 @@ fn corrupted_layout_tables_never_panic() {
             }
         }
         let mut corrupted = table.to_vec();
-        let mut state = 0x9E37_79B9_u32;
+        let mut source = Source::from_seed(0x9E37_79B9);
         for _ in 0..8 {
             for _ in 0..64 {
-                state ^= state << 13;
-                state ^= state >> 17;
-                state ^= state << 5;
-                let at = state as usize % corrupted.len();
-                corrupted[at] = (state >> 24) as u8;
+                let at = source.below(corrupted.len());
+                corrupted[at] = source.int(..);
             }
             if let Some(gsub) = Gsub::new(&corrupted) {
                 walk_gsub(&gsub);
