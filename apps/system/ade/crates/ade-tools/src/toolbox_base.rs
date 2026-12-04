@@ -4,6 +4,7 @@ use rikka_agent::{Deferred, Function, Notices, ToolKitRegistry, ToolKitSet};
 use rikka_file_edit::Files;
 use rikka_llm::{ServerTool, Tool};
 use rikka_prompt::Facts;
+use rikka_sync::Mutex;
 
 use crate::docs::{
     ASK, BASH, COMPUTER, DEFERRED, Docs, EDIT, JOB, TOOL_SEARCH, TOOL_SEARCH_SERVERS, VIEW, WRITE,
@@ -100,6 +101,7 @@ impl ToolboxBase {
             jobs: jobs.clone(),
             logs: self.logs.clone(),
             machine: machine.clone(),
+            told_failure: Mutex::new(None),
         };
         let mut functions = vec![
             bash::declare(shell, bash, facts)?,

@@ -39,6 +39,7 @@ rikka_library(
         "//crates/daemons/rikka-power",
         "//crates/daemons/rikka-rtkit",
         "//crates/desktop/rikka-open",
+        "//crates/desktop/rikka-secrets-relay",
         "//crates/desktop/rikka-xcursor",
         "//crates/desktop/rikka-xdg",
         "//crates/foundation/rikka-dirs",

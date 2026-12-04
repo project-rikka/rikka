@@ -9,13 +9,14 @@ use rikka_types::CancelToken;
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 use tokio::sync::Notify;
 
+use crate::environment::Environment;
 use crate::error::Result;
 use crate::limits::most;
 use crate::logs::Log;
-use crate::machine::Machine;
+use crate::machine::Entry;
 use crate::output_buffer::OutputBuffer;
 
 const FLUSHING: Duration = Duration::from_millis(500);
@@ -54,7 +55,8 @@ impl Limits {
 pub(crate) struct CommandSpec<'a> {
     pub(crate) command: &'a str,
     pub(crate) at: &'a Path,
-    pub(crate) machine: Option<&'a dyn Machine>,
+    pub(crate) environment: Option<&'a Environment>,
+    pub(crate) entry: Option<Box<dyn Entry>>,
     pub(crate) log: Option<Log>,
 }
 
@@ -85,13 +87,18 @@ impl Running {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
+            .process_group(0);
+        if let Some(environment) = command.environment {
+            environment.apply(&mut shell);
+        }
+        shell
             .env("PAGER", "cat")
             .env("GIT_PAGER", "cat")
-            .env("TERM", "dumb")
-            .process_group(0);
-        if let Some(machine) = command.machine {
-            machine.enter(shell.as_std_mut());
+            .env("TERM", "dumb");
+        if let Some(entry) = &command.entry {
+            entry.apply(shell.as_std_mut());
         }
+        let entry = command.entry;
         let mut child = shell
             .spawn()
             .map_err(|error| format!("bash could not be started: {error}"))?;
@@ -116,19 +123,13 @@ impl Running {
 
         let watching = running.clone();
         tokio::spawn(async move {
-            let leader = child
-                .id()
-                .and_then(|leader| i32::try_from(leader).ok())
-                .and_then(Pid::from_raw);
+            let leader = leader(&child);
             let killing = watching.killing.clone();
 
             let ended = tokio::select! {
                 () = killing.cancelled() => {
-                    if let Some(leader) = leader
-                        && let Err(error) = kill_process_group(leader, Signal::KILL)
-                        && error != Errno::SRCH
-                    {
-                        tracing::warn!("failed to kill a command: {error}");
+                    if let Some(leader) = leader {
+                        kill_group(leader);
                     }
                     child.wait().await
                 }
@@ -145,6 +146,7 @@ impl Running {
             };
             *watching.ended.lock() = Some(ended);
             watching.exited.notify_waiters();
+            drop(entry);
         });
 
         Ok(running)
@@ -207,6 +209,41 @@ impl Drop for KillOnDrop {
         if let Some(running) = self.0.take() {
             running.kill();
         }
+    }
+}
+
+pub(crate) struct KillGroupOnDrop(Option<Pid>);
+
+impl KillGroupOnDrop {
+    pub(crate) fn new(child: &Child) -> KillGroupOnDrop {
+        KillGroupOnDrop(leader(child))
+    }
+
+    pub(crate) fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for KillGroupOnDrop {
+    fn drop(&mut self) {
+        if let Some(leader) = self.0.take() {
+            kill_group(leader);
+        }
+    }
+}
+
+fn leader(child: &Child) -> Option<Pid> {
+    child
+        .id()
+        .and_then(|leader| i32::try_from(leader).ok())
+        .and_then(Pid::from_raw)
+}
+
+fn kill_group(leader: Pid) {
+    if let Err(error) = kill_process_group(leader, Signal::KILL)
+        && error != Errno::SRCH
+    {
+        tracing::warn!("failed to kill a command: {error}");
     }
 }
 

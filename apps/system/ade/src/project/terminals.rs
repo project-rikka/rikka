@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use ade_tools::Entered;
 use rikka_app::prelude::*;
 use rikka_terminal::Report;
 
@@ -66,15 +67,23 @@ impl Terminals {
     }
 
     pub(crate) fn report(&mut self, serial: u64, report: Report) {
+        self.serving(serial, |terminal| terminal.report(report));
+    }
+
+    pub(crate) fn entered(&mut self, serial: u64, entered: Entered) {
+        self.serving(serial, |terminal| terminal.entered(entered));
+    }
+
+    fn serving(&mut self, serial: u64, act: impl FnOnce(&mut Terminal)) {
         let Some((thread, terminal)) = self
             .terminals
             .iter_mut()
-            .find(|(_, terminal)| terminal.runs(serial))
+            .find(|(_, terminal)| terminal.serves(serial))
         else {
             skip_view();
             return;
         };
-        terminal.report(report);
+        act(terminal);
         let thread = thread.clone();
         self.prune(&thread);
     }

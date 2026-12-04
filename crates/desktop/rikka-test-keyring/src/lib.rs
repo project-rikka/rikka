@@ -20,13 +20,18 @@ static SHARED: OnceLock<Option<TestKeyring>> = OnceLock::new();
 pub struct TestKeyring {
     folder: TempDir,
     _served: Served,
-    _bus: PrivateBus,
+    bus: PrivateBus,
 }
 
 impl TestKeyring {
     #[must_use]
     pub fn unlocked() -> Option<&'static TestKeyring> {
         SHARED.get_or_init(TestKeyring::start).as_ref()
+    }
+
+    #[must_use]
+    pub fn address(&self) -> &str {
+        self.bus.address()
     }
 
     #[must_use]
@@ -43,7 +48,7 @@ impl TestKeyring {
         Some(TestKeyring {
             folder,
             _served: served,
-            _bus: bus,
+            bus,
         })
     }
 }

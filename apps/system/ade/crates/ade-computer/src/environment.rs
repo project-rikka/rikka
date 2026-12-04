@@ -3,8 +3,8 @@ use std::process::Command;
 
 use rikka_session::environment::SESSION_VARIABLES;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Environment {
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Environment {
     variables: Vec<(OsString, OsString)>,
 }
 
@@ -13,7 +13,7 @@ impl Environment {
         Environment { variables }
     }
 
-    pub fn apply(&self, command: &mut Command) {
+    pub(crate) fn apply(&self, command: &mut Command) {
         for name in SESSION_VARIABLES {
             if !self.defines(OsStr::new(name)) {
                 command.env_remove(name);

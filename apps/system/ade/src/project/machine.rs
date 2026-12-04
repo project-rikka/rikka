@@ -35,7 +35,7 @@ impl Machine {
     pub(crate) fn stands(&mut self, standing: Status) {
         self.standing = standing;
         self.lost = false;
-        if !standing.is_open() {
+        if !standing.is_visible() {
             self.lit = false;
         }
     }

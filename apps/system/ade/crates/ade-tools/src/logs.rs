@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use crate::unseen;
+
 const FOLDER: [&str; 2] = [".rikka", "tmp"];
 
 const SUFFIX: &str = ".log";
-
-const UNSEEN: &str = "*\n";
 
 const LONGEST: usize = 64 * 1024 * 1024;
 
@@ -39,7 +39,7 @@ impl Logs {
     }
 
     pub(crate) fn open(&self, named: &str) -> Option<Log> {
-        self.made().ok()?;
+        unseen::make(&self.folder).ok()?;
 
         let stamp = jiff::Zoned::now().strftime("%Y%m%d-%H%M%S").to_string();
 
@@ -68,16 +68,6 @@ impl Logs {
         }
 
         None
-    }
-
-    fn made(&self) -> std::io::Result<()> {
-        std::fs::create_dir_all(&self.folder)?;
-
-        let unseen = self.folder.join(".gitignore");
-        match unseen.exists() {
-            true => Ok(()),
-            false => std::fs::write(unseen, UNSEEN),
-        }
     }
 
     fn prune(&self) {

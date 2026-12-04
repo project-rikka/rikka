@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::input::Point;
-use crate::{Display, Region, ScrollDirection, Shell};
+use crate::{Region, ScrollDirection};
 use ade_tools::Result;
 use rikka_input::Chord;
 use rikka_prompt::Prompt;
@@ -11,7 +11,6 @@ use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ActionLimits {
-    display: Display,
     scroll_amount: f64,
     max_scroll_amount: f64,
     max_duration: Duration,
@@ -20,14 +19,11 @@ pub(crate) struct ActionLimits {
 
 impl ActionLimits {
     pub(crate) fn read(prompt: &Prompt) -> Result<ActionLimits> {
-        let side =
-            |name| -> Result<u32> { Ok(u32::try_from(prompt.limit(name)?).unwrap_or(u32::MAX)) };
         Ok(ActionLimits {
-            display: Display::new(side("width")?, side("height")?),
             scroll_amount: float_limit(prompt, "turns")?,
             max_scroll_amount: float_limit(prompt, "most_turns")?,
             max_duration: Duration::from_secs(prompt.limit("longest_seconds")?),
-            max_repeat: side("most_repeats")?,
+            max_repeat: u32::try_from(prompt.limit("most_repeats")?).unwrap_or(u32::MAX),
         })
     }
 }
@@ -56,12 +52,6 @@ struct Args {
     scroll_amount: Option<f64>,
     #[serde(default)]
     duration: Option<f64>,
-    #[serde(default)]
-    width: Option<u32>,
-    #[serde(default)]
-    height: Option<u32>,
-    #[serde(default)]
-    desktop: Option<bool>,
 }
 
 #[derive(Debug)]
@@ -72,11 +62,6 @@ pub(crate) struct Step {
 
 #[derive(Debug)]
 pub(crate) enum Action {
-    Start {
-        display: Display,
-        shell: Shell,
-    },
-    Close,
     Screenshot,
     Zoom(Region),
     Windows,
@@ -158,9 +143,6 @@ impl Action {
             scroll_direction,
             scroll_amount,
             duration,
-            width,
-            height,
-            desktop,
         } = args;
 
         let clamp_duration = |seconds: f64| {
@@ -190,17 +172,6 @@ impl Action {
         };
 
         match action.as_str() {
-            "start" => Ok(Action::Start {
-                display: match (width, height) {
-                    (Some(width), Some(height)) => Display::new(width, height),
-                    _ => limits.display,
-                },
-                shell: match desktop.unwrap_or(true) {
-                    true => Shell::Enabled,
-                    false => Shell::Disabled,
-                },
-            }),
-            "close" => Ok(Action::Close),
             "screenshot" => Ok(Action::Screenshot),
             "zoom" => Ok(Action::Zoom(parse_region(region)?)),
             "windows" => Ok(Action::Windows),
@@ -258,10 +229,9 @@ impl Action {
     pub(crate) fn effect(&self) -> Effect {
         match self {
             Action::Screenshot | Action::Zoom(_) => Effect::Observes,
-            Action::Close | Action::Windows | Action::CursorPosition => Effect::Reports,
+            Action::Windows | Action::CursorPosition => Effect::Reports,
             Action::Launch(_) => Effect::Opens,
-            Action::Start { .. }
-            | Action::MoveTo(_)
+            Action::MoveTo(_)
             | Action::Click(_)
             | Action::MouseDown(_)
             | Action::MouseUp(_)

@@ -3,6 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use ade_tools::{Change, DevShell, Entered, Environment};
 use rikka_app::prelude::*;
 use rikka_terminal::{Config, Font, Options, Question, Report, Session, screen};
 use rikka_types::{Key, Modifiers};
@@ -25,17 +26,15 @@ const GRID: &str = "ade-terminal";
 const FIND: &str = "ade-terminal-find";
 const FAILED: &str = "ade-terminal-failed";
 const IDLE: &str = "ade-terminal-idle";
+const ENTERING: &str = "ade-terminal-entering";
 const RUNNING: &str = "ade-terminal-running";
 
-const FLAKE: &str = "flake.nix";
 const LAUNCHER: &str = "bash";
-const DEVELOP: &str = r#"rikka_ade_shell="${SHELL:-/bin/sh}"
-if rikka_ade_environment="$(nix print-dev-env)"; then
-    eval "$rikka_ade_environment"
-fi
-export SHELL="$rikka_ade_shell"
-exec "$rikka_ade_shell"
+const ANNOUNCE: &str = r#"printf '%s\n' "$1" >&2
+exec "${SHELL:-/bin/sh}"
 "#;
+const UNSETTER: &str = "env";
+const FALLBACK_SHELL: &str = "/bin/sh";
 
 static OPENED: AtomicU64 = AtomicU64::new(0);
 
@@ -57,6 +56,7 @@ struct Shell {
 #[derive(Debug)]
 enum Started {
     Nothing,
+    Entering { serial: u64, at: PathBuf },
     Running(Shell),
     Failed(Arc<str>),
 }
@@ -88,11 +88,16 @@ impl Terminal {
     }
 
     pub(crate) fn is_live(&self) -> bool {
-        *self.shown || self.shell().is_some()
+        *self.shown || self.at().is_some()
     }
 
-    pub(crate) fn runs(&self, serial: u64) -> bool {
-        self.shell().is_some_and(|shell| shell.serial == serial)
+    pub(crate) fn serves(&self, serial: u64) -> bool {
+        let started = match &*self.started {
+            Started::Entering { serial, .. } => *serial,
+            Started::Running(shell) => shell.serial,
+            Started::Nothing | Started::Failed(_) => return false,
+        };
+        started == serial
     }
 
     pub(crate) fn toggle(&mut self, at: &Path) {
@@ -108,7 +113,7 @@ impl Terminal {
     }
 
     pub(crate) fn follow(&mut self, at: &Path) {
-        if self.shell().is_none_or(|shell| shell.at == at) {
+        if self.at().is_none_or(|started| started == at) {
             return;
         }
         self.ended();
@@ -128,6 +133,14 @@ impl Terminal {
     fn shell(&self) -> Option<&Shell> {
         match &*self.started {
             Started::Running(shell) => Some(shell),
+            Started::Nothing | Started::Entering { .. } | Started::Failed(_) => None,
+        }
+    }
+
+    fn at(&self) -> Option<&Path> {
+        match &*self.started {
+            Started::Entering { at, .. } => Some(at),
+            Started::Running(shell) => Some(&shell.at),
             Started::Nothing | Started::Failed(_) => None,
         }
     }
@@ -139,13 +152,39 @@ impl Terminal {
 
     fn show(&mut self, at: &Path) {
         self.shown.set(true);
-        if self.shell().is_some() {
+        if self.at().is_some() {
             return;
         }
 
-        let config = Config::load();
-        let options = options_at(&config, at);
         let serial = OPENED.fetch_add(1, Ordering::Relaxed);
+        let Some(dev_shell) = DevShell::of(at) else {
+            self.open(serial, at, None);
+            return;
+        };
+        *self.started = Started::Entering {
+            serial,
+            at: at.to_owned(),
+        };
+        spawn(
+            async move { dev_shell.enter().await },
+            given(move |project, entered: Entered| {
+                project.terminal_entered(serial, entered);
+            }),
+        );
+    }
+
+    pub(crate) fn entered(&mut self, entered: Entered) {
+        let Started::Entering { serial, at } = &*self.started else {
+            skip_view();
+            return;
+        };
+        let (serial, at) = (*serial, at.clone());
+        self.open(serial, &at, Some(&entered));
+    }
+
+    fn open(&mut self, serial: u64, at: &Path, entered: Option<&Entered>) {
+        let config = Config::load();
+        let options = options_at(&config, at, entered);
         let saying = self.handle.clone();
         *self.started = match Session::open(&options, move |report| {
             saying.say(move |project| project.terminal_report(serial, report));
@@ -190,12 +229,47 @@ impl Terminal {
     }
 }
 
-fn options_at(config: &Config, at: &Path) -> Options {
+fn options_at(config: &Config, at: &Path, entered: Option<&Entered>) -> Options {
     let options = config.options().working_directory(at);
-    match at.join(FLAKE).is_file() {
-        true => options.shell(LAUNCHER, [String::from("-c"), String::from(DEVELOP)]),
-        false => options,
+    match entered {
+        None => options,
+        Some(Entered::Developed(environment)) => developed(options, environment),
+        Some(Entered::Failed(reason)) => options.shell(
+            LAUNCHER,
+            [
+                String::from("-c"),
+                String::from(ANNOUNCE),
+                String::from(LAUNCHER),
+                reason.to_string(),
+            ],
+        ),
     }
+}
+
+fn developed(mut options: Options, environment: &Environment) -> Options {
+    let mut unsetting = Vec::new();
+    for change in environment.changes() {
+        let Some(name) = change.name().to_str() else {
+            tracing::warn!(
+                "skipped a dev shell variable whose name is not UTF-8: {}",
+                change.name().to_string_lossy()
+            );
+            continue;
+        };
+        match change {
+            Change::Set { value, .. } => match value.to_str() {
+                Some(value) => options = options.env(name, value),
+                None => tracing::warn!("skipped the dev shell variable {name}: not UTF-8"),
+            },
+            Change::Unset { .. } => unsetting.extend([String::from("-u"), name.to_owned()]),
+        }
+    }
+    if unsetting.is_empty() {
+        return options;
+    }
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| String::from(FALLBACK_SHELL));
+    unsetting.push(shell);
+    options.shell(UNSETTER, unsetting)
 }
 
 pub(super) fn view(terminal: &Terminal) -> Element {
@@ -246,6 +320,7 @@ fn body(terminal: &Terminal) -> Element {
         Started::Failed(error_message) => {
             return motion::swap(FAILED, failed(error_message));
         }
+        Started::Entering { .. } => return motion::swap(ENTERING, entering()),
         Started::Nothing => return motion::swap(IDLE, spacer().grow(1.0)),
     };
 
@@ -285,6 +360,21 @@ fn body(terminal: &Terminal) -> Element {
     .build()
     .keyed(RUNNING)
     .transition(fade())
+}
+
+fn entering() -> Element {
+    container(
+        column! {
+            spinner().extent(Length::px(GLYPH));
+            text(tr!("ade.terminal.entering")).caption().muted();
+        }
+        .gap(Space::SNUG)
+        .align_items(Align::Center),
+    )
+    .center()
+    .grow(1.0)
+    .fill_width()
+    .any()
 }
 
 fn failed(error_message: &Arc<str>) -> impl View {

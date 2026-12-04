@@ -70,8 +70,5 @@ fn action_schema(prompt: &Prompt, facts: &Facts) -> Result<Schema> {
     for name in NUMBERS {
         schema = schema.optional(name, described(Schema::number(), name)?);
     }
-    Ok(schema
-        .optional("width", described(Schema::integer(), "width")?)
-        .optional("height", described(Schema::integer(), "height")?)
-        .optional("desktop", described(Schema::boolean(), "desktop")?))
+    Ok(schema)
 }

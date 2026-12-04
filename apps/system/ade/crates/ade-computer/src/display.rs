@@ -4,12 +4,6 @@ pub struct Display {
     height: u32,
 }
 
-const MAX_WIDTH: u32 = 3840;
-const MAX_HEIGHT: u32 = 2160;
-
-const MIN_WIDTH: u32 = 320;
-const MIN_HEIGHT: u32 = 240;
-
 impl Default for Display {
     fn default() -> Display {
         Display {
@@ -20,14 +14,6 @@ impl Default for Display {
 }
 
 impl Display {
-    #[must_use]
-    pub fn new(width: u32, height: u32) -> Display {
-        Display {
-            width: width.clamp(MIN_WIDTH, MAX_WIDTH),
-            height: height.clamp(MIN_HEIGHT, MAX_HEIGHT),
-        }
-    }
-
     #[must_use]
     pub fn width(self) -> u32 {
         self.width

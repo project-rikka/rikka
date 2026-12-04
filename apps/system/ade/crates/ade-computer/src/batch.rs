@@ -1,7 +1,7 @@
 use rikka_sync::Mutex;
 use std::time::Duration;
 
-use crate::{Computer, Shot, Status};
+use crate::{Computer, Shot};
 use rikka_tool::{Image, Media, Reply};
 use rikka_types::{Modifiers, PointerButton};
 
@@ -151,14 +151,6 @@ fn perform(computer: &Computer, action: &Action) -> std::result::Result<Outcome,
     let text = |text: &str| Ok(Outcome::Text(text.to_owned()));
 
     match action {
-        Action::Start { display, shell } => {
-            let status = computer.start(*display, *shell).map_err(to_message)?;
-            Ok(Outcome::Text(describe_status(status)))
-        }
-        Action::Close => {
-            computer.close();
-            text("machine shut down")
-        }
         Action::Screenshot => {
             let shot = computer.screenshot().map_err(to_message)?;
             Ok(Outcome::Image {
@@ -288,13 +280,6 @@ fn settle_screen(computer: &Computer, settle: Settle, settling: Settling) -> Opt
 
 fn screen_size(shot: &Shot) -> String {
     format!("screen {}x{}", shot.width(), shot.height())
-}
-
-fn describe_status(status: Status) -> String {
-    match status.display() {
-        Some(display) => format!("machine running with a {display} screen"),
-        None => "machine failed to start".to_owned(),
-    }
 }
 
 fn list_windows(computer: &Computer) -> std::result::Result<String, String> {

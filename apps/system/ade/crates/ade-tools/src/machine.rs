@@ -13,5 +13,11 @@ pub trait Machine: Any + Debug + Send + Sync {
 
     fn isolated(&self) -> Arc<dyn Machine>;
 
-    fn enter(&self, command: &mut Command);
+    fn enter(&self) -> Box<dyn Entry>;
+}
+
+pub trait Entry: Send + Sync {
+    fn apply(&self, command: &mut Command);
+
+    fn unavailable(&self) -> Option<&str>;
 }

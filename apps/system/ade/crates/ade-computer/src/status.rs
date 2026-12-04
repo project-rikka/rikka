@@ -3,14 +3,16 @@ use crate::display::Display;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Status {
     open: Option<Display>,
-    visible: bool,
+    streamed: bool,
+    windows: bool,
 }
 
 impl Status {
-    pub(crate) fn open(display: Display, visible: bool) -> Status {
+    pub(crate) fn open(display: Display, streamed: bool, windows: bool) -> Status {
         Status {
             open: Some(display),
-            visible,
+            streamed,
+            windows,
         }
     }
 
@@ -26,6 +28,6 @@ impl Status {
 
     #[must_use]
     pub fn is_visible(self) -> bool {
-        self.visible
+        self.is_open() && self.streamed && self.windows
     }
 }

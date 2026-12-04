@@ -15,6 +15,7 @@ rikka_library(
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-watch",
+        "//crates/foundation/rikka-worker",
         "//crates/graphics/rikka-image",
         "//crates/session/rikka-capture",
         "//crates/session/rikka-seam",
