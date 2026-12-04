@@ -10,6 +10,7 @@ use rikka_seam::net::{SocketClient, SocketListener};
 use rikka_seam::{
     Call, EventInfo, Manifest, Method, MethodInfo, Request, Service, ServiceContext, Version,
 };
+use rikka_test_property::{Property, Source, check};
 
 struct Counter {
     seam: Option<ServiceContext>,
@@ -43,6 +44,22 @@ impl Service for Counter {
                 call.encode(&self.total);
             }
             "total" => call.encode(&self.total),
+            _ => call.unknown_method(),
+        }
+    }
+}
+
+struct Echo;
+
+impl Service for Echo {
+    fn manifest(&self) -> Manifest {
+        Manifest::new("example.echo", Version::new(1, 0)).method(MethodInfo::new("echo"))
+    }
+
+    fn call(&mut self, _: &mut (), method: Method, call: Call) {
+        match (&*method, call.decode::<serde_json::Value>()) {
+            ("echo", Ok(value)) => call.encode(&value),
+            ("echo", Err(error)) => call.fail(error),
             _ => call.unknown_method(),
         }
     }
@@ -83,6 +100,7 @@ impl Host {
             .expect("counter should register");
             seam.register(Sink::default())
                 .expect("sink should register");
+            seam.register(Echo).expect("echo should register");
         });
         let listener = SocketListener::serve(&path, seam.client().clone())
             .expect("socket should bind in the temp dir");
@@ -97,6 +115,81 @@ impl Host {
 
 fn connect(host: &Host) -> SocketClient {
     SocketClient::connect(&host.path).expect("host should be listening")
+}
+
+fn json(source: &mut Source, depth: usize) -> serde_json::Value {
+    use serde_json::Value;
+    match source.below(if depth == 0 { 4 } else { 6 }) {
+        0 => Value::Null,
+        1 => Value::Bool(source.bool()),
+        2 => Value::from(source.int::<i64>(..)),
+        3 => Value::String(source.string(0..=24)),
+        4 => Value::Array(source.vec(0..=4, |source| json(source, depth - 1))),
+        _ => Value::Object(
+            source
+                .vec(0..=4, |source| {
+                    (source.string(0..=8), json(source, depth - 1))
+                })
+                .into_iter()
+                .collect(),
+        ),
+    }
+}
+
+fn echo(runtime: &tokio::runtime::Runtime, socket: &SocketClient, value: &serde_json::Value) {
+    let reply = runtime
+        .block_on(
+            socket
+                .client()
+                .call(Request::new("example.echo", "echo").encode(value)),
+        )
+        .expect("echo should reply");
+    assert_eq!(&reply.decode::<serde_json::Value>().unwrap(), value);
+}
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime")
+}
+
+#[test]
+fn any_json_payload_round_trips_over_the_socket() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::start(&directory);
+    let runtime = runtime();
+    let _entered = runtime.enter();
+    let socket = connect(&host);
+    check(
+        |source| json(source, 3),
+        |value| echo(&runtime, &socket, &value),
+    );
+}
+
+#[test]
+fn damaged_frames_from_one_peer_never_disturb_another() {
+    let directory = tempfile::tempdir().unwrap();
+    let host = Host::start(&directory);
+    let runtime = runtime();
+    let _entered = runtime.enter();
+    let socket = connect(&host);
+    Property::new().cases(64).check(
+        |source| {
+            let call = format!(
+                r#"{{"t":"call","id":{},"capability":"example.echo","method":"echo","payload":{}}}"#,
+                source.int::<u32>(..),
+                json(source, 2)
+            );
+            source.mutate(&framed(&call))
+        },
+        |bytes| {
+            let mut stranger = UnixStream::connect(&host.path).expect("host should be listening");
+            let _ = stranger.write_all(&bytes);
+            drop(stranger);
+            echo(&runtime, &socket, &serde_json::json!({"still": ["here"]}));
+        },
+    );
 }
 
 #[tokio::test]

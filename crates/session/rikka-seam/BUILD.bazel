@@ -22,6 +22,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-seam",
+        "//crates/foundation/rikka-test-property",
         "//crates/session/rikka-test-seam",
         "@crates//:futures-util",
         "@crates//:serde_json",
