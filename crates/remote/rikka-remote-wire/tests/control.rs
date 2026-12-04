@@ -1,8 +1,134 @@
 use rikka_remote_wire::{
     Chroma, Chromas, ClientMessage, Codec, CursorShape, DecodeError, Decoder, Depths, Display,
-    EndReason, HEADER_BYTES, Header, PointerMode, Refusal, ServerMessage, SignIn, Stats, Stream,
-    Viewport,
+    EndReason, HEADER_BYTES, Header, LONGEST_MESSAGE, PointerMode, Refusal, ServerMessage, SignIn,
+    Stats, Stream, Viewport,
 };
+use rikka_test_property::{Source, check};
+
+fn text(source: &mut Source) -> String {
+    source.string(0..=24)
+}
+
+fn bytes(source: &mut Source) -> Vec<u8> {
+    source.bytes(0..=64)
+}
+
+fn viewport(source: &mut Source) -> Viewport {
+    Viewport {
+        width: source.int(..),
+        height: source.int(..),
+        refresh_mhz: source.int(..),
+    }
+}
+
+fn decoder(source: &mut Source) -> Decoder {
+    Decoder {
+        codec: source.pick(Codec::ALL),
+        chromas: Chromas::from_bits(source.int(..)),
+        depths: Depths::from_bits(source.int(..)),
+        max_width: source.int(..),
+        max_height: source.int(..),
+    }
+}
+
+fn client_message(source: &mut Source) -> ClientMessage {
+    match source.below(9) {
+        0 => ClientMessage::Hello {
+            version: source.int(..),
+            device: text(source),
+            platform: text(source),
+        },
+        1 => ClientMessage::SignIn(SignIn::Password {
+            password: text(source),
+            remember: source.bool(),
+        }),
+        2 => ClientMessage::SignIn(SignIn::Token(bytes(source))),
+        3 => ClientMessage::Start {
+            viewport: viewport(source),
+            decoders: source.vec(0..=6, decoder),
+            sound: source.bool(),
+        },
+        4 => ClientMessage::Viewport(viewport(source)),
+        5 => ClientMessage::PointerLock(source.bool()),
+        6 => ClientMessage::Clipboard {
+            mime: text(source),
+            data: bytes(source),
+        },
+        7 => ClientMessage::Ping(source.int(..)),
+        _ => source.pick(&[ClientMessage::Keyframe, ClientMessage::SignOut]),
+    }
+}
+
+fn server_message(source: &mut Source) -> ServerMessage {
+    match source.below(14) {
+        0 => ServerMessage::Welcome {
+            version: source.int(..),
+            host: text(source),
+            user: text(source),
+        },
+        1 => ServerMessage::SignedIn {
+            token: bytes(source),
+        },
+        2 => ServerMessage::Refused {
+            reason: source.pick(Refusal::ALL),
+            retry_after_ms: source.int(..),
+            detail: text(source),
+        },
+        3 => ServerMessage::Display(Display {
+            name: text(source),
+            width: source.int(..),
+            height: source.int(..),
+            refresh_mhz: source.int(..),
+        }),
+        4 => ServerMessage::Stream(Stream {
+            stream: source.int(..),
+            codec: source.pick(Codec::ALL),
+            chroma: source.pick(Chroma::ALL),
+            depth: source.int(..),
+            width: source.int(..),
+            height: source.int(..),
+            frame_rate_mhz: source.int(..),
+            encoder: text(source),
+        }),
+        5 => {
+            let (width, height) = (source.int(0..=6u16), source.int(0..=6u16));
+            let area = usize::from(width) * usize::from(height) * 4;
+            ServerMessage::CursorShape(CursorShape {
+                serial: source.int(..),
+                width,
+                height,
+                hotspot_x: source.int(..),
+                hotspot_y: source.int(..),
+                rgba: source.bytes(area..=area),
+            })
+        }
+        6 => ServerMessage::Cursor(source.int(..)),
+        7 => ServerMessage::Clipboard {
+            mime: text(source),
+            data: bytes(source),
+        },
+        8 => ServerMessage::Stats(Stats {
+            target_bps: source.int(..),
+            estimate_bps: source.int(..),
+            frame_rate_mhz: source.int(..),
+            encode_us: source.int(..),
+            protection_permille: source.int(..),
+            loss_permille: source.int(..),
+            rtt_us: source.int(..),
+        }),
+        9 => ServerMessage::Pong(source.int(..)),
+        10 => ServerMessage::Ended(source.pick(EndReason::ALL)),
+        11 => ServerMessage::FileSaved {
+            id: source.int(..),
+            name: text(source),
+        },
+        12 => ServerMessage::FileFailed {
+            id: source.int(..),
+            reason: text(source),
+        },
+        _ => ServerMessage::PointerMode(source.pick(PointerMode::ALL)),
+    }
+}
 
 fn split(framed: &[u8]) -> (Header, &[u8]) {
     let header = Header::parse(framed[..HEADER_BYTES].try_into().unwrap()).unwrap();
@@ -11,138 +137,81 @@ fn split(framed: &[u8]) -> (Header, &[u8]) {
     (header, body)
 }
 
-#[test]
-fn client_messages_round_trip() {
-    let viewport = Viewport {
-        width: 2560,
-        height: 1440,
-        refresh_mhz: 143_998,
-    };
-    let messages = [
-        ClientMessage::Hello {
-            version: 1,
-            device: "desk".into(),
-            platform: "linux".into(),
-        },
-        ClientMessage::SignIn(SignIn::Password {
-            password: "パスワード".into(),
-            remember: true,
-        }),
-        ClientMessage::SignIn(SignIn::Token(vec![7; 32])),
-        ClientMessage::Start {
-            viewport,
-            decoders: vec![
-                Decoder {
-                    codec: Codec::Av1,
-                    chromas: Chromas::YUV420,
-                    depths: Depths::EIGHT.with(Depths::TEN),
-                    max_width: 8192,
-                    max_height: 8192,
-                },
-                Decoder {
-                    codec: Codec::H265,
-                    chromas: Chromas::YUV420.with(Chromas::YUV444),
-                    depths: Depths::EIGHT,
-                    max_width: 4096,
-                    max_height: 2304,
-                },
-            ],
-            sound: true,
-        },
-        ClientMessage::Viewport(viewport),
-        ClientMessage::Keyframe,
-        ClientMessage::PointerLock(true),
-        ClientMessage::Clipboard {
-            mime: "text/plain;charset=utf-8".into(),
-            data: b"hello".to_vec(),
-        },
-        ClientMessage::Ping(u64::MAX),
-        ClientMessage::SignOut,
-    ];
-    for message in messages {
-        let framed = message.encode();
-        let (header, body) = split(&framed);
-        assert_eq!(ClientMessage::decode(header.kind, body), Ok(message));
+fn decodes_only_whole<T: std::fmt::Debug + PartialEq>(
+    message: &T,
+    framed: &[u8],
+    decode: impl Fn(u8, &[u8]) -> Result<T, DecodeError>,
+) {
+    let (header, body) = split(framed);
+    assert_eq!(decode(header.kind, body).as_ref(), Ok(message));
+    for end in 0..body.len() {
+        assert!(decode(header.kind, &body[..end]).is_err(), "prefix {end}");
     }
+    let mut longer = body.to_vec();
+    longer.push(0);
+    assert!(decode(header.kind, &longer).is_err(), "a trailing byte");
 }
 
 #[test]
-fn server_messages_round_trip() {
-    let messages = [
-        ServerMessage::Welcome {
-            version: 1,
-            host: "nixos".into(),
-            user: "eldo".into(),
-        },
-        ServerMessage::SignedIn { token: vec![1; 32] },
-        ServerMessage::Refused {
-            reason: Refusal::Throttled,
-            retry_after_ms: 4000,
-            detail: String::new(),
-        },
-        ServerMessage::Display(Display {
-            name: "DP-1".into(),
-            width: 3840,
-            height: 2160,
-            refresh_mhz: 60_000,
-        }),
-        ServerMessage::Stream(Stream {
-            stream: 3,
-            codec: Codec::H265,
-            chroma: Chroma::Yuv420,
-            depth: 8,
-            width: 1920,
-            height: 1080,
-            frame_rate_mhz: 60_000,
-            encoder: "Vulkan Video".into(),
-        }),
-        ServerMessage::CursorShape(CursorShape {
-            serial: 9,
-            width: 2,
-            height: 1,
-            hotspot_x: 1,
-            hotspot_y: 0,
-            rgba: vec![255, 0, 0, 255, 0, 0, 0, 0],
-        }),
-        ServerMessage::Cursor(0),
-        ServerMessage::Clipboard {
-            mime: "image/png".into(),
-            data: vec![0x89, b'P', b'N', b'G'],
-        },
-        ServerMessage::Stats(Stats {
-            target_bps: 20_000_000,
-            estimate_bps: 24_000_000,
-            frame_rate_mhz: 59_940,
-            encode_us: 2100,
-            protection_permille: 120,
-            loss_permille: 4,
-            rtt_us: 18_000,
-        }),
-        ServerMessage::Pong(5),
-        ServerMessage::Ended(EndReason::Replaced),
-        ServerMessage::FileSaved {
-            id: 2,
-            name: "a (1).txt".into(),
-        },
-        ServerMessage::FileFailed {
-            id: 3,
-            reason: "the disk is full".into(),
-        },
-        ServerMessage::PointerMode(PointerMode::Relative),
-    ];
-    for message in messages {
-        let framed = message.encode();
-        let (header, body) = split(&framed);
-        assert_eq!(ServerMessage::decode(header.kind, body), Ok(message));
-    }
+fn client_messages_round_trip_and_reject_cut_or_padded_bodies() {
+    check(client_message, |message| {
+        decodes_only_whole(&message, &message.encode(), ClientMessage::decode);
+    });
 }
 
 #[test]
-fn headers_reject_empty_and_oversized_messages() {
-    assert_eq!(Header::parse([0, 0, 0, 0, 1]), Err(DecodeError::Empty));
-    let oversized = ((16_u32 << 20) + 1).to_le_bytes();
-    assert!(matches!(
-        Header::parse([oversized[0], oversized[1], oversized[2], oversized[3], 1]),
-        Err(DecodeError::TooLong(_))
-    ));
+fn server_messages_round_trip_and_reject_cut_or_padded_bodies() {
+    check(server_message, |message| {
+        decodes_only_whole(&message, &message.encode(), ServerMessage::decode);
+    });
+}
+
+#[test]
+fn headers_accept_exactly_lengths_from_one_to_the_longest() {
+    check(
+        |source| (source.int::<u32>(..), source.int::<u8>(..)),
+        |(length, kind)| {
+            let [a, b, c, d] = length.to_le_bytes();
+            let parsed = Header::parse([a, b, c, d, kind]);
+            match length {
+                0 => assert_eq!(parsed, Err(DecodeError::Empty)),
+                1..=LONGEST_MESSAGE => assert_eq!(
+                    parsed,
+                    Ok(Header {
+                        kind,
+                        body: length as usize - 1
+                    })
+                ),
+                _ => assert_eq!(parsed, Err(DecodeError::TooLong(u64::from(length)))),
+            }
+        },
+    );
+}
+
+#[test]
+fn mutated_bodies_never_panic() {
+    check(
+        |source| {
+            let (kind, body) = match source.bool() {
+                true => {
+                    let framed = client_message(source).encode();
+                    (framed[4], framed[HEADER_BYTES..].to_vec())
+                }
+                false => {
+                    let framed = server_message(source).encode();
+                    (framed[4], framed[HEADER_BYTES..].to_vec())
+                }
+            };
+            let kind = match source.below(3) {
+                0 => kind,
+                1 => kind ^ 0x80,
+                _ => source.int(..),
+            };
+            (kind, source.mutate(&body))
+        },
+        |(kind, body)| {
+            let _ = ClientMessage::decode(kind, &body);
+            let _ = ServerMessage::decode(kind, &body);
+        },
+    );
 }

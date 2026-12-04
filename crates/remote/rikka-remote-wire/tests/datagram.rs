@@ -1,7 +1,9 @@
 use rikka_remote_wire::{
-    AudioPacket, FrameFlags, ServerDatagram, VIDEO_HEADER_BYTES, VideoShard, encode_padding,
+    Arrival, AudioPacket, ClientDatagram, DELTA_UNIT_US, DecodeError, Feedback, FrameFlags, Motion,
+    NO_FRAME, Position, ServerDatagram, VIDEO_HEADER_BYTES, VideoShard, encode_padding,
     encode_pointer,
 };
+use rikka_test_property::{Source, check};
 
 #[test]
 fn video_shards_follow_the_documented_layout() {
@@ -47,88 +49,255 @@ fn video_shards_follow_the_documented_layout() {
     assert_eq!(bytes.len(), VIDEO_HEADER_BYTES + 2);
 }
 
-#[test]
-fn server_datagrams_round_trip() {
-    let video = VideoShard {
-        seq: 4,
-        stream: 1,
-        frame: 10,
-        reference: 9,
-        flags: FrameFlags {
-            intra: false,
-            refinement: true,
-        },
-        capture_us: 99,
-        frame_bytes: 3000,
-        block_offset: 0,
-        block: 0,
-        blocks: 1,
-        data_shards: 3,
-        parity_shards: 1,
-        shard: 3,
-        payload: &[1; 1000],
-    };
-    let mut bytes = Vec::new();
-    video.encode(&mut bytes);
-    assert_eq!(
-        ServerDatagram::decode(&bytes),
-        Ok(ServerDatagram::Video(video))
-    );
+#[derive(Debug)]
+struct Shard {
+    numbers: [u32; 6],
+    stream: u16,
+    flags: FrameFlags,
+    block: u16,
+    blocks: u16,
+    data_shards: u8,
+    parity_shards: u8,
+    shard: u8,
+    payload: Vec<u8>,
+}
 
-    for previous in [None, Some(&[4_u8, 5][..])] {
-        let audio = AudioPacket {
-            seq: 5,
-            timestamp: 4800,
-            primary: &[1, 2, 3],
-            previous,
-        };
-        bytes.clear();
-        audio.encode(&mut bytes);
-        assert_eq!(
-            ServerDatagram::decode(&bytes),
-            Ok(ServerDatagram::Audio(audio))
-        );
+impl Shard {
+    fn view(&self) -> VideoShard<'_> {
+        let [seq, frame, reference, capture_us, frame_bytes, block_offset] = self.numbers;
+        VideoShard {
+            seq,
+            stream: self.stream,
+            frame,
+            reference,
+            flags: self.flags,
+            capture_us,
+            frame_bytes,
+            block_offset,
+            block: self.block,
+            blocks: self.blocks,
+            data_shards: self.data_shards,
+            parity_shards: self.parity_shards,
+            shard: self.shard,
+            payload: &self.payload,
+        }
     }
 
-    bytes.clear();
-    encode_padding(6, 1200, &mut bytes);
-    assert_eq!(bytes.len(), 1200);
-    assert_eq!(
-        ServerDatagram::decode(&bytes),
-        Ok(ServerDatagram::Padding { seq: 6 })
-    );
+    fn is_valid(&self) -> bool {
+        let shards = u16::from(self.data_shards) + u16::from(self.parity_shards);
+        let [.., frame_bytes, block_offset] = self.numbers;
+        self.data_shards != 0
+            && shards <= 255
+            && u16::from(self.shard) < shards
+            && self.blocks != 0
+            && self.block < self.blocks
+            && block_offset < frame_bytes.max(1)
+    }
+}
 
-    bytes.clear();
-    encode_pointer(7, -3, 1080, &mut bytes);
-    assert_eq!(
-        ServerDatagram::decode(&bytes),
-        Ok(ServerDatagram::Pointer {
-            seq: 7,
-            x: -3,
-            y: 1080
+fn small<T: rikka_test_property::Int>(source: &mut Source, near: std::ops::RangeInclusive<T>) -> T {
+    match source.chance(0.8) {
+        true => source.int(near),
+        false => source.int(..),
+    }
+}
+
+fn shard(source: &mut Source) -> Shard {
+    Shard {
+        numbers: [
+            source.int(..),
+            source.int(..),
+            source.int(..),
+            source.int(..),
+            small(source, 0..=10),
+            small(source, 0..=10),
+        ],
+        stream: source.int(..),
+        flags: FrameFlags {
+            intra: source.bool(),
+            refinement: source.bool(),
+        },
+        block: small(source, 0..=4),
+        blocks: small(source, 0..=4),
+        data_shards: small(source, 0..=8),
+        parity_shards: small(source, 0..=8),
+        shard: small(source, 0..=16),
+        payload: source.bytes(0..=64),
+    }
+}
+
+#[test]
+fn video_shards_round_trip_exactly_when_they_lie_inside_their_block() {
+    check(shard, |shard| {
+        let mut bytes = Vec::new();
+        shard.view().encode(&mut bytes);
+        assert_eq!(bytes.len(), VIDEO_HEADER_BYTES + shard.payload.len());
+        match ServerDatagram::decode(&bytes) {
+            Ok(decoded) => {
+                assert!(shard.is_valid(), "an invalid shard decoded");
+                assert_eq!(decoded, ServerDatagram::Video(shard.view()));
+            }
+            Err(DecodeError::InvalidValue { .. }) => assert!(!shard.is_valid()),
+            Err(error) => panic!("unexpected {error}"),
+        }
+    });
+}
+
+#[derive(Debug)]
+enum Other {
+    Audio {
+        seq: u32,
+        timestamp: u32,
+        primary: Vec<u8>,
+        previous: Option<Vec<u8>>,
+    },
+    Padding {
+        seq: u32,
+        bytes: usize,
+    },
+    Pointer {
+        seq: u32,
+        x: i32,
+        y: i32,
+    },
+}
+
+#[test]
+fn audio_padding_and_pointer_datagrams_round_trip() {
+    check(
+        |source| match source.below(3) {
+            0 => Other::Audio {
+                seq: source.int(..),
+                timestamp: source.int(..),
+                primary: source.bytes(0..=64),
+                previous: source.bool().then(|| source.bytes(0..=64)),
+            },
+            1 => Other::Padding {
+                seq: source.int(..),
+                bytes: source.int(0..=1500),
+            },
+            _ => Other::Pointer {
+                seq: source.int(..),
+                x: source.int(..),
+                y: source.int(..),
+            },
+        },
+        |datagram| {
+            let mut bytes = Vec::new();
+            let expected = match &datagram {
+                Other::Audio {
+                    seq,
+                    timestamp,
+                    primary,
+                    previous,
+                } => {
+                    let packet = AudioPacket {
+                        seq: *seq,
+                        timestamp: *timestamp,
+                        primary,
+                        previous: previous.as_deref(),
+                    };
+                    packet.encode(&mut bytes);
+                    ServerDatagram::Audio(packet)
+                }
+                Other::Padding { seq, bytes: length } => {
+                    encode_padding(*seq, *length, &mut bytes);
+                    assert_eq!(bytes.len(), (*length).max(5));
+                    ServerDatagram::Padding { seq: *seq }
+                }
+                Other::Pointer { seq, x, y } => {
+                    encode_pointer(*seq, *x, *y, &mut bytes);
+                    ServerDatagram::Pointer {
+                        seq: *seq,
+                        x: *x,
+                        y: *y,
+                    }
+                }
+            };
+            assert_eq!(ServerDatagram::decode(&bytes), Ok(expected));
+            assert_eq!(
+                expected.seq(),
+                ServerDatagram::decode(&bytes).unwrap().seq()
+            );
+        },
+    );
+}
+
+fn feedback(source: &mut Source) -> Feedback {
+    let base_seq: u32 = source.int(..);
+    let count = source.int(0..=40u16);
+    let indices: Vec<u16> = source.subsequence(&(0..count).collect::<Vec<_>>());
+    let mut at: u32 = source.int(..);
+    let arrivals = indices
+        .iter()
+        .enumerate()
+        .map(|(position, index)| {
+            if position > 0 {
+                let units = i32::from(source.int::<i16>(..));
+                at = at.wrapping_add((units * DELTA_UNIT_US as i32) as u32);
+            }
+            Arrival {
+                seq: base_seq.wrapping_add(u32::from(*index)),
+                at_us: at,
+            }
         })
+        .collect();
+    Feedback {
+        base_seq,
+        count,
+        arrivals,
+        stream: source.int(..),
+        good: source.bool().then(|| source.int(..NO_FRAME)),
+        lost: source.vec(0..=6, |source| source.int(..)),
+    }
+}
+
+#[test]
+fn client_datagrams_round_trip_in_their_announced_size() {
+    check(
+        |source| match source.bool() {
+            true => ClientDatagram::Feedback(feedback(source)),
+            false => ClientDatagram::Motion(Motion {
+                seq: source.int(..),
+                at: Position {
+                    x: source.int(..),
+                    y: source.int(..),
+                },
+            }),
+        },
+        |datagram| {
+            let mut bytes = Vec::new();
+            datagram.encode(&mut bytes);
+            if let ClientDatagram::Feedback(feedback) = &datagram {
+                assert_eq!(
+                    bytes.len(),
+                    Feedback::bytes_for(
+                        usize::from(feedback.count),
+                        feedback.arrivals.len(),
+                        feedback.lost.len()
+                    )
+                );
+            }
+            assert_eq!(ClientDatagram::decode(&bytes), Ok(datagram));
+        },
     );
 }
 
 #[test]
-fn shards_outside_their_block_are_rejected() {
-    let mut bytes = Vec::new();
-    VideoShard {
-        seq: 0,
-        stream: 0,
-        frame: 0,
-        reference: 0,
-        flags: FrameFlags::default(),
-        capture_us: 0,
-        frame_bytes: 10,
-        block_offset: 0,
-        block: 0,
-        blocks: 1,
-        data_shards: 2,
-        parity_shards: 1,
-        shard: 3,
-        payload: &[0; 5],
-    }
-    .encode(&mut bytes);
-    assert!(ServerDatagram::decode(&bytes).is_err());
+fn mutated_datagrams_never_panic() {
+    check(
+        |source| {
+            let mut bytes = Vec::new();
+            match source.below(3) {
+                0 => shard(source).view().encode(&mut bytes),
+                1 => ClientDatagram::Feedback(feedback(source)).encode(&mut bytes),
+                _ => encode_pointer(source.int(..), source.int(..), source.int(..), &mut bytes),
+            }
+            source.mutate(&bytes)
+        },
+        |bytes| {
+            let _ = ServerDatagram::decode(&bytes);
+            let _ = ClientDatagram::decode(&bytes);
+        },
+    );
 }
