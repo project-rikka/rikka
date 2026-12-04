@@ -12,6 +12,7 @@ rikka_library(
         "//crates/desktop/rikka-file-operations",
         "//crates/desktop/rikka-mime",
         "//crates/desktop/rikka-trash",
+        "//crates/foundation/rikka-parallel",
         "//crates/foundation/rikka-watch",
     ],
 )

@@ -1,12 +1,15 @@
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use files_core::{Entry, Location};
 use rikka_file_operations::EntryKind;
 use rikka_mime::{Database, MimeType};
+use rikka_parallel::Parallel;
 
 use crate::backend::{Detail, ListOptions};
 use crate::error::{Error, Result};
+
+const STATS: Parallel = Parallel::new("rikka-files-stat").grain(256);
 
 pub(crate) struct Reading<'a> {
     pub(crate) mime: &'a Database,
@@ -31,18 +34,31 @@ pub(crate) fn list(
         scheme,
         detail: options.detail,
     };
-    let mut entries = Vec::new();
-    for dir_entry in listed.flatten() {
-        let name = dir_entry.file_name().to_string_lossy().into_owned();
-        let is_hidden = is_hidden(&name, &hidden);
-        if is_hidden && !options.show_hidden {
-            continue;
-        }
-        if let Ok(entry) = entry(&reading, &dir_entry.path(), name, is_hidden) {
-            entries.push(entry);
-        }
-    }
-    Ok(entries)
+    let named: Vec<Named> = listed
+        .flatten()
+        .filter_map(|dir_entry| {
+            let name = dir_entry.file_name().to_string_lossy().into_owned();
+            let hidden = is_hidden(&name, &hidden);
+            (options.show_hidden || !hidden).then(|| Named {
+                path: dir_entry.path(),
+                name,
+                hidden,
+            })
+        })
+        .collect();
+    Ok(STATS
+        .map(named, |named| {
+            entry(&reading, &named.path, named.name, named.hidden).ok()
+        })
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
+struct Named {
+    path: PathBuf,
+    name: String,
+    hidden: bool,
 }
 
 pub(crate) fn entry(
