@@ -110,19 +110,6 @@ impl AuthenticatorClient {
         Ok(entries)
     }
 
-    pub async fn create_entry(&self, key: &SyncKey, entry: &Entry) -> Result<RemoteEntry> {
-        let request = create_request(key, entry)?;
-        let response: Wired<EntryPayload> = self
-            .api()
-            .post(ENTRIES)
-            .json(&request)
-            .send_field("Entry")
-            .await?;
-        self.upsert_cached_entries(std::slice::from_ref(&response));
-
-        decrypt_entry(&response, key)
-    }
-
     pub async fn create_entries(
         &self,
         key: &SyncKey,
@@ -151,14 +138,6 @@ impl AuthenticatorClient {
         Ok(created)
     }
 
-    pub async fn update_entry(&self, key: &SyncKey, update: &EntryUpdate) -> Result<RemoteEntry> {
-        self.update_entries(key, std::slice::from_ref(update))
-            .await?
-            .into_iter()
-            .next()
-            .ok_or(Error::MissingEntry)
-    }
-
     pub async fn update_entries(
         &self,
         key: &SyncKey,
@@ -185,10 +164,6 @@ impl AuthenticatorClient {
         }
 
         Ok(updated)
-    }
-
-    pub async fn delete_entry(&self, remote_id: &str) -> Result<()> {
-        self.delete_entries(&[remote_id.to_owned()]).await
     }
 
     pub async fn delete_entries(&self, remote_ids: &[String]) -> Result<()> {
