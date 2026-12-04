@@ -305,6 +305,7 @@ impl UiTree {
                 theme: &self.theme,
                 epoch: self.epoch,
                 has_anchors: &mut self.has_anchors,
+                anchors: &mut self.anchors,
                 autofocus: &mut self.autofocus,
                 claimed: &mut self.claimed,
                 modals: &mut self.modals,

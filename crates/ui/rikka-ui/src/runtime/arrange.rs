@@ -17,6 +17,8 @@ const REARRANGED: usize = 3;
 pub(crate) struct AnchorPass {
     anchored: Vec<AnchoredNode>,
     planned: bool,
+    wanted: FxHashSet<u64>,
+    ambiguous: bool,
     pub(crate) pivots: FxHashMap<Node, Point>,
 }
 
@@ -24,7 +26,19 @@ impl AnchorPass {
     fn clear(&mut self) {
         self.anchored.clear();
         self.planned = false;
+        self.wanted.clear();
+        self.ambiguous = false;
         self.pivots.clear();
+    }
+
+    pub(crate) fn note(&mut self, key: Option<u64>, anchored: bool) {
+        if anchored || key.is_some_and(|key| self.wanted.contains(&key)) {
+            self.planned = false;
+        }
+    }
+
+    pub(crate) fn note_reanchored(&mut self) {
+        self.planned = false;
     }
 }
 
@@ -72,7 +86,7 @@ impl UiTree {
 
     fn take_touched(&mut self) -> bool {
         let touched = std::mem::take(&mut self.touched);
-        if touched {
+        if touched && self.anchors.ambiguous {
             self.anchors.planned = false;
         }
         touched
@@ -241,21 +255,24 @@ impl UiTree {
     fn plan_anchors(&mut self, root: Node) {
         let mut waiting = Vec::new();
         gather_anchored(&self.table, &self.layouts, root, &mut waiting);
-        let mut targets = FxHashMap::default();
-        if !waiting.is_empty() {
-            let measurements: FxHashSet<u64> = waiting
-                .iter()
-                .filter_map(|(_, anchor)| anchor.target())
-                .collect();
+        let anchors = &mut self.anchors;
+        anchors.wanted.clear();
+        anchors
+            .wanted
+            .extend(waiting.iter().filter_map(|(_, anchor)| anchor.target()));
+        let mut targets = Targets::default();
+        if !anchors.wanted.is_empty() {
             find_targets(
                 &self.table,
                 &self.layouts,
                 root,
-                &measurements,
+                &anchors.wanted,
                 &mut targets,
             );
         }
-        self.anchors.anchored = waiting
+        anchors.ambiguous = targets.ambiguous;
+        let targets = targets.found;
+        anchors.anchored = waiting
             .into_iter()
             .filter_map(|(node, anchor)| {
                 let target = match anchor.target() {
@@ -269,8 +286,14 @@ impl UiTree {
                 })
             })
             .collect();
-        self.anchors.planned = true;
+        anchors.planned = true;
     }
+}
+
+#[derive(Default)]
+struct Targets {
+    found: FxHashMap<u64, Node>,
+    ambiguous: bool,
 }
 
 fn gather_anchored(table: &Table, layouts: &Layouts, node: Node, into: &mut Vec<(Node, Anchor)>) {
@@ -290,16 +313,16 @@ fn find_targets(
     table: &Table,
     layouts: &Layouts,
     node: Node,
-    measurements: &FxHashSet<u64>,
-    into: &mut FxHashMap<u64, Node>,
+    wanted: &FxHashSet<u64>,
+    into: &mut Targets,
 ) {
     if let Some(key) = table.get(node).key
-        && measurements.contains(&key)
+        && wanted.contains(&key)
     {
-        into.insert(key, node);
+        into.ambiguous |= into.found.insert(key, node).is_some();
     }
     for &child in layouts.children(node) {
-        find_targets(table, layouts, child, measurements, into);
+        find_targets(table, layouts, child, wanted, into);
     }
 }
 
