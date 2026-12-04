@@ -34,3 +34,14 @@ rikka_test(
         "@crates//:zip",
     ],
 )
+
+rikka_test(
+    name = "large",
+    large = True,
+    limit = 300,
+    deps = [
+        ":rikka-archive",
+        "@crates//:tempfile",
+        "@crates//:zip",
+    ],
+)

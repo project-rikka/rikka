@@ -3,6 +3,20 @@ use std::path::Path;
 
 use rikka_archive::{Archive, ArchiveWriter, CreateOptions, Error, Format};
 
+use crate::sweep::{entry_names_stay_inside, link_targets_stay_inside};
+
+const SHORT: u32 = 5;
+
+#[test]
+fn no_entry_name_up_to_five_characters_escapes() {
+    entry_names_stay_inside(SHORT);
+}
+
+#[test]
+fn no_link_target_up_to_five_characters_leaves_the_destination() {
+    link_targets_stay_inside(SHORT);
+}
+
 fn hostile_zip(path: &Path, name: &str) {
     let mut writer = zip::ZipWriter::new(File::create(path).unwrap());
     writer
@@ -10,27 +24,6 @@ fn hostile_zip(path: &Path, name: &str) {
         .unwrap();
     std::io::Write::write_all(&mut writer, b"pwned").unwrap();
     writer.finish().unwrap();
-}
-
-#[test]
-fn rejects_traversing_entry_names() {
-    for name in ["../escaped.txt", "a/../../escaped.txt", "..\\escaped.txt"] {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("evil.zip");
-        hostile_zip(&path, name);
-
-        let out = directory.path().join("out");
-        let result = Archive::open(&path).unwrap().extract(&out);
-
-        assert!(
-            matches!(result, Err(Error::UnsafeEntryPath(_))),
-            "entry {name:?} was accepted: {result:?}"
-        );
-        assert!(
-            !directory.path().join("escaped.txt").exists(),
-            "entry {name:?} escaped the destination"
-        );
-    }
 }
 
 #[test]
@@ -65,37 +58,6 @@ fn rejects_writing_hostile_name() {
         writer.add_directory("../escape"),
         Err(Error::UnsafeEntryPath(_))
     ));
-}
-
-#[test]
-fn rejects_symlink_outside_destination() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("evil.tar");
-
-    let mut writer = ArchiveWriter::create_as(&path, Format::Tar, CreateOptions::new()).unwrap();
-    writer.add_symlink("escape", "../../elsewhere").unwrap();
-    writer.finish().unwrap();
-
-    let out = directory.path().join("out");
-    let result = Archive::open(&path).unwrap().extract(&out);
-    assert!(
-        matches!(result, Err(Error::UnsafeEntryPath(_))),
-        "an escaping symlink was accepted: {result:?}"
-    );
-}
-
-#[test]
-fn entry_cannot_replace_destination() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("evil.zip");
-    hostile_zip(&path, "./");
-
-    let out = directory.path().join("out");
-    let result = Archive::open(&path).unwrap().extract(&out);
-    assert!(
-        matches!(result, Err(Error::UnsafeEntryPath(_))),
-        "an empty entry name was accepted: {result:?}"
-    );
 }
 
 #[test]
