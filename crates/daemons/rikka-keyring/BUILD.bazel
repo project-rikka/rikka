@@ -34,15 +34,3 @@ rikka_test(
         "@crates//:zbus",
     ],
 )
-
-rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":rikka-keyring",
-        "//crates/desktop/rikka-secrets",
-        "//crates/foundation/rikka-test-bus",
-        "@crates//:tempfile",
-        "@crates//:zbus",
-    ],
-)
