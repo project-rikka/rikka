@@ -130,13 +130,6 @@ impl PublicKey {
             .is_ok()
     }
 
-    #[must_use]
-    pub fn can_verify_at(&self, unix_seconds: u64) -> bool {
-        self.inner
-            .check_can_verify(&DEFAULT_PROFILE, CheckUnixTime::new(unix_seconds))
-            .is_ok()
-    }
-
     pub fn with_revocation_certificate(&self, certificate: impl AsRef<[u8]>) -> Result<Self> {
         let revoked = key_editing::with_revocation_certificate(&self.inner, certificate.as_ref())?;
         Ok(PublicKey::from_inner(revoked))

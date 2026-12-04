@@ -2,7 +2,6 @@ use proton_rpgp::{KeyGenerationType, KeyGenerator, UnixTime};
 
 use crate::error::Result;
 use crate::key_kind::KeyKind;
-use crate::locked_key::LockedKey;
 use crate::private_key::PrivateKey;
 
 #[must_use]
@@ -42,10 +41,6 @@ impl KeyGeneration {
             .at_date(UnixTime::new(self.time))
             .generate()?;
         Ok(PrivateKey::from_inner(key))
-    }
-
-    pub fn generate_locked(self, passphrase: impl AsRef<[u8]>) -> Result<LockedKey> {
-        self.generate()?.lock(passphrase)
     }
 
     pub(crate) fn new(time: u64) -> Self {

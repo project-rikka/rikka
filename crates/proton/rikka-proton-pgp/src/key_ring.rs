@@ -23,12 +23,6 @@ impl KeyRing {
     }
 
     #[must_use]
-    pub fn with_public_keys(mut self, keys: impl IntoIterator<Item = PublicKey>) -> Self {
-        self.public.extend(keys);
-        self
-    }
-
-    #[must_use]
     pub fn with_private(mut self, key: PrivateKey) -> Self {
         self.private.push(key);
         self
