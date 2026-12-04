@@ -66,6 +66,41 @@ fn files_are_typed_by_name_then_content() {
 }
 
 #[test]
+fn corrupt_magic_offsets_never_match() {
+    let root = tempfile::tempdir().expect("a folder");
+    let mime = root.path().join("mime");
+    std::fs::create_dir_all(&mime).expect("the mime folder");
+    let mut magic = b"MIME-Magic\0\n".to_vec();
+    magic.extend_from_slice(b"[90:application/x-far]\n>");
+    magic.extend_from_slice((usize::MAX - 1).to_string().as_bytes());
+    magic.extend_from_slice(b"=\x00\x01X+4\n");
+    magic.extend_from_slice(b"[80:application/x-long]\n>99999999999999999999999=\x00\x01Y\n");
+    magic.extend_from_slice(b"[50:image/png]\n>0=\x00\x08\x89PNG\r\n\x1a\n\n");
+    std::fs::write(mime.join("magic"), magic).expect("magic");
+    let database = Database::from_dirs(vec![root.path().to_path_buf()]);
+    let cases: [(&str, &[u8], &str); 3] = [
+        (
+            "an offset at the end of the address space",
+            b"X marks the spot",
+            MimeType::TEXT,
+        ),
+        (
+            "an offset too long for a number is not offset zero",
+            b"Y not",
+            MimeType::TEXT,
+        ),
+        (
+            "rules after corrupt ones still apply",
+            PNG_HEAD,
+            "image/png",
+        ),
+    ];
+    for (case, head, expected) in cases {
+        assert_eq!(database.for_content(head, &[]).as_str(), expected, "{case}");
+    }
+}
+
+#[test]
 fn ancestry_follows_subclasses_and_aliases() {
     let root = tempfile::tempdir().expect("a folder");
     let database = shared_mime_info(root.path());

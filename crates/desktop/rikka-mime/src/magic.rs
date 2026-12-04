@@ -35,7 +35,7 @@ impl Rule {
 
     fn matches_here(&self, data: &[u8]) -> bool {
         let last = data.len().saturating_sub(self.value.len());
-        let end = (self.offset + self.range).min(last + 1);
+        let end = self.offset.saturating_add(self.range).min(last + 1);
         (self.offset..end).any(|start| {
             let Some(window) = data.get(start..start + self.value.len()) else {
                 return false;
@@ -214,5 +214,9 @@ fn read_number(bytes: &[u8]) -> (usize, &[u8]) {
         .position(|byte| !byte.is_ascii_digit())
         .unwrap_or(bytes.len());
     let digits = std::str::from_utf8(&bytes[..end]).unwrap_or_default();
-    (digits.parse().unwrap_or(0), &bytes[end..])
+    let number = match digits {
+        "" => 0,
+        digits => digits.parse().unwrap_or(usize::MAX),
+    };
+    (number, &bytes[end..])
 }
