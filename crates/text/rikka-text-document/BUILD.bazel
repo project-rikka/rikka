@@ -16,7 +16,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-text-document",
+        "//crates/foundation/rikka-test-property",
         "//crates/text/rikka-text-layout",
-        "@crates//:ropey",
     ],
 )

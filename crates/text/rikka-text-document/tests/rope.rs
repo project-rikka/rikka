@@ -1,10 +1,7 @@
 use std::ops::Range;
 
+use rikka_test_property::{Property, Source, StateMachine};
 use rikka_text_document::Rope;
-
-const STEPS: usize = 6000;
-
-const CROWDED: usize = 48 * 1024;
 
 const PIECES: [&str; 9] = [
     "a",
@@ -18,146 +15,187 @@ const PIECES: [&str; 9] = [
     "    indented(text) { }",
 ];
 
-struct Dice(u64);
+const CROWDED: usize = 48 * 1024;
 
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % sides.max(1) as u64) as usize
+const LOOKAHEAD: usize = 40;
+
+pub(crate) fn text(source: &mut Source) -> String {
+    match source.below(8) {
+        0 => source.pick(&PIECES).repeat(source.int(16..=600)),
+        1 | 2 => source.string(0..=24),
+        _ => source.pick(&PIECES).to_owned(),
     }
 }
 
-struct Pair {
+pub(crate) fn boundary(text: &str, raw: usize) -> usize {
+    text.floor_char_boundary(raw % (text.len() + 1))
+}
+
+fn span(text: &str, start: usize, reach: usize) -> Range<usize> {
+    let start = boundary(text, start);
+    start..text.floor_char_boundary(start + reach)
+}
+
+fn line_start(text: &str, line: usize) -> usize {
+    match line {
+        0 => 0,
+        _ => text
+            .match_indices('\n')
+            .nth(line - 1)
+            .map_or(text.len(), |(at, _)| at + 1),
+    }
+}
+
+#[derive(Debug)]
+enum Edit {
+    Insert { at: usize, text: String },
+    Remove { start: usize, reach: usize },
+}
+
+#[derive(Debug)]
+struct Operation {
+    edit: Edit,
+    at: usize,
+    reach: usize,
+    line: usize,
+}
+
+struct Ropes {
     rope: Rope,
-    oracle: ropey::Rope,
+    model: String,
 }
 
-impl Pair {
-    fn boundary(&self, dice: &mut Dice) -> usize {
-        let at = dice.roll(self.oracle.len_bytes() + 1);
-        self.oracle.char_to_byte(self.oracle.byte_to_char(at))
-    }
-
-    fn span(&self, dice: &mut Dice, longest: usize) -> Range<usize> {
-        let start = self.boundary(dice);
-        let reach = (start + dice.roll(longest)).min(self.oracle.len_bytes());
-        start..self.oracle.char_to_byte(self.oracle.byte_to_char(reach))
-    }
-
-    fn insert(&mut self, at: usize, text: &str) {
-        self.rope.insert(at, text);
-        self.oracle.insert(self.oracle.byte_to_char(at), text);
-    }
-
-    fn remove(&mut self, range: Range<usize>) {
-        self.rope.remove(range.clone());
-        let chars = self.oracle.byte_to_char(range.start)..self.oracle.byte_to_char(range.end);
-        self.oracle.remove(chars);
-    }
-
+impl Ropes {
     fn agree_on_extent(&self) {
-        assert_eq!(self.rope.len(), self.oracle.len_bytes());
-        assert_eq!(self.rope.char_count(), self.oracle.len_chars());
-        assert_eq!(self.rope.line_count(), self.oracle.len_lines());
-        assert_eq!(self.rope.is_empty(), self.oracle.len_bytes() == 0);
+        assert_eq!(self.rope.len(), self.model.len());
+        assert_eq!(self.rope.char_count(), self.model.chars().count());
+        assert_eq!(self.rope.line_count(), self.model.matches('\n').count() + 1);
+        assert_eq!(self.rope.is_empty(), self.model.is_empty());
+        assert!(self.rope == *self.model);
     }
 
     fn agree_at(&self, at: usize) {
-        let line = self.oracle.byte_to_line(at);
-        let character = self.oracle.byte_to_char(at);
-        let floor = self.oracle.char_to_byte(character);
+        let model = &self.model;
+        let floor = model.floor_char_boundary(at);
+        let line = model.as_bytes()[..at.min(model.len())]
+            .iter()
+            .filter(|byte| **byte == b'\n')
+            .count();
+        let character = model[..floor].chars().count();
         assert_eq!(self.rope.line_of(at), line);
-        assert_eq!(self.rope.line_start(line), self.oracle.line_to_byte(line));
+        assert_eq!(self.rope.line_start(line), line_start(model, line));
         assert_eq!(self.rope.byte_to_char(at), character);
         assert_eq!(self.rope.char_to_byte(character), floor);
         assert_eq!(self.rope.floor_char_boundary(at), floor);
-        assert_eq!(self.rope.char_at(floor), self.oracle.get_char(character));
+        assert_eq!(
+            self.rope.ceil_char_boundary(at),
+            model.ceil_char_boundary(at)
+        );
+        assert_eq!(self.rope.char_at(floor), model[floor..].chars().next());
         assert_eq!(
             self.rope.char_before(floor),
-            character
-                .checked_sub(1)
-                .and_then(|before| self.oracle.get_char(before))
+            model[..floor].chars().next_back()
         );
         let (chunk, start) = self.rope.chunk_at(at);
-        assert_eq!(chunk.is_empty(), at >= self.oracle.len_bytes());
-        assert!(start <= at && (chunk.is_empty() || at < start + chunk.len()));
+        assert_eq!(chunk.is_empty(), at >= model.len());
+        if !chunk.is_empty() {
+            assert!(start <= at && at < start + chunk.len());
+            assert_eq!(&model[start..start + chunk.len()], chunk);
+        }
     }
 
     fn agree_within(&self, range: Range<usize>) {
+        let model = &self.model;
+        assert_eq!(self.rope.slice(range.clone()), model[range.clone()]);
         assert_eq!(
-            self.rope.slice(range.clone()),
-            self.oracle.byte_slice(range.clone()).to_string()
+            self.rope.chunks(range.clone()).collect::<String>(),
+            model[range.clone()]
         );
-        let ahead: String = self.rope.chars_from(range.start).take(40).collect();
-        let behind: String = self.rope.chars_before(range.end).take(40).collect();
-        let at = self.oracle.byte_to_char(range.start);
-        let until = self.oracle.byte_to_char(range.end);
-        assert_eq!(ahead, self.oracle.chars_at(at).take(40).collect::<String>());
+        let ahead: String = self.rope.chars_from(range.start).take(LOOKAHEAD).collect();
+        let behind: String = self.rope.chars_before(range.end).take(LOOKAHEAD).collect();
+        assert_eq!(
+            ahead,
+            model[range.start..]
+                .chars()
+                .take(LOOKAHEAD)
+                .collect::<String>()
+        );
         assert_eq!(
             behind,
-            self.oracle
-                .chars_at(until)
-                .reversed()
-                .take(40)
+            model[..range.end]
+                .chars()
+                .rev()
+                .take(LOOKAHEAD)
                 .collect::<String>()
         );
     }
 
-    fn agree_on_lines(&self, dice: &mut Dice) {
-        let line = dice.roll(self.oracle.len_lines());
-        let whole = self.oracle.line(line).to_string();
-        let shown = whole.strip_suffix('\n').unwrap_or(&whole);
-        assert_eq!(self.rope.slice(self.rope.line_span(line)), shown);
+    fn agree_on_line(&self, line: usize) {
+        let line = line % self.rope.line_count();
+        let start = line_start(&self.model, line);
+        let end = self.model[start..]
+            .find('\n')
+            .map_or(self.model.len(), |at| start + at);
+        assert_eq!(self.rope.line_span(line), start..end);
+    }
+}
+
+impl StateMachine for Ropes {
+    type Operation = Operation;
+
+    fn operation(&self, source: &mut Source) -> Operation {
+        let crowded = self.model.len() > CROWDED;
+        let edit = match source.below(10) {
+            0..=5 if !crowded => Edit::Insert {
+                at: source.int(..=usize::MAX >> 1),
+                text: text(source),
+            },
+            6 => Edit::Remove {
+                start: source.int(..=usize::MAX >> 1),
+                reach: source.int(..=4096),
+            },
+            _ => Edit::Remove {
+                start: source.int(..=usize::MAX >> 1),
+                reach: source.int(..=12),
+            },
+        };
+        Operation {
+            edit,
+            at: source.int(..=usize::MAX >> 1),
+            reach: source.int(..=3000),
+            line: source.int(..=1 << 16),
+        }
+    }
+
+    fn apply(&mut self, operation: &Operation) {
+        let kept = (self.rope.clone(), self.model.clone());
+        match &operation.edit {
+            Edit::Insert { at, text } => {
+                let at = boundary(&self.model, *at);
+                self.rope.insert(at, text);
+                self.model.insert_str(at, text);
+            }
+            Edit::Remove { start, reach } => {
+                let range = span(&self.model, *start, *reach);
+                self.rope.remove(range.clone());
+                self.model.replace_range(range, "");
+            }
+        }
+        assert!(kept.0 == *kept.1, "a clone changed with its original");
+        self.agree_on_extent();
+        self.agree_at(operation.at % (self.model.len() + 2));
+        self.agree_within(span(&self.model, operation.at, operation.reach));
+        self.agree_on_line(operation.line);
     }
 }
 
 #[test]
-fn random_edits_match_ropey() {
-    let mut dice = Dice(0x2545_f491_4f6c_dd1d);
-    let long = "long stretch of text, 長い文章。\n".repeat(120);
-    let mut pair = Pair {
-        rope: Rope::new(),
-        oracle: ropey::Rope::new(),
-    };
-    let mut kept: Vec<(Rope, String)> = Vec::new();
-    for step in 0..STEPS {
-        let crowded = pair.oracle.len_bytes() > CROWDED;
-        match dice.roll(10) {
-            0..=5 if !crowded => {
-                let at = pair.boundary(&mut dice);
-                let text = match dice.roll(60) {
-                    0 => long.as_str(),
-                    piece => PIECES[piece % PIECES.len()],
-                };
-                pair.insert(at, text);
-            }
-            6 => {
-                let range = pair.span(&mut dice, 4096);
-                pair.remove(range);
-            }
-            _ => {
-                let range = pair.span(&mut dice, 12);
-                pair.remove(range);
-            }
-        }
-        pair.agree_on_extent();
-        let at = dice.roll(pair.oracle.len_bytes() + 1);
-        pair.agree_at(at);
-        let range = pair.span(&mut dice, 3000);
-        pair.agree_within(range);
-        pair.agree_on_lines(&mut dice);
-        if step % 500 == 0 {
-            assert_eq!(pair.rope.to_string(), pair.oracle.to_string());
-            let whole = pair.oracle.to_string();
-            assert!(pair.rope == *whole);
-            kept.push((pair.rope.clone(), pair.oracle.to_string()));
-        }
-    }
-    for (rope, text) in kept {
-        assert_eq!(rope.to_string(), text);
-        let replanted = Rope::from(text.as_str());
-        assert!(rope == replanted);
-    }
+fn edits_and_queries_agree_with_a_string() {
+    Property::new()
+        .cases(96)
+        .steps(1..=96)
+        .check_machine(|| Ropes {
+            rope: Rope::new(),
+            model: String::new(),
+        });
 }
