@@ -146,7 +146,7 @@ impl Resampler {
             })
             .grain(FEWEST_BAND_ROWS);
         let bands = parallel.ranges(y.target_len);
-        if let [_] = bands.as_slice() {
+        if bands.len() == 1 {
             pass.run(&mut self.band, 0, target, &load, &store);
             return;
         }
