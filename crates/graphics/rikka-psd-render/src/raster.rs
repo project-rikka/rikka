@@ -4,6 +4,8 @@ use std::ops::Range;
 use rikka_psd::Rect;
 
 use crate::mask::{Mask, coverage_row};
+use crate::rows::Rows;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Raster {
     pub(crate) bounds: Rect,
@@ -17,6 +19,15 @@ impl Raster {
             bounds,
             channels,
             data: vec![0.0; bounds.area() as usize * (channels + 1)],
+        }
+    }
+
+    pub(crate) fn reusing(bounds: Rect, channels: usize, mut data: Vec<f32>) -> Self {
+        data.resize(bounds.area() as usize * (channels + 1), 0.0);
+        Self {
+            bounds,
+            channels,
+            data,
         }
     }
 
@@ -97,22 +108,28 @@ impl Raster {
         mask
     }
 
-    pub(crate) fn multiply_alpha(&mut self, mask: &Mask) {
+    pub(crate) fn multiply_alpha(&mut self, mask: &Mask, rows: Rows) {
         let bounds = self.bounds;
         if bounds.is_empty() {
             return;
         }
         let stride = self.stride();
-        let mut factors = vec![0.0; bounds.width() as usize];
-        for y in bounds.top..bounds.bottom {
-            mask.row_into(y, bounds.left, &mut factors);
-            let span = self.span(y, bounds.left..bounds.right);
-            for (pixel, &factor) in self.data[span].chunks_exact_mut(stride).zip(&factors) {
-                if factor < 1.0 {
-                    pixel.iter_mut().for_each(|value| *value *= factor);
+        let width = bounds.width() as usize;
+        let scratch = || vec![0.0; width];
+        rows.each(
+            self,
+            bounds.top..bounds.bottom,
+            scratch,
+            |factors, mut row| {
+                mask.row_into(row.y, bounds.left, factors);
+                let pixels = row.span(bounds.left..bounds.right);
+                for (pixel, &factor) in pixels.chunks_exact_mut(stride).zip(factors.iter()) {
+                    if factor < 1.0 {
+                        pixel.iter_mut().for_each(|value| *value *= factor);
+                    }
                 }
-            }
-        }
+            },
+        );
     }
 
     pub(crate) fn scale(&mut self, factor: f32) {
@@ -121,20 +138,35 @@ impl Raster {
         }
     }
 
-    pub(crate) fn lerp_from(&mut self, target: &Raster, amount: f32, masks: &[impl Borrow<Mask>]) {
+    pub(crate) fn lerp_from(
+        &mut self,
+        target: &Raster,
+        amount: f32,
+        masks: &[impl Borrow<Mask> + Sync],
+        rows: Rows,
+    ) {
         let overlap = self.bounds.intersection(&target.bounds);
-        let mut factors = vec![0.0; overlap.width() as usize];
-        for y in overlap.top..overlap.bottom {
-            coverage_row(amount, masks, y, overlap.left, &mut factors);
-            let to = self.span(y, overlap.left..overlap.right);
-            let from = target.span(y, overlap.left..overlap.right);
-            lerp_row(
-                &mut self.data[to],
-                &target.data[from],
-                &factors,
-                self.channels + 1,
-            );
+        if overlap.is_empty() {
+            return;
         }
+        let columns = overlap.left..overlap.right;
+        let stride = self.stride();
+        let scratch = || vec![0.0; columns.len()];
+        rows.each(
+            self,
+            overlap.top..overlap.bottom,
+            scratch,
+            |factors, mut row| {
+                coverage_row(amount, masks, row.y, overlap.left, factors);
+                let from = target.span(row.y, columns.clone());
+                lerp_row(
+                    row.span(columns.clone()),
+                    &target.data[from],
+                    factors,
+                    stride,
+                );
+            },
+        );
     }
 }
 

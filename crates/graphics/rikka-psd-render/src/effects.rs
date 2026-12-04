@@ -139,8 +139,7 @@ fn paint_coverage(
             target,
             coverage,
             inputs.paint.space.color(color),
-            mode,
-            &inputs.paint.space,
+            inputs.paint.painting(mode),
             opacity as f32,
         ),
         other => {
@@ -150,8 +149,7 @@ fn paint_coverage(
             composite_raster(
                 target,
                 &raster,
-                mode,
-                &inputs.paint.space,
+                inputs.paint.painting(mode),
                 Some(coverage),
                 opacity as f32,
             );
@@ -181,8 +179,7 @@ fn cast_shadow(shadow: &Shadow, inner: bool, inputs: &EffectInputs<'_>, target: 
         target,
         &mask,
         inputs.paint.space.color(&shadow.color),
-        shadow.common.blend_mode,
-        &inputs.paint.space,
+        inputs.paint.painting(shadow.common.blend_mode),
         shadow.common.opacity as f32,
     );
 }
@@ -194,8 +191,7 @@ fn glow_paint(glow: &Glow, inputs: &EffectInputs<'_>, target: &mut Raster, mask:
                 target,
                 mask,
                 inputs.paint.space.color(color),
-                glow.common.blend_mode,
-                &inputs.paint.space,
+                inputs.paint.painting(glow.common.blend_mode),
                 glow.common.opacity as f32,
             );
         }
@@ -220,8 +216,7 @@ fn glow_paint(glow: &Glow, inputs: &EffectInputs<'_>, target: &mut Raster, mask:
             composite_raster(
                 target,
                 &raster,
-                glow.common.blend_mode,
-                &inputs.paint.space,
+                inputs.paint.painting(glow.common.blend_mode),
                 None,
                 glow.common.opacity as f32,
             );
@@ -294,8 +289,7 @@ fn satin(satin: &Satin, inputs: &EffectInputs<'_>, target: &mut Raster) {
         target,
         &mask,
         inputs.paint.space.color(&satin.color),
-        satin.common.blend_mode,
-        &inputs.paint.space,
+        inputs.paint.painting(satin.common.blend_mode),
         satin.common.opacity as f32,
     );
 }
@@ -421,16 +415,14 @@ fn bevel(bevel: &Bevel, inputs: &EffectInputs<'_>, target: &mut Raster) {
         target,
         &shadow,
         space.color(&bevel.shadow_color),
-        bevel.shadow_mode,
-        space,
+        inputs.paint.painting(bevel.shadow_mode),
         bevel.shadow_opacity as f32,
     );
     composite_color(
         target,
         &highlight,
         space.color(&bevel.highlight_color),
-        bevel.highlight_mode,
-        space,
+        inputs.paint.painting(bevel.highlight_mode),
         bevel.highlight_opacity as f32,
     );
 }

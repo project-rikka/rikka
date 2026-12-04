@@ -7,6 +7,7 @@ rikka_library(
         "//visibility:public",
     ],
     deps = [
+        "//crates/foundation/rikka-parallel",
         "//crates/foundation/rikka-simd",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-psd",
@@ -18,6 +19,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-psd-render",
+        "//crates/foundation/rikka-parallel",
         "//crates/graphics/rikka-psd",
     ],
 )

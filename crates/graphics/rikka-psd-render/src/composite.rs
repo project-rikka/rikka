@@ -9,6 +9,7 @@ use crate::lanes::{Kernel, Lanes, Pixels, by_channels, sweep};
 use crate::mask::{Mask, coverage_row};
 use crate::planar::Planar;
 use crate::raster::Raster;
+use crate::rows::Rows;
 use crate::space::Space;
 
 pub(crate) struct Fade<'a> {
@@ -16,38 +17,49 @@ pub(crate) struct Fade<'a> {
     pub(crate) masks: &'a [Mask],
 }
 
+pub(crate) struct Painting<'a> {
+    pub(crate) mode: BlendMode,
+    pub(crate) space: &'a Space,
+    pub(crate) rows: Rows,
+}
+
 pub(crate) fn composite_raster(
     destination: &mut Raster,
     source: &Raster,
-    mode: BlendMode,
-    space: &Space,
+    painting: Painting<'_>,
     coverage: Option<&Mask>,
     opacity: f32,
 ) {
     let area = source.bounds.intersection(&destination.bounds);
-    let paint = Layer::new(source, coverage, opacity, area);
-    composite(destination, area, mode, space, paint, None);
+    let paint = Layer {
+        source,
+        coverage,
+        opacity,
+    };
+    composite(destination, area, painting, paint, None);
 }
 
 pub(crate) fn composite_faded(
     canvas: &mut Raster,
     source: &Raster,
-    mode: BlendMode,
-    space: &Space,
+    painting: Painting<'_>,
     fill: f32,
     fade: Fade<'_>,
 ) {
     let area = source.bounds.intersection(&canvas.bounds);
-    let paint = Layer::new(source, None, fill, area);
-    composite(canvas, area, mode, space, paint, Some(fade));
+    let paint = Layer {
+        source,
+        coverage: None,
+        opacity: fill,
+    };
+    composite(canvas, area, painting, paint, Some(fade));
 }
 
 pub(crate) fn composite_color(
     destination: &mut Raster,
     coverage: &Mask,
     color: [f32; 4],
-    mode: BlendMode,
-    space: &Space,
+    painting: Painting<'_>,
     opacity: f32,
 ) {
     let area = coverage.bounds.intersection(&destination.bounds);
@@ -56,79 +68,101 @@ pub(crate) fn composite_color(
         coverage,
         opacity,
     };
-    composite(destination, area, mode, space, paint, None);
+    composite(destination, area, painting, paint, None);
 }
 
-fn composite<P: Paint>(
+struct Scratch {
+    source: Planar,
+    coverage: Vec<f32>,
+    fade: Vec<f32>,
+}
+
+fn composite<P: Paint + Sync>(
     destination: &mut Raster,
     area: Rect,
-    mode: BlendMode,
-    space: &Space,
-    mut paint: P,
+    painting: Painting<'_>,
+    paint: P,
     fade: Option<Fade<'_>>,
 ) {
     if area.is_empty() {
         return;
     }
+    let Painting { mode, space, rows } = painting;
     let columns = area.left..area.right;
-    let mut source = Planar::new(columns.len());
-    let mut factors = vec![0.0; fade.as_ref().map_or(0, |_| columns.len())];
-    for y in area.top..area.bottom {
-        if let Some(fade) = &fade {
-            coverage_row(fade.opacity, fade.masks, y, area.left, &mut factors);
-            if factors.iter().all(|&factor| factor <= 0.0) {
-                continue;
+    let width = columns.len();
+    let scratch = || Scratch {
+        source: Planar::new(width),
+        coverage: vec![0.0; width],
+        fade: vec![0.0; fade.as_ref().map_or(0, |_| width)],
+    };
+    rows.each(
+        destination,
+        area.top..area.bottom,
+        scratch,
+        |scratch, mut row| {
+            let y = row.y;
+            if let Some(fade) = &fade {
+                coverage_row(fade.opacity, fade.masks, y, area.left, &mut scratch.fade);
+                if scratch.fade.iter().all(|&factor| factor <= 0.0) {
+                    return;
+                }
             }
-        }
-        paint.unpack(y, columns.clone(), &mut source, space.channels());
-        if source.alpha.iter().all(|&alpha| alpha <= 0.0) {
-            continue;
-        }
-        let span = destination.span(y, columns.clone());
-        let over = Row {
-            pixels: &mut destination.data[span],
-            source: &source,
-            factors: fade.as_ref().map(|_| factors.as_slice()),
-            mode,
-            space,
-            left: area.left,
-            y,
-        };
-        blending(mode, over);
-    }
+            let Scratch {
+                source,
+                coverage,
+                fade: factors,
+            } = scratch;
+            paint.unpack(y, columns.clone(), source, coverage, space.channels());
+            if source.alpha.iter().all(|&alpha| alpha <= 0.0) {
+                return;
+            }
+            let over = Row {
+                pixels: row.span(columns.clone()),
+                source,
+                factors: fade.as_ref().map(|_| factors.as_slice()),
+                mode,
+                space,
+                left: area.left,
+                y,
+            };
+            blending(mode, over);
+        },
+    );
 }
 
 trait Paint {
-    fn unpack(&mut self, y: i32, columns: Range<i32>, source: &mut Planar, channels: usize);
+    fn unpack(
+        &self,
+        y: i32,
+        columns: Range<i32>,
+        source: &mut Planar,
+        coverage: &mut [f32],
+        channels: usize,
+    );
 }
 
 struct Layer<'a> {
     source: &'a Raster,
     coverage: Option<&'a Mask>,
     opacity: f32,
-    factors: Vec<f32>,
-}
-
-impl<'a> Layer<'a> {
-    fn new(source: &'a Raster, coverage: Option<&'a Mask>, opacity: f32, area: Rect) -> Self {
-        Self {
-            source,
-            coverage,
-            opacity,
-            factors: vec![0.0; area.width() as usize],
-        }
-    }
 }
 
 impl Paint for Layer<'_> {
-    fn unpack(&mut self, y: i32, columns: Range<i32>, source: &mut Planar, channels: usize) {
+    fn unpack(
+        &self,
+        y: i32,
+        columns: Range<i32>,
+        source: &mut Planar,
+        coverage: &mut [f32],
+        channels: usize,
+    ) {
         if let Some(mask) = self.coverage {
-            mask.row_into(y, columns.start, &mut self.factors);
+            mask.row_into(y, columns.start, coverage);
         }
         let span = self.source.span(y, columns);
         let (row, opacity) = (&self.source.data[span], self.opacity);
-        let factors = self.coverage.map(|_| self.factors.as_slice());
-        let count = self.factors.len();
+        let count = coverage.len();
+        let factors = self.coverage.map(|_| &*coverage);
         by_channels!(channels, C => rikka_simd::dispatch!(Level::detect(), simd => {
             let mut kernel = Straighten::<C> { row, factors, opacity, source };
             sweep(simd, &mut kernel, count)
@@ -170,7 +204,14 @@ struct Fill<'a> {
 }
 
 impl Paint for Fill<'_> {
-    fn unpack(&mut self, y: i32, columns: Range<i32>, source: &mut Planar, channels: usize) {
+    fn unpack(
+        &self,
+        y: i32,
+        columns: Range<i32>,
+        source: &mut Planar,
+        _coverage: &mut [f32],
+        channels: usize,
+    ) {
         for (plane, value) in source.color.iter_mut().zip(self.color).take(channels) {
             plane.fill(value);
         }

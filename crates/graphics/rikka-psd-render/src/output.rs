@@ -4,27 +4,29 @@ use rikka_psd::{
 
 use crate::raster::Raster;
 use crate::render::Renderer;
+use crate::rows::Rows;
 use crate::space::{Space, SpaceKind};
 
+const PIXELS_PER_WORKER: usize = 1 << 16;
+
 impl Raster {
-    pub(crate) fn to_rgba(&self, space: &Space) -> RgbaImage {
+    pub(crate) fn to_rgba(&self, space: &Space, rows: Rows) -> RgbaImage {
         let channels = self.channels;
-        let mut straight = [0.0f32; 4];
-        let pixels = self
-            .data
-            .chunks_exact(channels + 1)
-            .map(|pixel| {
-                let alpha = pixel[channels];
-                if alpha <= 0.0 {
-                    return [0.0; 4];
-                }
-                for channel in 0..channels {
-                    straight[channel] = pixel[channel] / alpha;
-                }
-                let [r, g, b] = space.to_rgb(&straight);
-                [r, g, b, alpha]
-            })
-            .collect();
+        let stride = channels + 1;
+        let mut pixels = vec![[0.0f32; 4]; self.data.len() / stride];
+        rows.fill(&mut pixels, PIXELS_PER_WORKER, |index, out| {
+            let pixel = &self.data[index * stride..(index + 1) * stride];
+            let alpha = pixel[channels];
+            if alpha <= 0.0 {
+                return;
+            }
+            let mut straight = [0.0f32; 4];
+            for channel in 0..channels {
+                straight[channel] = pixel[channel] / alpha;
+            }
+            let [r, g, b] = space.to_rgb(&straight);
+            *out = [r, g, b, alpha];
+        });
         RgbaImage {
             width: self.width(),
             height: self.height(),
@@ -33,9 +35,14 @@ impl Raster {
         }
     }
 
-    pub(crate) fn to_rgba_managed(&self, space: &Space, converter: &ColorConverter) -> RgbaImage {
+    pub(crate) fn to_rgba_managed(
+        &self,
+        space: &Space,
+        converter: &ColorConverter,
+        rows: Rows,
+    ) -> RgbaImage {
         if space.kind != SpaceKind::Cmyk || !converter.is_managed() {
-            return self.to_rgba(space);
+            return self.to_rgba(space, rows);
         }
         let channels = self.channels;
         let count = self.width() as usize * self.height() as usize;
@@ -75,7 +82,11 @@ impl Raster {
 
 impl Renderer<'_> {
     pub fn to_rgba(&self, raster: &Raster) -> RgbaImage {
-        raster.to_rgba_managed(&self.space(), &self.document().color_converter())
+        raster.to_rgba_managed(
+            &self.space(),
+            &self.document().color_converter(),
+            self.rows(),
+        )
     }
 }
 

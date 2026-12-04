@@ -9,6 +9,7 @@ mod paint;
 mod planar;
 mod raster;
 mod render;
+mod rows;
 mod space;
 mod table;
 mod vector;

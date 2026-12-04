@@ -6,6 +6,7 @@ bench_binary(
     crate_root = "benches/document.rs",
     deps = [
         "//apps/general/paint/crates/paint-document",
+        "//crates/foundation/rikka-parallel",
         "//crates/graphics/rikka-image-edit",
         "//crates/graphics/rikka-psd",
         "//crates/graphics/rikka-psd-render",

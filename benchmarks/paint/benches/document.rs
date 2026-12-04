@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 use paint_document::{Document, Edit, Layer, LayerId, Placement};
 use rikka_image_edit::{BrightnessContrast, Imaging, Recipe};
+use rikka_parallel::Threads;
+use rikka_psd_render::Renderer;
 
 use crate::allocations::{Counting, allocated};
 use crate::fixture::Fixture;
@@ -233,12 +235,32 @@ fn preview(document: &mut Document, name: &str, samples: usize) {
     document.end_preview();
 }
 
+fn digest(image: &rikka_psd::RgbaImage) -> u64 {
+    image
+        .pixels
+        .iter()
+        .flatten()
+        .fold(0xcbf2_9ce4_8422_2325, |hash, value| {
+            (hash ^ u64::from(value.to_bits())).wrapping_mul(0x0100_0000_01b3)
+        })
+}
+
 fn render(psd: &rikka_psd::Document, samples: usize) {
     let mut timed = Vec::with_capacity(samples);
+    let mut digests = Vec::with_capacity(samples);
     for _ in 0..samples {
         let (image, sample) = sampled(|| rikka_psd_render::render_rgba(psd));
-        image.expect("the fixture renders");
+        digests.push(digest(&image.expect("the fixture renders")));
         timed.push(sample);
     }
     report("render: render_rgba", timed);
+    println!("render: digest {:016x}", digests[0]);
+    let mut alone = Vec::with_capacity(samples);
+    for _ in 0..samples {
+        let renderer = Renderer::new(psd).threads(Threads::ONE);
+        let (image, sample) = sampled(|| renderer.render().map(|raster| renderer.to_rgba(&raster)));
+        image.expect("the fixture renders");
+        alone.push(sample);
+    }
+    report("render: one thread", alone);
 }
