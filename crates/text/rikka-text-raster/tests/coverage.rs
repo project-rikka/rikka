@@ -1,6 +1,7 @@
 use crate::support::{ink, pixel};
 use rikka_simd::Level;
 use rikka_test_fonts::font_bytes;
+use rikka_test_property::{Source, check};
 use rikka_text_font::OutlineSink;
 use rikka_text_font::{Font, Transform};
 use rikka_text_raster::{GlyphImage, GlyphImageKind, GlyphRequest, Outline, Rasterizer};
@@ -105,28 +106,46 @@ fn every_simd_level_rasterizes_identical_masks() {
         drawn_images > 1500,
         "{drawn_images} glyph images were drawn"
     );
-    let mut outline = Outline::new();
-    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
-    let mut next = || {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        (seed % 10_000) as f32 / 100.0
+}
+
+fn point(source: &mut Source) -> (f32, f32) {
+    (source.float(0.0..=100.0), source.float(0.0..=100.0))
+}
+
+#[test]
+fn every_simd_level_fills_any_outline_like_the_baseline() {
+    let rasterizers = || {
+        let wide: Vec<Rasterizer> = Level::supported()
+            .skip(1)
+            .map(Rasterizer::with_level)
+            .collect();
+        (Rasterizer::with_level(Level::baseline()), wide)
     };
-    for _ in 0..50 {
-        outline.clear();
-        outline.move_to(next(), next());
-        for _ in 0..12 {
-            outline.quad_to(next(), next(), next(), next());
-            outline.line_to(next(), next());
-        }
-        let filled = scalar.fill(&outline, &Transform::IDENTITY, &mut expected);
-        for rasterizer in &mut wide {
-            assert_eq!(
-                rasterizer.fill(&outline, &Transform::IDENTITY, &mut actual),
-                filled
-            );
-            assert_eq!(actual, expected);
-        }
-    }
+    check(
+        |source| {
+            let start = point(source);
+            let curves = source.vec(0..=12, |source| {
+                (point(source), point(source), point(source))
+            });
+            (start, curves)
+        },
+        |(start, curves)| {
+            let mut outline = Outline::new();
+            outline.move_to(start.0, start.1);
+            for (control, end, line) in curves {
+                outline.quad_to(control.0, control.1, end.0, end.1);
+                outline.line_to(line.0, line.1);
+            }
+            let (mut scalar, mut wide) = rasterizers();
+            let (mut expected, mut actual) = (GlyphImage::new(), GlyphImage::new());
+            let filled = scalar.fill(&outline, &Transform::IDENTITY, &mut expected);
+            for rasterizer in &mut wide {
+                assert_eq!(
+                    rasterizer.fill(&outline, &Transform::IDENTITY, &mut actual),
+                    filled
+                );
+                assert_eq!(actual, expected, "{:?}", rasterizer.level());
+            }
+        },
+    );
 }

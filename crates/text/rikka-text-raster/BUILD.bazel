@@ -31,6 +31,7 @@ rikka_test(
         ":rikka-text-raster",
         "//crates/foundation/rikka-deflate",
         "//crates/foundation/rikka-simd",
+        "//crates/foundation/rikka-test-property",
         "//crates/text/rikka-test-fonts",
         "//crates/text/rikka-text-font",
     ],
