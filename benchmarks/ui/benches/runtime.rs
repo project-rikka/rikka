@@ -6,8 +6,8 @@ use rikka_gpu::Pixels;
 use rikka_renderer::{Renderer, Scene, SceneFrame, TextureId};
 use rikka_theme::Theme;
 use rikka_ui::{
-    Anchor, Color, Element, Event, ImageSource, PaintCtx, Point, Rendering, Size, SourceKey,
-    State, Styled, TextureResolver, TypedUi, View, Widget,
+    Anchor, Color, Element, Event, ImageSource, PaintCtx, Point, Rendering, Size, SourceKey, State,
+    Styled, TextureResolver, TypedUi, View, Widget,
 };
 use rikka_widgets::{column_of, image, row_of};
 use ui_rikka_views::tile;
@@ -153,11 +153,17 @@ fn images(size: usize) -> Element {
     .any()
 }
 
-fn cells(size: usize) -> Element {
-    row_of((0..size).map(|index| tile(Element::empty(), shade(index)).size(CELL_SIDE, CELL_SIDE)))
-        .wrap_items()
-        .fill()
-        .any()
+fn cells(size: usize, animated: bool) -> Element {
+    let grid = row_of(
+        (0..size).map(|index| tile(Element::empty(), shade(index)).size(CELL_SIDE, CELL_SIDE)),
+    )
+    .wrap_items()
+    .fill()
+    .any();
+    match animated {
+        true => column_of([Rebuilder.any(), grid]).fill().any(),
+        false => grid,
+    }
 }
 
 fn shown(shown: &Shown) -> Element {
@@ -165,7 +171,8 @@ fn shown(shown: &Shown) -> Element {
         Case::AnchorRebuild => rows(shown.size, true),
         Case::PlainRebuild => rows(shown.size, false),
         Case::ImageArrivals => images(shown.size),
-        Case::HitGrid | Case::HitGridFramed => cells(shown.size),
+        Case::HitGrid => cells(shown.size, false),
+        Case::HitGridFramed => cells(shown.size, true),
     }
 }
 

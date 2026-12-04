@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -26,7 +27,7 @@ use crate::runtime::reconcile::{
     ReconcileCx, create, current_element, last_of, rebuild_walk, reconcile, remeasure, restyle,
     teardown,
 };
-use crate::runtime::route::HitRoute;
+use crate::runtime::route::{HitOrders, HitRoute};
 use crate::runtime::scene_sync::{Sink, refresh_images, reveal_images};
 use crate::runtime::scroll_anchor::ScrollAnchors;
 use crate::runtime::table::{CULLED, DissolvedIsland, PAINT, Table, VISIT};
@@ -51,6 +52,7 @@ pub(crate) struct UiTree {
     pub(crate) cursor_shape: CursorShape,
     pub(crate) hovered: HitRoute,
     pub(crate) probe: HitRoute,
+    pub(crate) hit_orders: RefCell<HitOrders>,
     pub(crate) capture: Option<u64>,
     pub(crate) exclusive: bool,
     pub(crate) locked: bool,
@@ -140,6 +142,7 @@ impl UiTree {
             cursor_shape: CursorShape::default(),
             hovered: HitRoute::default(),
             probe: HitRoute::default(),
+            hit_orders: RefCell::default(),
             capture: None,
             exclusive: false,
             locked: false,
@@ -323,6 +326,7 @@ impl UiTree {
             (result, cx.attributed, cx.retained)
         };
         self.graveyard.bury_overflow();
+        self.hit_orders.get_mut().clear();
         self.refresh_islands(scene);
         self.attribute(attributed);
         (result, retained)
@@ -877,6 +881,9 @@ impl UiTree {
             self.spare = walk.spare;
             walk.out
         };
+        if walked.moved || walked.rezoomed {
+            self.hit_orders.get_mut().clear();
+        }
         self.settle_walked(&mut walked, root, scene);
         self.walked = walked;
         if self.settle_tips(root, clock.now) {

@@ -2,6 +2,7 @@ mod commands;
 mod components;
 mod diff_paint;
 mod fetch;
+mod hit_testing;
 mod layout;
 mod pointer_lock;
 mod search;

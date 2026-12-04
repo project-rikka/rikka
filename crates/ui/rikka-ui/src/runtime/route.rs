@@ -1,9 +1,22 @@
 use rikka_types::Point;
+use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
 use crate::runtime::layout::{Layouts, Node};
-use crate::runtime::table::{CULLED, Seen, Table};
+use crate::runtime::table::{CULLED, Seen, Table, ZOOMED};
 use crate::runtime::zoom::Zoom;
+use crate::style::Axis;
 use crate::view::Behavior;
+
+const ORDERED_FROM: usize = 64;
+
+const SCANS_BEFORE_ORDERING: u8 = 2;
+
+const ROUNDING_SLACK: f32 = 1.0;
+
+const RELATIVE_SLACK: f32 = 1.0 / 65_536.0;
+
+type Candidates = SmallVec<[u32; 32]>;
 
 #[derive(Debug, Default)]
 pub(crate) struct HitRoute {
@@ -42,6 +55,7 @@ impl HitRoute {
         &mut self,
         table: &Table,
         layouts: &Layouts,
+        orders: &mut HitOrders,
         root: Node,
         point: Option<Point>,
         anchored: bool,
@@ -50,41 +64,53 @@ impl HitRoute {
         let Some(point) = point else {
             return false;
         };
-        if anchored && self.hit_anchored(table, layouts, root, point) {
+        let mut descent = Descent {
+            route: self,
+            table,
+            layouts,
+            orders,
+        };
+        if anchored && descent.hit_anchored(root, point) {
             return true;
         }
-        self.clear();
-        self.descend(table, layouts, root, Seen::WINDOW, point)
+        descent.route.clear();
+        descent.descend(root, Seen::WINDOW, point)
     }
+}
 
-    fn hit_anchored(&mut self, table: &Table, layouts: &Layouts, root: Node, point: Point) -> bool {
-        let mut anchored = std::mem::take(&mut self.anchored);
+struct Descent<'a> {
+    route: &'a mut HitRoute,
+    table: &'a Table,
+    layouts: &'a Layouts,
+    orders: &'a mut HitOrders,
+}
+
+impl Descent<'_> {
+    fn hit_anchored(&mut self, root: Node, point: Point) -> bool {
+        let (table, layouts) = (self.table, self.layouts);
+        let mut anchored = std::mem::take(&mut self.route.anchored);
         anchored.clear();
         gather(table, layouts, root, &mut anchored);
         let found = anchored.iter().rev().any(|&node| {
-            self.clear();
+            let route = &mut *self.route;
+            route.clear();
             if let Some(parent) = layouts.parent(node) {
-                layouts.lineage(parent, &mut self.nodes);
+                layouts.lineage(parent, &mut route.nodes);
             }
-            self.ids
-                .extend(self.nodes.iter().map(|&step| table.get(step).id));
-            let within = self.nodes.iter().fold(point, |at, &step| {
+            route
+                .ids
+                .extend(route.nodes.iter().map(|&step| table.get(step).id));
+            let within = route.nodes.iter().fold(point, |at, &step| {
                 Zoom::of(table, step).map_or(at, |zoom| zoom.unzoom(at))
             });
-            self.descend(table, layouts, node, table.seen(layouts, node), within)
+            self.descend(node, table.seen(layouts, node), within)
         });
-        self.anchored = anchored;
+        self.route.anchored = anchored;
         found
     }
 
-    fn descend(
-        &mut self,
-        table: &Table,
-        layouts: &Layouts,
-        node: Node,
-        seen: Seen,
-        point: Point,
-    ) -> bool {
+    fn descend(&mut self, node: Node, seen: Seen, point: Point) -> bool {
+        let (table, layouts) = (self.table, self.layouts);
         let zoom = Zoom::of(table, node);
         let reached = match zoom {
             Some(_) => !table.has(node, CULLED),
@@ -93,21 +119,163 @@ impl HitRoute {
         if !reached || table.behavior(node).has(Behavior::INERT) {
             return false;
         }
-        self.nodes.push(node);
-        self.ids.push(table.get(node).id);
+        self.route.nodes.push(node);
+        self.route.ids.push(table.get(node).id);
         let within = zoom.map_or(point, |zoom| zoom.unzoom(point));
         let inside = seen.within(table, node);
-        for &child in layouts.children(node).iter().rev() {
-            if self.descend(table, layouts, child, inside, within) {
-                return true;
-            }
-        }
-        if seen.contains(table, node, point) {
+        let children = layouts.children(node);
+        let mut candidates = Candidates::new();
+        let hit = match self.orders.candidates(
+            table,
+            node,
+            children,
+            within - inside.origin,
+            &mut candidates,
+        ) {
+            true => candidates
+                .iter()
+                .rev()
+                .any(|&at| self.descend(children[at as usize], inside, within)),
+            false => children
+                .iter()
+                .rev()
+                .any(|&child| self.descend(child, inside, within)),
+        };
+        if hit || seen.contains(table, node, point) {
             return true;
         }
-        self.nodes.pop();
-        self.ids.pop();
+        self.route.nodes.pop();
+        self.route.ids.pop();
         false
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct HitOrders {
+    orders: FxHashMap<Node, Ordering>,
+    spare: Vec<Order>,
+}
+
+#[derive(Debug)]
+enum Ordering {
+    Scanned(u8),
+    Ordered(Order),
+    Unordered,
+}
+
+impl HitOrders {
+    pub(crate) fn clear(&mut self) {
+        self.spare.extend(
+            self.orders
+                .drain()
+                .filter_map(|(_, ordering)| match ordering {
+                    Ordering::Ordered(order) => Some(order),
+                    Ordering::Scanned(_) | Ordering::Unordered => None,
+                }),
+        );
+    }
+
+    fn candidates(
+        &mut self,
+        table: &Table,
+        node: Node,
+        children: &[Node],
+        point: Point,
+        into: &mut Candidates,
+    ) -> bool {
+        if children.len() < ORDERED_FROM {
+            return false;
+        }
+        let ordering = self.orders.entry(node).or_insert(Ordering::Scanned(0));
+        if let Ordering::Scanned(scans) = ordering
+            && *scans < SCANS_BEFORE_ORDERING
+        {
+            *scans += 1;
+            return false;
+        }
+        if let Ordering::Scanned(_) = ordering {
+            let mut order = self.spare.pop().unwrap_or_default();
+            *ordering = match order.index(table, children) {
+                true => Ordering::Ordered(order),
+                false => {
+                    self.spare.push(order);
+                    Ordering::Unordered
+                }
+            };
+        }
+        match ordering {
+            Ordering::Ordered(order) => {
+                order.candidates(point, into);
+                true
+            }
+            Ordering::Scanned(_) | Ordering::Unordered => false,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct Order {
+    axis: Axis,
+    positions: Vec<u32>,
+    low: Vec<f32>,
+    high: Vec<f32>,
+    magnitude: f32,
+}
+
+impl Order {
+    fn index(&mut self, table: &Table, children: &[Node]) -> bool {
+        self.positions.clear();
+        for (at, &child) in children.iter().enumerate() {
+            if table.has(child, CULLED) {
+                continue;
+            }
+            if table.has(child, ZOOMED) {
+                return false;
+            }
+            self.positions.push(at as u32);
+        }
+        [Axis::Vertical, Axis::Horizontal]
+            .into_iter()
+            .any(|axis| self.spread(table, children, axis))
+    }
+
+    fn spread(&mut self, table: &Table, children: &[Node], axis: Axis) -> bool {
+        self.axis = axis;
+        self.low.clear();
+        self.high.clear();
+        self.magnitude = 0.0;
+        for &at in &self.positions {
+            let extent = table.extent(children[at as usize]);
+            let (low, high) = match axis {
+                Axis::Vertical => (extent.min_y(), extent.max_y()),
+                Axis::Horizontal => (extent.min_x(), extent.max_x()),
+            };
+            let ascending = self
+                .low
+                .last()
+                .zip(self.high.last())
+                .is_none_or(|(&before_low, &before_high)| before_low <= low && before_high <= high);
+            if !(ascending && low.is_finite() && high.is_finite()) {
+                return false;
+            }
+            self.low.push(low);
+            self.high.push(high);
+            self.magnitude = self.magnitude.max(low.abs()).max(high.abs());
+        }
+        true
+    }
+
+    fn candidates(&self, point: Point, into: &mut Candidates) {
+        let along = match self.axis {
+            Axis::Vertical => point.y,
+            Axis::Horizontal => point.x,
+        };
+        let slack = ROUNDING_SLACK + (along.abs() + self.magnitude) * RELATIVE_SLACK;
+        let first = self.high.partition_point(|&high| high < along - slack);
+        let end = self.low.partition_point(|&low| low <= along + slack);
+        if first < end {
+            into.extend_from_slice(&self.positions[first..end]);
+        }
     }
 }
 
