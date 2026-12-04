@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use rikka_i18n_catalog::{Catalog, Error, IntoLocale, Locale, Result, negotiate};
 
 use crate::i18n::I18n;
-use crate::loader;
 use crate::shelf::{Shelf, Source};
 
 const FALLBACK: &str = "en";

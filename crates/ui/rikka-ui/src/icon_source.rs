@@ -12,7 +12,12 @@ pub enum IconSource {
     Mask(ImageSource),
 }
 
-impl IconSource {}
+impl IconSource {
+    #[must_use]
+    pub fn is_glyph(&self) -> bool {
+        matches!(self, IconSource::Glyph(_))
+    }
+}
 
 impl From<IconGlyph> for IconSource {
     fn from(glyph: IconGlyph) -> IconSource {
