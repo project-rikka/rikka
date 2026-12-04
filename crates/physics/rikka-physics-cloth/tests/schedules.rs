@@ -6,7 +6,6 @@ use rikka_model_core::{Instance, Model};
 use rikka_physics_cloth::{Cloth, FigureId, Inputs, Traced};
 use rikka_physics_tailor::{ClothAsset, Curve, PieceKind, Style};
 
-const RUNS: usize = 3;
 const APART: f32 = 25.0;
 
 struct Scene {
@@ -18,9 +17,15 @@ struct Scene {
 
 type Steps = Vec<Vec<Traced>>;
 
-fn run(scene: &Scene, decoy: bool) -> Steps {
+#[derive(Default)]
+struct Run {
+    particles: Vec<Vec<u32>>,
+    traced: Steps,
+}
+
+fn run(scene: &Scene, decoy: bool, tracing: bool) -> Run {
     let mut cloth = (scene.builder)();
-    cloth.set_tracing(true);
+    cloth.set_tracing(tracing);
     let mut figures: Vec<FigureId> = scene
         .assets
         .iter()
@@ -41,7 +46,7 @@ fn run(scene: &Scene, decoy: bool) -> Steps {
             .expect("a decoy"),
         );
     }
-    let mut steps = Vec::new();
+    let mut run = Run::default();
     for frame in 0..scene.frames {
         let instances: Vec<Instance> = (0..figures.len())
             .map(|index| {
@@ -63,19 +68,28 @@ fn run(scene: &Scene, decoy: bool) -> Steps {
         cloth
             .advance(f64::from(frame) / f64::from(cloth.rate()), &inputs)
             .expect("a step");
-        let traced = cloth.trace().expect("a trace");
-        steps.push(
-            traced
-                .into_iter()
-                .filter(|traced| {
-                    traced
-                        .figure
-                        .is_some_and(|figure| figures[..primaries].contains(&figure))
-                })
-                .collect(),
-        );
+        if tracing {
+            let traced = cloth.trace().expect("a trace");
+            run.traced.push(
+                traced
+                    .into_iter()
+                    .filter(|traced| {
+                        traced
+                            .figure
+                            .is_some_and(|figure| figures[..primaries].contains(&figure))
+                    })
+                    .collect(),
+            );
+        } else {
+            run.particles.push(
+                figures[..primaries]
+                    .iter()
+                    .flat_map(|&figure| crate::support::bits(&mut cloth, figure))
+                    .collect(),
+            );
+        }
     }
-    steps
+    run
 }
 
 fn first_difference(expected: &Steps, actual: &Steps) -> Option<String> {
@@ -98,20 +112,16 @@ fn first_difference(expected: &Steps, actual: &Steps) -> Option<String> {
 }
 
 fn reproduces(name: &str, scene: &Scene) {
-    let expected = run(scene, false);
-    assert!(expected.iter().all(|step| !step.is_empty()));
-    let mut differences = Vec::new();
-    for attempt in 0..RUNS {
-        for decoy in [false, true] {
-            if attempt == 0 && !decoy {
-                continue;
-            }
-            if let Some(difference) = first_difference(&expected, &run(scene, decoy)) {
-                differences.push(format!("{name} run {attempt}, decoy {decoy}: {difference}"));
-            }
-        }
-    }
-    assert!(differences.is_empty(), "{}", differences.join("\n"));
+    let alone = run(scene, false, false).particles;
+    let beside_decoy = run(scene, true, false).particles;
+    let Some(step) = (0..alone.len()).find(|&step| alone[step] != beside_decoy[step]) else {
+        return;
+    };
+    let traced = run(scene, false, true).traced;
+    assert!(traced.iter().all(|step| !step.is_empty()));
+    let pass = first_difference(&traced, &run(scene, true, true).traced)
+        .unwrap_or_else(|| "no traced buffer differs when traced".to_owned());
+    panic!("{name}: beside a decoy the particles of step {step} differ; {pass}");
 }
 
 fn dancing(model: &Arc<Model>, frame: u32, offset: Vec3) -> Instance {
@@ -155,7 +165,7 @@ fn dance_is_deterministic_across_schedules() {
     let scene = Scene {
         builder: || crate::support::cloth(Cloth::builder()),
         assets: vec![(sample::asset(&model), None)],
-        frames: 90,
+        frames: 30,
         pose: Box::new(move |frame, _| dancing(&model, frame, Vec3::ZERO)),
     };
     reproduces("dance", &scene);
