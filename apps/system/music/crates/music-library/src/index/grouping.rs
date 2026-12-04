@@ -94,9 +94,10 @@ pub(crate) fn group(members: Vec<Member>) -> Grouped {
         for name in &member.album_artists {
             remember(&mut artists, name, sort_of(&member, true));
         }
+        let first_genre = grouped.track_genres.len();
         for name in &member.genres {
             if let Some(id) = remember(&mut genres, name, None)
-                && !grouped.track_genres.contains(&(member.id, id))
+                && !grouped.track_genres[first_genre..].contains(&(member.id, id))
             {
                 grouped.track_genres.push((member.id, id));
             }
