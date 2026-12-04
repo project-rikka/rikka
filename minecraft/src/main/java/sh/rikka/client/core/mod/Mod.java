@@ -27,6 +27,7 @@ import sh.rikka.client.core.setting.ScreenPosition;
 import sh.rikka.client.core.setting.Settings;
 import sh.rikka.client.core.setting.StringListSetting;
 import sh.rikka.client.core.setting.StringSetting;
+import sh.rikka.client.core.setting.TextBindingListSetting;
 
 public abstract class Mod {
 	private static final Logger LOGGER = LoggerFactory.getLogger(Mod.class);
@@ -256,6 +257,10 @@ public abstract class Mod {
 
 	protected final LanguageListSetting languages(String id, String... defaults) {
 		return this.settings.languages(id, defaults);
+	}
+
+	protected final TextBindingListSetting textBindings(String id) {
+		return this.settings.textBindings(id);
 	}
 
 	protected final PositionSetting position(String id, ScreenPosition defaultValue) {

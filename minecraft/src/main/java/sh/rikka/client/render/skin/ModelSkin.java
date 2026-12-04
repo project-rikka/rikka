@@ -29,6 +29,9 @@ public record ModelSkin(int baseVertex, int indexCount, int boneCount) {
 		ModelPartTree tree = (ModelPartTree) (Object) part;
 		int quads = 0;
 		for (ModelPart.Cube cube : tree.rikka$cubes()) {
+			if (cube instanceof StreamedCube) {
+				return Integer.MIN_VALUE;
+			}
 			for (ModelPart.Polygon polygon : cube.polygons) {
 				if (polygon.vertices().length != SkinLayout.VERTICES_PER_QUAD) {
 					return Integer.MIN_VALUE;

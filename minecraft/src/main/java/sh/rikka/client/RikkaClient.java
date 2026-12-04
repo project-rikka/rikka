@@ -1,5 +1,6 @@
 package sh.rikka.client;
 
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -21,6 +22,8 @@ import sh.rikka.client.core.mod.ModManager;
 import sh.rikka.client.mods.BuiltinMods;
 import sh.rikka.client.mods.animation.LegacyServerAnimations;
 import sh.rikka.client.mods.animation.OldAnimationsMod;
+import sh.rikka.client.mods.preview.memory.ContainerMemory;
+import sh.rikka.client.mods.vanillahud.VanillaHud;
 import sh.rikka.client.protocol.ProtocolTranslator;
 import sh.rikka.client.service.music.MusicKeys;
 import sh.rikka.client.service.music.MusicPlayer;
@@ -36,6 +39,7 @@ public final class RikkaClient implements ClientModInitializer {
 
 	private static final String MUSIC_FOLDER = "music";
 	private static final String PROTOCOL_FOLDER = "protocol";
+	private static final String CONTAINERS_FOLDER = "containers";
 	private static final EventBus EVENTS = new EventBus(RikkaClient::onListenerFailure);
 	private static final TargetTracker TARGETS = new TargetTracker();
 	private static final Skins SKINS = new Skins();
@@ -46,10 +50,14 @@ public final class RikkaClient implements ClientModInitializer {
 		FabricLoader loader = FabricLoader.getInstance();
 		ProtocolTranslator.start(loader.getConfigDir().resolve(MOD_ID).resolve(PROTOCOL_FOLDER));
 		ModManager mods = new ModManager(EVENTS);
-		BuiltinMods.register(mods);
+		ContainerMemory containers = new ContainerMemory(loader.getGameDir().resolve(MOD_ID).resolve(CONTAINERS_FOLDER), EVENTS);
+		BuiltinMods.register(mods, containers);
 		mods.lock();
 		Preferences preferences = new Preferences();
-		ProfileManager profiles = ProfileManager.open(loader.getConfigDir().resolve(MOD_ID), mods, preferences, EVENTS);
+		VanillaHud vanillaHud = new VanillaHud();
+		ProfileManager profiles = ProfileManager.open(
+			loader.getConfigDir().resolve(MOD_ID), mods, List.of(vanillaHud.profileSection()), preferences, EVENTS
+		);
 		MusicPlayer music = MusicPlayer.open(loader.getGameDir().resolve(MOD_ID).resolve(MUSIC_FOLDER), preferences, EVENTS, Minecraft.getInstance());
 		EVENTS.subscribe(new ModKeybinds(mods));
 		EVENTS.subscribe(new CombatTracker(EVENTS));
@@ -61,7 +69,7 @@ public final class RikkaClient implements ClientModInitializer {
 		EVENTS.subscribe(new ServerProfiles(profiles));
 		EVENTS.subscribe(new LegacyServerAnimations(mods.get(OldAnimationsMod.class)));
 		Fidelity.subscribe(EVENTS);
-		services = new Services(mods, preferences, profiles, music);
+		services = new Services(mods, preferences, profiles, music, vanillaHud, containers);
 		LOGGER.info("{} initialized with profile {}", NAME, profiles.active());
 	}
 
@@ -93,6 +101,10 @@ public final class RikkaClient implements ClientModInitializer {
 		return requireServices().music();
 	}
 
+	public static VanillaHud vanillaHud() {
+		return requireServices().vanillaHud();
+	}
+
 	public static void shutdown() {
 		RikkaUi.shutdown();
 		SKINS.close();
@@ -100,6 +112,7 @@ public final class RikkaClient implements ClientModInitializer {
 		if (current != null) {
 			current.music().close();
 			current.profiles().close();
+			current.containers().close();
 		}
 	}
 
@@ -124,6 +137,8 @@ public final class RikkaClient implements ClientModInitializer {
 		}
 	}
 
-	private record Services(ModManager mods, Preferences preferences, ProfileManager profiles, MusicPlayer music) {
+	private record Services(
+		ModManager mods, Preferences preferences, ProfileManager profiles, MusicPlayer music, VanillaHud vanillaHud, ContainerMemory containers
+	) {
 	}
 }

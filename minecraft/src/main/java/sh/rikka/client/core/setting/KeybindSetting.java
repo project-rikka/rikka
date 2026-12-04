@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import org.lwjgl.sdl.SDLMouse;
 
 public final class KeybindSetting extends Setting<InputConstants.Key, KeybindSetting> {
-	private static final Codec<InputConstants.Key> CODEC = Codec.STRING.comapFlatMap(KeybindSetting::parse, InputConstants.Key::getName);
+	static final Codec<InputConstants.Key> KEY_CODEC = Codec.STRING.comapFlatMap(KeybindSetting::parse, InputConstants.Key::getName);
 
 	private final InputConstants.Key defaultValue;
 	private volatile InputConstants.Key value;
@@ -51,8 +51,12 @@ public final class KeybindSetting extends Setting<InputConstants.Key, KeybindSet
 	}
 
 	public boolean isDown() {
+		return Minecraft.getInstance().gui.screen() == null && isHeld();
+	}
+
+	public boolean isHeld() {
 		InputConstants.Key key = this.value;
-		if (key.equals(InputConstants.UNKNOWN) || Minecraft.getInstance().gui.screen() != null) {
+		if (key.equals(InputConstants.UNKNOWN)) {
 			return false;
 		}
 		return switch (key.getType()) {
@@ -82,6 +86,6 @@ public final class KeybindSetting extends Setting<InputConstants.Key, KeybindSet
 
 	@Override
 	public Codec<InputConstants.Key> codec() {
-		return CODEC;
+		return KEY_CODEC;
 	}
 }

@@ -45,6 +45,9 @@ public final class HudLayer {
 	}
 
 	public boolean isShowing() {
+		if (this.style.needsThemeAccent()) {
+			return true;
+		}
 		for (Mod mod : this.mods.all()) {
 			if (mod instanceof HudMod && mod.isEnabled()) {
 				return true;
@@ -66,7 +69,7 @@ public final class HudLayer {
 	}
 
 	private boolean isAnimating() {
-		if (this.style.isAnimated()) {
+		if (this.style.isAnimated() || this.style.needsThemeAccent()) {
 			return true;
 		}
 		for (Mod mod : this.mods.all()) {

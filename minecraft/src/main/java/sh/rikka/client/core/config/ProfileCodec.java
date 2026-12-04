@@ -27,8 +27,11 @@ final class ProfileCodec {
 	private ProfileCodec() {
 	}
 
-	static JsonObject encode(JsonObject base, List<Mod> mods) {
+	static JsonObject encode(JsonObject base, List<Mod> mods, List<ProfileSection> sections) {
 		JsonObject document = base.deepCopy();
+		for (ProfileSection section : sections) {
+			encode(section.settings(), child(document, section.key()));
+		}
 		JsonObject modsObject = child(document, MODS);
 		for (Mod mod : mods) {
 			JsonObject modObject = child(modsObject, mod.id());
@@ -39,7 +42,10 @@ final class ProfileCodec {
 		return document;
 	}
 
-	static void apply(JsonObject document, List<Mod> mods) {
+	static void apply(JsonObject document, List<Mod> mods, List<ProfileSection> sections) {
+		for (ProfileSection section : sections) {
+			decode(section.settings(), object(document, section.key(), section.key()), section.key());
+		}
 		JsonObject modsObject = object(document, MODS, MODS);
 		for (Mod mod : mods) {
 			JsonObject modObject = object(modsObject, mod.id(), mod.id());

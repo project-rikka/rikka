@@ -12,7 +12,9 @@ public record Accent(Color start, Color end) {
 		return switch (palette) {
 			case THEME -> {
 				Color accent = view.paletteColor(ColorRole.ACCENT);
-				yield new Accent(accent, Colors.turned(accent, THEME_TURN));
+				Accent themed = new Accent(accent, Colors.turned(accent, THEME_TURN));
+				ThemeAccent.observe(themed);
+				yield themed;
 			}
 			case CUSTOM -> new Accent(Colors.of(style.accentStart().argb()), Colors.of(style.accentEnd().argb()));
 			default -> new Accent(Colors.of(palette.start()), Colors.of(palette.end()));

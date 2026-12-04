@@ -111,6 +111,10 @@ public final class Settings {
 		return add(new LanguageListSetting(id, key(id), List.of(defaults)));
 	}
 
+	public TextBindingListSetting textBindings(String id) {
+		return add(new TextBindingListSetting(id, key(id)));
+	}
+
 	public PositionSetting position(String id, ScreenPosition defaultValue) {
 		return add(new PositionSetting(id, key(id), defaultValue));
 	}

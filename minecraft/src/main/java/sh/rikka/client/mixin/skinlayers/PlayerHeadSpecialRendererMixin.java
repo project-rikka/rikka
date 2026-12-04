@@ -1,0 +1,49 @@
+package sh.rikka.client.mixin.skinlayers;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.object.skull.SkullModelBase;
+import net.minecraft.client.renderer.PlayerSkinRenderCache;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.special.PlayerHeadSpecialRenderer;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import org.jspecify.annotations.Nullable;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import sh.rikka.client.mods.skinlayers.SkinLayerHooks;
+import sh.rikka.client.mods.skinlayers.SkullKind;
+
+@Mixin(PlayerHeadSpecialRenderer.class)
+abstract class PlayerHeadSpecialRendererMixin {
+	@WrapOperation(
+		method = "submit(Lnet/minecraft/client/renderer/PlayerSkinRenderCache$RenderInfo;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IIZI)V",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/blockentity/SkullBlockRenderer;submitSkull(FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/model/object/skull/SkullModelBase;Lnet/minecraft/client/renderer/rendertype/RenderType;ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V"
+		)
+	)
+	private void rikka$voxelSkull(
+		float animationValue,
+		PoseStack poseStack,
+		SubmitNodeCollector collector,
+		int lightCoords,
+		SkullModelBase model,
+		RenderType renderType,
+		int outlineColor,
+		ModelFeatureRenderer.@Nullable CrumblingOverlay breakProgress,
+		Operation<Void> original,
+		@Local(argsOnly = true) PlayerSkinRenderCache.@Nullable RenderInfo argument
+	) {
+		SkinLayerHooks.skull(
+			SkullKind.ITEM,
+			argument != null ? argument.playerSkin().body().texturePath() : DefaultPlayerSkin.getDefaultTexture(),
+			0.0,
+			model,
+			shown -> original.call(animationValue, poseStack, collector, lightCoords, shown, renderType, outlineColor, breakProgress)
+		);
+	}
+}

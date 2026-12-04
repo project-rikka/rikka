@@ -1,10 +1,12 @@
 package sh.rikka.client.render.entity;
 
+import java.util.Arrays;
 import net.minecraft.client.model.geom.ModelPart;
 import org.joml.Vector3fc;
 
 public final class CubeMesh {
 	public static final int NORMAL_DIRECTIONS = 6;
+	private static final int VERTICES_PER_QUAD = 4;
 	private static final int POSITIVE_ZERO = Float.floatToRawIntBits(0.0F);
 
 	private final float[] corners;
@@ -39,32 +41,69 @@ public final class CubeMesh {
 			polygonDirections[polygonIndex] = direction(polygons[polygonIndex].normal());
 			vertexCount += polygonSizes[polygonIndex];
 		}
-		ModelPart.Vertex[] cornerVertices = new ModelPart.Vertex[vertexCount];
-		int cornerCount = 0;
-		int[] vertexCorners = new int[vertexCount];
+		float[] positions = new float[vertexCount * 3];
 		float[] vertexU = new float[vertexCount];
 		float[] vertexV = new float[vertexCount];
 		int index = 0;
 		for (ModelPart.Polygon polygon : polygons) {
 			for (ModelPart.Vertex vertex : polygon.vertices()) {
-				int corner = indexOf(cornerVertices, cornerCount, vertex);
-				if (corner == cornerCount) {
-					cornerVertices[cornerCount++] = vertex;
-				}
-				vertexCorners[index] = corner;
+				positions[index * 3] = vertex.worldX();
+				positions[index * 3 + 1] = vertex.worldY();
+				positions[index * 3 + 2] = vertex.worldZ();
 				vertexU[index] = vertex.u();
 				vertexV[index] = vertex.v();
 				index++;
 			}
 		}
-		float[] corners = new float[cornerCount * 3];
-		for (int corner = 0; corner < cornerCount; corner++) {
-			ModelPart.Vertex vertex = cornerVertices[corner];
-			corners[corner * 3] = vertex.worldX();
-			corners[corner * 3 + 1] = vertex.worldY();
-			corners[corner * 3 + 2] = vertex.worldZ();
+		return build(positions, vertexU, vertexV, polygonSizes, polygonDirections);
+	}
+
+	public static CubeMesh ofQuads(float[] positions, float[] vertexU, float[] vertexV, int[] quadDirections) {
+		int[] polygonSizes = new int[quadDirections.length];
+		Arrays.fill(polygonSizes, VERTICES_PER_QUAD);
+		return build(positions, vertexU, vertexV, polygonSizes, quadDirections);
+	}
+
+	private static CubeMesh build(float[] positions, float[] vertexU, float[] vertexV, int[] polygonSizes, int[] polygonDirections) {
+		int vertexCount = vertexU.length;
+		int[] vertexCorners = new int[vertexCount];
+		float[] corners = new float[vertexCount * 3];
+		int[] table = new int[Integer.highestOneBit(Math.max(vertexCount, 1) * 2 - 1) << 1];
+		int mask = table.length - 1;
+		int cornerCount = 0;
+		for (int vertex = 0; vertex < vertexCount; vertex++) {
+			int offset = vertex * 3;
+			int xBits = Float.floatToRawIntBits(positions[offset]);
+			int yBits = Float.floatToRawIntBits(positions[offset + 1]);
+			int zBits = Float.floatToRawIntBits(positions[offset + 2]);
+			int slot = hash(xBits, yBits, zBits) & mask;
+			int corner = table[slot] - 1;
+			while (corner >= 0 && !isCorner(corners, corner, xBits, yBits, zBits)) {
+				slot = (slot + 1) & mask;
+				corner = table[slot] - 1;
+			}
+			if (corner < 0) {
+				corner = cornerCount++;
+				table[slot] = corner + 1;
+				corners[corner * 3] = positions[offset];
+				corners[corner * 3 + 1] = positions[offset + 1];
+				corners[corner * 3 + 2] = positions[offset + 2];
+			}
+			vertexCorners[vertex] = corner;
 		}
-		return new CubeMesh(corners, cornerCount, polygonSizes, polygonDirections, vertexCorners, vertexU, vertexV);
+		return new CubeMesh(Arrays.copyOf(corners, cornerCount * 3), cornerCount, polygonSizes, polygonDirections, vertexCorners, vertexU, vertexV);
+	}
+
+	private static int hash(int xBits, int yBits, int zBits) {
+		int hash = xBits * 0x9E3779B1 ^ yBits * 0x85EBCA6B ^ zBits * 0xC2B2AE35;
+		return hash ^ hash >>> 15;
+	}
+
+	private static boolean isCorner(float[] corners, int corner, int xBits, int yBits, int zBits) {
+		int offset = corner * 3;
+		return Float.floatToRawIntBits(corners[offset]) == xBits
+			&& Float.floatToRawIntBits(corners[offset + 1]) == yBits
+			&& Float.floatToRawIntBits(corners[offset + 2]) == zBits;
 	}
 
 	public static int normalDirection(int axis, boolean negative) {
@@ -91,18 +130,6 @@ public final class CubeMesh {
 			}
 		}
 		return true;
-	}
-
-	private static int indexOf(ModelPart.Vertex[] cornerVertices, int cornerCount, ModelPart.Vertex vertex) {
-		for (int corner = 0; corner < cornerCount; corner++) {
-			ModelPart.Vertex candidate = cornerVertices[corner];
-			if (Float.floatToRawIntBits(candidate.x()) == Float.floatToRawIntBits(vertex.x())
-				&& Float.floatToRawIntBits(candidate.y()) == Float.floatToRawIntBits(vertex.y())
-				&& Float.floatToRawIntBits(candidate.z()) == Float.floatToRawIntBits(vertex.z())) {
-				return corner;
-			}
-		}
-		return cornerCount;
 	}
 
 	public float[] corners() {

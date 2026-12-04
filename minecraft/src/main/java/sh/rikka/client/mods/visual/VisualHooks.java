@@ -2,15 +2,18 @@ package sh.rikka.client.mods.visual;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.TntRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.item.ItemStack;
 
 public final class VisualHooks {
 	private VisualHooks() {
@@ -68,5 +71,34 @@ public final class VisualHooks {
 		if (chunkBorders != null) {
 			chunkBorders.emitGizmos(camera);
 		}
+		HitboxesMod hitboxes = HitboxesMod.active();
+		if (hitboxes != null) {
+			hitboxes.emitGizmos(camera);
+		}
+	}
+
+	public static boolean replacesEntityHitboxes() {
+		return HitboxesMod.active() != null;
+	}
+
+	public static boolean submitBlockOutline(LevelRenderState levelState, SubmitNodeCollector collector) {
+		BlockOverlayMod blockOverlay = BlockOverlayMod.active();
+		if (blockOverlay == null) {
+			return false;
+		}
+		blockOverlay.submit(levelState, collector);
+		return true;
+	}
+
+	public static void drawDamageTint(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+		DamageTintMod damageTint = DamageTintMod.active();
+		if (damageTint != null) {
+			damageTint.draw(graphics, deltaTracker);
+		}
+	}
+
+	public static boolean hasFoil(ItemStack stack, boolean vanilla) {
+		ShinyPotsMod shinyPots = ShinyPotsMod.active();
+		return vanilla || shinyPots != null && shinyPots.glints(stack);
 	}
 }

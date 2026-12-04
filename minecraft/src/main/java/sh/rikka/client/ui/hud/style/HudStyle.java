@@ -3,6 +3,9 @@ package sh.rikka.client.ui.hud.style;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 import sh.rikka.client.core.setting.BoolSetting;
 import sh.rikka.client.core.setting.ColorSetting;
 import sh.rikka.client.core.setting.ColorValue;
@@ -12,6 +15,7 @@ import sh.rikka.client.core.setting.Setting;
 import sh.rikka.client.core.setting.Settings;
 
 public final class HudStyle {
+	private static final double MOTION_PERIOD_MILLIS = 4000.0;
 	private static final double MAX_OUTLINE_WIDTH = 4.0;
 	private static final double MAX_SHADOW_SIZE = 32.0;
 	private static final double MAX_RADIUS = 14.0;
@@ -119,6 +123,43 @@ public final class HudStyle {
 		return !this.motion.is(HudMotion.STATIC);
 	}
 
+	public int accentArgb() {
+		AccentPalette palette = this.accent.get();
+		int start;
+		int end;
+		switch (palette) {
+			case THEME -> {
+				start = ThemeAccent.start();
+				end = ThemeAccent.end();
+			}
+			case CUSTOM -> {
+				start = this.accentStart.argb();
+				end = this.accentEnd.argb();
+			}
+			default -> {
+				start = palette.start();
+				end = palette.end();
+			}
+		}
+		if (this.motion.is(HudMotion.STATIC)) {
+			return start;
+		}
+		return ARGB.srgbLerp((1.0F - Mth.cos(motionPhase() * Mth.TWO_PI)) * 0.5F, start, end);
+	}
+
+	float motionPhase() {
+		double period = MOTION_PERIOD_MILLIS / this.speed.get();
+		return (float) (Util.getMillis() % (long) period / period);
+	}
+
+	public boolean needsThemeAccent() {
+		return this.accent.is(AccentPalette.THEME) && !ThemeAccent.isObserved();
+	}
+
+	public void forgetThemeAccent() {
+		ThemeAccent.forget();
+	}
+
 	public HudPreset preset() {
 		return preset(this.fillColor.get().argb(), this.outlineColor.get().argb(), this.textColor.get().argb());
 	}
@@ -197,10 +238,6 @@ public final class HudStyle {
 
 	HudMotion motion() {
 		return this.motion.get();
-	}
-
-	double speed() {
-		return this.speed.get();
 	}
 
 	double angle() {

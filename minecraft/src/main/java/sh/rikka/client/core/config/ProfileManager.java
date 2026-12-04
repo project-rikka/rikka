@@ -33,6 +33,7 @@ public final class ProfileManager implements AutoCloseable {
 
 	private final ProfileStore store;
 	private final List<Mod> mods;
+	private final List<ProfileSection> sections;
 	private final Settings preferences;
 	private final JsonObject preferencesDocument;
 	private final ServerIndex servers = new ServerIndex();
@@ -46,9 +47,12 @@ public final class ProfileManager implements AutoCloseable {
 	private String active;
 	private JsonObject document;
 
-	private ProfileManager(ProfileStore store, List<Mod> mods, Settings preferences, JsonObject preferencesDocument, String selected) throws IOException {
+	private ProfileManager(
+		ProfileStore store, List<Mod> mods, List<ProfileSection> sections, Settings preferences, JsonObject preferencesDocument, String selected
+	) throws IOException {
 		this.store = store;
 		this.mods = mods;
+		this.sections = List.copyOf(sections);
 		this.preferences = preferences;
 		this.preferencesDocument = preferencesDocument;
 		this.selected = selected;
@@ -62,7 +66,7 @@ public final class ProfileManager implements AutoCloseable {
 		this.saver.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
 	}
 
-	public static ProfileManager open(Path directory, ModManager mods, Preferences preferences, EventBus bus) {
+	public static ProfileManager open(Path directory, ModManager mods, List<ProfileSection> sections, Preferences preferences, EventBus bus) {
 		if (!mods.isLocked()) {
 			throw new IllegalStateException("register and lock every mod before opening profiles");
 		}
@@ -77,7 +81,7 @@ public final class ProfileManager implements AutoCloseable {
 			}).orElse(DEFAULT_PROFILE);
 			JsonObject preferencesDocument = store.readPreferences();
 			ProfileCodec.decode(preferences.settings(), preferencesDocument, PREFERENCES);
-			ProfileManager profiles = new ProfileManager(store, mods.all(), preferences.settings(), preferencesDocument, selected);
+			ProfileManager profiles = new ProfileManager(store, mods.all(), sections, preferences.settings(), preferencesDocument, selected);
 			profiles.apply();
 			profiles.writeCurrent();
 			store.writeState(selected, profiles.encodedPreferences());
@@ -85,6 +89,9 @@ public final class ProfileManager implements AutoCloseable {
 			for (Mod mod : mods.all()) {
 				profiles.track(mod.controls(), profiles.profileDirty);
 				profiles.track(mod.settings(), profiles.profileDirty);
+			}
+			for (ProfileSection section : sections) {
+				profiles.track(section.settings(), profiles.profileDirty);
 			}
 			profiles.track(preferences.settings(), profiles.preferencesDirty);
 			bus.subscribe(profiles);
@@ -170,7 +177,7 @@ public final class ProfileManager implements AutoCloseable {
 		}
 		requireAvailable(name, patterns);
 		try {
-			this.store.write(name, ProfileCodec.withServers(ProfileCodec.encode(this.document, this.mods), patterns));
+			this.store.write(name, ProfileCodec.withServers(ProfileCodec.encode(this.document, this.mods, this.sections), patterns));
 		} catch (IOException failure) {
 			throw new UncheckedIOException("failed to create profile " + name, failure);
 		}
@@ -302,7 +309,7 @@ public final class ProfileManager implements AutoCloseable {
 	}
 
 	private void writeCurrent() throws IOException {
-		this.document = ProfileCodec.encode(this.document, this.mods);
+		this.document = ProfileCodec.encode(this.document, this.mods, this.sections);
 		this.store.write(this.active, this.document);
 	}
 
@@ -314,7 +321,7 @@ public final class ProfileManager implements AutoCloseable {
 	private void apply() {
 		this.applying = true;
 		try {
-			ProfileCodec.apply(this.document, this.mods);
+			ProfileCodec.apply(this.document, this.mods, this.sections);
 		} finally {
 			this.applying = false;
 		}

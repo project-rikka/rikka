@@ -6,9 +6,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.Registry;
 import net.minecraft.locale.Language;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.item.Item;
 import org.jspecify.annotations.Nullable;
 import os.rikka.AnchorEdge;
 import os.rikka.ButtonVariant;
@@ -90,16 +93,26 @@ final class RegistryControl implements AutoCloseable {
 
 		private Picking(RegistrySetSetting<?> setting) {
 			this.setting = setting;
-			String kind = setting.registry().key().identifier().getPath();
-			this.entries = setting.registry().keySet().stream()
-				.map(id -> new Entry(id, name(kind, id)))
+			this.entries = entries(setting.registry());
+		}
+
+		private static <T> List<Entry> entries(Registry<T> registry) {
+			String kind = registry.key().identifier().getPath();
+			return registry.keySet().stream()
+				.map(id -> new Entry(id, name(kind, id, registry.getValue(id))))
 				.sorted(Comparator.comparing(Entry::name, String.CASE_INSENSITIVE_ORDER))
 				.toList();
 		}
 
-		private static String name(String kind, Identifier id) {
-			String key = Util.makeDescriptionId(kind, id);
-			return Language.getInstance().has(key) ? I18n.get(key) : id.toString();
+		private static String name(String kind, Identifier id, @Nullable Object value) {
+			return switch (value) {
+				case Item item -> item.getName(item.getDefaultInstance()).getString();
+				case MobEffect effect -> effect.getDisplayName().getString();
+				case null, default -> {
+					String key = Util.makeDescriptionId(kind, id);
+					yield Language.getInstance().has(key) ? I18n.get(key) : id.toString();
+				}
+			};
 		}
 
 		private List<Entry> shown() {
