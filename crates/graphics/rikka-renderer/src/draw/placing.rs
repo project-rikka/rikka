@@ -68,7 +68,9 @@ impl RetainedBatch {
         let at = scene.order_position(id, node)?;
         for other in order[..at].iter().rev().take(LOOK_BACK) {
             let earlier = scene.get(*other)?;
-            if earlier.backdrop.is_some() || earlier.layer != node.layer {
+            let other_plane =
+                node.layer.is_some() && (earlier.z, earlier.stack) != (node.z, node.stack);
+            if earlier.backdrop.is_some() || earlier.layer != node.layer || other_plane {
                 return None;
             }
             if self
