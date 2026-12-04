@@ -153,7 +153,7 @@ impl Scene {
         match self.order_lost {
             true => self.journal.resequenced = true,
             false => {
-                if shifted {
+                if shifted && self.sorting.before != self.order {
                     self.damage_reordered();
                 }
                 self.damage_restacked();
