@@ -477,11 +477,6 @@ impl Walk<'_> {
             placing,
             &mut self.spare.regrouping,
         );
-        let imaged = instance.prims.iter().any(|slot| slot.image.is_some());
-        if imaged != instance.imaged {
-            instance.imaged = imaged;
-            self.out.imaged.push((node, imaged));
-        }
     }
 
     fn settle_sections(&mut self, instance: &mut Instance, frame: Frame) {

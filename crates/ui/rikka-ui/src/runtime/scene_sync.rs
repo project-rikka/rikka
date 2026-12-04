@@ -320,7 +320,7 @@ fn prepare(
     let shown_clip = prim.clip();
     prim.set_clip(painted.scene.shape);
     prim.place(placing.frame.origin, clip_frame.origin);
-    let image = sink.images.hold(prim);
+    let image = sink.images.hold(prim, placing.node);
     let resolved = resolve(prim, sink.resources);
     if let Some(image) = image {
         sink.images.resolved(image, resolved);

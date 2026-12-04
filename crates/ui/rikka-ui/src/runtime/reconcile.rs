@@ -39,7 +39,6 @@ pub(crate) struct ReconcileCx<'a> {
     pub(crate) scrollers: &'a mut FxHashSet<Node>,
     pub(crate) arrangers: &'a mut FxHashSet<Node>,
     pub(crate) hosting: &'a mut FxHashSet<Node>,
-    pub(crate) imaged: &'a mut FxHashSet<Node>,
     pub(crate) theme: &'a ThemeHandle,
     pub(crate) epoch: u64,
     pub(crate) has_anchors: &'a mut bool,
@@ -561,7 +560,6 @@ fn instantiate(
         shifts: false,
         moves: false,
         hosts: false,
-        imaged: false,
         last_context: None,
         drawn: None,
         outputs: Outputs::default(),
@@ -1054,6 +1052,5 @@ fn release(cx: &mut ReconcileCx<'_>, node: Node) {
     cx.scrollers.remove(&node);
     cx.arrangers.remove(&node);
     cx.hosting.remove(&node);
-    cx.imaged.remove(&node);
     cx.graveyard.hold(instance);
 }

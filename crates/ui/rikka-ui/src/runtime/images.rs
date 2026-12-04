@@ -3,6 +3,7 @@ use rustc_hash::FxHashMap;
 
 use crate::paint::Primitive;
 use crate::picture::SourceKey;
+use crate::runtime::layout::Node;
 
 #[derive(Debug)]
 struct ImageUse {
@@ -10,12 +11,15 @@ struct ImageUse {
     prims: u32,
     shown: u32,
     waiting: bool,
+    arrived: bool,
+    holders: FxHashMap<Node, u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ImageHold {
     source: u32,
     placeholder: Option<u32>,
+    holder: Node,
 }
 
 impl ImageHold {
@@ -45,11 +49,12 @@ pub(crate) struct Images {
     uses: Vec<Option<ImageUse>>,
     index: FxHashMap<SourceKey, u32>,
     free: Vec<u32>,
-    stale: bool,
+    arrived: Vec<u32>,
+    everything: bool,
 }
 
 impl Images {
-    pub(crate) fn hold(&mut self, prim: &Primitive) -> Option<ImageHold> {
+    pub(crate) fn hold(&mut self, prim: &Primitive, holder: Node) -> Option<ImageHold> {
         let Primitive::Image {
             source,
             placeholder,
@@ -59,10 +64,11 @@ impl Images {
             return None;
         };
         Some(ImageHold {
-            source: self.intern(source.key()),
+            source: self.intern(source.key(), holder),
             placeholder: placeholder
                 .as_ref()
-                .map(|placeholder| self.intern(placeholder.key())),
+                .map(|placeholder| self.intern(placeholder.key(), holder)),
+            holder,
         })
     }
 
@@ -70,6 +76,14 @@ impl Images {
         for id in hold.ids() {
             let uses = self.entry(id);
             uses.prims -= 1;
+            let count = uses
+                .holders
+                .get_mut(&hold.holder)
+                .expect("image holder not counted");
+            *count -= 1;
+            if *count == 0 {
+                uses.holders.remove(&hold.holder);
+            }
             if uses.prims > 0 {
                 continue;
             }
@@ -116,30 +130,52 @@ impl Images {
     }
 
     pub(crate) fn settled(&mut self, settled_keys: &[SourceKey]) -> bool {
-        let waited = settled_keys.iter().any(|key| {
-            self.index.get(key).is_some_and(|&id| {
-                self.uses[id as usize]
-                    .as_ref()
-                    .is_some_and(|uses| uses.waiting && uses.shown > 0)
-            })
-        });
-        self.stale |= waited;
+        let mut waited = false;
+        for key in settled_keys {
+            let Some(&id) = self.index.get(key) else {
+                continue;
+            };
+            let uses = self.entry(id);
+            waited |= uses.waiting && uses.shown > 0;
+            if !std::mem::replace(&mut uses.arrived, true) {
+                self.arrived.push(id);
+            }
+        }
         waited
     }
 
     pub(crate) fn refreshed(&mut self) {
-        self.stale = true;
+        self.everything = true;
     }
 
-    pub(crate) fn take_stale(&mut self) -> bool {
-        std::mem::take(&mut self.stale)
+    pub(crate) fn take_holders(&mut self, into: &mut Vec<Node>) {
+        let everything = std::mem::take(&mut self.everything);
+        for id in self.arrived.drain(..) {
+            let Some(uses) = self.uses[id as usize].as_mut() else {
+                continue;
+            };
+            uses.arrived = false;
+            if !everything {
+                into.extend(uses.holders.keys());
+            }
+        }
+        if everything {
+            into.extend(
+                self.uses
+                    .iter()
+                    .flatten()
+                    .flat_map(|uses| uses.holders.keys()),
+            );
+        }
+        into.sort_unstable_by_key(|node| node.index());
+        into.dedup();
     }
 
     pub(crate) fn is_empty(&self) -> bool {
         self.index.is_empty()
     }
 
-    fn intern(&mut self, key: SourceKey) -> u32 {
+    fn intern(&mut self, key: SourceKey, holder: Node) -> u32 {
         let id = match self.index.get(&key) {
             Some(&id) => id,
             None => {
@@ -148,6 +184,8 @@ impl Images {
                     prims: 0,
                     shown: 0,
                     waiting: false,
+                    arrived: false,
+                    holders: FxHashMap::default(),
                 };
                 let id = match self.free.pop() {
                     Some(id) => {
@@ -163,7 +201,9 @@ impl Images {
                 id
             }
         };
-        self.entry(id).prims += 1;
+        let uses = self.entry(id);
+        uses.prims += 1;
+        *uses.holders.entry(holder).or_insert(0) += 1;
         id
     }
 

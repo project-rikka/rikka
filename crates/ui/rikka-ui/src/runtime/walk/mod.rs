@@ -199,7 +199,6 @@ pub(crate) struct WalkResult {
     pub(crate) moved: bool,
     pub(crate) departed: Vec<Node>,
     pub(crate) hosting: Vec<(Node, bool)>,
-    pub(crate) imaged: Vec<(Node, bool)>,
     pub(crate) shifted: Vec<Node>,
     pub(crate) pulses: Vec<Pulse>,
 }
@@ -214,7 +213,6 @@ impl WalkResult {
         self.moved = false;
         self.departed.clear();
         self.hosting.clear();
-        self.imaged.clear();
         self.shifted.clear();
         self.pulses.clear();
     }

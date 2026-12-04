@@ -43,7 +43,6 @@ pub(crate) struct Instance {
     pub(crate) shifts: bool,
     pub(crate) moves: bool,
     pub(crate) hosts: bool,
-    pub(crate) imaged: bool,
     pub(crate) settled: Option<f32>,
     pub(crate) anchor: Option<Anchor>,
     pub(crate) last_context: Option<Context>,
