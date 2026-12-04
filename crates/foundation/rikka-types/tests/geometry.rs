@@ -1,23 +1,41 @@
+use rikka_test_property::{Source, check};
 use rikka_types::{CornerRadii, Point, Rect, RoundedRect};
+
+const FIELD: i32 = 16;
 
 const SHAPE: RoundedRect = RoundedRect {
     rect: Rect::new(10.0, 10.0, 100.0, 40.0),
     radii: CornerRadii::uniform(8.0),
 };
 
+fn rect(source: &mut Source) -> Rect {
+    let (x, y) = (source.int(-2..=FIELD), source.int(-2..=FIELD));
+    let (width, height) = (source.int(0..=FIELD), source.int(0..=FIELD));
+    Rect::new(x as f32, y as f32, width as f32, height as f32)
+}
+
 #[test]
-fn subtract_keeps_uncovered_pixels() {
-    let whole = Rect::new(0.0, 0.0, 12.0, 12.0);
-    let taken = Rect::new(4.0, 4.0, 4.0, 4.0);
+fn subtract_keeps_exactly_the_uncovered_pixels_in_disjoint_parts() {
+    check(
+        |source| (rect(source), rect(source)),
+        |(whole, taken)| subtract_keeps_uncovered_pixels(whole, taken),
+    );
+}
+
+fn subtract_keeps_uncovered_pixels(whole: Rect, taken: Rect) {
     let mut parts = Vec::new();
     whole.subtract(&taken, &mut parts);
-    for x in 0..12 {
-        for y in 0..12 {
+    assert!(
+        parts.iter().all(|part| whole.contains_rect(part)),
+        "{parts:?}"
+    );
+    for x in -2..2 * FIELD {
+        for y in -2..2 * FIELD {
             let point = Point::new(x as f32 + 0.5, y as f32 + 0.5);
             assert_eq!(
                 parts.iter().any(|part| part.contains(point)),
-                !taken.contains(point),
-                "{point:?}"
+                whole.contains(point) && !taken.contains(point),
+                "{point:?} in {parts:?}"
             );
         }
     }
