@@ -35,11 +35,6 @@ impl Identifier {
         &self.0
     }
 
-    #[must_use]
-    pub fn is_catch_all(&self) -> bool {
-        self.0.starts_with('@')
-    }
-
     pub(crate) fn for_scope(email: &str, scope: Scope) -> Result<Identifier> {
         match scope {
             Scope::Address => Identifier::address(email),
