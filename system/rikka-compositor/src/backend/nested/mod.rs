@@ -458,7 +458,6 @@ fn record(
 ) -> rikka_renderer::Result<Drawn> {
     match presenter.start(renderer, scene)? {
         FrameStart::Idle => return Ok(Drawn::Unchanged),
-        FrameStart::Deferred => return Ok(Drawn::Deferred),
         FrameStart::Draw => {}
     }
     let Acquired::Image(image) = presenter.acquire_image(Duration::ZERO)? else {

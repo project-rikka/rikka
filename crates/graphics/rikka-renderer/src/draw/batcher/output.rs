@@ -8,12 +8,12 @@ pub(crate) struct Batch<'a> {
     pub chunks: &'a [Chunk],
     pub segments: &'a [Segment],
     pub textured: &'a [u32],
-    pub retained: Option<&'a RetainedBatch>,
+    pub retained: &'a RetainedBatch,
     pub upload: Upload<'a>,
 }
 
 pub(crate) struct Upload<'a> {
-    pub scene: Option<SceneId>,
+    pub scene: SceneId,
     pub instances: Ledgered<'a, GpuInstance>,
     pub groups: Ledgered<'a, [f32; 2]>,
     pub clips: Ledgered<'a, GpuGroupClip>,

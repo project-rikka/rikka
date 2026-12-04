@@ -4,7 +4,7 @@ use rikka_types::{Color, Point, Rect};
 use rustc_hash::FxHashSet;
 
 use crate::fx::PostEffect;
-use crate::scene::damage::{DamagePolicy, ViewerPending};
+use crate::scene::damage::ViewerPending;
 use crate::scene::dirt::{BOUNDS, CONTENT, Dirt, NEW, ORDER, Reset, SHIFTED};
 use crate::scene::node::{GroupClip, GroupId, LayerId, Node, NodeId};
 use crate::scene::scene_impl::{Scene, texture_of};
@@ -17,7 +17,6 @@ const PUT_AHEAD: usize = 2;
 
 #[derive(Default)]
 pub struct SceneFrame {
-    policy: DamagePolicy,
     reset: Option<Reset>,
     background: Option<Color>,
     effects: Option<Vec<Arc<dyn PostEffect>>>,
@@ -124,7 +123,6 @@ impl Scene {
             into.layers.push((*id, state));
         }
         std::mem::swap(&mut into.removed, &mut self.journal.removed);
-        into.policy = self.damage.policy();
         into.reset = self.journal.reset;
         into.background = self.journal.background.then_some(self.background);
         into.effects = self.journal.effects.then(|| self.effects.clone());
@@ -163,7 +161,6 @@ impl Scene {
     }
 
     pub fn apply(&mut self, frame: &mut SceneFrame) {
-        self.damage.set_policy(frame.policy);
         if let Some(reset) = frame.reset.take() {
             self.forget_everything(reset);
         }

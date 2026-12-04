@@ -1,61 +1,20 @@
 use rikka_types::Rect;
 
 use crate::scene::audience::{Audience, Viewer};
-use crate::scene::region::Region;
 
 const MAX_RECTS: usize = 16;
 
 const ABSENT_AFTER_SCREEN_DRAWS: u32 = 600;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum DamagePolicy {
-    #[default]
-    Merged,
-    Exact,
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct DamageTracker {
-    policy: DamagePolicy,
     full: bool,
     rects: Vec<Rect>,
-    region: Region,
-    clipped: Vec<Rect>,
-    apart: Vec<Rect>,
 }
 
 impl DamageTracker {
-    pub(crate) fn new(policy: DamagePolicy) -> Self {
-        Self {
-            policy,
-            full: false,
-            rects: Vec::new(),
-            region: Region::default(),
-            clipped: Vec::new(),
-            apart: Vec::new(),
-        }
-    }
-
-    pub(crate) fn policy(&self) -> DamagePolicy {
-        self.policy
-    }
-    pub(crate) fn set_policy(&mut self, policy: DamagePolicy) {
-        self.policy = policy;
-    }
-
     pub(crate) fn add(&mut self, rect: Rect) {
         if self.full || rect.is_empty() {
-            return;
-        }
-        if self.policy == DamagePolicy::Exact {
-            if self
-                .rects
-                .last()
-                .is_some_and(|last| last.contains_rect(&rect))
-            {
-                return;
-            }
-            self.rects.push(rect);
             return;
         }
         self.merge_rect(rect);
@@ -111,27 +70,6 @@ impl DamageTracker {
         !self.full && self.rects.is_empty()
     }
 
-    pub(crate) fn covers(&mut self, viewport: Rect) -> bool {
-        if self.full {
-            return true;
-        }
-        let Self {
-            rects,
-            region,
-            clipped,
-            apart,
-            ..
-        } = self;
-        clipped.clear();
-        clipped.extend(rects.iter().filter_map(|rect| rect.intersection(&viewport)));
-        region.build(clipped, apart);
-        let covered: f64 = apart
-            .iter()
-            .map(|rect| f64::from(rect.width()) * f64::from(rect.height()))
-            .sum();
-        covered >= f64::from(viewport.width()) * f64::from(viewport.height()) - 0.5
-    }
-
     pub(crate) fn transfer_into(&mut self, into: &mut PendingDamage) {
         into.rects.clear();
         into.full = std::mem::take(&mut self.full);
@@ -156,29 +94,11 @@ impl DamageTracker {
             out.push(viewport);
             return;
         }
-        let Self {
-            policy,
-            rects,
-            region,
-            clipped,
-            ..
-        } = self;
-        match policy {
-            DamagePolicy::Merged => out.extend(
-                rects
-                    .drain(..)
-                    .filter_map(|rect| rect.intersection(&viewport)),
-            ),
-            DamagePolicy::Exact => {
-                clipped.clear();
-                clipped.extend(
-                    rects
-                        .drain(..)
-                        .filter_map(|rect| rect.round_out().intersection(&viewport)),
-                );
-                region.build(clipped, out);
-            }
-        }
+        out.extend(
+            self.rects
+                .drain(..)
+                .filter_map(|rect| rect.intersection(&viewport)),
+        );
     }
 }
 #[derive(Debug, Default)]
@@ -202,24 +122,14 @@ pub(crate) struct ViewerDamage {
 }
 
 impl ViewerDamage {
-    pub(crate) fn new(policy: DamagePolicy) -> Self {
+    pub(crate) fn new() -> Self {
         let mut watched = [false; Viewer::ALL.len()];
         watched[Viewer::Screen.index()] = true;
         Self {
-            viewers: Viewer::ALL.map(|_| DamageTracker::new(policy)),
+            viewers: Viewer::ALL.map(|_| DamageTracker::default()),
             watched,
             unseen: [0; Viewer::ALL.len()],
             dirty_unwatched: [false; Viewer::ALL.len()],
-        }
-    }
-
-    pub(crate) fn policy(&self) -> DamagePolicy {
-        self.viewers[Viewer::Screen.index()].policy()
-    }
-
-    pub(crate) fn set_policy(&mut self, policy: DamagePolicy) {
-        for tracker in &mut self.viewers {
-            tracker.set_policy(policy);
         }
     }
 
@@ -286,10 +196,6 @@ impl ViewerDamage {
 
     pub(crate) fn is_empty_for(&self, viewer: Viewer) -> bool {
         self.watched[viewer.index()] && self.viewers[viewer.index()].is_empty()
-    }
-
-    pub(crate) fn covers(&mut self, viewer: Viewer, viewport: Rect) -> bool {
-        !self.watched[viewer.index()] || self.viewers[viewer.index()].covers(viewport)
     }
 
     pub(crate) fn take_into(&mut self, viewer: Viewer, viewport: Rect, out: &mut Vec<Rect>) {

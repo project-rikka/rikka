@@ -17,7 +17,6 @@ use crate::draw::zooms::{Phase, Zooms};
 use crate::scene::{
     BOUNDS, CONTENT, Dirt, INVISIBLE, LAYER, MOVED, NEW, Node, NodeId, SHIFTED, SHOWN, Scene, Shape,
 };
-use crate::text::atlas::AtlasKey;
 use rikka_gpu::error::Result;
 use rikka_gpu::texture::TextureBook;
 
@@ -93,14 +92,14 @@ pub(super) fn clips(tables: &GroupTables) -> Ledgered<'_, GpuGroupClip> {
     }
 }
 
-pub(super) fn textured(instances: &[GpuInstance]) -> impl Iterator<Item = u32> + '_ {
+fn textured(instances: &[GpuInstance]) -> impl Iterator<Item = u32> + '_ {
     instances
         .iter()
         .filter(|instance| instance.kind() == KIND_TEXTURED)
         .map(|instance| instance.tex)
 }
 
-pub(super) fn is_glass(node: &Node) -> bool {
+fn is_glass(node: &Node) -> bool {
     node.backdrop.is_some() && node.shape.fills_interior()
 }
 
@@ -128,7 +127,7 @@ impl Batcher {
         cache: &mut SceneCache,
         zooms: &mut Zooms,
         sources: &mut Sources<'_>,
-    ) -> Result<(Work, Vec<AtlasKey>)> {
+    ) -> Result<Work> {
         if cache.changes.reset {
             cache.forget(&mut sources.atlas.lock());
         }
@@ -196,7 +195,7 @@ impl Batcher {
             reused: placed.saturating_sub(emission.emitted),
             restructured: restructure,
         };
-        Ok((work, Vec::new()))
+        Ok(work)
     }
 
     fn open_frame(&mut self, retained: &mut RetainedBatch) {

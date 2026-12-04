@@ -107,9 +107,8 @@ impl<'a> ScenePass<'a> {
         let occlusion = &mut *self.occlusion;
         occlusion.clear();
         let scene: &Scene = self.scene;
-        if let Some(retained) = self.batch.retained
-            && !retained.occluders.is_empty()
-        {
+        let retained = self.batch.retained;
+        if !retained.occluders.is_empty() {
             gather(
                 occlusion,
                 OccluderQuery {

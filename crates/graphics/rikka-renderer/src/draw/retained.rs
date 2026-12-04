@@ -8,12 +8,11 @@ use crate::draw::emit::Band;
 use crate::draw::extras::{ExtraPool, HeldExtras};
 use crate::draw::glyph_refs::GlyphRefs;
 use crate::draw::groups::GroupTables;
-use crate::draw::instance::GpuInstance;
 use crate::draw::moves::Moves;
 use crate::draw::occlusion::may_occlude;
 use crate::draw::shown::VisibilityTable;
 use crate::draw::zooms::Zooms;
-use crate::scene::{Audience, Changes, Node, NodeId, Scene, SceneId, Viewer};
+use crate::scene::{Changes, Node, NodeId, Scene, SceneId, Viewer};
 use crate::text::atlas::{AtlasKey, GlyphAtlas};
 use rikka_gpu::reclaim::Reclaimer;
 use rikka_gpu::texture::TextureId;
@@ -31,7 +30,6 @@ pub(crate) enum Reclaimed {
 pub(crate) struct SceneCache {
     pub(crate) changes: Changes,
     pub(crate) retained: Option<RetainedBatch>,
-    pub(crate) direct: Direct,
     pub(crate) prepared: Option<PreparedBatch>,
     pub(crate) zooms: Zooms,
 }
@@ -40,52 +38,7 @@ pub(crate) struct SceneCache {
 pub(crate) struct PreparedBatch {
     pub(crate) owner: Reclaimer,
     pub(crate) work: Work,
-    pub(crate) pinned: Vec<AtlasKey>,
     pub(crate) book_revision: u64,
-}
-
-impl PreparedBatch {
-    pub(crate) fn settle(mut self, atlas: &mut GlyphAtlas) -> Work {
-        atlas.release(&std::mem::take(&mut self.pinned));
-        self.work
-    }
-}
-
-impl Drop for PreparedBatch {
-    fn drop(&mut self) {
-        if !self.pinned.is_empty() {
-            self.owner
-                .route(Reclaimed::Glyphs(std::mem::take(&mut self.pinned)));
-        }
-    }
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct Direct {
-    pub(crate) arena: Arena,
-    pub(crate) chunks: Vec<Chunk>,
-    pub(crate) segments: Vec<Segment>,
-    pub(crate) groups: GroupTables,
-    pub(crate) shown: VisibilityTable,
-    pub(crate) captured: VisibilityTable,
-    pub(crate) moves: Moves,
-    pub(crate) extras: ExtraPool,
-    pub(crate) textured: Vec<u32>,
-}
-
-impl Direct {
-    pub(crate) fn restrict(&mut self, id: NodeId, node: &Node, instances: &mut [GpuInstance]) {
-        if node.audience == Audience::Everyone {
-            return;
-        }
-        let place = VisibilityTable::place(id.index);
-        self.shown.set(place, node.seen_by(Viewer::Screen));
-        self.captured.set(place, node.seen_by(Viewer::Capture));
-        self.moves.set(place, [0.0; 2]);
-        for instance in instances {
-            instance.shown = place;
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -184,9 +137,7 @@ impl SceneCache {
     }
 
     pub(crate) fn forget(&mut self, atlas: &mut GlyphAtlas) {
-        if let Some(prepared) = self.prepared.take() {
-            prepared.settle(atlas);
-        }
+        self.prepared = None;
         if let Some(mut retained) = self.retained.take() {
             let mut keys = Vec::new();
             for slot in &retained.slots {

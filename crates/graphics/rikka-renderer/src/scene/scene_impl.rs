@@ -8,7 +8,7 @@ use crate::draw::SceneCache;
 use crate::fx::{BackdropCache, Optics, Plan, PostEffect, Spread, StaleCorners};
 use crate::scene::audience::Viewer;
 use crate::scene::backdrop_caches::{BackdropCaches, FrameBackdrops, PreparedBackdrop};
-use crate::scene::damage::{DamagePolicy, ViewerDamage};
+use crate::scene::damage::ViewerDamage;
 use crate::scene::dirt::{BOUNDS, CONTENT, Changes, Dirt, Journal, NEW, ORDER, Reset};
 use crate::scene::frame::FrameTracking;
 use crate::scene::node::{GroupId, Node, NodeId, Shape};
@@ -53,14 +53,6 @@ pub struct Scene {
 
 impl Scene {
     pub fn new() -> Self {
-        Self::with_damage(DamagePolicy::Merged)
-    }
-
-    pub fn immediate() -> Self {
-        Self::with_damage(DamagePolicy::Exact)
-    }
-
-    fn with_damage(policy: DamagePolicy) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         Self {
             id: SceneId(NEXT.fetch_add(1, Ordering::Relaxed)),
@@ -70,7 +62,7 @@ impl Scene {
             order_dirty: false,
             order_pruned: false,
             order_lost: false,
-            damage: ViewerDamage::new(policy),
+            damage: ViewerDamage::new(),
             next_seq: 0,
             effects: Vec::new(),
             background: Color::TRANSPARENT,
@@ -419,10 +411,6 @@ impl Scene {
         self.order_dirty || !self.journal.is_empty()
     }
 
-    pub(crate) fn damage_covers(&mut self, viewer: Viewer, viewport: Rect) -> bool {
-        self.damage.covers(viewer, viewport)
-    }
-
     pub(crate) fn damage_whole_for(&mut self, viewer: Viewer) {
         self.damage.mark_full_for(viewer);
     }
@@ -490,7 +478,6 @@ impl Scene {
         if backdrops.zones.is_empty() {
             return;
         }
-        backdrops.tracker.set_policy(self.damage.policy());
         loop {
             backdrops.added.clear();
             for index in 0..backdrops.zones.len() {
@@ -580,7 +567,7 @@ impl Scene {
     ) {
         backdrops.clear();
         self.backdrop_caches.begin(viewer);
-        if damage.is_empty() || self.backdrops.is_empty() || self.is_immediate() {
+        if damage.is_empty() || self.backdrops.is_empty() {
             return;
         }
         self.prepare_backdrops(viewer, damage, viewport, backdrops, stale_corners);
@@ -595,7 +582,7 @@ impl Scene {
         backdrops: &mut FrameBackdrops,
         stale_corners: &dyn Fn(&Plan, &BackdropCache) -> Option<StaleCorners>,
     ) {
-        if damage.is_empty() || self.backdrops.is_empty() || self.is_immediate() {
+        if damage.is_empty() || self.backdrops.is_empty() {
             return;
         }
         if backdrops.is_empty() {
@@ -682,10 +669,6 @@ impl Scene {
         into.resequenced = journal.resequenced;
         into.reset = journal.reset.is_some();
         journal.clear();
-    }
-
-    pub(crate) fn is_immediate(&self) -> bool {
-        self.damage.policy() == DamagePolicy::Exact
     }
 }
 

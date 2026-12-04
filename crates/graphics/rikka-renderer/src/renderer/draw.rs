@@ -7,7 +7,7 @@ use smallvec::SmallVec;
 
 use crate::renderer::Renderer;
 use crate::renderer::canvas::{Onto, Painted, Plan};
-use crate::renderer::history::{TargetState, Viewing};
+use crate::renderer::history::Viewing;
 use crate::renderer::painter::PaintState;
 use crate::scene::Scene;
 use rikka_gpu::error::Result;
@@ -105,7 +105,6 @@ impl Recorded {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameStart {
     Idle,
-    Deferred,
     Draw,
 }
 
@@ -121,11 +120,8 @@ impl Renderer {
     pub(crate) fn start_plan(&mut self, scene: &mut Scene, plan: Plan) -> Result<FrameStart> {
         self.reclaim();
         scene.settle_order();
-        if !self.targets.is_behind(plan.target) && self.scene_is_settled(scene, &plan) {
-            return Ok(FrameStart::Idle);
-        }
-        match self.needs_full_frame(scene, &plan) {
-            true => Ok(FrameStart::Deferred),
+        match !self.targets.is_behind(plan.target) && self.scene_is_settled(scene, &plan) {
+            true => Ok(FrameStart::Idle),
             false => Ok(FrameStart::Draw),
         }
     }
@@ -143,9 +139,6 @@ impl Renderer {
             && self.scene_is_settled(scene, &plan)
         {
             return Ok(onto.undrawn(RenderOutput::default()));
-        }
-        if self.needs_full_frame(scene, &plan) {
-            return Ok(onto.undrawn(RenderOutput::deferred()));
         }
         #[cfg(unix)]
         let canvas = match onto.released_by() {
@@ -192,20 +185,5 @@ impl Renderer {
             && !self.extension.has_pending()
             && self.targets.views(plan.target, viewing)
             && !self.targets.needs_full(plan)
-    }
-
-    fn needs_full_frame(&mut self, scene: &mut Scene, plan: &Plan) -> bool {
-        if !plan.composes(scene) {
-            return false;
-        }
-        if !self.targets.needs_full(plan)
-            && self
-                .targets
-                .get(plan.target)
-                .is_some_and(TargetState::holds_scene)
-        {
-            return false;
-        }
-        scene.is_immediate() && !scene.damage_covers(plan.viewer, plan.viewport())
     }
 }

@@ -200,7 +200,7 @@ fn scanout_glass_keeps_undamaged_pixels() {
     };
     let display = Buffer::make(&gbm, modifier, WIDTH, HEIGHT);
     let mut output = renderer.create_dmabuf_output(DamageSource::CompleteForBuffer);
-    let mut scene = Scene::immediate();
+    let mut scene = Scene::new();
     {
         let planes = display.planes();
         let mut target = renderer
