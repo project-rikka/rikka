@@ -152,7 +152,7 @@ impl Rest {
         self.request(Method::DELETE, path)
     }
 
-    fn request(&self, method: Method, path: impl Into<String>) -> Request<'_> {
+    pub(crate) fn request(&self, method: Method, path: impl Into<String>) -> Request<'_> {
         Request {
             rest: self,
             method,

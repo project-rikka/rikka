@@ -2,6 +2,7 @@ use discord_core::{Incidents, SpaceEdit, SpaceId, SpaceSettings, UserId};
 use discord_translate as translate;
 use discord_wire as wire;
 use discord_wire::mfa_level;
+use rikka_net::Method;
 use serde_json::{Value, json};
 
 use super::{edits_body, image, iso};
@@ -38,16 +39,12 @@ fn edit_entry(edit: &SpaceEdit) -> (&'static str, Value) {
 
 impl Client {
     pub async fn space_settings(&self, space: &SpaceId) -> discord_core::Result<SpaceSettings> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let guild: wire::Guild = session
-                .rest()
-                .get(format!("/guilds/{space}"))
-                .query("with_counts", true)
-                .parse()
-                .await?;
-            Ok(translate::space_settings(&guild))
-        })
+        self.exchange(
+            Method::GET,
+            format!("/guilds/{space}"),
+            |request| request.query("with_counts", true),
+            |guild: wire::Guild| Ok(translate::space_settings(&guild)),
+        )
         .await
     }
 
@@ -56,60 +53,39 @@ impl Client {
         space: &SpaceId,
         edits: Vec<SpaceEdit>,
     ) -> discord_core::Result<SpaceSettings> {
-        let space = space.to_string();
-        let body = edits_body(&edits, edit_entry);
-        self.work(move |session| async move {
-            let guild: wire::Guild = session
-                .rest()
-                .patch(format!("/guilds/{space}"))
-                .json(body)
-                .parse()
-                .await?;
-            Ok(translate::space_settings(&guild))
-        })
+        self.submit(
+            Method::PATCH,
+            format!("/guilds/{space}"),
+            edits_body(&edits, edit_entry),
+            |guild: wire::Guild| translate::space_settings(&guild),
+        )
         .await
     }
 
     pub async fn leave_space(&self, space: &SpaceId) -> discord_core::Result<()> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/users/@me/guilds/{space}"))
-                .json(json!({ "lurking": false }))
-                .done()
-                .await
-        })
+        self.command(
+            Method::DELETE,
+            format!("/users/@me/guilds/{space}"),
+            json!({ "lurking": false }),
+        )
         .await
     }
 
     pub async fn delete_space(&self, space: &SpaceId) -> discord_core::Result<()> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            session
-                .rest()
-                .post(format!("/guilds/{space}/delete"))
-                .json(json!({}))
-                .done()
-                .await
-        })
-        .await
+        self.command(Method::POST, format!("/guilds/{space}/delete"), json!({}))
+            .await
     }
 
     pub async fn require_mfa(&self, space: &SpaceId, required: bool) -> discord_core::Result<()> {
-        let space = space.to_string();
         let level = match required {
             true => mfa_level::ELEVATED,
             false => mfa_level::NONE,
         };
-        self.work(move |session| async move {
-            session
-                .rest()
-                .post(format!("/guilds/{space}/mfa"))
-                .json(json!({ "level": level }))
-                .done()
-                .await
-        })
+        self.command(
+            Method::POST,
+            format!("/guilds/{space}/mfa"),
+            json!({ "level": level }),
+        )
         .await
     }
 
@@ -118,15 +94,11 @@ impl Client {
         space: &SpaceId,
         owner: &UserId,
     ) -> discord_core::Result<()> {
-        let (space, owner) = (space.to_string(), owner.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}"))
-                .json(json!({ "owner_id": owner }))
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}"),
+            json!({ "owner_id": owner.to_string() }),
+        )
         .await
     }
 
@@ -136,19 +108,16 @@ impl Client {
         invites_until: Option<i64>,
         directs_until: Option<i64>,
     ) -> discord_core::Result<Incidents> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let incidents: wire::Incidents = session
-                .rest()
-                .put(format!("/guilds/{space}/incident-actions"))
-                .json(json!({
-                    "invites_disabled_until": iso(invites_until)?,
-                    "dms_disabled_until": iso(directs_until)?,
-                }))
-                .parse()
-                .await?;
-            Ok(translate::incidents(&incidents))
-        })
+        let body = json!({
+            "invites_disabled_until": iso(invites_until)?,
+            "dms_disabled_until": iso(directs_until)?,
+        });
+        self.submit(
+            Method::PUT,
+            format!("/guilds/{space}/incident-actions"),
+            body,
+            |incidents: wire::Incidents| translate::incidents(&incidents),
+        )
         .await
     }
 }

@@ -4,6 +4,7 @@ use discord_core::{
 };
 use discord_translate as translate;
 use discord_wire as wire;
+use rikka_net::Method;
 use serde_json::{Map, Value, json};
 
 use super::{iso, snowflakes};
@@ -80,20 +81,15 @@ impl Client {
         edits: Vec<MemberEdit>,
         reason: Option<String>,
     ) -> discord_core::Result<()> {
-        let (space, user) = (space.to_string(), user.to_string());
         let body = edits
             .iter()
             .map(|edit| edit_entry(edit).map(|(key, value)| (key.to_owned(), value)))
             .collect::<Result<Map<String, Value>>>()?;
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/members/{user}"))
-                .reason(reason.as_deref())
-                .json(Value::Object(body))
-                .done()
-                .await
-        })
+        self.act(
+            Method::PATCH,
+            format!("/guilds/{space}/members/{user}"),
+            move |request| request.reason(reason.as_deref()).json(Value::Object(body)),
+        )
         .await
     }
 
@@ -102,15 +98,11 @@ impl Client {
         space: &SpaceId,
         nickname: Option<String>,
     ) -> discord_core::Result<()> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/members/@me"))
-                .json(json!({ "nick": nickname.unwrap_or_default() }))
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}/members/@me"),
+            json!({ "nick": nickname.unwrap_or_default() }),
+        )
         .await
     }
 
@@ -120,15 +112,11 @@ impl Client {
         user: &UserId,
         reason: Option<String>,
     ) -> discord_core::Result<()> {
-        let (space, user) = (space.to_string(), user.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/guilds/{space}/members/{user}"))
-                .reason(reason.as_deref())
-                .done()
-                .await
-        })
+        self.act(
+            Method::DELETE,
+            format!("/guilds/{space}/members/{user}"),
+            move |request| request.reason(reason.as_deref()),
+        )
         .await
     }
 
@@ -139,60 +127,47 @@ impl Client {
         purge: PurgeSpan,
         reason: Option<String>,
     ) -> discord_core::Result<()> {
-        let (space, user) = (space.to_string(), user.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .put(format!("/guilds/{space}/bans/{user}"))
-                .reason(reason.as_deref())
-                .json(json!({ "delete_message_seconds": purge.seconds() }))
-                .done()
-                .await
-        })
+        self.act(
+            Method::PUT,
+            format!("/guilds/{space}/bans/{user}"),
+            move |request| {
+                request
+                    .reason(reason.as_deref())
+                    .json(json!({ "delete_message_seconds": purge.seconds() }))
+            },
+        )
         .await
     }
 
     pub async fn unban(&self, space: &SpaceId, user: &UserId) -> discord_core::Result<()> {
-        let (space, user) = (space.to_string(), user.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/guilds/{space}/bans/{user}"))
-                .done()
-                .await
-        })
-        .await
+        self.remove(format!("/guilds/{space}/bans/{user}")).await
     }
 
     pub async fn bans(&self, space: &SpaceId) -> discord_core::Result<Vec<Ban>> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let bans: Vec<wire::Ban> = session
-                .rest()
-                .get(format!("/guilds/{space}/bans"))
-                .query("limit", BAN_LIMIT)
-                .parse()
-                .await?;
-            Ok(bans.iter().map(translate::ban).collect())
-        })
+        self.exchange(
+            Method::GET,
+            format!("/guilds/{space}/bans"),
+            |request| request.query("limit", BAN_LIMIT),
+            |bans: Vec<wire::Ban>| Ok(bans.iter().map(translate::ban).collect()),
+        )
         .await
     }
 
     pub async fn prune_count(&self, space: &SpaceId, prune: &Prune) -> discord_core::Result<u32> {
-        let space = space.to_string();
         let prune = prune.clone();
-        self.work(move |session| async move {
-            let mut request = session
-                .rest()
-                .get(format!("/guilds/{space}/prune"))
-                .query("days", prune.days);
-            if !prune.roles.is_empty() {
-                let roles: Vec<String> = prune.roles.iter().map(ToString::to_string).collect();
-                request = request.query("include_roles", roles.join(","));
-            }
-            let count: wire::PruneCount = request.parse().await?;
-            Ok(count.pruned.unwrap_or(0))
-        })
+        self.exchange(
+            Method::GET,
+            format!("/guilds/{space}/prune"),
+            move |mut request| {
+                request = request.query("days", prune.days);
+                if !prune.roles.is_empty() {
+                    let roles: Vec<String> = prune.roles.iter().map(ToString::to_string).collect();
+                    request = request.query("include_roles", roles.join(","));
+                }
+                request
+            },
+            |count: wire::PruneCount| Ok(count.pruned.unwrap_or(0)),
+        )
         .await
     }
 
@@ -202,22 +177,17 @@ impl Client {
         prune: &Prune,
         reason: Option<String>,
     ) -> discord_core::Result<u32> {
-        let space = space.to_string();
-        let prune = prune.clone();
-        self.work(move |session| async move {
-            let count: wire::PruneCount = session
-                .rest()
-                .post(format!("/guilds/{space}/prune"))
-                .reason(reason.as_deref())
-                .json(json!({
-                    "days": prune.days,
-                    "compute_prune_count": true,
-                    "include_roles": snowflakes(&prune.roles),
-                }))
-                .parse()
-                .await?;
-            Ok(count.pruned.unwrap_or(0))
-        })
+        let body = json!({
+            "days": prune.days,
+            "compute_prune_count": true,
+            "include_roles": snowflakes(&prune.roles),
+        });
+        self.exchange(
+            Method::POST,
+            format!("/guilds/{space}/prune"),
+            move |request| request.reason(reason.as_deref()).json(body),
+            |count: wire::PruneCount| Ok(count.pruned.unwrap_or(0)),
+        )
         .await
     }
 
@@ -226,25 +196,25 @@ impl Client {
         space: &SpaceId,
         query: &AuditQuery,
     ) -> discord_core::Result<Vec<AuditEntry>> {
-        let space = space.to_string();
         let query = query.clone();
-        self.work(move |session| async move {
-            let mut request = session
-                .rest()
-                .get(format!("/guilds/{space}/audit-logs"))
-                .query("limit", AUDIT_PAGE);
-            if let Some(before) = query.before {
-                request = request.query("before", before);
-            }
-            if let Some(actor) = query.actor {
-                request = request.query("user_id", actor);
-            }
-            if let Some(action) = query.action {
-                request = request.query("action_type", action.0);
-            }
-            let log: wire::AuditLog = request.parse().await?;
-            Ok(translate::audit_log(&log))
-        })
+        self.exchange(
+            Method::GET,
+            format!("/guilds/{space}/audit-logs"),
+            move |mut request| {
+                request = request.query("limit", AUDIT_PAGE);
+                if let Some(before) = query.before {
+                    request = request.query("before", before);
+                }
+                if let Some(actor) = query.actor {
+                    request = request.query("user_id", actor);
+                }
+                if let Some(action) = query.action {
+                    request = request.query("action_type", action.0);
+                }
+                request
+            },
+            |log: wire::AuditLog| Ok(translate::audit_log(&log)),
+        )
         .await
     }
 }

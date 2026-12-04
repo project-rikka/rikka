@@ -4,6 +4,7 @@ use discord_core::{Role, RoleEdit, RoleId, SpaceId, UserId};
 use discord_translate as translate;
 use discord_wire as wire;
 use discord_wire::snowflake;
+use rikka_net::Method;
 use serde_json::{Value, json};
 
 use super::{edits_body, image, snowflakes};
@@ -25,16 +26,12 @@ fn edit_entry(edit: &RoleEdit) -> (&'static str, Value) {
 
 impl Client {
     pub async fn create_role(&self, space: &SpaceId, name: &str) -> discord_core::Result<Role> {
-        let (space, name) = (space.to_string(), name.to_owned());
-        self.work(move |session| async move {
-            let role: wire::Role = session
-                .rest()
-                .post(format!("/guilds/{space}/roles"))
-                .json(json!({ "name": name, "color": 0 }))
-                .parse()
-                .await?;
-            Ok(translate::role(&role))
-        })
+        self.submit(
+            Method::POST,
+            format!("/guilds/{space}/roles"),
+            json!({ "name": name, "color": 0 }),
+            |role: wire::Role| translate::role(&role),
+        )
         .await
     }
 
@@ -44,29 +41,16 @@ impl Client {
         role: &RoleId,
         edits: Vec<RoleEdit>,
     ) -> discord_core::Result<()> {
-        let (space, role) = (space.to_string(), role.to_string());
-        let body = edits_body(&edits, edit_entry);
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/roles/{role}"))
-                .json(body)
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}/roles/{role}"),
+            edits_body(&edits, edit_entry),
+        )
         .await
     }
 
     pub async fn delete_role(&self, space: &SpaceId, role: &RoleId) -> discord_core::Result<()> {
-        let (space, role) = (space.to_string(), role.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .delete(format!("/guilds/{space}/roles/{role}"))
-                .done()
-                .await
-        })
-        .await
+        self.remove(format!("/guilds/{space}/roles/{role}")).await
     }
 
     pub async fn move_roles(
@@ -74,19 +58,15 @@ impl Client {
         space: &SpaceId,
         positions: Vec<(RoleId, i32)>,
     ) -> discord_core::Result<()> {
-        let space = space.to_string();
         let body: Vec<Value> = positions
             .iter()
             .map(|(role, position)| json!({ "id": role.to_string(), "position": position }))
             .collect();
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/roles"))
-                .json(Value::Array(body))
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}/roles"),
+            Value::Array(body),
+        )
         .await
     }
 
@@ -94,18 +74,15 @@ impl Client {
         &self,
         space: &SpaceId,
     ) -> discord_core::Result<HashMap<RoleId, u32>> {
-        let space = space.to_string();
-        self.work(move |session| async move {
-            let counts: HashMap<String, u32> = session
-                .rest()
-                .get(format!("/guilds/{space}/roles/member-counts"))
-                .parse()
-                .await?;
-            Ok(counts
-                .into_iter()
-                .map(|(role, count)| (snowflake::id::<RoleId>(role.as_str()), count))
-                .collect())
-        })
+        self.fetch(
+            format!("/guilds/{space}/roles/member-counts"),
+            |counts: HashMap<String, u32>| {
+                counts
+                    .into_iter()
+                    .map(|(role, count)| (snowflake::id::<RoleId>(role.as_str()), count))
+                    .collect()
+            },
+        )
         .await
     }
 
@@ -142,15 +119,11 @@ impl Client {
         role: &RoleId,
         users: Vec<UserId>,
     ) -> discord_core::Result<()> {
-        let (space, role) = (space.to_string(), role.to_string());
-        self.work(move |session| async move {
-            session
-                .rest()
-                .patch(format!("/guilds/{space}/roles/{role}/members"))
-                .json(json!({ "member_ids": snowflakes(&users) }))
-                .done()
-                .await
-        })
+        self.command(
+            Method::PATCH,
+            format!("/guilds/{space}/roles/{role}/members"),
+            json!({ "member_ids": snowflakes(&users) }),
+        )
         .await
     }
 
@@ -161,15 +134,15 @@ impl Client {
         role: &RoleId,
         granted: bool,
     ) -> discord_core::Result<()> {
-        let (space, user, role) = (space.to_string(), user.to_string(), role.to_string());
-        self.work(move |session| async move {
-            let path = format!("/guilds/{space}/members/{user}/roles/{role}");
-            let request = match granted {
-                true => session.rest().put(path),
-                false => session.rest().delete(path),
-            };
-            request.done().await
-        })
+        let method = match granted {
+            true => Method::PUT,
+            false => Method::DELETE,
+        };
+        self.act(
+            method,
+            format!("/guilds/{space}/members/{user}/roles/{role}"),
+            |request| request,
+        )
         .await
     }
 }
