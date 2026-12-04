@@ -11,5 +11,6 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-fuzzy",
+        "//crates/foundation/rikka-test-property",
     ],
 )
