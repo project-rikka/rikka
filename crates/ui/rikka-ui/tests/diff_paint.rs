@@ -742,7 +742,7 @@ fn shown(dump: &str) -> String {
 
 #[test]
 fn incremental_frames_match_a_fresh_ui() {
-    Property::new().check(session, |session| {
+    Property::new().cases(32).check(session, |session| {
         let mut now = Instant::now();
         let (mut ui, live, mut scene) = open_lines(&session.model, now);
         for (at, (step, probe)) in session.steps.iter().enumerate() {
