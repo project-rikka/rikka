@@ -133,6 +133,21 @@ bench_binary(
     ],
 )
 
+bench_binary(
+    name = "runtime",
+    srcs = ["benches/runtime.rs"],
+    crate_root = "benches/runtime.rs",
+    deps = [
+        ":ui_rikka_views",
+        ":ui_scene",
+        "//crates/graphics/rikka-gpu",
+        "//crates/graphics/rikka-renderer",
+        "//crates/graphics/rikka-theme",
+        "//crates/ui/rikka-ui",
+        "//crates/ui/rikka-widgets",
+    ],
+)
+
 _APPS = {
     "UI_BENCH_BUI": ":bui",
     "UI_BENCH_EGUI": ":egui",
