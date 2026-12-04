@@ -228,26 +228,6 @@ impl Keys {
     }
 
     #[must_use]
-    pub fn retargeting(&self, from: &Target, to: &Target) -> KeyEdit {
-        if from == to {
-            return KeyEdit::default();
-        }
-        let moving = self.tracks.keys(from);
-        let mut removed: Vec<LookKey> = moving.to_vec();
-        removed.extend(self.tracks.keys(to).iter().cloned());
-        KeyEdit {
-            removed,
-            added: moving
-                .iter()
-                .map(|key| LookKey {
-                    target: to.clone(),
-                    ..key.clone()
-                })
-                .collect(),
-        }
-    }
-
-    #[must_use]
     pub fn dropping(&self, mut gone: impl FnMut(&Target) -> bool) -> KeyEdit {
         KeyEdit {
             removed: self
@@ -324,11 +304,6 @@ impl Sampled {
     #[must_use]
     pub fn socket_in(&self, graph: &GraphRef, socket: &SocketRef) -> Option<&SocketValue> {
         self.sockets.get(graph)?.get(socket)
-    }
-
-    #[must_use]
-    pub fn sockets_of(&self, graph: &GraphRef) -> Option<&BTreeMap<SocketRef, SocketValue>> {
-        self.sockets.get(graph)
     }
 
     #[must_use]

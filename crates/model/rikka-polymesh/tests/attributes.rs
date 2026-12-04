@@ -1,7 +1,6 @@
 use glam::{Vec2, Vec3, Vec4};
 use rikka_polymesh::{
     Attribute, Attributes, DataType, Domain, DomainSizes, Influence, Polymesh, ShapeKey, Values,
-    uv_pin_name,
 };
 
 use crate::support::{cube, vec2};
@@ -153,20 +152,6 @@ fn extending_unions_layers_and_converts_types() {
         mine.values::<f32>("shared", Domain::Point).unwrap(),
         &[0.5, 0.5, 3.0]
     );
-}
-
-#[test]
-fn renaming_keeps_uv_maps_and_pins_together() {
-    let mut mesh = cube();
-    mesh.add_uv_map("UVMap", vec![Vec2::ZERO; mesh.corner_count()]);
-    mesh.uv_pins_mut("UVMap")[0] = true;
-    assert!(mesh.rename_attribute("UVMap", "Atlas"));
-    assert_eq!(mesh.uv_maps.render_name(), Some("Atlas"));
-    assert_eq!(mesh.uv_pins("Atlas").map(|pins| pins[0]), Some(true));
-    assert!(!mesh.attributes.contains(&uv_pin_name("UVMap")));
-    assert!(mesh.remove_uv_map("Atlas"));
-    assert!(mesh.attributes.is_empty());
-    assert!(mesh.validate().is_ok());
 }
 
 #[test]

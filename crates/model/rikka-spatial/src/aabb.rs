@@ -16,10 +16,6 @@ impl Aabb {
         Self { min, max }
     }
 
-    pub fn from_point(point: Vec3) -> Self {
-        Self::new(point, point)
-    }
-
     pub fn from_points(points: impl IntoIterator<Item = Vec3>) -> Self {
         points
             .into_iter()
@@ -33,10 +29,6 @@ impl Aabb {
 
     pub fn from_segment(start: Vec3, end: Vec3) -> Self {
         Self::new(start.min(end), start.max(end))
-    }
-
-    pub fn from_sphere(center: Vec3, radius: f32) -> Self {
-        Self::new(center - Vec3::splat(radius), center + Vec3::splat(radius))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -112,10 +104,6 @@ impl Aabb {
         let point = Vec3A::from(point);
         let outside = (Vec3A::from(self.min) - point).max(point - Vec3A::from(self.max));
         outside.max(Vec3A::ZERO).length_squared()
-    }
-
-    pub fn intersects_sphere(&self, center: Vec3, radius: f32) -> bool {
-        self.distance_squared_to_point(center) <= radius * radius
     }
 
     pub fn closest_point(&self, point: Vec3) -> Vec3 {

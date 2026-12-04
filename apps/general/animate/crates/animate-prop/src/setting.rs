@@ -56,11 +56,6 @@ impl PropSetting {
     }
 
     #[must_use]
-    pub fn is_held(self) -> bool {
-        self == Self::Visible
-    }
-
-    #[must_use]
     pub fn mix(self, from: f32, to: f32, t: f32) -> f32 {
         match self {
             Self::Visible => from,

@@ -19,7 +19,6 @@ rikka_library(
         "@crates//:reqwest",
         "@crates//:rustls",
         "@crates//:rustls-native-certs",
-        "@crates//:rustls-pemfile",
         "@crates//:rustls_webpki",
         "@crates//:serde",
         "@crates//:serde_json",

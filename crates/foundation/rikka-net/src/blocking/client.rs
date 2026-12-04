@@ -29,11 +29,6 @@ impl Client {
     }
 
     #[must_use]
-    pub fn into_async(self) -> crate::client::Client {
-        self.inner
-    }
-
-    #[must_use]
     pub fn request(&self, method: Method, url: impl IntoUrl) -> BlockingRequestBuilder {
         BlockingRequestBuilder::new(self.inner.request(method, url))
     }

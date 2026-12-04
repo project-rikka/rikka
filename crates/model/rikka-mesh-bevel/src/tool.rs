@@ -14,14 +14,6 @@ pub enum DragValue {
 
 impl DragValue {
     #[must_use]
-    pub fn for_width_type(width_type: WidthType) -> DragValue {
-        match width_type {
-            WidthType::Percent => DragValue::WidthPercent,
-            _ => DragValue::Width,
-        }
-    }
-
-    #[must_use]
     pub fn start(self) -> f32 {
         match self {
             DragValue::Width | DragValue::WidthPercent => 0.0,

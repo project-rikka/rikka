@@ -155,11 +155,7 @@ pub struct FrameOutcome {
     pub wake: WakeHint,
 }
 
-impl FrameOutcome {
-    pub fn wants_another_frame(&self) -> bool {
-        !self.wake.is_idle()
-    }
-}
+impl FrameOutcome {}
 
 pub struct Drawing<'a, S> {
     pub ui: &'a mut Ui,

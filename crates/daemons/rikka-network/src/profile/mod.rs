@@ -28,11 +28,6 @@ pub enum ProfileKind {
 
 impl ProfileKind {
     #[must_use]
-    pub fn is_vpn(&self) -> bool {
-        matches!(self, Self::Vpn(_) | Self::WireGuard)
-    }
-
-    #[must_use]
     pub fn is_physical(&self) -> bool {
         self.hardware_setting().is_some()
     }

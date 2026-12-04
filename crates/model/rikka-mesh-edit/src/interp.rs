@@ -64,11 +64,6 @@ fn ids<I: Copy>(sources: &[(I, f32)], index: impl Fn(I) -> u32) -> Vec<(u32, f32
 }
 
 impl EditMesh {
-    pub fn copy_vert_data(&mut self, from: VertId, to: VertId) {
-        self.copy_vert_attrs(from.0, to.0);
-        self.touch_data();
-    }
-
     pub fn copy_edge_data(&mut self, from: EdgeId, to: EdgeId) {
         self.copy_edge_attrs(from.0, to.0);
         self.touch_data();
@@ -89,11 +84,6 @@ impl EditMesh {
         self.touch_data();
     }
 
-    pub fn interpolate_edge_data(&mut self, sources: &[(EdgeId, f32)], to: EdgeId) {
-        self.edge_data.mix(&ids(sources, |edge| edge.0), to.index());
-        self.touch_data();
-    }
-
     pub fn interpolate_loop_data(&mut self, sources: &[(LoopId, f32)], to: LoopId) {
         self.loop_data.mix(&ids(sources, |lp| lp.0), to.index());
         self.touch_data();
@@ -110,18 +100,6 @@ impl EditMesh {
         self.interpolate_vert_data(&sources, to);
     }
 
-    pub fn average_edge_data(&mut self, sources: &[EdgeId], to: EdgeId) {
-        let weight = 1.0 / sources.len().max(1) as f32;
-        let sources: Vec<(EdgeId, f32)> = sources.iter().map(|&edge| (edge, weight)).collect();
-        self.interpolate_edge_data(&sources, to);
-    }
-
-    pub fn average_loop_data(&mut self, sources: &[LoopId], to: LoopId) {
-        let weight = 1.0 / sources.len().max(1) as f32;
-        let sources: Vec<(LoopId, f32)> = sources.iter().map(|&lp| (lp, weight)).collect();
-        self.interpolate_loop_data(&sources, to);
-    }
-
     pub fn average_face_data(&mut self, sources: &[FaceId], to: FaceId) {
         let weight = 1.0 / sources.len().max(1) as f32;
         let sources: Vec<(FaceId, f32)> = sources.iter().map(|&face| (face, weight)).collect();
@@ -134,10 +112,6 @@ impl EditMesh {
 
     pub fn interpolate_edge_data_between(&mut self, a: EdgeId, b: EdgeId, to: EdgeId, factor: f32) {
         self.mix_pair(crate::Domain::Edge, a.0, b.0, to.0, factor);
-    }
-
-    pub fn interpolate_loop_data_between(&mut self, a: LoopId, b: LoopId, to: LoopId, factor: f32) {
-        self.mix_pair(crate::Domain::Corner, a.0, b.0, to.0, factor);
     }
 
     pub(crate) fn mix_pair(&mut self, domain: crate::Domain, a: u32, b: u32, to: u32, factor: f32) {
@@ -217,13 +191,6 @@ impl EditMesh {
         self.touch_data();
     }
 
-    pub fn interpolate_vert_from_sample(&mut self, vert: VertId, sample: &FaceSample) {
-        let weights = sample.weights(self.positions[vert.index()]);
-        self.vert_data
-            .mix_from(&sample.verts, &weights, vert.index());
-        self.touch_data();
-    }
-
     pub fn interpolate_face_from_sample(
         &mut self,
         face: FaceId,
@@ -234,51 +201,5 @@ impl EditMesh {
         for lp in loops {
             self.interpolate_loop_from_sample(lp, sample, with_verts);
         }
-    }
-
-    pub fn interpolate_loop_from_face(&mut self, lp: LoopId, source: FaceId, with_vert: bool) {
-        let sample = self.sample_face(source);
-        self.interpolate_loop_from_sample(lp, &sample, with_vert);
-    }
-
-    pub fn interpolate_vert_from_face(&mut self, vert: VertId, source: FaceId) {
-        let sample = self.sample_face(source);
-        self.interpolate_vert_from_sample(vert, &sample);
-    }
-
-    pub fn interpolate_face_from_face(&mut self, face: FaceId, source: FaceId, with_verts: bool) {
-        let sample = self.sample_face(source);
-        self.interpolate_face_from_sample(face, &sample, with_verts);
-    }
-
-    pub fn copy_face_loop_data_shared(&mut self, face: FaceId) {
-        self.copy_face_loop_data_shared_where(face, |_, _| true);
-    }
-
-    pub fn copy_face_loop_data_shared_where(
-        &mut self,
-        face: FaceId,
-        filter: impl Fn(&EditMesh, LoopId) -> bool,
-    ) {
-        let loops = self.face_loops_vec(face);
-        let mut done = vec![false; loops.len()];
-        for (index, &lp) in loops.iter().enumerate() {
-            let radial = self.loop_radial_next(lp);
-            if radial == lp {
-                continue;
-            }
-            let (first, second) = match self.loop_vert(radial) == self.loop_vert(lp) {
-                true => (radial, self.loop_next(radial)),
-                false => (self.loop_next(radial), radial),
-            };
-            let next_index = (index + 1) % loops.len();
-            for (slot, source) in [(index, first), (next_index, second)] {
-                if !done[slot] && filter(self, source) {
-                    self.loop_data.copy(source.index(), loops[slot].index());
-                    done[slot] = true;
-                }
-            }
-        }
-        self.touch_data();
     }
 }

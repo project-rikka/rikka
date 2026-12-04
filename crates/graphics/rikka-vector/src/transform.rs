@@ -164,9 +164,4 @@ impl Transform {
             .sqrt();
         ((frobenius + spread) * 0.5).sqrt()
     }
-
-    #[must_use]
-    pub fn mean_scale(&self) -> f32 {
-        self.determinant().abs().sqrt()
-    }
 }

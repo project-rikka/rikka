@@ -51,10 +51,4 @@ impl Players {
             control,
         });
     }
-
-    pub fn control_active(&self, control: Control) {
-        if let Some(active) = self.0.read(|state| state.active.clone()) {
-            self.control(&active, control);
-        }
-    }
 }

@@ -98,11 +98,6 @@ impl Changes<'_> {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
-
-    #[must_use]
-    pub fn flag_len(&self) -> usize {
-        self.verts.len() + self.edges.len() + self.faces.len()
-    }
 }
 
 impl EditMesh {

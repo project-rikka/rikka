@@ -754,27 +754,10 @@ impl Editor<'_> {
             .change(self.library, Edit::ReplaceGroup { scope, id, group }, ())
     }
 
-    pub fn group_nodes(
-        &mut self,
-        id: GroupId,
-        nodes: BTreeSet<NodeId>,
-    ) -> Result<Change<()>, GraphError> {
-        let group = self.group(id)?;
-        self.set_group(id, Group { nodes, ..group })
-    }
-
     pub fn remove_group(&mut self, id: GroupId) -> Result<Change<()>, GraphError> {
         let scope = self.scope.clone();
         self.graph
             .change(self.library, Edit::RemoveGroup { scope, id }, ())
-    }
-
-    fn group(&self, id: GroupId) -> Result<Group, GraphError> {
-        self.body()?
-            .groups
-            .get(&id)
-            .cloned()
-            .ok_or_else(|| fail(At::scope(&self.scope), Problem::UnknownGroup(id)))
     }
 
     pub fn add_comment(&mut self, comment: Comment) -> Result<Change<CommentId>, GraphError> {
@@ -819,12 +802,6 @@ impl Editor<'_> {
     ) -> Result<Change<()>, GraphError> {
         let comment = self.comment(id)?;
         self.set_comment(id, Comment { size, ..comment })
-    }
-
-    pub fn remove_comment(&mut self, id: CommentId) -> Result<Change<()>, GraphError> {
-        let scope = self.scope.clone();
-        self.graph
-            .change(self.library, Edit::RemoveComment { scope, id }, ())
     }
 
     fn comment(&self, id: CommentId) -> Result<Comment, GraphError> {

@@ -98,11 +98,6 @@ impl Lettering {
         }
     }
 
-    #[must_use]
-    pub fn is_decorated(&self) -> bool {
-        !self.outlines.is_empty() || self.shadow.is_some() || self.band.is_some()
-    }
-
     pub fn check(&self) -> Result<()> {
         if !(Lettering::SMALLEST..=Lettering::LARGEST).contains(&self.size) {
             return Err(Error::Unlettered(format!(

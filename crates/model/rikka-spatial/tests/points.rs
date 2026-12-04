@@ -1,6 +1,7 @@
 mod fixture;
 
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 
 use glam::Vec3;
 use rikka_spatial::PointTree;
@@ -33,7 +34,6 @@ fn point(source: &mut Source) -> Vec3 {
 #[derive(Debug)]
 struct Probe {
     at: Result<usize, Vec3>,
-    k: usize,
     radius: f32,
 }
 
@@ -49,7 +49,6 @@ fn nearest_queries_match_brute_force() {
                     true => Ok(source.below(points.len())),
                     false => Err(point(source) * 1.3),
                 },
-                k: source.int(1..=20),
                 radius: source.float(0.0..=0.5),
             });
             (points, probes)
@@ -62,38 +61,29 @@ fn nearest_queries_match_brute_force() {
                     Ok(index) => points[index],
                     Err(at) => at,
                 };
-                agrees_with_brute_force(&tree, &points, query, probe.k, probe.radius);
+                agrees_with_brute_force(&tree, &points, query, probe.radius);
             }
         },
     );
     assert!(PointTree::new([]).nearest(Vec3::ZERO).is_none());
-    assert!(
-        PointTree::new([Vec3::ZERO])
-            .k_nearest(Vec3::ZERO, 0)
-            .is_empty()
-    );
 }
 
-fn agrees_with_brute_force(tree: &PointTree, points: &[Vec3], query: Vec3, k: usize, radius: f32) {
+fn agrees_with_brute_force(tree: &PointTree, points: &[Vec3], query: Vec3, radius: f32) {
     let brute = brute_sorted(points, query);
     let nearest = tree.nearest(query).unwrap();
     assert_eq!((nearest.index, nearest.distance), (brute[0].1, brute[0].0));
-    let found: Vec<(f32, u32)> = tree
-        .k_nearest(query, k)
-        .iter()
-        .map(|nearest| (nearest.distance, nearest.index))
-        .collect();
-    assert_eq!(found, brute[..k.min(brute.len())].to_vec());
-    let within: Vec<u32> = tree
-        .within_radius(query, radius)
-        .iter()
-        .map(|nearest| nearest.index)
-        .collect();
-    let expected: Vec<u32> = brute
+    let mut within = Vec::new();
+    tree.for_each_within_radius(query, radius, |found| {
+        within.push(found.index);
+        ControlFlow::Continue(())
+    });
+    within.sort_unstable();
+    let mut expected: Vec<u32> = brute
         .iter()
         .map(|&(_, index)| index)
         .filter(|&index| points[index as usize].distance_squared(query) <= radius * radius)
         .collect();
+    expected.sort_unstable();
     assert_eq!(within, expected);
     let filtered = tree
         .nearest_filtered(query, |index| index % 5 == 2)
@@ -111,7 +101,6 @@ fn indexed_trees_report_caller_indices() {
     assert_eq!(duplicates.target(5), 2);
     assert_eq!(duplicates.target(2), 2);
     assert_eq!(duplicates.target(3), 3);
-    assert_eq!(duplicates.merged_count(), 1);
 }
 
 fn greedy_reference(points: &[Vec3], distance: f32) -> Vec<u32> {
@@ -189,27 +178,5 @@ fn find_duplicates_matches_blender_weld() {
                 .iter()
                 .all(|&member| duplicates.target(member) == group[0])
         );
-    }
-}
-
-#[test]
-fn find_duplicate_clusters_matches_blender_remove_doubles() {
-    let fixture = fixture::load();
-    let tree = PointTree::new(fixture.points.iter().copied());
-    for (keep, expected) in [
-        (&[][..], &fixture.cluster_merges),
-        (&fixture.keep[..], &fixture.kept_merges),
-    ] {
-        let duplicates =
-            tree.find_duplicate_clusters(fixture.distance, |index| keep.contains(&index));
-        let merges: Vec<(u32, u32)> = duplicates
-            .targets()
-            .iter()
-            .enumerate()
-            .filter(|&(index, &target)| index as u32 != target)
-            .map(|(index, &target)| (index as u32, target))
-            .collect();
-        assert_eq!(&merges, expected);
-        assert_eq!(duplicates.merged_count(), expected.len());
     }
 }

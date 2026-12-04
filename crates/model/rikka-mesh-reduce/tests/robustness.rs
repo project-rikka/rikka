@@ -1,15 +1,14 @@
 use glam::Vec3;
 use rikka_mesh_edit::{EditMesh, IdMap, IdSet, SelectAction, SelectMode, VertId};
 use rikka_mesh_reduce::{
-    AutoMergeOptions, Collapse, DecimateOptions, DeleteEdgeLoopOptions, DeleteLooseOptions,
-    DeleteOptions, DeleteType, Delimit, DissolveDegenerateOptions, DissolveEdgesOptions,
-    DissolveFacesOptions, DissolveModeOptions, DissolveVertsOptions, JoinTrianglesOptions,
-    LimitedDissolveOptions, MergeOptions, MergeType, RemoveDoublesOptions, UnsubdivideOptions,
-    WeldOptions, auto_merge, auto_merge_split, collapse_edges, decimate, decimate_collapse,
-    decimate_planar, decimate_unsubdivide, delete, delete_edge_loop, delete_loose,
-    dissolve_degenerate, dissolve_edges, dissolve_faces, dissolve_limited, dissolve_mode,
-    dissolve_verts, join_triangles, merge, remove_doubles, remove_duplicate_faces, unsubdivide,
-    weld,
+    AutoMergeOptions, Collapse, DecimateOptions, DeleteEdgeLoopOptions, DeleteOptions, DeleteType,
+    Delimit, DissolveDegenerateOptions, DissolveEdgesOptions, DissolveFacesOptions,
+    DissolveModeOptions, DissolveVertsOptions, JoinTrianglesOptions, LimitedDissolveOptions,
+    MergeOptions, MergeType, RemoveDoublesOptions, UnsubdivideOptions, WeldOptions, auto_merge,
+    collapse_edges, decimate, decimate_collapse, decimate_planar, decimate_unsubdivide, delete,
+    delete_edge_loop, dissolve_degenerate, dissolve_edges, dissolve_faces, dissolve_limited,
+    dissolve_mode, dissolve_verts, join_triangles, merge, remove_doubles, remove_duplicate_faces,
+    unsubdivide, weld,
 };
 
 use crate::support::checked;
@@ -91,17 +90,6 @@ fn deletes_survive_messy_input() {
             delete(mesh, &DeleteOptions { kind }).expect("operator runs");
         });
     }
-    exercise("delete loose", |mesh| {
-        delete_loose(
-            mesh,
-            &DeleteLooseOptions {
-                use_verts: true,
-                use_edges: true,
-                use_faces: true,
-            },
-        )
-        .expect("operator runs");
-    });
     exercise("delete edge loop", |mesh| {
         delete_edge_loop(mesh, &DeleteEdgeLoopOptions::default()).expect("operator runs");
     });
@@ -198,18 +186,6 @@ fn merges_survive_messy_input() {
             &AutoMergeOptions {
                 threshold: 0.75,
                 use_centroid: true,
-            },
-        )
-        .expect("valid threshold");
-    });
-    exercise("auto merge split", |mesh| {
-        let moved: IdSet<VertId> = mesh.verts().step_by(3).collect();
-        auto_merge_split(
-            mesh,
-            &moved,
-            &AutoMergeOptions {
-                threshold: 0.3,
-                use_centroid: false,
             },
         )
         .expect("valid threshold");

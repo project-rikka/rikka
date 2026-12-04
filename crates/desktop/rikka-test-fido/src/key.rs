@@ -129,21 +129,6 @@ impl FakeKey {
     }
 
     #[must_use]
-    pub fn without_pin_support(self) -> FakeKey {
-        self.edit(|state| state.pin_supported = false)
-    }
-
-    #[must_use]
-    pub fn with_min_pin_length(self, length: u64) -> FakeKey {
-        self.edit(|state| state.min_pin_length = length)
-    }
-
-    #[must_use]
-    pub fn forcing_pin_change(self) -> FakeKey {
-        self.edit(|state| state.force_pin_change = true)
-    }
-
-    #[must_use]
     pub fn with_protocols(self, protocols: &[u64]) -> FakeKey {
         let protocols = protocols.to_vec();
         self.edit(|state| state.protocols = protocols)

@@ -192,11 +192,6 @@ impl Movie {
     }
 
     #[must_use]
-    pub fn is_seeking(&self) -> bool {
-        self.0.lock().target.is_some()
-    }
-
-    #[must_use]
     pub fn position(&self) -> Duration {
         self.0.position_in(&self.0.lock())
     }

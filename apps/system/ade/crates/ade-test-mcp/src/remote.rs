@@ -106,11 +106,6 @@ impl Remote {
     }
 
     #[must_use]
-    pub fn rpc_methods(&self) -> Vec<String> {
-        self.asked().iter().filter_map(Asked::rpc_method).collect()
-    }
-
-    #[must_use]
     pub fn expect(&self, wanted: impl Fn(&Asked) -> bool) -> Asked {
         let (state, _) =
             self.shared
@@ -139,12 +134,6 @@ impl Remote {
         if state.listeners.is_empty() {
             state.unheard.push(changed);
         }
-    }
-
-    pub fn expire_session(&self) {
-        let mut state = self.shared.state();
-        state.session = None;
-        state.listeners.clear();
     }
 }
 

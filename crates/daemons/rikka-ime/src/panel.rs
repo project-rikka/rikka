@@ -56,11 +56,6 @@ impl Panel {
     }
 
     #[must_use]
-    pub fn is_composing(&self) -> bool {
-        self.inner.inbox.is_composing()
-    }
-
-    #[must_use]
     pub fn status_area(&self) -> Arc<StatusArea> {
         self.inner.inbox.status_area()
     }

@@ -1,4 +1,3 @@
-use crate::error::{Error, Result};
 use crate::ids::{EdgeId, FaceId, LoopId, NONE, VertId};
 use crate::mesh::EditMesh;
 
@@ -44,14 +43,6 @@ impl EditMesh {
     }
 
     #[must_use]
-    pub fn is_compact(&self) -> bool {
-        self.verts.is_compact()
-            && self.edges.is_compact()
-            && self.loops.is_compact()
-            && self.faces.is_compact()
-    }
-
-    #[must_use]
     pub fn contains_vert(&self, vert: VertId) -> bool {
         self.verts.is_alive(vert.0)
     }
@@ -94,25 +85,9 @@ impl EditMesh {
         (edge != NONE).then_some(EdgeId(edge))
     }
 
-    pub fn set_vert_first_edge(&mut self, vert: VertId, edge: EdgeId) -> Result<()> {
-        self.check_vert(vert)?;
-        self.check_edge(edge)?;
-        if !self.edge_has_vert(edge, vert) {
-            return Err(Error::VertNotInEdge(vert, edge));
-        }
-        self.verts.records[vert.index()].edge = edge.0;
-        self.touch_topology();
-        Ok(())
-    }
-
     #[must_use]
     pub fn disk_next(&self, edge: EdgeId, vert: VertId) -> EdgeId {
         EdgeId(self.disk_next_raw(edge.0, vert.0))
-    }
-
-    #[must_use]
-    pub fn disk_prev(&self, edge: EdgeId, vert: VertId) -> EdgeId {
-        EdgeId(self.disk_prev_raw(edge.0, vert.0))
     }
 
     #[must_use]
@@ -172,11 +147,6 @@ impl EditMesh {
     #[must_use]
     pub fn loop_radial_next(&self, lp: LoopId) -> LoopId {
         LoopId(self.loops.records[lp.index()].radial_next)
-    }
-
-    #[must_use]
-    pub fn loop_radial_prev(&self, lp: LoopId) -> LoopId {
-        LoopId(self.loops.records[lp.index()].radial_prev)
     }
 
     #[must_use]
@@ -331,20 +301,6 @@ impl EditMesh {
         self.vert_edges(vert).map(move |edge| {
             let [a, b] = self.edges.records[edge.index()].verts;
             VertId(if a == vert.0 { b } else { a })
-        })
-    }
-
-    pub fn face_neighbours(&self, face: FaceId) -> impl Iterator<Item = (LoopId, LoopId)> + '_ {
-        self.face_loops(face).flat_map(move |lp| {
-            let mut radial = self.loop_radial_next(lp);
-            std::iter::from_fn(move || {
-                if radial == lp {
-                    return None;
-                }
-                let other = radial;
-                radial = self.loop_radial_next(radial);
-                Some((lp, other))
-            })
         })
     }
 

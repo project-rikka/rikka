@@ -1,12 +1,11 @@
-use glam::{Affine3A, Vec3};
+use glam::Vec3;
 
 use crate::aabb::Aabb;
-use crate::bvh::{Bvh, BvhBuilder, BvhUpdate, Candidate};
+use crate::bvh::{Bvh, BvhBuilder, Candidate};
 use crate::closest::closest_point_on_triangle;
 use crate::error::{Error, Result};
-use crate::plane::{Containment, Frustum};
 use crate::ray::{Culling, Ray, WatertightRay};
-use crate::triangle::{TriangleIntersection, intersect_triangles};
+use crate::triangle::TriangleIntersection;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TriangleHit {
@@ -122,17 +121,6 @@ impl TriangleBvh {
         self.triangles[triangle as usize].map(|index| self.positions[index as usize])
     }
 
-    pub fn set_positions(&mut self, positions: &[Vec3]) -> BvhUpdate {
-        assert_eq!(
-            positions.len(),
-            self.positions.len(),
-            "vertex count must not change"
-        );
-        self.positions.copy_from_slice(positions);
-        let bounds = triangle_bounds(&self.positions, &self.triangles);
-        self.bvh.update(&bounds)
-    }
-
     pub fn patch(
         &mut self,
         positions: &[(u32, Vec3)],
@@ -198,15 +186,6 @@ impl TriangleBvh {
         })
     }
 
-    pub fn ray_cast_any(&self, ray: &Ray, max_distance: f32, culling: Culling) -> bool {
-        let watertight = WatertightRay::new(ray);
-        self.bvh.ray_cast_any(ray, max_distance, |triangle, limit| {
-            watertight
-                .intersect_triangle(self.triangle(triangle), limit, culling)
-                .is_some()
-        })
-    }
-
     pub fn ray_cast_all(&self, ray: &Ray, max_distance: f32, culling: Culling) -> Vec<TriangleHit> {
         let watertight = WatertightRay::new(ray);
         let mut hits = Vec::new();
@@ -255,74 +234,6 @@ impl TriangleBvh {
                     distance,
                 })
             })
-    }
-
-    pub fn for_each_in_sphere(&self, center: Vec3, radius: f32, mut visit: impl FnMut(u32)) {
-        let radius_squared = radius * radius;
-        self.bvh.for_each_in_sphere(center, radius, |triangle| {
-            let closest = closest_point_on_triangle(center, self.triangle(triangle));
-            if closest.point.distance_squared(center) <= radius_squared {
-                visit(triangle);
-            }
-        });
-    }
-
-    pub fn for_each_in_frustum(&self, frustum: &Frustum, mut visit: impl FnMut(u32, Containment)) {
-        self.bvh
-            .for_each_in_frustum(frustum, |triangle, containment| {
-                let containment = match containment {
-                    Containment::Inside => Containment::Inside,
-                    _ => frustum.classify_triangle(self.triangle(triangle)),
-                };
-                if containment != Containment::Outside {
-                    visit(triangle, containment);
-                }
-            });
-    }
-
-    pub fn for_each_intersection(
-        &self,
-        other: &TriangleBvh,
-        transform: &Affine3A,
-        mut visit: impl FnMut(TrianglePair),
-    ) {
-        self.bvh
-            .for_each_overlap(&other.bvh, transform, |first, second| {
-                let other_triangle = other
-                    .triangle(second)
-                    .map(|vertex| transform.transform_point3(vertex));
-                if let Some(intersection) =
-                    intersect_triangles(self.triangle(first), other_triangle)
-                {
-                    visit(TrianglePair {
-                        first,
-                        second,
-                        intersection,
-                    });
-                }
-            });
-    }
-
-    pub fn for_each_self_intersection(&self, mut visit: impl FnMut(TrianglePair)) {
-        self.bvh.for_each_self_overlap(|first, second| {
-            let first_indices = self.triangles[first as usize];
-            let second_indices = self.triangles[second as usize];
-            if first_indices
-                .iter()
-                .any(|index| second_indices.contains(index))
-            {
-                return;
-            }
-            if let Some(intersection) =
-                intersect_triangles(self.triangle(first), self.triangle(second))
-            {
-                visit(TrianglePair {
-                    first,
-                    second,
-                    intersection,
-                });
-            }
-        });
     }
 }
 

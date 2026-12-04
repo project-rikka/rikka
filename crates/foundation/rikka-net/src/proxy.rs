@@ -21,11 +21,6 @@ impl Proxy {
         Proxy(self.0.basic_auth(username, password))
     }
 
-    #[must_use]
-    pub fn no_proxy(self, hosts: &str) -> Proxy {
-        Proxy(self.0.no_proxy(reqwest::NoProxy::from_string(hosts)))
-    }
-
     pub(crate) fn into_inner(self) -> reqwest::Proxy {
         self.0
     }

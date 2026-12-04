@@ -22,13 +22,6 @@ impl EditMesh {
         self.touch_selection();
     }
 
-    pub fn select_face_noflush(&mut self, face: FaceId, selected: bool) {
-        if !self.is_face_hidden(face) {
-            self.mark_face(face, Flags::SELECT, selected);
-        }
-        self.touch_selection();
-    }
-
     pub fn select_vert(&mut self, vert: VertId, selected: bool) {
         self.set_vert_selected_raw(vert, selected);
         self.touch_selection();
@@ -117,15 +110,6 @@ impl EditMesh {
         }
     }
 
-    #[must_use]
-    pub fn is_element_hidden(&self, element: Element) -> bool {
-        match element {
-            Element::Vert(vert) => self.is_vert_hidden(vert),
-            Element::Edge(edge) => self.is_edge_hidden(edge),
-            Element::Face(face) => self.is_face_hidden(face),
-        }
-    }
-
     fn edge_verts_selected(&self, edge: EdgeId) -> bool {
         let [a, b] = self.edge_verts(edge);
         self.is_vert_selected(a) && self.is_vert_selected(b)
@@ -195,10 +179,6 @@ impl EditMesh {
 
     pub fn select_mode_flush(&mut self) {
         self.select_mode_flush_with(self.select_mode, false);
-    }
-
-    pub fn select_mode_flush_down(&mut self) {
-        self.select_mode_flush_with(self.select_mode, true);
     }
 
     pub fn select_mode_flush_with(&mut self, mode: SelectMode, down: bool) {
@@ -342,108 +322,6 @@ impl EditMesh {
         }
     }
 
-    pub fn convert_select_mode(&mut self, from: SelectMode, to: SelectMode) {
-        let any = |mesh: &EditMesh, mode: SelectMode| match mode {
-            SelectMode::VERT => mesh.verts().any(|vert| mesh.is_vert_selected(vert)),
-            SelectMode::EDGE => mesh.edges().any(|edge| mesh.is_edge_selected(edge)),
-            _ => mesh.faces().any(|face| mesh.is_face_selected(face)),
-        };
-        if !any(self, from) {
-            return;
-        }
-        match (from, to) {
-            (SelectMode::VERT, SelectMode::EDGE) => {
-                let touched: Vec<EdgeId> = self
-                    .edges()
-                    .filter(|&edge| {
-                        self.edge_verts(edge)
-                            .iter()
-                            .any(|&vert| self.is_vert_selected(vert))
-                    })
-                    .collect();
-                for edge in touched {
-                    self.select_edge(edge, true);
-                }
-            }
-            (SelectMode::VERT, SelectMode::FACE) => {
-                let touched: Vec<FaceId> = self
-                    .faces()
-                    .filter(|&face| {
-                        self.face_verts(face)
-                            .any(|vert| self.is_vert_selected(vert))
-                    })
-                    .collect();
-                for face in touched {
-                    self.select_face(face, true);
-                }
-            }
-            (SelectMode::EDGE, SelectMode::FACE) => {
-                let touched: Vec<FaceId> = self
-                    .faces()
-                    .filter(|&face| {
-                        self.face_edges(face)
-                            .any(|edge| self.is_edge_selected(edge))
-                    })
-                    .collect();
-                for face in touched {
-                    self.select_face(face, true);
-                }
-            }
-            (SelectMode::EDGE, SelectMode::VERT) => {
-                let partial: Vec<VertId> = self
-                    .verts()
-                    .filter(|&vert| {
-                        self.vert_edges(vert)
-                            .any(|edge| !self.is_edge_hidden(edge) && !self.is_edge_selected(edge))
-                    })
-                    .collect();
-                for vert in partial {
-                    self.set_vert_selected_raw(vert, false);
-                }
-                self.select_flush_from_verts(false);
-            }
-            (SelectMode::FACE, SelectMode::EDGE) => {
-                let partial: Vec<EdgeId> = self
-                    .edges()
-                    .filter(|&edge| {
-                        self.edge_faces(edge)
-                            .any(|face| !self.is_face_hidden(face) && !self.is_face_selected(face))
-                    })
-                    .collect();
-                for edge in partial {
-                    self.select_edge(edge, false);
-                }
-                self.select_flush_from_verts(false);
-            }
-            (SelectMode::FACE, SelectMode::VERT) => {
-                let partial: Vec<VertId> = self
-                    .verts()
-                    .filter(|&vert| {
-                        self.vert_faces(vert)
-                            .any(|face| !self.is_face_hidden(face) && !self.is_face_selected(face))
-                    })
-                    .collect();
-                for vert in partial {
-                    self.set_vert_selected_raw(vert, false);
-                }
-                self.select_flush_from_verts(false);
-            }
-            _ => {}
-        }
-        self.touch_selection();
-    }
-
-    pub fn change_select_mode(&mut self, mode: SelectMode, expand: bool) {
-        if expand {
-            let highest = [SelectMode::FACE, SelectMode::EDGE, SelectMode::VERT]
-                .into_iter()
-                .find(|&single| self.select_mode.contains(single))
-                .unwrap_or(SelectMode::VERT);
-            self.convert_select_mode(highest, mode);
-        }
-        self.set_select_mode(mode);
-    }
-
     fn strip_history(&mut self) {
         let mode = self.select_mode;
         self.history.retain(|element| match element {
@@ -463,13 +341,6 @@ impl EditMesh {
             self.history.push(element);
             self.touch_selection();
         }
-    }
-
-    pub fn history_remove(&mut self, element: Element) -> bool {
-        let before = self.history.len();
-        self.history.retain(|stored| *stored != element);
-        self.touch_selection();
-        before != self.history.len()
     }
 
     pub fn history_clear(&mut self) {
@@ -504,18 +375,6 @@ impl EditMesh {
             .filter(|&face| self.contains_face(face))
             .map(|face| face.0);
         self.touch_selection();
-    }
-
-    #[must_use]
-    pub fn active_element(&self) -> Option<Element> {
-        let active_face = self
-            .active_face()
-            .filter(|&face| self.is_face_selected(face));
-        match self.history.last() {
-            Some(Element::Face(face)) => Some(Element::Face(active_face.unwrap_or(*face))),
-            Some(&element) => Some(element),
-            None => active_face.map(Element::Face),
-        }
     }
 
     pub fn hide_vert(&mut self, vert: VertId, hidden: bool) {

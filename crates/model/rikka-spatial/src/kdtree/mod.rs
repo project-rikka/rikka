@@ -1,7 +1,6 @@
 mod duplicates;
 
 use std::cmp::Ordering;
-use std::collections::BinaryHeap;
 use std::ops::ControlFlow;
 
 use glam::Vec3;
@@ -112,49 +111,6 @@ impl PointTree {
         })
     }
 
-    pub fn k_nearest(&self, point: Vec3, count: usize) -> Vec<PointNearest> {
-        if count == 0 {
-            return Vec::new();
-        }
-        let mut heap: BinaryHeap<Ranked> = BinaryHeap::with_capacity(count + 1);
-        self.search(point, f32::INFINITY, |node_index, distance| {
-            let node = &self.nodes[node_index as usize];
-            let ranked = Ranked {
-                distance,
-                index: node.index,
-                node: node_index,
-            };
-            if heap.len() < count {
-                heap.push(ranked);
-            } else if heap.peek().is_some_and(|worst| ranked < *worst) {
-                heap.pop();
-                heap.push(ranked);
-            }
-            match heap.len() == count {
-                true => heap.peek().map_or(f32::INFINITY, |worst| worst.distance),
-                false => f32::INFINITY,
-            }
-        });
-        heap.into_sorted_vec()
-            .into_iter()
-            .map(|ranked| self.result(ranked))
-            .collect()
-    }
-
-    pub fn within_radius(&self, point: Vec3, radius: f32) -> Vec<PointNearest> {
-        let mut found = Vec::new();
-        self.for_each_within_radius(point, radius, |nearest| {
-            found.push(nearest);
-            ControlFlow::Continue(())
-        });
-        found.sort_by(|left, right| {
-            left.distance
-                .total_cmp(&right.distance)
-                .then(left.index.cmp(&right.index))
-        });
-        found
-    }
-
     pub fn for_each_within_radius(
         &self,
         point: Vec3,
@@ -169,14 +125,6 @@ impl PointTree {
                 distance: distance_squared(node.position, point).sqrt(),
             })
         });
-    }
-
-    fn result(&self, ranked: Ranked) -> PointNearest {
-        PointNearest {
-            index: ranked.index,
-            position: self.nodes[ranked.node as usize].position,
-            distance: ranked.distance.sqrt(),
-        }
     }
 
     fn search(&self, point: Vec3, limit: f32, mut offer: impl FnMut(u32, f32) -> f32) {
@@ -247,35 +195,6 @@ impl PointTree {
             }
         }
         ControlFlow::Continue(())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Ranked {
-    distance: f32,
-    index: u32,
-    node: u32,
-}
-
-impl PartialEq for Ranked {
-    fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
-    }
-}
-
-impl Eq for Ranked {}
-
-impl PartialOrd for Ranked {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for Ranked {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.distance
-            .total_cmp(&other.distance)
-            .then(self.index.cmp(&other.index))
     }
 }
 

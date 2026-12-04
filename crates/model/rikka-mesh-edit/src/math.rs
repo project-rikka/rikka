@@ -1,4 +1,4 @@
-use glam::{Mat3, Vec2, Vec3, Vec4};
+use glam::{Vec2, Vec3, Vec4};
 
 pub fn normalize(vector: Vec3) -> Vec3 {
     let squared = vector.length_squared();
@@ -28,14 +28,6 @@ pub fn normalize_2d_length(vector: Vec2) -> (Vec2, f32) {
         }
         false => (Vec2::ZERO, 0.0),
     }
-}
-
-pub fn newell_cross(a: Vec3, b: Vec3) -> Vec3 {
-    Vec3::new(
-        (a.y - b.y) * (a.z + b.z),
-        (a.z - b.z) * (a.x + b.x),
-        (a.x - b.x) * (a.y + b.y),
-    )
 }
 
 pub fn normal_tri(a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
@@ -103,11 +95,6 @@ impl AxisProjection {
     #[must_use]
     pub fn project(&self, point: Vec3) -> Vec2 {
         Vec2::new(self.x.dot(point), self.y.dot(point))
-    }
-
-    #[must_use]
-    pub fn project_3d(&self, point: Vec3) -> Vec3 {
-        Vec3::new(self.x.dot(point), self.y.dot(point), self.z.dot(point))
     }
 }
 
@@ -207,27 +194,8 @@ pub fn cross_2d(a: Vec2, b: Vec2) -> f32 {
     a.x * b.y - a.y * b.x
 }
 
-pub fn line_point_factor_2d(point: Vec2, start: Vec2, end: Vec2) -> f32 {
-    let along = end - start;
-    let squared = along.length_squared();
-    match squared != 0.0 {
-        true => (point - start).dot(along) / squared,
-        false => 0.0,
-    }
-}
-
 pub fn project_plane_normalized(vector: Vec3, normal: Vec3) -> Vec3 {
     vector - normal * vector.dot(normal)
-}
-
-pub fn axis_dominant(normal: Vec3) -> Mat3 {
-    let (first, second) = ortho_basis(normal);
-    Mat3::from_cols(first, second, normal).transpose()
-}
-
-pub fn project_2d(matrix: &Mat3, point: Vec3) -> Vec2 {
-    let projected = *matrix * point;
-    Vec2::new(projected.x, projected.y)
 }
 
 pub fn cross_tri(a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
@@ -312,18 +280,6 @@ pub fn rotate_beauty_area(v1: Vec3, v2: Vec3, v3: Vec3, v4: Vec3, lock_degenerat
         return f32::MAX;
     }
     quad_rotate_beauty_2d(p1, p2, p3, p4, lock_degenerate)
-}
-
-pub fn rotate_beauty_angle(v1: Vec3, v2: Vec3, v3: Vec3, v4: Vec3) -> f32 {
-    let (normal_a, _) = triangle_normal(v2, v3, v4);
-    let (normal_b, _) = triangle_normal(v2, v4, v1);
-    let angle_24 = angle_normalized(normal_a, normal_b);
-    let (normal_a, length_a) = triangle_normal(v1, v2, v3);
-    let (normal_b, length_b) = triangle_normal(v1, v3, v4);
-    if length_a == 0.0 || length_b == 0.0 {
-        return f32::MAX;
-    }
-    angle_normalized(normal_a, normal_b) - angle_24
 }
 
 pub(crate) const NOISE_HASH: [u8; 256] = [
@@ -448,32 +404,4 @@ pub fn closest_to_line(point: Vec3, start: Vec3, end: Vec3) -> (Vec3, f32) {
     }
     let lambda = direction.dot(point - start) / direction.dot(direction);
     (start + direction * lambda, lambda)
-}
-
-pub fn angle_signed_2d(a: Vec2, b: Vec2) -> f32 {
-    let perp_dot = a.y * b.x - a.x * b.y;
-    perp_dot.atan2(a.dot(b))
-}
-
-pub fn intersect_line_triangle(p1: Vec3, p2: Vec3, v0: Vec3, v1: Vec3, v2: Vec3) -> Option<f32> {
-    let e1 = v1 - v0;
-    let e2 = v2 - v0;
-    let d = p2 - p1;
-    let p = d.cross(e2);
-    let a = e1.dot(p);
-    if a == 0.0 {
-        return None;
-    }
-    let f = 1.0 / a;
-    let s = p1 - v0;
-    let u = f * s.dot(p);
-    if !(0.0..=1.0).contains(&u) {
-        return None;
-    }
-    let q = s.cross(e1);
-    let v = f * d.dot(q);
-    if v < 0.0 || u + v > 1.0 {
-        return None;
-    }
-    Some(f * e2.dot(q))
 }

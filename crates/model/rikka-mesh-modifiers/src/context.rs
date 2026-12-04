@@ -79,19 +79,3 @@ pub trait Context {
         None
     }
 }
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Standalone {
-    pub matrix: Mat4,
-    pub material_count: usize,
-}
-
-impl Context for Standalone {
-    fn object_matrix(&self) -> Mat4 {
-        self.matrix
-    }
-
-    fn material_count(&self) -> usize {
-        self.material_count
-    }
-}

@@ -129,10 +129,3 @@ inbound! {
         CloseNotification(notifications::CloseNotification),
     }
 }
-
-inbound! {
-    pub enum PortEvent {
-        PortMessage(messaging::PortMessage),
-        PortDisconnected(messaging::PortDisconnected),
-    }
-}

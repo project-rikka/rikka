@@ -61,11 +61,6 @@ impl Watches {
         });
     }
 
-    #[must_use]
-    pub fn is_watching(&self, path: &Path) -> bool {
-        self.spots.values().any(|spot| spot.root == path)
-    }
-
     pub fn read(&mut self) -> Result<Vec<Event>> {
         let mut events = Vec::new();
         let mut grown: Vec<(PathBuf, PathBuf)> = Vec::new();

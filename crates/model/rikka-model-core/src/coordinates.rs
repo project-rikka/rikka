@@ -72,15 +72,6 @@ impl CoordinateSystem {
             self.forward.direction(),
         )
     }
-
-    #[must_use]
-    pub fn is_right_handed(self) -> bool {
-        self.right
-            .direction()
-            .cross(self.up.direction())
-            .dot(self.forward.direction())
-            < 0.0
-    }
 }
 
 impl Default for CoordinateSystem {

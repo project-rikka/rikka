@@ -443,55 +443,6 @@ impl Canvas {
         failure.map_or(Ok(()), Err)
     }
 
-    pub fn push_clip_area(&mut self, area: Area) {
-        let parent = self.current_clip();
-        self.clips.push(Clip {
-            area: intersect(parent.area, area),
-            mask: parent.mask,
-        });
-    }
-
-    pub fn push_clip_stencil(&mut self, stencil: Stencil<'_>) {
-        let parent = self.current_clip();
-        let area = intersect(
-            parent.area,
-            Area {
-                left: stencil.left,
-                top: stencil.top,
-                width: stencil.mask.width(),
-                height: stencil.mask.height(),
-            },
-        );
-        if area.pixels() == 0 {
-            self.clips.push(Clip { area, mask: None });
-            return;
-        }
-        let index = self.claim_mask(area);
-        let width = area.width as usize;
-        let (earlier, rest) = self.masks.split_at_mut(index);
-        let mask = &mut rest[0];
-        let outer = parent.mask.map(|outer| &earlier[outer]);
-        let stride = stencil.mask.width() as usize;
-        for y in area.top..area.top + area.height as i32 {
-            let start = (y - stencil.top) as usize * stride + (area.left - stencil.left) as usize;
-            let given = &stencil.mask.data()[start..start + width];
-            let at = (y - area.top) as usize * width;
-            let values = &mut mask.values[at..at + width];
-            match outer.map(|outer| outer.row(y, area.left, width)) {
-                Some(outer) => {
-                    for ((value, &given), &outer) in values.iter_mut().zip(given).zip(outer) {
-                        *value = ((u32::from(given) * u32::from(outer) + 127) / 255) as u8;
-                    }
-                }
-                None => values.copy_from_slice(given),
-            }
-        }
-        self.clips.push(Clip {
-            area,
-            mask: Some(index),
-        });
-    }
-
     pub fn pop_clip(&mut self) {
         if self.clips.len() <= 1 {
             return;

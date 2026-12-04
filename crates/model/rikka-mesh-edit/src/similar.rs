@@ -4,42 +4,13 @@ use std::f32::consts::PI;
 use glam::{Mat3, Mat4, Vec3, Vec4};
 use rikka_polymesh::Domain;
 
-use crate::ids::{EdgeId, FaceId, VertId};
+use crate::ids::FaceId;
 use crate::math::newell_from;
 use crate::math::{angle_normalized, angle_vectors, normalize};
 use crate::mesh::EditMesh;
 use crate::select_ops::Compare;
 
-const FREESTYLE_EDGE: &str = "freestyle_edge";
 const FREESTYLE_FACE: &str = "freestyle_face";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SimilarRegions {
-    TooFewFaces,
-    Found(usize),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SimilarVert {
-    Normal,
-    Faces,
-    Groups,
-    Edges,
-    Crease,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SimilarEdge {
-    Length,
-    Direction,
-    Faces,
-    FaceAngle,
-    Crease,
-    Bevel,
-    Seam,
-    Sharp,
-    Freestyle,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SimilarFace {
@@ -91,22 +62,6 @@ fn nearest_angle(values: &[Vec3], value: Vec3) -> Option<f32> {
                 .total_cmp(&b.distance_squared(value))
         })
         .map(|&nearest| angle_normalized(value, nearest))
-}
-
-fn canonical_direction(direction: Vec3) -> Vec3 {
-    let flip = if direction.z.abs() < f32::EPSILON {
-        if direction.y.abs() < f32::EPSILON {
-            direction.x < 0.0
-        } else {
-            direction.y < 0.0
-        }
-    } else {
-        direction.z < 0.0
-    };
-    match flip {
-        true => -direction,
-        false => direction,
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -196,76 +151,6 @@ impl EditMesh {
             .is_some_and(|values| values[index])
     }
 
-    fn vert_group_names(&self, vert: VertId) -> Vec<String> {
-        let groups = self.vertex_groups();
-        self.vert_influences(vert)
-            .iter()
-            .filter(|influence| influence.weight > 0.0)
-            .filter_map(|influence| groups.get(influence.group as usize))
-            .map(|group| group.name.clone())
-            .collect()
-    }
-
-    #[must_use]
-    pub fn similar_vert_value(
-        &self,
-        vert: VertId,
-        kind: SimilarVert,
-        matrix: &Mat4,
-    ) -> SimilarValue {
-        let space = Space::new(matrix);
-        match kind {
-            SimilarVert::Normal => SimilarValue::Direction(space.normal(self.vert_normal(vert))),
-            SimilarVert::Faces => SimilarValue::Count(self.vert_face_count(vert) as i64),
-            SimilarVert::Edges => SimilarValue::Count(self.vert_edge_count(vert) as i64),
-            SimilarVert::Groups => SimilarValue::Groups(self.vert_group_names(vert)),
-            SimilarVert::Crease => SimilarValue::Scalar(
-                self.vert_creases()
-                    .map_or(0.0, |values| values[vert.index()]),
-            ),
-        }
-    }
-
-    #[must_use]
-    pub fn similar_edge_value(
-        &self,
-        edge: EdgeId,
-        kind: SimilarEdge,
-        matrix: &Mat4,
-    ) -> Option<SimilarValue> {
-        let space = Space::new(matrix);
-        let [a, b] = self
-            .edge_verts(edge)
-            .map(|vert| space.point(self.position(vert)));
-        Some(match kind {
-            SimilarEdge::Length => SimilarValue::Scalar(a.distance_squared(b)),
-            SimilarEdge::Direction => {
-                SimilarValue::Direction(canonical_direction(normalize(a - b)))
-            }
-            SimilarEdge::Faces => SimilarValue::Count(self.edge_face_count(edge) as i64),
-            SimilarEdge::FaceAngle => {
-                let (first, second) = self.edge_loop_pair(edge)?;
-                SimilarValue::Scalar(angle_normalized(
-                    space.normal(self.face_normal(self.loop_face(first))),
-                    space.normal(self.face_normal(self.loop_face(second))),
-                ))
-            }
-            SimilarEdge::Crease => SimilarValue::Scalar(
-                self.edge_creases()
-                    .map_or(0.0, |values| values[edge.index()]),
-            ),
-            SimilarEdge::Bevel => SimilarValue::Scalar(
-                self.edge_bevel_weights()
-                    .map_or(0.0, |values| values[edge.index()]),
-            ),
-            SimilarEdge::Seam => SimilarValue::Flag(self.is_edge_seam(edge)),
-            SimilarEdge::Sharp => SimilarValue::Flag(!self.is_edge_sharp(edge)),
-            SimilarEdge::Freestyle => {
-                SimilarValue::Flag(self.bool_attribute(FREESTYLE_EDGE, Domain::Edge, edge.index()))
-            }
-        })
-    }
-
     #[must_use]
     pub fn similar_face_value(
         &self,
@@ -304,30 +189,6 @@ impl EditMesh {
     }
 
     #[must_use]
-    pub fn selected_similar_vert_values(
-        &self,
-        kind: SimilarVert,
-        matrix: &Mat4,
-    ) -> Vec<SimilarValue> {
-        self.verts()
-            .filter(|&vert| self.is_vert_selected(vert))
-            .map(|vert| self.similar_vert_value(vert, kind, matrix))
-            .collect()
-    }
-
-    #[must_use]
-    pub fn selected_similar_edge_values(
-        &self,
-        kind: SimilarEdge,
-        matrix: &Mat4,
-    ) -> Vec<SimilarValue> {
-        self.edges()
-            .filter(|&edge| self.is_edge_selected(edge))
-            .filter_map(|edge| self.similar_edge_value(edge, kind, matrix))
-            .collect()
-    }
-
-    #[must_use]
     pub fn selected_similar_face_values(
         &self,
         kind: SimilarFace,
@@ -337,148 +198,6 @@ impl EditMesh {
             .filter(|&face| self.is_face_selected(face))
             .map(|face| self.similar_face_value(face, kind, matrix))
             .collect()
-    }
-
-    pub fn select_similar_verts(
-        &mut self,
-        kind: SimilarVert,
-        compare: Compare,
-        threshold: f32,
-    ) -> bool {
-        let references = self.selected_similar_vert_values(kind, &Mat4::IDENTITY);
-        self.select_similar_verts_matching(kind, compare, threshold, &references, &Mat4::IDENTITY)
-    }
-
-    pub fn select_similar_verts_matching(
-        &mut self,
-        kind: SimilarVert,
-        compare: Compare,
-        threshold: f32,
-        references: &[SimilarValue],
-        matrix: &Mat4,
-    ) -> bool {
-        if references.is_empty() {
-            return false;
-        }
-        let radians = threshold * PI + f32::EPSILON;
-        let counts = counts(references);
-        let normals = directions(references);
-        let creases = scalars(references);
-        let groups: BTreeSet<String> = references
-            .iter()
-            .filter_map(|value| match value {
-                SimilarValue::Groups(names) => Some(names.iter().cloned()),
-                _ => None,
-            })
-            .flatten()
-            .collect();
-        if kind == SimilarVert::Groups && groups.is_empty() {
-            return false;
-        }
-        let candidates: Vec<VertId> = self
-            .verts()
-            .filter(|&vert| !self.is_vert_selected(vert) && !self.is_vert_hidden(vert))
-            .collect();
-        let mut changed = false;
-        for vert in candidates {
-            let hit = match self.similar_vert_value(vert, kind, matrix) {
-                SimilarValue::Count(count) => counts
-                    .iter()
-                    .any(|&reference| compare_int(count - reference, compare)),
-                SimilarValue::Direction(normal) => {
-                    nearest_angle(&normals, normal).is_some_and(|angle| angle <= radians)
-                }
-                SimilarValue::Groups(names) => names.iter().any(|name| groups.contains(name)),
-                SimilarValue::Scalar(value) => {
-                    compare_float_set(&creases, value, threshold, compare)
-                }
-                _ => false,
-            };
-            if hit {
-                self.select_vert(vert, true);
-                changed = true;
-            }
-        }
-        if changed {
-            self.select_mode_flush();
-        }
-        changed
-    }
-
-    pub fn select_similar_edges(
-        &mut self,
-        kind: SimilarEdge,
-        compare: Compare,
-        threshold: f32,
-    ) -> bool {
-        if !self.edges().any(|edge| self.is_edge_selected(edge)) {
-            return false;
-        }
-        let references = self.selected_similar_edge_values(kind, &Mat4::IDENTITY);
-        self.select_similar_edges_matching(kind, compare, threshold, &references, &Mat4::IDENTITY)
-    }
-
-    pub fn select_similar_edges_matching(
-        &mut self,
-        kind: SimilarEdge,
-        compare: Compare,
-        threshold: f32,
-        references: &[SimilarValue],
-        matrix: &Mat4,
-    ) -> bool {
-        let radians = threshold * PI + f32::EPSILON;
-        let flags = flags(references);
-        let values = scalars(references);
-        let directions = directions(references);
-        let counts = counts(references);
-        let flag_kind = matches!(
-            kind,
-            SimilarEdge::Seam | SimilarEdge::Sharp | SimilarEdge::Freestyle
-        );
-        let select_all = flag_kind && flags.len() == 2;
-        let candidates: Vec<EdgeId> = self
-            .edges()
-            .filter(|&edge| !self.is_edge_selected(edge) && !self.is_edge_hidden(edge))
-            .collect();
-        let mut changed = false;
-        for edge in candidates {
-            let hit = select_all
-                || match (kind, self.similar_edge_value(edge, kind, matrix)) {
-                    (_, Some(SimilarValue::Count(count))) => counts
-                        .iter()
-                        .any(|&reference| compare_int(count - reference, compare)),
-                    (_, Some(SimilarValue::Direction(direction))) => {
-                        nearest_angle(&directions, direction).is_some_and(|angle| angle <= radians)
-                    }
-                    (SimilarEdge::FaceAngle, Some(SimilarValue::Scalar(value))) => {
-                        self.edge_face_count_at_most(edge, 3) == 2
-                            && compare_float_set(&values, value, threshold, Compare::Equal)
-                    }
-                    (_, Some(SimilarValue::Scalar(value))) => {
-                        compare_float_set(&values, value, threshold, compare)
-                    }
-                    (_, Some(SimilarValue::Flag(flag))) => flags.contains(&flag),
-                    _ => false,
-                };
-            if hit {
-                self.select_edge(edge, true);
-                changed = true;
-            }
-        }
-        if changed {
-            self.select_mode_flush();
-        }
-        changed
-    }
-
-    pub fn select_similar_faces(
-        &mut self,
-        kind: SimilarFace,
-        compare: Compare,
-        threshold: f32,
-    ) -> bool {
-        let references = self.selected_similar_face_values(kind, &Mat4::IDENTITY);
-        self.select_similar_faces_matching(kind, compare, threshold, &references, &Mat4::IDENTITY)
     }
 
     pub fn select_similar_faces_matching(
@@ -554,26 +273,5 @@ impl EditMesh {
             self.select_mode_flush();
         }
         changed
-    }
-
-    pub fn select_similar_region(&mut self) -> SimilarRegions {
-        let selected = self
-            .faces()
-            .filter(|&face| self.is_face_selected(face))
-            .count();
-        if selected < 2 {
-            return SimilarRegions::TooFewFaces;
-        }
-        let groups = self.calc_face_groups(|face| self.is_face_selected(face));
-        let mut found = 0;
-        for group in groups {
-            for region in self.region_match(&group) {
-                for face in region {
-                    self.select_face(face, true);
-                }
-                found += 1;
-            }
-        }
-        SimilarRegions::Found(found)
     }
 }

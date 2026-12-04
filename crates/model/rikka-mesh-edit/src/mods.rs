@@ -1,4 +1,3 @@
-use bitflags::bitflags;
 use glam::Vec3;
 use rikka_polymesh::{NgonMethod, Polymesh, QuadMethod};
 
@@ -11,23 +10,6 @@ use crate::join::{DoubleFace, JoinOptions};
 use crate::math::{quad_flip_flags, rotate_beauty_area};
 use crate::mesh::EditMesh;
 use crate::sets::{IdMap, IdSet};
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Rotation {
-    #[default]
-    Clockwise,
-    CounterClockwise,
-}
-
-bitflags! {
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-    pub struct RotateChecks: u8 {
-        const EXISTS = 1;
-        const SPLICE = 1 << 1;
-        const DEGENERATE = 1 << 2;
-        const BEAUTY = 1 << 3;
-    }
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Triangulated {
@@ -97,149 +79,6 @@ impl EditMesh {
             self.reverse_face(face)?;
         }
         Ok(())
-    }
-
-    #[must_use]
-    pub fn can_rotate_edge(&self, edge: EdgeId) -> bool {
-        let Some((a, b)) = self.edge_face_pair(edge) else {
-            return false;
-        };
-        let [v1, v2] = self.edge_verts(edge);
-        let check = |previous: VertId, vert: VertId| {
-            let first = self.face_other_vert_loop(a, previous, vert);
-            let second = self.face_other_vert_loop(b, previous, vert);
-            match (first, second) {
-                (Some(first), Some(second)) => self.loop_vert(first) != self.loop_vert(second),
-                _ => false,
-            }
-        };
-        check(v2, v1) && check(v1, v2)
-    }
-
-    #[must_use]
-    pub fn edge_rotate_loops(&self, edge: EdgeId, rotation: Rotation) -> Option<(LoopId, LoopId)> {
-        let (mut a, mut b) = self.edge_face_pair(edge)?;
-        let [v1, v2] = self.edge_ordered_verts(edge);
-        if rotation == Rotation::Clockwise {
-            std::mem::swap(&mut a, &mut b);
-        }
-        let first = self.face_other_vert_loop(b, v2, v1)?;
-        let second = self.face_other_vert_loop(a, v1, v2)?;
-        (self.loop_vert(first) != self.loop_vert(second)).then_some((first, second))
-    }
-
-    fn rotate_is_degenerate(&self, edge: EdgeId, first: LoopId, second: LoopId) -> bool {
-        let [old_1, old_2] = self.edge_ordered_verts(edge);
-        let v1 = self.loop_vert(first);
-        let v2 = self.loop_vert(second);
-        let (Some(alt_1), Some(alt_2)) = (
-            self.face_other_vert_loop(self.loop_face(first), old_1, v1),
-            self.face_other_vert_loop(self.loop_face(second), old_2, v2),
-        ) else {
-            return true;
-        };
-        let at = |vert: VertId| self.position(vert);
-        let norm = crate::math::normalize;
-        let old_dir = norm(at(old_1) - at(old_2));
-        let new_dir = norm(at(v1) - at(v2));
-        let old_v1 = norm(at(old_1) - at(v1));
-        let old_v2 = norm(at(old_2) - at(v2));
-        let new_v1 = norm(at(v1) - at(self.loop_vert(alt_1)));
-        let new_v2 = norm(at(v2) - at(self.loop_vert(alt_2)));
-        if old_dir.cross(old_v1).dot(new_dir.cross(new_v1)) < 0.0 {
-            return true;
-        }
-        if old_dir.cross(old_v2).dot(new_dir.cross(new_v2)) < 0.0 {
-            return true;
-        }
-        new_dir.dot(new_v1) > 0.999 || (-new_dir).dot(new_v2) > 0.999
-    }
-
-    pub fn rotate_edge(
-        &mut self,
-        edge: EdgeId,
-        rotation: Rotation,
-        checks: RotateChecks,
-    ) -> Result<EdgeId> {
-        self.check_edge(edge)?;
-        if !self.can_rotate_edge(edge) {
-            return Err(Error::Unrotatable(edge));
-        }
-        let (first, second) = self
-            .edge_rotate_loops(edge, rotation)
-            .ok_or(Error::Unrotatable(edge))?;
-        let v1 = self.loop_vert(first);
-        let v2 = self.loop_vert(second);
-        let [e1, e2] = self.edge_verts(edge);
-        if checks.contains(RotateChecks::BEAUTY)
-            && self.position(e1).distance_squared(self.position(e2))
-                <= self.position(v1).distance_squared(self.position(v2))
-        {
-            return Err(Error::Unrotatable(edge));
-        }
-        if checks.contains(RotateChecks::EXISTS) && self.edge_between(v1, v2).is_some() {
-            return Err(Error::Unrotatable(edge));
-        }
-        if checks.contains(RotateChecks::DEGENERATE)
-            && self.rotate_is_degenerate(edge, first, second)
-        {
-            return Err(Error::Unrotatable(edge));
-        }
-        let new_edge = match (
-            checks.contains(RotateChecks::SPLICE),
-            self.edge_between(v1, v2),
-        ) {
-            (true, Some(existing)) => existing,
-            _ => {
-                let created = self.alloc_edge(v1.0, v2.0);
-                self.copy_edge_attrs(edge.0, created);
-                EdgeId(created)
-            }
-        };
-        let face_first = self.loop_face(first);
-        let face_second = self.loop_face(second);
-        let flags_first = self.faces.records[face_first.index()].flags;
-        let flags_second = self.faces.records[face_second.index()].flags;
-        let active = match self.active_face {
-            Some(active) if active == face_first.0 => 1,
-            Some(active) if active == face_second.0 => 2,
-            _ => 0,
-        };
-        let flipped = !self.is_edge_contiguous(edge);
-        let loop_a = self
-            .face_edge_share_loop(face_first, edge)
-            .ok_or(Error::EdgeNotInFace(edge, face_first))?;
-        let loop_b = self
-            .face_edge_share_loop(face_second, edge)
-            .ok_or(Error::EdgeNotInFace(edge, face_second))?;
-        let joined = self.join_face_pair(loop_a, loop_b, DoubleFace::Reuse)?.face;
-        let (Some(l1), Some(l2)) = (
-            self.face_vert_share_loop(joined, v1),
-            self.face_vert_share_loop(joined, v2),
-        ) else {
-            return Err(Error::DoubleFace);
-        };
-        self.split_face(joined, l1, l2, None, true)?;
-        let rotated = self.edge_between(v1, v2).unwrap_or(new_edge);
-        if let Some((fa, fb)) = self.edge_face_pair(rotated) {
-            self.faces.records[fa.index()].flags = flags_first;
-            self.faces.records[fb.index()].flags = flags_second;
-            match active {
-                1 => self.active_face = Some(fa.0),
-                2 => self.active_face = Some(fb.0),
-                _ => {}
-            }
-            if flipped {
-                self.reverse_face(fb)?;
-                if rotation == Rotation::CounterClockwise {
-                    let lp = self.edges.records[rotated.index()].first_loop;
-                    self.edges.records[rotated.index()].first_loop =
-                        self.loops.records[lp as usize].radial_next;
-                }
-            }
-        }
-        self.touch_topology();
-        Ok(rotated)
     }
 
     pub fn collapse_vert_faces(
@@ -316,29 +155,6 @@ impl EditMesh {
 
     pub fn collapse_edge(&mut self, edge: EdgeId, kill_vert: VertId) -> Result<VertId> {
         self.join_vert_kill_edge(edge, kill_vert, true)
-    }
-
-    pub fn collapse_edge_at(&mut self, edge: EdgeId, factor: f32) -> Result<VertId> {
-        self.check_edge(edge)?;
-        let [keep, kill] = self.edge_verts(edge);
-        let position = self.position(keep).lerp(self.position(kill), factor);
-        let radial: Vec<LoopId> = self.edge_loops(edge).collect();
-        for lp in radial {
-            let survivor = self.loop_next(lp);
-            let (keep_corner, kill_corner) = match self.loop_vert(lp) == keep {
-                true => (lp, survivor),
-                false => (survivor, lp),
-            };
-            self.loop_data.mix(
-                &[(keep_corner.0, 1.0 - factor), (kill_corner.0, factor)],
-                survivor.index(),
-            );
-        }
-        self.mix_pair(crate::Domain::Point, keep.0, kill.0, keep.0, factor);
-        let target = self.join_vert_kill_edge(edge, kill, true)?;
-        self.positions[target.index()] = position;
-        self.touch_shape();
-        Ok(target)
     }
 
     pub fn dissolve_vert(&mut self, vert: VertId) -> Result<()> {

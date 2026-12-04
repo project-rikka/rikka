@@ -358,11 +358,6 @@ impl<K: Kind> Key<K> {
     }
 
     #[must_use]
-    pub fn with_timing(self, timing: Timing) -> Key<K> {
-        Key { timing, ..self }
-    }
-
-    #[must_use]
     pub fn with_outgoing(self, outgoing: Outgoing) -> Key<K> {
         Key {
             timing: Timing {
@@ -382,10 +377,5 @@ impl<K: Kind> Key<K> {
             },
             ..self
         }
-    }
-
-    #[must_use]
-    pub fn with_bend(self, bend: K::Bend) -> Key<K> {
-        Key { bend, ..self }
     }
 }

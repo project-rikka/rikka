@@ -32,9 +32,4 @@ pub enum Outcome {
     Error(String),
 }
 
-impl Outcome {
-    #[must_use]
-    pub fn is_granted(&self) -> bool {
-        matches!(self, Outcome::Granted)
-    }
-}
+impl Outcome {}

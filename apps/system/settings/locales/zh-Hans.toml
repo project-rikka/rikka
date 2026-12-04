@@ -323,7 +323,6 @@ refused = "无法更改设置：{reason}"
 [settings.color-picker]
 unavailable = "无法访问颜色选择器的设置：{reason}"
 refused = "颜色选择器不接受该值：{reason}"
-picking = "取色"
 activation = "快捷键打开"
 primary-click = "左键单击"
 middle-click = "中键单击"

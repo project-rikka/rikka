@@ -122,15 +122,6 @@ impl FakeService {
         );
     }
 
-    pub fn set_before_next_read(&self, path: &str, interface: &str, key: &str, value: Value<'_>) {
-        self.tree().before_read.push((
-            path.to_owned(),
-            interface.to_owned(),
-            key.to_owned(),
-            owned(value),
-        ));
-    }
-
     pub fn answer<B>(&self, path: &str, interface: &str, member: &str, body: B)
     where
         B: Serialize + DynamicType + Send + 'static,

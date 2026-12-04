@@ -5,15 +5,8 @@ pub struct CloseCode(u16);
 
 impl CloseCode {
     pub const NORMAL: CloseCode = CloseCode(1000);
-    pub const GOING_AWAY: CloseCode = CloseCode(1001);
-    pub const PROTOCOL_ERROR: CloseCode = CloseCode(1002);
     pub const UNSUPPORTED: CloseCode = CloseCode(1003);
-    pub const INVALID_DATA: CloseCode = CloseCode(1007);
-    pub const POLICY: CloseCode = CloseCode(1008);
-    pub const TOO_LARGE: CloseCode = CloseCode(1009);
-    pub const INTERNAL_ERROR: CloseCode = CloseCode(1011);
     pub const RESTART: CloseCode = CloseCode(1012);
-    pub const TRY_AGAIN_LATER: CloseCode = CloseCode(1013);
 
     #[must_use]
     pub const fn new(code: u16) -> CloseCode {
@@ -23,11 +16,6 @@ impl CloseCode {
     #[must_use]
     pub const fn get(self) -> u16 {
         self.0
-    }
-
-    #[must_use]
-    pub const fn is_application(self) -> bool {
-        self.0 >= 3000
     }
 }
 

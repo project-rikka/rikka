@@ -1,8 +1,6 @@
-use std::io::Write;
 use std::net::SocketAddr;
 
 use bytes::Bytes;
-use futures_util::StreamExt;
 use http::{HeaderMap, StatusCode, Version};
 use serde::de::DeserializeOwned;
 use url::Url;
@@ -79,21 +77,5 @@ impl BlockingResponse {
 
     pub fn json<T: DeserializeOwned>(self) -> Result<T> {
         runtime::block_on_local(self.inner.json())
-    }
-
-    pub fn copy_to<W: Write>(self, writer: &mut W) -> Result<u64> {
-        runtime::block_on_local(async move {
-            let mut stream = Box::pin(self.inner.bytes_stream());
-            let mut written = 0u64;
-
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk?;
-                writer.write_all(&chunk)?;
-                written += chunk.len() as u64;
-            }
-
-            writer.flush()?;
-            Ok(written)
-        })
     }
 }

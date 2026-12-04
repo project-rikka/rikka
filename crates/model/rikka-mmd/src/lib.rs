@@ -22,7 +22,7 @@ pub use pmx::{
 };
 pub use text::PmxEncoding;
 pub use vmd::{
-    CAMERA_MOTION, FRAMES_PER_SECOND, Vmd, VmdBoneFrame, VmdBones, VmdCamera, VmdCameraFrame,
+    CAMERA_MOTION, FRAMES_PER_SECOND, Vmd, VmdBoneFrame, VmdCamera, VmdCameraFrame,
     VmdCameraInterpolation, VmdCameraPose, VmdCurve, VmdExporter, VmdImporter, VmdInterpolation,
     VmdLightFrame, VmdMorphFrame, VmdPropertyFrame, VmdShadowFrame, VmdSwitches,
 };

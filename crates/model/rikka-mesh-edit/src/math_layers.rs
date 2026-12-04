@@ -65,12 +65,6 @@ impl EditMesh {
     }
 
     #[must_use]
-    pub fn has_loop_math(&self) -> bool {
-        self.attributes(Domain::Corner)
-            .any(|attribute| matches!(attribute.data_type(), DataType::Vec2 | DataType::Color))
-    }
-
-    #[must_use]
     pub fn is_edge_contiguous_loop_data(&self, edge: EdgeId, layer: &MathLayer) -> bool {
         let Some(base) = self.edge_first_loop(edge) else {
             return true;

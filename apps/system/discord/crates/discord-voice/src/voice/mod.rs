@@ -117,10 +117,6 @@ impl Voice {
         self.shared.set_user_volume(user, volume);
     }
 
-    pub fn set_user_muted(&self, user: &UserId, muted: bool) {
-        self.shared.set_user_muted(user, muted);
-    }
-
     #[must_use]
     pub fn hear_stream(&self) -> StreamSound {
         let (id, packets) = self.shared.attached().attach();

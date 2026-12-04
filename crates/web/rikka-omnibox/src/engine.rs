@@ -72,11 +72,6 @@ impl SearchEngine {
     }
 
     #[must_use]
-    pub fn search_template(&self) -> &str {
-        &self.search
-    }
-
-    #[must_use]
     pub fn suggestion_template(&self) -> Option<&str> {
         self.suggestions.as_deref()
     }

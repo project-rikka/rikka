@@ -118,15 +118,6 @@ impl Store {
         self.decide(profile, origin, permission, None, None);
     }
 
-    pub fn storage_access(
-        &self,
-        profile: ProfileId,
-        origin: &str,
-        top_site: &str,
-    ) -> Result<Option<Decision>> {
-        self.decision(profile, origin, Permission::StorageAccess, Some(top_site))
-    }
-
     pub fn set_storage_access(
         &self,
         profile: ProfileId,

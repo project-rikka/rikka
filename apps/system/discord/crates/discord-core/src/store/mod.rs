@@ -886,12 +886,6 @@ impl Store {
     }
 
     #[must_use]
-    pub fn my_voice(&self) -> Option<&VoiceState> {
-        let me = &self.me.as_ref()?.id;
-        self.voice.values().find(|state| &state.user == me)
-    }
-
-    #[must_use]
     pub fn roster(&self, channel: &ChannelId) -> Option<&Arc<Roster>> {
         self.rosters.get(channel)
     }

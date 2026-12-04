@@ -7,9 +7,7 @@ use rikka_gecko_protocol::geckoview::permission::{
     SetPermissionByUri,
 };
 use rikka_gecko_protocol::geckoview::session::SessionContextId;
-use rikka_gecko_protocol::geckoview::storage::{
-    ClearBaseDomainData, ClearData, ClearFlags, ClearHostData,
-};
+use rikka_gecko_protocol::geckoview::storage::{ClearBaseDomainData, ClearData, ClearFlags};
 use rikka_gecko_protocol::rikka::storage::{
     ClearDataBetween, Cookie, GetCookies, GetSiteData, SiteData,
 };
@@ -49,14 +47,6 @@ impl Storage {
         self.link
             .ask(Target::Runtime, &ClearData { flags: kinds })
             .await
-    }
-
-    pub async fn clear_host(&self, host: impl Into<String>, kinds: ClearFlags) -> Result<()> {
-        let clear = ClearHostData {
-            host: host.into(),
-            flags: kinds,
-        };
-        self.link.ask(Target::Runtime, &clear).await
     }
 
     pub async fn clear_base_domain(

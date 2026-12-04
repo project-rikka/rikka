@@ -14,12 +14,6 @@ use rustc_hash::FxHashMap;
 use crate::exact::{Point, Space, VertexTable};
 use crate::operation::Operation;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mode {
-    Knife,
-    Boolean(Operation),
-}
-
 #[derive(Clone, Debug)]
 pub(crate) struct InputFace {
     pub(crate) verts: Vec<u32>,
@@ -36,7 +30,7 @@ pub(crate) struct ArrangementInput {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Settings {
-    pub(crate) mode: Mode,
+    pub(crate) operation: Operation,
     pub(crate) use_self: bool,
     pub(crate) hole_tolerant: bool,
     pub(crate) threads: Threads,
@@ -163,9 +157,6 @@ pub(crate) fn arrange(input: &ArrangementInput, settings: Settings) -> Arrangeme
         true => intersect::intersect(&mut context, &triangles),
         false => triangles,
     };
-    let kept = match settings.mode {
-        Mode::Knife => subdivided,
-        Mode::Boolean(operation) => cells::classify(&mut context, &subdivided, operation),
-    };
+    let kept = cells::classify(&mut context, &subdivided, settings.operation);
     polygons::recover(&context, &kept, &origins)
 }

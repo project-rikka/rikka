@@ -272,11 +272,6 @@ impl EditMesh {
         self.counters.data += 1;
     }
 
-    pub(crate) fn touch_keys(&mut self) {
-        self.counters.keys += 1;
-        self.touch_shape();
-    }
-
     pub(crate) fn table(&self, domain: Domain) -> &DataTable {
         match domain {
             Domain::Point => &self.vert_data,

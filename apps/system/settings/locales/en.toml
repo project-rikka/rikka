@@ -323,7 +323,6 @@ refused = "Cannot change setting: {reason}"
 [settings.color-picker]
 unavailable = "The color picker's settings cannot be reached: {reason}"
 refused = "The color picker would not take that: {reason}"
-picking = "Picking"
 activation = "The shortcut opens"
 primary-click = "Left click"
 middle-click = "Middle click"

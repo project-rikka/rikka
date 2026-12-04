@@ -42,11 +42,6 @@ impl PixelFormat {
         matches!(self, PixelFormat::Xrgb8888 | PixelFormat::Argb8888)
     }
 
-    #[must_use]
-    pub fn has_alpha(self) -> bool {
-        matches!(self, PixelFormat::Argb8888 | PixelFormat::Abgr8888)
-    }
-
     pub(crate) fn from_shm(format: wl_shm::Format) -> Option<PixelFormat> {
         match format {
             wl_shm::Format::Xrgb8888 => Some(PixelFormat::Xrgb8888),

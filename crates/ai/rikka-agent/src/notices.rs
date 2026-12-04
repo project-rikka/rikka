@@ -107,11 +107,6 @@ impl Notices {
         self.inner.outstanding.load(Ordering::Acquire)
     }
 
-    #[must_use]
-    pub fn is_quiet(&self) -> bool {
-        self.outstanding() == 0 && self.is_empty()
-    }
-
     pub async fn wait(&self) -> Vec<Notice> {
         loop {
             let waiting = self.inner.arrived.notified();

@@ -50,12 +50,6 @@ impl<'a> CreateOptions<'a> {
     }
 
     #[must_use]
-    pub fn cancel_token(mut self, token: CancelToken) -> Self {
-        self.cancel = Some(token);
-        self
-    }
-
-    #[must_use]
     pub fn on_progress(mut self, progress: impl FnMut(Progress<'_>) -> Flow + 'a) -> Self {
         self.progress = Some(Box::new(progress));
         self

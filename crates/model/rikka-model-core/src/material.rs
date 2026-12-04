@@ -497,11 +497,6 @@ impl Material {
     }
 
     #[must_use]
-    pub fn is_transparent(&self) -> bool {
-        matches!(self.alpha, Alpha::Blend)
-    }
-
-    #[must_use]
     pub fn render_order(&self) -> i32 {
         match self.shading {
             Shading::Toon(toon) => toon.render_order,

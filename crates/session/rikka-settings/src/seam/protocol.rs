@@ -61,14 +61,6 @@ impl Changed {
     pub fn changes_key(&self, key: &str) -> bool {
         self.changes.iter().any(|change| change.key == key)
     }
-
-    #[must_use]
-    pub fn new_value(&self, key: &str) -> Option<Option<&Value>> {
-        self.changes
-            .iter()
-            .find(|change| change.key == key)
-            .map(|change| change.value.as_ref())
-    }
 }
 
 #[derive(Serialize)]

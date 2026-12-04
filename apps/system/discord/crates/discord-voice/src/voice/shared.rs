@@ -150,10 +150,6 @@ impl Shared {
         self.change_user_mix(user, |user_mix| user_mix.volume = volume(level));
     }
 
-    pub(crate) fn set_user_muted(&self, user: &UserId, muted: bool) {
-        self.change_user_mix(user, |user_mix| user_mix.muted = muted);
-    }
-
     pub(crate) fn user_mix_since(&self, known: u64) -> Option<(u64, HashMap<UserId, UserMix>)> {
         let revision = self.user_mix_revision.load(Ordering::Acquire);
         (revision != known).then(|| (revision, self.user_mix.lock().clone()))

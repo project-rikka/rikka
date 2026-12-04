@@ -10,11 +10,6 @@ impl Password {
     }
 
     #[must_use]
-    pub fn from_bytes(password: &[u8]) -> Password {
-        Password(password.to_vec())
-    }
-
-    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

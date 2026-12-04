@@ -81,10 +81,6 @@ impl AudioEngine {
         })
     }
 
-    pub fn output_sample_rate(&self) -> u32 {
-        self.output_rate
-    }
-
     #[must_use]
     pub fn output_latency(&self) -> Duration {
         frames_to_duration(self.latency.load(Ordering::Relaxed), self.output_rate)

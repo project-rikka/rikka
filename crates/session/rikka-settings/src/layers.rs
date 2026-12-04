@@ -1,5 +1,5 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rikka_dirs::Paths;
 
@@ -100,14 +100,6 @@ impl Layers {
         self.user.join(domain.file_name())
     }
 
-    #[must_use]
-    pub fn declared_folder(&self, scope: Scope) -> Option<&Path> {
-        self.declared
-            .iter()
-            .find(|declared| declared.scope == scope)
-            .map(|declared| declared.folder.as_path())
-    }
-
     pub(crate) fn declared_files(&self, domain: &Domain) -> impl Iterator<Item = DeclaredFiles> {
         let name = domain.file_name();
         self.declared.iter().map(move |declared| DeclaredFiles {
@@ -144,7 +136,7 @@ impl Layers {
 
 #[cfg(unix)]
 fn declared_on_this_machine(layers: Layers) -> Layers {
-    let root = Path::new(DECLARED);
+    let root = std::path::Path::new(DECLARED);
     let layers = layers.declared(Scope::Machine, root.join(MACHINE));
     match rikka_dirs::passwd::current() {
         Some(account) => layers.declared(Scope::User, root.join(USERS).join(account.name)),

@@ -6,7 +6,6 @@ mod geometry;
 mod group;
 mod keying;
 mod marks;
-mod mattes;
 mod painting;
 mod path_masks;
 mod pictures;

@@ -495,11 +495,6 @@ impl NormalSpaces {
     }
 
     #[must_use]
-    pub fn fan_count(&self) -> usize {
-        self.fans.len()
-    }
-
-    #[must_use]
     pub fn fan_index(&self, lp: LoopId) -> usize {
         self.fan_of[lp.index()] as usize
     }
@@ -511,11 +506,6 @@ impl NormalSpaces {
     }
 
     #[must_use]
-    pub fn fan_space(&self, fan: usize) -> &NormalSpace {
-        &self.fans[fan].space
-    }
-
-    #[must_use]
     pub fn space(&self, lp: LoopId) -> &NormalSpace {
         &self.fans[self.fan_index(lp)].space
     }
@@ -523,11 +513,6 @@ impl NormalSpaces {
     #[must_use]
     pub fn is_single(&self, lp: LoopId) -> bool {
         self.fans[self.fan_index(lp)].single
-    }
-
-    #[must_use]
-    pub fn loops_sharing_space(&self, lp: LoopId) -> &[LoopId] {
-        self.fan_loops(self.fan_index(lp))
     }
 
     pub fn encode_layer(&self, mesh: &EditMesh) -> Vec<[i16; 2]> {
@@ -562,17 +547,6 @@ impl NormalSpaces {
             data[lp.index()] = value;
         }
         data
-    }
-
-    pub fn decode_layer(&self, mesh: &mut EditMesh, data: &[[i16; 2]]) {
-        let loops: Vec<LoopId> = mesh.loops().collect();
-        let stored = mesh.custom_normals_mut();
-        for lp in loops {
-            if self.fan_of[lp.index()] == UNSET {
-                continue;
-            }
-            stored[lp.index()] = self.space(lp).decode(data[lp.index()]);
-        }
     }
 
     #[must_use]
@@ -615,29 +589,11 @@ impl NormalSpaces {
                 .collect()
         })
     }
-
-    fn changed_at(
-        &self,
-        mesh: &EditMesh,
-        data: &[[i16; 2]],
-        loops: impl Iterator<Item = LoopId>,
-    ) -> Vec<(LoopId, Vec3)> {
-        let current = mesh.custom_normals();
-        loops
-            .filter_map(|lp| {
-                let value = self.decoded(lp, data)?;
-                let same = current.is_some_and(|current| same_bits(current[lp.index()], value));
-                (!same).then_some((lp, value))
-            })
-            .collect()
-    }
 }
 
 #[derive(Clone, Debug)]
 pub struct EncodedCustomNormals {
     data: Vec<[i16; 2]>,
-    spaces: NormalSpaces,
-    unsettled: Vec<LoopId>,
 }
 
 impl EncodedCustomNormals {
@@ -647,15 +603,6 @@ impl EncodedCustomNormals {
             .then(|| EncodedCustomNormals::encode(mesh, NormalSpaces::new(mesh)))
     }
 
-    #[must_use]
-    pub fn capture_with(mesh: &EditMesh, mut spaces: NormalSpaces) -> Option<EncodedCustomNormals> {
-        if !EncodedCustomNormals::has_layer(mesh) {
-            return None;
-        }
-        spaces.sync(mesh);
-        Some(EncodedCustomNormals::encode(mesh, spaces))
-    }
-
     fn has_layer(mesh: &EditMesh) -> bool {
         mesh.attribute_domain(CUSTOM_NORMAL) == Some(Domain::Corner)
             && mesh.custom_normals().is_some()
@@ -663,21 +610,7 @@ impl EncodedCustomNormals {
 
     fn encode(mesh: &EditMesh, spaces: NormalSpaces) -> EncodedCustomNormals {
         let data = spaces.encode_layer(mesh);
-        let unsettled = spaces
-            .changed_all(mesh, &data)
-            .into_iter()
-            .map(|(lp, _)| lp)
-            .collect();
-        EncodedCustomNormals {
-            data,
-            spaces,
-            unsettled,
-        }
-    }
-
-    #[must_use]
-    pub fn into_spaces(self) -> NormalSpaces {
-        self.spaces
+        EncodedCustomNormals { data }
     }
 
     #[must_use]
@@ -688,31 +621,6 @@ impl EncodedCustomNormals {
     pub fn restore(&self, mesh: &mut EditMesh) {
         let changed = NormalSpaces::new(mesh).changed_all(mesh, &self.data);
         mesh.set_custom_normals(&changed);
-    }
-
-    pub fn restore_around(&mut self, mesh: &mut EditMesh, moved: &[VertId]) {
-        let changed = match (self.spaces.is_current(mesh), region(mesh, moved)) {
-            (true, Some(region)) => {
-                let fans = self.spaces.fans_around(mesh, &region);
-                self.spaces.refresh(mesh, &fans);
-                let unsettled = std::mem::take(&mut self.unsettled);
-                let loops = region
-                    .iter()
-                    .flat_map(|&vert| mesh.vert_loops(vert))
-                    .chain(unsettled);
-                self.spaces.changed_at(mesh, &self.data, loops)
-            }
-            (current, _) => {
-                match current {
-                    true => self.spaces.refresh_all(mesh),
-                    false => self.spaces = NormalSpaces::new(mesh),
-                }
-                self.unsettled.clear();
-                self.spaces.changed_all(mesh, &self.data)
-            }
-        };
-        mesh.set_custom_normals(&changed);
-        self.spaces.synced = Synced::new(mesh);
     }
 }
 

@@ -37,19 +37,9 @@ impl Overrides {
         self.put(Scope::All, name, value.into())
     }
 
-    pub fn set_for(&mut self, template: &str, name: &str, value: impl Into<Value>) -> &mut Self {
-        self.put(Scope::Template(template.to_owned()), name, value.into())
-    }
-
     #[must_use]
     pub fn with(mut self, name: &str, value: impl Into<Value>) -> Self {
         self.set(name, value);
-        self
-    }
-
-    #[must_use]
-    pub fn with_for(mut self, template: &str, name: &str, value: impl Into<Value>) -> Self {
-        self.set_for(template, name, value);
         self
     }
 

@@ -1,19 +1,9 @@
 use glam::{DVec2, Mat4, Quat, Vec3};
-use rikka_mesh_boolean::{
-    Boolean, Cdt, CdtOutput, IntersectBoolean, IntersectKnife, IntersectSource, Operand, Operation,
-    SeparateMode, Solver,
-};
+use rikka_mesh_boolean::{Boolean, Cdt, CdtOutput, Operand, Operation, Solver};
 use rikka_mesh_edit::{EditMesh, Primitive};
 use rikka_polymesh::Polymesh;
-use rikka_test_meshes::{
-    EditOperator, Rng, Sweep, check_polymesh, corpus, is_polymesh_finite, outcome, sample_fixtures,
-    sweep_chains, sweep_edit,
-};
+use rikka_test_meshes::{Rng, Sweep, check_polymesh, corpus, is_polymesh_finite, sample_fixtures};
 
-const CASES: usize = 24;
-const SAMPLE_CASES: usize = 6;
-const CHAINS: usize = 12;
-const CHAIN_LENGTH: usize = 4;
 const BOOLEAN_CASES: usize = 24;
 const CDT_CASES: usize = 2000;
 const OPERATIONS: [Operation; 3] = [
@@ -38,30 +28,6 @@ fn threshold(rng: &mut Rng) -> f32 {
         true => 0.0,
         false => rng.range(0.0, 0.01),
     }
-}
-
-fn operators() -> Vec<(&'static str, EditOperator)> {
-    vec![
-        ("intersect_knife", |mesh, rng| {
-            let knife = IntersectKnife::new()
-                .source(rng.pick(&[
-                    IntersectSource::SelfIntersect,
-                    IntersectSource::SelectedUnselected,
-                ]))
-                .separate(rng.pick(&[SeparateMode::All, SeparateMode::Cut, SeparateMode::Merge]))
-                .threshold(threshold(rng))
-                .solver(rng.pick(&SOLVERS));
-            outcome(knife.apply(mesh))
-        }),
-        ("intersect_boolean", |mesh, rng| {
-            let boolean = IntersectBoolean::new(rng.pick(&OPERATIONS))
-                .swap(rng.flip())
-                .self_intersection(rng.flip())
-                .threshold(threshold(rng))
-                .solver(rng.pick(&SOLVERS));
-            outcome(boolean.apply(mesh))
-        }),
-    ]
 }
 
 fn cutter(rng: &mut Rng) -> Polymesh {
@@ -98,32 +64,6 @@ fn check_result(mesh: &Polymesh, finite: bool, faces: usize) -> Result<(), Strin
         true => Ok(()),
         false => Err("face origins do not match the result faces".to_owned()),
     }
-}
-
-#[test]
-fn intersect_survives_corpus() {
-    sweep_edit("intersect corpus", &corpus(), CASES, &operators());
-}
-
-#[test]
-fn intersect_survives_samples() {
-    sweep_edit(
-        "intersect samples",
-        &sample_fixtures(),
-        SAMPLE_CASES,
-        &operators(),
-    );
-}
-
-#[test]
-fn intersect_chains_survive() {
-    sweep_chains(
-        "intersect chains",
-        &corpus(),
-        CHAINS,
-        CHAIN_LENGTH,
-        &operators(),
-    );
 }
 
 #[test]

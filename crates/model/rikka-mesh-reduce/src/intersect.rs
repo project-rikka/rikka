@@ -1,12 +1,8 @@
 use glam::{Affine3A, Vec3};
-use rikka_mesh_edit::{EdgeId, EditMesh, FaceId, IdMap, IdSet, LoopId, SelectMode, VertId};
+use rikka_mesh_edit::{EdgeId, EditMesh, FaceId, IdMap, IdSet, LoopId, VertId};
 use rikka_spatial::{Aabb, Bvh};
 
-use crate::common::{Counts, Removed, any_face_selected};
-use crate::doubles::AutoMergeOptions;
-use crate::error::{Error, Result};
 use crate::math::{AxisProjection, intersect_rays, is_point_in_polygon, ray_point_factor};
-use crate::weld::WeldOptions;
 
 const AXES: [Vec3; 7] = [
     Vec3::new(1.0, 0.0, 0.0),
@@ -128,26 +124,6 @@ impl Elem {
             Elem::Edge { .. } => None,
         }
     }
-}
-
-pub fn auto_merge_split(
-    mesh: &mut EditMesh,
-    moved: &IdSet<VertId>,
-    options: &AutoMergeOptions,
-) -> Result<Removed> {
-    if !(options.threshold >= 0.0 && options.threshold.is_finite()) {
-        return Err(Error::OutOfRange("threshold"));
-    }
-    let counts = Counts::new(mesh);
-    let had_face_selection = any_face_selected(mesh);
-    if let Some(targets) = intersect_edges(mesh, moved, options.threshold, true) {
-        mesh.weld_verts(&targets, &WeldOptions::default());
-    }
-    if had_face_selection && mesh.select_mode() == SelectMode::FACE {
-        mesh.select_mode_flush_with(SelectMode::EDGE, false);
-    }
-    mesh.update_normals();
-    Ok(counts.removed(mesh))
 }
 
 pub fn intersect_edges(

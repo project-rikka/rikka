@@ -58,10 +58,6 @@ impl Progress {
         self.drawable_waiters.push((revision, waiter));
     }
 
-    pub(crate) fn wait_built(&mut self, revision: u64, waiter: BuiltWaiter) {
-        self.built_waiters.push((revision, waiter));
-    }
-
     pub(crate) fn wait_step(&mut self, waiter: StepWaiter) {
         self.step_waiters.push(waiter);
     }

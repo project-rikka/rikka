@@ -67,11 +67,6 @@ impl Watcher {
     pub fn unwatch(&self, path: &Path) {
         self.watches.lock().unwatch(path);
     }
-
-    #[must_use]
-    pub fn is_watching(&self, path: &Path) -> bool {
-        self.watches.lock().is_watching(path)
-    }
 }
 
 impl std::fmt::Debug for Watcher {

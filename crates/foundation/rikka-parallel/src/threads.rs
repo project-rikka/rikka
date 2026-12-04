@@ -21,14 +21,6 @@ impl Threads {
     }
 
     #[must_use]
-    pub fn or_available(count: usize) -> Threads {
-        match NonZeroUsize::new(count) {
-            Some(count) => Threads(count),
-            None => Threads::available(),
-        }
-    }
-
-    #[must_use]
     pub const fn get(self) -> usize {
         self.0.get()
     }

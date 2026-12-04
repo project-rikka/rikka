@@ -56,25 +56,3 @@ fn orientation_flags_faces_against_the_outside() {
         );
     }
 }
-
-#[test]
-fn degenerate_faces_and_self_intersections_name_faces() {
-    let sliver = Polymesh::from_polygons(
-        vec![Vec3::ZERO, Vec3::X, Vec3::X * 2.0, Vec3::Y],
-        vec![vec![0, 1, 2], vec![0, 1, 3]],
-    );
-    assert_eq!(sliver.degenerate_faces(), [true, false]);
-    let mut crossing = cube();
-    crossing.append(&{
-        let mut moved = cube();
-        moved
-            .positions
-            .iter_mut()
-            .for_each(|point| *point += Vec3::ONE);
-        moved
-    });
-    let pairs = crossing.self_intersections();
-    assert!(!pairs.is_empty());
-    assert!(pairs.iter().all(|&[a, b]| (a < 6) != (b < 6)), "{pairs:?}");
-    assert!(cube().self_intersections().is_empty());
-}

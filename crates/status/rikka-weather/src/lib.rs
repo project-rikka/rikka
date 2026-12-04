@@ -13,7 +13,7 @@ mod schedule;
 mod units;
 mod weather;
 
-pub use air::{Air, AirQuality, Pollen, UvLevel};
+pub use air::{Air, AirQuality, Pollen};
 pub use condition::{Condition, Intensity};
 pub use error::{Error, Result};
 pub use fetch::search;

@@ -23,14 +23,6 @@ impl Quantizer {
     }
 
     #[must_use]
-    pub fn significant_bits(mut self, bits: u32) -> Quantizer {
-        if self.format.is_integer() {
-            self.bits = bits.clamp(8, self.format.precision());
-        }
-        self
-    }
-
-    #[must_use]
     pub fn dithered(mut self, dithered: bool) -> Quantizer {
         self.set_dithered(dithered);
         self

@@ -41,11 +41,6 @@ impl RuleTrigger {
             _ => 1,
         }
     }
-
-    #[must_use]
-    pub const fn is_singleton(self) -> bool {
-        !matches!(self, RuleTrigger::Keyword)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

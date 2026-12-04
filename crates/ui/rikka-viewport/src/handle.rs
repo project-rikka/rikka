@@ -116,11 +116,6 @@ impl Viewport3d {
     }
 
     #[must_use]
-    pub fn take_pick(&self) -> Option<Option<u32>> {
-        self.shared.shape.lock().pick_result.take()
-    }
-
-    #[must_use]
     pub fn id(&self) -> u64 {
         self.offscreen.id()
     }

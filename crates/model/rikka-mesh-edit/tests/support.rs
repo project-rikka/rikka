@@ -2,20 +2,13 @@ use std::collections::HashMap;
 use std::fs;
 
 use glam::{Vec2, Vec3};
-use rikka_mesh_edit::{EdgeId, EditMesh, Element, FaceId, LoopId, VertId};
+use rikka_mesh_edit::{EdgeId, EditMesh, FaceId, LoopId, VertId};
 use serde::Deserialize;
 use serde_json::Value;
 
 pub(crate) const TOLERANCE: f32 = 1.0e-4;
 
 const DATA: &str = "crates/model/rikka-mesh-edit/tests/data";
-
-#[derive(Deserialize)]
-pub(crate) struct Selected {
-    verts: Vec<u32>,
-    edges: Vec<[u32; 2]>,
-    faces: Vec<u32>,
-}
 
 #[derive(Deserialize)]
 pub(crate) struct Built {
@@ -107,42 +100,6 @@ pub(crate) fn edge(mesh: &EditMesh, a: u32, b: u32) -> EdgeId {
 pub(crate) fn corner(mesh: &EditMesh, face_index: u32, vert_index: u32) -> LoopId {
     mesh.face_vert_share_loop(face(face_index), vert(vert_index))
         .expect("fixture corner")
-}
-
-pub(crate) fn pick(mesh: &mut EditMesh, elements: &[Element]) {
-    for &element in elements {
-        mesh.select_element(element, true);
-        mesh.history_store(element);
-    }
-    if let Some(Element::Face(face)) = elements.last() {
-        mesh.set_active_face(Some(*face));
-    }
-    mesh.select_mode_flush();
-}
-
-pub(crate) fn assert_selected(mesh: &EditMesh, expected: &Selected) {
-    let verts: Vec<u32> = mesh
-        .verts()
-        .filter(|&vert| mesh.is_vert_selected(vert))
-        .map(VertId::raw)
-        .collect();
-    let mut edges: Vec<[u32; 2]> = mesh
-        .edges()
-        .filter(|&edge| mesh.is_edge_selected(edge))
-        .map(|edge| {
-            let [a, b] = mesh.edge_verts(edge).map(VertId::raw);
-            [a.min(b), a.max(b)]
-        })
-        .collect();
-    edges.sort_unstable();
-    let faces: Vec<u32> = mesh
-        .faces()
-        .filter(|&face| mesh.is_face_selected(face))
-        .map(FaceId::raw)
-        .collect();
-    assert_eq!(verts, expected.verts, "selected verts");
-    assert_eq!(edges, expected.edges, "selected edges");
-    assert_eq!(faces, expected.faces, "selected faces");
 }
 
 pub(crate) fn assert_built(mesh: &EditMesh, expected: &Built) {

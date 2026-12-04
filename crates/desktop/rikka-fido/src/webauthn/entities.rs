@@ -41,7 +41,6 @@ pub struct Algorithm(i64);
 impl Algorithm {
     pub const ES256: Algorithm = Algorithm(-7);
     pub const EDDSA: Algorithm = Algorithm(-8);
-    pub const ES384: Algorithm = Algorithm(-35);
     pub const RS256: Algorithm = Algorithm(-257);
 
     #[must_use]

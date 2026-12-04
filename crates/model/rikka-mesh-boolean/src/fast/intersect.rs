@@ -32,7 +32,6 @@ pub(crate) struct IntersectOptions {
 }
 
 pub(crate) struct IntersectOutcome {
-    pub(crate) changed: bool,
     pub(crate) tagged_edges: Vec<EdgeId>,
 }
 
@@ -723,7 +722,6 @@ pub(crate) fn intersect(
     if options.dissolve && options.boolean.is_none() {
         dissolve_knife(mesh, &mut state)?;
     }
-    let has_intersections = !state.face_edges.is_empty();
     let net_options = EdgeNetOptions {
         island_connect: options.island_connect,
         partial_connect: options.partial_connect,
@@ -759,7 +757,6 @@ pub(crate) fn intersect(
     } else if options.boolean.is_some() || options.edge_tag {
         tagged.extend(wire.iter().copied());
     }
-    let mut changed_boolean = false;
     if let Some(operation) = options.boolean {
         let side_tris = |want: i32| -> Option<TriangleBvh> {
             let list: Vec<[Vec3; 3]> = (0..tris.len())
@@ -795,7 +792,6 @@ pub(crate) fn intersect(
                     mesh.reverse_face(face)?;
                 }
             }
-            changed_boolean |= remove || flip;
         }
         if options.dissolve {
             for &vert in &state.vert_dissolve {
@@ -823,8 +819,5 @@ pub(crate) fn intersect(
         .iter()
         .filter(|&edge| mesh.contains_edge(edge))
         .collect();
-    Ok(IntersectOutcome {
-        changed: has_intersections || changed_boolean,
-        tagged_edges,
-    })
+    Ok(IntersectOutcome { tagged_edges })
 }

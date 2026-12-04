@@ -200,13 +200,6 @@ objects = "物"
 symbols = "記号"
 flags = "旗"
 
-[shell.emoji.tone]
-plain = "標準"
-light = "明るい肌色"
-medium-light = "やや明るい肌色"
-medium = "中間の肌色"
-medium-dark = "やや暗い肌色"
-dark = "暗い肌色"
 [shell.launcher]
 search = "検索"
 empty = "見つかりませんでした"
@@ -237,9 +230,6 @@ command = "このコマンドを実行"
 [shell.launcher.web]
 search = "ウェブで検索"
 open = "このアドレスを開く"
-
-[shell.overview]
-untitled = "名前のないウィンドウ"
 
 [shell.notifications]
 waiting = "他 {count} 件"

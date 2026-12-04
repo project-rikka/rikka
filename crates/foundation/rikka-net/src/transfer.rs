@@ -140,25 +140,6 @@ impl<T> Transfer<T> {
     pub fn cancel_token(&self) -> CancelToken {
         self.state.cancel.clone()
     }
-
-    pub fn on_finish(&self, callback: impl FnOnce() + Send + 'static) {
-        let mut watcher = self.state.watcher.lock();
-        if self.is_finished() {
-            drop(watcher);
-            callback();
-            return;
-        }
-        *watcher = Some(Box::new(callback));
-    }
-
-    #[must_use]
-    pub fn take_result_if(&self, predicate: impl FnOnce(&Result<T>) -> bool) -> Option<Result<T>> {
-        let mut slot = self.state.outcome.lock();
-        match slot.as_ref() {
-            Some(outcome) if predicate(outcome) => slot.take(),
-            _ => None,
-        }
-    }
 }
 
 impl<T> fmt::Debug for Transfer<T> {

@@ -120,16 +120,6 @@ impl Destination {
     pub fn upgrade(&self) -> Upgrade {
         self.upgrade
     }
-
-    #[must_use]
-    pub fn http_fallback(&self) -> Option<Url> {
-        if self.upgrade != Upgrade::Assumed {
-            return None;
-        }
-        let mut fallback = self.url.clone();
-        fallback.set_scheme("http").ok()?;
-        Some(fallback)
-    }
 }
 
 #[must_use]

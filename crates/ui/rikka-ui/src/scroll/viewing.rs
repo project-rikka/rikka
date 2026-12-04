@@ -36,10 +36,6 @@ impl Viewing {
         self.homing = false;
     }
 
-    pub fn is_adrift(&self) -> bool {
-        self.adrift
-    }
-
     pub fn holds_end(&self) -> bool {
         !self.adrift && !self.homing
     }

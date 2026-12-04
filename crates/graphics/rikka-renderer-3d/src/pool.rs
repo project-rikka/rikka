@@ -136,21 +136,6 @@ impl MeshPool {
         Ok(id)
     }
 
-    pub(crate) fn replace(&mut self, id: MeshId, data: &MeshData<'_>) -> Result<()> {
-        if !self.meshes.contains_key(&id) {
-            return Err(Error::Unknown(Resource::Mesh(id)));
-        }
-        let built = build(data)?;
-        let entry = self.place(built)?;
-        let previous = self
-            .meshes
-            .insert(id, entry)
-            .expect("the replaced mesh exists");
-        self.retire(previous);
-        self.revision += 1;
-        Ok(())
-    }
-
     pub(crate) fn update(&mut self, id: MeshId, update: &MeshUpdate<'_>) -> Result<()> {
         let Some(entry) = self.meshes.get_mut(&id) else {
             return Err(Error::Unknown(Resource::Mesh(id)));
@@ -224,35 +209,6 @@ impl MeshPool {
             self.edges.retire(span);
         }
         self.revision += 1;
-        Ok(())
-    }
-
-    pub(crate) fn set_edges(&mut self, id: MeshId, submesh: u32, edges: &[[u32; 4]]) -> Result<()> {
-        let Some(entry) = self.meshes.get(&id) else {
-            return Err(Error::Unknown(Resource::Mesh(id)));
-        };
-        let parts = entry.parts.len();
-        if submesh as usize >= parts {
-            return Err(Error::Invalid(format!(
-                "edge submesh {submesh} is out of range for {parts} submeshes"
-            )));
-        }
-        let vertices = entry.vertex_count();
-        if let Some(worst) = edges.iter().flatten().copied().max()
-            && worst >= vertices
-        {
-            return Err(Error::Invalid(format!(
-                "edge vertex {worst} is out of range for {vertices} vertices"
-            )));
-        }
-        let span = self.edges.insert([bytemuck::cast_slice(edges)])?;
-        let entry = self.meshes.get_mut(&id).expect("the mesh was just found");
-        if entry.edges.len() < parts {
-            entry.edges.resize(parts, None);
-        }
-        if let Some(previous) = entry.edges[submesh as usize].replace(span) {
-            self.edges.retire(previous);
-        }
         Ok(())
     }
 

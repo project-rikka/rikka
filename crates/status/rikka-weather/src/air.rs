@@ -35,15 +35,6 @@ pub enum AirQuality {
     Hazardous,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum UvLevel {
-    Low,
-    Moderate,
-    High,
-    VeryHigh,
-    Extreme,
-}
-
 impl Air {
     #[must_use]
     pub fn quality(&self) -> Option<AirQuality> {
@@ -61,19 +52,6 @@ impl AirQuality {
             151..=200 => AirQuality::Unhealthy,
             201..=300 => AirQuality::VeryUnhealthy,
             _ => AirQuality::Hazardous,
-        }
-    }
-}
-
-impl UvLevel {
-    #[must_use]
-    pub fn from_index(index: f32) -> UvLevel {
-        match index.round() as i32 {
-            ..=2 => UvLevel::Low,
-            3..=5 => UvLevel::Moderate,
-            6..=7 => UvLevel::High,
-            8..=10 => UvLevel::VeryHigh,
-            _ => UvLevel::Extreme,
         }
     }
 }

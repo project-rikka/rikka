@@ -62,12 +62,6 @@ impl Registry {
     }
 
     #[must_use]
-    pub fn exporter_named(&self, name: &str) -> Option<&dyn Exporter> {
-        self.exporters()
-            .find(|exporter| exporter.info().name == name)
-    }
-
-    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.importers.is_empty() && self.exporters.is_empty()
     }

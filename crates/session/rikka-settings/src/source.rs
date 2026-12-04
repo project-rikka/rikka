@@ -44,11 +44,6 @@ impl Source {
     pub fn is_locked(self) -> bool {
         matches!(self, Self::Locked(_))
     }
-
-    #[must_use]
-    pub fn is_declared(self) -> bool {
-        matches!(self, Self::Declared(_) | Self::Locked(_))
-    }
 }
 
 impl fmt::Display for Source {

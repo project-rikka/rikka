@@ -223,29 +223,3 @@ fn loose_geometry_is_removed_and_faces_extracted() {
     );
     assert_eq!(part.material_index(0), 7);
 }
-
-#[test]
-fn components_and_uv_islands_follow_connectivity() {
-    let mut mesh = Polymesh::join(&[
-        (&cube(), Mat4::IDENTITY),
-        (&cube(), Mat4::from_translation(Vec3::X * 4.0)),
-    ]);
-    assert_eq!(mesh.point_components().count, 2);
-    assert_eq!(mesh.face_components().count, 2);
-    let uvs: Vec<Vec2> = mesh
-        .corner_verts
-        .iter()
-        .map(|&point| mesh.positions[point as usize].truncate())
-        .collect();
-    mesh.add_uv_map("UVMap", uvs);
-    assert_eq!(
-        mesh.uv_islands("UVMap", false).map(|islands| islands.count),
-        Some(2)
-    );
-    mesh.uv_seams_mut().fill(true);
-    assert_eq!(
-        mesh.uv_islands("UVMap", true).map(|islands| islands.count),
-        Some(12)
-    );
-    assert!(mesh.is_manifold());
-}

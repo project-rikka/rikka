@@ -5,7 +5,6 @@ use rustc_hash::FxHashMap;
 
 use crate::arena::{GpuArena, LaneSpec, Span};
 use crate::error::{Error, Resource, Result};
-use crate::overlay::batch::{OverlayData, OverlayUpdate, check_indices};
 use rikka_gpu::core::device::RenderDevice;
 use rikka_gpu::core::frame_ctx::GpuFrameCtx;
 
@@ -37,7 +36,6 @@ pub(crate) struct OverlayPool {
     vertices: GpuArena<2>,
     indices: GpuArena<1>,
     buffers: FxHashMap<OverlayBufferId, OverlayEntry>,
-    next_id: u64,
 }
 
 impl OverlayPool {
@@ -66,68 +64,7 @@ impl OverlayPool {
                 storage,
             )?,
             buffers: FxHashMap::default(),
-            next_id: 1,
         })
-    }
-
-    pub(crate) fn create(&mut self, data: &OverlayData<'_>) -> Result<OverlayBufferId> {
-        data.validate()?;
-        if data.positions.is_empty() {
-            return Err(Error::Invalid("overlay buffer has no vertices".into()));
-        }
-        let positions: Vec<[f32; 3]> = data.positions.iter().map(|p| p.to_array()).collect();
-        let vertices = self.vertices.insert([
-            bytemuck::cast_slice(&positions),
-            bytemuck::cast_slice(data.colors),
-        ])?;
-        let indices = match self.indices.insert([bytemuck::cast_slice(data.indices)]) {
-            Ok(indices) => indices,
-            Err(error) => {
-                self.vertices.cancel(vertices);
-                return Err(error);
-            }
-        };
-        let id = OverlayBufferId(self.next_id);
-        self.next_id += 1;
-        self.buffers.insert(id, OverlayEntry { vertices, indices });
-        Ok(id)
-    }
-
-    pub(crate) fn update(&mut self, id: OverlayBufferId, update: &OverlayUpdate<'_>) -> Result<()> {
-        let entry = self.entry(id)?;
-        if !update.positions.is_empty()
-            && !update.colors.is_empty()
-            && update.positions.len() != update.colors.len()
-        {
-            return Err(Error::Invalid(
-                "overlay update positions and colors differ in length".into(),
-            ));
-        }
-        let positions: Vec<[f32; 3]> = update.positions.iter().map(|p| p.to_array()).collect();
-        self.vertices.overwrite(
-            POSITIONS,
-            entry.vertices,
-            update.first,
-            bytemuck::cast_slice(&positions),
-        )?;
-        self.vertices.overwrite(
-            COLORS,
-            entry.vertices,
-            update.first,
-            bytemuck::cast_slice(update.colors),
-        )
-    }
-
-    pub(crate) fn update_indices(
-        &mut self,
-        id: OverlayBufferId,
-        first: u32,
-        indices: &[u32],
-    ) -> Result<()> {
-        let entry = self.entry(id)?;
-        check_indices(indices, entry.vertices.count)?;
-        self.indices
-            .overwrite(0, entry.indices, first, bytemuck::cast_slice(indices))
     }
 
     pub(crate) fn destroy(&mut self, id: OverlayBufferId) -> bool {

@@ -82,10 +82,6 @@ impl WebSocket {
         self.send(Message::binary(bytes)).await
     }
 
-    pub async fn send_json<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<()> {
-        self.send(Message::json(value)?).await
-    }
-
     pub async fn ping(&mut self, payload: impl Into<Bytes>) -> Result<()> {
         self.send(Message::Ping(payload.into())).await
     }

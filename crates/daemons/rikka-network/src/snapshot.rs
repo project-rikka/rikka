@@ -2,7 +2,6 @@ use crate::access_point::{AccessPoint, ApMode};
 use crate::active::Active;
 use crate::device::{Device, DeviceId, DeviceKind};
 use crate::profile::Profile;
-use crate::ssid::Ssid;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Connectivity {
@@ -115,15 +114,5 @@ impl Snapshot {
                 .then_with(|| left.ssid.cmp(&right.ssid))
         });
         best
-    }
-
-    #[must_use]
-    pub fn saved_for(&self, ssid: &Ssid) -> Option<&Profile> {
-        self.profiles.iter().find(|profile| {
-            profile
-                .wireless
-                .as_ref()
-                .is_some_and(|wireless| &wireless.ssid == ssid)
-        })
     }
 }

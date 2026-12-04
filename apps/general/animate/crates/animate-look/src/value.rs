@@ -27,11 +27,6 @@ impl Texture {
             filtering: Filtering::default(),
         }
     }
-
-    #[must_use]
-    pub fn is_color(&self) -> bool {
-        self.kind == TextureKind::Colour
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -265,21 +260,6 @@ impl LookValue {
             Self::Asset(_) | Self::Texture(None) => Setting::Texture(None),
             Self::Texture(Some(ref asset)) => Setting::Texture(texture(asset)),
         }
-    }
-
-    #[must_use]
-    pub fn from_setting(setting: &Setting) -> Option<Self> {
-        Some(match setting {
-            Setting::Float(value) => Self::Float(*value),
-            Setting::Vec2(value) => Self::Vec2(value.to_array()),
-            Setting::Vec3(value) => Self::Vec3(value.to_array()),
-            Setting::Vec4(value) => Self::Vec4(value.to_array()),
-            Setting::Int(value) => Self::Int(*value),
-            Setting::UInt(value) => Self::UInt(*value),
-            Setting::Bool(value) => Self::Bool(*value),
-            Setting::Enum(option) => Self::Enum(Name::new(option)),
-            Setting::Texture(_) => return None,
-        })
     }
 }
 

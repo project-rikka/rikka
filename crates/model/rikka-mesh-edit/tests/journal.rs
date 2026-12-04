@@ -1,9 +1,7 @@
 use std::collections::BTreeSet;
 
 use glam::Vec3;
-use rikka_mesh_edit::{
-    EditMesh, Element, ElementId, Flags, LinkedDelimit, SelectAction, SelectMode,
-};
+use rikka_mesh_edit::{EditMesh, ElementId, Flags, SelectAction};
 
 use crate::support::{grid, vert};
 
@@ -58,14 +56,6 @@ fn journal_covers_every_selection_and_position_change() {
             Box::new(|mesh| mesh.select_all(SelectAction::Deselect)),
         ),
         (
-            "linked pick",
-            Box::new(|mesh| {
-                mesh.select_linked_pick(Element::Vert(vert(3)), true, LinkedDelimit::empty())
-            }),
-        ),
-        ("less", Box::new(|mesh| mesh.select_less(true))),
-        ("more", Box::new(|mesh| mesh.select_more(true))),
-        (
             "hide",
             Box::new(|mesh| {
                 mesh.hide_selected(false);
@@ -76,10 +66,6 @@ fn journal_covers_every_selection_and_position_change() {
             Box::new(|mesh| {
                 mesh.reveal(true);
             }),
-        ),
-        (
-            "face mode",
-            Box::new(|mesh| mesh.change_select_mode(SelectMode::FACE, true)),
         ),
         (
             "invert",

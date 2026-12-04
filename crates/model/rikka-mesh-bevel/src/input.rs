@@ -61,23 +61,6 @@ impl BevelInput {
         input
     }
 
-    #[must_use]
-    pub fn from_edges(mesh: &EditMesh, edges: impl IntoIterator<Item = EdgeId>) -> BevelInput {
-        let mut input = BevelInput::default();
-        for edge in edges {
-            input.edges.insert(edge);
-            input.verts.extend(mesh.edge_verts(edge));
-        }
-        input
-    }
-
-    #[must_use]
-    pub fn from_verts(verts: impl IntoIterator<Item = VertId>) -> BevelInput {
-        let mut input = BevelInput::default();
-        input.verts.extend(verts);
-        input
-    }
-
     pub fn from_limit(
         mesh: &EditMesh,
         affect: Affect,

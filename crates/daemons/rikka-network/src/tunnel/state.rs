@@ -85,14 +85,4 @@ impl TunnelState {
             reason: TunnelReason::ConnectionRemoved,
         }
     }
-
-    #[must_use]
-    pub fn is_up(self) -> bool {
-        self.state == ActiveState::Activated
-    }
-
-    #[must_use]
-    pub fn is_down(self) -> bool {
-        self.state == ActiveState::Deactivated
-    }
 }

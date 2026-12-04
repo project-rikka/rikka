@@ -5,8 +5,7 @@ use rikka_mesh_bevel::{
 use rikka_mesh_edit::EditMesh;
 use rikka_polymesh::{BEVEL_WEIGHT_EDGE, BEVEL_WEIGHT_VERT};
 use rikka_test_meshes::{
-    EditOperator, Rng, bounds, corpus, outcome, sample_fixtures, selected_edges, selected_verts,
-    sweep_chains, sweep_edit,
+    EditOperator, Rng, bounds, corpus, outcome, sample_fixtures, sweep_chains, sweep_edit,
 };
 
 const CASES: usize = 32;
@@ -97,22 +96,6 @@ fn operators() -> Vec<(&'static str, EditOperator)> {
             if rng.flip() && !mesh.vertex_groups().is_empty() {
                 input.vertex_group = Some(rng.below(mesh.vertex_groups().len()) as u32);
             }
-            outcome(bevel(mesh, &input, &options))
-        }),
-        ("bevel_edges", |mesh, rng| {
-            let options = BevelOptions {
-                affect: Affect::Edges,
-                ..options(mesh, rng)
-            };
-            let input = BevelInput::from_edges(mesh, selected_edges(mesh).iter());
-            outcome(bevel(mesh, &input, &options))
-        }),
-        ("bevel_verts", |mesh, rng| {
-            let options = BevelOptions {
-                affect: Affect::Vertices,
-                ..options(mesh, rng)
-            };
-            let input = BevelInput::from_verts(selected_verts(mesh).iter());
             outcome(bevel(mesh, &input, &options))
         }),
         ("bevel_limit", |mesh, rng| {

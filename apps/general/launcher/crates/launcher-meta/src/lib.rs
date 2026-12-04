@@ -16,7 +16,7 @@ pub use assets::{AssetIndex, AssetObject, RESOURCES};
 pub use checked::{RelativePath, Sha1};
 pub use coordinate::Coordinate;
 pub use error::{Error, Result};
-pub use fabric::{FABRIC_META, LoaderRelease, loaders_from_json, loaders_url, profile_url};
+pub use fabric::{FABRIC_META, profile_url};
 pub use java::{
     RUNTIME_INDEX, RuntimeDownloads, RuntimeFile, RuntimeIndex, RuntimeManifest, RuntimeName,
     RuntimeRelease,

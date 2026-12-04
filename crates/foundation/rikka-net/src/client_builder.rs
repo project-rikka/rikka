@@ -86,12 +86,6 @@ impl ClientBuilder {
     }
 
     #[must_use]
-    pub fn pool_max_idle_per_host(mut self, connections: usize) -> Self {
-        self.inner = self.inner.pool_max_idle_per_host(connections);
-        self
-    }
-
-    #[must_use]
     pub fn redirect(mut self, redirect: Redirect) -> Self {
         self.inner = self.inner.redirect(redirect.policy());
         self
@@ -129,12 +123,6 @@ impl ClientBuilder {
     #[must_use]
     pub fn https_only(mut self, only: bool) -> Self {
         self.inner = self.inner.https_only(only);
-        self
-    }
-
-    #[must_use]
-    pub fn root_certificate(mut self, certificate: Certificate) -> Self {
-        self.tls.roots.push(certificate);
         self
     }
 

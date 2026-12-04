@@ -200,13 +200,6 @@ objects = "物品"
 symbols = "符号"
 flags = "旗帜"
 
-[shell.emoji.tone]
-plain = "默认"
-light = "较浅肤色"
-medium-light = "中等—较浅肤色"
-medium = "中等肤色"
-medium-dark = "中等—较深肤色"
-dark = "较深肤色"
 [shell.launcher]
 search = "搜索"
 empty = "未找到任何内容"
@@ -237,9 +230,6 @@ command = "运行此命令"
 [shell.launcher.web]
 search = "在网页上搜索"
 open = "打开此地址"
-
-[shell.overview]
-untitled = "未命名窗口"
 
 [shell.notifications]
 waiting = "还有 {count} 条"

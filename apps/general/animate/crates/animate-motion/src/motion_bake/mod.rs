@@ -191,11 +191,6 @@ impl MotionBake {
     }
 
     #[must_use]
-    pub fn is_baked(&self, frame: u32) -> bool {
-        self.frame(frame).is_some()
-    }
-
-    #[must_use]
     pub fn is_complete(&self) -> bool {
         self.chunks.iter().all(|slot| slot.get().is_some())
     }
