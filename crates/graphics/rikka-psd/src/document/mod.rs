@@ -93,13 +93,6 @@ impl Document {
         })
     }
 
-    pub fn linked_files(&self) -> impl Iterator<Item = &crate::info::LinkedFile> {
-        self.info.iter().flat_map(|info| match info {
-            Info::LinkedFiles(files) => files.files.as_slice(),
-            _ => &[],
-        })
-    }
-
     pub fn layer_records(&self) -> Vec<&Layer> {
         let mut out = Vec::new();
         crate::layers::tree::flatten(&self.layers, &mut out);

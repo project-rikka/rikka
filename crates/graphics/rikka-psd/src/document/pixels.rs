@@ -25,14 +25,6 @@ impl Document {
         ColorConverter::new(self)
     }
 
-    pub fn composite_planes(&self) -> Result<Vec<Plane>> {
-        self.composite
-            .planes
-            .iter()
-            .map(|plane| plane.decode(self.width, self.height, self.depth))
-            .collect()
-    }
-
     pub fn composite_plane(&self, index: usize) -> Result<Option<Plane>> {
         self.composite
             .planes

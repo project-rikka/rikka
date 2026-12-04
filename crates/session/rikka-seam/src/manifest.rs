@@ -71,10 +71,6 @@ impl Manifest {
         self.methods.iter().any(|method| method.name() == name)
     }
 
-    pub fn declares_event(&self, name: &str) -> bool {
-        self.declared_event(name).is_some()
-    }
-
     pub(crate) fn validate(&self) -> Result<(), SeamError> {
         if !self.capability.is_valid() {
             return Err(SeamError::InvalidName {

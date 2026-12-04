@@ -6,10 +6,6 @@ use crate::io::{Reader, Writer};
 pub struct MaskFlags(pub u8);
 
 impl MaskFlags {
-    pub fn relative_to_layer(self) -> bool {
-        self.0 & 0x01 != 0
-    }
-
     pub fn disabled(self) -> bool {
         self.0 & 0x02 != 0
     }

@@ -19,16 +19,8 @@ impl Default for LayerFlags {
 }
 
 impl LayerFlags {
-    pub fn transparency_protected(self) -> bool {
-        self.0 & 0x01 != 0
-    }
-
     pub fn hidden(self) -> bool {
         self.0 & 0x02 != 0
-    }
-
-    pub fn pixel_data_irrelevant(self) -> bool {
-        self.0 & 0x08 != 0 && self.0 & 0x10 != 0
     }
 
     fn set(self, bit: u8, on: bool) -> Self {
@@ -104,14 +96,6 @@ impl Layer {
 
     pub fn set_visible(&mut self, visible: bool) {
         self.flags = self.flags.set(0x02, !visible);
-    }
-
-    pub fn transparency_locked(&self) -> bool {
-        self.flags.transparency_protected()
-    }
-
-    pub fn set_transparency_locked(&mut self, locked: bool) {
-        self.flags = self.flags.set(0x01, locked);
     }
 
     pub fn opacity(&self) -> f32 {
@@ -272,12 +256,6 @@ impl Layer {
     ) -> Result<()> {
         self.mask = Some(mask);
         self.set_channel(ChannelId::UserMask, plane, compression)
-    }
-
-    pub fn clear_mask(&mut self) {
-        self.mask = None;
-        self.remove_channel(ChannelId::UserMask);
-        self.remove_channel(ChannelId::RealUserMask);
     }
 }
 

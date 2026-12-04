@@ -109,15 +109,6 @@ impl Connection {
         }
     }
 
-    pub fn try_flush(&self) -> Result<bool> {
-        let flushed = self.io().connection.flush();
-        match flushed {
-            Ok(Flush::Done) => Ok(true),
-            Ok(Flush::Pending) => Ok(false),
-            Err(error) => self.flush_failed(error.into()).map(|()| true),
-        }
-    }
-
     pub fn read(&self) -> Result<usize> {
         let mut reading = self.0.reading.lock();
         while *reading {

@@ -162,10 +162,6 @@ impl Plane {
         &self.samples
     }
 
-    pub fn into_samples(self) -> Samples {
-        self.samples
-    }
-
     pub fn normalized(&self, x: u32, y: u32) -> f32 {
         let index = y as usize * self.width as usize + x as usize;
         match &self.samples {

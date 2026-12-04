@@ -76,10 +76,6 @@ impl Subpath {
             knots,
         }
     }
-
-    pub fn origin_index(&self) -> u32 {
-        u32::from_be_bytes([self.extra[4], self.extra[5], self.extra[6], self.extra[7]])
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

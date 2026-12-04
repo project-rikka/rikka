@@ -74,10 +74,7 @@ impl Unit {
     pub const PERCENT: Unit = Unit(Key(*b"#Prc"));
     pub const PIXELS: Unit = Unit(Key(*b"#Pxl"));
     pub const POINTS: Unit = Unit(Key(*b"#Pnt"));
-    pub const MILLIMETERS: Unit = Unit(Key(*b"#Mlm"));
-    pub const CENTIMETERS: Unit = Unit(Key(*b"RrCm"));
     pub const INCHES: Unit = Unit(Key(*b"RrIn"));
-    pub const PICAS: Unit = Unit(Key(*b"RrPi"));
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -350,13 +347,5 @@ impl Descriptor {
 
     pub fn bytes(&self, key: &str) -> Option<&[u8]> {
         self.get(key)?.as_bytes()
-    }
-
-    pub fn unit_value(&self, key: &str) -> Option<(Unit, f64)> {
-        match self.get(key)? {
-            Value::UnitDouble(unit, value) => Some((*unit, *value)),
-            Value::UnitFloats(unit, values) if !values.is_empty() => Some((*unit, values[0])),
-            other => other.number().map(|value| (Unit::NONE, value)),
-        }
     }
 }

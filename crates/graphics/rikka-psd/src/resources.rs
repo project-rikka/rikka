@@ -12,7 +12,6 @@ pub mod id {
     pub const BACKGROUND_COLOR: u16 = 1010;
     pub const LAYER_STATE: u16 = 1024;
     pub const LAYER_GROUPS: u16 = 1026;
-    pub const IPTC: u16 = 1028;
     pub const GRID_AND_GUIDES: u16 = 1032;
     pub const THUMBNAIL_BGR: u16 = 1033;
     pub const COPYRIGHT: u16 = 1034;
@@ -32,7 +31,6 @@ pub mod id {
     pub const URL_LIST: u16 = 1054;
     pub const VERSION_INFO: u16 = 1057;
     pub const EXIF: u16 = 1058;
-    pub const EXIF_3: u16 = 1059;
     pub const XMP: u16 = 1060;
     pub const CAPTION_DIGEST: u16 = 1061;
     pub const PRINT_SCALE: u16 = 1062;
@@ -51,7 +49,6 @@ pub mod id {
     pub const FIRST_PATH: u16 = 2000;
     pub const LAST_PATH: u16 = 2997;
     pub const WORK_PATH: u16 = 1025;
-    pub const CLIPPING_PATH_NAME: u16 = 2999;
     pub const ORIGIN_PATH: u16 = 3000;
     pub const IMAGE_READY_VARIABLES: u16 = 7000;
     pub const IMAGE_READY_DATA_SETS: u16 = 7001;
@@ -306,14 +303,6 @@ impl Resources {
         match self.get(id::GLOBAL_ALTITUDE)? {
             ResourceData::GlobalAltitude(altitude) => Some(*altitude),
             _ => None,
-        }
-    }
-
-    pub fn alpha_names(&self) -> Vec<String> {
-        match (self.get(id::UNICODE_ALPHA_NAMES), self.get(id::ALPHA_NAMES)) {
-            (Some(ResourceData::UnicodeAlphaNames(names)), _)
-            | (_, Some(ResourceData::AlphaNames(names))) => names.clone(),
-            _ => Vec::new(),
         }
     }
 

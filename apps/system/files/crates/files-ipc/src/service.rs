@@ -1,6 +1,5 @@
 use zbus::blocking::Connection;
 use zbus::fdo::RequestNameFlags;
-use zbus::fdo::RequestNameReply;
 
 use crate::request::{Request, Reveal, Sink};
 use crate::{DESKTOP_NAME, DESKTOP_PATH};
@@ -8,14 +7,6 @@ use crate::{DESKTOP_NAME, DESKTOP_PATH};
 #[derive(Debug)]
 pub struct Service {
     _connection: Connection,
-    desktop_name: bool,
-}
-
-impl Service {
-    #[must_use]
-    pub fn is_desktop_file_manager(&self) -> bool {
-        self.desktop_name
-    }
 }
 
 pub fn start(sink: Sink) -> zbus::Result<Service> {
@@ -23,14 +14,10 @@ pub fn start(sink: Sink) -> zbus::Result<Service> {
     connection
         .object_server()
         .at(DESKTOP_PATH, FileManager1 { sink })?;
-    let desktop_name = connection
-        .request_name_with_flags(DESKTOP_NAME, RequestNameFlags::DoNotQueue.into())
-        .map(|reply| reply == RequestNameReply::PrimaryOwner)
-        .unwrap_or(false);
+    let _ = connection.request_name_with_flags(DESKTOP_NAME, RequestNameFlags::DoNotQueue.into());
 
     Ok(Service {
         _connection: connection,
-        desktop_name,
     })
 }
 
