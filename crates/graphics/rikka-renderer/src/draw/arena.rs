@@ -7,6 +7,8 @@ use crate::draw::instance::GpuInstance;
 
 const KEEP_CHANGES: u64 = 64;
 
+const COMPACT_HEADROOM_SHARE: usize = 4;
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Change {
     pub version: u64,
@@ -191,6 +193,15 @@ impl Arena {
         }
     }
 
+    pub(crate) fn relocate(&mut self, current: Span) -> Span {
+        let first = self.data.len() as u32;
+        let at = current.first as usize;
+        self.data.extend_from_within(at..at + current.room as usize);
+        self.ledger.note(first, current.room);
+        self.clear(current);
+        Span { first, ..current }
+    }
+
     pub(crate) fn clear(&mut self, current: Span) -> Span {
         let at = current.first as usize;
         let drawn = &mut self.data[at..at + current.count as usize];
@@ -207,7 +218,8 @@ impl Arena {
     }
 
     pub(crate) fn compact<'a>(&mut self, spans: impl Iterator<Item = &'a mut Span>) {
-        let mut data = Vec::with_capacity(self.used as usize);
+        let used = self.used as usize;
+        let mut data = Vec::with_capacity(used + used / COMPACT_HEADROOM_SHARE);
         let mut moves: Vec<Move> = Vec::new();
         for span in spans {
             let at = span.first as usize;

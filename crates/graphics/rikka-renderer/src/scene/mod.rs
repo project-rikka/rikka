@@ -13,7 +13,7 @@ mod tree;
 
 pub use audience::{Audience, Viewer};
 pub(crate) use backdrop_caches::FrameBackdrops;
-pub(crate) use dirt::{BOUNDS, CONTENT, Changes, Dirt, LAYER, MOVED, NEW, SHIFTED, SHOWN};
+pub(crate) use dirt::{BOUNDS, CONTENT, Changes, Dirt, LAYER, MOVED, NEW, RANKED, SHIFTED, SHOWN};
 pub use edit::NodeEdit;
 pub use frame::SceneFrame;
 pub use image_source::ImageSource;

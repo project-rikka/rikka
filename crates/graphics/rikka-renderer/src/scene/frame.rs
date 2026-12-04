@@ -5,7 +5,7 @@ use rustc_hash::FxHashSet;
 
 use crate::fx::PostEffect;
 use crate::scene::damage::ViewerPending;
-use crate::scene::dirt::{BOUNDS, CONTENT, Dirt, NEW, ORDER, Reset, SHIFTED};
+use crate::scene::dirt::{BOUNDS, CONTENT, Dirt, NEW, ORDER, RANKED, Reset, SHIFTED};
 use crate::scene::node::{GroupClip, GroupId, LayerId, Node, NodeId};
 use crate::scene::scene_impl::{Scene, texture_of};
 
@@ -79,7 +79,7 @@ impl Scene {
             let Some(node) = self.nodes.get_mut(id.index, id.generation) else {
                 continue;
             };
-            let dirt = std::mem::take(&mut node.dirt) & !SHIFTED;
+            let dirt = std::mem::take(&mut node.dirt) & !(SHIFTED | RANKED);
             if dirt != 0 {
                 into.nodes.push((*id, dirt, node.clone()));
             }

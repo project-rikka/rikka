@@ -155,6 +155,7 @@ impl RetainedBatch {
         };
         let host = host.unwrap_or(0);
         self.chunks.insert(at, chunk);
+        self.reindex_from(at);
         for (index, segment) in self.segments.iter_mut().enumerate() {
             if let Segment::Draw { first, count } = segment {
                 match index == host {
@@ -164,7 +165,6 @@ impl RetainedBatch {
                 }
             }
         }
-        self.reindex();
         true
     }
 

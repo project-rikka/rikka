@@ -11,6 +11,7 @@ pub(crate) const NEW: Dirt = 32;
 pub(crate) const SHIFTED: Dirt = 64;
 pub(crate) const SHOWN: Dirt = 128;
 pub(crate) const MOVED: Dirt = 256;
+pub(crate) const RANKED: Dirt = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Reset {

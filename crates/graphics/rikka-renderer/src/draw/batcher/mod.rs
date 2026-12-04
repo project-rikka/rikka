@@ -31,6 +31,7 @@ pub(crate) struct Batcher {
     stale: Vec<u32>,
     dropped: Vec<AtlasKey>,
     arrivals: Vec<NodeId>,
+    lifted: bool,
     reframed: Vec<NodeId>,
     vacated: Vec<Span>,
     rows: Vec<(f32, f32, bool)>,
