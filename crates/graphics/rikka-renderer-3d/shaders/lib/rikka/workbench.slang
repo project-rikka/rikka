@@ -49,17 +49,19 @@ struct RikkaStudio {
 
 RikkaStudio rikka_studio(RikkaFrameRef frame) {
     RikkaStudio studio;
-    if (frame.editor != 0ul && rikka_editor(frame).studio != 0u) {
+    if (frame.editor != 0ul) {
         RikkaEditorRef editor = rikka_editor(frame);
-        studio.ambient = editor.ambient.xyz;
-        for (uint k = 0u; k < RIKKA_STUDIO_LIGHTS; k++) {
-            RikkaStudioLight light = editor.lights[k];
-            studio.directions[k] = light.direction.xyz;
-            studio.diffuse[k] = light.diffuse.xyz;
-            studio.specular[k] = light.specular.xyz;
-            studio.wrap[k] = light.diffuse.w;
+        if (editor.studio != 0u) {
+            studio.ambient = editor.ambient.xyz;
+            for (uint k = 0u; k < RIKKA_STUDIO_LIGHTS; k++) {
+                RikkaStudioLight light = editor.lights[k];
+                studio.directions[k] = light.direction.xyz;
+                studio.diffuse[k] = light.diffuse.xyz;
+                studio.specular[k] = light.specular.xyz;
+                studio.wrap[k] = light.diffuse.w;
+            }
+            return studio;
         }
-        return studio;
     }
     studio.ambient = RIKKA_STUDIO_AMBIENT;
     for (uint k = 0u; k < RIKKA_STUDIO_LIGHTS; k++) {

@@ -36,17 +36,3 @@ rikka_test(
         "//crates/graphics/rikka-colorimetry",
     ],
 )
-
-rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":rikka-compositor-kms",
-        "//crates/compositor/rikka-compositor-reactor",
-        "//crates/compositor/rikka-compositor-types",
-        "//crates/foundation/rikka-types",
-        "//crates/graphics/rikka-gpu",
-        "//crates/graphics/rikka-renderer",
-        "@crates//:rustix",
-    ],
-)

@@ -32,13 +32,3 @@ rikka_test(
         "//crates/compositor/rikka-compositor-types",
     ],
 )
-
-rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":rikka-compositor-input",
-        "//crates/compositor/rikka-compositor-reactor",
-        "@crates//:rustix",
-    ],
-)

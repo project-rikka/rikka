@@ -2,6 +2,7 @@ mod color;
 mod compute;
 mod external;
 mod glyphs;
+mod pipeline_cache;
 mod readback;
 mod rows;
 mod scene;

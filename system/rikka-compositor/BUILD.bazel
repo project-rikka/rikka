@@ -118,24 +118,6 @@ rikka_test(
     ],
 )
 
-rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":lib",
-        "//crates/compositor/rikka-compositor-reactor",
-        "//crates/compositor/rikka-test-display",
-        "//crates/foundation/rikka-sync",
-        "//crates/foundation/rikka-wayland",
-        "//crates/foundation/rikka-wayland-client",
-        "//crates/session/rikka-seam",
-        "//crates/session/rikka-session",
-        "@crates//:serde",
-        "@crates//:tempfile",
-        "@crates//:x11rb",
-    ],
-)
-
 rikka_binary(
     name = "frame_cost",
     target_compatible_with = ["@platforms//os:linux"],

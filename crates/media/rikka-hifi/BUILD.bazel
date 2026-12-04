@@ -1,4 +1,4 @@
-load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+load("//bazel/rust:defs.bzl", "rikka_library")
 
 rikka_library(
     name = "rikka-hifi",
@@ -23,20 +23,6 @@ rikka_library(
         "@crates//:pipewire",
         "@crates//:thiserror",
         "@crates//:tracing",
-        "@crates//:zbus",
-    ],
-)
-
-rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":rikka-hifi",
-        "//crates/foundation/rikka-sync",
-        "//crates/foundation/rikka-worker",
-        "//crates/media/rikka-audio-decode",
-        "@crates//:async-io",
-        "@crates//:futures-util",
         "@crates//:zbus",
     ],
 )

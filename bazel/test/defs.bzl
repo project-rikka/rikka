@@ -2,7 +2,7 @@
 
 load("@nix//:paths.bzl", "NIX")
 load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect", "rustfmt_aspect")
-load("//bazel/platforms:defs.bzl", "LANGUAGES")
+load("//bazel/platforms:defs.bzl", "GRAPHICS", "LANGUAGES")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 
 LIBTEST = "libtest"
@@ -10,6 +10,12 @@ LIBTEST = "libtest"
 PROGRAM = "program"
 
 _LINT_GROUPS = ["clippy_checks", "clippy_output", "rustfmt_checks"]
+
+_GRAPHICS_TAG = "gpu"
+
+_RASTERIZER_THREADS = 2
+
+_GRAPHICS_MEMORY = "16GB"
 
 def _hermetic_test_impl(ctx):
     binary = ctx.attr.binary[DefaultInfo]
@@ -23,7 +29,9 @@ def _hermetic_test_impl(ctx):
             "{binary}": executable.short_path,
             "{fontconfig_file}": NIX["fontconfig_file"],
             "{jobs}": str(ctx.attr.jobs),
+            "{lavapipe}": NIX["lavapipe"] if ctx.attr.graphics else "",
             "{limit}": str(ctx.attr.limit),
+            "{rasterizer_threads}": str(_RASTERIZER_THREADS),
             "{path}": NIX["language_path"] if ctx.attr.languages else NIX["path"],
             "{runner}": ctx.attr.runner,
             "{ssl_cert_file}": NIX["ssl_cert_file"],
@@ -56,7 +64,8 @@ _hermetic_test = rule(
     `limit` seconds, up to `jobs` at once, in one test action; the `program` runner runs the binary
     once. Test arguments reach the binary, and its environment is the binary's own. A Rust binary's
     clippy and rustfmt checks are the launcher's own output groups, so `--config=check` lints it
-    through the launcher.
+    through the launcher. A `graphics` program sees only lavapipe, the pinned Mesa's software Vulkan
+    driver, unless `RIKKA_TEST_GPU=system` hands it this machine's drivers.
     """,
     attrs = {
         "binary": attr.label(
@@ -65,6 +74,7 @@ _hermetic_test = rule(
             executable = True,
             mandatory = True,
         ),
+        "graphics": attr.bool(doc = "Whether the program needs a Vulkan device."),
         "jobs": attr.int(default = 1, doc = "Tests that run at once."),
         "languages": attr.bool(doc = "Whether the program needs the language toolchains on `PATH`."),
         "limit": attr.int(default = 60, doc = "Seconds each test may take."),
@@ -73,25 +83,44 @@ _hermetic_test = rule(
     },
 )
 
-def hermetic_test(name, languages = False, large = False, **kwargs):
+def hermetic_test(name, languages = False, graphics = False, large = False, jobs = 1, tags = [], **kwargs):
     """The hermetic launcher of a test program; tests run only on Linux.
 
     A test action never shards: Bazel runs the whole program as one remote action, which pays one
-    runner start instead of one per shard.
+    runner start instead of one per shard. It reserves a CPU per test that runs at once, and a
+    `graphics` program also the threads of each test's software rasterizer and the memory its
+    pipelines take.
 
     Args:
         name: target name.
         languages: whether the program runs on the language toolchains.
+        graphics: whether the program needs a Vulkan device; it runs on the graphics executors
+            against lavapipe.
         large: the program is heavy (oracle sweeps, long simulations, exhaustive corpora); it runs
             only with `--config=full`.
+        jobs: tests that run at once.
+        tags: the launcher's tags.
         **kwargs: passed to the launcher rule.
     """
+    platform = GRAPHICS if graphics else LANGUAGES if languages else []
+    cpus = jobs * (_RASTERIZER_THREADS if graphics else 1)
+    resources = {}
+    if cpus > 1:
+        tags = tags + ["cpu:%d" % cpus]
+        resources["EstimatedCPU"] = str(cpus)
+    if graphics:
+        tags = tags + [_GRAPHICS_TAG]
+        resources["EstimatedMemory"] = _GRAPHICS_MEMORY
     _hermetic_test(
         name = name,
+        graphics = graphics,
+        jobs = jobs,
         languages = languages,
         size = "large" if large else "medium",
-        exec_compatible_with = LANGUAGES if languages else [],
-        exec_group_compatible_with = {"test": LANGUAGES} if languages else {},
+        tags = tags,
+        exec_compatible_with = platform,
+        exec_group_compatible_with = {"test": platform} if platform else {},
+        exec_properties = resources,
         target_compatible_with = ["@platforms//os:linux"] + kwargs.pop("target_compatible_with", []),
         **kwargs
     )

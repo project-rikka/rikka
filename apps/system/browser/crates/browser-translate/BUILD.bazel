@@ -35,10 +35,9 @@ rikka_test(
 )
 
 rikka_test(
-    name = "machine",
+    name = "gecko",
     compile_data = ["tests/fixtures/readme.html"],
     gecko = True,
-    machine = True,
     deps = [
         ":browser-translate",
         "//crates/foundation/rikka-languages",

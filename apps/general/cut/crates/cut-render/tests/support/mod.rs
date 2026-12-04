@@ -1,8 +1,3 @@
-#![allow(
-    dead_code,
-    reason = "the test and machine binaries each use part of the shared setup"
-)]
-
 use rikka_sync::{Mutex, MutexGuard};
 use std::path::Path;
 use std::sync::Arc;
@@ -10,8 +5,8 @@ use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::{Duration, Instant};
 
 use cut_project::{
-    Area, Art, ClipId, Edit, Graphic, Item, Media, Picture as Shot, Project, Rate, Region,
-    Shot as View, Viewpoint,
+    Art, ClipId, Edit, Graphic, Item, Media, Picture as Shot, Project, Rate, Region, Shot as View,
+    Viewpoint,
 };
 use cut_render::{Composite, Compositor, FrameInputs, Request};
 use rikka_effects::{Effect, Kind};
@@ -113,17 +108,6 @@ pub(crate) fn square(side: f32, fill: Color) -> Graphic {
             outline: None,
         },
     })
-}
-
-pub(crate) fn band(width: f32, height: f32) -> Region {
-    Region {
-        area: Area::Shape {
-            shape: Shape::Rectangle { radius: 0.0 },
-            width,
-            height,
-        },
-        ..Region::whole()
-    }
 }
 
 pub(crate) fn insert(project: &Project, item: impl Into<Item>, layer: usize) -> (Project, ClipId) {
@@ -238,11 +222,6 @@ impl Oracle {
             local,
             scale,
         }
-    }
-
-    pub(crate) fn pixel(&self, local: Point) -> (u32, u32) {
-        let at = self.shot.projection.map(local).expect("a seen point") * self.scale;
-        (at.x as u32, at.y as u32)
     }
 
     pub(crate) fn tally(

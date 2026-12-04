@@ -40,7 +40,7 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for image in rbe-image rbe-cross-image rbe-languages-image rbe-gecko-image; do
+          for image in rbe-image rbe-cross-image rbe-languages-image rbe-graphics-image rbe-gecko-image; do
             reference="$(nix eval --raw ".#$image.imageName"):$(nix eval --raw ".#$image.imageTag")"
             if nix run nixpkgs#skopeo -- inspect --creds "${{ github.actor }}:$REGISTRY_TOKEN" \
                 "docker://$reference" > /dev/null 2>&1; then

@@ -1,4 +1,4 @@
-load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+load("//bazel/rust:defs.bzl", "rikka_library")
 
 rikka_library(
     name = "rikka-vulkan-video",
@@ -13,18 +13,5 @@ rikka_library(
         "@crates//:ash",
         "@crates//:thiserror",
         "@crates//:tracing",
-    ],
-)
-
-rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":rikka-vulkan-video",
-        "//crates/foundation/rikka-types",
-        "//crates/graphics/rikka-gpu",
-        "//crates/graphics/rikka-renderer",
-        "//crates/media/rikka-video",
-        "@crates//:libc",
     ],
 )

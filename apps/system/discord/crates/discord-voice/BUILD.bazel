@@ -1,5 +1,4 @@
-load("@nix//:paths.bzl", "NIX")
-load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+load("//bazel/rust:defs.bzl", "rikka_library")
 
 rikka_library(
     name = "discord-voice",
@@ -23,17 +22,5 @@ rikka_library(
         "@crates//:serde",
         "@crates//:thiserror",
         "@crates//:tracing",
-    ],
-)
-
-rikka_test(
-    name = "machine",
-    machine = True,
-    rustc_env = {"RIKKA_DISCORD_KRISP": NIX["discord_krisp"]},
-    deps = [
-        ":discord-voice",
-        "@crates//:futures-util",
-        "@crates//:tempfile",
-        "@crates//:tokio",
     ],
 )

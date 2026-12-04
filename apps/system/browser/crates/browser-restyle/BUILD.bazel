@@ -17,9 +17,8 @@ rikka_library(
 )
 
 rikka_test(
-    name = "machine",
+    name = "gecko",
     gecko = True,
-    machine = True,
     deps = [
         ":browser-restyle",
         "//crates/foundation/rikka-types",

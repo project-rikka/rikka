@@ -11,7 +11,7 @@ needs_this_machine() {
     esac
     for argument in "$@"; do
         case "$argument" in
-            --config=full | --config=machine | --config=bench | --config=local | --config=cache) return 0 ;;
+            --config=gpu | --config=bench | --config=local | --config=cache) return 0 ;;
             --remote_download_* | --profile=* | --*_file=* | --run_under=*) return 0 ;;
         esac
     done
