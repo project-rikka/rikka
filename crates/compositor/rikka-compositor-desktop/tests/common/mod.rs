@@ -32,6 +32,29 @@ pub(crate) fn under(world: &World, x: f64, y: f64, around: SceneLayers) -> Optio
         .map(|under| under.target)
 }
 
+pub(crate) fn drawn_hit(world: &World, x: f64, y: f64, around: SceneLayers) -> Option<Target> {
+    let at = point(x, y);
+    let output = world.desktop.output_at(at)?;
+    world
+        .drawn(output, around)
+        .into_iter()
+        .rev()
+        .find_map(|drawn| {
+            let Drawn::Surface {
+                target,
+                root,
+                location,
+            } = drawn
+            else {
+                return None;
+            };
+            world
+                .trees
+                .surface_under(root, at - location.to_f64())
+                .map(|_| target)
+        })
+}
+
 pub(crate) fn layer_state(
     level: Level,
     anchor: Anchor,

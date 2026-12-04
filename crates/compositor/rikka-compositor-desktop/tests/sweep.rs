@@ -1,31 +1,8 @@
-use crate::common::{World, layer_state, point, rect, under};
-use rikka_compositor_desktop::{Drawn, SceneLayers, SurfaceTrees, Target};
+use crate::common::{World, drawn_hit, layer_state, rect, under};
+use rikka_compositor_desktop::{SceneLayers, Target};
 use rikka_compositor_protocols::zwlr_layer_shell_v1::Layer as Level;
 use rikka_compositor_protocols::zwlr_layer_surface_v1::Anchor;
 use rikka_compositor_shell::PopupParent;
-
-fn drawn_hit(world: &World, x: f64, y: f64, around: SceneLayers) -> Option<Target> {
-    let at = point(x, y);
-    let output = world.desktop.output_at(at)?;
-    world
-        .drawn(output, around)
-        .into_iter()
-        .rev()
-        .find_map(|drawn| {
-            let Drawn::Surface {
-                target,
-                root,
-                location,
-            } = drawn
-            else {
-                return None;
-            };
-            world
-                .trees
-                .surface_under(root, at - location.to_f64())
-                .map(|_| target)
-        })
-}
 
 #[test]
 fn hit_test_follows_draw_order() {
