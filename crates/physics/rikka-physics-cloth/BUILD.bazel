@@ -23,28 +23,12 @@ rikka_library(
 
 rikka_test(
     name = "main",
-    gpu = True,
-    limit = 300,
-    shared = True,
-    deps = [
-        ":rikka-physics-cloth",
-        "//crates/foundation/rikka-sync",
-        "//crates/graphics/rikka-gpu",
-        "//crates/model/rikka-model-core",
-        "//crates/physics/rikka-physics-tailor",
-        "@crates//:glam",
-        "@crates//:tracing-subscriber",
-    ],
-)
-
-rikka_test(
-    name = "machine",
     compile_data = [
         "//crates/model/rikka-mmd:assets/mmd/miku.pmx",
         "//crates/model/rikka-mmd:assets/mmd/motion.vmd",
     ],
+    gpu = True,
     limit = 300,
-    machine = True,
     shared = True,
     deps = [
         ":rikka-physics-cloth",
