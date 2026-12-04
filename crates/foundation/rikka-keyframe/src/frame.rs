@@ -24,7 +24,7 @@ impl Frame for u32 {
     }
 
     fn offset(self, by: i64) -> Self {
-        u32::try_from((i64::from(self) + by).max(0)).unwrap_or(u32::MAX)
+        u32::try_from(i64::from(self).saturating_add(by).max(0)).unwrap_or(u32::MAX)
     }
 }
 
