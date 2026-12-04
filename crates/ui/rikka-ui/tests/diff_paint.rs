@@ -1,14 +1,15 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use rikka_renderer::{Scene, SceneFrame};
 use rikka_test_property::{Property, Source};
 use rikka_theme::Theme;
-use rikka_types::{Color, Modifiers, Point, Rect, ScrollDelta, Size, WindowView};
+use rikka_types::{Color, Modifiers, Point, PointerButton, Rect, ScrollDelta, Size, WindowView};
 use rikka_ui::{
-    Axis, Behavior, Element, Event, EventCtx, Layout, Length, PaintCtx, Quad, Rendering,
-    ScrollSource, State, TextRun, TypedUi, View, Widget, can_retain, stats,
+    Axis, Behavior, Element, Event, EventCtx, Layout, Length, NodeHandle, PaintCtx, Quad,
+    Rendering, ScrollSource, State, TextRun, TypedUi, View, Widget, can_retain, stats,
 };
 
 const VIEW: Size = Size::new(200.0, 150.0);
@@ -455,6 +456,311 @@ fn changed_hosted_outputs_always_produce_a_frame() {
             }
             scene.take_frame(&mut frame);
             presented = current;
+        }
+    });
+}
+
+const LINES: usize = 70;
+
+const LINE_CELLS: usize = 3;
+
+const FIXED_LINE: f32 = 72.0;
+
+#[derive(Clone, Debug)]
+struct Model {
+    fixed: Vec<bool>,
+    heights: Vec<Vec<u8>>,
+    tints: Vec<[u8; LINE_CELLS]>,
+    scroll: u16,
+}
+
+#[derive(Debug, Default)]
+struct Live {
+    model: Option<Model>,
+    cells: HashMap<(usize, usize), NodeHandle>,
+    lines: HashMap<usize, NodeHandle>,
+    pane: Option<NodeHandle>,
+    hits: Vec<(usize, usize)>,
+}
+
+impl Live {
+    fn model(&self) -> &Model {
+        self.model.as_ref().expect("live model")
+    }
+}
+
+type Shared = Rc<RefCell<Live>>;
+
+struct Pane(Shared);
+
+impl Widget for Pane {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        Layout::column()
+            .scrolling(Axis::Vertical)
+            .size(Length::FILL, Length::FILL)
+    }
+
+    fn behavior(&self, (): &()) -> Behavior {
+        Behavior::CLIPS
+    }
+
+    fn paint(&self, (): &mut (), ctx: &mut PaintCtx<'_>) {
+        self.0.borrow_mut().pane = Some(ctx.handle());
+    }
+
+    fn children_offset(&self, (): &(), _bounds: Rect, _content: Size) -> Point {
+        Point::new(0.0, -f32::from(self.0.borrow().model().scroll))
+    }
+}
+
+#[derive(Widget)]
+struct Line {
+    line: usize,
+    live: Shared,
+}
+
+impl Widget for Line {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        match self.live.borrow().model().fixed[self.line] {
+            true => Layout::column().size(Length::px(VIEW.width), Length::px(FIXED_LINE)),
+            false => Layout::column().width(Length::FILL),
+        }
+    }
+
+    fn build(&self, (): &mut ()) -> Vec<Element> {
+        let mut live = self.live.borrow_mut();
+        live.lines.insert(self.line, NodeHandle::current());
+        live.model().heights[self.line]
+            .iter()
+            .enumerate()
+            .map(|(index, &height)| {
+                Element::new(Mark {
+                    line: self.line,
+                    index,
+                    height,
+                    live: Rc::clone(&self.live),
+                })
+            })
+            .collect()
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.line == other.line && Rc::ptr_eq(&self.live, &other.live)
+    }
+}
+
+#[derive(Widget)]
+struct Mark {
+    line: usize,
+    index: usize,
+    height: u8,
+    live: Shared,
+}
+
+impl Widget for Mark {
+    type State = ();
+
+    fn layout(&self) -> Layout {
+        Layout::row()
+            .size(Length::FILL, Length::px(f32::from(self.height)))
+            .shrink(0.0)
+    }
+
+    fn paint(&self, (): &mut (), ctx: &mut PaintCtx<'_>) {
+        let mut live = self.live.borrow_mut();
+        live.cells.insert((self.line, self.index), ctx.handle());
+        let tint = live.model().tints[self.line][self.index];
+        let bounds = ctx.bounds();
+        let ink = Rect::new(bounds.x(), bounds.y(), f32::from(tint), bounds.height());
+        ctx.draw_quad(Quad::new(ink).fill(Color::WHITE));
+    }
+
+    fn event(&self, (): &mut (), event: &Event, _ctx: &mut EventCtx<'_>) {
+        if let Event::PointerPressed { .. } = event {
+            self.live.borrow_mut().hits.push((self.line, self.index));
+        }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        (self.line, self.index, self.height) == (other.line, other.index, other.height)
+            && Rc::ptr_eq(&self.live, &other.live)
+    }
+}
+
+#[derive(State)]
+struct Lines {
+    live: Shared,
+}
+
+fn lines(lines: &Lines) -> Element {
+    let column = Column(
+        (0..LINES)
+            .map(|line| {
+                Line {
+                    line,
+                    live: Rc::clone(&lines.live),
+                }
+                .build()
+            })
+            .collect(),
+    );
+    Element::with_children(Pane(Rc::clone(&lines.live)), vec![column.build()])
+}
+
+#[derive(Debug)]
+enum Step {
+    Tint { line: usize, index: usize, tint: u8 },
+    Reshape { line: usize, heights: Vec<u8> },
+    Scroll { to: u16 },
+}
+
+#[derive(Debug)]
+struct Session {
+    model: Model,
+    steps: Vec<(Step, Point)>,
+}
+
+fn heights(source: &mut Source) -> Vec<u8> {
+    source.vec(0..=LINE_CELLS, |source| source.int(0..=24u8))
+}
+
+fn session(source: &mut Source) -> Session {
+    let model = Model {
+        fixed: (0..LINES).map(|_| source.chance(0.3)).collect(),
+        heights: (0..LINES).map(|_| heights(source)).collect(),
+        tints: (0..LINES)
+            .map(|_| [(); LINE_CELLS].map(|()| source.int(1..=60u8)))
+            .collect(),
+        scroll: 0,
+    };
+    let steps = source.vec(1..=16, |source| {
+        let line = source.below(LINES);
+        let step = match source.below(3) {
+            0 => Step::Tint {
+                line,
+                index: source.below(LINE_CELLS),
+                tint: source.int(1..=60u8),
+            },
+            1 => Step::Reshape {
+                line,
+                heights: heights(source),
+            },
+            _ => Step::Scroll {
+                to: source.int(0..=1_600u16),
+            },
+        };
+        let probe = Point::new(
+            f32::from(source.int(0..=VIEW.width as u16)),
+            f32::from(source.int(0..=VIEW.height as u16)),
+        );
+        (step, probe)
+    });
+    Session { model, steps }
+}
+
+fn open_lines(model: &Model, now: Instant) -> (TypedUi<Lines>, Shared, Scene) {
+    let live = Rc::new(RefCell::new(Live {
+        model: Some(model.clone()),
+        ..Live::default()
+    }));
+    let mut ui = TypedUi::new(
+        Lines {
+            live: Rc::clone(&live),
+        },
+        lines,
+        Theme::dark(),
+    );
+    ui.set_viewport(VIEW, 1.0);
+    let mut scene = Scene::new();
+    ui.render(Rendering::new(&mut scene).with_time(now));
+    (ui, live, scene)
+}
+
+fn take(live: &Shared, step: &Step) {
+    let mut live = live.borrow_mut();
+    let Live {
+        model,
+        cells,
+        lines,
+        pane,
+        ..
+    } = &mut *live;
+    let model = model.as_mut().expect("live model");
+    match *step {
+        Step::Tint { line, index, tint } => {
+            if index < model.heights[line].len() {
+                model.tints[line][index] = tint;
+                if let Some(handle) = cells.get(&(line, index)) {
+                    handle.repaint();
+                }
+            }
+        }
+        Step::Reshape { line, ref heights } => {
+            model.heights[line].clone_from(heights);
+            lines[&line].rebuild();
+        }
+        Step::Scroll { to } => {
+            model.scroll = to;
+            pane.as_ref().expect("pane painted").repaint();
+        }
+    }
+}
+
+fn press(ui: &mut TypedUi<Lines>, live: &Shared, position: Point) -> Vec<(usize, usize)> {
+    let (button, modifiers) = (PointerButton::Primary, Modifiers::NONE);
+    ui.handle_event(Event::PointerPressed {
+        position,
+        button,
+        modifiers,
+    });
+    ui.handle_event(Event::PointerReleased {
+        position,
+        button,
+        modifiers,
+    });
+    std::mem::take(&mut live.borrow_mut().hits)
+}
+
+fn shown(dump: &str) -> String {
+    let mut shown = String::new();
+    let mut culled_at = None;
+    for line in dump.lines() {
+        let depth = line.len() - line.trim_start().len();
+        if culled_at.is_some_and(|culled| depth > culled) {
+            continue;
+        }
+        culled_at = line.ends_with(" culled").then_some(depth);
+        shown.push_str(line);
+        shown.push('\n');
+    }
+    shown
+}
+
+#[test]
+fn incremental_frames_match_a_fresh_ui() {
+    Property::new().check(session, |session| {
+        let mut now = Instant::now();
+        let (mut ui, live, mut scene) = open_lines(&session.model, now);
+        for (at, (step, probe)) in session.steps.iter().enumerate() {
+            take(&live, step);
+            now += Duration::from_millis(16);
+            ui.render(Rendering::new(&mut scene).with_time(now));
+            let model = live.borrow().model().clone();
+            let (mut fresh, fresh_live, _) = open_lines(&model, now);
+            assert_eq!(
+                shown(&ui.dump()),
+                shown(&fresh.dump()),
+                "step {at} ({step:?}) left the incremental frame unlike a fresh one"
+            );
+            assert_eq!(
+                press(&mut ui, &live, *probe),
+                press(&mut fresh, &fresh_live, *probe),
+                "step {at} ({step:?}) hit unlike a fresh frame at {probe:?}"
+            );
         }
     });
 }
