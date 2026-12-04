@@ -24,11 +24,6 @@ impl ContactsClient {
     }
 
     #[must_use]
-    pub fn cached_contact(&self, id: &ContactId) -> Option<Contact> {
-        self.cache()?.get(&CONTACTS, id.as_str())
-    }
-
-    #[must_use]
     pub fn cached_book(&self) -> Option<ContactBook> {
         let cache = self.cache()?;
         let contacts = cache.values(&CONTACTS);

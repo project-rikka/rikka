@@ -162,15 +162,6 @@ impl ContactBook {
         self.emails.values()
     }
 
-    pub fn emails_for<'a>(
-        &'a self,
-        contact: &'a ContactId,
-    ) -> impl Iterator<Item = &'a ContactEmail> + 'a {
-        self.emails
-            .values()
-            .filter(move |email| email.contact_id() == contact)
-    }
-
     #[must_use]
     pub fn group(&self, id: &GroupId) -> Option<&ContactGroup> {
         self.groups.get(id)

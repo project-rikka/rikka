@@ -201,11 +201,6 @@ impl ApiKeys {
     }
 
     #[must_use]
-    pub fn is_catch_all(&self) -> bool {
-        self.catch_all
-    }
-
-    #[must_use]
     pub fn warnings(&self) -> &[String] {
         &self.warnings
     }

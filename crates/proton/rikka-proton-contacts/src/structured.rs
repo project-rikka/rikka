@@ -1,8 +1,5 @@
 use crate::property::Property;
 
-const N: &str = "N";
-const ADR: &str = "ADR";
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StructuredName {
     pub family: Vec<String>,
@@ -23,20 +20,6 @@ impl StructuredName {
             prefixes: components.next().unwrap_or_default(),
             suffixes: components.next().unwrap_or_default(),
         }
-    }
-
-    #[must_use]
-    pub fn to_property(&self) -> Property {
-        Property::structured(
-            N,
-            &[
-                self.family.clone(),
-                self.given.clone(),
-                self.additional.clone(),
-                self.prefixes.clone(),
-                self.suffixes.clone(),
-            ],
-        )
     }
 
     #[must_use]
@@ -79,26 +62,6 @@ impl PostalAddress {
             postal_code: components.next().unwrap_or_default(),
             country: components.next().unwrap_or_default(),
             types: property.types(),
-        }
-    }
-
-    #[must_use]
-    pub fn to_property(&self) -> Property {
-        let property = Property::structured(
-            ADR,
-            &[
-                vec![self.post_office_box.as_str()],
-                vec![self.extended.as_str()],
-                vec![self.street.as_str()],
-                vec![self.locality.as_str()],
-                vec![self.region.as_str()],
-                vec![self.postal_code.as_str()],
-                vec![self.country.as_str()],
-            ],
-        );
-        match self.types.is_empty() {
-            true => property,
-            false => property.with_types(self.types.iter().cloned()),
         }
     }
 

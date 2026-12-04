@@ -51,11 +51,6 @@ impl ContactGroup {
     }
 
     #[must_use]
-    pub fn is_displayed(&self) -> bool {
-        self.display
-    }
-
-    #[must_use]
     pub fn notifies(&self) -> bool {
         self.notify
     }

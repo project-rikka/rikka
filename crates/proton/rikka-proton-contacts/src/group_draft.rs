@@ -26,14 +26,6 @@ struct GroupBody<'a> {
 }
 
 impl GroupDraft {
-    pub(crate) fn new(client: ContactsClient, name: impl Into<String>) -> GroupDraft {
-        GroupDraft {
-            client,
-            name: name.into(),
-            color: None,
-        }
-    }
-
     pub fn color(mut self, color: impl Into<String>) -> GroupDraft {
         self.color = Some(color.into());
         self
