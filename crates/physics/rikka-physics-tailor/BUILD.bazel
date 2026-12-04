@@ -39,6 +39,7 @@ rikka_test(
         "//crates/model/rikka-vrm:assets/avatar.vrm",
     ],
     large = True,
+    shared = True,
     deps = [
         ":rikka-physics-tailor",
         "//crates/model/rikka-humanoid",
