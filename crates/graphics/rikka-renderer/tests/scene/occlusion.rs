@@ -86,7 +86,7 @@ fn lay(scene: &mut Scene, desk: Desk) -> Placed {
 }
 
 fn fresh(renderer: &mut TestRenderer, target: &mut OffscreenTarget, desk: Desk) -> Vec<u8> {
-    let mut scene = Scene::immediate();
+    let mut scene = Scene::new();
     lay(&mut scene, desk);
     renderer.draw(&mut scene, &mut *target).unwrap();
     renderer.read_pixels(target).unwrap()

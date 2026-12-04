@@ -3,7 +3,7 @@ use rikka_sync::Mutex;
 use crate::draw::emit::{Band, collect_keys};
 use crate::draw::zooms::{Phase, Zooms};
 use crate::scene::{Node, NodeId, Shape};
-use crate::text::atlas::{AtlasKey, GlyphAtlas, GlyphRef};
+use crate::text::atlas::{AtlasKey, GlyphAtlas};
 use crate::text::glyph_holder::GlyphSources;
 use crate::text::routing::GlyphRoute;
 use rikka_gpu::error::Result;
@@ -77,12 +77,5 @@ impl Batcher {
             self.ahead.retain(|key| atlas.begin_warming(*key));
         }
         sources.workers.draw_ahead(self.ahead.drain(..));
-    }
-
-    pub(super) fn held_keys(&self) -> impl Iterator<Item = AtlasKey> + '_ {
-        self.glyphs
-            .iter()
-            .flatten()
-            .filter_map(GlyphRef::placed_key)
     }
 }

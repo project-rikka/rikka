@@ -86,7 +86,6 @@ impl Plan {
     pub(crate) fn composes(&self, scene: &Scene) -> bool {
         self.space.is_hdr()
             || !scene.effects().is_empty()
-            || (scene.is_immediate() && self.damage == DamageSource::SinceLastFrame)
             || (!self.readable && (scene.has_backdrops() || scene.has_fades()))
     }
 }

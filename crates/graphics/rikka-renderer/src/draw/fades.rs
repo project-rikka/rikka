@@ -7,6 +7,7 @@ use crate::scene::{INVISIBLE, LayerId, Node, NodeId, Scene};
 #[derive(Clone, Copy, Debug)]
 struct OpenFade {
     id: LayerId,
+    plane: (i32, u64),
     opacity: f32,
     capture: Option<usize>,
     covered: Rect,
@@ -35,6 +36,12 @@ impl Fades {
         self.covered.clear();
     }
 
+    pub(crate) fn widen_bounds(&mut self, scene: &mut Scene) {
+        for (layer, covered) in self.covered.drain(..) {
+            scene.widen_layer_bounds(layer, covered);
+        }
+    }
+
     pub(crate) fn enter(
         &mut self,
         scene: &Scene,
@@ -55,11 +62,12 @@ impl Fades {
             }
             return false;
         }
+        let plane = (node.z, node.stack);
         let shared = self
             .open
             .iter()
             .zip(chain.iter())
-            .take_while(|(open, (id, _))| open.id == *id)
+            .take_while(|(open, (id, _))| open.id == *id && open.plane == plane)
             .count();
         while self.open.len() > shared {
             self.close(run, chunks, segments);
@@ -72,6 +80,7 @@ impl Fades {
             });
             self.open.push(OpenFade {
                 id,
+                plane,
                 opacity,
                 capture,
                 covered: Rect::ZERO,
@@ -120,7 +129,7 @@ pub(crate) fn update_fades(scene: &Scene, segments: &mut [Segment]) {
 }
 
 pub(crate) fn reframe(scene: &mut Scene, segments: &mut [Segment], nodes: &[NodeId]) {
-    let mut widened = false;
+    let mut touched: SmallVec<[LayerId; 4]> = SmallVec::new();
     for &id in nodes {
         let Some(node) = scene.get(id).filter(|node| node.paints()) else {
             continue;
@@ -142,10 +151,13 @@ pub(crate) fn reframe(scene: &mut Scene, segments: &mut [Segment], nodes: &[Node
             .map(|(layer, _)| *layer)
             .collect();
         for layer in chain {
-            widened |= scene.widen_layer_bounds(layer, bounds.round_out());
+            scene.widen_layer_bounds(layer, bounds.round_out());
+            if !touched.contains(&layer) {
+                touched.push(layer);
+            }
         }
     }
-    if !widened {
+    if touched.is_empty() {
         return;
     }
     let mut open: SmallVec<[usize; 4]> = SmallVec::new();
@@ -153,7 +165,11 @@ pub(crate) fn reframe(scene: &mut Scene, segments: &mut [Segment], nodes: &[Node
         match segments[at] {
             Segment::Capture { .. } => open.push(at),
             Segment::Fade { layer, .. } => {
-                if let (Some(capture), Some(bounds)) = (open.pop(), scene.layer_bounds(layer)) {
+                let capture = open.pop();
+                if !touched.contains(&layer) {
+                    continue;
+                }
+                if let (Some(capture), Some(bounds)) = (capture, scene.layer_bounds(layer)) {
                     segments[capture] = Segment::Capture { region: bounds };
                 }
             }

@@ -4,7 +4,7 @@ use rikka_types::{Color, Point, Rect};
 use rustc_hash::FxHashSet;
 
 use crate::fx::PostEffect;
-use crate::scene::damage::{DamagePolicy, ViewerPending};
+use crate::scene::damage::ViewerPending;
 use crate::scene::dirt::{BOUNDS, CONTENT, Dirt, NEW, ORDER, Reset, SHIFTED};
 use crate::scene::node::{GroupClip, GroupId, LayerId, Node, NodeId};
 use crate::scene::scene_impl::{Scene, texture_of};
@@ -17,7 +17,6 @@ const PUT_AHEAD: usize = 2;
 
 #[derive(Default)]
 pub struct SceneFrame {
-    policy: DamagePolicy,
     reset: Option<Reset>,
     background: Option<Color>,
     effects: Option<Vec<Arc<dyn PostEffect>>>,
@@ -124,7 +123,6 @@ impl Scene {
             into.layers.push((*id, state));
         }
         std::mem::swap(&mut into.removed, &mut self.journal.removed);
-        into.policy = self.damage.policy();
         into.reset = self.journal.reset;
         into.background = self.journal.background.then_some(self.background);
         into.effects = self.journal.effects.then(|| self.effects.clone());
@@ -163,7 +161,6 @@ impl Scene {
     }
 
     pub fn apply(&mut self, frame: &mut SceneFrame) {
-        self.damage.set_policy(frame.policy);
         if let Some(reset) = frame.reset.take() {
             self.forget_everything(reset);
         }
@@ -203,7 +200,7 @@ impl Scene {
         }
         for (id, state) in frame.layers.drain(..) {
             if let Some((parent, opacity)) = state {
-                self.set_layer(id, parent, opacity);
+                self.assign_layer(id, parent, opacity);
             }
         }
         for id in frame.removed.drain(..) {
@@ -235,7 +232,7 @@ impl Scene {
                     old.backdrop.is_some(),
                     old.escapes_group_clip(),
                 );
-                let (new_texture, has_backdrop, is_unclipped, group, clip_group) = {
+                let (new_texture, has_backdrop, is_unclipped, group, clip_group, layer) = {
                     let now = self
                         .nodes
                         .get_mut(id.index, id.generation)
@@ -247,6 +244,7 @@ impl Scene {
                         now.escapes_group_clip(),
                         now.group,
                         now.clip_group,
+                        now.layer,
                     )
                 };
                 if old_texture != new_texture {
@@ -266,6 +264,7 @@ impl Scene {
                 if clip_group != old.clip_group {
                     self.move_clip(id, group, old.clip_group, clip_group);
                 }
+                self.move_layer(id, old.layer, layer);
                 false
             }
             Some(generation) => {
@@ -276,10 +275,7 @@ impl Scene {
                 self.untrack(gone, old);
                 self.remove_from_groups(old);
                 self.journal.removed.push(gone);
-                if old.layer.is_some() {
-                    self.order_dirty = true;
-                }
-                self.order_pruned = true;
+                self.depart(gone, old);
                 true
             }
             None => true,

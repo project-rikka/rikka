@@ -41,44 +41,39 @@ fn middle(rect: Rect) -> Point {
 #[test]
 fn nodes_show_only_to_their_audience() {
     let mut renderer = renderer();
-    for (made, kind) in [Scene::new, Scene::immediate]
-        .into_iter()
-        .zip(["retained", "immediate"])
-    {
-        let mut screen = seen_by(&mut renderer, Viewer::Screen);
-        let mut capture = seen_by(&mut renderer, Viewer::Capture);
-        let mut scene = made();
-        scene.set_background(Color::rgb(1.0, 0.0, 0.0));
-        let (screen_only, capture_only, everyone) =
-            (square(8.0, 8.0), square(72.0, 8.0), square(8.0, 72.0));
-        scene.insert(
-            Node::rect(screen_only)
-                .fill(Color::rgb(0.0, 0.0, 1.0))
-                .audience(Audience::Only(Viewer::Screen)),
-        );
-        scene.insert(
-            Node::rect(capture_only)
-                .fill(Color::rgb(0.0, 1.0, 0.0))
-                .audience(Audience::Only(Viewer::Capture)),
-        );
-        scene.insert(Node::rect(everyone).fill(Color::WHITE));
+    let mut screen = seen_by(&mut renderer, Viewer::Screen);
+    let mut capture = seen_by(&mut renderer, Viewer::Capture);
+    let mut scene = Scene::new();
+    scene.set_background(Color::rgb(1.0, 0.0, 0.0));
+    let (screen_only, capture_only, everyone) =
+        (square(8.0, 8.0), square(72.0, 8.0), square(8.0, 72.0));
+    scene.insert(
+        Node::rect(screen_only)
+            .fill(Color::rgb(0.0, 0.0, 1.0))
+            .audience(Audience::Only(Viewer::Screen)),
+    );
+    scene.insert(
+        Node::rect(capture_only)
+            .fill(Color::rgb(0.0, 1.0, 0.0))
+            .audience(Audience::Only(Viewer::Capture)),
+    );
+    scene.insert(Node::rect(everyone).fill(Color::WHITE));
 
-        renderer.draw(&mut scene, &mut screen).unwrap();
-        renderer.draw(&mut scene, &mut capture).unwrap();
-        let on_screen = renderer.read_pixels(&mut screen).unwrap();
-        let captured = renderer.read_pixels(&mut capture).unwrap();
+    renderer.draw(&mut scene, &mut screen).unwrap();
+    renderer.draw(&mut scene, &mut capture).unwrap();
+    let on_screen = renderer.read_pixels(&mut screen).unwrap();
+    let captured = renderer.read_pixels(&mut capture).unwrap();
 
-        let cases = [
-            (&on_screen, middle(screen_only), BLUE),
-            (&on_screen, middle(capture_only), RED),
-            (&on_screen, middle(everyone), WHITE),
-            (&captured, middle(screen_only), RED),
-            (&captured, middle(capture_only), GREEN),
-            (&captured, middle(everyone), WHITE),
-        ];
-        for (pixels, spot, want) in cases {
-            assert_eq!(at(pixels, spot), want, "{kind} scene at {spot:?}");
-        }
+    let cases = [
+        (&on_screen, middle(screen_only), BLUE),
+        (&on_screen, middle(capture_only), RED),
+        (&on_screen, middle(everyone), WHITE),
+        (&captured, middle(screen_only), RED),
+        (&captured, middle(capture_only), GREEN),
+        (&captured, middle(everyone), WHITE),
+    ];
+    for (pixels, spot, want) in cases {
+        assert_eq!(at(pixels, spot), want, "scene at {spot:?}");
     }
 }
 

@@ -147,66 +147,46 @@ impl PrimitivePipeline {
             .entry(upload.scene)
             .or_insert_with(|| Store::new(now));
         store.last_used = now;
-        let retained_scene = upload.scene.is_some();
         let (instance_buffer, instance_bytes) = refresh(
             &self.device,
             ctx,
             &mut self.sending,
             &mut store.instances,
-            ("rikka.instances", retained_scene),
+            "rikka.instances",
             &upload.instances,
         )?;
-        let (group_buffer, group_bytes) = store.groups.refresh(
-            &self.device,
-            ctx,
-            "rikka.groups",
-            retained_scene,
-            &upload.groups,
-        )?;
-        let (clip_buffer, clip_bytes) = store.clips.refresh(
-            &self.device,
-            ctx,
-            "rikka.group_clips",
-            retained_scene,
-            &upload.clips,
-        )?;
+        let (group_buffer, group_bytes) =
+            store
+                .groups
+                .refresh(&self.device, ctx, "rikka.groups", &upload.groups)?;
+        let (clip_buffer, clip_bytes) =
+            store
+                .clips
+                .refresh(&self.device, ctx, "rikka.group_clips", &upload.clips)?;
         let (shown_buffer, shown_bytes) = match viewer {
-            Viewer::Screen => store.shown.refresh(
-                &self.device,
-                ctx,
-                "rikka.shown",
-                retained_scene,
-                &upload.shown,
-            )?,
-            Viewer::Capture => store.captured.refresh(
-                &self.device,
-                ctx,
-                "rikka.captured",
-                retained_scene,
-                &upload.captured,
-            )?,
+            Viewer::Screen => {
+                store
+                    .shown
+                    .refresh(&self.device, ctx, "rikka.shown", &upload.shown)?
+            }
+            Viewer::Capture => {
+                store
+                    .captured
+                    .refresh(&self.device, ctx, "rikka.captured", &upload.captured)?
+            }
         };
-        let (move_buffer, move_bytes) = store.moves.refresh(
-            &self.device,
-            ctx,
-            "rikka.moves",
-            retained_scene,
-            &upload.moves,
-        )?;
-        let (extra_buffer, extra_bytes) = store.extras.refresh(
-            &self.device,
-            ctx,
-            "rikka.node_clips",
-            retained_scene,
-            &upload.extras,
-        )?;
-        let (paint_buffer, paint_bytes) = store.paints.refresh(
-            &self.device,
-            ctx,
-            "rikka.node_paints",
-            retained_scene,
-            &upload.paints,
-        )?;
+        let (move_buffer, move_bytes) =
+            store
+                .moves
+                .refresh(&self.device, ctx, "rikka.moves", &upload.moves)?;
+        let (extra_buffer, extra_bytes) =
+            store
+                .extras
+                .refresh(&self.device, ctx, "rikka.node_clips", &upload.extras)?;
+        let (paint_buffer, paint_bytes) =
+            store
+                .paints
+                .refresh(&self.device, ctx, "rikka.node_paints", &upload.paints)?;
         let conversions = self.colors.bind(&self.device, ctx, colors, space)?;
 
         let set = self.instance_sets[ctx.frame_slot];

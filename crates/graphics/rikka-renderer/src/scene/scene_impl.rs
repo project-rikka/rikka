@@ -8,11 +8,11 @@ use crate::draw::SceneCache;
 use crate::fx::{BackdropCache, Optics, Plan, PostEffect, Spread, StaleCorners};
 use crate::scene::audience::Viewer;
 use crate::scene::backdrop_caches::{BackdropCaches, FrameBackdrops, PreparedBackdrop};
-use crate::scene::damage::{DamagePolicy, ViewerDamage};
+use crate::scene::damage::ViewerDamage;
 use crate::scene::dirt::{BOUNDS, CONTENT, Changes, Dirt, Journal, NEW, ORDER, Reset};
 use crate::scene::frame::FrameTracking;
-use crate::scene::node::{GroupId, LayerId, Node, NodeId, Rank, Shape};
-use crate::scene::order::{Member, Sorting};
+use crate::scene::node::{GroupId, Node, NodeId, Shape};
+use crate::scene::order::Sorting;
 use crate::scene::slab::Slab;
 use crate::scene::tree::{Group, Layer, Members, bounds_of};
 use rikka_gpu::texture::TextureId;
@@ -36,14 +36,15 @@ pub struct Scene {
     backdrops: Vec<NodeId>,
     pub(super) unclipped: Vec<NodeId>,
     by_texture: FxHashMap<TextureId, Vec<NodeId>>,
+    texture_use_at: Vec<u32>,
     pub(super) layers: Slab<Layer>,
     pub(super) layers_dirty: bool,
     pub(super) faded: usize,
-    pub(super) members: Vec<Vec<(Rank, Member)>>,
-    pub(super) planes: Vec<(LayerId, Rank)>,
     pub(super) sorting: Sorting,
     pub(super) journal: Journal,
     pub(super) grouped: Vec<Members>,
+    pub(super) layered: Vec<Members>,
+    pub(super) restacking: Vec<NodeId>,
     pub(super) tracking: FrameTracking,
     pub(super) resolving: Vec<GroupId>,
     backdrop_caches: BackdropCaches,
@@ -52,14 +53,6 @@ pub struct Scene {
 
 impl Scene {
     pub fn new() -> Self {
-        Self::with_damage(DamagePolicy::Merged)
-    }
-
-    pub fn immediate() -> Self {
-        Self::with_damage(DamagePolicy::Exact)
-    }
-
-    fn with_damage(policy: DamagePolicy) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         Self {
             id: SceneId(NEXT.fetch_add(1, Ordering::Relaxed)),
@@ -69,21 +62,22 @@ impl Scene {
             order_dirty: false,
             order_pruned: false,
             order_lost: false,
-            damage: ViewerDamage::new(policy),
+            damage: ViewerDamage::new(),
             next_seq: 0,
             effects: Vec::new(),
             background: Color::TRANSPARENT,
             backdrops: Vec::new(),
             unclipped: Vec::new(),
             by_texture: FxHashMap::default(),
+            texture_use_at: Vec::new(),
             layers: Slab::new(),
             layers_dirty: false,
             faded: 0,
-            members: Vec::new(),
-            planes: Vec::new(),
             sorting: Sorting::default(),
             journal: Journal::default(),
             grouped: Vec::new(),
+            layered: Vec::new(),
+            restacking: Vec::new(),
             tracking: FrameTracking::default(),
             resolving: Vec::new(),
             backdrop_caches: BackdropCaches::default(),
@@ -127,8 +121,12 @@ impl Scene {
         let before = node.dirt;
         node.dirt |= dirt;
         let (texture, backdrop) = (texture_of(node), node.backdrop.is_some());
-        let (group, clip_group, unclipped) =
-            (node.group, node.clip_group, node.escapes_group_clip());
+        let (group, clip_group, layer, unclipped) = (
+            node.group,
+            node.clip_group,
+            node.layer,
+            node.escapes_group_clip(),
+        );
         if before == 0 && dirt != 0 {
             self.journal.nodes.push(id);
         }
@@ -149,11 +147,18 @@ impl Scene {
             if clip_group != group {
                 self.add_member(id, clip_group);
             }
+            self.join_layer(id, layer);
         }
     }
 
     pub(super) fn add_texture_use(&mut self, texture: TextureId, id: NodeId) {
-        self.by_texture.entry(texture).or_default().push(id);
+        let users = self.by_texture.entry(texture).or_default();
+        let at = id.index as usize;
+        if self.texture_use_at.len() <= at {
+            self.texture_use_at.resize(at + 1, 0);
+        }
+        self.texture_use_at[at] = users.len() as u32;
+        users.push(id);
     }
 
     pub fn remove(&mut self, id: NodeId) -> bool {
@@ -170,10 +175,7 @@ impl Scene {
         self.untrack(id, &node);
         self.remove_from_groups(&node);
         self.journal.removed.push(id);
-        if node.layer.is_some() {
-            self.order_dirty = true;
-        }
-        self.order_pruned = true;
+        self.depart(id, &node);
         true
     }
 
@@ -187,6 +189,7 @@ impl Scene {
         if node.escapes_group_clip() {
             self.count_unclipped(id, true, false);
         }
+        self.leave_layer(node.layer);
     }
 
     fn forget_backdrop(&mut self, id: NodeId) {
@@ -222,8 +225,17 @@ impl Scene {
         let Some(users) = self.by_texture.get_mut(&texture) else {
             return;
         };
-        if let Some(pos) = users.iter().position(|used| *used == id) {
-            users.swap_remove(pos);
+        let Some(at) = self
+            .texture_use_at
+            .get(id.index as usize)
+            .map(|at| *at as usize)
+            .filter(|at| users.get(*at) == Some(&id))
+        else {
+            return;
+        };
+        users.swap_remove(at);
+        if let Some(moved) = users.get(at) {
+            self.texture_use_at[moved.index as usize] = at as u32;
         }
         if users.is_empty() {
             self.by_texture.remove(&texture);
@@ -235,7 +247,7 @@ impl Scene {
             return;
         }
         self.forget_texture_use(old, id);
-        self.by_texture.entry(new).or_default().push(id);
+        self.add_texture_use(new, id);
     }
 
     pub(super) fn count_backdrop(&mut self, id: NodeId, had: bool, has: bool) {
@@ -268,6 +280,7 @@ impl Scene {
         self.backdrop_caches.forget();
         self.by_texture.clear();
         self.grouped.clear();
+        self.layered.clear();
         self.journal.restart(reset);
     }
 
@@ -350,10 +363,6 @@ impl Scene {
         !self.by_texture.is_empty()
     }
 
-    pub(crate) fn has_layers(&self) -> bool {
-        self.layers.len() != 0
-    }
-
     pub(crate) fn textured(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.by_texture.values().flatten().copied()
     }
@@ -400,10 +409,6 @@ impl Scene {
 
     pub(crate) fn has_edits(&self) -> bool {
         self.order_dirty || !self.journal.is_empty()
-    }
-
-    pub(crate) fn damage_covers(&mut self, viewer: Viewer, viewport: Rect) -> bool {
-        self.damage.covers(viewer, viewport)
     }
 
     pub(crate) fn damage_whole_for(&mut self, viewer: Viewer) {
@@ -473,7 +478,6 @@ impl Scene {
         if backdrops.zones.is_empty() {
             return;
         }
-        backdrops.tracker.set_policy(self.damage.policy());
         loop {
             backdrops.added.clear();
             for index in 0..backdrops.zones.len() {
@@ -563,7 +567,7 @@ impl Scene {
     ) {
         backdrops.clear();
         self.backdrop_caches.begin(viewer);
-        if damage.is_empty() || self.backdrops.is_empty() || self.is_immediate() {
+        if damage.is_empty() || self.backdrops.is_empty() {
             return;
         }
         self.prepare_backdrops(viewer, damage, viewport, backdrops, stale_corners);
@@ -578,7 +582,7 @@ impl Scene {
         backdrops: &mut FrameBackdrops,
         stale_corners: &dyn Fn(&Plan, &BackdropCache) -> Option<StaleCorners>,
     ) {
-        if damage.is_empty() || self.backdrops.is_empty() || self.is_immediate() {
+        if damage.is_empty() || self.backdrops.is_empty() {
             return;
         }
         if backdrops.is_empty() {
@@ -665,10 +669,6 @@ impl Scene {
         into.resequenced = journal.resequenced;
         into.reset = journal.reset.is_some();
         journal.clear();
-    }
-
-    pub(crate) fn is_immediate(&self) -> bool {
-        self.damage.policy() == DamagePolicy::Exact
     }
 }
 

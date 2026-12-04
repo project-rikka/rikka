@@ -85,12 +85,6 @@ impl TargetState {
         }
     }
 
-    pub(crate) fn holds_scene(&self) -> bool {
-        self.scene_color
-            .as_ref()
-            .is_some_and(|scene| scene.resting.is_none())
-    }
-
     pub(crate) fn scene_color_mut(&mut self) -> Option<&mut TableImage> {
         self.scene_color.as_mut().map(|scene| &mut scene.table)
     }
@@ -154,10 +148,6 @@ impl Targets {
 
     pub(crate) fn new_external(&mut self) -> BufferId {
         self.ids.external()
-    }
-
-    pub(crate) fn get(&self, id: TargetId) -> Option<&TargetState> {
-        self.states.get(&id)
     }
 
     pub(crate) fn state(&mut self, id: TargetId) -> &mut TargetState {

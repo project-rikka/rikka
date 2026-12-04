@@ -8,12 +8,11 @@ use crate::draw::emit::Band;
 use crate::draw::extras::{ExtraPool, HeldExtras};
 use crate::draw::glyph_refs::GlyphRefs;
 use crate::draw::groups::GroupTables;
-use crate::draw::instance::GpuInstance;
 use crate::draw::moves::Moves;
 use crate::draw::occlusion::may_occlude;
 use crate::draw::shown::VisibilityTable;
 use crate::draw::zooms::Zooms;
-use crate::scene::{Audience, Changes, Node, NodeId, Scene, SceneId, Viewer};
+use crate::scene::{Changes, Node, NodeId, Scene, SceneId, Viewer};
 use crate::text::atlas::{AtlasKey, GlyphAtlas};
 use rikka_gpu::reclaim::Reclaimer;
 use rikka_gpu::texture::TextureId;
@@ -31,7 +30,6 @@ pub(crate) enum Reclaimed {
 pub(crate) struct SceneCache {
     pub(crate) changes: Changes,
     pub(crate) retained: Option<RetainedBatch>,
-    pub(crate) direct: Direct,
     pub(crate) prepared: Option<PreparedBatch>,
     pub(crate) zooms: Zooms,
 }
@@ -40,52 +38,7 @@ pub(crate) struct SceneCache {
 pub(crate) struct PreparedBatch {
     pub(crate) owner: Reclaimer,
     pub(crate) work: Work,
-    pub(crate) pinned: Vec<AtlasKey>,
     pub(crate) book_revision: u64,
-}
-
-impl PreparedBatch {
-    pub(crate) fn settle(mut self, atlas: &mut GlyphAtlas) -> Work {
-        atlas.release(&std::mem::take(&mut self.pinned));
-        self.work
-    }
-}
-
-impl Drop for PreparedBatch {
-    fn drop(&mut self) {
-        if !self.pinned.is_empty() {
-            self.owner
-                .route(Reclaimed::Glyphs(std::mem::take(&mut self.pinned)));
-        }
-    }
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct Direct {
-    pub(crate) arena: Arena,
-    pub(crate) chunks: Vec<Chunk>,
-    pub(crate) segments: Vec<Segment>,
-    pub(crate) groups: GroupTables,
-    pub(crate) shown: VisibilityTable,
-    pub(crate) captured: VisibilityTable,
-    pub(crate) moves: Moves,
-    pub(crate) extras: ExtraPool,
-    pub(crate) textured: Vec<u32>,
-}
-
-impl Direct {
-    pub(crate) fn restrict(&mut self, id: NodeId, node: &Node, instances: &mut [GpuInstance]) {
-        if node.audience == Audience::Everyone {
-            return;
-        }
-        let place = VisibilityTable::place(id.index);
-        self.shown.set(place, node.seen_by(Viewer::Screen));
-        self.captured.set(place, node.seen_by(Viewer::Capture));
-        self.moves.set(place, [0.0; 2]);
-        for instance in instances {
-            instance.shown = place;
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -103,6 +56,7 @@ pub(crate) struct RetainedBatch {
     pub(crate) moves: Moves,
     pub(crate) extras: ExtraPool,
     pub(crate) textured: Vec<u32>,
+    samples: FxHashMap<u32, Sample>,
     pub(crate) listings: FxHashMap<TextureId, Option<(u32, [u32; 2])>>,
     pub(crate) book_revision: Option<u64>,
     pub(crate) built: bool,
@@ -126,6 +80,13 @@ pub(crate) struct Slot {
     pub(crate) occludes: bool,
     pub(crate) at: Point,
     pub(crate) clips: HeldExtras,
+    sampled: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Sample {
+    users: u32,
+    at: u32,
 }
 
 impl Default for Slot {
@@ -144,6 +105,7 @@ impl Default for Slot {
             occludes: false,
             at: Point::ZERO,
             clips: HeldExtras::default(),
+            sampled: None,
         }
     }
 }
@@ -175,9 +137,7 @@ impl SceneCache {
     }
 
     pub(crate) fn forget(&mut self, atlas: &mut GlyphAtlas) {
-        if let Some(prepared) = self.prepared.take() {
-            prepared.settle(atlas);
-        }
+        self.prepared = None;
         if let Some(mut retained) = self.retained.take() {
             let mut keys = Vec::new();
             for slot in &retained.slots {
@@ -215,6 +175,7 @@ impl RetainedBatch {
             moves: Moves::default(),
             extras: ExtraPool::default(),
             textured: Vec::new(),
+            samples: FxHashMap::default(),
             listings: FxHashMap::default(),
             book_revision: None,
             built: false,
@@ -267,6 +228,55 @@ impl RetainedBatch {
         self.slots
             .get(id.index as usize)
             .filter(|slot| slot.live && slot.generation == id.generation)
+    }
+
+    pub(crate) fn has_samples(&self) -> bool {
+        !self.samples.is_empty()
+    }
+
+    pub(crate) fn resample(&mut self, id: NodeId, now: Option<u32>) {
+        let Some(slot) = self.tracked_slot(id) else {
+            return;
+        };
+        let was = std::mem::replace(&mut slot.sampled, now);
+        if was == now {
+            return;
+        }
+        if let Some(texture) = was
+            && let Some(sample) = self.samples.get_mut(&texture)
+        {
+            sample.users -= 1;
+            if sample.users == 0 {
+                let at = sample.at as usize;
+                self.samples.remove(&texture);
+                self.textured.swap_remove(at);
+                if let Some(moved) = self.textured.get(at) {
+                    self.samples
+                        .get_mut(moved)
+                        .expect("sampled texture is counted")
+                        .at = at as u32;
+                }
+            }
+        }
+        if let Some(texture) = now {
+            let fresh = self.textured.len() as u32;
+            let sample = self.samples.entry(texture).or_insert(Sample {
+                users: 0,
+                at: fresh,
+            });
+            if sample.users == 0 {
+                self.textured.push(texture);
+            }
+            sample.users += 1;
+        }
+    }
+
+    pub(crate) fn forget_samples(&mut self) {
+        self.samples.clear();
+        self.textured.clear();
+        for slot in &mut self.slots {
+            slot.sampled = None;
+        }
     }
 
     pub(crate) fn show(&mut self, place: u32, node: &Node) {

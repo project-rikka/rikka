@@ -42,7 +42,6 @@ impl RingTable {
         device: &Arc<RenderDevice>,
         ctx: &mut GpuFrameCtx<'_>,
         name: &'static str,
-        retained_scene: bool,
         ledgered: &Ledgered<'_, T>,
     ) -> Result<(BufferBinding, usize)> {
         let stride = size_of::<T>();
@@ -75,8 +74,7 @@ impl RingTable {
             .buffer
             .mapped_slice_mut()
             .expect("ring buffer is host-visible");
-        let whole =
-            !retained_scene || entry.epoch != ledger.epoch || entry.version < ledger.since();
+        let whole = entry.epoch != ledger.epoch || entry.version < ledger.since();
         let bytes: &[u8] = bytemuck::cast_slice(ledgered.data);
         let mut sent = 0;
         if whole {
@@ -137,7 +135,7 @@ pub(super) fn refresh<T: bytemuck::Pod>(
     ctx: &mut GpuFrameCtx<'_>,
     sending: &mut InstanceUpload,
     buffer_slot: &mut Option<StoreBuffer>,
-    (name, retained_scene): (&'static str, bool),
+    name: &'static str,
     ledgered: &Ledgered<'_, T>,
 ) -> Result<(BufferBinding, usize)> {
     let stride = size_of::<T>();
@@ -148,11 +146,9 @@ pub(super) fn refresh<T: bytemuck::Pod>(
         size >= required && size / SHRINK_BELOW <= required
     };
     let relocation = ledger.relocation.as_ref().filter(|relocation| {
-        retained_scene
-            && buffer_slot.as_ref().is_some_and(|buffer_slot| {
-                buffer_slot.epoch == relocation.from
-                    && buffer_slot.version + 1 == relocation.version
-            })
+        buffer_slot.as_ref().is_some_and(|buffer_slot| {
+            buffer_slot.epoch == relocation.from && buffer_slot.version + 1 == relocation.version
+        })
     });
     let created = buffer_slot
         .as_ref()
@@ -184,8 +180,7 @@ pub(super) fn refresh<T: bytemuck::Pod>(
             ahead: None,
         };
         if let Some(old) = buffer_slot.replace(fresh) {
-            let current =
-                retained_scene && old.epoch == ledger.epoch && old.version >= ledger.since();
+            let current = old.epoch == ledger.epoch && old.version >= ledger.since();
             let copies: Vec<vk::BufferCopy> = match relocation {
                 Some(relocation) => relocation
                     .moves
@@ -215,9 +210,7 @@ pub(super) fn refresh<T: bytemuck::Pod>(
         }
     }
     let buffer_slot = buffer_slot.as_mut().expect("buffer exists");
-    let whole = !retained_scene
-        || buffer_slot.epoch != ledger.epoch
-        || buffer_slot.version < ledger.since();
+    let whole = buffer_slot.epoch != ledger.epoch || buffer_slot.version < ledger.since();
     sending.spans.clear();
     match whole {
         true => sending.spans.push((0, ledgered.data.len() as u32)),

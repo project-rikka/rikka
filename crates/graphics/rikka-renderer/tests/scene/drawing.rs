@@ -159,41 +159,6 @@ fn blur_reach_is_isotropic() {
     );
 }
 
-#[test]
-fn partial_damage_never_clears_target() {
-    const RED: (u8, u8, u8, u8) = (255, 0, 0, 255);
-
-    let mut renderer = renderer();
-    let mut target = renderer.create_target(256, 256).unwrap();
-
-    let mut whole = Scene::new();
-    whole.set_background(Color::rgb(1.0, 0.0, 0.0));
-    renderer.draw(&mut whole, &mut target).unwrap();
-    let px = renderer.read_pixels(&mut target).unwrap();
-    assert_eq!(pixel(&px, 256, 200, 200), RED, "painted whole");
-
-    let mut piece = Scene::immediate();
-    let corner = Rect::new(0.0, 0.0, 32.0, 32.0);
-    piece.insert(
-        Node::rounded_rect(corner, 0.0)
-            .fill(Color::WHITE.with_alpha(0.5))
-            .clip(corner)
-            .backdrop(Blur::new(6.0)),
-    );
-    let out = renderer.draw(&mut piece, &mut target).unwrap();
-    let px = renderer.read_pixels(&mut target).unwrap();
-
-    assert_eq!(
-        pixel(&px, 256, 200, 200),
-        RED,
-        "what nothing damaged is still there"
-    );
-    assert!(
-        !out.needs_full_redraw,
-        "glass reads the target it lands on, so no full redraw is needed"
-    );
-}
-
 fn quarters(renderer: &mut TestRenderer, size: u32) -> rikka_renderer::TextureId {
     const QUARTERS: [[u8; 4]; 4] = [
         [255, 0, 0, 255],
@@ -326,23 +291,17 @@ fn full_circle_arc_has_no_seam_gap() {
 fn cutout_and_clip_side_table_match_expected_pixels() {
     let mut renderer = renderer();
     let mut target = renderer.create_target(64, 64).unwrap();
-    for immediate in [false, true] {
-        let mut scene = if immediate {
-            Scene::immediate()
-        } else {
-            Scene::new()
-        };
-        scene.set_background(Color::BLACK);
-        scene.insert(
-            Node::rect(Rect::new(0.0, 0.0, 64.0, 64.0))
-                .fill(Color::rgb(0.0, 1.0, 0.0))
-                .clip(RoundedRect::rect(Rect::new(8.0, 8.0, 48.0, 48.0)))
-                .cut_out(RoundedRect::rect(Rect::new(24.0, 24.0, 16.0, 16.0))),
-        );
-        renderer.draw(&mut scene, &mut target).unwrap();
-        let px = renderer.read_pixels(&mut target).unwrap();
-        assert_eq!(pixel(&px, 64, 4, 4), (0, 0, 0, 255), "outside clip");
-        assert_eq!(pixel(&px, 64, 16, 16), (0, 255, 0, 255), "inside clip");
-        assert_eq!(pixel(&px, 64, 32, 32), (0, 0, 0, 255), "inside cutout");
-    }
+    let mut scene = Scene::new();
+    scene.set_background(Color::BLACK);
+    scene.insert(
+        Node::rect(Rect::new(0.0, 0.0, 64.0, 64.0))
+            .fill(Color::rgb(0.0, 1.0, 0.0))
+            .clip(RoundedRect::rect(Rect::new(8.0, 8.0, 48.0, 48.0)))
+            .cut_out(RoundedRect::rect(Rect::new(24.0, 24.0, 16.0, 16.0))),
+    );
+    renderer.draw(&mut scene, &mut target).unwrap();
+    let px = renderer.read_pixels(&mut target).unwrap();
+    assert_eq!(pixel(&px, 64, 4, 4), (0, 0, 0, 255), "outside clip");
+    assert_eq!(pixel(&px, 64, 16, 16), (0, 255, 0, 255), "inside clip");
+    assert_eq!(pixel(&px, 64, 32, 32), (0, 0, 0, 255), "inside cutout");
 }

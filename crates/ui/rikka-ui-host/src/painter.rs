@@ -337,7 +337,6 @@ fn record<W: Present>(
     for _ in 0..ATTEMPTS {
         match surface.start(&mut renderer.lock(), scene)? {
             FrameStart::Idle => return Ok(Outcome::Drawn(Recorded::default())),
-            FrameStart::Deferred => return Ok(Outcome::Drawn(Recorded::deferred())),
             FrameStart::Draw => {}
         }
         match acquire_image(surface, closing)? {

@@ -150,12 +150,6 @@ pub(crate) struct ArenaWrite {
 }
 
 impl Arena {
-    pub(crate) fn relayout(&mut self) {
-        self.data.clear();
-        self.used = 0;
-        self.ledger.mark_relaid();
-    }
-
     pub(crate) fn is_fragmented(&self) -> bool {
         self.data.len() > 1024 && u64::from(self.used) * 2 < self.data.len() as u64
     }
@@ -236,17 +230,5 @@ impl Arena {
         self.used = data.len() as u32;
         self.data = data;
         self.ledger.relocate(moves);
-    }
-
-    pub(crate) fn append(&mut self, instances: &[GpuInstance]) -> Span {
-        let first = self.data.len() as u32;
-        let count = instances.len() as u32;
-        self.data.extend_from_slice(instances);
-        self.used = self.data.len() as u32;
-        Span {
-            first,
-            count,
-            room: count,
-        }
     }
 }

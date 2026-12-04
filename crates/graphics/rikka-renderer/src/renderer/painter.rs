@@ -189,7 +189,7 @@ impl Painter {
             scene: scene.id(),
             viewer: plan.viewer,
         };
-        if targets.prepare(gpu, &plan, viewing) && !scene.is_immediate() {
+        if targets.prepare(gpu, &plan, viewing) {
             scene.damage_whole_for(plan.viewer);
         }
 
@@ -200,8 +200,7 @@ impl Painter {
             gpu,
             plan.target,
             Targets::scene_format(&plan.space),
-        )? && !scene.is_immediate()
-        {
+        )? {
             scene.damage_whole_for(plan.viewer);
         }
 
@@ -231,26 +230,14 @@ impl Painter {
             viewport,
             &mut rects.buffer,
         );
-        let immediate = scene.is_immediate();
         if composes {
-            match immediate {
-                true => {
-                    rects.pass.clear();
-                    rects.pass.extend_from_slice(&rects.scene);
-                }
-                false => {
-                    targets.damage_for_scene(plan.target, &rects.scene, viewport, &mut rects.pass)
-                }
-            }
+            targets.damage_for_scene(plan.target, &rects.scene, viewport, &mut rects.pass);
         }
-        let widened = match (composes, immediate) {
-            (_, true) => None,
-            (true, false) => Some(&mut rects.pass),
-            (false, false) => Some(&mut rects.buffer),
+        let widened = match composes {
+            true => &mut rects.pass,
+            false => &mut rects.buffer,
         };
-        if let Some(widened) = widened
-            && *widened != rects.scene
-        {
+        if *widened != rects.scene {
             scene.expand_buffer_for_backdrops(
                 plan.viewer,
                 widened,
@@ -271,10 +258,9 @@ impl Painter {
         }
         let framing = Framing {
             composes,
-            pass: match (composes, immediate) {
-                (true, _) => &rects.pass,
-                (false, true) => &rects.scene,
-                (false, false) => &rects.buffer,
+            pass: match composes {
+                true => &rects.pass,
+                false => &rects.buffer,
             },
             buffer: &rects.buffer,
             padding,
@@ -349,9 +335,7 @@ impl Painter {
             cache.forget(&mut atlas);
         }
         drop(atlas);
-        if !scene.is_immediate() {
-            scene.damage_all();
-        }
+        scene.damage_all();
     }
 
     fn record(
@@ -384,7 +368,7 @@ impl Painter {
                 .cache
                 .as_mut()
                 .and_then(|cache| cache.prepared.take())
-                .map(|prepared| prepared.settle(&mut atlas))
+                .map(|prepared| prepared.work)
                 .unwrap_or_default();
             (work, curves)
         };

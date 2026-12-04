@@ -62,8 +62,8 @@ pub(crate) struct PrimitivePipeline {
     pipelines: FxHashMap<vk::Format, Compiling<Pipeline>>,
     descriptor_pool: vk::DescriptorPool,
     instance_sets: [vk::DescriptorSet; MAX_FRAMES_IN_FLIGHT],
-    stores: FxHashMap<Option<SceneId>, Store>,
-    unconfirmed: Option<Option<SceneId>>,
+    stores: FxHashMap<SceneId, Store>,
+    unconfirmed: Option<SceneId>,
     quad: GpuBuffer,
     sending: InstanceUpload,
     colors: ColorTable,
@@ -210,7 +210,7 @@ impl PrimitivePipeline {
     }
 
     pub(crate) fn forget(&mut self, scene: SceneId) -> Option<Store> {
-        self.stores.remove(&Some(scene))
+        self.stores.remove(&scene)
     }
 
     pub(crate) fn bind(

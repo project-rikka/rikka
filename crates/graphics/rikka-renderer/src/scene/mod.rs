@@ -7,7 +7,6 @@ mod frame;
 mod image_source;
 mod node;
 mod order;
-mod region;
 mod scene_impl;
 mod slab;
 mod tree;

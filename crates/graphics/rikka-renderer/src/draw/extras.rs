@@ -29,12 +29,6 @@ impl<T: Copy + PartialEq> Table<T> {
         self.ledger.open(self.entries.len());
     }
 
-    fn reset(&mut self) {
-        self.entries.truncate(1);
-        self.free.clear();
-        self.ledger.mark_relaid();
-    }
-
     fn release(&mut self, slot: &mut Option<u32>) {
         self.free.extend(slot.take());
     }
@@ -66,15 +60,6 @@ impl<T: Copy + PartialEq> Table<T> {
         *slot = Some(index);
         index
     }
-
-    fn append(&mut self, value: Option<T>) -> u32 {
-        let Some(value) = value else {
-            return 0;
-        };
-        let index = self.entries.len() as u32;
-        self.entries.push(value);
-        index
-    }
 }
 
 #[derive(Debug)]
@@ -98,11 +83,6 @@ impl ExtraPool {
         self.paints.open();
     }
 
-    pub(crate) fn reset(&mut self) {
-        self.clips.reset();
-        self.paints.reset();
-    }
-
     pub(crate) fn hold(&mut self, held: &mut HeldExtras, node: &Node) -> ExtraSlots {
         ExtraSlots {
             clip: self.clips.put(&mut held.clip, clip_of(node)),
@@ -115,14 +95,6 @@ impl ExtraPool {
         self.clips.release(&mut held.clip);
         self.clips.release(&mut held.cut);
         self.paints.release(&mut held.paint);
-    }
-
-    pub(crate) fn push(&mut self, node: &Node) -> ExtraSlots {
-        ExtraSlots {
-            clip: self.clips.append(clip_of(node)),
-            cut: self.clips.append(cut_of(node)),
-            paint: self.paints.append(GpuPaint::of(node)),
-        }
     }
 }
 

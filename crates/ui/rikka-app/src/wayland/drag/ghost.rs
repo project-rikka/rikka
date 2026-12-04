@@ -122,7 +122,6 @@ fn record(
 ) -> rikka_renderer::Result<Recorded> {
     match presenter.start(renderer, scene)? {
         FrameStart::Idle => return Ok(Recorded::default()),
-        FrameStart::Deferred => return Ok(Recorded::deferred()),
         FrameStart::Draw => {}
     }
     match presenter.acquire_image(Duration::ZERO)? {
