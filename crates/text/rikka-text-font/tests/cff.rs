@@ -199,6 +199,84 @@ fn glyf_bounds(font: &Font<'_>, glyph: u16) -> Option<[f32; 4]> {
     (end > start).then(|| [2, 4, 6, 8].map(|offset| f32::from(i16_at(glyf, start + offset))))
 }
 
+const SMALL_SQUARE: [u8; 13] = [239, 239, 21, 247, 92, 6, 247, 192, 7, 251, 92, 6, 14];
+const LARGE_SQUARE: [u8; 13] = [189, 189, 21, 248, 36, 6, 248, 136, 7, 252, 36, 6, 14];
+const ENDCHAR: u8 = 14;
+const LONG_NAME: usize = 70;
+
+fn one_byte_index(items: &[&[u8]]) -> Vec<u8> {
+    let mut index = vec![0, items.len() as u8, 1, 1];
+    let mut end = 1;
+    for item in items {
+        end += item.len();
+        index.push(end as u8);
+    }
+    for item in items {
+        index.extend_from_slice(item);
+    }
+    index
+}
+
+fn dict_int(value: usize) -> [u8; 5] {
+    let [a, b, c, d] = (value as i32).to_be_bytes();
+    [29, a, b, c, d]
+}
+
+fn square_font(chosen: usize) -> Vec<u8> {
+    let header = [1, 0, 4, 1];
+    let names = one_byte_index(&[&[b'R'; LONG_NAME]]);
+    let squares = [SMALL_SQUARE, LARGE_SQUARE].map(|square| one_byte_index(&[&[ENDCHAR], &square]));
+    let private = [139, 20];
+    let top_len = 5 + 1 + 5 + 5 + 1;
+    let top_index_len = 5 + top_len;
+    let empty_indexes = 4;
+    let first_square = header.len() + names.len() + top_index_len + empty_indexes;
+    let square_at = [first_square, first_square + squares[0].len()];
+    let private_at = square_at[1] + squares[1].len();
+    let mut top = Vec::new();
+    top.extend(dict_int(square_at[chosen]));
+    top.push(17);
+    top.extend(dict_int(private.len()));
+    top.extend(dict_int(private_at));
+    top.push(18);
+    let mut table = header.to_vec();
+    table.extend(names);
+    table.extend(one_byte_index(&[&top]));
+    table.extend([0, 0, 0, 0]);
+    table.extend(squares.concat());
+    table.extend(private);
+    rikka_test_fonts::sfnt(&[
+        (b"CFF ", table),
+        (b"head", rikka_test_fonts::head(1000)),
+        (b"maxp", rikka_test_fonts::maxp(2)),
+    ])
+}
+
+fn square(bytes: &[u8], scratch: &mut OutlineScratch) -> Vec<Command> {
+    let mut path = Path::default();
+    Font::new(bytes)
+        .unwrap()
+        .outline(GlyphId(1), &Location::default(), scratch, &mut path)
+        .unwrap();
+    path.0
+}
+
+#[test]
+fn scratch_reused_over_a_rewritten_buffer_reads_the_new_cff_table() {
+    let small = square_font(0);
+    let large = square_font(1);
+    assert_eq!(small.len(), large.len());
+    let mut buffer = small.clone();
+    let mut scratch = OutlineScratch::default();
+
+    let before = square(&buffer, &mut scratch);
+    buffer.copy_from_slice(&large);
+    let after = square(&buffer, &mut scratch);
+
+    assert_eq!(after, square(&large, &mut OutlineScratch::default()));
+    assert_ne!(before, after);
+}
+
 #[test]
 fn cff_outlines_match_truetype_build() {
     let otf = rikka_test_fonts::font_bytes("JetBrainsMono-Regular.otf");

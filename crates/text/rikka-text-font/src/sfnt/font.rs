@@ -1,4 +1,5 @@
 use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::error::{Error, Result};
 use crate::parse::bytes::Bytes;
@@ -10,10 +11,21 @@ use crate::tables::maxp::Maxp;
 const TABLE_RECORD_SIZE: usize = 16;
 const ABSENT: u16 = u16::MAX;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FontIdentity(u64);
+
+impl FontIdentity {
+    fn unique() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Font<'a> {
     data: &'a [u8],
     records: &'a [u8],
+    identity: FontIdentity,
     slots: [u16; TableId::COUNT],
     face_index: u32,
     units_per_em: u16,
@@ -45,6 +57,7 @@ impl<'a> Font<'a> {
         let mut font = Self {
             data,
             records,
+            identity: FontIdentity::unique(),
             slots,
             face_index,
             units_per_em: 0,
@@ -67,6 +80,11 @@ impl<'a> Font<'a> {
     #[inline]
     pub fn data(&self) -> &'a [u8] {
         self.data
+    }
+
+    #[inline]
+    pub fn identity(&self) -> FontIdentity {
+        self.identity
     }
 
     #[inline]

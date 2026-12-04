@@ -83,7 +83,7 @@ pub use parse::array::{Array, ArrayIter, Scalar};
 pub use parse::f2dot14::F2Dot14;
 pub use rikka_types::Point;
 pub use sfnt::file::FontFile;
-pub use sfnt::font::Font;
+pub use sfnt::font::{Font, FontIdentity};
 pub use sfnt::glyph_id::GlyphId;
 pub use sfnt::tag::Tag;
 pub use stat::{AxisCombination, AxisValue, AxisValueKind, DesignAxis, Stat};
