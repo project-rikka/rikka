@@ -1,4 +1,5 @@
 use rikka_png::{Decoder, Limits};
+use rikka_test_property::{Source, check};
 
 use crate::support::{assemble, header, oracle_decode, texture, to_rgba8, zlib};
 
@@ -12,37 +13,41 @@ const ADAM7: [(usize, usize, usize, usize); 7] = [
     (0, 1, 1, 2),
 ];
 
+const COLORS: [(u8, usize, &[u8]); 5] = [
+    (0, 1, &[1, 2, 4, 8, 16]),
+    (2, 3, &[8, 16]),
+    (3, 1, &[1, 2, 4, 8]),
+    (4, 2, &[8, 16]),
+    (6, 4, &[8, 16]),
+];
+const FILTERS: u8 = 5;
+
+#[derive(Debug)]
 struct Case {
     color: u8,
     depth: u8,
     channels: usize,
     keyed: bool,
+    interlaced: bool,
+    width: usize,
+    height: usize,
+    seed: u64,
 }
 
-fn cases() -> Vec<Case> {
-    let mut cases = Vec::new();
-    for (color, channels, depths) in [
-        (0u8, 1usize, &[1u8, 2, 4, 8, 16][..]),
-        (2, 3, &[8, 16]),
-        (3, 1, &[1, 2, 4, 8]),
-        (4, 2, &[8, 16]),
-        (6, 4, &[8, 16]),
-    ] {
-        for &depth in depths {
-            for keyed in [false, true] {
-                if keyed && matches!(color, 4 | 6) {
-                    continue;
-                }
-                cases.push(Case {
-                    color,
-                    depth,
-                    channels,
-                    keyed,
-                });
-            }
+impl Case {
+    fn generate(source: &mut Source) -> Case {
+        let (color, channels, depths) = source.pick(&COLORS);
+        Case {
+            color,
+            depth: source.pick(depths),
+            channels,
+            keyed: !matches!(color, 4 | 6) && source.bool(),
+            interlaced: source.bool(),
+            width: source.int(1..=40),
+            height: source.int(1..=24),
+            seed: source.int(..),
         }
     }
-    cases
 }
 
 fn filtered(scanline: &[u8], previous: &[u8], stride: usize, filter: u8) -> Vec<u8> {
@@ -78,12 +83,19 @@ fn filtered(scanline: &[u8], previous: &[u8], stride: usize, filter: u8) -> Vec<
     out
 }
 
-fn encode(case: &Case, width: usize, height: usize, interlaced: bool, seed: u64) -> Vec<u8> {
+fn encode(case: &Case) -> Vec<u8> {
+    let Case {
+        width,
+        height,
+        interlaced,
+        seed,
+        ..
+    } = *case;
     let bits = case.channels * usize::from(case.depth);
     let stride = (bits / 8).max(1);
     let passes: &[(usize, usize, usize, usize)] = if interlaced { &ADAM7 } else { &[(0, 0, 1, 1)] };
     let mut raw = Vec::new();
-    let mut filter = 0u8;
+    let mut filters = Source::from_seed(seed);
     for (pass, &(x0, y0, dx, dy)) in passes.iter().enumerate() {
         if x0 >= width || y0 >= height {
             continue;
@@ -93,14 +105,14 @@ fn encode(case: &Case, width: usize, height: usize, interlaced: bool, seed: u64)
         let row_bytes = (columns * bits).div_ceil(8);
         let mut previous = vec![0u8; row_bytes];
         for row in 0..rows {
-            let mut scanline = texture(row_bytes, seed + (pass * 1000 + row) as u64);
+            let mut scanline = texture(row_bytes, seed.wrapping_add((pass * 1000 + row) as u64));
             if case.color == 3 && case.depth == 8 {
                 for index in &mut scanline {
                     *index %= 16;
                 }
             }
-            raw.extend(filtered(&scanline, &previous, stride, filter % 5));
-            filter += 1;
+            let filter = filters.int(0..FILTERS);
+            raw.extend(filtered(&scanline, &previous, stride, filter));
             previous = scanline;
         }
     }
@@ -134,30 +146,19 @@ fn encode(case: &Case, width: usize, height: usize, interlaced: bool, seed: u64)
 
 #[test]
 fn every_color_type_depth_filter_and_interlace_matches_the_oracle() {
-    let mut decoder = Decoder::new();
-    let mut rgba = Vec::new();
-    for case in cases() {
-        for interlaced in [false, true] {
-            for (width, height) in [(1, 1), (5, 3), (9, 17), (33, 8)] {
-                let seed = u64::from(case.color) * 100 + u64::from(case.depth) + width as u64;
-                let png = encode(&case, width, height, interlaced, seed);
-                let label = format!(
-                    "color {} depth {} keyed {} interlaced {interlaced} {width}x{height}",
-                    case.color, case.depth, case.keyed
-                );
-                let expected = oracle_decode(&png);
+    check(Case::generate, |case| {
+        let png = encode(&case);
+        let expected = oracle_decode(&png);
+        let mut decoder = Decoder::new();
 
-                let decoded = decoder
-                    .decode(&png, &Limits::UNLIMITED)
-                    .unwrap_or_else(|error| panic!("{label}: {error}"));
-                assert_eq!(decoded.picture, expected, "{label}");
+        let decoded = decoder.decode(&png, &Limits::UNLIMITED).expect("decodes");
+        assert_eq!(decoded.picture, expected);
 
-                let size = decoder
-                    .rgba8(&png, &Limits::UNLIMITED, &mut rgba)
-                    .unwrap_or_else(|error| panic!("{label}: {error}"));
-                assert_eq!(size, (width as u32, height as u32), "{label}");
-                assert_eq!(rgba, to_rgba8(&expected), "{label}");
-            }
-        }
-    }
+        let mut rgba = Vec::new();
+        let size = decoder
+            .rgba8(&png, &Limits::UNLIMITED, &mut rgba)
+            .expect("decodes");
+        assert_eq!(size, (case.width as u32, case.height as u32));
+        assert_eq!(rgba, to_rgba8(&expected));
+    });
 }

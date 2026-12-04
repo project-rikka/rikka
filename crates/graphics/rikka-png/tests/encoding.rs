@@ -1,4 +1,9 @@
-use rikka_png::{Decoder, Encoder, Error, Layout, Level, Limits, Metadata, Pixels, Samples};
+use std::io::Cursor;
+
+use rikka_png::{
+    Decoder, Encoder, Error, Layout, Level, Limits, Metadata, Pixels, Samples, Text, probe,
+};
+use rikka_test_property::check;
 
 use crate::support::{oracle_decode, texture};
 
@@ -12,6 +17,8 @@ const LAYOUTS: [Layout; 8] = [
     Layout::Rgb16,
     Layout::Rgba16,
 ];
+const LEVELS: [Level; 3] = [Level::Fast, Level::Balanced, Level::Best];
+const MAX_KEYWORD: usize = 79;
 
 fn samples(layout: Layout, bytes: &[u8]) -> Samples {
     if layout.is_deep() {
@@ -28,41 +35,88 @@ fn samples(layout: Layout, bytes: &[u8]) -> Samples {
     }
 }
 
+fn is_keyword(keyword: &str) -> bool {
+    (1..=MAX_KEYWORD).contains(&keyword.chars().count())
+        && keyword
+            .chars()
+            .all(|character| matches!(u32::from(character), 0x20..=0x7E | 0xA1..=0xFF))
+}
+
+#[derive(Debug)]
+struct Image {
+    layout: Layout,
+    level: Level,
+    width: u32,
+    height: u32,
+    seed: u64,
+    text: Vec<Text>,
+    profile: Option<Vec<u8>>,
+}
+
 #[test]
-fn every_layout_and_level_decodes_back_in_the_oracle_and_the_decoder() {
-    let mut decoder = Decoder::new();
-    for layout in LAYOUTS {
-        for level in [Level::Fast, Level::Balanced, Level::Best] {
-            for (width, height) in [(1u32, 1u32), (7, 5), (64, 33)] {
-                let bytes = texture(
-                    width as usize * height as usize * layout.bytes_per_pixel(),
-                    u64::from(width) + layout.channels() as u64,
-                );
-                let mut png = Vec::new();
-                Encoder::new(level)
-                    .encode(
-                        Pixels {
-                            width,
-                            height,
-                            layout,
-                            bytes: &bytes,
-                        },
-                        &Metadata::default(),
-                        &mut png,
-                    )
-                    .expect("encodes");
-                let label = format!("{layout:?} {level:?} {width}x{height}");
+fn encoded_images_decode_back_in_the_decoder_the_oracle_and_the_probe() {
+    check(
+        |source| Image {
+            layout: source.pick(&LAYOUTS),
+            level: source.pick(&LEVELS),
+            width: source.int(1..=48),
+            height: source.int(1..=24),
+            seed: source.int(..),
+            text: source.vec(0..=3, |source| Text {
+                keyword: source.string(0..=12),
+                text: source.string(0..=40),
+            }),
+            profile: source.chance(0.3).then(|| source.bytes(1..=96)),
+        },
+        |image| {
+            let bytes = texture(
+                image.width as usize * image.height as usize * image.layout.bytes_per_pixel(),
+                image.seed,
+            );
+            let mut png = Vec::new();
+            Encoder::new(image.level)
+                .encode(
+                    Pixels {
+                        width: image.width,
+                        height: image.height,
+                        layout: image.layout,
+                        bytes: &bytes,
+                    },
+                    &Metadata {
+                        icc_profile: image.profile.as_deref(),
+                        text: &image.text,
+                    },
+                    &mut png,
+                )
+                .expect("encodes");
 
-                let oracle = oracle_decode(&png);
-                assert_eq!(oracle.layout, layout, "{label}");
-                assert_eq!((oracle.width, oracle.height), (width, height), "{label}");
-                assert_eq!(oracle.samples, samples(layout, &bytes), "{label}");
+            let oracle = oracle_decode(&png);
+            assert_eq!(oracle.layout, image.layout);
+            assert_eq!((oracle.width, oracle.height), (image.width, image.height));
+            assert_eq!(oracle.samples, samples(image.layout, &bytes));
 
-                let decoded = decoder.decode(&png, &Limits::UNLIMITED).expect("decodes");
-                assert_eq!(decoded.picture, oracle, "{label}");
-            }
-        }
-    }
+            let decoded = Decoder::new()
+                .decode(&png, &Limits::UNLIMITED)
+                .expect("decodes");
+            assert_eq!(decoded.picture, oracle);
+            assert_eq!(decoded.icc_profile, image.profile);
+
+            let info = probe(Cursor::new(&png)).expect("probes");
+            assert_eq!((info.width, info.height), (image.width, image.height));
+            assert_eq!(info.layout, image.layout);
+            assert!(!info.animated);
+            let kept: Vec<Text> = image
+                .text
+                .iter()
+                .map(|entry| Text {
+                    keyword: entry.keyword.trim().to_owned(),
+                    text: entry.text.clone(),
+                })
+                .filter(|entry| is_keyword(&entry.keyword))
+                .collect();
+            assert_eq!(info.text, kept);
+        },
+    );
 }
 
 #[test]

@@ -97,7 +97,7 @@ pub fn probe<R: Read + Seek>(mut reader: R) -> Result<Info> {
             EXIF => exif = exif.or_else(|| Some(content.to_vec())),
             _ => {
                 text_budget -= length;
-                entries.extend(text::decode(kind, content, &mut inflater));
+                entries.extend(text::decode(kind, content, &mut inflater, &mut text_budget));
             }
         }
     }

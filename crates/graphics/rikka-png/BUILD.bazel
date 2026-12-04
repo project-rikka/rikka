@@ -21,6 +21,7 @@ rikka_test(
     deps = [
         ":rikka-png",
         "//crates/foundation/rikka-deflate",
+        "//crates/foundation/rikka-test-property",
         "@crates//:png",
     ],
 )

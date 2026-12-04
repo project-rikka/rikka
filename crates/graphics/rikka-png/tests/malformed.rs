@@ -1,9 +1,25 @@
-use rikka_png::{Decoder, Error, Limits};
+use rikka_png::{Decoder, Error, Limits, Samples};
+use rikka_test_property::{Source, check};
 
 use crate::support::{assemble, chunks, header, rgba_png, texture, zlib};
 
+const SMALL_LIMITS: Limits = Limits {
+    max_width: 64,
+    max_height: 64,
+    max_bytes: 64 * 64 * 8,
+};
+
 fn sample() -> Vec<u8> {
     rgba_png(12, 9, &texture(12 * 9 * 4, 3))
+}
+
+fn generated(source: &mut Source) -> Vec<u8> {
+    let (width, height) = (source.int(1..=24u32), source.int(1..=16u32));
+    rgba_png(
+        width,
+        height,
+        &texture(width as usize * height as usize * 4, source.int(..)),
+    )
 }
 
 fn decode(png: &[u8]) -> Result<rikka_png::Decoded, Error> {
@@ -12,21 +28,54 @@ fn decode(png: &[u8]) -> Result<rikka_png::Decoded, Error> {
 
 #[test]
 fn every_truncation_fails_without_panicking() {
-    let png = sample();
+    check(
+        |source| {
+            let png = generated(source);
+            let cut = source.below(png.len() - 12);
+            (png, cut)
+        },
+        |(png, cut)| {
+            let error = decode(&png[..cut]).expect_err("truncated");
+            assert!(
+                matches!(
+                    error,
+                    Error::Signature | Error::Truncated | Error::NoImageData | Error::Data(_)
+                ),
+                "cut at {cut}: {error:?}"
+            );
+            assert!(
+                decode(&png[..png.len() - 12]).is_ok(),
+                "only IEND is missing"
+            );
+        },
+    );
+}
 
-    for cut in 0..png.len() - 12 {
-        let error = decode(&png[..cut]).expect_err("truncated");
-        assert!(
-            matches!(
-                error,
-                Error::Signature | Error::Truncated | Error::NoImageData | Error::Data(_)
-            ),
-            "cut at {cut}: {error:?}"
-        );
-    }
-    assert!(
-        decode(&png[..png.len() - 12]).is_ok(),
-        "only IEND is missing"
+#[test]
+fn mutated_files_never_panic_and_decode_consistently() {
+    check(
+        |source| {
+            let png = generated(source);
+            source.mutate(&png)
+        },
+        |png| {
+            let mut decoder = Decoder::new();
+            if let Ok(decoded) = decoder.decode(&png, &SMALL_LIMITS) {
+                let picture = decoded.picture;
+                let samples = match &picture.samples {
+                    Samples::U8(samples) => samples.len(),
+                    Samples::U16(samples) => samples.len() * 2,
+                };
+                let pixels = picture.width as usize * picture.height as usize;
+                assert_eq!(samples, pixels * picture.layout.bytes_per_pixel());
+            }
+            let mut rgba = Vec::new();
+            if let Ok((width, height)) = decoder.rgba8(&png, &SMALL_LIMITS, &mut rgba) {
+                assert_eq!(rgba.len(), width as usize * height as usize * 4);
+            }
+            let _ = decoder.animation(&png, &SMALL_LIMITS);
+            let _ = rikka_png::probe(std::io::Cursor::new(&png));
+        },
     );
 }
 

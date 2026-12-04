@@ -1,36 +1,59 @@
+use std::alloc::{GlobalAlloc, Layout as Allocation, System};
+use std::cell::Cell;
 use std::io::Cursor;
 
 use rikka_png::{Layout, Picture, Samples};
+use rikka_test_property::Source;
 
 pub(crate) const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-pub(crate) struct Random(u64);
+struct Counting;
 
-impl Random {
-    pub(crate) fn new(seed: u64) -> Self {
-        Self(seed)
+thread_local! {
+    static ALLOCATED: Cell<usize> = const { Cell::new(0) };
+}
+
+fn count(bytes: usize) {
+    let _ = ALLOCATED.try_with(|allocated| allocated.set(allocated.get().saturating_add(bytes)));
+}
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Allocation) -> *mut u8 {
+        count(layout.size());
+        unsafe { System.alloc(layout) }
     }
 
-    pub(crate) fn next(&mut self) -> u32 {
-        self.0 = self
-            .0
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
-        (self.0 >> 33) as u32
+    unsafe fn alloc_zeroed(&self, layout: Allocation) -> *mut u8 {
+        count(layout.size());
+        unsafe { System.alloc_zeroed(layout) }
     }
 
-    pub(crate) fn below(&mut self, bound: usize) -> usize {
-        self.next() as usize % bound
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Allocation) {
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Allocation, new_size: usize) -> *mut u8 {
+        count(new_size);
+        unsafe { System.realloc(ptr, layout, new_size) }
     }
 }
 
+#[global_allocator]
+static GLOBAL: Counting = Counting;
+
+pub(crate) fn allocated_by<R>(work: impl FnOnce() -> R) -> (R, usize) {
+    let start = ALLOCATED.with(Cell::get);
+    let result = work();
+    (result, ALLOCATED.with(Cell::get) - start)
+}
+
 pub(crate) fn texture(len: usize, seed: u64) -> Vec<u8> {
-    let mut random = Random::new(seed);
+    let mut noise = Source::from_seed(seed);
     let mut value = 0u8;
     (0..len)
         .map(|index| {
-            if random.below(5) == 0 {
-                value = random.next() as u8;
+            if noise.chance(0.2) {
+                value = noise.int(..);
             }
             value.wrapping_add((index % 7) as u8)
         })

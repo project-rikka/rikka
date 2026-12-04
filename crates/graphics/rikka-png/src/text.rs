@@ -21,7 +21,19 @@ fn is_latin1(text: &str) -> bool {
     text.chars().all(|character| u32::from(character) <= 0xFF)
 }
 
-pub(crate) fn decode(kind: ChunkKind, body: &[u8], inflater: &mut Inflater) -> Option<Text> {
+fn inflate(inflater: &mut Inflater, compressed: &[u8], budget: &mut usize) -> Option<Vec<u8>> {
+    let mut inflated = Vec::new();
+    let inflating = inflater.zlib(compressed, &mut inflated, MAX_TEXT.min(*budget));
+    *budget -= inflated.len();
+    inflating.ok().map(|()| inflated)
+}
+
+pub(crate) fn decode(
+    kind: ChunkKind,
+    body: &[u8],
+    inflater: &mut Inflater,
+    budget: &mut usize,
+) -> Option<Text> {
     let end = body
         .iter()
         .take(MAX_KEYWORD + 1)
@@ -35,9 +47,7 @@ pub(crate) fn decode(kind: ChunkKind, body: &[u8], inflater: &mut Inflater) -> O
             if method != DEFLATE {
                 return None;
             }
-            let mut inflated = Vec::new();
-            inflater.zlib(compressed, &mut inflated, MAX_TEXT).ok()?;
-            latin1(&inflated)
+            latin1(&inflate(inflater, compressed, budget)?)
         }
         ITXT => {
             let (&[compressed, method], rest) = rest.split_first_chunk::<2>()?;
@@ -48,9 +58,7 @@ pub(crate) fn decode(kind: ChunkKind, body: &[u8], inflater: &mut Inflater) -> O
             match compressed {
                 0 => String::from_utf8(rest.to_vec()).ok()?,
                 1 if method == DEFLATE => {
-                    let mut inflated = Vec::new();
-                    inflater.zlib(rest, &mut inflated, MAX_TEXT).ok()?;
-                    String::from_utf8(inflated).ok()?
+                    String::from_utf8(inflate(inflater, rest, budget)?).ok()?
                 }
                 _ => return None,
             }
