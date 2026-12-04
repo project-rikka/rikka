@@ -5,6 +5,7 @@ use rikka_gecko_protocol::display::{
     Span,
 };
 use rikka_gecko_protocol::packet::{Message, PacketError};
+use rikka_test_property::{Source, check};
 
 fn memfd() -> OwnedFd {
     rustix::fs::memfd_create("packet", rustix::fs::MemfdFlags::CLOEXEC).expect("a memfd")
@@ -188,4 +189,33 @@ fn malformed_packets_are_refused() {
         let error = EmbedderMessage::decode(&bytes, fds).expect_err("packet is refused");
         assert_eq!(error, expected);
     }
+}
+
+fn packet(source: &mut Source) -> (Vec<u8>, usize) {
+    let fds = source.int(0..=2usize);
+    let announced = match source.chance(0.9) {
+        true => fds as u16,
+        false => source.int(..),
+    };
+    let mut bytes = source.int::<u16>(0..=25).to_le_bytes().to_vec();
+    bytes.extend_from_slice(&announced.to_le_bytes());
+    bytes.extend(source.bytes(0..=48));
+    (bytes, fds)
+}
+
+fn accepted_is_canonical<M: Message + std::fmt::Debug>(bytes: &[u8], fds: usize) {
+    let Ok(message) = M::decode(bytes, (0..fds).map(|_| memfd()).collect()) else {
+        return;
+    };
+    let packet = message.encode().expect("a decoded message encodes");
+    assert_eq!(packet.bytes(), bytes, "{message:?}");
+    assert_eq!(packet.fds().len(), fds);
+}
+
+#[test]
+fn every_accepted_packet_encodes_back_to_the_same_bytes() {
+    check(packet, |(bytes, fds)| {
+        accepted_is_canonical::<EmbedderMessage>(&bytes, fds);
+        accepted_is_canonical::<GeckoMessage>(&bytes, fds);
+    });
 }
