@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use rikka_renderer::{OffscreenTarget, Preparer, Renderer, Scene, SceneFrame};
+use rikka_test_property::{Property, Source};
 use rikka_test_renderer::TestRenderer;
 use rikka_theme::{MaterialYou, Theme, Variant};
 use rikka_types::{Color, Size};
@@ -66,40 +67,57 @@ fn page_view(page: &Page) -> Element {
     .build()
 }
 
-struct Dice(u64);
+#[derive(Debug)]
+enum Change {
+    Label(&'static str),
+    Lead(u8),
+    Look,
+    Ahead(usize),
+    Push,
+    Insert { row: usize, number: u8 },
+    Remove { row: usize },
+    Extend { row: usize, tail: &'static str },
+}
 
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        ((self.0 >> 33) % sides as u64) as usize
+fn change(source: &mut Source) -> Change {
+    let row = source.below(9);
+    match source.below(8) {
+        0 => Change::Label(source.pick(&["Push 9", "↑ Push · 95", "Push", "最適化してから"])),
+        1 => Change::Lead(source.int(0..40u8)),
+        2 => Change::Look,
+        3 => Change::Ahead(source.pick(&[0, 3, 9, 95])),
+        4 => Change::Push,
+        5 => Change::Insert {
+            row,
+            number: source.int(0..100u8),
+        },
+        6 => Change::Remove { row },
+        _ => Change::Extend {
+            row,
+            tail: source.pick(&[" and more", "、", "?"]),
+        },
     }
 }
 
-fn change(page: &mut Page, dice: &mut Dice) {
-    let row = dice.roll(page.rows.len().max(1));
-    match dice.roll(8) {
-        0 => {
-            page.label = ["Push 9", "↑ Push · 95", "Push", "最適化してから"][dice.roll(4)].into();
-        }
-        1 => page.lead = 2.0 + dice.roll(40) as f32 * 0.37,
-        2 => page.looking = 1 - page.looking,
-        3 => page.ahead = [0, 3, 9, 95][dice.roll(4)],
-        4 => page.pushable = !page.pushable,
-        5 if page.rows.len() < 9 => {
+fn changed(page: &mut Page, change: &Change) {
+    let rows = page.rows.len();
+    match *change {
+        Change::Label(label) => page.label = label.into(),
+        Change::Lead(lead) => page.lead = 2.0 + f32::from(lead) * 0.37,
+        Change::Look => page.looking = 1 - page.looking,
+        Change::Ahead(ahead) => page.ahead = ahead,
+        Change::Push => page.pushable = !page.pushable,
+        Change::Insert { row, number } if rows < 9 => {
             page.rows
-                .insert(row, format!("row {} を足した", dice.roll(100)));
+                .insert(row % (rows + 1), format!("row {number} を足した"));
         }
-        6 if page.rows.len() > 1 => {
-            page.rows.remove(row);
+        Change::Remove { row } if rows > 1 => {
+            page.rows.remove(row % rows);
         }
-        _ => page.rows[row].push_str([" and more", "、", "?"][dice.roll(3)]),
+        Change::Insert { .. } | Change::Remove { .. } => {}
+        Change::Extend { row, tail } => page.rows[row % rows].push_str(tail),
     }
 }
-
-const STEPS: usize = 48;
 
 fn opening() -> Page {
     Page {
@@ -210,15 +228,17 @@ fn assert_replay_matches_fresh(theme: &Theme, pages: &[Page]) {
     }
 }
 
-fn wandering(seed: u64) -> Vec<Page> {
-    let mut dice = Dice(seed);
-    let mut page = opening();
-    (0..STEPS)
-        .map(|_| {
-            change(&mut page, &mut dice);
-            page.clone()
-        })
-        .collect()
+#[derive(Debug)]
+struct Wandering {
+    liquid: bool,
+    changes: Vec<Change>,
+}
+
+fn wandering(source: &mut Source) -> Wandering {
+    Wandering {
+        liquid: source.bool(),
+        changes: source.vec(1..=24, change),
+    }
 }
 
 fn liquid() -> Theme {
@@ -230,20 +250,20 @@ fn liquid() -> Theme {
 
 #[test]
 fn incremental_frames_match_fresh_draw() {
-    for (theme, seed) in [(Theme::dark(), 7), (liquid(), 24), (Theme::dark(), 39)] {
-        assert_replay_matches_fresh(&theme, &wandering(seed));
-    }
-}
-
-#[test]
-fn removed_node_leaves_no_pixels() {
-    let mut page = opening();
-    let mut pages = Vec::new();
-    page.ahead = 0;
-    pages.push(page.clone());
-    page.rows.remove(2);
-    pages.push(page.clone());
-    page.ahead = 9;
-    pages.push(page);
-    assert_replay_matches_fresh(&Theme::dark(), &pages);
+    Property::new().cases(16).check(wandering, |wandering| {
+        let theme = match wandering.liquid {
+            true => liquid(),
+            false => Theme::dark(),
+        };
+        let mut page = opening();
+        let pages: Vec<Page> = wandering
+            .changes
+            .iter()
+            .map(|change| {
+                changed(&mut page, change);
+                page.clone()
+            })
+            .collect();
+        assert_replay_matches_fresh(&theme, &pages);
+    });
 }
