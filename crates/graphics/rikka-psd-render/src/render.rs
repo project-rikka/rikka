@@ -1,4 +1,7 @@
+mod backdrop;
+
 use std::borrow::Cow;
+use std::ops::Range;
 
 use rikka_psd::{
     BlendMode, BlendRange, ChannelId, Document, Effects, FillContent, Group, Knockout, Layer,
@@ -15,6 +18,8 @@ use crate::planar::Planar;
 use crate::raster::{Raster, lerp_row};
 use crate::space::Space;
 use crate::vector;
+
+pub use backdrop::Backdrop;
 
 const BAND: usize = 64;
 
@@ -37,7 +42,7 @@ impl std::fmt::Debug for Renderer<'_> {
     }
 }
 
-struct Backdrops<'s> {
+struct Knockouts<'s> {
     initial: &'s Raster,
     deep: &'s Raster,
     adjustment_clip: Option<&'s Mask>,
@@ -78,6 +83,10 @@ impl<'a> Renderer<'a> {
     }
     pub(crate) fn space(&self) -> Space {
         self.paint.space
+    }
+
+    pub(crate) fn document(&self) -> &Document {
+        self.document
     }
 
     pub(crate) fn bounds(&self) -> Rect {
@@ -156,31 +165,11 @@ impl<'a> Renderer<'a> {
     pub(crate) fn render_nodes(&self, nodes: &[Node], area: Rect) -> Result<Raster> {
         let mut canvas = Raster::new(area, self.paint.space.channels());
         let empty = Raster::new(area, self.paint.space.channels());
-        let background = match nodes.first() {
-            Some(Node::Layer(layer))
-                if layer.visible()
-                    && layer.channel(ChannelId::Transparency).is_none()
-                    && !layer.bounds.is_empty() =>
-            {
-                let mut backdrop = empty.clone();
-                self.draw_node(
-                    &nodes[0],
-                    &[],
-                    &mut backdrop,
-                    &Backdrops {
-                        initial: &empty,
-                        deep: &empty,
-                        adjustment_clip: None,
-                    },
-                )?;
-                Some(backdrop)
-            }
-            _ => None,
-        };
+        let background = self.background(nodes, &empty)?;
         self.draw_nodes(
             nodes,
             &mut canvas,
-            &Backdrops {
+            &Knockouts {
                 initial: &empty,
                 deep: background.as_ref().unwrap_or(&empty),
                 adjustment_clip: None,
@@ -189,19 +178,53 @@ impl<'a> Renderer<'a> {
         Ok(canvas)
     }
 
+    fn background(&self, nodes: &[Node], empty: &Raster) -> Result<Option<Raster>> {
+        let Some(Node::Layer(layer)) = nodes.first() else {
+            return Ok(None);
+        };
+        if !layer.visible()
+            || layer.channel(ChannelId::Transparency).is_some()
+            || layer.bounds.is_empty()
+        {
+            return Ok(None);
+        }
+        let mut backdrop = empty.clone();
+        self.draw_node(
+            &nodes[0],
+            &[],
+            &mut backdrop,
+            &Knockouts {
+                initial: empty,
+                deep: empty,
+                adjustment_clip: None,
+            },
+        )?;
+        Ok(Some(backdrop))
+    }
+
     fn draw_nodes(
         &self,
         nodes: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
-        let mut index = 0;
-        while index < nodes.len() {
+        self.draw_units(nodes, 0..nodes.len(), canvas, knockouts)
+    }
+
+    fn draw_units(
+        &self,
+        nodes: &[Node],
+        heads: Range<usize>,
+        canvas: &mut Raster,
+        knockouts: &Knockouts<'_>,
+    ) -> Result<()> {
+        let mut index = heads.start;
+        while index < heads.end {
             let mut end = index + 1;
             while end < nodes.len() && nodes[end].layer().clipping {
                 end += 1;
             }
-            self.draw_node(&nodes[index], &nodes[index + 1..end], canvas, backdrops)?;
+            self.draw_node(&nodes[index], &nodes[index + 1..end], canvas, knockouts)?;
             index = end;
         }
         Ok(())
@@ -212,23 +235,23 @@ impl<'a> Renderer<'a> {
         node: &Node,
         clips: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         let layer = node.layer();
         if !layer.visible() {
             return Ok(());
         }
         match node {
-            Node::Group(group) => self.draw_group(group, clips, canvas, backdrops),
+            Node::Group(group) => self.draw_group(group, clips, canvas, knockouts),
             Node::Layer(layer) => {
                 if layer.kind() == LayerKind::Adjustment {
-                    self.draw_adjustment(layer, canvas, backdrops.adjustment_clip)?;
-                    return self.draw_nodes_unclipped(clips, canvas, backdrops);
+                    self.draw_adjustment(layer, canvas, knockouts.adjustment_clip)?;
+                    return self.draw_nodes_unclipped(clips, canvas, knockouts);
                 }
                 let Some(content) = self.content(layer)? else {
                     return Ok(());
                 };
-                self.draw_styled(layer, layer.blend_mode, content, clips, canvas, backdrops)
+                self.draw_styled(layer, layer.blend_mode, content, clips, canvas, knockouts)
             }
         }
     }
@@ -237,10 +260,10 @@ impl<'a> Renderer<'a> {
         &self,
         nodes: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         for node in nodes {
-            self.draw_node(node, &[], canvas, backdrops)?;
+            self.draw_node(node, &[], canvas, knockouts)?;
         }
         Ok(())
     }
@@ -250,22 +273,17 @@ impl<'a> Renderer<'a> {
         group: &Group,
         clips: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         let layer = &group.layer;
         let mode = group.blend_mode();
-        let styled = self.effects(layer).is_some();
         let artboard = artboard(layer, &self.paint.space);
-        if mode == BlendMode::PassThrough
-            && !styled
-            && artboard.is_none()
-            && layer.knockout() == Knockout::None
-        {
+        if self.passes_through(group, artboard.is_some()) {
             let fill = layer.fill_opacity();
             let opacity = layer.opacity() * fill;
             let global = self.combined_mask(layer, canvas.bounds)?;
             if opacity >= 1.0 && clips.is_empty() && global.is_none() {
-                return self.draw_through(group, canvas, backdrops);
+                return self.draw_through(group, canvas, knockouts);
             }
             let mut target = canvas.clone();
             let isolated_shape = if fill < 1.0 || !clips.is_empty() {
@@ -274,9 +292,9 @@ impl<'a> Renderer<'a> {
                 self.draw_nodes(
                     &group.children,
                     &mut children_raster,
-                    &Backdrops {
+                    &Knockouts {
                         initial: &initial,
-                        deep: backdrops.deep,
+                        deep: knockouts.deep,
                         adjustment_clip: None,
                     },
                 )?;
@@ -284,7 +302,7 @@ impl<'a> Renderer<'a> {
             } else {
                 None
             };
-            let clip = match (isolated_shape.as_ref(), backdrops.adjustment_clip) {
+            let clip = match (isolated_shape.as_ref(), knockouts.adjustment_clip) {
                 (Some(shape), Some(outer)) => {
                     let mut combined = shape.clone();
                     combined.multiply(outer);
@@ -297,15 +315,15 @@ impl<'a> Renderer<'a> {
             self.draw_nodes(
                 &group.children,
                 &mut target,
-                &Backdrops {
+                &Knockouts {
                     initial: canvas,
-                    deep: backdrops.deep,
+                    deep: knockouts.deep,
                     adjustment_clip: clip.as_deref(),
                 },
             )?;
             if let Some(shape) = &isolated_shape {
                 for node in clips {
-                    self.draw_clipped(node, &mut target, shape, backdrops)?;
+                    self.draw_clipped(node, &mut target, shape, knockouts)?;
                 }
             }
             canvas.lerp_from(&target, opacity, global.as_slice());
@@ -332,10 +350,10 @@ impl<'a> Renderer<'a> {
         self.draw_nodes(
             &group.children,
             &mut isolated,
-            &Backdrops {
+            &Knockouts {
                 initial: &initial,
                 deep: if mode == BlendMode::PassThrough {
-                    backdrops.deep
+                    knockouts.deep
                 } else {
                     &initial
                 },
@@ -366,7 +384,7 @@ impl<'a> Renderer<'a> {
             },
             clips,
             canvas,
-            backdrops,
+            knockouts,
         )
     }
 
@@ -374,22 +392,44 @@ impl<'a> Renderer<'a> {
         &self,
         group: &Group,
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
-        let before = group
-            .children
-            .iter()
-            .any(|node| node.layer().knockout() == Knockout::Shallow)
-            .then(|| canvas.clone());
+        let before = shallow_backdrop(group, canvas);
         self.draw_nodes(
             &group.children,
             canvas,
-            &Backdrops {
-                initial: before.as_ref().unwrap_or(backdrops.initial),
-                deep: backdrops.deep,
-                adjustment_clip: backdrops.adjustment_clip,
+            &Knockouts {
+                initial: before.as_ref().unwrap_or(knockouts.initial),
+                deep: knockouts.deep,
+                adjustment_clip: knockouts.adjustment_clip,
             },
         )
+    }
+
+    fn passes_through(&self, group: &Group, artboard: bool) -> bool {
+        let layer = &group.layer;
+        group.blend_mode() == BlendMode::PassThrough
+            && self.effects(layer).is_none()
+            && !artboard
+            && layer.knockout() == Knockout::None
+    }
+
+    fn draws_through(&self, nodes: &[Node], index: usize) -> Result<bool> {
+        let Node::Group(group) = &nodes[index] else {
+            return Ok(false);
+        };
+        let layer = &group.layer;
+        let heads_its_unit = index == 0 || !layer.clipping;
+        let unclipped = nodes
+            .get(index + 1)
+            .is_none_or(|next| !next.layer().clipping);
+        let artboard = artboard(layer, &self.paint.space).is_some();
+        Ok(layer.visible()
+            && heads_its_unit
+            && unclipped
+            && self.passes_through(group, artboard)
+            && layer.opacity() * layer.fill_opacity() >= 1.0
+            && self.combined_mask(layer, self.bounds())?.is_none())
     }
 
     fn effects(&self, layer: &Layer) -> Option<Effects> {
@@ -693,7 +733,7 @@ impl<'a> Renderer<'a> {
         content: Content,
         clips: &[Node],
         canvas: &mut Raster,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         let space = self.paint.space;
         let effects = self.effects(layer);
@@ -763,8 +803,8 @@ impl<'a> Renderer<'a> {
         }
         match layer.knockout() {
             Knockout::None => {}
-            Knockout::Shallow => target.lerp_from(backdrops.initial, 1.0, &[&shape]),
-            Knockout::Deep => target.lerp_from(backdrops.deep, 1.0, &[&shape]),
+            Knockout::Shallow => target.lerp_from(knockouts.initial, 1.0, &[&shape]),
+            Knockout::Deep => target.lerp_from(knockouts.deep, 1.0, &[&shape]),
         }
         let before = (!restricted.is_empty()).then(|| target.clone());
         let fill = layer.fill_opacity();
@@ -786,7 +826,7 @@ impl<'a> Renderer<'a> {
                 grouped.scale(fill);
             }
             for clip in clips {
-                self.draw_clipped(clip, &mut grouped, &shape, backdrops)?;
+                self.draw_clipped(clip, &mut grouped, &shape, knockouts)?;
             }
             if !interior_inside && let Some(effects) = &effects {
                 effects::interior(effects, &inputs, &mut grouped);
@@ -815,7 +855,7 @@ impl<'a> Renderer<'a> {
         node: &Node,
         grouped: &mut Raster,
         shape: &Mask,
-        backdrops: &Backdrops<'_>,
+        knockouts: &Knockouts<'_>,
     ) -> Result<()> {
         if !node.layer().visible() {
             return Ok(());
@@ -826,7 +866,7 @@ impl<'a> Renderer<'a> {
             return self.draw_adjustment(layer, grouped, Some(shape));
         }
         let mut drawn = grouped.clone();
-        self.draw_node(node, &[], &mut drawn, backdrops)?;
+        self.draw_node(node, &[], &mut drawn, knockouts)?;
         grouped.lerp_from(&drawn, 1.0, &[shape]);
         Ok(())
     }
@@ -872,6 +912,22 @@ impl<'a> Renderer<'a> {
         }
         weights
     }
+}
+
+fn shallow_backdrop(group: &Group, canvas: &Raster) -> Option<Raster> {
+    group
+        .children
+        .iter()
+        .any(|node| node.layer().knockout() == Knockout::Shallow)
+        .then(|| canvas.clone())
+}
+
+fn unit_head(nodes: &[Node], index: usize) -> usize {
+    let mut head = index;
+    while head > 0 && nodes[head].layer().clipping {
+        head -= 1;
+    }
+    head
 }
 
 fn artboard(layer: &Layer, space: &Space) -> Option<(Rect, Option<[f32; 4]>)> {

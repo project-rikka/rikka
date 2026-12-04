@@ -15,4 +15,4 @@ mod vector;
 
 pub use output::{refresh_composite, render_rgba};
 pub use raster::Raster;
-pub use render::Renderer;
+pub use render::{Backdrop, Renderer};

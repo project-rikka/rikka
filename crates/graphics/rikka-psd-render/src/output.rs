@@ -73,11 +73,15 @@ impl Raster {
     }
 }
 
+impl Renderer<'_> {
+    pub fn to_rgba(&self, raster: &Raster) -> RgbaImage {
+        raster.to_rgba_managed(&self.space(), &self.document().color_converter())
+    }
+}
+
 pub fn render_rgba(document: &Document) -> Result<RgbaImage> {
     let renderer = Renderer::new(document);
-    Ok(renderer
-        .render()?
-        .to_rgba_managed(&renderer.space(), &document.color_converter()))
+    Ok(renderer.to_rgba(&renderer.render()?))
 }
 pub fn refresh_composite(document: &mut Document) -> Result<()> {
     if !matches!(

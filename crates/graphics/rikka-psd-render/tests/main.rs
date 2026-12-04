@@ -1,1 +1,2 @@
+mod backdrop;
 mod compositing;

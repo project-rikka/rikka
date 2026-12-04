@@ -1,4 +1,5 @@
 use rikka_image_edit::{Preview, Recipe};
+use rikka_psd_render::Backdrop;
 
 use crate::develop::DevelopedLayer;
 use crate::figure::Figure;
@@ -12,6 +13,7 @@ pub(crate) struct Previewing {
     pub(crate) placed: Option<DevelopedLayer>,
     pub(crate) overlaid: bool,
     pub(crate) figures: Vec<Figure>,
+    pub(crate) backdrop: Option<Backdrop>,
 }
 
 impl Previewing {
