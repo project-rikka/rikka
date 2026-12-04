@@ -1,21 +1,19 @@
 use std::fmt::Debug;
 
 use rikka_simd::{Element, Vector};
+use rikka_test_property::Source;
 
 pub(crate) const WINDOWS: usize = 24;
 
-pub(crate) struct Rng(u64);
+pub(crate) struct Rng(Source);
 
 impl Rng {
     pub(crate) fn new(seed: u64) -> Self {
-        Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+        Self(Source::from_seed(seed))
     }
 
     pub(crate) fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
+        self.0.below(usize::MAX) as u64
     }
 }
 

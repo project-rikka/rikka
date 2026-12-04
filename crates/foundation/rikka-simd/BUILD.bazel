@@ -12,5 +12,6 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-simd",
+        "//crates/foundation/rikka-test-property",
     ],
 )

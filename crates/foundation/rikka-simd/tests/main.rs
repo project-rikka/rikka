@@ -1,3 +1,4 @@
+mod boundaries;
 mod denormals;
 mod floats;
 mod ints;
