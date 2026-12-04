@@ -1,7 +1,5 @@
 use crate::ids::{CONTENT, SPLIT};
 
-const EVENTS_PAGE: usize = 50;
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Corruption {
     #[default]
@@ -32,7 +30,6 @@ pub struct Shape {
     pub(crate) legacy_device: Option<String>,
     pub(crate) photo_library_missing: bool,
     pub(crate) member_share: bool,
-    pub(crate) events_page: usize,
 }
 
 impl Shape {
@@ -52,7 +49,6 @@ impl Shape {
             legacy_device: None,
             photo_library_missing: false,
             member_share: false,
-            events_page: EVENTS_PAGE,
         }
     }
 
@@ -134,12 +130,6 @@ impl Shape {
     #[must_use]
     pub fn member_share(mut self) -> Shape {
         self.member_share = true;
-        self
-    }
-
-    #[must_use]
-    pub fn events_page(mut self, size: usize) -> Shape {
-        self.events_page = size.max(1);
         self
     }
 }

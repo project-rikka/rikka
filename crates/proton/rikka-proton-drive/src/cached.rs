@@ -2,7 +2,6 @@ use rikka_proton_cache::{BlobArea, Cache, SINGLETON_ID, Table, Wired};
 use serde::{Deserialize, Serialize};
 
 use crate::client::DriveClient;
-use crate::events::{EventAction, EventBatch};
 use crate::identifier::{LinkId, ThumbnailId, VolumeId};
 use crate::link::Link;
 use crate::share::Share;
@@ -24,10 +23,6 @@ impl DriveClient {
     #[must_use]
     pub fn cache(&self) -> Option<&Cache> {
         self.account.cache()
-    }
-
-    pub fn apply_events(&self, batch: &EventBatch) {
-        self.invalidate_for_events(batch.needs_refresh(), batch.events());
     }
 
     pub fn forget_cached(&self) {
@@ -86,36 +81,5 @@ impl DriveClient {
         if let Some(cache) = self.cache() {
             cache.put_blob(&THUMBNAILS, id.as_str(), sealed);
         }
-    }
-
-    fn invalidate_for_events(&self, refresh: bool, events: &[crate::events::DriveEvent]) {
-        let Some(cache) = self.cache() else {
-            return;
-        };
-        if refresh {
-            self.forget_cached();
-            return;
-        }
-
-        let mut batch = cache.batch();
-        for event in events {
-            let link = event.link();
-            let moves_link = event.action() != EventAction::UpdateMetadata;
-            if moves_link {
-                if let Some(cached) = cache.get(&LINKS, link.id().as_str())
-                    && let Some(parent) = cached.link.parent_id()
-                {
-                    batch.remove(&CHILDREN, parent.as_str());
-                }
-                if let Some(parent) = link.parent_id() {
-                    batch.remove(&CHILDREN, parent.as_str());
-                }
-            }
-            if event.action() == EventAction::Delete {
-                batch.remove(&CHILDREN, link.id().as_str());
-            }
-            batch.remove(&LINKS, link.id().as_str());
-        }
-        batch.commit();
     }
 }
