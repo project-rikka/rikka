@@ -32,6 +32,7 @@ const COLUMNS: usize = 100;
 enum Case {
     Fades,
     FadeStagger,
+    FadeRelayer,
     Scrolling,
     Churn,
     SharedTexture,
@@ -39,9 +40,10 @@ enum Case {
 }
 
 impl Case {
-    const ALL: [Case; 6] = [
+    const ALL: [Case; 7] = [
         Case::Fades,
         Case::FadeStagger,
+        Case::FadeRelayer,
         Case::Scrolling,
         Case::Churn,
         Case::SharedTexture,
@@ -52,6 +54,7 @@ impl Case {
         match self {
             Case::Fades => "fades",
             Case::FadeStagger => "fade-stagger",
+            Case::FadeRelayer => "fade-relayer",
             Case::Scrolling => "scrolling-layered",
             Case::Churn => "churn-flat",
             Case::SharedTexture => "shared-texture-removal",
@@ -96,6 +99,7 @@ struct Workload {
     random: Random,
     live: Vec<NodeId>,
     layers: Vec<LayerId>,
+    groups: Vec<(Vec<NodeId>, Option<LayerId>)>,
     textures: Vec<TextureId>,
     next_row: usize,
     blink: Option<NodeId>,
@@ -109,6 +113,7 @@ impl Workload {
             random: Random(0x9E37_79B9_7F4A_7C15 ^ size as u64),
             live: Vec::with_capacity(size),
             layers: Vec::new(),
+            groups: Vec::new(),
             textures,
             next_row: 0,
             blink: None,
@@ -132,6 +137,18 @@ impl Workload {
                     }
                     self.layers.push(layer);
                 }
+            }
+            Case::FadeRelayer => {
+                for index in 0..self.size {
+                    self.live
+                        .push(scene.insert(tile(index).order(index as u64 * 2)));
+                }
+                self.groups = (0..FADING_LAYERS)
+                    .map(|group| {
+                        let first = group * self.size / FADING_LAYERS;
+                        (self.live[first..first + LAYER_MEMBERS].to_vec(), None)
+                    })
+                    .collect();
             }
             Case::Scrolling => {
                 let layer = scene.create_layer();
@@ -197,6 +214,30 @@ impl Workload {
                     _ => 0.5,
                 };
                 scene.set_layer(self.layers[at], None, opacity);
+            }
+            Case::FadeRelayer => {
+                for (at, (_, layer)) in self.groups.iter().enumerate() {
+                    if let Some(layer) = layer {
+                        let phase = frame as f32 * 0.1 + at as f32;
+                        scene.set_layer(*layer, None, 0.5 + 0.3 * phase.sin());
+                    }
+                }
+                let (members, fading) = &mut self.groups[frame % FADING_LAYERS];
+                let layer = match fading.take() {
+                    Some(layer) => {
+                        scene.remove_layer(layer);
+                        None
+                    }
+                    None => {
+                        let layer = scene.create_layer();
+                        scene.set_layer(layer, None, 0.5);
+                        *fading = Some(layer);
+                        Some(layer)
+                    }
+                };
+                for member in members.iter() {
+                    scene.edit(*member).layer(layer);
+                }
             }
             Case::Scrolling => {
                 let gone: Vec<NodeId> = self.live.drain(..ROWS_PER_FRAME * ROW_NODES).collect();
