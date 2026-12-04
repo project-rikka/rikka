@@ -519,16 +519,15 @@ impl Batcher {
         }
     }
 
-    fn place_inserted(&mut self, scene: &Scene, retained: &mut RetainedBatch) -> bool {
+    fn place_inserted(&mut self, scene: &mut Scene, retained: &mut RetainedBatch) -> bool {
         for span in self.vacated.drain(..) {
             retained.arena.clear(span);
         }
-        match scene.has_layers() && self.arrivals.len() > 1 {
-            true => self.positions.index(scene.settled_order()),
-            false => self.positions.clear(),
+        if !self.arrivals.is_empty() {
+            scene.index_order();
         }
         for &id in &self.arrivals {
-            if !retained.place(scene, id, &self.positions) {
+            if !retained.place(scene, id) {
                 return false;
             }
         }

@@ -11,8 +11,8 @@ use crate::scene::backdrop_caches::{BackdropCaches, FrameBackdrops, PreparedBack
 use crate::scene::damage::{DamagePolicy, ViewerDamage};
 use crate::scene::dirt::{BOUNDS, CONTENT, Changes, Dirt, Journal, NEW, ORDER, Reset};
 use crate::scene::frame::FrameTracking;
-use crate::scene::node::{GroupId, LayerId, Node, NodeId, Rank, Shape};
-use crate::scene::order::{Member, Sorting};
+use crate::scene::node::{GroupId, Node, NodeId, Shape};
+use crate::scene::order::Sorting;
 use crate::scene::slab::Slab;
 use crate::scene::tree::{Group, Layer, Members, bounds_of};
 use rikka_gpu::texture::TextureId;
@@ -39,8 +39,6 @@ pub struct Scene {
     pub(super) layers: Slab<Layer>,
     pub(super) layers_dirty: bool,
     pub(super) faded: usize,
-    pub(super) members: Vec<Vec<(Rank, Member)>>,
-    pub(super) planes: Vec<(LayerId, Rank)>,
     pub(super) sorting: Sorting,
     pub(super) journal: Journal,
     pub(super) grouped: Vec<Members>,
@@ -80,8 +78,6 @@ impl Scene {
             layers: Slab::new(),
             layers_dirty: false,
             faded: 0,
-            members: Vec::new(),
-            planes: Vec::new(),
             sorting: Sorting::default(),
             journal: Journal::default(),
             grouped: Vec::new(),
@@ -177,10 +173,7 @@ impl Scene {
         self.untrack(id, &node);
         self.remove_from_groups(&node);
         self.journal.removed.push(id);
-        if node.layer.is_some() {
-            self.order_dirty = true;
-        }
-        self.order_pruned = true;
+        self.depart(id, &node);
         true
     }
 
@@ -357,10 +350,6 @@ impl Scene {
 
     pub(crate) fn has_textures(&self) -> bool {
         !self.by_texture.is_empty()
-    }
-
-    pub(crate) fn has_layers(&self) -> bool {
-        self.layers.len() != 0
     }
 
     pub(crate) fn textured(&self) -> impl Iterator<Item = NodeId> + '_ {

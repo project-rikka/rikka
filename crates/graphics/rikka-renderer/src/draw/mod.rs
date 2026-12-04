@@ -9,7 +9,6 @@ pub(crate) mod groups;
 pub(crate) mod instance;
 pub(crate) mod moves;
 pub(crate) mod occlusion;
-pub(crate) mod order_positions;
 pub(crate) mod placing;
 pub(crate) mod primitive_pipeline;
 pub(crate) mod relocating;

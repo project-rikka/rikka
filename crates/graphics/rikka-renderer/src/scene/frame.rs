@@ -278,10 +278,7 @@ impl Scene {
                 self.untrack(gone, old);
                 self.remove_from_groups(old);
                 self.journal.removed.push(gone);
-                if old.layer.is_some() {
-                    self.order_dirty = true;
-                }
-                self.order_pruned = true;
+                self.depart(gone, old);
                 true
             }
             None => true,

@@ -8,7 +8,6 @@ use crate::draw::chunks::{Run, Segment};
 use crate::draw::emit::{emit_node, glass_instance, shown_band};
 use crate::draw::fades::Fades;
 use crate::draw::instance::GpuInstance;
-use crate::draw::order_positions::OrderPositions;
 use crate::draw::retained::{PreparedBatch, SceneCache};
 use crate::draw::zooms::Zooms;
 use crate::scene::{NodeId, Rank, Scene};
@@ -34,7 +33,6 @@ pub(crate) struct Batcher {
     stale: Vec<u32>,
     dropped: Vec<AtlasKey>,
     arrivals: Vec<NodeId>,
-    positions: OrderPositions,
     reframed: Vec<NodeId>,
     vacated: Vec<Span>,
     rows: Vec<(f32, f32, bool)>,

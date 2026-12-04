@@ -1,14 +1,13 @@
 use rikka_types::Rect;
 
 use crate::draw::chunks::{CHUNK_INSTANCES, Chunk, Segment};
-use crate::draw::order_positions::OrderPositions;
 use crate::draw::retained::{RetainedBatch, UNPLACED};
 use crate::scene::{INVISIBLE, Node, NodeId, Scene};
 
 const LOOK_BACK: usize = 64;
 
 impl RetainedBatch {
-    pub(crate) fn place(&mut self, scene: &Scene, id: NodeId, positions: &OrderPositions) -> bool {
+    pub(crate) fn place(&mut self, scene: &Scene, id: NodeId) -> bool {
         let Some(node) = scene.get(id) else {
             return true;
         };
@@ -18,7 +17,7 @@ impl RetainedBatch {
         if span.room == 0 || hidden_in_layer(scene, node) {
             return true;
         }
-        let Some(before) = self.predecessor(scene, id, node, positions) else {
+        let Some(before) = self.predecessor(scene, id, node) else {
             return false;
         };
         let bounds = drawn_bounds(scene, node);
@@ -64,31 +63,9 @@ impl RetainedBatch {
         self.insert_chunk(after, chunk)
     }
 
-    fn predecessor(
-        &mut self,
-        scene: &Scene,
-        id: NodeId,
-        node: &Node,
-        positions: &OrderPositions,
-    ) -> Option<Option<NodeId>> {
+    fn predecessor(&mut self, scene: &Scene, id: NodeId, node: &Node) -> Option<Option<NodeId>> {
         let order = scene.settled_order();
-        let at = if !scene.has_layers() {
-            let rank = node.rank();
-            let mut lost = false;
-            let at = order.partition_point(|other| match scene.get(*other) {
-                Some(other) => other.rank() < rank,
-                None => {
-                    lost = true;
-                    false
-                }
-            });
-            if lost || order.get(at) != Some(&id) {
-                return None;
-            }
-            at
-        } else {
-            positions.find(order, id)?
-        };
+        let at = scene.order_position(id, node)?;
         for other in order[..at].iter().rev().take(LOOK_BACK) {
             let earlier = scene.get(*other)?;
             if earlier.backdrop.is_some() || earlier.layer != node.layer {

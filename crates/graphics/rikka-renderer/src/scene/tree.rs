@@ -253,7 +253,7 @@ impl Scene {
         let shows = |opacity: f32| (fades(opacity), opacity <= INVISIBLE);
         if was_within != parent {
             self.relink_layer(id, was_within, parent);
-            self.order_dirty = true;
+            self.restack_layer(id);
             self.journal.restacked_layers = true;
         } else if shows(was) != shows(opacity) {
             self.journal.restacked_layers = true;
@@ -311,7 +311,7 @@ impl Scene {
         self.journal.restacked_layers = true;
         self.faded -= usize::from(fades(layer.opacity));
         self.damage.add(layer.bounds);
-        self.order_dirty = true;
+        self.restack_layer(id);
         self.layers_dirty = true;
         self.relink_layer(id, layer.parent, None);
         if let Some(members) = self.layered.get_mut(id.index as usize) {
@@ -319,7 +319,8 @@ impl Scene {
         }
     }
 
-    pub(super) fn resolve_layers(&mut self) {
+    pub(super) fn resolve_layers(&mut self) -> bool {
+        let mut deep = false;
         for index in 0..self.layers.places() {
             let Some((at, generation)) = self.layers.id_at(index) else {
                 continue;
@@ -340,8 +341,10 @@ impl Scene {
                 current = layer.parent;
             }
             chain.reverse();
+            deep |= chain.len() >= LAYER_DEPTH;
             self.layers.at_mut(index).expect("slot is occupied").chain = chain;
         }
+        deep
     }
 
     fn layer_member_bounds(&self, target: LayerId) -> Rect {
