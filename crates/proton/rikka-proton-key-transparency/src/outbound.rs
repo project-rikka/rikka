@@ -50,7 +50,7 @@ impl<'a> RecipientCheck<'a> {
             .transparency
             .verify_scope(self.email, Scope::Address, address, self.excluded_domains)
             .await?;
-        let catch_all_verdict = if address.keys().is_empty() || self.catch_all.is_some() {
+        let catch_all_verdict = if address.keys.is_empty() || self.catch_all.is_some() {
             Some(
                 self.transparency
                     .verify_scope(
@@ -163,7 +163,7 @@ impl KeyTransparency {
                 email,
                 scope,
                 &keys,
-                published.signed_key_list(),
+                published.signed_key_list.as_ref(),
                 excluded_domains,
             )
             .await,

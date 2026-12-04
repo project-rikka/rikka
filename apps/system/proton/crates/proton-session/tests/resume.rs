@@ -31,7 +31,7 @@ async fn cached_session_resumes_offline() {
         panic!("cached session did not resume");
     };
     assert_eq!(account.requests(), requests);
-    assert_eq!(session.keys().user().name(), Some("tester"));
+    assert_eq!(session.keys().user().name.as_deref(), Some("tester"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

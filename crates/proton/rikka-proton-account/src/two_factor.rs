@@ -76,7 +76,8 @@ impl TwoFactor {
     }
 
     fn authentication_options(&self) -> Option<&AuthenticationOptions> {
-        self.fido2().and_then(Fido2Info::authentication_options)
+        self.fido2()
+            .and_then(|info| info.authentication_options.as_ref())
     }
 
     pub(crate) fn new(account: Account, session: SessionInfo, password: Secret) -> TwoFactor {

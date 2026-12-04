@@ -55,7 +55,7 @@ async fn sealed_fork_round_trips() {
 
     let invitation = account.fork_invitation().await.unwrap();
 
-    assert_eq!(invitation.selector(), "selector-value");
+    assert_eq!(&invitation.selector, "selector-value");
     assert_eq!(
         invitation.sign_in_code(&key, "cli-pass"),
         format!("0:ABCD1234:{}:cli-pass", key.to_base64())
@@ -65,7 +65,7 @@ async fn sealed_fork_round_trips() {
         .fork()
         .child_client_id("cli-pass")
         .independent(true)
-        .user_code(invitation.user_code())
+        .user_code(&invitation.user_code)
         .sealed_payload(
             ForkPayload::new().with_key_password("passphrase-value"),
             key.clone(),

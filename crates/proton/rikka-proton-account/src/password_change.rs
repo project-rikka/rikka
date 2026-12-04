@@ -109,7 +109,7 @@ impl PasswordChange<'_> {
 
 fn unlocked_user_keys(keys: &AccountKeys) -> Vec<(KeyId, PrivateKey)> {
     keys.user()
-        .keys()
+        .keys
         .iter()
         .filter_map(|key| {
             keys.user_key(key.id())

@@ -17,38 +17,21 @@ pub(crate) fn account_origin(rp_id: &str) -> String {
 #[serde(rename_all = "PascalCase")]
 pub struct Fido2Info {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    authentication_options: Option<AuthenticationOptions>,
+    pub authentication_options: Option<AuthenticationOptions>,
     #[serde(default)]
-    registered_keys: Vec<RegisteredKey>,
-}
-
-impl Fido2Info {
-    #[must_use]
-    pub fn authentication_options(&self) -> Option<&AuthenticationOptions> {
-        self.authentication_options.as_ref()
-    }
-
-    #[must_use]
-    pub fn registered_keys(&self) -> &[RegisteredKey] {
-        &self.registered_keys
-    }
+    pub registered_keys: Vec<RegisteredKey>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthenticationOptions {
     #[serde(rename = "publicKey")]
-    public_key: PublicKeyCredentialRequestOptions,
+    pub public_key: PublicKeyCredentialRequestOptions,
 }
 
 impl AuthenticationOptions {
     #[must_use]
     pub fn new(public_key: PublicKeyCredentialRequestOptions) -> AuthenticationOptions {
         AuthenticationOptions { public_key }
-    }
-
-    #[must_use]
-    pub fn public_key(&self) -> &PublicKeyCredentialRequestOptions {
-        &self.public_key
     }
 
     #[must_use]
@@ -174,30 +157,15 @@ impl PublicKeyCredentialDescriptor {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct RegisteredKey {
-    attestation_format: String,
+    pub attestation_format: String,
     #[serde(rename = "CredentialID")]
-    credential_id: Vec<u8>,
-    name: String,
+    pub credential_id: Vec<u8>,
+    pub name: String,
     #[serde(default)]
-    flags: i32,
+    pub flags: i32,
 }
 
 impl RegisteredKey {
-    #[must_use]
-    pub fn attestation_format(&self) -> &str {
-        &self.attestation_format
-    }
-
-    #[must_use]
-    pub fn credential_id(&self) -> &[u8] {
-        &self.credential_id
-    }
-
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
     #[must_use]
     pub fn is_compromised(&self) -> bool {
         self.flags & FLAG_COMPROMISED != 0

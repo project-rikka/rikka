@@ -31,7 +31,7 @@ pub(crate) async fn generate(account: &Account, password: &Secret) -> Result<Ver
 
     Ok(Verifier {
         version: registration.version().as_u8(),
-        modulus_id: signed_modulus.id().to_owned(),
+        modulus_id: signed_modulus.id.to_owned(),
         salt: registration.salt().to_owned(),
         verifier: registration.verifier().to_owned(),
     })

@@ -184,12 +184,12 @@ async fn security_key_registration_matches_web() {
     let keys = account.security_keys();
     let challenge = keys.challenge(true).await.unwrap();
     assert_eq!(
-        challenge.attestation_formats(),
+        challenge.attestation_formats,
         ["packed", "fido-u2f", "none"]
     );
     assert_eq!(
         challenge
-            .registration_options()
+            .registration_options
             .excluded_credentials()
             .collect::<Vec<_>>(),
         vec![[9u8, 9, 9, 9].as_slice()]
@@ -207,9 +207,9 @@ async fn security_key_registration_matches_web() {
         .register(&challenge, &created, "YubiKey")
         .await
         .unwrap();
-    assert_eq!(registered.name(), "YubiKey");
-    assert_eq!(registered.credential_id(), created.credential_id());
-    assert_eq!(registered.attestation_format(), "none");
+    assert_eq!(&registered.name, "YubiKey");
+    assert_eq!(&registered.credential_id, created.credential_id());
+    assert_eq!(&registered.attestation_format, "none");
 
     let state = backend.lock();
     assert_eq!(state.locks, 1, "sensitive settings not relocked");

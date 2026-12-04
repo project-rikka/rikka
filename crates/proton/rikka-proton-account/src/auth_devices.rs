@@ -32,7 +32,7 @@ impl Account {
         let profile = self.profile().await?;
         let secret = device_secret::generate_secret();
 
-        let activation_key = match profile.user().keys().is_empty() {
+        let activation_key = match profile.user().keys.is_empty() {
             true => None,
             false => profile
                 .addresses()

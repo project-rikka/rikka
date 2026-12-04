@@ -10,36 +10,16 @@ use crate::signed_key_list::{SignedKeyList, SignedKeyListCheck};
 #[serde(rename_all = "PascalCase")]
 pub struct PublishedKey {
     #[serde(rename = "PublicKey")]
-    armored: String,
+    pub armored: String,
     #[serde(default)]
-    flags: i32,
+    pub flags: i32,
     #[serde(default, with = "rikka_proton_api::flag")]
-    primary: bool,
+    pub primary: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    source: Option<i32>,
+    pub source: Option<i32>,
 }
 
 impl PublishedKey {
-    #[must_use]
-    pub fn armored(&self) -> &str {
-        &self.armored
-    }
-
-    #[must_use]
-    pub fn flags(&self) -> i32 {
-        self.flags
-    }
-
-    #[must_use]
-    pub fn is_primary(&self) -> bool {
-        self.primary
-    }
-
-    #[must_use]
-    pub fn source(&self) -> Option<i32> {
-        self.source
-    }
-
     #[must_use]
     pub fn can_encrypt(&self) -> bool {
         AddressKeyFlags::from_bits(self.flags).can_encrypt()
@@ -66,28 +46,18 @@ impl PublishedKey {
 #[serde(rename_all = "PascalCase")]
 pub struct PublishedKeys {
     #[serde(default)]
-    keys: Vec<PublishedKey>,
+    pub keys: Vec<PublishedKey>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    signed_key_list: Option<SignedKeyList>,
+    pub signed_key_list: Option<SignedKeyList>,
 }
 
 impl PublishedKeys {
     #[must_use]
-    pub fn keys(&self) -> &[PublishedKey] {
-        &self.keys
-    }
-
-    #[must_use]
     pub fn primary(&self) -> Option<&PublishedKey> {
         self.keys
             .iter()
-            .find(|key| key.is_primary())
+            .find(|key| key.primary)
             .or_else(|| self.keys.first())
-    }
-
-    #[must_use]
-    pub fn signed_key_list(&self) -> Option<&SignedKeyList> {
-        self.signed_key_list.as_ref()
     }
 
     #[must_use]

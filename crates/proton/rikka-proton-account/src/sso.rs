@@ -49,7 +49,8 @@ impl Sso {
 
     pub(crate) fn new(account: Account, username: String, info: &AuthInfo) -> Result<Sso> {
         let challenge_token = info
-            .sso_challenge_token()
+            .sso_challenge_token
+            .as_deref()
             .ok_or(Error::Incomplete("SSOChallengeToken"))?
             .to_owned();
 

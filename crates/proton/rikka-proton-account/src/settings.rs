@@ -126,102 +126,48 @@ impl SettingsFlags {
 #[serde(rename_all = "PascalCase")]
 pub struct RecoverySetting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    value: Option<String>,
+    pub value: Option<String>,
     #[serde(default)]
-    status: i32,
+    pub status: i32,
     #[serde(default, with = "rikka_proton_api::flag")]
-    notify: bool,
+    pub notify: bool,
     #[serde(default, with = "rikka_proton_api::flag")]
-    reset: bool,
-}
-
-impl RecoverySetting {
-    #[must_use]
-    pub fn value(&self) -> Option<&str> {
-        self.value.as_deref()
-    }
-
-    #[must_use]
-    pub fn status(&self) -> i32 {
-        self.status
-    }
-
-    #[must_use]
-    pub fn notifies(&self) -> bool {
-        self.notify
-    }
-
-    #[must_use]
-    pub fn resets(&self) -> bool {
-        self.reset
-    }
+    pub reset: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct PasswordSettings {
     #[serde(default)]
-    mode: PasswordMode,
+    pub mode: PasswordMode,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]
-    expiration_time: Option<Timestamp>,
-}
-
-impl PasswordSettings {
-    #[must_use]
-    pub fn mode(&self) -> PasswordMode {
-        self.mode
-    }
-
-    #[must_use]
-    pub fn expiration_time(&self) -> Option<Timestamp> {
-        self.expiration_time
-    }
+    pub expiration_time: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct SecondFactorSettings {
     #[serde(default)]
-    enabled: i32,
+    pub enabled: i32,
     #[serde(default)]
-    allowed: i32,
+    pub allowed: i32,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]
-    expiration_time: Option<Timestamp>,
+    pub expiration_time: Option<Timestamp>,
     #[serde(default)]
-    registered_keys: Vec<RegisteredKey>,
+    pub registered_keys: Vec<RegisteredKey>,
 }
 
 impl SecondFactorSettings {
     #[must_use]
     pub fn is_enabled(&self) -> bool {
         self.enabled != 0
-    }
-
-    #[must_use]
-    pub fn enabled(&self) -> i32 {
-        self.enabled
-    }
-
-    #[must_use]
-    pub fn allowed(&self) -> i32 {
-        self.allowed
-    }
-
-    #[must_use]
-    pub fn expiration_time(&self) -> Option<Timestamp> {
-        self.expiration_time
-    }
-
-    #[must_use]
-    pub fn registered_keys(&self) -> &[RegisteredKey] {
-        &self.registered_keys
     }
 }

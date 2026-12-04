@@ -6,7 +6,6 @@ use crate::account::Account;
 use crate::error::{Error, Result};
 use crate::fido2::RegisteredKey;
 use crate::registration_options::RegistrationOptions;
-use crate::settings::SecondFactorSettings;
 
 const REGISTER_PATH: &str = "core/v4/settings/2fa/register";
 const TRANSPORT_USB: &str = "usb";
@@ -31,9 +30,8 @@ impl SecurityKeys {
         let settings = self.account.settings().await?;
         Ok(settings
             .second_factor()
-            .map(SecondFactorSettings::registered_keys)
-            .unwrap_or_default()
-            .to_vec())
+            .map(|settings| settings.registered_keys.clone())
+            .unwrap_or_default())
     }
 
     pub async fn challenge(&self, cross_platform: bool) -> Result<SecurityKeyChallenge> {
@@ -70,7 +68,7 @@ impl SecurityKeys {
         self.list()
             .await?
             .into_iter()
-            .find(|key| key.credential_id() == registration.credential_id())
+            .find(|key| key.credential_id == registration.credential_id())
             .ok_or(Error::Incomplete("newly registered security key"))
     }
 
@@ -107,29 +105,14 @@ impl SecurityKeys {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct SecurityKeyChallenge {
-    registration_options: RegistrationOptions,
+    pub registration_options: RegistrationOptions,
     #[serde(default)]
-    registered_keys: Vec<RegisteredKey>,
+    pub registered_keys: Vec<RegisteredKey>,
     #[serde(default)]
-    attestation_formats: Vec<String>,
+    pub attestation_formats: Vec<String>,
 }
 
 impl SecurityKeyChallenge {
-    #[must_use]
-    pub fn registration_options(&self) -> &RegistrationOptions {
-        &self.registration_options
-    }
-
-    #[must_use]
-    pub fn registered_keys(&self) -> &[RegisteredKey] {
-        &self.registered_keys
-    }
-
-    #[must_use]
-    pub fn attestation_formats(&self) -> &[String] {
-        &self.attestation_formats
-    }
-
     pub fn registration_request(&self) -> RegistrationRequest {
         let options = &self.registration_options;
         options.registration_request(options.web_origin())

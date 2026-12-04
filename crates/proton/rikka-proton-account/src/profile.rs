@@ -33,7 +33,7 @@ impl Profile {
 
     #[must_use]
     pub fn has_same_keys(&self, other: &Profile) -> bool {
-        self.user.keys() == other.user.keys() && self.address_keys() == other.address_keys()
+        self.user.keys == other.user.keys && self.address_keys() == other.address_keys()
     }
 
     pub(crate) fn into_parts(self) -> (User, Vec<Address>) {

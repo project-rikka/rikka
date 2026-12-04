@@ -45,8 +45,8 @@ impl Account {
 pub(crate) fn view(account: &Account, config: &Config) -> impl View {
     let keys = account.session.keys();
     let user = keys.user();
-    let used = user.used_space();
-    let most = user.max_space().max(1);
+    let used = user.used_space;
+    let most = user.max_space.max(1);
     let share = (used as f64 / most as f64) as f32;
 
     page([
@@ -54,13 +54,13 @@ pub(crate) fn view(account: &Account, config: &Config) -> impl View {
             tr!("proton.account.who"),
             column! {
                 row! {
-                    avatar(user.display_name().or_else(|| user.name()).unwrap_or_default().to_owned())
+                    avatar(user.display_name.as_deref().or(user.name.as_deref()).unwrap_or_default().to_owned())
                         .extent(pane::AVATAR);
                     column! {
-                        text(user.display_name().or_else(|| user.name()).unwrap_or_default().to_owned())
+                        text(user.display_name.as_deref().or(user.name.as_deref()).unwrap_or_default().to_owned())
                             .label()
                             .semibold();
-                        text(user.email().unwrap_or_default().to_owned()).caption().muted();
+                        text(user.email.as_deref().unwrap_or_default().to_owned()).caption().muted();
                     }
                     .gap(Space::HAIR)
                     .grow(1.0);
@@ -160,7 +160,7 @@ pub(crate) fn view(account: &Account, config: &Config) -> impl View {
                 spacer().grow(1.0);
                 text(tr!(
                     "proton.account.since",
-                    at = &wording::whole(user.create_time())
+                    at = &wording::whole(user.create_time)
                 ))
                 .caption()
                 .muted();

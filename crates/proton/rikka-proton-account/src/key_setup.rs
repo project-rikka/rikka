@@ -47,7 +47,7 @@ impl KeySetup {
         let (user, addresses) =
             futures_util::try_join!(self.account.user(), self.account.addresses())?;
 
-        if !user.keys().is_empty() {
+        if !user.keys.is_empty() {
             return Err(Error::KeysAlreadySetUp);
         }
 
