@@ -6,14 +6,11 @@ use serde::Deserialize;
 use crate::identifier::CustomEmailId;
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct BreachDomain {
-    #[serde(rename = "Domain", default)]
+    #[serde(default)]
     domain: String,
-    #[serde(
-        rename = "BreachTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     breach_time: Timestamp,
 }
 
@@ -30,28 +27,21 @@ impl BreachDomain {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct MonitoredEmail {
     #[serde(rename = "AddressID", default)]
     address_id: Option<AddressId>,
     #[serde(rename = "CustomEmailID", default)]
     custom_email_id: Option<CustomEmailId>,
-    #[serde(rename = "Email", default)]
+    #[serde(default)]
     email: String,
-    #[serde(rename = "BreachCounter", default)]
+    #[serde(default)]
     breach_counter: i64,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     flags: i64,
-    #[serde(
-        rename = "LastBreachTime",
-        default,
-        with = "rikka_proton_api::unix_seconds::optional"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds::optional")]
     last_breach_time: Option<Timestamp>,
-    #[serde(
-        rename = "LastCheckTime",
-        default,
-        with = "rikka_proton_api::unix_seconds::optional"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds::optional")]
     last_check_time: Option<Timestamp>,
 }
 
@@ -93,16 +83,17 @@ impl MonitoredEmail {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct BreachSummary {
-    #[serde(rename = "EmailsCount", default)]
+    #[serde(default)]
     emails_count: i64,
     #[serde(rename = "DomainsPeek", default)]
     domains: Vec<BreachDomain>,
-    #[serde(rename = "CustomEmails", default)]
+    #[serde(default)]
     custom_emails: Vec<MonitoredEmail>,
-    #[serde(rename = "Addresses", default)]
+    #[serde(default)]
     addresses: Vec<MonitoredEmail>,
-    #[serde(rename = "HasCustomDomains", default)]
+    #[serde(default)]
     has_custom_domains: bool,
 }
 
@@ -155,10 +146,11 @@ impl BreachSource {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ExposedData {
-    #[serde(rename = "Code", default)]
+    #[serde(default)]
     code: String,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
 }
 
@@ -175,26 +167,27 @@ impl ExposedData {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Breach {
     #[serde(rename = "ID", default)]
     id: String,
-    #[serde(rename = "Email", default)]
+    #[serde(default)]
     email: String,
     #[serde(rename = "ResolvedState", default)]
     state: BreachState,
-    #[serde(rename = "Severity", default)]
+    #[serde(default)]
     severity: f64,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
-    #[serde(rename = "PublishedAt", default)]
+    #[serde(default)]
     published_at: Option<String>,
-    #[serde(rename = "Source", default)]
+    #[serde(default)]
     source: Option<BreachSource>,
-    #[serde(rename = "Size", default)]
+    #[serde(default)]
     size: Option<i64>,
     #[serde(rename = "ExposedData", default)]
     exposed: Vec<ExposedData>,
-    #[serde(rename = "PasswordLastChars", default)]
+    #[serde(default)]
     password_last_chars: Option<String>,
 }
 
@@ -251,10 +244,11 @@ impl Breach {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct EmailBreaches {
-    #[serde(rename = "Count", default)]
+    #[serde(default)]
     count: i64,
-    #[serde(rename = "Breaches", default)]
+    #[serde(default)]
     breaches: Vec<Breach>,
 }
 

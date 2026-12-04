@@ -11,10 +11,9 @@ pub(crate) struct SetExtraPasswordRequest {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct ExtraPasswordProofRequest {
-    #[serde(rename = "ClientEphemeral")]
     pub(crate) client_ephemeral: String,
-    #[serde(rename = "ClientProof")]
     pub(crate) client_proof: String,
     #[serde(rename = "SrpSessionID")]
     pub(crate) session_id: String,

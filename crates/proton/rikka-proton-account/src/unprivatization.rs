@@ -22,22 +22,23 @@ wire_enum! {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Unprivatization {
-    #[serde(rename = "State", default)]
+    #[serde(default)]
     state: UnprivatizationState,
-    #[serde(rename = "InvitationData", default)]
+    #[serde(default)]
     invitation_data: Option<String>,
-    #[serde(rename = "InvitationSignature", default)]
+    #[serde(default)]
     invitation_signature: Option<String>,
-    #[serde(rename = "InvitationEmail", default)]
+    #[serde(default)]
     invitation_email: Option<String>,
-    #[serde(rename = "AdminEmail", default)]
+    #[serde(default)]
     admin_email: String,
     #[serde(rename = "OrgKeyFingerprintSignature", default)]
     fingerprint_signature: Option<String>,
     #[serde(rename = "OrgPublicKey", default)]
     organization_key: Option<String>,
-    #[serde(rename = "PrivateIntent", default)]
+    #[serde(default)]
     private_intent: bool,
 }
 

@@ -113,10 +113,9 @@ impl Serialize for SignatureMode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ExposedKey {
-    #[serde(rename = "Key")]
     key: String,
-    #[serde(rename = "Algorithm")]
     algorithm: String,
 }
 
@@ -150,14 +149,12 @@ pub(crate) fn algorithm_name(session_key: &SessionKey) -> &'static str {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct OutsideAuth {
-    #[serde(rename = "Version")]
     version: u8,
     #[serde(rename = "ModulusID")]
     modulus_id: String,
-    #[serde(rename = "Salt")]
     salt: String,
-    #[serde(rename = "Verifier")]
     verifier: String,
 }
 
@@ -189,25 +186,22 @@ impl OutsideAuth {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct AddressPackage {
     #[serde(rename = "Type")]
     kind: Option<PackageKind>,
-    #[serde(rename = "Signature")]
     signature: SignatureMode,
-    #[serde(rename = "BodyKeyPacket", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     body_key_packet: Option<String>,
-    #[serde(
-        rename = "AttachmentKeyPackets",
-        skip_serializing_if = "BTreeMap::is_empty"
-    )]
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     attachment_key_packets: BTreeMap<AttachmentId, String>,
-    #[serde(rename = "Token", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     token: Option<String>,
     #[serde(rename = "EncToken", skip_serializing_if = "Option::is_none")]
     encrypted_token: Option<String>,
-    #[serde(rename = "Auth", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     auth: Option<OutsideAuth>,
-    #[serde(rename = "PasswordHint", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     password_hint: Option<String>,
 }
 
@@ -285,18 +279,17 @@ impl AddressPackage {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Package {
-    #[serde(rename = "Addresses")]
     addresses: BTreeMap<String, AddressPackage>,
     #[serde(rename = "MIMEType")]
     mime_type: MimeType,
     #[serde(rename = "Type")]
     kinds: PackageTypes,
-    #[serde(rename = "Body")]
     body: String,
-    #[serde(rename = "BodyKey", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     body_key: Option<ExposedKey>,
-    #[serde(rename = "AttachmentKeys", skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     attachment_keys: BTreeMap<AttachmentId, ExposedKey>,
 }
 

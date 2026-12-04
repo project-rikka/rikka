@@ -156,15 +156,15 @@ pub(crate) struct RelockedKey {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct PrivateKeysRequest {
-    #[serde(rename = "KeySalt")]
     key_salt: String,
-    #[serde(rename = "UserKeys", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     user_keys: Option<Vec<RelockedKey>>,
-    #[serde(rename = "Keys", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     keys: Option<Vec<RelockedKey>>,
-    #[serde(rename = "Auth", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     auth: Option<Verifier>,
-    #[serde(rename = "EncryptedSecret", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     encrypted_secret: Option<String>,
 }

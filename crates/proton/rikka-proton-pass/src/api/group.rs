@@ -6,12 +6,13 @@ use crate::api::{InviteKey, InviteVaultData, ShareTarget};
 use crate::identifier::{GroupId, InviteId, InviteToken};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct GroupAddress {
     #[serde(rename = "ID")]
     id: AddressId,
-    #[serde(rename = "Email", default)]
+    #[serde(default)]
     email: String,
-    #[serde(rename = "Keys", default)]
+    #[serde(default)]
     keys: Vec<AddressKey>,
 }
 
@@ -33,28 +34,25 @@ impl GroupAddress {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Group {
     #[serde(rename = "ID")]
     id: GroupId,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
-    #[serde(rename = "Address", default)]
+    #[serde(default)]
     address: Option<GroupAddress>,
-    #[serde(rename = "Permissions", default)]
+    #[serde(default)]
     permissions: i64,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     flags: i64,
-    #[serde(rename = "GroupVisibility", default)]
+    #[serde(default)]
     group_visibility: i64,
-    #[serde(rename = "MemberVisibility", default)]
+    #[serde(default)]
     member_visibility: i64,
-    #[serde(rename = "Description", default)]
+    #[serde(default)]
     description: Option<String>,
 }
 

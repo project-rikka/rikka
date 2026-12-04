@@ -5,37 +5,33 @@ use crate::api::{ShareRole, ShareTarget};
 use crate::identifier::ShareId;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ShareMember {
     #[serde(rename = "ShareID")]
     share_id: ShareId,
-    #[serde(rename = "UserName", default)]
+    #[serde(default)]
     user_name: String,
-    #[serde(rename = "UserEmail", default)]
+    #[serde(default)]
     user_email: String,
-    #[serde(rename = "Owner", default)]
+    #[serde(default)]
     owner: Option<bool>,
     #[serde(rename = "TargetType", default)]
     target: ShareTarget,
     #[serde(rename = "TargetID", default)]
     target_id: String,
-    #[serde(rename = "Permission", default)]
+    #[serde(default)]
     permission: i64,
     #[serde(rename = "ShareRoleID", default)]
     role_id: Option<String>,
     #[serde(rename = "IsGroupShare", default)]
     group_share: bool,
     #[serde(
-        rename = "ExpireTime",
         default,
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]
     expire_time: Option<Timestamp>,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
 }
 
@@ -92,9 +88,10 @@ impl ShareMember {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct MembersEnvelope {
-    #[serde(rename = "Shares", default)]
+    #[serde(default)]
     pub(crate) shares: Vec<ShareMember>,
-    #[serde(rename = "LastToken", default)]
+    #[serde(default)]
     pub(crate) last_token: Option<String>,
 }

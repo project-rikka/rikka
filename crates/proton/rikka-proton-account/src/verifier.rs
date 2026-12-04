@@ -6,14 +6,12 @@ use crate::account::Account;
 use crate::error::Result;
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct Verifier {
-    #[serde(rename = "Version")]
     version: u8,
     #[serde(rename = "ModulusID")]
     modulus_id: String,
-    #[serde(rename = "Salt")]
     salt: String,
-    #[serde(rename = "Verifier")]
     verifier: String,
 }
 

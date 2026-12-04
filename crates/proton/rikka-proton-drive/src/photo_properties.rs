@@ -65,10 +65,11 @@ impl PhotoInfo {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct PhotoProperties {
-    #[serde(rename = "Albums", default)]
+    #[serde(default)]
     albums: Vec<PhotoAlbum>,
-    #[serde(rename = "Tags", default)]
+    #[serde(default)]
     tags: Vec<PhotoTag>,
 }
 

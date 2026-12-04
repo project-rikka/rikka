@@ -20,30 +20,27 @@ change!(LabelEvent, LabelId, label, Label, "Label");
 change!(AddressEvent, AddressId, address, Address, "Address");
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Event {
     #[serde(rename = "EventID", default)]
     id: EventId,
-    #[serde(rename = "Refresh", default)]
+    #[serde(default)]
     refresh: Refresh,
-    #[serde(
-        rename = "More",
-        default,
-        deserialize_with = "rikka_proton_api::flag::deserialize"
-    )]
+    #[serde(default, deserialize_with = "rikka_proton_api::flag::deserialize")]
     more: bool,
-    #[serde(rename = "Messages", default)]
+    #[serde(default)]
     messages: Vec<MessageEvent>,
-    #[serde(rename = "Conversations", default)]
+    #[serde(default)]
     conversations: Vec<ConversationEvent>,
-    #[serde(rename = "Labels", default)]
+    #[serde(default)]
     labels: Vec<LabelEvent>,
-    #[serde(rename = "Addresses", default)]
+    #[serde(default)]
     addresses: Vec<AddressEvent>,
-    #[serde(rename = "MessageCounts", default)]
+    #[serde(default)]
     message_counts: Option<Vec<LabelCount>>,
-    #[serde(rename = "ConversationCounts", default)]
+    #[serde(default)]
     conversation_counts: Option<Vec<LabelCount>>,
-    #[serde(rename = "UsedSpace", default)]
+    #[serde(default)]
     used_space: Option<i64>,
 }
 

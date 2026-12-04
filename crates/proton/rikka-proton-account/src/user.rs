@@ -7,50 +7,43 @@ use crate::identifier::{KeyId, UserId};
 use crate::user_key::UserKey;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct User {
     #[serde(rename = "ID")]
     id: UserId,
-    #[serde(rename = "Name", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
-    #[serde(
-        rename = "DisplayName",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     display_name: Option<String>,
-    #[serde(rename = "Email", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     email: Option<String>,
-    #[serde(rename = "Keys", default)]
+    #[serde(default)]
     keys: Vec<UserKey>,
-    #[serde(rename = "UsedSpace", default)]
+    #[serde(default)]
     used_space: u64,
-    #[serde(rename = "MaxSpace", default)]
+    #[serde(default)]
     max_space: u64,
-    #[serde(rename = "MaxUpload", default)]
+    #[serde(default)]
     max_upload: u64,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
-    #[serde(rename = "Credit", default)]
+    #[serde(default)]
     credit: i64,
-    #[serde(rename = "Currency", default)]
+    #[serde(default)]
     currency: String,
     #[serde(rename = "Type", default)]
     kind: i32,
-    #[serde(rename = "Role", default)]
+    #[serde(default)]
     role: i32,
-    #[serde(rename = "Private", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     private: bool,
-    #[serde(rename = "Subscribed", default)]
+    #[serde(default)]
     subscribed: i32,
-    #[serde(rename = "Services", default)]
+    #[serde(default)]
     services: i32,
-    #[serde(rename = "Delinquent", default)]
+    #[serde(default)]
     delinquent: i32,
-    #[serde(rename = "Flags", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     flags: Option<BTreeMap<String, bool>>,
 }
 

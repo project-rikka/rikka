@@ -8,10 +8,9 @@ use crate::identifier::AddressId;
 use crate::user::User;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Profile {
-    #[serde(rename = "User")]
     user: User,
-    #[serde(rename = "Addresses")]
     addresses: Vec<Address>,
 }
 

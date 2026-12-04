@@ -195,28 +195,21 @@ pub(super) fn match_outcomes<'a>(
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct CreateAlbumRequest<'a> {
-    #[serde(rename = "Locked")]
     locked: bool,
-    #[serde(rename = "Link")]
     link: NewAlbumLink<'a>,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct NewAlbumLink<'a> {
-    #[serde(rename = "Name")]
     name: &'a str,
-    #[serde(rename = "Hash")]
     hash: &'a str,
-    #[serde(rename = "NodeKey")]
     node_key: &'a str,
-    #[serde(rename = "NodePassphrase")]
     node_passphrase: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
     node_passphrase_signature: &'a str,
-    #[serde(rename = "SignatureEmail")]
     signature_email: &'a str,
-    #[serde(rename = "NodeHashKey")]
     node_hash_key: &'a str,
     #[serde(rename = "XAttr")]
     extended_attributes: Option<&'a str>,

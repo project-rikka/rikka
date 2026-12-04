@@ -5,20 +5,21 @@ use crate::identifier::GroupId;
 pub(crate) const CONTACT_GROUP: i32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ContactGroup {
     #[serde(rename = "ID", default)]
     id: GroupId,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
-    #[serde(rename = "Color", default)]
+    #[serde(default)]
     color: String,
-    #[serde(rename = "Path", default)]
+    #[serde(default)]
     path: String,
-    #[serde(rename = "Order", default)]
+    #[serde(default)]
     order: i32,
-    #[serde(rename = "Display", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     display: bool,
-    #[serde(rename = "Notify", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     notify: bool,
     #[serde(rename = "Type", default)]
     kind: i32,

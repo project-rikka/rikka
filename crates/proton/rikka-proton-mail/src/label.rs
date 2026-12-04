@@ -34,28 +34,29 @@ impl LabelType {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Label {
     #[serde(rename = "ID", default)]
     id: LabelId,
     #[serde(rename = "ParentID", default, skip_serializing_if = "Option::is_none")]
     parent_id: Option<LabelId>,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
-    #[serde(rename = "Path", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     path: Option<String>,
-    #[serde(rename = "Color", default)]
+    #[serde(default)]
     color: String,
     #[serde(rename = "Type", default)]
     kind: LabelType,
-    #[serde(rename = "Order", default)]
+    #[serde(default)]
     order: i32,
-    #[serde(rename = "Notify", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     notify: bool,
-    #[serde(rename = "Display", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     display: bool,
-    #[serde(rename = "Sticky", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     sticky: bool,
-    #[serde(rename = "Expanded", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     expanded: bool,
 }
 

@@ -2,12 +2,13 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct MediaAttributes {
-    #[serde(rename = "Width", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     width: Option<u32>,
-    #[serde(rename = "Height", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     height: Option<u32>,
-    #[serde(rename = "Duration", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     duration: Option<f64>,
 }
 
@@ -36,10 +37,9 @@ impl MediaAttributes {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Location {
-    #[serde(rename = "Latitude")]
     latitude: f64,
-    #[serde(rename = "Longitude")]
     longitude: f64,
 }
 
@@ -64,20 +64,13 @@ impl Location {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct CameraAttributes {
-    #[serde(
-        rename = "CaptureTime",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     capture_time: Option<String>,
-    #[serde(rename = "Device", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     device: Option<String>,
-    #[serde(
-        rename = "Orientation",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     orientation: Option<u8>,
 }
 

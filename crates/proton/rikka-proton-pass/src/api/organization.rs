@@ -127,24 +127,25 @@ impl PasswordPolicy {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct OrganizationSettings {
-    #[serde(rename = "ShareMode", default = "unrestricted_sharing")]
+    #[serde(default = "unrestricted_sharing")]
     share_mode: ShareMode,
-    #[serde(rename = "ShareAcceptMode", default)]
+    #[serde(default)]
     share_accept_mode: Option<ShareMode>,
-    #[serde(rename = "ItemShareMode", default)]
+    #[serde(default)]
     item_share_mode: Option<ItemShareMode>,
     #[serde(rename = "PublicLinkMode", default)]
     secure_link_mode: Option<SecureLinkMode>,
-    #[serde(rename = "ForceLockSeconds", default)]
+    #[serde(default)]
     force_lock_seconds: u64,
-    #[serde(rename = "ExportMode", default)]
+    #[serde(default)]
     export_mode: Option<ExportMode>,
-    #[serde(rename = "PasswordPolicy", default)]
+    #[serde(default)]
     password_policy: Option<PasswordPolicy>,
-    #[serde(rename = "VaultCreateMode", default)]
+    #[serde(default)]
     vault_create_mode: Option<VaultCreateMode>,
-    #[serde(rename = "AliasCreateMode", default)]
+    #[serde(default)]
     alias_create_mode: Option<AliasCreateMode>,
 }
 
@@ -200,10 +201,11 @@ impl OrganizationSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Organization {
-    #[serde(rename = "CanUpdate", default)]
+    #[serde(default)]
     can_update: bool,
-    #[serde(rename = "Settings", default)]
+    #[serde(default)]
     settings: Option<OrganizationSettings>,
 }
 

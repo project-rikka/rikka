@@ -8,24 +8,25 @@ use crate::role::Role;
 use crate::sharing_details::SharingDetails;
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct LinkDetails {
-    #[serde(rename = "Link")]
     link: LinkDto,
-    #[serde(rename = "File", default)]
+    #[serde(default)]
     file: Option<FileDto>,
-    #[serde(rename = "Folder", default)]
+    #[serde(default)]
     folder: Option<FolderDto>,
-    #[serde(rename = "Album", default)]
+    #[serde(default)]
     album: Option<AlbumDto>,
-    #[serde(rename = "Photo", default)]
+    #[serde(default)]
     photo: Option<PhotoFileDto>,
-    #[serde(rename = "Sharing", default)]
+    #[serde(default)]
     sharing: Option<SharingDetails>,
-    #[serde(rename = "Membership", default)]
+    #[serde(default)]
     membership: Option<MembershipDto>,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct LinkDto {
     #[serde(rename = "LinkID")]
     id: LinkId,
@@ -33,7 +34,7 @@ struct LinkDto {
     kind: LinkType,
     #[serde(rename = "ParentLinkID", default)]
     parent_id: Option<LinkId>,
-    #[serde(rename = "State", default)]
+    #[serde(default)]
     state: LinkState,
     #[serde(
         rename = "CreateTime",
@@ -53,23 +54,20 @@ struct LinkDto {
         deserialize_with = "rikka_proton_api::unix_seconds::optional::deserialize"
     )]
     trashed_at: Option<Timestamp>,
-    #[serde(rename = "Name")]
     name: String,
     #[serde(rename = "NameHash", default)]
     hash: Option<String>,
-    #[serde(rename = "NodeKey")]
     node_key: String,
-    #[serde(rename = "NodePassphrase")]
     node_passphrase: String,
-    #[serde(rename = "NodePassphraseSignature", default)]
+    #[serde(default)]
     node_passphrase_signature: Option<String>,
-    #[serde(rename = "SignatureEmail", default)]
+    #[serde(default)]
     signature_email: Option<String>,
-    #[serde(rename = "NameSignatureEmail", default)]
+    #[serde(default)]
     name_signature_email: Option<String>,
-    #[serde(rename = "OwnedBy", default)]
+    #[serde(default)]
     owned_by: Option<OwnedBy>,
-    #[serde(rename = "DirectPermissions", default)]
+    #[serde(default)]
     direct_permissions: Option<Role>,
 }
 
@@ -80,16 +78,17 @@ struct OwnedBy {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct FileDto {
-    #[serde(rename = "ActiveRevision", default)]
+    #[serde(default)]
     active_revision: Option<ActiveRevision>,
     #[serde(rename = "TotalEncryptedSize", default)]
     total_size: i64,
-    #[serde(rename = "ContentKeyPacket", default)]
+    #[serde(default)]
     content_key_packet: Option<String>,
-    #[serde(rename = "ContentKeyPacketSignature", default)]
+    #[serde(default)]
     content_key_packet_signature: Option<String>,
-    #[serde(rename = "MediaType", default)]
+    #[serde(default)]
     media_type: Option<String>,
 }
 

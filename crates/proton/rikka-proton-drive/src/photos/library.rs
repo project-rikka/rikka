@@ -73,9 +73,8 @@ impl DriveClient {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct CreatePhotoVolumeRequest {
-    #[serde(rename = "Share")]
     share: ShareBootstrap,
-    #[serde(rename = "Link")]
     link: RootBootstrap,
 }

@@ -27,14 +27,14 @@ struct SealedContact {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct CreationBody<'a> {
-    #[serde(rename = "Contacts")]
     contacts: &'a [SealedContact],
-    #[serde(rename = "Overwrite", with = "flag")]
+    #[serde(with = "flag")]
     overwrite: bool,
-    #[serde(rename = "Import", with = "flag")]
+    #[serde(with = "flag")]
     import: bool,
-    #[serde(rename = "Labels", with = "flag")]
+    #[serde(with = "flag")]
     labels: bool,
 }
 

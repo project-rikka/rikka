@@ -78,6 +78,7 @@ impl From<MemberRole> for ShareRole {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ShareResponse {
     #[serde(rename = "ShareID")]
     share_id: ShareId,
@@ -91,52 +92,39 @@ pub struct ShareResponse {
     target: ShareTarget,
     #[serde(rename = "TargetID", default)]
     target_id: String,
-    #[serde(rename = "Permission", default)]
+    #[serde(default)]
     permission: i64,
-    #[serde(rename = "Content", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     content: Option<String>,
-    #[serde(
-        rename = "ContentKeyRotation",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     content_key_rotation: Option<i64>,
-    #[serde(
-        rename = "ContentFormatVersion",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     content_format_version: Option<i32>,
     #[serde(rename = "ShareRoleID", default)]
     role_id: String,
-    #[serde(rename = "TargetMaxMembers", default)]
+    #[serde(default)]
     target_max_members: i64,
-    #[serde(rename = "TargetMembers", default)]
+    #[serde(default)]
     target_members: i64,
-    #[serde(rename = "PendingInvites", default)]
+    #[serde(default)]
     pending_invites: i64,
-    #[serde(rename = "NewUserInvitesReady", default)]
+    #[serde(default)]
     new_user_invites_ready: i64,
-    #[serde(rename = "Owner", default)]
+    #[serde(default)]
     owner: bool,
-    #[serde(rename = "Shared", default)]
+    #[serde(default)]
     shared: bool,
     #[serde(rename = "CanAutoFill", default)]
     can_autofill: bool,
     #[serde(
-        rename = "ExpireTime",
         default,
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]
     expire_time: Option<Timestamp>,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     flags: i64,
 }
 

@@ -13,25 +13,20 @@ use crate::settings::setting::MailSetting;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "PascalCase")]
 pub struct AutoResponder {
-    #[serde(rename = "StartTime")]
     start_time: i64,
-    #[serde(rename = "EndTime")]
     end_time: i64,
-    #[serde(rename = "Repeat")]
     repeat: AutoReplyRepeat,
     #[serde(rename = "DaysSelected")]
     days: Vec<u8>,
-    #[serde(rename = "Subject")]
     subject: String,
-    #[serde(rename = "Message")]
     message: String,
     #[serde(
         rename = "IsEnabled",
         deserialize_with = "crate::settings::flag_or_off::deserialize"
     )]
     enabled: bool,
-    #[serde(rename = "Zone")]
     zone: String,
 }
 
@@ -185,38 +180,27 @@ impl MobileSettings {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "PascalCase")]
 pub struct MailSettings {
-    #[serde(rename = "DisplayName")]
     display_name: String,
-    #[serde(rename = "Signature")]
     signature: String,
-    #[serde(rename = "AutoResponder")]
     auto_responder: AutoResponder,
-    #[serde(rename = "AutoSaveContacts", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     auto_save_contacts: bool,
-    #[serde(rename = "ComposerMode")]
     composer_mode: ComposerMode,
-    #[serde(rename = "MessageButtons")]
     message_buttons: MessageButtons,
-    #[serde(rename = "ShowImages")]
     show_images: ShowImages,
-    #[serde(rename = "HideRemoteImages", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     hide_remote_images: bool,
-    #[serde(rename = "HideEmbeddedImages", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     hide_embedded_images: bool,
-    #[serde(rename = "ShowMoved")]
     show_moved: ShowMoved,
-    #[serde(rename = "ViewMode")]
     view_mode: ViewMode,
-    #[serde(rename = "ViewLayout")]
     view_layout: ViewLayout,
-    #[serde(rename = "SwipeLeft")]
     swipe_left: SwipeAction,
-    #[serde(rename = "SwipeRight")]
     swipe_right: SwipeAction,
-    #[serde(rename = "PageSize")]
     page_size: u32,
-    #[serde(rename = "Shortcuts", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     shortcuts: bool,
     #[serde(rename = "PMSignature")]
     pm_signature: PmSignature,
@@ -225,17 +209,16 @@ pub struct MailSettings {
         with = "crate::settings::flag_or_off"
     )]
     pm_signature_referral: bool,
-    #[serde(rename = "ImageProxy")]
     image_proxy: ImageProxy,
-    #[serde(rename = "RightToLeft", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     right_to_left: bool,
-    #[serde(rename = "AttachPublicKey", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     attach_public_key: bool,
-    #[serde(rename = "Sign", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     sign: bool,
     #[serde(rename = "PGPScheme")]
     pgp_scheme: PgpScheme,
-    #[serde(rename = "PromptPin", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     prompt_pin: bool,
     #[serde(rename = "DraftMIMEType")]
     draft_mime_type: MimeType,
@@ -243,40 +226,30 @@ pub struct MailSettings {
     receive_mime_type: MimeType,
     #[serde(rename = "ShowMIMEType")]
     show_mime_type: MimeType,
-    #[serde(rename = "StickyLabels", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     sticky_labels: bool,
-    #[serde(rename = "ConfirmLink", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     confirm_link: bool,
-    #[serde(rename = "DelaySendSeconds")]
     delay_send_seconds: u32,
-    #[serde(rename = "EnableFolderColor", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     enable_folder_color: bool,
-    #[serde(
-        rename = "InheritParentFolderColor",
-        with = "crate::settings::flag_or_off"
-    )]
+    #[serde(with = "crate::settings::flag_or_off")]
     inherit_parent_folder_color: bool,
-    #[serde(rename = "FontFace")]
     font_face: Option<String>,
-    #[serde(rename = "FontSize")]
     font_size: Option<u32>,
-    #[serde(rename = "SpamAction")]
     spam_action: Option<SpamAction>,
-    #[serde(rename = "BlockSenderConfirmation")]
     block_sender_confirmation: Option<i32>,
-    #[serde(rename = "HideSenderImages", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     hide_sender_images: bool,
     #[serde(rename = "AutoDeleteSpamAndTrashDays")]
     auto_delete_days: Option<u32>,
-    #[serde(rename = "UnreadFavicon", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     unread_favicon: bool,
-    #[serde(rename = "RecipientLimit")]
     recipient_limit: u32,
-    #[serde(rename = "AlmostAllMail", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     almost_all_mail: bool,
-    #[serde(rename = "NextMessageOnMove")]
     next_message_on_move: NextMessageOnMove,
-    #[serde(rename = "RemoveImageMetadata", with = "crate::settings::flag_or_off")]
+    #[serde(with = "crate::settings::flag_or_off")]
     remove_image_metadata: bool,
     #[serde(rename = "KT", with = "crate::settings::flag_or_off")]
     key_transparency: bool,

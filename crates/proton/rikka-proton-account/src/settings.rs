@@ -5,44 +5,41 @@ use crate::fido2::RegisteredKey;
 use crate::password_mode::PasswordMode;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct UserSettings {
-    #[serde(rename = "Email", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     email: Option<RecoverySetting>,
-    #[serde(rename = "Phone", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     phone: Option<RecoverySetting>,
-    #[serde(rename = "Password", default)]
+    #[serde(default)]
     password: PasswordSettings,
     #[serde(rename = "2FA", default, skip_serializing_if = "Option::is_none")]
     second_factor: Option<SecondFactorSettings>,
-    #[serde(rename = "News", default)]
+    #[serde(default)]
     news: i32,
-    #[serde(rename = "Locale", default)]
+    #[serde(default)]
     locale: String,
-    #[serde(rename = "LogAuth", default)]
+    #[serde(default)]
     log_auth: i32,
-    #[serde(rename = "Density", default)]
+    #[serde(default)]
     density: i32,
-    #[serde(rename = "WeekStart", default)]
+    #[serde(default)]
     week_start: i32,
-    #[serde(rename = "DateFormat", default)]
+    #[serde(default)]
     date_format: i32,
-    #[serde(rename = "TimeFormat", default)]
+    #[serde(default)]
     time_format: i32,
-    #[serde(rename = "EarlyAccess", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     early_access: bool,
-    #[serde(rename = "DeviceRecovery", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     device_recovery: bool,
-    #[serde(rename = "Telemetry", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     telemetry: bool,
-    #[serde(rename = "CrashReports", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     crash_reports: bool,
-    #[serde(
-        rename = "SessionAccountRecovery",
-        default,
-        with = "rikka_proton_api::flag"
-    )]
+    #[serde(default, with = "rikka_proton_api::flag")]
     session_account_recovery: bool,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     flags: SettingsFlags,
 }
 
@@ -104,16 +101,17 @@ impl UserSettings {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct SettingsFlags {
-    #[serde(rename = "Welcomed", default)]
+    #[serde(default)]
     welcomed: i32,
     #[serde(rename = "SupportPgpV6Keys", default)]
     supports_v6_keys: i32,
-    #[serde(rename = "EdmOptOut", default)]
+    #[serde(default)]
     edm_opt_out: i32,
-    #[serde(rename = "PasswordReminderOptOut", default)]
+    #[serde(default)]
     password_reminder_opt_out: i32,
-    #[serde(rename = "Fido2CredentialsPinOptIn", default)]
+    #[serde(default)]
     fido2_credentials_pin_opt_in: i32,
 }
 
@@ -125,14 +123,15 @@ impl SettingsFlags {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct RecoverySetting {
-    #[serde(rename = "Value", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     value: Option<String>,
-    #[serde(rename = "Status", default)]
+    #[serde(default)]
     status: i32,
-    #[serde(rename = "Notify", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     notify: bool,
-    #[serde(rename = "Reset", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     reset: bool,
 }
 
@@ -159,11 +158,11 @@ impl RecoverySetting {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct PasswordSettings {
-    #[serde(rename = "Mode", default)]
+    #[serde(default)]
     mode: PasswordMode,
     #[serde(
-        rename = "ExpirationTime",
         default,
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
@@ -184,19 +183,19 @@ impl PasswordSettings {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct SecondFactorSettings {
-    #[serde(rename = "Enabled", default)]
+    #[serde(default)]
     enabled: i32,
-    #[serde(rename = "Allowed", default)]
+    #[serde(default)]
     allowed: i32,
     #[serde(
-        rename = "ExpirationTime",
         default,
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]
     expiration_time: Option<Timestamp>,
-    #[serde(rename = "RegisteredKeys", default)]
+    #[serde(default)]
     registered_keys: Vec<RegisteredKey>,
 }
 

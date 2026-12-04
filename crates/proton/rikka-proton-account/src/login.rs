@@ -137,15 +137,12 @@ async fn handle_login_error(
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct LoginRequest<'a> {
-    #[serde(rename = "Username")]
     username: &'a str,
-    #[serde(rename = "ClientEphemeral")]
     client_ephemeral: &'a str,
-    #[serde(rename = "ClientProof")]
     client_proof: &'a str,
     #[serde(rename = "SRPSession")]
     srp_session: &'a str,
-    #[serde(rename = "Payload")]
     payload: &'a Value,
 }

@@ -11,16 +11,13 @@ use crate::refresh::Refresh;
 const EVENTS_PATH: &str = "core/v4/events";
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct Envelope {
     #[serde(rename = "EventID", default)]
     id: EventId,
-    #[serde(rename = "Refresh", default)]
+    #[serde(default)]
     refresh: Refresh,
-    #[serde(
-        rename = "More",
-        default,
-        deserialize_with = "rikka_proton_api::flag::deserialize"
-    )]
+    #[serde(default, deserialize_with = "rikka_proton_api::flag::deserialize")]
     more: bool,
 }
 

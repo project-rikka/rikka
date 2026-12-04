@@ -438,9 +438,9 @@ impl MailClient {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct ConversationResponse {
-    #[serde(rename = "Conversation")]
     conversation: Conversation,
-    #[serde(rename = "Messages", default)]
+    #[serde(default)]
     messages: Vec<MessageMetadata>,
 }

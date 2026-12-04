@@ -16,10 +16,9 @@ pub(crate) struct VerifiedEpoch {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct SignedVerifiedEpoch {
-    #[serde(rename = "Data")]
     data: String,
-    #[serde(rename = "Signature")]
     signature: String,
 }
 

@@ -20,22 +20,19 @@ change!(
 change!(GroupChange, GroupId, group, ContactGroup, "Label");
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ContactEvents {
     #[serde(rename = "EventID", default)]
     id: EventId,
-    #[serde(rename = "Refresh", default)]
+    #[serde(default)]
     refresh: Refresh,
-    #[serde(
-        rename = "More",
-        default,
-        deserialize_with = "rikka_proton_api::flag::deserialize"
-    )]
+    #[serde(default, deserialize_with = "rikka_proton_api::flag::deserialize")]
     more: bool,
-    #[serde(rename = "Contacts", default)]
+    #[serde(default)]
     contacts: Vec<ContactChange>,
-    #[serde(rename = "ContactEmails", default)]
+    #[serde(default)]
     contact_emails: Vec<ContactEmailChange>,
-    #[serde(rename = "Labels", default)]
+    #[serde(default)]
     labels: Vec<GroupChange>,
 }
 

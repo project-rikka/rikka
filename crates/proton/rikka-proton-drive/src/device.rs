@@ -131,10 +131,9 @@ impl OpenedDevice {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct DeviceEntryWire {
-    #[serde(rename = "Device")]
     device: DeviceWire,
-    #[serde(rename = "Share")]
     share: DeviceShareWire,
 }
 

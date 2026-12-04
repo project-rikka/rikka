@@ -24,12 +24,12 @@ impl CardType {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ContactCard {
     #[serde(rename = "Type")]
     kind: CardType,
-    #[serde(rename = "Data")]
     data: String,
-    #[serde(rename = "Signature", default)]
+    #[serde(default)]
     signature: Option<String>,
 }
 

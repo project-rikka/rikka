@@ -8,22 +8,23 @@ use crate::identifier::PausedUrlId;
 
 #[must_use]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct OrganizationUpdate {
-    #[serde(rename = "ShareMode", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     share_mode: Option<ShareMode>,
-    #[serde(rename = "ShareAcceptMode", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     share_accept_mode: Option<ShareMode>,
-    #[serde(rename = "ItemShareMode", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     item_share_mode: Option<ItemShareMode>,
     #[serde(rename = "PublicLinkMode", skip_serializing_if = "Option::is_none")]
     secure_link_mode: Option<SecureLinkMode>,
-    #[serde(rename = "ForceLockSeconds", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     force_lock_seconds: Option<u64>,
-    #[serde(rename = "ExportMode", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     export_mode: Option<ExportMode>,
-    #[serde(rename = "VaultCreateMode", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     vault_create_mode: Option<VaultCreateMode>,
-    #[serde(rename = "AliasCreateMode", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     alias_create_mode: Option<AliasCreateMode>,
 }
 
@@ -128,16 +129,17 @@ impl MemberItemsReport {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct MonitorReport {
-    #[serde(rename = "ReusedPasswords", default)]
+    #[serde(default)]
     reused_passwords: u32,
     #[serde(rename = "Inactive2FA", default)]
     inactive_two_factor: u32,
-    #[serde(rename = "ExcludedItems", default)]
+    #[serde(default)]
     excluded_items: u32,
-    #[serde(rename = "WeakPasswords", default)]
+    #[serde(default)]
     weak_passwords: u32,
-    #[serde(rename = "CompromisedPasswords", default)]
+    #[serde(default)]
     compromised_passwords: u32,
 }
 
@@ -174,16 +176,13 @@ impl MonitorReport {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct StoredMonitorReport {
     #[serde(flatten)]
     counts: MonitorReport,
-    #[serde(
-        rename = "ReportTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     report_time: Timestamp,
-    #[serde(rename = "ClientVersion", default)]
+    #[serde(default)]
     client_version: String,
 }
 
@@ -271,18 +270,15 @@ pub struct PauseValues {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct PausedUrl {
     #[serde(rename = "EntryID")]
     id: PausedUrlId,
-    #[serde(rename = "Url", default)]
+    #[serde(default)]
     url: String,
-    #[serde(rename = "Values", default)]
+    #[serde(default)]
     values: PauseValues,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
 }
 

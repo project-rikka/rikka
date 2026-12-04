@@ -141,30 +141,31 @@ impl UserEventFolder {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct UserEvents {
     #[serde(rename = "LastEventID", default)]
     last_event: EventId,
-    #[serde(rename = "ItemsUpdated", default)]
+    #[serde(default)]
     items_updated: Vec<UserEventItem>,
-    #[serde(rename = "ItemsDeleted", default)]
+    #[serde(default)]
     items_deleted: Vec<UserEventItem>,
     #[serde(rename = "AliasNoteChanged", default)]
     alias_notes_changed: Vec<UserEventItem>,
-    #[serde(rename = "SharesCreated", default)]
+    #[serde(default)]
     shares_created: Vec<UserEventShare>,
-    #[serde(rename = "SharesUpdated", default)]
+    #[serde(default)]
     shares_updated: Vec<UserEventShare>,
-    #[serde(rename = "SharesDeleted", default)]
+    #[serde(default)]
     shares_deleted: Vec<UserEventShare>,
-    #[serde(rename = "FoldersUpdated", default)]
+    #[serde(default)]
     folders_updated: Vec<UserEventFolder>,
-    #[serde(rename = "FoldersDeleted", default)]
+    #[serde(default)]
     folders_deleted: Vec<UserEventFolder>,
-    #[serde(rename = "RefreshUser", default)]
+    #[serde(default)]
     refresh_user: bool,
     #[serde(rename = "EventsPending", default)]
     pending: bool,
-    #[serde(rename = "FullRefresh", default)]
+    #[serde(default)]
     full_refresh: bool,
 }
 

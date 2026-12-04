@@ -56,22 +56,23 @@ impl<'de> Deserialize<'de> for Disposition {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Attachment {
     #[serde(rename = "ID", default)]
     id: AttachmentId,
     #[serde(rename = "MessageID", default, skip_serializing_if = "Option::is_none")]
     message_id: Option<MessageId>,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
-    #[serde(rename = "Size", default)]
+    #[serde(default)]
     size: i64,
     #[serde(rename = "MIMEType", default)]
     mime_type: String,
-    #[serde(rename = "Disposition", default)]
+    #[serde(default)]
     disposition: Disposition,
-    #[serde(rename = "KeyPackets", default)]
+    #[serde(default)]
     key_packets: String,
-    #[serde(rename = "Signature", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     signature: Option<String>,
     #[serde(
         rename = "EncSignature",
@@ -81,7 +82,7 @@ pub struct Attachment {
     encrypted_signature: Option<String>,
     #[serde(rename = "ContentID", default, skip_serializing_if = "Option::is_none")]
     content_id: Option<String>,
-    #[serde(rename = "Headers", default)]
+    #[serde(default)]
     headers: BTreeMap<String, Value>,
 }
 

@@ -69,16 +69,17 @@ impl ConversationLabel {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Conversation {
     #[serde(rename = "ID", default)]
     id: ConversationId,
-    #[serde(rename = "Subject", default)]
+    #[serde(default)]
     subject: String,
-    #[serde(rename = "Senders", default)]
+    #[serde(default)]
     senders: Vec<MailAddress>,
-    #[serde(rename = "Recipients", default)]
+    #[serde(default)]
     recipients: Vec<MailAddress>,
-    #[serde(rename = "Labels", default)]
+    #[serde(default)]
     labels: Vec<ConversationLabel>,
     #[serde(rename = "NumMessages", default)]
     messages: i64,
@@ -86,21 +87,13 @@ pub struct Conversation {
     unread: i64,
     #[serde(rename = "NumAttachments", default)]
     attachments: i64,
-    #[serde(rename = "Size", default)]
+    #[serde(default)]
     size: i64,
-    #[serde(rename = "Order", default)]
+    #[serde(default)]
     order: i64,
-    #[serde(
-        rename = "ContextTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     context_time: Timestamp,
-    #[serde(
-        rename = "ExpirationTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     expiration_time: Timestamp,
 }
 

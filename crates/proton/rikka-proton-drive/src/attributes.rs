@@ -6,14 +6,15 @@ use crate::error::{Error, Result};
 use crate::media_attributes::{CameraAttributes, Location, MediaAttributes};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ExtendedAttributes {
-    #[serde(rename = "Common", default, skip_serializing_if = "Common::is_empty")]
+    #[serde(default, skip_serializing_if = "Common::is_empty")]
     common: Common,
-    #[serde(rename = "Media", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     media: Option<MediaAttributes>,
-    #[serde(rename = "Location", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     location: Option<Location>,
-    #[serde(rename = "Camera", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     camera: Option<CameraAttributes>,
     #[serde(flatten, default)]
     extra: Map<String, Value>,
@@ -107,18 +108,15 @@ impl ExtendedAttributes {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct Common {
-    #[serde(
-        rename = "ModificationTime",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     modification_time: Option<String>,
-    #[serde(rename = "Size", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     size: Option<u64>,
-    #[serde(rename = "BlockSizes", default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     block_sizes: Vec<u64>,
-    #[serde(rename = "Digests", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     digests: Option<Digests>,
 }
 

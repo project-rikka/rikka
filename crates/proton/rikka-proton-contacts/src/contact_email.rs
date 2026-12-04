@@ -4,28 +4,25 @@ use serde::{Deserialize, Serialize};
 use crate::identifier::{ContactEmailId, ContactId, GroupId};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ContactEmail {
     #[serde(rename = "ID", default)]
     id: ContactEmailId,
-    #[serde(rename = "Email", default)]
+    #[serde(default)]
     email: String,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
     #[serde(rename = "Type", default)]
     types: Vec<String>,
-    #[serde(rename = "Defaults", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     defaults: bool,
-    #[serde(rename = "Order", default)]
+    #[serde(default)]
     order: i32,
     #[serde(rename = "ContactID", default)]
     contact_id: ContactId,
     #[serde(rename = "LabelIDs", default)]
     groups: Vec<GroupId>,
-    #[serde(
-        rename = "LastUsedTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     last_used_time: Timestamp,
 }
 

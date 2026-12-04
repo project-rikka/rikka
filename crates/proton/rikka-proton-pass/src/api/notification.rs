@@ -48,10 +48,11 @@ impl NotificationCta {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct NotificationTheme {
-    #[serde(rename = "BackgroundImageUrl", default)]
+    #[serde(default)]
     background_image_url: String,
-    #[serde(rename = "ContentImageUrl", default)]
+    #[serde(default)]
     content_image_url: String,
     #[serde(rename = "ClosePromoTextColor", default)]
     close_text_color: String,
@@ -111,18 +112,19 @@ impl NotificationPromo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct NotificationContent {
-    #[serde(rename = "ImageUrl", default)]
+    #[serde(default)]
     image_url: Option<String>,
     #[serde(rename = "DisplayType", default)]
     display: NotificationDisplay,
-    #[serde(rename = "Title", default)]
+    #[serde(default)]
     title: String,
-    #[serde(rename = "Message", default)]
+    #[serde(default)]
     message: String,
-    #[serde(rename = "Theme", default)]
+    #[serde(default)]
     theme: Option<String>,
-    #[serde(rename = "Cta", default)]
+    #[serde(default)]
     cta: Option<NotificationCta>,
     #[serde(rename = "PromoContents", default)]
     promo: Option<NotificationPromo>,
@@ -166,24 +168,20 @@ impl NotificationContent {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Notification {
     #[serde(rename = "ID")]
     id: NotificationId,
     #[serde(rename = "NotificationKey", default)]
     key: String,
-    #[serde(rename = "StartTime", default, with = "rikka_proton_api::unix_seconds")]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     start_time: Timestamp,
-    #[serde(
-        rename = "EndTime",
-        default,
-        with = "rikka_proton_api::unix_seconds::optional"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds::optional")]
     end_time: Option<Timestamp>,
-    #[serde(rename = "State", default)]
+    #[serde(default)]
     state: NotificationState,
-    #[serde(rename = "Priority", default)]
+    #[serde(default)]
     priority: i64,
-    #[serde(rename = "Content")]
     content: NotificationContent,
 }
 

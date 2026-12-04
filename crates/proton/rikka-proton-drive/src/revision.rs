@@ -16,20 +16,20 @@ wire_enum! {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Block {
-    #[serde(rename = "Index")]
     index: u32,
     #[serde(rename = "BareURL", default)]
     bare_url: Option<String>,
-    #[serde(rename = "Token", default)]
+    #[serde(default)]
     token: Option<String>,
     #[serde(rename = "URL", default)]
     url: Option<String>,
-    #[serde(rename = "Hash", default)]
+    #[serde(default)]
     hash: Option<String>,
     #[serde(rename = "EncSignature", default)]
     encrypted_signature: Option<String>,
-    #[serde(rename = "SignatureEmail", default)]
+    #[serde(default)]
     signature_email: Option<String>,
 }
 
@@ -71,24 +71,25 @@ impl Block {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct RevisionInfo {
     #[serde(rename = "ID")]
     id: RevisionId,
-    #[serde(rename = "State", default)]
+    #[serde(default)]
     state: RevisionState,
-    #[serde(rename = "Size", default)]
+    #[serde(default)]
     size: i64,
-    #[serde(rename = "ManifestSignature", default)]
+    #[serde(default)]
     manifest_signature: Option<String>,
-    #[serde(rename = "SignatureAddress", default)]
+    #[serde(default)]
     signature_address: Option<String>,
-    #[serde(rename = "SignatureEmail", default)]
+    #[serde(default)]
     signature_email: Option<String>,
     #[serde(rename = "XAttr", default)]
     extended_attributes: Option<String>,
-    #[serde(rename = "Blocks", default)]
+    #[serde(default)]
     blocks: Vec<Block>,
-    #[serde(rename = "Thumbnails", default)]
+    #[serde(default)]
     thumbnails: Vec<ThumbnailInfo>,
     #[serde(
         rename = "CreateTime",

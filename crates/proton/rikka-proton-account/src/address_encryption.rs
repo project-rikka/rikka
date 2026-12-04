@@ -85,11 +85,9 @@ fn e2ee_flags(flags: AddressKeyFlags, encrypt: bool, expect_signed: bool) -> Add
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct EncryptionRequest {
-    #[serde(rename = "Encrypt")]
     encrypt: u8,
-    #[serde(rename = "Sign")]
     sign: u8,
-    #[serde(rename = "SignedKeyList")]
     signed_key_list: SignedKeyList,
 }

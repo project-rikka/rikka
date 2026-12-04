@@ -23,16 +23,15 @@ impl AliasMailbox {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct AliasSuffix {
-    #[serde(rename = "Suffix")]
     suffix: String,
-    #[serde(rename = "SignedSuffix")]
     signed_suffix: String,
     #[serde(rename = "IsCustom", default)]
     custom: bool,
     #[serde(rename = "IsPremium", default)]
     premium: bool,
-    #[serde(rename = "Domain", default)]
+    #[serde(default)]
     domain: String,
 }
 
@@ -54,10 +53,11 @@ impl AliasSuffix {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct AliasOptions {
-    #[serde(rename = "Suffixes", default)]
+    #[serde(default)]
     suffixes: Vec<AliasSuffix>,
-    #[serde(rename = "Mailboxes", default)]
+    #[serde(default)]
     mailboxes: Vec<AliasMailbox>,
 }
 
@@ -101,22 +101,23 @@ impl AliasStats {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct AliasDetails {
-    #[serde(rename = "Email", default)]
+    #[serde(default)]
     email: String,
-    #[serde(rename = "Modify", default)]
+    #[serde(default)]
     modify: bool,
-    #[serde(rename = "Mailboxes", default)]
+    #[serde(default)]
     mailboxes: Vec<AliasMailbox>,
-    #[serde(rename = "AvailableMailboxes", default)]
+    #[serde(default)]
     available_mailboxes: Vec<AliasMailbox>,
-    #[serde(rename = "Stats", default)]
+    #[serde(default)]
     stats: Option<AliasStats>,
-    #[serde(rename = "Name", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
-    #[serde(rename = "DisplayName", default)]
+    #[serde(default)]
     display_name: String,
-    #[serde(rename = "Note", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     note: Option<String>,
 }
 
@@ -158,15 +159,13 @@ impl AliasDetails {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct CreateAliasRequest {
-    #[serde(rename = "Prefix")]
     pub(crate) prefix: String,
-    #[serde(rename = "SignedSuffix")]
     pub(crate) signed_suffix: String,
     #[serde(rename = "MailboxIDs")]
     pub(crate) mailbox_ids: Vec<i64>,
-    #[serde(rename = "AliasName", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) alias_name: Option<String>,
-    #[serde(rename = "Item")]
     pub(crate) item: CreateItemRequest,
 }

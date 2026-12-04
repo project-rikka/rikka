@@ -8,22 +8,23 @@ pub(crate) const ENABLED: i32 = 1;
 pub(crate) const DISABLED: i32 = 0;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Filter {
     #[serde(rename = "ID", default)]
     id: FilterId,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
-    #[serde(rename = "Status", default)]
+    #[serde(default)]
     status: i32,
-    #[serde(rename = "Priority", default)]
+    #[serde(default)]
     priority: i64,
-    #[serde(rename = "Version", default)]
+    #[serde(default)]
     version: i32,
-    #[serde(rename = "Sieve", default)]
+    #[serde(default)]
     sieve: String,
-    #[serde(rename = "Simple", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     simple: Option<Value>,
-    #[serde(rename = "Tree", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     tree: Option<Value>,
 }
 

@@ -5,10 +5,9 @@ use crate::fork_key::ForkKey;
 const SIGN_IN_CODE_VERSION: u8 = 0;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ForkInvitation {
-    #[serde(rename = "Selector")]
     selector: String,
-    #[serde(rename = "UserCode")]
     user_code: String,
 }
 

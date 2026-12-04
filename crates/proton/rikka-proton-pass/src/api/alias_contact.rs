@@ -2,28 +2,25 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct AliasContact {
     #[serde(rename = "ID")]
     id: i64,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: Option<String>,
-    #[serde(rename = "Blocked", default)]
+    #[serde(default)]
     blocked: bool,
-    #[serde(rename = "ReverseAlias", default)]
+    #[serde(default)]
     reverse_alias: String,
-    #[serde(rename = "Email", default)]
+    #[serde(default)]
     email: String,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
     #[serde(rename = "RepliedEmails", default)]
     replied: i64,
     #[serde(rename = "ForwardedEmails", default)]
     forwarded: i64,
-    #[serde(rename = "BlockedEmails", default)]
+    #[serde(default)]
     blocked_emails: i64,
 }
 

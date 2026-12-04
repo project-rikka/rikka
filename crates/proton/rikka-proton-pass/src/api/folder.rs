@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::identifier::{FolderId, VaultId};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct FolderResponse {
     #[serde(rename = "FolderID")]
     folder_id: FolderId,
@@ -14,13 +15,13 @@ pub struct FolderResponse {
         skip_serializing_if = "Option::is_none"
     )]
     parent_folder_id: Option<FolderId>,
-    #[serde(rename = "KeyRotation", default)]
+    #[serde(default)]
     key_rotation: i64,
-    #[serde(rename = "FolderKey", default)]
+    #[serde(default)]
     folder_key: String,
-    #[serde(rename = "ContentFormatVersion", default)]
+    #[serde(default)]
     content_format_version: i32,
-    #[serde(rename = "Content", default)]
+    #[serde(default)]
     content: String,
 }
 
@@ -62,6 +63,7 @@ impl FolderResponse {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct CreateFolderRequest {
     #[serde(
         rename = "ParentFolderID",
@@ -69,23 +71,17 @@ pub(crate) struct CreateFolderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub(crate) parent_folder_id: Option<FolderId>,
-    #[serde(rename = "ContentFormatVersion")]
     pub(crate) content_format_version: i32,
-    #[serde(rename = "Content")]
     pub(crate) content: String,
-    #[serde(rename = "KeyRotation")]
     pub(crate) key_rotation: i64,
-    #[serde(rename = "FolderKey")]
     pub(crate) folder_key: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct FolderContentRequest {
-    #[serde(rename = "KeyRotation")]
     pub(crate) key_rotation: i64,
-    #[serde(rename = "ContentFormatVersion")]
     pub(crate) content_format_version: i32,
-    #[serde(rename = "Content")]
     pub(crate) content: String,
 }
 
@@ -96,10 +92,9 @@ pub(crate) struct UpdateFolderRequest {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct FolderKeyRequest {
-    #[serde(rename = "KeyRotation")]
     pub(crate) key_rotation: i64,
-    #[serde(rename = "FolderKey")]
     pub(crate) folder_key: String,
 }
 
@@ -122,9 +117,10 @@ pub(crate) struct DeleteFoldersRequest {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct FolderPage {
-    #[serde(rename = "Folders", default)]
+    #[serde(default)]
     pub(crate) folders: Vec<FolderResponse>,
-    #[serde(rename = "LastToken", default)]
+    #[serde(default)]
     pub(crate) last_token: Option<String>,
 }

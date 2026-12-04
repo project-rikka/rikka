@@ -18,22 +18,18 @@ wire_enum! {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Epoch {
     #[serde(rename = "EpochID")]
     id: u32,
-    #[serde(rename = "TreeHash")]
     tree_hash: String,
-    #[serde(rename = "ChainHash")]
     chain_hash: String,
     #[serde(rename = "PrevChainHash", default)]
     previous_chain_hash: String,
-    #[serde(rename = "Certificate")]
     certificate: String,
-    #[serde(rename = "CertificateIssuer")]
     certificate_issuer: CertificateIssuer,
-    #[serde(rename = "CertificateTime")]
     certificate_time: u64,
-    #[serde(rename = "ClaimedTime", default)]
+    #[serde(default)]
     claimed_time: u64,
 }
 

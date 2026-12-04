@@ -92,12 +92,11 @@ pub(crate) struct OrderResult {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct CreateEntryRequest {
     #[serde(rename = "AuthenticatorKeyID")]
     pub(crate) key_id: String,
-    #[serde(rename = "Content")]
     pub(crate) content: String,
-    #[serde(rename = "ContentFormatVersion")]
     pub(crate) content_format_version: u8,
 }
 
@@ -108,16 +107,14 @@ pub(crate) struct CreateEntriesRequest {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct UpdateEntryRequest {
     #[serde(rename = "AuthenticatorKeyID")]
     pub(crate) key_id: String,
     #[serde(rename = "EntryID")]
     pub(crate) entry_id: String,
-    #[serde(rename = "Content")]
     pub(crate) content: String,
-    #[serde(rename = "ContentFormatVersion")]
     pub(crate) content_format_version: u8,
-    #[serde(rename = "LastRevision")]
     pub(crate) last_revision: u32,
 }
 

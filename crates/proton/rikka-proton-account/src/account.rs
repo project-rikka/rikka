@@ -338,10 +338,9 @@ async fn mailbox_passphrase(user: &User, salts: &[KeySalt], password: &str) -> R
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct AuthInfoRequest<'a> {
-    #[serde(rename = "Username")]
     username: &'a str,
-    #[serde(rename = "Intent")]
     intent: &'a str,
 }
 
@@ -352,9 +351,10 @@ struct SessionRequest {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct AddressesResponse {
-    #[serde(rename = "Addresses", default)]
+    #[serde(default)]
     addresses: Vec<Address>,
-    #[serde(rename = "Total", default)]
+    #[serde(default)]
     total: Option<i64>,
 }

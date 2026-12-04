@@ -12,29 +12,21 @@ const CHARSET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 const SALT_BYTES: usize = 16;
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct UrlCrypto {
     #[serde(rename = "Permissions")]
     pub(super) role: Role,
-    #[serde(rename = "Flags")]
     pub(super) flags: ShareUrlFlags,
-    #[serde(
-        rename = "ExpirationTime",
-        with = "rikka_proton_api::unix_seconds::optional"
-    )]
+    #[serde(with = "rikka_proton_api::unix_seconds::optional")]
     pub(super) expiration_time: Option<Timestamp>,
-    #[serde(rename = "SharePasswordSalt")]
     pub(super) share_password_salt: String,
-    #[serde(rename = "SharePassphraseKeyPacket")]
     pub(super) share_passphrase_key_packet: String,
-    #[serde(rename = "Password")]
     pub(super) password: String,
-    #[serde(rename = "UrlPasswordSalt")]
     pub(super) url_password_salt: String,
     #[serde(rename = "SRPVerifier")]
     pub(super) srp_verifier: String,
     #[serde(rename = "SRPModulusID")]
     pub(super) srp_modulus_id: String,
-    #[serde(rename = "MaxAccesses")]
     pub(super) max_accesses: u64,
 }
 

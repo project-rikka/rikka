@@ -90,15 +90,12 @@ impl FilterDraft {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct FilterRequest {
-    #[serde(rename = "Name")]
     name: String,
-    #[serde(rename = "Status")]
     status: i32,
-    #[serde(rename = "Version")]
     version: i32,
-    #[serde(rename = "Sieve")]
     sieve: String,
-    #[serde(rename = "Simple", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     simple: Option<WireSimpleFilter>,
 }

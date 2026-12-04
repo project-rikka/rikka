@@ -194,18 +194,16 @@ fn invitation_key<'a>(
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct AddressKeyRequest {
     #[serde(rename = "AddressID")]
     address_id: AddressId,
-    #[serde(rename = "PrivateKey")]
     private_key: String,
-    #[serde(rename = "Primary")]
     primary: u8,
-    #[serde(rename = "Token", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     token: Option<String>,
-    #[serde(rename = "Signature", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     signature: Option<String>,
-    #[serde(rename = "SignedKeyList")]
     signed_key_list: SignedKeyList,
 }
 
@@ -237,16 +235,13 @@ impl AddressKeyRequest {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct SetupRequest {
-    #[serde(rename = "PrimaryKey")]
     primary_key: String,
-    #[serde(rename = "KeySalt")]
     key_salt: String,
-    #[serde(rename = "AddressKeys")]
     address_keys: Vec<AddressKeyRequest>,
-    #[serde(rename = "Auth")]
     auth: Verifier,
-    #[serde(rename = "EncryptedSecret", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     encrypted_secret: Option<String>,
     #[serde(rename = "OrgActivationToken", skip_serializing_if = "Option::is_none")]
     organization_token: Option<String>,

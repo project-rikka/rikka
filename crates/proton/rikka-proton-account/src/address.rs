@@ -28,42 +28,34 @@ wire_enum! {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Address {
     #[serde(rename = "ID")]
     id: AddressId,
     #[serde(rename = "DomainID", default, skip_serializing_if = "Option::is_none")]
     domain_id: Option<String>,
-    #[serde(rename = "Email")]
     email: String,
-    #[serde(rename = "Send", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     send: bool,
-    #[serde(rename = "Receive", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     receive: bool,
-    #[serde(rename = "Status", default)]
+    #[serde(default)]
     status: AddressStatus,
     #[serde(rename = "Type", default)]
     kind: AddressType,
-    #[serde(rename = "Order", default)]
+    #[serde(default)]
     order: i32,
-    #[serde(
-        rename = "DisplayName",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     display_name: Option<String>,
-    #[serde(rename = "Signature", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     signature: Option<String>,
-    #[serde(rename = "HasKeys", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     has_keys: bool,
-    #[serde(rename = "Keys", default)]
+    #[serde(default)]
     keys: Vec<AddressKey>,
-    #[serde(
-        rename = "SignedKeyList",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     signed_key_list: Option<SignedKeyList>,
-    #[serde(rename = "Flags", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     flags: Option<i32>,
 }
 

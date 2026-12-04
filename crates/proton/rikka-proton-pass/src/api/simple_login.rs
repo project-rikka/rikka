@@ -3,10 +3,11 @@ use serde::{Deserialize, Serialize};
 use crate::identifier::PendingAliasId;
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct AliasSyncStatus {
-    #[serde(rename = "Enabled", default)]
+    #[serde(default)]
     enabled: bool,
-    #[serde(rename = "PendingAliasCount", default)]
+    #[serde(default)]
     pending_alias_count: i64,
 }
 
@@ -86,18 +87,19 @@ impl AliasSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct UserMailbox {
     #[serde(rename = "MailboxID")]
     id: i64,
-    #[serde(rename = "Email", default)]
+    #[serde(default)]
     email: String,
-    #[serde(rename = "PendingEmail", default)]
+    #[serde(default)]
     pending_email: Option<String>,
-    #[serde(rename = "Verified", default)]
+    #[serde(default)]
     verified: bool,
     #[serde(rename = "IsDefault", default)]
     default: bool,
-    #[serde(rename = "AliasCount", default)]
+    #[serde(default)]
     alias_count: i64,
     #[serde(rename = "CanBeEdited", default)]
     editable: Option<bool>,
@@ -126,9 +128,10 @@ impl UserMailbox {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct PendingAliasPage {
-    #[serde(rename = "Aliases", default)]
+    #[serde(default)]
     pub(crate) aliases: Vec<PendingAlias>,
-    #[serde(rename = "LastToken", default)]
+    #[serde(default)]
     pub(crate) last_token: Option<String>,
 }

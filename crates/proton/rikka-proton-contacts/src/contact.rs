@@ -6,32 +6,25 @@ use crate::contact_email::ContactEmail;
 use crate::identifier::{ContactId, GroupId};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Contact {
     #[serde(rename = "ID", default)]
     id: ContactId,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
     #[serde(rename = "UID", default)]
     uid: String,
-    #[serde(rename = "Size", default)]
+    #[serde(default)]
     size: u64,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
-    #[serde(
-        rename = "ModifyTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     modify_time: Timestamp,
     #[serde(rename = "ContactEmails", default)]
     emails: Vec<ContactEmail>,
     #[serde(rename = "LabelIDs", default)]
     groups: Vec<GroupId>,
-    #[serde(rename = "Cards", default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     cards: Vec<ContactCard>,
 }
 

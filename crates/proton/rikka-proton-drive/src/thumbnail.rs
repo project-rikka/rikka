@@ -29,16 +29,17 @@ wire_enum! {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ThumbnailInfo {
     #[serde(rename = "ThumbnailID", default)]
     id: ThumbnailId,
     #[serde(rename = "Type", default)]
     kind: ThumbnailType,
-    #[serde(rename = "Size", default)]
+    #[serde(default)]
     size: Option<i64>,
-    #[serde(rename = "EncryptedSize", default)]
+    #[serde(default)]
     encrypted_size: Option<i64>,
-    #[serde(rename = "Hash", default)]
+    #[serde(default)]
     hash: Option<String>,
 }
 
@@ -269,10 +270,11 @@ struct AddressesRequest {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct AddressesResponse {
-    #[serde(rename = "Thumbnails", default)]
+    #[serde(default)]
     thumbnails: Vec<ThumbnailAddress>,
-    #[serde(rename = "Errors", default)]
+    #[serde(default)]
     errors: Vec<ThumbnailFailure>,
 }
 

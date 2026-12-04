@@ -105,12 +105,12 @@ impl SecurityKeys {
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct SecurityKeyChallenge {
-    #[serde(rename = "RegistrationOptions")]
     registration_options: RegistrationOptions,
-    #[serde(rename = "RegisteredKeys", default)]
+    #[serde(default)]
     registered_keys: Vec<RegisteredKey>,
-    #[serde(rename = "AttestationFormats", default)]
+    #[serde(default)]
     attestation_formats: Vec<String>,
 }
 
@@ -155,16 +155,12 @@ fn key_path(credential_id: &[u8], action: &str) -> String {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct RegisterRequest<'a> {
-    #[serde(rename = "RegistrationOptions")]
     registration_options: &'a RegistrationOptions,
-    #[serde(rename = "ClientData")]
     client_data: String,
-    #[serde(rename = "AttestationObject")]
     attestation_object: String,
-    #[serde(rename = "Transports")]
     transports: &'a [&'a str],
-    #[serde(rename = "Name")]
     name: String,
 }
 

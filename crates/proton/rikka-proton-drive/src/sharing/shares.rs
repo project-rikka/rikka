@@ -141,21 +141,16 @@ impl DriveClient {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct CreateShareRequest<'a> {
     #[serde(rename = "AddressID")]
     address_id: &'a AddressId,
     #[serde(rename = "RootLinkID")]
     root_link_id: &'a LinkId,
-    #[serde(rename = "ShareKey")]
     share_key: &'a str,
-    #[serde(rename = "SharePassphrase")]
     share_passphrase: &'a str,
-    #[serde(rename = "SharePassphraseSignature")]
     share_passphrase_signature: &'a str,
-    #[serde(rename = "PassphraseKeyPacket")]
     passphrase_key_packet: String,
-    #[serde(rename = "NameKeyPacket")]
     name_key_packet: String,
-    #[serde(rename = "Name")]
     name: &'a str,
 }

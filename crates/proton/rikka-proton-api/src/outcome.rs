@@ -21,12 +21,13 @@ pub struct Outcome<Id, Body = NoBody> {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(bound(deserialize = "Body: Deserialize<'de> + Default"))]
+#[serde(rename_all = "PascalCase")]
 struct Reply<Body> {
-    #[serde(rename = "Code", default = "succeeded")]
+    #[serde(default = "succeeded")]
     code: ResponseCode,
-    #[serde(rename = "Error", default)]
+    #[serde(default)]
     error: Option<String>,
-    #[serde(rename = "Details", default)]
+    #[serde(default)]
     details: Option<Value>,
     #[serde(flatten)]
     body: Body,

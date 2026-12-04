@@ -4,65 +4,45 @@ use serde::{Deserialize, Serialize};
 use crate::identifier::ShareId;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct PassPlan {
     #[serde(rename = "Type", default)]
     kind: String,
-    #[serde(rename = "InternalName", default)]
+    #[serde(default)]
     internal_name: String,
-    #[serde(rename = "DisplayName", default)]
+    #[serde(default)]
     display_name: String,
-    #[serde(
-        rename = "VaultLimit",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     vault_limit: Option<i64>,
-    #[serde(
-        rename = "AliasLimit",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     alias_limit: Option<i64>,
-    #[serde(rename = "TotpLimit", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     totp_limit: Option<i64>,
-    #[serde(rename = "HideUpgrade", default)]
+    #[serde(default)]
     hide_upgrade: bool,
     #[serde(
-        rename = "TrialEnd",
         default,
         with = "rikka_proton_api::unix_seconds::optional",
         skip_serializing_if = "Option::is_none"
     )]
     trial_end: Option<Timestamp>,
-    #[serde(rename = "ManageAlias", default)]
+    #[serde(default)]
     manage_alias: bool,
-    #[serde(rename = "StorageAllowed", default)]
+    #[serde(default)]
     storage_allowed: bool,
-    #[serde(rename = "StorageUsed", default)]
+    #[serde(default)]
     storage_used: i64,
-    #[serde(rename = "StorageQuota", default)]
+    #[serde(default)]
     storage_quota: i64,
-    #[serde(rename = "StorageMaxFileSize", default)]
+    #[serde(default)]
     storage_max_file_size: i64,
-    #[serde(rename = "FolderAllowed", default)]
+    #[serde(default)]
     folder_allowed: bool,
-    #[serde(
-        rename = "FolderMaxCount",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     folder_max_count: Option<i64>,
-    #[serde(
-        rename = "FolderMaxChildren",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     folder_max_children: Option<i64>,
-    #[serde(
-        rename = "FolderMaxDepth",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     folder_max_depth: Option<i64>,
 }
 
@@ -173,22 +153,18 @@ impl UserData {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct UserAccess {
-    #[serde(rename = "Plan")]
     plan: PassPlan,
-    #[serde(rename = "Monitor", default)]
+    #[serde(default)]
     monitor: MonitorState,
-    #[serde(rename = "PendingInvites", default)]
+    #[serde(default)]
     pending_invites: i64,
-    #[serde(rename = "WaitingNewUserInvites", default)]
+    #[serde(default)]
     waiting_new_user_invites: i64,
-    #[serde(
-        rename = "MinVersionUpgrade",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     min_version_upgrade: Option<String>,
-    #[serde(rename = "UserData", default)]
+    #[serde(default)]
     user_data: UserData,
 }
 

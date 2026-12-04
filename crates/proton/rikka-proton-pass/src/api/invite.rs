@@ -31,16 +31,17 @@ impl InviteKey {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct InviteVaultData {
-    #[serde(rename = "Content", default)]
+    #[serde(default)]
     content: String,
-    #[serde(rename = "ContentKeyRotation", default)]
+    #[serde(default)]
     content_key_rotation: i64,
-    #[serde(rename = "ContentFormatVersion", default)]
+    #[serde(default)]
     content_format_version: i32,
-    #[serde(rename = "MemberCount", default)]
+    #[serde(default)]
     member_count: i64,
-    #[serde(rename = "ItemCount", default)]
+    #[serde(default)]
     item_count: i64,
 }
 
@@ -72,32 +73,29 @@ impl InviteVaultData {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct UserInviteResponse {
     #[serde(rename = "InviteToken")]
     token: InviteToken,
-    #[serde(rename = "RemindersSent", default)]
+    #[serde(default)]
     reminders_sent: i64,
     #[serde(rename = "TargetType", default)]
     target: ShareTarget,
     #[serde(rename = "TargetID", default)]
     target_id: String,
-    #[serde(rename = "InviterEmail", default)]
+    #[serde(default)]
     inviter_email: String,
-    #[serde(rename = "InvitedEmail", default)]
+    #[serde(default)]
     invited_email: String,
     #[serde(rename = "InvitedAddressID", default)]
     invited_address_id: AddressId,
-    #[serde(rename = "Keys", default)]
+    #[serde(default)]
     keys: Vec<InviteKey>,
-    #[serde(rename = "VaultData", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     vault_data: Option<InviteVaultData>,
-    #[serde(rename = "FromNewUser", default)]
+    #[serde(default)]
     from_new_user: bool,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
 }
 
@@ -154,12 +152,13 @@ impl UserInviteResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ShareInvite {
     #[serde(rename = "InviteID")]
     id: InviteId,
-    #[serde(rename = "InvitedEmail", default)]
+    #[serde(default)]
     invited_email: String,
-    #[serde(rename = "InviterEmail", default)]
+    #[serde(default)]
     inviter_email: String,
     #[serde(rename = "ShareRoleID", default)]
     role_id: String,
@@ -167,19 +166,11 @@ pub struct ShareInvite {
     target: ShareTarget,
     #[serde(rename = "TargetID", default)]
     target_id: String,
-    #[serde(rename = "RemindersSent", default)]
+    #[serde(default)]
     reminders_sent: i64,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
-    #[serde(
-        rename = "ModifyTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     modify_time: Timestamp,
 }
 
@@ -238,10 +229,11 @@ wire_enum! {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct NewUserInvite {
     #[serde(rename = "NewUserInviteID")]
     id: NewUserInviteId,
-    #[serde(rename = "State", default)]
+    #[serde(default)]
     state: NewUserInviteState,
     #[serde(rename = "TargetType", default)]
     target: ShareTarget,
@@ -249,23 +241,15 @@ pub struct NewUserInvite {
     target_id: String,
     #[serde(rename = "ShareRoleID", default)]
     role_id: String,
-    #[serde(rename = "InvitedEmail", default)]
+    #[serde(default)]
     invited_email: String,
-    #[serde(rename = "InviterEmail", default)]
+    #[serde(default)]
     inviter_email: String,
-    #[serde(rename = "Signature", default)]
+    #[serde(default)]
     signature: String,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
-    #[serde(
-        rename = "ModifyTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     modify_time: Timestamp,
 }
 
@@ -327,10 +311,11 @@ impl NewUserInvite {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ShareInvites {
-    #[serde(rename = "Invites", default)]
+    #[serde(default)]
     invites: Vec<ShareInvite>,
-    #[serde(rename = "NewUserInvites", default)]
+    #[serde(default)]
     new_user_invites: Vec<NewUserInvite>,
 }
 
@@ -387,12 +372,13 @@ impl OrganizationRecommendation {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct OrganizationRecommendations {
-    #[serde(rename = "GroupDisplayName", default)]
+    #[serde(default)]
     group_display_name: Option<String>,
-    #[serde(rename = "NextToken", default)]
+    #[serde(default)]
     next_token: Option<String>,
-    #[serde(rename = "Entries", default)]
+    #[serde(default)]
     entries: Vec<OrganizationRecommendation>,
 }
 

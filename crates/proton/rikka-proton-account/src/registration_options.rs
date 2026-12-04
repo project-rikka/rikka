@@ -180,12 +180,13 @@ struct CredentialDescriptor {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct AuthenticatorSelection {
-    #[serde(rename = "residentKey", default)]
+    #[serde(default)]
     resident_key: Option<String>,
-    #[serde(rename = "requireResidentKey", default)]
+    #[serde(default)]
     require_resident_key: Option<bool>,
-    #[serde(rename = "userVerification", default)]
+    #[serde(default)]
     user_verification: Option<String>,
 }
 
@@ -202,15 +203,16 @@ impl AuthenticatorSelection {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct CreationExtensions {
-    #[serde(rename = "credProps", default)]
+    #[serde(default)]
     cred_props: Option<bool>,
-    #[serde(rename = "credentialProtectionPolicy", default)]
+    #[serde(default)]
     credential_protection_policy: Option<String>,
-    #[serde(rename = "enforceCredentialProtectionPolicy", default)]
+    #[serde(default)]
     enforce_credential_protection_policy: Option<bool>,
-    #[serde(rename = "hmacCreateSecret", default)]
+    #[serde(default)]
     hmac_create_secret: Option<bool>,
-    #[serde(rename = "minPinLength", default)]
+    #[serde(default)]
     min_pin_length: Option<bool>,
 }

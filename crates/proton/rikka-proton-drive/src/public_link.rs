@@ -272,24 +272,21 @@ pub(crate) fn parse_public_url(url: &str) -> Result<(&str, &str)> {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct AuthRequest<'a> {
-    #[serde(rename = "ClientEphemeral")]
     client_ephemeral: &'a str,
-    #[serde(rename = "ClientProof")]
     client_proof: &'a str,
     #[serde(rename = "SRPSession")]
     srp_session: &'a str,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct AuthResponse {
     #[serde(rename = "UID")]
     uid: String,
-    #[serde(rename = "AccessToken")]
     access_token: String,
-    #[serde(rename = "ServerProof")]
     server_proof: String,
-    #[serde(rename = "Share")]
     share: AuthShare,
 }
 
@@ -310,14 +307,12 @@ struct AuthShare {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct TokenWire {
-    #[serde(rename = "LinkType", default)]
+    #[serde(default)]
     link_type: LinkType,
-    #[serde(rename = "NodeKey")]
     node_key: String,
-    #[serde(rename = "NodePassphrase")]
     node_passphrase: String,
-    #[serde(rename = "Name")]
     name: String,
     #[serde(rename = "MIMEType", default)]
     media_type: String,

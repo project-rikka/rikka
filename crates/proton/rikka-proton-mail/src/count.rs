@@ -3,12 +3,13 @@ use serde::{Deserialize, Serialize};
 use crate::identifier::LabelId;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct LabelCount {
     #[serde(rename = "LabelID", default)]
     label_id: LabelId,
-    #[serde(rename = "Total", default)]
+    #[serde(default)]
     total: i64,
-    #[serde(rename = "Unread", default)]
+    #[serde(default)]
     unread: i64,
 }
 

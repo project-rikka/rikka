@@ -57,12 +57,10 @@ impl DriveClient {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct CreateDeviceRequest {
-    #[serde(rename = "Device")]
     device: NewDevice,
-    #[serde(rename = "Share")]
     share: ShareBootstrap,
-    #[serde(rename = "Link")]
     link: RootBootstrap,
 }
 

@@ -7,19 +7,15 @@ use crate::srp::modulus::Modulus;
 use crate::srp::proofs::SrpProofs;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct SrpChallenge {
-    #[serde(rename = "Modulus", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     modulus: Option<String>,
-    #[serde(
-        rename = "ServerEphemeral",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     server_ephemeral: Option<String>,
-    #[serde(rename = "Version", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     version: Option<u8>,
     #[serde(
-        rename = "Salt",
         alias = "SrpSalt",
         alias = "UrlPasswordSalt",
         default,

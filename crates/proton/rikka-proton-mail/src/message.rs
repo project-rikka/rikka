@@ -170,18 +170,19 @@ impl MessageMetadata {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Message {
     #[serde(flatten)]
     metadata: MessageMetadata,
-    #[serde(rename = "Body", default)]
+    #[serde(default)]
     body: String,
     #[serde(rename = "MIMEType", default)]
     mime_type: MimeType,
-    #[serde(rename = "Header", default)]
+    #[serde(default)]
     header: String,
-    #[serde(rename = "ParsedHeaders", default)]
+    #[serde(default)]
     parsed_headers: BTreeMap<String, Value>,
-    #[serde(rename = "Attachments", default)]
+    #[serde(default)]
     attachments: Vec<Attachment>,
 }
 

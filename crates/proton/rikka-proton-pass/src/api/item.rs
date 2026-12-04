@@ -12,64 +12,47 @@ wire_enum! {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ItemRevision {
     #[serde(rename = "ItemID")]
     item_id: ItemId,
-    #[serde(rename = "Revision", default)]
+    #[serde(default)]
     revision: i64,
-    #[serde(rename = "ContentFormatVersion", default)]
+    #[serde(default)]
     content_format_version: i32,
-    #[serde(rename = "KeyRotation", default)]
+    #[serde(default)]
     key_rotation: i64,
-    #[serde(rename = "Content", default)]
+    #[serde(default)]
     content: String,
-    #[serde(rename = "ItemKey", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     item_key: Option<String>,
-    #[serde(rename = "State", default)]
+    #[serde(default)]
     state: ItemState,
-    #[serde(
-        rename = "AliasEmail",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     alias_email: Option<String>,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
-    #[serde(
-        rename = "ModifyTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     modify_time: Timestamp,
     #[serde(
-        rename = "LastUseTime",
         default,
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]
     last_use_time: Option<Timestamp>,
-    #[serde(
-        rename = "RevisionTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     revision_time: Timestamp,
-    #[serde(rename = "Pinned", default)]
+    #[serde(default)]
     pinned: bool,
     #[serde(
-        rename = "PinTime",
         default,
         with = "rikka_proton_api::unix_seconds::optional",
         skip_serializing_if = "Option::is_none"
     )]
     pin_time: Option<Timestamp>,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     flags: i64,
-    #[serde(rename = "ShareCount", default)]
+    #[serde(default)]
     share_count: i64,
     #[serde(rename = "FolderID", default, skip_serializing_if = "Option::is_none")]
     folder_id: Option<FolderId>,
@@ -163,28 +146,22 @@ impl ItemRevision {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct CreateItemRequest {
-    #[serde(rename = "KeyRotation")]
     pub(crate) key_rotation: i64,
-    #[serde(rename = "ContentFormatVersion")]
     pub(crate) content_format_version: i32,
-    #[serde(rename = "Content")]
     pub(crate) content: String,
-    #[serde(rename = "ItemKey")]
     pub(crate) item_key: String,
     #[serde(rename = "FolderID", default, skip_serializing_if = "Option::is_none")]
     pub(crate) folder_id: Option<FolderId>,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct UpdateItemRequest {
-    #[serde(rename = "KeyRotation")]
     pub(crate) key_rotation: i64,
-    #[serde(rename = "LastRevision")]
     pub(crate) last_revision: i64,
-    #[serde(rename = "ContentFormatVersion")]
     pub(crate) content_format_version: i32,
-    #[serde(rename = "Content")]
     pub(crate) content: String,
 }
 
@@ -214,26 +191,19 @@ impl ItemTarget {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct TrashedItem {
     #[serde(rename = "ItemID")]
     item_id: ItemId,
-    #[serde(rename = "Revision", default)]
+    #[serde(default)]
     revision: i64,
-    #[serde(rename = "State", default)]
+    #[serde(default)]
     state: ItemState,
-    #[serde(
-        rename = "ModifyTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     modify_time: Timestamp,
-    #[serde(
-        rename = "RevisionTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     revision_time: Timestamp,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     flags: i64,
 }
 
@@ -306,23 +276,15 @@ pub(crate) struct LastUsedRequest {
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ItemFlagsRequest {
-    #[serde(rename = "SkipHealthCheck", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     skip_health_check: Option<bool>,
-    #[serde(
-        rename = "SkipWeakPasswordCheck",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     skip_weak_password_check: Option<bool>,
-    #[serde(
-        rename = "SkipCompromisedPasswordCheck",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     skip_compromised_password_check: Option<bool>,
-    #[serde(
-        rename = "SkipReusedPasswordCheck",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
     skip_reused_password_check: Option<bool>,
     #[serde(rename = "Skip2FACheck", skip_serializing_if = "Option::is_none")]
     skip_two_factor_check: Option<bool>,
@@ -408,28 +370,21 @@ pub(crate) struct MoveToFolderItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct MovedItem {
     #[serde(rename = "ItemID")]
     item_id: ItemId,
-    #[serde(rename = "Revision", default)]
+    #[serde(default)]
     revision: i64,
-    #[serde(rename = "State", default)]
+    #[serde(default)]
     state: ItemState,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     flags: i64,
     #[serde(rename = "FolderID", default, skip_serializing_if = "Option::is_none")]
     folder_id: Option<FolderId>,
-    #[serde(
-        rename = "ModifyTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     modify_time: Timestamp,
-    #[serde(
-        rename = "RevisionTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     revision_time: Timestamp,
 }
 
