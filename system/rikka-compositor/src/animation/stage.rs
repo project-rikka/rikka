@@ -34,9 +34,9 @@ impl StageContext<'_> {
         &mut self,
         output: OutputId,
         drawn: &[Drawn],
+        mut staging: Staging,
         now: Instant,
     ) -> (Staging, bool) {
-        let mut staging = Staging::default();
         let desktop = &self.windows.desktop;
         let Some(display) = desktop.output(output) else {
             return (staging, false);

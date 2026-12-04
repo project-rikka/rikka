@@ -10,6 +10,7 @@ use rikka_compositor_surface::{Dmabuf, Feedback, PlacedSurface, SurfaceId, Surfa
 use rikka_compositor_types::OutputId;
 use rikka_renderer::{Audience, Renderer, Scene};
 use rikka_types::{Color, Rect as SceneRect, RoundedRect};
+use rustc_hash::FxHashMap;
 
 use super::DragIcon;
 use super::composition::Composition;
@@ -34,8 +35,9 @@ pub(crate) struct Scenes {
     by_output: BTreeMap<OutputId, Composition>,
     by_capture: HashMap<CaptureSessionId, Composition>,
     textures: ClientTextures,
-    drawn_at: HashMap<SurfaceId, Instant>,
+    drawn_at: FxHashMap<SurfaceId, Instant>,
     recycled: Vec<Vec<Drawn>>,
+    spare_staging: Staging,
     watch: TimelineWatch,
     decor: Decor,
 }
@@ -69,8 +71,9 @@ impl Scenes {
             by_output: BTreeMap::new(),
             by_capture: HashMap::new(),
             textures: ClientTextures::default(),
-            drawn_at: HashMap::new(),
+            drawn_at: FxHashMap::default(),
             recycled: Vec::new(),
+            spare_staging: Staging::default(),
             watch,
             decor,
         }
@@ -126,6 +129,7 @@ impl Scenes {
         );
         let replaced = std::mem::replace(&mut composition.composed, composed);
         recycle(&mut self.recycled, replaced.drawn);
+        self.spare_staging = replaced.staging;
         &mut composition.scene
     }
 
@@ -188,6 +192,12 @@ impl Scenes {
 
     pub(crate) fn spare_drawn(&mut self) -> Vec<Drawn> {
         self.recycled.pop().unwrap_or_default()
+    }
+
+    pub(crate) fn spare_staging(&mut self) -> Staging {
+        let mut staging = std::mem::take(&mut self.spare_staging);
+        staging.clear();
+        staging
     }
 
     pub(crate) fn composed(&self, output: OutputId) -> Option<&Composed> {

@@ -11,6 +11,7 @@ impl UiTree {
         if !route.hit(
             &self.table,
             &self.layouts,
+            &mut self.hit_orders.borrow_mut(),
             root,
             Some(point),
             self.has_anchors(),

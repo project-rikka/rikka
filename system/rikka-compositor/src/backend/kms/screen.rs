@@ -524,10 +524,6 @@ impl Screen {
             tracing::warn!("cannot render {}: {error}", self.output.name());
             FrameOutcome::Empty
         })?;
-        if output.needs_full_redraw {
-            parts.scenes.damage_whole(self.id);
-            parts.frames.request(self.id);
-        }
         if !output.rendered() {
             return Ok(None);
         }

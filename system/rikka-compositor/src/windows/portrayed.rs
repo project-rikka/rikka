@@ -1,9 +1,8 @@
-use std::collections::HashMap;
-
 use rikka_compositor_desktop::{Drawn, WindowId};
 use rikka_compositor_geometry::{Logical, Point, Rect};
 use rikka_compositor_surface::{SurfaceId, Surfaces};
 use rikka_types::{Point as ScenePoint, RoundedRect};
+use rustc_hash::FxHashMap;
 
 use super::{ButtonLight, Windows, window_shape};
 use crate::policy::CaptionLook;
@@ -16,8 +15,8 @@ pub(crate) fn portrayed(
     drawn: &[Drawn],
     look: CaptionLook,
     rounding: impl Fn(WindowId) -> Option<f32>,
-) -> HashMap<SurfaceId, Vec<Portrayed>> {
-    let mut portrayals = HashMap::new();
+    portrayals: &mut FxHashMap<SurfaceId, Vec<Portrayed>>,
+) {
     for item in drawn {
         let Drawn::Surface { root, location, .. } = *item else {
             continue;
@@ -35,7 +34,6 @@ pub(crate) fn portrayed(
             .collect();
         portrayals.insert(root, portrayed);
     }
-    portrayals
 }
 
 fn view_portrayal(

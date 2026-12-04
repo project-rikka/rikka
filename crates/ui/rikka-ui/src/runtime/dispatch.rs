@@ -451,7 +451,14 @@ impl UiTree {
         let root = self.root?;
         let mut handler = None;
         let mut route = std::mem::take(&mut self.probe);
-        if route.hit(&self.table, &self.layouts, root, Some(position), anchored) {
+        if route.hit(
+            &self.table,
+            &self.layouts,
+            self.hit_orders.get_mut(),
+            root,
+            Some(position),
+            anchored,
+        ) {
             if let Event::PointerPressed { button, .. } = event
                 && Command::for_button(*button).is_none()
             {
@@ -628,7 +635,14 @@ impl UiTree {
             return;
         };
         let mut next = std::mem::take(&mut self.probe);
-        let hit = next.hit(&self.table, &self.layouts, root, cursor, anchored);
+        let hit = next.hit(
+            &self.table,
+            &self.layouts,
+            self.hit_orders.get_mut(),
+            root,
+            cursor,
+            anchored,
+        );
         let keep = self.hovered.shared_depth(&next);
         let intact = self.hovered_intact();
         let hovered = std::mem::take(&mut self.hovered);

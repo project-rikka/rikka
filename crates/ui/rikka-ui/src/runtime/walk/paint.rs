@@ -91,6 +91,9 @@ impl Walk<'_> {
         let outputs = &mut instance.outputs;
         outputs.subtree_opacity = subtree_opacity;
         outputs.subtree_scale = subtree_scale;
+        if subtree_scale.is_some() != self.table.has(node, ZOOMED) {
+            self.out.rezoomed = true;
+        }
         match subtree_scale {
             Some(_) => self.table.raise(node, ZOOMED),
             None => self.table.lower(node, ZOOMED),

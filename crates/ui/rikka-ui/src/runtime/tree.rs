@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -26,7 +27,7 @@ use crate::runtime::reconcile::{
     ReconcileCx, create, current_element, last_of, rebuild_walk, reconcile, remeasure, restyle,
     teardown,
 };
-use crate::runtime::route::HitRoute;
+use crate::runtime::route::{HitOrders, HitRoute};
 use crate::runtime::scene_sync::{Sink, refresh_images, reveal_images};
 use crate::runtime::scroll_anchor::ScrollAnchors;
 use crate::runtime::table::{CULLED, DissolvedIsland, PAINT, Table, VISIT};
@@ -51,6 +52,7 @@ pub(crate) struct UiTree {
     pub(crate) cursor_shape: CursorShape,
     pub(crate) hovered: HitRoute,
     pub(crate) probe: HitRoute,
+    pub(crate) hit_orders: RefCell<HitOrders>,
     pub(crate) capture: Option<u64>,
     pub(crate) exclusive: bool,
     pub(crate) locked: bool,
@@ -104,7 +106,7 @@ pub(crate) struct UiTree {
     pub(super) scrollers: FxHashSet<Node>,
     pub(super) arrangers: FxHashSet<Node>,
     hosting: FxHashSet<Node>,
-    imaged: FxHashSet<Node>,
+    image_holders: Vec<Node>,
     revealing: FxHashSet<Node>,
     active: Vec<u64>,
     wakes: FxHashMap<u64, Instant>,
@@ -140,6 +142,7 @@ impl UiTree {
             cursor_shape: CursorShape::default(),
             hovered: HitRoute::default(),
             probe: HitRoute::default(),
+            hit_orders: RefCell::default(),
             capture: None,
             exclusive: false,
             locked: false,
@@ -193,7 +196,7 @@ impl UiTree {
             scrollers: FxHashSet::default(),
             arrangers: FxHashSet::default(),
             hosting: FxHashSet::default(),
-            imaged: FxHashSet::default(),
+            image_holders: Vec::new(),
             revealing: FxHashSet::default(),
             active: Vec::new(),
             wakes: FxHashMap::default(),
@@ -301,10 +304,10 @@ impl UiTree {
                 scrollers: &mut self.scrollers,
                 arrangers: &mut self.arrangers,
                 hosting: &mut self.hosting,
-                imaged: &mut self.imaged,
                 theme: &self.theme,
                 epoch: self.epoch,
                 has_anchors: &mut self.has_anchors,
+                anchors: &mut self.anchors,
                 autofocus: &mut self.autofocus,
                 claimed: &mut self.claimed,
                 modals: &mut self.modals,
@@ -323,6 +326,7 @@ impl UiTree {
             (result, cx.attributed, cx.retained)
         };
         self.graveyard.bury_overflow();
+        self.hit_orders.get_mut().clear();
         self.refresh_islands(scene);
         self.attribute(attributed);
         (result, retained)
@@ -835,9 +839,7 @@ impl UiTree {
         }
         self.moved = moved;
         self.refresh_islands(scene);
-        if self.images.take_stale() {
-            self.refresh_images(scene, resources, clock.now);
-        }
+        self.refresh_images(scene, resources, clock.now);
         if self.reveal_images(scene, clock.now) {
             self.needs_frame = true;
         }
@@ -879,6 +881,9 @@ impl UiTree {
             self.spare = walk.spare;
             walk.out
         };
+        if walked.moved || walked.rezoomed {
+            self.hit_orders.get_mut().clear();
+        }
         self.settle_walked(&mut walked, root, scene);
         self.walked = walked;
         if self.settle_tips(root, clock.now) {
@@ -929,23 +934,20 @@ impl UiTree {
         resources: &mut dyn TextureResolver,
         now: Instant,
     ) {
-        let nodes: Vec<Node> = self.imaged.iter().copied().collect();
+        let mut holders = std::mem::take(&mut self.image_holders);
+        holders.clear();
+        self.images.take_holders(&mut holders);
         let mut sink = Sink {
             scene,
             resources,
             images: &mut self.images,
         };
-        for node in nodes {
-            if !self.table.holds(node) {
-                continue;
-            }
-            let instance = self.table.get_mut(node);
-            if instance.prims.iter().any(|slot| slot.image.is_some())
-                && refresh_images(&mut sink, &mut instance.prims, now)
-            {
+        for &node in &holders {
+            if refresh_images(&mut sink, &mut self.table.get_mut(node).prims, now) {
                 self.revealing.insert(node);
             }
         }
+        self.image_holders = holders;
     }
 
     fn reveal_images(&mut self, scene: &mut Scene, now: Instant) -> bool {
@@ -980,12 +982,6 @@ impl UiTree {
         self.hit_stale |= walked.moved;
         for node in walked.shifted.drain(..) {
             self.table.islands.mark_around(node, &self.layouts);
-        }
-        for (node, imaged) in walked.imaged.drain(..) {
-            match imaged {
-                true => self.imaged.insert(node),
-                false => self.imaged.remove(&node),
-            };
         }
         for (node, hosts) in walked.hosting.drain(..) {
             match hosts {

@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use std::hash::Hash;
 
 use rikka_compositor_geometry::{Physical, Rect};
 use rikka_types::{Lens, RoundedRect};
-use std::hash::Hash;
+use rustc_hash::FxHashMap;
 
 use super::placed::{Look, Pane};
 
@@ -74,9 +74,9 @@ pub(crate) struct StaleRegion {
 
 #[derive(Debug)]
 pub(crate) struct Repaint<K> {
-    current: HashMap<Layer<K>, PaneState>,
-    seen: HashMap<Layer<K>, PaneState>,
-    unlanded: HashMap<K, Vec<Rect<i32, Physical>>>,
+    current: FxHashMap<Layer<K>, PaneState>,
+    seen: FxHashMap<Layer<K>, PaneState>,
+    unlanded: FxHashMap<K, Vec<Rect<i32, Physical>>>,
     changed: Vec<Rect<i32, Physical>>,
     left: Vec<(Rect<i32, Physical>, usize)>,
     bands: Vec<Rect<i32, Physical>>,
@@ -85,9 +85,9 @@ pub(crate) struct Repaint<K> {
 impl<K> Default for Repaint<K> {
     fn default() -> Self {
         Self {
-            current: HashMap::new(),
-            seen: HashMap::new(),
-            unlanded: HashMap::new(),
+            current: FxHashMap::default(),
+            seen: FxHashMap::default(),
+            unlanded: FxHashMap::default(),
             changed: Vec::new(),
             left: Vec::new(),
             bands: Vec::new(),

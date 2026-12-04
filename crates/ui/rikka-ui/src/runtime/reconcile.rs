@@ -8,6 +8,7 @@ use rustc_hash::FxHashSet;
 
 use crate::ambient::ThemeHandle;
 use crate::motion::Passage;
+use crate::runtime::arrange::AnchorPass;
 use crate::runtime::graveyard::Graveyard;
 use crate::runtime::handle::{Marks, serving};
 use crate::runtime::holding::{ComponentSlot, Outer};
@@ -38,10 +39,10 @@ pub(crate) struct ReconcileCx<'a> {
     pub(crate) scrollers: &'a mut FxHashSet<Node>,
     pub(crate) arrangers: &'a mut FxHashSet<Node>,
     pub(crate) hosting: &'a mut FxHashSet<Node>,
-    pub(crate) imaged: &'a mut FxHashSet<Node>,
     pub(crate) theme: &'a ThemeHandle,
     pub(crate) epoch: u64,
     pub(crate) has_anchors: &'a mut bool,
+    pub(crate) anchors: &'a mut AnchorPass,
     pub(crate) autofocus: &'a mut Vec<u64>,
     pub(crate) claimed: &'a mut Option<u64>,
     pub(crate) modals: &'a mut Vec<u64>,
@@ -486,6 +487,7 @@ fn instantiate(
     let env = surroundings(cx, &element, parent_env);
 
     *cx.has_anchors |= element.anchor.is_some();
+    cx.anchors.note(element.key, element.anchor.is_some());
     let state = element.widget.init_state();
     let settled = element.widget.settled_height(state.as_ref());
     let layout = resolved(
@@ -558,7 +560,6 @@ fn instantiate(
         shifts: false,
         moves: false,
         hosts: false,
-        imaged: false,
         last_context: None,
         drawn: None,
         outputs: Outputs::default(),
@@ -658,6 +659,10 @@ fn reconcile_taken(
     instance.locals = locals;
     hold(cx, instance, component);
     instance.widget = element.widget;
+    if instance.key != element.key {
+        cx.anchors.note(instance.key, false);
+        cx.anchors.note(element.key, false);
+    }
     instance.key = element.key;
     instance.branch = element.branch;
     instance.scopes = element.scopes;
@@ -677,6 +682,9 @@ fn reconcile_taken(
     instance.visual = element.visual;
     instance.style = element.style;
     let anchored = instance.anchor.is_some() != element.anchor.is_some();
+    if instance.anchor != element.anchor {
+        cx.anchors.note_reanchored();
+    }
     instance.anchor = element.anchor;
     let previous_producer = instance.env;
     instance.env = env;
@@ -1021,6 +1029,7 @@ fn release(cx: &mut ReconcileCx<'_>, node: Node) {
     let Some(mut instance) = cx.table.remove(node) else {
         return;
     };
+    cx.anchors.note(instance.key, instance.anchor.is_some());
     cx.readers
         .remove(Producer::Build(instance.id), &instance.build_reads);
     if let Some(component) = instance.component.take() {
@@ -1043,6 +1052,5 @@ fn release(cx: &mut ReconcileCx<'_>, node: Node) {
     cx.scrollers.remove(&node);
     cx.arrangers.remove(&node);
     cx.hosting.remove(&node);
-    cx.imaged.remove(&node);
     cx.graveyard.hold(instance);
 }

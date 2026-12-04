@@ -10,7 +10,6 @@ use rikka_renderer::{Renderer, Scene};
 use super::clock::monotonic;
 use super::presenting::Presenting;
 use super::scenes::Stage;
-use super::staging::Staging;
 use super::throttle::HIDDEN_FRAME_INTERVAL;
 use crate::animation::{Fader, Scrim, StageContext};
 use crate::state::Parts;
@@ -30,6 +29,7 @@ impl Parts<'_> {
         self.input
             .popups
             .draw(&mut drawn, self.windows, self.surfaces);
+        let staging = self.scenes.spare_staging();
         let (mut staging, running) = match published {
             Some(published) => {
                 let scrims = self.scrims();
@@ -45,17 +45,18 @@ impl Parts<'_> {
                         .and_then(|toplevel| self.windows.desktop.window_for_toplevel(toplevel)),
                     scrims: &scrims,
                 }
-                .stage(published, &drawn, Instant::now())
+                .stage(published, &drawn, staging, Instant::now())
             }
-            None => (Staging::default(), false),
+            None => (staging, false),
         };
         let animations = &*self.animations;
-        staging.portrayed = portrayed(
+        portrayed(
             self.windows,
             self.surfaces,
             &drawn,
             self.policy.caption(),
             |window| animations.rounding(window),
+            &mut staging.portrayed,
         );
         self.animations.composed(output, running);
         let locked = self.windows.desktop.locked();

@@ -247,10 +247,7 @@ impl Pool {
         };
         if !frame.output.rendered() {
             buffer.state = State::Free;
-            return Ok(match frame.output.needs_full_redraw {
-                true => Recorded::deferred(),
-                false => Recorded::default(),
-            });
+            return Ok(Recorded::default());
         }
         if let Err(error) = self.sign(index, frame.fence) {
             self.buffers[index].state = State::Free;

@@ -87,13 +87,7 @@ impl Headless {
         };
         let composed = started.elapsed();
         let rendered = match self.renderer.draw(scene, &mut *target) {
-            Ok(drawn) => {
-                if drawn.needs_full_redraw {
-                    parts.scenes.damage_whole(self.output);
-                    parts.frames.request(self.output);
-                }
-                drawn.rendered()
-            }
+            Ok(drawn) => drawn.rendered(),
             Err(error) => {
                 tracing::warn!("cannot render headless output: {error}");
                 false
