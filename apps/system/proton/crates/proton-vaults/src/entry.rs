@@ -53,9 +53,9 @@ impl Entry {
             strength: password.map(Strength::estimate),
             flags: item.flags(),
             revision: item.revision(),
-            created: response.create_time(),
-            modified: response.modify_time(),
-            used: response.last_use_time().unwrap_or_default(),
+            created: response.create_time,
+            modified: response.modify_time,
+            used: response.last_use_time.unwrap_or_default(),
         }
     }
 

@@ -23,76 +23,34 @@ wire_enum! {
 #[derive(Debug, Clone, Deserialize)]
 pub struct VolumeShare {
     #[serde(rename = "ShareID")]
-    id: ShareId,
+    pub id: ShareId,
     #[serde(rename = "LinkID", default)]
-    link_id: LinkId,
-}
-
-impl VolumeShare {
-    #[must_use]
-    pub fn id(&self) -> &ShareId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn root_id(&self) -> &LinkId {
-        &self.link_id
-    }
+    pub link_id: LinkId,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Volume {
     #[serde(rename = "VolumeID")]
-    id: VolumeId,
+    pub id: VolumeId,
     #[serde(rename = "Share")]
-    share: VolumeShare,
+    pub share: VolumeShare,
     #[serde(rename = "State", default)]
-    state: VolumeState,
+    pub state: VolumeState,
     #[serde(rename = "Type", default)]
-    kind: VolumeType,
+    pub kind: VolumeType,
     #[serde(rename = "UsedSpace", default)]
-    used_space: i64,
+    pub used_space: i64,
     #[serde(
         rename = "CreateTime",
         default,
         deserialize_with = "rikka_proton_api::unix_seconds::optional::deserialize"
     )]
-    created_at: Option<Timestamp>,
+    pub created_at: Option<Timestamp>,
 }
 
 impl Volume {
     #[must_use]
-    pub fn id(&self) -> &VolumeId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn share(&self) -> &VolumeShare {
-        &self.share
-    }
-
-    #[must_use]
-    pub fn state(&self) -> VolumeState {
-        self.state
-    }
-
-    #[must_use]
     pub fn is_active(&self) -> bool {
         self.state == VolumeState::Active
-    }
-
-    #[must_use]
-    pub fn kind(&self) -> VolumeType {
-        self.kind
-    }
-
-    #[must_use]
-    pub fn used_space(&self) -> i64 {
-        self.used_space
-    }
-
-    #[must_use]
-    pub fn created_at(&self) -> Option<Timestamp> {
-        self.created_at
     }
 }

@@ -23,7 +23,7 @@ impl DriveClient {
             .send()
             .await?
             .into_public_keys()?;
-        let listed = published.address().keys();
+        let listed = &published.address().keys;
 
         let verification = listed.iter().filter_map(|key| key.key().ok()).collect();
         let encryption = listed

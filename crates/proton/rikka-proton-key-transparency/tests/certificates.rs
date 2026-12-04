@@ -102,7 +102,7 @@ fn rejects_invalid_epoch_certificates() {
 #[test]
 fn epoch_hash_bound_to_certificate() {
     let epoch: Epoch = serde_json::from_str(EPOCH_1509).unwrap();
-    let claimed = epoch.claimed_time();
+    let claimed = epoch.claimed_time;
     let log_list = chrome_log_list();
 
     assert_eq!(

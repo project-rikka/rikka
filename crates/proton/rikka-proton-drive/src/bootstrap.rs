@@ -11,30 +11,24 @@ pub(crate) struct Bootstrap {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct ShareBootstrap {
     #[serde(rename = "AddressID")]
     pub(crate) address_id: AddressId,
     #[serde(rename = "AddressKeyID")]
     pub(crate) address_key_id: KeyId,
-    #[serde(rename = "Key")]
     pub(crate) key: String,
-    #[serde(rename = "Passphrase")]
     pub(crate) passphrase: String,
-    #[serde(rename = "PassphraseSignature")]
     pub(crate) passphrase_signature: String,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct RootBootstrap {
-    #[serde(rename = "Name")]
     pub(crate) name: String,
-    #[serde(rename = "NodeKey")]
     pub(crate) node_key: String,
-    #[serde(rename = "NodePassphrase")]
     pub(crate) node_passphrase: String,
-    #[serde(rename = "NodePassphraseSignature")]
     pub(crate) node_passphrase_signature: String,
-    #[serde(rename = "NodeHashKey")]
     pub(crate) node_hash_key: String,
 }
 

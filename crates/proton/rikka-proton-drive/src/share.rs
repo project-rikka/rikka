@@ -26,6 +26,7 @@ wire_enum! {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Share {
     #[serde(rename = "ShareID")]
     id: ShareId,
@@ -35,23 +36,23 @@ pub struct Share {
     link_id: LinkId,
     #[serde(rename = "Type", default)]
     kind: ShareType,
-    #[serde(rename = "State", default)]
+    #[serde(default)]
     state: ShareState,
-    #[serde(rename = "Creator", default)]
+    #[serde(default)]
     creator: Option<String>,
     #[serde(rename = "AddressID", default)]
     address_id: Option<AddressId>,
-    #[serde(rename = "EditorsCanShare", default)]
+    #[serde(default)]
     editors_can_share: bool,
-    #[serde(rename = "Memberships", default)]
+    #[serde(default)]
     memberships: Vec<Membership>,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     flags: i64,
-    #[serde(rename = "Key", default)]
+    #[serde(default)]
     key: Option<String>,
-    #[serde(rename = "Passphrase", default)]
+    #[serde(default)]
     passphrase: Option<String>,
-    #[serde(rename = "PassphraseSignature", default)]
+    #[serde(default)]
     passphrase_signature: Option<String>,
     #[serde(
         rename = "CreationTime",

@@ -23,16 +23,17 @@ impl Account {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct OrganizationKeyResponse {
-    #[serde(rename = "PrivateKey", default)]
+    #[serde(default)]
     private_key: Option<String>,
-    #[serde(rename = "LegacyPrivateKey", default)]
+    #[serde(default)]
     legacy_private_key: Option<String>,
-    #[serde(rename = "Token", default)]
+    #[serde(default)]
     token: Option<String>,
-    #[serde(rename = "Signature", default)]
+    #[serde(default)]
     signature: Option<String>,
-    #[serde(rename = "Passwordless", default)]
+    #[serde(default)]
     passwordless: bool,
 }
 

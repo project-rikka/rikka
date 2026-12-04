@@ -22,7 +22,7 @@ fn sealed_cards_open_verified() {
     let key = new_key(&pgp, "user@proton.test");
     let cards = seal_vcard(&pgp, &sample(), &key).unwrap();
 
-    let kinds: Vec<CardType> = cards.iter().map(ContactCard::kind).collect();
+    let kinds: Vec<CardType> = cards.iter().map(|card| card.kind).collect();
     assert_eq!(
         kinds,
         vec![
@@ -31,12 +31,12 @@ fn sealed_cards_open_verified() {
             CardType::Clear
         ]
     );
-    assert!(cards[0].data().starts_with("-----BEGIN PGP MESSAGE-----"));
-    assert!(!cards[0].data().contains("Analytical"));
-    assert!(cards[1].data().contains("PREF=1:Ada Lovelace"));
-    assert!(cards[1].data().contains("item1.EMAIL"));
-    assert!(!cards[1].data().contains("TEL"));
-    assert!(cards[2].signature().is_none());
+    assert!(cards[0].data.starts_with("-----BEGIN PGP MESSAGE-----"));
+    assert!(!cards[0].data.contains("Analytical"));
+    assert!(cards[1].data.contains("PREF=1:Ada Lovelace"));
+    assert!(cards[1].data.contains("item1.EMAIL"));
+    assert!(!cards[1].data.contains("TEL"));
+    assert!(cards[2].signature.as_deref().is_none());
 
     let ring = KeyRing::new().with_private(key);
     let decrypted = decrypt_cards(&pgp, &cards, &ring);
@@ -60,11 +60,11 @@ fn tampered_cards_report_unverified() {
     let cards = seal_vcard(&pgp, &sample(), &key).unwrap();
     let tampered: Vec<ContactCard> = cards
         .iter()
-        .map(|card| match card.kind() {
+        .map(|card| match card.kind {
             CardType::Signed => ContactCard::new(
                 CardType::Signed,
-                card.data().replace("Ada Lovelace", "Mallory"),
-                card.signature().map(str::to_owned),
+                card.data.replace("Ada Lovelace", "Mallory"),
+                card.signature.as_deref().map(str::to_owned),
             ),
             _ => card.clone(),
         })

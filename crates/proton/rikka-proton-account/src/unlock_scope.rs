@@ -59,10 +59,9 @@ impl UnlockScope {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct UnlockRequest<'a> {
-    #[serde(rename = "ClientEphemeral")]
     client_ephemeral: &'a str,
-    #[serde(rename = "ClientProof")]
     client_proof: &'a str,
     #[serde(rename = "SRPSession")]
     srp_session: &'a str,

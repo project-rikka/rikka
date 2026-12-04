@@ -9,14 +9,12 @@ use crate::error::{ApiError, Error};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct Envelope {
-    #[serde(rename = "Code")]
     code: Option<i32>,
-    #[serde(rename = "Error")]
     error: Option<String>,
     #[serde(rename = "ErrorDescription")]
     description: Option<String>,
-    #[serde(rename = "Details")]
     details: Option<serde_json::Value>,
 }
 

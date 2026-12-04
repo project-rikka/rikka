@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct MailAddress {
-    #[serde(rename = "Address")]
     address: String,
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
-    #[serde(rename = "Group", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     group: Option<String>,
     #[serde(
         rename = "IsProton",

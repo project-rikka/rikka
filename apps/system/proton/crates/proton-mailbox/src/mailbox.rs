@@ -224,23 +224,23 @@ impl Mailbox {
             };
         }
 
-        let listing = !event.messages().is_empty() || !event.conversations().is_empty();
+        let listing = !event.messages.is_empty() || !event.conversations.is_empty();
         let counts = match grouped {
-            true => event.conversation_counts(),
-            false => event.message_counts(),
+            true => event.conversation_counts.as_deref(),
+            false => event.message_counts.as_deref(),
         };
         let counted = counts.is_some();
         for count in counts.unwrap_or_default() {
             if let Some(folder) = Arc::make_mut(&mut self.folders)
                 .iter_mut()
-                .find(|folder| &folder.id == count.label_id())
+                .find(|folder| folder.id == count.label_id)
             {
-                folder.unread = count.unread();
-                folder.total = count.total();
+                folder.unread = count.unread;
+                folder.total = count.total;
             }
         }
         Invalidation {
-            folders: !event.labels().is_empty() || (listing && !counted),
+            folders: !event.labels.is_empty() || (listing && !counted),
             listing,
             counts: counted,
         }

@@ -143,10 +143,17 @@ async fn accept_invite_opens_vault() {
     assert_eq!(invites.len(), 1);
     let invite = &invites[0];
     assert_eq!(
-        invite.vault().map(|vault| vault.name.as_str()),
+        invite.vault.as_ref().map(|vault| vault.name.as_str()),
         Some("Shared")
     );
-    assert_eq!(invite.item_count(), Some(7));
+    assert_eq!(
+        invite
+            .response
+            .vault_data
+            .as_ref()
+            .map(|data| data.item_count),
+        Some(7)
+    );
 
     let share = fixture.client.accept_invite(invite).await.unwrap();
     assert_eq!(share.id(), &ShareId::from("joined"));
@@ -216,8 +223,8 @@ async fn new_user_invite_confirm_requires_signature() {
         .share_invites(&fixture.share())
         .await
         .unwrap();
-    let pending = invites.new_user_invites();
-    assert_eq!(pending[0].state(), NewUserInviteState::Ready);
+    let pending = &invites.new_user_invites;
+    assert_eq!(pending[0].state, NewUserInviteState::Ready);
 
     fixture
         .client

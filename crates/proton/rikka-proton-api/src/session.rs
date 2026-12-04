@@ -5,18 +5,13 @@ use serde::{Deserialize, Serialize};
 use crate::mask::Masked;
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Session {
     #[serde(rename = "UID")]
     uid: String,
-    #[serde(rename = "AccessToken")]
     access_token: String,
-    #[serde(rename = "RefreshToken")]
     refresh_token: String,
-    #[serde(
-        rename = "Scopes",
-        default,
-        deserialize_with = "crate::scopes::deserialize"
-    )]
+    #[serde(default, deserialize_with = "crate::scopes::deserialize")]
     scopes: Vec<String>,
     #[serde(rename = "UserID", default, skip_serializing_if = "Option::is_none")]
     user_id: Option<String>,

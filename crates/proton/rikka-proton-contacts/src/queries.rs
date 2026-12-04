@@ -12,10 +12,11 @@ const CONTACT_PAGE: u32 = 1000;
 const EXPORT_PAGE: u32 = 50;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct ContactsResponse {
-    #[serde(rename = "Contacts", default)]
+    #[serde(default)]
     contacts: Vec<Contact>,
-    #[serde(rename = "Total", default)]
+    #[serde(default)]
     total: Option<usize>,
 }
 

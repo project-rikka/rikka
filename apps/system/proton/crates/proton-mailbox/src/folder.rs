@@ -79,13 +79,13 @@ impl Folder {
     #[must_use]
     pub fn from_label(label: &Label, depth: usize) -> Folder {
         Folder {
-            id: label.id().clone(),
-            kind: match label.kind() {
+            id: label.id.clone(),
+            kind: match label.kind {
                 LabelType::Folder => Kind::Folder,
                 _ => Kind::Label,
             },
-            name: label.name().to_owned(),
-            color: label.color().to_owned(),
+            name: label.name.to_owned(),
+            color: label.color.to_owned(),
             depth,
             unread: 0,
             total: 0,
@@ -102,7 +102,7 @@ pub fn arranged(labels: &[Label], counts: &[LabelCount]) -> Vec<Folder> {
 
     let (mut named, mut tagged): (Vec<&Label>, Vec<&Label>) = (Vec::new(), Vec::new());
     for label in labels {
-        match label.kind() {
+        match label.kind {
             LabelType::Folder => named.push(label),
             LabelType::Label => tagged.push(label),
             _ => {}
@@ -110,17 +110,17 @@ pub fn arranged(labels: &[Label], counts: &[LabelCount]) -> Vec<Folder> {
     }
 
     folders.extend(tree(&named));
-    tagged.sort_by_key(|label| (label.order(), label.name().to_lowercase()));
+    tagged.sort_by_key(|label| (label.order, label.name.to_lowercase()));
     folders.extend(tagged.into_iter().map(|label| Folder::from_label(label, 0)));
 
     let known: HashMap<&LabelId, &LabelCount> = counts
         .iter()
-        .map(|count| (count.label_id(), count))
+        .map(|count| (&count.label_id, count))
         .collect();
     for folder in &mut folders {
         if let Some(count) = known.get(&folder.id) {
-            folder.unread = count.unread();
-            folder.total = count.total();
+            folder.unread = count.unread;
+            folder.total = count.total;
         }
     }
 
@@ -130,10 +130,13 @@ pub fn arranged(labels: &[Label], counts: &[LabelCount]) -> Vec<Folder> {
 fn tree(labels: &[&Label]) -> Vec<Folder> {
     let mut children: HashMap<Option<&LabelId>, Vec<&Label>> = HashMap::new();
     for label in labels {
-        children.entry(label.parent_id()).or_default().push(label);
+        children
+            .entry(label.parent_id.as_ref())
+            .or_default()
+            .push(label);
     }
     for siblings in children.values_mut() {
-        siblings.sort_by_key(|label| (label.order(), label.name().to_lowercase()));
+        siblings.sort_by_key(|label| (label.order, label.name.to_lowercase()));
     }
 
     let mut arranged = Vec::new();
@@ -142,7 +145,7 @@ fn tree(labels: &[&Label]) -> Vec<Folder> {
     let placed: Vec<&LabelId> = arranged.iter().map(|folder| &folder.id).collect();
     let orphans: Vec<Folder> = labels
         .iter()
-        .filter(|label| !placed.contains(&label.id()))
+        .filter(|label| !placed.contains(&&label.id))
         .map(|label| Folder::from_label(label, 0))
         .collect();
     arranged.extend(orphans);
@@ -160,6 +163,6 @@ fn branch(
     };
     for label in siblings {
         into.push(Folder::from_label(label, depth));
-        branch(children, Some(label.id()), depth + 1, into);
+        branch(children, Some(&label.id), depth + 1, into);
     }
 }

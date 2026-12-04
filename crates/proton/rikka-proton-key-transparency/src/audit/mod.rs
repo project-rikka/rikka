@@ -63,8 +63,8 @@ impl KeyTransparency {
         let failed_attempts = self
             .state()
             .last_audit()
-            .and_then(AuditReport::error)
-            .map_or(0, AuditError::failed_attempts)
+            .and_then(|report| report.error.as_ref())
+            .map_or(0, |error| error.failed_attempts)
             .saturating_add(1);
         let retries_exhausted = failed_attempts >= SELF_AUDIT_MAX_ATTEMPTS;
         if retries_exhausted || !error.is_unprocessable() {

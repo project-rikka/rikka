@@ -37,7 +37,7 @@ async fn scoped_change_sends_inline_proof() {
         .unwrap();
 
     assert_eq!(
-        settings.email().and_then(|email| email.value()),
+        settings.email().and_then(|email| email.value.as_deref()),
         Some("new@proton.test")
     );
 

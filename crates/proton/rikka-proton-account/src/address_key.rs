@@ -5,41 +5,28 @@ use crate::error::Result;
 use crate::identifier::KeyId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct AddressKey {
     #[serde(rename = "ID")]
     id: KeyId,
-    #[serde(rename = "Version", default)]
+    #[serde(default)]
     version: i32,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     flags: i32,
-    #[serde(rename = "PrivateKey")]
     private_key: String,
-    #[serde(rename = "Token", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     token: Option<String>,
-    #[serde(rename = "Signature", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     signature: Option<String>,
-    #[serde(
-        rename = "Fingerprint",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     fingerprint: Option<String>,
-    #[serde(
-        rename = "Fingerprints",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     fingerprints: Option<Vec<String>>,
-    #[serde(
-        rename = "Activation",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     activation: Option<String>,
-    #[serde(rename = "Primary", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     primary: bool,
     #[serde(
-        rename = "Active",
         default = "rikka_proton_api::flag::default_true",
         with = "rikka_proton_api::flag"
     )]

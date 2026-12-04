@@ -346,30 +346,25 @@ struct DirectMessage<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct DirectRequest<'a> {
-    #[serde(rename = "Message")]
     message: Value,
     #[serde(rename = "ParentID", skip_serializing_if = "Option::is_none")]
     parent: Option<&'a MessageId>,
-    #[serde(rename = "Action", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     action: Option<i32>,
-    #[serde(rename = "ExpiresIn", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     expires_in: Option<i64>,
-    #[serde(rename = "AutoSaveContacts")]
     auto_save_contacts: u8,
-    #[serde(rename = "Packages")]
     packages: Vec<Value>,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct DirectResponse {
-    #[serde(
-        rename = "DeliveryTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     delivery_time: Timestamp,
-    #[serde(rename = "Sent", default)]
+    #[serde(default)]
     sent: Option<Message>,
 }
 

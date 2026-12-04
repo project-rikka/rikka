@@ -20,87 +20,34 @@ change!(LabelEvent, LabelId, label, Label, "Label");
 change!(AddressEvent, AddressId, address, Address, "Address");
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Event {
     #[serde(rename = "EventID", default)]
-    id: EventId,
-    #[serde(rename = "Refresh", default)]
-    refresh: Refresh,
-    #[serde(
-        rename = "More",
-        default,
-        deserialize_with = "rikka_proton_api::flag::deserialize"
-    )]
-    more: bool,
-    #[serde(rename = "Messages", default)]
-    messages: Vec<MessageEvent>,
-    #[serde(rename = "Conversations", default)]
-    conversations: Vec<ConversationEvent>,
-    #[serde(rename = "Labels", default)]
-    labels: Vec<LabelEvent>,
-    #[serde(rename = "Addresses", default)]
-    addresses: Vec<AddressEvent>,
-    #[serde(rename = "MessageCounts", default)]
-    message_counts: Option<Vec<LabelCount>>,
-    #[serde(rename = "ConversationCounts", default)]
-    conversation_counts: Option<Vec<LabelCount>>,
-    #[serde(rename = "UsedSpace", default)]
-    used_space: Option<i64>,
+    pub id: EventId,
+    #[serde(default)]
+    pub refresh: Refresh,
+    #[serde(default, deserialize_with = "rikka_proton_api::flag::deserialize")]
+    pub more: bool,
+    #[serde(default)]
+    pub messages: Vec<MessageEvent>,
+    #[serde(default)]
+    pub conversations: Vec<ConversationEvent>,
+    #[serde(default)]
+    pub labels: Vec<LabelEvent>,
+    #[serde(default)]
+    pub addresses: Vec<AddressEvent>,
+    #[serde(default)]
+    pub message_counts: Option<Vec<LabelCount>>,
+    #[serde(default)]
+    pub conversation_counts: Option<Vec<LabelCount>>,
+    #[serde(default)]
+    pub used_space: Option<i64>,
 }
 
 impl Event {
     #[must_use]
-    pub fn id(&self) -> &EventId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn refresh(&self) -> Refresh {
-        self.refresh
-    }
-
-    #[must_use]
     pub fn needs_refresh(&self) -> bool {
         !self.refresh.is_none()
-    }
-
-    #[must_use]
-    pub fn has_more(&self) -> bool {
-        self.more
-    }
-
-    #[must_use]
-    pub fn messages(&self) -> &[MessageEvent] {
-        &self.messages
-    }
-
-    #[must_use]
-    pub fn conversations(&self) -> &[ConversationEvent] {
-        &self.conversations
-    }
-
-    #[must_use]
-    pub fn labels(&self) -> &[LabelEvent] {
-        &self.labels
-    }
-
-    #[must_use]
-    pub fn addresses(&self) -> &[AddressEvent] {
-        &self.addresses
-    }
-
-    #[must_use]
-    pub fn message_counts(&self) -> Option<&[LabelCount]> {
-        self.message_counts.as_deref()
-    }
-
-    #[must_use]
-    pub fn conversation_counts(&self) -> Option<&[LabelCount]> {
-        self.conversation_counts.as_deref()
-    }
-
-    #[must_use]
-    pub fn used_space(&self) -> Option<i64> {
-        self.used_space
     }
 
     #[must_use]

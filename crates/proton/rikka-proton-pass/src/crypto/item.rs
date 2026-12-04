@@ -61,7 +61,7 @@ pub(crate) fn decrypt_key(parent: &EncryptionKey, rotation: i64, key: &str) -> R
 }
 
 pub(crate) fn decrypt_content(key: &ItemKey, revision: &ItemRevision) -> Result<Item> {
-    let sealed = decode_base64("item content", revision.content())?;
+    let sealed = decode_base64("item content", &revision.content)?;
     let decrypted = key.key().open(sealed, &EncryptionTag::ItemContent)?;
 
     Item::decode(&decrypted)

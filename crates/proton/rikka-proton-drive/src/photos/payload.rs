@@ -72,22 +72,16 @@ impl Sealing<'_> {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct AlbumEntry<'a> {
     #[serde(rename = "LinkID")]
     link_id: &'a LinkId,
-    #[serde(rename = "Hash")]
     hash: &'a str,
-    #[serde(rename = "Name")]
     name: &'a str,
-    #[serde(rename = "NameSignatureEmail")]
     name_signature_email: &'a str,
-    #[serde(rename = "NodePassphrase")]
     node_passphrase: &'a str,
-    #[serde(rename = "ContentHash")]
     content_hash: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
     node_passphrase_signature: Option<&'a str>,
-    #[serde(rename = "SignatureEmail")]
     signature_email: Option<&'a str>,
 }
 
@@ -107,16 +101,13 @@ impl<'a> AlbumEntry<'a> {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct RelatedCopy<'a> {
     #[serde(rename = "LinkID")]
     link_id: &'a LinkId,
-    #[serde(rename = "Hash")]
     hash: &'a str,
-    #[serde(rename = "Name")]
     name: &'a str,
-    #[serde(rename = "NodePassphrase")]
     node_passphrase: &'a str,
-    #[serde(rename = "ContentHash")]
     content_hash: &'a str,
 }
 
@@ -133,24 +124,18 @@ impl<'a> From<&'a Sealed> for RelatedCopy<'a> {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct CopyRequest<'a> {
     #[serde(rename = "TargetVolumeID")]
     pub(super) target_volume_id: &'a VolumeId,
     #[serde(rename = "TargetParentLinkID")]
     pub(super) target_parent_link_id: &'a LinkId,
-    #[serde(rename = "Hash")]
     pub(super) hash: &'a str,
-    #[serde(rename = "Name")]
     pub(super) name: &'a str,
-    #[serde(rename = "NameSignatureEmail")]
     pub(super) name_signature_email: &'a str,
-    #[serde(rename = "NodePassphrase")]
     pub(super) node_passphrase: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
     pub(super) node_passphrase_signature: Option<&'a str>,
-    #[serde(rename = "SignatureEmail")]
     pub(super) signature_email: Option<&'a str>,
-    #[serde(rename = "Photos")]
     pub(super) photos: CopiedPhotos<'a>,
 }
 

@@ -244,7 +244,7 @@ impl QueryKind for Messages {
     const PAGES: Table<Vec<MessageId>> = cached::MESSAGE_PAGES;
 
     fn id(item: &MessageMetadata) -> &MessageId {
-        item.id()
+        &item.id
     }
 
     fn key(id: &MessageId) -> &str {
@@ -266,7 +266,7 @@ impl QueryKind for Conversations {
     const PAGES: Table<Vec<ConversationId>> = cached::CONVERSATION_PAGES;
 
     fn id(item: &Conversation) -> &ConversationId {
-        item.id()
+        &item.id
     }
 
     fn key(id: &ConversationId) -> &str {

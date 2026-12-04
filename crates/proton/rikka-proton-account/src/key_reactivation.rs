@@ -201,24 +201,19 @@ impl Account {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct UserKeyRequest {
-    #[serde(rename = "PrivateKey")]
     private_key: String,
-    #[serde(rename = "AddressKeyFingerprints")]
     address_key_fingerprints: Vec<String>,
-    #[serde(rename = "SignedKeyLists")]
     signed_key_lists: BTreeMap<AddressId, SignedKeyList>,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct TokenKeyRequest {
-    #[serde(rename = "PrivateKey")]
     private_key: String,
-    #[serde(rename = "SignedKeyList")]
     signed_key_list: SignedKeyList,
-    #[serde(rename = "Token")]
     token: String,
-    #[serde(rename = "Signature")]
     signature: String,
 }
 

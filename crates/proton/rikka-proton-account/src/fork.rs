@@ -84,13 +84,12 @@ impl SessionFork {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct ForkRequest {
-    #[serde(rename = "Payload")]
     payload: Option<String>,
     #[serde(rename = "ChildClientID")]
     child_client_id: String,
-    #[serde(rename = "Independent")]
     independent: i64,
-    #[serde(rename = "UserCode", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     user_code: Option<String>,
 }

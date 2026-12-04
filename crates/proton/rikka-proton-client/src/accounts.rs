@@ -204,7 +204,7 @@ impl Accounts {
 
     pub async fn adopt(&self, session: Session) -> Result<Session> {
         let keys = AccountKeys::clone(session.keys());
-        let user = keys.user().id().clone();
+        let user = keys.user().id.clone();
         let api_session = session
             .proton()
             .account()
@@ -221,12 +221,12 @@ impl Accounts {
             let mut registry = self.registry();
             let account = StoredAccount {
                 user: user.clone(),
-                name: keys.user().name().map(str::to_owned),
+                name: keys.user().name.as_deref().map(str::to_owned),
                 email: keys
                     .primary_address()
                     .ok()
                     .map(|address| address.email().to_owned())
-                    .or_else(|| keys.user().email().map(str::to_owned)),
+                    .or_else(|| keys.user().email.as_deref().map(str::to_owned)),
                 state: AccountState::Ready,
             };
             match registry

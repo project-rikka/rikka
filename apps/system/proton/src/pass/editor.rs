@@ -5,7 +5,7 @@ use proton_vaults::{
     generate_password,
 };
 use rikka_app::prelude::*;
-use rikka_proton_pass::{AliasMailbox, AliasOptions};
+use rikka_proton_pass::AliasOptions;
 use rikka_widgets::{column, row};
 
 use crate::pane;
@@ -142,9 +142,9 @@ impl Editor {
     pub(crate) fn took_choices(&mut self, choices: AliasOptions) {
         self.suffix = 0;
         self.mailboxes = choices
-            .mailboxes()
+            .mailboxes
             .iter()
-            .map(AliasMailbox::id)
+            .map(|mailbox| mailbox.id)
             .take(1)
             .collect();
         self.choices = Some(choices);
@@ -170,9 +170,9 @@ impl Editor {
     fn suffix(&self) -> Option<&str> {
         let choices = self.choices.as_ref()?;
         choices
-            .suffixes()
+            .suffixes
             .get(self.suffix)
-            .map(|suffix| suffix.suffix())
+            .map(|suffix| suffix.suffix.as_str())
     }
 
     pub(crate) fn draft(&self) -> Draft {
@@ -227,7 +227,7 @@ impl Editor {
         let Some(choices) = self.choices.as_ref() else {
             return Err(tr!("proton.pass.alias-waiting"));
         };
-        let Some(suffix) = choices.suffixes().get(self.suffix) else {
+        let Some(suffix) = choices.suffixes.get(self.suffix) else {
             return Err(tr!("proton.pass.alias-waiting"));
         };
         let prefix = self.prefix();
@@ -240,7 +240,7 @@ impl Editor {
 
         Ok(Some(Made {
             prefix,
-            suffix: suffix.signed_suffix().to_owned(),
+            suffix: suffix.signed_suffix.to_owned(),
             mailboxes: self.mailboxes.clone(),
         }))
     }
@@ -575,7 +575,7 @@ fn alias(editor: &Editor) -> Element {
             pane::input(
                 tr!("proton.pass.alias-domain"),
                 combo(editor.suffix)
-                    .options(choices.suffixes().iter().map(|suffix| suffix.suffix()))
+                    .options(choices.suffixes.iter().map(|suffix| &suffix.suffix))
                     .on_select(|editor: &mut Editor, at: usize| editor.choose_suffix(at))
                     .fill_width(),
             )
@@ -585,10 +585,10 @@ fn alias(editor: &Editor) -> Element {
         .fill_width();
         pane::input(
             tr!("proton.pass.alias-mailboxes"),
-            column_of(choices.mailboxes().iter().map(|mailbox| {
-                let id = mailbox.id();
+            column_of(choices.mailboxes.iter().map(|mailbox| {
+                let id = mailbox.id;
                 checkbox(editor.mailboxes.contains(&id))
-                    .label(text(mailbox.email().to_owned()))
+                    .label(text(mailbox.email.to_owned()))
                     .on_toggle(move |editor: &mut Editor, _: bool| editor.toggle_mailbox(id))
                     .build()
             }))

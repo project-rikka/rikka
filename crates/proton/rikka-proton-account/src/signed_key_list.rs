@@ -12,10 +12,11 @@ use crate::key_list::{KeyList, SignedKeyListItem, sha256_fingerprints};
 pub const SIGNED_KEY_LIST_CONTEXT: &str = "key-transparency.key-list";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct SignedKeyList {
-    #[serde(rename = "Data", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     data: Option<String>,
-    #[serde(rename = "Signature", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     signature: Option<String>,
     #[serde(
         rename = "MinEpochID",
@@ -35,13 +36,9 @@ pub struct SignedKeyList {
         skip_serializing_if = "Option::is_none"
     )]
     expected_min_epoch_id: Option<u32>,
-    #[serde(
-        rename = "ObsolescenceToken",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     obsolescence_token: Option<String>,
-    #[serde(rename = "Revision", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     revision: Option<u32>,
 }
 

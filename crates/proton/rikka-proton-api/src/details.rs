@@ -36,10 +36,9 @@ impl fmt::Debug for HumanVerificationDetails {
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "PascalCase")]
 pub struct DeviceVerificationDetails {
-    #[serde(rename = "ChallengeType")]
     challenge_type: i32,
-    #[serde(rename = "ChallengePayload")]
     challenge_payload: String,
 }
 

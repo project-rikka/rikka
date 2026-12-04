@@ -12,44 +12,42 @@ use crate::mime::{MimeContent, MimeDecryptor, MimeMessage, MimeType, Secret};
 use crate::outside::password_decryption_error;
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct EncryptedOutsideMessage {
-    #[serde(rename = "Subject", default)]
+    #[serde(default)]
     subject: String,
-    #[serde(rename = "Sender", default)]
+    #[serde(default)]
     sender: MailAddress,
     #[serde(rename = "ToList", default)]
     to: Vec<MailAddress>,
     #[serde(rename = "CCList", default)]
     cc: Vec<MailAddress>,
-    #[serde(rename = "Time", default, with = "rikka_proton_api::unix_seconds")]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     time: Timestamp,
-    #[serde(
-        rename = "ExpirationTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     expiration_time: Timestamp,
     #[serde(rename = "NumAttachments", default)]
     attachment_count: i32,
-    #[serde(rename = "Body", default)]
+    #[serde(default)]
     body: String,
     #[serde(rename = "MIMEType", default)]
     mime_type: MimeType,
-    #[serde(rename = "Recipient", default)]
+    #[serde(default)]
     recipient: String,
-    #[serde(rename = "Attachments", default)]
+    #[serde(default)]
     attachments: Vec<Attachment>,
-    #[serde(rename = "Replies", default)]
+    #[serde(default)]
     replies: Vec<EncryptedOutsideReply>,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct EncryptedOutsideReply {
-    #[serde(rename = "Body", default)]
+    #[serde(default)]
     body: String,
-    #[serde(rename = "Time", default, with = "rikka_proton_api::unix_seconds")]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     time: Timestamp,
-    #[serde(rename = "Attachments", default)]
+    #[serde(default)]
     attachments: Vec<Attachment>,
 }
 

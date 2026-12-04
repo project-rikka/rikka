@@ -241,57 +241,41 @@ enum HttpMethod {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct CreateFolderRequest<'a> {
-    #[serde(rename = "Name")]
     name: &'a str,
-    #[serde(rename = "Hash")]
     hash: &'a str,
     #[serde(rename = "ParentLinkID")]
     parent_link_id: &'a LinkId,
-    #[serde(rename = "NodeKey")]
     node_key: &'a str,
-    #[serde(rename = "NodePassphrase")]
     node_passphrase: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
     node_passphrase_signature: &'a str,
-    #[serde(rename = "NodeHashKey")]
     node_hash_key: &'a str,
-    #[serde(rename = "SignatureEmail")]
     signature_email: &'a str,
     #[serde(rename = "XAttr")]
     extended_attributes: Option<&'a str>,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct RenameRequest<'a> {
-    #[serde(rename = "Name")]
     name: &'a str,
-    #[serde(rename = "Hash")]
     hash: Option<&'a str>,
-    #[serde(rename = "OriginalHash")]
     original_hash: Option<&'a str>,
-    #[serde(rename = "NameSignatureEmail")]
     name_signature_email: &'a str,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct MoveRequest<'a> {
-    #[serde(rename = "Name")]
     name: &'a str,
-    #[serde(rename = "Hash")]
     hash: &'a str,
-    #[serde(rename = "OriginalHash")]
     original_hash: &'a str,
     #[serde(rename = "ParentLinkID")]
     parent_link_id: &'a LinkId,
-    #[serde(rename = "NodePassphrase")]
     node_passphrase: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
     node_passphrase_signature: Option<&'a str>,
-    #[serde(rename = "NameSignatureEmail")]
     name_signature_email: &'a str,
-    #[serde(rename = "SignatureEmail")]
     signature_email: Option<&'a str>,
-    #[serde(rename = "ContentHash")]
     content_hash: Option<&'a str>,
 }

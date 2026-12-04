@@ -112,7 +112,7 @@ async fn one_password_login_unlocks_keys() {
 
     assert_eq!(unlocked.session().uid(), "uid-value");
     assert_eq!(unlocked.session().event_id(), Some("event-value"));
-    assert_eq!(unlocked.keys().user().name(), Some("tester"));
+    assert_eq!(unlocked.keys().user().name.as_deref(), Some("tester"));
     assert_eq!(unlocked.keys().unlocked_key_count(), 0);
     assert_eq!(account.api().session().unwrap().uid(), "uid-value");
 }
@@ -199,5 +199,5 @@ async fn two_password_login_requires_mailbox_password() {
 
     let unlocked = mailbox.submit("the mailbox password").await.unwrap();
 
-    assert_eq!(unlocked.keys().user().id().as_str(), "user-value");
+    assert_eq!(unlocked.keys().user().id.as_str(), "user-value");
 }

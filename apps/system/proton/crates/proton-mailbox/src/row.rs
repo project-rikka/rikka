@@ -60,23 +60,23 @@ impl Row {
     #[must_use]
     pub fn of_message(message: &MessageMetadata, recipients: bool) -> Row {
         let people = match recipients {
-            true => message.to().iter().map(Person::from_address).collect(),
-            false => vec![Person::from_address(message.sender())],
+            true => message.to.iter().map(Person::from_address).collect(),
+            false => vec![Person::from_address(&message.sender)],
         };
 
         Row {
-            id: RowId::Message(message.id().clone()),
-            subject: message.subject().to_owned(),
+            id: RowId::Message(message.id.clone()),
+            subject: message.subject.to_owned(),
             people,
-            time: message.time(),
-            unread: message.is_unread(),
+            time: message.time,
+            unread: message.unread,
             starred: message.is_starred(),
-            attachments: message.attachment_count() > 0,
+            attachments: message.attachment_count > 0,
             draft: message.is_draft(),
             count: 1,
-            size: message.size(),
-            labels: message.label_ids().to_vec(),
-            senders: vec![message.sender().address().to_owned()],
+            size: message.size,
+            labels: message.label_ids.to_vec(),
+            senders: vec![message.sender.address().to_owned()],
         }
     }
 
@@ -84,12 +84,12 @@ impl Row {
     pub fn of_conversation(conversation: &Conversation, folder: &LabelId, recipients: bool) -> Row {
         let people: Vec<Person> = match recipients {
             true => conversation
-                .recipients()
+                .recipients
                 .iter()
                 .map(Person::from_address)
                 .collect(),
             false => conversation
-                .senders()
+                .senders
                 .iter()
                 .map(Person::from_address)
                 .collect(),
@@ -97,29 +97,29 @@ impl Row {
         let label = conversation.label(folder);
         let drafts = conversation
             .label(&SystemLabel::Drafts.id())
-            .is_some_and(|label| label.messages() > 0);
+            .is_some_and(|label| label.messages > 0);
 
         Row {
-            id: RowId::Conversation(conversation.id().clone()),
-            subject: conversation.subject().to_owned(),
+            id: RowId::Conversation(conversation.id.clone()),
+            subject: conversation.subject.to_owned(),
             people,
-            time: label.map_or_else(|| conversation.context_time(), |label| label.time()),
-            unread: label.map_or_else(|| conversation.is_unread(), |label| label.unread() > 0),
+            time: label.map_or_else(|| conversation.context_time, |label| label.time),
+            unread: label.map_or_else(|| conversation.is_unread(), |label| label.unread > 0),
             starred: conversation.label(&SystemLabel::Starred.id()).is_some(),
-            attachments: conversation.attachments() > 0,
+            attachments: conversation.attachments > 0,
             draft: drafts,
             count: usize::try_from(
-                label.map_or_else(|| conversation.messages(), |label| label.messages()),
+                label.map_or_else(|| conversation.messages, |label| label.messages),
             )
             .unwrap_or(1),
-            size: conversation.size(),
+            size: conversation.size,
             labels: conversation
-                .labels()
+                .labels
                 .iter()
-                .map(|label| label.id().clone())
+                .map(|label| label.id.clone())
                 .collect(),
             senders: conversation
-                .senders()
+                .senders
                 .iter()
                 .map(|sender| sender.address().to_owned())
                 .collect(),

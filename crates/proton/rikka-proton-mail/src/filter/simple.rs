@@ -361,39 +361,40 @@ impl Choice {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct WireSimpleFilter {
-    #[serde(rename = "Operator")]
     operator: Choice,
-    #[serde(rename = "Conditions", default)]
+    #[serde(default)]
     conditions: Vec<WireCondition>,
-    #[serde(rename = "Actions")]
     actions: WireActions,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct WireCondition {
     #[serde(rename = "Type")]
     kind: Choice,
-    #[serde(rename = "Comparator")]
     comparator: Choice,
-    #[serde(rename = "Values", default)]
+    #[serde(default)]
     values: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct WireActions {
-    #[serde(rename = "FileInto", default)]
+    #[serde(default)]
     file_into: Vec<String>,
-    #[serde(rename = "Mark", default)]
+    #[serde(default)]
     mark: WireMark,
-    #[serde(rename = "Vacation", default)]
+    #[serde(default)]
     vacation: Option<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct WireMark {
-    #[serde(rename = "Read", default)]
+    #[serde(default)]
     read: bool,
-    #[serde(rename = "Starred", default)]
+    #[serde(default)]
     starred: bool,
 }

@@ -173,35 +173,13 @@ impl Member {
 #[derive(Debug, Clone, Deserialize)]
 pub struct PendingInvitation {
     #[serde(rename = "InvitationID")]
-    id: InvitationId,
+    pub id: InvitationId,
     #[serde(rename = "VolumeID")]
-    volume_id: VolumeId,
+    pub volume_id: VolumeId,
     #[serde(rename = "ShareID")]
-    share_id: ShareId,
+    pub share_id: ShareId,
     #[serde(rename = "ShareTargetType", default)]
-    target: ShareTarget,
-}
-
-impl PendingInvitation {
-    #[must_use]
-    pub fn id(&self) -> &InvitationId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn volume_id(&self) -> &VolumeId {
-        &self.volume_id
-    }
-
-    #[must_use]
-    pub fn share_id(&self) -> &ShareId {
-        &self.share_id
-    }
-
-    #[must_use]
-    pub fn target(&self) -> ShareTarget {
-        self.target
-    }
+    pub target: ShareTarget,
 }
 
 #[derive(Debug, Clone)]

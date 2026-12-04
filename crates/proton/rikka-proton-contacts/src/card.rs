@@ -24,13 +24,13 @@ impl CardType {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ContactCard {
     #[serde(rename = "Type")]
-    kind: CardType,
-    #[serde(rename = "Data")]
-    data: String,
-    #[serde(rename = "Signature", default)]
-    signature: Option<String>,
+    pub kind: CardType,
+    pub data: String,
+    #[serde(default)]
+    pub signature: Option<String>,
 }
 
 impl ContactCard {
@@ -41,20 +41,5 @@ impl ContactCard {
             data: data.into(),
             signature: signature.filter(|signature| !signature.is_empty()),
         }
-    }
-
-    #[must_use]
-    pub fn kind(&self) -> CardType {
-        self.kind
-    }
-
-    #[must_use]
-    pub fn data(&self) -> &str {
-        &self.data
-    }
-
-    #[must_use]
-    pub fn signature(&self) -> Option<&str> {
-        self.signature.as_deref()
     }
 }

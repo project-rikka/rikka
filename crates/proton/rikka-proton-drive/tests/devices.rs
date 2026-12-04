@@ -11,12 +11,12 @@ async fn new_device_gets_share_and_root() {
         .create_device("Laptop", DeviceType::Linux)
         .await
         .unwrap();
-    assert_eq!(device.device().kind(), DeviceType::Linux);
+    assert_eq!(device.device().kind, DeviceType::Linux);
     assert_eq!(device.name(), "Laptop");
     let listed = client.devices().await.unwrap();
     assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].id(), device.device().id());
-    assert_eq!(listed[0].share_id(), device.share().id());
+    assert_eq!(&listed[0].id, &device.device().id);
+    assert_eq!(&listed[0].share_id, device.share().id());
 
     let body = drive.last_body("POST /drive/devices");
     assert_eq!(body["Device"]["Type"].as_i64(), Some(3));

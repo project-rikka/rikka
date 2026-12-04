@@ -260,7 +260,7 @@ impl Account {
             futures_util::join!(self.user(), self.addresses(), self.key_salts());
         let profile = Profile::new(user?, addresses?);
 
-        let passphrase = match profile.user().keys().is_empty() {
+        let passphrase = match profile.user().keys.is_empty() {
             true => None,
             false => Some(mailbox_passphrase(profile.user(), &salts?, password.as_ref()).await?),
         };
@@ -319,8 +319,9 @@ impl Account {
 
         let user = self.user().await?;
 
-        user.name()
-            .or_else(|| user.email())
+        user.name
+            .as_deref()
+            .or(user.email.as_deref())
             .map(ToOwned::to_owned)
             .ok_or(Error::MissingUsername)
     }
@@ -338,10 +339,9 @@ async fn mailbox_passphrase(user: &User, salts: &[KeySalt], password: &str) -> R
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct AuthInfoRequest<'a> {
-    #[serde(rename = "Username")]
     username: &'a str,
-    #[serde(rename = "Intent")]
     intent: &'a str,
 }
 
@@ -352,9 +352,10 @@ struct SessionRequest {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct AddressesResponse {
-    #[serde(rename = "Addresses", default)]
+    #[serde(default)]
     addresses: Vec<Address>,
-    #[serde(rename = "Total", default)]
+    #[serde(default)]
     total: Option<i64>,
 }

@@ -170,7 +170,7 @@ impl ContactsClient {
 
     pub async fn decrypt_contact(&self, contact: &Contact) -> Result<DecryptedContact> {
         if !contact.has_cards() {
-            return Err(Error::NoCards(contact.id().clone()));
+            return Err(Error::NoCards(contact.id.clone()));
         }
         let client = self.clone();
         let contact = contact.clone();
@@ -184,7 +184,7 @@ impl ContactsClient {
 
     #[must_use]
     pub fn decrypt_contact_blocking(&self, contact: &Contact) -> DecryptedContact {
-        decrypt_cards(self.pgp(), contact.cards(), self.keys.user_keys())
+        decrypt_cards(self.pgp(), &contact.cards, self.keys.user_keys())
     }
 
     pub(crate) async fn decrypt_contacts(
@@ -317,11 +317,11 @@ impl ContactsClient {
         let Some(entry) = self.contact_emails().email(lookup).first().await? else {
             return Ok(PinnedKeys::none());
         };
-        if entry.uses_defaults() {
+        if entry.defaults {
             return Ok(PinnedKeys::contact_without_preferences());
         }
 
-        let contact = self.contact(entry.contact_id()).await?;
+        let contact = self.contact(&entry.contact_id).await?;
         let Some(signed) = contact.card(CardType::Signed).cloned() else {
             return Ok(match contact.has_cards() {
                 true => PinnedKeys::contact_without_preferences(),
@@ -332,18 +332,18 @@ impl ContactsClient {
         let client = self.clone();
         let target = canonical_email(email.trim(), scheme);
         Ok(offload(move || {
-            let status = match signed.signature() {
+            let status = match signed.signature.as_deref() {
                 Some(signature) => client
                     .pgp()
                     .verify()
                     .with_ring(client.keys.user_keys())
                     .as_utf8()
-                    .detached(strip_trailing_spaces(signed.data()), signature),
+                    .detached(strip_trailing_spaces(&signed.data), signature),
                 None => rikka_proton_pgp::SignatureStatus::Missing,
             };
             let verified = status.is_valid();
             let signed_at = status.created_at();
-            let card = match VCard::parse(signed.data()) {
+            let card = match VCard::parse(&signed.data) {
                 Ok(card) => card,
                 Err(error) => {
                     return PinnedKeys::contact_without_preferences()

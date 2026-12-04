@@ -74,27 +74,19 @@ impl DriveClient {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct CreateDocumentRequest<'a> {
-    #[serde(rename = "ContentKeyPacket")]
     content_key_packet: &'a str,
-    #[serde(rename = "ContentKeyPacketSignature")]
     content_key_packet_signature: &'a str,
-    #[serde(rename = "ManifestSignature")]
     manifest_signature: &'a str,
     #[serde(rename = "DocumentType")]
     kind: DocumentType,
-    #[serde(rename = "Name")]
     name: &'a str,
-    #[serde(rename = "Hash")]
     hash: &'a str,
     #[serde(rename = "ParentLinkID")]
     parent_link_id: &'a LinkId,
-    #[serde(rename = "NodeKey")]
     node_key: &'a str,
-    #[serde(rename = "NodePassphrase")]
     node_passphrase: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
     node_passphrase_signature: &'a str,
-    #[serde(rename = "SignatureAddress")]
     signature_address: &'a str,
 }

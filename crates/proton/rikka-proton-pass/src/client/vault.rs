@@ -33,7 +33,7 @@ impl PassClient {
         let response = self.share_response(share).await?;
         self.ensure_vault(&response)?;
 
-        let rotations: Vec<i64> = response.content_key_rotation().into_iter().collect();
+        let rotations: Vec<i64> = response.content_key_rotation.into_iter().collect();
         let key = self
             .share_keys_for_rotations(share, &rotations)
             .await?

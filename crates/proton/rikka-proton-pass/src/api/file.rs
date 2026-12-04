@@ -4,73 +4,42 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::identifier::{ChunkId, FileId};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct FileChunk {
     #[serde(rename = "ChunkID")]
-    id: ChunkId,
-    #[serde(rename = "Index", default)]
-    index: usize,
-    #[serde(rename = "Size", default)]
-    size: u64,
-}
-
-impl FileChunk {
-    #[must_use]
-    pub fn id(&self) -> &ChunkId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn index(&self) -> usize {
-        self.index
-    }
-
-    #[must_use]
-    pub fn size(&self) -> u64 {
-        self.size
-    }
+    pub id: ChunkId,
+    #[serde(default)]
+    pub index: usize,
+    #[serde(default)]
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct FileResponse {
     #[serde(rename = "FileID")]
     id: FileId,
     #[serde(rename = "PersistentFileUID", default)]
     uid: String,
-    #[serde(rename = "Size", default)]
+    #[serde(default)]
     size: u64,
-    #[serde(rename = "Metadata", default)]
+    #[serde(default)]
     metadata: String,
-    #[serde(rename = "FileKey", default)]
+    #[serde(default)]
     file_key: String,
-    #[serde(rename = "EncryptionVersion", default)]
+    #[serde(default)]
     encryption_version: Option<i32>,
-    #[serde(
-        rename = "ItemKeyRotation",
-        default,
-        deserialize_with = "number_or_text"
-    )]
+    #[serde(default, deserialize_with = "number_or_text")]
     item_key_rotation: i64,
-    #[serde(rename = "Chunks", default)]
+    #[serde(default)]
     chunks: Vec<FileChunk>,
-    #[serde(rename = "RevisionAdded", default)]
+    #[serde(default)]
     revision_added: i64,
-    #[serde(
-        rename = "RevisionRemoved",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     revision_removed: Option<i64>,
-    #[serde(
-        rename = "CreateTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     create_time: Timestamp,
-    #[serde(
-        rename = "ModifyTime",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
     modify_time: Timestamp,
 }
 
@@ -151,12 +120,10 @@ fn number_or_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct CreatePendingFileRequest {
-    #[serde(rename = "Metadata")]
     pub(crate) metadata: String,
-    #[serde(rename = "ChunkCount")]
     pub(crate) chunk_count: usize,
-    #[serde(rename = "EncryptionVersion")]
     pub(crate) encryption_version: i32,
 }
 

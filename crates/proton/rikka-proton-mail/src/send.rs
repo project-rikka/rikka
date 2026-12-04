@@ -217,7 +217,7 @@ impl SendBuilder {
 
     async fn load_draft_attachments(&self, with_data: bool) -> Result<Vec<AttachmentFile>> {
         let draft = self.client.message(&self.message).await?;
-        stream::iter(draft.attachments().to_vec())
+        stream::iter(draft.attachments.to_vec())
             .map(|attachment| {
                 let client = self.client.clone();
                 async move {
@@ -293,23 +293,21 @@ impl fmt::Debug for SendBuilder {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct SendRequest<'a> {
-    #[serde(rename = "Packages")]
     packages: &'a [Package],
-    #[serde(rename = "AutoSaveContacts", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     auto_save_contacts: Option<u8>,
-    #[serde(rename = "DelaySeconds", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     delay_seconds: Option<u64>,
     #[serde(
-        rename = "DeliveryTime",
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]
     delivery_time: Option<Timestamp>,
-    #[serde(rename = "ExpiresIn", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     expires_in: Option<i64>,
     #[serde(
-        rename = "ExpirationTime",
         skip_serializing_if = "Option::is_none",
         with = "rikka_proton_api::unix_seconds::optional"
     )]

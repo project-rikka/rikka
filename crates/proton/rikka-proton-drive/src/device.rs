@@ -24,68 +24,16 @@ wire_enum! {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(from = "DeviceEntryWire")]
 pub struct Device {
-    id: DeviceId,
-    volume_id: VolumeId,
-    share_id: ShareId,
-    root_id: LinkId,
-    kind: DeviceType,
-    sync: DeviceSync,
-    legacy_name: Option<String>,
-    last_synced_at: Option<Timestamp>,
-    created_at: Option<Timestamp>,
-    modified_at: Option<Timestamp>,
-}
-
-impl Device {
-    #[must_use]
-    pub fn id(&self) -> &DeviceId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn volume_id(&self) -> &VolumeId {
-        &self.volume_id
-    }
-
-    #[must_use]
-    pub fn share_id(&self) -> &ShareId {
-        &self.share_id
-    }
-
-    #[must_use]
-    pub fn root_id(&self) -> &LinkId {
-        &self.root_id
-    }
-
-    #[must_use]
-    pub fn kind(&self) -> DeviceType {
-        self.kind
-    }
-
-    #[must_use]
-    pub fn sync(&self) -> DeviceSync {
-        self.sync
-    }
-
-    #[must_use]
-    pub fn legacy_name(&self) -> Option<&str> {
-        self.legacy_name.as_deref()
-    }
-
-    #[must_use]
-    pub fn last_synced_at(&self) -> Option<Timestamp> {
-        self.last_synced_at
-    }
-
-    #[must_use]
-    pub fn created_at(&self) -> Option<Timestamp> {
-        self.created_at
-    }
-
-    #[must_use]
-    pub fn modified_at(&self) -> Option<Timestamp> {
-        self.modified_at
-    }
+    pub id: DeviceId,
+    pub volume_id: VolumeId,
+    pub share_id: ShareId,
+    pub root_id: LinkId,
+    pub kind: DeviceType,
+    pub sync: DeviceSync,
+    pub legacy_name: Option<String>,
+    pub last_synced_at: Option<Timestamp>,
+    pub created_at: Option<Timestamp>,
+    pub modified_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone)]
@@ -113,7 +61,10 @@ impl OpenedDevice {
 
     #[must_use]
     pub fn name(&self) -> &str {
-        self.device.legacy_name().unwrap_or(self.root.name())
+        self.device
+            .legacy_name
+            .as_deref()
+            .unwrap_or(self.root.name())
     }
 
     #[must_use]
@@ -131,10 +82,9 @@ impl OpenedDevice {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct DeviceEntryWire {
-    #[serde(rename = "Device")]
     device: DeviceWire,
-    #[serde(rename = "Share")]
     share: DeviceShareWire,
 }
 

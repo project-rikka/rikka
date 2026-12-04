@@ -32,7 +32,7 @@ impl Account {
         let profile = self.profile().await?;
         let secret = device_secret::generate_secret();
 
-        let activation_key = match profile.user().keys().is_empty() {
+        let activation_key = match profile.user().keys.is_empty() {
             true => None,
             false => profile
                 .addresses()
@@ -173,12 +173,11 @@ impl CreatedDevice {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct CreateRequest<'a> {
-    #[serde(rename = "Name")]
     name: &'a str,
-    #[serde(rename = "ActivationToken", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     activation_token: Option<String>,
-    #[serde(rename = "ConfirmationCodeVersion")]
     confirmation_code_version: u8,
 }
 

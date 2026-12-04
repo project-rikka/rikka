@@ -381,31 +381,24 @@ fn insert_header(headers: &mut HeaderMap, name: HeaderName, value: &str) {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct RefreshRequest<'a> {
     #[serde(rename = "UID")]
     uid: &'a str,
-    #[serde(rename = "RefreshToken")]
     refresh_token: &'a str,
-    #[serde(rename = "ResponseType")]
     response_type: &'a str,
-    #[serde(rename = "GrantType")]
     grant_type: &'a str,
     #[serde(rename = "RedirectURI")]
     redirect_uri: &'a str,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct RefreshResponse {
     #[serde(rename = "UID", default)]
     uid: Option<String>,
-    #[serde(rename = "AccessToken")]
     access_token: String,
-    #[serde(rename = "RefreshToken")]
     refresh_token: String,
-    #[serde(
-        rename = "Scopes",
-        default,
-        deserialize_with = "crate::scopes::deserialize"
-    )]
+    #[serde(default, deserialize_with = "crate::scopes::deserialize")]
     scopes: Vec<String>,
 }

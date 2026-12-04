@@ -75,7 +75,7 @@ impl ThreadCache {
 
         let mut cache = self.cache();
         let mut stale: Vec<RowId> = Vec::new();
-        for change in event.messages() {
+        for change in &event.messages {
             if change.action() == EventAction::UpdateFlags {
                 continue;
             }
@@ -87,13 +87,13 @@ impl ThreadCache {
                     .filter(|reading| reading.message(change.id()).is_some())
                     .map(|reading| reading.id.clone()),
             );
-            if let Some(conversation) = change.message().map(|message| message.conversation_id())
+            if let Some(conversation) = change.message().map(|message| &message.conversation_id)
                 && !conversation.as_str().is_empty()
             {
                 stale.push(RowId::Conversation(conversation.clone()));
             }
         }
-        for change in event.conversations() {
+        for change in &event.conversations {
             let id = RowId::Conversation(change.id().clone());
             let unchanged = matches!(
                 change.action(),
@@ -103,7 +103,7 @@ impl ThreadCache {
                     .entries
                     .iter()
                     .find(|reading| reading.id == id)
-                    .is_some_and(|reading| reading.thread == conversation.messages())
+                    .is_some_and(|reading| reading.thread == conversation.messages)
             });
             if !unchanged {
                 stale.push(id);

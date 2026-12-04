@@ -252,13 +252,12 @@ struct DraftTemplate {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct DraftRequest {
-    #[serde(rename = "Message")]
     message: DraftTemplate,
-    #[serde(rename = "AttachmentKeyPackets")]
     attachment_key_packets: BTreeMap<AttachmentId, String>,
     #[serde(rename = "ParentID", skip_serializing_if = "Option::is_none")]
     parent: Option<MessageId>,
-    #[serde(rename = "Action", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     action: Option<DraftAction>,
 }

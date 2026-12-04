@@ -132,8 +132,9 @@ impl DriveClient {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct BookmarkWire {
-    #[serde(rename = "EncryptedUrlPassword", default)]
+    #[serde(default)]
     encrypted_url_password: Option<String>,
     #[serde(
         rename = "CreateTime",
@@ -141,27 +142,22 @@ struct BookmarkWire {
         deserialize_with = "rikka_proton_api::unix_seconds::optional::deserialize"
     )]
     created_at: Option<Timestamp>,
-    #[serde(rename = "Token")]
     token: TokenWire,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct TokenWire {
-    #[serde(rename = "Token")]
     token: String,
-    #[serde(rename = "LinkType", default)]
+    #[serde(default)]
     link_type: LinkType,
     #[serde(rename = "VolumeID")]
     volume_id: VolumeId,
     #[serde(rename = "LinkID")]
     link_id: LinkId,
-    #[serde(rename = "SharePasswordSalt")]
     share_password_salt: String,
-    #[serde(rename = "SharePassphrase")]
     share_passphrase: String,
-    #[serde(rename = "ShareKey")]
     share_key: String,
-    #[serde(rename = "Name")]
     name: String,
     #[serde(rename = "MIMEType", default)]
     media_type: String,

@@ -14,7 +14,7 @@ impl PassClient {
             .await?;
 
         Ok(match published {
-            PublishedAddress::Keys(keys) => Some(keys.address().keys().to_vec()),
+            PublishedAddress::Keys(keys) => Some(keys.address().keys.to_vec()),
             PublishedAddress::Unpublished(_) => None,
         })
     }

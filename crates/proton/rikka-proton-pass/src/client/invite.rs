@@ -77,11 +77,11 @@ impl PassClient {
             })?
             .key()
             .clone();
-        let invitee = self.encryption_key(invite.invited_email()).await?;
+        let invitee = self.encryption_key(&invite.invited_email).await?;
 
         let (pgp, signer) = (*self.pgp(), inviter.keys.clone());
-        let email = invite.invited_email().to_owned();
-        let signature = invite.signature().to_owned();
+        let email = invite.invited_email.to_owned();
+        let signature = invite.signature.to_owned();
         let keys = rotation_keys(&inviter.share_keys);
 
         let sealed = rikka_proton_api::offload(move || {
@@ -92,7 +92,7 @@ impl PassClient {
         })
         .await?;
 
-        let id = invite.id();
+        let id = &invite.id;
         self.api()
             .post(format!("{PREFIX}/share/{share}/invite/new_user/{id}/keys"))
             .json(&InviteKeysRequest { keys: sealed })
@@ -113,44 +113,47 @@ impl PassClient {
         let mut decrypted = Vec::with_capacity(invites.len());
 
         for invite in invites {
-            let Some(data) = invite.vault_data() else {
-                decrypted.push(PendingInvite::new(invite, None));
+            let Some(data) = invite.vault_data.as_ref() else {
+                decrypted.push(PendingInvite {
+                    response: invite,
+                    vault: None,
+                });
                 continue;
             };
             let Some(key) = invite
-                .keys()
+                .keys
                 .iter()
-                .find(|key| key.rotation() == data.content_key_rotation())
+                .find(|key| key.rotation == data.content_key_rotation)
                 .cloned()
             else {
                 tracing::warn!(
-                    token = %invite.token(),
+                    token = %invite.token,
                     "vault invite has no content key"
                 );
                 continue;
             };
 
-            let invited = match self.address_keys(invite.invited_address_id()) {
+            let invited = match self.address_keys(&invite.invited_address_id) {
                 Ok(keys) => keys.clone(),
                 Err(error) => {
                     tracing::warn!(
-                        token = %invite.token(),
+                        token = %invite.token,
                         %error,
                         "vault invite names locked address"
                     );
                     continue;
                 }
             };
-            let inviter_keys = match inviters.get(invite.inviter_email()) {
+            let inviter_keys = match inviters.get(&invite.inviter_email) {
                 Some(keys) => keys.clone(),
-                None => match self.verifying_keys(invite.inviter_email()).await {
+                None => match self.verifying_keys(&invite.inviter_email).await {
                     Ok(keys) => {
-                        inviters.insert(invite.inviter_email().to_owned(), keys.clone());
+                        inviters.insert(invite.inviter_email.to_owned(), keys.clone());
                         keys
                     }
                     Err(error @ Error::NoPublicKey { .. }) => {
                         tracing::warn!(
-                            token = %invite.token(),
+                            token = %invite.token,
                             %error,
                             "vault invite inviter has no keys"
                         );
@@ -162,16 +165,16 @@ impl PassClient {
 
             let pgp = *self.pgp();
             let (vault, invite) = rikka_proton_api::offload(move || {
-                let vault = invite.vault_data().map(|data| {
+                let vault = invite.vault_data.as_ref().map(|data| {
                     crate::crypto::invite::decrypt_invite_key(
                         &pgp,
                         &invited,
-                        invite.inviter_email(),
+                        &invite.inviter_email,
                         &inviter_keys,
                         &key,
                     )
                     .and_then(|decrypted| {
-                        crate::crypto::invite::decrypt_vault(&decrypted, data.content())
+                        crate::crypto::invite::decrypt_vault(&decrypted, &data.content)
                     })
                 });
                 (vault, invite)
@@ -179,15 +182,21 @@ impl PassClient {
             .await;
 
             match vault {
-                Some(Ok(vault)) => decrypted.push(PendingInvite::new(invite, Some(vault))),
+                Some(Ok(vault)) => decrypted.push(PendingInvite {
+                    response: invite,
+                    vault: Some(vault),
+                }),
                 Some(Err(error)) => {
                     tracing::warn!(
-                        token = %invite.token(),
+                        token = %invite.token,
                         %error,
                         "failed to open vault invite"
                     );
                 }
-                None => decrypted.push(PendingInvite::new(invite, None)),
+                None => decrypted.push(PendingInvite {
+                    response: invite,
+                    vault: None,
+                }),
             }
         }
 
@@ -195,9 +204,9 @@ impl PassClient {
     }
 
     pub async fn accept_invite(&self, invite: &PendingInvite) -> Result<Share> {
-        let response = invite.response();
-        let inviter_keys = self.verifying_keys(response.inviter_email()).await?;
-        let invited = self.address_keys(response.invited_address_id())?.clone();
+        let response = &invite.response;
+        let inviter_keys = self.verifying_keys(&response.inviter_email).await?;
+        let invited = self.address_keys(&response.invited_address_id)?.clone();
 
         let (pgp, account) = (*self.pgp(), Arc::clone(&self.keys));
         let invite_response: UserInviteResponse = response.clone();
@@ -206,14 +215,14 @@ impl PassClient {
                 &pgp,
                 &invited,
                 &account,
-                invite_response.inviter_email(),
+                &invite_response.inviter_email,
                 &inviter_keys,
-                invite_response.keys(),
+                &invite_response.keys,
             )
         })
         .await?;
 
-        let token = invite.token();
+        let token = &response.token;
         let envelope: ShareResponse = self
             .api()
             .post(format!("{PREFIX}/invite/{token}"))
@@ -226,14 +235,14 @@ impl PassClient {
 
     async fn inviter_context(&self, share: &ShareId) -> Result<InviterContext> {
         let response = self.share_response(share).await?;
-        if !matches!(response.target(), ShareTarget::Vault | ShareTarget::Item) {
+        if !matches!(response.target, ShareTarget::Vault | ShareTarget::Item) {
             return Err(Error::NotAVault {
                 share: share.clone(),
-                target: response.target().as_str(),
+                target: response.target.as_str(),
             });
         }
 
-        let keys = self.address_keys(response.address_id())?.clone();
+        let keys = self.address_keys(&response.address_id)?.clone();
         let share_keys = self.refresh_share_keys(share).await?;
 
         Ok(InviterContext {
@@ -249,10 +258,10 @@ impl PassClient {
         inviter: &mut InviterContext,
         invitation: Invitation,
     ) -> Result<PreparedInvite> {
-        let (target, item) = match (inviter.share.target(), invitation.item()) {
+        let (target, item) = match (inviter.share.target, invitation.item()) {
             (ShareTarget::Item, _) => (
                 ShareTarget::Item,
-                Some(ItemId::from(inviter.share.target_id())),
+                Some(ItemId::from(inviter.share.target_id.as_str())),
             ),
             (_, Some(item)) => (ShareTarget::Item, Some(item.clone())),
             (_, None) => (ShareTarget::Vault, None),
@@ -266,7 +275,7 @@ impl PassClient {
                 .share_keys
                 .latest()
                 .ok_or_else(|| Error::NoShareKey {
-                    share: inviter.share.share_id().clone(),
+                    share: inviter.share.share_id.clone(),
                 })?
                 .key()
                 .clone();
@@ -288,7 +297,7 @@ impl PassClient {
         };
 
         let invitee = select_encryption_key(&email, &published_keys)?;
-        let keys = match (&item, inviter.share.target()) {
+        let keys = match (&item, inviter.share.target) {
             (Some(item), ShareTarget::Vault) => self.invited_item_keys(inviter, item).await?,
             _ => rotation_keys(&inviter.share_keys),
         };
@@ -319,7 +328,7 @@ impl PassClient {
         }
 
         let keys: Vec<RotatedKey> = self
-            .item_keys(inviter.share.share_id(), item)
+            .item_keys(&inviter.share.share_id, item)
             .await?
             .into_iter()
             .map(RotatedKey::from)

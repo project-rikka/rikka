@@ -1,5 +1,3 @@
-use crate::mime::entities;
-
 const SKIPPED: &[&str] = &["script", "style", "head", "title", "template"];
 
 const BLOCKS: &[&str] = &[
@@ -56,10 +54,10 @@ pub fn html_to_text(html: &str) -> String {
 
     while !rest.is_empty() {
         let Some(open) = rest.find('<') else {
-            decode_into(&mut text, rest);
+            text.push_str(&rikka_html::decode(rest));
             break;
         };
-        decode_into(&mut text, &rest[..open]);
+        text.push_str(&rikka_html::decode(&rest[..open]));
         rest = &rest[open..];
 
         if let Some(comment) = rest.strip_prefix("<!--") {
@@ -202,61 +200,6 @@ fn strip_tag_name<'a>(after: Option<&'a str>, name: &str) -> Option<&'a str> {
     tail.starts_with(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
         .then_some(tail)
         .or_else(|| tail.is_empty().then_some(tail))
-}
-
-fn decode_into(decoded: &mut String, text: &str) {
-    let mut rest = text;
-
-    while let Some(offset) = rest.find('&') {
-        decoded.push_str(&rest[..offset]);
-        rest = &rest[offset..];
-
-        match char_reference(rest) {
-            Some((character, length)) => {
-                decoded.push(character);
-                rest = &rest[length..];
-            }
-            None => {
-                decoded.push('&');
-                rest = &rest[1..];
-            }
-        }
-    }
-
-    decoded.push_str(rest);
-}
-
-fn char_reference(input: &str) -> Option<(char, usize)> {
-    let body = &input[1..];
-
-    if let Some(numeric) = body.strip_prefix('#') {
-        let (digits, radix, prefix) = match numeric.strip_prefix(['x', 'X']) {
-            Some(hex) => (hex, 16, 2),
-            None => (numeric, 10, 1),
-        };
-        let length = digits
-            .find(|character: char| !character.is_digit(radix))
-            .unwrap_or(digits.len());
-        if length == 0 {
-            return None;
-        }
-        let point = u32::from_str_radix(&digits[..length], radix).ok()?;
-        let character = match point {
-            0 => '\u{FFFD}',
-            point => char::from_u32(point).unwrap_or('\u{FFFD}'),
-        };
-        let terminated = usize::from(digits[length..].starts_with(';'));
-        return Some((character, 1 + prefix + length + terminated));
-    }
-
-    let length = body
-        .find(|character: char| !character.is_ascii_alphanumeric())
-        .unwrap_or(body.len());
-    if length == 0 || !body[length..].starts_with(';') {
-        return None;
-    }
-    let character = entities::lookup_named(&body[..length])?;
-    Some((character, 1 + length + 1))
 }
 
 fn collapse_whitespace(text: &str) -> String {

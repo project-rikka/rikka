@@ -24,12 +24,10 @@ impl DecryptedBlock {
         ciphertext: &[u8],
     ) -> Result<DecryptedBlock> {
         let digest = crypto::digest(ciphertext);
-        if let Some(hash) = block.hash()
+        if let Some(hash) = block.hash.as_deref()
             && rikka_proton_api::base64::encode(digest) != hash
         {
-            return Err(Error::BlockCorrupted {
-                index: block.index(),
-            });
+            return Err(Error::BlockCorrupted { index: block.index });
         }
 
         Ok(DecryptedBlock {
@@ -41,12 +39,15 @@ impl DecryptedBlock {
 
 impl DriveClient {
     pub(crate) async fn fetch_block(&self, block: &Block) -> Result<Bytes> {
-        let index = block.index();
-        let (url, token) = match (block.bare_url(), block.token()) {
+        let index = block.index;
+        let (url, token) = match (block.bare_url.as_deref(), block.token.as_deref()) {
             (Some(url), Some(token)) => (url, Some(token)),
             _ => (
-                block.url().ok_or(Error::BlockUnreachable { index })?,
-                block.token(),
+                block
+                    .url
+                    .as_deref()
+                    .ok_or(Error::BlockUnreachable { index })?,
+                block.token.as_deref(),
             ),
         };
 

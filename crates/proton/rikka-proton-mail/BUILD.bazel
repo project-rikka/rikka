@@ -15,6 +15,7 @@ rikka_library(
         "//crates/proton/rikka-proton-contentline",
         "//crates/proton/rikka-proton-pgp",
         "//crates/text/rikka-text-unicode",
+        "//crates/web/rikka-html",
         "@crates//:futures-util",
         "@crates//:jiff",
         "@crates//:memchr",

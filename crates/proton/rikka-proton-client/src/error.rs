@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use rikka_proton_account::{FeedError, UserId};
+use rikka_proton_account::{ApiFailure, UserId};
 
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -30,26 +30,13 @@ pub enum Error {
     InvalidAccountList(PathBuf),
 }
 
-impl Error {
-    #[must_use]
-    pub fn api(&self) -> Option<&rikka_proton_api::Error> {
+impl ApiFailure for Error {
+    fn api(&self) -> Option<&rikka_proton_api::Error> {
         match self {
             Error::Api(error) => Some(error),
             Error::Account(error) => error.api(),
             _ => None,
         }
-    }
-
-    #[must_use]
-    pub fn is_signed_out(&self) -> bool {
-        self.api()
-            .is_some_and(rikka_proton_api::Error::is_signed_out)
-    }
-}
-
-impl From<Error> for FeedError {
-    fn from(error: Error) -> FeedError {
-        FeedError::new(error, Error::api)
     }
 }
 

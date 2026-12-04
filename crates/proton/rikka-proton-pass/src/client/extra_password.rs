@@ -17,7 +17,7 @@ impl PassClient {
     pub async fn set_extra_password(&self, password: impl AsRef<str>) -> Result<()> {
         let signed = self.account().modulus().await?;
         let modulus = signed.verify()?;
-        let modulus_id = signed.id().to_owned();
+        let modulus_id = signed.id.to_owned();
         let password = Secret::new(password.as_ref());
 
         let verifier = rikka_proton_api::offload(move || {

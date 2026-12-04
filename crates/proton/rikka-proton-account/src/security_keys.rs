@@ -6,7 +6,6 @@ use crate::account::Account;
 use crate::error::{Error, Result};
 use crate::fido2::RegisteredKey;
 use crate::registration_options::RegistrationOptions;
-use crate::settings::SecondFactorSettings;
 
 const REGISTER_PATH: &str = "core/v4/settings/2fa/register";
 const TRANSPORT_USB: &str = "usb";
@@ -31,9 +30,8 @@ impl SecurityKeys {
         let settings = self.account.settings().await?;
         Ok(settings
             .second_factor()
-            .map(SecondFactorSettings::registered_keys)
-            .unwrap_or_default()
-            .to_vec())
+            .map(|settings| settings.registered_keys.clone())
+            .unwrap_or_default())
     }
 
     pub async fn challenge(&self, cross_platform: bool) -> Result<SecurityKeyChallenge> {
@@ -70,7 +68,7 @@ impl SecurityKeys {
         self.list()
             .await?
             .into_iter()
-            .find(|key| key.credential_id() == registration.credential_id())
+            .find(|key| key.credential_id == registration.credential_id())
             .ok_or(Error::Incomplete("newly registered security key"))
     }
 
@@ -105,31 +103,16 @@ impl SecurityKeys {
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct SecurityKeyChallenge {
-    #[serde(rename = "RegistrationOptions")]
-    registration_options: RegistrationOptions,
-    #[serde(rename = "RegisteredKeys", default)]
-    registered_keys: Vec<RegisteredKey>,
-    #[serde(rename = "AttestationFormats", default)]
-    attestation_formats: Vec<String>,
+    pub registration_options: RegistrationOptions,
+    #[serde(default)]
+    pub registered_keys: Vec<RegisteredKey>,
+    #[serde(default)]
+    pub attestation_formats: Vec<String>,
 }
 
 impl SecurityKeyChallenge {
-    #[must_use]
-    pub fn registration_options(&self) -> &RegistrationOptions {
-        &self.registration_options
-    }
-
-    #[must_use]
-    pub fn registered_keys(&self) -> &[RegisteredKey] {
-        &self.registered_keys
-    }
-
-    #[must_use]
-    pub fn attestation_formats(&self) -> &[String] {
-        &self.attestation_formats
-    }
-
     pub fn registration_request(&self) -> RegistrationRequest {
         let options = &self.registration_options;
         options.registration_request(options.web_origin())
@@ -155,16 +138,12 @@ fn key_path(credential_id: &[u8], action: &str) -> String {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct RegisterRequest<'a> {
-    #[serde(rename = "RegistrationOptions")]
     registration_options: &'a RegistrationOptions,
-    #[serde(rename = "ClientData")]
     client_data: String,
-    #[serde(rename = "AttestationObject")]
     attestation_object: String,
-    #[serde(rename = "Transports")]
     transports: &'a [&'a str],
-    #[serde(rename = "Name")]
     name: String,
 }
 

@@ -107,12 +107,10 @@ pub(super) struct PendingResponse {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct ReceivedResponse {
-    #[serde(rename = "Invitation")]
     pub(super) invitation: InvitationWire,
-    #[serde(rename = "Share")]
     pub(super) share: ReceivedShare,
-    #[serde(rename = "Link")]
     pub(super) link: ReceivedLink,
 }
 
@@ -189,10 +187,11 @@ pub(super) struct NewExternalInvitation<'a> {
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct EmailDetails<'a> {
-    #[serde(rename = "Message", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) message: Option<&'a str>,
-    #[serde(rename = "ItemName", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) item_name: Option<&'a str>,
 }
 

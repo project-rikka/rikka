@@ -191,7 +191,7 @@ impl AccountKeys {
     ) -> Result<AccountKeys> {
         let (user, addresses) = profile.into_parts();
         let unlocked_user = unlock_user_keys(&user, passphrase.clone()).await;
-        if !user.keys().is_empty() && unlocked_user.keys.is_empty() {
+        if !user.keys.is_empty() && unlocked_user.keys.is_empty() {
             return Err(Error::NoKeyUnlocked);
         }
         let unlocked_addresses =
@@ -226,7 +226,7 @@ async fn unlock_user_keys(user: &User, passphrase: Option<SecretBytes>) -> Unloc
     let attempts = match passphrase {
         Some(secret) => {
             let active: Vec<UserKey> = user
-                .keys()
+                .keys
                 .iter()
                 .filter(|key| key.is_active())
                 .cloned()
@@ -331,7 +331,7 @@ impl fmt::Debug for AccountKeys {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("AccountKeys")
-            .field("user", self.user.id())
+            .field("user", &self.user.id)
             .field("addresses", &self.addresses.len())
             .field("user_keys", &self.user_keys.len())
             .field("address_keys", &self.address_keys.len())

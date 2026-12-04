@@ -141,9 +141,9 @@ impl fmt::Debug for OutsideSession {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct MessageResponse {
-    #[serde(rename = "Message")]
     message: EncryptedOutsideMessage,
-    #[serde(rename = "PublicKey", default)]
+    #[serde(default)]
     public_key: Option<String>,
 }

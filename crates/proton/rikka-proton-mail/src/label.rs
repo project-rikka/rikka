@@ -34,72 +34,33 @@ impl LabelType {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Label {
     #[serde(rename = "ID", default)]
-    id: LabelId,
+    pub id: LabelId,
     #[serde(rename = "ParentID", default, skip_serializing_if = "Option::is_none")]
-    parent_id: Option<LabelId>,
-    #[serde(rename = "Name", default)]
-    name: String,
-    #[serde(rename = "Path", default, skip_serializing_if = "Option::is_none")]
-    path: Option<String>,
-    #[serde(rename = "Color", default)]
-    color: String,
+    pub parent_id: Option<LabelId>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub color: String,
     #[serde(rename = "Type", default)]
-    kind: LabelType,
-    #[serde(rename = "Order", default)]
-    order: i32,
-    #[serde(rename = "Notify", default, with = "rikka_proton_api::flag")]
-    notify: bool,
-    #[serde(rename = "Display", default, with = "rikka_proton_api::flag")]
-    display: bool,
-    #[serde(rename = "Sticky", default, with = "rikka_proton_api::flag")]
-    sticky: bool,
-    #[serde(rename = "Expanded", default, with = "rikka_proton_api::flag")]
-    expanded: bool,
+    pub kind: LabelType,
+    #[serde(default)]
+    pub order: i32,
+    #[serde(default, with = "rikka_proton_api::flag")]
+    pub notify: bool,
+    #[serde(default, with = "rikka_proton_api::flag")]
+    pub display: bool,
+    #[serde(default, with = "rikka_proton_api::flag")]
+    pub sticky: bool,
+    #[serde(default, with = "rikka_proton_api::flag")]
+    pub expanded: bool,
 }
 
 impl Label {
-    #[must_use]
-    pub fn id(&self) -> &LabelId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn parent_id(&self) -> Option<&LabelId> {
-        self.parent_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    #[must_use]
-    pub fn path(&self) -> Option<&str> {
-        self.path.as_deref()
-    }
-
-    #[must_use]
-    pub fn color(&self) -> &str {
-        &self.color
-    }
-
-    #[must_use]
-    pub fn kind(&self) -> LabelType {
-        self.kind
-    }
-
-    #[must_use]
-    pub fn order(&self) -> i32 {
-        self.order
-    }
-
-    #[must_use]
-    pub fn notifies(&self) -> bool {
-        self.notify
-    }
-
     #[must_use]
     pub fn system(&self) -> Option<SystemLabel> {
         match self.kind {

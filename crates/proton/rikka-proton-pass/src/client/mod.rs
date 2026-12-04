@@ -143,10 +143,10 @@ impl PassClient {
     }
 
     pub(crate) fn ensure_vault(&self, share: &ShareResponse) -> Result<()> {
-        match share.target() {
+        match share.target {
             ShareTarget::Vault => Ok(()),
             target => Err(Error::NotAVault {
-                share: share.share_id().clone(),
+                share: share.share_id.clone(),
                 target: target.as_str(),
             }),
         }
@@ -162,7 +162,7 @@ pub(crate) fn decrypt_folder_keys(
         share,
         folders_by_id: folders
             .iter()
-            .map(|folder| (folder.folder_id(), folder))
+            .map(|folder| (&folder.folder_id, folder))
             .collect(),
         share_keys: keys,
         decrypted: HashMap::new(),
@@ -185,17 +185,17 @@ struct FolderKeyResolver<'a> {
 
 impl<'a> FolderKeyResolver<'a> {
     fn resolve(&mut self, folder: &'a FolderResponse) -> Result<FolderKey> {
-        if let Some(key) = self.decrypted.get(folder.folder_id()) {
+        if let Some(key) = self.decrypted.get(&folder.folder_id) {
             return Ok(key.clone());
         }
-        if self.visiting.contains(folder.folder_id()) {
+        if self.visiting.contains(&folder.folder_id) {
             return Err(Error::FolderCycle {
                 share: self.share.clone(),
-                folder: folder.folder_id().clone(),
+                folder: folder.folder_id.clone(),
             });
         }
 
-        let parent_key = match folder.parent_folder_id() {
+        let parent_key = match folder.parent_folder_id.as_ref() {
             Some(parent) => {
                 let parent_folder =
                     *self
@@ -206,25 +206,24 @@ impl<'a> FolderKeyResolver<'a> {
                             folder: parent.clone(),
                         })?;
 
-                self.visiting.push(folder.folder_id().clone());
+                self.visiting.push(folder.folder_id.clone());
                 let key = self.resolve(parent_folder)?;
                 self.visiting.pop();
                 key.key().clone()
             }
             None => self
                 .share_keys
-                .get(folder.key_rotation())
+                .get(folder.key_rotation)
                 .ok_or_else(|| Error::MissingShareKey {
                     share: self.share.clone(),
-                    rotation: folder.key_rotation(),
+                    rotation: folder.key_rotation,
                 })?
                 .key()
                 .clone(),
         };
 
         let key = crate::crypto::folder::decrypt_key(&parent_key, folder)?;
-        self.decrypted
-            .insert(folder.folder_id().clone(), key.clone());
+        self.decrypted.insert(folder.folder_id.clone(), key.clone());
 
         Ok(key)
     }

@@ -41,7 +41,7 @@ async fn inconsistent_key_lists_fail_early() {
         .verify_keys(
             "bob@proton.test",
             &keys.signed_key_list_items(),
-            keys.signed_key_list(),
+            keys.signed_key_list.as_ref(),
         )
         .await
         .unwrap();
@@ -60,7 +60,7 @@ async fn inconsistent_key_lists_fail_early() {
                 true,
                 AddressKeyFlags::from_bits(3),
             )],
-            keys.signed_key_list(),
+            keys.signed_key_list.as_ref(),
         )
         .await
         .unwrap();
@@ -93,7 +93,7 @@ async fn invalid_epoch_fails_keys() {
         .verify_keys(
             "carol@proton.test",
             &keys.signed_key_list_items(),
-            keys.signed_key_list(),
+            keys.signed_key_list.as_ref(),
         )
         .await
         .unwrap();

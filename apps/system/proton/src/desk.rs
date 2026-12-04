@@ -522,8 +522,8 @@ pub(crate) fn caption_bar(desk: &Desk) -> Option<CaptionBar> {
                 if let Some(user) = user {
                     text(
                         user
-                            .email()
-                            .or_else(|| user.name())
+                            .email.as_deref()
+                            .or(user.name.as_deref())
                             .unwrap_or_default()
                             .to_owned(),
                     )

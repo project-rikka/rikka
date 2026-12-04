@@ -6,14 +6,12 @@ use crate::account::Account;
 use crate::error::Result;
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct Verifier {
-    #[serde(rename = "Version")]
     version: u8,
     #[serde(rename = "ModulusID")]
     modulus_id: String,
-    #[serde(rename = "Salt")]
     salt: String,
-    #[serde(rename = "Verifier")]
     verifier: String,
 }
 
@@ -33,7 +31,7 @@ pub(crate) async fn generate(account: &Account, password: &Secret) -> Result<Ver
 
     Ok(Verifier {
         version: registration.version().as_u8(),
-        modulus_id: signed_modulus.id().to_owned(),
+        modulus_id: signed_modulus.id.to_owned(),
         salt: registration.salt().to_owned(),
         verifier: registration.verifier().to_owned(),
     })

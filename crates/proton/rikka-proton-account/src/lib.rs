@@ -93,7 +93,7 @@ pub use device_profile::DeviceProfile;
 pub use device_secret::{ConfirmationCodeVersion, DeviceSecret};
 pub use error::{Error, Result};
 pub use feed::{EventPage, Feed, FeedFuture};
-pub use feed_error::FeedError;
+pub use feed_error::{ApiFailure, FeedError};
 pub use fido2::{
     AuthenticationOptions, Fido2Assertion, Fido2Info, PublicKeyCredentialDescriptor,
     PublicKeyCredentialRequestOptions, RegisteredKey,

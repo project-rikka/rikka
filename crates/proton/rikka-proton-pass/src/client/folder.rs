@@ -32,10 +32,10 @@ impl PassClient {
         let mut folders = Vec::with_capacity(responses.len());
         for response in responses {
             let key = folder_keys
-                .get(response.folder_id())
+                .get(&response.folder_id)
                 .ok_or_else(|| Error::MissingFolder {
                     share: share.clone(),
-                    folder: response.folder_id().clone(),
+                    folder: response.folder_id.clone(),
                 })?
                 .clone();
 
@@ -52,9 +52,9 @@ impl PassClient {
             .send_field("Folder")
             .await?;
 
-        let key = match envelope.parent_folder_id() {
+        let key = match envelope.parent_folder_id.as_ref() {
             None => {
-                let rotation = envelope.key_rotation();
+                let rotation = envelope.key_rotation;
                 let keys = self.share_keys_for_rotations(share, &[rotation]).await?;
                 let parent = share_key_by_rotation(share, &keys, rotation)?;
                 crate::crypto::folder::decrypt_key(&parent, &envelope)?
@@ -83,11 +83,11 @@ impl PassClient {
             .send_field("Folder")
             .await?;
 
-        let key = FolderKey::new(envelope.key_rotation(), folder_key);
+        let key = FolderKey::new(envelope.key_rotation, folder_key);
         self.keyring
             .ring(share)
             .await
-            .insert_folder(envelope.folder_id().clone(), key.clone());
+            .insert_folder(envelope.folder_id.clone(), key.clone());
         self.decrypt_folder(share, envelope, key)
     }
 
@@ -211,8 +211,8 @@ impl PassClient {
     ) -> Result<HashMap<FolderId, FolderKey>> {
         let mut rotations: Vec<i64> = responses
             .iter()
-            .filter(|folder| folder.parent_folder_id().is_none())
-            .map(FolderResponse::key_rotation)
+            .filter(|folder| folder.parent_folder_id.as_ref().is_none())
+            .map(|response| response.key_rotation)
             .collect();
         rotations.sort_unstable();
         rotations.dedup();

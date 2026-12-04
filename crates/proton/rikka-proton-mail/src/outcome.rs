@@ -3,27 +3,12 @@ use rikka_proton_api::Outcome;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct UndoToken {
-    #[serde(rename = "Token", default)]
-    token: String,
-    #[serde(
-        rename = "ValidUntil",
-        default,
-        with = "rikka_proton_api::unix_seconds"
-    )]
-    valid_until: Timestamp,
-}
-
-impl UndoToken {
-    #[must_use]
-    pub fn token(&self) -> &str {
-        &self.token
-    }
-
-    #[must_use]
-    pub fn valid_until(&self) -> Timestamp {
-        self.valid_until
-    }
+    #[serde(default)]
+    pub token: String,
+    #[serde(default, with = "rikka_proton_api::unix_seconds")]
+    pub valid_until: Timestamp,
 }
 
 #[derive(Debug, Clone, Default)]

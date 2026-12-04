@@ -65,7 +65,7 @@ impl PassClient {
     pub async fn update_item(&self, item: &PassItem, content: &Item) -> Result<PassItem> {
         let share = item.share_id();
         let id = item.id();
-        let url_matching = item.response().content_format_version()
+        let url_matching = item.response().content_format_version
             != crate::crypto::item::CONTENT_FORMAT_VERSION_WITHOUT_URL_MATCHING;
 
         let request = crate::crypto::item::update_request(
@@ -134,7 +134,7 @@ impl PassClient {
         let revision = self.item_revision(share, item).await?;
         let parent = self.parent_key_for(share, &revision).await?;
 
-        crate::crypto::item::decrypt_key(&parent, envelope.rotation(), envelope.key())
+        crate::crypto::item::decrypt_key(&parent, envelope.rotation, &envelope.key)
     }
 
     pub async fn item_keys(&self, share: &ShareId, item: &ItemId) -> Result<Vec<ItemKey>> {
@@ -148,7 +148,7 @@ impl PassClient {
         share: &ShareId,
         revision: &ItemRevision,
     ) -> Result<Vec<ItemKey>> {
-        if revision.item_key().is_none() {
+        if revision.item_key.as_deref().is_none() {
             let keys = self.share_keys(share).await?;
             return Ok(keys
                 .keys()
@@ -157,7 +157,7 @@ impl PassClient {
                 .collect());
         }
 
-        let item = revision.item_id();
+        let item = &revision.item_id;
         let sealed: Option<Vec<ItemLatestKey>> = self
             .api()
             .get(format!("{PREFIX}/share/{share}/item/{item}/key"))
@@ -165,29 +165,27 @@ impl PassClient {
             .await?;
         let sealed = sealed.unwrap_or_default();
 
-        if let Some(folder) = revision.folder_id() {
+        if let Some(folder) = revision.folder_id.as_ref() {
             let parent = self.folder_key(share, folder).await?;
             return sealed
                 .iter()
-                .map(|key| {
-                    crate::crypto::item::decrypt_key(parent.key(), key.rotation(), key.key())
-                })
+                .map(|key| crate::crypto::item::decrypt_key(parent.key(), key.rotation, &key.key))
                 .collect();
         }
 
-        let rotations: Vec<i64> = sealed.iter().map(|key| key.rotation()).collect();
+        let rotations: Vec<i64> = sealed.iter().map(|key| key.rotation).collect();
         let keys = self.share_keys_for_rotations(share, &rotations).await?;
 
         sealed
             .iter()
             .map(|key| {
                 let parent = keys
-                    .get(key.rotation())
+                    .get(key.rotation)
                     .ok_or_else(|| Error::MissingShareKey {
                         share: share.clone(),
-                        rotation: key.rotation(),
+                        rotation: key.rotation,
                     })?;
-                crate::crypto::item::decrypt_key(parent.key(), key.rotation(), key.key())
+                crate::crypto::item::decrypt_key(parent.key(), key.rotation, &key.key)
             })
             .collect()
     }
@@ -322,15 +320,15 @@ impl PassClient {
     ) -> Result<(ShareKeys, HashMap<FolderId, FolderKey>)> {
         let mut rotations: Vec<i64> = revisions
             .iter()
-            .filter(|revision| revision.folder_id().is_none())
-            .map(ItemRevision::key_rotation)
+            .filter(|revision| revision.folder_id.as_ref().is_none())
+            .map(|revision| revision.key_rotation)
             .collect();
         rotations.sort_unstable();
         rotations.dedup();
 
         let mut folders: Vec<&FolderId> = revisions
             .iter()
-            .filter_map(ItemRevision::folder_id)
+            .filter_map(|revision| revision.folder_id.as_ref())
             .collect();
         folders.sort_unstable();
         folders.dedup();
@@ -385,9 +383,9 @@ pub(crate) fn decrypt_revision(
     parent: &EncryptionKey,
     revision: ItemRevision,
 ) -> Result<PassItem> {
-    let key = match revision.item_key() {
-        Some(sealed) => crate::crypto::item::decrypt_key(parent, revision.key_rotation(), sealed)?,
-        None => ItemKey::new(revision.key_rotation(), parent.clone()),
+    let key = match revision.item_key.as_deref() {
+        Some(sealed) => crate::crypto::item::decrypt_key(parent, revision.key_rotation, sealed)?,
+        None => ItemKey::new(revision.key_rotation, parent.clone()),
     };
 
     let content = crate::crypto::item::decrypt_content(&key, &revision)?;
@@ -400,7 +398,7 @@ fn parent_key(
     folders: &HashMap<FolderId, FolderKey>,
     revision: &ItemRevision,
 ) -> Result<EncryptionKey> {
-    match revision.folder_id() {
+    match revision.folder_id.as_ref() {
         Some(folder) => folders
             .get(folder)
             .map(|key| key.key().clone())
@@ -409,11 +407,11 @@ fn parent_key(
                 folder: folder.clone(),
             }),
         None => keys
-            .get(revision.key_rotation())
+            .get(revision.key_rotation)
             .map(|key| key.key().clone())
             .ok_or_else(|| Error::MissingShareKey {
                 share: share.clone(),
-                rotation: revision.key_rotation(),
+                rotation: revision.key_rotation,
             }),
     }
 }

@@ -7,26 +7,19 @@ use crate::photo_properties::PhotoTag;
 use crate::thumbnail::ThumbnailType;
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct CreateFileRequest<'a> {
-    #[serde(rename = "Name")]
     pub(super) name: &'a str,
-    #[serde(rename = "Hash")]
     pub(super) hash: &'a str,
     #[serde(rename = "MIMEType")]
     pub(super) media_type: &'a str,
     #[serde(rename = "ParentLinkID")]
     pub(super) parent_link_id: &'a LinkId,
-    #[serde(rename = "NodeKey")]
     pub(super) node_key: &'a str,
-    #[serde(rename = "NodePassphrase")]
     pub(super) node_passphrase: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
     pub(super) node_passphrase_signature: &'a str,
-    #[serde(rename = "ContentKeyPacket")]
     pub(super) content_key_packet: &'a str,
-    #[serde(rename = "ContentKeyPacketSignature")]
     pub(super) content_key_packet_signature: &'a str,
-    #[serde(rename = "SignatureAddress")]
     pub(super) signature_address: &'a str,
     #[serde(rename = "ClientUID")]
     pub(super) client_uid: Option<&'a str>,
@@ -49,26 +42,22 @@ pub(super) struct BlocksRequest<'a> {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct ThumbnailRequest {
     #[serde(rename = "Type")]
     pub(super) kind: i32,
-    #[serde(rename = "Size")]
     pub(super) size: u64,
-    #[serde(rename = "Hash")]
     pub(super) hash: String,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct BlockRequest<'a> {
-    #[serde(rename = "Index")]
     pub(super) index: u32,
-    #[serde(rename = "Size")]
     pub(super) size: u64,
-    #[serde(rename = "Hash")]
     pub(super) hash: String,
     #[serde(rename = "EncSignature")]
     pub(super) encrypted_signature: &'a str,
-    #[serde(rename = "Verifier")]
     pub(super) verifier: VerifierToken,
 }
 
@@ -79,30 +68,25 @@ pub(super) struct VerifierToken {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct CommitRequest<'a> {
-    #[serde(rename = "ManifestSignature")]
     pub(super) manifest_signature: &'a str,
-    #[serde(rename = "SignatureAddress")]
     pub(super) signature_address: &'a str,
     #[serde(rename = "XAttr")]
     pub(super) extended_attributes: &'a str,
-    #[serde(rename = "ChecksumVerified")]
     pub(super) checksum_verified: bool,
-    #[serde(rename = "Photo")]
     pub(super) photo: Option<PhotoCommit<'a>>,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct PhotoCommit<'a> {
-    #[serde(rename = "CaptureTime", with = "rikka_proton_api::unix_seconds")]
+    #[serde(with = "rikka_proton_api::unix_seconds")]
     pub(super) capture_time: Timestamp,
-    #[serde(rename = "ContentHash")]
     pub(super) content_hash: String,
     #[serde(rename = "MainPhotoLinkID")]
     pub(super) main_photo_link_id: Option<&'a LinkId>,
-    #[serde(rename = "Exif")]
     pub(super) exif: Option<&'a str>,
-    #[serde(rename = "Tags")]
     pub(super) tags: &'a [PhotoTag],
 }
 
@@ -129,20 +113,22 @@ pub(super) struct VerificationResponse {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct BlocksResponse {
-    #[serde(rename = "UploadLinks", default)]
+    #[serde(default)]
     pub(super) upload_links: Vec<UploadLink>,
-    #[serde(rename = "ThumbnailLinks", default)]
+    #[serde(default)]
     pub(super) thumbnail_links: Vec<UploadLink>,
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct UploadLink {
-    #[serde(rename = "Index", default)]
+    #[serde(default)]
     pub(super) index: Option<u32>,
-    #[serde(rename = "ThumbnailType", default)]
+    #[serde(default)]
     pub(super) thumbnail_type: Option<ThumbnailType>,
-    #[serde(rename = "Token", default)]
+    #[serde(default)]
     pub(super) token: String,
     #[serde(rename = "BareURL", default)]
     pub(super) bare_url: String,

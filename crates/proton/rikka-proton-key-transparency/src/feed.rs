@@ -1,8 +1,7 @@
-use rikka_proton_account::{Feed, FeedError, FeedFuture, Poll};
+use rikka_proton_account::{Feed, FeedFuture, Poll};
 
 use crate::audit::AuditReport;
 use crate::client::KeyTransparency;
-use crate::error::Error;
 
 impl Feed for KeyTransparency {
     type Change = Box<AuditReport>;
@@ -22,11 +21,5 @@ impl Feed for KeyTransparency {
             poll.emit(Box::new(report));
             Ok(())
         })
-    }
-}
-
-impl From<Error> for FeedError {
-    fn from(error: Error) -> FeedError {
-        FeedError::new(error, Error::api)
     }
 }

@@ -101,7 +101,7 @@ impl KeyTransparency {
         {
             self.upload_verified_epoch(
                 &address.id,
-                VerifiedEpoch::new(epoch.id(), last.revision, signed_at),
+                VerifiedEpoch::new(epoch.id, last.revision, signed_at),
                 user_key,
             )
             .await?;
@@ -121,7 +121,7 @@ impl KeyTransparency {
         let history = routes::signed_key_lists(self.api(), verified_revision, identifier).await?;
         let last_included = history
             .iter()
-            .filter(|list| list.min_epoch_id().is_some_and(|id| id <= epoch.id()))
+            .filter(|list| list.min_epoch_id().is_some_and(|id| id <= epoch.id))
             .map(SignedKeyList::revision)
             .max()
             .unwrap_or(verified_revision)
@@ -133,7 +133,7 @@ impl KeyTransparency {
         let auditor = History {
             realm: self.realm().clone(),
             pgp: *self.pgp(),
-            tree_hash: epoch.tree_hash().to_owned(),
+            tree_hash: epoch.tree_hash.to_owned(),
             identifier: identifier.clone(),
             verification_keys: verification_keys.to_vec(),
             now: self.now(),
@@ -173,7 +173,7 @@ impl KeyTransparency {
             return Err(Failure::SignatureTimesNotIncreasing.into());
         }
         let next_proof = proofs.last().ok_or(Failure::IncompleteSignedKeyList)?;
-        next_proof.verify_absence(self.realm(), epoch.tree_hash(), identifier, next)?;
+        next_proof.verify_absence(self.realm(), &epoch.tree_hash, identifier, next)?;
         Ok(revisions)
     }
 
@@ -237,18 +237,18 @@ impl KeyTransparency {
         current: &SignedKeyList,
         user_key: &PrivateKey,
     ) -> Result<bool> {
-        if verified.epoch_id() == epoch.id() {
+        if verified.epoch_id() == epoch.id {
             return Ok(true);
         }
         if verified.revision() != current.revision() {
             return Ok(false);
         }
         let next = current.revision().saturating_add(1);
-        let proof = routes::proof(self.api(), epoch.id(), identifier, next).await?;
-        proof.verify_absence(self.realm(), epoch.tree_hash(), identifier, next)?;
+        let proof = routes::proof(self.api(), epoch.id, identifier, next).await?;
+        proof.verify_absence(self.realm(), &epoch.tree_hash, identifier, next)?;
         self.upload_verified_epoch(
             &address.id,
-            VerifiedEpoch::new(epoch.id(), verified.revision(), verified.signed_at()),
+            VerifiedEpoch::new(epoch.id, verified.revision(), verified.signed_at()),
             user_key,
         )
         .await?;
@@ -263,10 +263,10 @@ impl KeyTransparency {
         let identifier = Identifier::address(&address.email)?;
         let current = address.signed_key_list.as_ref();
         let revision = current.map_or(1, SignedKeyList::revision);
-        let proof = routes::proof(self.api(), epoch.id(), &identifier, revision).await?;
+        let proof = routes::proof(self.api(), epoch.id, &identifier, revision).await?;
 
         let Some(current) = current else {
-            proof.verify_absence_of_all(self.realm(), epoch.tree_hash(), &identifier)?;
+            proof.verify_absence_of_all(self.realm(), &epoch.tree_hash, &identifier)?;
             return Ok(());
         };
         let token = current
@@ -283,11 +283,11 @@ impl KeyTransparency {
             );
             return Ok(());
         }
-        proof.verify_obsolescence(self.realm(), epoch.tree_hash(), &identifier, current)?;
+        proof.verify_obsolescence(self.realm(), &epoch.tree_hash, &identifier, current)?;
 
         let next = revision.saturating_add(1);
-        let next_proof = routes::proof(self.api(), epoch.id(), &identifier, next).await?;
-        next_proof.verify_absence(self.realm(), epoch.tree_hash(), &identifier, next)?;
+        let next_proof = routes::proof(self.api(), epoch.id, &identifier, next).await?;
+        next_proof.verify_absence(self.realm(), &epoch.tree_hash, &identifier, next)?;
         Ok(())
     }
 
@@ -298,8 +298,8 @@ impl KeyTransparency {
         own_keys: &[ActiveKey],
     ) -> Result<()> {
         let identifier = Identifier::address(&address.email)?;
-        let proof = routes::proof(self.api(), epoch.id(), &identifier, 1).await?;
-        proof.verify_absence_of_all(self.realm(), epoch.tree_hash(), &identifier)?;
+        let proof = routes::proof(self.api(), epoch.id, &identifier, 1).await?;
+        proof.verify_absence_of_all(self.realm(), &epoch.tree_hash, &identifier)?;
 
         let key_list =
             SignedKeyList::from_active_keys(self.pgp(), own_keys).map_err(|error| match error {

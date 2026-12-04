@@ -43,7 +43,7 @@ fn search_ids(index: &SearchIndex, query: &SearchQuery) -> Vec<String> {
     index
         .search(query)
         .iter()
-        .map(|metadata| metadata.id().to_string())
+        .map(|metadata| metadata.id.to_string())
         .collect()
 }
 

@@ -7,12 +7,10 @@ use crate::error::{Error, Result};
 use crate::key_flags::AddressKeyFlags;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct SignedKeyListItem {
-    #[serde(rename = "Primary")]
     primary: u8,
-    #[serde(rename = "Flags")]
     flags: AddressKeyFlags,
-    #[serde(rename = "Fingerprint")]
     fingerprint: String,
     #[serde(rename = "SHA256Fingerprints")]
     sha256_fingerprints: Vec<String>,

@@ -15,116 +15,47 @@ use crate::photos::timeline::RelatedPhoto;
 #[derive(Debug, Clone, Deserialize)]
 pub struct AlbumSummary {
     #[serde(rename = "LinkID")]
-    link_id: LinkId,
+    pub link_id: LinkId,
     #[serde(rename = "VolumeID")]
-    volume_id: VolumeId,
+    pub volume_id: VolumeId,
     #[serde(rename = "ShareID", default)]
-    share_id: Option<ShareId>,
+    pub share_id: Option<ShareId>,
     #[serde(rename = "CoverLinkID", default)]
-    cover_id: Option<LinkId>,
+    pub cover_id: Option<LinkId>,
     #[serde(rename = "PhotoCount", default)]
-    photo_count: u64,
+    pub photo_count: u64,
     #[serde(
         rename = "LastActivityTime",
         default,
         deserialize_with = "rikka_proton_api::unix_seconds::optional::deserialize"
     )]
-    last_activity_at: Option<Timestamp>,
-}
-
-impl AlbumSummary {
-    #[must_use]
-    pub fn link_id(&self) -> &LinkId {
-        &self.link_id
-    }
-
-    #[must_use]
-    pub fn volume_id(&self) -> &VolumeId {
-        &self.volume_id
-    }
-
-    #[must_use]
-    pub fn share_id(&self) -> Option<&ShareId> {
-        self.share_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn cover_id(&self) -> Option<&LinkId> {
-        self.cover_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn photo_count(&self) -> u64 {
-        self.photo_count
-    }
-
-    #[must_use]
-    pub fn last_activity_at(&self) -> Option<Timestamp> {
-        self.last_activity_at
-    }
+    pub last_activity_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct AlbumPhoto {
     #[serde(rename = "LinkID")]
-    link_id: LinkId,
+    pub link_id: LinkId,
     #[serde(
         rename = "CaptureTime",
         default,
         deserialize_with = "rikka_proton_api::unix_seconds::optional::deserialize"
     )]
-    captured_at: Option<Timestamp>,
+    pub captured_at: Option<Timestamp>,
     #[serde(
         rename = "AddedTime",
         default,
         deserialize_with = "rikka_proton_api::unix_seconds::optional::deserialize"
     )]
-    added_at: Option<Timestamp>,
+    pub added_at: Option<Timestamp>,
     #[serde(rename = "Hash", default)]
-    hash: Option<String>,
+    pub hash: Option<String>,
     #[serde(rename = "ContentHash", default)]
-    content_hash: Option<String>,
+    pub content_hash: Option<String>,
     #[serde(rename = "Tags", default)]
-    tags: Vec<PhotoTag>,
+    pub tags: Vec<PhotoTag>,
     #[serde(rename = "RelatedPhotos", default)]
-    related: Vec<RelatedPhoto>,
-}
-
-impl AlbumPhoto {
-    #[must_use]
-    pub fn link_id(&self) -> &LinkId {
-        &self.link_id
-    }
-
-    #[must_use]
-    pub fn captured_at(&self) -> Option<Timestamp> {
-        self.captured_at
-    }
-
-    #[must_use]
-    pub fn added_at(&self) -> Option<Timestamp> {
-        self.added_at
-    }
-
-    #[must_use]
-    pub fn hash(&self) -> Option<&str> {
-        self.hash.as_deref()
-    }
-
-    #[must_use]
-    pub fn content_hash(&self) -> Option<&str> {
-        self.content_hash.as_deref()
-    }
-
-    #[must_use]
-    pub fn tags(&self) -> &[PhotoTag] {
-        &self.tags
-    }
-
-    #[must_use]
-    pub fn related(&self) -> &[RelatedPhoto] {
-        &self.related
-    }
+    pub related: Vec<RelatedPhoto>,
 }
 
 impl DriveClient {
@@ -195,28 +126,21 @@ pub(super) fn match_outcomes<'a>(
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct CreateAlbumRequest<'a> {
-    #[serde(rename = "Locked")]
     locked: bool,
-    #[serde(rename = "Link")]
     link: NewAlbumLink<'a>,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct NewAlbumLink<'a> {
-    #[serde(rename = "Name")]
     name: &'a str,
-    #[serde(rename = "Hash")]
     hash: &'a str,
-    #[serde(rename = "NodeKey")]
     node_key: &'a str,
-    #[serde(rename = "NodePassphrase")]
     node_passphrase: &'a str,
-    #[serde(rename = "NodePassphraseSignature")]
     node_passphrase_signature: &'a str,
-    #[serde(rename = "SignatureEmail")]
     signature_email: &'a str,
-    #[serde(rename = "NodeHashKey")]
     node_hash_key: &'a str,
     #[serde(rename = "XAttr")]
     extended_attributes: Option<&'a str>,

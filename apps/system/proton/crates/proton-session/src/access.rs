@@ -2,7 +2,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rikka_proton_account::{AccountKeys, LoginOutcome};
+use rikka_proton_account::{AccountKeys, ApiFailure, LoginOutcome};
 use rikka_proton_api::{Environment, offload};
 use rikka_proton_client::{Proton, Renewal, Session};
 
@@ -257,8 +257,9 @@ pub enum Resumed {
 
 fn account_name(keys: &AccountKeys) -> String {
     let user = keys.user();
-    user.name()
-        .or_else(|| user.email())
+    user.name
+        .as_deref()
+        .or(user.email.as_deref())
         .unwrap_or_default()
         .to_owned()
 }

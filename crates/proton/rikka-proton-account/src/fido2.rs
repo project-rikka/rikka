@@ -14,44 +14,24 @@ pub(crate) fn account_origin(rp_id: &str) -> String {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Fido2Info {
-    #[serde(
-        rename = "AuthenticationOptions",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    authentication_options: Option<AuthenticationOptions>,
-    #[serde(rename = "RegisteredKeys", default)]
-    registered_keys: Vec<RegisteredKey>,
-}
-
-impl Fido2Info {
-    #[must_use]
-    pub fn authentication_options(&self) -> Option<&AuthenticationOptions> {
-        self.authentication_options.as_ref()
-    }
-
-    #[must_use]
-    pub fn registered_keys(&self) -> &[RegisteredKey] {
-        &self.registered_keys
-    }
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authentication_options: Option<AuthenticationOptions>,
+    #[serde(default)]
+    pub registered_keys: Vec<RegisteredKey>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthenticationOptions {
     #[serde(rename = "publicKey")]
-    public_key: PublicKeyCredentialRequestOptions,
+    pub public_key: PublicKeyCredentialRequestOptions,
 }
 
 impl AuthenticationOptions {
     #[must_use]
     pub fn new(public_key: PublicKeyCredentialRequestOptions) -> AuthenticationOptions {
         AuthenticationOptions { public_key }
-    }
-
-    #[must_use]
-    pub fn public_key(&self) -> &PublicKeyCredentialRequestOptions {
-        &self.public_key
     }
 
     #[must_use]
@@ -91,30 +71,18 @@ impl AuthenticationOptions {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PublicKeyCredentialRequestOptions {
-    #[serde(rename = "challenge")]
     challenge: Vec<u8>,
-    #[serde(rename = "timeout", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     timeout: Option<u64>,
     #[serde(rename = "rpId", default, skip_serializing_if = "Option::is_none")]
     relying_party: Option<String>,
-    #[serde(
-        rename = "allowCredentials",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     allow_credentials: Option<Vec<PublicKeyCredentialDescriptor>>,
-    #[serde(
-        rename = "userVerification",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     user_verification: Option<String>,
-    #[serde(
-        rename = "extensions",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     extensions: Option<Value>,
 }
 
@@ -160,16 +128,12 @@ impl PublicKeyCredentialRequestOptions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PublicKeyCredentialDescriptor {
     #[serde(rename = "type")]
     credential_type: String,
-    #[serde(rename = "id")]
     id: Vec<u8>,
-    #[serde(
-        rename = "transports",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transports: Option<Vec<String>>,
 }
 
@@ -191,33 +155,17 @@ impl PublicKeyCredentialDescriptor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct RegisteredKey {
-    #[serde(rename = "AttestationFormat")]
-    attestation_format: String,
+    pub attestation_format: String,
     #[serde(rename = "CredentialID")]
-    credential_id: Vec<u8>,
-    #[serde(rename = "Name")]
-    name: String,
-    #[serde(rename = "Flags", default)]
-    flags: i32,
+    pub credential_id: Vec<u8>,
+    pub name: String,
+    #[serde(default)]
+    pub flags: i32,
 }
 
 impl RegisteredKey {
-    #[must_use]
-    pub fn attestation_format(&self) -> &str {
-        &self.attestation_format
-    }
-
-    #[must_use]
-    pub fn credential_id(&self) -> &[u8] {
-        &self.credential_id
-    }
-
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
     #[must_use]
     pub fn is_compromised(&self) -> bool {
         self.flags & FLAG_COMPROMISED != 0
@@ -226,14 +174,11 @@ impl RegisteredKey {
 
 #[must_use]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Fido2Assertion {
-    #[serde(rename = "AuthenticationOptions")]
     authentication_options: AuthenticationOptions,
-    #[serde(rename = "ClientData")]
     client_data: String,
-    #[serde(rename = "AuthenticatorData")]
     authenticator_data: String,
-    #[serde(rename = "Signature")]
     signature: String,
     #[serde(rename = "CredentialID")]
     credential_id: Vec<u8>,

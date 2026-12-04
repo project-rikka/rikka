@@ -10,7 +10,7 @@ const UID: &str = "UID";
 
 #[must_use]
 pub fn decrypt_cards(pgp: &Pgp, cards: &[ContactCard], keys: &KeyRing) -> DecryptedContact {
-    let mut verified = cards.iter().any(|card| card.kind().is_signed());
+    let mut verified = cards.iter().any(|card| card.kind.is_signed());
     let mut parsed = Vec::with_capacity(cards.len());
     let mut problems = Vec::new();
 
@@ -20,25 +20,25 @@ pub fn decrypt_cards(pgp: &Pgp, cards: &[ContactCard], keys: &KeyRing) -> Decryp
                 if let Some(status) = status.filter(|status| !status.is_valid()) {
                     verified = false;
                     problems.push(CardProblem::NotVerified {
-                        card: card.kind(),
+                        card: card.kind,
                         status,
                     });
                 }
                 match VCard::parse(&text) {
                     Ok(mut vcard) => {
-                        if card.kind().is_encrypted() {
+                        if card.kind.is_encrypted() {
                             vcard.remove_named(UID);
                         }
                         parsed.push(vcard);
                     }
                     Err(error) => problems.push(CardProblem::Unreadable {
-                        card: card.kind(),
+                        card: card.kind,
                         reason: error.to_string(),
                     }),
                 }
             }
             Err(problem) => {
-                if card.kind().is_signed() {
+                if card.kind.is_signed() {
                     verified = false;
                 }
                 problems.push(problem);
@@ -54,23 +54,23 @@ fn read_card(
     card: &ContactCard,
     keys: &KeyRing,
 ) -> Result<(String, Option<SignatureStatus>), CardProblem> {
-    match card.kind() {
-        CardType::Clear => Ok((card.data().to_owned(), None)),
+    match card.kind {
+        CardType::Clear => Ok((card.data.to_owned(), None)),
         CardType::Signed => {
-            let status = match card.signature() {
+            let status = match card.signature.as_deref() {
                 Some(signature) => pgp
                     .verify()
                     .with_ring(keys)
                     .as_utf8()
-                    .detached(strip_trailing_spaces(card.data()), signature),
+                    .detached(strip_trailing_spaces(&card.data), signature),
                 None => SignatureStatus::Missing,
             };
-            Ok((card.data().to_owned(), Some(status)))
+            Ok((card.data.to_owned(), Some(status)))
         }
         CardType::Encrypted => Ok((decrypted(pgp, card, keys)?, None)),
         CardType::EncryptedAndSigned => {
             let text = decrypted(pgp, card, keys)?;
-            let status = match card.signature() {
+            let status = match card.signature.as_deref() {
                 Some(signature) => pgp
                     .verify()
                     .with_ring(keys)
@@ -89,13 +89,13 @@ fn decrypted(pgp: &Pgp, card: &ContactCard, keys: &KeyRing) -> Result<String, Ca
         .decrypt()
         .with_ring(keys)
         .as_utf8()
-        .message(card.data())
+        .message(&card.data)
         .map_err(|error| CardProblem::NotDecrypted {
-            card: card.kind(),
+            card: card.kind,
             reason: error.to_string(),
         })?;
     String::from_utf8(plaintext.into_data()).map_err(|error| CardProblem::Unreadable {
-        card: card.kind(),
+        card: card.kind,
         reason: error.to_string(),
     })
 }

@@ -34,12 +34,12 @@ impl PassFolder {
 
     #[must_use]
     pub fn id(&self) -> &FolderId {
-        self.response.folder_id()
+        &self.response.folder_id
     }
 
     #[must_use]
     pub fn parent_id(&self) -> Option<&FolderId> {
-        self.response.parent_folder_id()
+        self.response.parent_folder_id.as_ref()
     }
 
     #[must_use]
@@ -49,7 +49,7 @@ impl PassFolder {
 
     #[must_use]
     pub fn key_rotation(&self) -> i64 {
-        self.response.key_rotation()
+        self.response.key_rotation
     }
 
     #[must_use]

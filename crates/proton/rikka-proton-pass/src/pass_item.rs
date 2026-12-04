@@ -36,12 +36,12 @@ impl PassItem {
 
     #[must_use]
     pub fn id(&self) -> &ItemId {
-        self.revision.item_id()
+        &self.revision.item_id
     }
 
     #[must_use]
     pub fn revision(&self) -> i64 {
-        self.revision.revision()
+        self.revision.revision
     }
 
     #[must_use]
@@ -66,27 +66,27 @@ impl PassItem {
 
     #[must_use]
     pub fn state(&self) -> ItemState {
-        self.revision.state()
+        self.revision.state
     }
 
     #[must_use]
     pub fn folder_id(&self) -> Option<&FolderId> {
-        self.revision.folder_id()
+        self.revision.folder_id.as_ref()
     }
 
     #[must_use]
     pub fn alias_email(&self) -> Option<&str> {
-        self.revision.alias_email()
+        self.revision.alias_email.as_deref()
     }
 
     #[must_use]
     pub fn is_pinned(&self) -> bool {
-        self.revision.is_pinned()
+        self.revision.pinned
     }
 
     #[must_use]
     pub fn flags(&self) -> ItemFlags {
-        ItemFlags::new(self.revision.flags())
+        ItemFlags::new(self.revision.flags)
     }
 
     #[must_use]

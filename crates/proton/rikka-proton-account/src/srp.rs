@@ -9,7 +9,7 @@ pub(crate) async fn proofs(
     username: &str,
     password: &Secret,
 ) -> Result<SrpProofs> {
-    let challenge = info.challenge().clone();
+    let challenge = info.challenge.clone();
     let username = username.to_owned();
     let password = password.clone();
 

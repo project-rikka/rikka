@@ -45,18 +45,18 @@ pub struct FolderAccess {
 impl FolderAccess {
     #[must_use]
     pub fn from_access(access: &UserAccess) -> FolderAccess {
-        let plan = access.plan();
+        let plan = &access.plan;
         let limit = |value: Option<i64>, fallback: usize| {
             value
                 .and_then(|value| usize::try_from(value).ok())
                 .unwrap_or(fallback)
         };
         FolderAccess {
-            allowed: plan.allows_folders(),
+            allowed: plan.folder_allowed,
             limits: FolderLimits {
-                count: limit(plan.folder_max_count(), FALLBACK_COUNT),
-                children: limit(plan.folder_max_children(), FALLBACK_CHILDREN),
-                depth: limit(plan.folder_max_depth(), FALLBACK_DEPTH),
+                count: limit(plan.folder_max_count, FALLBACK_COUNT),
+                children: limit(plan.folder_max_children, FALLBACK_CHILDREN),
+                depth: limit(plan.folder_max_depth, FALLBACK_DEPTH),
             },
         }
     }

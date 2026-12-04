@@ -190,10 +190,10 @@ async fn admin_opens_group_key_via_organization() {
 
     let pending = fixture.client.group_invites().await.unwrap();
     assert_eq!(
-        pending[0].vault().map(|vault| vault.name.as_str()),
+        pending[0].vault.as_ref().map(|vault| vault.name.as_str()),
         Some("Team vault")
     );
-    assert!(!pending[0].is_group_owner());
+    assert!(!pending[0].response.group_owner);
 
     fixture
         .client
@@ -224,7 +224,7 @@ async fn rejects_unsigned_organization_token() {
         let AdminFixture { fixture, .. } = admin_fixture(signer, context, false).await;
 
         let pending = fixture.client.group_invites().await.unwrap();
-        assert!(pending[0].vault().is_none());
+        assert!(pending[0].vault.is_none());
 
         let error = fixture
             .client

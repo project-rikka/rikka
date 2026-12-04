@@ -30,37 +30,17 @@ impl fmt::Display for ProofKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Proof {
     #[serde(rename = "Type")]
-    kind: ProofKind,
-    #[serde(rename = "Neighbors")]
-    neighbors: Vec<Option<String>>,
-    #[serde(rename = "Verifier")]
-    verifier: String,
-    #[serde(
-        rename = "ObsolescenceToken",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    obsolescence_token: Option<String>,
+    pub kind: ProofKind,
+    pub neighbors: Vec<Option<String>>,
+    pub verifier: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub obsolescence_token: Option<String>,
 }
 
 impl Proof {
-    #[must_use]
-    pub fn kind(&self) -> ProofKind {
-        self.kind
-    }
-
-    #[must_use]
-    pub fn neighbors(&self) -> &[Option<String>] {
-        &self.neighbors
-    }
-
-    #[must_use]
-    pub fn verifier(&self) -> &str {
-        &self.verifier
-    }
-
     pub fn verify_absence(
         &self,
         realm: &Realm,

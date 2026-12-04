@@ -184,7 +184,7 @@ impl DriveClient {
             let mut related: Vec<LinkId> = item
                 .photo
                 .photo()
-                .map(|photo| photo.related_ids().to_vec())
+                .map(|photo| photo.related_ids.to_vec())
                 .unwrap_or_default();
             related.extend(item.extra.iter().cloned());
             related.retain(|id| id != item.photo.id());

@@ -68,9 +68,9 @@ impl OpenedItem {
             note: item.note().unwrap_or_default().to_owned(),
             pinned: item.is_pinned(),
             trashed: item.state() == ItemState::Trashed,
-            created: item.response().create_time(),
-            modified: item.response().modify_time(),
-            used: item.response().last_use_time().unwrap_or_default(),
+            created: item.response().create_time,
+            modified: item.response().modify_time,
+            used: item.response().last_use_time.unwrap_or_default(),
             email: login
                 .map(|login| login.item_email.clone())
                 .unwrap_or_default(),

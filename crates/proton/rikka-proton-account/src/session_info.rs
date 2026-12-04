@@ -8,30 +8,21 @@ use crate::password_mode::PasswordMode;
 use crate::second_factor::SecondFactorInfo;
 
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct SessionInfo {
     #[serde(rename = "UID")]
     uid: String,
     #[serde(rename = "UserID", default, skip_serializing_if = "Option::is_none")]
     user_id: Option<UserId>,
-    #[serde(rename = "AccessToken")]
     access_token: String,
-    #[serde(rename = "RefreshToken")]
     refresh_token: String,
-    #[serde(rename = "TokenType", default)]
+    #[serde(default)]
     token_type: String,
-    #[serde(
-        rename = "Scopes",
-        default,
-        deserialize_with = "rikka_proton_api::scopes::deserialize"
-    )]
+    #[serde(default, deserialize_with = "rikka_proton_api::scopes::deserialize")]
     scopes: Vec<String>,
-    #[serde(
-        rename = "ServerProof",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     server_proof: Option<String>,
-    #[serde(rename = "PasswordMode", default)]
+    #[serde(default)]
     password_mode: PasswordMode,
     #[serde(rename = "2FA", default, skip_serializing_if = "Option::is_none")]
     second_factor: Option<SecondFactorInfo>,
@@ -40,7 +31,6 @@ pub struct SessionInfo {
     #[serde(rename = "LocalID", default, skip_serializing_if = "Option::is_none")]
     local_id: Option<i32>,
     #[serde(
-        rename = "TemporaryPassword",
         default,
         with = "rikka_proton_api::flag::optional",
         skip_serializing_if = "Option::is_none"

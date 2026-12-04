@@ -66,11 +66,11 @@ async fn discover_root(client: &DriveClient) -> Result<(ShareKeys, Folder)> {
     let volumes = client.volumes().await?;
     let volume = volumes
         .iter()
-        .find(|volume| volume.is_active() && volume.kind() == VolumeType::Regular)
+        .find(|volume| volume.is_active() && volume.kind == VolumeType::Regular)
         .or_else(|| volumes.iter().find(|volume| volume.is_active()))
         .ok_or(Error::NoVolume)?;
 
-    let share = client.open_share(volume.share().id()).await?;
+    let share = client.open_share(&volume.share.id).await?;
     let root = client.root(&share).await?;
 
     Ok((share, root))

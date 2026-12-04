@@ -20,49 +20,26 @@ change!(
 change!(GroupChange, GroupId, group, ContactGroup, "Label");
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ContactEvents {
     #[serde(rename = "EventID", default)]
-    id: EventId,
-    #[serde(rename = "Refresh", default)]
-    refresh: Refresh,
-    #[serde(
-        rename = "More",
-        default,
-        deserialize_with = "rikka_proton_api::flag::deserialize"
-    )]
-    more: bool,
-    #[serde(rename = "Contacts", default)]
-    contacts: Vec<ContactChange>,
-    #[serde(rename = "ContactEmails", default)]
-    contact_emails: Vec<ContactEmailChange>,
-    #[serde(rename = "Labels", default)]
-    labels: Vec<GroupChange>,
+    pub id: EventId,
+    #[serde(default)]
+    pub refresh: Refresh,
+    #[serde(default, deserialize_with = "rikka_proton_api::flag::deserialize")]
+    pub more: bool,
+    #[serde(default)]
+    pub contacts: Vec<ContactChange>,
+    #[serde(default)]
+    pub contact_emails: Vec<ContactEmailChange>,
+    #[serde(default)]
+    pub labels: Vec<GroupChange>,
 }
 
 impl ContactEvents {
     #[must_use]
-    pub fn id(&self) -> &EventId {
-        &self.id
-    }
-
-    #[must_use]
-    pub fn has_more(&self) -> bool {
-        self.more
-    }
-
-    #[must_use]
     pub fn needs_reload(&self) -> bool {
         self.refresh.includes_contacts()
-    }
-
-    #[must_use]
-    pub fn contacts(&self) -> &[ContactChange] {
-        &self.contacts
-    }
-
-    #[must_use]
-    pub fn contact_emails(&self) -> &[ContactEmailChange] {
-        &self.contact_emails
     }
 
     pub fn groups(&self) -> impl Iterator<Item = &GroupChange> {
@@ -130,15 +107,15 @@ impl ContactBook {
         ContactBook {
             contacts: contacts
                 .into_iter()
-                .map(|contact| (contact.id().clone(), contact))
+                .map(|contact| (contact.id.clone(), contact))
                 .collect(),
             emails: emails
                 .into_iter()
-                .map(|email| (email.id().clone(), email))
+                .map(|email| (email.id.clone(), email))
                 .collect(),
             groups: groups
                 .into_iter()
-                .map(|group| (group.id().clone(), group))
+                .map(|group| (group.id.clone(), group))
                 .collect(),
             stale: false,
         }
@@ -174,16 +151,16 @@ impl ContactBook {
 
 impl ContactModel for ContactBook {
     fn put_contact(&mut self, contact: Contact) {
-        self.contacts.insert(contact.id().clone(), contact);
+        self.contacts.insert(contact.id.clone(), contact);
     }
 
     fn remove_contact(&mut self, id: &ContactId) {
         self.contacts.remove(id);
-        self.emails.retain(|_, email| email.contact_id() != id);
+        self.emails.retain(|_, email| &email.contact_id != id);
     }
 
     fn put_email(&mut self, email: ContactEmail) {
-        self.emails.insert(email.id().clone(), email);
+        self.emails.insert(email.id.clone(), email);
     }
 
     fn remove_email(&mut self, id: &ContactEmailId) {
@@ -191,7 +168,7 @@ impl ContactModel for ContactBook {
     }
 
     fn put_group(&mut self, group: ContactGroup) {
-        self.groups.insert(group.id().clone(), group);
+        self.groups.insert(group.id.clone(), group);
     }
 
     fn remove_group(&mut self, id: &GroupId) {

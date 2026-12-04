@@ -7,38 +7,19 @@ use crate::key_list::SignedKeyListItem;
 use crate::signed_key_list::{SignedKeyList, SignedKeyListCheck};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct PublishedKey {
     #[serde(rename = "PublicKey")]
-    armored: String,
-    #[serde(rename = "Flags", default)]
-    flags: i32,
-    #[serde(rename = "Primary", default, with = "rikka_proton_api::flag")]
-    primary: bool,
-    #[serde(rename = "Source", default, skip_serializing_if = "Option::is_none")]
-    source: Option<i32>,
+    pub armored: String,
+    #[serde(default)]
+    pub flags: i32,
+    #[serde(default, with = "rikka_proton_api::flag")]
+    pub primary: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<i32>,
 }
 
 impl PublishedKey {
-    #[must_use]
-    pub fn armored(&self) -> &str {
-        &self.armored
-    }
-
-    #[must_use]
-    pub fn flags(&self) -> i32 {
-        self.flags
-    }
-
-    #[must_use]
-    pub fn is_primary(&self) -> bool {
-        self.primary
-    }
-
-    #[must_use]
-    pub fn source(&self) -> Option<i32> {
-        self.source
-    }
-
     #[must_use]
     pub fn can_encrypt(&self) -> bool {
         AddressKeyFlags::from_bits(self.flags).can_encrypt()
@@ -62,34 +43,21 @@ impl PublishedKey {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct PublishedKeys {
-    #[serde(rename = "Keys", default)]
-    keys: Vec<PublishedKey>,
-    #[serde(
-        rename = "SignedKeyList",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    signed_key_list: Option<SignedKeyList>,
+    #[serde(default)]
+    pub keys: Vec<PublishedKey>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_key_list: Option<SignedKeyList>,
 }
 
 impl PublishedKeys {
     #[must_use]
-    pub fn keys(&self) -> &[PublishedKey] {
-        &self.keys
-    }
-
-    #[must_use]
     pub fn primary(&self) -> Option<&PublishedKey> {
         self.keys
             .iter()
-            .find(|key| key.is_primary())
+            .find(|key| key.primary)
             .or_else(|| self.keys.first())
-    }
-
-    #[must_use]
-    pub fn signed_key_list(&self) -> Option<&SignedKeyList> {
-        self.signed_key_list.as_ref()
     }
 
     #[must_use]
@@ -119,22 +87,19 @@ impl PublishedKeys {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct PublicKeys {
-    #[serde(rename = "Address", default)]
+    #[serde(default)]
     address: PublishedKeys,
-    #[serde(rename = "CatchAll", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     catch_all: Option<PublishedKeys>,
-    #[serde(
-        rename = "Unverified",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     unverified: Option<PublishedKeys>,
-    #[serde(rename = "Warnings", default)]
+    #[serde(default)]
     warnings: Vec<String>,
     #[serde(rename = "ProtonMX", default)]
     proton_mx: bool,
-    #[serde(rename = "IsProton", default)]
+    #[serde(default)]
     is_proton: i32,
 }
 

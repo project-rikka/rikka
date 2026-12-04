@@ -121,7 +121,7 @@ async fn core_events_update_caches_and_resume() {
     let Change::Product(Product::Mail(event)) = mail else {
         unreachable!()
     };
-    assert_eq!(event.messages()[0].id(), &MessageId::from("m1"));
+    assert_eq!(event.messages[0].id(), &MessageId::from("m1"));
     let contacts = next_matching(&mut watch, |change| {
         matches!(change, Change::Product(Product::Contacts(_)))
     })
@@ -129,7 +129,7 @@ async fn core_events_update_caches_and_resume() {
     let Change::Product(Product::Contacts(events)) = contacts else {
         unreachable!()
     };
-    assert_eq!(events.contacts().len(), 1);
+    assert_eq!(events.contacts.len(), 1);
     assert!(
         products
             .mail

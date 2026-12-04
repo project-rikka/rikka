@@ -141,7 +141,7 @@ impl MailClient {
             .list()
             .await?
             .into_iter()
-            .find(|label| label.id() == id)
+            .find(|label| &label.id == id)
             .ok_or_else(|| Error::NoSuchLabel(id.clone()))
     }
 
@@ -160,7 +160,7 @@ impl MailClient {
             cache.put(
                 &cached::MESSAGES,
                 response.id().as_str(),
-                response.metadata().clone(),
+                response.metadata.clone(),
             );
         }
         Ok(response)
@@ -189,11 +189,11 @@ impl MailClient {
             let mut batch = cache.batch();
             batch.put(
                 &cached::CONVERSATIONS,
-                response.conversation.id().as_str(),
+                response.conversation.id.as_str(),
                 response.conversation.clone(),
             );
             for message in &response.messages {
-                batch.put(&cached::MESSAGES, message.id().as_str(), message.clone());
+                batch.put(&cached::MESSAGES, message.id.as_str(), message.clone());
             }
             batch.commit();
         }
@@ -382,9 +382,9 @@ impl MailClient {
             .decrypt()
             .with_keys(keys.clone())
             .verified_by_keys(verifiers.to_vec())
-            .message(message.body())?;
+            .message(&message.body)?;
 
-        let mime = message.mime_type().is_mime().then(|| {
+        let mime = message.mime_type.is_mime().then(|| {
             MimeDecryptor::new(self.pgp(), Secret::Keys(&keys), verifiers)
                 .parse(decrypted_message.data())
         });
@@ -438,9 +438,9 @@ impl MailClient {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct ConversationResponse {
-    #[serde(rename = "Conversation")]
     conversation: Conversation,
-    #[serde(rename = "Messages", default)]
+    #[serde(default)]
     messages: Vec<MessageMetadata>,
 }

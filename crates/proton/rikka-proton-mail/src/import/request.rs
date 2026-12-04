@@ -74,10 +74,11 @@ impl fmt::Debug for ImportMessage {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ImportOutcome {
-    #[serde(rename = "Code", default)]
+    #[serde(default)]
     code: Option<ResponseCode>,
-    #[serde(rename = "Error", default)]
+    #[serde(default)]
     error: Option<String>,
     #[serde(rename = "MessageID", default)]
     message_id: Option<MessageId>,
@@ -253,9 +254,10 @@ struct Metadata<'a> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct NamedImport {
-    #[serde(rename = "Name", default)]
+    #[serde(default)]
     name: String,
-    #[serde(rename = "Response", default)]
+    #[serde(default)]
     response: ImportOutcome,
 }

@@ -52,7 +52,7 @@ impl PassClient {
         }
 
         let groups = self.groups().await?;
-        let organization = if invites.iter().any(|invite| !invite.is_group_owner()) {
+        let organization = if invites.iter().any(|invite| !invite.group_owner) {
             match self.decrypt_organization_key().await {
                 Err(Error::Api(error)) => return Err(Error::Api(error)),
                 decrypted => Some(decrypted),
@@ -65,25 +65,28 @@ impl PassClient {
         let mut decrypted = Vec::with_capacity(invites.len());
 
         for invite in invites {
-            let Some(data) = invite.vault_data() else {
-                decrypted.push(PendingGroupInvite::new(invite, None));
+            let Some(data) = invite.vault_data.as_ref() else {
+                decrypted.push(PendingGroupInvite {
+                    response: invite,
+                    vault: None,
+                });
                 continue;
             };
             let Some(key) = invite
-                .keys()
+                .keys
                 .iter()
-                .find(|key| key.rotation() == data.content_key_rotation())
+                .find(|key| key.rotation == data.content_key_rotation)
                 .cloned()
             else {
-                tracing::warn!(token = %invite.token(), "group invite has no content key");
+                tracing::warn!(token = %invite.token, "group invite has no content key");
                 continue;
             };
 
             let Some(unlocker) = self.group_key_unlocker(&invite, organization.as_ref()) else {
                 continue;
             };
-            let Some(keys) = group_keys(&groups, invite.group_id()) else {
-                tracing::warn!(token = %invite.token(), "group invite names unknown group");
+            let Some(keys) = group_keys(&groups, &invite.group_id) else {
+                tracing::warn!(token = %invite.token, "group invite names unknown group");
                 continue;
             };
             let Some(inviter_keys) = self.inviter_keys(&mut inviters, &invite).await? else {
@@ -92,32 +95,38 @@ impl PassClient {
 
             let pgp = *self.pgp();
             let (vault, invite) = rikka_proton_api::offload(move || {
-                let vault = invite.vault_data().map(|data| {
+                let vault = invite.vault_data.as_ref().map(|data| {
                     let group = crate::crypto::group::unlock_group_keys(
                         &pgp,
-                        invite.group_id(),
+                        &invite.group_id,
                         &keys,
                         &unlocker,
                     )?;
                     let decrypted = crate::crypto::invite::decrypt_invite_key(
                         &pgp,
                         &group,
-                        invite.inviter_email(),
+                        &invite.inviter_email,
                         &inviter_keys,
                         &key,
                     )?;
-                    crate::crypto::invite::decrypt_vault(&decrypted, data.content())
+                    crate::crypto::invite::decrypt_vault(&decrypted, &data.content)
                 });
                 (vault, invite)
             })
             .await;
 
             match vault {
-                Some(Ok(vault)) => decrypted.push(PendingGroupInvite::new(invite, Some(vault))),
+                Some(Ok(vault)) => decrypted.push(PendingGroupInvite {
+                    response: invite,
+                    vault: Some(vault),
+                }),
                 Some(Err(error)) => {
-                    tracing::warn!(token = %invite.token(), %error, "failed to open group invite");
+                    tracing::warn!(token = %invite.token, %error, "failed to open group invite");
                 }
-                None => decrypted.push(PendingGroupInvite::new(invite, None)),
+                None => decrypted.push(PendingGroupInvite {
+                    response: invite,
+                    vault: None,
+                }),
             }
         }
 
@@ -129,12 +138,12 @@ impl PassClient {
         invite: &GroupInviteResponse,
         organization: Option<&Result<PrivateKey>>,
     ) -> Option<GroupKeyUnlocker> {
-        match (invite.is_group_owner(), organization) {
+        match (invite.group_owner, organization) {
             (true, _) => Some(GroupKeyUnlocker::Owner(self.keys().clone())),
             (false, Some(Ok(key))) => Some(GroupKeyUnlocker::Administrator(key.clone())),
             (false, Some(Err(error))) => {
                 tracing::warn!(
-                    token = %invite.token(),
+                    token = %invite.token,
                     %error,
                     "group invite requires unavailable organization key"
                 );
@@ -149,16 +158,16 @@ impl PassClient {
         inviters: &mut HashMap<String, Vec<PublicKey>>,
         invite: &GroupInviteResponse,
     ) -> Result<Option<Vec<PublicKey>>> {
-        if let Some(keys) = inviters.get(invite.inviter_email()) {
+        if let Some(keys) = inviters.get(&invite.inviter_email) {
             return Ok(Some(keys.clone()));
         }
-        match self.verifying_keys(invite.inviter_email()).await {
+        match self.verifying_keys(&invite.inviter_email).await {
             Ok(keys) => {
-                inviters.insert(invite.inviter_email().to_owned(), keys.clone());
+                inviters.insert(invite.inviter_email.to_owned(), keys.clone());
                 Ok(Some(keys))
             }
             Err(error @ Error::NoPublicKey { .. }) => {
-                tracing::warn!(token = %invite.token(), %error, "group invite inviter has no keys");
+                tracing::warn!(token = %invite.token, %error, "group invite inviter has no keys");
                 Ok(None)
             }
             Err(error) => Err(error),
@@ -166,24 +175,24 @@ impl PassClient {
     }
 
     pub async fn accept_group_invite(&self, invite: &PendingGroupInvite) -> Result<()> {
-        let response = invite.response();
+        let response = &invite.response;
         let groups = self.groups().await?;
-        let keys = group_keys(&groups, response.group_id()).ok_or_else(|| Error::NoGroup {
-            group: response.group_id().clone(),
+        let keys = group_keys(&groups, &response.group_id).ok_or_else(|| Error::NoGroup {
+            group: response.group_id.clone(),
         })?;
-        let unlocker = if response.is_group_owner() {
+        let unlocker = if response.group_owner {
             GroupKeyUnlocker::Owner(self.keys().clone())
         } else {
             GroupKeyUnlocker::Administrator(self.decrypt_organization_key().await?)
         };
-        let inviter_keys = self.verifying_keys(response.inviter_email()).await?;
+        let inviter_keys = self.verifying_keys(&response.inviter_email).await?;
 
         let pgp = *self.pgp();
         let invite_response = response.clone();
         let sealed = rikka_proton_api::offload(move || {
             let group = crate::crypto::group::unlock_group_keys(
                 &pgp,
-                invite_response.group_id(),
+                &invite_response.group_id,
                 &keys,
                 &unlocker,
             )?;
@@ -191,14 +200,14 @@ impl PassClient {
                 &pgp,
                 &group,
                 &group,
-                invite_response.inviter_email(),
+                &invite_response.inviter_email,
                 &inviter_keys,
-                invite_response.keys(),
+                &invite_response.keys,
             )
         })
         .await?;
 
-        let token = invite.token();
+        let token = &response.token;
         self.api()
             .post(format!("{PREFIX}/invite/group/{token}"))
             .json(&InviteKeysRequest { keys: sealed })
@@ -231,7 +240,7 @@ impl PassClient {
 fn group_keys(groups: &[Group], group: &GroupId) -> Option<Vec<AddressKey>> {
     groups
         .iter()
-        .find(|candidate| candidate.id() == group)
-        .and_then(Group::address)
-        .map(|address| address.keys().to_vec())
+        .find(|candidate| &candidate.id == group)
+        .and_then(|group| group.address.as_ref())
+        .map(|address| address.keys.to_vec())
 }

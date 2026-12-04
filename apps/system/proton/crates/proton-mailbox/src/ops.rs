@@ -115,13 +115,13 @@ pub async fn read(client: &MailClient, row: &Row) -> Result<OpenedThread> {
             let warming = join_all(row.senders.iter().map(|sender| client.sender_keys(sender)));
             let (thread, _) = join(client.conversation(conversation), warming).await;
             let (conversation, mut messages) = thread?.into_parts();
-            messages.sort_by_key(|message| (message.time(), message.order()));
+            messages.sort_by_key(|message| (message.time, message.order));
             let latest = &messages[messages.len().saturating_sub(THREAD)..];
 
             let results = join_all(
                 latest
                     .iter()
-                    .map(|message| one(client, message.id(), Some(message.sender().address()))),
+                    .map(|message| one(client, &message.id, Some(message.sender.address()))),
             )
             .await;
             let mut opened = Vec::new();
@@ -137,9 +137,9 @@ pub async fn read(client: &MailClient, row: &Row) -> Result<OpenedThread> {
                 (true, Some(error)) => Err(error),
                 _ => Ok(OpenedThread {
                     id: row.id.clone(),
-                    subject: conversation.subject().to_owned(),
+                    subject: conversation.subject.to_owned(),
                     messages: opened,
-                    thread: conversation.messages(),
+                    thread: conversation.messages,
                 }),
             }
         }
@@ -254,7 +254,7 @@ pub async fn send(client: &MailClient, draft: &Draft) -> Result<MessageId> {
     for email in recipients {
         send = send.to(email);
     }
-    for attachment in message.attachments() {
+    for attachment in &message.attachments {
         send = send.attachment_key(attachment.id(), client.attachment_session_key(attachment)?);
     }
 

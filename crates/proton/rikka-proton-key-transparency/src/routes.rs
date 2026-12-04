@@ -11,16 +11,16 @@ use crate::verified_epoch::SignedVerifiedEpoch;
 const ADDRESS_STATUS_DISABLED: i32 = 0;
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct AuditedAddress {
     #[serde(rename = "ID")]
     pub(crate) id: AddressId,
-    #[serde(rename = "Email")]
     pub(crate) email: String,
-    #[serde(rename = "Status", default)]
+    #[serde(default)]
     pub(crate) status: i32,
-    #[serde(rename = "Keys", default)]
+    #[serde(default)]
     pub(crate) keys: Vec<AuditedKey>,
-    #[serde(rename = "SignedKeyList", default)]
+    #[serde(default)]
     pub(crate) signed_key_list: Option<SignedKeyList>,
 }
 
@@ -31,12 +31,13 @@ impl AuditedAddress {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(crate) struct AuditedKey {
     #[serde(rename = "ID")]
     pub(crate) id: KeyId,
-    #[serde(rename = "Flags", default)]
+    #[serde(default)]
     pub(crate) flags: i32,
-    #[serde(rename = "Primary", default, with = "rikka_proton_api::flag")]
+    #[serde(default, with = "rikka_proton_api::flag")]
     pub(crate) primary: bool,
 }
 
@@ -49,20 +50,18 @@ struct Publication<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct SignedKeyListBody<'a> {
-    #[serde(rename = "Data")]
     data: &'a str,
-    #[serde(rename = "Signature")]
     signature: &'a str,
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct Resignature<'a> {
     #[serde(rename = "AddressID")]
     address_id: &'a AddressId,
-    #[serde(rename = "Revision")]
     revision: u32,
-    #[serde(rename = "Signature")]
     signature: &'a str,
 }
 

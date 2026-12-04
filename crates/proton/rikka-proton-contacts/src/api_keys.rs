@@ -47,11 +47,11 @@ impl ApiKey {
     }
 
     fn from_published(published: &PublishedKey) -> Option<ApiKey> {
-        let key = PublicKey::import(published.armored()).ok()?;
+        let key = PublicKey::import(&published.armored).ok()?;
         Some(
-            ApiKey::new(key, published.flags())
-                .primary(published.is_primary())
-                .with_source(published.source().unwrap_or(PROTON_SOURCE)),
+            ApiKey::new(key, published.flags)
+                .primary(published.primary)
+                .with_source(published.source.unwrap_or(PROTON_SOURCE)),
         )
     }
 
@@ -225,7 +225,7 @@ impl ApiKeys {
 
 fn import_keys(keys: Option<&PublishedKeys>) -> Vec<ApiKey> {
     keys.map(|keys| {
-        keys.keys()
+        keys.keys
             .iter()
             .filter_map(ApiKey::from_published)
             .collect()
