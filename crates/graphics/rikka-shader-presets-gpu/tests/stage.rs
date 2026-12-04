@@ -1,0 +1,123 @@
+use rikka_renderer::{Node, Renderer, Scene};
+use rikka_renderer_3d::Three;
+use rikka_renderer_3d::glam::{Vec2, Vec3, Vec4};
+use rikka_renderer_3d::{
+    Background, Camera, Draw, Frame, Indices, Light, MaterialDesc, MaterialId, MaterialTemplate,
+    MeshData, MeshId, Outline, ShadowQuality, ToneMapping, Value, ViewportConfig,
+};
+use rikka_test_renderer::TestRenderer;
+use rikka_types::{Color, Rect};
+
+pub(crate) const SIZE: u32 = 64;
+
+pub(crate) const SCREEN_HALF: f32 = 2.185_204;
+
+pub(crate) fn renderer() -> TestRenderer {
+    rikka_test_renderer::renderer_3d("rikka-shader-presets-gpu-test")
+        .expect("a Vulkan 1.3 device with the mesh feature set is required for these tests")
+}
+
+pub(crate) fn preset(key: &str) -> MaterialTemplate {
+    rikka_shader_presets_gpu::template(key).expect("the preset is prebuilt")
+}
+
+pub(crate) fn quad(renderer: &mut Renderer, half: f32) -> MeshId {
+    let positions = [
+        Vec3::new(-half, half, 0.0),
+        Vec3::new(half, half, 0.0),
+        Vec3::new(half, -half, 0.0),
+        Vec3::new(-half, -half, 0.0),
+    ];
+    renderer
+        .three()
+        .create_mesh(&MeshData {
+            positions: &positions,
+            normals: &[Vec3::Z; 4],
+            tangents: &[Vec4::new(1.0, 0.0, 0.0, 1.0); 4],
+            uvs: &[Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y],
+            indices: Some(Indices::U32(&[0, 2, 1, 0, 3, 2])),
+            ..MeshData::default()
+        })
+        .expect("a quad")
+}
+
+pub(crate) fn frame() -> Frame {
+    let mut frame = Frame::new(Camera::look_at(
+        Vec3::new(0.0, 0.0, 4.0),
+        Vec3::ZERO,
+        Vec3::Y,
+        1.0,
+        1.0,
+        0.05,
+    ));
+    frame
+        .background(Background::Color(Vec3::ZERO))
+        .ambient(Vec3::splat(0.2))
+        .tone_mapping(ToneMapping::Clamp)
+        .outline(Outline {
+            enabled: false,
+            ..Outline::default()
+        });
+    frame
+}
+
+pub(crate) fn looked(frame: &mut Frame) {
+    let mut look = rikka_test_renderer_3d::minimal_look();
+    let sky = rikka_test_renderer_3d::sky_of(&mut look);
+    sky.sun = 0.0;
+    sky.moon = 0.0;
+    rikka_test_renderer_3d::exposure_mut(&mut look).adaptation = 0.0;
+    frame.look(look);
+}
+
+pub(crate) fn pixels(renderer: &mut Renderer, frame: &Frame) -> Vec<u8> {
+    let mut viewport = renderer
+        .three()
+        .create_viewport(ViewportConfig::new(SIZE, SIZE).samples(1))
+        .expect("a viewport");
+    renderer
+        .three()
+        .render(&mut viewport, frame)
+        .expect("a 3D frame draws");
+    let mut target = renderer.create_target(SIZE, SIZE).expect("a target");
+    let mut scene = Scene::new();
+    scene.set_background(Color::rgb(0.0, 0.0, 0.0));
+    scene.insert(Node::image(
+        Rect::new(0.0, 0.0, SIZE as f32, SIZE as f32),
+        viewport.texture(),
+    ));
+    renderer
+        .draw(&mut scene, &mut target)
+        .expect("a 2D frame draws");
+    renderer.read_pixels(&mut target).expect("pixels come back")
+}
+
+pub(crate) fn rgb(pixels: &[u8], x: u32, y: u32) -> [i32; 3] {
+    let at = ((y * SIZE + x) * 4) as usize;
+    [0, 1, 2].map(|channel| i32::from(pixels[at + channel]))
+}
+
+pub(crate) fn drawn(
+    renderer: &mut Renderer,
+    template: &MaterialTemplate,
+    values: &[(&str, Value)],
+) -> MaterialId {
+    let desc = values
+        .iter()
+        .fold(MaterialDesc::new(template), |desc, (name, value)| {
+            desc.with(name, value.clone())
+                .unwrap_or_else(|error| panic!("{name}: {error}"))
+        });
+    renderer.three().create_material(desc).expect("a material")
+}
+
+pub(crate) fn lit(mesh: MeshId, material: MaterialId, light: Vec3) -> Frame {
+    let mut frame = frame();
+    frame.light(
+        Light::directional(light)
+            .intensity(2.0)
+            .shadow(ShadowQuality::None),
+    );
+    frame.draw(Draw::new(mesh, material));
+    frame
+}

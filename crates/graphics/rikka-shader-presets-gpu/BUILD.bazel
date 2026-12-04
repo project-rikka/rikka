@@ -75,7 +75,6 @@ rikka_binary(
 rikka_test(
     name = "main",
     gpu = True,
-    limit = 180,
     deps = [
         ":rikka-shader-presets-gpu",
         "//crates/foundation/rikka-types",
@@ -84,6 +83,21 @@ rikka_test(
         "//crates/graphics/rikka-renderer-3d",
         "//crates/graphics/rikka-shader-graph",
         "//crates/graphics/rikka-shader-presets",
+        "//crates/graphics/rikka-test-renderer",
+        "//crates/graphics/rikka-test-renderer-3d",
+    ],
+)
+
+rikka_test(
+    name = "large",
+    gpu = True,
+    large = True,
+    deps = [
+        ":rikka-shader-presets-gpu",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-gpu",
+        "//crates/graphics/rikka-renderer",
+        "//crates/graphics/rikka-renderer-3d",
         "//crates/graphics/rikka-test-renderer",
         "//crates/graphics/rikka-test-renderer-3d",
     ],

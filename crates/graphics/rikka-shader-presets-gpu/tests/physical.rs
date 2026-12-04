@@ -1,34 +1,10 @@
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::glam::{Vec3, Vec4};
-use rikka_renderer_3d::{
-    BuiltinTemplate, Draw, Light, MaterialDesc, MaterialId, MaterialTemplate, ShadowQuality, Value,
-};
-use rikka_shader_compile::Material;
-use rikka_shader_graph::Library;
-use rikka_shader_presets::preset;
+use rikka_renderer_3d::{BuiltinTemplate, MaterialId, MaterialTemplate, Value};
 
-use crate::support::{
-    SCREEN_HALF, compiled, compiler, frame, looked, material, pixels, quad, renderer, sphere_of,
-};
+use crate::stage::{SCREEN_HALF, drawn, lit, looked, pixels, preset, quad, renderer};
 
 const LIGHT: Vec3 = Vec3::new(-1.0, -0.3, -1.0);
-
-fn graphed(key: &str, library: &Library) -> Material {
-    let graph = preset(key)
-        .unwrap_or_else(|| panic!("{key} is listed"))
-        .graph(library)
-        .unwrap_or_else(|error| panic!("{key}: {error}"));
-    compiled(&graph, library, &compiler())
-}
-
-fn described(template: &MaterialTemplate, values: &[(&str, Value)]) -> MaterialDesc {
-    values
-        .iter()
-        .fold(MaterialDesc::new(template), |desc, (name, value)| {
-            desc.with(name, value.clone())
-                .unwrap_or_else(|error| panic!("{name}: {error}"))
-        })
-}
 
 fn widest(a: &[u8], b: &[u8]) -> i32 {
     a.chunks(4)
@@ -40,7 +16,7 @@ fn widest(a: &[u8], b: &[u8]) -> i32 {
         .unwrap_or(0)
 }
 
-fn lit(shot: &[u8]) -> usize {
+fn shown(shot: &[u8]) -> usize {
     shot.chunks(4)
         .filter(|texel| texel[..3].iter().any(|channel| *channel > 8))
         .count()
@@ -53,25 +29,18 @@ enum Stage {
     Card,
 }
 
-fn shot(renderer: &mut Renderer, stage: &Stage, drawn: MaterialId) -> Vec<u8> {
+fn shot(renderer: &mut Renderer, stage: &Stage, material: MaterialId) -> Vec<u8> {
     let (mesh, light) = match stage {
-        Stage::Sphere => return sphere_of(renderer, &[drawn], LIGHT),
-        Stage::Looked => (
+        Stage::Sphere | Stage::Looked => (
             rikka_test_renderer_3d::sphere(renderer, 1.2, 24).expect("a sphere"),
             LIGHT,
         ),
         Stage::Card => (quad(renderer, SCREEN_HALF), Vec3::new(-0.4, -0.5, -1.0)),
     };
-    let mut frame = frame();
+    let mut frame = lit(mesh, material, light);
     if matches!(stage, Stage::Looked) {
         looked(&mut frame);
     }
-    frame.light(
-        Light::directional(light)
-            .intensity(2.0)
-            .shadow(ShadowQuality::None),
-    );
-    frame.draw(Draw::new(mesh, drawn));
     pixels(renderer, &frame)
 }
 
@@ -84,20 +53,19 @@ struct Pairing<'a> {
 }
 
 fn matches_template(pairings: &[Pairing<'_>]) {
-    let library = Library::standard();
     let mut renderer = renderer();
     let mut differing = Vec::new();
     for pairing in pairings {
-        let graph = graphed(pairing.key, &library);
+        let preset = preset(pairing.key);
         let template = MaterialTemplate::builtin(pairing.builtin);
-        for (index, (stages, from_graph, from_template)) in pairing.cases.iter().enumerate() {
-            let ours = material(&mut renderer, described(graph.template(), from_graph));
-            let theirs = material(&mut renderer, described(&template, from_template));
+        for (index, (stages, from_preset, from_template)) in pairing.cases.iter().enumerate() {
+            let ours = drawn(&mut renderer, &preset, from_preset);
+            let theirs = drawn(&mut renderer, &template, from_template);
             for stage in *stages {
                 let ours = shot(&mut renderer, stage, ours);
                 let theirs = shot(&mut renderer, stage, theirs);
                 assert!(
-                    lit(&theirs) > 64,
+                    shown(&theirs) > 64,
                     "{} case {index} is on screen",
                     pairing.key
                 );
