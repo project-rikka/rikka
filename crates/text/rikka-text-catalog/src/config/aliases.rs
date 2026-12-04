@@ -38,6 +38,12 @@ impl Aliases {
         self.entries.insert(fold(family), alias);
     }
 
+    pub(crate) fn from_folded(entries: impl IntoIterator<Item = (String, Alias)>) -> Self {
+        Self {
+            entries: entries.into_iter().collect(),
+        }
+    }
+
     pub(crate) fn get(&self, family: &str) -> Option<&Alias> {
         self.entries.get(&fold(family))
     }

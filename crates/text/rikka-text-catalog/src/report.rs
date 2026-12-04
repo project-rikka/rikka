@@ -23,9 +23,17 @@ pub enum LoadProblem {
     SystemFonts(io::Error),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Discovery {
+    #[default]
+    Walked,
+    Remembered,
+}
+
 #[derive(Debug, Default)]
 pub struct LoadReport {
     pub problems: Vec<LoadProblem>,
     pub scanned_files: usize,
     pub indexed_files: usize,
+    pub discovery: Discovery,
 }

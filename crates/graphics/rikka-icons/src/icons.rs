@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rikka_sync::Mutex;
 
 use crate::dirs;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Extension, Theme};
 
 pub const FALLBACK_THEME: &str = "hicolor";
 
@@ -17,7 +17,6 @@ const UNREAD_EXTENSION: &str = "xpm";
 
 pub struct Icons {
     theme: String,
-    theme_roots: Vec<PathBuf>,
     pixmap_roots: Vec<PathBuf>,
     chain: Vec<Theme>,
     cache: Mutex<Cache>,
@@ -26,25 +25,21 @@ pub struct Icons {
 impl Icons {
     #[must_use]
     pub fn new(theme: &str) -> Icons {
-        let theme_roots = dirs::theme_roots();
-        let chain = chain(theme, &theme_roots);
         Icons {
             theme: theme.to_owned(),
-            theme_roots,
             pixmap_roots: dirs::pixmap_roots(),
-            chain,
+            chain: chain(theme, &dirs::theme_roots()),
             cache: Mutex::default(),
         }
     }
 
     #[must_use]
     pub fn with_root(root: &Path) -> Icons {
-        let theme_roots = vec![root.to_path_buf()];
+        let roots = vec![root.to_path_buf()];
         Icons {
             theme: FALLBACK_THEME.to_owned(),
-            chain: chain(FALLBACK_THEME, &theme_roots),
-            pixmap_roots: theme_roots.clone(),
-            theme_roots,
+            chain: chain(FALLBACK_THEME, &roots),
+            pixmap_roots: roots,
             cache: Mutex::default(),
         }
     }
@@ -54,18 +49,19 @@ impl Icons {
         &self.theme
     }
 
-    pub fn set_theme(&mut self, theme: &str) {
-        self.theme = theme.to_owned();
-        self.theme_roots = dirs::theme_roots();
-        self.pixmap_roots = dirs::pixmap_roots();
-        self.chain = chain(theme, &self.theme_roots);
-        self.clear_cache();
+    pub fn index(&self) {
+        for theme in &self.chain {
+            theme.index();
+        }
     }
 
-    pub fn clear_cache(&mut self) {
-        self.cache.get_mut().clear();
-        for theme in &mut self.chain {
-            theme.clear_cache();
+    #[must_use]
+    pub fn refreshed(&self) -> Icons {
+        Icons {
+            theme: self.theme.clone(),
+            pixmap_roots: self.pixmap_roots.clone(),
+            chain: self.chain.iter().map(Theme::refreshed).collect(),
+            cache: Mutex::default(),
         }
     }
 
@@ -146,7 +142,8 @@ fn strip_extension(name: &str) -> &str {
     let Some((stem, extension)) = name.rsplit_once('.') else {
         return name;
     };
-    match theme::EXTENSIONS
+    match Extension::ALL
+        .map(Extension::name)
         .iter()
         .chain([&UNREAD_EXTENSION])
         .any(|extension_name| extension.eq_ignore_ascii_case(extension_name))

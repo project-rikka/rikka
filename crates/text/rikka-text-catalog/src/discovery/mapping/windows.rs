@@ -45,3 +45,7 @@ pub(super) unsafe fn unmap(start: NonNull<u8>, _: usize) {
     };
     let _ = unsafe { UnmapViewOfFile(view) };
 }
+
+pub(crate) fn sealed(_: &Path) -> bool {
+    false
+}

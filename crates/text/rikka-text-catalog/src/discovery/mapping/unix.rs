@@ -29,3 +29,7 @@ pub(super) fn map(file: &File, len: usize) -> io::Result<NonNull<u8>> {
 pub(super) unsafe fn unmap(start: NonNull<u8>, len: usize) {
     let _ = unsafe { munmap(start.as_ptr().cast(), len) };
 }
+
+pub(crate) fn sealed(path: &Path) -> bool {
+    fs::canonicalize(path).is_ok_and(|resolved| resolved.starts_with(IMMUTABLE_STORE))
+}

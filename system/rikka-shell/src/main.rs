@@ -39,7 +39,7 @@ fn main() -> Result<()> {
     rikka_heap::return_large_glibc_blocks();
     logging::install();
 
-    shell_runtime::run(match Profile::from_environment() {
+    shell_runtime::run(NAME, || match Profile::from_environment() {
         Profile::Full => desktop(),
         Profile::Simple => simple(),
     })

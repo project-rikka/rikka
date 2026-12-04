@@ -17,6 +17,7 @@ use rikka_window_view::WindowViews;
 use super::bridge::{Bridge, BridgeParts};
 use super::idling::Idling;
 use super::locking::Locker;
+use super::renderer_start::RendererStart;
 use super::screens::{self, Screens};
 use super::senders::{TaskMessage, TaskSender};
 use super::surfaces::{Surfaces, UnmapSync, Wayland};
@@ -50,7 +51,12 @@ pub(super) struct ShellState {
 }
 
 impl ShellState {
-    pub(crate) fn new(shell: Parts, display: Display, route: Route) -> Result<Self> {
+    pub(crate) fn new(
+        shell: Parts,
+        display: Display,
+        route: Route,
+        starting: RendererStart,
+    ) -> Result<Self> {
         let (task_letters, tasks) = shell.waker.channel::<TaskMessage>();
         let mut embedder = Embedder::new(TaskSender::new(task_letters));
         let waker = shell.waker.clone();
@@ -96,6 +102,7 @@ impl ShellState {
                 locker,
             },
             embedder,
+            starting,
         );
         Ok(Self {
             screens,

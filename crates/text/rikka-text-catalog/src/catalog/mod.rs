@@ -1,6 +1,6 @@
 mod chains;
 mod classify;
-mod config;
+pub(crate) mod config;
 mod families;
 mod global;
 mod load;

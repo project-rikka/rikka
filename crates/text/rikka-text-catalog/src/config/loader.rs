@@ -1,3 +1,4 @@
+use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 
 use rikka_xml::{Element, parse_lenient};
@@ -5,10 +6,13 @@ use rikka_xml::{Element, parse_lenient};
 use crate::config::environment::Environment;
 use crate::config::fontconfig::Fontconfig;
 use crate::config::glob::Glob;
+use crate::discovery::Witness;
 use crate::report::LoadProblem;
 
 const MAX_INCLUDE_DEPTH: usize = 16;
 const CONFIG_EXTENSION: &str = ".conf";
+#[cfg(unix)]
+const DEFAULT_CONFIG_NAME: &str = "fonts.conf";
 
 pub(crate) struct Loader<'a> {
     environment: &'a Environment,
@@ -33,8 +37,18 @@ impl<'a> Loader<'a> {
         }
     }
 
+    #[cfg(unix)]
+    pub(crate) fn main_config(&mut self) -> PathBuf {
+        let name = self
+            .environment
+            .config_file
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_NAME));
+        self.find_config(&name).unwrap_or(name)
+    }
+
     pub(crate) fn load_main(&mut self, file: &Path) {
-        if file.is_file() {
+        if self.probe(file).is_some_and(|metadata| metadata.is_file()) {
             self.load_file(file);
         } else {
             self.problems
@@ -88,7 +102,33 @@ impl<'a> Loader<'a> {
         }
     }
 
-    fn resolve(&self, element: &Element<'_>, base: Base, file: &Path) -> Option<PathBuf> {
+    fn probe(&mut self, path: &Path) -> Option<Metadata> {
+        let (witness, metadata) = Witness::observe(path);
+        self.config.witnesses.push(witness);
+        metadata
+    }
+
+    fn cwd(&mut self) -> Option<&Path> {
+        self.config.uses_cwd = true;
+        self.environment.cwd.as_deref()
+    }
+
+    fn find_config(&mut self, name: &Path) -> Option<PathBuf> {
+        if let Some(expanded) = self.environment.expand_home(name) {
+            return Some(expanded);
+        }
+        if name.is_absolute() {
+            return Some(name.to_owned());
+        }
+        let environment = self.environment;
+        environment
+            .config_path
+            .iter()
+            .map(|dir| dir.join(name))
+            .find(|candidate| self.probe(candidate).is_some())
+    }
+
+    fn resolve(&mut self, element: &Element<'_>, base: Base, file: &Path) -> Option<PathBuf> {
         let value = element.text();
         if value.is_empty() {
             return None;
@@ -104,13 +144,13 @@ impl<'a> Loader<'a> {
                 home.map(|home| home.join(value))
             }
             Some("relative") => file.parent().map(|dir| dir.join(value)),
-            Some("default" | "cwd") => environment.cwd.as_ref().map(|cwd| cwd.join(value)),
+            Some("default" | "cwd") => self.cwd().map(|cwd| cwd.join(value)),
             _ => match environment.expand_home(value) {
                 Some(expanded) => Some(expanded),
                 None if value.is_absolute() => Some(value.to_owned()),
                 None => match base {
-                    Base::Data => environment.cwd.as_ref().map(|cwd| cwd.join(value)),
-                    Base::Config => environment.find_config(value),
+                    Base::Data => self.cwd().map(|cwd| cwd.join(value)),
+                    Base::Config => self.find_config(value),
                 },
             },
         }
@@ -119,9 +159,14 @@ impl<'a> Loader<'a> {
     fn include(&mut self, element: &Element<'_>, file: &Path) {
         let ignore_missing = element.attribute("ignore_missing") == Some("yes");
         let target = self.resolve(element, Base::Config, file);
+        let found = target.as_deref().and_then(|target| self.probe(target));
         match target {
-            Some(target) if target.is_dir() => self.include_dir(&target),
-            Some(target) if target.is_file() => self.load_file(&target),
+            Some(target) if found.as_ref().is_some_and(Metadata::is_dir) => {
+                self.include_dir(&target);
+            }
+            Some(target) if found.as_ref().is_some_and(Metadata::is_file) => {
+                self.load_file(&target);
+            }
             _ if ignore_missing => {}
             target => {
                 let missing = target.unwrap_or_else(|| PathBuf::from(element.text().into_owned()));
@@ -143,8 +188,8 @@ impl<'a> Loader<'a> {
                     && name.ends_with(CONFIG_EXTENSION.as_bytes())
             })
             .map(|entry| entry.path())
-            .filter(|path| path.is_file())
             .collect();
+        files.retain(|path| self.probe(path).is_some_and(|metadata| metadata.is_file()));
         files.sort();
         for file in files {
             self.load_file(&file);

@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use rikka_appearance::Appearance;
 use rikka_instance::LaunchRequest;
-use rikka_renderer::{Renderer, SurfaceConfig};
+use rikka_renderer::SurfaceConfig;
 use rikka_swapchain::Presenter;
 use rikka_theme::Theme;
 use rikka_types::{CursorShape, Point, Size, Stylus};
@@ -14,7 +14,7 @@ use windows::Win32::System::Ole::DROPEFFECT;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::HRESULT;
 
-use crate::device::Device;
+use crate::device::RendererStart;
 use crate::error::{Error, Result};
 use crate::instance::Policy;
 use crate::launch::Launch;
@@ -34,7 +34,7 @@ use crate::window::{self, Opening};
 
 pub(crate) struct Runner {
     app_name: String,
-    device: Device,
+    renderer: RendererStart,
     theme: Theme,
     appearance: Option<Appearance>,
     pending: Vec<Opening>,
@@ -59,7 +59,7 @@ impl Runner {
     pub(crate) fn new(launch: Launch, class: WindowClass, clock: Clock) -> Runner {
         let Launch {
             app_name,
-            device,
+            renderer,
             videos,
             theme,
             appearance,
@@ -77,7 +77,7 @@ impl Runner {
         }
         Runner {
             app_name,
-            device,
+            renderer,
             theme,
             appearance,
             pending: windows,
@@ -445,15 +445,9 @@ impl Runner {
         if self.pending.is_empty() {
             return Ok(());
         }
-        let app_name = self.app_name.clone();
-        let device = self.device;
+        let renderer = &mut self.renderer;
         self.hosting
-            .renderer_or_try_init(|| {
-                let gpu = device
-                    .ask(rikka_gpu::Gpu::builder().app_name(app_name))
-                    .build()?;
-                Ok::<_, Error>(Renderer::new(&gpu)?)
-            })
+            .renderer_or_try_init(|| renderer.take())
             .map(drop)?;
         let pointer = self.cursors.pointer(CursorShape::Default);
         for opening in std::mem::take(&mut self.pending) {

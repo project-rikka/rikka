@@ -1,6 +1,7 @@
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use rikka_text_catalog::{Catalog, CatalogConfig};
+use rikka_text_catalog::{Catalog, CatalogConfig, Discovery};
 
 use crate::support::{scratch_dir, session, session_font};
 
@@ -144,4 +145,91 @@ fn rewritten_user_font_keeps_the_bytes_its_face_was_loaded_from() {
         catalog.font(id).map(|again| again.glyph_count()),
         Some(font.glyph_count())
     );
+}
+
+fn settle(path: &Path, modified: SystemTime) {
+    std::fs::File::open(path)
+        .and_then(|file| file.set_modified(modified))
+        .expect("failed to set mtime");
+}
+
+fn families_of(catalog: &Catalog) -> Vec<String> {
+    let mut families: Vec<String> = catalog
+        .faces()
+        .map(|(_, face)| face.family().to_owned())
+        .collect();
+    families.sort_unstable();
+    families
+}
+
+#[test]
+fn discovery_is_remembered_until_a_folder_or_the_config_changes() {
+    let root = scratch_dir("remembered");
+    let fonts = root.join("fonts");
+    let more = root.join("more");
+    for folder in [&fonts, &more] {
+        std::fs::create_dir(folder).expect("failed to create font dir");
+    }
+    let font = fonts.join("Tifinagh.otf");
+    std::fs::copy(session_font("NotoSansTifinagh-Regular.otf"), &font)
+        .expect("failed to copy font");
+    let config_file = root.join("fonts.conf");
+    let write_config = |dirs: &[&Path]| {
+        let dirs: String = dirs
+            .iter()
+            .map(|dir| format!("<dir>{}</dir>", dir.display()))
+            .collect();
+        std::fs::write(
+            &config_file,
+            format!("<?xml version=\"1.0\"?>\n<fontconfig>{dirs}</fontconfig>"),
+        )
+        .expect("failed to write config");
+    };
+    write_config(&[&fonts]);
+    let settled = SystemTime::now() - Duration::from_secs(3600);
+    for path in [&font, &fonts, &more, &config_file] {
+        settle(path, settled);
+    }
+    let config = CatalogConfig::default()
+        .fontconfig(&config_file)
+        .cache_dir(scratch_dir("remembered-index"));
+    let load = |expected: Discovery| {
+        let catalog = Catalog::load(&config);
+        assert_eq!(catalog.report().discovery, expected);
+        assert!(
+            catalog.report().problems.is_empty(),
+            "{:?}",
+            catalog.report().problems
+        );
+        families_of(&catalog)
+    };
+
+    let walked = load(Discovery::Walked);
+    assert_eq!(load(Discovery::Remembered), walked);
+
+    let added = fonts.join("OlChiki.ttf");
+    std::fs::copy(session_font("NotoSansOlChiki.ttf"), &added).expect("failed to copy font");
+    settle(&added, settled);
+    settle(&fonts, settled + Duration::from_secs(60));
+    let grown = load(Discovery::Walked);
+    assert!(
+        grown.iter().any(|family| family == "Noto Sans Ol Chiki"),
+        "{grown:?}"
+    );
+    assert_eq!(load(Discovery::Remembered), grown);
+
+    let other = more.join("Cherokee.ttf");
+    std::fs::copy(session_font("NotoSansCherokee.ttf"), &other).expect("failed to copy font");
+    settle(&other, settled);
+    settle(&more, settled);
+    write_config(&[&fonts, &more]);
+    settle(&config_file, settled + Duration::from_secs(120));
+    let configured = load(Discovery::Walked);
+    assert!(
+        configured
+            .iter()
+            .any(|family| family == "Noto Sans Cherokee"),
+        "{configured:?}"
+    );
+    assert_eq!(load(Discovery::Remembered), configured);
 }

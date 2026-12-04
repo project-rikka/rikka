@@ -141,8 +141,12 @@ impl Widget for Icon {
             _ => self.fill,
         };
         let ink = self.ink(ctx);
-        if !matches!(self.source, IconSource::Glyph(_)) {
-            swap.forget();
+        let kind = std::mem::discriminant(&self.source);
+        let turned = swap
+            .shown()
+            .is_some_and(|shown| std::mem::discriminant(shown) != kind);
+        if !self.source.is_glyph() && !turned && !swap.is_swapping() {
+            swap.settle(&self.source);
             self.draw_shaded(ctx, &self.source, ink, fill);
             return;
         }

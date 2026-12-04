@@ -8,6 +8,7 @@ mod idling;
 mod layer;
 mod locking;
 mod opacity;
+mod renderer_start;
 mod role;
 mod screens;
 mod senders;
@@ -23,13 +24,15 @@ use std::task::Waker;
 use std::time::Instant;
 
 pub use error::{Error, Result};
+use renderer_start::RendererStart;
 use rikka_wayland::Display;
 use shell_kit::Shell;
 use state::ShellState;
 use wall_timer::WallTimer;
 
-pub fn run(shell: Shell) -> Result<()> {
-    let parts = shell.into_parts()?;
+pub fn run(name: &str, build: impl FnOnce() -> Shell) -> Result<()> {
+    let starting = RendererStart::begin(name);
+    let parts = build().into_parts()?;
     if let Some(session) = parts.host.clipboard() {
         rikka_ui::clipboard::install_session(session);
     }
@@ -41,7 +44,7 @@ pub fn run(shell: Shell) -> Result<()> {
         .set_waker(Waker::from(Arc::new(parts.waker.clone())));
     let mut wall = WallTimer::new(parts.wall.clone()).map_err(Error::WallClock)?;
     handlers::listen(&mut event_loop);
-    let mut state = ShellState::new(parts, display, event_loop.route())?;
+    let mut state = ShellState::new(parts, display, event_loop.route(), starting)?;
 
     event_loop.roundtrip(&mut state)?;
     event_loop.roundtrip(&mut state)?;

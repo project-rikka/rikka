@@ -5,7 +5,7 @@ use rikka_parallel::Parallel;
 use rikka_text_font::FontFile;
 
 use crate::coverage::{CoverageBuilder, Page};
-use crate::discovery::{FileStamp, FontData};
+use crate::discovery::{FileStamp, FontData, sealed};
 use crate::face::{FaceRecord, extract};
 
 const SCAN: Parallel = Parallel::new("rikka-font-scan");
@@ -36,6 +36,10 @@ pub(crate) fn scan_files(paths: &[&Path]) -> Vec<io::Result<ScannedFile>> {
             Ok(ScannedFile { stamp, faces })
         })
         .collect()
+}
+
+pub(crate) fn sealed_files(paths: &[&Path]) -> Vec<bool> {
+    SCAN.map(paths, |path| sealed(path))
 }
 
 pub(crate) fn scan_bytes(sources: &[(&[u8], String)]) -> Vec<Vec<ScannedFace>> {

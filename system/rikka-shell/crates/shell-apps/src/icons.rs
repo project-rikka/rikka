@@ -10,6 +10,7 @@ use rikka_image::ColorScheme;
 use rikka_ui::{IconSource, ImageSource};
 
 use crate::footprints::Footprints;
+use crate::indexing::Indexer;
 use crate::symbols::for_categories;
 use crate::{DesktopEntry, Installed};
 
@@ -23,18 +24,23 @@ pub struct AppIcons(Rc<RefCell<State>>);
 impl AppIcons {
     #[must_use]
     pub(crate) fn read(theme: &str, installed: Installed, scheme: ColorScheme) -> AppIcons {
-        AppIcons(Rc::new(RefCell::new(State {
-            icons: Icons::new(theme),
+        let mut state = State {
+            icons: None,
+            indexer: Indexer::start(),
             target_theme: theme.to_owned(),
             scan: installed.scan(),
             installed,
             shipped: HashMap::new(),
             footprints: Footprints::start(scheme),
-        })))
+        };
+        state.settle();
+        AppIcons(Rc::new(RefCell::new(state)))
     }
 
     pub(crate) fn wear(&self, theme: String) {
-        self.0.borrow_mut().target_theme = theme;
+        let mut state = self.0.borrow_mut();
+        state.target_theme = theme;
+        state.settle();
     }
 
     pub(crate) fn follow_scheme(&self, scheme: ColorScheme) {
@@ -57,7 +63,7 @@ impl AppIcons {
     pub fn named(&self, name: &str) -> Option<IconSource> {
         let mut state = self.0.borrow_mut();
         state.settle();
-        state.icons.lookup(name, LOOKUP_SIZE, 1).map(drawn)
+        state.lookup(name).map(drawn)
     }
 
     #[must_use]
@@ -67,7 +73,7 @@ impl AppIcons {
 
         let themed_icon = entry
             .and_then(|entry| entry.icon.as_deref())
-            .and_then(|name| state.icons.lookup(name, LOOKUP_SIZE, 1));
+            .and_then(|name| state.lookup(name));
         match themed_icon {
             Some(path) => drawn(path),
             None => {
@@ -89,6 +95,10 @@ impl AppIcons {
         self.0.borrow().footprints.changes()
     }
 
+    pub fn indexed(&self) -> impl Stream<Item = ()> + Send + 'static + use<> {
+        self.0.borrow().indexer.changes()
+    }
+
     #[must_use]
     pub fn footprint(&self, icon: &IconSource) -> f32 {
         match icon {
@@ -100,7 +110,8 @@ impl AppIcons {
 
 #[derive(Debug)]
 pub(crate) struct State {
-    icons: Icons,
+    icons: Option<Arc<Icons>>,
+    indexer: Indexer,
     target_theme: String,
     installed: Installed,
     scan: u64,
@@ -110,16 +121,21 @@ pub(crate) struct State {
 
 impl State {
     fn settle(&mut self) {
-        if self.icons.theme() != self.target_theme {
-            self.icons.set_theme(&self.target_theme);
-        }
         let scan = self.installed.scan();
         if self.scan != scan {
             self.scan = scan;
-            self.icons.clear_cache();
             self.shipped.clear();
             self.footprints.forget();
         }
+        if let Some(icons) = self.indexer.take() {
+            self.icons = Some(icons);
+        }
+        self.indexer
+            .want(&self.target_theme, scan, self.icons.as_ref());
+    }
+
+    fn lookup(&self, name: &str) -> Option<Arc<Path>> {
+        self.icons.as_ref()?.lookup(name, LOOKUP_SIZE, 1)
     }
 }
 

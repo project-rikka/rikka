@@ -1,17 +1,40 @@
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use rikka_xdg::KeyFile;
 
 use crate::directory::Directory;
+use crate::index::{Entry, Index};
 use crate::keys;
 
 const INDEX: &str = "index.theme";
 
 const GROUP: &str = "Icon Theme";
 
-pub(crate) const EXTENSIONS: [&str; 3] = ["svg", "svgz", "png"];
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Extension {
+    Svg,
+    Svgz,
+    Png,
+}
+
+impl Extension {
+    pub(crate) const ALL: [Extension; 3] = [Extension::Svg, Extension::Svgz, Extension::Png];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Extension::Svg => "svg",
+            Extension::Svgz => "svgz",
+            Extension::Png => "png",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Extension> {
+        Extension::ALL
+            .into_iter()
+            .find(|extension| extension.name() == name)
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct Theme {
@@ -19,15 +42,6 @@ pub(crate) struct Theme {
     directories: Vec<Directory>,
     roots: Vec<PathBuf>,
     index: OnceLock<Index>,
-}
-
-type Index = HashMap<Box<str>, Vec<Entry>>;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Entry {
-    directory: u32,
-    root: u32,
-    extension: u8,
 }
 
 impl Theme {
@@ -84,15 +98,29 @@ impl Theme {
         &self.inherits
     }
 
-    pub(crate) fn clear_cache(&mut self) {
-        self.index.take();
+    pub(crate) fn index(&self) -> &Index {
+        self.index
+            .get_or_init(|| Index::build(&self.directories, &self.roots, None))
+    }
+
+    pub(crate) fn refreshed(&self) -> Theme {
+        let index = OnceLock::new();
+        if let Some(previous) = self.index.get() {
+            let _ = index.set(Index::build(&self.directories, &self.roots, Some(previous)));
+        }
+        Theme {
+            inherits: self.inherits.clone(),
+            directories: self.directories.clone(),
+            roots: self.roots.clone(),
+            index,
+        }
     }
 
     pub(crate) fn lookup(&self, name: &str, size: u32, scale: u32) -> Option<Arc<Path>> {
-        let index = self.index.get_or_init(|| self.scan()).get(name)?;
+        let entries = self.index().entries(name);
         let mut closest: Option<(u32, Arc<Path>)> = None;
         let mut checked = None;
-        for entry in index {
+        for entry in &entries {
             if checked == Some(entry.directory) {
                 continue;
             }
@@ -118,52 +146,17 @@ impl Theme {
     }
 
     fn path(&self, entry: Entry, name: &str) -> PathBuf {
-        let extension = EXTENSIONS[usize::from(entry.extension)];
+        let extension = entry.extension.name();
         self.roots[entry.root as usize]
             .join(&self.directories[entry.directory as usize].path)
             .join(format!("{name}.{extension}"))
-    }
-
-    fn scan(&self) -> Index {
-        let mut index = Index::new();
-        for (directory, listed) in self.directories.iter().enumerate() {
-            for (root, root_path) in self.roots.iter().enumerate() {
-                let folder = root_path.join(&listed.path);
-                let Ok(entries) = std::fs::read_dir(folder) else {
-                    continue;
-                };
-                for entry in entries.filter_map(Result::ok) {
-                    let file_name = entry.file_name();
-                    let Some((stem, extension)) =
-                        file_name.to_str().and_then(|name| name.rsplit_once('.'))
-                    else {
-                        continue;
-                    };
-                    let Some(extension) = EXTENSIONS.iter().position(|listed| *listed == extension)
-                    else {
-                        continue;
-                    };
-                    index.entry(Box::from(stem)).or_default().push(Entry {
-                        directory: directory as u32,
-                        root: root as u32,
-                        extension: extension as u8,
-                    });
-                }
-            }
-        }
-        for entries in index.values_mut() {
-            entries.sort_unstable();
-            entries.shrink_to_fit();
-        }
-        index.shrink_to_fit();
-        index
     }
 }
 
 pub(crate) fn lookup_pixmap(roots: &[PathBuf], name: &str) -> Option<Arc<Path>> {
     for root in roots {
-        for extension in EXTENSIONS {
-            let path = root.join(format!("{name}.{extension}"));
+        for extension in Extension::ALL {
+            let path = root.join(format!("{name}.{}", extension.name()));
             if path.is_file() {
                 return Some(Arc::from(path));
             }

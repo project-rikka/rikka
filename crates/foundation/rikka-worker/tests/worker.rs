@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
-use rikka_worker::{Error, Stop, Worker};
+use rikka_worker::{Ahead, Error, Stop, Worker};
 
 #[derive(Debug, thiserror::Error)]
 #[error("the device could not be opened")]
@@ -58,4 +58,15 @@ fn startup_error_differs_from_panic() {
         },
     );
     assert!(matches!(panicked, Err(Error::Exited)));
+}
+
+#[test]
+fn ahead_hands_over_its_result_or_its_panic() {
+    assert_eq!(Ahead::start("rikka-test-ahead", || 6 * 7).join(), 42);
+
+    let failing = Ahead::start("rikka-test-ahead", || -> u32 {
+        panic!("the device exploded")
+    });
+    let joined = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| failing.join()));
+    assert!(joined.is_err());
 }

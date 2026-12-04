@@ -2,6 +2,7 @@ mod fields;
 mod footprints;
 mod handle;
 mod icons;
+mod indexing;
 mod installed;
 mod measuring;
 mod owner;

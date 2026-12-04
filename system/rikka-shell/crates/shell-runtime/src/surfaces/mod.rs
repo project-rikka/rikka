@@ -33,6 +33,7 @@ use super::convert;
 use super::layer::LayerSurface;
 use super::locking::Locker;
 use super::opacity::{AlphaMultiplier, Driving};
+use super::renderer_start::RendererStart;
 use super::role::Role;
 use super::screens::Screens;
 use super::surface_state::{SurfaceEffects, SurfaceState};
@@ -54,6 +55,7 @@ type Hosts = Embedder<ObjectId, SurfaceState, Presenter>;
 
 pub(super) struct Surfaces {
     name: String,
+    starting: RendererStart,
     shared_theme: SharedTheme,
     descs: Descs,
     outputs: Outputs,
@@ -88,6 +90,7 @@ impl Surfaces {
         outputs: Outputs,
         wayland: Wayland,
         embedder: Hosts,
+        starting: RendererStart,
     ) -> Surfaces {
         let Wayland {
             host,
@@ -101,6 +104,7 @@ impl Surfaces {
         } = wayland;
         Surfaces {
             name,
+            starting,
             shared_theme,
             descs: Descs::new(descs),
             outputs,
@@ -484,14 +488,8 @@ impl Surfaces {
     }
 
     fn renderer(&mut self) -> Result<MutexGuard<'_, Renderer>> {
-        let name = self.name.clone();
-        self.embedder.renderer_or_try_init(|| {
-            let builder = rikka_gpu::Gpu::builder()
-                .app_name(name)
-                .video_decode()
-                .compute_support();
-            Ok(Renderer::new(&builder.build()?)?)
-        })
+        let starting = &mut self.starting;
+        Ok(self.embedder.renderer_or_try_init(|| starting.take())?)
     }
 }
 

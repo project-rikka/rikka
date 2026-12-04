@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use rikka_instance::LaunchRequest;
 use rikka_present::Presenter;
-use rikka_renderer::{Renderer, SurfaceConfig};
+use rikka_renderer::SurfaceConfig;
 use rikka_seat::{PadEvent, SeatEvent, SeatHost, Seats};
 use rikka_theme::Theme;
 use rikka_types::{Key, PixelSize, Size, Stylus, WindowIdentifier};
@@ -11,7 +11,7 @@ use rikka_ui::{Event, PadInput};
 use rikka_ui_host::VideoPlayback;
 use rikka_wayland_client::Queue;
 
-use crate::device::Device;
+use crate::device::RendererStart;
 use crate::error::{Error, Result};
 use crate::instance::Policy;
 use crate::tasks::{LoopEvent, LoopProxy, LoopSink, WindowId};
@@ -25,7 +25,7 @@ use crate::window::{self, Opening};
 
 pub(crate) struct Runner {
     app_name: String,
-    device: Device,
+    renderer: RendererStart,
     theme: Theme,
     pending: Vec<Opening>,
     hosting: Hosting,
@@ -45,7 +45,7 @@ pub(crate) struct Runner {
 
 pub(crate) struct RunnerConfig {
     pub(crate) app_name: String,
-    pub(crate) device: Device,
+    pub(crate) renderer: RendererStart,
     pub(crate) videos: Option<Box<dyn VideoPlayback>>,
     pub(crate) theme: Theme,
     pub(crate) windows: Vec<Opening>,
@@ -58,7 +58,7 @@ impl Runner {
     pub(crate) fn new(config: RunnerConfig, client: Client) -> Runner {
         let RunnerConfig {
             app_name,
-            device,
+            renderer,
             videos,
             theme,
             mut windows,
@@ -77,7 +77,7 @@ impl Runner {
         }
         Runner {
             app_name,
-            device,
+            renderer,
             theme,
             pending: windows,
             hosting,
@@ -175,15 +175,9 @@ impl Runner {
         if self.pending.is_empty() {
             return Ok(());
         }
-        let app_name = self.app_name.clone();
-        let device = self.device;
+        let renderer = &mut self.renderer;
         self.hosting
-            .renderer_or_try_init(|| {
-                let gpu = device
-                    .ask(rikka_gpu::Gpu::builder().app_name(app_name))
-                    .build()?;
-                Ok::<_, Error>(Renderer::new(&gpu)?)
-            })
+            .renderer_or_try_init(|| renderer.take())
             .map(drop)?;
         let Self {
             hosting,
