@@ -8,6 +8,8 @@ rikka_library(
     ],
     deps = [
         "//apps/system/packages/crates/nixpkgs-catalog",
+        "//crates/foundation/rikka-file-format",
+        "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-net",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-xml",
@@ -26,5 +28,6 @@ rikka_test(
     deps = [
         ":nixpkgs-search",
         "//crates/foundation/rikka-sync",
+        "@crates//:tempfile",
     ],
 )

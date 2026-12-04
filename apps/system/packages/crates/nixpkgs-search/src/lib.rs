@@ -6,6 +6,7 @@ mod meta;
 mod nix;
 mod nixpkgs;
 mod options;
+mod options_cache;
 mod pin;
 mod recipe;
 mod release;

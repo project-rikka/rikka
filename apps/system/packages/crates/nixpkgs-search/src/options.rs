@@ -7,6 +7,7 @@ use serde::de::{IgnoredAny, MapAccess, Visitor};
 use crate::cancel::Cancel;
 use crate::error::{Error, Result};
 use crate::nix::{self, installable};
+use crate::options_cache::Evaluated;
 use crate::recipe::{self, RecipeItem};
 use crate::requirement::{Requirement, Setting, Suggestion};
 
@@ -23,14 +24,14 @@ const SCOPES: [&str; 2] = [PROGRAMS, "services."];
 
 #[derive(Clone, Debug)]
 pub struct Options {
-    modules_by_package: HashMap<String, Vec<String>>,
-    enables: HashMap<String, String>,
-    recipe_options: HashMap<String, String>,
-    installs: HashMap<String, String>,
+    pub(crate) modules_by_package: HashMap<String, Vec<String>>,
+    pub(crate) enables: HashMap<String, String>,
+    pub(crate) recipe_options: HashMap<String, String>,
+    pub(crate) installs: HashMap<String, String>,
 }
 
 impl Options {
-    pub fn open(system: &str, cancel: &Cancel) -> Result<Self> {
+    pub fn open(system: &str, cache: &Path, cancel: &Cancel) -> Result<Self> {
         let source = nix::run(
             &["eval", &format!("{}.path", installable(system)), "--raw"],
             cancel,
@@ -39,7 +40,19 @@ impl Options {
         if source.is_empty() {
             return Err(Error::Unexpected("nix eval returned no nixpkgs path"));
         }
+        let evaluated = Evaluated {
+            source: &source,
+            system,
+        };
+        if let Some(options) = evaluated.load(cache) {
+            return Ok(options);
+        }
+        let options = Self::evaluate(&source, system, cancel)?;
+        evaluated.store(cache, &options);
+        Ok(options)
+    }
 
+    fn evaluate(source: &str, system: &str, cancel: &Cancel) -> Result<Self> {
         let out_paths = nix::run(
             &[
                 "build",

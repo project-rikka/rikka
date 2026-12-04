@@ -195,9 +195,16 @@ impl Manager {
     }
 
     fn read_options(&mut self) {
+        let cache = match platform::options_cache() {
+            Ok(folder) => folder,
+            Err(error) => {
+                self.error = Some(error.into());
+                return;
+            }
+        };
         let cancel = self.reading_options.renew();
         spawn_blocking(
-            move || Options::open(platform::SYSTEM, &cancel),
+            move || Options::open(platform::SYSTEM, &cache, &cancel),
             |manager: &mut Manager, read: nixpkgs_search::Result<Options>| match read {
                 Ok(options) => {
                     manager.options = Some(options);
