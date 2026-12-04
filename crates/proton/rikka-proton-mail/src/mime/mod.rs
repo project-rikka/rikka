@@ -2,7 +2,6 @@ mod address_list;
 mod content;
 mod decryptor;
 mod encoded_words;
-mod entities;
 mod headers;
 mod html_text;
 mod message;
