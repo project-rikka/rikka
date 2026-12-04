@@ -8,6 +8,7 @@ use crate::downloads::Downloads;
 use crate::error::Result;
 use crate::extensions::Extensions;
 use crate::preferences::{Locales, Preferences};
+use crate::restyle::Restyler;
 use crate::runtime::builder::RuntimeBuilder;
 use crate::runtime::core::RuntimeCore;
 use crate::runtime::event::RuntimeEvent;
@@ -53,6 +54,10 @@ impl Runtime {
 
     pub fn set_locales(&self, locales: &Locales) {
         self.0.link.send(Target::Runtime, &locales.wire());
+    }
+
+    pub fn set_restyler(&self, restyler: Option<&Restyler>) {
+        self.0.link.send(Target::Runtime, &Restyler::wire(restyler));
     }
 
     pub fn preconnect(&self, uri: impl Into<String>) {

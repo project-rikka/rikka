@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use rikka_gecko_protocol::geckoview::preferences::{PrefValue, SetDefaultPrefs};
 
+use crate::preferences::appearance::SystemAppearance;
 use crate::preferences::choices::{
     Autoplay, ColorScheme, CookiePolicy, DnsOverHttps, HttpsOnly, PermissionDefault, Proxy,
     SitePermission, Spellcheck, TrackingProtection,
@@ -106,6 +107,11 @@ impl Preferences {
 
     pub fn color_scheme(self, scheme: ColorScheme) -> Preferences {
         self.all(scheme.prefs())
+    }
+
+    pub fn system_appearance(mut self, appearance: &SystemAppearance) -> Preferences {
+        self.values.extend(appearance.prefs());
+        self
     }
 
     pub fn permission_default(

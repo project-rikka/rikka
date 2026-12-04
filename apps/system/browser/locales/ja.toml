@@ -282,6 +282,13 @@ normal = "標準"
 relaxed = "広げる"
 theme = "テーマ"
 
+[browser.page-theme]
+title = "ページの配色"
+follow = "Webページをシステムテーマに合わせる"
+kept = "本来の配色で表示するサイト"
+none = "サイトはありません"
+site = "このサイトにテーマの配色を使う"
+
 [browser.translate]
 title = "翻訳"
 translate = "翻訳"

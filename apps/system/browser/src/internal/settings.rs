@@ -121,15 +121,19 @@ fn destination(section: Section, chosen: bool) -> Element {
 
 fn appearance(shell: &Shell) -> Element {
     let rounded = shell.browser().preferences().rounded_corners();
-    page([section(
-        tr!("browser.settings.appearance"),
-        field(
-            tr!("browser.settings.rounded-corners"),
-            switch(rounded).on_toggle(|shell: &mut Shell, on: bool| {
-                shell.browser().preferences().set_rounded_corners(on);
-            }),
-        ),
-    )])
+    page([
+        section(
+            tr!("browser.settings.appearance"),
+            field(
+                tr!("browser.settings.rounded-corners"),
+                switch(rounded).on_toggle(|shell: &mut Shell, on: bool| {
+                    shell.browser().preferences().set_rounded_corners(on);
+                }),
+            ),
+        )
+        .any(),
+        crate::sections::page_theme_view(shell),
+    ])
     .any()
 }
 

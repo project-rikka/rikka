@@ -135,12 +135,13 @@ fn styled(window: Window<Shell>, private: bool, style: WindowStyle) -> Window<Sh
         .on_focus(Shell::focused)
         .on_blur(Shell::blurred)
         .on_language(Shell::relabeled)
+        .on_theme_change(Shell::rethemed)
         .on_close_request(Shell::close_window)
         .on_command(rikka_ui::Command::Back, Shell::back)
         .on_command(rikka_ui::Command::Forward, Shell::forward);
     let window = style.apply(window);
     match private {
-        true => window.theme(|_| Some(Theme::dark())),
+        true => window.theme(|_| Some(crate::page_theme::private_theme())),
         false => window,
     }
 }
@@ -253,6 +254,11 @@ impl Shell {
 
     fn relabeled(&mut self) {
         self.browser.follow_interface_locale();
+    }
+
+    fn rethemed(&mut self, theme: Theme) {
+        self.browser.follow_theme(theme);
+        skip_view();
     }
 
     fn title(&self) -> String {

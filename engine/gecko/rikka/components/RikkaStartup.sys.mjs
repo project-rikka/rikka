@@ -11,6 +11,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   RikkaEditing: "resource://gre/modules/RikkaEditing.sys.mjs",
   RikkaExtensionIcons: "resource://gre/modules/RikkaExtensionIcons.sys.mjs",
   RikkaNetwork: "resource://gre/modules/RikkaNetwork.sys.mjs",
+  RikkaRestyle: "resource://gre/modules/RikkaRestyle.sys.mjs",
   RikkaStorage: "resource://gre/modules/RikkaStorage.sys.mjs",
   RikkaUserContent: "resource://gre/modules/RikkaUserContent.sys.mjs",
   RikkaView: "resource://gre/modules/RikkaView.sys.mjs",
@@ -48,5 +49,6 @@ export class RikkaStartup {
     new lazy.RikkaStorage().start();
     new lazy.RikkaExtensionIcons().start();
     new lazy.RikkaNetwork().start();
+    new lazy.RikkaRestyle().start();
   }
 }

@@ -39,26 +39,51 @@ export class RikkaUserContentChild extends JSWindowActorChild {
   #sandboxes = new Map();
   #exposed = new Set();
   #handlerRoots = new Map();
-  #styled = false;
+  #styles = null;
+  #shared = event => this.#sharedChanged(event);
+
+  get #key() {
+    return `rikka-user-content:${this.browsingContext.browserId}`;
+  }
 
   get #content() {
-    return Services.cpmm.sharedData.get(`rikka-user-content:${this.browsingContext.browserId}`) ?? null;
+    return Services.cpmm.sharedData.get(this.#key) ?? null;
   }
 
   get #top() {
     return this.browsingContext === this.browsingContext.top;
   }
 
-  observe(subject, topic) {
-    if (topic === "document-element-inserted" && subject === this.document) {
-      this.#inject("start");
+  handleEvent(event) {
+    if (event.target !== this.document) {
+      return;
+    }
+    switch (event.type) {
+      case "DOMDocElementInserted":
+        this.#inject("start");
+        return;
+      case "DOMContentLoaded":
+        this.#inject("end");
+        return;
     }
   }
 
-  handleEvent(event) {
-    if (event.type === "DOMContentLoaded" && event.target === this.document) {
-      this.#inject("end");
+  didDestroy() {
+    if (this.#styles) {
+      Services.cpmm.sharedData.removeEventListener("change", this.#shared);
+      this.#styles = null;
     }
+  }
+
+  #sharedChanged(event) {
+    if (!event.changedKeys?.includes(this.#key) || !this.contentWindow) {
+      return;
+    }
+    const content = this.#content;
+    for (const handler of content?.handlers ?? []) {
+      this.#expose(handler);
+    }
+    this.#restyle(content?.styles ?? []);
   }
 
   async receiveMessage({ name, data }) {
@@ -85,20 +110,20 @@ export class RikkaUserContentChild extends JSWindowActorChild {
   #inject(at) {
     const content = this.#content;
     const window = this.contentWindow;
-    if (!content || !window) {
+    if (!window) {
+      return;
+    }
+    if (!this.#styles) {
+      this.#styles = new Map();
+      Services.cpmm.sharedData.addEventListener("change", this.#shared);
+      this.#restyle(content?.styles ?? []);
+    }
+    if (!content) {
       return;
     }
 
     for (const handler of content.handlers) {
       this.#expose(handler);
-    }
-    if (!this.#styled) {
-      this.#styled = true;
-      for (const style of content.styles) {
-        if (this.#applies(style)) {
-          this.#style(style);
-        }
-      }
     }
 
     const scripts = content.scripts.filter(script => script.injectAt === at && this.#applies(script));
@@ -133,10 +158,30 @@ export class RikkaUserContentChild extends JSWindowActorChild {
     }
   }
 
-  #style(style) {
+  #restyle(styles) {
+    if (!this.#styles) {
+      return;
+    }
     const utils = this.contentWindow.windowUtils;
-    const url = `data:text/css;charset=utf-8,${encodeURIComponent(style.source)}`;
-    utils.loadSheetUsingURIString(url, style.level === "author" ? utils.AUTHOR_SHEET : utils.USER_SHEET);
+    const wanted = new Map();
+    for (const style of styles) {
+      if (this.#applies(style)) {
+        const url = `data:text/css;charset=utf-8,${encodeURIComponent(`/*${style.id}*/\n${style.source}`)}`;
+        wanted.set(url, style.level === "author" ? utils.AUTHOR_SHEET : utils.USER_SHEET);
+      }
+    }
+    for (const [url, type] of this.#styles) {
+      if (wanted.get(url) !== type) {
+        utils.removeSheetUsingURIString(url, type);
+        this.#styles.delete(url);
+      }
+    }
+    for (const [url, type] of wanted) {
+      if (!this.#styles.has(url)) {
+        utils.loadSheetUsingURIString(url, type);
+        this.#styles.set(url, type);
+      }
+    }
   }
 
   #sandbox(world) {

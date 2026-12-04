@@ -282,6 +282,13 @@ normal = "Normal"
 relaxed = "Relaxed"
 theme = "Theme"
 
+[browser.page-theme]
+title = "Page colours"
+follow = "Match web pages to the system theme"
+kept = "Sites kept in their own colours"
+none = "No sites"
+site = "Theme colours on this site"
+
 [browser.translate]
 title = "Translation"
 translate = "Translate"

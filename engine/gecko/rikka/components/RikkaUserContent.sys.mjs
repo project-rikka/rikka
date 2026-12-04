@@ -126,9 +126,9 @@ export const RikkaUserContent = {
       child: {
         esModuleURI: "resource://gre/modules/RikkaUserContentChild.sys.mjs",
         events: {
+          DOMDocElementInserted: { capture: true },
           DOMContentLoaded: { mozSystemGroup: true },
         },
-        observers: ["document-element-inserted"],
       },
       allFrames: true,
       messageManagerGroups: ["browsers"],

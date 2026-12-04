@@ -626,6 +626,16 @@
           "summary": "Find in page searches link text only"
         },
         {
+          "name": "page-theme",
+          "default": true,
+          "summary": "Recolour web pages to follow the system theme"
+        },
+        {
+          "name": "page-theme-exceptions",
+          "default": [],
+          "summary": "Sites kept in their own colours"
+        },
+        {
           "name": "sidebar-expanded",
           "default": true,
           "summary": "Show the sidebar expanded with titles"

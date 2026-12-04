@@ -282,8 +282,13 @@ impl Runner {
             theme,
             ..
         } = self;
+        let mut heard = Vec::new();
         for hosted in hosting.values_mut() {
             hosted.ui.set_theme(theme.clone());
+            if let Some(hook) = hosted.state.rethemed(theme) {
+                hosted.ui.start(hook);
+                heard.push(hosted.state.id);
+            }
             let transparent = hosted.state.needs_alpha || glaze.is_translucent();
             hosted.state.set_transparent(&mut hosted.ui, transparent);
             hosted.adjust(move |surface| surface.set_transparent(transparent));
@@ -292,6 +297,9 @@ impl Runner {
                 .state
                 .glazing
                 .set_blur(blurs, || session.blurred(&surface));
+        }
+        for id in heard {
+            self.touch(id);
         }
     }
 
