@@ -3,6 +3,7 @@ mod custom_effects;
 mod damage;
 mod drawing;
 mod frame_work;
+mod incremental;
 mod joined;
 mod occlusion;
 mod paints;

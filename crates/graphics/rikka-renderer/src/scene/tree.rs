@@ -339,17 +339,10 @@ impl Scene {
         }
     }
 
-    pub(crate) fn widen_layer_bounds(&mut self, id: LayerId, bounds: Rect) -> bool {
-        let Some(layer) = self.layers.get_mut(id.index, id.generation) else {
-            return false;
-        };
-        let widened = match layer.bounds.is_empty() {
-            true => bounds,
-            false => layer.bounds.union(&bounds),
-        };
-        let grew = widened != layer.bounds;
-        layer.bounds = widened;
-        grew
+    pub(crate) fn widen_layer_bounds(&mut self, id: LayerId, bounds: Rect) {
+        if let Some(layer) = self.layers.get_mut(id.index, id.generation) {
+            extend_union(&mut layer.bounds, bounds);
+        }
     }
 
     pub(crate) fn layer_bounds(&self, id: LayerId) -> Option<Rect> {
