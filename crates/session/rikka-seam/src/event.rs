@@ -26,13 +26,36 @@ pub enum DeliveryMode {
     Latest,
 }
 
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Event {
     capability: CapabilityId,
     name: Box<str>,
     payload: Payload,
     #[serde(default, skip_serializing_if = "DeliveryMode::is_every")]
     delivery: DeliveryMode,
+    #[cfg(unix)]
+    #[serde(skip)]
+    encoded: EncodedOnce,
+}
+
+#[cfg(unix)]
+#[derive(Clone, Default)]
+struct EncodedOnce(Arc<std::sync::OnceLock<Option<Arc<[u8]>>>>);
+
+#[cfg(unix)]
+impl std::fmt::Debug for EncodedOnce {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EncodedOnce").finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for Event {
+    fn eq(&self, other: &Self) -> bool {
+        self.capability == other.capability
+            && self.name == other.name
+            && self.payload == other.payload
+            && self.delivery == other.delivery
+    }
 }
 
 impl DeliveryMode {
@@ -60,6 +83,14 @@ impl Event {
 
     pub fn decode<T: DeserializeOwned>(&self) -> Result<T, SeamError> {
         self.payload.decode()
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn encoded_once(
+        &self,
+        encode: impl FnOnce(&Event) -> Option<Arc<[u8]>>,
+    ) -> Option<Arc<[u8]>> {
+        self.encoded.0.get_or_init(|| encode(self)).clone()
     }
 
     fn is_same_event(&self, other: &Event) -> bool {
@@ -364,6 +395,8 @@ impl Publisher {
             name: name.into(),
             payload: payload.into(),
             delivery: declared.delivery_mode(),
+            #[cfg(unix)]
+            encoded: EncodedOnce::default(),
         });
         Ok(())
     }

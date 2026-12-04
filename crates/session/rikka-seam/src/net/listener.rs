@@ -15,14 +15,15 @@ use super::worker::{Hangup, runtime, started};
 use crate::capability::CapabilityId;
 use crate::client::SeamClient;
 use crate::error::SeamError;
-use crate::event::Delivery;
-use crate::net::frame::{self, Frame, OUTGOING};
+use crate::event::{Delivery, Event};
+use crate::net::frame::{self, Frame, OUTGOING, Outgoing};
 use crate::request::Request;
 
 const DIRECTORY_MODE: u32 = 0o700;
 const SOCKET_MODE: u32 = 0o600;
 
 const IN_FLIGHT: usize = 64;
+const SUBSCRIPTIONS: usize = 64;
 
 #[derive(Debug)]
 pub struct SocketListener {
@@ -116,15 +117,21 @@ async fn accept_forever(listener: UnixListener, client: SeamClient) {
 
 async fn converse(stream: tokio::net::UnixStream, client: SeamClient) {
     let (mut reading, writing) = stream.into_split();
-    let (outgoing, queued) = mpsc::channel::<Frame>(OUTGOING);
+    let (outgoing, queued) = mpsc::channel::<Outgoing>(OUTGOING);
     let running = Arc::new(Semaphore::new(IN_FLIGHT));
     let writer = frame::writer(writing, queued);
-    let mut announcing = JoinSet::new();
+    let mut connection = Connection {
+        client,
+        outgoing,
+        running,
+        announcing: JoinSet::new(),
+        subscriptions: 0,
+    };
 
     loop {
         match frame::read(&mut reading).await {
             Ok(Some(frame)) => {
-                if !handle(frame, &client, &outgoing, &running, &mut announcing) {
+                if !connection.handle(frame).await {
                     break;
                 }
             }
@@ -136,6 +143,11 @@ async fn converse(stream: tokio::net::UnixStream, client: SeamClient) {
         }
     }
 
+    let Connection {
+        mut announcing,
+        outgoing,
+        ..
+    } = connection;
     announcing.shutdown().await;
     drop(outgoing);
     if let Err(error) = writer.await {
@@ -143,51 +155,65 @@ async fn converse(stream: tokio::net::UnixStream, client: SeamClient) {
     }
 }
 
-fn handle(
-    frame: Frame,
-    client: &SeamClient,
-    outgoing: &mpsc::Sender<Frame>,
-    running: &Arc<Semaphore>,
-    announcing: &mut JoinSet<()>,
-) -> bool {
-    match frame {
-        Frame::Call {
-            id,
-            capability,
-            method,
-            payload,
-            require,
-        } => {
-            let Ok(permit) = Arc::clone(running).try_acquire_owned() else {
-                let outgoing = outgoing.clone();
-                tokio::task::spawn(async move {
-                    let _ = outgoing.send(refusal(id, &SeamError::Overloaded)).await;
-                });
-                return true;
-            };
-            let mut request = Request::new(capability, method).params(payload);
-            if let Some(version) = require {
-                request = request.require(version);
-            }
-            let reply = client.call(request);
-            let outgoing = outgoing.clone();
-            tokio::task::spawn(async move {
-                let frame = match reply.await {
-                    Ok(payload) => Frame::Reply { id, payload },
-                    Err(error) => refusal(id, &error),
+struct Connection {
+    client: SeamClient,
+    outgoing: mpsc::Sender<Outgoing>,
+    running: Arc<Semaphore>,
+    announcing: JoinSet<()>,
+    subscriptions: usize,
+}
+
+impl Connection {
+    async fn handle(&mut self, frame: Frame) -> bool {
+        match frame {
+            Frame::Call {
+                id,
+                capability,
+                method,
+                payload,
+                require,
+            } => {
+                let Ok(permit) = Arc::clone(&self.running).try_acquire_owned() else {
+                    let refused = refusal(id, &SeamError::Overloaded);
+                    return self.outgoing.send(refused.into()).await.is_ok();
                 };
-                let _ = outgoing.send(frame).await;
-                drop(permit);
-            });
-            true
-        }
-        Frame::Subscribe { capability } => {
-            announce(client, capability, outgoing.clone(), announcing);
-            true
-        }
-        Frame::Reply { .. } | Frame::Fail { .. } | Frame::Event { .. } | Frame::Lagged { .. } => {
-            tracing::debug!("unexpected reply from seam peer");
-            false
+                let mut request = Request::new(capability, method).params(payload);
+                if let Some(version) = require {
+                    request = request.require(version);
+                }
+                let reply = self.client.call(request);
+                let outgoing = self.outgoing.clone();
+                tokio::task::spawn(async move {
+                    let frame = match reply.await {
+                        Ok(payload) => Frame::Reply { id, payload },
+                        Err(error) => refusal(id, &error),
+                    };
+                    let _ = outgoing.send(frame.into()).await;
+                    drop(permit);
+                });
+                true
+            }
+            Frame::Subscribe { capability } => {
+                if self.subscriptions == SUBSCRIPTIONS {
+                    tracing::debug!("seam peer subscribed more than {SUBSCRIPTIONS} times");
+                    return false;
+                }
+                self.subscriptions += 1;
+                announce(
+                    &self.client,
+                    capability,
+                    self.outgoing.clone(),
+                    &mut self.announcing,
+                );
+                true
+            }
+            Frame::Reply { .. }
+            | Frame::Fail { .. }
+            | Frame::Event { .. }
+            | Frame::Lagged { .. } => {
+                tracing::debug!("unexpected reply from seam peer");
+                false
+            }
         }
     }
 }
@@ -200,10 +226,22 @@ fn refusal(id: u64, error: &SeamError) -> Frame {
     }
 }
 
+fn encode_event(event: &Event) -> Option<Arc<[u8]>> {
+    frame::encode_event(event)
+        .inspect_err(|error| {
+            tracing::warn!(
+                "failed to encode seam event {}/{}: {error}",
+                event.capability().as_str(),
+                event.name()
+            );
+        })
+        .ok()
+}
+
 fn announce(
     client: &SeamClient,
     capability: Option<CapabilityId>,
-    outgoing: mpsc::Sender<Frame>,
+    outgoing: mpsc::Sender<Outgoing>,
     announcing: &mut JoinSet<()>,
 ) {
     let mut events = match capability {
@@ -212,14 +250,17 @@ fn announce(
     };
     announcing.spawn(async move {
         while let Some(delivery) = events.next().await {
-            let frame = match delivery {
-                Delivery::Event(event) => Frame::Event { event },
-                Delivery::Lagged(lagged) => Frame::Lagged {
+            let next = match delivery {
+                Delivery::Event(event) => match event.encoded_once(encode_event) {
+                    Some(encoded) => Outgoing::Encoded(encoded),
+                    None => continue,
+                },
+                Delivery::Lagged(lagged) => Outgoing::Frame(Frame::Lagged {
                     capabilities: lagged.capabilities().to_vec(),
                     count: lagged.count(),
-                },
+                }),
             };
-            if outgoing.send(frame).await.is_err() {
+            if outgoing.send(next).await.is_err() {
                 break;
             }
         }

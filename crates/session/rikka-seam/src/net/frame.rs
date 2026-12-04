@@ -1,4 +1,5 @@
 use std::io;
+use std::sync::Arc;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
@@ -45,7 +46,28 @@ pub(crate) enum Frame {
     },
 }
 
-pub(crate) async fn write<W: AsyncWrite + Unpin>(sink: &mut W, frame: &Frame) -> io::Result<()> {
+#[derive(serde::Serialize)]
+#[serde(tag = "t", rename = "event")]
+struct EventFrame<'a> {
+    event: &'a Event,
+}
+
+pub(crate) enum Outgoing {
+    Frame(Frame),
+    Encoded(Arc<[u8]>),
+}
+
+impl From<Frame> for Outgoing {
+    fn from(frame: Frame) -> Self {
+        Self::Frame(frame)
+    }
+}
+
+pub(crate) fn encode_event(event: &Event) -> io::Result<Arc<[u8]>> {
+    encode(&EventFrame { event }).map(Arc::from)
+}
+
+fn encode(frame: &impl serde::Serialize) -> io::Result<Vec<u8>> {
     let mut encoded = vec![0u8; HEADER];
     serde_json::to_writer(&mut encoded, frame).map_err(io::Error::other)?;
 
@@ -60,20 +82,30 @@ pub(crate) async fn write<W: AsyncWrite + Unpin>(sink: &mut W, frame: &Frame) ->
             )
         })?;
     encoded[..HEADER].copy_from_slice(&length.to_le_bytes());
+    Ok(encoded)
+}
 
-    sink.write_all(&encoded).await?;
+async fn write<W: AsyncWrite + Unpin>(sink: &mut W, outgoing: Outgoing) -> io::Result<()> {
+    match outgoing {
+        Outgoing::Frame(frame) => sink.write_all(&encode(&frame)?).await?,
+        Outgoing::Encoded(encoded) => sink.write_all(&encoded).await?,
+    }
     sink.flush().await
 }
 
 pub(crate) const OUTGOING: usize = 256;
 
-pub(crate) fn writer<W: AsyncWrite + Unpin + Send + 'static>(
+pub(crate) fn writer<W, T>(
     mut sink: W,
-    mut queued: mpsc::Receiver<Frame>,
-) -> tokio::task::JoinHandle<()> {
+    mut queued: mpsc::Receiver<T>,
+) -> tokio::task::JoinHandle<()>
+where
+    W: AsyncWrite + Unpin + Send + 'static,
+    T: Into<Outgoing> + Send + 'static,
+{
     tokio::task::spawn(async move {
-        while let Some(frame) = queued.recv().await {
-            if let Err(error) = write(&mut sink, &frame).await {
+        while let Some(outgoing) = queued.recv().await {
+            if let Err(error) = write(&mut sink, outgoing.into()).await {
                 tracing::debug!("failed to write to seam peer: {error}");
                 break;
             }
