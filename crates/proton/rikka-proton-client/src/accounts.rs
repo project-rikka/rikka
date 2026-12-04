@@ -61,11 +61,6 @@ impl AccountInfo {
     pub fn state(&self) -> AccountState {
         self.state
     }
-
-    #[must_use]
-    pub fn is_primary(&self) -> bool {
-        self.primary
-    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

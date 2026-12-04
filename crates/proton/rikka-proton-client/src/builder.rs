@@ -38,11 +38,6 @@ impl ProtonBuilder {
         self
     }
 
-    pub fn user_agent(mut self, user_agent: impl Into<String>) -> Self {
-        self.api = self.api.user_agent(user_agent);
-        self
-    }
-
     pub fn locale(mut self, locale: impl Into<String>) -> Self {
         self.api = self.api.locale(locale);
         self
@@ -65,11 +60,6 @@ impl ProtonBuilder {
 
     pub fn timeout(mut self, timeout: Duration) -> Self {
         self.api = self.api.timeout(timeout);
-        self
-    }
-
-    pub fn retries(mut self, retries: u32) -> Self {
-        self.api = self.api.retries(retries);
         self
     }
 
