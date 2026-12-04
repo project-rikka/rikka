@@ -20,8 +20,6 @@ pub struct EventLink {
     id: LinkId,
     #[serde(rename = "ParentLinkID", default)]
     parent_id: Option<LinkId>,
-    #[serde(rename = "IsShared", default)]
-    shared: bool,
 }
 
 impl EventLink {
@@ -33,11 +31,6 @@ impl EventLink {
     #[must_use]
     pub fn parent_id(&self) -> Option<&LinkId> {
         self.parent_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn is_shared(&self) -> bool {
-        self.shared
     }
 }
 

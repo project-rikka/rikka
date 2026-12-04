@@ -308,11 +308,6 @@ impl Link {
     }
 
     #[must_use]
-    pub fn is_shared(&self) -> bool {
-        self.sharing.is_some()
-    }
-
-    #[must_use]
     pub fn sharing(&self) -> Option<&SharingDetails> {
         self.sharing.as_ref()
     }

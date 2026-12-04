@@ -41,8 +41,6 @@ pub struct Share {
     creator: Option<String>,
     #[serde(rename = "AddressID", default)]
     address_id: Option<AddressId>,
-    #[serde(rename = "Locked", default)]
-    locked: Option<bool>,
     #[serde(rename = "EditorsCanShare", default)]
     editors_can_share: bool,
     #[serde(rename = "Memberships", default)]
@@ -97,11 +95,6 @@ impl Share {
     #[must_use]
     pub fn address_id(&self) -> Option<&AddressId> {
         self.address_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn is_locked(&self) -> bool {
-        self.locked.unwrap_or(false)
     }
 
     #[must_use]

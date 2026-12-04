@@ -22,12 +22,6 @@ struct CachedLink {
 
 impl DriveClient {
     #[must_use]
-    pub fn with_cache(mut self, cache: Cache) -> DriveClient {
-        self.account = self.account.with_cache(cache);
-        self
-    }
-
-    #[must_use]
     pub fn cache(&self) -> Option<&Cache> {
         self.account.cache()
     }

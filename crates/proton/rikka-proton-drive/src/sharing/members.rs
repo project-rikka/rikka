@@ -1,6 +1,6 @@
 use crate::client::DriveClient;
 use crate::error::Result;
-use crate::identifier::{MemberId, ShareId};
+use crate::identifier::ShareId;
 use crate::sharing::invitation::Member;
 use crate::sharing::invitations::{INVITER_CONTEXT, verify_key_packet};
 use crate::sharing::wire::MembersResponse;
@@ -44,13 +44,5 @@ impl DriveClient {
                 }
             })
             .collect())
-    }
-
-    pub async fn remove_member(&self, share: &ShareId, member: &MemberId) -> Result<()> {
-        self.api()
-            .delete(format!("drive/v2/shares/{share}/members/{member}"))
-            .send_unit()
-            .await?;
-        Ok(())
     }
 }

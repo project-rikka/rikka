@@ -24,8 +24,6 @@ pub struct AlbumSummary {
     cover_id: Option<LinkId>,
     #[serde(rename = "PhotoCount", default)]
     photo_count: u64,
-    #[serde(rename = "Locked", default)]
-    locked: bool,
     #[serde(
         rename = "LastActivityTime",
         default,
@@ -58,11 +56,6 @@ impl AlbumSummary {
     #[must_use]
     pub fn photo_count(&self) -> u64 {
         self.photo_count
-    }
-
-    #[must_use]
-    pub fn is_locked(&self) -> bool {
-        self.locked
     }
 
     #[must_use]

@@ -33,13 +33,6 @@ impl MediaAttributes {
     pub fn height(&self) -> Option<u32> {
         self.height
     }
-
-    #[must_use]
-    pub fn duration_seconds(&self) -> Option<u64> {
-        self.duration
-            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
-            .map(|seconds| seconds.floor() as u64)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

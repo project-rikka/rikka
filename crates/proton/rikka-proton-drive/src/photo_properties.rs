@@ -124,8 +124,6 @@ impl PhotoAlbum {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct AlbumProperties {
-    #[serde(rename = "Locked", default)]
-    locked: bool,
     #[serde(rename = "CoverLinkID", default)]
     cover_id: Option<LinkId>,
     #[serde(
@@ -141,11 +139,6 @@ pub struct AlbumProperties {
 }
 
 impl AlbumProperties {
-    #[must_use]
-    pub fn is_locked(&self) -> bool {
-        self.locked
-    }
-
     #[must_use]
     pub fn cover_id(&self) -> Option<&LinkId> {
         self.cover_id.as_ref()
