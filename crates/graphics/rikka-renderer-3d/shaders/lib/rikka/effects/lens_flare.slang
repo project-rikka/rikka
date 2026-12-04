@@ -29,6 +29,8 @@ struct Parameters {
     [Default(1.0, 1.0, 1.0)] [Color] float3 tint;
 };
 
+extension Parameters : IGlareParameters {}
+
 static const float RIKKA_FLARE_SOFTNESS = 1.5;
 
 extension Parameters : IBlurParameters {

@@ -15,18 +15,6 @@ static const uint TERMS = 10u;
 
 groupshared float3 gathered[THREADS][TERMS];
 
-void basis(float3 n, out float y[9]) {
-    y[0] = 0.282095;
-    y[1] = 0.488603 * n.y;
-    y[2] = 0.488603 * n.z;
-    y[3] = 0.488603 * n.x;
-    y[4] = 1.092548 * n.x * n.y;
-    y[5] = 1.092548 * n.y * n.z;
-    y[6] = 0.315392 * (3.0 * n.z * n.z - 1.0);
-    y[7] = 1.092548 * n.x * n.z;
-    y[8] = 0.546274 * (n.x * n.x - n.y * n.y);
-}
-
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void compute_main(uint local_index: SV_GroupIndex) {
@@ -50,7 +38,7 @@ void compute_main(uint local_index: SV_GroupIndex) {
         float3 n = float3(cos(azimuth) * around, up, sin(azimuth) * around);
         float3 radiance = rikka_sky_dome(sky, n, time, ambient, float3(0.0)).radiance * solid_angle;
         float y[9];
-        basis(n, y);
+        rikka_sh_basis(n, y);
         [unroll]
         for (uint k = 0u; k < 9u; ++k) {
             sums[k] += radiance * y[k];
