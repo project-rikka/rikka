@@ -37,6 +37,7 @@ rikka_test(
         ":rikka-ui",
         "//crates/foundation/rikka-input",
         "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-test-property",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-renderer",
         "//crates/graphics/rikka-theme",

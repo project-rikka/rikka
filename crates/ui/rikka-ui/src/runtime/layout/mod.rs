@@ -392,9 +392,15 @@ impl Layouts {
                 }
                 _ => 0.0,
             };
+            let declared = edges::length(style.min, axis);
+            let min = match declared.fixed() {
+                Some(declared) => Length::px(least.max(declared)),
+                None if declared == Length::HUG => Length::px(least),
+                None => declared,
+            };
             match along {
-                Axis::Horizontal => style.min.width = Length::px(least),
-                Axis::Vertical => style.min.height = Length::px(least),
+                Axis::Horizontal => style.min.width = min,
+                Axis::Vertical => style.min.height = min,
             }
         }
         if self.style[at] != style {

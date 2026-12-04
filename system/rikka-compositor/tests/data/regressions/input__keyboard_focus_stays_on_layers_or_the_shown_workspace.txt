@@ -1,0 +1,2 @@
+# switching away from the focused window's workspace (bd04b89d9's bug class: focus on a hidden workspace)
+0,1,2,1

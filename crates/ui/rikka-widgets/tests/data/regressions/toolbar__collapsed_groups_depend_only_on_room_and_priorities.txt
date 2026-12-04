@@ -1,0 +1,2 @@
+# a pinned group demoted to Low stayed shown until the room changed (c3156a4fc)
+5,0,0,0,0,0,0,3,0,0,0,0,0,2,1,1

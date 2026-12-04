@@ -21,5 +21,6 @@ rikka_test(
         ":rikka-compositor-snap",
         "//crates/compositor/rikka-compositor-geometry",
         "//crates/compositor/rikka-compositor-tiling",
+        "//crates/foundation/rikka-test-property",
     ],
 )

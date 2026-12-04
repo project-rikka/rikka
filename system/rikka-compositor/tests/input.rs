@@ -19,8 +19,11 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::rust_connection::RustConnection;
 
+use rikka_test_property::{Property, Source, StateMachine};
+
 use crate::common::client::Client;
 use crate::common::input::{A, PRESSED, Q, RELEASED, SUPER};
+use crate::common::shell::{Devices, Toplevel};
 use crate::common::{BTN_LEFT, Harness, mapped, shows, tile};
 
 const EXTENT: Extent = Extent {
@@ -141,46 +144,123 @@ fn on_demand_layer_returns_focus_on_unmap() {
     });
 }
 
+const WORKSPACES: usize = 3;
+
+#[derive(Debug)]
+enum Step {
+    Map,
+    Unmap(usize),
+    Show(usize),
+    Open(Level, Keys),
+    Close(usize),
+}
+
+thread_local! {
+    static SHARED: Harness = Harness::full(EXTENT, &[]);
+}
+
+struct Focusing {
+    windows: Vec<(Toplevel, usize)>,
+    layers: Vec<(WlSurface, ZwlrLayerSurfaceV1)>,
+    _devices: Devices,
+    client: Client,
+    shown: usize,
+    tags: u32,
+}
+
+impl Focusing {
+    fn new() -> Focusing {
+        let mut client = SHARED.with(|harness| {
+            show_workspace(harness, 1);
+            harness.client()
+        });
+        let devices = client.devices();
+        Focusing {
+            client,
+            _devices: devices,
+            shown: 1,
+            windows: Vec::new(),
+            layers: Vec::new(),
+            tags: 0,
+        }
+    }
+
+    fn tag(&mut self) -> u32 {
+        self.tags += 1;
+        self.tags
+    }
+}
+
+impl StateMachine for Focusing {
+    type Operation = Step;
+
+    fn operation(&self, source: &mut Source) -> Step {
+        match source.below(5) {
+            1 if !self.windows.is_empty() => Step::Unmap(source.below(self.windows.len())),
+            2 => Step::Show(source.int(1..=WORKSPACES)),
+            3 => Step::Open(
+                source.pick(&[Level::Bottom, Level::Top, Level::Overlay]),
+                source.pick(&[Keys::OnDemand, Keys::Exclusive]),
+            ),
+            4 if !self.layers.is_empty() => Step::Close(source.below(self.layers.len())),
+            _ => Step::Map,
+        }
+    }
+
+    fn apply(&mut self, step: &Step) {
+        match *step {
+            Step::Map => {
+                let tag = self.tag();
+                let window = mapped(&mut self.client, tag, (60, 60), GREEN);
+                self.windows.push((window, self.shown));
+            }
+            Step::Unmap(index) => {
+                let (window, _) = self.windows.remove(index);
+                window.toplevel.destroy();
+                window.xdg.destroy();
+                window.surface.destroy();
+            }
+            Step::Show(number) => {
+                SHARED.with(|harness| show_workspace(harness, number));
+                self.shown = number;
+            }
+            Step::Open(level, keys) => {
+                let tag = self.tag();
+                self.layers
+                    .push(keyed_layer(&mut self.client, tag, level, keys));
+            }
+            Step::Close(index) => {
+                let (surface, layer) = self.layers.remove(index);
+                layer.destroy();
+                surface.destroy();
+            }
+        }
+        self.client.roundtrip();
+        let Some(focused) = self.client.received.shell.keyboard_on else {
+            return;
+        };
+        let on_layer = self
+            .layers
+            .iter()
+            .any(|(surface, _)| surface.id() == focused);
+        let on_shown_window = self
+            .windows
+            .iter()
+            .any(|(window, workspace)| window.surface.id() == focused && *workspace == self.shown);
+        assert!(
+            on_layer || on_shown_window,
+            "keyboard focus on {focused}, neither a layer nor a window of workspace {}",
+            self.shown
+        );
+    }
+}
+
 #[test]
-fn closing_layer_focuses_window_on_switched_workspace() {
-    let harness = Harness::full(EXTENT, &[]);
-    let mut client = harness.client();
-    let _devices = client.devices();
-    let first = mapped(&mut client, 1, (60, 60), GREEN);
-    let first_id = first.surface.id();
-    client.until("keyboard focus on window of workspace 1", |recorded| {
-        recorded.shell.keyboard_on == Some(first_id)
-    });
-
-    show_workspace(&harness, 3);
-    let third = mapped(&mut client, 2, (60, 60), GREEN);
-    let third_id = third.surface.id();
-    client.until("keyboard focus on window of workspace 3", |recorded| {
-        recorded.shell.keyboard_on == Some(third_id)
-    });
-    show_workspace(&harness, 1);
-    client.until("keyboard focus back on window of workspace 1", |recorded| {
-        recorded.shell.keyboard_on == Some(first_id)
-    });
-
-    let (overview, layer) = keyed_layer(&mut client, 3, Level::Overlay, Keys::Exclusive);
-    let overview_id = overview.id();
-    client.until("keyboard focus on overview", |recorded| {
-        recorded.shell.keyboard_on == Some(overview_id)
-    });
-    show_workspace(&harness, 2);
-    show_workspace(&harness, 3);
-    client.roundtrip();
-    assert_eq!(
-        client.received.shell.keyboard_on,
-        Some(overview_id),
-        "overview keeps focus across switches"
-    );
-    layer.destroy();
-    overview.destroy();
-    client.until("keyboard focus on window of workspace 3", |recorded| {
-        recorded.shell.keyboard_on == Some(third_id)
-    });
+fn keyboard_focus_stays_on_layers_or_the_shown_workspace() {
+    Property::new()
+        .cases(48)
+        .steps(1..=12)
+        .check_machine(Focusing::new);
 }
 
 fn show_workspace(harness: &Harness, number: usize) {

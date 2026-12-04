@@ -33,6 +33,7 @@ rikka_test(
         "//crates/compositor/rikka-compositor-shell",
         "//crates/compositor/rikka-compositor-surface",
         "//crates/compositor/rikka-compositor-types",
+        "//crates/foundation/rikka-test-property",
         "@crates//:slotmap",
     ],
 )

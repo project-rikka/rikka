@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use rikka_animation::{Channel, Easing, Spring};
+use rikka_test_property::{Source, check};
 
 const EASINGS: [Easing; 7] = [
     Easing::Emphasized,
@@ -76,14 +77,58 @@ fn spatial_springs_overshoot_effects_springs_do_not() {
     assert!(!Spring::DEFAULT_EFFECTS.overshoots());
 }
 
-#[test]
-fn spring_step_size_does_not_change_result() {
-    let spring = Spring::DEFAULT_SPATIAL;
-    let mut stepped = Channel::new(0.0);
-    for _ in 0..30 {
-        spring.step(&mut stepped, 1.0, FRAME);
+#[derive(Debug)]
+struct Flight {
+    spring: Spring,
+    from: f32,
+    velocity: f32,
+    target: f32,
+    steps: Vec<Duration>,
+}
+
+fn flight_of(source: &mut Source) -> Flight {
+    Flight {
+        spring: Spring::new(source.float(0.3..=1.5), source.float(50.0..=4000.0)),
+        from: source.float(-1000.0..=1000.0),
+        velocity: source.float(-5000.0..=5000.0),
+        target: source.float(-1000.0..=1000.0),
+        steps: source.vec(1..=40, |source| {
+            Duration::from_micros(source.int(1..=100_000u64))
+        }),
     }
-    let mut leapt = Channel::new(0.0);
-    spring.step(&mut leapt, 1.0, FRAME * 30);
-    assert!((stepped.value - leapt.value).abs() < 1e-3);
+}
+
+#[test]
+fn spring_result_does_not_depend_on_how_time_is_split() {
+    check(flight_of, |flight| {
+        let start = || {
+            let mut channel = Channel::new(flight.from);
+            channel.velocity = flight.velocity;
+            channel
+        };
+        let mut stepped = start();
+        for step in &flight.steps {
+            flight.spring.step(&mut stepped, flight.target, *step);
+        }
+        let mut leapt = start();
+        let whole: Duration = flight.steps.iter().sum();
+        flight.spring.step(&mut leapt, flight.target, whole);
+        let omega = flight.spring.stiffness.sqrt();
+        let scale = 1.0_f32
+            .max(flight.from.abs())
+            .max(flight.target.abs())
+            .max(flight.velocity.abs() / omega);
+        assert!(
+            (stepped.value - leapt.value).abs() <= 2e-3 * scale,
+            "stepped to {} but leapt to {}",
+            stepped.value,
+            leapt.value
+        );
+        assert!(
+            (stepped.velocity - leapt.velocity).abs() <= 2e-3 * scale * omega,
+            "stepped at {} but leapt at {}",
+            stepped.velocity,
+            leapt.velocity
+        );
+    });
 }

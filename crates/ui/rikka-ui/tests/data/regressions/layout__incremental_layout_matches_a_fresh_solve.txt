@@ -1,0 +1,2 @@
+# a horizontal scroller's min_width was replaced by its derived least width (0)
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,2

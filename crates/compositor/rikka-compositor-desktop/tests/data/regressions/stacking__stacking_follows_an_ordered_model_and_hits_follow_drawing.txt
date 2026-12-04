@@ -1,0 +1,2 @@
+# raising the only window reported a change (607324f6c)
+0,0,0,0,0,0,1,0,1,7

@@ -1,0 +1,2 @@
+# a seat keyed by position handed row 15's state to row 0 (329d521bc)
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1
