@@ -101,11 +101,6 @@ impl<I: Id, T> Pool<I, T> {
         &self.values
     }
 
-    #[inline]
-    pub fn slots_mut(&mut self) -> &mut [Option<T>] {
-        &mut self.values
-    }
-
     pub fn iter(&self) -> impl Iterator<Item = (I, &T)> {
         self.values
             .iter()

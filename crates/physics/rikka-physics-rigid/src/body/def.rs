@@ -126,11 +126,6 @@ impl Body {
         self
     }
 
-    pub fn mass_data(mut self, mass: MassData) -> Self {
-        self.mass = MassSpec::Explicit(mass);
-        self
-    }
-
     pub fn linear_velocity(mut self, velocity: Vec3) -> Self {
         self.linear_velocity = velocity;
         self

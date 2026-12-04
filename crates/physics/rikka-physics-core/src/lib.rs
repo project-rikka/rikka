@@ -1,4 +1,3 @@
-mod arena;
 mod bit_set;
 mod blob;
 mod cache_padded;
@@ -15,7 +14,6 @@ mod profile;
 mod radix;
 mod shared;
 
-pub use arena::Arena;
 pub use bit_set::{BitSet, Ones};
 pub use blob::{Blob, BlobCache, BlobError, BlobWriter, Section};
 pub use cache_padded::CachePadded;

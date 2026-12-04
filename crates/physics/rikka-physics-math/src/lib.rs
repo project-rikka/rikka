@@ -16,5 +16,5 @@ pub use rotation::{
 };
 pub use simd::{Kernel, Simd, SimdUnavailable};
 pub use transform::Transform;
-pub use trig::{CosSin, atan2, cos_sin, unwind_angle};
+pub use trig::{CosSin, atan2, cos_sin};
 pub use wide::{F32x1, F32x4, M32x1, M32x4, MAX_LANES, MaskW, Mat3W, QuatW, Vec3W, Wide};

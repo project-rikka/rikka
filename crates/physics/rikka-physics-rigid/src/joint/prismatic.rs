@@ -51,11 +51,6 @@ impl Joint<Prismatic> {
         self
     }
 
-    pub fn target_translation(mut self, translation: f32) -> Self {
-        self.params.set_target_translation(translation);
-        self
-    }
-
     pub fn motor(mut self, speed: f32, max_force: f32) -> Self {
         self.params.axes.set_motor(Axis::LinearZ, max_force);
         self.params.set_motor_speed(speed);

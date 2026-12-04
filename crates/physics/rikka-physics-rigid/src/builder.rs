@@ -96,11 +96,6 @@ impl RigidWorldBuilder {
         self
     }
 
-    pub fn contact_recycling(mut self, enabled: bool) -> Self {
-        self.config.recycling = enabled;
-        self
-    }
-
     pub fn continuous(mut self, enabled: bool) -> Self {
         self.config.continuous = enabled;
         self

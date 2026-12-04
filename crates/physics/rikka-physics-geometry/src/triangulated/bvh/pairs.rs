@@ -99,24 +99,12 @@ impl<'a> Pairs<'a> {
         }
     }
 
-    pub(crate) fn cross_pairs(a: &'a Bvh4, b: &'a Bvh4) -> Self {
-        Self {
-            a,
-            b,
-            moved_only: false,
-        }
-    }
-
     pub(crate) fn self_root(&self) -> Option<PairTask> {
         let root = self.a.root()?;
         if self.moved_only && self.a.moved.slots(root) == 0 {
             return None;
         }
         Some(self.task(Work::Within(root)))
-    }
-
-    pub(crate) fn cross_root(&self) -> Option<PairTask> {
-        Some(self.task(Work::Nodes(self.a.root()?, self.b.root()?)))
     }
 
     #[inline]

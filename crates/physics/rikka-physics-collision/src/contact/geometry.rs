@@ -123,11 +123,6 @@ impl ContactHeader {
             cached_relative: Transform::IDENTITY,
         }
     }
-
-    #[inline]
-    pub fn is_touching(&self) -> bool {
-        self.flags & TOUCHING != 0
-    }
 }
 
 impl ContactGeometry {

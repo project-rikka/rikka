@@ -1,5 +1,3 @@
-use std::f32::consts::{PI, TAU};
-
 use rikka_simd::{FloatMath, Vector};
 
 use crate::F32x1;
@@ -8,17 +6,6 @@ use crate::F32x1;
 pub struct CosSin {
     pub cosine: f32,
     pub sine: f32,
-}
-
-#[inline]
-pub fn unwind_angle(radians: f32) -> f32 {
-    if radians < -PI {
-        radians + TAU * ((PI - radians) / TAU).floor()
-    } else if radians > PI {
-        radians - TAU * ((radians + PI) / TAU).floor()
-    } else {
-        radians
-    }
 }
 
 pub fn cos_sin(radians: f32) -> CosSin {

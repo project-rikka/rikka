@@ -121,20 +121,8 @@ impl Axes {
         self.targets[axis.index()]
     }
 
-    pub fn target_velocity(&self, axis: Axis) -> f32 {
-        self.velocities[axis.index()]
-    }
-
     pub fn drive(&self, axis: Axis) -> Option<Drive> {
         self.drives.get(axis.index())
-    }
-
-    pub fn motor_cap(&self, axis: Axis) -> f32 {
-        self.motor_caps[axis.index()]
-    }
-
-    pub fn linear_pose_drive(&self) -> Option<Drive> {
-        self.drives.get(LINEAR_POSE)
     }
 
     pub fn angular_pose_drive(&self) -> Option<Drive> {

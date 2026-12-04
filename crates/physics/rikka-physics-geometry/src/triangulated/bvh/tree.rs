@@ -367,13 +367,6 @@ impl Bvh4 {
             .is_none_or(|root| pairs.run(root, &mut visit))
     }
 
-    pub fn tree_pairs(&self, other: &Bvh4, mut visit: impl FnMut(u32, u32) -> bool) -> bool {
-        let pairs = Pairs::cross_pairs(self, other);
-        pairs
-            .cross_root()
-            .is_none_or(|root| pairs.run(root, &mut visit))
-    }
-
     pub fn self_pair_tasks(&self, target: usize, tasks: &mut Vec<PairTask>) {
         Pairs::self_pairs(self, false).tasks(target, tasks);
     }

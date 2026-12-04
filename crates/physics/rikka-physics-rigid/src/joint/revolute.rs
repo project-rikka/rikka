@@ -1,7 +1,5 @@
 use std::ops::RangeInclusive;
 
-use rikka_physics_math::Quat;
-
 use super::axes::Axes;
 use super::builder::Joint;
 use super::motion::{Axis, Motion};
@@ -27,10 +25,6 @@ impl Revolute {
     pub fn set_motor_speed(&mut self, speed: f32) {
         self.axes.set_velocity(Axis::Twist, speed);
     }
-
-    pub fn set_target_angle(&mut self, angle: f32) {
-        self.axes.set_target_rotation(Quat::from_rotation_z(angle));
-    }
 }
 
 impl Joint<Revolute> {
@@ -47,11 +41,6 @@ impl Joint<Revolute> {
 
     pub fn spring(mut self, spring: Spring) -> Self {
         self.params.axes.set_spring(Axis::Twist, spring);
-        self
-    }
-
-    pub fn target_angle(mut self, angle: f32) -> Self {
-        self.params.set_target_angle(angle);
         self
     }
 

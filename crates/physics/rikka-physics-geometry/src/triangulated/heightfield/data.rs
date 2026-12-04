@@ -148,11 +148,6 @@ impl HeightField {
     }
 
     #[inline]
-    pub fn compressed_heights(&self) -> &[u16] {
-        self.blob.section(self.header().heights)
-    }
-
-    #[inline]
     pub fn materials(&self) -> &[u8] {
         self.blob.section(self.header().materials)
     }

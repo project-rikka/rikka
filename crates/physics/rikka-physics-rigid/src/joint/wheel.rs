@@ -1,7 +1,3 @@
-use std::ops::RangeInclusive;
-
-use rikka_physics_math::Quat;
-
 use super::axes::Axes;
 use super::builder::Joint;
 use super::drive::Drive;
@@ -29,36 +25,11 @@ impl Wheel {
         );
         Joint::new(body_a, body_b, Wheel { axes })
     }
-
-    pub fn set_spin_speed(&mut self, speed: f32) {
-        self.axes.set_velocity(Axis::Twist, speed);
-    }
-
-    pub fn set_steering_angle(&mut self, angle: f32) {
-        self.axes.set_target_rotation(Quat::from_rotation_y(angle));
-    }
 }
 
 impl Joint<Wheel> {
     pub fn suspension(mut self, spring: Spring) -> Self {
         self.params.axes.set_spring(Axis::LinearY, spring);
-        self
-    }
-
-    pub fn suspension_limits(mut self, travel: RangeInclusive<f32>) -> Self {
-        self.params.axes.set_motion(
-            Axis::LinearY,
-            Motion::Limited {
-                lower: *travel.start(),
-                upper: *travel.end(),
-            },
-        );
-        self
-    }
-
-    pub fn spin_motor(mut self, speed: f32, max_torque: f32) -> Self {
-        self.params.axes.set_motor(Axis::Twist, max_torque);
-        self.params.set_spin_speed(speed);
         self
     }
 
@@ -68,22 +39,6 @@ impl Joint<Wheel> {
             axes.set_motion(Axis::SwingY, Motion::Free);
         }
         axes.set_drive(Axis::SwingY, Drive::spring(spring).max_effort(max_torque));
-        self
-    }
-
-    pub fn steering_limits(mut self, angles: RangeInclusive<f32>) -> Self {
-        self.params.axes.set_motion(
-            Axis::SwingY,
-            Motion::Limited {
-                lower: *angles.start(),
-                upper: *angles.end(),
-            },
-        );
-        self
-    }
-
-    pub fn steering_angle(mut self, angle: f32) -> Self {
-        self.params.set_steering_angle(angle);
         self
     }
 }

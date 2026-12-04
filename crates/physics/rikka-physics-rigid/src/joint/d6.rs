@@ -1,4 +1,4 @@
-use rikka_physics_math::{Transform, Vec3};
+use rikka_physics_math::Transform;
 
 use super::axes::Axes;
 use super::builder::Joint;
@@ -28,11 +28,6 @@ impl D6 {
 
     pub fn set_target(&mut self, target: Transform) {
         self.axes.set_target(target);
-    }
-
-    pub fn set_target_velocity(&mut self, linear: Vec3, angular: Vec3) {
-        self.axes.set_linear_velocity(linear);
-        self.axes.set_angular_velocity(angular);
     }
 
     pub fn target(&self) -> Transform {
@@ -81,11 +76,6 @@ impl Joint<D6> {
         self
     }
 
-    pub fn linear_pose_drive(mut self, drive: Drive) -> Self {
-        self.params.axes.set_linear_pose(drive);
-        self
-    }
-
     pub fn angular_pose_drive(mut self, drive: Drive) -> Self {
         self.params.axes.set_angular_pose(drive);
         self
@@ -93,11 +83,6 @@ impl Joint<D6> {
 
     pub fn target(mut self, target: Transform) -> Self {
         self.params.set_target(target);
-        self
-    }
-
-    pub fn target_velocity(mut self, linear: Vec3, angular: Vec3) -> Self {
-        self.params.set_target_velocity(linear, angular);
         self
     }
 }

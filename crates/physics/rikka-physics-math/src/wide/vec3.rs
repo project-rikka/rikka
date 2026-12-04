@@ -91,11 +91,6 @@ impl<W: Wide> Vec3W<W> {
     }
 
     #[inline(always)]
-    pub fn component_mul(self, other: Self) -> Self {
-        Self::new(self.x * other.x, self.y * other.y, self.z * other.z)
-    }
-
-    #[inline(always)]
     pub fn normalize_or_zero(self) -> Self {
         let length = self.length();
         let valid = length.simd_gt(W::splat(f32::EPSILON));

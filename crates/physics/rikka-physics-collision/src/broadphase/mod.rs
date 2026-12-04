@@ -107,10 +107,6 @@ impl Broadphase {
         self.fat[proxy as usize]
     }
 
-    pub fn proxy_count(&self) -> usize {
-        self.trees.iter().map(ProxyTree::len).sum()
-    }
-
     pub fn create(
         &mut self,
         proxy: u32,
