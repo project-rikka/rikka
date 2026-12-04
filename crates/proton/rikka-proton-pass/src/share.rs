@@ -39,18 +39,12 @@ impl Share {
 
     #[must_use]
     pub fn item_id(&self) -> Option<ItemId> {
-        match self.response.target {
-            ShareTarget::Item => Some(ItemId::from(self.response.target_id.as_str())),
-            _ => None,
-        }
+        self.response.target.item_id(&self.response.target_id)
     }
 
     #[must_use]
     pub fn folder_id(&self) -> Option<FolderId> {
-        match self.response.target {
-            ShareTarget::Folder => Some(FolderId::from(self.response.target_id.as_str())),
-            _ => None,
-        }
+        self.response.target.folder_id(&self.response.target_id)
     }
 
     #[must_use]

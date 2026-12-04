@@ -114,7 +114,10 @@ impl PassClient {
 
         for invite in invites {
             let Some(data) = invite.vault_data.as_ref() else {
-                decrypted.push(PendingInvite::new(invite, None));
+                decrypted.push(PendingInvite {
+                    response: invite,
+                    vault: None,
+                });
                 continue;
             };
             let Some(key) = invite
@@ -124,7 +127,7 @@ impl PassClient {
                 .cloned()
             else {
                 tracing::warn!(
-                    token = %&invite.token,
+                    token = %invite.token,
                     "vault invite has no content key"
                 );
                 continue;
@@ -134,7 +137,7 @@ impl PassClient {
                 Ok(keys) => keys.clone(),
                 Err(error) => {
                     tracing::warn!(
-                        token = %&invite.token,
+                        token = %invite.token,
                         %error,
                         "vault invite names locked address"
                     );
@@ -150,7 +153,7 @@ impl PassClient {
                     }
                     Err(error @ Error::NoPublicKey { .. }) => {
                         tracing::warn!(
-                            token = %&invite.token,
+                            token = %invite.token,
                             %error,
                             "vault invite inviter has no keys"
                         );
@@ -179,15 +182,21 @@ impl PassClient {
             .await;
 
             match vault {
-                Some(Ok(vault)) => decrypted.push(PendingInvite::new(invite, Some(vault))),
+                Some(Ok(vault)) => decrypted.push(PendingInvite {
+                    response: invite,
+                    vault: Some(vault),
+                }),
                 Some(Err(error)) => {
                     tracing::warn!(
-                        token = %&invite.token,
+                        token = %invite.token,
                         %error,
                         "failed to open vault invite"
                     );
                 }
-                None => decrypted.push(PendingInvite::new(invite, None)),
+                None => decrypted.push(PendingInvite {
+                    response: invite,
+                    vault: None,
+                }),
             }
         }
 
@@ -195,7 +204,7 @@ impl PassClient {
     }
 
     pub async fn accept_invite(&self, invite: &PendingInvite) -> Result<Share> {
-        let response = invite.response();
+        let response = &invite.response;
         let inviter_keys = self.verifying_keys(&response.inviter_email).await?;
         let invited = self.address_keys(&response.invited_address_id)?.clone();
 
@@ -213,7 +222,7 @@ impl PassClient {
         })
         .await?;
 
-        let token = invite.token();
+        let token = &response.token;
         let envelope: ShareResponse = self
             .api()
             .post(format!("{PREFIX}/invite/{token}"))

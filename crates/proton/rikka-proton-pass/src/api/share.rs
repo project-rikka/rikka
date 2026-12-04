@@ -3,7 +3,7 @@ use rikka_proton_account::AddressId;
 use rikka_proton_api::wire_enum;
 use serde::{Deserialize, Serialize};
 
-use crate::identifier::{GroupId, ShareId, VaultId};
+use crate::identifier::{FolderId, GroupId, ItemId, ShareId, VaultId};
 
 wire_enum! {
     pub enum ShareTarget: default Vault {
@@ -14,6 +14,16 @@ wire_enum! {
 }
 
 impl ShareTarget {
+    #[must_use]
+    pub fn item_id(self, target_id: &str) -> Option<ItemId> {
+        (self == ShareTarget::Item).then(|| ItemId::from(target_id))
+    }
+
+    #[must_use]
+    pub fn folder_id(self, target_id: &str) -> Option<FolderId> {
+        (self == ShareTarget::Folder).then(|| FolderId::from(target_id))
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {

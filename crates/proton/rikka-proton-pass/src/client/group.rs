@@ -66,7 +66,10 @@ impl PassClient {
 
         for invite in invites {
             let Some(data) = invite.vault_data.as_ref() else {
-                decrypted.push(PendingGroupInvite::new(invite, None));
+                decrypted.push(PendingGroupInvite {
+                    response: invite,
+                    vault: None,
+                });
                 continue;
             };
             let Some(key) = invite
@@ -75,7 +78,7 @@ impl PassClient {
                 .find(|key| key.rotation == data.content_key_rotation)
                 .cloned()
             else {
-                tracing::warn!(token = %&invite.token, "group invite has no content key");
+                tracing::warn!(token = %invite.token, "group invite has no content key");
                 continue;
             };
 
@@ -83,7 +86,7 @@ impl PassClient {
                 continue;
             };
             let Some(keys) = group_keys(&groups, &invite.group_id) else {
-                tracing::warn!(token = %&invite.token, "group invite names unknown group");
+                tracing::warn!(token = %invite.token, "group invite names unknown group");
                 continue;
             };
             let Some(inviter_keys) = self.inviter_keys(&mut inviters, &invite).await? else {
@@ -113,11 +116,17 @@ impl PassClient {
             .await;
 
             match vault {
-                Some(Ok(vault)) => decrypted.push(PendingGroupInvite::new(invite, Some(vault))),
+                Some(Ok(vault)) => decrypted.push(PendingGroupInvite {
+                    response: invite,
+                    vault: Some(vault),
+                }),
                 Some(Err(error)) => {
-                    tracing::warn!(token = %&invite.token, %error, "failed to open group invite");
+                    tracing::warn!(token = %invite.token, %error, "failed to open group invite");
                 }
-                None => decrypted.push(PendingGroupInvite::new(invite, None)),
+                None => decrypted.push(PendingGroupInvite {
+                    response: invite,
+                    vault: None,
+                }),
             }
         }
 
@@ -134,7 +143,7 @@ impl PassClient {
             (false, Some(Ok(key))) => Some(GroupKeyUnlocker::Administrator(key.clone())),
             (false, Some(Err(error))) => {
                 tracing::warn!(
-                    token = %&invite.token,
+                    token = %invite.token,
                     %error,
                     "group invite requires unavailable organization key"
                 );
@@ -158,7 +167,7 @@ impl PassClient {
                 Ok(Some(keys))
             }
             Err(error @ Error::NoPublicKey { .. }) => {
-                tracing::warn!(token = %&invite.token, %error, "group invite inviter has no keys");
+                tracing::warn!(token = %invite.token, %error, "group invite inviter has no keys");
                 Ok(None)
             }
             Err(error) => Err(error),
@@ -166,7 +175,7 @@ impl PassClient {
     }
 
     pub async fn accept_group_invite(&self, invite: &PendingGroupInvite) -> Result<()> {
-        let response = invite.response();
+        let response = &invite.response;
         let groups = self.groups().await?;
         let keys = group_keys(&groups, &response.group_id).ok_or_else(|| Error::NoGroup {
             group: response.group_id.clone(),
@@ -198,7 +207,7 @@ impl PassClient {
         })
         .await?;
 
-        let token = invite.token();
+        let token = &response.token;
         self.api()
             .post(format!("{PREFIX}/invite/group/{token}"))
             .json(&InviteKeysRequest { keys: sealed })
