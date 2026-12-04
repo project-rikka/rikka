@@ -1,0 +1,17 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "rikka-test-property",
+    cranelift = False,
+    testonly = True,
+    visibility = [
+        "//visibility:public",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":rikka-test-property",
+    ],
+)

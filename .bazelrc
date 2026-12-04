@@ -51,6 +51,7 @@ test --test_output=errors
 test --test_tag_filters=-machine,-wrapped
 test --test_size_filters=-large,-enormous
 test --test_env=RIKKA_BLESS_GOLDEN
+test --test_env=RIKKA_PROPERTY_REPLAY
 
 test:full --test_size_filters=small,medium,large,enormous
 test:full --local_resources=gpu=4

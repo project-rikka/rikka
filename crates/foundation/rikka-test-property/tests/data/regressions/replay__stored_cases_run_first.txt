@@ -1,0 +1,3 @@
+# choices replayed before the generated cases
+4d2
+7
