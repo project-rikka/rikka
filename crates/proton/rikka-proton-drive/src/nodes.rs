@@ -15,7 +15,6 @@ use crate::identifier::{LinkId, VolumeId};
 use crate::link::{FolderProperties, Link, LinkType};
 use crate::node::{Node, NodeParts, Parent};
 use crate::node_keys::NodeKeys;
-use crate::photo_properties::AlbumProperties;
 use crate::share_keys::ShareKeys;
 use crate::signatures::Signatures;
 
@@ -219,7 +218,9 @@ impl DriveClient {
         match link.kind() {
             LinkType::Folder | LinkType::Album => {
                 let armored = match link.kind() {
-                    LinkType::Album => link.album().and_then(AlbumProperties::node_hash_key),
+                    LinkType::Album => link
+                        .album()
+                        .and_then(|properties| properties.node_hash_key.as_deref()),
                     _ => link.folder().and_then(FolderProperties::node_hash_key),
                 };
                 if let Some(armored) = armored {

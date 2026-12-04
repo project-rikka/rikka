@@ -152,7 +152,7 @@ async fn accept_invitation_signs_membership() {
 
     let pending = client.pending_invitations().await.unwrap();
     assert_eq!(pending.len(), 2);
-    assert_eq!(pending[1].target(), ShareTarget::File);
+    assert_eq!(pending[1].target, ShareTarget::File);
 
     let received = client
         .received_invitation(&InvitationId::from(INVITATION))

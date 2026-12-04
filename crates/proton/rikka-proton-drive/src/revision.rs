@@ -18,56 +18,19 @@ wire_enum! {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Block {
-    index: u32,
+    pub index: u32,
     #[serde(rename = "BareURL", default)]
-    bare_url: Option<String>,
+    pub bare_url: Option<String>,
     #[serde(default)]
-    token: Option<String>,
+    pub token: Option<String>,
     #[serde(rename = "URL", default)]
-    url: Option<String>,
+    pub url: Option<String>,
     #[serde(default)]
-    hash: Option<String>,
+    pub hash: Option<String>,
     #[serde(rename = "EncSignature", default)]
-    encrypted_signature: Option<String>,
+    pub encrypted_signature: Option<String>,
     #[serde(default)]
-    signature_email: Option<String>,
-}
-
-impl Block {
-    #[must_use]
-    pub fn index(&self) -> u32 {
-        self.index
-    }
-
-    #[must_use]
-    pub fn bare_url(&self) -> Option<&str> {
-        self.bare_url.as_deref()
-    }
-
-    #[must_use]
-    pub fn token(&self) -> Option<&str> {
-        self.token.as_deref()
-    }
-
-    #[must_use]
-    pub fn url(&self) -> Option<&str> {
-        self.url.as_deref()
-    }
-
-    #[must_use]
-    pub fn hash(&self) -> Option<&str> {
-        self.hash.as_deref()
-    }
-
-    #[must_use]
-    pub fn encrypted_signature(&self) -> Option<&str> {
-        self.encrypted_signature.as_deref()
-    }
-
-    #[must_use]
-    pub fn signature_email(&self) -> Option<&str> {
-        self.signature_email.as_deref()
-    }
+    pub signature_email: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

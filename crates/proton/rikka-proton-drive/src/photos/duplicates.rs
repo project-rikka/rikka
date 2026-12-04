@@ -9,49 +9,17 @@ use crate::photos::library::PhotoLibrary;
 #[derive(Debug, Clone, Deserialize)]
 pub struct PhotoDuplicate {
     #[serde(rename = "Hash")]
-    name_hash: String,
+    pub name_hash: String,
     #[serde(rename = "ContentHash", default)]
-    content_hash: Option<String>,
+    pub content_hash: Option<String>,
     #[serde(rename = "LinkState", default)]
-    state: LinkState,
+    pub state: LinkState,
     #[serde(rename = "LinkID", default)]
-    link_id: Option<LinkId>,
+    pub link_id: Option<LinkId>,
     #[serde(rename = "RevisionID", default)]
-    revision_id: Option<RevisionId>,
+    pub revision_id: Option<RevisionId>,
     #[serde(rename = "ClientUID", default)]
-    client_uid: Option<String>,
-}
-
-impl PhotoDuplicate {
-    #[must_use]
-    pub fn name_hash(&self) -> &str {
-        &self.name_hash
-    }
-
-    #[must_use]
-    pub fn content_hash(&self) -> Option<&str> {
-        self.content_hash.as_deref()
-    }
-
-    #[must_use]
-    pub fn state(&self) -> LinkState {
-        self.state
-    }
-
-    #[must_use]
-    pub fn link_id(&self) -> Option<&LinkId> {
-        self.link_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn revision_id(&self) -> Option<&RevisionId> {
-        self.revision_id.as_ref()
-    }
-
-    #[must_use]
-    pub fn client_uid(&self) -> Option<&str> {
-        self.client_uid.as_deref()
-    }
+    pub client_uid: Option<String>,
 }
 
 impl DriveClient {

@@ -14,91 +14,37 @@ const PREVIOUS_PAGE_LAST_LINK: &str = "PreviousPageLastLinkID";
 #[derive(Debug, Clone, Deserialize)]
 pub struct PhotoEntry {
     #[serde(rename = "LinkID")]
-    link_id: LinkId,
+    pub link_id: LinkId,
     #[serde(
         rename = "CaptureTime",
         default,
         deserialize_with = "rikka_proton_api::unix_seconds::optional::deserialize"
     )]
-    captured_at: Option<Timestamp>,
+    pub captured_at: Option<Timestamp>,
     #[serde(rename = "Hash", default)]
-    hash: Option<String>,
+    pub hash: Option<String>,
     #[serde(rename = "ContentHash", default)]
-    content_hash: Option<String>,
+    pub content_hash: Option<String>,
     #[serde(rename = "Tags", default)]
-    tags: Vec<PhotoTag>,
+    pub tags: Vec<PhotoTag>,
     #[serde(rename = "RelatedPhotos", default)]
-    related: Vec<RelatedPhoto>,
-}
-
-impl PhotoEntry {
-    #[must_use]
-    pub fn link_id(&self) -> &LinkId {
-        &self.link_id
-    }
-
-    #[must_use]
-    pub fn captured_at(&self) -> Option<Timestamp> {
-        self.captured_at
-    }
-
-    #[must_use]
-    pub fn hash(&self) -> Option<&str> {
-        self.hash.as_deref()
-    }
-
-    #[must_use]
-    pub fn content_hash(&self) -> Option<&str> {
-        self.content_hash.as_deref()
-    }
-
-    #[must_use]
-    pub fn tags(&self) -> &[PhotoTag] {
-        &self.tags
-    }
-
-    #[must_use]
-    pub fn related(&self) -> &[RelatedPhoto] {
-        &self.related
-    }
+    pub related: Vec<RelatedPhoto>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct RelatedPhoto {
     #[serde(rename = "LinkID")]
-    link_id: LinkId,
+    pub link_id: LinkId,
     #[serde(
         rename = "CaptureTime",
         default,
         deserialize_with = "rikka_proton_api::unix_seconds::optional::deserialize"
     )]
-    captured_at: Option<Timestamp>,
+    pub captured_at: Option<Timestamp>,
     #[serde(rename = "Hash", default)]
-    hash: Option<String>,
+    pub hash: Option<String>,
     #[serde(rename = "ContentHash", default)]
-    content_hash: Option<String>,
-}
-
-impl RelatedPhoto {
-    #[must_use]
-    pub fn link_id(&self) -> &LinkId {
-        &self.link_id
-    }
-
-    #[must_use]
-    pub fn captured_at(&self) -> Option<Timestamp> {
-        self.captured_at
-    }
-
-    #[must_use]
-    pub fn hash(&self) -> Option<&str> {
-        self.hash.as_deref()
-    }
-
-    #[must_use]
-    pub fn content_hash(&self) -> Option<&str> {
-        self.content_hash.as_deref()
-    }
+    pub content_hash: Option<String>,
 }
 
 impl DriveClient {

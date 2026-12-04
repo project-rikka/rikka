@@ -11,7 +11,7 @@ async fn resume_uploads_only_missing_blocks() {
     let drive = DummyDrive::start().await;
     let client = drive.client().await;
     let volume = client.volumes().await.unwrap().into_iter().next().unwrap();
-    let share = client.open_share(volume.share().id()).await.unwrap();
+    let share = client.open_share(&volume.share.id).await.unwrap();
     let root = client.root(&share).await.unwrap();
     let content: Vec<u8> = (0..BLOCK_SIZE * 5 + 777)
         .map(|offset| (offset % 251) as u8)
@@ -61,11 +61,7 @@ async fn resume_uploads_only_missing_blocks() {
         1
     );
     assert_eq!(
-        client
-            .download(volume.id(), &file)
-            .into_vec()
-            .await
-            .unwrap(),
+        client.download(&volume.id, &file).into_vec().await.unwrap(),
         content
     );
 }

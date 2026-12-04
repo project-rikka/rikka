@@ -299,7 +299,7 @@ fn decrypt_blocks(
 
 fn next_block_index(blocks: &[Block]) -> Option<u32> {
     match blocks.len() >= BLOCKS_PER_PAGE as usize {
-        true => blocks.last().map(|block| block.index() + 1),
+        true => blocks.last().map(|block| block.index + 1),
         false => None,
     }
 }

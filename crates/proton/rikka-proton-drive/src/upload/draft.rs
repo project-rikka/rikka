@@ -131,7 +131,7 @@ impl<'a> Draft<'a> {
         let hashes_by_index: HashMap<u32, &str> = info
             .blocks()
             .iter()
-            .filter_map(|block| block.hash().map(|hash| (block.index(), hash)))
+            .filter_map(|block| block.hash.as_deref().map(|hash| (block.index, hash)))
             .collect();
         let uploaded = point
             .blocks()

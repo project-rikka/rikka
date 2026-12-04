@@ -45,7 +45,7 @@ impl DriveClient {
         let share = match response {
             Ok(share) => share,
             Err(error) if api_errors::is_missing(&error) => {
-                self.create_photo_volume().await?.share().id().clone()
+                self.create_photo_volume().await?.share.id.clone()
             }
             Err(error) => return Err(error.into()),
         };

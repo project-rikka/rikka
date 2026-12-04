@@ -39,8 +39,8 @@ impl MediaAttributes {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Location {
-    latitude: f64,
-    longitude: f64,
+    pub latitude: f64,
+    pub longitude: f64,
 }
 
 impl Location {
@@ -51,27 +51,17 @@ impl Location {
             longitude,
         }
     }
-
-    #[must_use]
-    pub fn latitude(&self) -> f64 {
-        self.latitude
-    }
-
-    #[must_use]
-    pub fn longitude(&self) -> f64 {
-        self.longitude
-    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct CameraAttributes {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    capture_time: Option<String>,
+    pub capture_time: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    device: Option<String>,
+    pub device: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    orientation: Option<u8>,
+    pub orientation: Option<u8>,
 }
 
 impl CameraAttributes {
@@ -85,15 +75,5 @@ impl CameraAttributes {
         self.capture_time
             .as_deref()
             .and_then(|value| value.parse().ok())
-    }
-
-    #[must_use]
-    pub fn device(&self) -> Option<&str> {
-        self.device.as_deref()
-    }
-
-    #[must_use]
-    pub fn orientation(&self) -> Option<u8> {
-        self.orientation
     }
 }

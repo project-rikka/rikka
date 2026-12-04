@@ -20,7 +20,7 @@ impl DriveClient {
         self.devices()
             .await?
             .into_iter()
-            .find(|device| device.id() == id)
+            .find(|device| &device.id == id)
             .ok_or_else(|| Error::UnknownDevice(id.clone()))
     }
 
@@ -49,7 +49,7 @@ impl DriveClient {
     }
 
     pub async fn open_device(&self, device: Device) -> Result<OpenedDevice> {
-        let share = self.open_share(device.share_id()).await?;
+        let share = self.open_share(&device.share_id).await?;
         let root = self.root(&share).await?;
 
         Ok(OpenedDevice::new(device, share, root))

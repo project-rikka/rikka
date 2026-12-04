@@ -16,62 +16,23 @@ const SHARE_NAME: &str = "New Share";
 #[derive(Debug, Clone, Deserialize)]
 pub struct SharedByMe {
     #[serde(rename = "ShareID")]
-    share_id: ShareId,
+    pub share_id: ShareId,
     #[serde(rename = "LinkID")]
-    link_id: LinkId,
+    pub link_id: LinkId,
     #[serde(rename = "ContextShareID", default)]
-    context_share_id: Option<ShareId>,
-}
-
-impl SharedByMe {
-    #[must_use]
-    pub fn share_id(&self) -> &ShareId {
-        &self.share_id
-    }
-
-    #[must_use]
-    pub fn link_id(&self) -> &LinkId {
-        &self.link_id
-    }
-
-    #[must_use]
-    pub fn context_share_id(&self) -> Option<&ShareId> {
-        self.context_share_id.as_ref()
-    }
+    pub context_share_id: Option<ShareId>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct SharedWithMe {
     #[serde(rename = "VolumeID")]
-    volume_id: VolumeId,
+    pub volume_id: VolumeId,
     #[serde(rename = "ShareID")]
-    share_id: ShareId,
+    pub share_id: ShareId,
     #[serde(rename = "LinkID")]
-    link_id: LinkId,
+    pub link_id: LinkId,
     #[serde(rename = "ShareTargetType", default)]
-    target: ShareTarget,
-}
-
-impl SharedWithMe {
-    #[must_use]
-    pub fn volume_id(&self) -> &VolumeId {
-        &self.volume_id
-    }
-
-    #[must_use]
-    pub fn share_id(&self) -> &ShareId {
-        &self.share_id
-    }
-
-    #[must_use]
-    pub fn link_id(&self) -> &LinkId {
-        &self.link_id
-    }
-
-    #[must_use]
-    pub fn target(&self) -> ShareTarget {
-        self.target
-    }
+    pub target: ShareTarget,
 }
 
 impl DriveClient {
