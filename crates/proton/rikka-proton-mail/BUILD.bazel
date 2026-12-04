@@ -17,6 +17,7 @@ rikka_library(
         "//crates/text/rikka-text-unicode",
         "@crates//:futures-util",
         "@crates//:jiff",
+        "@crates//:memchr",
         "@crates//:percent-encoding",
         "@crates//:serde",
         "@crates//:serde_json",

@@ -1,4 +1,5 @@
 use jiff::Timestamp;
+use memchr::memmem::Finder;
 use rikka_proton_account::AddressId;
 
 use crate::identifier::LabelId;
@@ -9,6 +10,7 @@ use crate::search::normalize::{keywords, normalize};
 #[derive(Debug, Clone, Default)]
 pub struct SearchQuery {
     keywords: Vec<String>,
+    finders: Vec<Finder<'static>>,
     from: Option<String>,
     to: Option<String>,
     subject: Option<String>,
@@ -29,6 +31,11 @@ impl SearchQuery {
 
     pub fn keywords(mut self, text: &str) -> Self {
         self.keywords = keywords(text);
+        self.finders = self
+            .keywords
+            .iter()
+            .map(|keyword| Finder::new(keyword).into_owned())
+            .collect();
         self
     }
 
@@ -164,19 +171,12 @@ impl SearchQuery {
     }
 
     fn keywords_match(&self, entry: &Entry) -> bool {
-        self.keywords.iter().all(|keyword| {
-            entry.subject().contains(keyword.as_str())
-                || entry
-                    .senders()
-                    .iter()
-                    .any(|address| address.contains(keyword.as_str()))
-                || entry
-                    .recipients()
-                    .iter()
-                    .any(|address| address.contains(keyword.as_str()))
-                || entry
-                    .content()
-                    .is_some_and(|content| content.contains(keyword.as_str()))
+        self.finders.iter().all(|finder| {
+            let occurs = |text: &str| finder.find(text.as_bytes()).is_some();
+            occurs(entry.subject())
+                || entry.senders().iter().any(|address| occurs(address))
+                || entry.recipients().iter().any(|address| occurs(address))
+                || entry.content().is_some_and(occurs)
         })
     }
 }
