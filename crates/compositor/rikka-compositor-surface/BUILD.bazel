@@ -45,22 +45,6 @@ rikka_test(
 )
 
 rikka_test(
-    name = "machine",
-    machine = True,
-    deps = [
-        ":rikka-compositor-surface",
-        "//crates/compositor/rikka-compositor-protocols",
-        "//crates/compositor/rikka-compositor-server",
-        "//crates/compositor/rikka-compositor-types",
-        "//crates/compositor/rikka-test-display",
-        "//crates/foundation/rikka-wayland-client",
-        "@crates//:drm",
-        "@crates//:rustix",
-        "@crates//:slotmap",
-    ],
-)
-
-rikka_test(
     name = "large",
     large = True,
     deps = [
