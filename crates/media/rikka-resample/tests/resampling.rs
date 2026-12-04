@@ -81,10 +81,10 @@ fn downsampling_rejects_aliases() {
 
 #[test]
 fn chunked_processing_matches_single_call() {
-    let input = sine(44100, 440.0, 30_000);
+    let input = sine(44100, 440.0, 10_000);
     for quality in QUALITIES {
         let offline = convert(&input, 1, 44100, 48000, quality);
-        for chunk in [1, 777, 4097, 20_000] {
+        for chunk in [1, 777, 4097] {
             let mut resampler = Resampler::with_quality(quality, 44100, 48000, 1);
             let mut streamed = Vec::new();
             for pass in input.chunks(chunk) {

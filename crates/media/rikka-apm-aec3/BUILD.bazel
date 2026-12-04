@@ -19,12 +19,3 @@ rikka_test(
         "//crates/media/rikka-apm-audio",
     ],
 )
-
-rikka_test(
-    name = "large",
-    large = True,
-    deps = [
-        ":rikka-apm-aec3",
-        "//crates/media/rikka-apm-audio",
-    ],
-)
