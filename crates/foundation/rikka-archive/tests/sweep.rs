@@ -1,5 +1,8 @@
-use std::io::Cursor;
+use std::cell::RefCell;
+use std::io::{Cursor, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::thread;
 
 use rikka_archive::{Archive, ArchiveWriter, CreateOptions, Error, Format};
 
@@ -19,6 +22,47 @@ fn every_string(lengths: std::ops::RangeInclusive<u32>) -> impl Iterator<Item = 
                 .collect()
         })
     })
+}
+
+fn across_threads(cases: Vec<String>, check: impl Fn(&Nest, usize, &str) + Sync) {
+    let threads = thread::available_parallelism().map_or(1, |count| count.get());
+    let share = cases.len().div_ceil(threads).max(1);
+    thread::scope(|scope| {
+        for (chunk, part) in cases.chunks(share).enumerate() {
+            let check = &check;
+            scope.spawn(move || {
+                let nest = Nest::new();
+                for (offset, case) in part.iter().enumerate() {
+                    check(&nest, chunk * share + offset, case);
+                }
+            });
+        }
+    });
+}
+
+#[derive(Clone, Default)]
+struct Memory(Rc<RefCell<Cursor<Vec<u8>>>>);
+
+impl Memory {
+    fn take(&self) -> Cursor<Vec<u8>> {
+        Cursor::new(self.0.take().into_inner())
+    }
+}
+
+impl Write for Memory {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Seek for Memory {
+    fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+        self.0.borrow_mut().seek(position)
+    }
 }
 
 fn components(text: &str) -> Vec<&str> {
@@ -72,15 +116,14 @@ impl Nest {
 }
 
 pub(crate) fn entry_names_stay_inside(longest: u32) {
-    let nest = Nest::new();
-    for name in every_string(0..=longest) {
+    across_threads(every_string(0..=longest).collect(), |nest, _, name| {
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        zip.start_file(name.as_str(), zip::write::SimpleFileOptions::default())
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
             .unwrap();
         let packed = Cursor::new(zip.finish().unwrap().into_inner());
         let mut archive = Archive::from_reader(packed).unwrap();
         assert_eq!(archive.len(), 1);
-        let parts = components(&name);
+        let parts = components(name);
         let safe = !parts.is_empty() && !parts.contains(&"..");
         match (safe, archive.extract(nest.out())) {
             (true, Ok(_)) => {
@@ -88,13 +131,13 @@ pub(crate) fn entry_names_stay_inside(longest: u32) {
                     nest.out().join(parts.join("/")).symlink_metadata().is_ok(),
                     "{name:?} was not written where it names"
                 );
-                nest.assert_nothing_escaped(&name);
+                nest.assert_nothing_escaped(name);
                 nest.clear();
             }
-            (false, Err(Error::UnsafeEntryPath(_))) => nest.assert_nothing_escaped(&name),
+            (false, Err(Error::UnsafeEntryPath(_))) => nest.assert_nothing_escaped(name),
             (_, result) => panic!("{name:?} (safe: {safe}) extracted as {result:?}"),
         }
-    }
+    });
 }
 
 fn resolves_inside(depth: usize, target: &str) -> bool {
@@ -116,36 +159,36 @@ fn resolves_inside(depth: usize, target: &str) -> bool {
 }
 
 pub(crate) fn link_targets_stay_inside(longest: u32) {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("link.tar");
     for (depth, folder) in LINK_FOLDERS.into_iter().enumerate() {
-        let nest = Nest::new();
-        for (index, target) in every_string(1..=longest).enumerate() {
-            let target = target.as_str();
-            let mut writer =
-                ArchiveWriter::create_as(&path, Format::Tar, CreateOptions::new()).unwrap();
-            writer
-                .add_symlink(&format!("{folder}l{index}"), target)
-                .unwrap();
-            writer.finish().unwrap();
-            let mut archive = Archive::open(&path).unwrap();
-            let link = nest.out().join(format!("{folder}l{index}"));
-            let plain = !target.starts_with(['/', '\\']) && !components(target).contains(&"..");
-            match archive.extract(nest.out()) {
-                Ok(_) => {
-                    assert!(
-                        resolves_inside(depth, target),
-                        "{target:?} at depth {depth} was accepted"
-                    );
-                    assert!(link.symlink_metadata().is_ok(), "{target:?} made no link");
+        across_threads(
+            every_string(1..=longest).collect(),
+            |nest, index, target| {
+                let memory = Memory::default();
+                let mut writer =
+                    ArchiveWriter::new(memory.clone(), Format::Tar, CreateOptions::new()).unwrap();
+                writer
+                    .add_symlink(&format!("{folder}l{index}"), target)
+                    .unwrap();
+                writer.finish().unwrap();
+                let mut archive = Archive::from_reader(memory.take()).unwrap();
+                let link = nest.out().join(format!("{folder}l{index}"));
+                let plain = !target.starts_with(['/', '\\']) && !components(target).contains(&"..");
+                match archive.extract(nest.out()) {
+                    Ok(_) => {
+                        assert!(
+                            resolves_inside(depth, target),
+                            "{target:?} at depth {depth} was accepted"
+                        );
+                        assert!(link.symlink_metadata().is_ok(), "{target:?} made no link");
+                    }
+                    Err(Error::UnsafeEntryPath(_)) => {
+                        assert!(!plain, "plain {target:?} at depth {depth} was refused");
+                        assert!(link.symlink_metadata().is_err());
+                    }
+                    Err(error) => panic!("{target:?} at depth {depth}: {error}"),
                 }
-                Err(Error::UnsafeEntryPath(_)) => {
-                    assert!(!plain, "plain {target:?} at depth {depth} was refused");
-                    assert!(link.symlink_metadata().is_err());
-                }
-                Err(error) => panic!("{target:?} at depth {depth}: {error}"),
-            }
-            nest.assert_nothing_escaped(target);
-        }
+                nest.assert_nothing_escaped(target);
+            },
+        );
     }
 }
