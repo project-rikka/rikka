@@ -20,62 +20,6 @@ fn edit_writes_file_and_reports_excerpt() {
 }
 
 #[test]
-fn edits_match_file_before_call() {
-    type Edits = fn() -> Vec<Edit>;
-    let cases: [(&str, Edits, &str); 7] = [
-        (
-            "one line",
-            || vec![Edit::new("2", "two")],
-            "1\ntwo\n3\n4\n5\n",
-        ),
-        (
-            "lines deleted",
-            || vec![Edit::new("2\n3\n4\n", "")],
-            "1\n5\n",
-        ),
-        (
-            "lines inserted",
-            || vec![Edit::new("2\n", "2\nx\ny\n")],
-            "1\n2\nx\ny\n3\n4\n5\n",
-        ),
-        (
-            "end of file",
-            || vec![Edit::new("5", "5\n6")],
-            "1\n2\n3\n4\n5\n6\n",
-        ),
-        (
-            "trailing newline",
-            || vec![Edit::new("2", "two\n")],
-            "1\ntwo\n\n3\n4\n5\n",
-        ),
-        (
-            "several in any order",
-            || {
-                vec![
-                    Edit::new("5", "five"),
-                    Edit::new("1\n", "1\na\nb\n"),
-                    Edit::new("3\n4\n", ""),
-                ]
-            },
-            "1\na\nb\n2\nfive\n",
-        ),
-        (
-            "touching edits",
-            || vec![Edit::new("2\n", "two\n"), Edit::new("3", "three")],
-            "1\ntwo\nthree\n4\n5\n",
-        ),
-    ];
-    for (case, edits, became) in cases {
-        let project = Project::open();
-        project.write_file("a", "1\n2\n3\n4\n5\n");
-
-        project.apply("a", edits()).expect(case);
-
-        assert_eq!(project.read_file("a"), became, "{case}");
-    }
-}
-
-#[test]
 fn extents_choose_what_is_replaced() {
     let cases: [(&str, &str, Edit, &str, &str); 3] = [
         (

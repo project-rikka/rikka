@@ -1,4 +1,5 @@
 mod editing;
+mod exact;
 mod history;
 mod marks;
 mod matching;

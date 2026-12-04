@@ -22,6 +22,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-file-edit",
+        "//crates/foundation/rikka-test-property",
         "@crates//:tempfile",
     ],
 )
