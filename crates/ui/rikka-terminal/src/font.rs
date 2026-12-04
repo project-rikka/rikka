@@ -20,14 +20,19 @@ impl Font {
         }
     }
 
+    pub(crate) fn size(&self) -> f32 {
+        self.size
+    }
+
     pub(crate) fn line_height(&self) -> f32 {
         (self.size * LEADING).round().max(1.0)
     }
 
-    pub(crate) fn cell(&self, faces: &Faces) -> Size {
+    pub(crate) fn cell(&self, faces: &Faces, scale: f32) -> Size {
         let run = faces.run(false, false, REFERENCE);
         let width = text_width(&run);
-        Size::new(width.max(1.0), self.line_height())
+        let height = (self.line_height() * scale).round().max(1.0) / scale;
+        Size::new(width.max(1.0), height)
     }
 
     pub(crate) fn faces(&self) -> Faces {

@@ -5,7 +5,7 @@ use rikka_types::{Point, Rect};
 use crate::transform::Transform;
 
 const MAX_POINTS: usize = 1 << 20;
-const CIRCLE_CONTROL: f32 = 0.552_284_8;
+pub const CIRCLE_CONTROL: f32 = 0.552_284_8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verb {

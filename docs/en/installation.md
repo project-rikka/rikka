@@ -347,5 +347,6 @@ KMS is the usual cause.
 | `rikka.enable` | `false` | Installs and enables the Rikka desktop. |
 | `rikka.apps.<id>.enable` | `false` | Installs the optional app `<id>`. |
 | `rikka.autologin.user` | `null` | Starts Rikka on tty1 as this user at boot without a greeter. |
+| `rikka.terminal.prompt.enable` | `true` | Gives bash, zsh and fish in Rikka's Terminal the Rikka starship prompt. `~/.config/starship.toml` replaces the preset; `programs.starship.enable` hands the prompt to that module. |
 | `rikka.configuration.flake` | `"/etc/nixos"` | The flake Rikka rebuilds. `null` disables automatic configuration editing. |
 | `rikka.configuration.modules` | `"<flake>/rikka"` | The directory inside the flake that holds the modules Rikka writes. |

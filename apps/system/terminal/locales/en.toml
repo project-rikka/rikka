@@ -8,6 +8,20 @@ title = "Terminal"
 [terminal.tab]
 untitled = "Terminal"
 
+[terminal.settings]
+title = "Terminal Settings"
+appearance = "Appearance"
+font = "Font"
+font-default = "System monospace"
+font-size = "Font size"
+tabs = "Tabs"
+title-bar = "Title bar"
+
+[terminal.settings.tab-bar]
+always = "Always"
+with-several = "With several"
+never = "Never"
+
 [ui.find]
 pattern = "Find"
 replacement = "Replace"

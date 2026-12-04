@@ -50,6 +50,17 @@ let
 
   absolutePath = lib.types.strMatching "(/(\\.?[^./][^/]*|\\.\\.[^/]+))+";
 
+  starship = lib.getExe pkgs.starship;
+
+  inTerminal = ''[ "$TERM_PROGRAM" = rikka ]'';
+
+  ownPrompt = ''[ -f "''${STARSHIP_CONFIG:-$HOME/.config/starship.toml}" ]'';
+
+  prompt = shell: ''
+    ${ownPrompt} || export STARSHIP_CONFIG=${./starship.toml}
+    eval "$(${starship} init ${shell} --print-full-init)"
+  '';
+
   otherDisplayManagers = lib.attrNames (
     lib.filterAttrs (
       name: service:
@@ -68,6 +79,17 @@ in
     apps = lib.mapAttrs (_: entry: {
       enable = lib.mkEnableOption "${entry.name}: ${entry.summary}";
     }) optional;
+
+    terminal.prompt.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      example = false;
+      description = ''
+        Gives bash, zsh and fish in Rikka's Terminal the Rikka starship prompt. A personal
+        {file}`~/.config/starship.toml` replaces the preset, and enabling
+        {option}`programs.starship` hands the prompt to that module everywhere.
+      '';
+    };
 
     autologin.user = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
@@ -228,6 +250,30 @@ in
           monospace = lib.mkDefault [ "JetBrains Mono" ];
         };
       }
+
+      (lib.mkIf (cfg.terminal.prompt.enable && !config.programs.starship.enable) {
+        environment.systemPackages = [ pkgs.starship ];
+
+        programs.bash.interactiveShellInit = ''
+          if ${inTerminal}; then
+            ${prompt "bash"}
+          fi
+        '';
+
+        environment.etc."zshrc.local".text = ''
+          if ${inTerminal}; then
+            ${prompt "zsh"}
+          fi
+        '';
+
+        programs.fish.promptInit = ''
+          if test "$TERM_PROGRAM" = rikka
+            set -q STARSHIP_CONFIG; or set STARSHIP_CONFIG "$HOME/.config/starship.toml"
+            test -f "$STARSHIP_CONFIG"; or set -gx STARSHIP_CONFIG ${./starship.toml}
+            ${starship} init fish --print-full-init | source
+          end
+        '';
+      })
 
       (lib.mkIf (cfg.autologin.user != null) {
         assertions = [

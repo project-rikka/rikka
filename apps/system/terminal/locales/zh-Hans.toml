@@ -8,6 +8,20 @@ title = "终端"
 [terminal.tab]
 untitled = "终端"
 
+[terminal.settings]
+title = "终端设置"
+appearance = "外观"
+font = "字体"
+font-default = "系统等宽字体"
+font-size = "字号"
+tabs = "标签页"
+title-bar = "标题栏"
+
+[terminal.settings.tab-bar]
+always = "始终显示"
+with-several = "多个时显示"
+never = "从不显示"
+
 [ui.find]
 pattern = "查找"
 replacement = "替换"

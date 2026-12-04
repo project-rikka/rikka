@@ -125,6 +125,12 @@ impl<'a> Row<'a> {
         self.cells.push(painted);
     }
 
+    pub(crate) fn is_blank(&self, index: usize) -> bool {
+        self.cells.get(index).is_some_and(|painted| {
+            painted.cell.c == ' ' && painted.cell.zerowidth().is_none() && !painted.spacer()
+        })
+    }
+
     pub(crate) fn backgrounds(&self, mut draw: impl FnMut(Span, Color)) {
         self.spans(
             |painted| painted.background,

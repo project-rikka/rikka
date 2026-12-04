@@ -19,7 +19,7 @@ mod session;
 mod words;
 
 pub use crate::clipboard::ClipboardAccess;
-pub use crate::config::Config;
+pub use crate::config::{Config, TabBar};
 pub use crate::error::{Error, Result};
 pub use crate::font::Font;
 pub use crate::options::Options;

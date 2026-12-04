@@ -1,8 +1,10 @@
 mod command;
+mod following;
 mod group;
 mod keys;
 mod opening;
 mod panes;
+mod settings;
 mod tab;
 mod terminal;
 

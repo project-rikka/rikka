@@ -104,6 +104,7 @@ impl Default for WindowConfig {
 type MakeFn<S> = Box<dyn FnOnce(Sender<S>) -> S>;
 type ViewFor<S> = Box<dyn Fn(&S) -> Element>;
 type CaptionFn<S> = Box<dyn Fn(&S) -> Option<CaptionBar>>;
+type TitleBarFn<S> = Box<dyn Fn(&S) -> bool>;
 type ThemeFn<S> = Box<dyn Fn(&S) -> Option<Theme>>;
 type TitleFn<S> = Box<dyn Fn(&S) -> Label>;
 
@@ -120,6 +121,7 @@ pub struct Window<S: State> {
     make: MakeFn<S>,
     view: ViewFor<S>,
     caption: Option<CaptionFn<S>>,
+    title_bar: Option<TitleBarFn<S>>,
     theme: Option<ThemeFn<S>>,
     title: Option<TitleFn<S>>,
     bindings: Bindings,
@@ -139,6 +141,7 @@ impl<S: State> Window<S> {
             make: Box::new(move |sender| factory.make(sender)),
             view: Box::new(move |state| view.build(state)),
             caption: None,
+            title_bar: None,
             theme: None,
             title: None,
             bindings: Bindings::default(),
@@ -245,6 +248,11 @@ impl<S: State> Window<S> {
         self
     }
 
+    pub fn title_bar(mut self, shown: impl Fn(&S) -> bool + 'static) -> Self {
+        self.title_bar = Some(Box::new(shown));
+        self
+    }
+
     pub fn theme(mut self, theme: impl Fn(&S) -> Option<Theme> + 'static) -> Self {
         self.theme = Some(Box::new(theme));
         self
@@ -303,6 +311,7 @@ pub(crate) struct Content<S: State> {
     make: MakeFn<S>,
     view: ViewFor<S>,
     caption: Option<CaptionFn<S>>,
+    title_bar: Option<TitleBarFn<S>>,
     theme: Option<ThemeFn<S>>,
     title: Option<TitleFn<S>>,
     window_title: WindowTitle,
@@ -323,6 +332,7 @@ impl<S: State> Window<S> {
             make,
             view,
             caption,
+            title_bar,
             theme,
             title,
             bindings,
@@ -335,6 +345,7 @@ impl<S: State> Window<S> {
             make,
             view,
             caption,
+            title_bar,
             theme,
             title,
             window_title: window_title.clone(),
@@ -366,6 +377,7 @@ impl<S: State> Content<S> {
             make,
             view,
             caption,
+            title_bar,
             theme: theme_of,
             title,
             window_title,
@@ -378,9 +390,11 @@ impl<S: State> Content<S> {
                 if let Some(title) = &title {
                     window_title.set(title(decorated.inner()));
                 }
-                bindings.around(decorated.frame(view(decorated.inner()), |state| {
-                    caption.as_ref().and_then(|caption| caption(state))
-                }))
+                bindings.around(decorated.frame(
+                    view(decorated.inner()),
+                    |state| caption.as_ref().and_then(|caption| caption(state)),
+                    |state| title_bar.as_ref().is_none_or(|shown| shown(state)),
+                ))
             },
             theme,
         );

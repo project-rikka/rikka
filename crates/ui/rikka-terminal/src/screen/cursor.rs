@@ -3,8 +3,10 @@ use std::rc::Rc;
 
 use alacritty_terminal::vte::ansi::CursorShape;
 use rikka_types::{Color, Point, Rect, RoundedRect};
-use rikka_ui::text::{Blink, TextRun};
+use rikka_ui::text::Blink;
 use rikka_ui::{Layout, Length, NodeHandle, PaintCtx, Quad, Widget};
+
+use crate::screen::glyph::Glyph;
 
 const RULE: f32 = 1.0;
 const CARET: f32 = 2.0;
@@ -16,7 +18,7 @@ pub(crate) struct Mark {
     pub(crate) color: Color,
     pub(crate) focused: bool,
     pub(crate) blinking: bool,
-    pub(crate) under: Option<(TextRun, Color)>,
+    pub(crate) under: Option<(Glyph, Color)>,
 }
 
 #[derive(Default)]
@@ -109,26 +111,40 @@ impl Widget for Cursor {
 
 fn draw(ctx: &mut PaintCtx<'_>, mark: &Mark, cell: Rect) {
     let color = mark.color;
+    let block = ctx.snap_rect(cell);
     if !mark.focused {
-        ctx.draw_quad(Quad::new(cell).fill(Color::TRANSPARENT).stroke(RULE, color));
+        ctx.draw_quad(
+            Quad::new(block)
+                .fill(Color::TRANSPARENT)
+                .stroke(RULE, color),
+        );
         return;
     }
     match mark.shape {
         CursorShape::Beam => {
-            let beam = Rect::new(cell.origin.x, cell.origin.y, CARET, cell.size.height);
+            let beam = Rect::new(block.origin.x, block.origin.y, CARET, block.size.height);
             ctx.draw_quad(Quad::new(beam).fill(color));
         }
         CursorShape::Underline => {
-            let rule = Rect::new(cell.origin.x, cell.max_y() - CARET, cell.size.width, CARET);
+            let rule = Rect::new(
+                block.origin.x,
+                block.max_y() - CARET,
+                block.size.width,
+                CARET,
+            );
             ctx.draw_quad(Quad::new(rule).fill(color));
         }
         CursorShape::HollowBlock => {
-            ctx.draw_quad(Quad::new(cell).fill(Color::TRANSPARENT).stroke(RULE, color));
+            ctx.draw_quad(
+                Quad::new(block)
+                    .fill(Color::TRANSPARENT)
+                    .stroke(RULE, color),
+            );
         }
         _ => {
-            ctx.draw_quad(Quad::new(cell).fill(color));
-            if let Some((run, ink)) = &mark.under {
-                ctx.draw_text(cell, run.clone(), *ink);
+            ctx.draw_quad(Quad::new(block).fill(color));
+            if let Some((glyph, ink)) = &mark.under {
+                glyph.draw(ctx, cell, *ink);
             }
         }
     }

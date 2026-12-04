@@ -43,14 +43,18 @@ impl<S: State> Decorated<S> {
         &self,
         content: Element,
         caption: impl FnOnce(&S) -> Option<CaptionBar>,
+        title_bar: impl FnOnce(&S) -> bool,
     ) -> Element {
         if !self.framing.client_side {
             return content;
         }
-        let frame = window_frame(content).chrome(self.framing.chrome.clone());
-        let caption = match self.framing.chrome.fullscreen {
-            true => None,
-            false => caption(&self.inner),
+        let shown = title_bar(&self.inner);
+        let frame = window_frame(content)
+            .chrome(self.framing.chrome.clone())
+            .title_bar(shown);
+        let caption = match shown && !self.framing.chrome.fullscreen {
+            true => caption(&self.inner),
+            false => None,
         };
         match caption {
             Some(caption) => frame.caption(caption).build(),

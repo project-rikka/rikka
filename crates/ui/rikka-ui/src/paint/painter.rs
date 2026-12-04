@@ -723,6 +723,18 @@ impl PaintCtx<'_> {
         (value * self.scale).round() / self.scale
     }
 
+    pub fn snap_rect(&self, rect: Rect) -> Rect {
+        let placed = self.place(rect);
+        let (left, top) = (placed.min_x().round(), placed.min_y().round());
+        let (right, bottom) = (placed.max_x().round(), placed.max_y().round());
+        Rect::new(
+            (left - self.offset.x) / self.scale,
+            (top - self.offset.y) / self.scale,
+            (right - left) / self.scale,
+            (bottom - top) / self.scale,
+        )
+    }
+
     pub fn clipped(&mut self, shape: impl Into<RoundedRect>, draw: impl FnOnce(&mut Self)) {
         let shape = shape.into();
         let narrowed = match self.clip {

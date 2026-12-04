@@ -2772,6 +2772,23 @@
               "max": 1024
             }
           }
+        },
+        {
+          "name": "tab-bar",
+          "default": "always",
+          "summary": "When each pane shows its tabs: always, only while it holds several, or never",
+          "constraint": {
+            "choices": [
+              "always",
+              "with-several",
+              "never"
+            ]
+          }
+        },
+        {
+          "name": "title-bar",
+          "default": true,
+          "summary": "Whether windows draw a title bar; without one, only the grid shows"
         }
       ]
     },

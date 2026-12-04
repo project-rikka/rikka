@@ -316,5 +316,6 @@ root 身份重新构建。
 | `rikka.enable` | `false` | 安装并启用 Rikka 桌面。 |
 | `rikka.apps.<id>.enable` | `false` | 安装可选应用 `<id>`。 |
 | `rikka.autologin.user` | `null` | 开机时跳过登录界面，以该用户身份在 tty1 上启动 Rikka。 |
+| `rikka.terminal.prompt.enable` | `true` | 为 Rikka 终端中的 bash、zsh 和 fish 启用 Rikka 的 starship 提示符。`~/.config/starship.toml` 会取代预设；启用 `programs.starship.enable` 则交由该模块接管。 |
 | `rikka.configuration.flake` | `"/etc/nixos"` | Rikka 重新构建的 flake。设为 `null` 则禁用配置自动编辑。 |
 | `rikka.configuration.modules` | `"<flake>/rikka"` | flake 内存放 Rikka 所写模块的目录。 |

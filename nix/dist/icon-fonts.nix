@@ -9,6 +9,8 @@ let
 
   fontAwesome = "https://raw.githubusercontent.com/FortAwesome/Font-Awesome/7.3.1";
 
+  nerdFonts = "https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.5.1/patched-fonts/NerdFontsSymbolsOnly";
+
   shipped = {
     "MaterialSymbolsRounded.ttf" = {
       url = "${materialSymbols}/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf";
@@ -25,6 +27,14 @@ let
     "FontAwesome-LICENSE.txt" = {
       url = "${fontAwesome}/LICENSE.txt";
       sha256 = "20c6f40715a567c97b80f6944beb8bb325835cab47ea7dcab89ee3b8e077eced";
+    };
+    "SymbolsNerdFontMono.ttf" = {
+      url = "${nerdFonts}/SymbolsNerdFontMono-Regular.ttf";
+      sha256 = "fe471e538392f51910faab985fa8e192a39dd3426125edd15b71b3680df0e749";
+    };
+    "NerdFonts-LICENSE.txt" = {
+      url = "${nerdFonts}/LICENSE";
+      sha256 = "84a7a98c82140fb12c37fe42b93805baa16024cb3e5acc599b7ffe612c55d847";
     };
   };
 

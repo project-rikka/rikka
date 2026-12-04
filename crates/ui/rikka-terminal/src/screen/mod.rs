@@ -1,5 +1,6 @@
 mod chords;
 mod cursor;
+mod glyph;
 mod grid;
 mod input;
 mod layer;
@@ -27,7 +28,8 @@ use crate::font::{Faces, Font};
 use crate::layout::Layout;
 use crate::link::Link;
 use crate::palette::Palette;
-use crate::screen::row::{CellStyle, Decoration, Row, Span};
+use crate::screen::glyph::{Glyph, Special};
+use crate::screen::row::{CellStyle, Decoration, Ink, Row, Span};
 use crate::session::{Proxy, Session};
 
 use crate::composition::PreeditLayout;
@@ -56,6 +58,7 @@ pub struct Screen {
     on_activate: Action,
     on_zoom: Action<(i32,)>,
     search: Option<Search>,
+    preferences: bool,
     #[style]
     layout: Style,
 }
@@ -69,6 +72,7 @@ pub fn screen(session: Rc<Session>, font: Font) -> Screen {
         on_activate: Action::default(),
         on_zoom: Action::default(),
         search: None,
+        preferences: false,
         layout: Style::default(),
     }
 }
@@ -99,6 +103,11 @@ impl Screen {
 
     pub fn search(mut self, search: &Search) -> Self {
         self.search = Some(search.clone());
+        self
+    }
+
+    pub fn preferences(mut self, offered: bool) -> Self {
+        self.preferences = offered;
         self
     }
 
@@ -293,10 +302,10 @@ fn mark_of(frame: &Frame<'_>, snapshot: &Snapshot, focused: bool) -> Option<Mark
     let under = &snapshot.under_cursor;
     let under = (!under.flags.contains(Flags::HIDDEN) && under.c != ' ').then(|| {
         let ink = CellStyle::new(under, false, frame.palette, &snapshot.colors).ink;
-        let run = frame
-            .faces
-            .run(ink.bold, ink.italic, under.c.encode_utf8(&mut [0; 4]));
-        (run, frame.ground)
+        let mut encoded = [0; 4];
+        let text = under.c.encode_utf8(&mut encoded);
+        let (_, glyph) = frame.glyph(text, ink, cell_span(0), false);
+        (glyph, frame.ground)
     });
     Some(Mark {
         cell,
@@ -331,6 +340,9 @@ impl Widget for Screen {
 
     fn paint(&self, state: &mut ScreenState, ctx: &mut PaintCtx<'_>) {
         self.session.watchers(ctx.handle());
+        if state.rescale(ctx.scale()) {
+            ctx.handle().rebuild();
+        }
         let bounds = ctx.bounds();
         let focused = ctx.focused();
         if self.session.recolor(ctx.theme()) {
@@ -366,6 +378,7 @@ impl Widget for Screen {
         let ground_override = Palette::ground_override(&snapshot.colors);
         let frame = Frame {
             cell,
+            font_size: measured.font.size(),
             faces: &measured.faces,
             ground: ground_override.unwrap_or_else(|| palette.background()),
             palette: &palette,
@@ -521,6 +534,7 @@ impl Widget for Screen {
 
 pub(crate) struct Frame<'a> {
     cell: Size,
+    font_size: f32,
     faces: &'a Faces,
     ground: Color,
     palette: &'a Palette,
@@ -534,6 +548,28 @@ impl Frame<'_> {
             span.columns() as f32 * self.cell.width,
             self.cell.height,
         )
+    }
+
+    fn glyph(&self, text: &str, ink: Ink, span: Span, spare: bool) -> (Span, Glyph) {
+        match Special::of(text) {
+            Some(Special::Sprite(sprite)) => (span, Glyph::Sprite(sprite)),
+            Some(Special::Symbol(symbol)) => {
+                let span = match spare {
+                    true => Span {
+                        end: span.end + 1,
+                        ..span
+                    },
+                    false => span,
+                };
+                let room = span.columns() as f32 * self.cell.width;
+                let size = self.font_size.min(room).min(self.cell.height);
+                (span, glyph::symbol(symbol, size))
+            }
+            None => (
+                span,
+                Glyph::Text(self.faces.run(ink.bold, ink.italic, text)),
+            ),
+        }
     }
 }
 
@@ -553,9 +589,9 @@ fn draw_runs(
     text: &mut String,
 ) {
     row.runs(text, |span, run, ink| {
+        let (span, glyph) = frame.glyph(run, ink, span, row.is_blank(span.end));
         let span = Span::from(column + span.start..column + span.end);
-        let rect = frame.cell_rect(line, span);
-        sketch.text(rect, frame.faces.run(ink.bold, ink.italic, run), ink.color);
+        sketch.glyph(frame.cell_rect(line, span), glyph, ink.color);
     });
 }
 

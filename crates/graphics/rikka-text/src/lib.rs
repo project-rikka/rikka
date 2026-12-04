@@ -26,7 +26,7 @@ mod text_layout;
 pub use cursor::Cursor;
 pub use families::{
     INTER, INTER_DISPLAY, JETBRAINS_MONO, NOTO_COLOR_EMOJI, NOTO_SANS_JP, NOTO_SANS_KR,
-    NOTO_SANS_SC, installed_families, is_installed_family,
+    NOTO_SANS_SC, installed_families, installed_monospace_families, is_installed_family,
 };
 pub use glyph_image::{GlyphImage, GlyphKind};
 pub use glyph_key::{CurveKey, GlyphKey};
