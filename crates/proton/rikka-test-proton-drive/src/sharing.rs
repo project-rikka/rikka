@@ -9,12 +9,10 @@ use rikka_test_proton::{
 
 use crate::fixture::{Fixture, NOW};
 use crate::ids::{
-    BOOKMARKED_NAME, BOOKMARKED_PASSWORD, FOREIGN_OWNER, INVITATION, INVITEE, PUBLIC_URL, ROOT,
-    SHARE, SHARED_NAME, TOKEN, VOLUME,
+    FOREIGN_OWNER, INVITATION, INVITEE, PUBLIC_URL, ROOT, SHARE, SHARED_NAME, TOKEN, VOLUME,
 };
 use crate::state::{DriveState, text};
 
-const BOOKMARK_SALT: [u8; 16] = *b"0123456789abcdef";
 const SHARE_URL: &str = "POST /drive/shares/share/urls";
 
 pub(crate) fn respond(
@@ -27,44 +25,6 @@ pub(crate) fn respond(
     let (method, path) = request.route();
     Some(match (method, path) {
         ("GET", "/core/v4/keys/all") => published(fixture, request),
-        ("POST", "/drive/v2/shares/share/invitations") => {
-            let body = request.json();
-            let sent = &body["Invitation"];
-            json_response(
-                200,
-                &json!({
-                    "Code": 1000,
-                    "Invitation": {
-                        "InvitationID": INVITATION,
-                        "InviterEmail": sent["InviterEmail"],
-                        "InviteeEmail": sent["InviteeEmail"],
-                        "Permissions": sent["Permissions"],
-                        "KeyPacket": sent["KeyPacket"],
-                        "KeyPacketSignature": sent["KeyPacketSignature"],
-                        "CreateTime": NOW,
-                    },
-                }),
-            )
-        }
-        ("POST", "/drive/v2/shares/share/external-invitations") => {
-            let body = request.json();
-            let sent = &body["ExternalInvitation"];
-            json_response(
-                200,
-                &json!({
-                    "Code": 1000,
-                    "ExternalInvitation": {
-                        "ExternalInvitationID": "external",
-                        "InviterEmail": EMAIL,
-                        "InviteeEmail": sent["InviteeEmail"],
-                        "Permissions": sent["Permissions"],
-                        "ExternalInvitationSignature": sent["ExternalInvitationSignature"],
-                        "State": 1,
-                        "CreateTime": NOW,
-                    },
-                }),
-            )
-        }
         ("GET", "/drive/v2/shares/share/invitations") => {
             let (packet, signature) = fixture
                 .invitation_packet(&fixture.invitee_key.public_key(), &fixture.owner.address);
@@ -101,14 +61,8 @@ pub(crate) fn respond(
                 }),
             )
         }
-        ("PUT", "/drive/v2/shares/share/members/member")
-        | ("DELETE", "/drive/v2/shares/share/members/member")
-        | ("POST", "/drive/v2/shares/invitations/invitation/reject")
-        | ("POST", "/drive/v2/shares/invitations/invitation/accept")
+        ("POST", "/drive/v2/shares/invitations/invitation/accept")
         | ("DELETE", "/drive/shares/share")
-        | ("DELETE", "/drive/shares/share/urls/url")
-        | ("POST", "/drive/v2/urls/token/bookmark")
-        | ("DELETE", "/drive/v2/urls/token/bookmark")
         | ("POST", "/drive/report/url") => success(),
         ("GET", "/drive/v2/shares/invitations") => match request.query("AnchorID") {
             None => json_response(
@@ -139,26 +93,6 @@ pub(crate) fn respond(
                 &json!({"Code": 1000, "Share": {"ID": SHARE, "EditorsCanShare": false}}),
             )
         }
-        ("GET", "/drive/v2/sharedwithme") => match request.query("AnchorID") {
-            None => json_response(
-                200,
-                &json!({
-                    "Code": 1000,
-                    "Links": [{"VolumeID": "their-volume", "ShareID": SHARE, "LinkID": ROOT, "ShareTargetType": 1}],
-                    "AnchorID": "rest",
-                    "More": true,
-                }),
-            ),
-            Some(_) => json_response(
-                200,
-                &json!({
-                    "Code": 1000,
-                    "Links": [{"VolumeID": "their-volume", "ShareID": "album-share", "LinkID": "album", "ShareTargetType": 3}],
-                    "AnchorID": null,
-                    "More": false,
-                }),
-            ),
-        },
         ("POST", "/drive/shares/share/urls") => {
             let body = request.json();
             *srp = Some(FakeSrp::registered(
@@ -218,7 +152,6 @@ pub(crate) fn respond(
                 },
             }),
         ),
-        ("GET", "/drive/v2/shared-bookmarks") => json_response(200, &bookmarks(fixture)),
         _ => return None,
     })
 }
@@ -257,68 +190,6 @@ fn received_invitation(fixture: &Fixture) -> ResponseFuture {
             "Link": {"Type": 1, "LinkID": ROOT, "Name": name, "MIMEType": null},
         }),
     )
-}
-
-fn bookmarks(fixture: &Fixture) -> Value {
-    let key_password = rikka_proton_pgp::Srp::new()
-        .mailbox_passphrase(BOOKMARKED_PASSWORD, BOOKMARK_SALT)
-        .unwrap();
-    let mut message = fixture
-        .pgp
-        .encrypt()
-        .with_password(key_password.as_bytes())
-        .key_packets(&fixture.share_session_key())
-        .unwrap();
-    message.extend(unarmor(&fixture.share.armored_passphrase).unwrap());
-    let encrypted_password = fixture
-        .pgp
-        .encrypt()
-        .to(fixture.owner.address.public_key())
-        .armored_message(BOOKMARKED_PASSWORD)
-        .unwrap();
-
-    json!({
-        "Code": 1000,
-        "Bookmarks": [
-            {
-                "EncryptedUrlPassword": encrypted_password,
-                "CreateTime": NOW,
-                "Token": {
-                    "Token": TOKEN,
-                    "LinkType": 1,
-                    "VolumeID": VOLUME,
-                    "LinkID": ROOT,
-                    "SharePasswordSalt": rikka_proton_api::base64::encode(BOOKMARK_SALT),
-                    "SharePassphrase": armor_message(message).unwrap(),
-                    "ShareKey": fixture.share.armored_key,
-                    "NodePassphrase": fixture.root.armored_passphrase,
-                    "NodeKey": fixture.root.armored_key,
-                    "Name": fixture.owner.name(&fixture.share.key.public_key(), BOOKMARKED_NAME),
-                    "ContentKeyPacket": null,
-                    "MIMEType": "Folder",
-                    "Permissions": 4,
-                },
-            },
-            {
-                "EncryptedUrlPassword": null,
-                "CreateTime": NOW,
-                "Token": {
-                    "Token": "locked",
-                    "LinkType": 2,
-                    "VolumeID": VOLUME,
-                    "LinkID": "file",
-                    "SharePasswordSalt": "",
-                    "SharePassphrase": "",
-                    "ShareKey": "",
-                    "NodePassphrase": "",
-                    "NodeKey": "",
-                    "Name": "",
-                    "MIMEType": "text/plain",
-                    "Permissions": 4,
-                },
-            },
-        ],
-    })
 }
 
 fn published(fixture: &Fixture, request: &Request) -> ResponseFuture {

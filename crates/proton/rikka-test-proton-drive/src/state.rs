@@ -13,9 +13,8 @@ use rikka_test_proton::{
 use crate::digest::{base64_digest, lookup_hash, manifest, sha1_hex};
 use crate::fixture::{Fixture, NOW};
 use crate::ids::{
-    DEVICE, DRAFT_NAME, ELSEWHERE, FILE, FILE_NAME, FOLDER, FOLDER_NAME, KNOWN_THUMBNAIL,
-    OLDER_REVISION, REVISION, ROOT, SHARE, SHOT, SHOT_BURST, SHOT_MOTION, STALE, STALE_DRAFT,
-    THUMBNAIL, UNFINISHED_REVISION, VOLUME, extra_folder_id,
+    DRAFT_NAME, ELSEWHERE, FILE, FILE_NAME, FOLDER, FOLDER_NAME, KNOWN_THUMBNAIL, REVISION, ROOT,
+    SHARE, SHOT, SHOT_BURST, SHOT_MOTION, STALE, STALE_DRAFT, THUMBNAIL, VOLUME,
 };
 use crate::shape::{Conflict, Corruption, Shape};
 
@@ -79,7 +78,6 @@ pub(crate) struct Link {
 pub(crate) struct Revision {
     pub(crate) id: String,
     pub(crate) state: i64,
-    client_uid: Option<String>,
     blocks: BTreeMap<u32, Block>,
     thumbnails: Vec<Thumbnail>,
     pub(crate) manifest_signature: Option<String>,
@@ -180,17 +178,6 @@ impl DriveState {
             &fixture.root,
             &fixture.root_hash.armored,
         ));
-        if let Some(name) = self.shape.legacy_device.clone() {
-            self.devices.push(Device {
-                id: DEVICE.to_owned(),
-                share: SHARE.to_owned(),
-                root: ROOT.to_owned(),
-                kind: DEVICE_SHARE_KIND,
-                sync: 0,
-                synced_at: None,
-                name,
-            });
-        }
         if !self.shape.seeded {
             return;
         }
@@ -210,26 +197,6 @@ impl DriveState {
 
         let revision = self.seeded_revision(REVISION);
         self.insert(self.seeded_file(FILE, ROOT, VOLUME, FILE_NAME, vec![revision]));
-        for name in self.shape.extra_files.clone() {
-            let id = self.issue("file");
-            let revision_id = self.issue("revision");
-            let revision = self.seeded_revision(&revision_id);
-            self.insert(self.seeded_file(&id, ROOT, VOLUME, &name, vec![revision]));
-        }
-        for at in 0..self.shape.extra_folders {
-            let id = extra_folder_id(at);
-            self.insert(Link::folder(
-                &id,
-                Some(ROOT),
-                fixture.root_name(&id),
-                Some(lookup_hash(&fixture.root_hash.secret, &id)),
-                &fixture.folder,
-                &fixture.folder_hash.armored,
-            ));
-        }
-        if self.shape.revision_history {
-            self.seed_history();
-        }
         if let Some(conflict) = self.shape.conflict {
             self.seed_stale_draft(conflict);
         }
@@ -290,7 +257,6 @@ impl DriveState {
         Revision {
             id: id.to_owned(),
             state: ACTIVE,
-            client_uid: None,
             blocks,
             thumbnails: vec![Thumbnail {
                 kind: 1,
@@ -335,33 +301,6 @@ impl DriveState {
         }
     }
 
-    fn seed_history(&mut self) {
-        let (data, _) = self.fixture.sealed_block(b"old");
-        self.blobs.insert("older-block".to_owned(), data.clone());
-        let older = Revision {
-            id: OLDER_REVISION.to_owned(),
-            state: OBSOLETE,
-            client_uid: None,
-            blocks: BTreeMap::from([(
-                1,
-                Block {
-                    hash: base64_digest(&data),
-                    signature: String::new(),
-                    token: "older-block".to_owned(),
-                },
-            )]),
-            thumbnails: Vec::new(),
-            manifest_signature: None,
-            attributes: None,
-            photo: None,
-            checksum_verified: false,
-        };
-        let file = self.links.get_mut(FILE).unwrap();
-        file.revisions.push(older);
-        file.revisions
-            .push(Revision::draft(UNFINISHED_REVISION.to_owned(), None));
-    }
-
     fn seed_stale_draft(&mut self, conflict: Conflict) {
         let client = match conflict {
             Conflict::OwnDraft => "rikka-sync",
@@ -370,10 +309,7 @@ impl DriveState {
         let mut stale = self.seeded_file(STALE, ROOT, VOLUME, DRAFT_NAME, Vec::new());
         stale.state = DRAFT;
         stale.client_uid = Some(client.to_owned());
-        stale.revisions = vec![Revision::draft(
-            STALE_DRAFT.to_owned(),
-            Some(client.to_owned()),
-        )];
+        stale.revisions = vec![Revision::draft(STALE_DRAFT.to_owned())];
         self.insert(stale);
     }
 
@@ -464,12 +400,6 @@ impl DriveState {
             ["drive", "volumes"] if method == "GET" => {
                 json_response(200, &json!({"Code": 1000, "Volumes": [volume()]}))
             }
-            ["drive", "volumes", VOLUME] if method == "GET" => {
-                json_response(200, &json!({"Code": 1000, "Volume": volume()}))
-            }
-            ["drive", "volumes", VOLUME, "thumbnails"] if method == "POST" => {
-                self.thumbnail_addresses(&request.json())
-            }
             ["drive", "blocks"] if method == "POST" => self.blocks(&request.json()),
             _ => not_found(),
         }
@@ -477,14 +407,6 @@ impl DriveState {
 
     fn respond_shares(&self, method: &str, rest: &[&str]) -> ResponseFuture {
         match (method, rest) {
-            ("GET", []) => {
-                let shares: Vec<Value> = self
-                    .shares
-                    .iter()
-                    .map(|share| self.share_json(share))
-                    .collect();
-                json_response(200, &json!({"Code": 1000, "Shares": shares}))
-            }
             ("GET", [id]) => match self.shares.iter().find(|candidate| candidate.id == *id) {
                 Some(share) => json_response(200, &self.share_json(share)),
                 None => not_found(),
@@ -505,18 +427,12 @@ impl DriveState {
                 json_response(200, &json!({"Code": 1000, "Devices": devices}))
             }
             ("POST", []) => self.create_device(&request.json()),
-            ("PUT", [id]) => self.update_device(id, &request.json()),
-            ("DELETE", [id]) => {
-                self.devices.retain(|candidate| candidate.id != *id);
-                success()
-            }
             _ => not_found(),
         }
     }
 
     fn respond_storage(&mut self, method: &str, token: &str, request: &Request) -> ResponseFuture {
         match method {
-            "POST" if self.shape.failing_upload => response(500, "{}"),
             "POST" => self.store_block(token, request),
             "GET" => match self.blobs.get(token) {
                 Some(data) if self.shape.slow_blocks => self.slow_read(data.clone()),
@@ -564,58 +480,19 @@ impl DriveState {
             ("GET", ["folders", folder, "children"]) => {
                 self.children(folder, request.query("AnchorID"))
             }
-            ("POST", ["folders"]) => self.create_folder(&request.json()),
             ("POST", ["files"]) => self.create_file(&request.json()),
-            ("POST", ["documents"]) => self.create_document(&request.json()),
-            ("POST", ["files", link, "revisions"]) => self.create_revision(link, &request.json()),
-            ("GET", ["files", link, "revisions"]) => self.revisions(link),
             ("GET", ["files", link, "revisions", revision]) => {
                 self.revision(link, revision, request)
             }
             ("PUT", ["files", link, "revisions", revision]) => {
                 self.commit(link, revision, &request.json())
             }
-            ("POST", ["files", link, "revisions", revision, "restore"]) => {
-                self.restore_revision(link, revision)
-            }
-            ("DELETE", ["files", link, "revisions", revision]) => {
-                self.delete_revision(link, revision)
-            }
             ("GET", ["links", link, "revisions", revision, "verification"]) => {
                 self.verification(link, revision)
             }
-            ("PUT", ["links", link, "rename"]) => self.rename(link, &request.json()),
-            ("PUT", ["links", link, "move"]) => self.move_link(link, &request.json()),
-            ("POST", ["links", folder, "checkAvailableHashes"]) => {
-                self.available(folder, &request.json())
-            }
-            ("POST", ["trash_multiple"]) => self.set_state(&request.json(), TRASHED),
-            ("PUT", ["trash", "restore_multiple"]) => self.set_state(&request.json(), ACTIVE),
-            ("POST", ["trash", "delete_multiple"]) => self.remove(&request.json(), false),
-            ("POST", ["delete_multiple"]) => {
-                let attempts = self.request_count("POST /drive/v2/volumes/volume/delete_multiple");
-                if self.shape.flaky_delete && attempts == 1 {
-                    return refused(2000, Value::Null);
-                }
-                self.remove(&request.json(), true)
-            }
+            ("POST", ["delete_multiple"]) => self.remove(&request.json(), true),
             _ => not_found(),
         }
-    }
-
-    fn update_device(&mut self, id: &str, request: &Value) -> ResponseFuture {
-        if let Some(device) = self.devices.iter_mut().find(|candidate| candidate.id == id) {
-            if request["Device"].is_object() {
-                if let Some(sync) = request["Device"]["SyncState"].as_i64() {
-                    device.sync = sync;
-                }
-                device.synced_at = request["Device"]["LastSyncTime"].as_i64();
-            }
-            if let Some(name) = request["Share"]["Name"].as_str() {
-                device.name = name.to_owned();
-            }
-        }
-        success()
     }
 
     pub(crate) fn issue(&mut self, prefix: &str) -> String {
@@ -675,20 +552,6 @@ impl DriveState {
         })
     }
 
-    fn create_folder(&mut self, request: &Value) -> ResponseFuture {
-        let parent = text(&request["ParentLinkID"]);
-        let hash = text(&request["Hash"]);
-        if let Some(candidate) = self.occupant(&parent, &hash, None) {
-            return clash(&candidate.id, None);
-        }
-        let id = self.issue("link");
-        self.insert(
-            Link::sent(&id, Some(parent), FOLDER_KIND, request)
-                .with_hash_key(text(&request["NodeHashKey"])),
-        );
-        json_response(200, &json!({"Code": 1000, "Folder": {"ID": id}}))
-    }
-
     fn create_file(&mut self, request: &Value) -> ResponseFuture {
         let parent = text(&request["ParentLinkID"]);
         let hash = text(&request["Hash"]);
@@ -711,7 +574,7 @@ impl DriveState {
         self.insert(Link {
             state: DRAFT,
             client_uid: client_uid.clone(),
-            revisions: vec![Revision::draft(revision.clone(), client_uid)],
+            revisions: vec![Revision::draft(revision.clone())],
             ..Link::sent_file(&id, parent, request)
         });
         json_response(
@@ -721,48 +584,6 @@ impl DriveState {
                 "File": {"ID": id, "RevisionID": revision, "ClientUID": request["ClientUID"]},
             }),
         )
-    }
-
-    fn create_document(&mut self, request: &Value) -> ResponseFuture {
-        let parent = text(&request["ParentLinkID"]);
-        let id = crate::ids::DOCUMENT.to_owned();
-        let mut revision = Revision::draft("page".to_owned(), None);
-        revision.state = ACTIVE;
-        revision.manifest_signature = request["ManifestSignature"].as_str().map(str::to_owned);
-        self.insert(Link {
-            media_type: Some("application/vnd.proton.doc".to_owned()),
-            revisions: vec![revision],
-            ..Link::sent_file(&id, parent, request)
-        });
-        json_response(
-            200,
-            &json!({
-                "Code": 1000,
-                "Document": {"VolumeID": VOLUME, "LinkID": id, "RevisionID": "page"},
-            }),
-        )
-    }
-
-    fn create_revision(&mut self, link: &str, request: &Value) -> ResponseFuture {
-        let revision = self.issue("revision");
-        let Some(candidate) = self.links.get_mut(link) else {
-            return not_found();
-        };
-        if let Some(draft) = candidate
-            .revisions
-            .iter()
-            .find(|revision_entry| revision_entry.state == DRAFT)
-        {
-            return clash(
-                &candidate.id,
-                Some((draft.id.as_str(), draft.client_uid.as_deref())),
-            );
-        }
-        let client_uid = request["ClientUID"].as_str().map(str::to_owned);
-        candidate
-            .revisions
-            .push(Revision::draft(revision.clone(), client_uid));
-        json_response(200, &json!({"Code": 1000, "Revision": {"ID": revision}}))
     }
 
     fn verification(&self, link: &str, revision: &str) -> ResponseFuture {
@@ -921,51 +742,6 @@ impl DriveState {
         success()
     }
 
-    fn restore_revision(&mut self, link: &str, revision: &str) -> ResponseFuture {
-        let Some(candidate) = self.links.get_mut(link) else {
-            return not_found();
-        };
-        if !candidate.revisions.iter().any(|entry| entry.id == revision) {
-            return not_found();
-        }
-        for entry in &mut candidate.revisions {
-            if entry.id == revision {
-                entry.state = ACTIVE;
-            } else if entry.state == ACTIVE {
-                entry.state = OBSOLETE;
-            }
-        }
-        json_response(200, &json!({"Code": 1002}))
-    }
-
-    fn delete_revision(&mut self, link: &str, revision: &str) -> ResponseFuture {
-        if let Some(candidate) = self.links.get_mut(link) {
-            candidate
-                .revisions
-                .retain(|entry| entry.id != revision || entry.state == ACTIVE);
-        }
-        success()
-    }
-
-    fn revisions(&self, link: &str) -> ResponseFuture {
-        let Some(candidate) = self.links.get(link) else {
-            return not_found();
-        };
-        let revisions: Vec<Value> = candidate
-            .revisions
-            .iter()
-            .map(|revision| {
-                json!({
-                    "ID": revision.id,
-                    "State": revision.state,
-                    "Size": self.revision_size(revision),
-                    "CreateTime": NOW,
-                })
-            })
-            .collect();
-        json_response(200, &json!({"Code": 1000, "Revisions": revisions}))
-    }
-
     fn revision(&self, link: &str, revision: &str, request: &Request) -> ResponseFuture {
         let Some(candidate) = self.links.get(link) else {
             return not_found();
@@ -1045,32 +821,6 @@ impl DriveState {
             .collect()
     }
 
-    fn thumbnail_addresses(&self, request: &Value) -> ResponseFuture {
-        let mut thumbnails = Vec::new();
-        let mut errors = Vec::new();
-        for id in list(&request["ThumbnailIDs"])
-            .iter()
-            .filter_map(Value::as_str)
-        {
-            match self.blobs.contains_key(id) {
-                true => thumbnails.push(json!({
-                    "ThumbnailID": id,
-                    "BareURL": self.storage(id),
-                    "Token": id,
-                })),
-                false => errors.push(json!({
-                    "ThumbnailID": id,
-                    "Error": "Thumbnail does not exist",
-                    "Code": 2501,
-                })),
-            }
-        }
-        json_response(
-            200,
-            &json!({"Code": 1000, "Thumbnails": thumbnails, "Errors": errors}),
-        )
-    }
-
     fn children(&self, folder: &str, anchor: Option<&str>) -> ResponseFuture {
         let mut listed: Vec<&Link> = self
             .links
@@ -1105,80 +855,6 @@ impl DriveState {
                 "More": i64::from(more),
             }),
         )
-    }
-
-    fn rename(&mut self, link: &str, request: &Value) -> ResponseFuture {
-        let hash = request["Hash"].as_str().map(str::to_owned);
-        let Some(parent) = self
-            .links
-            .get(link)
-            .map(|candidate| candidate.parent.clone())
-        else {
-            return not_found();
-        };
-        if let (Some(parent), Some(hash)) = (&parent, &hash)
-            && let Some(candidate) = self.occupant(parent, hash, Some(link))
-        {
-            return clash(&candidate.id, None);
-        }
-        if let Some(candidate) = self.links.get_mut(link) {
-            candidate.name = text(&request["Name"]);
-            if hash.is_some() {
-                candidate.hash = hash;
-            }
-            candidate.modified += 1;
-        }
-        success()
-    }
-
-    fn move_link(&mut self, link: &str, request: &Value) -> ResponseFuture {
-        let parent = text(&request["ParentLinkID"]);
-        let hash = text(&request["Hash"]);
-        if !self.links.contains_key(link) {
-            return not_found();
-        }
-        if let Some(candidate) = self.occupant(&parent, &hash, Some(link)) {
-            return clash(&candidate.id, None);
-        }
-        if let Some(candidate) = self.links.get_mut(link) {
-            candidate.parent = Some(parent);
-            candidate.hash = Some(hash);
-            candidate.name = text(&request["Name"]);
-            candidate.node_passphrase = text(&request["NodePassphrase"]);
-            if let Some(signature) = request["NodePassphraseSignature"].as_str() {
-                candidate.node_passphrase_signature = signature.to_owned();
-            }
-            candidate.modified += 1;
-        }
-        success()
-    }
-
-    fn available(&self, folder: &str, request: &Value) -> ResponseFuture {
-        let available: Vec<&str> = list(&request["Hashes"])
-            .iter()
-            .filter_map(Value::as_str)
-            .filter(|hash| self.occupant(folder, hash, None).is_none())
-            .collect();
-        json_response(
-            200,
-            &json!({"Code": 1000, "AvailableHashes": available, "PendingHashes": []}),
-        )
-    }
-
-    fn set_state(&mut self, request: &Value, state: i64) -> ResponseFuture {
-        let mut responses = Vec::new();
-        for id in ids(request) {
-            match self.links.get_mut(&id) {
-                Some(candidate) => {
-                    candidate.state = state;
-                    candidate.modified += 1;
-                    responses.push(json!({"LinkID": id, "Response": {"Code": 1000}}));
-                }
-                None => responses
-                    .push(json!({"LinkID": id, "Response": {"Code": 2501, "Error": "Not found"}})),
-            }
-        }
-        json_response(200, &json!({"Code": 1001, "Responses": responses}))
     }
 
     fn remove(&mut self, request: &Value, drafts: bool) -> ResponseFuture {
@@ -1265,9 +941,6 @@ impl DriveState {
     }
 
     fn share_json(&self, share: &StoredShare) -> Value {
-        if share.id == SHARE && self.shape.member_share {
-            return self.fixture.member_share_json();
-        }
         if share.id == SHARE {
             return self.fixture.owned_share_json(share.kind);
         }
@@ -1366,11 +1039,10 @@ impl Link {
 }
 
 impl Revision {
-    fn draft(id: String, client_uid: Option<String>) -> Revision {
+    fn draft(id: String) -> Revision {
         Revision {
             id,
             state: DRAFT,
-            client_uid,
             blocks: BTreeMap::new(),
             thumbnails: Vec::new(),
             manifest_signature: None,

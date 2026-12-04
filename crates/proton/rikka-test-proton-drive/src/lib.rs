@@ -20,15 +20,14 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use crate::fixture::Fixture;
+use crate::ids::MODULUS_ID;
 use crate::state::DriveState;
 
 pub use digest::{base64_digest, lookup_hash, sha1_hex};
 pub use ids::{
-    ALBUM, BOOKMARKED_NAME, BOOKMARKED_PASSWORD, CONTENT, COPIED, DEVICE, DOCUMENT, DRAFT_NAME,
-    DUPLICATE, ELSEWHERE, EXTERNAL_INVITEE, EXTRA_FOLDER_PREFIX, FILE, FILE_NAME, FOLDER,
-    FOLDER_NAME, FOREIGN_OWNER, INVITATION, INVITEE, MODULUS_ID, OLDER_REVISION, PHOTOS,
-    PUBLIC_URL, REVISION, ROOT, SHARE, SHARED_NAME, SHOT, SHOT_BURST, SHOT_MOTION, SPLIT, STALE,
-    THUMBNAIL, TOKEN, VOLUME, extra_folder_id,
+    ALBUM, CONTENT, COPIED, DRAFT_NAME, DUPLICATE, ELSEWHERE, FILE_NAME, FOLDER_NAME,
+    FOREIGN_OWNER, INVITATION, INVITEE, PUBLIC_URL, SHARED_NAME, SHOT, SHOT_BURST, SHOT_MOTION,
+    SPLIT, STALE,
 };
 pub use shape::{Conflict, Corruption, Shape};
 
@@ -188,11 +187,6 @@ impl DummyDrive {
     #[must_use]
     pub fn verification(&self) -> [u8; 32] {
         self.fixture.verification
-    }
-
-    #[must_use]
-    pub fn invitee_key(&self) -> &PrivateKey {
-        &self.fixture.invitee_key
     }
 
     #[must_use]
