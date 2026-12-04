@@ -1,3 +1,5 @@
+use crate::error::{Error, Result};
+
 #[derive(Clone)]
 pub(crate) struct BitReader<'d> {
     data: &'d [u8],
@@ -20,16 +22,36 @@ impl<'d> BitReader<'d> {
 
     #[inline]
     pub(crate) fn refill(&mut self) {
-        if let Some(bytes) = self.data.get(self.position..self.position + 8) {
-            let word = u64::from_le_bytes(bytes.try_into().unwrap_or([0; 8]));
-            self.buffer |= word << self.count;
-            self.position += ((63 - self.count) >> 3) as usize;
-            self.count |= 56;
-        } else {
+        if !self.refill_word() {
             self.refill_tail();
         }
     }
 
+    #[inline]
+    pub(crate) fn refill_within_input(&mut self) -> Result<()> {
+        if self.refill_word() {
+            return Ok(());
+        }
+        self.refill_tail();
+        match self.is_overrun() {
+            true => Err(Error::Truncated),
+            false => Ok(()),
+        }
+    }
+
+    #[inline]
+    fn refill_word(&mut self) -> bool {
+        let Some(bytes) = self.data.get(self.position..self.position + 8) else {
+            return false;
+        };
+        let word = u64::from_le_bytes(bytes.try_into().unwrap_or([0; 8]));
+        self.buffer |= word << self.count;
+        self.position += ((63 - self.count) >> 3) as usize;
+        self.count |= 56;
+        true
+    }
+
+    #[cold]
     fn refill_tail(&mut self) {
         while self.count < 56 {
             let byte = match self.data.get(self.position) {
@@ -38,7 +60,7 @@ impl<'d> BitReader<'d> {
                     byte
                 }
                 None => {
-                    self.padding += 1;
+                    self.padding = self.padding.saturating_add(1);
                     0
                 }
             };
@@ -73,7 +95,7 @@ impl<'d> BitReader<'d> {
 
     #[inline]
     pub(crate) fn is_overrun(&self) -> bool {
-        self.padding * 8 > self.count
+        self.padding > self.count / 8
     }
 
     pub(crate) fn align_to_byte(&mut self) {

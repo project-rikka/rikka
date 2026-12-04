@@ -29,6 +29,7 @@ struct Output<'o> {
     bytes: &'o mut Vec<u8>,
     start: usize,
     at: usize,
+    settled: usize,
     limit: usize,
     reported: usize,
     report: &'o mut dyn FnMut(&[u8]),
@@ -124,6 +125,7 @@ impl Inflater {
         let mut out = Output {
             start: out.len(),
             at: out.len(),
+            settled: out.len(),
             bytes: out,
             limit,
             reported: 0,
@@ -140,20 +142,27 @@ impl Inflater {
 
     fn blocks(&mut self, data: &[u8], out: &mut Output<'_>) -> Result<usize> {
         let mut bits = BitReader::new(data);
+        match self.read_blocks(&mut bits, out) {
+            Err(_) if bits.is_overrun() => Err(Error::Truncated),
+            read => read,
+        }
+    }
+
+    fn read_blocks(&mut self, bits: &mut BitReader<'_>, out: &mut Output<'_>) -> Result<usize> {
         loop {
             let header = bits.read(3);
             let last = header & 1 == 1;
             match header >> 1 {
-                0 => stored(&mut bits, out)?,
+                0 => stored(bits, out)?,
                 1 => {
                     self.prepare_fixed();
-                    codes(&self.fixed_literals, &self.fixed_distances, &mut bits, out)?;
+                    codes(&self.fixed_literals, &self.fixed_distances, bits, out)?;
                 }
                 2 => {
-                    self.read_dynamic(&mut bits)?;
-                    codes(&self.literals, &self.distances, &mut bits, out)?;
+                    self.read_dynamic(bits)?;
+                    codes(&self.literals, &self.distances, bits, out)?;
                 }
-                _ => return Err(malformed(&bits)),
+                _ => return Err(Error::Malformed),
             }
             if bits.is_overrun() {
                 return Err(Error::Truncated);
@@ -178,24 +187,21 @@ impl Inflater {
         let distance_count = bits.read(5) as usize + 1;
         let code_length_count = bits.read(4) as usize + 4;
         if literal_count > LITERAL_CODES || distance_count > DISTANCE_CODES {
-            return Err(malformed(bits));
+            return Err(Error::Malformed);
         }
         let mut code_lengths = [0u8; 19];
         for &symbol in &CODE_LENGTH_ORDER[..code_length_count] {
             code_lengths[symbol] = bits.read(3) as u8;
         }
         if !self.code_lengths.build(&code_lengths) {
-            return Err(malformed(bits));
+            return Err(Error::Malformed);
         }
         let total = literal_count + distance_count;
         let mut lengths = [0u8; LITERAL_CODES + DISTANCE_CODES];
         let mut index = 0;
         while index < total {
             bits.refill();
-            let symbol = self
-                .code_lengths
-                .decode(bits)
-                .ok_or_else(|| malformed(bits))?;
+            let symbol = self.code_lengths.decode(bits).ok_or(Error::Malformed)?;
             let (value, repeat) = match symbol {
                 0..=15 => (symbol as u8, 1),
                 16 => {
@@ -208,7 +214,7 @@ impl Inflater {
             };
             let end = index + repeat;
             if end > total {
-                return Err(malformed(bits));
+                return Err(Error::Malformed);
             }
             lengths[index..end].fill(value);
             index = end;
@@ -222,14 +228,6 @@ impl Inflater {
         let built = self.literals.build(&lengths[..literal_count])
             && self.distances.build(&lengths[literal_count..total]);
         built.then_some(()).ok_or(Error::Malformed)
-    }
-}
-
-fn malformed(bits: &BitReader<'_>) -> Error {
-    if bits.is_overrun() {
-        Error::Truncated
-    } else {
-        Error::Malformed
     }
 }
 
@@ -265,15 +263,20 @@ fn codes(
         bytes: &mut *out.bytes,
         start: out.start,
         at: out.at,
+        settled: out.at,
         limit: out.limit,
         reported: out.reported,
         report: &mut *out.report,
     };
     let decoded = decode_codes(literals, distances, &mut reader, &mut writer);
-    out.at = writer.at;
+    let overran = reader.is_overrun() || decoded == Err(Error::Truncated);
+    out.at = if overran { writer.settled } else { writer.at };
     out.reported = writer.reported;
     *bits = reader;
-    decoded
+    match overran {
+        true => Err(Error::Truncated),
+        false => decoded,
+    }
 }
 
 #[inline(always)]
@@ -285,16 +288,14 @@ fn decode_codes(
 ) -> Result<()> {
     loop {
         out.report_if_due();
-        bits.refill();
+        bits.refill_within_input()?;
+        out.settled = out.at;
         out.ensure(LONGEST_MATCH);
-        let mut symbol = literals.decode(bits).ok_or_else(|| malformed(bits))?;
+        let mut symbol = literals.decode(bits).ok_or(Error::Malformed)?;
         let mut burst = LITERAL_BURST;
         while symbol < END_OF_BLOCK {
             if out.room() == 0 {
-                return Err(match bits.is_overrun() {
-                    true => Error::Truncated,
-                    false => out.too_large(),
-                });
+                return Err(out.too_large());
             }
             out.bytes[out.at] = symbol as u8;
             out.at += 1;
@@ -302,7 +303,7 @@ fn decode_codes(
             if burst == 0 {
                 break;
             }
-            symbol = literals.decode(bits).ok_or_else(|| malformed(bits))?;
+            symbol = literals.decode(bits).ok_or(Error::Malformed)?;
         }
         if burst == 0 {
             continue;
@@ -310,11 +311,11 @@ fn decode_codes(
         if symbol == END_OF_BLOCK {
             return Ok(());
         }
-        bits.refill();
+        bits.refill_within_input()?;
         let index = usize::from(symbol - 257);
         let length = usize::from(*LENGTH_BASE.get(index).ok_or(Error::Malformed)?)
             + bits.take(u32::from(LENGTH_EXTRA[index])) as usize;
-        let code = usize::from(distances.decode(bits).ok_or_else(|| malformed(bits))?);
+        let code = usize::from(distances.decode(bits).ok_or(Error::Malformed)?);
         let distance = usize::from(*DISTANCE_BASE.get(code).ok_or(Error::Malformed)?)
             + bits.take(u32::from(DISTANCE_EXTRA[code])) as usize;
         if bits.is_overrun() {

@@ -1,130 +1,218 @@
-use std::io::Write;
-
-use flate2::Compression;
-use flate2::write::{DeflateEncoder, GzEncoder, ZlibEncoder};
 use rikka_deflate::{Deflater, Error, Inflater, Level};
+use rikka_test_property::{Property, Source, check};
 
-use crate::support::{Random, prose, samples};
+use crate::support::{LEVELS, Segment, build, segments};
 
-fn oracle_zlib(data: &[u8], level: u32) -> Vec<u8> {
-    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::new(level));
-    encoder.write_all(data).expect("oracle deflates");
-    encoder.finish().expect("oracle finishes")
+const MOST_EXPANSION: usize = 1032;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wrapper {
+    Raw,
+    Zlib,
+    Gzip,
 }
 
-#[test]
-fn inflates_what_the_oracle_deflates() {
-    for (name, data) in samples() {
-        for level in [0, 1, 6, 9] {
-            let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(level));
-            encoder.write_all(&data).expect("oracle deflates");
-            let raw = encoder.finish().expect("oracle finishes");
-            let mut out = Vec::new();
-            let consumed = Inflater::new()
-                .inflate(&raw, &mut out, data.len())
-                .unwrap_or_else(|error| panic!("{name} level {level}: {error}"));
-            assert_eq!(consumed, raw.len(), "{name} level {level}");
-            assert_eq!(out, data, "{name} level {level}");
+const WRAPPERS: [Wrapper; 3] = [Wrapper::Raw, Wrapper::Zlib, Wrapper::Gzip];
 
-            let mut out = Vec::new();
-            Inflater::new()
-                .zlib(&oracle_zlib(&data, level), &mut out, data.len())
-                .unwrap_or_else(|error| panic!("{name} level {level}: {error}"));
-            assert_eq!(out, data, "{name} level {level}");
-
-            let mut encoder = GzEncoder::new(Vec::new(), Compression::new(level));
-            encoder.write_all(&data).expect("oracle deflates");
-            let gzip = encoder.finish().expect("oracle finishes");
-            let mut out = Vec::new();
-            Inflater::new()
-                .gzip(&gzip, &mut out, data.len())
-                .unwrap_or_else(|error| panic!("{name} level {level}: {error}"));
-            assert_eq!(out, data, "{name} level {level}");
-        }
+fn compress(wrapper: Wrapper, level: Level, data: &[u8]) -> Vec<u8> {
+    let mut deflater = Deflater::new(level);
+    let mut stream = Vec::new();
+    match wrapper {
+        Wrapper::Raw => deflater.deflate(data, &mut stream),
+        Wrapper::Zlib => deflater.zlib(data, &mut stream),
+        Wrapper::Gzip => deflater.gzip(data, &mut stream),
     }
+    stream
 }
 
-#[test]
-fn output_limit_stops_a_bomb() {
-    let bomb = oracle_zlib(&vec![0u8; 8 << 20], 9);
-    assert!(bomb.len() < 16 << 10);
-    let mut out = Vec::new();
-
-    let error = Inflater::new()
-        .zlib(&bomb, &mut out, 1 << 20)
-        .expect_err("limit is a megabyte");
-
-    assert_eq!(error, Error::TooLarge { limit: 1 << 20 });
-    assert!(out.len() <= 1 << 20);
-}
-
-#[test]
-fn damaged_streams_fail_cleanly() {
-    let data = prose(20_000, 4);
-    let stream = oracle_zlib(&data, 6);
-    let mut out = Vec::new();
-
-    for cut in [
-        0,
-        1,
-        2,
-        3,
-        stream.len() / 2,
-        stream.len() - 5,
-        stream.len() - 1,
-    ] {
-        out.clear();
-        let error = Inflater::new()
-            .zlib(&stream[..cut], &mut out, data.len())
-            .expect_err("truncated");
-        assert_eq!(error, Error::Truncated, "cut at {cut}");
-    }
-
-    let mut wrong_sum = stream.clone();
-    *wrong_sum.last_mut().expect("has a trailer") ^= 1;
-    out.clear();
-    assert_eq!(
-        Inflater::new().zlib(&wrong_sum, &mut out, data.len()),
-        Err(Error::Checksum)
-    );
-
-    out.clear();
-    assert_eq!(
-        Inflater::new().zlib(&[0x78, 0xBB, 0, 0], &mut out, 16),
-        Err(Error::UnsupportedHeader)
-    );
-    assert_eq!(
-        Inflater::new().inflate(&[0x07], &mut out, 16),
-        Err(Error::Malformed)
-    );
-
-    let mut gzip = Vec::new();
-    Deflater::new(Level::Fast).gzip(&data, &mut gzip);
-    let size = gzip.len() - 1;
-    gzip[size] ^= 0x40;
-    out.clear();
-    assert_eq!(
-        Inflater::new().gzip(&gzip, &mut out, data.len()),
-        Err(Error::Checksum)
-    );
-}
-
-#[test]
-fn corrupted_bytes_never_panic_or_exceed_the_limit() {
-    let data = prose(6_000, 5);
-    let stream = oracle_zlib(&data, 9);
-    let mut random = Random::new(11);
+fn decompress(
+    wrapper: Wrapper,
+    stream: &[u8],
+    out: &mut Vec<u8>,
+    limit: usize,
+) -> Result<(), Error> {
     let mut inflater = Inflater::new();
-    let mut out = Vec::new();
+    match wrapper {
+        Wrapper::Raw => inflater.inflate(stream, out, limit).map(|consumed| {
+            assert!(
+                consumed <= stream.len(),
+                "consumed {consumed} of {} bytes",
+                stream.len()
+            );
+        }),
+        Wrapper::Zlib => inflater.zlib(stream, out, limit),
+        Wrapper::Gzip => inflater.gzip(stream, out, limit),
+    }
+}
 
-    for _ in 0..4_000 {
-        let mut damaged = stream.clone();
-        for _ in 0..1 + random.below(4) {
-            let at = random.below(damaged.len());
-            damaged[at] = random.next() as u8;
+#[derive(Debug)]
+struct Case {
+    wrapper: Wrapper,
+    level: Level,
+    segments: Vec<Segment>,
+}
+
+impl Case {
+    fn generate(source: &mut Source, wrappers: &[Wrapper], longest: usize) -> Case {
+        Case {
+            wrapper: source.pick(wrappers),
+            level: source.pick(&LEVELS),
+            segments: segments(source, 8, longest),
         }
-        out.clear();
-        let _ = inflater.zlib(&damaged, &mut out, data.len());
-        assert!(out.len() <= data.len());
+    }
+
+    fn data(&self) -> Vec<u8> {
+        build(&self.segments)
+    }
+
+    fn stream(&self) -> Vec<u8> {
+        compress(self.wrapper, self.level, &self.data())
+    }
+}
+
+fn assert_bounded(stream: &[u8], head: &[u8], out: &[u8], limit: usize) {
+    assert_eq!(&out[..head.len()], head, "bytes before the output are kept");
+    let produced = out.len() - head.len();
+    assert!(
+        produced <= limit,
+        "{produced} bytes exceed the limit {limit}"
+    );
+    assert!(
+        produced <= MOST_EXPANSION * stream.len(),
+        "{produced} bytes from a {}-byte stream",
+        stream.len()
+    );
+}
+
+#[test]
+fn arbitrary_bytes_never_panic_or_exceed_their_bounds() {
+    check(
+        |source| {
+            (
+                source.pick(&WRAPPERS),
+                source.bytes(0..=512),
+                source.bytes(0..=4),
+                source.int(0..=1 << 16),
+            )
+        },
+        |(wrapper, stream, head, limit)| {
+            let mut out = head.clone();
+            let _ = decompress(wrapper, &stream, &mut out, limit);
+            assert_bounded(&stream, &head, &out, limit);
+        },
+    );
+}
+
+#[test]
+fn mutated_streams_never_panic_or_exceed_their_bounds() {
+    check(
+        |source| {
+            let case = Case::generate(source, &WRAPPERS, 1024);
+            let mutated = source.mutate(&case.stream());
+            let limit = source.int(0..=case.data().len() * 2 + 64);
+            (case.wrapper, mutated, limit)
+        },
+        |(wrapper, stream, limit)| {
+            let mut out = vec![0xEE];
+            let _ = decompress(wrapper, &stream, &mut out, limit);
+            assert_bounded(&stream, &[0xEE], &out, limit);
+        },
+    );
+}
+
+#[test]
+fn streams_cut_before_their_end_are_truncated_without_invented_bytes() {
+    check(
+        |source| {
+            let case = Case::generate(source, &WRAPPERS, 2048);
+            let cut = source.below(case.stream().len());
+            (case, cut)
+        },
+        |(case, cut)| {
+            let (data, stream) = (case.data(), case.stream());
+            let mut out = Vec::new();
+            let result = decompress(case.wrapper, &stream[..cut], &mut out, data.len() + 1);
+            assert_eq!(result, Err(Error::Truncated));
+            assert!(
+                data.starts_with(&out),
+                "{} bytes out are not a prefix of the data",
+                out.len()
+            );
+        },
+    );
+}
+
+#[test]
+fn limits_below_the_size_report_too_large() {
+    check(
+        |source| {
+            let case = Case::generate(source, &WRAPPERS, 4096);
+            let limit = source.int(0..=case.data().len());
+            (case, limit)
+        },
+        |(case, limit)| {
+            let (data, stream) = (case.data(), case.stream());
+            let mut out = Vec::new();
+            let result = decompress(case.wrapper, &stream, &mut out, limit);
+            if limit < data.len() {
+                assert_eq!(result, Err(Error::TooLarge { limit }));
+            } else {
+                assert_eq!(result, Ok(()));
+            }
+            assert!(data.starts_with(&out));
+        },
+    );
+}
+
+#[test]
+fn damaged_trailers_fail_their_checksum() {
+    Property::new().cases(64).check(
+        |source| {
+            let case = Case::generate(source, &[Wrapper::Zlib, Wrapper::Gzip], 512);
+            let trailer = if case.wrapper == Wrapper::Zlib { 4 } else { 8 };
+            (source.below(trailer), source.below(8), case)
+        },
+        |(byte, bit, case)| {
+            let mut stream = case.stream();
+            let at = stream.len() - 1 - byte;
+            stream[at] ^= 1 << bit;
+            let mut out = Vec::new();
+            assert_eq!(
+                decompress(case.wrapper, &stream, &mut out, case.data().len()),
+                Err(Error::Checksum)
+            );
+        },
+    );
+}
+
+#[test]
+fn malformed_headers_are_refused() {
+    let cases: [(Wrapper, &[u8], Error); 5] = [
+        (Wrapper::Zlib, &[0x78, 0xBB, 0, 0], Error::UnsupportedHeader),
+        (Wrapper::Zlib, &[0x78, 0x20, 0, 0], Error::UnsupportedHeader),
+        (
+            Wrapper::Gzip,
+            &[
+                0x1F, 0x8B, 0x08, 0xE0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            ],
+            Error::UnsupportedHeader,
+        ),
+        (Wrapper::Raw, &[0x07], Error::Malformed),
+        (
+            Wrapper::Raw,
+            &[
+                0x05, 0xC0, 0x81, 0x08, 0x00, 0x00, 0x00, 0x00, 0x20, 0xB6, 0xFD, 0xA5, 0x1E,
+            ],
+            Error::Truncated,
+        ),
+    ];
+    for (wrapper, stream, expected) in cases {
+        let mut out = Vec::new();
+        assert_eq!(
+            decompress(wrapper, stream, &mut out, 1 << 20),
+            Err(expected),
+            "{stream:02x?}"
+        );
+        assert!(out.len() <= MOST_EXPANSION * stream.len(), "{stream:02x?}");
     }
 }

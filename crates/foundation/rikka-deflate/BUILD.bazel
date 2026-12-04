@@ -18,6 +18,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-deflate",
+        "//crates/foundation/rikka-test-property",
         "@crates//:flate2",
     ],
 )
