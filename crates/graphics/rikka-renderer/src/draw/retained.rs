@@ -331,6 +331,16 @@ impl RetainedBatch {
         self.next_chunk = self.next_chunk.max(reach);
     }
 
+    pub(crate) fn reindex_from(&mut self, first: usize) {
+        for at in first..self.chunks.len() {
+            let id = self.chunks[at].id as usize;
+            if self.chunk_at.len() <= id {
+                self.chunk_at.resize(id + 1, UNPLACED);
+            }
+            self.chunk_at[id] = at as u32;
+        }
+    }
+
     pub(crate) fn chunk_index(&self, id: u32) -> Option<usize> {
         self.chunk_at
             .get(id as usize)

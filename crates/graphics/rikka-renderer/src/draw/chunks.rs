@@ -113,7 +113,21 @@ impl Run {
     }
 }
 
+const LAID_OUT_SPARE: usize = 64;
+
+const PLACED_SPARE: usize = 256;
+
+const PLACED_SPARE_SHARE: usize = 32;
+
+fn least_chunks(segments: usize, instances: u32) -> usize {
+    segments + instances as usize / CHUNK_INSTANCES as usize
+}
+
 pub(crate) fn too_scattered(chunks: usize, segments: usize, instances: u32) -> bool {
-    let least = segments + instances as usize / CHUNK_INSTANCES as usize;
-    chunks > least + 64
+    chunks > least_chunks(segments, instances) + LAID_OUT_SPARE
+}
+
+pub(crate) fn too_scattered_to_place(chunks: usize, segments: usize, instances: u32) -> bool {
+    let spare = PLACED_SPARE.max(instances as usize / PLACED_SPARE_SHARE);
+    chunks > least_chunks(segments, instances) + spare
 }

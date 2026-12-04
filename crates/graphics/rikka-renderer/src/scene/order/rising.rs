@@ -57,6 +57,11 @@ impl Rising {
                 .map(|((_, id), _)| *id),
         )
     }
+
+    pub(super) fn stays(&mut self, ranked: &[(u32, NodeId)]) -> &[bool] {
+        longest_rising(ranked, &mut self.tails, &mut self.before, &mut self.stays);
+        &self.stays
+    }
 }
 
 fn longest_rising(

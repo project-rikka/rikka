@@ -4,7 +4,7 @@ use std::sync::Arc;
 use rikka_types::Point;
 
 use crate::draw::arena::Span;
-use crate::draw::chunks::{Chunk, Run, Segment, too_scattered};
+use crate::draw::chunks::{Chunk, Run, Segment, too_scattered, too_scattered_to_place};
 use crate::draw::emit::{
     Band, ahead_band, collect_ahead_keys, emit_node, glass_instance, resident_band, shown_band,
 };
@@ -15,7 +15,8 @@ use crate::draw::retained::{RetainedBatch, SceneCache, UNPLACED};
 use crate::draw::shown::VisibilityTable;
 use crate::draw::zooms::{Phase, Zooms};
 use crate::scene::{
-    BOUNDS, CONTENT, Dirt, INVISIBLE, LAYER, MOVED, NEW, Node, NodeId, SHIFTED, SHOWN, Scene, Shape,
+    BOUNDS, CONTENT, Dirt, INVISIBLE, LAYER, MOVED, NEW, Node, NodeId, RANKED, SHIFTED, SHOWN,
+    Scene, Shape,
 };
 use rikka_gpu::error::Result;
 use rikka_gpu::texture::TextureBook;
@@ -48,6 +49,13 @@ enum Layout {
     Kept,
     Local(usize),
     Whole,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placing {
+    Placed,
+    Overgrown,
+    Unplaceable,
 }
 
 struct Splice {
@@ -140,7 +148,7 @@ impl Batcher {
         if fresh {
             self.queue_all(scene, retained);
         }
-        let applied = self.apply_changes(scene, retained, &changes.nodes);
+        let applied = self.apply_changes(scene, retained, &changes.nodes, restructure);
         let mut walked = applied.walked;
         restructure |= applied.restructure;
         restacked |= applied.restacked;
@@ -167,17 +175,19 @@ impl Batcher {
                 .map_or(Layout::Whole, Layout::Local),
             (false, false) => Layout::Kept,
         };
-        restructure = match layout {
-            Layout::Whole => true,
+        let placing = match layout {
+            Layout::Whole => Placing::Unplaceable,
             Layout::Local(local) => {
                 walked += local;
-                !self.place_inserted(scene, retained)
+                self.place_inserted(scene, retained)
             }
-            Layout::Kept => !self.place_inserted(scene, retained),
+            Layout::Kept => self.place_inserted(scene, retained),
         };
-        match restructure {
-            true => walked += self.relayout_retained(scene, retained),
-            false => self.refresh_stale_chunks(scene, retained, changes.faded_layers),
+        restructure = placing != Placing::Placed;
+        match placing {
+            Placing::Placed => self.refresh_stale_chunks(scene, retained, changes.faded_layers),
+            Placing::Overgrown => walked += self.relayout_retained(scene, retained, true),
+            Placing::Unplaceable => walked += self.relayout_retained(scene, retained, false),
         }
         let placed = retained.placed.len();
         let relaid = matches!(layout, Layout::Local(_));
@@ -209,6 +219,7 @@ impl Batcher {
         self.stale.clear();
         self.dropped.clear();
         self.arrivals.clear();
+        self.lifted = false;
         self.reframed.clear();
         self.vacated.clear();
     }
@@ -285,12 +296,16 @@ impl Batcher {
         scene: &Scene,
         retained: &mut RetainedBatch,
         nodes: &[(NodeId, Dirt)],
+        relaying: bool,
     ) -> Applied {
         let mut applied = Applied::default();
         for &(id, dirt) in nodes {
             let Some(node) = scene.get(id) else { continue };
             applied.walked += 1;
             retained.track_occluder(id, node);
+            if dirt & RANKED != 0 && !relaying {
+                applied.restructure |= self.lift_reranked(retained, id, node);
+            }
             let mut emit = dirt & (NEW | CONTENT) != 0;
             if emit {
                 retained.slot(id).ahead = Band::default();
@@ -333,6 +348,25 @@ impl Batcher {
             self.reframed.push(id);
         }
         has_segment != (is_glass(node) && node.paints())
+    }
+
+    fn lift_reranked(&mut self, retained: &mut RetainedBatch, id: NodeId, node: &Node) -> bool {
+        let slot = retained.slot(id);
+        let (span, chunk) = (slot.span, slot.chunk);
+        if chunk == UNPLACED || span.room == 0 {
+            return false;
+        }
+        if node.layer.is_some() || slot.has_backdrop_segment || is_glass(node) {
+            return true;
+        }
+        let lifted = retained.arena.relocate(span);
+        let slot = retained.slot(id);
+        slot.span = lifted;
+        slot.chunk = UNPLACED;
+        self.stale.push(chunk);
+        self.arrivals.push(id);
+        self.lifted = true;
+        false
     }
 
     fn note_visibility_change(
@@ -535,7 +569,16 @@ impl Batcher {
         emission
     }
 
-    fn relayout_retained(&mut self, scene: &mut Scene, retained: &mut RetainedBatch) -> usize {
+    fn relayout_retained(
+        &mut self,
+        scene: &mut Scene,
+        retained: &mut RetainedBatch,
+        overgrown: bool,
+    ) -> usize {
+        if overgrown {
+            pack(scene, retained);
+            return self.lay_out(scene, retained);
+        }
         let mut walked = self.lay_out(scene, retained);
         if too_scattered(
             retained.chunks.len(),
@@ -576,15 +619,18 @@ impl Batcher {
         }
     }
 
-    fn place_inserted(&mut self, scene: &mut Scene, retained: &mut RetainedBatch) -> bool {
+    fn place_inserted(&mut self, scene: &mut Scene, retained: &mut RetainedBatch) -> Placing {
         for span in self.vacated.drain(..) {
             retained.arena.clear(span);
         }
         if retained.placed.len() > 2 * scene.settled_order().len() + PLACED_SLACK {
-            return false;
+            return Placing::Unplaceable;
         }
         if !self.arrivals.is_empty() {
             scene.index_order();
+        }
+        if self.lifted {
+            self.sort_arrivals(scene);
         }
         for &id in &self.arrivals {
             if retained
@@ -594,14 +640,29 @@ impl Batcher {
                 continue;
             }
             if !retained.place(scene, id) {
-                return false;
+                return Placing::Unplaceable;
             }
         }
-        !too_scattered(
+        match too_scattered_to_place(
             retained.chunks.len(),
             retained.segments.len(),
             retained.arena.used,
-        )
+        ) {
+            true => Placing::Overgrown,
+            false => Placing::Placed,
+        }
+    }
+
+    fn sort_arrivals(&mut self, scene: &Scene) {
+        self.ranked.clear();
+        self.ranked.extend(
+            self.arrivals
+                .iter()
+                .map(|id| (scene.get(*id).map(Node::rank), *id)),
+        );
+        self.ranked.sort_unstable_by_key(|(rank, _)| *rank);
+        self.arrivals.clear();
+        self.arrivals.extend(self.ranked.iter().map(|(_, id)| *id));
     }
 
     fn requeue_relisted(

@@ -13,9 +13,17 @@ const FLAT_SEEDS: u64 = 24;
 
 const OPENING_NODES: usize = 30;
 
-const BANDED_OPENING_NODES: usize = 150;
+const WIDE_OPENING_NODES: usize = 150;
 
 const BANDED_SEEDS: u64 = 48;
+
+const CHURNED_SEEDS: u64 = 32;
+
+const CHURNED_SWAPS: usize = 20;
+
+const CHURNED_RERANKS: usize = 50;
+
+const CHURNED_EDITS: usize = 4;
 
 const BAND: u64 = 100;
 
@@ -100,6 +108,7 @@ enum Spread {
     Flat,
     Layered,
     Banded,
+    Churned,
 }
 
 struct Model {
@@ -112,7 +121,7 @@ struct Model {
 
 impl Model {
     fn layered(&self) -> bool {
-        self.spread != Spread::Flat
+        matches!(self.spread, Spread::Layered | Spread::Banded)
     }
 
     fn plane(&mut self) -> (i32, u64) {
@@ -127,7 +136,7 @@ impl Model {
             (Spread::Banded, Some(fade)) => {
                 BAND * (fade as u64 + 1) + self.random.below(BAND_WIDTH) as u64
             }
-            (Spread::Banded, None) => self.random.below(ROOT_LABELS) as u64,
+            (Spread::Banded | Spread::Churned, None) => self.random.below(ROOT_LABELS) as u64,
             _ => self.random.below(8) as u64,
         }
     }
@@ -218,7 +227,38 @@ impl Model {
         self.fades[at].opacity = opacity;
     }
 
+    fn swap_neighbours(&mut self, scene: &mut Scene) {
+        let mut painted: Vec<usize> = (0..self.shapes.len()).collect();
+        painted.sort_by_key(|at| {
+            let shape = &self.shapes[*at];
+            (shape.z, shape.stack, shape.label, *at)
+        });
+        let at = self.random.below(painted.len() - 1);
+        let (lower, upper) = (painted[at], painted[at + 1]);
+        let (first, second) = (self.shapes[lower], self.shapes[upper]);
+        if (first.z, first.stack) != (second.z, second.stack) {
+            return;
+        }
+        self.shapes[lower].label = second.label;
+        self.shapes[upper].label = first.label;
+        scene.edit(first.id()).order(second.label);
+        scene.edit(second.id()).order(first.label);
+    }
+
     fn edit(&mut self, scene: &mut Scene) {
+        if self.spread == Spread::Churned && self.shapes.len() > 1 {
+            match self.random.below(100) {
+                roll if roll < CHURNED_SWAPS => return self.swap_neighbours(scene),
+                roll if roll < CHURNED_SWAPS + CHURNED_RERANKS => {
+                    let at = self.random.below(self.shapes.len());
+                    let label = self.label(None);
+                    self.shapes[at].label = label;
+                    scene.edit(self.shapes[at].id()).order(label);
+                    return;
+                }
+                _ => {}
+            }
+        }
         let choice = self.random.below(100);
         let shape = (!self.shapes.is_empty()).then(|| self.random.below(self.shapes.len()));
         match (choice, shape) {
@@ -385,7 +425,7 @@ fn replay(renderer: &mut TestRenderer, seed: u64, spread: Spread) {
         }
     }
     let opening = match spread {
-        Spread::Banded => BANDED_OPENING_NODES,
+        Spread::Banded | Spread::Churned => WIDE_OPENING_NODES,
         _ => OPENING_NODES,
     };
     for _ in 0..opening {
@@ -394,7 +434,11 @@ fn replay(renderer: &mut TestRenderer, seed: u64, spread: Spread) {
     }
     for step in 0..STEPS {
         if step > 0 {
-            for _ in 0..1 + model.random.below(3) {
+            let edits = match spread {
+                Spread::Churned => CHURNED_EDITS + model.random.below(CHURNED_EDITS),
+                _ => 1 + model.random.below(3),
+            };
+            for _ in 0..edits {
                 model.edit(&mut source);
             }
         }
@@ -432,6 +476,14 @@ fn banded_layer_edits_through_a_mirror_match_a_fresh_draw() {
     let mut renderer = renderer();
     for seed in 0x5EED_2001..0x5EED_2001 + BANDED_SEEDS {
         replay(&mut renderer, seed, Spread::Banded);
+    }
+}
+
+#[test]
+fn churned_flat_reranks_through_a_mirror_match_a_fresh_draw() {
+    let mut renderer = renderer();
+    for seed in 0x5EED_3001..0x5EED_3001 + CHURNED_SEEDS {
+        replay(&mut renderer, seed, Spread::Churned);
     }
 }
 

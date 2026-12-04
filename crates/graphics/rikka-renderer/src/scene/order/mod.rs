@@ -2,7 +2,7 @@ mod flat;
 mod rising;
 mod strata;
 
-use crate::scene::dirt::{LAYER, NEW};
+use crate::scene::dirt::{LAYER, RANKED};
 use crate::scene::node::{LayerId, Node, NodeId, Rank};
 use crate::scene::scene_impl::Scene;
 
@@ -12,20 +12,16 @@ use strata::Strata;
 
 const ABSENT: u32 = u32::MAX;
 
-const DROPPED: u8 = 1;
-
-const KEYED: u8 = 2;
-
 #[derive(Debug, Default)]
 pub(crate) struct Sorting {
     reranked: Vec<NodeId>,
     departed: Vec<NodeId>,
-    marks: Vec<u8>,
     keyed: Vec<(Rank, NodeId)>,
     flat: Flat,
     strata: Strata,
     before: Vec<NodeId>,
     rising: Rising,
+    moved: Vec<NodeId>,
     positions: Vec<u32>,
     positioned: bool,
 }
@@ -34,32 +30,11 @@ impl Sorting {
     fn forget(&mut self) {
         self.reranked.clear();
         self.departed.clear();
+        self.moved.clear();
         self.flat.forget();
         self.strata.forget();
         self.positioned = false;
     }
-
-    fn mark(&mut self, id: NodeId, mark: u8) -> bool {
-        let at = id.index as usize;
-        if self.marks.len() <= at {
-            self.marks.resize(at + 1, 0);
-        }
-        let had = self.marks[at] & mark != 0;
-        self.marks[at] |= mark;
-        !had
-    }
-
-    fn unmark(&mut self, id: NodeId) {
-        if let Some(mark) = self.marks.get_mut(id.index as usize) {
-            *mark = 0;
-        }
-    }
-}
-
-fn dropped(marks: &[u8], id: NodeId) -> bool {
-    marks
-        .get(id.index as usize)
-        .is_some_and(|mark| mark & DROPPED != 0)
 }
 
 impl Scene {
@@ -151,11 +126,15 @@ impl Scene {
         self.sorting.departed.clear();
         self.sorting.positioned = false;
         match self.order_lost {
-            true => self.journal.resequenced = true,
+            true => {
+                self.sorting.moved.clear();
+                self.journal.resequenced = true;
+            }
             false => {
                 if shifted && self.sorting.before != self.order {
                     self.damage_reordered();
                 }
+                self.mark_ranked();
                 self.damage_restacked();
             }
         }
@@ -164,39 +143,17 @@ impl Scene {
         self.order_lost = false;
     }
 
-    fn take_keyed(&mut self) -> bool {
-        let mut sorting = std::mem::take(&mut self.sorting);
-        sorting.keyed.clear();
-        let mut existing = false;
-        for at in 0..sorting.departed.len() {
-            sorting.mark(sorting.departed[at], DROPPED);
-        }
-        for at in 0..sorting.reranked.len() {
-            let id = sorting.reranked[at];
-            let Some(node) = self.nodes.get(id.index, id.generation) else {
-                continue;
-            };
-            if sorting.mark(id, KEYED) {
-                sorting.mark(id, DROPPED);
-                existing |= node.dirt & NEW == 0;
-                sorting.keyed.push((node.rank(), id));
-            }
-        }
-        sorting.keyed.sort_unstable_by_key(|(rank, _)| *rank);
-        self.sorting = sorting;
-        existing
-    }
-
-    fn unmark_keyed(&mut self) {
-        let sorting = &mut self.sorting;
-        for at in 0..sorting.departed.len() {
-            let id = sorting.departed[at];
-            sorting.unmark(id);
-        }
-        for at in 0..sorting.keyed.len() {
-            let id = sorting.keyed[at].1;
-            sorting.unmark(id);
-        }
+    fn take_keyed(&mut self) {
+        let Sorting {
+            reranked, keyed, ..
+        } = &mut self.sorting;
+        keyed.clear();
+        keyed.extend(reranked.iter().filter_map(|id| {
+            let node = self.nodes.get(id.index, id.generation)?;
+            Some((node.rank(), *id))
+        }));
+        keyed.sort_unstable_by_key(|(rank, _)| *rank);
+        keyed.dedup_by_key(|(_, id)| *id);
     }
 
     fn order_flat(&mut self) -> bool {
@@ -212,33 +169,28 @@ impl Scene {
             self.sorting.before = before;
             return true;
         }
-        let existing = self.take_keyed();
-        if existing {
-            self.sorting.before.clone_from(&self.order);
-        }
-        let drops = existing || !self.sorting.departed.is_empty();
+        self.take_keyed();
         let Sorting {
-            flat, keyed, marks, ..
+            flat,
+            departed,
+            keyed,
+            moved,
+            ..
         } = &mut self.sorting;
-        flat.merge(&mut self.order, keyed, drops, |id| dropped(marks, id));
-        self.unmark_keyed();
-        existing
+        flat.settle(&mut self.order, departed, keyed, moved);
+        false
     }
 
     fn prune_flat(&mut self) {
-        let mut sorting = std::mem::take(&mut self.sorting);
-        for at in 0..sorting.departed.len() {
-            sorting.mark(sorting.departed[at], DROPPED);
-        }
-        let Sorting { flat, marks, .. } = &mut sorting;
-        flat.retain(&mut self.order, |id| dropped(marks, id));
-        for at in 0..sorting.departed.len() {
-            let id = sorting.departed[at];
-            sorting.unmark(id);
-        }
-        sorting.departed.clear();
-        sorting.positioned = false;
-        self.sorting = sorting;
+        let Sorting {
+            flat,
+            departed,
+            moved,
+            ..
+        } = &mut self.sorting;
+        flat.settle(&mut self.order, departed, &[], moved);
+        departed.clear();
+        self.sorting.positioned = false;
         self.order_pruned = false;
     }
 
@@ -272,6 +224,26 @@ impl Scene {
             }
         }
         self.sorting = sorting;
+    }
+
+    fn mark_ranked(&mut self) {
+        let mut moved = std::mem::take(&mut self.sorting.moved);
+        for id in moved.drain(..) {
+            let Some(node) = self.nodes.get(id.index, id.generation) else {
+                continue;
+            };
+            let (audience, bounds) = (node.audience, self.bounds_of(node));
+            self.damage.add_for(audience, bounds);
+            let node = self
+                .nodes
+                .get_mut(id.index, id.generation)
+                .expect("moved node exists");
+            if node.dirt == 0 {
+                self.journal.nodes.push(id);
+            }
+            node.dirt |= RANKED;
+        }
+        self.sorting.moved = moved;
     }
 
     fn damage_restacked(&mut self) {
