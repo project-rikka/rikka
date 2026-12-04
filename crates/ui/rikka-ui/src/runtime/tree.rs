@@ -333,7 +333,6 @@ impl UiTree {
             (result, cx.attributed, cx.retained)
         };
         self.graveyard.bury_overflow();
-        self.hit_orders.get_mut().clear();
         self.refresh_islands(scene);
         self.attribute(attributed);
         (result, retained)
@@ -907,8 +906,9 @@ impl UiTree {
             self.spare = walk.spare;
             walk.out
         };
-        if walked.moved || walked.rezoomed {
-            self.hit_orders.get_mut().clear();
+        let orders = self.hit_orders.get_mut();
+        for &parent in &walked.reordered {
+            orders.forget(parent);
         }
         self.settle_walked(&mut walked, root, scene);
         self.walked = walked;

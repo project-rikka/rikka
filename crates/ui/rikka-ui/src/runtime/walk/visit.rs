@@ -84,7 +84,14 @@ impl Walk<'_> {
                 cull(instance);
                 self.table.raise(node, CULLED);
                 self.table.set_extent(node, Rect::ZERO);
-                hide_subtree(self.table, self.layouts, &mut self.sink, node);
+                self.reorder_around(node);
+                hide_subtree(
+                    self.table,
+                    self.layouts,
+                    &mut self.sink,
+                    node,
+                    &mut self.out.reordered,
+                );
             }
             if requested || self.all {
                 self.table.raise(node, PAINT);
@@ -94,7 +101,10 @@ impl Walk<'_> {
             }
             return None;
         }
-        self.table.lower(node, CULLED);
+        if culled {
+            self.table.lower(node, CULLED);
+            self.reorder_around(node);
+        }
         let force = force || culled;
         crate::stats::visited();
 
@@ -408,6 +418,12 @@ impl Walk<'_> {
         sealed
     }
 
+    pub(super) fn reorder_around(&mut self, node: Node) {
+        if let Some(parent) = self.layouts.parent(node) {
+            self.out.reordered.push(parent);
+        }
+    }
+
     fn join_children(&mut self, node: Node, sealed: &Sealed) -> Reach {
         let mut extent = sealed.area;
         let mut reach = sealed.own;
@@ -421,6 +437,7 @@ impl Walk<'_> {
         }
         if extent != self.table.extent(node) {
             self.out.moved = true;
+            self.reorder_around(node);
         }
         self.table.set_extent(node, extent);
         match below {
@@ -599,7 +616,14 @@ fn cull(instance: &mut Instance) {
     instance.wants_build = false;
 }
 
-fn hide_subtree(table: &mut Table, layouts: &Layouts, sink: &mut Sink<'_>, node: Node) {
+fn hide_subtree(
+    table: &mut Table,
+    layouts: &Layouts,
+    sink: &mut Sink<'_>,
+    node: Node,
+    reordered: &mut Vec<Node>,
+) {
+    reordered.push(node);
     for &child in layouts.children(node) {
         if !table.holds(child) {
             continue;
@@ -609,7 +633,7 @@ fn hide_subtree(table: &mut Table, layouts: &Layouts, sink: &mut Sink<'_>, node:
         cull(instance);
         table.raise(child, CULLED);
         table.set_extent(child, Rect::ZERO);
-        hide_subtree(table, layouts, sink, child);
+        hide_subtree(table, layouts, sink, child, reordered);
     }
 }
 

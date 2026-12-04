@@ -198,7 +198,7 @@ pub(crate) struct WalkResult {
     pub(crate) builds: Vec<Node>,
     pub(crate) prefetches: Vec<u64>,
     pub(crate) moved: bool,
-    pub(crate) rezoomed: bool,
+    pub(crate) reordered: Vec<Node>,
     pub(crate) departed: Vec<Node>,
     pub(crate) hosting: Vec<(Node, bool)>,
     pub(crate) shifted: Vec<Node>,
@@ -213,7 +213,7 @@ impl WalkResult {
         self.builds.clear();
         self.prefetches.clear();
         self.moved = false;
-        self.rezoomed = false;
+        self.reordered.clear();
         self.departed.clear();
         self.hosting.clear();
         self.shifted.clear();

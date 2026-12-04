@@ -152,7 +152,7 @@ impl Descent<'_> {
 
 #[derive(Debug, Default)]
 pub(crate) struct HitOrders {
-    orders: FxHashMap<Node, Ordering>,
+    orders: FxHashMap<Node, (u64, Ordering)>,
     spare: Vec<Order>,
 }
 
@@ -164,15 +164,16 @@ enum Ordering {
 }
 
 impl HitOrders {
-    pub(crate) fn clear(&mut self) {
-        self.spare.extend(
-            self.orders
-                .drain()
-                .filter_map(|(_, ordering)| match ordering {
-                    Ordering::Ordered(order) => Some(order),
-                    Ordering::Scanned(_) | Ordering::Unordered => None,
-                }),
-        );
+    pub(crate) fn forget(&mut self, node: Node) {
+        if let Some((_, ordering)) = self.orders.remove(&node) {
+            self.recycle(ordering);
+        }
+    }
+
+    fn recycle(&mut self, ordering: Ordering) {
+        if let Ordering::Ordered(order) = ordering {
+            self.spare.push(order);
+        }
     }
 
     fn candidates(
@@ -186,7 +187,20 @@ impl HitOrders {
         if children.len() < ORDERED_FROM {
             return false;
         }
-        let ordering = self.orders.entry(node).or_insert(Ordering::Scanned(0));
+        let islands = &table.islands;
+        let version = islands
+            .holding_children(node)
+            .map_or(0, |island| islands.version(island));
+        let (held, ordering) = self
+            .orders
+            .entry(node)
+            .or_insert((version, Ordering::Scanned(0)));
+        if *held != version {
+            *held = version;
+            let stale = std::mem::replace(ordering, Ordering::Scanned(0));
+            self.recycle(stale);
+            return self.candidates(table, node, children, point, into);
+        }
         if let Ordering::Scanned(scans) = ordering
             && *scans < SCANS_BEFORE_ORDERING
         {

@@ -469,6 +469,7 @@ impl Ui {
                 crate::stats::framed(reason.or(cause.take()).unwrap_or(Reason::Repaint));
                 self.tree
                     .sync(scene, clock, resources, self.content.state());
+                let _span = tracing::trace_span!("rikka_ui::hover").entered();
                 let ((), effects) = crate::task::collecting(|| {
                     self.tree.refresh_hover(self.content.state());
                     self.tree.refresh_focus(self.content.state());
