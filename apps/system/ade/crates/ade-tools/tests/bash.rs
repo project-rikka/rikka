@@ -47,8 +47,17 @@ async fn long_output_is_saved_to_log() {
 #[tokio::test]
 async fn dropped_call_kills_command() {
     let project = Project::open();
-    let later = project.at("later.txt");
-    let command = format!("sleep 1; echo later > {}", later.display());
+    let held = project.at("held");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&held)
+        .status()
+        .expect("failed to run mkfifo");
+    assert!(made.success());
+    let command = format!("exec 3> {}; sleep 30", held.display());
+    let reader = tokio::task::spawn_blocking(move || {
+        let mut pipe = std::fs::File::open(held).expect("failed to open the fifo");
+        std::io::Read::read_to_end(&mut pipe, &mut Vec::new())
+    });
 
     let outcome = tokio::time::timeout(
         Duration::from_millis(200),
@@ -60,10 +69,10 @@ async fn dropped_call_kills_command() {
         outcome.is_err(),
         "the command ended before it was let go of"
     );
-    tokio::time::sleep(Duration::from_millis(1_500)).await;
-    assert!(
-        !later.exists(),
-        "the command carried on after the call ended"
-    );
+    tokio::time::timeout(Duration::from_secs(10), reader)
+        .await
+        .expect("the command carried on after the call ended")
+        .expect("the reader panicked")
+        .expect("failed to read the fifo");
     assert_eq!(project.toolbox().jobs().running(), 0);
 }
