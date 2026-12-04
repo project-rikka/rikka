@@ -100,6 +100,16 @@ impl OpenVpnTunnel {
         self
     }
 
+    pub fn encrypted_key(
+        mut self,
+        pem: impl Into<String>,
+        passphrase: impl Into<String>,
+    ) -> OpenVpnTunnel {
+        self.key = pem.into();
+        self.key_passphrase = passphrase.into();
+        self
+    }
+
     pub fn verify_name(mut self, name: impl Into<String>) -> OpenVpnTunnel {
         self.verify_name = Some(name.into());
         self
