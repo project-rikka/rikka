@@ -32,6 +32,7 @@ rikka_test(
     ],
     deps = [
         ":rikka-text-unicode",
+        "//crates/foundation/rikka-test-property",
     ],
 )
 

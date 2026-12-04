@@ -1,3 +1,4 @@
+mod algebra;
 mod bidi;
 mod dictionary_break;
 mod emoji;
