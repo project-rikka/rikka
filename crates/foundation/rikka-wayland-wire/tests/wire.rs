@@ -4,23 +4,10 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 
 use rikka_wayland_wire::{
-    Arg, ArgType, Connection, Fill, Flush, INCOMING_INITIAL, MAX_FDS_PER_MESSAGE, Signature,
-    WireError,
+    Arg, ArgType, Connection, Fill, Flush, MAX_FDS_PER_MESSAGE, Signature, WireError,
 };
-use rustix::fs::{MemfdFlags, memfd_create};
 
-const EVERYTHING: Signature = &[
-    ArgType::Int,
-    ArgType::Uint,
-    ArgType::Fixed,
-    ArgType::String,
-    ArgType::NullableString,
-    ArgType::Object,
-    ArgType::NullableObject,
-    ArgType::NewId,
-    ArgType::Array,
-    ArgType::Fd,
-];
+use crate::{marker, memfd};
 
 fn pair() -> (Connection, UnixStream) {
     let (ours, theirs) = UnixStream::pair().unwrap();
@@ -30,18 +17,6 @@ fn pair() -> (Connection, UnixStream) {
 fn connected() -> (Connection, Connection) {
     let (ours, theirs) = UnixStream::pair().unwrap();
     (Connection::new(ours), Connection::new(theirs))
-}
-
-fn memfd(marker: u8) -> OwnedFd {
-    let fd = memfd_create("wire-test", MemfdFlags::CLOEXEC).unwrap();
-    rustix::io::write(&fd, &[marker]).unwrap();
-    fd
-}
-
-fn marker(fd: &OwnedFd) -> u8 {
-    let mut byte = [0u8];
-    rustix::io::pread(fd, &mut byte, 0).unwrap();
-    byte[0]
 }
 
 fn words(words: &[u32]) -> Vec<u8> {
@@ -70,57 +45,6 @@ fn decode_error(body: &[u32], signature: Signature) -> WireError {
         }
     }
     args.finish().unwrap_err()
-}
-
-#[test]
-fn argument_types_round_trip() {
-    let (sender, receiver) = connected();
-    let shared = memfd(42);
-    let mut writer = sender.write(5, 2);
-    writer
-        .int(-17)
-        .uint(0xDEAD_BEEF)
-        .fixed(-2.5)
-        .string("héllo")
-        .nullable_string(None)
-        .object_id(9)
-        .object_id(0)
-        .object_id(12)
-        .array(&[1, 2, 3, 4, 5])
-        .fd(shared.as_fd());
-    writer.finish().unwrap();
-    assert_eq!(sender.flush().unwrap(), Flush::Done);
-
-    assert!(matches!(receiver.fill().unwrap(), Fill::Read(_)));
-    let mut message = receiver.next_message().unwrap().unwrap();
-    assert_eq!((message.object(), message.opcode()), (5, 2));
-    let decoded: Vec<Arg<'_>> = message.args(EVERYTHING).collect::<Result<_, _>>().unwrap();
-    assert!(matches!(decoded[0], Arg::Int(-17)));
-    assert!(matches!(decoded[1], Arg::Uint(0xDEAD_BEEF)));
-    assert!(matches!(decoded[2], Arg::Fixed(value) if value == -2.5));
-    assert!(matches!(decoded[3], Arg::String(Some("héllo"))));
-    assert!(matches!(decoded[4], Arg::String(None)));
-    assert!(matches!(decoded[5], Arg::Object(Some(9))));
-    assert!(matches!(decoded[6], Arg::Object(None)));
-    assert!(matches!(decoded[7], Arg::NewId(12)));
-    assert!(matches!(decoded[8], Arg::Array([1, 2, 3, 4, 5])));
-    match &decoded[9] {
-        Arg::Fd(fd) => assert_eq!(marker(fd), 42),
-        other => panic!("expected an fd, got {other:?}"),
-    }
-}
-
-#[test]
-fn rejects_out_of_bounds_sizes() {
-    for size in [4, 6, 4100] {
-        let (connection, mut stream) = pair();
-        stream.write_all(&words(&header(1, 0, size))).unwrap();
-        connection.fill().unwrap();
-        assert!(matches!(
-            connection.peek(),
-            Err(WireError::BadSize(reported)) if reported == size
-        ));
-    }
 }
 
 #[test]
@@ -214,42 +138,6 @@ fn fds_stay_ordered_across_batches() {
 }
 
 #[test]
-fn split_messages_decode_intact() {
-    let (connection, mut stream) = pair();
-    let small = |round: u32| {
-        let mut message = header(7, 3, 24).to_vec();
-        message.extend([round, round * 3, 4, u32::from_ne_bytes(*b"abc\0")]);
-        words(&message)
-    };
-    let mut stream_bytes = words(&header(7, 3, 4004));
-    stream_bytes.extend(vec![0; 3996]);
-    for round in 0..40 {
-        stream_bytes.extend(small(round));
-    }
-    let (first, rest) = stream_bytes.split_at(4088);
-    stream.write_all(first).unwrap();
-    assert_eq!(connection.fill().unwrap(), Fill::Read(4088));
-    drop(connection.next_message().unwrap().unwrap());
-    stream.write_all(rest).unwrap();
-
-    let mut decoded = 0;
-    while decoded < 40 {
-        if connection.peek().unwrap().is_none() {
-            assert!(matches!(connection.fill().unwrap(), Fill::Read(_)));
-            continue;
-        }
-        let mut message = connection.next_message().unwrap().unwrap();
-        let mut args = message.args(&[ArgType::Uint, ArgType::Uint, ArgType::String]);
-        assert_eq!(args.uint().unwrap(), decoded);
-        assert_eq!(args.uint().unwrap(), decoded * 3);
-        assert_eq!(args.string().unwrap(), "abc");
-        args.finish().unwrap();
-        decoded += 1;
-    }
-    assert_eq!(connection.incoming_capacity(), INCOMING_INITIAL);
-}
-
-#[test]
 fn unread_peer_hits_outgoing_limit() {
     let (sender, _silent) = connected();
     let payload = vec![0u8; 4000];
@@ -269,30 +157,6 @@ fn unread_peer_hits_outgoing_limit() {
     assert!(queued_bytes > 4 << 20);
     assert!(sender.pending_output() <= 4 << 20);
     assert_eq!(sender.flush().unwrap(), Flush::Pending);
-}
-
-#[test]
-fn fixed_rounds_half_away_from_zero() {
-    let (sender, receiver) = connected();
-    let values = [
-        0.5 / 256.0,
-        -0.5 / 256.0,
-        0.49 / 256.0,
-        -1.25,
-        2.0e9,
-        f64::NAN,
-    ];
-    let mut writer = sender.write(1, 0);
-    for value in values {
-        writer.fixed(value);
-    }
-    writer.finish().unwrap();
-    sender.flush().unwrap();
-    receiver.fill().unwrap();
-    let mut message = receiver.next_message().unwrap().unwrap();
-    let words = message.args(&[ArgType::Fixed; 6]).words::<6>().unwrap();
-    let raw: Vec<i32> = words.iter().map(|word| word.int()).collect();
-    assert_eq!(raw, [1, -1, 0, -320, i32::MAX, 0]);
 }
 
 #[test]
