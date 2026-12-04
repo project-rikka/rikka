@@ -1,0 +1,13 @@
+load("//benchmarks:defs.bzl", "bench_binary")
+
+bench_binary(
+    name = "document",
+    srcs = glob(["benches/**/*.rs"]),
+    crate_root = "benches/document.rs",
+    deps = [
+        "//apps/general/paint/crates/paint-document",
+        "//crates/graphics/rikka-image-edit",
+        "//crates/graphics/rikka-psd",
+        "//crates/graphics/rikka-psd-render",
+    ],
+)
