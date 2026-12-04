@@ -2,7 +2,7 @@ mod mapping;
 mod scan;
 mod stamp;
 
-pub use mapping::mapped_font;
-pub(crate) use mapping::{Mapping, mapped_file};
+pub use mapping::font_bytes;
+pub(crate) use mapping::{FontData, file_bytes};
 pub(crate) use scan::font_files;
 pub(crate) use stamp::FileStamp;

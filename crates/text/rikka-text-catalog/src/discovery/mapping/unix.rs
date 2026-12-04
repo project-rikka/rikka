@@ -1,8 +1,16 @@
-use std::fs::File;
+use std::fs::{self, File};
 use std::io;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 
 use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
+
+const IMMUTABLE_STORE: &str = "/nix/store";
+
+pub(super) fn mappable(path: &Path) -> io::Result<Option<PathBuf>> {
+    let resolved = fs::canonicalize(path)?;
+    Ok(resolved.starts_with(IMMUTABLE_STORE).then_some(resolved))
+}
 
 pub(super) fn map(file: &File, len: usize) -> io::Result<NonNull<u8>> {
     let start = unsafe {

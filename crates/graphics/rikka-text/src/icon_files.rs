@@ -43,7 +43,7 @@ fn bytes(file: &str) -> Option<&'static [u8]> {
         tracing::warn!("icon font {file} is not installed");
         return None;
     };
-    rikka_text_catalog::mapped_font(&path)
+    rikka_text_catalog::font_bytes(&path)
         .inspect_err(|error| tracing::warn!("failed to read {}: {error}", path.display()))
         .ok()
 }

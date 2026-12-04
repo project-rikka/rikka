@@ -5,7 +5,7 @@ use rikka_parallel::Parallel;
 use rikka_text_font::FontFile;
 
 use crate::coverage::{CoverageBuilder, Page};
-use crate::discovery::{FileStamp, Mapping};
+use crate::discovery::{FileStamp, FontData};
 use crate::face::{FaceRecord, extract};
 
 const SCAN: Parallel = Parallel::new("rikka-font-scan");
@@ -18,23 +18,21 @@ pub(crate) struct ScannedFile {
 }
 
 pub(crate) fn scan_files(paths: &[&Path]) -> Vec<io::Result<ScannedFile>> {
-    let mapped = SCAN.map(paths, |path| Mapping::open(path));
-    let sources: Vec<(&[u8], String)> = mapped
+    let loaded = SCAN.map(paths, |path| FontData::open(path));
+    let sources: Vec<(&[u8], String)> = loaded
         .iter()
         .zip(paths)
-        .map(|(mapping, path)| {
-            let bytes = mapping
-                .as_ref()
-                .map_or(&[][..], |(mapping, _)| mapping.bytes());
+        .map(|(data, path)| {
+            let bytes = data.as_ref().map_or(&[][..], |(data, _)| data.bytes());
             (bytes, stem(path))
         })
         .collect();
     let scanned = scan_bytes(&sources);
-    mapped
+    loaded
         .into_iter()
         .zip(scanned)
-        .map(|(mapping, faces)| {
-            let (_, stamp) = mapping?;
+        .map(|(data, faces)| {
+            let (_, stamp) = data?;
             Ok(ScannedFile { stamp, faces })
         })
         .collect()
