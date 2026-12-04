@@ -103,6 +103,7 @@ pub(crate) struct RetainedBatch {
     pub(crate) moves: Moves,
     pub(crate) extras: ExtraPool,
     pub(crate) textured: Vec<u32>,
+    samples: FxHashMap<u32, Sample>,
     pub(crate) listings: FxHashMap<TextureId, Option<(u32, [u32; 2])>>,
     pub(crate) book_revision: Option<u64>,
     pub(crate) built: bool,
@@ -126,6 +127,13 @@ pub(crate) struct Slot {
     pub(crate) occludes: bool,
     pub(crate) at: Point,
     pub(crate) clips: HeldExtras,
+    sampled: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Sample {
+    users: u32,
+    at: u32,
 }
 
 impl Default for Slot {
@@ -144,6 +152,7 @@ impl Default for Slot {
             occludes: false,
             at: Point::ZERO,
             clips: HeldExtras::default(),
+            sampled: None,
         }
     }
 }
@@ -215,6 +224,7 @@ impl RetainedBatch {
             moves: Moves::default(),
             extras: ExtraPool::default(),
             textured: Vec::new(),
+            samples: FxHashMap::default(),
             listings: FxHashMap::default(),
             book_revision: None,
             built: false,
@@ -267,6 +277,55 @@ impl RetainedBatch {
         self.slots
             .get(id.index as usize)
             .filter(|slot| slot.live && slot.generation == id.generation)
+    }
+
+    pub(crate) fn has_samples(&self) -> bool {
+        !self.samples.is_empty()
+    }
+
+    pub(crate) fn resample(&mut self, id: NodeId, now: Option<u32>) {
+        let Some(slot) = self.tracked_slot(id) else {
+            return;
+        };
+        let was = std::mem::replace(&mut slot.sampled, now);
+        if was == now {
+            return;
+        }
+        if let Some(texture) = was
+            && let Some(sample) = self.samples.get_mut(&texture)
+        {
+            sample.users -= 1;
+            if sample.users == 0 {
+                let at = sample.at as usize;
+                self.samples.remove(&texture);
+                self.textured.swap_remove(at);
+                if let Some(moved) = self.textured.get(at) {
+                    self.samples
+                        .get_mut(moved)
+                        .expect("sampled texture is counted")
+                        .at = at as u32;
+                }
+            }
+        }
+        if let Some(texture) = now {
+            let fresh = self.textured.len() as u32;
+            let sample = self.samples.entry(texture).or_insert(Sample {
+                users: 0,
+                at: fresh,
+            });
+            if sample.users == 0 {
+                self.textured.push(texture);
+            }
+            sample.users += 1;
+        }
+    }
+
+    pub(crate) fn forget_samples(&mut self) {
+        self.samples.clear();
+        self.textured.clear();
+        for slot in &mut self.slots {
+            slot.sampled = None;
+        }
     }
 
     pub(crate) fn show(&mut self, place: u32, node: &Node) {

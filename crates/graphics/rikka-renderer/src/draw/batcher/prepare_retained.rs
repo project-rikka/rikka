@@ -87,23 +87,21 @@ pub(super) fn is_glass(node: &Node) -> bool {
     node.backdrop.is_some() && node.shape.fills_interior()
 }
 
-fn collect_textured(scene: &Scene, retained: &mut RetainedBatch) {
-    retained.textured.clear();
-    for id in scene.textured() {
-        if !scene.get(id).is_some_and(Node::paints) {
-            continue;
-        }
-        let Some(span) = retained
-            .tracked_slot(id)
-            .filter(|slot| slot.chunk != UNPLACED)
-            .map(|slot| slot.span)
-        else {
-            continue;
-        };
-        let at = span.first as usize;
-        let drawn = &retained.arena.data[at..at + span.count as usize];
-        retained.textured.extend(textured(drawn));
+fn drawn_texture(scene: &Scene, retained: &RetainedBatch, id: NodeId) -> Option<u32> {
+    if !scene.get(id).is_some_and(Node::paints) {
+        return None;
     }
+    let span = retained
+        .holds(id)
+        .filter(|slot| slot.chunk != UNPLACED)?
+        .span;
+    let at = span.first as usize;
+    textured(&retained.arena.data[at..at + span.count as usize]).next()
+}
+
+fn resample(scene: &Scene, retained: &mut RetainedBatch, id: NodeId) {
+    let drawn = drawn_texture(scene, retained, id);
+    retained.resample(id, drawn);
 }
 
 impl Batcher {
@@ -152,15 +150,7 @@ impl Batcher {
             false => self.refresh_stale_chunks(scene, retained, changes.faded_layers),
         }
         let placed = retained.placed.len();
-        if !scene.has_textures() {
-            retained.textured.clear();
-        } else if restructure
-            || !self.queue.is_empty()
-            || !changes.removed.is_empty()
-            || changes.nodes.iter().any(|(_, dirt)| dirt & SHOWN != 0)
-        {
-            collect_textured(scene, retained);
-        }
+        self.resample_textures(scene, retained, &changes.nodes, restructure);
         retained.groups.refresh(
             scene,
             &changes.moved_groups,
@@ -192,8 +182,38 @@ impl Batcher {
         self.vacated.clear();
     }
 
+    fn resample_textures(
+        &self,
+        scene: &Scene,
+        retained: &mut RetainedBatch,
+        changed: &[(NodeId, Dirt)],
+        restructured: bool,
+    ) {
+        if !scene.has_textures() {
+            if retained.has_samples() {
+                retained.forget_samples();
+            }
+            return;
+        }
+        if restructured {
+            retained.forget_samples();
+            for id in scene.textured() {
+                resample(scene, retained, id);
+            }
+            return;
+        }
+        let shown = changed
+            .iter()
+            .filter(|(_, dirt)| dirt & SHOWN != 0)
+            .map(|(id, _)| id);
+        for &id in self.queue.iter().chain(&self.arrivals).chain(shown) {
+            resample(scene, retained, id);
+        }
+    }
+
     fn remove_nodes(&mut self, retained: &mut RetainedBatch, removed: &[NodeId]) {
         for id in removed {
+            retained.resample(*id, None);
             retained.untrack_occluder(*id);
             let Some(slot) = retained.tracked_slot(*id) else {
                 continue;
