@@ -131,15 +131,6 @@ impl SearchIndex {
     }
 
     #[must_use]
-    pub fn missing_content(&self) -> Vec<MessageId> {
-        self.entries
-            .iter()
-            .filter(|(_, entry)| entry.content().is_none())
-            .map(|(id, _)| id.clone())
-            .collect()
-    }
-
-    #[must_use]
     pub fn search(&self, query: &SearchQuery) -> Vec<&MessageMetadata> {
         let now = Timestamp::now();
 

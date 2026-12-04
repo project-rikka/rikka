@@ -65,22 +65,6 @@ impl OutsideReply {
         self
     }
 
-    pub fn attach_inline(
-        mut self,
-        name: impl Into<String>,
-        mime_type: impl Into<String>,
-        content_id: impl Into<String>,
-        data: impl Into<Vec<u8>>,
-    ) -> Self {
-        self.files.push(ReplyFile {
-            name: name.into(),
-            mime_type: mime_type.into(),
-            content_id: Some(content_id.into()),
-            data: data.into(),
-        });
-        self
-    }
-
     pub async fn send(self) -> Result<Option<SentReply>> {
         let key = self.key.clone().ok_or(Error::NoReplyKey)?;
         let pgp = *self.session.pgp();

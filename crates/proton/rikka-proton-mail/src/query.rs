@@ -122,10 +122,6 @@ impl<K: QueryKind> Query<K> {
         self.set("End", at.as_second().to_string())
     }
 
-    pub fn begin_id(self, id: &K::Id) -> Self {
-        self.set("BeginID", id.to_string())
-    }
-
     pub fn end_id(self, id: &K::Id) -> Self {
         self.set("EndID", id.to_string())
     }
@@ -178,11 +174,6 @@ impl<K: QueryKind> Query<K> {
     #[must_use]
     pub fn cached(&self) -> Option<Vec<K::Item>> {
         self.load_from_cache(false)
-    }
-
-    #[must_use]
-    pub fn cached_all(&self) -> Option<Vec<K::Item>> {
-        self.load_from_cache(true)
     }
 
     fn store_in_cache(&self, all_pages: bool, listed: &[K::Item]) {

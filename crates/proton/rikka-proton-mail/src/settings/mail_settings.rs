@@ -397,16 +397,6 @@ impl MailSettings {
     }
 
     #[must_use]
-    pub fn hides_remote_images(&self) -> bool {
-        self.hide_remote_images
-    }
-
-    #[must_use]
-    pub fn hides_embedded_images(&self) -> bool {
-        self.hide_embedded_images
-    }
-
-    #[must_use]
     pub fn show_moved(&self) -> ShowMoved {
         self.show_moved
     }
@@ -502,23 +492,8 @@ impl MailSettings {
     }
 
     #[must_use]
-    pub fn confirms_links(&self) -> bool {
-        self.confirm_link
-    }
-
-    #[must_use]
     pub fn delay_send_seconds(&self) -> u32 {
         self.delay_send_seconds
-    }
-
-    #[must_use]
-    pub fn folder_colors(&self) -> bool {
-        self.enable_folder_color
-    }
-
-    #[must_use]
-    pub fn inherits_parent_folder_color(&self) -> bool {
-        self.inherit_parent_folder_color
     }
 
     #[must_use]
@@ -534,16 +509,6 @@ impl MailSettings {
     #[must_use]
     pub fn spam_action(&self) -> Option<SpamAction> {
         self.spam_action
-    }
-
-    #[must_use]
-    pub fn skips_block_sender_confirmation(&self) -> bool {
-        self.block_sender_confirmation.is_some()
-    }
-
-    #[must_use]
-    pub fn hides_sender_images(&self) -> bool {
-        self.hide_sender_images
     }
 
     #[must_use]
@@ -572,11 +537,6 @@ impl MailSettings {
     }
 
     #[must_use]
-    pub fn removes_image_metadata(&self) -> bool {
-        self.remove_image_metadata
-    }
-
-    #[must_use]
     pub fn key_transparency(&self) -> bool {
         self.key_transparency
     }
@@ -584,11 +544,6 @@ impl MailSettings {
     #[must_use]
     pub fn category_view(&self) -> bool {
         self.category_view
-    }
-
-    #[must_use]
-    pub fn category_view_counters(&self) -> bool {
-        self.category_counters
     }
 
     #[must_use]

@@ -21,11 +21,10 @@ use crate::event::Event;
 use crate::identifier::{AttachmentId, ConversationId, LabelId, MessageId};
 use crate::import::Import;
 use crate::label::Label;
-use crate::label_draft::LabelDraft;
 use crate::label_query::LabelQuery;
 use crate::message::{Message, MessageMetadata};
 use crate::message_ids::MessageIds;
-use crate::mime::{MimeDecryptor, MimeMessage, Secret};
+use crate::mime::{MimeDecryptor, Secret};
 use crate::opened_message::OpenedMessage;
 use crate::query::{ConversationQuery, MessageQuery};
 use crate::search::Indexer;
@@ -137,10 +136,6 @@ impl MailClient {
         LabelQuery::new(self.clone())
     }
 
-    pub fn new_label(&self, name: impl Into<String>) -> LabelDraft {
-        LabelDraft::new(self.clone(), name)
-    }
-
     pub async fn label(&self, id: &LabelId) -> Result<Label> {
         self.labels()
             .list()
@@ -148,19 +143,6 @@ impl MailClient {
             .into_iter()
             .find(|label| label.id() == id)
             .ok_or_else(|| Error::NoSuchLabel(id.clone()))
-    }
-
-    pub async fn delete_label(&self, id: &LabelId) -> Result<()> {
-        if id.is_system() {
-            return Err(Error::SystemLabel(id.clone()));
-        }
-
-        self.api()
-            .delete(format!("{LABELS}/{id}"))
-            .send_unit()
-            .await?;
-
-        Ok(())
     }
 
     pub fn messages(&self) -> MessageQuery {
@@ -350,15 +332,6 @@ impl MailClient {
             .session_key(attachment.key_packet_bytes()?)?)
     }
 
-    pub async fn delete_attachment(&self, id: &AttachmentId) -> Result<()> {
-        self.api()
-            .delete(format!("{ATTACHMENTS}/{id}"))
-            .send_unit()
-            .await?;
-
-        Ok(())
-    }
-
     pub async fn open_message(
         &self,
         id: &MessageId,
@@ -419,17 +392,6 @@ impl MailClient {
         Ok(DecryptedMessage::new(message, decrypted_message, mime))
     }
 
-    pub fn read_mime(
-        &self,
-        address: &AddressId,
-        raw: impl AsRef<[u8]>,
-        verifiers: &[PublicKey],
-    ) -> Result<MimeMessage> {
-        let keys = self.reading_keys(address)?;
-
-        Ok(MimeDecryptor::new(self.pgp(), Secret::Keys(&keys), verifiers).parse(raw.as_ref()))
-    }
-
     pub async fn sender_keys(&self, email: &str) -> Result<Arc<[PublicKey]>> {
         Ok(self.contacts.verifying_keys(email).await?)
     }
@@ -449,11 +411,6 @@ impl MailClient {
     #[must_use]
     pub fn cached_message(&self, id: &MessageId) -> Option<MessageMetadata> {
         self.cache()?.get(&cached::MESSAGES, id.as_str())
-    }
-
-    #[must_use]
-    pub fn cached_conversation(&self, id: &ConversationId) -> Option<Conversation> {
-        self.cache()?.get(&cached::CONVERSATIONS, id.as_str())
     }
 
     pub(crate) fn sending_key(&self, address: &AddressId) -> Result<(Address, PrivateKey)> {

@@ -18,18 +18,6 @@ pub struct LabelDraft {
 }
 
 impl LabelDraft {
-    pub(crate) fn new(client: MailClient, name: impl Into<String>) -> LabelDraft {
-        LabelDraft {
-            client,
-            name: name.into(),
-            color: None,
-            kind: LabelType::Label,
-            parent: None,
-            notify: None,
-            display: None,
-        }
-    }
-
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
         self

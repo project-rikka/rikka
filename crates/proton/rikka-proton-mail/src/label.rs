@@ -109,18 +109,8 @@ impl Label {
     }
 
     #[must_use]
-    pub fn is_displayed(&self) -> bool {
-        self.display
-    }
-
-    #[must_use]
     pub fn is_sticky(&self) -> bool {
         self.sticky
-    }
-
-    #[must_use]
-    pub fn is_expanded(&self) -> bool {
-        self.expanded
     }
 
     #[must_use]

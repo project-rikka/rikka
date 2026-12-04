@@ -182,11 +182,6 @@ impl MimeContent {
     }
 
     #[must_use]
-    pub fn protected_headers(&self) -> Option<&Headers> {
-        self.protected.as_ref()
-    }
-
-    #[must_use]
     pub fn subject(&self) -> Option<String> {
         self.protected
             .as_ref()

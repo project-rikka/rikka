@@ -133,12 +133,6 @@ impl DraftBuilder {
         self
     }
 
-    pub fn attachment_key_packet(mut self, id: &AttachmentId, packet: impl Into<String>) -> Self {
-        self.attachment_key_packets
-            .insert(id.clone(), packet.into());
-        self
-    }
-
     pub async fn create(self) -> Result<Message> {
         let (parent, action) = self.parent.clone().unzip();
         let settings = self.client.cached_mail_settings().await?;

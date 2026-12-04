@@ -99,18 +99,6 @@ impl SendBuilder {
         self.recipient(email, Delivery::Cleartext { signed: false })
     }
 
-    pub fn to_pgp_inline(self, email: impl Into<String>, key: PublicKey) -> Self {
-        self.recipient(email, Delivery::PgpInline(key))
-    }
-
-    pub fn to_pgp_mime(self, email: impl Into<String>, key: PublicKey) -> Self {
-        self.recipient(email, Delivery::PgpMime(key))
-    }
-
-    pub fn to_clear_mime(self, email: impl Into<String>) -> Self {
-        self.recipient(email, Delivery::ClearMime)
-    }
-
     pub fn to_password(self, email: impl Into<String>, password: impl Into<String>) -> Self {
         self.recipient(
             email,
