@@ -14,7 +14,6 @@ use crate::session::proxies::{
 };
 use crate::session::user;
 use crate::tunnel::kind::Tunnel;
-use crate::tunnel::openvpn::OpenVpnTunnel;
 use crate::tunnel::state::{SavedTunnel, TunnelState};
 use crate::values::Draft;
 
@@ -68,10 +67,6 @@ impl Tunnels {
             .add_connection2(draft, IN_MEMORY | BLOCK_AUTOCONNECT, HashMap::new())
             .await?;
         Ok(path.as_str().to_owned())
-    }
-
-    pub fn rewrite_files(&self, tunnel: &OpenVpnTunnel) -> Result<()> {
-        tunnel.blobs().map(drop)
     }
 
     pub async fn activate(&self, tunnel: &SavedTunnel) -> Result<ActiveId> {

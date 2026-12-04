@@ -58,49 +58,9 @@ impl<S> Point<f64, S> {
     pub fn to_i32_round<N: Coordinate>(self) -> Point<N, S> {
         Point::new(N::from_f64(self.x.round()), N::from_f64(self.y.round()))
     }
-
-    pub fn to_i32_floor<N: Coordinate>(self) -> Point<N, S> {
-        Point::new(N::from_f64(self.x.floor()), N::from_f64(self.y.floor()))
-    }
-
-    pub fn to_i32_ceil<N: Coordinate>(self) -> Point<N, S> {
-        Point::new(N::from_f64(self.x.ceil()), N::from_f64(self.y.ceil()))
-    }
 }
 
 impl<N: Coordinate> Point<N, Logical> {
-    pub fn to_physical(self, scale: impl Into<Scale<N>>) -> Point<N, Physical> {
-        let scale = scale.into();
-        Point::new(self.x.upscale(scale.x), self.y.upscale(scale.y))
-    }
-
-    pub fn to_physical_precise_round<F: Coordinate, R: Coordinate>(
-        self,
-        scale: impl Into<Scale<F>>,
-    ) -> Point<R, Physical> {
-        self.to_f64()
-            .to_physical(scale.into().to_f64())
-            .to_i32_round()
-    }
-
-    pub fn to_physical_precise_ceil<F: Coordinate, R: Coordinate>(
-        self,
-        scale: impl Into<Scale<F>>,
-    ) -> Point<R, Physical> {
-        self.to_f64()
-            .to_physical(scale.into().to_f64())
-            .to_i32_ceil()
-    }
-
-    pub fn to_physical_precise_floor<F: Coordinate, R: Coordinate>(
-        self,
-        scale: impl Into<Scale<F>>,
-    ) -> Point<R, Physical> {
-        self.to_f64()
-            .to_physical(scale.into().to_f64())
-            .to_i32_floor()
-    }
-
     pub fn to_buffer(
         self,
         scale: impl Into<Scale<N>>,

@@ -136,14 +136,6 @@ impl FillContent {
         }
     }
 
-    pub fn info_key(&self) -> &'static [u8; 4] {
-        match self {
-            FillContent::Solid(_) => b"SoCo",
-            FillContent::Gradient(_) => b"GdFl",
-            FillContent::Pattern(_) => b"PtFl",
-        }
-    }
-
     pub fn write(&self, descriptor: &mut Descriptor) {
         match self {
             FillContent::Solid(fill) => descriptor.set("Clr ", color_value(fill)),

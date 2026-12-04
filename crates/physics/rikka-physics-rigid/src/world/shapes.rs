@@ -156,43 +156,6 @@ impl RigidWorld {
         Ok(self.body_id(self.shapes.get(shape).body))
     }
 
-    fn collider(&self, id: ShapeId) -> Result<&Collider> {
-        Ok(&self.colliders[self.shape_index(id)? as usize])
-    }
-
-    pub fn shape_material(&self, id: ShapeId) -> Result<Material> {
-        Ok(self.collider(id)?.materials[0])
-    }
-
-    pub fn shape_materials(&self, id: ShapeId) -> Result<&[Material]> {
-        Ok(&self.collider(id)?.materials)
-    }
-
-    pub fn shape_filter(&self, id: ShapeId) -> Result<Filter> {
-        Ok(self.collider(id)?.filter)
-    }
-
-    pub fn shape_density(&self, id: ShapeId) -> Result<f32> {
-        Ok(self.shapes.get(self.shape_index(id)?).density)
-    }
-
-    pub fn is_sensor(&self, id: ShapeId) -> Result<bool> {
-        Ok(self.collider(id)?.sensor)
-    }
-
-    pub fn shape_def(&self, id: ShapeId) -> Result<ShapeDef> {
-        let collider = self.collider(id)?;
-        Ok(ShapeDef::new(collider.shape.clone())
-            .materials(collider.materials.iter().copied())
-            .filter(collider.filter)
-            .sensor(collider.sensor)
-            .density(self.shape_density(id)?)
-            .contact_events(collider.contact_events)
-            .hit_events(collider.hit_events)
-            .sensor_events(collider.sensor_events)
-            .contact_response(collider.contact_response))
-    }
-
     pub fn shape(&self, id: ShapeId) -> Result<&Shape> {
         Ok(&self.colliders[self.shape_index(id)? as usize].shape)
     }

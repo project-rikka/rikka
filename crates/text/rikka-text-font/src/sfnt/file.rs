@@ -42,11 +42,6 @@ impl<'a> FontFile<'a> {
         self.data
     }
 
-    #[inline]
-    pub fn is_collection(&self) -> bool {
-        self.collection.is_some()
-    }
-
     pub fn face_count(&self) -> u32 {
         self.collection.map_or(1, |offsets| offsets.len() as u32)
     }

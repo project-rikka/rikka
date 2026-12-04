@@ -118,10 +118,6 @@ impl<C: Clone, R: Clone> Lifecycle<C, R> {
         self.current.as_ref().map(|(_, configure)| configure)
     }
 
-    pub(crate) fn current_serial(&self) -> Option<u32> {
-        self.current.as_ref().map(|(serial, _)| *serial)
-    }
-
     pub(crate) fn latest(&self) -> Option<&C> {
         self.sent
             .last()

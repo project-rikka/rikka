@@ -170,8 +170,4 @@ impl Plane {
     pub fn flipped(&self, axis: Axis) -> Result<Plane> {
         Orientation::from(axis).plane(self)
     }
-
-    pub fn rotated_quarter(&self, turn: QuarterTurn) -> Result<Plane> {
-        Orientation::from(turn).plane(self)
-    }
 }

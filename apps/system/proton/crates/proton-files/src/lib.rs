@@ -21,7 +21,7 @@ pub use entry::Entry;
 pub use error::{Error, Result};
 pub use listing::{Listed, listing};
 pub use mount::{Mounted, mount};
-pub use ops::{move_nodes, open_viewer, rename, upload};
+pub use ops::{open_viewer, rename, upload};
 pub use order::{Order, SortKey};
 pub use page::Page;
 pub use picture::preview;

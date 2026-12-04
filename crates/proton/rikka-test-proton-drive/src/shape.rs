@@ -20,16 +20,8 @@ pub struct Shape {
     pub(crate) seeded: bool,
     pub(crate) corruption: Corruption,
     pub(crate) blocks: Vec<Vec<u8>>,
-    pub(crate) extra_folders: usize,
-    pub(crate) extra_files: Vec<String>,
     pub(crate) slow_blocks: bool,
-    pub(crate) revision_history: bool,
     pub(crate) conflict: Option<Conflict>,
-    pub(crate) failing_upload: bool,
-    pub(crate) flaky_delete: bool,
-    pub(crate) legacy_device: Option<String>,
-    pub(crate) photo_library_missing: bool,
-    pub(crate) member_share: bool,
 }
 
 impl Shape {
@@ -39,16 +31,8 @@ impl Shape {
             seeded: false,
             corruption: Corruption::None,
             blocks: Vec::new(),
-            extra_folders: 0,
-            extra_files: Vec::new(),
             slow_blocks: false,
-            revision_history: false,
             conflict: None,
-            failing_upload: false,
-            flaky_delete: false,
-            legacy_device: None,
-            photo_library_missing: false,
-            member_share: false,
         }
     }
 
@@ -74,62 +58,14 @@ impl Shape {
     }
 
     #[must_use]
-    pub fn extra_folders(mut self, count: usize) -> Shape {
-        self.extra_folders = count;
-        self
-    }
-
-    #[must_use]
-    pub fn extra_files(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Shape {
-        self.extra_files = names.into_iter().map(Into::into).collect();
-        self
-    }
-
-    #[must_use]
     pub fn slow_blocks(mut self) -> Shape {
         self.slow_blocks = true;
         self
     }
 
     #[must_use]
-    pub fn revision_history(mut self) -> Shape {
-        self.revision_history = true;
-        self
-    }
-
-    #[must_use]
     pub fn conflict(mut self, conflict: Conflict) -> Shape {
         self.conflict = Some(conflict);
-        self
-    }
-
-    #[must_use]
-    pub fn failing_upload(mut self) -> Shape {
-        self.failing_upload = true;
-        self
-    }
-
-    #[must_use]
-    pub fn flaky_delete(mut self) -> Shape {
-        self.flaky_delete = true;
-        self
-    }
-
-    #[must_use]
-    pub fn legacy_device(mut self, name: impl Into<String>) -> Shape {
-        self.legacy_device = Some(name.into());
-        self
-    }
-
-    #[must_use]
-    pub fn photo_library_missing(mut self) -> Shape {
-        self.photo_library_missing = true;
-        self
-    }
-
-    #[must_use]
-    pub fn member_share(mut self) -> Shape {
-        self.member_share = true;
         self
     }
 }

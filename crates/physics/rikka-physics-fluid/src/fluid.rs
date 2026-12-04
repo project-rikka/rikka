@@ -110,15 +110,6 @@ impl Fluid {
         Ok(id)
     }
 
-    pub fn remove_body(&mut self, body: BodyId) -> Result<()> {
-        self.settle()?;
-        self.stage.bodies.remove(&self.stage.compute, body)?;
-        self.loosen_anchors()?;
-        self.stage.shown.wetness.remove(&body);
-        self.settings_dirty = true;
-        Ok(())
-    }
-
     pub fn add_region(&mut self, body: BodyId, triangles: &[(NodeId, u32)]) -> Result<RegionId> {
         self.stage.bodies.add_region(body, triangles)
     }
@@ -130,11 +121,6 @@ impl Fluid {
     #[must_use]
     pub fn time(&self) -> Option<f64> {
         self.clock.time
-    }
-
-    #[must_use]
-    pub fn last_substeps(&self) -> u32 {
-        self.clock.substeps
     }
 
     #[must_use]
@@ -178,13 +164,6 @@ impl Fluid {
             particles: self.clock.measured.latest.live,
             spray: self.clock.measured.latest.foam,
         })
-    }
-
-    pub fn set_profiling(&mut self, profiling: bool) {
-        self.profiling = profiling;
-        if !profiling {
-            self.timing = None;
-        }
     }
 
     pub fn profile(&mut self) -> Result<Vec<Span>> {

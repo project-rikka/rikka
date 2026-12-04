@@ -10,7 +10,6 @@ pub use vec3::Vec3W;
 
 pub type F32x1 = <Sse2 as Simd>::F32x1;
 pub type F32x4 = <Sse2 as Simd>::F32x4;
-pub type M32x1 = <Sse2 as Simd>::M32x1;
 pub type M32x4 = <Sse2 as Simd>::M32x4;
 
 pub const MAX_LANES: usize = 8;

@@ -45,14 +45,6 @@ impl<'a> Device<'a> {
     }
 
     #[inline]
-    pub fn hinting_delta(&self, ppem: u16) -> i32 {
-        match self {
-            Self::Hinting(device) => device.delta(ppem),
-            Self::Variation(_) => 0,
-        }
-    }
-
-    #[inline]
     pub fn variation_delta(
         &self,
         coords: &[F2Dot14],

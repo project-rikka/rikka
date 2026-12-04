@@ -75,19 +75,6 @@ impl ManifoldPools {
             .copied()
     }
 
-    pub fn extra_mut(
-        &mut self,
-        span: crate::ExtraManifolds,
-        index: u32,
-    ) -> Option<&mut ContactManifold> {
-        if span.stamp != self.stamp || index >= span.count {
-            return None;
-        }
-        self.pools[self.current]
-            .get_mut(span.worker)
-            .get_mut((span.start + index) as usize)
-    }
-
     pub fn views(&mut self, out: &mut Vec<PoolView>) {
         out.clear();
         out.extend(

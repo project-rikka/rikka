@@ -37,15 +37,6 @@ impl<'a> Anchor<'a> {
     }
 
     #[inline]
-    pub fn contour_point(&self) -> Option<u16> {
-        if self.format == 2 {
-            self.data.u16_at(6)
-        } else {
-            None
-        }
-    }
-
-    #[inline]
     pub fn x_device(&self) -> Option<Device<'a>> {
         if self.format != 3 {
             return None;

@@ -4,8 +4,6 @@ use crate::sfnt::font::Font;
 use crate::sfnt::table_id::TableId;
 use crate::sfnt::tag::Tag;
 
-const OLDER_SIBLING_FONT_ATTRIBUTE: u16 = 0x0001;
-const ELIDABLE_AXIS_VALUE_NAME: u16 = 0x0002;
 const AXIS_RECORD_SIZE: usize = 8;
 
 #[derive(Clone, Copy, Debug)]
@@ -73,15 +71,7 @@ impl<'a> AxisCombination<'a> {
     }
 }
 
-impl AxisValue<'_> {
-    pub fn is_elidable(&self) -> bool {
-        self.flags & ELIDABLE_AXIS_VALUE_NAME != 0
-    }
-
-    pub fn is_older_sibling_attribute(&self) -> bool {
-        self.flags & OLDER_SIBLING_FONT_ATTRIBUTE != 0
-    }
-}
+impl AxisValue<'_> {}
 
 impl<'a> Stat<'a> {
     pub fn new(data: &'a [u8]) -> Option<Self> {

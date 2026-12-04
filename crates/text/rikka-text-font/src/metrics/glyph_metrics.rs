@@ -75,16 +75,6 @@ impl<'a, 'l> GlyphMetrics<'a, 'l> {
         Some(advance - self.phantom_deltas(glyph).map_or(0.0, |d| d[3].y - d[2].y))
     }
 
-    #[inline]
-    pub fn top_side_bearing(&self, glyph: GlyphId) -> Option<f32> {
-        let bearing = f32::from(self.vmtx?.side_bearing(glyph)?);
-        let delta = self
-            .vvar
-            .and_then(|vvar| vvar.leading_bearing_delta(glyph, self.coords))
-            .unwrap_or(0.0);
-        Some(bearing + delta)
-    }
-
     fn phantom_deltas(&self, glyph: GlyphId) -> Option<[Point; 4]> {
         let tuples = self.gvar?.tuples(glyph, self.coords)?;
         let start = self.glyf?.phantom_start(glyph)?;

@@ -162,10 +162,6 @@ impl Plane {
         &self.samples
     }
 
-    pub fn into_samples(self) -> Samples {
-        self.samples
-    }
-
     pub fn normalized(&self, x: u32, y: u32) -> f32 {
         let index = y as usize * self.width as usize + x as usize;
         match &self.samples {
@@ -331,15 +327,6 @@ impl Plane {
             }
         }
         out
-    }
-
-    pub fn is_uniform(&self, value: f32) -> bool {
-        match &self.samples {
-            Samples::U8(values) => values.iter().all(|&v| v == to_u8(value)),
-            Samples::U16(values) => values.iter().all(|&v| v == to_u16(value)),
-            Samples::F32(values) => values.iter().all(|&v| v == value),
-            Samples::Bits(_) => self.to_normalized().iter().all(|&v| v == value),
-        }
     }
 }
 

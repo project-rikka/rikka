@@ -76,7 +76,3 @@ pub fn script_extensions(character: char) -> &'static [Script] {
     let end = usize::from(SCRIPT_EXTENSION_STARTS[set + 1]);
     &SCRIPT_EXTENSIONS[start..end]
 }
-
-pub fn has_script(character: char, script: Script) -> bool {
-    script_extensions(character).contains(&script)
-}

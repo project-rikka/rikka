@@ -165,10 +165,6 @@ impl Protection {
         self.0 & 0x04 != 0
     }
 
-    pub fn artboards(self) -> bool {
-        self.0 & 0x08 != 0
-    }
-
     pub fn all(self) -> bool {
         self.0 & 0x8000_0000 != 0
     }

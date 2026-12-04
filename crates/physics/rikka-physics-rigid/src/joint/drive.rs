@@ -27,14 +27,6 @@ impl Drive {
         self
     }
 
-    pub fn spring_setting(&self) -> Option<Spring> {
-        self.spring
-    }
-
-    pub fn effort_limit(&self) -> f32 {
-        self.max_effort
-    }
-
     pub(crate) fn is_valid(&self) -> bool {
         self.max_effort >= 0.0 && self.spring.is_none_or(|spring| spring.is_valid())
     }

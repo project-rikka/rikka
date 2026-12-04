@@ -11,11 +11,6 @@ const BOX_TRIANGLES: [u32; 36] = [
     7, 6, 7, 2,
 ];
 
-const HOLLOW_BOX_TRIANGLES: [u32; 36] = [
-    3, 1, 0, 3, 2, 1, 1, 4, 0, 5, 4, 1, 7, 3, 0, 7, 0, 4, 5, 7, 4, 7, 5, 6, 2, 5, 1, 5, 2, 6, 7, 2,
-    3, 2, 7, 6,
-];
-
 fn build(def: MeshDef<'_>) -> Result<TriangleMesh> {
     TriangleMesh::build(&def).map(|build| build.mesh)
 }
@@ -123,11 +118,6 @@ impl TriangleMesh {
     pub fn cuboid(center: Vec3, extent: Vec3) -> Result<Self> {
         let vertices = box_corners(center, extent, extent);
         build(MeshDef::new(&vertices, &BOX_TRIANGLES))
-    }
-
-    pub fn hollow_cuboid(center: Vec3, extent: Vec3) -> Result<Self> {
-        let vertices = box_corners(center, extent, extent);
-        build(MeshDef::new(&vertices, &HOLLOW_BOX_TRIANGLES))
     }
 
     pub fn platform(center: Vec3, height: f32, top_width: f32, bottom_width: f32) -> Result<Self> {

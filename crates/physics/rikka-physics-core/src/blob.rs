@@ -198,11 +198,6 @@ impl<H: Pod> Blob<H> {
         self.stored.hash
     }
 
-    #[inline]
-    pub fn byte_len(&self) -> usize {
-        self.stored.len
-    }
-
     pub fn shares_storage(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.stored, &other.stored)
     }

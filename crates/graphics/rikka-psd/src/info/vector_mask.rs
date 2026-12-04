@@ -24,20 +24,8 @@ impl VectorMask {
         self.flags & 1 != 0
     }
 
-    pub fn unlinked(&self) -> bool {
-        self.flags & 2 != 0
-    }
-
     pub fn disabled(&self) -> bool {
         self.flags & 4 != 0
-    }
-
-    pub fn set_disabled(&mut self, disabled: bool) {
-        self.flags = if disabled {
-            self.flags | 4
-        } else {
-            self.flags & !4
-        };
     }
 
     pub(crate) fn read(reader: &mut Reader<'_>, stroke_variant: bool) -> Result<Self> {

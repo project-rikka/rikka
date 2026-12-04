@@ -1,7 +1,6 @@
 use crate::descriptor::Value;
 use crate::error::Result;
 use crate::info::{Info, Knockout, PlacedKind, SectionKind, VectorMask};
-use crate::key::Key;
 use crate::layers::Layer;
 use crate::style::adjustments::{AdjustmentLayer, BlackWhite, ColorLookup, Vibrance};
 use crate::style::effects::Effects;
@@ -88,15 +87,6 @@ impl Layer {
             }
             _ => None,
         })
-    }
-
-    pub fn set_fill(&mut self, fill: &FillContent) {
-        self.info
-            .retain(|info| !matches!(&info.key().0, b"SoCo" | b"GdFl" | b"PtFl"));
-        self.info.push(Info::descriptor(
-            Key(*fill.info_key()),
-            fill.to_descriptor(),
-        ));
     }
 
     pub fn vector_mask(&self) -> Option<&VectorMask> {
@@ -202,16 +192,6 @@ impl Layer {
         self.info.iter().find_map(pick).unwrap_or(fallback)
     }
 
-    pub fn blend_clipped_as_group(&self) -> bool {
-        self.flag_info(
-            |info| match info {
-                Info::BlendClipped(value) => Some(*value),
-                _ => None,
-            },
-            true,
-        )
-    }
-
     pub fn blend_interior_effects(&self) -> bool {
         self.flag_info(
             |info| match info {
@@ -219,16 +199,6 @@ impl Layer {
                 _ => None,
             },
             false,
-        )
-    }
-
-    pub fn transparency_shapes_layer(&self) -> bool {
-        self.flag_info(
-            |info| match info {
-                Info::TransparencyShapes(value) => Some(*value),
-                _ => None,
-            },
-            true,
         )
     }
 

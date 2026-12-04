@@ -167,20 +167,8 @@ impl Cloth {
     }
 
     #[must_use]
-    pub fn last_substeps(&self) -> u32 {
-        self.substeps
-    }
-
-    #[must_use]
     pub fn rate(&self) -> f32 {
         self.settings.rate
-    }
-
-    pub fn set_profiling(&mut self, profiling: bool) {
-        self.profiling = profiling;
-        if !profiling {
-            self.timing = None;
-        }
     }
 
     pub fn profile(&mut self) -> Result<Vec<Span>> {

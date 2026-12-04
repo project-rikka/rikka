@@ -22,11 +22,6 @@ impl Aabb {
     }
 
     #[inline]
-    pub fn from_point(point: Vec3) -> Self {
-        Self::new(point, point)
-    }
-
-    #[inline]
     pub fn from_center_extent(center: Vec3, extent: Vec3) -> Self {
         Self::new(center - extent, center + extent)
     }

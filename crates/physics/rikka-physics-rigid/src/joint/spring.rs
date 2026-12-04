@@ -46,14 +46,6 @@ impl Spring {
         self
     }
 
-    pub fn stiffness_setting(&self) -> SpringStiffness {
-        self.stiffness
-    }
-
-    pub fn damping_setting(&self) -> SpringDamping {
-        self.damping
-    }
-
     pub(crate) fn to_parts(self) -> ([f32; 2], [bool; 2]) {
         let (stiffness, stiffness_coefficient) = match self.stiffness {
             SpringStiffness::Hertz(hertz) => (hertz, false),

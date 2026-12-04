@@ -232,10 +232,6 @@ impl RigidWorld {
     pub fn joint_reaction(&self, id: JointId) -> Result<(f32, f32)> {
         Ok(self.joints.get(self.joint_index(id)?).reaction())
     }
-
-    pub fn joint_user_data(&self, id: JointId) -> Result<u64> {
-        Ok(self.joints.get(self.joint_index(id)?).user_data)
-    }
 }
 
 impl RigidWorld {

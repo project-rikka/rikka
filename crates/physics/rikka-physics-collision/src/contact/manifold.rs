@@ -47,12 +47,6 @@ impl ContactManifold {
         self.count == 0
     }
 
-    pub fn max_normal_impulse(&self) -> f32 {
-        self.points()
-            .iter()
-            .fold(0.0, |max, point| max.max(point.total_normal_impulse))
-    }
-
     pub(crate) fn from_world(
         world: &Manifold,
         center_a: Vec3,

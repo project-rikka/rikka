@@ -1,7 +1,6 @@
 use crate::layout::coverage::Coverage;
 use crate::layout::gpos::anchor::Anchor;
 use crate::parse::bytes::Bytes;
-use crate::sfnt::glyph_id::GlyphId;
 
 #[derive(Clone, Copy, Debug)]
 pub struct CursivePos<'a> {
@@ -50,10 +49,5 @@ impl<'a> CursivePos<'a> {
             entry: anchor(record),
             exit: anchor(record + 2),
         })
-    }
-
-    #[inline]
-    pub fn entry_exit(&self, glyph: GlyphId) -> Option<EntryExit<'a>> {
-        self.entry_exit_at(self.coverage().get(glyph)?)
     }
 }

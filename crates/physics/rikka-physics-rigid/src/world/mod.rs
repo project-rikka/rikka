@@ -128,14 +128,6 @@ impl RigidWorld {
         self.config.substeps
     }
 
-    pub fn set_pre_solve(&mut self, hook: Option<Box<dyn PreSolve>>) {
-        self.pre_solve = hook;
-    }
-
-    pub fn set_collision_filter(&mut self, filter: Option<Box<dyn CollisionFilter>>) {
-        self.filter = filter;
-    }
-
     pub fn set_gravity(&mut self, gravity: rikka_physics_math::Vec3) {
         self.config.gravity = gravity;
     }

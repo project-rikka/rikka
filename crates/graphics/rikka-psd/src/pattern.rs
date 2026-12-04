@@ -343,27 +343,4 @@ impl Pattern {
         }
         Ok(())
     }
-
-    pub fn read_pat(bytes: &[u8]) -> Result<Vec<Pattern>> {
-        let mut reader = Reader::new(bytes);
-        reader.expect(b"8BPT")?;
-        let _version = reader.u16()?;
-        let count = reader.u32()?;
-        let mut patterns = Vec::with_capacity(count.min(4096) as usize);
-        for _ in 0..count {
-            patterns.push(Pattern::read(&mut reader)?);
-        }
-        Ok(patterns)
-    }
-
-    pub fn write_pat(patterns: &[Pattern]) -> Result<Vec<u8>> {
-        let mut writer = Writer::new();
-        writer.code(b"8BPT");
-        writer.u16(1);
-        writer.u32(patterns.len() as u32);
-        for pattern in patterns {
-            pattern.write(&mut writer)?;
-        }
-        Ok(writer.into_bytes())
-    }
 }

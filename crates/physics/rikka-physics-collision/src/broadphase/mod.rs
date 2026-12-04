@@ -107,10 +107,6 @@ impl Broadphase {
         self.fat[proxy as usize]
     }
 
-    pub fn proxy_count(&self) -> usize {
-        self.trees.iter().map(ProxyTree::len).sum()
-    }
-
     pub fn create(
         &mut self,
         proxy: u32,
@@ -145,16 +141,6 @@ impl Broadphase {
         *info = DEAD;
         self.fat[proxy as usize] = Aabb::EMPTY;
         self.trees[kind.index()].remove(proxy);
-    }
-
-    pub fn set_kind(&mut self, proxy: u32, kind: ProxyKind) {
-        let info = self.info[proxy as usize];
-        if info.kind == kind {
-            return;
-        }
-        let fat = self.fat[proxy as usize];
-        self.destroy(proxy);
-        self.create(proxy, kind, fat, info.filter, info.owner, info.contacts);
     }
 
     pub fn set_filter(&mut self, proxy: u32, filter: Filter) {

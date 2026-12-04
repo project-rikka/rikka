@@ -100,11 +100,6 @@ impl TriangulatedContact {
     }
 
     #[inline]
-    pub fn cached_features(&self) -> usize {
-        self.entries.len()
-    }
-
-    #[inline]
     pub(crate) fn features(&mut self) -> (&mut [CachedFeature], &mut [PairCache]) {
         (&mut self.entries, &mut self.pairs)
     }

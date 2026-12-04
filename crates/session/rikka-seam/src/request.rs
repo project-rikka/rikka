@@ -65,10 +65,6 @@ impl Request {
         &self.payload
     }
 
-    pub fn into_payload(self) -> Payload {
-        self.payload
-    }
-
     pub fn into_parts(self) -> (CapabilityId, Method, Payload, Option<Version>) {
         (self.capability, self.method, self.payload, self.require)
     }

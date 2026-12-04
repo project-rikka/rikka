@@ -29,11 +29,6 @@ impl<'a> MarkMarkPos<'a> {
     }
 
     #[inline]
-    pub fn mark_class_count(&self) -> u16 {
-        self.attachment.class_count
-    }
-
-    #[inline]
     pub fn marks(&self) -> MarkArray<'a> {
         self.attachment.marks
     }

@@ -2,7 +2,7 @@ use rikka_proton_pgp::{Pgp, PrivateKey, SessionKey, SignatureContext, unarmor};
 use rikka_test_proton::{ADDRESS_ID, EMAIL, HashKey, NodeKey, Owner, new_key};
 use serde_json::{Value, json};
 
-use crate::ids::{FOREIGN_OWNER, ROOT, SHARE, VOLUME};
+use crate::ids::{ROOT, SHARE, VOLUME};
 
 const INVITER_CONTEXT: &str = "drive.share-member.inviter";
 pub(crate) const NOW: i64 = 1_700_000_000;
@@ -174,65 +174,6 @@ impl Fixture {
             "AddressID": ADDRESS_ID,
             "CreationTime": NOW,
             "Memberships": [],
-        })
-    }
-
-    pub(crate) fn member_share_json(&self) -> Value {
-        let session_key = self
-            .pgp
-            .encrypt()
-            .to(self.foreign_key.public_key())
-            .session_key()
-            .unwrap();
-        let passphrase = self
-            .pgp
-            .encrypt()
-            .to(self.foreign_key.public_key())
-            .with_session_key(session_key.clone())
-            .armored_message(&self.share.passphrase)
-            .unwrap();
-        let signature = self
-            .pgp
-            .sign()
-            .with_key(self.foreign_key.clone())
-            .armored_detached(&self.share.passphrase)
-            .unwrap();
-        let packet = self
-            .pgp
-            .encrypt()
-            .to(self.owner.address.public_key())
-            .key_packets(&session_key)
-            .unwrap();
-
-        json!({
-            "Code": 1000,
-            "ShareID": SHARE,
-            "Type": 2,
-            "State": 1,
-            "LinkID": ROOT,
-            "VolumeID": VOLUME,
-            "Creator": FOREIGN_OWNER,
-            "Flags": 0,
-            "Locked": null,
-            "Key": self.share.armored_key,
-            "Passphrase": passphrase,
-            "PassphraseSignature": signature,
-            "AddressID": null,
-            "CreationTime": NOW,
-            "EditorsCanShare": true,
-            "Memberships": [{
-                "MemberID": "membership",
-                "ShareID": SHARE,
-                "AddressID": ADDRESS_ID,
-                "AddressKeyID": "address-key",
-                "Inviter": FOREIGN_OWNER,
-                "Permissions": 6,
-                "KeyPacket": rikka_proton_api::base64::encode(packet),
-                "KeyPacketSignature": null,
-                "SessionKeySignature": null,
-                "State": 1,
-                "CreateTime": NOW,
-            }],
         })
     }
 }

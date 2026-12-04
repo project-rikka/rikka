@@ -15,7 +15,6 @@ impl Selection {
     pub const BOLD: u16 = 1 << 5;
     pub const REGULAR: u16 = 1 << 6;
     pub const USE_TYPO_METRICS: u16 = 1 << 7;
-    pub const WWS: u16 = 1 << 8;
     pub const OBLIQUE: u16 = 1 << 9;
 
     #[inline]
@@ -57,20 +56,12 @@ impl<'a> Os2<'a> {
         self.u16(0)
     }
 
-    pub fn average_char_width(&self) -> i16 {
-        self.i16(2)
-    }
-
     pub fn weight_class(&self) -> u16 {
         self.u16(4)
     }
 
     pub fn width_class(&self) -> u16 {
         self.u16(6)
-    }
-
-    pub fn embedding_flags(&self) -> u16 {
-        self.u16(8)
     }
 
     pub fn subscript(&self) -> ScriptPlacement {
@@ -98,16 +89,8 @@ impl<'a> Os2<'a> {
         self.i16(28)
     }
 
-    pub fn family_class(&self) -> i16 {
-        self.i16(30)
-    }
-
     pub fn panose(&self) -> [u8; 10] {
         self.data.chunk(32).unwrap_or_default()
-    }
-
-    pub fn unicode_ranges(&self) -> [u32; 4] {
-        [42, 46, 50, 54].map(|offset| self.data.u32_at(offset).unwrap_or(0))
     }
 
     pub fn vendor(&self) -> Tag {
@@ -116,14 +99,6 @@ impl<'a> Os2<'a> {
 
     pub fn selection(&self) -> Selection {
         Selection(self.u16(62))
-    }
-
-    pub fn first_char(&self) -> u16 {
-        self.u16(64)
-    }
-
-    pub fn last_char(&self) -> u16 {
-        self.u16(66)
     }
 
     pub fn typo_ascender(&self) -> Option<i16> {
@@ -146,13 +121,6 @@ impl<'a> Os2<'a> {
         self.data.u16_at(76)
     }
 
-    pub fn code_page_ranges(&self) -> Option<[u32; 2]> {
-        if self.version() < 1 {
-            return None;
-        }
-        Some([self.data.u32_at(78)?, self.data.u32_at(82)?])
-    }
-
     pub fn x_height(&self) -> Option<i16> {
         self.v2_field(86)
     }
@@ -161,32 +129,11 @@ impl<'a> Os2<'a> {
         self.v2_field(88)
     }
 
-    pub fn default_char(&self) -> Option<u16> {
-        self.v2_field(90).map(|v| v as u16)
-    }
-
-    pub fn break_char(&self) -> Option<u16> {
-        self.v2_field(92).map(|v| v as u16)
-    }
-
-    pub fn max_context(&self) -> Option<u16> {
-        self.v2_field(94).map(|v| v as u16)
-    }
-
     fn v2_field(&self, offset: usize) -> Option<i16> {
         if self.version() < 2 {
             return None;
         }
         self.data.i16_at(offset)
-    }
-
-    pub fn optical_point_size_range(&self) -> Option<(f32, f32)> {
-        if self.version() < 5 {
-            return None;
-        }
-        let lower = self.data.u16_at(96)?;
-        let upper = self.data.u16_at(98)?;
-        Some((f32::from(lower) / 20.0, f32::from(upper) / 20.0))
     }
 }
 

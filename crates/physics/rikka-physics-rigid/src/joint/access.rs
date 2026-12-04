@@ -71,13 +71,4 @@ impl RigidWorld {
         let index = self.joint_index(id)?;
         T::from_params(Params(&self.joints.get(index).params)).ok_or(Error::JointKind(id))
     }
-
-    pub fn joint_axes(&self, id: JointId) -> Result<&Axes> {
-        let index = self.joint_index(id)?;
-        axes_of(&self.joints.get(index).params).ok_or(Error::JointKind(id))
-    }
-
-    pub fn joint_revision(&self, id: JointId) -> Result<u64> {
-        Ok(self.joints.get(self.joint_index(id)?).revision)
-    }
 }

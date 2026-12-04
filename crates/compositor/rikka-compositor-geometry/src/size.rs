@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 use std::ops::{Add, AddAssign, Div, Mul, Sub, SubAssign};
 
 use crate::space::space_name;
-use crate::{Buffer, Coordinate, Logical, Physical, Point, Scale, Transform};
+use crate::{Buffer, Coordinate, Logical, Physical, Scale, Transform};
 
 pub struct Size<N, S> {
     pub w: N,
@@ -36,10 +36,6 @@ impl<N: Coordinate, S> Size<N, S> {
         Size::unchecked(N::ZERO, N::ZERO)
     }
 
-    pub fn to_point(self) -> Point<N, S> {
-        Point::new(self.w, self.h)
-    }
-
     pub fn to_f64(self) -> Size<f64, S> {
         Size::unchecked(self.w.to_f64(), self.h.to_f64())
     }
@@ -69,49 +65,9 @@ impl<S> Size<f64, S> {
     pub fn to_i32_round<N: Coordinate>(self) -> Size<N, S> {
         Size::unchecked(N::from_f64(self.w.round()), N::from_f64(self.h.round()))
     }
-
-    pub fn to_i32_floor<N: Coordinate>(self) -> Size<N, S> {
-        Size::unchecked(N::from_f64(self.w.floor()), N::from_f64(self.h.floor()))
-    }
-
-    pub fn to_i32_ceil<N: Coordinate>(self) -> Size<N, S> {
-        Size::unchecked(N::from_f64(self.w.ceil()), N::from_f64(self.h.ceil()))
-    }
 }
 
 impl<N: Coordinate> Size<N, Logical> {
-    pub fn to_physical(self, scale: impl Into<Scale<N>>) -> Size<N, Physical> {
-        let scale = scale.into();
-        Size::unchecked(self.w.upscale(scale.x), self.h.upscale(scale.y))
-    }
-
-    pub fn to_physical_precise_round<F: Coordinate, R: Coordinate>(
-        self,
-        scale: impl Into<Scale<F>>,
-    ) -> Size<R, Physical> {
-        self.to_f64()
-            .to_physical(scale.into().to_f64())
-            .to_i32_round()
-    }
-
-    pub fn to_physical_precise_ceil<F: Coordinate, R: Coordinate>(
-        self,
-        scale: impl Into<Scale<F>>,
-    ) -> Size<R, Physical> {
-        self.to_f64()
-            .to_physical(scale.into().to_f64())
-            .to_i32_ceil()
-    }
-
-    pub fn to_physical_precise_floor<F: Coordinate, R: Coordinate>(
-        self,
-        scale: impl Into<Scale<F>>,
-    ) -> Size<R, Physical> {
-        self.to_f64()
-            .to_physical(scale.into().to_f64())
-            .to_i32_floor()
-    }
-
     pub fn to_buffer(self, scale: impl Into<Scale<N>>, transform: Transform) -> Size<N, Buffer> {
         let scale = scale.into();
         Size::unchecked(self.w.upscale(scale.x), self.h.upscale(scale.y)).transformed(transform)

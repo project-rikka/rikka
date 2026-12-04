@@ -3,7 +3,6 @@ use crate::parse::bytes::Bytes;
 use crate::sfnt::font::Font;
 use crate::sfnt::table_id::TableId;
 
-const MAC_STYLE_BOLD: u16 = 0x0001;
 const MAC_STYLE_ITALIC: u16 = 0x0002;
 
 #[derive(Clone, Copy, Debug)]
@@ -27,10 +26,6 @@ impl<'a> Head<'a> {
         self.data.i16_at(offset).unwrap_or(0)
     }
 
-    pub fn font_revision(&self) -> f32 {
-        self.data.fixed_at(4).unwrap_or(0.0)
-    }
-
     pub fn flags(&self) -> u16 {
         self.u16(16)
     }
@@ -52,16 +47,8 @@ impl<'a> Head<'a> {
         self.u16(44)
     }
 
-    pub fn is_bold(&self) -> bool {
-        self.mac_style() & MAC_STYLE_BOLD != 0
-    }
-
     pub fn is_italic(&self) -> bool {
         self.mac_style() & MAC_STYLE_ITALIC != 0
-    }
-
-    pub fn lowest_recommended_ppem(&self) -> u16 {
-        self.u16(46)
     }
 
     pub fn index_to_loc_format(&self) -> i16 {

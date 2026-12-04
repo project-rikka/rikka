@@ -133,19 +133,6 @@ impl TextLayer {
         }
     }
 
-    pub fn default_style(&self) -> TextStyle {
-        self.engine
-            .path(&[
-                "EngineDict",
-                "StyleRun",
-                "DefaultRunData",
-                "StyleSheet",
-                "StyleSheetData",
-            ])
-            .map(|data| self.style(data))
-            .unwrap_or_default()
-    }
-
     pub fn style_runs(&self) -> Vec<TextRun> {
         let Some(style_run) = self.engine.path(&["EngineDict", "StyleRun"]) else {
             return Vec::new();

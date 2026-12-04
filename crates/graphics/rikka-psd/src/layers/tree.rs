@@ -120,20 +120,6 @@ impl Node {
         }
     }
 
-    pub fn as_group(&self) -> Option<&Group> {
-        match self {
-            Node::Group(group) => Some(group),
-            Node::Layer(_) => None,
-        }
-    }
-
-    pub fn as_group_mut(&mut self) -> Option<&mut Group> {
-        match self {
-            Node::Group(group) => Some(group),
-            Node::Layer(_) => None,
-        }
-    }
-
     pub fn blend_mode(&self) -> BlendMode {
         match self {
             Node::Layer(layer) => layer.blend_mode,

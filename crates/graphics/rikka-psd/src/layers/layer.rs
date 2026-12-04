@@ -4,7 +4,6 @@ use crate::descriptor::Descriptor;
 use crate::error::{Error, Result};
 use crate::geometry::Rect;
 use crate::info::{Info, Section, SectionKind};
-use crate::key::Key;
 use crate::layers::channel::{Channel, ChannelId};
 use crate::layers::mask::{BlendingRanges, LayerMask};
 use crate::pixels::{Depth, Plane};
@@ -19,16 +18,8 @@ impl Default for LayerFlags {
 }
 
 impl LayerFlags {
-    pub fn transparency_protected(self) -> bool {
-        self.0 & 0x01 != 0
-    }
-
     pub fn hidden(self) -> bool {
         self.0 & 0x02 != 0
-    }
-
-    pub fn pixel_data_irrelevant(self) -> bool {
-        self.0 & 0x08 != 0 && self.0 & 0x10 != 0
     }
 
     fn set(self, bit: u8, on: bool) -> Self {
@@ -106,14 +97,6 @@ impl Layer {
         self.flags = self.flags.set(0x02, !visible);
     }
 
-    pub fn transparency_locked(&self) -> bool {
-        self.flags.transparency_protected()
-    }
-
-    pub fn set_transparency_locked(&mut self, locked: bool) {
-        self.flags = self.flags.set(0x01, locked);
-    }
-
     pub fn opacity(&self) -> f32 {
         f32::from(self.opacity) / 255.0
     }
@@ -157,21 +140,12 @@ impl Layer {
         })
     }
 
-    pub fn find_mut(&mut self, key: &[u8; 4]) -> Option<&mut Info> {
-        self.info.iter_mut().find(|info| info.key().0 == *key)
-    }
-
     pub fn set_info(&mut self, info: Info) {
         let key = info.key();
         match self.info.iter_mut().find(|entry| entry.key() == key) {
             Some(slot) => *slot = info,
             None => self.info.push(info),
         }
-    }
-
-    pub fn remove_info(&mut self, key: &[u8; 4]) -> Option<Info> {
-        let index = self.info.iter().position(|info| info.key() == Key(*key))?;
-        Some(self.info.remove(index))
     }
 
     pub fn channel(&self, id: ChannelId) -> Option<&Channel> {
@@ -272,12 +246,6 @@ impl Layer {
     ) -> Result<()> {
         self.mask = Some(mask);
         self.set_channel(ChannelId::UserMask, plane, compression)
-    }
-
-    pub fn clear_mask(&mut self) {
-        self.mask = None;
-        self.remove_channel(ChannelId::UserMask);
-        self.remove_channel(ChannelId::RealUserMask);
     }
 }
 

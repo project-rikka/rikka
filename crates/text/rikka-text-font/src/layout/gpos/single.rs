@@ -32,11 +32,6 @@ impl<'a> SinglePos<'a> {
     }
 
     #[inline]
-    pub fn value_format(&self) -> ValueFormat {
-        self.format
-    }
-
-    #[inline]
     pub fn value_at(&self, coverage_index: u16) -> Option<ValueRecord<'a>> {
         match self.count {
             None => ValueRecord::new(self.format, self.data, 6),

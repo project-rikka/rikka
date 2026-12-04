@@ -69,13 +69,6 @@ impl<T> PerWorker<T> {
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
         self.slots.iter_mut().map(|slot| slot.value.get_mut())
     }
-
-    pub fn into_vec(self) -> Vec<T> {
-        self.slots
-            .into_iter()
-            .map(|slot| slot.into_inner().value.into_inner())
-            .collect()
-    }
 }
 
 impl<T> Slot<T> {

@@ -31,11 +31,6 @@ impl EdgeFlags {
     }
 
     #[inline]
-    pub fn is_concave(self, edge: usize) -> bool {
-        self.contains(Self::concave(edge))
-    }
-
-    #[inline]
     pub fn is_flat(self, edge: usize) -> bool {
         self.contains(Self::flat(edge))
     }

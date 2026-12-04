@@ -11,10 +11,6 @@ impl Interest {
         readable: true,
         writable: false,
     };
-    pub const WRITABLE: Self = Self {
-        readable: false,
-        writable: true,
-    };
     pub const BOTH: Self = Self {
         readable: true,
         writable: true,

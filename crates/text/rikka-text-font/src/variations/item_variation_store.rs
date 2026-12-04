@@ -13,8 +13,6 @@ pub struct DeltaSetIndex {
 }
 
 impl DeltaSetIndex {
-    pub const NO_VARIATIONS: u32 = 0xFFFF_FFFF;
-
     #[inline]
     pub fn from_packed(index: u32) -> Self {
         Self {

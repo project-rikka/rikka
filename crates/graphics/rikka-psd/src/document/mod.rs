@@ -11,7 +11,6 @@ pub use preamble::Preamble;
 use crate::compression::Encoded;
 use crate::geometry::Rect;
 use crate::info::Info;
-use crate::key::Key;
 use crate::layers::{Layer, Node};
 use crate::pixels::Depth;
 use crate::resources::Resources;
@@ -81,21 +80,9 @@ impl Document {
         }
     }
 
-    pub fn remove_info(&mut self, key: &[u8; 4]) -> Option<Info> {
-        let index = self.info.iter().position(|info| info.key() == Key(*key))?;
-        Some(self.info.remove(index))
-    }
-
     pub fn patterns(&self) -> impl Iterator<Item = &crate::pattern::Pattern> {
         self.info.iter().flat_map(|info| match info {
             Info::Patterns { patterns, .. } => patterns.as_slice(),
-            _ => &[],
-        })
-    }
-
-    pub fn linked_files(&self) -> impl Iterator<Item = &crate::info::LinkedFile> {
-        self.info.iter().flat_map(|info| match info {
-            Info::LinkedFiles(files) => files.files.as_slice(),
             _ => &[],
         })
     }

@@ -32,7 +32,7 @@ pub use properties::{
     is_extended_pictographic, is_regional_indicator, joining_type, line_break_class, properties,
     script, word_break,
 };
-pub use script::{OpenTypeTag, has_script, script_extensions};
+pub use script::{OpenTypeTag, script_extensions};
 pub use script_runs::{ScriptRun, ScriptRuns, script_runs};
 pub use segmentation::{
     BreakOpportunity, DictionaryBreaks, Graphemes, LineBreak, LineBreaks, WordRule, WordSegment,

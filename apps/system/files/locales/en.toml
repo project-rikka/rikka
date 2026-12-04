@@ -130,7 +130,6 @@ searching = "Searching… {count} found"
 items = "{count, plural, one {# item} other {# items}}"
 selected = "{count} of {total} selected"
 selected-size = "{count} of {total} selected ({size})"
-empty = "This folder is empty"
 
 [files.job]
 copy = "Copying"

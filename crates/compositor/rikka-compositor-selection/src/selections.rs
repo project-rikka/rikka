@@ -9,7 +9,7 @@ use slotmap::{SecondaryMap, SlotMap};
 
 use crate::access::Queue;
 use crate::drag::{Drag, DragOffer, DragView};
-use crate::ids::{CompositorSource, DragOfferId, ForeignOffer, SourceId};
+use crate::ids::{DragOfferId, ForeignOffer, SourceId};
 use crate::kind::SelectionKind;
 use crate::mime::MimeList;
 use crate::source::{Source, SourceRecord};
@@ -99,23 +99,12 @@ impl Selections {
         Some(drag.view(&self.drag_offers))
     }
 
-    pub fn drag_mime_types(&self, seat: SeatId) -> Option<&MimeList> {
-        let source = self.drags.get(seat)?.source?;
-        self.sources.get(source)?.mime_types.frozen()
-    }
-
     pub fn foreign_offer(&self, offer: ForeignOffer) -> Option<ForeignOfferInfo<'_>> {
         let record = self.sources.get(self.drag_offers.get(offer.0)?.source)?;
         Some(ForeignOfferInfo {
             mime_types: record.mime_types.frozen()?,
             actions: record.drag_actions(),
         })
-    }
-
-    pub fn compositor_drag_offers(&self, source: CompositorSource, mime_type: &str) -> bool {
-        self.sources
-            .get(source.0)
-            .is_some_and(|record| record.offers(mime_type))
     }
 
     pub(crate) fn seat(&self, seat: SeatId) -> Option<&SeatSelections> {

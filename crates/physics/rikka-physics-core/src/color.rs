@@ -18,7 +18,6 @@ impl Color {
     pub const BLUE: Self = Self::rgb(0.0, 0.0, 1.0);
     pub const YELLOW: Self = Self::rgb(1.0, 1.0, 0.0);
     pub const CYAN: Self = Self::rgb(0.0, 1.0, 1.0);
-    pub const MAGENTA: Self = Self::rgb(1.0, 0.0, 1.0);
     pub const ORANGE: Self = Self::rgb(1.0, 0.5, 0.0);
 
     pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
@@ -35,10 +34,6 @@ impl Color {
             ((rgb >> 8) & 0xff) as f32 / 255.0,
             (rgb & 0xff) as f32 / 255.0,
         )
-    }
-
-    pub const fn with_alpha(self, a: f32) -> Self {
-        Self { a, ..self }
     }
 
     pub fn to_array(self) -> [f32; 4] {

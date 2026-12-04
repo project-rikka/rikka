@@ -40,12 +40,6 @@ impl<T> Ring<T> {
         Some((&slot.item, age))
     }
 
-    pub(crate) fn forget_ages(&mut self) {
-        for slot in &mut self.slots {
-            slot.drawn = None;
-        }
-    }
-
     pub(crate) fn items(&self) -> impl Iterator<Item = &T> {
         self.slots.iter().map(|slot| &slot.item)
     }

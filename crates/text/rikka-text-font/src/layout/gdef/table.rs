@@ -3,7 +3,6 @@ use crate::layout::coverage::Coverage;
 use crate::layout::gdef::caret::LigatureCarets;
 use crate::layout::gdef::glyph_class::GlyphClass;
 use crate::layout::offset_list::OffsetList;
-use crate::parse::array::Array;
 use crate::parse::bytes::Bytes;
 use crate::sfnt::font::Font;
 use crate::sfnt::glyph_id::GlyphId;
@@ -68,28 +67,8 @@ impl<'a> Gdef<'a> {
     }
 
     #[inline]
-    pub fn mark_attach_class(&self, glyph: GlyphId) -> u16 {
-        self.mark_attach_classes.get(glyph)
-    }
-
-    #[inline]
     pub fn mark_glyph_sets(&self) -> Option<MarkGlyphSets<'a>> {
         self.mark_glyph_sets
-    }
-
-    #[inline]
-    pub fn mark_set_covers(&self, set: u16, glyph: GlyphId) -> bool {
-        self.mark_glyph_sets
-            .is_some_and(|sets| sets.covers(set, glyph))
-    }
-
-    #[inline]
-    pub fn attach_points(&self, glyph: GlyphId) -> Option<Array<'a, u16>> {
-        let list = self.data.offset16(0, 6)?;
-        let index = Coverage::new(list.offset16(0, 0)?)?.get(glyph)?;
-        let points = OffsetList::new(list, 2)?.get(usize::from(index))?;
-        let count = usize::from(points.u16_at(0)?);
-        points.array(2, count)
     }
 
     #[inline]

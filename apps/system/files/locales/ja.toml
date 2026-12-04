@@ -130,7 +130,6 @@ searching = "検索しています… {count} 件"
 items = "{count} 個の項目"
 selected = "{total} 個中 {count} 個を選択"
 selected-size = "{total} 個中 {count} 個を選択（{size}）"
-empty = "このフォルダーは空です"
 
 [files.job]
 copy = "コピーしています"
