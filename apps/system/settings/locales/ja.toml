@@ -323,7 +323,6 @@ refused = "設定を変更できませんでした: {reason}"
 [settings.color-picker]
 unavailable = "カラー ピッカーの設定に接続できません: {reason}"
 refused = "カラー ピッカーがこの値を受け付けませんでした: {reason}"
-picking = "色の取得"
 activation = "ショートカットで開くもの"
 primary-click = "左クリック"
 middle-click = "中央クリック"

@@ -200,13 +200,6 @@ objects = "Objects"
 symbols = "Symbols"
 flags = "Flags"
 
-[shell.emoji.tone]
-plain = "Default"
-light = "Light"
-medium-light = "Medium light"
-medium = "Medium"
-medium-dark = "Medium dark"
-dark = "Dark"
 [shell.launcher]
 search = "Search"
 empty = "Nothing found"
@@ -237,9 +230,6 @@ command = "Run this command"
 [shell.launcher.web]
 search = "Search the web"
 open = "Open this address"
-
-[shell.overview]
-untitled = "Untitled window"
 
 [shell.notifications]
 waiting = "{count} more"
