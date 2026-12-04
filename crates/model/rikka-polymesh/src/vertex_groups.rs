@@ -85,12 +85,6 @@ impl VertexGroups {
         }
     }
 
-    pub fn clear_weight(&mut self, point: usize, group: u32) {
-        if let Some(influences) = self.weights.get_mut(point) {
-            influences.retain(|influence| influence.group != group);
-        }
-    }
-
     pub fn remove_group(&mut self, group: u32) {
         if group as usize >= self.groups.len() {
             return;

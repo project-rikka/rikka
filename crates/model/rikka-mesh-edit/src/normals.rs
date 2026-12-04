@@ -20,10 +20,6 @@ impl EditMesh {
         self.face_normals[face.index()]
     }
 
-    pub fn set_vert_normal(&mut self, vert: VertId, normal: Vec3) {
-        self.vert_normals[vert.index()] = normal;
-    }
-
     pub fn set_face_normal(&mut self, face: FaceId, normal: Vec3) {
         self.face_normals[face.index()] = normal;
     }

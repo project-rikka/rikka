@@ -36,15 +36,6 @@ impl GpuModel {
         self.restyle_where(renderer, template, |_| true)
     }
 
-    pub fn restyle_material(
-        &self,
-        renderer: &mut Renderer,
-        template: &MaterialTemplate,
-        material: MaterialId,
-    ) -> Result<Restyle> {
-        self.restyle_where(renderer, template, |index| index == material.index())
-    }
-
     fn restyle_where(
         &self,
         renderer: &mut Renderer,

@@ -1,12 +1,9 @@
 use std::collections::VecDeque;
 
 use glam::Vec3;
-use rikka_spatial::TriangleBvh;
 
 use crate::polymesh::Polymesh;
 use crate::topology::{Components, EdgeKind};
-
-const DEGENERATE_AREA_RATIO: f32 = 1e-10;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Orientation {
@@ -122,36 +119,5 @@ impl Polymesh {
             inconsistent_edges,
             flipped,
         }
-    }
-
-    #[must_use]
-    pub fn degenerate_faces(&self) -> Vec<bool> {
-        let (low, high) = self.positions.iter().fold(
-            (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
-            |(low, high), &point| (low.min(point), high.max(point)),
-        );
-        let diagonal = match self.positions.is_empty() {
-            true => 0.0,
-            false => low.distance(high),
-        };
-        let limit = diagonal * diagonal * DEGENERATE_AREA_RATIO;
-        (0..self.face_count())
-            .map(|face| self.vector_area(face).length() <= limit)
-            .collect()
-    }
-
-    #[must_use]
-    pub fn self_intersections(&self) -> Vec<[u32; 2]> {
-        let triangulation = self.point_triangulation();
-        let mut pairs = Vec::new();
-        if let Ok(bvh) = TriangleBvh::new(self.positions.clone(), triangulation.triangles) {
-            bvh.for_each_self_intersection(|pair| {
-                pairs.push([
-                    triangulation.faces[pair.first as usize],
-                    triangulation.faces[pair.second as usize],
-                ]);
-            });
-        }
-        pairs
     }
 }

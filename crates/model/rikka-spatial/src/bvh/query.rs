@@ -5,7 +5,6 @@ use smallvec::SmallVec;
 
 use super::{Bvh, Candidate, Node, Primitive};
 use crate::aabb::Aabb;
-use crate::plane::{Containment, Frustum, Plane};
 use crate::ray::{Ray, RaySlab};
 
 type Stack<T> = SmallVec<[T; 64]>;
@@ -208,78 +207,6 @@ impl Bvh {
             |bounds, _| bounds.distance_squared_to_point(point).sqrt(),
             test,
         )
-    }
-
-    pub fn for_each_in_aabb(&self, bounds: &Aabb, visit: impl FnMut(u32)) {
-        self.visit_where(|node| node.intersects(bounds), visit);
-    }
-
-    pub fn for_each_in_sphere(&self, center: Vec3, radius: f32, visit: impl FnMut(u32)) {
-        self.visit_where(|node| node.intersects_sphere(center, radius), visit);
-    }
-
-    pub fn for_each_crossing_plane(&self, plane: &Plane, visit: impl FnMut(u32)) {
-        let crosses = |bounds: &Aabb| {
-            let ascending = plane.normal.cmpge(Vec3::ZERO);
-            plane.signed_distance(Vec3::select(ascending, bounds.max, bounds.min)) >= 0.0
-                && plane.signed_distance(Vec3::select(ascending, bounds.min, bounds.max)) <= 0.0
-        };
-        self.visit_where(crosses, visit);
-    }
-
-    fn visit_where(&self, accept: impl Fn(&Aabb) -> bool, mut visit: impl FnMut(u32)) {
-        if self.nodes.is_empty() {
-            return;
-        }
-        let mut stack: Stack<u32> = SmallVec::new();
-        stack.push(0);
-        while let Some(index) = stack.pop() {
-            let node = &self.nodes[index as usize];
-            if !accept(&node.bounds()) {
-                continue;
-            }
-            if node.is_leaf() {
-                for primitive in self.leaf(node) {
-                    if accept(&primitive.bounds()) {
-                        visit(primitive.id);
-                    }
-                }
-                continue;
-            }
-            stack.push(node.start + 1);
-            stack.push(node.start);
-        }
-    }
-
-    pub fn for_each_in_frustum(&self, frustum: &Frustum, mut visit: impl FnMut(u32, Containment)) {
-        if self.nodes.is_empty() {
-            return;
-        }
-        let mut stack: Stack<(u32, bool)> = SmallVec::new();
-        stack.push((0, false));
-        while let Some((index, inside)) = stack.pop() {
-            let node = &self.nodes[index as usize];
-            let inside = inside
-                || match frustum.classify_aabb(&node.bounds()) {
-                    Containment::Outside => continue,
-                    Containment::Inside => true,
-                    Containment::Intersecting => false,
-                };
-            if node.is_leaf() {
-                for primitive in self.leaf(node) {
-                    let containment = match inside {
-                        true => Containment::Inside,
-                        false => frustum.classify_aabb(&primitive.bounds()),
-                    };
-                    if containment != Containment::Outside && !primitive.bounds().is_empty() {
-                        visit(primitive.id, containment);
-                    }
-                }
-                continue;
-            }
-            stack.push((node.start + 1, inside));
-            stack.push((node.start, inside));
-        }
     }
 
     pub fn traverse(

@@ -1,13 +1,12 @@
 use rikka_mesh_edit::{EditMesh, IdMap, IdSet, VertId};
 use rikka_mesh_reduce::{
-    AutoMergeOptions, Axis, Collapse, DecimateOptions, DeleteEdgeLoopOptions, DeleteLooseOptions,
-    DeleteOptions, DeleteType, Delimit, DissolveDegenerateOptions, DissolveEdgesOptions,
-    DissolveFacesOptions, DissolveModeOptions, DissolveVertsOptions, FindDoublesOptions,
-    JoinTrianglesOptions, JoinTrianglesSettings, LimitedDissolveOptions, MergeOptions, MergeType,
-    RemoveDoublesOptions, UnsubdivideOptions, WeldOptions, auto_merge, auto_merge_split,
-    average_face_data, collapse_edges, collapse_geometry, collapse_short_edges, decimate,
-    decimate_collapse, decimate_planar, decimate_unsubdivide, delete, delete_edge_loop,
-    delete_loose, dissolve_degenerate, dissolve_degenerate_geometry, dissolve_edges,
+    AutoMergeOptions, Axis, Collapse, DecimateOptions, DeleteEdgeLoopOptions, DeleteOptions,
+    DeleteType, Delimit, DissolveDegenerateOptions, DissolveEdgesOptions, DissolveFacesOptions,
+    DissolveModeOptions, DissolveVertsOptions, FindDoublesOptions, JoinTrianglesOptions,
+    JoinTrianglesSettings, LimitedDissolveOptions, MergeOptions, MergeType, RemoveDoublesOptions,
+    UnsubdivideOptions, WeldOptions, auto_merge, average_face_data, collapse_edges,
+    collapse_geometry, decimate, decimate_collapse, decimate_planar, decimate_unsubdivide, delete,
+    delete_edge_loop, dissolve_degenerate, dissolve_degenerate_geometry, dissolve_edges,
     dissolve_edges_geometry, dissolve_faces, dissolve_faces_geometry, dissolve_limited,
     dissolve_limited_geometry, dissolve_mode, dissolve_verts, dissolve_verts_geometry,
     find_doubles, intersect_edges, join_triangles, join_triangles_geometry, merge,
@@ -76,14 +75,6 @@ fn sweep_operators() -> Vec<(&'static str, EditOperator)> {
                 kind: rng.pick(&DELETE_TYPES),
             };
             outcome(delete(mesh, &options))
-        }),
-        ("delete_loose", |mesh, rng| {
-            let options = DeleteLooseOptions {
-                use_verts: rng.flip(),
-                use_edges: rng.flip(),
-                use_faces: rng.flip(),
-            };
-            outcome(delete_loose(mesh, &options))
         }),
         ("delete_edge_loop", |mesh, rng| {
             let options = DeleteEdgeLoopOptions {
@@ -268,14 +259,6 @@ fn sweep_operators() -> Vec<(&'static str, EditOperator)> {
             };
             outcome(auto_merge(mesh, &moved, &options))
         }),
-        ("auto_merge_split", |mesh, rng| {
-            let moved = selected_verts(mesh);
-            let options = AutoMergeOptions {
-                threshold: distance(mesh, rng),
-                use_centroid: rng.flip(),
-            };
-            outcome(auto_merge_split(mesh, &moved, &options))
-        }),
         ("intersect_edges", |mesh, rng| {
             let moved = selected_verts(mesh);
             let threshold = distance(mesh, rng);
@@ -347,12 +330,6 @@ fn sweep_operators() -> Vec<(&'static str, EditOperator)> {
         ("remove_duplicate_faces", |mesh, _| {
             let faces: Vec<_> = selected_faces(mesh).iter().collect();
             remove_duplicate_faces(mesh, &faces);
-            Ok(())
-        }),
-        ("collapse_short_edges", |mesh, rng| {
-            let edges: Vec<_> = selected_edges(mesh).iter().collect();
-            let threshold = distance(mesh, rng);
-            collapse_short_edges(mesh, &edges, threshold);
             Ok(())
         }),
     ]

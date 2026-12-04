@@ -140,10 +140,6 @@ impl Sweep {
         false
     }
 
-    pub fn tolerate(&mut self, prefix: impl Into<String>) {
-        self.tolerated.push(prefix.into());
-    }
-
     pub fn note(&mut self, text: String) {
         *self.notes.entry(text).or_insert(0) += 1;
     }

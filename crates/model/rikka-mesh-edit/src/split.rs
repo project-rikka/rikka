@@ -1,5 +1,3 @@
-use glam::Vec3;
-
 use crate::data::KEY_INDEX_NONE;
 use crate::error::{Error, Result};
 use crate::ids::{EdgeId, FaceId, LoopId, NONE, VertId};
@@ -15,13 +13,6 @@ pub struct EdgeSplit {
 pub struct FaceSplit {
     pub face: FaceId,
     pub lp: LoopId,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FacePathSplit {
-    pub face: FaceId,
-    pub lp: LoopId,
-    pub verts: Vec<VertId>,
 }
 
 impl EditMesh {
@@ -124,18 +115,6 @@ impl EditMesh {
         self.mix_pair(crate::Domain::Point, vert.0, other.0, split.vert.0, factor);
         self.touch_shape();
         Ok(split)
-    }
-
-    pub fn split_edge_n(&mut self, edge: EdgeId, cuts: usize) -> Result<Vec<VertId>> {
-        self.check_edge(edge)?;
-        let mut verts = vec![VertId(NONE); cuts];
-        for index in 0..cuts {
-            let factor = 1.0 / (cuts + 1 - index) as f32;
-            let end = self.edge_verts(edge)[1];
-            let split = self.split_edge(edge, end, factor)?;
-            verts[cuts - index - 1] = split.vert;
-        }
-        Ok(verts)
     }
 
     pub fn split_face_make_edge(
@@ -250,58 +229,5 @@ impl EditMesh {
             return Err(Error::AdjacentLoops);
         }
         self.split_face_make_edge(face, a, b, example, no_double)
-    }
-
-    pub fn split_face_n(
-        &mut self,
-        face: FaceId,
-        a: LoopId,
-        b: LoopId,
-        positions: &[Vec3],
-        example: Option<EdgeId>,
-    ) -> Result<FacePathSplit> {
-        self.check_loop(a)?;
-        self.check_loop(b)?;
-        if self.loop_face(a) != face || self.loop_face(b) != face {
-            return Err(Error::LoopsInDifferentFaces);
-        }
-        if positions.is_empty() && self.is_loop_adjacent(a, b) {
-            return Err(Error::AdjacentLoops);
-        }
-        let sample = self.sample_face(face);
-        let vert_b = self.loop_vert(b);
-        let split = self.split_face_make_edge(face, a, b, example, false)?;
-        let mut edge = self.loop_edge(split.lp);
-        let mut verts = Vec::with_capacity(positions.len());
-        for &position in positions {
-            let made = self.split_edge_make_vert(edge, vert_b)?;
-            self.positions[made.vert.index()] = position;
-            for target in [edge, made.edge] {
-                let loops: Vec<LoopId> = self.edge_loops(target).collect();
-                for lp in loops {
-                    if self.loop_vert(lp) == made.vert {
-                        self.interpolate_loop_from_sample(lp, &sample, true);
-                    }
-                }
-            }
-            verts.push(made.vert);
-            edge = made.edge;
-        }
-        self.touch_shape();
-        Ok(FacePathSplit {
-            face: split.face,
-            lp: split.lp,
-            verts,
-        })
-    }
-
-    pub fn connect_verts(&mut self, a: VertId, b: VertId) -> Result<FaceSplit> {
-        self.check_vert(a)?;
-        self.check_vert(b)?;
-        let (lp_a, lp_b) = self
-            .vert_pair_share_face_by_len(a, b, false)
-            .ok_or(Error::NoSharedFace)?;
-        let face = self.loop_face(lp_a);
-        self.split_face(face, lp_a, lp_b, None, true)
     }
 }

@@ -57,12 +57,6 @@ impl Attributes {
         self.list.iter_mut()
     }
 
-    pub fn in_domain(&self, domain: Domain) -> impl Iterator<Item = &Attribute> {
-        self.list
-            .iter()
-            .filter(move |attribute| attribute.domain == domain)
-    }
-
     #[must_use]
     pub fn contains(&self, name: &str) -> bool {
         self.position(name).is_some()

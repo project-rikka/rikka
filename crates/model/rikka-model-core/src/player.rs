@@ -63,10 +63,6 @@ impl AnimationPlayer {
         self.time = time.clamp(0.0, self.duration);
     }
 
-    pub fn set_speed(&mut self, speed: f32) {
-        self.speed = speed;
-    }
-
     pub fn set_repeat(&mut self, repeat: Repeat) {
         self.repeat = repeat;
     }

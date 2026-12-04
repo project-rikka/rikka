@@ -208,7 +208,6 @@ impl PmxBoneFlags {
     pub const VISIBLE: u16 = 0x0008;
     pub const OPERABLE: u16 = 0x0010;
     pub const IK: u16 = 0x0020;
-    pub const APPEND_LOCAL: u16 = 0x0080;
     pub const APPEND_ROTATE: u16 = 0x0100;
     pub const APPEND_TRANSLATE: u16 = 0x0200;
     pub const FIXED_AXIS: u16 = 0x0400;

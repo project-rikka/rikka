@@ -93,11 +93,6 @@ impl EditMesh {
         &self.positions
     }
 
-    pub fn positions_mut(&mut self) -> &mut [Vec3] {
-        self.touch_shape();
-        &mut self.positions
-    }
-
     #[must_use]
     pub fn vert_flags(&self, vert: VertId) -> Flags {
         self.verts.records[vert.index()].flags
@@ -130,11 +125,6 @@ impl EditMesh {
 
     pub fn set_face_flag(&mut self, face: FaceId, flag: Flags, enabled: bool) {
         self.mark_face(face, flag, enabled);
-        self.touch_flag(flag);
-    }
-
-    pub fn set_loop_flag(&mut self, lp: LoopId, flag: Flags, enabled: bool) {
-        self.loops.records[lp.index()].flags.set(flag, enabled);
         self.touch_flag(flag);
     }
 
@@ -296,13 +286,6 @@ impl EditMesh {
         }
     }
 
-    pub fn clear_loop_tags(&mut self) {
-        self.loops
-            .records
-            .iter_mut()
-            .for_each(|record| record.flags.remove(Flags::TAG));
-    }
-
     #[must_use]
     pub fn face_material(&self, face: FaceId) -> i32 {
         self.faces.records[face.index()].material
@@ -381,28 +364,6 @@ impl EditMesh {
         true
     }
 
-    pub fn rename_attribute(&mut self, from: &str, to: &str) -> Result<()> {
-        let domain = self
-            .attribute_domain(from)
-            .ok_or_else(|| Error::UnknownAttribute(from.to_owned()))?;
-        if RESERVED.contains(&to) {
-            return Err(Error::ReservedAttribute(to.to_owned()));
-        }
-        if from != to && self.attribute_domain(to).is_some() {
-            return Err(Error::AttributeExists(to.to_owned()));
-        }
-        self.table_mut(domain).attributes.rename(from, to);
-        if self.layout.uv_maps.contains(from) {
-            self.layout.uv_maps.rename(from, to);
-            self.table_mut(Domain::Corner)
-                .attributes
-                .rename(&uv_pin_name(from), &uv_pin_name(to));
-        }
-        self.layout.color_attributes.rename(from, to);
-        self.touch_data();
-        Ok(())
-    }
-
     #[must_use]
     pub fn uv_maps(&self) -> &Layers {
         &self.layout.uv_maps
@@ -412,20 +373,6 @@ impl EditMesh {
         self.add_attribute(name, Domain::Corner, DataType::Vec2)?;
         self.layout.uv_maps.push(name);
         Ok(())
-    }
-
-    pub fn remove_uv_map(&mut self, name: &str) -> bool {
-        self.layout.uv_maps.contains(name) && self.remove_attribute(name)
-    }
-
-    pub fn set_active_uv_map(&mut self, name: &str) -> bool {
-        self.touch_data();
-        self.layout.uv_maps.set_active(name)
-    }
-
-    pub fn set_render_uv_map(&mut self, name: &str) -> bool {
-        self.touch_data();
-        self.layout.uv_maps.set_render(name)
     }
 
     #[must_use]
@@ -441,16 +388,6 @@ impl EditMesh {
             true => self.attribute_mut(uv_map, Domain::Corner),
             false => None,
         }
-    }
-
-    #[must_use]
-    pub fn active_loop_uvs(&self) -> Option<&[Vec2]> {
-        self.loop_uvs(self.layout.uv_maps.active_name()?)
-    }
-
-    #[must_use]
-    pub fn uv_pins(&self, uv_map: &str) -> Option<&[bool]> {
-        self.attribute(&uv_pin_name(uv_map), Domain::Corner)
     }
 
     pub fn uv_pins_mut(&mut self, uv_map: &str) -> Option<&mut [bool]> {
@@ -471,20 +408,6 @@ impl EditMesh {
         Ok(())
     }
 
-    pub fn remove_color_attribute(&mut self, name: &str) -> bool {
-        self.layout.color_attributes.contains(name) && self.remove_attribute(name)
-    }
-
-    pub fn set_active_color_attribute(&mut self, name: &str) -> bool {
-        self.touch_data();
-        self.layout.color_attributes.set_active(name)
-    }
-
-    pub fn set_render_color_attribute(&mut self, name: &str) -> bool {
-        self.touch_data();
-        self.layout.color_attributes.set_render(name)
-    }
-
     #[must_use]
     pub fn colors(&self, name: &str) -> Option<(Domain, &[Vec4])> {
         if !self.layout.color_attributes.contains(name) {
@@ -497,11 +420,6 @@ impl EditMesh {
     #[must_use]
     pub fn vertex_groups(&self) -> &[VertexGroup] {
         &self.layout.vertex_groups
-    }
-
-    pub fn vertex_groups_mut(&mut self) -> &mut [VertexGroup] {
-        self.touch_data();
-        &mut self.layout.vertex_groups
     }
 
     #[must_use]
@@ -530,33 +448,6 @@ impl EditMesh {
         self.ensure_weights();
         self.touch_data();
         index as u32
-    }
-
-    pub fn remove_vertex_group(&mut self, group: u32) {
-        let groups = &mut self.layout.vertex_groups;
-        if group as usize >= groups.len() {
-            return;
-        }
-        groups.remove(group as usize);
-        let remaining = groups.len();
-        if let Some(weights) = &mut self.vert_data.weights {
-            for influences in weights.iter_mut() {
-                influences.retain(|influence| influence.group != group);
-                for influence in influences.iter_mut() {
-                    if influence.group > group {
-                        influence.group -= 1;
-                    }
-                }
-            }
-        }
-        self.layout.active_vertex_group = match self.layout.active_vertex_group {
-            Some(active) if active == group as usize => {
-                (remaining > 0).then(|| active.min(remaining - 1))
-            }
-            Some(active) if active > group as usize => Some(active - 1),
-            other => other,
-        };
-        self.touch_data();
     }
 
     fn ensure_weights(&mut self) {
@@ -598,21 +489,9 @@ impl EditMesh {
         self.touch_data();
     }
 
-    pub fn remove_vert_weight(&mut self, vert: VertId, group: u32) {
-        if let Some(weights) = &mut self.vert_data.weights {
-            weights[vert.index()].retain(|influence| influence.group != group);
-            self.touch_data();
-        }
-    }
-
     #[must_use]
     pub fn key_blocks(&self) -> &[KeyBlock] {
         &self.layout.key_blocks
-    }
-
-    pub fn key_blocks_mut(&mut self) -> &mut [KeyBlock] {
-        self.touch_keys();
-        &mut self.layout.key_blocks
     }
 
     #[must_use]
@@ -620,62 +499,8 @@ impl EditMesh {
         self.layout.active_key_block
     }
 
-    pub fn set_active_key_block(&mut self, key: Option<usize>) {
-        self.layout.active_key_block = key.filter(|&key| key < self.layout.key_blocks.len());
-        self.touch_keys();
-    }
-
     #[must_use]
     pub fn key_positions(&self, key: usize) -> &[Vec3] {
         &self.vert_data.keys[key]
-    }
-
-    pub fn key_positions_mut(&mut self, key: usize) -> &mut [Vec3] {
-        self.touch_keys();
-        &mut self.vert_data.keys[key]
-    }
-
-    pub fn add_key_block(&mut self, block: KeyBlock) -> usize {
-        self.layout.key_blocks.push(block);
-        self.vert_data.keys.push(self.positions.clone());
-        let index = self.layout.key_blocks.len() - 1;
-        self.layout.active_key_block.get_or_insert(index);
-        self.touch_keys();
-        index
-    }
-
-    pub fn remove_key_block(&mut self, key: usize) {
-        if key >= self.layout.key_blocks.len() {
-            return;
-        }
-        self.layout.key_blocks.remove(key);
-        self.vert_data.keys.remove(key);
-        for block in &mut self.layout.key_blocks {
-            if block.relative_to as usize == key {
-                block.relative_to = 0;
-            } else if block.relative_to as usize > key {
-                block.relative_to -= 1;
-            }
-        }
-        let remaining = self.layout.key_blocks.len();
-        self.layout.active_key_block = match self.layout.active_key_block {
-            Some(active) if active == key => (remaining > 0).then(|| active.min(remaining - 1)),
-            Some(active) if active > key => Some(active - 1),
-            other => other,
-        };
-        self.touch_keys();
-    }
-
-    #[must_use]
-    pub fn is_vert_original(&self, vert: VertId) -> bool {
-        self.vert_data.key_index[vert.index()] != crate::data::KEY_INDEX_NONE
-    }
-
-    pub fn set_vert_original(&mut self, vert: VertId, original: bool) {
-        self.vert_data.key_index[vert.index()] = match original {
-            true => vert.index() as i32,
-            false => crate::data::KEY_INDEX_NONE,
-        };
-        self.touch_keys();
     }
 }

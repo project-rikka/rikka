@@ -38,14 +38,6 @@ impl Duplicates {
         self.targets.get(index as usize).copied().unwrap_or(index)
     }
 
-    pub fn is_merged(&self, index: u32) -> bool {
-        self.target(index) != index
-    }
-
-    pub fn merged_count(&self) -> usize {
-        self.merged
-    }
-
     pub fn into_targets(self) -> Vec<u32> {
         self.targets
     }

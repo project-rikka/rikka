@@ -1,7 +1,7 @@
 use rikka_parallel::Threads;
 use rikka_polymesh::{Domain, MATERIAL_INDEX};
 
-use crate::arrangement::{ArrangementInput, InputFace, Mode, Settings, arrange};
+use crate::arrangement::{ArrangementInput, InputFace, Settings, arrange};
 use crate::boolean::{BooleanResult, FaceOrigin};
 use crate::join::join;
 use crate::operand::Operand;
@@ -50,7 +50,7 @@ pub(crate) fn boolean(operands: &[Operand], options: &ExactOptions) -> BooleanRe
         shapes: operands.len(),
     };
     let settings = Settings {
-        mode: Mode::Boolean(options.operation),
+        operation: options.operation,
         use_self: options.use_self,
         hole_tolerant: options.hole_tolerant,
         threads: options.threads,

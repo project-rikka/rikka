@@ -15,8 +15,8 @@ mod reference;
 mod space;
 mod target;
 
-pub use apply::{apply, apply_as_shape_key};
-pub use context::{Bone, Context, Standalone, Texture, TextureSample};
+pub use apply::apply;
+pub use context::{Bone, Context, Texture, TextureSample};
 pub use error::{Error, Result};
 pub use evaluate::{Evaluated, StackCache, cage_index, evaluate, evaluate_cached};
 pub use kinds::armature::Armature;

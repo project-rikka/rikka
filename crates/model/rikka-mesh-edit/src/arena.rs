@@ -113,8 +113,4 @@ impl<T> Arena<T> {
             live: len,
         }
     }
-
-    pub(crate) fn is_compact(&self) -> bool {
-        self.free.is_empty()
-    }
 }

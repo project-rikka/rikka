@@ -7,7 +7,6 @@ mod read;
 mod switches;
 mod write;
 
-pub use bones::VmdBones;
 pub use camera::{VmdCamera, VmdCameraPose};
 pub use document::{
     CAMERA_MOTION, FRAMES_PER_SECOND, Vmd, VmdBoneFrame, VmdCameraFrame, VmdCameraInterpolation,

@@ -8,40 +8,6 @@ use crate::support::{miku, motion, place, written};
 const REACHED: f32 = 0.01;
 
 #[test]
-fn bone_tracks_match_motion() {
-    let model = motion();
-    let motion = model.extensions.get::<Vmd>().expect("the motion");
-    let tracks = motion.bone_tracks();
-    let last = motion.last_frame();
-    for bone_frame in motion.bones.iter().step_by(37) {
-        for frame in [
-            0,
-            bone_frame.frame / 2,
-            bone_frame.frame,
-            bone_frame.frame + 1,
-            last + 10,
-        ] {
-            assert_eq!(
-                tracks.at(&bone_frame.bone, frame as f32 + 0.25),
-                motion.bone_at(&bone_frame.bone, frame as f32 + 0.25),
-                "{} at {frame}",
-                bone_frame.bone
-            );
-            assert_eq!(
-                tracks.key(&bone_frame.bone, frame),
-                motion
-                    .bones
-                    .iter()
-                    .find(|key| key.bone == bone_frame.bone && key.frame == frame),
-                "{} on {frame}",
-                bone_frame.bone
-            );
-        }
-    }
-    assert!(tracks.at("no such bone", 1.0).is_none());
-}
-
-#[test]
 fn motion_round_trips() {
     let model = motion();
     let again = written(&model, "motion.vmd");
@@ -72,21 +38,24 @@ fn baked_motion_is_exact_at_keys_and_follows_curves_between() {
     let model = miku();
     let motion = motion();
     let vmd = motion.extensions.get::<Vmd>().expect("the motion");
-    let tracks = vmd.bone_tracks();
+    let tracks = vmd.bones_by_name();
     let animation = vmd.animation(&model);
     let mut keys_checked = 0;
     for channel in &animation.channels {
         let node = model.node(channel.target);
-        let track = tracks.track(&node.name);
+        let track = tracks
+            .iter()
+            .find(|(name, _)| *name == node.name)
+            .map_or(&[][..], |(_, track)| track.as_slice());
         let (Some(first), Some(last)) = (track.first(), track.last()) else {
             continue;
         };
         let rest = node.transform.translation;
         for frame in first.frame..=last.frame {
             let time = frame as f32 / FRAMES_PER_SECOND;
-            let keyed = tracks.key(&node.name, frame).is_some();
+            let keyed = track.iter().any(|key| key.frame == frame);
             let (translation, rotation) =
-                tracks.at(&node.name, frame as f32).expect("a keyed bone");
+                vmd.bone_at(&node.name, frame as f32).expect("a keyed bone");
             match &channel.track {
                 Track::Translation(curve) => {
                     let baked = curve.sample(time).expect("a baked translation");

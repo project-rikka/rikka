@@ -1,8 +1,7 @@
 use glam::{Vec2, Vec3};
 use rikka_spatial::{
-    FillRule, Plane, SegmentIntersection2d, barycentric_weights, intersect_segments_2d,
-    mean_value_weights, mean_value_weights_2d, point_in_polygon, polygon_area, polygon_normal,
-    signed_area_2d, signed_mesh_volume, signed_volume, winding_number,
+    FillRule, SegmentIntersection2d, barycentric_weights, intersect_segments_2d,
+    mean_value_weights, mean_value_weights_2d, point_in_polygon, winding_number,
 };
 
 use crate::support::Rng;
@@ -236,46 +235,4 @@ fn mean_value_weights_snap_to_vertices_and_edges() {
         &mut flat,
     );
     assert!((flat[2] - 0.5).abs() < 1e-6 && (flat[3] - 0.5).abs() < 1e-6);
-}
-
-#[test]
-fn polygon_measures() {
-    let square = [
-        Vec3::ZERO,
-        Vec3::new(2.0, 0.0, 0.0),
-        Vec3::new(2.0, 2.0, 0.0),
-        Vec3::new(0.0, 2.0, 0.0),
-    ];
-    assert!((polygon_normal(&square) - Vec3::new(0.0, 0.0, 4.0)).length() < 1e-6);
-    assert!((polygon_area(&square) - 4.0).abs() < 1e-6);
-    let tilted = square
-        .map(|vertex| Vec3::new(vertex.x, vertex.y * 0.6, vertex.y * 0.8) + Vec3::splat(10.0));
-    let plane = Plane::from_polygon(&tilted).unwrap();
-    assert!((plane.normal - Vec3::new(0.0, -0.8, 0.6)).length() < 1e-5);
-    assert!(
-        tilted
-            .iter()
-            .all(|vertex| plane.signed_distance(*vertex).abs() < 1e-5)
-    );
-    assert!(Plane::from_polygon(&[Vec3::ZERO, Vec3::X, Vec3::X * 2.0]).is_none());
-    let flat = square.map(|vertex| vertex.truncate());
-    assert_eq!(signed_area_2d(&flat), 4.0);
-    let clockwise: Vec<Vec2> = flat.iter().rev().copied().collect();
-    assert_eq!(signed_area_2d(&clockwise), -4.0);
-    assert!((signed_volume(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z) - 1.0 / 6.0).abs() < 1e-7);
-    let corners =
-        |x: u32, y: u32, z: u32| Vec3::new(x as f32, y as f32, z as f32) * 2.0 + Vec3::splat(5.0);
-    let quads = [
-        [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)],
-        [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)],
-        [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)],
-        [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)],
-        [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)],
-        [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)],
-    ];
-    let triangles = quads.iter().flat_map(|quad| {
-        let [a, b, c, d] = quad.map(|(x, y, z)| corners(x, y, z));
-        [[a, b, c], [a, c, d]]
-    });
-    assert!((signed_mesh_volume(triangles) - 8.0).abs() < 1e-4);
 }

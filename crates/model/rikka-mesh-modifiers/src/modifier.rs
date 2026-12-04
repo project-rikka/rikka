@@ -140,18 +140,6 @@ impl ModifierType {
     }
 
     #[must_use]
-    pub fn is_deform_only(self) -> bool {
-        matches!(
-            self,
-            ModifierType::Displace
-                | ModifierType::Shrinkwrap
-                | ModifierType::Armature
-                | ModifierType::CorrectiveSmooth
-                | ModifierType::Lattice
-        )
-    }
-
-    #[must_use]
     pub fn is_non_geometrical(self) -> bool {
         matches!(self, ModifierType::DataTransfer)
     }

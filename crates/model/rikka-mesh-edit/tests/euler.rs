@@ -1,4 +1,4 @@
-use rikka_mesh_edit::{DoubleFace, EditMesh, NgonMethod, QuadMethod, RotateChecks, Rotation};
+use rikka_mesh_edit::{DoubleFace, EditMesh, NgonMethod, QuadMethod};
 
 use crate::support::{Built, assert_built, build, checked, corner, edge, face, grid, oracle, vert};
 
@@ -91,14 +91,6 @@ fn edge_operators_match_blender() {
     assert_built(&mesh, &oracle::<Built>(FILE, "VERT_SEPARATE"));
 
     let mut mesh = grid3();
-    let target = edge(&mesh, 5, 6);
-    let rotated = mesh
-        .rotate_edge(target, Rotation::Clockwise, RotateChecks::empty())
-        .expect("rotate");
-    assert!(mesh.contains_edge(rotated));
-    assert_built(&mesh, &oracle::<Built>(FILE, "ROTATE_CW"));
-
-    let mut mesh = grid3();
     mesh.splice_verts(vert(15), vert(0)).expect("splice");
     assert_built(&mesh, &oracle::<Built>(FILE, "SPLICE"));
 }
@@ -170,34 +162,4 @@ fn triangulate_matches_blender() {
             .expect("triangulate quad");
         assert_built(&mesh, &oracle::<Built>(FILE, name));
     }
-}
-
-#[test]
-fn non_manifold_edges_split_and_join() {
-    let mut mesh = grid(2, 1);
-    let fin = [mesh.add_vert(glam::Vec3::new(1.0, 0.5, 1.0))];
-    let fan = mesh
-        .add_face(&[vert(1), vert(4), fin[0]])
-        .expect("fin face");
-    let shared = edge(&mesh, 1, 4);
-    assert_eq!(mesh.edge_face_count(shared), 3);
-    checked(&mesh);
-    let split = mesh
-        .split_edge(shared, vert(1), 0.5)
-        .expect("split three-face edge");
-    checked(&mesh);
-    assert_eq!(mesh.vert_edge_count(split.vert), 2);
-    assert_eq!(mesh.face_len(fan), 4);
-    let separated = mesh
-        .separate_edge(
-            shared,
-            mesh.face_edge_share_loop(fan, shared).expect("fan loop"),
-            false,
-        )
-        .expect("separate");
-    checked(&mesh);
-    assert_ne!(separated, shared);
-    mesh.splice_edges(shared, separated).expect("splice back");
-    checked(&mesh);
-    assert_eq!(mesh.edge_face_count(shared), 3);
 }

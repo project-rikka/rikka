@@ -179,10 +179,6 @@ impl Bvh {
         self.primitives.is_empty()
     }
 
-    pub fn node_count(&self) -> usize {
-        self.nodes.len()
-    }
-
     pub fn bounds(&self) -> Aabb {
         self.nodes.first().map_or(Aabb::EMPTY, Node::bounds)
     }

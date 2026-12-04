@@ -7,4 +7,3 @@ mod predicates;
 mod rays;
 mod support;
 mod triangles;
-mod view;

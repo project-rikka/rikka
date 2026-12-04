@@ -220,15 +220,6 @@ impl EditMesh {
         Ok(edge)
     }
 
-    pub fn ensure_edge(&mut self, a: VertId, b: VertId) -> Result<EdgeId> {
-        self.check_vert(a)?;
-        self.check_vert(b)?;
-        match self.edge_between(a, b) {
-            Some(edge) => Ok(edge),
-            None => self.add_edge(a, b),
-        }
-    }
-
     pub fn new_face<'a>(&'a mut self, verts: &'a [VertId]) -> NewFace<'a> {
         NewFace {
             mesh: self,
@@ -243,29 +234,6 @@ impl EditMesh {
 
     pub fn add_face(&mut self, verts: &[VertId]) -> Result<FaceId> {
         self.new_face(verts).create()
-    }
-
-    pub fn add_face_from_edges(
-        &mut self,
-        start: [VertId; 2],
-        edges: &[EdgeId],
-        example: Option<FaceId>,
-    ) -> Result<FaceId> {
-        for &edge in edges {
-            self.check_edge(edge)?;
-        }
-        if edges.len() < 3 {
-            return Err(Error::TooFewCorners);
-        }
-        if let Some(example) = example {
-            self.check_face(example)?;
-        }
-        let (verts, sorted) = self.sort_edge_winding(start, edges)?;
-        Ok(FaceId(self.create_face_raw(
-            &verts,
-            &sorted,
-            example.map(|face| face.0),
-        )))
     }
 
     pub(crate) fn create_face_raw(
@@ -549,28 +517,6 @@ impl EditMesh {
             self.kill_edge_raw(edge);
         }
         self.release_vert(vert);
-    }
-
-    pub fn kill_face_edges(&mut self, face: FaceId) -> Result<()> {
-        self.check_face(face)?;
-        for edge in self.face_edges_vec(face) {
-            if self.contains_edge(edge) {
-                self.kill_edge_raw(edge.0);
-            }
-        }
-        self.touch_topology();
-        Ok(())
-    }
-
-    pub fn kill_face_verts(&mut self, face: FaceId) -> Result<()> {
-        self.check_face(face)?;
-        for vert in self.face_verts_vec(face) {
-            if self.contains_vert(vert) {
-                self.kill_vert_raw(vert.0);
-            }
-        }
-        self.touch_topology();
-        Ok(())
     }
 
     pub fn delete(&mut self, context: DeleteContext, geometry: &Geometry) {

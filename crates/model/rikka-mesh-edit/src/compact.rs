@@ -1,5 +1,5 @@
 use crate::arena::Arena;
-use crate::ids::{EdgeId, Element, FaceId, LoopId, NONE, VertId};
+use crate::ids::{EdgeId, Element, FaceId, NONE, VertId};
 use crate::mesh::EditMesh;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -8,32 +8,6 @@ pub struct Compaction {
     edges: Vec<u32>,
     loops: Vec<u32>,
     faces: Vec<u32>,
-}
-
-fn lookup(map: &[u32], index: usize) -> Option<u32> {
-    map.get(index).copied().filter(|&new| new != NONE)
-}
-
-impl Compaction {
-    #[must_use]
-    pub fn map_vert(&self, old: VertId) -> Option<VertId> {
-        lookup(&self.verts, old.index()).map(VertId)
-    }
-
-    #[must_use]
-    pub fn map_edge(&self, old: EdgeId) -> Option<EdgeId> {
-        lookup(&self.edges, old.index()).map(EdgeId)
-    }
-
-    #[must_use]
-    pub fn map_loop(&self, old: LoopId) -> Option<LoopId> {
-        lookup(&self.loops, old.index()).map(LoopId)
-    }
-
-    #[must_use]
-    pub fn map_face(&self, old: FaceId) -> Option<FaceId> {
-        lookup(&self.faces, old.index()).map(FaceId)
-    }
 }
 
 fn remap(map: &[u32], index: u32) -> u32 {

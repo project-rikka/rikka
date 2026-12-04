@@ -107,16 +107,6 @@ impl CurveProfile {
     }
 
     #[must_use]
-    pub fn samples_straight_edges(&self) -> bool {
-        self.sample_straight_edges
-    }
-
-    #[must_use]
-    pub fn samples_even_lengths(&self) -> bool {
-        self.sample_even_lengths
-    }
-
-    #[must_use]
     pub fn sample(&self, segments: usize) -> Vec<Vec2> {
         if segments == 0 {
             return Vec::new();

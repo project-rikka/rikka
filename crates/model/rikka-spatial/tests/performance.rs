@@ -1,7 +1,5 @@
-use std::num::NonZeroUsize;
-
 use glam::Vec3;
-use rikka_spatial::{Aabb, Bvh, Culling, PointTree, Ray, TriangleBvh};
+use rikka_spatial::{Culling, Ray, TriangleBvh};
 
 const COLUMNS: u32 = 708;
 const ROWS: u32 = 707;
@@ -56,16 +54,7 @@ fn grid() -> (Vec<Vec3>, Vec<[u32; 3]>) {
 fn million_triangle_build_and_queries() {
     let (positions, triangles) = grid();
     assert!(triangles.len() >= 1_000_000);
-    let bounds: Vec<Aabb> = triangles
-        .iter()
-        .map(|triangle| Aabb::from_triangle(triangle.map(|vertex| positions[vertex as usize])))
-        .collect();
-
-    let single = Bvh::builder().threads(NonZeroUsize::MIN).build(&bounds);
-    let parallel = Bvh::new(&bounds);
-    assert_eq!(single.node_count(), parallel.node_count());
-
-    let mut bvh = TriangleBvh::new(positions.clone(), triangles).unwrap();
+    let bvh = TriangleBvh::new(positions.clone(), triangles).unwrap();
     let mut sequence = Sequence(90);
     let hits = (0..QUERIES)
         .filter(|_| {
@@ -88,13 +77,4 @@ fn million_triangle_build_and_queries() {
         })
         .count();
     assert_eq!(found, QUERIES);
-
-    let moved: Vec<Vec3> = positions
-        .iter()
-        .map(|position| *position + Vec3::Z * position.x.sin() * 0.05)
-        .collect();
-    bvh.set_positions(&moved);
-
-    let duplicates = PointTree::new(positions.iter().copied()).find_duplicates(1e-4);
-    assert_eq!(duplicates.merged_count(), 0);
 }

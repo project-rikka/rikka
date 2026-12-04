@@ -328,20 +328,6 @@ impl<I: ElementId> Marks<I> {
         }
     }
 
-    pub fn clear_all(&mut self, mask: u8) {
-        for bits in &mut self.bits {
-            *bits &= !mask;
-        }
-    }
-
-    pub fn iter_with(&self, mask: u8) -> impl Iterator<Item = I> + '_ {
-        self.bits
-            .iter()
-            .enumerate()
-            .filter(move |(_, bits)| **bits & mask != 0)
-            .map(|(index, _)| I::from_index(index))
-    }
-
     fn slot(&mut self, id: I) -> &mut u8 {
         let index = id.index();
         if index >= self.bits.len() {

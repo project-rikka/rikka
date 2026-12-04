@@ -302,11 +302,6 @@ impl Polymesh {
         self.uv_map(self.uv_maps.active_name()?)
     }
 
-    #[must_use]
-    pub fn render_uv_map(&self) -> Option<&[Vec2]> {
-        self.uv_map(self.uv_maps.render_name()?)
-    }
-
     pub fn add_uv_map(&mut self, name: impl Into<String>, values: Vec<Vec2>) {
         let name = name.into();
         self.attributes.insert(Attribute::new(
@@ -315,20 +310,6 @@ impl Polymesh {
             Values::Vec2(values),
         ));
         self.uv_maps.push(name);
-    }
-
-    pub fn remove_uv_map(&mut self, name: &str) -> bool {
-        if !self.uv_maps.remove(name) {
-            return false;
-        }
-        self.attributes.remove(name);
-        self.attributes.remove(&uv_pin_name(name));
-        true
-    }
-
-    #[must_use]
-    pub fn uv_pins(&self, uv_map: &str) -> Option<&[bool]> {
-        self.attributes.values(&uv_pin_name(uv_map), Domain::Corner)
     }
 
     pub fn uv_pins_mut(&mut self, uv_map: &str) -> &mut [bool] {
@@ -371,14 +352,6 @@ impl Polymesh {
         self.color_attributes.push(name);
     }
 
-    pub fn remove_color_attribute(&mut self, name: &str) -> bool {
-        if !self.color_attributes.remove(name) {
-            return false;
-        }
-        self.attributes.remove(name);
-        true
-    }
-
     pub fn remove_attribute(&mut self, name: &str) -> Option<Attribute> {
         let removed = self.attributes.remove(name)?;
         if self.uv_maps.remove(name) {
@@ -386,18 +359,6 @@ impl Polymesh {
         }
         self.color_attributes.remove(name);
         Some(removed)
-    }
-
-    pub fn rename_attribute(&mut self, from: &str, to: &str) -> bool {
-        if !self.attributes.rename(from, to) {
-            return false;
-        }
-        if self.uv_maps.contains(from) {
-            self.uv_maps.rename(from, to);
-            self.attributes.rename(&uv_pin_name(from), &uv_pin_name(to));
-        }
-        self.color_attributes.rename(from, to);
-        true
     }
 }
 

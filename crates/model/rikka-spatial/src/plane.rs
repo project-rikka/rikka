@@ -2,7 +2,6 @@ use glam::{Vec3, Vec4};
 use smallvec::SmallVec;
 
 use crate::aabb::Aabb;
-use crate::polygon::polygon_normal;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Plane {
@@ -24,23 +23,10 @@ impl Plane {
         Self::from_point_normal(a, (b - a).cross(c - a))
     }
 
-    pub fn from_polygon(polygon: &[Vec3]) -> Option<Self> {
-        if polygon.len() < 3 {
-            return None;
-        }
-        let normal = polygon_normal(polygon).try_normalize()?;
-        let centroid = polygon.iter().copied().sum::<Vec3>() / polygon.len() as f32;
-        Some(Self::new(normal, -normal.dot(centroid)))
-    }
-
     pub fn from_vec4(coefficients: Vec4) -> Option<Self> {
         let length = coefficients.truncate().length();
         (length > 0.0 && length.is_finite())
             .then(|| Self::new(coefficients.truncate() / length, coefficients.w / length))
-    }
-
-    pub fn to_vec4(&self) -> Vec4 {
-        self.normal.extend(self.d)
     }
 
     pub fn signed_distance(&self, point: Vec3) -> f32 {
@@ -109,24 +95,6 @@ impl Frustum {
             }
         }
         containment
-    }
-
-    pub fn classify_sphere(&self, center: Vec3, radius: f32) -> Containment {
-        let mut containment = Containment::Inside;
-        for plane in &self.planes {
-            let distance = plane.signed_distance(center);
-            if distance < -radius {
-                return Containment::Outside;
-            }
-            if distance < radius {
-                containment = Containment::Intersecting;
-            }
-        }
-        containment
-    }
-
-    pub fn classify_segment(&self, start: Vec3, end: Vec3) -> Containment {
-        self.classify_polygon(&[start, end])
     }
 
     pub fn classify_triangle(&self, triangle: [Vec3; 3]) -> Containment {

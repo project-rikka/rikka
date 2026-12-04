@@ -1,7 +1,7 @@
 use glam::Vec3;
 use rikka_mesh_modifiers::{
-    Armature, Bevel, Boolean, Displace, Error, Mirror, Modifier, NoteKind, ObjectRef, Purpose,
-    Shrinkwrap, SkipReason, Subdivision, apply, apply_as_shape_key, cage_index, evaluate,
+    Armature, Bevel, Boolean, Error, Mirror, Modifier, NoteKind, ObjectRef, Purpose, Shrinkwrap,
+    SkipReason, Subdivision, apply, cage_index, evaluate,
 };
 use rikka_polymesh::ShapeKey;
 
@@ -113,15 +113,7 @@ fn apply_follows_blender_rules() {
     let refused = apply(&mut keyed, &Modifier::new("Mirror", mirror()), &scene);
     assert!(matches!(refused, Err(Error::ShapeKeys { .. })));
 
-    let displace = Modifier::new("Displace", Displace::default());
     let mut plain = separate_cube();
-    let key = apply_as_shape_key(&mut plain, &displace, &scene).expect("displace deforms");
-    assert_eq!(key, 1);
-    assert_eq!(plain.shape_keys.keys[0].positions, plain.positions);
-    assert_ne!(plain.shape_keys.keys[1].positions, plain.positions);
-
-    let not_deforming = apply_as_shape_key(&mut plain, &Modifier::new("Mirror", mirror()), &scene);
-    assert!(matches!(not_deforming, Err(Error::NotDeforming { .. })));
     let disabled = apply(
         &mut plain,
         &Modifier::new("Shrinkwrap", Shrinkwrap::default()),

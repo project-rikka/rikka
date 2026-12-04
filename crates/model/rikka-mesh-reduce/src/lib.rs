@@ -17,13 +17,13 @@ mod quadric;
 mod unsubdivide;
 mod weld;
 
-pub use cleanup::{collapse_short_edges, remove_duplicate_faces};
+pub use cleanup::remove_duplicate_faces;
 pub use common::Removed;
 pub use decimate::{Axis, Collapse, DecimateOptions, decimate, decimate_collapse};
 pub use degenerate::{
     DissolveDegenerateOptions, dissolve_degenerate, dissolve_degenerate_geometry,
 };
-pub use delete::{DeleteLooseOptions, DeleteOptions, DeleteType, delete, delete_loose};
+pub use delete::{DeleteOptions, DeleteType, delete};
 pub use dissolve::{
     DeleteEdgeLoopOptions, DissolveEdgesOptions, DissolveFacesOptions, DissolveModeOptions,
     DissolveOutput, DissolveVertsOptions, delete_edge_loop, dissolve_edges,
@@ -35,7 +35,7 @@ pub use doubles::{
     remove_doubles,
 };
 pub use error::{Error, Result};
-pub use intersect::{auto_merge_split, intersect_edges};
+pub use intersect::intersect_edges;
 pub use join_triangles::{
     JoinTrianglesOptions, JoinTrianglesSettings, join_triangles, join_triangles_geometry,
 };

@@ -130,26 +130,3 @@ fn normals_follow_blender_weighting() {
     assert!((mesh.face_area(face(0)) - 1.0).abs() < 1.0e-6);
     assert_eq!(mesh.face_center_median(face(0)), Vec3::new(0.5, 0.5, 0.0));
 }
-
-#[test]
-fn split_face_n_inserts_path_verts() {
-    let mut mesh = grid(1, 1);
-    let a = mesh.face_vert_share_loop(face(0), vert(0)).expect("corner");
-    let b = mesh.face_vert_share_loop(face(0), vert(3)).expect("corner");
-    let split = mesh
-        .split_face_n(
-            face(0),
-            a,
-            b,
-            &[Vec3::new(0.4, 0.4, 0.0), Vec3::new(0.6, 0.6, 0.0)],
-            None,
-        )
-        .expect("split");
-    checked(&mesh);
-    assert_eq!(split.verts.len(), 2);
-    assert_eq!(mesh.face_count(), 2);
-    assert_eq!(mesh.face_len(face(0)) + mesh.face_len(split.face), 10);
-    let connected = mesh.connect_verts(vert(1), split.verts[0]);
-    assert!(connected.is_ok());
-    checked(&mesh);
-}

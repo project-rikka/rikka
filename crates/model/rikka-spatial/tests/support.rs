@@ -178,45 +178,6 @@ pub(crate) fn grid_mesh(columns: u32, rows: u32, position: impl Fn(f32, f32) -> 
     }
 }
 
-pub(crate) fn uv_sphere(columns: u32, rows: u32, radius: f32) -> Mesh {
-    let mut positions = vec![Vec3::Z * radius];
-    for ring in 1..rows {
-        let polar = ring as f32 / rows as f32 * std::f32::consts::PI;
-        for column in 0..columns {
-            let azimuth = column as f32 / columns as f32 * std::f32::consts::TAU;
-            positions.push(
-                Vec3::new(
-                    polar.sin() * azimuth.cos(),
-                    polar.sin() * azimuth.sin(),
-                    polar.cos(),
-                ) * radius,
-            );
-        }
-    }
-    positions.push(Vec3::NEG_Z * radius);
-    let south = positions.len() as u32 - 1;
-    let vertex = |ring: u32, column: u32| 1 + (ring - 1) * columns + column % columns;
-    let mut triangles = Vec::new();
-    for column in 0..columns {
-        triangles.push([0, vertex(1, column), vertex(1, column + 1)]);
-        for ring in 1..rows - 1 {
-            let (a, b) = (vertex(ring, column), vertex(ring, column + 1));
-            let (d, e) = (vertex(ring + 1, column), vertex(ring + 1, column + 1));
-            triangles.push([a, d, e]);
-            triangles.push([a, e, b]);
-        }
-        triangles.push([
-            vertex(rows - 1, column),
-            south,
-            vertex(rows - 1, column + 1),
-        ]);
-    }
-    Mesh {
-        positions,
-        triangles,
-    }
-}
-
 pub(crate) fn torus(columns: u32, rows: u32, major: f32, minor: f32) -> Mesh {
     let mut positions = Vec::new();
     for row in 0..rows {

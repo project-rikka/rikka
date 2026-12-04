@@ -92,15 +92,6 @@ impl SpringBone {
         self.springs.is_empty() && self.colliders.is_empty()
     }
 
-    pub fn colliders_of<'a>(&'a self, spring: &'a Spring) -> impl Iterator<Item = &'a Collider> {
-        spring
-            .collider_groups
-            .iter()
-            .filter_map(|group| self.collider_groups.get(*group))
-            .flat_map(|group| group.colliders.iter())
-            .filter_map(|collider| self.colliders.get(*collider))
-    }
-
     pub(crate) fn convert(&mut self, conversion: &Conversion) {
         for collider in &mut self.colliders {
             collider.shape.convert(conversion);

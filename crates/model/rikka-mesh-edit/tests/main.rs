@@ -1,6 +1,5 @@
 mod conversion;
 mod data;
-mod edgenet;
 mod euler;
 mod journal;
 mod primitives;
