@@ -19,5 +19,6 @@ rikka_test(
     deps = [
         ":rikka-compositor-scrolling",
         "//crates/compositor/rikka-compositor-geometry",
+        "//crates/foundation/rikka-test-property",
     ],
 )
