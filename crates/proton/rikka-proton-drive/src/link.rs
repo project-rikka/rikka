@@ -228,11 +228,6 @@ impl Link {
     }
 
     #[must_use]
-    pub fn is_album(&self) -> bool {
-        self.kind == LinkType::Album
-    }
-
-    #[must_use]
     pub fn encrypted_name(&self) -> &str {
         &self.name
     }

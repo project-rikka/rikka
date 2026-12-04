@@ -234,11 +234,6 @@ impl ShareResponse {
     }
 
     #[must_use]
-    pub fn is_shared(&self) -> bool {
-        self.shared
-    }
-
-    #[must_use]
     pub fn can_autofill(&self) -> bool {
         self.can_autofill
     }
