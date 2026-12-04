@@ -9,6 +9,7 @@ use rustc_hash::FxHashSet;
 use crate::ambient::ThemeHandle;
 use crate::motion::Passage;
 use crate::runtime::arrange::AnchorPass;
+use crate::runtime::descents::Descents;
 use crate::runtime::graveyard::Graveyard;
 use crate::runtime::handle::{Marks, serving};
 use crate::runtime::holding::{ComponentSlot, Outer};
@@ -56,6 +57,7 @@ pub(crate) struct ReconcileCx<'a> {
     pub(crate) retained: bool,
     pub(crate) taken_at: u64,
     pub(crate) graveyard: &'a mut Graveyard,
+    pub(crate) wanted: &'a Descents,
 }
 
 impl ReconcileCx<'_> {
@@ -121,14 +123,23 @@ pub(crate) fn rebuild_walk(cx: &mut ReconcileCx<'_>, node: Node) -> bool {
         cx.table.put(node, instance);
         return false;
     }
-    let children = cx.layouts.children(node).to_vec();
+    let mut wanted: Scratch<Node> = cx
+        .wanted
+        .children(node)
+        .filter(|&child| cx.layouts.parent(child) == Some(node) && cx.table.holds(child))
+        .collect();
+    wanted.sort_unstable_by_key(|&child| cx.table.labels.label(child));
+    let replaceable = wanted.iter().any(|&child| dirty(cx.table.get(child)));
+    let children = replaceable.then(|| cx.layouts.children(node).to_vec());
     let producer = producing(&instance, cx.producer);
     let scopes = instance.scopes.clone();
-    let (next, singular) = cx.descend(&scopes, producer, |cx| {
+    let mut below = Below::default();
+    let mut replaced: Vec<(Node, Node)> = Vec::new();
+    let singular = cx.descend(&scopes, producer, |cx| {
         let mut singular = false;
-        let next: Vec<Node> = children
-            .iter()
-            .map(|&child| match current_element(cx, child) {
+        for &child in wanted.iter() {
+            let was = Aggregates::of(cx.table.get(child));
+            let now = match current_element(cx, child) {
                 Some((element, env)) => {
                     singular = true;
                     reconcile(cx, child, element, &env)
@@ -137,17 +148,92 @@ pub(crate) fn rebuild_walk(cx: &mut ReconcileCx<'_>, node: Node) -> bool {
                     singular |= rebuild_walk(cx, child);
                     child
                 }
-            })
-            .collect();
-        (next, singular)
+            };
+            let now_instance = cx.table.get(now);
+            below.note(was, Aggregates::of(now_instance));
+            instance.wants_build |= now_instance.wants_build;
+            if now != child {
+                replaced.push((child, now));
+            }
+        }
+        singular
     });
-    settle_children(cx, node, &children, &next);
-    for child in &next {
-        instance.wants_build |= cx.table.get(*child).wants_build;
+    match children {
+        Some(children) if !replaced.is_empty() => {
+            let next: Vec<Node> = children
+                .iter()
+                .map(|&child| {
+                    replaced
+                        .iter()
+                        .find(|(was, _)| *was == child)
+                        .map_or(child, |(_, now)| *now)
+                })
+                .collect();
+            settle_children(cx, node, &children, &next);
+            settle_aggregates(cx, &mut instance);
+        }
+        _ => settle_aggregates_after(cx, &mut instance, below),
     }
-    settle_aggregates(cx, &mut instance);
     cx.table.put(node, instance);
     singular
+}
+
+fn dirty(instance: &Instance) -> bool {
+    instance
+        .component
+        .as_ref()
+        .is_some_and(|component| component.dirty)
+}
+
+#[derive(Clone, Copy)]
+struct Aggregates {
+    paints_offscreen: bool,
+    singular: bool,
+}
+
+impl Aggregates {
+    fn of(instance: &Instance) -> Self {
+        Aggregates {
+            paints_offscreen: instance.paints_offscreen,
+            singular: instance.singular,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Tally {
+    was: bool,
+    now: bool,
+}
+
+impl Tally {
+    fn note(&mut self, was: bool, now: bool) {
+        self.was |= was;
+        self.now |= now;
+    }
+
+    fn settle(self, held: bool, scan: impl FnOnce() -> bool) -> bool {
+        match (self.now, held, self.was) {
+            (true, _, _) => true,
+            (false, false, _) => false,
+            (false, true, true) => scan(),
+            (false, true, false) => true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Below {
+    offscreen: Tally,
+    singular: Tally,
+}
+
+impl Below {
+    fn note(&mut self, was: Aggregates, now: Aggregates) {
+        self.offscreen
+            .note(was.paints_offscreen, now.paints_offscreen);
+        self.singular.note(was.singular, now.singular);
+    }
 }
 
 pub(crate) fn current_element(cx: &mut ReconcileCx<'_>, node: Node) -> Option<(Element, Env)> {
@@ -216,18 +302,36 @@ fn build(cx: &mut ReconcileCx<'_>, instance: &mut Instance, env: Env, keeps: boo
 }
 
 fn settle_aggregates(cx: &mut ReconcileCx<'_>, instance: &mut Instance) {
+    instance.offscreen_below = any_child(cx, instance.node, |child| child.paints_offscreen);
+    instance.singular_below = any_child(cx, instance.node, |child| child.singular);
+    settle_own_aggregates(instance);
+}
+
+fn settle_aggregates_after(cx: &mut ReconcileCx<'_>, instance: &mut Instance, below: Below) {
+    let node = instance.node;
+    instance.offscreen_below = below.offscreen.settle(instance.offscreen_below, || {
+        any_child(cx, node, |child| child.paints_offscreen)
+    });
+    instance.singular_below = below.singular.settle(instance.singular_below, || {
+        any_child(cx, node, |child| child.singular)
+    });
+    settle_own_aggregates(instance);
+}
+
+fn any_child(cx: &ReconcileCx<'_>, node: Node, test: fn(&Instance) -> bool) -> bool {
+    cx.layouts
+        .children(node)
+        .iter()
+        .any(|child| cx.table.holds(*child) && test(cx.table.get(*child)))
+}
+
+fn settle_own_aggregates(instance: &mut Instance) {
     instance.refresh_behavior();
     let behavior = instance.behavior;
-    let children = cx.layouts.children(instance.node);
-    let within = |test: fn(&Instance) -> bool| {
-        children
-            .iter()
-            .any(|child| cx.table.holds(*child) && test(cx.table.get(*child)))
-    };
     instance.paints_offscreen = instance.anchor.is_some()
         || behavior.has(Behavior::PAINTS_OFFSCREEN)
-        || within(|child| child.paints_offscreen);
-    instance.singular = singular(behavior, instance.anchor) || within(|child| child.singular);
+        || instance.offscreen_below;
+    instance.singular = singular(behavior, instance.anchor) || instance.singular_below;
 }
 
 fn relayout(cx: &mut ReconcileCx<'_>, instance: &mut Instance) {
@@ -554,6 +658,8 @@ fn instantiate(
         claimed: false,
         paints_offscreen: false,
         singular: false,
+        offscreen_below: false,
+        singular_below: false,
         behavior,
         build_reads: Vec::new(),
         build_stamp: 0,

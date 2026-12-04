@@ -40,6 +40,8 @@ pub(crate) struct Instance {
     pub(crate) claimed: bool,
     pub(crate) singular: bool,
     pub(crate) paints_offscreen: bool,
+    pub(crate) offscreen_below: bool,
+    pub(crate) singular_below: bool,
     pub(crate) shifts: bool,
     pub(crate) moves: bool,
     pub(crate) hosts: bool,
