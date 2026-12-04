@@ -16,10 +16,11 @@ use rikka_types::CancelToken;
 use crate::details::Details;
 use crate::format::Format;
 
+pub(crate) use fault::Fault;
 pub(crate) use gltf::embedded_range;
 
-pub(crate) fn read(path: &Path, format: Format, cancel: &CancelToken) -> Details {
-    let details = match format {
+pub(crate) fn read(path: &Path, format: Format, cancel: &CancelToken) -> Result<Details, Fault> {
+    match format {
         Format::Pmx => pmx::read(path),
         Format::Vmd => vmd::read(path),
         Format::Vrm | Format::Gltf | Format::Glb | Format::Vrma => gltf::read(path, format),
@@ -28,6 +29,9 @@ pub(crate) fn read(path: &Path, format: Format, cancel: &CancelToken) -> Details
         Format::Stl => stl::read(path),
         Format::Motion => document::read(path),
         Format::Sound(_) => sound::read(path),
-    };
-    details.unwrap_or_else(|fault| Details::Unreadable(Arc::from(fault.to_string())))
+    }
+}
+
+pub(crate) fn details(read: Result<Details, Fault>) -> Details {
+    read.unwrap_or_else(|fault| Details::Unreadable(Arc::from(fault.to_string())))
 }

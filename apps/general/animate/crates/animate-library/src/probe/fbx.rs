@@ -16,9 +16,10 @@ pub(super) fn read(path: &Path, cancel: &CancelToken) -> Probed<Details> {
     let model = Import::open(path, registry())
         .cancel(cancel.child())
         .run()
-        .map_err(|error| match cancel.is_cancelled() {
-            true => Fault::Cancelled,
-            false => Fault::Import(error.to_string()),
+        .map_err(|error| match (cancel.is_cancelled(), error) {
+            (true, _) => Fault::Cancelled,
+            (false, rikka_model::Error::Io(error)) => Fault::Io(error),
+            (false, error) => Fault::Import(error.to_string()),
         })?;
     let clips = model
         .animations

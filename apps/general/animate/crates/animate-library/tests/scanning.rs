@@ -1,6 +1,62 @@
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
 use animate_library::{Details, Fit, Locations, Shelf};
 
-use crate::support::{DANCE, MIKU, Opened, names, put, stl, vmd, wav};
+use crate::support::{AVATAR, DANCE, MIKU, Opened, names, put, stl, vmd, wav};
+
+#[test]
+fn unchanged_files_keep_their_details_across_starts() {
+    let root = tempfile::tempdir().expect("temporary folder");
+    put(root.path(), "Models/miku.pmx", MIKU);
+    put(root.path(), "Models/avatar.vrm", AVATAR);
+    put(root.path(), "Motions/dance.vmd", DANCE);
+    let figure = root.path().join("Models/miku.pmx");
+    let started = || {
+        let catalog = Opened::new(Locations::new(root.path())).probed();
+        [Shelf::Models, Shelf::Motions]
+            .into_iter()
+            .flat_map(|shelf| catalog.shelf(shelf).entries().to_vec())
+            .map(|entry| (entry.name().to_string(), entry.details().clone()))
+            .collect::<Vec<_>>()
+    };
+    let probed = started();
+    assert!(
+        probed
+            .iter()
+            .all(|(_, details)| matches!(details, Details::Model(_) | Details::Motion(_))),
+        "{probed:?}"
+    );
+
+    let modified = std::fs::metadata(&figure)
+        .and_then(|metadata| metadata.modified())
+        .expect("a modification time");
+    std::fs::write(&figure, vec![0; MIKU.len()]).expect("the figure overwritten");
+    let cases = [
+        (
+            "the same size and time are not probed again",
+            modified,
+            true,
+        ),
+        (
+            "a new modification time is probed again",
+            modified + Duration::from_secs(1),
+            false,
+        ),
+    ];
+    for (case, time, remembered) in cases {
+        set_modified(&figure, time);
+        assert_eq!(started() == probed, remembered, "{case}");
+    }
+}
+
+fn set_modified(path: &Path, time: SystemTime) {
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.set_modified(time))
+        .expect("a modification time");
+}
 
 #[test]
 fn library_reads_shelves_through_aliases() {

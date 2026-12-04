@@ -9,6 +9,7 @@ rikka_library(
         "//apps/general/animate/crates/animate-document",
         "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-encoding",
+        "//crates/foundation/rikka-file-format",
         "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-sync",

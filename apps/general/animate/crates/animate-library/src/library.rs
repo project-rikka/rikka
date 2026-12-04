@@ -9,6 +9,7 @@ use rikka_worker::{Stop, Worker};
 
 use crate::catalog::{Catalog, Unavailable};
 use crate::details::Details;
+use crate::details_cache::{DetailsCache, Remembered};
 use crate::entry::{Entry, EntryId};
 use crate::error::{Error, Result};
 use crate::fit::Fit;
@@ -82,9 +83,11 @@ impl std::fmt::Debug for Library {
     }
 }
 
+#[derive(Clone)]
 struct Held {
     origin: usize,
     entry: Arc<Entry>,
+    lasting: bool,
 }
 
 struct Settle {
@@ -99,6 +102,8 @@ struct Coordinator {
     watcher: Watcher,
     watched: Vec<PathBuf>,
     pool: Pool,
+    details: DetailsCache,
+    unsaved: bool,
     sink: Box<dyn Fn(Arc<Catalog>) + Send + Sync>,
     stale: BTreeSet<usize>,
     settle: Option<Settle>,
@@ -131,6 +136,8 @@ impl Coordinator {
             watcher,
             watched: Vec::new(),
             pool,
+            details: DetailsCache::standard(),
+            unsaved: false,
             sink,
             stale: BTreeSet::new(),
             settle: None,
@@ -149,7 +156,12 @@ impl Coordinator {
                 None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             match message {
-                Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+                Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => {
+                    if self.unsaved {
+                        self.save();
+                    }
+                    return;
+                }
                 Ok(Message::Locations(locations)) => {
                     self.locations = locations.iter().cloned().collect();
                     self.reload();
@@ -178,11 +190,7 @@ impl Coordinator {
         self.unavailable = vec![None; self.locations.len()];
         self.stale.clear();
         self.settle = None;
-        let previous = self
-            .entries
-            .drain()
-            .map(|(id, held)| (id, held.entry))
-            .collect();
+        let previous = std::mem::take(&mut self.entries);
         self.fill(&(0..self.locations.len()).collect(), &previous);
         self.published = None;
     }
@@ -251,7 +259,7 @@ impl Coordinator {
         self.entries
             .retain(|id, held| match indices.contains(&held.origin) {
                 true => {
-                    previous.insert(*id, Arc::clone(&held.entry));
+                    previous.insert(*id, held.clone());
                     false
                 }
                 false => true,
@@ -259,7 +267,7 @@ impl Coordinator {
         self.fill(indices, &previous);
     }
 
-    fn fill(&mut self, indices: &BTreeSet<usize>, previous: &HashMap<EntryId, Arc<Entry>>) {
+    fn fill(&mut self, indices: &BTreeSet<usize>, previous: &HashMap<EntryId, Held>) {
         for &index in indices {
             let Some(location) = self.locations.get(index) else {
                 continue;
@@ -285,41 +293,51 @@ impl Coordinator {
         self.dirty = true;
     }
 
-    fn admit(&mut self, origin: usize, found: Found, previous: &HashMap<EntryId, Arc<Entry>>) {
+    fn admit(&mut self, origin: usize, found: Found, previous: &HashMap<EntryId, Held>) {
         let id = EntryId::from_path(&found.path);
         if self.entries.contains_key(&id) {
             return;
         }
         let sidecar = found.sidecar.map(Arc::from);
-        let kept = previous.get(&id).filter(|entry| {
+        let kept = previous.get(&id).filter(|held| {
+            let entry = &held.entry;
             entry.stamp == found.stamp && entry.shelf == found.shelf && entry.format == found.format
         });
-        let entry = match kept {
-            Some(entry) if entry.folder == found.folder && entry.sidecar == sidecar => {
-                Arc::clone(entry)
+        let (entry, lasting) = match kept {
+            Some(held) if held.entry.folder == found.folder && held.entry.sidecar == sidecar => {
+                (Arc::clone(&held.entry), held.lasting)
             }
-            Some(entry) => Arc::new(Entry {
-                folder: found.folder,
-                sidecar,
-                ..Entry::clone(entry)
-            }),
+            Some(held) => (
+                Arc::new(Entry {
+                    folder: found.folder,
+                    sidecar,
+                    ..Entry::clone(&held.entry)
+                }),
+                held.lasting,
+            ),
             None => {
                 let path: Arc<std::path::Path> = Arc::from(found.path);
                 let name = path
                     .file_stem()
                     .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-                self.pool.want(Job {
-                    id,
-                    path: Arc::clone(&path),
-                    format: found.format,
-                    stamp: found.stamp,
-                    depth: found
-                        .folder
-                        .split('/')
-                        .filter(|part| !part.is_empty())
-                        .count(),
-                });
-                Arc::new(Entry {
+                let details = match self.details.details(&path, found.stamp) {
+                    Some(remembered) => remembered.clone(),
+                    None => {
+                        self.pool.want(Job {
+                            id,
+                            path: Arc::clone(&path),
+                            format: found.format,
+                            stamp: found.stamp,
+                            depth: found
+                                .folder
+                                .split('/')
+                                .filter(|part| !part.is_empty())
+                                .count(),
+                        });
+                        Details::Pending
+                    }
+                };
+                let entry = Arc::new(Entry {
                     id,
                     path,
                     shelf: found.shelf,
@@ -328,12 +346,20 @@ impl Coordinator {
                     format: found.format,
                     stamp: found.stamp,
                     sidecar,
-                    details: Details::Pending,
-                    fit: Fit::judge(found.shelf, found.format, &Details::Pending),
-                })
+                    fit: Fit::judge(found.shelf, found.format, &details),
+                    details,
+                });
+                (entry, true)
             }
         };
-        self.entries.insert(id, Held { origin, entry });
+        self.entries.insert(
+            id,
+            Held {
+                origin,
+                entry,
+                lasting,
+            },
+        );
     }
 
     fn probed(&mut self, probe: Probe) {
@@ -345,7 +371,23 @@ impl Coordinator {
             return;
         }
         held.entry = Arc::new(held.entry.with_details(probe.details));
+        held.lasting = probe.lasting;
+        self.unsaved |= probe.lasting;
         self.dirty = true;
+    }
+
+    fn save(&mut self) {
+        self.details.save(
+            self.entries
+                .values()
+                .filter(|held| held.lasting && !held.entry.details.is_pending())
+                .map(|held| Remembered {
+                    path: &held.entry.path,
+                    stamp: held.entry.stamp,
+                    details: &held.entry.details,
+                }),
+        );
+        self.unsaved = false;
     }
 
     fn publish(&mut self, now: Instant) {
@@ -364,5 +406,12 @@ impl Coordinator {
         (self.sink)(Arc::new(Catalog::new(entries, unavailable)));
         self.dirty = false;
         self.published = Some(now);
+        let probed = self
+            .entries
+            .values()
+            .all(|held| !held.entry.details.is_pending());
+        if self.unsaved && probed {
+            self.save();
+        }
     }
 }

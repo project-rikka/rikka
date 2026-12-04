@@ -11,7 +11,7 @@ use crate::details::Details;
 use crate::entry::{EntryId, Stamp};
 use crate::error::{Error, Result};
 use crate::format::{Cost, Format};
-use crate::probe;
+use crate::probe::{self, Fault};
 
 const NAME: &str = "rikka-animate-probe";
 const MOST_THREADS: usize = 4;
@@ -29,6 +29,7 @@ pub(crate) struct Probe {
     pub(crate) id: EntryId,
     pub(crate) stamp: Stamp,
     pub(crate) details: Details,
+    pub(crate) lasting: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -175,7 +176,7 @@ fn work(shared: &Shared, deliver: &(dyn Fn(Probe) + Send + Sync)) {
                 }
             }
         };
-        let details = probe::read(&job.path, job.format, &shared.cancel);
+        let read = probe::read(&job.path, job.format, &shared.cancel);
         if job.format.cost() == Cost::Import {
             shared.queue.lock().importing = false;
             shared.ready.notify_all();
@@ -183,7 +184,8 @@ fn work(shared: &Shared, deliver: &(dyn Fn(Probe) + Send + Sync)) {
         deliver(Probe {
             id: job.id,
             stamp: job.stamp,
-            details,
+            lasting: read.as_ref().map_or_else(Fault::lasts, |_| true),
+            details: probe::details(read),
         });
     }
 }

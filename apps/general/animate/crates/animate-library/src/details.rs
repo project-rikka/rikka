@@ -19,7 +19,7 @@ pub enum Details {
 impl Details {
     #[must_use]
     pub fn read(path: &Path, format: Format) -> Details {
-        probe::read(path, format, &rikka_types::CancelToken::new())
+        probe::details(probe::read(path, format, &rikka_types::CancelToken::new()))
     }
 
     #[must_use]

@@ -1,5 +1,7 @@
 mod catalog;
 mod details;
+mod details_cache;
+mod details_codec;
 mod entry;
 mod error;
 mod fit;

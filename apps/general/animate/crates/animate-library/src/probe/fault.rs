@@ -27,6 +27,10 @@ pub(crate) enum Fault {
 }
 
 impl Fault {
+    pub(crate) fn lasts(&self) -> bool {
+        !matches!(self, Fault::Io(_) | Fault::Cancelled)
+    }
+
     pub(crate) fn read(error: io::Error) -> Fault {
         match error.kind() {
             io::ErrorKind::UnexpectedEof => Fault::Truncated,
