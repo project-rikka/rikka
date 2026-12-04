@@ -3,20 +3,17 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use http::{HeaderName, HeaderValue};
 use url::Url;
 
 use crate::Flow;
 use crate::Overwrite;
-use crate::auth::Auth;
-use crate::cancel::CancelToken;
 use crate::checksum::Checksum;
 use crate::client::Client;
 use crate::download::engine::Engine;
 use crate::download::summary::DownloadSummary;
 use crate::error::Result;
 use crate::progress::{Progress, ProgressCallback};
-use crate::request_options::RequestOptions;
+use crate::request_options::{RequestOptions, request_option_methods};
 use crate::retry::RetryPolicy;
 use crate::transfer::{self, Transfer};
 
@@ -69,36 +66,11 @@ impl DownloadBuilder {
         self
     }
 
-    #[must_use]
-    pub fn header<K, V>(mut self, name: K, value: V) -> Self
-    where
-        K: TryInto<HeaderName>,
-        V: TryInto<HeaderValue>,
-    {
-        self.options.header(name, value);
-        self
-    }
-
-    #[must_use]
-    pub fn auth(mut self, auth: Auth) -> Self {
-        self.options.auth(auth);
-        self
-    }
-
-    #[must_use]
-    pub fn bearer_auth(self, token: impl Into<String>) -> Self {
-        self.auth(Auth::bearer(token))
-    }
+    request_option_methods!();
 
     #[must_use]
     pub fn on_progress(mut self, progress: impl FnMut(Progress) -> Flow + Send + 'static) -> Self {
         self.progress = Some(Box::new(progress));
-        self
-    }
-
-    #[must_use]
-    pub fn cancel_token(mut self, token: CancelToken) -> Self {
-        self.options.set_cancel(token);
         self
     }
 

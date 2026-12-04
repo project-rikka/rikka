@@ -11,6 +11,17 @@ pub trait Refusing {
 
     fn refused(&mut self) -> &mut Option<Refused<Self::Action>>;
 
+    fn adopt(&mut self, mut read: Self) -> bool
+    where
+        Self: Sized + PartialEq,
+        Self::Action: Clone,
+    {
+        read.refused().clone_from(self.refused());
+        let moved = *self != read;
+        *self = read;
+        moved
+    }
+
     fn answer(&mut self, action: Self::Action, error: Option<String>) -> bool {
         let refused = self.refused();
         match error {

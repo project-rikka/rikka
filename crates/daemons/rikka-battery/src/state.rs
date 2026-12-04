@@ -44,15 +44,7 @@ impl Refusing for State {
 impl Apply<Event> for State {
     fn apply(&mut self, event: Event) -> bool {
         match event {
-            Event::Read(read) => {
-                let next = State {
-                    error: self.error.clone(),
-                    ..read
-                };
-                let moved = *self != next;
-                *self = next;
-                moved
-            }
+            Event::Read(read) => self.adopt(read),
             Event::Answered { action, error } => self.answer(action, error),
         }
     }

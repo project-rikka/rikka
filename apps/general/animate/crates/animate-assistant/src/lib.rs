@@ -1,6 +1,5 @@
 mod argument_error;
 mod cloth;
-mod error;
 mod look;
 mod offering;
 mod parse;
@@ -14,7 +13,6 @@ mod vocabulary;
 mod wind;
 
 pub use argument_error::ArgumentError;
-pub use error::{Error, Result};
 pub use look::{
     Assigned, Assignment, FigureSlots, Given, GraphEdits, GraphOp, KeyRemoval, KeySet, KeyTarget,
     LookKeys, LookQuery, LookReset, MaterialEdits, NodeRef, NodesQuery, Plug, SlotInfo, SlotPick,

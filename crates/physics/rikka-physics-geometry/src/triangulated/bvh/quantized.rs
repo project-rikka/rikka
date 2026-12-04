@@ -1,7 +1,7 @@
 use rikka_physics_math::{Aabb, F32x4, Vec3, Vector};
 
 use super::bounds4::Bounds4;
-use super::node::{Child, EMPTY_CHILD, QuantizedNode4, decode_child, encode_child};
+use super::node::{Child, QuantizedNode4, decode_child, encode_child, occupied_mask};
 use super::traverse::{self, Nodes};
 
 const INVERSE_RANGE: f32 = 1.0 / 65535.0;
@@ -211,10 +211,7 @@ impl Nodes for QuantizedTree<'_> {
 
     #[inline]
     fn occupied(&self, node: u32) -> u32 {
-        let children = &self.nodes[node as usize].children;
-        (0..4).fold(0, |mask, slot| {
-            mask | (u32::from(children[slot] != EMPTY_CHILD) << slot)
-        })
+        occupied_mask(&self.nodes[node as usize].children)
     }
 
     #[inline]

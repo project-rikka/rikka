@@ -1,13 +1,12 @@
 use std::sync::Arc;
 
 use animate_motion::GazeMode;
-use rikka_assist::Prepared;
+use rikka_assist::{Error, Prepared, Result};
 use rikka_prompt::{Facts, Prompt};
 use rikka_tool::Function;
 use rikka_tool::{Schema, ToolBuilder, Value};
 use serde_json::json;
 
-use crate::error::{Error, Result};
 use crate::parse::{self, ACTIONS, FILMS, Parsed};
 use crate::request::ToolRequest;
 use crate::tool::Tool;

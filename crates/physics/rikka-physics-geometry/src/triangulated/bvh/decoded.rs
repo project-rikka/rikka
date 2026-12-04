@@ -4,7 +4,7 @@ use std::sync::Arc;
 use rikka_physics_math::{Aabb, Vec3, Vector};
 
 use super::bounds4::Bounds4;
-use super::node::{Child, EMPTY_CHILD, QuantizedNode4, decode_child};
+use super::node::{Child, QuantizedNode4, decode_child, occupied_mask};
 use super::quantized::decode;
 use super::traverse::{self, Nodes};
 
@@ -110,10 +110,7 @@ impl Nodes for DecodedTree<'_> {
 
     #[inline]
     fn occupied(&self, node: u32) -> u32 {
-        let children = &self.nodes[node as usize].children;
-        (0..4).fold(0, |mask, slot| {
-            mask | (u32::from(children[slot] != EMPTY_CHILD) << slot)
-        })
+        occupied_mask(&self.nodes[node as usize].children)
     }
 
     #[inline]

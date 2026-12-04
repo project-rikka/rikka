@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
-use rikka_assist::{Kit, Offering};
+use rikka_assist::{Kit, Offering, Result};
 use rikka_tool::Function;
 
-use crate::error::Result;
 use crate::prompts::{SYSTEM, facts};
 use crate::tool::TOOLS;
 use crate::tool_host::ToolHost;
@@ -18,7 +17,7 @@ pub static KIT: Kit = Kit::new(
 );
 
 pub fn offering(title: impl Into<String>) -> Result<Offering> {
-    Ok(KIT.offering(title)?)
+    KIT.offering(title)
 }
 
 pub fn functions(host: &Arc<dyn ToolHost>) -> Result<Vec<Function>> {

@@ -8,7 +8,7 @@ use super::build::{Builder, Task};
 use super::item_map::ItemMap;
 use super::items::ItemBounds;
 use super::moved::MovedMarks;
-use super::node::{Child, EMPTY_CHILD, MAX_LEAF_SIZE, Node4};
+use super::node::{Child, EMPTY_CHILD, MAX_LEAF_SIZE, Node4, occupied_mask};
 use super::pairs::{PairTask, Pairs};
 use super::quantized::{QuantizedBvh4, quantize_node};
 use super::stack::Stack;
@@ -456,10 +456,7 @@ impl Nodes for Bvh4 {
 
     #[inline]
     fn occupied(&self, node: u32) -> u32 {
-        let children = &self.nodes[node as usize].children;
-        (0..4).fold(0, |mask, slot| {
-            mask | (u32::from(children[slot] != EMPTY_CHILD) << slot)
-        })
+        occupied_mask(&self.nodes[node as usize].children)
     }
 
     #[inline]

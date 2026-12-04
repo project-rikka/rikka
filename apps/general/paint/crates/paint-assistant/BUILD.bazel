@@ -37,7 +37,6 @@ rikka_library(
         "//crates/graphics/rikka-text",
         "@crates//:serde",
         "@crates//:serde_json",
-        "@crates//:thiserror",
     ],
 )
 
