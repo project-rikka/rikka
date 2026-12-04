@@ -15,6 +15,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-spatial",
+        "//crates/foundation/rikka-test-property",
         "@crates//:glam",
     ],
 )

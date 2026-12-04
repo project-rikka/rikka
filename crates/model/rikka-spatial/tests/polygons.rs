@@ -192,7 +192,13 @@ fn mean_value_weights_reproduce_points_in_convex_polygons() {
                 center + Vec3::new(angle.cos(), angle.sin(), 0.0) * radius
             })
             .collect();
-        let point = center + Vec3::new(rng.range(-0.3, 0.3), rng.range(-0.3, 0.3), 0.0) * radius;
+        let mixture: Vec<f32> = (0..count).map(|_| rng.range(0.1, 1.0)).collect();
+        let point = polygon
+            .iter()
+            .zip(&mixture)
+            .map(|(vertex, share)| *vertex * *share)
+            .sum::<Vec3>()
+            / mixture.iter().sum::<f32>();
         let mut weights = vec![0.0; count];
         mean_value_weights(&polygon, point, &mut weights);
         let rebuilt: Vec3 = polygon

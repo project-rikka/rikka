@@ -8,6 +8,8 @@ use rikka_spatial::{
     intersect_ray_triangle,
 };
 
+use rikka_test_property::{Source, check};
+
 use crate::support::{Rng, triangle_soup};
 
 fn bounds_of(triangles: &[[Vec3; 3]]) -> Vec<Aabb> {
@@ -44,45 +46,84 @@ fn cast(bvh: &Bvh, triangles: &[[Vec3; 3]], ray: &Ray, max_distance: f32) -> Opt
     .map(|hit| (hit.0, hit.1))
 }
 
+fn coordinate(source: &mut Source, extent: f32) -> f32 {
+    match source.chance(0.3) {
+        true => source.int(-4..=4i8) as f32 * extent / 4.0,
+        false => source.float(-extent..=extent),
+    }
+}
+
+fn point(source: &mut Source, extent: f32) -> Vec3 {
+    Vec3::new(
+        coordinate(source, extent),
+        coordinate(source, extent),
+        coordinate(source, extent),
+    )
+}
+
+#[derive(Debug)]
+struct Scene {
+    triangles: Vec<[Vec3; 3]>,
+    leaf: usize,
+    rays: Vec<(Vec3, Vec3, f32)>,
+}
+
+fn scene(source: &mut Source) -> Scene {
+    Scene {
+        triangles: source.vec(0..=160, |source| {
+            let center = point(source, 4.0);
+            [0; 3].map(|_| center + point(source, 0.5))
+        }),
+        leaf: source.int(1..=8),
+        rays: source.vec(1..=12, |source| {
+            let limit = match source.bool() {
+                true => source.float(0.0..=8.0),
+                false => f32::INFINITY,
+            };
+            (point(source, 6.0), point(source, 4.0), limit)
+        }),
+    }
+}
+
 #[test]
 fn ray_queries_match_brute_force() {
-    let mut rng = Rng::new(60);
-    let triangles = triangle_soup(&mut rng, 3_000, 4.0, 0.4);
-    let bvh = Bvh::new(&bounds_of(&triangles));
-    assert_eq!(bvh.len(), triangles.len());
-    for case in 0..2_000 {
-        let origin = rng.vec3(-6.0, 6.0);
-        let ray = Ray::new(origin, rng.vec3(-4.0, 4.0) - origin).unwrap();
-        let limit = if case % 3 == 0 { 3.0 } else { f32::INFINITY };
-        let expected = brute_ray(&triangles, &ray, limit);
-        let actual = cast(&bvh, &triangles, &ray, limit);
-        assert_eq!(
-            actual.map(|hit| hit.1),
-            expected.map(|hit| hit.1),
-            "case {case}"
-        );
-        let any = bvh.ray_cast_any(&ray, limit, |index, limit| {
-            intersect_ray_triangle(&ray, triangles[index as usize], limit, Culling::None).is_some()
-        });
-        assert_eq!(any, expected.is_some());
-        let mut candidates = Vec::new();
-        bvh.ray_cast_all(&ray, limit, |index| candidates.push(index));
-        let mut hit: Vec<u32> = candidates
-            .into_iter()
-            .filter(|&index| {
-                intersect_ray_triangle(&ray, triangles[index as usize], limit, Culling::None)
-                    .is_some()
-            })
-            .collect();
-        hit.sort_unstable();
-        let brute: Vec<u32> = (0..triangles.len() as u32)
-            .filter(|&index| {
-                intersect_ray_triangle(&ray, triangles[index as usize], limit, Culling::None)
-                    .is_some()
-            })
-            .collect();
-        assert_eq!(hit, brute);
-    }
+    check(scene, |scene| {
+        let triangles = &scene.triangles;
+        let bvh = Bvh::builder()
+            .max_leaf_size(scene.leaf)
+            .build(&bounds_of(triangles));
+        assert_eq!(bvh.len(), triangles.len());
+        for &(origin, target, limit) in &scene.rays {
+            if let Some(ray) = Ray::new(origin, target - origin) {
+                agrees_with_brute_force(&bvh, triangles, ray, limit);
+            }
+        }
+    });
+}
+
+fn agrees_with_brute_force(bvh: &Bvh, triangles: &[[Vec3; 3]], ray: Ray, limit: f32) {
+    let hits = |index: u32, limit: f32| {
+        intersect_ray_triangle(&ray, triangles[index as usize], limit, Culling::None).is_some()
+    };
+    let expected = brute_ray(triangles, &ray, limit);
+    let actual = cast(bvh, triangles, &ray, limit);
+    assert_eq!(
+        actual.map(|hit| hit.1),
+        expected.map(|hit| hit.1),
+        "{ray:?}"
+    );
+    assert_eq!(bvh.ray_cast_any(&ray, limit, hits), expected.is_some());
+    let mut candidates = Vec::new();
+    bvh.ray_cast_all(&ray, limit, |index| candidates.push(index));
+    let mut hit: Vec<u32> = candidates
+        .into_iter()
+        .filter(|&index| hits(index, limit))
+        .collect();
+    hit.sort_unstable();
+    let brute: Vec<u32> = (0..triangles.len() as u32)
+        .filter(|&index| hits(index, limit))
+        .collect();
+    assert_eq!(hit, brute);
 }
 
 #[test]

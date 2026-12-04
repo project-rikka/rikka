@@ -1,4 +1,7 @@
 use glam::{DVec3, Vec2, Vec3};
+use rikka_test_property::Source;
+
+const UNIT_STEPS: usize = 1 << 24;
 
 pub(crate) fn sign(value: f64) -> i32 {
     if value > 0.0 {
@@ -67,23 +70,15 @@ pub(crate) fn triangle_distance_reference(point: Vec3, triangle: [Vec3; 3]) -> f
     }
 }
 
-pub(crate) struct Rng(u64);
+pub(crate) struct Rng(Source);
 
 impl Rng {
     pub(crate) fn new(seed: u64) -> Self {
-        Self(seed ^ 0x9e37_79b9_7f4a_7c15)
-    }
-
-    pub(crate) fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut value = self.0;
-        value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        value ^ (value >> 31)
+        Self(Source::from_seed(seed))
     }
 
     pub(crate) fn unit(&mut self) -> f32 {
-        (self.next_u64() >> 40) as f32 / (1u64 << 24) as f32
+        self.0.below(UNIT_STEPS) as f32 / UNIT_STEPS as f32
     }
 
     pub(crate) fn range(&mut self, low: f32, high: f32) -> f32 {
@@ -91,7 +86,7 @@ impl Rng {
     }
 
     pub(crate) fn index(&mut self, count: usize) -> usize {
-        (self.next_u64() % count as u64) as usize
+        self.0.below(count)
     }
 
     pub(crate) fn vec3(&mut self, low: f32, high: f32) -> Vec3 {
