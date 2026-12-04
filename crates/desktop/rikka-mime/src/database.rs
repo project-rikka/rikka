@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -7,8 +8,12 @@ use crate::builtin;
 use crate::comment;
 use crate::glob::Globs;
 use crate::graph::Graph;
-use crate::magic::{Magic, SNIFF_BYTES};
+use crate::magic::{Magic, TEXT_BYTES};
 use crate::mime_type::MimeType;
+
+thread_local! {
+    static HEAD: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
 
 #[derive(Debug)]
 pub struct Database {
@@ -98,10 +103,12 @@ impl Database {
         if named.len() == 1 {
             return named.into_iter().next().unwrap_or_else(Self::unknown);
         }
-        match head(path) {
-            Some(head) => self.for_content(&head, &named),
-            None => named.into_iter().next().unwrap_or_else(Self::unknown),
-        }
+        HEAD.with_borrow_mut(
+            |buffer| match read_head(path, self.magic.sniff_bytes(), buffer) {
+                Ok(()) => self.for_content(buffer, &named),
+                Err(_) => named.into_iter().next().unwrap_or_else(Self::unknown),
+            },
+        )
     }
 
     #[must_use]
@@ -199,30 +206,14 @@ impl Reading {
     }
 }
 
-fn head(path: &Path) -> Option<Vec<u8>> {
-    let mut file = std::fs::File::open(path).ok()?;
-    let mut buffer = vec![0; SNIFF_BYTES];
-    let mut filled = 0;
-    loop {
-        match file.read(&mut buffer[filled..]) {
-            Ok(0) => break,
-            Ok(read) => {
-                filled += read;
-                if filled == buffer.len() {
-                    break;
-                }
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => return None,
-        }
-    }
-    buffer.truncate(filled);
-    Some(buffer)
+fn read_head(path: &Path, limit: usize, buffer: &mut Vec<u8>) -> std::io::Result<()> {
+    let file = std::fs::File::open(path)?;
+    buffer.clear();
+    buffer.reserve(limit);
+    file.take(limit as u64).read_to_end(buffer)?;
+    Ok(())
 }
 
 fn is_text(head: &[u8]) -> bool {
-    !head
-        .iter()
-        .take(SNIFF_BYTES.min(4096))
-        .any(|&byte| byte == 0)
+    !head.iter().take(TEXT_BYTES).any(|&byte| byte == 0)
 }
