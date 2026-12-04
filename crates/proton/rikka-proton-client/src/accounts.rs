@@ -195,18 +195,6 @@ impl Accounts {
             .map_or(AccountState::Removed, |account| account.state)
     }
 
-    pub async fn set_primary(&self, user: &UserId) -> Result<()> {
-        let list = {
-            let mut registry = self.registry();
-            if !registry.list.is_ready(user) {
-                return Err(Error::NoSuchAccount(user.clone()));
-            }
-            registry.list.primary = Some(user.clone());
-            registry.list.clone()
-        };
-        self.persist(list).await
-    }
-
     pub fn signing_in(&self) -> Result<Proton> {
         let account = self.inner.base.account();
         let api = account
