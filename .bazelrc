@@ -85,10 +85,8 @@ common:installer --@rules_rust//rust/settings:codegen_units=1
 common:installer --@rules_rust//rust/settings:extra_rustc_flag=-Copt-level=z
 
 common:bench -c opt
-common:bench --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-cpu=x86-64-v3
 common:bench --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=line-tables-only
 common:bench --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=none
-common:bench --copt=-march=x86-64-v3
 common:bench --copt=-fno-stack-protector
 common:bench --copt=-fomit-frame-pointer
 
