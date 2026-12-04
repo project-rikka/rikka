@@ -17,6 +17,7 @@ use crate::dmabuf::DmabufState;
 use crate::ids::{BlockerId, SurfaceId};
 use crate::protocol::objects::ProtocolObjects;
 use crate::role::{RoleError, RoleHooks, RoleSlot};
+use crate::shm::ShmFormat;
 use crate::state::Update;
 use crate::surface::Surface;
 use crate::syncobj::SyncobjDevice;
@@ -74,7 +75,9 @@ impl Surfaces {
     pub fn set_shm_formats(&mut self, formats: impl IntoIterator<Item = Fourcc>) {
         let mut chosen = REQUIRED_SHM_FORMATS.to_vec();
         for format in formats {
-            if !chosen.contains(&format) {
+            if ShmFormat::new(format).is_none() {
+                tracing::warn!("not advertising shm format {format:?}: its pixel size is unknown");
+            } else if !chosen.contains(&format) {
                 chosen.push(format);
             }
         }

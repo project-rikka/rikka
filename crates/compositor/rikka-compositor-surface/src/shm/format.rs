@@ -19,7 +19,22 @@ pub(crate) fn from_wire(value: u32) -> Fourcc {
     }
 }
 
-pub(crate) fn bytes_per_pixel(format: Fourcc) -> Option<usize> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ShmFormat {
+    pub(crate) fourcc: Fourcc,
+    pub(crate) bytes_per_pixel: usize,
+}
+
+impl ShmFormat {
+    pub(crate) fn new(fourcc: Fourcc) -> Option<Self> {
+        bytes_per_pixel(fourcc).map(|bytes_per_pixel| Self {
+            fourcc,
+            bytes_per_pixel,
+        })
+    }
+}
+
+fn bytes_per_pixel(format: Fourcc) -> Option<usize> {
     Some(match format {
         Fourcc::C8 | Fourcc::R8 | Fourcc::RGB332 | Fourcc::BGR233 => 1,
         Fourcc::ARGB4444

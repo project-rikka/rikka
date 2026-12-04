@@ -2,13 +2,12 @@ use rikka_compositor_geometry::Size;
 use rikka_compositor_protocols::wl_buffer::{self, WlBuffer};
 use rikka_compositor_protocols::wl_shm::{self, WlShm};
 use rikka_compositor_protocols::wl_shm_pool::{self, WlShmPool};
-use rikka_compositor_types::Fourcc;
 use rikka_wayland_wire::Resource;
 
 use crate::buffer::{ShmLayout, Storage};
 use crate::host::SurfaceHost;
 use crate::ids::{BufferId, PoolId};
-use crate::shm::{GrowError, bytes_per_pixel, from_wire, to_wire};
+use crate::shm::{GrowError, ShmFormat, from_wire, to_wire};
 
 pub(crate) fn bound<S: SurfaceHost>(state: &mut S, shm: WlShm) {
     for format in state.surfaces().shm_formats() {
@@ -56,7 +55,8 @@ pub(crate) fn pool<S: SurfaceHost>(state: &mut S, pool: WlShmPool, request: wl_s
             let format = format
                 .ok()
                 .map(|format| from_wire(u32::from(format)))
-                .filter(|format| surfaces.shm_formats().contains(format));
+                .filter(|format| surfaces.shm_formats().contains(format))
+                .and_then(ShmFormat::new);
             let Some(format) = format else {
                 pool.post_error(wl_shm_pool::Error::InvalidFormat);
                 return;
@@ -120,19 +120,19 @@ fn layout(
     width: i32,
     height: i32,
     stride: i32,
-    format: Fourcc,
+    format: ShmFormat,
     pool_len: usize,
 ) -> Option<ShmLayout> {
     let offset = usize::try_from(offset).ok()?;
     let width = usize::try_from(width).ok().filter(|width| *width > 0)?;
     let height = usize::try_from(height).ok().filter(|height| *height > 0)?;
     let stride = usize::try_from(stride).ok()?;
-    let row = width.checked_mul(bytes_per_pixel(format).unwrap_or(1))?;
+    let row = width.checked_mul(format.bytes_per_pixel)?;
     let end = stride.checked_mul(height)?.checked_add(offset)?;
     (stride >= row && end <= pool_len).then_some(ShmLayout {
         pool,
         offset,
         stride,
-        format,
+        format: format.fourcc,
     })
 }
