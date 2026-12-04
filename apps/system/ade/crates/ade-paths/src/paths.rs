@@ -7,20 +7,7 @@ use crate::walk;
 
 #[derive(Debug, Default)]
 pub struct Paths {
-    entries: Vec<Entry>,
-}
-
-#[derive(Debug)]
-struct Entry {
-    path: String,
-    haystack: Haystack,
-}
-
-impl Entry {
-    fn new(path: String) -> Entry {
-        let haystack = Haystack::new(&path);
-        Entry { path, haystack }
-    }
+    paths: Vec<String>,
 }
 
 impl Paths {
@@ -30,19 +17,17 @@ impl Paths {
         if truncated {
             tracing::info!(path = %root.display(), limit = walk::MOST, "path listing truncated");
         }
-        Paths::listed(paths)
+        Paths { paths }
     }
 
     #[must_use]
     pub fn listed(paths: Vec<String>) -> Paths {
-        Paths {
-            entries: paths.into_iter().map(Entry::new).collect(),
-        }
+        Paths { paths }
     }
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.paths.is_empty()
     }
 
     #[must_use]
@@ -50,7 +35,7 @@ impl Paths {
         let needle = Needle::with_smart_case(query);
         self.ranked(&needle, most, |_| true)
             .into_iter()
-            .map(|entry| PathMatch::new(&entry.path))
+            .map(PathMatch::new)
             .collect()
     }
 
@@ -60,22 +45,26 @@ impl Paths {
         let mut positions = Vec::new();
         self.ranked(&needle, most, |path| !path.ends_with('/'))
             .into_iter()
-            .map(|entry| {
-                let _ = needle.positions(&entry.haystack, &mut positions);
-                PathMatch::picked(&entry.path, &positions)
+            .map(|path| {
+                let _ = needle.positions(&Haystack::new(path), &mut positions);
+                PathMatch::picked(path, &positions)
             })
             .collect()
     }
 
-    fn ranked(&self, needle: &Needle, most: usize, keep: impl Fn(&str) -> bool) -> Vec<&Entry> {
-        let candidates = self.entries.iter().filter(|entry| keep(&entry.path));
+    fn ranked(&self, needle: &Needle, most: usize, keep: impl Fn(&str) -> bool) -> Vec<&str> {
+        let candidates = self
+            .paths
+            .iter()
+            .map(String::as_str)
+            .filter(|path| keep(path));
         if needle.is_empty() {
             return candidates.take(most).collect();
         }
-        let scored = candidates.filter_map(|entry| Some((needle.find(&entry.haystack)?, entry)));
+        let scored = candidates.filter_map(|path| Some((needle.score(path)?, path)));
         best(scored, most)
             .into_iter()
-            .map(|(_, entry)| entry)
+            .map(|(_, path)| path)
             .collect()
     }
 }
