@@ -1,0 +1,5 @@
+REGEDIT4
+
+[HKEY_CURRENT_USER\Software\Rikka]
+"Name"="café crème brûlée à la française"
+"Ansi"=hex(2):41,42,00

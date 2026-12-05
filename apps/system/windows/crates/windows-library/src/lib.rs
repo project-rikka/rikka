@@ -1,0 +1,25 @@
+mod app;
+mod command_line;
+mod desktop;
+mod detection;
+mod environment;
+mod error;
+mod fields;
+mod icons;
+mod id;
+mod library;
+mod preferences;
+mod rules;
+mod snapshot;
+
+pub use app::{App, Kind, Origin, Target};
+pub use command_line::{join_command_line, split_command_line};
+pub use desktop::DesktopEntries;
+pub use detection::{Candidate, Detection, Skipped};
+pub use error::{Error, Result};
+pub use icons::{IconSource, Icons};
+pub use id::AppId;
+pub use library::Library;
+pub use preferences::{PreferenceStore, Preferences, PrefixPolicy};
+pub use rules::Rejection;
+pub use snapshot::Snapshot;

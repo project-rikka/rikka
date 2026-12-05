@@ -1,0 +1,9 @@
+mod command_line;
+mod desktop;
+mod detection;
+mod icons;
+mod library;
+mod preferences;
+mod rejections;
+mod snapshot;
+mod support;

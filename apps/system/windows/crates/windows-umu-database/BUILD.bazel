@@ -1,0 +1,28 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "windows-umu-database",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/windows:__subpackages__",
+    ],
+    deps = [
+        "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-fuzzy",
+        "//crates/foundation/rikka-net",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":windows-umu-database",
+        "//apps/system/windows/crates/windows-test-server",
+        "@crates//:tempfile",
+    ],
+)

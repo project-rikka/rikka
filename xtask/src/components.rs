@@ -196,6 +196,19 @@ pub(crate) const COMPONENTS: &[Component] = &[
         &[icon("rikka-launcher", "sports_esports")],
     )
     .on_windows("//apps/general/launcher:rikka-launcher_windows_zip"),
+    application(
+        "windows",
+        Offer::Offered,
+        &[named(
+            "//apps/system/windows:rikka-windows",
+            "rikka-windows",
+        )],
+        &[data_file(
+            "apps/system/windows/rikka-windows.desktop",
+            APPLICATIONS_DIRECTORY,
+        )],
+        &[icon("rikka-windows", "window")],
+    ),
     REMOTE,
     REPLAY,
     SDK,

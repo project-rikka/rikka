@@ -1,0 +1,16 @@
+WINE REGISTRY Version 2
+;; All keys relative to \\User\\S-1-5-21-0-0-0-1000
+
+#arch=win64
+
+[Control Panel\\Desktop] 1700000000
+#time=1da1747c66d0000
+"LogPixels"=dword:00000060
+
+[Software\\Wine] 1700000000
+#time=1da1747c66d0000
+"Version"="win7"
+
+[Software\\Wine\\DllOverrides] 1700000000
+#time=1da1747c66d0000
+"dxgi"="native"

@@ -1,0 +1,21 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "windows-pe",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/windows:__subpackages__",
+    ],
+    deps = [
+        "//crates/graphics/rikka-image",
+        "@crates//:thiserror",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":windows-pe",
+        "//crates/graphics/rikka-image",
+    ],
+)

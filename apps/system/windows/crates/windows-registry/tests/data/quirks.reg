@@ -1,0 +1,21 @@
+WINE REGISTRY Version 2
+;; All keys relative to \\Machine
+;; hand edited
+
+#arch=win64
+
+[Software\\Old]
+"Plain"="kept"
+; between values
+  "Indented" = dword:1
+
+[Software\\Quirky] 1600000000
+#time=1d6a9e4f2c3b000
+#class="Rikka"
+"Hex"=hex:01, 02 ,03,\
+    04
+"Raw"="café"
+"Target"="before"
+
+[Software\\Tail] 1600000000
+"Last"=dword:00000002

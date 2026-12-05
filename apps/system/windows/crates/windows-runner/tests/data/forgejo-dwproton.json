@@ -1,0 +1,50 @@
+[
+  {
+    "tag_name": "dwproton-11.0-18",
+    "name": "dwproton-11.0-18",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-12-01T02:48:21Z",
+    "assets": [
+      {
+        "name": "dwproton-11.0-18-x86_64.sha512sum",
+        "size": 161,
+        "browser_download_url": "{origin}/download/dwproton-11.0-18/dwproton-11.0-18-x86_64.sha512sum"
+      },
+      {
+        "name": "dwproton-11.0-18-x86_64.tar.xz",
+        "size": 342163436,
+        "browser_download_url": "{origin}/download/dwproton-11.0-18/dwproton-11.0-18-x86_64.tar.xz"
+      },
+      {
+        "name": "dwproton-11.0-18-x86_64.tar.xz.torrent",
+        "size": 68467,
+        "browser_download_url": "{origin}/download/dwproton-11.0-18/dwproton-11.0-18-x86_64.tar.xz.torrent"
+      }
+    ]
+  },
+  {
+    "tag_name": "dwproton-11.0-17",
+    "name": "dwproton-11.0-17",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-11-13T15:12:19Z",
+    "assets": [
+      {
+        "name": "dwproton-11.0-17-x86_64.sha512sum",
+        "size": 161,
+        "browser_download_url": "{origin}/download/dwproton-11.0-17/dwproton-11.0-17-x86_64.sha512sum"
+      },
+      {
+        "name": "dwproton-11.0-17-x86_64.tar.xz",
+        "size": 342043716,
+        "browser_download_url": "{origin}/download/dwproton-11.0-17/dwproton-11.0-17-x86_64.tar.xz"
+      },
+      {
+        "name": "dwproton-11.0-17-x86_64.tar.xz.torrent",
+        "size": 68415,
+        "browser_download_url": "{origin}/download/dwproton-11.0-17/dwproton-11.0-17-x86_64.tar.xz.torrent"
+      }
+    ]
+  }
+]

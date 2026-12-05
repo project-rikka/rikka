@@ -187,6 +187,15 @@ pub(crate) const SHARED: &[Shared] = &[
         found_by: "RIKKA_MINECRAFT_PATH",
         into: "lib/rikka-minecraft",
     },
+    Shared {
+        name: "windows-host",
+        library: "//apps/system/windows/crates/windows-launch",
+        provision: Provision::Flake {
+            variable: "RIKKA_WINDOWS_HOST",
+        },
+        found_by: "RIKKA_WINDOWS_HOST_PATH",
+        into: "lib/rikka-windows-host",
+    },
 ];
 
 #[derive(Clone, Copy, Debug)]

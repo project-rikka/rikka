@@ -1,0 +1,68 @@
+[
+  {
+    "tag_name": "GE-Proton11-16",
+    "name": "GE-Proton11-16 Released",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-12-01T01:15:25Z",
+    "assets": [
+      {
+        "name": "GE-Proton11-16-aarch64.sha512sum",
+        "size": 160,
+        "browser_download_url": "{origin}/download/GE-Proton11-16/GE-Proton11-16-aarch64.sha512sum",
+        "digest": "sha256:42f1abe7d7ec773088f6acf9e4a21f5b566addce124f8edaeec44ef04f0acffe"
+      },
+      {
+        "name": "GE-Proton11-16-aarch64.tar.gz",
+        "size": 682489250,
+        "browser_download_url": "{origin}/download/GE-Proton11-16/GE-Proton11-16-aarch64.tar.gz",
+        "digest": "sha256:1e775fa903e002382917c9a05ca6d396b6d32770a5c2bb5b4457883063f3b032"
+      },
+      {
+        "name": "GE-Proton11-16-x86_64.sha512sum",
+        "size": 159,
+        "browser_download_url": "{origin}/download/GE-Proton11-16/GE-Proton11-16-x86_64.sha512sum",
+        "digest": "sha256:ec7c76551162d75ad08be0fee2c2a78cc711e0ee861fa1f0ea4003546291581d"
+      },
+      {
+        "name": "GE-Proton11-16-x86_64.tar.gz",
+        "size": 598727793,
+        "browser_download_url": "{origin}/download/GE-Proton11-16/GE-Proton11-16-x86_64.tar.gz",
+        "digest": "sha256:dc417e33fe61216e69bae03bea13cc0dba6296909c4ebfd8b165ce62f01cdf6d"
+      }
+    ]
+  },
+  {
+    "tag_name": "GE-Proton10-4",
+    "name": "GE-Proton10-4 Released",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2025-06-02T02:51:35Z",
+    "assets": [
+      {
+        "name": "GE-Proton10-4.sha512sum",
+        "size": 151,
+        "browser_download_url": "{origin}/download/GE-Proton10-4/GE-Proton10-4.sha512sum",
+        "digest": "sha256:4eae7102a71530103361cca43de5a9b5470278d6a3db1919b88668b72f4e66b7"
+      },
+      {
+        "name": "GE-Proton10-4.tar.gz",
+        "size": 501926049,
+        "browser_download_url": "{origin}/download/GE-Proton10-4/GE-Proton10-4.tar.gz",
+        "digest": "sha256:13cbc2d3c18b3c117d439911db10e5d9d0ffb2f5fd28c27ce0cd9fa5cd4d278a"
+      },
+      {
+        "name": "GE-Proton10-4.tar.zst",
+        "size": 475999157,
+        "browser_download_url": "{origin}/download/GE-Proton10-4/GE-Proton10-4.tar.zst",
+        "digest": "sha256:ad48f915606c49bd46945df8ee62c868f9221fdefec61b6cf3ac90ec36468370"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 265,
+        "browser_download_url": "{origin}/download/GE-Proton10-4/SHA256SUMS",
+        "digest": "sha256:c167921c2da885a1abcaec6a4ae3ea7e9f9b6150cda3d05a8ba68d359f9110c4"
+      }
+    ]
+  }
+]

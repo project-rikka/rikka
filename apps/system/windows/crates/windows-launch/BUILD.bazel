@@ -1,0 +1,41 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "windows-launch",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/windows:__subpackages__",
+    ],
+    deps = [
+        "//apps/system/windows/crates/windows-prefix",
+        "//apps/system/windows/crates/windows-runner",
+        "//apps/system/windows/crates/windows-runtime",
+        "//apps/system/windows/crates/windows-settings",
+        "//apps/system/windows/crates/windows-umu-database",
+        "//apps/system/windows/crates/windows-vdf",
+        "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-file-format",
+        "//crates/foundation/rikka-shipped",
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-watch",
+        "//crates/graphics/rikka-gpu-drivers",
+        "@crates//:jiff",
+        "@crates//:rustix",
+        "@crates//:serde",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":windows-launch",
+        "//apps/system/windows/crates/windows-prefix",
+        "//apps/system/windows/crates/windows-runner",
+        "//apps/system/windows/crates/windows-runtime",
+        "//apps/system/windows/crates/windows-settings",
+        "@crates//:rustix",
+        "@crates//:tempfile",
+    ],
+)

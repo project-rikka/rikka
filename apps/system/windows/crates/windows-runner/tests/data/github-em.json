@@ -1,0 +1,44 @@
+[
+  {
+    "tag_name": "EM-10.0-37-HDR",
+    "name": "Proton-EM 10.0-37 HDR",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-04-11T18:58:28Z",
+    "assets": [
+      {
+        "name": "proton-EM-10.0-37-HDR.sha256sum",
+        "size": 95,
+        "browser_download_url": "{origin}/download/EM-10.0-37-HDR/proton-EM-10.0-37-HDR.sha256sum",
+        "digest": "sha256:ce0e83f8d3a866307792de7d441a0e09c2e6ff773fe7aa0fd79d34c793d9cdc2"
+      },
+      {
+        "name": "proton-EM-10.0-37-HDR.tar.xz",
+        "size": 343702836,
+        "browser_download_url": "{origin}/download/EM-10.0-37-HDR/proton-EM-10.0-37-HDR.tar.xz",
+        "digest": "sha256:5bfd81ceb423b365b547803d434fd5157defeae51160bbf6657265bc4340586d"
+      }
+    ]
+  },
+  {
+    "tag_name": "EM-10.0-35-HDRTEST",
+    "name": "Proton-EM 10.0-35 HDR TEST",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-03-14T01:58:59Z",
+    "assets": [
+      {
+        "name": "proton-EM-10.0-35-HDRTEST.sha256sum",
+        "size": 99,
+        "browser_download_url": "{origin}/download/EM-10.0-35-HDRTEST/proton-EM-10.0-35-HDRTEST.sha256sum",
+        "digest": "sha256:674605bacc72270d155a9e1f5cc980d71bc6ae655e145fbff01a80b352772707"
+      },
+      {
+        "name": "proton-EM-10.0-35-HDRTEST.tar.xz",
+        "size": 396149340,
+        "browser_download_url": "{origin}/download/EM-10.0-35-HDRTEST/proton-EM-10.0-35-HDRTEST.tar.xz",
+        "digest": "sha256:c690cf906d2a5b53460fa19ca9458ac29ea7ad0eb5df565fd42766d550c06ff5"
+      }
+    ]
+  }
+]

@@ -1,0 +1,75 @@
+TITLE,STORE,CODENAME,UMU_ID,COMMON ACRONYM (Optional),NOTE (Optional),EXE_STRINGS (Optional)
+Age of Wonders,gog,1207658883,umu-61500,aow,,
+Age of Wonders,humble,ageofwonders,umu-61500,aow,,
+Borderlands 3,egs,Catnip,umu-397540,bl3,,
+Dark and Darker,none,none,umu-2016590,dad,Standalone Dark and Darker installer,
+Grand Theft Auto V,egs,9d2d0eb64d5c44529cece33fe2a46482,umu-271590,gtav,,
+Grand Theft Auto V,none,none,umu-271590,gtav,Standalone Rockstar installer,
+Genshin Impact,egs,41869934302e4b8cafac2d3c0e7c293d,umu-7d690c122fde4c60bed85405f343ad10,,,
+Genshin Impact,none,playpc,umu-genshin,,Play Store PC,
+Genshin Impact,none,none,umu-genshin,,Standalone PC installer,
+Red Dead Redemption 2,egs,Heather,umu-1174180,rdr2,,
+Red Dead Redemption 2,none,none,umu-1174180,rdr2,Standalone Rockstar installer,
+Horizon Zero Dawn™ Complete Edition,gog,1209025141,umu-1151640,,,
+Horizon Zero Dawn™ Complete Edition,egs,Grunion,umu-1151640,,,
+Alien Breed: Impact,gog,1905791638,umu-22610,,,
+Alien Breed 2: Assault,gog,1786995757,umu-22650,,,
+Alien Breed 3: Descent,gog,1743464065,umu-22670,,,
+Model 2 Emulator,none,none,umu-model2,,https://segaretro.org/Model_2_Emulator,
+Warframe,egs,398965b67f314d31b0683b8ea11c93a4,umu-230410,,,
+Warframe,none,none,umu-230410,,Standalone installer,
+Tony Hawk's™ Pro Skater™ 1 + 2,egs,Guppy,umu-2395210,,,
+Baldur's Gate 3,gog,1456460669,umu-1086940,bg3,,
+Cyberpunk 2077,egs,Ginger,umu-1091500,,,
+Cyberpunk 2077,gog,1423049311,umu-1091500,,,
+The Last of Us™ Part I,egs,7e988ba04889404197fdf06c994326ed,umu-1888930,tlou,,
+Star Citizen,none,none,umu-starcitizen,sc,Requires EAC workaround: https://starcitizen-lug.github.io,
+Trackmania Starter Access,egs,Pigeon,umu-2225070,tm,"also known as 'Trackmania (2020)', not to be confused with 'TrackMania (2003)'",
+Trackmania,ubisoft,5595,umu-2225070,tm,"also known as 'Trackmania (2020)', not to be confused with 'TrackMania (2003)'",
+Rocket League®,egs,Sugar,umu-252950,rl,,
+"Warhammer 40,000: Space Marine",gog,1668484481,umu-55150,,,
+The Elder Scrolls V: Skyrim Special Edition,gog,1711230643,umu-489830,,,
+GWENT: The Witcher Card Game,gog,1971477531,umu-1284410,,,
+Fallout 3: Game of the Year Edition,gog,1454315831,umu-22370,,,
+Fallout 3: Game of the Year Edition,egs,adeae8bbfc94427db57c7dfecce3f1d4,umu-22370,,,
+The Witcher 2: Assassins of Kings Enhanced Edition,gog,1207658930,umu-20920,,,
+Beyond Good & Evil™,gog,1207658746,umu-15130,,,
+Chicken Assassin,amazon,45968b2c-5597-4a94-b3a8-e18b77b8fb49,umu-489610,,,
+"I, Hope",amazon,556a4404-a3f6-4ac4-8e0a-c1b4e9787255,umu-448960,,,
+"Dear, Esther",amazon,5e53587b-3bad-456d-bd73-b7e8b2f62423,umu-520720,,,
+Deponia Doomsday,amazon,a99efc99-c9a5-46ad-84b9-ef55e1871d01,umu-421050,,,
+Baldur's Gate: Enhanced Edition,amazon,amzn1.adg.product.5d35cae7-39d1-4e53-ba92-36004c4a5211,umu-228280,,,
+Baldur's Gate II: Enhanced Edition,amazon,amzn1.adg.product.852e8b11-4233-42dc-be63-89f2ea9ce78f,umu-257350,,,
+"Cook, Serve, Delicious! 3?!",amazon,amzn1.adg.product.532703ea-5b40-42c1-85ce-bb5748d46761,umu-1000030,,,
+Assassin's Creed: Valhalla,ubisoft,13504,umu-2208920,,,
+Deponia Doomsday,zoomplatform,fab52fe5-a639-48e9-806d-b92e22ab3923,umu-421050,,,
+Oddworld: Stranger's Wrath HD,zoomplatform,dcabd2be-5c6b-4364-bed7-154cb4b19f9e,umu-15750,,,
+Resident Evil 2,gog,1534123252,umu-1534123252,,original game from 1999,
+Fallout 4,gog,1998527297,umu-377160,,,
+Fallout 4,egs,61d52ce4d09d41e48800c22784d13ae8,umu-377160,,,
+The Elder Scrolls V: Skyrim Special Edition,egs,ac82db5035584c7f8a2c548d98c86b2c,umu-489830,,,
+Baldur's Gate: Enhanced Edition,gog,1207666353,umu-228280,bg,,
+Baldur's Gate II: Enhanced Edition,gog,1207666373,umu-257350,bg2,,
+Fallout: New Vegas Ultimate Edition,gog,1454587428,umu-22380,FNV,,
+Fallout: New Vegas,egs,5daeb974a22a435988892319b3a4f476,umu-22380,FNV,,
+PKHeX,none,none,umu-pkhex,,Pokemon Save Editor,
+DOOM (2016),gog,1390579243,umu-379720,,DRM free release of DOOM (2016),
+Assassin's Creed: Syndicate,ubisoft,1875,umu-368500,,,
+Duet Night Abyss,egs,58c7aa4f48be44f3b40f5f78f62c84b7,umu-3950020,,,Duet Night Abyss/EMLauncher.exe
+Heroes of Newerth: Reborn,none,none,umu-heroesofnewerthreborn,,Standalone installer,Juvio/bin/juvio.exe
+Fallen Enchantress: Legendary Heroes,gog,1445591825,umu-1445591825,,,FE Legendary Heroes/LegendaryHeroes.exe
+Duet Night Abyss,none,none,umu-3950020,,Standalone Installer,Duet Night Abyss/EMLauncher.exe
+Assassins Creed I,egs,0b9d1072cd674b8b91c8e25e9d695ed9,umu-15100,,,AssassinsCreedI/UplayLaunch.exe
+Oddworld: Stranger's Wrath HD,gog,1207658950,umu-15750,,,Strangers Wrath HD/Launcher.exe
+Zero Zone,none,none,umu-zerozone,,Zero Zone (1998) by Cryo Interactive Entertainment,ZeroZone.exe
+Need for Speed: Underground 2,none,none,umu-nfsu2,nfsu2,Need for Speed: Underground 2 (PC CD),speed2.exe
+Alan Wake 2,egs,dc9d2e595d0e4650b35d659f90d41059,umu-93f2a8c3547846eda966cb3c152a026e,,,
+Alan Wake 2,none,dc9d2e595d0e4650b35d659f90d41059,umu-93f2a8c3547846eda966cb3c152a026e,,standalone,AlanWake2.exe
+"The ""Quoted"" Game: Director's Cut",gog,1000000001,umu-quotedgame,tqg,"Says ""hello"", then leaves",
+Multi Line Notes,none,none,umu-multiline,,"first line
+second line",
+Unknown Store Game,newstore,abc-123,umu-4242,, ,
+Tab	Name,steam,4242,umu-4242,,,Games\Tab Name\tab.exe
+Broken Row,gog
+,gog,1,umu-1,,,
+

@@ -1,0 +1,8 @@
+WINE REGISTRY Version 2
+;; All keys relative to \\User\\.Default
+
+#arch=win64
+
+[Control Panel\\Desktop] 1700000000
+#time=1da1747c66d0000
+"LogPixels"=dword:00000060

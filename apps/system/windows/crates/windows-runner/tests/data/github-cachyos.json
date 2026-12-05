@@ -1,0 +1,116 @@
+[
+  {
+    "tag_name": "cachyos-11.0-20261203-nightly",
+    "name": "Snapshot 11.0-20261203-nightly",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-12-05T12:45:05Z",
+    "assets": [
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-arm64.sha512sum",
+        "size": 191,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-arm64.sha512sum",
+        "digest": "sha256:d72d135db407699e39fd2ec275bbb8c6fce25a3907b05d9e404aea1feb56fa62"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-arm64.tar.xz",
+        "size": 364328548,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-arm64.tar.xz",
+        "digest": "sha256:733e051f4ef78b1639229f06ae74cc1cd883b6ff33e46d0bb673f4a0695b02ed"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64-llvm.sha512sum",
+        "size": 197,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64-llvm.sha512sum",
+        "digest": "sha256:c7f35e2cdc3ea51474b18584f1ce552f3697d003ef12969d13b8a1035e019b32"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64-llvm.tar.xz",
+        "size": 299219308,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64-llvm.tar.xz",
+        "digest": "sha256:eb2bee19bf1883a2b035a1fe33016fef7fb6cce72e43c2bd74c1a32008490d11"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64.sha512sum",
+        "size": 192,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64.sha512sum",
+        "digest": "sha256:12e1faf06d585873fb868fd5d9d977294aea2940f3ab5b914f792d839dfa5594"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64.tar.xz",
+        "size": 352897432,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64.tar.xz",
+        "digest": "sha256:4612885bd1c537f680c9795375d21b4aad69d56dd099f0285ef3707f66c46586"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64_v3-llvm.sha512sum",
+        "size": 200,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64_v3-llvm.sha512sum",
+        "digest": "sha256:ee66af232652fce180623d63b8e2ab86f575d1108709aa0067cfbc4aaeec6e65"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64_v3-llvm.tar.xz",
+        "size": 299902872,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64_v3-llvm.tar.xz",
+        "digest": "sha256:81ad03e6b76deb6e0d96fcffffeb1edf54178bd540d2a44361f453c65f189740"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64_v3.sha512sum",
+        "size": 195,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64_v3.sha512sum",
+        "digest": "sha256:e22bdd36f19cafc67decf805165264e08ed7a3808b9b424679254be9c0c29b30"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64_v3.tar.xz",
+        "size": 359165508,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-231-g95868e3f-x86_64_v3.tar.xz",
+        "digest": "sha256:62b829dd618f0c8b522dcdbfc13c5302e486679dbb5db693c4b66835d9b87062"
+      }
+    ]
+  },
+  {
+    "tag_name": "cachyos-11.0-20261015-slr",
+    "name": "Version 11.0-20261015",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-20T21:21:40Z",
+    "assets": [
+      {
+        "name": "proton-cachyos-11.0-20261015-slr-arm64.sha512sum",
+        "size": 176,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261015-slr/proton-cachyos-11.0-20261015-slr-arm64.sha512sum",
+        "digest": "sha256:4cb839213bc07bca8f9881bb140e12c5b398be0ccdf6aad4c67e62516c1d6ddc"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261015-slr-arm64.tar.xz",
+        "size": 367630532,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261015-slr/proton-cachyos-11.0-20261015-slr-arm64.tar.xz",
+        "digest": "sha256:c2849f62026a494bf6a43a36b35a63b3b796d480d141eea125d117b40f0f4107"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261015-slr-x86_64.sha512sum",
+        "size": 177,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261015-slr/proton-cachyos-11.0-20261015-slr-x86_64.sha512sum",
+        "digest": "sha256:9d6d0756f8e9fa5485e6039a73fedfb9665fa98be52a499082cb23d930a3e495"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261015-slr-x86_64.tar.xz",
+        "size": 347335620,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261015-slr/proton-cachyos-11.0-20261015-slr-x86_64.tar.xz",
+        "digest": "sha256:35e16eab636724e3ed7aa8e2dbc33eb8e102e0c63bbc28b5a39af544c75d5bd3"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261015-slr-x86_64_v3.sha512sum",
+        "size": 180,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261015-slr/proton-cachyos-11.0-20261015-slr-x86_64_v3.sha512sum",
+        "digest": "sha256:b55c0d706310582a40e539b7d3b177e21fa71cfe47ab2ae78ed2113fff5999c6"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261015-slr-x86_64_v3.tar.xz",
+        "size": 341465288,
+        "browser_download_url": "{origin}/download/cachyos-11.0-20261015-slr/proton-cachyos-11.0-20261015-slr-x86_64_v3.tar.xz",
+        "digest": "sha256:4f125bd7d2c724dc7d2d0553ca42f18c67022a6006e8629fe7f78d160a9ebdfb"
+      }
+    ]
+  }
+]

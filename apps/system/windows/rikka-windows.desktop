@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Windows Apps
+Name[ja]=Windows アプリ
+Name[zh_CN]=Windows 应用
+GenericName=Windows Compatibility
+GenericName[ja]=Windows 互換レイヤー
+GenericName[zh_CN]=Windows 兼容层
+Comment=Install and play Windows apps and games with Proton
+Comment[ja]=Proton で Windows のアプリやゲームをインストールして遊びます
+Comment[zh_CN]=使用 Proton 安装并运行 Windows 应用和游戏
+Exec=rikka-windows %f
+Icon=applications-games
+Terminal=false
+Categories=Game;Utility;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/x-ms-shortcut;
+Keywords=windows;proton;wine;exe;msi;game;steam;
+Keywords[ja]=ウィンドウズ;proton;wine;exe;msi;ゲーム;
+Keywords[zh_CN]=windows;proton;wine;exe;msi;游戏;
+StartupNotify=true

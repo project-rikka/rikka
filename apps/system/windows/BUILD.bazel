@@ -1,0 +1,30 @@
+load("//bazel/rust:defs.bzl", "rikka_binary")
+
+rikka_binary(
+    name = "rikka-windows",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//apps/system/windows/crates/windows-deps",
+        "//apps/system/windows/crates/windows-files",
+        "//apps/system/windows/crates/windows-launch",
+        "//apps/system/windows/crates/windows-library",
+        "//apps/system/windows/crates/windows-pe",
+        "//apps/system/windows/crates/windows-prefix",
+        "//apps/system/windows/crates/windows-runner",
+        "//apps/system/windows/crates/windows-runtime",
+        "//apps/system/windows/crates/windows-settings",
+        "//apps/system/windows/crates/windows-system",
+        "//apps/system/windows/crates/windows-umu-database",
+        "//crates/desktop/rikka-dialog",
+        "//crates/desktop/rikka-open",
+        "//crates/foundation/rikka-i18n",
+        "//crates/foundation/rikka-sync",
+        "//crates/nix/rikka-nix",
+        "//crates/ui/rikka-app",
+        "//crates/ui/rikka-ui",
+        "//crates/ui/rikka-widgets",
+        "@crates//:jiff",
+        "@crates//:rustix",
+        "@crates//:tracing",
+    ],
+)

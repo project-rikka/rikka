@@ -1,0 +1,29 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "windows-prefix",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/windows:__subpackages__",
+    ],
+    deps = [
+        "//apps/system/windows/crates/windows-files",
+        "//apps/system/windows/crates/windows-registry",
+        "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-file-format",
+        "@crates//:jiff",
+        "@crates//:rand",
+        "@crates//:serde",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":windows-prefix",
+        "//apps/system/windows/crates/windows-registry",
+        "@crates//:tempfile",
+    ],
+)

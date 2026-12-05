@@ -1,0 +1,20 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "windows-test-server",
+    testonly = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/windows:__subpackages__",
+    ],
+    deps = [
+        "//crates/foundation/rikka-net",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":windows-test-server",
+    ],
+)

@@ -1,0 +1,23 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "windows-system",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/windows:__subpackages__",
+    ],
+    deps = [
+        "//crates/nix/rikka-nix",
+        "@crates//:thiserror",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":windows-system",
+        "//crates/nix/rikka-nix",
+        "//crates/nix/rikka-test-nixfmt",
+        "@crates//:tempfile",
+    ],
+)

@@ -1,0 +1,33 @@
+WINE REGISTRY Version 2
+;; All keys relative to \\User\\S-1-5-21-0-0-0-1000
+
+#arch=win64
+
+[Control Panel\\Desktop] 1800000000
+#time=1dda4c66b338000
+"LogPixels"=dword:00000090
+"Pattern"=str(2):"%SystemRoot%\\pattern"
+"UserPreferencesMask"=hex:9e,1e,07,80,12,00,00,00
+"Wallpaper"=""
+
+[Software\\Rikka\\Brackets\[x\]] 1700000000
+#time=1da1747c66d0000
+"Name"="value [x]"
+
+[Software\\Rikka\\New] 1800000000
+#time=1dda4c66b338000
+"Created"=str(7):"a\0"
+
+[Software\\Rikka\\Strings] 1800000000
+#time=1dda4c66b338000
+@="default"
+"Control"="\1x\0012"
+"Escapes"="tab\there \"quoted\" back\\slash\nnew"
+"Multi"=str(7):"one\0two\0"
+"Qword"=hex(b):00,10,00,00,00,00,00,00
+"Unicode"="caf\xe9 \x65e5\x672c"
+
+[Software\\Wine\\DllOverrides] 1700000000
+#time=1da1747c66d0000
+"d3d11"="native"
+"dxgi"="native,builtin"
