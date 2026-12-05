@@ -250,7 +250,7 @@ fn cape_tile(cape: Option<&Cape>, chosen: bool, busy: bool) -> Element {
                     .radius(Corner::Item)
                     .height(Length::px(CAPE_TILE))
                     .fill_width();
-                text(label).caption().semibold().no_wrap().align(TextAlign::Center).fill_width();
+                text(label.clone()).caption().semibold().no_wrap().align(TextAlign::Center).fill_width();
             }
             .gap(Space::SNUG)
             .fill_width(),
@@ -269,9 +269,10 @@ fn cape_tile(cape: Option<&Cape>, chosen: bool, busy: bool) -> Element {
                 launcher.show_cape(chosen_cape.clone());
             }
         })
-        .width(Length::px(CAPE_TILE)),
+        .fill_width(),
     )
-    .any()
+    .width(Length::px(CAPE_TILE))
+    .tooltip(label)
 }
 
 fn profile_view(profile: &Profile, busy: bool) -> Element {
@@ -330,7 +331,7 @@ fn profile_view(profile: &Profile, busy: bool) -> Element {
             }
             .gap(Space::SNUG);
             heading(tr!("launcher.skins.capes"));
-            row_of(tiles).gap(Space::SNUG);
+            row_of(tiles).wrap_items().gap(Space::SNUG).fill_width();
         }
         .gap(Space::NORMAL)
         .grow(1.0)
