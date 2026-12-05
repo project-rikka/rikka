@@ -40,6 +40,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import sh.rikka.client.fidelity.movement.LegacyEyeDrop;
 import sh.rikka.client.fidelity.movement.LegacyInputPackets;
 import sh.rikka.client.fidelity.movement.LegacyStance;
+import sh.rikka.client.mods.mechanic.MechanicHooks;
 import sh.rikka.client.protocol.ServerVersion;
 
 @Mixin(LocalPlayer.class)
@@ -328,10 +329,10 @@ abstract class LocalPlayerMixin extends AbstractClientPlayer implements LegacyEy
 		boolean canStart = original.call(player);
 		boolean grounded = this.isPassenger() && ServerVersion.newerThan(ProtocolVersion.v1_19_3) ? this.getVehicle().onGround() : this.onGround();
 		boolean underwater = ServerVersion.newerThan(ProtocolVersion.v1_12_2) && this.isUnderWater();
-		boolean sprintKey = this.minecraft.options.keySprint.isDown();
+		boolean sprintKey = this.input.keyPresses.sprint();
 		if ((grounded || underwater) && this.rikka$sprintStartAllowed && canStart) {
 			if (this.sprintTriggerTime <= 0 && !sprintKey) {
-				this.sprintTriggerTime = LEGACY_SPRINT_WINDOW;
+				this.sprintTriggerTime = MechanicHooks.sprintWindow(LEGACY_SPRINT_WINDOW);
 			} else {
 				this.setSprinting(true);
 			}

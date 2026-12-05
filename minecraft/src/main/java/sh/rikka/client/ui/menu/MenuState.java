@@ -1,7 +1,6 @@
 package sh.rikka.client.ui.menu;
 
 import java.text.Collator;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -16,10 +15,9 @@ import sh.rikka.client.service.music.Track;
 
 public final class MenuState {
 	private final Comparator<Mod> modOrder = modOrder();
-	private final List<Page> history = new ArrayList<>(List.of(new Page.Mods()));
 	private final TextDocument search = new TextDocument("");
 	private final TextDocument musicSearch = new TextDocument("");
-	private int position;
+	private Page page = new Page.Mods();
 	private Optional<Category> category = Optional.empty();
 	private @Nullable TrackFilter trackFilter;
 	private HudKind hudKind = HudKind.RIKKA;
@@ -28,36 +26,11 @@ public final class MenuState {
 	}
 
 	public Page page() {
-		return this.history.get(this.position);
+		return this.page;
 	}
 
 	public void open(Page page) {
-		if (page.equals(page())) {
-			return;
-		}
-		this.history.subList(this.position + 1, this.history.size()).clear();
-		this.history.add(page);
-		this.position++;
-	}
-
-	public boolean canGoBack() {
-		return this.position > 0;
-	}
-
-	public boolean canGoForward() {
-		return this.position < this.history.size() - 1;
-	}
-
-	public void back() {
-		if (canGoBack()) {
-			this.position--;
-		}
-	}
-
-	public void forward() {
-		if (canGoForward()) {
-			this.position++;
-		}
+		this.page = page;
 	}
 
 	public HudKind hudKind() {

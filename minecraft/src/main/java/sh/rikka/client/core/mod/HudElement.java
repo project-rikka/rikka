@@ -32,6 +32,10 @@ public interface HudElement {
 		return Optional.empty();
 	}
 
+	default boolean isVisible() {
+		return visibility().map(BoolSetting::get).orElse(true);
+	}
+
 	default HudBounds anchored(float screenWidth, float screenHeight) {
 		float scale = scale().getFloat();
 		float width = width() * scale;

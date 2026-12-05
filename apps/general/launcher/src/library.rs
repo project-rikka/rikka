@@ -287,8 +287,9 @@ fn tile(tile: &Tile) -> Element {
         .radius(Corner::Panel)
         .border(1.0, palette().outline)
         .on_press(move |launcher: &mut Launcher| launcher.open_instance(opened.clone()))
-        .width(Length::px(CARD)),
+        .fill_width(),
     )
+    .width(Length::px(CARD))
     .any()
 }
 

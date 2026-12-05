@@ -49,7 +49,7 @@ public final class HudLayer {
 			return true;
 		}
 		for (Mod mod : this.mods.all()) {
-			if (mod instanceof HudMod && mod.isEnabled()) {
+			if (mod instanceof HudMod hud && isShown(hud)) {
 				return true;
 			}
 		}
@@ -73,11 +73,15 @@ public final class HudLayer {
 			return true;
 		}
 		for (Mod mod : this.mods.all()) {
-			if (mod instanceof HudMod hud && hud.isEnabled() && hud.animating()) {
+			if (mod instanceof HudMod hud && isShown(hud) && hud.animating()) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	private static boolean isShown(HudMod hud) {
+		return hud.isEnabled() && hud.isVisible();
 	}
 
 	void invalidate() {
@@ -111,7 +115,7 @@ public final class HudLayer {
 		}
 		try (HudLook look = HudLook.of(this.style, view)) {
 			for (Mod mod : this.mods.all()) {
-				if (mod instanceof HudMod hud && hud.isEnabled()) {
+				if (mod instanceof HudMod hud && isShown(hud)) {
 					hud.place(view, look, shown.width(), shown.height());
 				}
 			}

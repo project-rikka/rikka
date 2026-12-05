@@ -108,8 +108,9 @@ fn tile(shot: &Screenshot) -> Element {
         .surface()
         .radius(Corner::Panel)
         .border(1.0, palette().outline)
-        .width(Length::px(TILE)),
+        .fill_width(),
     )
+    .width(Length::px(TILE))
     .any()
 }
 

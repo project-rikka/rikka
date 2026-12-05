@@ -90,6 +90,10 @@ final class Sidebar implements AutoCloseable {
 			.height(height);
 	}
 
+	static String icon(Page page) {
+		return page instanceof Page.ModSettings settings ? settings.mod().icon() : ((Item) NAV.get(selected(page))).icon();
+	}
+
 	private static int selected(Page page) {
 		Page section = page instanceof Page.ModSettings ? new Page.Mods() : page;
 		for (int index = 0; index < NAV.size(); index++) {
