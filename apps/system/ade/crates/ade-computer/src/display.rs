@@ -13,7 +13,25 @@ impl Default for Display {
     }
 }
 
+const LARGEST: Display = Display {
+    width: 3840,
+    height: 2160,
+};
+
+const SMALLEST: Display = Display {
+    width: 320,
+    height: 240,
+};
+
 impl Display {
+    #[must_use]
+    pub fn new(width: u32, height: u32) -> Display {
+        Display {
+            width: width.clamp(SMALLEST.width, LARGEST.width),
+            height: height.clamp(SMALLEST.height, LARGEST.height),
+        }
+    }
+
     #[must_use]
     pub fn width(self) -> u32 {
         self.width

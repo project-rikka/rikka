@@ -14,14 +14,14 @@ pub enum Error {
     #[error("session has stopped")]
     Stopped,
 
-    #[error("no session is running")]
-    NotRunning,
-
     #[error("the machine failed to start: {0}")]
     Unavailable(String),
 
-    #[error("session has not published its environment")]
-    NoEnvironment,
+    #[error("the machine already runs with a {0} screen; close it first to change the size")]
+    Running(crate::display::Display),
+
+    #[error("failed to reserve the machine's sockets: {0}")]
+    Sockets(#[from] rikka_activation::Error),
 
     #[error("screen capture failed: {0}")]
     Capture(String),

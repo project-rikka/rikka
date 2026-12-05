@@ -12,6 +12,7 @@ rikka_library(
     deps = [
         "//crates/compositor/rikka-compositor-types",
         "//crates/foundation/rikka-types",
+        "//crates/session/rikka-activation",
         "@crates//:bitflags",
         "@crates//:rustc-hash",
         "@crates//:rustix",

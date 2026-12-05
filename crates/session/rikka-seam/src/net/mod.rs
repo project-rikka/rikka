@@ -17,6 +17,6 @@ pub use address::{
 #[cfg(unix)]
 pub use client::SocketClient;
 #[cfg(unix)]
-pub use listener::SocketListener;
+pub use listener::{SocketListener, bind};
 #[cfg(windows)]
 pub use windows::{SocketClient, SocketListener};

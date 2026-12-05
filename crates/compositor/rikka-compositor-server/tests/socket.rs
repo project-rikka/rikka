@@ -16,7 +16,7 @@ fn sockets_follow_libwayland_conventions() {
         let names = (
             first.name().to_owned(),
             second.name().to_owned(),
-            matches!(clash, Error::SocketLocked(_)),
+            matches!(clash, Error::Socket(rikka_activation::Error::Locked(_))),
         );
         state.retained.push(Box::new(first));
         state.retained.push(Box::new(second));

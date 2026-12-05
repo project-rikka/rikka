@@ -1,5 +1,4 @@
 mod action;
-mod address;
 mod batch;
 mod computer;
 mod computer_tool;
@@ -10,17 +9,17 @@ mod frame;
 mod frame_stream;
 mod input;
 mod launcher;
-mod presence;
 mod region;
 mod scroll_direction;
 mod session;
 mod shot;
+mod sockets;
 mod status;
-mod supervisor;
+mod steward;
 mod wait;
 mod watcher;
 
-pub use computer::{Computer, Hold};
+pub use computer::Computer;
 pub use display::Display;
 pub use error::{Error, Result};
 pub use frame::Frame;

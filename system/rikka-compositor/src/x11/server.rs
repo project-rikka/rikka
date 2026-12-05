@@ -1,6 +1,7 @@
 use std::fmt;
 use std::os::fd::AsFd;
 
+use rikka_activation::XDisplay;
 use rikka_compositor_reactor::{Interest, Token};
 use rikka_compositor_server::ClientOptions;
 use rikka_compositor_xwm::{Xwayland, Xwm, XwmEvent};
@@ -41,8 +42,12 @@ impl fmt::Debug for XServer {
 }
 
 impl SessionCtx<'_> {
-    pub(crate) fn start_xwayland(&mut self) {
-        let (xwayland, wayland) = match Xwayland::launch().spawn() {
+    pub(crate) fn start_xwayland(&mut self, handed: Option<XDisplay>) {
+        let launch = match handed {
+            Some(display) => Xwayland::launch().display(display),
+            None => Xwayland::launch(),
+        };
+        let (xwayland, wayland) = match launch.spawn() {
             Ok(spawned) => spawned,
             Err(error) => {
                 return tracing::warn!("cannot start Xwayland: {error}");

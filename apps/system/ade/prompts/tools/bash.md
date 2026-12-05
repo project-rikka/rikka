@@ -14,7 +14,7 @@ timeout = "Foreground wait in milliseconds: {{timeout_ms}} by default, at most {
 background = "Return a job ID at once."
 +++
 
-Runs `bash -lc` in the working folder: a fresh shell per call, stdin closed, pagers off, stdout and stderr interleaved. Graphical programs open on this conversation's own screen, never on the person's desktop. In a folder with a `flake.nix`, commands run inside its default dev shell, evaluated once (counting toward `timeout`) and again whenever its tracked `.nix` files or `flake.lock` change, so never wrap them in `nix develop`.
+Runs `bash -lc` in the working folder: a fresh shell per call, stdin closed, pagers off, stdout and stderr interleaved. Graphical programs open on this conversation's own screen, never on the person's desktop; the first one to connect starts that machine, which runs until `{{computer_tool}}` closes it. In a folder with a `flake.nix`, commands run inside its default dev shell, evaluated once (counting toward `timeout`) and again whenever its tracked `.nix` files or `flake.lock` change, so never wrap them in `nix develop`.
 
 - Build and test commands (cargo, bazel, make, npm, pytest, go, nix, docker and the like) reply only with status and a log path under `.rikka/tmp`; read what you need from the log, such as `rg -n "^error" <log>`. Run them plainly: no pipes, filters, redirections or timeout wrappers.
 - Other commands reply with up to {{output_bytes}} bytes, and the whole output in a log past that. The newest {{kept_logs}} logs are kept.

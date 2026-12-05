@@ -1,8 +1,10 @@
 use std::io::{self, BufRead as _, BufReader};
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
+use rikka_activation::{Handover, Role};
 use rikka_secrets_relay::SecretsRelay;
 use rikka_session::environment::SESSION_VARIABLES;
 use rustix::process::{Pid, Signal, kill_process};
@@ -15,33 +17,45 @@ const SOCKET: &str = "bus";
 
 const CONFIG: &str = "bus.conf";
 
+const HANDED_ADDRESS: &str = "--address=systemd:";
+
 #[derive(Debug)]
 pub(crate) struct PrivateBus {
     daemon: Child,
     address: String,
     directory: PathBuf,
+    owned_socket: Option<PathBuf>,
     _keyring: Option<SecretsRelay>,
 }
 
 impl PrivateBus {
-    pub(crate) fn start(directory: &Path) -> io::Result<PrivateBus> {
+    pub(crate) fn start(directory: &Path, handed: Option<OwnedFd>) -> io::Result<PrivateBus> {
         let daemon = rikka_open::find(DAEMON).ok_or_else(|| {
             io::Error::new(io::ErrorKind::NotFound, format!("no {DAEMON} on PATH"))
         })?;
         std::fs::create_dir_all(directory)?;
-        let socket = directory.join(SOCKET);
-        match std::fs::remove_file(&socket) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
 
         let mut command = Command::new(&daemon);
         command
             .arg("--nofork")
             .arg("--print-address=1")
-            .arg(format!("--address=unix:path={}", socket.display()))
             .stdin(Stdio::null())
             .stdout(Stdio::piped());
+        let owned_socket = match &handed {
+            Some(_) => {
+                command.arg(HANDED_ADDRESS);
+                None
+            }
+            None => {
+                let socket = directory.join(SOCKET);
+                match std::fs::remove_file(&socket) {
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                    _ => {}
+                }
+                command.arg(format!("--address=unix:path={}", socket.display()));
+                Some(socket)
+            }
+        };
         for name in SESSION_VARIABLES {
             command.env_remove(name);
         }
@@ -56,7 +70,12 @@ impl PrivateBus {
             });
         }
 
-        let mut daemon = command.spawn()?;
+        let mut daemon = match handed {
+            Some(socket) => Handover::new()
+                .socket(Role::Bus, socket.as_fd())?
+                .spawn(command)?,
+            None => command.spawn()?,
+        };
         let mut address = String::new();
         let read = daemon
             .stdout
@@ -79,6 +98,7 @@ impl PrivateBus {
             daemon,
             address,
             directory: directory.to_path_buf(),
+            owned_socket,
             _keyring: keyring,
         })
     }
@@ -96,9 +116,9 @@ impl Drop for PrivateBus {
         if let Err(error) = self.daemon.wait() {
             tracing::warn!("cannot wait for private session bus: {error}");
         }
-        for left in [SOCKET, CONFIG] {
-            let path = self.directory.join(left);
-            if let Err(error) = std::fs::remove_file(&path)
+        let config = self.directory.join(CONFIG);
+        for path in self.owned_socket.iter().chain([&config]) {
+            if let Err(error) = std::fs::remove_file(path)
                 && error.kind() != io::ErrorKind::NotFound
             {
                 tracing::debug!("cannot remove {}: {error}", path.display());

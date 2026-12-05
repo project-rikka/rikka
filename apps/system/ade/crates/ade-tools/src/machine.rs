@@ -20,4 +20,6 @@ pub trait Entry: Send + Sync {
     fn apply(&self, command: &mut Command);
 
     fn unavailable(&self) -> Option<&str>;
+
+    fn news(&self) -> Option<String>;
 }

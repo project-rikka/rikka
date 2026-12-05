@@ -1,9 +1,7 @@
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::DirBuilderExt as _;
 use std::os::unix::process::CommandExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rikka_capture::{Screen, ScreenWindow};
@@ -11,13 +9,12 @@ use rikka_watch::{Reach, Watches};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Pid, PidfdFlags, Signal, kill_process_group, pidfd_open};
 
-use crate::address::Address;
 use crate::display::Display;
 use crate::environment::Environment;
 use crate::error::{Error, Result, capture};
 use crate::input::InputDriver;
 use crate::launcher::Launcher;
-use crate::presence::Presence;
+use crate::sockets::Sockets;
 
 const COMPOSITOR: &str = "rikka-compositor";
 
@@ -39,24 +36,29 @@ pub(crate) struct Session {
     input: InputDriver,
     compositor: Compositor,
     launcher: Launcher,
-    address: Address,
+    socket: PathBuf,
     environment: Environment,
     display: Display,
 }
 
 impl Session {
-    pub(crate) fn start(display: Display) -> Result<Session> {
-        let address = Address::allocate()?;
-        let compositor = Compositor::spawn(&address, display)?;
-        compositor.wait_until_ready(&address)?;
-        let environment = address.environment()?;
-        let input = InputDriver::connect(&address.socket(), display.capture_size())?;
+    pub(crate) fn start(display: Display, sockets: &Sockets) -> Result<Session> {
+        let ready = sockets.environment_file();
+        if let Err(error) = std::fs::remove_file(&ready)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(Error::Io(error));
+        }
+        let compositor = Compositor::spawn(display, sockets)?;
+        compositor.wait_until_ready(sockets.folder(), &ready)?;
+        let socket = sockets.socket();
+        let input = InputDriver::connect(&socket, display.capture_size())?;
         Ok(Session {
             input,
             compositor,
             launcher: Launcher::default(),
-            address,
-            environment,
+            socket,
+            environment: sockets.environment(),
             display,
         })
     }
@@ -66,19 +68,15 @@ impl Session {
     }
 
     pub(crate) fn socket(&self) -> PathBuf {
-        self.address.socket()
+        self.socket.clone()
     }
 
     pub(crate) fn input(&mut self) -> &mut InputDriver {
         &mut self.input
     }
 
-    pub(crate) fn presence(&self) -> Presence {
-        Presence::new(self.environment.clone(), Arc::clone(&self.compositor.pidfd))
-    }
-
     pub(crate) fn windows(&self) -> Result<Vec<ScreenWindow>> {
-        let screen = Screen::connect_to(&self.address.socket()).map_err(capture)?;
+        let screen = Screen::connect_to(&self.socket).map_err(capture)?;
         Ok(screen.windows())
     }
 
@@ -99,11 +97,11 @@ impl Session {
 struct Compositor {
     child: Child,
     pid: Pid,
-    pidfd: Arc<OwnedFd>,
+    pidfd: OwnedFd,
 }
 
 impl Compositor {
-    fn spawn(address: &Address, display: Display) -> Result<Compositor> {
+    fn spawn(display: Display, sockets: &Sockets) -> Result<Compositor> {
         let mut command = Command::new(compositor_program());
         command
             .arg(format!(
@@ -111,8 +109,6 @@ impl Compositor {
                 display.width(),
                 display.height()
             ))
-            .arg("--socket")
-            .arg(address.display())
             .stdin(Stdio::null())
             .process_group(0);
         for variable in INHERITED_SESSION_VARIABLES {
@@ -121,15 +117,20 @@ impl Compositor {
         if std::env::var_os("RUST_LOG").is_none() {
             command.env("RUST_LOG", DEFAULT_LOG_FILTER);
         }
+        unsafe {
+            command.pre_exec(|| {
+                rustix::process::set_parent_process_death_signal(Some(Signal::TERM))?;
+                Ok(())
+            });
+        }
 
-        let mut child = command.spawn().map_err(Error::Spawn)?;
+        let mut child = sockets
+            .handover()
+            .and_then(|handover| handover.spawn(command))
+            .map_err(Error::Spawn)?;
         let pid = Pid::from_child(&child);
         match pidfd_open(pid, PidfdFlags::empty()) {
-            Ok(pidfd) => Ok(Compositor {
-                child,
-                pid,
-                pidfd: Arc::new(pidfd),
-            }),
+            Ok(pidfd) => Ok(Compositor { child, pid, pidfd }),
             Err(error) => {
                 child.kill().map_err(Error::Io)?;
                 child.wait().map_err(Error::Io)?;
@@ -138,19 +139,12 @@ impl Compositor {
         }
     }
 
-    fn wait_until_ready(&self, address: &Address) -> Result<()> {
-        let session_dir = address.session_dir();
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&session_dir)?;
-
+    fn wait_until_ready(&self, folder: &Path, ready: &Path) -> Result<()> {
         let mut watch = Watches::new().map_err(std::io::Error::other)?;
         watch
-            .watch(&session_dir, Reach::Entries)
+            .watch(folder, Reach::Entries)
             .map_err(std::io::Error::other)?;
 
-        let ready = address.environment_file();
         let deadline = Instant::now() + STARTUP_TIMEOUT;
         loop {
             if ready.exists() {
@@ -206,7 +200,7 @@ impl Drop for Compositor {
     }
 }
 
-pub(crate) fn exited_within(pidfd: &OwnedFd, timeout: Duration) -> bool {
+fn exited_within(pidfd: &OwnedFd, timeout: Duration) -> bool {
     let timeout = timespec(timeout);
     let mut fds = [PollFd::new(pidfd, PollFlags::IN)];
     matches!(poll(&mut fds, Some(&timeout)), Ok(1))

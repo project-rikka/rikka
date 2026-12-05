@@ -12,8 +12,8 @@ rikka_library(
     deps = [
         "//crates/compositor/rikka-compositor-protocols",
         "//crates/compositor/rikka-compositor-reactor",
-        "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-wayland-wire",
+        "//crates/session/rikka-activation",
         "@crates//:rustc-hash",
         "@crates//:rustix",
         "@crates//:smallvec",
@@ -31,6 +31,7 @@ rikka_test(
         "//crates/compositor/rikka-test-display",
         "//crates/foundation/rikka-wayland-client",
         "//crates/foundation/rikka-wayland-wire",
+        "//crates/session/rikka-activation",
         "@crates//:rustix",
         "@crates//:tempfile",
         "@crates//:wayland-client",

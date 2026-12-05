@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::{Rc, Weak};
 
@@ -117,6 +117,10 @@ impl<S: 'static> DisplayHandle<S> {
 
     pub fn listen(&self, name: Option<&str>) -> Result<Socket> {
         listen::socket(self, name)
+    }
+
+    pub fn adopt(&self, socket: OwnedFd) -> Result<Socket> {
+        listen::adopted(self, socket)
     }
 
     pub fn accept_on(&self, listener: UnixListener, options: ClientOptions) -> Result<Listener> {

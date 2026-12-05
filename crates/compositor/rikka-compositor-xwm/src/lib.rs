@@ -1,7 +1,6 @@
 mod atoms;
 mod commands;
 mod configure;
-mod display_slot;
 mod dnd;
 mod error;
 mod event;

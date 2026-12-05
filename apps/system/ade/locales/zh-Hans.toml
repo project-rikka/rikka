@@ -15,6 +15,7 @@ signed-out = "尚未登录任何模型。"
 sign-in = "登录"
 
 [ade.machine]
+close = "关闭计算机"
 lost = "与屏幕的连接已断开"
 screen = "计算机"
 waiting = "正在等待第一帧…"

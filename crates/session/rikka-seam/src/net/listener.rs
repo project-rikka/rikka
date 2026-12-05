@@ -28,6 +28,7 @@ const SUBSCRIPTIONS: usize = 64;
 #[derive(Debug)]
 pub struct SocketListener {
     path: PathBuf,
+    owned: bool,
     worker: Option<Worker<Hangup>>,
 }
 
@@ -35,7 +36,30 @@ impl SocketListener {
     pub fn serve(path: impl Into<PathBuf>, client: SeamClient) -> io::Result<Self> {
         let path = path.into();
         let listener = bind(&path)?;
+        Self::start(path, true, listener, client)
+    }
 
+    pub fn adopt(listener: StdUnixListener, client: SeamClient) -> io::Result<Self> {
+        let path = listener
+            .local_addr()?
+            .as_pathname()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "seam socket is not bound to a path",
+                )
+            })?;
+        listener.set_nonblocking(true)?;
+        Self::start(path, false, listener, client)
+    }
+
+    fn start(
+        path: PathBuf,
+        owned: bool,
+        listener: StdUnixListener,
+        client: SeamClient,
+    ) -> io::Result<Self> {
         let (stop, stopped) = oneshot::channel();
         let worker = Worker::spawn("rikka-seam", Hangup::new(stop), move || {
             let runtime = runtime()?;
@@ -56,6 +80,7 @@ impl SocketListener {
 
         Ok(Self {
             path,
+            owned,
             worker: Some(worker),
         })
     }
@@ -69,13 +94,16 @@ impl SocketListener {
 impl Drop for SocketListener {
     fn drop(&mut self) {
         drop(self.worker.take());
+        if !self.owned {
+            return;
+        }
         if let Err(error) = remove_if_exists(&self.path) {
             tracing::warn!(%error, path = %self.path.display(), "failed to remove seam socket");
         }
     }
 }
 
-fn bind(path: &Path) -> io::Result<StdUnixListener> {
+pub fn bind(path: &Path) -> io::Result<StdUnixListener> {
     if let Some(directory) = path.parent() {
         fs::create_dir_all(directory)?;
         fs::set_permissions(directory, fs::Permissions::from_mode(DIRECTORY_MODE))?;

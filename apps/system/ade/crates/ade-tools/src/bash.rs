@@ -88,8 +88,18 @@ impl Bash {
         };
         let remaining = timeout.saturating_sub(began.elapsed());
         let reply = self
-            .command(limits, args, remaining, environment.as_deref(), entry)
+            .command(
+                limits,
+                args,
+                remaining,
+                environment.as_deref(),
+                entry.as_deref(),
+            )
             .await?;
+        let reply = match entry.as_deref().and_then(Entry::news) {
+            Some(news) => reply.appended(&format!("\n\n{news}")),
+            None => reply,
+        };
         Ok(match preface.is_empty() {
             true => reply,
             false => reply.prefaced(&preface),
@@ -123,7 +133,7 @@ impl Bash {
         args: Args,
         timeout: Duration,
         environment: Option<&Environment>,
-        entry: Option<Box<dyn Entry>>,
+        entry: Option<&dyn Entry>,
     ) -> std::result::Result<Reply, String> {
         let room = limits.output();
         let reading = known::read(&args.command);

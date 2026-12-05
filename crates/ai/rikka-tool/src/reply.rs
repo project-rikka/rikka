@@ -77,6 +77,12 @@ impl Reply {
     }
 
     #[must_use]
+    pub fn appended(mut self, afterword: &str) -> Self {
+        self.text = format!("{}{afterword}", self.text);
+        self
+    }
+
+    #[must_use]
     pub fn failed(mut self) -> Self {
         self.failed = true;
         self

@@ -82,6 +82,14 @@ impl Assistant {
         Assistant::new(Arc::clone(&self.setup), toolbox)
     }
 
+    pub fn refit(&self, connected: ToolKitSet, previous: &Assistant) -> Result<Assistant> {
+        let toolbox = self
+            .toolbox
+            .refit(connected, &previous.toolbox)
+            .map_err(setup_error)?;
+        Assistant::new(Arc::clone(&self.setup), Arc::new(toolbox))
+    }
+
     #[must_use]
     pub fn questions(&self) -> &Questions {
         &self.questions

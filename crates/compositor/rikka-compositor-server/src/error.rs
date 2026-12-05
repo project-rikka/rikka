@@ -1,16 +1,9 @@
 use std::io;
-use std::path::PathBuf;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("XDG_RUNTIME_DIR is unset or not an absolute path")]
-    NoRuntimeDir,
-    #[error("socket path {0} exceeds 107 bytes")]
-    PathTooLong(PathBuf),
-    #[error("{0} is locked by another compositor")]
-    SocketLocked(PathBuf),
-    #[error("no free socket name between wayland-0 and wayland-32")]
-    NoFreeSocket,
+    #[error(transparent)]
+    Socket(#[from] rikka_activation::Error),
     #[error("{action}: {source}")]
     Io {
         action: String,

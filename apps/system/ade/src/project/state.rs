@@ -236,6 +236,11 @@ impl Project {
         self.folded.set(folded);
     }
 
+    pub(super) fn close_machine(&mut self) {
+        let open = self.open.to_string();
+        self.with_runner(&open, |runner| runner.close_machine());
+    }
+
     pub(super) fn open_find(&mut self) {
         self.transcript.open_find();
     }

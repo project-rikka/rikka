@@ -1,5 +1,6 @@
 use std::process::ExitCode;
 
+use rikka_activation::Inherited;
 use rikka_compositor::{Extent, Launch, Logging, Result};
 
 struct Options {
@@ -28,6 +29,9 @@ Options:
   --socket <NAME>   Wayland socket name
   -h, --help        Print this help
 
+Sockets handed over by socket activation (LISTEN_FDS) and named wayland, x11,
+seam or bus are served instead of binding new ones.
+
 Without --headless the backend follows the environment: nested in an existing
 Wayland session, or DRM/KMS on a TTY.
 
@@ -54,6 +58,7 @@ const HEADLESS: Extent = Extent {
 
 fn main() -> ExitCode {
     rikka_heap::return_large_glibc_blocks();
+    let handed = Inherited::take();
     let options = match parse() {
         Ok(Some(options)) => options,
         Ok(None) => {
@@ -77,7 +82,7 @@ fn main() -> ExitCode {
         Screens::Nested => Launch::nested(),
         Screens::Kms => Launch::kms().locked(options.desktop),
     };
-    let launch = launch.desktop(options.desktop);
+    let launch = launch.desktop(options.desktop).inherit(handed);
     let launch = match options.socket {
         Some(name) => launch.socket(name),
         None => launch,

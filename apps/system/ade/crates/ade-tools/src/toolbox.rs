@@ -58,6 +58,18 @@ impl Toolbox {
         )
     }
 
+    pub fn refit(&self, connected: ToolKitSet, previous: &Toolbox) -> Result<Toolbox> {
+        Toolbox::new(
+            Arc::clone(&self.base),
+            Owned {
+                questions: Some(Questions::new()),
+                machine: previous.machine.clone(),
+                history: FileHistory::default(),
+                connected: Some(connected),
+            },
+        )
+    }
+
     pub fn for_subagent(&self) -> Result<Toolbox> {
         Toolbox::new(
             Arc::clone(&self.base),

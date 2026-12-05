@@ -3,7 +3,9 @@ use std::process::Command;
 
 use rikka_session::environment::SESSION_VARIABLES;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+const WAYLAND_DISPLAY: &str = "WAYLAND_DISPLAY";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Environment {
     variables: Vec<(OsString, OsString)>,
 }
@@ -11,6 +13,10 @@ pub(crate) struct Environment {
 impl Environment {
     pub(crate) fn new(variables: Vec<(OsString, OsString)>) -> Environment {
         Environment { variables }
+    }
+
+    pub(crate) fn detached() -> Environment {
+        Environment::new(vec![(WAYLAND_DISPLAY.into(), OsString::new())])
     }
 
     pub(crate) fn apply(&self, command: &mut Command) {

@@ -10,7 +10,8 @@ use rustix::io::{FdFlags, fcntl_dupfd_cloexec, fcntl_setfd};
 use rustix::pipe::{PipeFlags, pipe_with};
 use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 
-use crate::display_slot::DisplaySlot;
+use rikka_activation::XDisplay;
+
 use crate::error::{Error, Result};
 
 const PROGRAM: &str = "Xwayland";
@@ -21,6 +22,7 @@ const LOWEST_INHERITED_FD: RawFd = 3;
 #[must_use]
 pub struct XwaylandLaunch {
     program: PathBuf,
+    display: Option<XDisplay>,
 }
 
 impl XwaylandLaunch {
@@ -29,8 +31,16 @@ impl XwaylandLaunch {
         self
     }
 
+    pub fn display(mut self, display: XDisplay) -> Self {
+        self.display = Some(display);
+        self
+    }
+
     pub fn spawn(self) -> Result<(Xwayland, UnixStream)> {
-        let mut slot = DisplaySlot::claim()?;
+        let mut slot = match self.display {
+            Some(display) => display,
+            None => XDisplay::claim()?,
+        };
         let (wayland, wayland_for_child) = UnixStream::pair().map_err(Error::Spawn)?;
         let (wm, wm_for_child) = UnixStream::pair().map_err(Error::Spawn)?;
         let (readiness, readiness_for_child) =
@@ -115,7 +125,7 @@ impl XwaylandLaunch {
 
 #[derive(Debug)]
 pub struct Xwayland {
-    slot: DisplaySlot,
+    slot: XDisplay,
     child: Option<Child>,
     status: Option<ExitStatus>,
     pidfd: OwnedFd,
@@ -128,6 +138,7 @@ impl Xwayland {
     pub fn launch() -> XwaylandLaunch {
         XwaylandLaunch {
             program: PathBuf::from(PROGRAM),
+            display: None,
         }
     }
 

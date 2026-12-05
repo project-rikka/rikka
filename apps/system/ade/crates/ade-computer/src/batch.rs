@@ -151,6 +151,17 @@ fn perform(computer: &Computer, action: &Action) -> std::result::Result<Outcome,
     let text = |text: &str| Ok(Outcome::Text(text.to_owned()));
 
     match action {
+        Action::Start(display) => {
+            let status = computer.start(*display).map_err(to_message)?;
+            Ok(Outcome::Text(match status.display() {
+                Some(display) => format!("machine running with a {display} screen"),
+                None => "machine running".to_owned(),
+            }))
+        }
+        Action::Close => text(match computer.close() {
+            true => "machine shut down",
+            false => "machine was not running",
+        }),
         Action::Screenshot => {
             let shot = computer.screenshot().map_err(to_message)?;
             Ok(Outcome::Image {

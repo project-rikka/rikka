@@ -1,8 +1,7 @@
 use std::any::Any;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use ade_tools::{Entry, Machine};
@@ -12,7 +11,6 @@ use rikka_prompt::{Facts, Prompt};
 use rikka_sync::{Condvar, Mutex, MutexGuard};
 use rikka_tool::Function;
 use rikka_types::{Modifiers, PointerButton};
-use rikka_worker::EventNotifier;
 
 use crate::computer_tool;
 use crate::display::Display;
@@ -20,12 +18,12 @@ use crate::environment::Environment;
 use crate::error::{Error, Result, capture};
 use crate::frame_stream::FrameStream;
 use crate::input::{InputDriver, Point};
-use crate::presence::Presence;
 use crate::region::Region;
 use crate::session::Session;
 use crate::shot::{self, Shot};
+use crate::sockets::Sockets;
 use crate::status::Status;
-use crate::supervisor::{Activity, Supervised, Supervisor};
+use crate::steward::{Duty, Steward, Stewarded};
 use crate::wait;
 use crate::watcher::{Event, Watcher};
 
@@ -34,34 +32,32 @@ pub struct Computer {
     inner: Arc<Inner>,
 }
 
-#[derive(Debug)]
-pub struct Hold {
-    inner: Weak<Inner>,
-}
-
 #[derive(Debug, Default)]
 struct Inner {
     state: Mutex<State>,
     settled: Condvar,
-    holds: AtomicUsize,
-    alarm: Mutex<Option<EventNotifier>>,
-    presence: Mutex<Option<Presence>>,
-    watcher: Mutex<Option<Watcher>>,
+    watcher: Watcher,
+    tool: OnceLock<String>,
 }
 
 #[derive(Debug, Default)]
 struct State {
+    armed: Option<Armed>,
     power: Power,
     boots: u64,
+}
+
+#[derive(Debug)]
+struct Armed {
+    environment: Environment,
+    steward: Steward,
 }
 
 #[derive(Debug, Default)]
 enum Power {
     #[default]
     Off,
-    Starting {
-        retrying: Option<String>,
-    },
+    Starting(Display),
     On(Box<Running>),
     Failed(String),
 }
@@ -69,23 +65,9 @@ enum Power {
 #[derive(Debug)]
 struct Running {
     stream: Option<FrameStream>,
-    supervisor: Supervisor,
     session: Session,
     boot: u64,
     windows: bool,
-}
-
-enum Phase {
-    Ready,
-    Starting { retrying: Option<String> },
-    Down,
-    Failed(String),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Retry {
-    AfterFailure,
-    Never,
 }
 
 impl State {
@@ -96,25 +78,7 @@ impl State {
                 running.stream.is_some(),
                 running.windows,
             ),
-            Power::Off | Power::Starting { .. } | Power::Failed(_) => Status::default(),
-        }
-    }
-
-    fn phase(&self) -> Phase {
-        match &self.power {
-            Power::On(running) if running.session.is_running() => Phase::Ready,
-            Power::Starting { retrying } => Phase::Starting {
-                retrying: retrying.clone(),
-            },
-            Power::Failed(reason) => Phase::Failed(reason.clone()),
-            Power::Off | Power::On(_) => Phase::Down,
-        }
-    }
-
-    fn session(&mut self) -> Result<&mut Session> {
-        match &mut self.power {
-            Power::On(running) => Ok(&mut running.session),
-            Power::Off | Power::Starting { .. } | Power::Failed(_) => Err(Error::NotRunning),
+            Power::Off | Power::Starting(_) | Power::Failed(_) => Status::default(),
         }
     }
 
@@ -122,6 +86,12 @@ impl State {
         match &mut self.power {
             Power::On(running) if running.boot == boot => Some(running.as_mut()),
             _ => None,
+        }
+    }
+
+    fn wake(&self) {
+        if let Some(armed) = &self.armed {
+            armed.steward.wake();
         }
     }
 }
@@ -139,16 +109,17 @@ impl Computer {
     }
 
     pub fn watch(&self, on_event: impl Fn(Event) + Send + Sync + 'static) {
-        let watcher = Watcher::new(Arc::new(on_event));
-        *self.inner.watcher.lock() = Some(watcher.clone());
+        self.inner.watcher.set(Arc::new(on_event));
         let mut state = self.inner.state.lock();
         if let Power::On(running) = &mut state.power
             && running.stream.is_none()
         {
-            running.stream = Some(FrameStream::start(running.session.socket(), watcher));
-            let status = state.status();
-            self.notify(Event::Status(status));
+            running.stream = Some(FrameStream::start(
+                running.session.socket(),
+                self.inner.watcher.clone(),
+            ));
         }
+        self.inner.watcher.notify(Event::Status(state.status()));
     }
 
     #[must_use]
@@ -156,22 +127,26 @@ impl Computer {
         self.inner.state.lock().status()
     }
 
-    pub fn hold(&self) -> Hold {
-        let hold = self.held();
-        let computer = self.clone();
-        let spawned = boot_thread(move || {
-            let mut state = computer.inner.state.lock();
-            if !matches!(state.phase(), Phase::Down | Phase::Failed(_)) {
-                return;
+    pub fn start(&self, display: Display) -> Result<Status> {
+        let state = self.ready(display)?;
+        match &state.power {
+            Power::On(running) if running.session.display() != display => {
+                Err(Error::Running(running.session.display()))
             }
-            let boot = computer.begin(&mut state);
-            drop(state);
-            computer.booted(boot, Session::start(Display::default()));
-        });
-        if let Err(error) = spawned {
-            tracing::warn!(%error, "failed to start the machine in the background");
+            _ => Ok(state.status()),
         }
-        hold
+    }
+
+    pub fn close(&self) -> bool {
+        let mut state = self.inner.state.lock();
+        let ended = std::mem::take(&mut state.power);
+        let closed = matches!(ended, Power::On(_) | Power::Starting(_));
+        self.inner.settled.notify_all();
+        self.inner.watcher.notify(Event::Status(state.status()));
+        state.wake();
+        drop(state);
+        drop(ended);
+        closed
     }
 
     pub fn screenshot(&self) -> Result<Shot> {
@@ -254,128 +229,82 @@ impl Computer {
         wait::wait_idle(self.screen()?, &Source::FirstOutput, timeout)
     }
 
-    fn held(&self) -> Hold {
-        self.inner.holds.fetch_add(1, Ordering::AcqRel);
-        self.inner.sound_alarm();
-        Hold {
-            inner: Arc::downgrade(&self.inner),
+    pub(crate) fn name_tool(&self, name: &str) {
+        if self.inner.tool.set(name.to_owned()).is_err() {
+            tracing::trace!("the computer tool keeps its first name");
         }
     }
 
-    fn begin(&self, state: &mut State) -> u64 {
-        let retrying = match &state.power {
-            Power::Failed(reason) => Some(reason.clone()),
-            Power::Off | Power::Starting { .. } | Power::On(_) => None,
-        };
-        state.boots += 1;
-        state.power = Power::Starting { retrying };
-        *self.inner.presence.lock() = None;
-        *self.inner.alarm.lock() = None;
-        state.boots
-    }
-
-    fn boot(&self, state: &mut State) {
-        let boot = self.begin(state);
-        let computer = self.clone();
-        let spawned =
-            boot_thread(move || computer.booted(boot, Session::start(Display::default())));
-        if let Err(error) = spawned {
-            state.power = Power::Failed(Error::Spawn(error).to_string());
-            self.inner.settled.notify_all();
+    fn arm<'s>(&self, state: &'s mut State) -> Result<&'s Armed> {
+        match state.armed {
+            Some(ref armed) => Ok(armed),
+            None => Ok(state.armed.insert(self.armed()?)),
         }
     }
 
-    fn booted(&self, boot: u64, started: Result<Session>) {
-        let mut state = self.inner.state.lock();
-        if state.boots != boot || !matches!(state.power, Power::Starting { .. }) {
-            return;
-        }
-        match started.and_then(|session| self.supervise(session, boot)) {
-            Ok(running) => {
-                *self.inner.presence.lock() = Some(running.session.presence());
-                *self.inner.alarm.lock() = Some(running.supervisor.alarm());
-                state.power = Power::On(Box::new(running));
-            }
-            Err(error) => {
-                tracing::warn!(%error, "failed to start the machine");
-                state.power = Power::Failed(error.to_string());
-            }
-        }
-        self.inner.settled.notify_all();
-        let status = state.status();
-        self.notify(Event::Status(status));
-    }
-
-    fn supervise(&self, session: Session, boot: u64) -> Result<Running> {
-        let steward = Steward {
-            inner: Arc::downgrade(&self.inner),
-            boot,
-        };
-        let supervisor = Supervisor::start(&session.socket(), steward)?;
-        let watcher = self.inner.watcher.lock().clone();
-        Ok(Running {
-            stream: watcher.map(|watcher| FrameStream::start(session.socket(), watcher)),
-            supervisor,
-            session,
-            boot,
-            windows: false,
+    fn armed(&self) -> Result<Armed> {
+        let sockets = Arc::new(Sockets::claim()?);
+        let environment = sockets.environment();
+        let steward = Steward::start(
+            sockets,
+            Stewardship {
+                inner: Arc::downgrade(&self.inner),
+            },
+        )?;
+        Ok(Armed {
+            environment,
+            steward,
         })
     }
 
-    fn ready(&self, retry: Retry) -> Result<MutexGuard<'_, State>> {
+    fn ready(&self, display: Display) -> Result<MutexGuard<'_, State>> {
         let mut state = self.inner.state.lock();
-        let mut booted = false;
+        self.arm(&mut state)?;
+        let mut requested = false;
         loop {
-            match state.phase() {
-                Phase::Ready => return Ok(state),
-                Phase::Starting {
-                    retrying: Some(reason),
-                } if retry == Retry::Never => return Err(Error::Unavailable(reason)),
-                Phase::Starting { .. } => state = self.inner.settled.wait(state),
-                Phase::Failed(reason) if booted || retry == Retry::Never => {
-                    return Err(Error::Unavailable(reason));
+            match &state.power {
+                Power::On(running) if running.session.is_running() => return Ok(state),
+                Power::Starting(_) => state = self.inner.settled.wait(state),
+                Power::Failed(reason) if requested => {
+                    return Err(Error::Unavailable(reason.clone()));
                 }
-                Phase::Down if booted => return Err(Error::Stopped),
-                Phase::Down | Phase::Failed(_) => {
-                    self.boot(&mut state);
-                    booted = true;
+                Power::Off | Power::On(_) if requested => return Err(Error::Stopped),
+                Power::Off | Power::On(_) | Power::Failed(_) => {
+                    begin(&mut state, display);
+                    requested = true;
                 }
             }
         }
     }
 
-    fn stop(&self, boot: u64, when: impl FnOnce(&Running) -> bool) -> bool {
-        let mut state = self.inner.state.lock();
-        if !state.running(boot).is_some_and(|running| when(running)) {
-            return false;
+    fn news_since(&self, boots: u64) -> Option<String> {
+        let state = self.inner.state.lock();
+        if state.boots == boots {
+            return None;
         }
-        let ended = std::mem::take(&mut state.power);
-        *self.inner.presence.lock() = None;
-        *self.inner.alarm.lock() = None;
-        let status = state.status();
-        self.notify(Event::Status(status));
-        drop(state);
-        drop(ended);
-        true
-    }
-
-    fn environment(&self) -> Option<Environment> {
-        self.inner
-            .presence
-            .lock()
-            .as_ref()
-            .and_then(Presence::environment)
-    }
-
-    fn notify(&self, event: Event) {
-        let watcher = self.inner.watcher.lock().clone();
-        if let Some(watcher) = watcher {
-            watcher.notify(event);
+        let tool = self.inner.tool.get().map_or("", String::as_str);
+        match &state.power {
+            Power::On(_) => Some(format!(
+                "(a program connected to this conversation's screen, so its machine started; \
+                 check it with `{tool}` and `close` it when you are done)"
+            )),
+            Power::Starting(_) => Some(
+                "(this conversation's machine is starting for a program that connected to its screen)"
+                    .to_owned(),
+            ),
+            Power::Failed(reason) => Some(format!(
+                "(this conversation's machine failed to start for a program that connected to its screen: {reason})"
+            )),
+            Power::Off => None,
         }
     }
 
     fn with_session<T>(&self, action: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
-        action(self.ready(Retry::AfterFailure)?.session()?)
+        let mut state = self.ready(Display::default())?;
+        match &mut state.power {
+            Power::On(running) => action(&mut running.session),
+            Power::Off | Power::Starting(_) | Power::Failed(_) => Err(Error::Stopped),
+        }
     }
 
     fn screen(&self) -> Result<Screen> {
@@ -392,79 +321,118 @@ impl Computer {
     }
 }
 
-impl Inner {
-    fn sound_alarm(&self) {
-        let alarm = self.alarm.lock().clone();
-        if let Some(alarm) = alarm
-            && let Err(error) = alarm.notify()
-        {
-            tracing::debug!(%error, "failed to wake the machine's supervisor");
-        }
-    }
-
-    fn is_held(&self) -> bool {
-        self.holds.load(Ordering::Acquire) > 0
-    }
+fn begin(state: &mut State, display: Display) {
+    state.boots += 1;
+    state.power = Power::Starting(display);
+    state.wake();
 }
 
-impl Drop for Hold {
-    fn drop(&mut self) {
-        if let Some(inner) = self.inner.upgrade() {
-            inner.holds.fetch_sub(1, Ordering::AcqRel);
-            inner.sound_alarm();
-        }
-    }
-}
-
-struct Steward {
+struct Stewardship {
     inner: Weak<Inner>,
-    boot: u64,
 }
 
-impl Steward {
-    fn computer(&self) -> Option<Computer> {
-        self.inner.upgrade().map(|inner| Computer { inner })
+impl Stewarded for Stewardship {
+    fn duty(&self) -> Option<Duty> {
+        let inner = self.inner.upgrade()?;
+        let state = inner.state.lock();
+        Some(match &state.power {
+            Power::Off | Power::Failed(_) => Duty::Listen,
+            Power::Starting(display) => Duty::Boot {
+                display: *display,
+                boot: state.boots,
+            },
+            Power::On(running) => Duty::Watch {
+                socket: running.session.socket(),
+                boot: running.boot,
+            },
+        })
     }
-}
 
-impl Supervised for Steward {
-    fn observe(&self, windows: bool) -> Option<Activity> {
-        let computer = self.computer()?;
-        let mut state = computer.inner.state.lock();
-        let running = state.running(self.boot)?;
+    fn activate(&self) {
+        let Some(inner) = self.inner.upgrade() else {
+            return;
+        };
+        let mut state = inner.state.lock();
+        if matches!(state.power, Power::Off | Power::Failed(_)) {
+            begin(&mut state, Display::default());
+        }
+    }
+
+    fn booted(&self, boot: u64, started: Result<Session>) {
+        let Some(inner) = self.inner.upgrade() else {
+            return;
+        };
+        let mut state = inner.state.lock();
+        if state.boots != boot || !matches!(state.power, Power::Starting(_)) {
+            drop(state);
+            drop(started);
+            return;
+        }
+        state.power = match started {
+            Ok(session) => Power::On(Box::new(Running {
+                stream: inner
+                    .watcher
+                    .is_set()
+                    .then(|| FrameStream::start(session.socket(), inner.watcher.clone())),
+                session,
+                boot,
+                windows: false,
+            })),
+            Err(error) => {
+                tracing::warn!(%error, "failed to start the machine");
+                Power::Failed(error.to_string())
+            }
+        };
+        inner.settled.notify_all();
+        inner.watcher.notify(Event::Status(state.status()));
+    }
+
+    fn observe(&self, boot: u64, windows: bool) {
+        let Some(inner) = self.inner.upgrade() else {
+            return;
+        };
+        let mut state = inner.state.lock();
+        let Some(running) = state.running(boot) else {
+            return;
+        };
         if running.windows != windows {
             running.windows = windows;
-            let status = state.status();
-            computer.notify(Event::Status(status));
+            inner.watcher.notify(Event::Status(state.status()));
         }
-        Some(match windows || computer.inner.is_held() {
-            true => Activity::Busy,
-            false => Activity::Idle,
-        })
     }
 
-    fn expire(&self) -> bool {
-        self.computer().is_some_and(|computer| {
-            let held = || computer.inner.is_held();
-            computer.stop(self.boot, |running| !running.windows && !held())
-        })
+    fn lose(&self, boot: u64) {
+        let Some(inner) = self.inner.upgrade() else {
+            return;
+        };
+        let mut state = inner.state.lock();
+        if state.running(boot).is_none() {
+            return;
+        }
+        let ended = std::mem::take(&mut state.power);
+        inner.watcher.notify(Event::Status(state.status()));
+        drop(state);
+        drop(ended);
     }
 
-    fn lose(&self) -> bool {
-        self.computer()
-            .is_some_and(|computer| computer.stop(self.boot, |_| true))
+    fn retire(&self, reason: String) {
+        let Some(inner) = self.inner.upgrade() else {
+            return;
+        };
+        let mut state = inner.state.lock();
+        let retired = state.armed.take();
+        let ended = std::mem::replace(&mut state.power, Power::Failed(reason));
+        inner.settled.notify_all();
+        inner.watcher.notify(Event::Status(state.status()));
+        drop(state);
+        drop(ended);
+        drop(retired);
     }
-}
-
-fn boot_thread(boot: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
-    std::thread::Builder::new()
-        .name("rikka-computer-boot".into())
-        .spawn(boot)
-        .map(drop)
 }
 
 struct Visit {
-    _hold: Hold,
+    computer: Computer,
+    boots: u64,
     environment: Environment,
     unavailable: Option<String>,
 }
@@ -476,6 +444,10 @@ impl Entry for Visit {
 
     fn unavailable(&self) -> Option<&str> {
         self.unavailable.as_deref()
+    }
+
+    fn news(&self) -> Option<String> {
+        self.computer.news_since(self.boots)
     }
 }
 
@@ -489,25 +461,20 @@ impl Machine for Computer {
     }
 
     fn enter(&self) -> Box<dyn Entry> {
-        let hold = self.held();
-        let reached = match self.environment() {
-            Some(environment) => Ok(environment),
-            None => self
-                .ready(Retry::Never)
-                .map(drop)
-                .and_then(|()| self.environment().ok_or(Error::Stopped)),
+        let mut state = self.inner.state.lock();
+        let boots = state.boots;
+        let (environment, unavailable) = match self.arm(&mut state) {
+            Ok(armed) => (armed.environment.clone(), None),
+            Err(error) => (
+                Environment::detached(),
+                Some(format!("{error}; programs run without a display")),
+            ),
         };
-        Box::new(match reached {
-            Ok(environment) => Visit {
-                _hold: hold,
-                environment,
-                unavailable: None,
-            },
-            Err(error) => Visit {
-                _hold: hold,
-                environment: Environment::default(),
-                unavailable: Some(format!("{error}; programs run without a display")),
-            },
+        Box::new(Visit {
+            computer: self.clone(),
+            boots,
+            environment,
+            unavailable,
         })
     }
 }
