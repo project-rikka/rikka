@@ -34,6 +34,14 @@ impl Files {
     }
 
     #[must_use]
+    pub fn with_granted(mut self, folders: impl IntoIterator<Item = PathBuf>) -> Files {
+        for folder in folders {
+            self.workspace.grant(&folder);
+        }
+        self
+    }
+
+    #[must_use]
     pub fn root(&self) -> &Path {
         self.workspace.root()
     }

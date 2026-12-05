@@ -1,4 +1,4 @@
-use rikka_file_edit::Edit;
+use rikka_file_edit::{Edit, Files};
 
 use crate::support::Project;
 
@@ -51,4 +51,30 @@ fn rejects_paths_outside_workspace() {
     .expect("the link is made");
     assert!(project.files.write("dangling.rs", "x").is_err());
     assert!(!elsewhere.path().join("absent.rs").exists());
+}
+
+#[test]
+fn writes_reach_granted_folders_only() {
+    let project = Project::open();
+    let elsewhere = tempfile::tempdir().expect("somewhere else");
+    let notes = elsewhere.path().join("notes");
+    let files = Files::open(project.folder.path())
+        .expect("it is a folder")
+        .with_granted([notes.clone()]);
+    let at = |path: &std::path::Path| path.to_str().expect("a UTF-8 path").to_owned();
+
+    files
+        .write(&at(&notes.join("deep/note.md")), "kept\n")
+        .expect("a granted folder is written");
+    assert_eq!(
+        std::fs::read_to_string(notes.join("deep/note.md")).expect("it is there"),
+        "kept\n"
+    );
+    assert!(
+        files
+            .write(&at(&elsewhere.path().join("beside.md")), "x")
+            .is_err()
+    );
+    assert!(files.write(&at(&notes.join("../escaped.md")), "x").is_err());
+    assert!(!elsewhere.path().join("escaped.md").exists());
 }

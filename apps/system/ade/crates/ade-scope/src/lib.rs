@@ -2,6 +2,7 @@ pub mod listing;
 pub mod matter;
 pub mod strings;
 
+mod checkout;
 mod diagnostic;
 mod fields;
 mod front_matter_error;

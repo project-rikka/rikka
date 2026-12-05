@@ -4,13 +4,7 @@
 /installer/test/vm/
 /result
 /result-*
-/.rikka/worktrees/
-/.rikka/cloth-film/
-/.rikka/cloth-shots/
-/.rikka/fluid-shots/
-/.rikka/cloth-models/
-/.rikka/cloth-models-*/
-/.rikka/models/
+/.rikka/
 /Model.zip
 /Motion.zip
 /.env

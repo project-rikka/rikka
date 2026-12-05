@@ -7,6 +7,7 @@ use crate::error::{Error, Result};
 #[derive(Debug)]
 pub(crate) struct Workspace {
     root: PathBuf,
+    granted: Vec<PathBuf>,
 }
 
 impl Workspace {
@@ -15,7 +16,15 @@ impl Workspace {
             path: root.display().to_string(),
             reason: error.to_string(),
         })?;
-        Ok(Workspace { root })
+        Ok(Workspace {
+            root,
+            granted: Vec::new(),
+        })
+    }
+
+    pub(crate) fn grant(&mut self, folder: &Path) {
+        let folder = normalize(&self.root.join(folder));
+        self.granted.push(canonical_prefix(&folder));
     }
 
     pub(crate) fn root(&self) -> &Path {
@@ -34,10 +43,14 @@ impl Workspace {
         let resolved = self.resolve(path);
         let target = resolve_symlinks(&resolved)
             .map_or_else(|_| resolved.clone(), |target| normalize(&target));
-        match canonical_prefix(&target).starts_with(&self.root) {
+        match self.contains(&canonical_prefix(&target)) {
             true => Ok(resolved),
             false => Err(Error::OutsideWorkspace(self.relative_path(&resolved))),
         }
+    }
+
+    fn contains(&self, path: &Path) -> bool {
+        path.starts_with(&self.root) || self.granted.iter().any(|folder| path.starts_with(folder))
     }
 
     pub(crate) fn relative_path(&self, path: &Path) -> String {

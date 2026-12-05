@@ -53,10 +53,12 @@ pub(crate) struct ToolboxParts {
 
 impl ToolboxBase {
     pub(crate) fn new(builder: &ToolboxBuilder) -> Result<ToolboxBase> {
-        let files = Files::open(&builder.root).map_err(|error| Error::Rootless {
-            path: builder.root.display().to_string(),
-            reason: error.to_string(),
-        })?;
+        let files = Files::open(&builder.root)
+            .map_err(|error| Error::Rootless {
+                path: builder.root.display().to_string(),
+                reason: error.to_string(),
+            })?
+            .with_granted(builder.granted.iter().cloned());
 
         let docs = Docs::load()?;
         let facts = docs.facts();

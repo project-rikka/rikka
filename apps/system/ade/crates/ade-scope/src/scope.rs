@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use crate::checkout;
+
 const RIKKA: &str = ".rikka";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,6 +25,10 @@ impl Scope {
 
     #[must_use]
     pub fn rikka(self, project: Option<&Path>) -> Option<PathBuf> {
-        Some(self.root(project)?.join(RIKKA))
+        let home = match self {
+            Scope::Project => checkout::main(project?),
+            Scope::User => rikka_dirs::home()?.to_path_buf(),
+        };
+        Some(home.join(RIKKA))
     }
 }

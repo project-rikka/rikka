@@ -1,8 +1,9 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ade_command::Commands;
 use ade_guide::Guides;
 use ade_memory::Memories;
+use ade_scope::Scope;
 use ade_skill::Skills;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -25,6 +26,16 @@ impl Catalogs {
             tracing::warn!(%error, "failed to write memory index");
         }
         catalogs
+    }
+
+    pub(crate) fn project_folders(root: &Path) -> impl Iterator<Item = PathBuf> {
+        [
+            Skills::folder(Scope::Project, Some(root)),
+            Commands::folder(Scope::Project, Some(root)),
+            Memories::folder(Some(root)),
+        ]
+        .into_iter()
+        .flatten()
     }
 
     pub(crate) fn report(&self) {

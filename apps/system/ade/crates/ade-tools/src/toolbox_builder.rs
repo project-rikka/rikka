@@ -11,6 +11,7 @@ use crate::toolbox::Toolbox;
 #[derive(Clone, Debug)]
 pub struct ToolboxBuilder {
     pub(crate) root: PathBuf,
+    pub(crate) granted: Vec<PathBuf>,
     pub(crate) machine: Option<Arc<dyn Machine>>,
     pub(crate) web: bool,
     pub(crate) aside: Arc<dyn PathInstructions>,
@@ -24,6 +25,7 @@ impl ToolboxBuilder {
     pub(crate) fn new(root: impl Into<PathBuf>) -> ToolboxBuilder {
         ToolboxBuilder {
             root: root.into(),
+            granted: Vec::new(),
             machine: None,
             web: false,
             aside: Arc::new(Nothing),
@@ -31,6 +33,12 @@ impl ToolboxBuilder {
             deferred: Vec::new(),
             toolkit_sets: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub fn granted(mut self, folders: impl IntoIterator<Item = PathBuf>) -> ToolboxBuilder {
+        self.granted.extend(folders);
+        self
     }
 
     #[must_use]

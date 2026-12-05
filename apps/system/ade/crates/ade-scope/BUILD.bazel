@@ -20,5 +20,6 @@ rikka_test(
     deps = [
         ":ade-scope",
         "@crates//:serde",
+        "@crates//:tempfile",
     ],
 )

@@ -61,6 +61,7 @@ pub(crate) fn assemble(
 
     let mut setup = assembly.hub.equip(
         Toolbox::builder(root)
+            .granted(Catalogs::project_folders(root))
             .machine(Computer::new())
             .web()
             .path_instructions(Arc::new(Nearby::new(root))),
