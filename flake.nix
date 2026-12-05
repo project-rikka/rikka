@@ -47,6 +47,7 @@
       devShells.${system}.default = pkgs.callPackage ./nix/shell.nix { };
 
       packages.${system} = distribution.packages // {
+        client-natives = distribution.clientNatives;
         rbe-image = bazel.image;
         rbe-cross-image = bazel.crossImage;
         rbe-languages-image = bazel.languagesImage;

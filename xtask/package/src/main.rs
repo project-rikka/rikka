@@ -11,10 +11,13 @@ use clap::Parser;
 use crate::entries::{Entries, Placement};
 
 #[derive(Parser)]
-#[command(about = "Packs Rikka's portable Windows distribution as a deterministic ZIP")]
+#[command(about = "Packs a portable Rikka archive as a deterministic ZIP")]
 struct Arguments {
-    #[arg(long)]
-    objdump: PathBuf,
+    #[arg(
+        long,
+        help = "the objdump that reads the imports of packed Windows binaries"
+    )]
+    objdump: Option<PathBuf>,
     #[arg(long)]
     output: PathBuf,
     #[arg(long = "program", value_name = "EXE=ENTRY")]
@@ -37,6 +40,6 @@ fn main() -> Result<()> {
     for file in &arguments.files {
         entries.file(file)?;
     }
-    imports::check(&arguments.objdump, &entries)?;
+    imports::check(arguments.objdump.as_deref(), &entries)?;
     archive::write(&entries, &arguments.output)
 }

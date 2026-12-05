@@ -9,7 +9,6 @@ use rikka_widgets::{column, row};
 use crate::editors::{memory_editor, window_editor};
 use crate::launcher::Launcher;
 use crate::preferences::Preferences;
-use crate::target;
 use crate::widgets::{heading, labelled};
 
 pub(crate) struct SettingsPage {
@@ -81,18 +80,13 @@ impl Launcher {
         };
         self.settings.repairing = true;
         let java = self.preferences.java_choice();
+        let target = self.target();
         spawn_keyed(
             "launcher-repair",
             async move {
                 services
                     .installer
-                    .install(
-                        &target::rikka(),
-                        &java,
-                        Verify::Contents,
-                        CancelToken::new(),
-                        |_| {},
-                    )
+                    .install(&target, &java, Verify::Contents, CancelToken::new(), |_| {})
                     .await
             },
             |launcher: &mut Launcher, repaired: launcher_install::Result<Installation>| {
@@ -118,7 +112,8 @@ impl Launcher {
 pub(crate) fn view(launcher: &Launcher) -> Element {
     let preferences = &launcher.preferences;
     let memory = preferences.memory();
-    let target = target::rikka();
+    let target = launcher.target();
+    let client = launcher.client.label().to_string();
     let java = match preferences.java_choice() {
         JavaChoice::Managed => motion::swap(
             "managed",
@@ -154,11 +149,25 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
             heading(tr!("launcher.settings.game"));
             card(
                 column! {
-                    field(tr!("launcher.settings.version"), text(tr!(
-                        "launcher.library.subtitle",
-                        minecraft = target.minecraft.as_str(),
-                        loader = target.fabric_loader.as_str()
-                    )).label().muted());
+                    field(tr!("launcher.settings.client"), motion::swap(
+                        (client.clone(), launcher.client.downloading),
+                        row! {
+                            text(client).label().muted();
+                            if launcher.client.downloading {
+                                badge(tr!("launcher.settings.client-updating")).tint(palette().accent);
+                            }
+                        }
+                        .gap(Space::SNUG)
+                        .align_items(Align::Center),
+                    ));
+                    field(tr!("launcher.settings.version"), motion::swap(
+                        target.clone(),
+                        text(tr!(
+                            "launcher.library.subtitle",
+                            minecraft = target.minecraft.as_str(),
+                            loader = target.fabric_loader.as_str()
+                        )).label().muted(),
+                    ));
                     field(
                         tr!("launcher.settings.repair"),
                         button(labelled(MaterialSymbol::BUILD, tr!("launcher.settings.repair-action")))

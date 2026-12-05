@@ -48,7 +48,7 @@ exports_files(
         "crates/physics/THIRD_PARTY.md",
         "crates/text/THIRD_PARTY.md",
     ],
-    visibility = ["//bazel/windows:__pkg__"],
+    visibility = ["//bazel/notices:__pkg__"],
 )
 
 exports_files(

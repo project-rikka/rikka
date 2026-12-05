@@ -1,17 +1,25 @@
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use launcher_content::Catalog;
 use launcher_install::{Installer, Store};
 use launcher_instance::{Config, ContentFile, Instance, Instances};
+use launcher_release::{Clients, GITHUB, Releases, Updater};
 
-pub(crate) const USER_AGENT: &str = concat!(
-    "project-rikka/rikka-launcher/",
-    env!("CARGO_PKG_VERSION"),
-    " (rikka.sh)"
-);
+use crate::release;
+
+pub(crate) static USER_AGENT: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "project-rikka/rikka-launcher/{} (rikka.sh)",
+        release::label()
+    )
+});
 
 const FOLDER: &str = "launcher";
+
+const GAME: &str = "game";
+
+const CLIENTS: &str = "rikka-client";
 
 #[derive(Debug)]
 pub(crate) struct Services {
@@ -20,6 +28,7 @@ pub(crate) struct Services {
     pub(crate) instances: Instances,
     pub(crate) installer: Installer,
     pub(crate) catalog: Catalog,
+    pub(crate) updater: Updater,
 }
 
 impl Services {
@@ -27,13 +36,16 @@ impl Services {
         let paths = rikka_dirs::Paths::resolve().map_err(|error| error.to_string())?;
         let data = paths.data_dir().join(FOLDER);
         let config = paths.config_dir().join(FOLDER);
-        let installer = Installer::new(Store::new(data.join("game")), USER_AGENT)
+        let installer = Installer::new(Store::new(data.join(GAME)), &USER_AGENT)
             .map_err(|error| error.to_string())?;
-        let catalog = Catalog::new(USER_AGENT).map_err(|error| error.to_string())?;
+        let catalog = Catalog::new(&USER_AGENT).map_err(|error| error.to_string())?;
+        let releases = Releases::new(GITHUB, &USER_AGENT).map_err(|error| error.to_string())?;
+        let updater = Updater::new(releases, Clients::new(data.join(GAME).join(CLIENTS)));
         Ok(Services {
             instances: Instances::new(data.join("instances")),
             installer,
             catalog,
+            updater,
             data,
             config,
         })

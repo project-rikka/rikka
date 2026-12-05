@@ -2,7 +2,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 exports_files(
     ["THIRD_PARTY.md"],
-    visibility = ["//bazel/windows:__pkg__"],
+    visibility = ["//bazel/notices:__pkg__"],
 )
 
 rikka_library(

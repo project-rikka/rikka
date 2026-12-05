@@ -48,8 +48,9 @@ enum Task {
     Dist(DistTask),
     #[command(
         about = "release a new version: push its packages to the rikka Cachix cache, commit and \
-                 tag it on main and publish its Windows ZIPs as a GitHub release (needs \
-                 CACHIX_AUTH_TOKEN in .env and write access to project-rikka/rikka)"
+                 tag it on main and publish its Windows ZIPs and Rikka Client as a GitHub \
+                 release (needs CACHIX_AUTH_TOKEN in .env and write access to \
+                 project-rikka/rikka)"
     )]
     Release(BumpArgs),
     #[command(
@@ -115,7 +116,7 @@ enum DistTask {
     Build {
         #[arg(required = true)]
         components: Vec<String>,
-        #[arg(long, help = "the components' version")]
+        #[arg(long, help = "the components' version, MAJOR.MINOR.PATCH")]
         version: String,
         #[arg(long, help = "folder that receives the entries and the store roots")]
         out: PathBuf,
@@ -135,6 +136,16 @@ enum DistTask {
         )]
         version: String,
         #[arg(long, help = "folder that receives the archives")]
+        out: PathBuf,
+    },
+    #[command(
+        about = "build Rikka Client's jar, its native libraries for Linux and Windows and the \
+                 manifest the launcher reads"
+    )]
+    Client {
+        #[arg(long, help = "the client's version, MAJOR.MINOR.PATCH")]
+        version: String,
+        #[arg(long, help = "folder that receives the files")]
         out: PathBuf,
     },
 }
@@ -213,16 +224,17 @@ fn main() -> Result<()> {
             version,
             out,
         }) => {
-            let orders = components
+            let components = components
                 .iter()
-                .map(|id| {
-                    Ok(dist::Order {
-                        component: dist::find(id)?,
-                        version: version.clone(),
-                    })
-                })
+                .map(|id| dist::find(id))
                 .collect::<Result<Vec<_>>>()?;
-            dist::build(&workspace, &orders, &bazel::invoked_at(&out)?).map(drop)
+            dist::build(
+                &workspace,
+                &components,
+                Version::parse(&version)?,
+                &bazel::invoked_at(&out)?,
+            )
+            .map(drop)
         }
         Task::Dist(DistTask::Publish { entries, into }) => {
             dist::publish(&bazel::invoked_at(&entries)?, &bazel::invoked_at(&into)?)
@@ -230,6 +242,13 @@ fn main() -> Result<()> {
         Task::Dist(DistTask::Windows { version, out }) => dist::windows(
             &workspace,
             Version::parse(&version)?,
+            &bazel::invoked_at(&out)?,
+        )
+        .map(drop),
+        Task::Dist(DistTask::Client { version, out }) => dist::client(
+            &workspace,
+            Version::parse(&version)?,
+            None,
             &bazel::invoked_at(&out)?,
         )
         .map(drop),

@@ -13,7 +13,6 @@ use crate::launcher::{Confirm, Launcher, Page};
 use crate::load::{Load, loading_with};
 use crate::pictures;
 use crate::services::{scan, update};
-use crate::target;
 use crate::widgets::{icon_button, labelled};
 
 const ROW: f32 = 64.0;
@@ -174,7 +173,7 @@ impl Launcher {
             .map(|identified| identified.file.clone())
             .collect();
         self.instance.content.updates = Load::Loading;
-        let game = target::rikka().minecraft;
+        let game = self.target().minecraft;
         spawn_keyed(
             "launcher-updates",
             async move { services.catalog.updates(&files, &game).await },

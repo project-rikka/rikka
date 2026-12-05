@@ -8,17 +8,23 @@ use launcher_game::{Exit, Game, Launch, Player, QuickPlay, split_arguments};
 use launcher_install::{Progress, Verify};
 use launcher_instance::Instance;
 use launcher_meta::{GameTarget, Platform};
+use launcher_release::{Client, Host};
 use rikka_app::prelude::*;
 use rikka_net::CancelToken;
 use rikka_sync::Mutex;
 
+use crate::client;
 use crate::launcher::Launcher;
 use crate::logs::Pending;
 use crate::preferences::Preferences;
-use crate::services::{Services, scan, update};
-use crate::target;
+use crate::release;
+use crate::services::{Services, blocking, scan, update};
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+
+const ADDED_MODS: &str = "fabric.addMods";
+
+const NATIVE_LIBRARY: &str = "os.rikka.library";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Activity {
@@ -75,6 +81,7 @@ struct Started {
     session: Session,
     instance: Instance,
     migration: Option<Migration>,
+    client: Client,
 }
 
 struct Job {
@@ -158,11 +165,32 @@ impl Job {
         Ok((instance, migration))
     }
 
+    async fn client(&self) -> Result<Client, Failure> {
+        if let Some(folder) = client::development() {
+            return Client::open_development(&folder).map_err(failed);
+        }
+        let java = self.preferences.java_choice();
+        let host = blocking(move || Host::current(&java)).await;
+        self.services
+            .updater
+            .prepare(
+                &host,
+                self.cancel.clone(),
+                throttled(self.id.clone(), self.sender.clone()),
+            )
+            .await
+            .map_err(|error| match error {
+                launcher_release::Error::Cancelled => Failure::Cancelled,
+                error => failed(error),
+            })
+    }
+
     async fn run(self) -> Result<Started, Failure> {
         let session = launcher_auth::session(&self.authenticator, &self.account)
             .await
             .map_err(failed)?;
-        let target = target::rikka();
+        let client = self.client().await?;
+        let target = client.game.target();
         let (instance, migration) = self.migrate(&target).await?;
         let installation = self
             .services
@@ -199,8 +227,10 @@ impl Job {
                     .unwrap_or_else(|| self.preferences.memory()),
             )
             .jvm_arguments(arguments)
+            .property(ADDED_MODS, client.jar.display().to_string())
+            .property(NATIVE_LIBRARY, client.library.display().to_string())
             .quick_play(self.quick_play)
-            .launcher_version(env!("CARGO_PKG_VERSION"));
+            .launcher_version(release::label());
         if let Some(window) = instance.config.window.or(self.preferences.window) {
             launch = launch
                 .window(window.width, window.height)
@@ -233,6 +263,7 @@ impl Job {
             session,
             instance,
             migration,
+            client,
         })
     }
 }
@@ -296,6 +327,7 @@ impl Launcher {
                 self.accounts.remember(&started.session);
                 self.save_accounts();
                 self.replace_instance(started.instance);
+                self.client_ready(started.client);
                 if let Some(migration) = started.migration
                     && !migration.incompatible.is_empty()
                 {

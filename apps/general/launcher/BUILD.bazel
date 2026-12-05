@@ -12,6 +12,7 @@ rikka_application(
         "RIKKA_LAUNCHER_LOGO": "$(execpath %s)" % _LOGO,
         "RIKKA_MINECRAFT_VERSION": MINECRAFT.version,
     },
+    rustc_env_files = ["//bazel/version:rustc_env"],
     deps = [
         "//apps/general/launcher/crates/launcher-auth",
         "//apps/general/launcher/crates/launcher-content",
@@ -20,6 +21,7 @@ rikka_application(
         "//apps/general/launcher/crates/launcher-instance",
         "//apps/general/launcher/crates/launcher-meta",
         "//apps/general/launcher/crates/launcher-modrinth",
+        "//apps/general/launcher/crates/launcher-release",
         "//crates/desktop/rikka-dialog",
         "//crates/desktop/rikka-open",
         "//crates/foundation/rikka-dirs",

@@ -1,0 +1,38 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "launcher-release",
+    visibility = [
+        "//apps/general/launcher:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/launcher/crates/launcher-install",
+        "//apps/general/launcher/crates/launcher-meta",
+        "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-net",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:thiserror",
+        "@crates//:tokio",
+        "@crates//:tracing",
+        "@crates//:zip",
+    ] + select({
+        "@platforms//os:linux": ["@crates//:libc"],
+        "@platforms//os:windows": [],
+    }),
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":launcher-release",
+        "//apps/general/launcher/crates/launcher-install",
+        "//crates/foundation/rikka-net",
+        "//crates/foundation/rikka-types",
+        "@crates//:serde_json",
+        "@crates//:sha2",
+        "@crates//:tempfile",
+        "@crates//:tokio",
+        "@crates//:zip",
+    ],
+)

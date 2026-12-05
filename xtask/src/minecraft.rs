@@ -38,6 +38,40 @@ pub(crate) struct Request {
     pub(crate) loader: Option<String>,
 }
 
+pub(crate) struct Game {
+    pub(crate) minecraft: String,
+    pub(crate) fabric_loader: String,
+    pub(crate) java: u32,
+}
+
+#[derive(Deserialize)]
+struct Pinned {
+    minecraft: PinnedMinecraft,
+    fabric_loader: PinnedLoader,
+}
+
+#[derive(Deserialize)]
+struct PinnedMinecraft {
+    version: String,
+    java_release: u32,
+}
+
+#[derive(Deserialize)]
+struct PinnedLoader {
+    version: String,
+}
+
+pub(crate) fn pinned(workspace: &Path) -> Result<Game> {
+    let path = workspace.join(LOCK);
+    let pinned: Pinned = serde_json::from_str(&host::read(&path)?)
+        .with_context(|| format!("failed to parse {}", path.display()))?;
+    Ok(Game {
+        minecraft: pinned.minecraft.version,
+        fabric_loader: pinned.fabric_loader.version,
+        java: pinned.minecraft.java_release,
+    })
+}
+
 pub(crate) fn pin(workspace: &Path, request: Request) -> Result<()> {
     let minecraft = minecraft(request.minecraft.as_deref())?;
     let fabric_loader = fabric_loader(request.loader.as_deref())?;

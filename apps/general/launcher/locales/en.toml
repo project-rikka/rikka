@@ -73,6 +73,7 @@ crashed = "The game stopped with exit code {code}. Its log is in the Logs tab."
 migrated = "{count, plural, one {# item has} other {# items have}} no version for the new Minecraft release and {count, plural, one {was} other {were}} turned off."
 
 [launcher.run.stage]
+client = "Downloading Rikka Client"
 metadata = "Reading versions"
 java = "Preparing Java"
 libraries = "Downloading libraries"
@@ -231,6 +232,10 @@ no-cape = "No cape"
 [launcher.settings]
 title = "Settings"
 game = "Game"
+client = "Rikka Client"
+client-development = "Development build"
+client-missing = "Not downloaded yet"
+client-updating = "Updating"
 version = "Version"
 repair = "Game files"
 repair-action = "Verify and repair"
@@ -249,3 +254,11 @@ memory = "Memory"
 jvm = "Java arguments"
 window = "Window"
 custom-window = "Use a custom window size"
+
+[launcher.client]
+blocked = "Rikka Client {version} needs a newer Rikka. Update the system to get it."
+needs-java = "Rikka Client {version} needs Java {major}. Choose a newer Java in Settings or use managed Java."
+
+[launcher.update]
+ready = "Launcher {version} is ready and starts the next time you open the launcher."
+failed = "The launcher could not update: {reason}"

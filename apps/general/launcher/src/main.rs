@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod accounts;
+mod client;
 mod discover;
 mod editors;
 mod format;
@@ -13,12 +14,15 @@ mod logs;
 mod memory;
 mod pictures;
 mod preferences;
+mod release;
 mod runs;
 mod services;
 mod settings;
 mod sidebar;
 mod skins;
 mod target;
+#[cfg(windows)]
+mod upgrade;
 mod widgets;
 
 use rikka_app::prelude::*;
@@ -32,7 +36,10 @@ fn main() -> rikka_app::Result<()> {
         .i18n(rikka_i18n::embedded!())
         .instance(Instance::single())
         .window(window())
-        .run()
+        .run()?;
+    #[cfg(windows)]
+    upgrade::apply_on_exit();
+    Ok(())
 }
 
 fn window() -> Window<Launcher> {

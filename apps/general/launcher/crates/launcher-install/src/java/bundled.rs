@@ -14,11 +14,13 @@ pub(super) fn libraries() -> Option<PathBuf> {
     RUNTIME.folder().map(|folder| folder.join("lib"))
 }
 
+pub(super) fn executable() -> Option<PathBuf> {
+    RUNTIME
+        .folder()
+        .map(|folder| folder.join("java").join("bin").join("java"))
+}
+
 pub(super) fn java(required: u32) -> Result<Java> {
-    let folder = RUNTIME.folder().ok_or(Error::NoBundledJava)?;
-    checked(
-        folder.join("java").join("bin").join("java"),
-        required,
-        Some(folder.join("lib")),
-    )
+    let executable = executable().ok_or(Error::NoBundledJava)?;
+    checked(executable, required, libraries())
 }

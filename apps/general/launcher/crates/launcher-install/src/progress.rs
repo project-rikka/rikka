@@ -1,5 +1,6 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Stage {
+    Client,
     Metadata,
     Java,
     Libraries,

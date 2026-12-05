@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::bazel::{self, BuildOutput, Profile};
+use crate::bazel::BuildOutput;
 use crate::host;
 use crate::shipped::{
     Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SHARED, SYMBOLIC_ICON_DIRECTORY, Shared,
@@ -36,10 +36,6 @@ impl Laid {
             .chain(&self.templates)
             .map(PathBuf::as_path)
     }
-}
-
-pub(crate) fn build(workspace: &Path, profile: Profile, parts: &[Contents]) -> Result<BuildOutput> {
-    bazel::build(workspace, profile, targets(parts))
 }
 
 pub(crate) fn targets(parts: &[Contents]) -> impl Iterator<Item = &'static str> + '_ {

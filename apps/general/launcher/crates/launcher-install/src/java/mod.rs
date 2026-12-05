@@ -24,6 +24,43 @@ pub enum JavaChoice {
     Custom(PathBuf),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum JavaSupply {
+    Downloaded,
+    Installed(u32),
+    Missing,
+}
+
+#[must_use]
+pub fn java_supply(choice: &JavaChoice) -> JavaSupply {
+    match choice {
+        JavaChoice::Custom(executable) => installed_major(executable),
+        JavaChoice::Managed => managed_supply(),
+    }
+}
+
+fn java_home(executable: &Path) -> Option<&Path> {
+    executable.parent()?.parent()
+}
+
+fn installed_major(executable: &Path) -> JavaSupply {
+    java_home(executable)
+        .and_then(release_major)
+        .map_or(JavaSupply::Missing, JavaSupply::Installed)
+}
+
+#[cfg(unix)]
+fn managed_supply() -> JavaSupply {
+    bundled::executable().map_or(JavaSupply::Missing, |executable| {
+        installed_major(&executable)
+    })
+}
+
+#[cfg(windows)]
+fn managed_supply() -> JavaSupply {
+    JavaSupply::Downloaded
+}
+
 fn release_major(home: &Path) -> Option<u32> {
     let release = std::fs::read_to_string(home.join("release")).ok()?;
     let version = release.lines().find_map(|line| {
@@ -43,10 +80,7 @@ pub(crate) fn checked(
     required: u32,
     library_path: Option<PathBuf>,
 ) -> Result<Java> {
-    let home = executable
-        .parent()
-        .and_then(Path::parent)
-        .ok_or_else(|| Error::NotJava(executable.clone()))?;
+    let home = java_home(&executable).ok_or_else(|| Error::NotJava(executable.clone()))?;
     if !executable.is_file() {
         return Err(Error::NotJava(executable));
     }
@@ -84,12 +118,14 @@ pub(crate) async fn resolve(
 }
 
 #[cfg(unix)]
-fn native_libraries() -> Option<PathBuf> {
+#[must_use]
+pub fn native_libraries() -> Option<PathBuf> {
     bundled::libraries()
 }
 
 #[cfg(windows)]
-fn native_libraries() -> Option<PathBuf> {
+#[must_use]
+pub fn native_libraries() -> Option<PathBuf> {
     None
 }
 

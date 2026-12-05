@@ -1,0 +1,13 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load(":defs.bzl", "rustc_version_env")
+
+string_flag(
+    name = "version",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+rustc_version_env(
+    name = "rustc_env",
+    visibility = ["//visibility:public"],
+)

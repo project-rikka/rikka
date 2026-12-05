@@ -7,6 +7,7 @@ use rikka_ui::Element;
 use rikka_widgets::{column, row};
 
 use crate::accounts::{self, SignIn};
+use crate::client::RikkaClient;
 use crate::discover::{self, Discover, ProjectPage, WorldPick};
 use crate::instance::{self, InstancePage};
 use crate::library::{self, Creating};
@@ -80,6 +81,7 @@ pub(crate) struct Launcher {
     pub(crate) notice: Option<Notice>,
     pub(crate) authenticator: Option<Arc<Authenticator>>,
     pub(crate) accounts: Accounts,
+    pub(crate) client: RikkaClient,
     pub(crate) signing: Option<SignIn>,
     pub(crate) account_menu: bool,
     pub(crate) runs: Runs,
@@ -153,6 +155,7 @@ impl Launcher {
             notice,
             authenticator: None,
             accounts,
+            client: RikkaClient::default(),
             signing: None,
             account_menu: false,
             runs: Runs::default(),
@@ -167,12 +170,15 @@ impl Launcher {
     }
 
     pub(crate) fn start(&mut self) {
+        #[cfg(windows)]
+        crate::upgrade::owned();
         if self.services.is_none() {
             return;
         }
         self.reload_instances();
+        self.check_client();
         spawn(
-            Authenticator::open(USER_AGENT),
+            Authenticator::open(&USER_AGENT),
             |launcher: &mut Launcher, opened: launcher_auth::Result<Authenticator>| match opened {
                 Ok(authenticator) => {
                     launcher.authenticator = Some(Arc::new(authenticator));

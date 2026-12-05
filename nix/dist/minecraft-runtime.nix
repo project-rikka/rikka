@@ -1,6 +1,8 @@
 {
   lib,
+  callPackage,
   runCommand,
+  stdenv,
   jdk25,
   alsa-lib,
   flite,
@@ -22,6 +24,8 @@
 
 let
   libraries = [
+    (callPackage ../packages/pipewire.nix { })
+    stdenv.cc.cc.lib
     alsa-lib
     flite
     libdecor

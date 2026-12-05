@@ -9,10 +9,17 @@ use crate::system;
 
 const IMPORT_MARKER: &str = "DLL Name:";
 
-pub(crate) fn check(objdump: &Path, entries: &Entries) -> Result<()> {
+pub(crate) fn check(objdump: Option<&Path>, entries: &Entries) -> Result<()> {
+    let mut binaries = entries.windows_binaries().peekable();
+    if binaries.peek().is_none() {
+        return Ok(());
+    }
+    let Some(objdump) = objdump else {
+        bail!("the package holds Windows binaries, so checking their imports needs --objdump");
+    };
     let shipped: BTreeSet<String> = entries.shipped_libraries().collect();
     let mut strays = Vec::new();
-    for binary in entries.binaries() {
+    for binary in binaries {
         let folder = binary.name.rsplit_once('/').map(|(folder, _)| folder);
         for library in imported(objdump, &binary.source)? {
             let beside = match folder {

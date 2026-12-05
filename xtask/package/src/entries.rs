@@ -7,6 +7,7 @@ use anyhow::{Context, Error, Result, bail};
 
 const LIBRARY_EXTENSION: &str = ".dll";
 const PROGRAM_EXTENSION: &str = ".exe";
+const SHARED_OBJECT_EXTENSION: &str = ".so";
 
 #[derive(Clone, Debug)]
 pub(crate) struct Placement {
@@ -40,11 +41,17 @@ pub(crate) enum Mode {
 impl Mode {
     fn of(entry: &str) -> Mode {
         let lower = entry.to_ascii_lowercase();
-        match lower.ends_with(PROGRAM_EXTENSION) || lower.ends_with(LIBRARY_EXTENSION) {
+        let shared_object = lower.ends_with(SHARED_OBJECT_EXTENSION)
+            || lower.contains(&format!("{SHARED_OBJECT_EXTENSION}."));
+        match is_windows_binary(&lower) || shared_object {
             true => Mode::Executable,
             false => Mode::Data,
         }
     }
+}
+
+fn is_windows_binary(lower: &str) -> bool {
+    lower.ends_with(PROGRAM_EXTENSION) || lower.ends_with(LIBRARY_EXTENSION)
 }
 
 #[derive(Debug)]
@@ -95,8 +102,9 @@ impl Entries {
         self.0.values()
     }
 
-    pub(crate) fn binaries(&self) -> impl Iterator<Item = &Entry> {
-        self.iter().filter(|entry| entry.mode == Mode::Executable)
+    pub(crate) fn windows_binaries(&self) -> impl Iterator<Item = &Entry> {
+        self.iter()
+            .filter(|entry| is_windows_binary(&entry.name.to_ascii_lowercase()))
     }
 
     pub(crate) fn shipped_libraries(&self) -> impl Iterator<Item = String> {

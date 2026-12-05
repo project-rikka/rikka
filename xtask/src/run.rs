@@ -6,7 +6,7 @@ use rikka_instance::TAG_ENV;
 
 use crate::bazel::{self, Profile};
 use crate::components::COMPONENTS;
-use crate::shipped::{Contents, Program, Provision, SHARED};
+use crate::shipped::{Contents, DOWNLOADED, Downloaded, Program, Provision, SHARED};
 use crate::{host, tree};
 
 const TAG: &str = "dev";
@@ -125,13 +125,22 @@ pub(crate) fn app(
             used.push(shared);
         }
     }
+    let mut downloaded = Vec::new();
+    for stand_in in DOWNLOADED {
+        if bazel::depends_on(workspace, [application.target], stand_in.library)? {
+            downloaded.push(stand_in);
+        }
+    }
     let shared = used
         .iter()
         .flat_map(|shared| tree::development_targets(shared));
     let built = bazel::build(
         workspace,
         profile,
-        [application.target].into_iter().chain(shared),
+        [application.target]
+            .into_iter()
+            .chain(shared)
+            .chain(downloaded.iter().map(|stand_in| stand_in.development)),
     )?;
     let program = built.program(application)?;
 
@@ -143,5 +152,18 @@ pub(crate) fn app(
     for shared in used {
         command.env(shared.found_by, tree::development_path(shared, &built)?);
     }
+    for stand_in in downloaded {
+        command.env(stand_in.found_by, downloaded_folder(stand_in, &built)?);
+    }
     host::exec(&mut command)
+}
+
+fn downloaded_folder(stand_in: &Downloaded, built: &bazel::BuildOutput) -> Result<PathBuf> {
+    built
+        .files(stand_in.development)?
+        .iter()
+        .find(|file| file.file_name().is_some_and(|name| name == stand_in.record))
+        .and_then(|record| record.parent())
+        .map(Path::to_owned)
+        .with_context(|| format!("{} holds no {}", stand_in.development, stand_in.record))
 }

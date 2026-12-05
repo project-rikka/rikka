@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -8,23 +9,24 @@ use crate::dist::build::FILE_PREFIX;
 use crate::host;
 use crate::release::Version;
 
-const VERSION_SETTING: &str = "--//bazel/windows:version";
+pub(crate) const SYSTEM: &str = "windows-x86_64";
 
-const SYSTEM: &str = "windows-x86_64";
-
-pub(crate) fn windows(workspace: &Path, version: Version, out: &Path) -> Result<Vec<PathBuf>> {
+pub(crate) fn windows(
+    workspace: &Path,
+    version: Version,
+    out: &Path,
+) -> Result<BTreeMap<&'static str, PathBuf>> {
     let shipped: Vec<(&str, &str)> = COMPONENTS
         .iter()
         .filter_map(|component| component.windows.map(|zip| (component.id, zip)))
         .collect();
-    let settings = [format!("{VERSION_SETTING}={version}")];
     let built = bazel::build_with(
         workspace,
         Profile::Windows,
-        &settings,
+        &[bazel::version_setting(version)],
         shipped.iter().map(|&(_, zip)| zip),
     )?;
-    let mut archives = Vec::new();
+    let mut archives = BTreeMap::new();
     for (id, zip) in shipped {
         let archive = out.join(format!("{FILE_PREFIX}{id}-{version}-{SYSTEM}.zip"));
         host::copy(built.only(zip)?, &archive)?;
@@ -32,7 +34,7 @@ pub(crate) fn windows(workspace: &Path, version: Version, out: &Path) -> Result<
             "packed {id} {version} for Windows into {}",
             archive.display()
         );
-        archives.push(archive);
+        archives.insert(id, archive);
     }
     Ok(archives)
 }

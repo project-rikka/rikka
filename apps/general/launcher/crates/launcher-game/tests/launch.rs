@@ -71,6 +71,10 @@ fn command_line_orders_jvm_main_class_and_game_arguments() {
     let launch = Launch::new(installation(), "/data/instances/survival", player())
         .memory(6144)
         .jvm_arguments(["-XX:+UseZGC".to_owned()])
+        .property(
+            "fabric.addMods",
+            "/data/rikka-client/0.5.0/rikka-client.jar",
+        )
         .window(1280, 720)
         .quick_play(Some(QuickPlay::Server("mc.example.com".to_owned())))
         .launcher_version("1.2.3");
@@ -89,6 +93,7 @@ fn command_line_orders_jvm_main_class_and_game_arguments() {
             "/data/libraries/a.jar:/data/versions/26.3/26.3.jar",
             "-Xmx6144M",
             "-XX:+UseZGC",
+            "-Dfabric.addMods=/data/rikka-client/0.5.0/rikka-client.jar",
             "net.fabricmc.loader.impl.launch.knot.KnotClient",
             "--username",
             "Steve",

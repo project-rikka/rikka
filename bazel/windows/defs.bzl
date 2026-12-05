@@ -1,10 +1,11 @@
 """Windows executables, libraries and the portable Windows distribution."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@nix//:paths.bzl", "NIX")
+load("//bazel/notices:defs.bzl", "NoticesInfo")
 load("//bazel/platforms:defs.bzl", "CROSS")
 load("//bazel/rust:defs.bzl", "rikka_binary", "rikka_shared_library")
+load("//bazel/version:defs.bzl", "VERSION_ATTRS", "release_version")
 
 _WINDOWS = "@platforms//os:windows"
 
@@ -20,10 +21,12 @@ _LIBRARY_EXTENSION = ".dll"
 
 _IMPORT_LIBRARY_EXTENSION = ".dll.lib"
 
+_DEVELOPMENT_VERSION = "0.0.0"
+
 def _version_numbers(version):
     numbers = version.split(".")
-    if len(numbers) != 3 or not all([number.isdigit() and int(number) <= 65535 for number in numbers]):
-        fail("version {} is not major.minor.patch with parts up to 65535".format(version))
+    if not all([int(number) <= 65535 for number in numbers]):
+        fail("version {} has a part above 65535, which Windows cannot record".format(version))
     return numbers + ["0"]
 
 def _rc_string(text):
@@ -33,7 +36,7 @@ def _xml_text(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 def _windows_resource_impl(ctx):
-    version = ctx.attr._version[BuildSettingInfo].value
+    version = release_version(ctx) or _DEVELOPMENT_VERSION
     numbers = _version_numbers(version)
     description = "{} {}".format(_PRODUCT, ctx.attr.product)
     inputs = []
@@ -89,7 +92,7 @@ windows_resource = rule(
     implementation = _windows_resource_impl,
     exec_compatible_with = CROSS,
     doc = "A COFF object holding an executable's manifest and version information, or a library's version.",
-    attrs = {
+    attrs = VERSION_ATTRS | {
         "file_name": attr.string(mandatory = True, doc = "the built file's name, such as `rikka-paint.exe`"),
         "library": attr.bool(doc = "the file is a DLL, which carries no application manifest"),
         "product": attr.string(mandatory = True, doc = "the product's name after `Rikka`"),
@@ -101,7 +104,6 @@ windows_resource = rule(
             default = Label("//bazel/windows:resource.rc.in"),
             allow_single_file = True,
         ),
-        "_version": attr.label(default = Label("//bazel/windows:version")),
     },
 )
 
@@ -155,16 +157,6 @@ def rikka_native_library(name, product, soname, **kwargs):
     """
     file_name = kwargs.get("crate_name", name.replace("-", "_")) + _LIBRARY_EXTENSION
     rikka_shared_library(name = name, soname = soname, **_linked_resource(name, file_name, product, True, kwargs))
-
-_NOTICES = {
-    Label("//:LICENSE"): "licenses/rikka/LICENSE",
-    Label("//:crates/graphics/THIRD_PARTY.md"): "licenses/rikka/third-party/graphics.md",
-    Label("//:crates/media/THIRD_PARTY.md"): "licenses/rikka/third-party/media.md",
-    Label("//:crates/model/THIRD_PARTY.md"): "licenses/rikka/third-party/model.md",
-    Label("//:crates/physics/THIRD_PARTY.md"): "licenses/rikka/third-party/physics.md",
-    Label("//:crates/text/THIRD_PARTY.md"): "licenses/rikka/third-party/text.md",
-    Label("//crates/physics/rikka-physics-fluid:THIRD_PARTY.md"): "licenses/rikka/third-party/physics-fluid.md",
-}
 
 WindowsRuntimeInfo = provider(
     doc = "Parts of the Windows runtime that a library loads or embeds.",
@@ -316,12 +308,15 @@ def _windows_zip_impl(ctx):
         args.add("--file", "{}={}".format(source, entry))
     args.add_all(sorted(trees.keys()), before_each = "--tree")
 
-    for target, entry in (ctx.attr.files | ctx.attr._notices).items():
+    for target, entry in ctx.attr.files.items():
         file = target.files.to_list()
         if len(file) != 1:
             fail("{} must be exactly one file".format(target.label))
         inputs.append(file[0])
         args.add("--file", "{}={}".format(file[0].path, entry))
+    for placement in ctx.attr._notices[NoticesInfo].placements:
+        inputs.append(placement.file)
+        args.add("--file", "{}={}".format(placement.file.path, placement.entry))
 
     for target, folder in ctx.attr.packages.items():
         prefix = target.label.package + "/"
@@ -369,9 +364,9 @@ windows_zip = rule(
             aspects = [_shipped],
             doc = "the executable placed at the archive root",
         ),
-        "_notices": attr.label_keyed_string_dict(allow_files = True, default = _NOTICES),
+        "_notices": attr.label(default = Label("//bazel/notices:rikka"), providers = [NoticesInfo]),
         "_package": attr.label(
-            default = Label("//xtask/windows/package:windows-package"),
+            default = Label("//xtask/package"),
             executable = True,
             cfg = "exec",
         ),

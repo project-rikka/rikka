@@ -1,0 +1,60 @@
+{
+  "version": "0.5.0",
+  "game": {
+    "minecraft": "26.2",
+    "fabric_loader": "0.17.3",
+    "java": 25
+  },
+  "client": {
+    "name": "rikka-client-0.5.0.jar",
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "size": 1048576
+  },
+  "platforms": {
+    "linux-x86_64": {
+      "natives": {
+        "name": "rikka-client-natives-0.5.0-linux-x86_64.zip",
+        "sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
+        "size": 52428800
+      },
+      "library": "lib/librikka.so.0",
+      "requires": [
+        {
+          "kind": "glibc",
+          "version": "2.43"
+        },
+        {
+          "kind": "library",
+          "soname": "libgcc_s.so.1"
+        },
+        {
+          "kind": "library",
+          "soname": "libpipewire-0.3.so.0"
+        },
+        {
+          "kind": "java",
+          "major": 25
+        }
+      ]
+    },
+    "windows-x86_64": {
+      "natives": {
+        "name": "rikka-client-natives-0.5.0-windows-x86_64.zip",
+        "sha256": "fd61a03af4f77d870fc21e05e7e80678095c92d808cfb3b5c279ee04c74aca13",
+        "size": 41943040
+      },
+      "library": "rikka.dll",
+      "requires": [
+        {
+          "kind": "java",
+          "major": 25
+        }
+      ],
+      "launcher": {
+        "name": "rikka-launcher-0.5.0-windows-x86_64.zip",
+        "sha256": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+        "size": 31457280
+      }
+    }
+  }
+}

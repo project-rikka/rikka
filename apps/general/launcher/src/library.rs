@@ -11,7 +11,6 @@ use crate::format;
 use crate::launcher::{Confirm, Launcher, Page, STAGE};
 use crate::pictures;
 use crate::runs::Activity;
-use crate::target;
 use crate::widgets::stat;
 
 const CARD: f32 = 252.0;
@@ -130,7 +129,7 @@ impl Launcher {
 }
 
 pub(crate) fn view(launcher: &Launcher) -> impl View {
-    let target = target::rikka();
+    let target = launcher.target();
     let header = row! {
         column! {
             text(tr!("launcher.library.title")).title().bold();

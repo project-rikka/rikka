@@ -7,7 +7,7 @@ mod version;
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
 pub(crate) use self::version::{Bump, Version};
 
@@ -16,9 +16,9 @@ use self::git::{BRANCH, Git};
 use self::github::{GithubRelease, State};
 use crate::bazel::{self, Profile};
 use crate::components::COMPONENTS;
-use crate::dist::{self, Order, RELEASE, Release, Stored};
+use crate::dist::{self, RELEASE, Release, Stored};
 use crate::host;
-use crate::shipped::{Program, named};
+use crate::shipped::{Component, Program, named};
 
 const PRODUCT: &str = "Rikka";
 
@@ -30,11 +30,14 @@ const INSTALLER_PACKAGE: &str = "installer";
 
 const PROGRAMS: &str = "bin";
 
+const LAUNCHER: &str = "launcher";
+
 struct Work {
     root: PathBuf,
     roots: PathBuf,
     installer: PathBuf,
     archives: PathBuf,
+    client: PathBuf,
     release: PathBuf,
     index: PathBuf,
     forwarding: PathBuf,
@@ -47,6 +50,7 @@ impl Work {
             roots: root.join("roots"),
             installer: root.join("installer"),
             archives: root.join("archives"),
+            client: root.join("client"),
             release: root.join("release.json"),
             index: root.join("index"),
             forwarding: root.join("packages"),
@@ -74,17 +78,16 @@ pub(crate) fn release(workspace: &Path, bump: &Bump) -> Result<()> {
 
     let work = Work::new(workspace);
     host::reset_dir(&work.root)?;
-    let orders: Vec<Order> = COMPONENTS
-        .iter()
-        .map(|component| Order {
-            component,
-            version: version.to_string(),
-        })
-        .collect();
-    let mut distribution = dist::build(workspace, &orders, &work.roots)?;
+    let components: Vec<&'static Component> = COMPONENTS.iter().collect();
+    let mut distribution = dist::build(workspace, &components, version, &work.roots)?;
     let installer = installer(workspace, version, &work)?;
     distribution.add_source(INSTALLER_PACKAGE, &installer.path)?;
     let windows = dist::windows(workspace, version, &work.archives)?;
+    let launcher = windows
+        .get(LAUNCHER)
+        .with_context(|| format!("no Windows ZIP of the {LAUNCHER} was built"))?;
+    let client = dist::client(workspace, version, Some(launcher), &work.client)?;
+    let published: Vec<PathBuf> = windows.values().cloned().chain(client).collect();
 
     let mut release = Release {
         installer: Some(installer.artifact),
@@ -107,7 +110,7 @@ pub(crate) fn release(workspace: &Path, bump: &Bump) -> Result<()> {
         cachix.pin(pin, path)?;
     }
     git.push_release(&commit, &tag)?;
-    github.publish(&title, &windows)?;
+    github.publish(&title, &published)?;
     forwarding::forward(workspace, &work.forwarding)?;
     println!("released {title}; pull {BRANCH} for its release commit");
     Ok(())

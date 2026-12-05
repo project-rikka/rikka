@@ -5,6 +5,7 @@ load("@nix//:paths.bzl", "NIX")
 load("//bazel/java:defs.bzl", "RikkaJavaInfo")
 load("//bazel/platforms:defs.bzl", "LANGUAGES")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
+load("//bazel/version:defs.bzl", "VERSION_ATTRS", "release_version")
 
 FabricModInfo = provider(
     doc = "A Fabric mod jar.",
@@ -15,6 +16,14 @@ FabricModInfo = provider(
 )
 
 _MOD_METADATA = "fabric.mod.json"
+
+_DEVELOPMENT_VERSION = "0.0.0+development"
+
+_CLIENT_RECORD = "client.json"
+
+_CLIENT_JAR = "rikka-client.jar"
+
+_CLIENT_LIBRARIES = "natives/lib"
 
 _MAPPING_NAMESPACE = "official"
 
@@ -108,7 +117,7 @@ def _fabric_mod_impl(ctx):
                 template = resource,
                 output = expanded,
                 substitutions = {
-                    "${version}": ctx.attr.version,
+                    "${version}": release_version(ctx) or _DEVELOPMENT_VERSION,
                     "${minecraft_version}": MINECRAFT.version,
                     "${loader_version}": FABRIC_LOADER.version,
                     "${java_release}": str(MINECRAFT.java_release),
@@ -118,13 +127,6 @@ def _fabric_mod_impl(ctx):
         resources.append(struct(file = resource, path = path))
     if _MOD_METADATA not in [resource.path for resource in resources]:
         fail("a Fabric mod needs a {} at the root of its resources".format(_MOD_METADATA))
-    for target, path in ctx.attr.natives.items():
-        archive = target.files.to_list()
-        if len(archive) != 1:
-            fail("{} must be exactly one archive".format(target.label))
-        digest = _sha256(ctx, archive[0], "{}/{}{}".format(ctx.label.name, path, _DIGEST_SUFFIX), "NativesDigest")
-        resources.append(struct(file = archive[0], path = path))
-        resources.append(struct(file = digest, path = path + _DIGEST_SUFFIX))
 
     manifest = ctx.actions.declare_file(ctx.label.name + ".MF")
     ctx.actions.write(manifest, _MANIFEST.format(
@@ -168,11 +170,7 @@ fabric_mod = rule(
     implementation = _fabric_mod_impl,
     exec_compatible_with = LANGUAGES,
     doc = "A Fabric mod jar compiled against the pinned Minecraft client and Fabric Loader.",
-    attrs = _game_attrs() | {
-        "natives": attr.label_keyed_string_dict(
-            allow_files = [".zip"],
-            doc = "Archives of native libraries, such as a `windows_zip`, and their jar paths; each gets its SHA-256 beside it as `<path>.sha256`.",
-        ),
+    attrs = _game_attrs() | VERSION_ATTRS | {
         "srcs": attr.label_list(allow_files = [".java"], mandatory = True),
         "deps": attr.label_list(
             providers = [RikkaJavaInfo],
@@ -187,7 +185,40 @@ fabric_mod = rule(
             default = "src/main/resources",
             doc = "The package-relative folder whose layout the jar keeps.",
         ),
-        "version": attr.string(mandatory = True, doc = "Expands `${version}` in fabric.mod.json."),
+    },
+)
+
+def _client_folder_impl(ctx):
+    mod = ctx.attr.mod[FabricModInfo]
+    jar = ctx.actions.declare_file("{}/{}".format(ctx.label.name, _CLIENT_JAR))
+    ctx.actions.symlink(output = jar, target_file = mod.jar)
+    outputs = [jar]
+    libraries = {}
+    for library in mod.libraries.to_list():
+        placed = ctx.actions.declare_file("{}/{}/{}".format(ctx.label.name, _CLIENT_LIBRARIES, library.basename))
+        ctx.actions.symlink(output = placed, target_file = library)
+        outputs.append(placed)
+        libraries[library.basename] = None
+    if ctx.attr.library not in libraries:
+        fail("{} loads no {}".format(ctx.attr.mod.label, ctx.attr.library))
+    record = ctx.actions.declare_file("{}/{}".format(ctx.label.name, _CLIENT_RECORD))
+    ctx.actions.write(record, json.encode_indent({
+        "game": {
+            "minecraft": MINECRAFT.version,
+            "fabric_loader": FABRIC_LOADER.version,
+            "java": MINECRAFT.java_release,
+        },
+        "library": "{}/{}".format(_CLIENT_LIBRARIES, ctx.attr.library),
+        "requires": [],
+    }))
+    return [DefaultInfo(files = depset([record] + outputs))]
+
+client_folder = rule(
+    implementation = _client_folder_impl,
+    doc = "A Fabric mod laid out as the launcher installs a released client: `client.json`, the jar and its native libraries, for development runs.",
+    attrs = {
+        "library": attr.string(mandatory = True, doc = "The file name of the native library the mod loads first."),
+        "mod": attr.label(mandatory = True, providers = [FabricModInfo]),
     },
 )
 

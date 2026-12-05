@@ -42,6 +42,7 @@ pub struct Launch {
     player: Player,
     memory_mb: u32,
     jvm_arguments: Vec<String>,
+    properties: Vec<(String, String)>,
     window: Option<(u32, u32)>,
     fullscreen: bool,
     quick_play: Option<QuickPlay>,
@@ -64,6 +65,7 @@ impl Launch {
             player,
             memory_mb: 4096,
             jvm_arguments: Vec::new(),
+            properties: Vec::new(),
             window: None,
             fullscreen: false,
             quick_play: None,
@@ -78,6 +80,11 @@ impl Launch {
 
     pub fn jvm_arguments(mut self, arguments: impl IntoIterator<Item = String>) -> Launch {
         self.jvm_arguments = arguments.into_iter().collect();
+        self
+    }
+
+    pub fn property(mut self, name: impl Into<String>, value: impl Into<String>) -> Launch {
+        self.properties.push((name.into(), value.into()));
         self
     }
 
@@ -153,6 +160,11 @@ impl Launch {
         let mut arguments = expand(&version.arguments.jvm, &environment, &values)?;
         arguments.push(format!("-Xmx{}M", self.memory_mb));
         arguments.extend(self.jvm_arguments.iter().cloned());
+        arguments.extend(
+            self.properties
+                .iter()
+                .map(|(name, value)| format!("-D{name}={value}")),
+        );
         arguments.push(version.main_class.clone());
         arguments.extend(expand(&version.arguments.game, &environment, &values)?);
         if self.fullscreen {

@@ -20,7 +20,6 @@ use crate::kinds::{KINDS, kind_label, kind_symbol};
 use crate::launcher::Launcher;
 use crate::load::Load;
 use crate::pictures;
-use crate::target;
 use crate::widgets::{labelled, stat};
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
@@ -137,6 +136,7 @@ impl Launcher {
         let Some(services) = self.services() else {
             return;
         };
+        let game = self.target().minecraft;
         let discover = &mut self.discover;
         let offset = match (reset, discover.results.ready()) {
             (false, Some(results)) => u32::try_from(results.hits.len()).unwrap_or(u32::MAX),
@@ -145,7 +145,7 @@ impl Launcher {
         let mut query = SearchQuery::new(project_type(discover.kind));
         query.text = discover.query.text();
         query.categories = discover.categories.iter().cloned().collect();
-        query.game_version = Some(target::rikka().minecraft);
+        query.game_version = Some(game);
         query.loaders = loaders(discover.kind);
         query.sort = discover.sort;
         query.offset = offset;
@@ -415,7 +415,7 @@ pub(crate) fn view(launcher: &Launcher) -> Element {
         row! {
             column! {
                 text(tr!("launcher.discover.title")).title().bold();
-                text(tr!("launcher.discover.subtitle", version = target::rikka().minecraft.as_str()))
+                text(tr!("launcher.discover.subtitle", version = launcher.target().minecraft.as_str()))
                     .caption()
                     .muted();
             }

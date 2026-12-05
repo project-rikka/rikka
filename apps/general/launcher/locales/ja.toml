@@ -73,6 +73,7 @@ crashed = "ゲームが終了コード {code} で停止しました。ログタ�
 migrated = "{count} 件のコンテンツは新しい Minecraft に対応するバージョンがないため無効にしました。"
 
 [launcher.run.stage]
+client = "Rikka Client をダウンロード中"
 metadata = "バージョン情報を取得中"
 java = "Java を準備中"
 libraries = "ライブラリをダウンロード中"
@@ -231,6 +232,10 @@ no-cape = "マントなし"
 [launcher.settings]
 title = "設定"
 game = "ゲーム"
+client = "Rikka Client"
+client-development = "開発ビルド"
+client-missing = "未ダウンロード"
+client-updating = "更新中"
 version = "バージョン"
 repair = "ゲームファイル"
 repair-action = "検証して修復"
@@ -249,3 +254,11 @@ memory = "メモリ"
 jvm = "Java 引数"
 window = "ウィンドウ"
 custom-window = "ウィンドウサイズを指定"
+
+[launcher.client]
+needs-java = "Rikka Client {version} には Java {major} が必要です。設定で新しい Java を選ぶか、自動管理の Java を使ってください。"
+blocked = "Rikka Client {version} には新しい Rikka が必要です。システムを更新すると使えるようになります。"
+
+[launcher.update]
+ready = "ランチャー {version} の準備ができました。次にランチャーを開いたときに切り替わります。"
+failed = "ランチャーを更新できませんでした: {reason}"

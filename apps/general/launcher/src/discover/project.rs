@@ -14,7 +14,6 @@ use crate::kinds::{kind_label, kind_symbol};
 use crate::launcher::{Launcher, Page};
 use crate::load::{Load, loading, loading_with};
 use crate::pictures;
-use crate::target;
 use crate::widgets::{icon_button, labelled, stat};
 
 const ICON: f32 = 96.0;
@@ -113,7 +112,7 @@ impl Launcher {
         };
         let filter = VersionFilter {
             loaders: loaders(kind),
-            game_versions: vec![target::rikka().minecraft],
+            game_versions: vec![self.target().minecraft],
         };
         spawn_keyed(
             "launcher-project-versions",
@@ -296,7 +295,7 @@ fn section(launcher: &Launcher, project: &Project, page: &ProjectPage) -> Elemen
             match versions.is_empty() {
                 true => (
                     "empty",
-                    text(tr!("launcher.project.no-versions", version = target::rikka().minecraft.as_str()))
+                    text(tr!("launcher.project.no-versions", version = launcher.target().minecraft.as_str()))
                         .label()
                         .muted()
                         .any(),

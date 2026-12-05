@@ -10,6 +10,7 @@ use crate::dist::about;
 use crate::dist::release::{Asset, Entry, Fragment, Link, write_json};
 use crate::dist::store::{self, Stored};
 use crate::host;
+use crate::release::Version;
 use crate::shipped::{Component, Contents, PORTALS, Provision, SHARED, Shared};
 use crate::tree;
 
@@ -22,11 +23,6 @@ const STAGE: &str = ".stage";
 const PORTABLE: &str = "portable";
 
 pub(crate) const FILE_PREFIX: &str = "rikka-";
-
-pub(crate) struct Order {
-    pub(crate) component: &'static Component,
-    pub(crate) version: String,
-}
 
 #[derive(Debug, Default)]
 pub(crate) struct Distribution {
@@ -49,6 +45,8 @@ impl Distribution {
 
 struct Builder<'a> {
     workspace: &'a Path,
+    version: Version,
+    settings: [String; 1],
     built: bazel::BuildOutput,
     revision: String,
     stage: PathBuf,
@@ -70,39 +68,31 @@ pub(crate) fn find(id: &str) -> Result<&'static Component> {
         })
 }
 
-fn check_version(version: &str) -> Result<()> {
-    let valid = version.starts_with(|first: char| first.is_ascii_digit())
-        && version
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '-'));
-    if !valid {
-        bail!(
-            "version `{version}` must start with a digit and hold only letters, digits, `.` and `-`"
-        );
-    }
-    Ok(())
-}
-
-pub(crate) fn build(workspace: &Path, orders: &[Order], out: &Path) -> Result<Distribution> {
-    for order in orders {
-        check_version(&order.version)?;
-    }
-    let parts: Vec<Contents> = orders
+pub(crate) fn build(
+    workspace: &Path,
+    components: &[&'static Component],
+    version: Version,
+    out: &Path,
+) -> Result<Distribution> {
+    let parts: Vec<Contents> = components
         .iter()
-        .flat_map(|order| order.component.contents())
+        .flat_map(|component| component.contents())
         .collect();
+    let settings = [bazel::version_setting(version)];
     let mut builder = Builder {
         workspace,
-        built: tree::build(workspace, Profile::Dist, &parts)?,
+        version,
+        built: bazel::build_with(workspace, Profile::Dist, &settings, tree::targets(&parts))?,
+        settings,
         revision: revision(workspace)?,
         stage: out.join(STAGE),
         out,
         assets: BTreeMap::new(),
         distribution: Distribution::default(),
     };
-    for order in orders {
+    for component in components {
         host::reset_dir(&builder.stage)?;
-        builder.component(order)?;
+        builder.component(component)?;
     }
     host::remove(&builder.stage)?;
     Ok(builder.distribution)
@@ -113,8 +103,7 @@ fn portable_name(stem: &str) -> String {
 }
 
 impl Builder<'_> {
-    fn component(&mut self, order: &Order) -> Result<()> {
-        let component = order.component;
+    fn component(&mut self, component: &'static Component) -> Result<()> {
         let tree = self.stage.join(component.id);
         let laid = tree::lay(
             self.workspace,
@@ -139,7 +128,7 @@ impl Builder<'_> {
             links.insert(shared.into.to_owned(), link);
         }
 
-        let name = portable_name(&format!("{}-{}", component.id, order.version));
+        let name = portable_name(&format!("{}-{}", component.id, self.version));
         let stored = store::add(&tree, &name, self.out)?;
         self.distribution.add_source(component.id, &stored.path)?;
         let described = about::describe(self.workspace, component)?;
@@ -147,7 +136,7 @@ impl Builder<'_> {
             name: described.name,
             summary: described.summary,
             offer: component.offer,
-            version: order.version.clone(),
+            version: self.version.to_string(),
             revision: self.revision.clone(),
             pam: component
                 .pam
@@ -170,7 +159,7 @@ impl Builder<'_> {
         println!(
             "stored {} {} as {}",
             component.id,
-            order.version,
+            self.version,
             stored.path.display()
         );
         self.distribution.fragments.push(fragment);
@@ -209,7 +198,7 @@ impl Builder<'_> {
     }
 
     fn packaged(&self, package: &str) -> Result<PathBuf> {
-        let built = bazel::build(self.workspace, Profile::Dist, [package])?;
+        let built = bazel::build_with(self.workspace, Profile::Dist, &self.settings, [package])?;
         Ok(built.only(package)?.to_owned())
     }
 }

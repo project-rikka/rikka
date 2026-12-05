@@ -189,6 +189,21 @@ pub(crate) const SHARED: &[Shared] = &[
     },
 ];
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Downloaded {
+    pub(crate) library: &'static str,
+    pub(crate) development: &'static str,
+    pub(crate) record: &'static str,
+    pub(crate) found_by: &'static str,
+}
+
+pub(crate) const DOWNLOADED: &[Downloaded] = &[Downloaded {
+    library: "//apps/general/launcher/crates/launcher-release",
+    development: "//minecraft:development",
+    record: "client.json",
+    found_by: "RIKKA_CLIENT_PATH",
+}];
+
 pub(crate) const MATERIAL_LISTING: Supplied = Supplied {
     variable: "RIKKA_ICON_LISTINGS",
     file: "MaterialSymbolsRounded.codepoints",

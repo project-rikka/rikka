@@ -8,7 +8,6 @@ use crate::instance::Tab;
 use crate::launcher::{Launcher, Page, STAGE};
 use crate::load::Load;
 use crate::services::{scan, update};
-use crate::target;
 
 const SHEET: f32 = 420.0;
 
@@ -79,7 +78,7 @@ impl Launcher {
             return;
         };
         self.discover.installing.insert(project.clone());
-        let game = target::rikka().minecraft;
+        let game = self.target().minecraft;
         let requested = project.clone();
         spawn(
             async move {

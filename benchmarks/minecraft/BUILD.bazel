@@ -6,7 +6,6 @@ fabric_mod(
     srcs = glob(["src/main/java/**/*.java"]),
     resources = glob(["src/main/resources/**"]),
     tags = ["manual"],
-    version = "0.1.0",
 )
 
 minecraft_client(

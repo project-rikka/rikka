@@ -21,7 +21,6 @@ use crate::format;
 use crate::launcher::Launcher;
 use crate::pictures;
 use crate::runs::Activity;
-use crate::target;
 use crate::widgets::{icon_button, labelled, stat};
 
 const ICON: f32 = 72.0;
@@ -107,6 +106,7 @@ impl Launcher {
 
 fn stage_label(stage: Stage) -> Label {
     match stage {
+        Stage::Client => tr!("launcher.run.stage.client"),
         Stage::Metadata => tr!("launcher.run.stage.metadata"),
         Stage::Java => tr!("launcher.run.stage.java"),
         Stage::Libraries => tr!("launcher.run.stage.libraries"),
@@ -178,7 +178,7 @@ fn play_area(launcher: &Launcher, id: &str) -> Element {
 
 fn header(launcher: &Launcher, id: &str) -> Option<Element> {
     let instance = launcher.instance(id)?;
-    let target = target::rikka();
+    let target = launcher.target();
     let game = instance.config.game.clone();
     let outdated = game.as_ref().is_some_and(|game| {
         game.minecraft != target.minecraft || game.fabric_loader != target.fabric_loader

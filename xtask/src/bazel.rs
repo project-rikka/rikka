@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,6 +14,8 @@ const WORKSPACE: &str = "BUILD_WORKSPACE_DIRECTORY";
 const WORKING_DIRECTORY: &str = "BUILD_WORKING_DIRECTORY";
 
 const DOWNLOAD: &str = "--remote_download_toplevel";
+
+const VERSION_SETTING: &str = "--//bazel/version:version";
 
 const OUTPUTS: &str = "--starlark:expr=json.encode({\
     'target': target.label.package + ':' + target.label.name, \
@@ -104,6 +107,10 @@ impl BuildOutput {
             })
             .collect()
     }
+}
+
+pub(crate) fn version_setting(version: impl fmt::Display) -> String {
+    format!("{VERSION_SETTING}={version}")
 }
 
 pub(crate) fn workspace() -> Result<PathBuf> {
