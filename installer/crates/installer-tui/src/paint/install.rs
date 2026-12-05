@@ -94,14 +94,14 @@ fn banner(painter: &mut Painter<'_, '_>, area: Rect, outcome: &Result<(), String
     let theme = painter.theme();
     let (text, style) = match outcome {
         Ok(()) => (
-            "  Installed. Press r to reboot, q to quit.  ",
+            "  Installed. Reboot to start Rikka.  ",
             Style::new()
                 .fg(theme.on_accent)
                 .bg(theme.ok)
                 .add_modifier(Modifier::BOLD),
         ),
         Err(_) => (
-            "  The install failed. Read the log above. Press q to quit.  ",
+            "  The install failed. Read the log above.  ",
             Style::new()
                 .fg(theme.on_accent)
                 .bg(theme.danger)

@@ -1,4 +1,4 @@
-use installer_core::Answers;
+use installer_core::{Answers, Layout};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -15,7 +15,7 @@ pub enum Stage {
 
 impl Stage {
     #[must_use]
-    pub fn plan(answers: &Answers) -> Vec<Stage> {
+    pub fn plan(answers: &Answers, layout: &Layout) -> Vec<Stage> {
         let hands_over = answers
             .restored
             .as_ref()
@@ -33,7 +33,12 @@ impl Stage {
         ]
         .into_iter()
         .filter(|stage| match stage {
-            Stage::Encrypt => answers.encrypt,
+            Stage::Partition => layout
+                .disks()
+                .iter()
+                .any(|plan| layout.rewrites_table(plan)),
+            Stage::Encrypt => layout.encrypts(),
+            Stage::Format => !layout.formatted().is_empty(),
             Stage::Handover => hands_over,
             _ => true,
         })
@@ -43,8 +48,8 @@ impl Stage {
     #[must_use]
     pub fn title(self) -> &'static str {
         match self {
-            Self::Partition => "Partition the disk",
-            Self::Encrypt => "Encrypt the root",
+            Self::Partition => "Partition the disks",
+            Self::Encrypt => "Encrypt",
             Self::Format => "Make the filesystems",
             Self::Mount => "Mount",
             Self::Scan => "Scan the hardware",

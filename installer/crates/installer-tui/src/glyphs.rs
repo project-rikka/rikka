@@ -1,22 +1,28 @@
 use ratatui::widgets::BorderType;
 
 #[derive(Clone, Copy, Debug)]
-pub struct Glyphs {
-    pub done: &'static str,
-    pub current: &'static str,
-    pub pending: &'static str,
-    pub failed: &'static str,
-    pub selected: &'static str,
-    pub unselected: &'static str,
-    pub checked: &'static str,
-    pub unchecked: &'static str,
-    pub dropdown: &'static str,
-    pub warning: &'static str,
-    pub mask: &'static str,
-    pub ellipsis: &'static str,
-    pub separator: &'static str,
-    pub spinner: &'static [&'static str],
-    pub border: BorderType,
+pub(crate) struct Glyphs {
+    pub(crate) done: &'static str,
+    pub(crate) current: &'static str,
+    pub(crate) pending: &'static str,
+    pub(crate) failed: &'static str,
+    pub(crate) selected: &'static str,
+    pub(crate) unselected: &'static str,
+    pub(crate) checked: &'static str,
+    pub(crate) unchecked: &'static str,
+    pub(crate) chosen: &'static str,
+    pub(crate) unchosen: &'static str,
+    pub(crate) used: &'static str,
+    pub(crate) back: &'static str,
+    pub(crate) forward: &'static str,
+    pub(crate) free: &'static str,
+    pub(crate) dropdown: &'static str,
+    pub(crate) warning: &'static str,
+    pub(crate) mask: &'static str,
+    pub(crate) ellipsis: &'static str,
+    pub(crate) separator: &'static str,
+    pub(crate) spinner: &'static [&'static str],
+    pub(crate) border: BorderType,
 }
 
 const UNICODE: Glyphs = Glyphs {
@@ -26,8 +32,14 @@ const UNICODE: Glyphs = Glyphs {
     failed: "✘",
     selected: "▸",
     unselected: " ",
-    checked: "◉",
-    unchecked: "○",
+    checked: "[✓]",
+    unchecked: "[ ]",
+    chosen: "◉",
+    unchosen: "○",
+    used: "█",
+    back: "‹",
+    forward: "›",
+    free: "░",
     dropdown: "▾",
     warning: "⚠",
     mask: "•",
@@ -46,6 +58,12 @@ const ASCII: Glyphs = Glyphs {
     unselected: " ",
     checked: "[x]",
     unchecked: "[ ]",
+    chosen: "(*)",
+    unchosen: "( )",
+    used: "#",
+    back: "<",
+    forward: ">",
+    free: ".",
     dropdown: "v",
     warning: "!",
     mask: "*",
@@ -57,7 +75,7 @@ const ASCII: Glyphs = Glyphs {
 
 impl Glyphs {
     #[must_use]
-    pub fn for_terminal(term: &str, lang: &str) -> Self {
+    pub(crate) fn for_terminal(term: &str, lang: &str) -> Self {
         let utf8 = lang.to_ascii_uppercase().contains("UTF-8")
             || lang.to_ascii_uppercase().contains("UTF8");
         if term == "linux" || !utf8 {
@@ -68,12 +86,17 @@ impl Glyphs {
     }
 
     #[must_use]
-    pub fn ascii() -> Self {
+    pub(crate) fn ascii() -> Self {
         ASCII
     }
 
     #[must_use]
-    pub fn toggle(self, on: bool) -> &'static str {
+    pub(crate) fn checkbox(self, on: bool) -> &'static str {
         if on { self.checked } else { self.unchecked }
+    }
+
+    #[must_use]
+    pub(crate) fn radio(self, on: bool) -> &'static str {
+        if on { self.chosen } else { self.unchosen }
     }
 }

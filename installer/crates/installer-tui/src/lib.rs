@@ -1,4 +1,6 @@
 mod app;
+mod dialog;
+mod editor;
 mod form;
 mod glyphs;
 mod input;
@@ -10,9 +12,5 @@ mod terminal;
 mod theme;
 
 pub use app::{App, Outcome};
-pub use form::{Choice, Field, FieldId, Form, TextValue, Tone};
-pub use glyphs::Glyphs;
-pub use overlay::{Confirm, Decision, Overlay, Picker};
-pub use progress::{InstallView, Log, StageState};
+pub use progress::{InstallView, Log};
 pub use terminal::run;
-pub use theme::Theme;

@@ -5,7 +5,7 @@ use installer_sys::{Event, Stage};
 pub use log::Log;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StageState {
+pub(crate) enum StageState {
     Done,
     Running,
     Pending,
@@ -23,7 +23,7 @@ pub struct InstallView {
 }
 
 impl InstallView {
-    pub fn apply(&mut self, event: Event) {
+    pub(crate) fn apply(&mut self, event: Event) {
         match event {
             Event::Planned(stages) => self.stages = stages,
             Event::Entered(stage) => {
@@ -45,7 +45,7 @@ impl InstallView {
         }
     }
 
-    pub fn tick(&mut self) {
+    pub(crate) fn tick(&mut self) {
         self.frame = self.frame.wrapping_add(1);
     }
 
@@ -54,17 +54,17 @@ impl InstallView {
         &self.log
     }
 
-    pub fn log_mut(&mut self) -> &mut Log {
+    pub(crate) fn log_mut(&mut self) -> &mut Log {
         &mut self.log
     }
 
     #[must_use]
-    pub fn stages(&self) -> &[Stage] {
+    pub(crate) fn stages(&self) -> &[Stage] {
         &self.stages
     }
 
     #[must_use]
-    pub fn state_of(&self, stage: Stage) -> StageState {
+    pub(crate) fn state_of(&self, stage: Stage) -> StageState {
         if self.done.contains(&stage) {
             StageState::Done
         } else if self.current == Some(stage) {
@@ -79,22 +79,22 @@ impl InstallView {
     }
 
     #[must_use]
-    pub fn frame(&self) -> usize {
+    pub(crate) fn frame(&self) -> usize {
         self.frame
     }
 
     #[must_use]
-    pub fn outcome(&self) -> Option<&Result<(), String>> {
+    pub(crate) fn outcome(&self) -> Option<&Result<(), String>> {
         self.outcome.as_ref()
     }
 
     #[must_use]
-    pub fn finished(&self) -> bool {
+    pub(crate) fn finished(&self) -> bool {
         self.outcome.is_some()
     }
 
     #[must_use]
-    pub fn failed(&self) -> bool {
+    pub(crate) fn failed(&self) -> bool {
         matches!(self.outcome, Some(Err(_)))
     }
 }

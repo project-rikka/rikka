@@ -39,6 +39,7 @@ const REQUIRED: &[&str] = &[
     "nix",
     "nixos-generate-config",
     "nixos-install",
+    "sfdisk",
     "sgdisk",
     "swapoff",
     "swapon",

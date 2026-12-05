@@ -1,6 +1,6 @@
 mod catalog;
 mod configuration;
-mod disk;
+mod layout;
 mod release;
 mod restore;
 mod secrets;

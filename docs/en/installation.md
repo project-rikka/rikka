@@ -32,10 +32,12 @@ You can install it in one of two ways:
    curl -fsSL https://install.rikka.sh | sudo sh
    ```
 
-3. Follow the prompts. The installer erases the disk you choose, generates
-   `/etc/nixos`, and installs NixOS with Rikka. Reboot when it's done.
+3. Follow the prompts. The installer either erases the disk you choose or lets
+   you partition by hand, keeping other systems such as Windows; nothing is
+   written before you confirm Install. It then generates `/etc/nixos` and
+   installs NixOS with Rikka. Reboot when it's done.
 
-Because it erases a disk, the script aborts if the system was booted from an
+Because it writes to disks, the script aborts if the system was booted from an
 internal disk rather than a live environment. If you already have NixOS installed,
 follow the next section instead.
 

@@ -6,7 +6,7 @@
 #
 # The live medium's nix fetches the installer prebuilt from Rikka's binary cache.
 #
-# The installer erases a disk, so this only runs from a live medium. A NixOS that
+# The installer writes to disks, so this only runs from a live medium. A NixOS that
 # is already installed adds Rikka to its own configuration instead; see $GUIDE.
 # RIKKA_FORCE=1 runs it from an installed system anyway, and RIKKA_FLAKE runs the
 # installer of another flake reference.

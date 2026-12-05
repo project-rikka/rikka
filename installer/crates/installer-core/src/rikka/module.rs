@@ -16,7 +16,7 @@ impl RenderModule for Module {
         let body = match self {
             Self::Root => return Ok(self.blank().to_string()),
             Self::Apps => apps::body(answers),
-            Self::Boot => boot::body()?,
+            Self::Boot => boot::body(answers)?,
             Self::Desktop => desktop::body(answers)?,
             Self::Ime => ime::body(answers),
             Self::Integration => integration::body(),

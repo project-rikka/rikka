@@ -1,4 +1,4 @@
-use installer_core::{Answers, ByteSize, Disk, DiskKind, Secret};
+use installer_core::{Answers, ByteSize, Disk, DiskKind, Secret, Storage, Table};
 use installer_sys::{Command, DemoHost, Event, Host, Mode, Output, Result, install};
 
 pub(crate) fn answers() -> Answers {
@@ -7,7 +7,7 @@ pub(crate) fn answers() -> Answers {
         username: "eldodebug".to_owned(),
         password: Secret::from("correct horse battery"),
         password_confirm: Secret::from("correct horse battery"),
-        disk: Some(Disk {
+        storage: Storage::new(vec![Disk {
             name: "nvme0n1".to_owned(),
             path: "/dev/nvme0n1".to_owned(),
             size: ByteSize::from_gib(476),
@@ -16,18 +16,20 @@ pub(crate) fn answers() -> Answers {
             removable: false,
             read_only: false,
             in_use: false,
-        }),
+            sector_size: 512,
+            table: Table::Blank,
+            partitions: Vec::new(),
+        }]),
         ..Answers::default()
     }
 }
 
 pub(crate) fn encrypted() -> Answers {
-    Answers {
-        encrypt: true,
-        passphrase: Secret::from("a long passphrase"),
-        passphrase_confirm: Secret::from("a long passphrase"),
-        ..answers()
-    }
+    let mut answers = answers();
+    answers.storage.encrypt = true;
+    answers.storage.passphrase = Secret::from("a long passphrase");
+    answers.storage.passphrase_confirm = Secret::from("a long passphrase");
+    answers
 }
 
 pub(crate) fn run(host: &dyn Host, answers: &Answers) -> (Vec<String>, Vec<Event>) {

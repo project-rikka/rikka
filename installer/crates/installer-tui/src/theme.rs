@@ -1,20 +1,20 @@
 use ratatui::style::Color;
 
 #[derive(Clone, Copy, Debug)]
-pub struct Theme {
-    pub accent: Color,
-    pub text: Color,
-    pub muted: Color,
-    pub border: Color,
-    pub ok: Color,
-    pub warn: Color,
-    pub danger: Color,
-    pub on_accent: Color,
+pub(crate) struct Theme {
+    pub(crate) accent: Color,
+    pub(crate) text: Color,
+    pub(crate) muted: Color,
+    pub(crate) border: Color,
+    pub(crate) ok: Color,
+    pub(crate) warn: Color,
+    pub(crate) danger: Color,
+    pub(crate) on_accent: Color,
 }
 
 impl Theme {
     #[must_use]
-    pub fn for_terminal(colorterm: &str, term: &str) -> Self {
+    pub(crate) fn for_terminal(colorterm: &str, term: &str) -> Self {
         if rich(colorterm, term) {
             Self::rikka()
         } else {
@@ -23,7 +23,7 @@ impl Theme {
     }
 
     #[must_use]
-    pub const fn rikka() -> Self {
+    pub(crate) const fn rikka() -> Self {
         Self {
             accent: Color::Rgb(0x97, 0xCC, 0xF9),
             text: Color::Rgb(0xEC, 0xEA, 0xF3),
@@ -37,7 +37,7 @@ impl Theme {
     }
 
     #[must_use]
-    pub const fn console() -> Self {
+    pub(crate) const fn console() -> Self {
         Self {
             accent: Color::Cyan,
             text: Color::Gray,

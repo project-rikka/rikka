@@ -1,4 +1,6 @@
-use installer_core::{Answers, BINARY_CACHE, DiskKind, Filesystem};
+use installer_core::{
+    Answers, BINARY_CACHE, DiskKind, Extent, Filesystem, Method, PartitionType, Storage, Table,
+};
 use installer_sys::{DemoHost, Environment, Event, disks};
 
 use crate::support::{FailingHost, answers, encrypted, finished, position, run};
@@ -13,12 +15,17 @@ fn install_writes_disk_in_order() {
         .iter()
         .filter(|entry| entry.starts_with("sgdisk"))
         .collect();
-    assert_eq!(sgdisk.len(), 3, "{journal:#?}");
+    assert_eq!(sgdisk.len(), 2, "{journal:#?}");
     assert_eq!(sgdisk[0], "sgdisk --zap-all /dev/nvme0n1");
-    assert!(sgdisk[1].contains("--new=1:0:+1024M"));
-    assert!(sgdisk[1].contains("--typecode=1:ef00"));
-    assert!(sgdisk[2].contains("--new=2:0:0"));
-    assert!(sgdisk[2].contains("--typecode=2:8304"));
+    let table = sgdisk[1];
+    assert!(
+        table.starts_with(
+            "sgdisk --clear --new=1:2048:2099199 --typecode=1:ef00 --change-name=1:RIKKA-ESP \
+             --new=2:2099200:"
+        ),
+        "{table}"
+    );
+    assert!(table.ends_with("--typecode=2:8304 --change-name=2:RIKKA-ROOT /dev/nvme0n1"));
 
     let made = journal
         .iter()
@@ -100,10 +107,8 @@ fn encryption_formats_mapping_not_partition() {
 
 #[test]
 fn failure_releases_acquired_resources() {
-    let ext4 = Answers {
-        filesystem: Filesystem::Ext4,
-        ..answers()
-    };
+    let mut ext4 = answers();
+    ext4.storage.filesystem = Filesystem::Ext4;
     for (program, answers, given_back) in [
         (
             "nixos-install",
@@ -139,13 +144,111 @@ fn failure_releases_acquired_resources() {
 }
 
 #[test]
-fn parses_lsblk_disks() {
-    let found = disks(&DemoHost::default()).expect("demo host should answer lsblk");
-    assert_eq!(found.len(), 3);
-    assert_eq!(found[0].name, "nvme0n1");
-    assert_eq!(found[0].kind, DiskKind::Nvme);
-    assert!(!found[0].in_use);
-    assert!(found.last().expect("three disks").in_use);
+fn installs_beside_windows_without_touching_it() {
+    let mut storage = Storage::new(disks(&DemoHost::default()).expect("demo disks"));
+    storage.method = Method::Manual;
+    let free = *storage.manual.disks()[0]
+        .free()
+        .last()
+        .expect("windows leaves free space");
+    storage
+        .manual
+        .install_into(0, free, Filesystem::Btrfs, false)
+        .expect("Rikka fits beside windows");
+    let answers = Answers {
+        storage,
+        ..answers()
+    };
+
+    let (journal, events) = run(&DemoHost::default(), &answers);
+    assert!(finished(&events), "{events:?}");
+
+    let sgdisk: Vec<&String> = journal
+        .iter()
+        .filter(|entry| entry.starts_with("sgdisk"))
+        .collect();
+    assert_eq!(sgdisk.len(), 1, "{journal:#?}");
+    for part in [
+        "--new=5:",
+        "--typecode=5:ea00",
+        "--new=6:",
+        "--typecode=6:8304",
+    ] {
+        assert!(sgdisk[0].contains(part), "{part}: {}", sgdisk[0]);
+    }
+    assert!(!sgdisk[0].contains("--clear") && !sgdisk[0].contains("--delete"));
+
+    let windows = ["nvme0n1p1", "nvme0n1p2", "nvme0n1p3", "nvme0n1p4"];
+    for entry in &journal {
+        let writes = ["wipefs", "mkfs", "mkswap", "cryptsetup", "sgdisk --zap-all"]
+            .iter()
+            .any(|program| entry.starts_with(program));
+        assert!(
+            !(writes && windows.iter().any(|node| entry.contains(node))),
+            "{entry}"
+        );
+        assert_ne!(entry, "wipefs --all --force /dev/nvme0n1");
+    }
+
+    position(&journal, "mkfs.fat -F 32 -n BOOT /dev/nvme0n1p5");
+    let root = position(
+        &journal,
+        "mount -t btrfs -o compress=zstd:1,noatime,subvol=root /dev/nvme0n1p6 /mnt",
+    );
+    let esp = position(
+        &journal,
+        "mount -t vfat -o fmask=0077,dmask=0077 /dev/nvme0n1p1 /mnt/efi",
+    );
+    let boot = position(
+        &journal,
+        "mount -t vfat -o fmask=0077,dmask=0077 /dev/nvme0n1p5 /mnt/boot",
+    );
+    assert!(root < esp && root < boot, "{journal:#?}");
+}
+
+#[test]
+fn reads_partition_tables() {
+    let found = disks(&DemoHost::default()).expect("demo host should answer lsblk and sfdisk");
+    let names: Vec<&str> = found.iter().map(|disk| disk.name.as_str()).collect();
+    assert_eq!(names, ["nvme0n1", "sda", "sdb"]);
+
+    let nvme = &found[0];
+    assert_eq!(nvme.kind, DiskKind::Nvme);
+    assert!(!nvme.in_use);
+    assert_eq!(
+        nvme.table,
+        Table::Gpt {
+            usable: Extent::between(34 * 512, 1_000_215_183 * 512)
+        }
+    );
+    let kinds: Vec<(u32, PartitionType)> = nvme
+        .partitions
+        .iter()
+        .map(|partition| (partition.number, partition.kind.clone()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (1, PartitionType::Esp),
+            (2, PartitionType::MicrosoftReserved),
+            (3, PartitionType::MicrosoftData),
+            (4, PartitionType::WindowsRecovery),
+        ]
+    );
+    assert_eq!(nvme.partitions[0].filesystem.as_deref(), Some("vfat"));
+    assert_eq!(
+        nvme.partitions[2].extent,
+        Extent::new(239_616 * 512, 629_145_600 * 512)
+    );
+
+    assert_eq!(found[1].table, Table::Blank);
+    assert!(found[2].in_use);
+    assert_eq!(
+        found[2].table,
+        Table::Foreign {
+            label: "dos".to_owned()
+        }
+    );
 }
 
 #[test]

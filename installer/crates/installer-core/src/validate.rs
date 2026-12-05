@@ -1,11 +1,33 @@
 use crate::{
-    answers::Answers, distribution::RIKKA_FLAKE, plan::PartitionPlan, restore::Start, step::Step,
+    answers::Answers, distribution::RIKKA_FLAKE, restore::Start, step::Step, storage::Method,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
     pub step: Step,
+    pub topic: Topic,
     pub message: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Topic {
+    BackupPath,
+    BackupPassphrase,
+    Repository,
+    Restore,
+    Timezone,
+    Disk,
+    Layout,
+    Passphrase,
+    PassphraseConfirm,
+    Hostname,
+    Username,
+    Password,
+    PasswordConfirm,
+    RootPassword,
+    RootPasswordConfirm,
+    Unfree,
+    Catalog,
 }
 
 const RESERVED_USERNAMES: &[&str] = &[
@@ -34,6 +56,7 @@ pub fn validate(answers: &Answers) -> Vec<Problem> {
     if answers.start != Start::Fresh && answers.restored.is_none() {
         problems.push(Problem {
             step: Step::Restore,
+            topic: Topic::Restore,
             message: "Read the backup on the Start step first.".to_owned(),
         });
     }
@@ -43,7 +66,13 @@ pub fn validate(answers: &Answers) -> Vec<Problem> {
 #[must_use]
 pub fn validate_step(answers: &Answers, step: Step) -> Vec<Problem> {
     let mut problems = Vec::new();
-    let mut fail = |message: String| problems.push(Problem { step, message });
+    let mut fail = |topic: Topic, message: String| {
+        problems.push(Problem {
+            step,
+            topic,
+            message,
+        });
+    };
 
     match step {
         Step::Restore => {
@@ -51,20 +80,29 @@ pub fn validate_step(answers: &Answers, step: Step) -> Vec<Problem> {
                 Start::Fresh => {}
                 Start::Backup => {
                     if answers.backup_path.trim().is_empty() {
-                        fail("Enter the path of the backup file.".to_owned());
+                        fail(
+                            Topic::BackupPath,
+                            "Enter the path of the backup file.".to_owned(),
+                        );
                     }
                     if answers.backup_passphrase.as_str().is_empty() {
-                        fail("Enter the backup's passphrase.".to_owned());
+                        fail(
+                            Topic::BackupPassphrase,
+                            "Enter the backup's passphrase.".to_owned(),
+                        );
                     }
                 }
                 Start::Repository => {
                     if answers.repository.trim().is_empty() {
-                        fail("Enter the repository to clone.".to_owned());
+                        fail(
+                            Topic::Repository,
+                            "Enter the repository to clone.".to_owned(),
+                        );
                     }
                 }
             }
             if let Some(problem) = &answers.restore_problem {
-                fail(problem.clone());
+                fail(Topic::Restore, problem.clone());
             }
         }
 
@@ -72,73 +110,75 @@ pub fn validate_step(answers: &Answers, step: Step) -> Vec<Problem> {
 
         Step::Timezone => {
             if answers.timezone.trim().is_empty() {
-                fail("Choose a time zone.".to_owned());
+                fail(Topic::Timezone, "Choose a time zone.".to_owned());
             }
         }
 
-        Step::Disk => {
-            if let Err(error) = PartitionPlan::build(answers) {
-                fail(error.to_string());
-            }
-            if let Some(disk) = &answers.disk {
-                if disk.read_only {
-                    fail(format!("{} is read-only.", disk.name));
+        Step::Storage => {
+            let storage = &answers.storage;
+            match (storage.method, storage.layout()) {
+                (_, Ok(layout)) => {
+                    for flaw in layout.problems() {
+                        fail(Topic::Layout, flaw.to_string());
+                    }
                 }
-                if disk.in_use {
-                    fail(format!(
-                        "{} is mounted; it may be the medium you booted from.",
-                        disk.name
-                    ));
-                }
+                (Method::Erase, Err(error)) => fail(Topic::Disk, error.to_string()),
+                (Method::Manual, Err(error)) => fail(Topic::Layout, error.to_string()),
             }
-            if answers.encrypt
-                && let Err(message) = check_secret(
-                    answers.passphrase.as_str(),
-                    answers.passphrase_confirm.as_str(),
+            if storage.encrypts() {
+                check_secret(
+                    storage.passphrase.as_str(),
+                    storage.passphrase_confirm.as_str(),
                     "Passphrase",
-                )
-            {
-                fail(message);
+                    [Topic::Passphrase, Topic::PassphraseConfirm],
+                    &mut fail,
+                );
             }
         }
 
         Step::Account => {
             if let Err(message) = check_hostname(&answers.hostname) {
-                fail(message);
+                fail(Topic::Hostname, message);
             }
             if let Err(message) = check_username(&answers.username) {
-                fail(message);
+                fail(Topic::Username, message);
             }
-            if let Err(message) = check_secret(
+            check_secret(
                 answers.password.as_str(),
                 answers.password_confirm.as_str(),
                 "Password",
-            ) {
-                fail(message);
-            }
-            if answers.set_root_password
-                && let Err(message) = check_secret(
+                [Topic::Password, Topic::PasswordConfirm],
+                &mut fail,
+            );
+            if answers.set_root_password {
+                check_secret(
                     answers.root_password.as_str(),
                     answers.root_password_confirm.as_str(),
                     "Root password",
-                )
-            {
-                fail(message);
+                    [Topic::RootPassword, Topic::RootPasswordConfirm],
+                    &mut fail,
+                );
             }
         }
 
         Step::System => {
             if answers.nvidia_driver().is_some() && !answers.allow_unfree {
-                fail("NVIDIA's driver is unfree. Turn on \"Allow unfree packages\".".to_owned());
+                fail(
+                    Topic::Unfree,
+                    "NVIDIA's driver is unfree. Turn on \"Allow unfree packages\".".to_owned(),
+                );
             }
         }
 
         Step::Apps => {
             if answers.catalog.is_empty() {
-                fail(format!(
-                    "The Rikka catalog could not be read from {RIKKA_FLAKE}. Check the network \
-                     and start the installer again."
-                ));
+                fail(
+                    Topic::Catalog,
+                    format!(
+                        "The Rikka catalog could not be read from {RIKKA_FLAKE}. Check the \
+                         network and start the installer again."
+                    ),
+                );
             }
         }
 
@@ -148,14 +188,18 @@ pub fn validate_step(answers: &Answers, step: Step) -> Vec<Problem> {
     problems
 }
 
-fn check_secret(value: &str, confirm: &str, what: &str) -> Result<(), String> {
+fn check_secret(
+    value: &str,
+    confirm: &str,
+    what: &str,
+    [entry, confirmation]: [Topic; 2],
+    fail: &mut impl FnMut(Topic, String),
+) {
     if value.is_empty() {
-        return Err(format!("{what} is empty."));
+        fail(entry, format!("{what} is empty."));
+    } else if value != confirm {
+        fail(confirmation, format!("{what} does not match."));
     }
-    if value != confirm {
-        return Err(format!("{what} does not match."));
-    }
-    Ok(())
 }
 
 fn check_hostname(hostname: &str) -> Result<(), String> {

@@ -1,7 +1,9 @@
-use installer_core::{Answers, Filesystem, GpuVendor, LOCALES, SECRETS_DIR, Secret, Swap};
+use installer_core::{
+    Answers, BOOT_MOUNT, EFI_MOUNT, Filesystem, GpuVendor, LOCALES, SECRETS_DIR, Secret, Storage,
+};
 use rikka_nix_edit::{AttrPath, Document, Expr};
 
-use crate::support::{answers, file, generated, gpu};
+use crate::support::{answers, erase, file, generated, gpu, windows};
 
 fn variations() -> Vec<Answers> {
     let buses = [
@@ -23,21 +25,17 @@ fn variations() -> Vec<Answers> {
             let encrypt = flag(0);
             Answers {
                 locale,
-                encrypt,
-                passphrase: Secret::from("a long passphrase"),
+                storage: erase(
+                    match encrypt {
+                        true => Filesystem::Ext4,
+                        false => Filesystem::Btrfs,
+                    },
+                    encrypt,
+                    !flag(3),
+                ),
                 english_messages: flag(1),
                 openssh: flag(2),
                 ssh_password_auth: flag(2) && encrypt,
-                swap: if flag(3) {
-                    Swap::None
-                } else {
-                    Swap::Zram { percent: 50 }
-                },
-                filesystem: if encrypt {
-                    Filesystem::Ext4
-                } else {
-                    Filesystem::Btrfs
-                },
                 sudo_rs: flag(1),
                 allow_unfree: flag(2) || encrypt,
                 nvidia: encrypt,
@@ -68,7 +66,7 @@ fn all_answers_render_nix() {
 #[test]
 fn rendered_nix_is_nixfmt_clean() {
     let everything = Answers {
-        encrypt: true,
+        storage: erase(Filesystem::Btrfs, true, true),
         english_messages: true,
         openssh: true,
         ssh_password_auth: true,
@@ -87,11 +85,10 @@ fn rendered_nix_is_nixfmt_clean() {
     let plain = Answers {
         locale: installer_core::Locale::find("en_US.UTF-8")
             .expect("entry should be in the catalog"),
-        filesystem: Filesystem::Ext4,
-        swap: Swap::None,
+        storage: erase(Filesystem::Ext4, false, false),
         ..answers()
     };
-    for answers in [answers(), everything, plain] {
+    for answers in [answers(), everything, plain, beside_windows()] {
         for file in generated(&answers) {
             if file.path.ends_with(".nix") {
                 rikka_test_nixfmt::assert_formatted(&file.contents);
@@ -183,4 +180,60 @@ fn apps_module_enables_chosen_apps() {
         .expect("it reads")
         .expect("it is there");
     assert!(matches!(imports, Expr::List(paths) if paths.contains(&Expr::path("./apps.nix"))));
+}
+
+fn beside_windows() -> Answers {
+    let mut storage = Storage::new(vec![windows(100)]);
+    storage.method = installer_core::Method::Manual;
+    let free = *storage.manual.disks()[0].free().last().expect("free space");
+    storage
+        .manual
+        .install_into(0, free, Filesystem::Btrfs, false)
+        .expect("it fits");
+    Answers {
+        storage,
+        ..answers()
+    }
+}
+
+#[test]
+fn boot_partition_split_reaches_the_boot_module() {
+    for (answers, split) in [(answers(), false), (beside_windows(), true)] {
+        let files = generated(&answers);
+        let boot =
+            Document::parse(file(&files, "rikka/boot.nix")).expect("output should parse as Nix");
+        let mount = |path: &str| boot.get::<String>(path).expect("it reads");
+        assert_eq!(
+            mount("boot.loader.efi.efiSysMountPoint"),
+            split.then(|| EFI_MOUNT.to_owned())
+        );
+        assert_eq!(
+            mount("boot.loader.systemd-boot.xbootldrMountPoint"),
+            split.then(|| BOOT_MOUNT.to_owned())
+        );
+    }
+}
+
+#[test]
+fn filesystem_options_follow_formatted_mounts() {
+    let files = generated(&beside_windows());
+    let configuration =
+        Document::parse(file(&files, "configuration.nix")).expect("output should parse as Nix");
+    for point in ["/", "/home", "/nix", "/.snapshots"] {
+        assert_eq!(
+            configuration.get::<Vec<String>>(["fileSystems", point, "options"]),
+            Ok(Some(vec![
+                "compress=zstd:1".to_owned(),
+                "noatime".to_owned()
+            ])),
+            "{point}"
+        );
+    }
+    for point in [BOOT_MOUNT, EFI_MOUNT] {
+        assert_eq!(
+            configuration.get::<Vec<String>>(["fileSystems", point, "options"]),
+            Ok(None),
+            "{point}"
+        );
+    }
 }
