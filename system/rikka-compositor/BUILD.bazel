@@ -56,6 +56,7 @@ rikka_library(
         "//crates/graphics/rikka-symbols",
         "//crates/graphics/rikka-text",
         "//crates/graphics/rikka-theme",
+        "//crates/session/rikka-activation",
         "//crates/session/rikka-appearance",
         "//crates/session/rikka-present",
         "//crates/session/rikka-seam",
@@ -86,6 +87,7 @@ rikka_binary(
         ":lib",
         "//crates/foundation/rikka-heap",
         "//crates/graphics/rikka-gpu-drivers",
+        "//crates/session/rikka-activation",
         "@crates//:tracing",
     ],
 )

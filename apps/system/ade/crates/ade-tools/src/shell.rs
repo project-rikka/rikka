@@ -56,7 +56,7 @@ pub(crate) struct CommandSpec<'a> {
     pub(crate) command: &'a str,
     pub(crate) at: &'a Path,
     pub(crate) environment: Option<&'a Environment>,
-    pub(crate) entry: Option<Box<dyn Entry>>,
+    pub(crate) entry: Option<&'a dyn Entry>,
     pub(crate) log: Option<Log>,
 }
 
@@ -95,10 +95,9 @@ impl Running {
             .env("PAGER", "cat")
             .env("GIT_PAGER", "cat")
             .env("TERM", "dumb");
-        if let Some(entry) = &command.entry {
+        if let Some(entry) = command.entry {
             entry.apply(shell.as_std_mut());
         }
-        let entry = command.entry;
         let mut child = shell
             .spawn()
             .map_err(|error| format!("bash could not be started: {error}"))?;
@@ -146,7 +145,6 @@ impl Running {
             };
             *watching.ended.lock() = Some(ended);
             watching.exited.notify_waiters();
-            drop(entry);
         });
 
         Ok(running)

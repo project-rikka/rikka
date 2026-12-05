@@ -83,6 +83,12 @@ fn heading(folded: bool) -> impl View {
             .extent(Length::px(SAID))
             .color(palette().text_muted);
         text(tr!("ade.machine.screen")).caption().muted().grow(1.0);
+        button(icon(MaterialSymbol::POWER_SETTINGS_NEW).extent(Length::px(SAID)))
+            .icon_only()
+            .ghost()
+            .small()
+            .on_press(act(|project| project.close_machine()))
+            .tooltip(tr!("ade.machine.close"));
         button(icon(chevron(!folded)).extent(Length::px(CHEVRON)))
             .icon_only()
             .ghost()

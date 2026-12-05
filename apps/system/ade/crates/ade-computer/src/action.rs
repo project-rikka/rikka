@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::input::Point;
-use crate::{Region, ScrollDirection};
+use crate::{Display, Region, ScrollDirection};
 use ade_tools::Result;
 use rikka_input::Chord;
 use rikka_prompt::Prompt;
@@ -52,6 +52,10 @@ struct Args {
     scroll_amount: Option<f64>,
     #[serde(default)]
     duration: Option<f64>,
+    #[serde(default)]
+    width: Option<u32>,
+    #[serde(default)]
+    height: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -62,6 +66,8 @@ pub(crate) struct Step {
 
 #[derive(Debug)]
 pub(crate) enum Action {
+    Start(Display),
+    Close,
     Screenshot,
     Zoom(Region),
     Windows,
@@ -143,6 +149,8 @@ impl Action {
             scroll_direction,
             scroll_amount,
             duration,
+            width,
+            height,
         } = args;
 
         let clamp_duration = |seconds: f64| {
@@ -172,6 +180,14 @@ impl Action {
         };
 
         match action.as_str() {
+            "start" => {
+                let default = Display::default();
+                Ok(Action::Start(Display::new(
+                    width.unwrap_or(default.width()),
+                    height.unwrap_or(default.height()),
+                )))
+            }
+            "close" => Ok(Action::Close),
             "screenshot" => Ok(Action::Screenshot),
             "zoom" => Ok(Action::Zoom(parse_region(region)?)),
             "windows" => Ok(Action::Windows),
@@ -229,9 +245,10 @@ impl Action {
     pub(crate) fn effect(&self) -> Effect {
         match self {
             Action::Screenshot | Action::Zoom(_) => Effect::Observes,
-            Action::Windows | Action::CursorPosition => Effect::Reports,
+            Action::Close | Action::Windows | Action::CursorPosition => Effect::Reports,
             Action::Launch(_) => Effect::Opens,
-            Action::MoveTo(_)
+            Action::Start(_)
+            | Action::MoveTo(_)
             | Action::Click(_)
             | Action::MouseDown(_)
             | Action::MouseUp(_)

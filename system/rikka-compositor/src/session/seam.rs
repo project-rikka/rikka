@@ -1,3 +1,5 @@
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::{fmt, io};
 
@@ -48,15 +50,21 @@ impl SeamHost {
             .ok()
     }
 
-    pub(crate) fn listen(&mut self, display: &str) {
-        let Some(path) = socket_path_for(display) else {
-            return tracing::warn!(
-                "no runtime directory; session settings unreachable (${SOCKET_ENV})"
-            );
+    pub(crate) fn listen(&mut self, display: &str, handed: Option<OwnedFd>) {
+        let served = match handed {
+            Some(handed) => SocketListener::adopt(UnixListener::from(handed), self.seam.client()),
+            None => {
+                let Some(path) = socket_path_for(display) else {
+                    return tracing::warn!(
+                        "no runtime directory; session settings unreachable (${SOCKET_ENV})"
+                    );
+                };
+                SocketListener::serve(&path, self.seam.client())
+            }
         };
-        match SocketListener::serve(&path, self.seam.client()) {
+        match served {
             Ok(listener) => {
-                tracing::info!("seam listening on {}", path.display());
+                tracing::info!("seam listening on {}", listener.path().display());
                 self.socket = Some(listener);
             }
             Err(error) => tracing::warn!("cannot listen for session settings: {error}"),

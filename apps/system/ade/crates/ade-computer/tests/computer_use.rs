@@ -1,7 +1,13 @@
+use std::io::Read as _;
+use std::os::unix::net::UnixStream;
+use std::time::Duration;
+
 use ade_computer::Computer;
 use ade_tools::Toolbox;
 use ade_tools::{BASH, COMPUTER, facts};
 use rikka_tool::json;
+
+const REFUSAL: Duration = Duration::from_secs(30);
 
 fn named(stem: &str) -> String {
     facts()
@@ -18,40 +24,76 @@ fn fitted(folder: &std::path::Path) -> Toolbox {
         .expect("tools should be declared")
 }
 
-#[tokio::test]
-async fn commands_run_without_a_display_when_the_machine_cannot_start() {
-    let folder = tempfile::tempdir().expect("temp dir should be created");
-    let toolbox = fitted(folder.path());
-    let name = named(BASH);
-    let bash = toolbox
+fn function<'a>(toolbox: &'a Toolbox, stem: &str) -> &'a rikka_tool::Function {
+    let name = named(stem);
+    toolbox
         .functions()
         .iter()
         .find(|function| function.name() == name)
-        .expect("bash is declared");
+        .expect("the tool is declared")
+}
 
-    let reply = bash
-        .call(json!({ "command": "echo ${WAYLAND_DISPLAY-none}" }))
+fn computer_of(toolbox: &Toolbox) -> &Computer {
+    let machine = toolbox.machine().expect("the toolbox has its machine");
+    Computer::of(machine).expect("the machine is a computer")
+}
+
+#[tokio::test]
+async fn commands_see_only_the_conversations_screen_and_leave_it_off() {
+    let folder = tempfile::tempdir().expect("temp dir should be created");
+    let toolbox = fitted(folder.path());
+
+    let reply = function(&toolbox, BASH)
+        .call(json!({ "command": "echo \"$WAYLAND_DISPLAY ${WAYLAND_SOCKET-unset}\"" }))
         .await
         .expect("the command should run");
     let text = reply.text();
+    assert!(text.starts_with("rikka-computer-"), "{text}");
+    assert!(text.trim_end().ends_with(" unset"), "{text}");
+    assert!(!computer_of(&toolbox).status().is_open());
+}
+
+#[tokio::test]
+async fn a_connection_the_machine_cannot_serve_is_refused() {
+    let folder = tempfile::tempdir().expect("temp dir should be created");
+    let toolbox = fitted(folder.path());
+    let reply = function(&toolbox, BASH)
+        .call(json!({ "command": "printf %s \"$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY\"" }))
+        .await
+        .expect("the command should run");
+    let socket = reply.text().to_owned();
+
+    for _ in 0..2 {
+        let mut stream = UnixStream::connect(&socket).expect("the screen should accept");
+        stream
+            .set_read_timeout(Some(REFUSAL))
+            .expect("the timeout should apply");
+        let mut byte = [0_u8; 1];
+        assert_eq!(
+            stream.read(&mut byte).expect("the screen should hang up"),
+            0
+        );
+    }
+    assert!(!computer_of(&toolbox).status().is_open());
+
+    let refused = function(&toolbox, COMPUTER)
+        .call(json!({ "actions": [{ "action": "screenshot" }] }))
+        .await
+        .expect("the batch should run");
     assert!(
-        text.starts_with("(the machine failed to start: ")
-            && text.contains("programs run without a display)"),
-        "{text}"
+        refused
+            .text()
+            .starts_with("screenshot failed: the machine failed to start: "),
+        "{}",
+        refused.text()
     );
-    assert!(text.ends_with("\n\nnone"), "{text}");
 }
 
 #[tokio::test]
 async fn invalid_batch_runs_nothing() {
     let folder = tempfile::tempdir().expect("temp dir should be created");
     let toolbox = fitted(folder.path());
-    let name = named(COMPUTER);
-    let computer = toolbox
-        .functions()
-        .iter()
-        .find(|function| function.name() == name)
-        .expect("the computer is declared");
+    let computer = function(&toolbox, COMPUTER);
 
     for (actions, refusal) in [
         (json!([]), "no actions given"),
@@ -70,7 +112,5 @@ async fn invalid_batch_runs_nothing() {
             .expect_err("an invalid batch should be refused");
         assert_eq!(refused, refusal);
     }
-    let machine = toolbox.machine().expect("the toolbox has its machine");
-    let computer = Computer::of(machine).expect("the machine is a computer");
-    assert!(!computer.status().is_open());
+    assert!(!computer_of(&toolbox).status().is_open());
 }

@@ -1,19 +1,12 @@
 use std::io;
-use std::path::PathBuf;
 
 use crate::selection::SelectionKind;
 use crate::window::XWindowId;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("no free X display between :0 and :32")]
-    NoFreeDisplay,
-    #[error("cannot create X11 socket directory {}", .path.display())]
-    SocketDirectory {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
+    #[error(transparent)]
+    Display(#[from] rikka_activation::Error),
     #[error("failed to spawn Xwayland")]
     Spawn(#[source] io::Error),
     #[error("Xwayland exited before becoming ready")]

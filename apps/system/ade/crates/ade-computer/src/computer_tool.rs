@@ -6,6 +6,7 @@ use rikka_prompt::{Facts, Prompt};
 use rikka_tool::{Function, Schema, Tool, Value};
 
 use crate::computer::Computer;
+use crate::display::Display;
 
 use crate::action::{self, ActionLimits};
 use crate::batch::{self, Seen, Settling};
@@ -16,7 +17,15 @@ const STRINGS: [&str; 2] = ["text", "scroll_direction"];
 
 const NUMBERS: [&str; 2] = ["scroll_amount", "duration"];
 
+const SIDES: [&str; 2] = ["width", "height"];
+
 pub(crate) fn declare(computer: &Computer, prompt: &Prompt, facts: &Facts) -> Result<Function> {
+    computer.name_tool(prompt.name());
+    let screen = Display::default();
+    let mut facts = facts.clone();
+    facts.set("width", screen.width().to_string());
+    facts.set("height", screen.height().to_string());
+    let facts = &facts;
     let tool = Tool::new(prompt.name())
         .description(prompt.body(facts)?)
         .param(
@@ -69,6 +78,9 @@ fn action_schema(prompt: &Prompt, facts: &Facts) -> Result<Schema> {
     }
     for name in NUMBERS {
         schema = schema.optional(name, described(Schema::number(), name)?);
+    }
+    for name in SIDES {
+        schema = schema.optional(name, described(Schema::integer(), name)?);
     }
     Ok(schema)
 }

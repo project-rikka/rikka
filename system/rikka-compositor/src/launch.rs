@@ -1,3 +1,4 @@
+use rikka_activation::{Inherited, Role, XDisplay};
 use rikka_compositor_output::{
     BackgroundEffectProtocols, BackgroundEffects, CaptureProtocols, Captures, DrmLeaseProtocols,
     OutputProtocols,
@@ -59,7 +60,7 @@ enum Bus {
     Private,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 #[must_use]
 pub struct Launch {
     screens: Screens,
@@ -67,6 +68,7 @@ pub struct Launch {
     desktop: bool,
     locked: bool,
     socket: Option<String>,
+    handed: Inherited,
 }
 
 impl Launch {
@@ -101,6 +103,7 @@ impl Launch {
             desktop: true,
             locked: false,
             socket: None,
+            handed: Inherited::default(),
         }
     }
 
@@ -124,6 +127,11 @@ impl Launch {
         self
     }
 
+    pub fn inherit(mut self, handed: Inherited) -> Self {
+        self.handed = handed;
+        self
+    }
+
     pub fn private_bus(mut self) -> Self {
         if let Screens::Headless { bus, .. } = &mut self.screens {
             *bus = Bus::Private;
@@ -139,7 +147,7 @@ impl Launch {
         }
     }
 
-    pub fn start(self) -> Result<Compositor> {
+    pub fn start(mut self) -> Result<Compositor> {
         let nice = NiceCapability::without_inheritance();
         if !matches!(self.screens, Screens::Headless { .. }) {
             nice.foretell();
@@ -153,12 +161,14 @@ impl Launch {
         let display = DisplayHandle::new(&reactor);
         let mut surfaces = Surfaces::new();
         surfaces.set_shm_formats(SHM_FORMATS);
-        let socket = display
-            .listen(self.socket.as_deref())
-            .map_err(Error::Socket)?;
+        let socket = match self.handed.take_one(Role::Wayland) {
+            Some(handed) => display.adopt(handed),
+            None => display.listen(self.socket.as_deref()),
+        }
+        .map_err(Error::Socket)?;
         tracing::info!("listening on WAYLAND_DISPLAY={}", socket.name());
 
-        let standing = standing(self.screens, socket.name())?;
+        let standing = standing(self.screens, socket.name(), self.handed.take_one(Role::Bus))?;
         let desktop = Desktop::new(self.journal(), socket.name());
         let mut session =
             Session::new(&reactor, profile, standing, desktop).map_err(Error::EventLoop)?;
@@ -248,12 +258,15 @@ impl Launch {
         reactor.after_each(Compositor::settle);
         compositor.displays_detected();
         let name = compositor.socket_name().to_owned();
-        compositor.session.seam.listen(&name);
+        compositor
+            .session
+            .seam
+            .listen(&name, self.handed.take_one(Role::Seam));
         if sealed {
             lock_ctx!(compositor).set_session_locked();
             session_ctx!(compositor).await_locker(FIRST_LOCKER_TIMEOUT);
         }
-        session_ctx!(compositor).start_xwayland();
+        session_ctx!(compositor).start_xwayland(handed_display(&mut self.handed));
         session_ref!(compositor).publish_session_environment();
         if self.desktop {
             session_ctx!(compositor).start_desktop();
@@ -262,7 +275,21 @@ impl Launch {
     }
 }
 
-fn standing(screens: Screens, socket: &str) -> Result<SessionKind> {
+fn handed_display(handed: &mut Inherited) -> Option<XDisplay> {
+    let sockets = handed.take_all(Role::X11);
+    if sockets.is_empty() {
+        return None;
+    }
+    XDisplay::adopt(sockets)
+        .inspect_err(|error| tracing::warn!("ignoring the handed X11 sockets: {error}"))
+        .ok()
+}
+
+fn standing(
+    screens: Screens,
+    socket: &str,
+    handed: Option<std::os::fd::OwnedFd>,
+) -> Result<SessionKind> {
     let start_bus = || {
         let directory = session::directory(socket).ok_or_else(|| {
             Error::Bus(std::io::Error::new(
@@ -270,7 +297,7 @@ fn standing(screens: Screens, socket: &str) -> Result<SessionKind> {
                 "XDG_RUNTIME_DIR is not set",
             ))
         })?;
-        PrivateBus::start(&directory).map_err(Error::Bus)
+        PrivateBus::start(&directory, handed).map_err(Error::Bus)
     };
     match screens {
         Screens::Kms => Ok(SessionKind::Login),

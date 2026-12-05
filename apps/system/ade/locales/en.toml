@@ -15,6 +15,7 @@ signed-out = "No model is signed in."
 sign-in = "Sign in"
 
 [ade.machine]
+close = "Shut down the computer"
 lost = "Lost connection to the screen"
 screen = "Computer"
 waiting = "Waiting for the first frame…"

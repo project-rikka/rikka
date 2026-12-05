@@ -430,11 +430,15 @@ impl Project {
             || self.apps.connection(),
             |runner| runner.connection().clone(),
         );
+        let previous = self.runners.get(thread).and_then(Runner::assistant);
         let Some(made) = self
             .workspaces
             .get(root)
             .and_then(Workspace::assistant)
-            .map(|assistant| assistant.fresh(connection.shelf().clone()))
+            .map(|assistant| match previous {
+                Some(previous) => assistant.refit(connection.shelf().clone(), previous),
+                None => assistant.fresh(connection.shelf().clone()),
+            })
         else {
             return Err(StartError::Silent);
         };
