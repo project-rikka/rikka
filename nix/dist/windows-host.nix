@@ -10,6 +10,7 @@ let
     version = "1";
     extraPkgs = pkgs: [ pkgs.mangohud ];
     extraLibraries = pkgs: [ pkgs.mangohud ];
+    privateTmp = false;
     runScript = writeShellScript "rikka-windows-host-run" ''exec "$@"'';
   };
 in
