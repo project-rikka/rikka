@@ -1,6 +1,7 @@
 package sh.rikka.client.protocol;
 
 import com.viaversion.viaversion.ViaManagerImpl;
+import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.protocol.version.VersionType;
@@ -31,7 +32,7 @@ public final class ProtocolTranslator {
 
 	private static final String LOADER_THREAD = "Rikka Protocol Loader";
 	private static final ScopedValue<ProtocolVersion> CONNECTING = ScopedValue.newInstance();
-	private static final CompletableFuture<Void> READY = new CompletableFuture<>();
+	private static final CompletableFuture<ViaManagerImpl> MANAGER = new CompletableFuture<>();
 	private static final List<ProtocolVersion> LEGACY_NAMES = LegacyProtocolVersion.PROTOCOLS;
 	private static final List<ProtocolVersion> SUPPORTED = ProtocolVersion.getProtocols().stream()
 		.filter(version -> !LEGACY_NAMES.contains(version) && isSupported(version))
@@ -47,26 +48,40 @@ public final class ProtocolTranslator {
 		}
 		Thread loader = new Thread(() -> {
 			try {
-				ViaManagerImpl.initAndLoad(
+				MANAGER.complete((ViaManagerImpl) ViaManagerImpl.initAndLoad(
 					new RikkaViaPlatform(dataFolder.toFile()),
 					new NoopInjector(),
 					null,
 					new RikkaPlatformLoader(),
 					RikkaViaLegacyPlatform::new
-				);
-				READY.complete(null);
+				));
 			} catch (Throwable failure) {
 				RikkaClient.LOGGER.error("failed to load the protocol translator", failure);
-				READY.completeExceptionally(failure);
+				if (Via.isLoaded()) {
+					destroy((ViaManagerImpl) Via.getManager());
+				}
+				MANAGER.completeExceptionally(failure);
 			}
 		}, LOADER_THREAD);
 		loader.setDaemon(true);
 		loader.start();
 	}
 
-	public static void awaitReady() {
+	public static void stop() {
+		MANAGER.thenAccept(ProtocolTranslator::destroy);
+	}
+
+	private static void destroy(ViaManagerImpl manager) {
 		try {
-			READY.join();
+			manager.destroy();
+		} catch (RuntimeException failure) {
+			RikkaClient.LOGGER.error("failed to stop the protocol translator", failure);
+		}
+	}
+
+	private static void awaitReady() {
+		try {
+			MANAGER.join();
 		} catch (CompletionException failure) {
 			throw new IllegalStateException("the protocol translator failed to load", failure.getCause());
 		}

@@ -114,6 +114,7 @@ public final class RikkaClient implements ClientModInitializer {
 			current.profiles().close();
 			current.containers().close();
 		}
+		ProtocolTranslator.stop();
 	}
 
 	private static Services requireServices() {
