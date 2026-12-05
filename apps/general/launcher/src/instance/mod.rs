@@ -210,6 +210,12 @@ fn header(launcher: &Launcher, id: &str) -> Option<Element> {
                                 .tint(palette().warning),
                         );
                     }
+                    if instance.config.rikka_disabled {
+                        motion::mark(
+                            "without-client",
+                            badge(tr!("launcher.instance.without-client")).tint(palette().text_muted),
+                        );
+                    }
                 }
                 .gap(Space::TIGHT);
                 row! {

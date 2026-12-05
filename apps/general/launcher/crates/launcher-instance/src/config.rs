@@ -46,6 +46,8 @@ pub struct Config {
     pub jvm_arguments: Option<String>,
     #[serde(default)]
     pub window: Option<Window>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rikka_disabled: bool,
     #[serde(default)]
     pub play_time: u64,
     #[serde(default)]
@@ -64,6 +66,7 @@ impl Config {
             memory_mb: None,
             jvm_arguments: None,
             window: None,
+            rikka_disabled: false,
             play_time: 0,
             last_played: None,
             content: BTreeMap::new(),

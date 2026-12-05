@@ -14,6 +14,7 @@ pub(crate) struct OptionsForm {
     memory: Option<u32>,
     jvm: Option<TextDocument>,
     window: Option<Window>,
+    rikka_disabled: bool,
 }
 
 impl Launcher {
@@ -30,6 +31,7 @@ impl Launcher {
                 .as_deref()
                 .map(TextDocument::new),
             window: instance.config.window,
+            rikka_disabled: instance.config.rikka_disabled,
         });
     }
 
@@ -70,6 +72,12 @@ impl Launcher {
         }
     }
 
+    fn disable_rikka(&mut self, disabled: bool) {
+        if let Some(form) = self.form() {
+            form.rikka_disabled = disabled;
+        }
+    }
+
     fn save_options(&mut self) {
         let (Some(id), Some(services), Some(form)) = (
             self.selected_id(),
@@ -92,12 +100,14 @@ impl Launcher {
         }
         let memory = form.memory;
         let window = form.window;
+        let rikka_disabled = form.rikka_disabled;
         spawn(
             update(services, id, move |config| {
                 config.name = name;
                 config.memory_mb = memory;
                 config.jvm_arguments = jvm;
                 config.window = window;
+                config.rikka_disabled = rikka_disabled;
             }),
             |launcher: &mut Launcher, saved: launcher_instance::Result<Instance>| match saved {
                 Ok(instance) => {
@@ -197,6 +207,14 @@ pub(super) fn view(launcher: &Launcher, id: &str) -> Element {
                     );
                 }
                 .gap(Space::NORMAL)
+                .fill_width(),
+            );
+            heading(tr!("launcher.options.client"));
+            card(
+                field(
+                    tr!("launcher.options.without-client"),
+                    switch(form.rikka_disabled).on_toggle(Launcher::disable_rikka),
+                )
                 .fill_width(),
             );
             heading(tr!("launcher.options.java"));

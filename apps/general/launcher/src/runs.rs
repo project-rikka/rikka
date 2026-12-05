@@ -81,7 +81,12 @@ struct Started {
     session: Session,
     instance: Instance,
     migration: Option<Migration>,
-    client: Client,
+    client: Option<Client>,
+}
+
+enum ClientChoice {
+    Rikka,
+    Without(GameTarget),
 }
 
 struct Job {
@@ -90,6 +95,7 @@ struct Job {
     authenticator: Arc<launcher_auth::Authenticator>,
     account: String,
     preferences: Preferences,
+    choice: ClientChoice,
     quick_play: Option<QuickPlay>,
     cancel: CancelToken,
     sender: Sender<Launcher>,
@@ -189,8 +195,14 @@ impl Job {
         let session = launcher_auth::session(&self.authenticator, &self.account)
             .await
             .map_err(failed)?;
-        let client = self.client().await?;
-        let target = client.game.target();
+        let (client, target) = match &self.choice {
+            ClientChoice::Rikka => {
+                let client = self.client().await?;
+                let target = client.game.target();
+                (Some(client), target)
+            }
+            ClientChoice::Without(target) => (None, target.clone()),
+        };
         let (instance, migration) = self.migrate(&target).await?;
         let installation = self
             .services
@@ -227,10 +239,13 @@ impl Job {
                     .unwrap_or_else(|| self.preferences.memory()),
             )
             .jvm_arguments(arguments)
-            .property(ADDED_MODS, client.jar.display().to_string())
-            .property(NATIVE_LIBRARY, client.library.display().to_string())
             .quick_play(self.quick_play)
             .launcher_version(release::label());
+        if let Some(client) = &client {
+            launch = launch
+                .property(ADDED_MODS, client.jar.display().to_string())
+                .property(NATIVE_LIBRARY, client.library.display().to_string());
+        }
         if let Some(window) = instance.config.window.or(self.preferences.window) {
             launch = launch
                 .window(window.width, window.height)
@@ -276,6 +291,13 @@ impl Launcher {
         let Some(services) = self.services() else {
             return;
         };
+        let Some(instance) = self.instance(&id) else {
+            return;
+        };
+        let choice = match instance.config.rikka_disabled {
+            true => ClientChoice::Without(self.target()),
+            false => ClientChoice::Rikka,
+        };
         let Some(authenticator) = self.authenticator.clone() else {
             self.fail(tr!("launcher.accounts.keyring-wait"));
             return;
@@ -300,6 +322,7 @@ impl Launcher {
             authenticator,
             account,
             preferences: self.preferences.clone(),
+            choice,
             quick_play,
             cancel,
             sender: self.sender.clone(),
@@ -327,7 +350,9 @@ impl Launcher {
                 self.accounts.remember(&started.session);
                 self.save_accounts();
                 self.replace_instance(started.instance);
-                self.client_ready(started.client);
+                if let Some(client) = started.client {
+                    self.client_ready(client);
+                }
                 if let Some(migration) = started.migration
                     && !migration.incompatible.is_empty()
                 {
