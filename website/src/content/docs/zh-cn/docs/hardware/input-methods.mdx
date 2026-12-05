@@ -1,0 +1,58 @@
+---
+title: 输入法
+description: 在 Rikka 中使用 fcitx5 输入中文、日语、韩语或越南语。
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+
+Rikka 会自行启动 fcitx5 并显示其候选窗口。如需输入中文、日语、韩语或越南语，请启用 fcitx5
+及对应语言的插件，并禁用 fcitx5 的自启动服务，以免启动两次。
+
+<Tabs syncKey="language">
+  <TabItem label="中文">
+    ```nix title="configuration.nix" {5}
+    i18n.inputMethod = {
+      enable = true;
+      type = "fcitx5";
+      fcitx5.waylandFrontend = true;
+      fcitx5.addons = [ pkgs.qt6Packages.fcitx5-chinese-addons ];
+    };
+    systemd.user.units."app-org.fcitx.Fcitx5@autostart.service".enable = false;
+    ```
+  </TabItem>
+  <TabItem label="日语">
+    ```nix title="configuration.nix" {5}
+    i18n.inputMethod = {
+      enable = true;
+      type = "fcitx5";
+      fcitx5.waylandFrontend = true;
+      fcitx5.addons = [ pkgs.fcitx5-mozc ];
+    };
+    systemd.user.units."app-org.fcitx.Fcitx5@autostart.service".enable = false;
+    ```
+  </TabItem>
+  <TabItem label="韩语">
+    ```nix title="configuration.nix" {5}
+    i18n.inputMethod = {
+      enable = true;
+      type = "fcitx5";
+      fcitx5.waylandFrontend = true;
+      fcitx5.addons = [ pkgs.fcitx5-hangul ];
+    };
+    systemd.user.units."app-org.fcitx.Fcitx5@autostart.service".enable = false;
+    ```
+  </TabItem>
+  <TabItem label="越南语">
+    ```nix title="configuration.nix" {5}
+    i18n.inputMethod = {
+      enable = true;
+      type = "fcitx5";
+      fcitx5.waylandFrontend = true;
+      fcitx5.addons = [ pkgs.qt6Packages.fcitx5-unikey ];
+    };
+    systemd.user.units."app-org.fcitx.Fcitx5@autostart.service".enable = false;
+    ```
+  </TabItem>
+</Tabs>
+
+之后可以在「设置」的**键盘**中添加更多 fcitx5 插件。

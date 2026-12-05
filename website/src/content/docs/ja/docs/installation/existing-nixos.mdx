@@ -1,0 +1,142 @@
+---
+title: 既存の NixOS に Rikka を追加
+description: インストール済みの NixOS の flake に Rikka を追加します。
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+
+設定には次の 4 つが必要です。
+
+1. flake の input `rikka`
+2. NixOS モジュール `rikka.nixosModules.default`
+3. 設定から import する `rikka/` ディレクトリ。Rikka の「設定」アプリと「パッケージ」
+   アプリが選択内容をここに書き込みます。
+4. `rikka.enable = true;`
+
+以下の手順は flake が `/etc/nixos` にある前提です。別の場所にある場合は
+[/etc/nixos 以外にある設定](/ja/docs/configuration/location/)もあわせて参照します。
+
+## 1. flake を使う
+
+`/etc/nixos/flake.nix` がすでにある場合は、この手順をスキップします。
+
+Rikka のテンプレートから flake を作成します。
+
+```sh
+cd /etc/nixos
+sudo nix --extra-experimental-features 'nix-command flakes' \
+  flake init -t github:project-rikka/rikka
+```
+
+:::note
+手順 5 のリビルドで flake が有効になるまでは、すべての `nix` コマンドに
+`--extra-experimental-features 'nix-command flakes'` を付けて実行します。
+:::
+
+`configuration.nix` と同じ階層に `flake.nix` と `rikka/` が作成されます。これで手順 2 と
+3 の内容も完了するため、[手順 4](#4-rikka-を有効にして起動方法を選ぶ) に進みます。
+
+生成された `flake.nix` は次のように動作します。
+
+- `./configuration.nix` を Rikka 付きでビルドし、`networking.hostName` をシステム名に
+  使います。
+- `hardware-configuration.nix` で `nixpkgs.hostPlatform` が設定されている必要があります。
+  通常は `nixos-generate-config` が追加します。記述がない場合は
+  `nixpkgs.hostPlatform = "x86_64-linux";` を追加します。
+- Rikka のビルドに使われた nixpkgs（NixOS unstable）に追従します。安定版を使い続けたい
+  場合は [nixpkgs の選び方](/ja/docs/configuration/nixpkgs/)を参照します。
+
+flake は `NIX_PATH` の channels を参照できないため、`<nixpkgs/…>` や
+`<home-manager/…>` のような import は flake の input に置き換えます。
+
+## 2. Rikka の input を追加する
+
+```nix title="flake.nix" ins={3}
+inputs = {
+  nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  rikka.url = "github:project-rikka/rikka";
+};
+```
+
+:::caution
+`rikka.inputs.nixpkgs.follows` は設定しません。理由は
+[nixpkgs の選び方](/ja/docs/configuration/nixpkgs/)を参照します。
+:::
+
+## 3. モジュールと rikka ディレクトリを追加する
+
+Rikka のテンプレートモジュールから `rikka/` ディレクトリを作成します。
+
+```sh
+sudo mkdir /etc/nixos/rikka
+cd /etc/nixos/rikka
+sudo nix flake init -t github:project-rikka/rikka#modules
+```
+
+次に、モジュールとディレクトリをシステムの `modules` に追加します。
+
+```nix title="flake.nix" ins={5-6}
+outputs = { nixpkgs, rikka, ... }: {
+  nixosConfigurations.laptop = nixpkgs.lib.nixosSystem {
+    modules = [
+      ./configuration.nix
+      rikka.nixosModules.default
+      ./rikka
+    ];
+  };
+};
+```
+
+`./rikka` は `configuration.nix` の `imports` に記述してもかまいません。
+
+## 4. Rikka を有効にして起動方法を選ぶ
+
+```nix title="configuration.nix"
+rikka.enable = true;
+```
+
+続いて Rikka の起動方法を選びます。
+
+<Tabs>
+  <TabItem label="ディスプレイマネージャーを使う">
+    GDM、SDDM、greetd など、使っているディスプレイマネージャーはそのまま残し、
+    ログイン画面で **Rikka** セッションを選択します。
+  </TabItem>
+  <TabItem label="ディスプレイマネージャーを使わない">
+    起動時にログイン画面を出さず、指定したユーザーで tty1 に Rikka を立ち上げます。
+    Rikka には独自のロック画面があります。
+
+    ```nix title="configuration.nix"
+    rikka.autologin.user = "alice";
+    ```
+
+    競合するため、ほかのディスプレイマネージャーはあらかじめ無効にします。NixOS は
+    ほかのディスプレイマネージャーが指定されていないと `services.xserver.enable` で
+    LightDM を有効にしますが、`rikka.autologin.user` がこの既定を自動で無効にします。
+
+  </TabItem>
+</Tabs>
+
+## 5. リビルド
+
+`/etc/nixos` が Git リポジトリの場合は、先に新しいファイルをステージングします。
+flake は Git が追跡していないファイルを無視します。
+
+```sh
+cd /etc/nixos
+sudo git add flake.nix flake.lock rikka
+```
+
+Rikka のパッケージはバイナリキャッシュにしかないため、初回のリビルドではキャッシュを
+コマンドラインで指定します。リビルドして再起動します。
+
+```sh
+sudo nixos-rebuild switch --flake /etc/nixos \
+  --option extra-substituters https://rikka.cachix.org \
+  --option extra-trusted-public-keys rikka.cachix.org-1:2xcLHbndKr7Wgm8QhuEwRiZ6mmsfVmbPF0j+dpM22ys=
+```
+
+Rikka のモジュールがキャッシュを `nix.settings.substituters` と
+`nix.settings.trusted-public-keys` に追加するため、以降のリビルドにオプションは不要です。
+初回のビルドでは Rikka のパッケージと、そのビルドに使われた nixpkgs をダウンロード
+するため、時間がかかります。

@@ -1,0 +1,32 @@
+---
+title: 全新安装 NixOS 和 Rikka
+description: 从 NixOS Live USB 使用 Rikka 安装程序一次性安装 NixOS 和 Rikka。
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Rikka 的安装程序会一次完成磁盘分区、生成 `/etc/nixos` 以及安装集成了 Rikka 的 NixOS。
+如果计算机上已经装有 NixOS，请改为[在现有 NixOS 上添加 Rikka](/zh-cn/docs/installation/existing-nixos/)。
+
+<Steps>
+
+1. 以 UEFI 模式从 [NixOS Live USB](https://nixos.org/download/#nixos-iso) 启动计算机，
+   并连接网络。Wi-Fi 可使用 `nmtui` 连接。
+
+2. 启动安装程序：
+
+   ```sh
+   curl -fsSL https://install.rikka.sh | sudo sh
+   ```
+
+3. 按照提示操作。你可以清空所选的磁盘，也可以手动分区并保留 Windows 等其他系统。
+   在确认 **Install** 之前，不会向任何磁盘写入内容。
+
+4. 安装完成后重启。
+
+</Steps>
+
+:::note
+由于安装程序会写入磁盘，它只能在 Live 环境中运行。在从内置磁盘启动的系统上运行时，
+它会在执行任何操作之前停止。
+:::

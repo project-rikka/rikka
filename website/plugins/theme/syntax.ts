@@ -1,9 +1,12 @@
-import type { Code } from "astro:components";
-import type { ComponentProps } from "astro/types";
-import { dark, light } from "virtual:rikka-theme";
-import type { Palette, Role } from "../../plugins/theme/palette";
+import type { Palette, Role } from "./palette";
+import type { Variant } from "./variant";
 
-type Theme = Exclude<ComponentProps<typeof Code>["theme"], string | undefined>;
+export interface SyntaxTheme {
+  name: string;
+  type: Variant;
+  colors: Record<string, string>;
+  tokenColors: { scope: string[]; settings: { foreground: string } }[];
+}
 
 const TOKENS: ReadonlyArray<readonly [Role, readonly string[]]> = [
   ["muted", ["comment", "punctuation"]],
@@ -47,7 +50,7 @@ const TOKENS: ReadonlyArray<readonly [Role, readonly string[]]> = [
   ["subtext", ["variable.parameter"]],
 ];
 
-function theme(palette: Palette): Theme {
+export function syntaxTheme(palette: Palette): SyntaxTheme {
   return {
     name: palette.slug,
     type: palette.variant,
@@ -61,5 +64,3 @@ function theme(palette: Palette): Theme {
     })),
   };
 }
-
-export const syntaxThemes = { light: theme(light), dark: theme(dark) };

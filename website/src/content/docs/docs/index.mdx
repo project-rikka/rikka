@@ -1,0 +1,41 @@
+---
+title: Rikka documentation
+description: What Rikka is, how it reaches your machine, and where to start installing it.
+sidebar:
+  label: Introduction
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Rikka is a desktop for NixOS on x86_64 machines, built around its own Wayland
+compositor. It ships as a NixOS module in the flake `github:project-rikka/rikka`,
+and its packages come prebuilt from the binary cache `https://rikka.cachix.org`,
+so you install it by building it into your NixOS configuration.
+
+## Choose how to install
+
+<CardGrid>
+  <LinkCard
+    title="Install NixOS with Rikka"
+    description="Start from a NixOS live USB. The installer partitions your disk and sets everything up for you."
+    href="/docs/installation/new-system/"
+  />
+  <LinkCard
+    title="Add Rikka to an existing NixOS"
+    description="Keep your current configuration and add Rikka to its flake."
+    href="/docs/installation/existing-nixos/"
+  />
+</CardGrid>
+
+Either way, first check that your machine meets the
+[requirements](/docs/requirements/).
+
+## How Rikka fits into NixOS
+
+- Your flake takes `github:project-rikka/rikka` as an input and imports its NixOS
+  module together with a `rikka/` directory of modules.
+- Rikka's **Settings** and **Packages** apps write your choices into that
+  directory and rebuild your system for you.
+- Updating is updating your flake, from the Packages app or from a terminal.
+
+Everything else in your configuration stays yours.

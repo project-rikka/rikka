@@ -1,32 +1,7 @@
 :root {
-  color-scheme: light dark;
-
-  --font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
-  --font-mono:
-    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
-
-  --corner-panel: 14px;
-  --corner-control: 10px;
-  --corner-item: 8px;
-
   --page: 1120px;
   --gutter: clamp(20px, 5vw, 40px);
   --section: clamp(64px, 9vw, 112px);
-
-  --hover: color-mix(in oklab, var(--text) 6%, transparent);
-  --press: color-mix(in oklab, var(--text) 11%, transparent);
-  --hairline: color-mix(in oklab, var(--border) 70%, transparent);
-
-  --ease: cubic-bezier(0.2, 0, 0, 1);
-  --quick: 160ms;
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
 }
 
 *,

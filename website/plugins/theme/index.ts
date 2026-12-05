@@ -12,15 +12,32 @@ export interface ThemeSources {
   readonly dark: string;
 }
 
-export function rikkaTheme(sources: ThemeSources): Plugin {
-  const paths = {
+export interface Palettes {
+  readonly light: Palette;
+  readonly dark: Palette;
+}
+
+function palettePaths(sources: ThemeSources) {
+  return {
     light: join(sources.directory, `${sources.light}.toml`),
     dark: join(sources.directory, `${sources.dark}.toml`),
   };
-  const load = () => ({
-    light: readPalette(readFileSync(paths.light, "utf8"), sources.light),
-    dark: readPalette(readFileSync(paths.dark, "utf8"), sources.dark),
-  });
+}
+
+export function readPalettes(sources: ThemeSources): Palettes {
+  const paths = palettePaths(sources);
+  const light = readPalette(readFileSync(paths.light, "utf8"), sources.light);
+  const dark = readPalette(readFileSync(paths.dark, "utf8"), sources.dark);
+  if (light.variant !== "light" || dark.variant !== "dark") {
+    throw new Error(
+      `rikka-theme: ${light.slug} must be light and ${dark.slug} dark`,
+    );
+  }
+  return { light, dark };
+}
+
+export function rikkaTheme(sources: ThemeSources): Plugin {
+  const paths = palettePaths(sources);
   return {
     name: "rikka-theme",
     resolveId(id) {
@@ -32,12 +49,7 @@ export function rikkaTheme(sources: ThemeSources): Plugin {
       }
       this.addWatchFile(paths.light);
       this.addWatchFile(paths.dark);
-      const { light, dark } = load();
-      if (light.variant !== "light" || dark.variant !== "dark") {
-        throw new Error(
-          `rikka-theme: ${light.slug} must be light and ${dark.slug} dark`,
-        );
-      }
+      const { light, dark } = readPalettes(sources);
       return id === `\0${MODULE}`
         ? `export const light = ${JSON.stringify(light)};\nexport const dark = ${JSON.stringify(dark)};\n`
         : stylesheet(light, dark);

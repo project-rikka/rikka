@@ -1,0 +1,59 @@
+---
+title: 入力メソッド
+description: fcitx5 で、Rikka で日本語、中国語、韓国語、ベトナム語を入力します。
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+
+Rikka は fcitx5 を自ら起動し、変換候補のウィンドウを表示します。日本語、中国語、韓国語、
+ベトナム語を入力するには、言語に合ったアドオンとともに fcitx5 を有効にし、二重に起動
+しないよう fcitx5 の自動起動サービスを無効にします。
+
+<Tabs syncKey="language">
+  <TabItem label="日本語">
+    ```nix title="configuration.nix" {5}
+    i18n.inputMethod = {
+      enable = true;
+      type = "fcitx5";
+      fcitx5.waylandFrontend = true;
+      fcitx5.addons = [ pkgs.fcitx5-mozc ];
+    };
+    systemd.user.units."app-org.fcitx.Fcitx5@autostart.service".enable = false;
+    ```
+  </TabItem>
+  <TabItem label="中国語">
+    ```nix title="configuration.nix" {5}
+    i18n.inputMethod = {
+      enable = true;
+      type = "fcitx5";
+      fcitx5.waylandFrontend = true;
+      fcitx5.addons = [ pkgs.qt6Packages.fcitx5-chinese-addons ];
+    };
+    systemd.user.units."app-org.fcitx.Fcitx5@autostart.service".enable = false;
+    ```
+  </TabItem>
+  <TabItem label="韓国語">
+    ```nix title="configuration.nix" {5}
+    i18n.inputMethod = {
+      enable = true;
+      type = "fcitx5";
+      fcitx5.waylandFrontend = true;
+      fcitx5.addons = [ pkgs.fcitx5-hangul ];
+    };
+    systemd.user.units."app-org.fcitx.Fcitx5@autostart.service".enable = false;
+    ```
+  </TabItem>
+  <TabItem label="ベトナム語">
+    ```nix title="configuration.nix" {5}
+    i18n.inputMethod = {
+      enable = true;
+      type = "fcitx5";
+      fcitx5.waylandFrontend = true;
+      fcitx5.addons = [ pkgs.qt6Packages.fcitx5-unikey ];
+    };
+    systemd.user.units."app-org.fcitx.Fcitx5@autostart.service".enable = false;
+    ```
+  </TabItem>
+</Tabs>
+
+ほかの fcitx5 アドオンは、あとから「設定」アプリの**キーボード**で追加できます。

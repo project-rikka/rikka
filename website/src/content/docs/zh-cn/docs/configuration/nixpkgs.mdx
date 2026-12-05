@@ -1,0 +1,42 @@
+---
+title: 选择 nixpkgs
+description: Rikka 的预构建软件包与系统 nixpkgs 的关系，以及应跟随哪个版本。
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+
+Rikka 的软件包是预构建的，链接的是 `github:project-rikka/rikka` 所锁定的 nixpkgs 版本。
+无论你的系统使用哪个 nixpkgs，Rikka 始终使用这套库，Mesa 也不例外：在 AMD、Intel 等由
+Mesa 驱动的显卡上，Rikka 使用自带的 Mesa 进行绘制，只有 NVIDIA 专有驱动来自你的系统。
+
+<Tabs>
+  <TabItem label="NixOS unstable">
+    跟随 Rikka 的 nixpkgs。这样你的系统就会使用与 Rikka 构建时完全相同的库，两者共用同一份
+    Mesa 并同步更新，避免不必要的重新构建。
+
+    ```nix title="flake.nix" {3}
+    inputs = {
+      rikka.url = "github:project-rikka/rikka";
+      nixpkgs.follows = "rikka/nixpkgs";
+    };
+    ```
+
+  </TabItem>
+  <TabItem label="稳定版">
+    保留你自己的 nixpkgs。Rikka 会继续使用自带的库和 Mesa，系统的其余部分则使用你所选
+    版本中的显卡驱动。
+
+    ```nix title="flake.nix" {2}
+    inputs = {
+      nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+      rikka.url = "github:project-rikka/rikka";
+    };
+    ```
+
+  </TabItem>
+</Tabs>
+
+:::danger[切勿让 Rikka 跟随你的 nixpkgs]
+不要设置 `rikka.inputs.nixpkgs.follows = "nixpkgs";`。这会让 Rikka 的预构建程序重新链接到
+另一套库，可能导致其无法运行。
+:::

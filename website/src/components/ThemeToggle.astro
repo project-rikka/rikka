@@ -1,8 +1,16 @@
+---
+interface Props {
+  label?: string;
+}
+
+const { label = "Dark theme" } = Astro.props;
+---
+
 <button
   type="button"
   class="toggle"
   data-theme-toggle
-  aria-label="Dark theme"
+  aria-label={label}
   aria-pressed="false"
 >
   <svg
@@ -45,8 +53,17 @@
   const systemScheme = (): Variant => (system.matches ? "dark" : "light");
 
   const currentScheme = (): Variant => {
-    const chosen = root.dataset["theme"];
-    return isVariant(chosen) ? chosen : systemScheme();
+    const shown = root.dataset["theme"];
+    return isVariant(shown) ? shown : systemScheme();
+  };
+
+  const chosenScheme = (): Variant | null => {
+    try {
+      const chosen = localStorage.getItem(THEME_STORAGE_KEY);
+      return isVariant(chosen) ? chosen : null;
+    } catch {
+      return null;
+    }
   };
 
   const remember = (scheme: Variant | null) => {
@@ -83,18 +100,19 @@
     toggle.addEventListener("click", () => {
       const next: Variant = currentScheme() === "dark" ? "light" : "dark";
       const chosen = next === systemScheme() ? null : next;
-      if (chosen === null) {
-        delete root.dataset["theme"];
-      } else {
-        root.dataset["theme"] = chosen;
-      }
+      root.dataset["theme"] = next;
       remember(chosen);
       paintBrowser(chosen);
       reflect();
     }),
   );
 
-  system.addEventListener("change", reflect);
+  system.addEventListener("change", () => {
+    if (chosenScheme() === null) {
+      root.dataset["theme"] = systemScheme();
+    }
+    reflect();
+  });
   reflect();
 </script>
 

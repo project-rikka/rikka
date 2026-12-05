@@ -1,0 +1,45 @@
+---
+title: nixpkgs の選び方
+description: Rikka のビルド済みパッケージとシステムの nixpkgs の関係、追従するリビジョンの選び方。
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+
+Rikka のパッケージはビルド済みで、`github:project-rikka/rikka` が固定している
+nixpkgs のリビジョンにリンクされています。システム側でどの nixpkgs を使っていても、
+Rikka は常にそのライブラリを使います。Mesa も同様で、AMD や Intel など Mesa で動く
+GPU では Rikka は自前の Mesa で描画し、システム側のものを使うのは NVIDIA の
+プロプライエタリドライバだけです。
+
+<Tabs>
+  <TabItem label="NixOS unstable">
+    Rikka の nixpkgs に追従します。システムも Rikka のビルドに使われたものとまったく
+    同じライブラリを使うようになり、Mesa を 1 つで共有し、無駄な再ビルドなしに
+    両方が同時に更新されます。
+
+    ```nix title="flake.nix" {3}
+    inputs = {
+      rikka.url = "github:project-rikka/rikka";
+      nixpkgs.follows = "rikka/nixpkgs";
+    };
+    ```
+
+  </TabItem>
+  <TabItem label="安定版">
+    独自の nixpkgs をそのまま使います。Rikka は自前のライブラリと Mesa を使い続け、
+    システムのほかの部分には指定したリリースのグラフィックドライバが使われます。
+
+    ```nix title="flake.nix" {2}
+    inputs = {
+      nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+      rikka.url = "github:project-rikka/rikka";
+    };
+    ```
+
+  </TabItem>
+</Tabs>
+
+:::danger[Rikka をシステムの nixpkgs に追従させない]
+`rikka.inputs.nixpkgs.follows = "nixpkgs";` は絶対に設定しません。Rikka のビルド済み
+バイナリが別のライブラリにリンクし直され、動作しなくなる恐れがあります。
+:::

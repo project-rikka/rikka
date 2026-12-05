@@ -1,8 +1,11 @@
 ---
 import { Code } from "astro:components";
+import { dark, light } from "virtual:rikka-theme";
+import { syntaxTheme } from "../../plugins/theme/syntax";
 import { examples } from "../data/sdk";
 import { site } from "../site";
-import { syntaxThemes } from "../theme/syntax";
+
+const syntaxThemes = { light: syntaxTheme(light), dark: syntaxTheme(dark) };
 
 const examplesUrl = `${site.repository}/tree/main/sdk/examples`;
 const languages = new Intl.ListFormat("en", { type: "disjunction" }).format(

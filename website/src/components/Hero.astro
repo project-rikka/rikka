@@ -4,6 +4,7 @@ import { markPath, markViewBox } from "../brand/mark";
 import mascotImage from "../assets/rikka.webp";
 import { mascot, site } from "../site";
 import DiscordIcon from "./DiscordIcon.astro";
+import DocsIcon from "./DocsIcon.astro";
 import GitHubIcon from "./GitHubIcon.astro";
 import InstallCommand from "./InstallCommand.astro";
 ---
@@ -23,6 +24,10 @@ import InstallCommand from "./InstallCommand.astro";
       </p>
     </div>
     <div class="actions">
+      <a class="button" href={site.docs}>
+        <DocsIcon size={16} />
+        Read the docs
+      </a>
       <a class="button" href={site.repository}>
         <GitHubIcon size={16} />
         View on GitHub

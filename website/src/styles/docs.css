@@ -1,0 +1,63 @@
+:root {
+  --sl-font: var(--font-sans);
+  --sl-font-mono: var(--font-mono);
+
+  --sl-color-white: var(--text);
+  --sl-color-gray-1: var(--text);
+  --sl-color-gray-2: var(--subtext);
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: color-mix(in oklab, var(--muted) 50%, var(--border));
+  --sl-color-gray-5: var(--border);
+  --sl-color-gray-6: var(--surface);
+  --sl-color-gray-7: var(--mantle);
+  --sl-color-black: var(--base);
+
+  --sl-color-accent-low: color-mix(in oklab, var(--accent) 18%, var(--base));
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: color-mix(in oklab, var(--accent) 55%, var(--text));
+
+  --sl-color-orange-low: color-mix(in oklab, var(--warning) 14%, var(--base));
+  --sl-color-orange: var(--warning);
+  --sl-color-orange-high: color-mix(in oklab, var(--warning) 55%, var(--text));
+  --sl-color-green-low: color-mix(in oklab, var(--success) 14%, var(--base));
+  --sl-color-green: var(--success);
+  --sl-color-green-high: color-mix(in oklab, var(--success) 55%, var(--text));
+  --sl-color-blue-low: color-mix(in oklab, var(--info) 14%, var(--base));
+  --sl-color-blue: var(--info);
+  --sl-color-blue-high: color-mix(in oklab, var(--info) 55%, var(--text));
+  --sl-color-purple-low: color-mix(in oklab, var(--purple) 14%, var(--base));
+  --sl-color-purple: var(--purple);
+  --sl-color-purple-high: color-mix(in oklab, var(--purple) 55%, var(--text));
+  --sl-color-red-low: color-mix(in oklab, var(--error) 14%, var(--base));
+  --sl-color-red: var(--error);
+  --sl-color-red-high: color-mix(in oklab, var(--error) 55%, var(--text));
+
+  --sl-color-text: var(--subtext);
+  --sl-color-text-accent: var(--accent);
+  --sl-color-text-invert: var(--on-accent);
+  --sl-color-bg: var(--base);
+  --sl-color-bg-nav: var(--base);
+  --sl-color-bg-sidebar: var(--base);
+  --sl-color-bg-inline-code: var(--surface);
+  --sl-color-bg-accent: var(--accent);
+  --sl-color-hairline-light: var(--border);
+  --sl-color-hairline: var(--hairline);
+  --sl-color-hairline-shade: var(--crust);
+  --sl-color-backdrop-overlay: color-mix(
+    in oklab,
+    var(--crust) 66%,
+    transparent
+  );
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: var(--link);
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4) {
+  letter-spacing: -0.02em;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 32%, transparent);
+}

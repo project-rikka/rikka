@@ -2,12 +2,14 @@
 import "@fontsource-variable/inter/opsz.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import "virtual:rikka-theme.css";
+import "../styles/tokens.css";
 import "../styles/global.css";
 import { dark, light } from "virtual:rikka-theme";
 import Footer from "../components/Footer.astro";
+import ThemeScript from "../components/ThemeScript.astro";
 import { CARD } from "../brand/card";
 import { site } from "../site";
-import { THEME_STORAGE_KEY } from "../theme/preference";
+import { themeColorMetas } from "../theme/preference";
 
 interface Props {
   title: string;
@@ -28,29 +30,10 @@ const ogImage = new URL("/og.png", site.url);
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <meta name="color-scheme" content="light dark" />
-    {[light, dark].map((palette) => (
-      <meta
-        name="theme-color"
-        content={palette.colors.base}
-        media={`(prefers-color-scheme: ${palette.variant})`}
-        data-scheme={palette.variant}
-        data-light={light.colors.base}
-        data-dark={dark.colors.base}
-      />
+    {themeColorMetas({ light, dark }).map((attributes) => (
+      <meta {...attributes} />
     ))}
-    <script is:inline define:vars={{ key: THEME_STORAGE_KEY }}>
-      try {
-        const chosen = localStorage.getItem(key);
-        if (chosen === "light" || chosen === "dark") {
-          document.documentElement.dataset.theme = chosen;
-          for (const meta of document.querySelectorAll(
-            'meta[name="theme-color"]',
-          )) {
-            meta.content = meta.dataset[chosen];
-          }
-        }
-      } catch {}
-    </script>
+    <ThemeScript />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/icon.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

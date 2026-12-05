@@ -19,7 +19,7 @@ set -eu
 FLAKE=${RIKKA_FLAKE:-github:project-rikka/rikka}
 SUBSTITUTER=https://rikka.cachix.org
 PUBLIC_KEY=rikka.cachix.org-1:2xcLHbndKr7Wgm8QhuEwRiZ6mmsfVmbPF0j+dpM22ys=
-GUIDE=https://github.com/project-rikka/rikka/blob/main/docs/en/installation.md#add-rikka-to-an-existing-nixos-system
+GUIDE=https://rikka.sh/docs/installation/existing-nixos/
 
 die() {
     printf '\033[31merror:\033[0m %s\n' "$1" >&2

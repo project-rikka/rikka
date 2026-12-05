@@ -1,0 +1,45 @@
+---
+title: Choosing nixpkgs
+description: How Rikka's prebuilt packages relate to your system's nixpkgs, and which revision to follow.
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+
+Rikka's packages are prebuilt and linked against the nixpkgs revision pinned by
+`github:project-rikka/rikka`. They always use those libraries, whichever nixpkgs
+your system uses. That includes Mesa: on AMD, Intel and other Mesa-driven GPUs,
+Rikka draws with its own copy, and only NVIDIA's proprietary driver comes from your
+system.
+
+<Tabs>
+  <TabItem label="NixOS unstable">
+    Follow Rikka's nixpkgs. Your system then uses the exact libraries Rikka was
+    built against, so both share one Mesa and update together, without unnecessary
+    rebuilds.
+
+    ```nix title="flake.nix" {3}
+    inputs = {
+      rikka.url = "github:project-rikka/rikka";
+      nixpkgs.follows = "rikka/nixpkgs";
+    };
+    ```
+
+  </TabItem>
+  <TabItem label="A stable release">
+    Keep your own nixpkgs. Rikka keeps its own libraries and Mesa, while the rest
+    of your system gets graphics drivers from your release.
+
+    ```nix title="flake.nix" {2}
+    inputs = {
+      nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+      rikka.url = "github:project-rikka/rikka";
+    };
+    ```
+
+  </TabItem>
+</Tabs>
+
+:::danger[Never make Rikka follow your nixpkgs]
+Do not set `rikka.inputs.nixpkgs.follows = "nixpkgs";`. It relinks Rikka's
+prebuilt binaries against different libraries, which can break them.
+:::

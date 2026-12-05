@@ -7,6 +7,15 @@ load("//bazel/test:defs.bzl", "hermetic_test")
 _ENVIRONMENT = """export PATH="{path}"
 export ASTRO_TELEMETRY_DISABLED=1
 export FONTCONFIG_FILE="{fontconfig_file}"
+export NODE_OPTIONS="--preserve-symlinks --preserve-symlinks-main"
+tool() {{
+    local target
+    target="$(readlink "node_modules/.bin/$1")" || {{
+        echo "node_modules/.bin/$1 is not a link" >&2
+        return 1
+    }}
+    printf 'node_modules/.bin/%s' "$target"
+}}
 """.format(
     path = NIX["language_path"],
     fontconfig_file = NIX["fontconfig_file"],
@@ -31,7 +40,8 @@ trap 'rm -rf "$scratch"' EXIT
 stage "$root" "$scratch/tree" "$root/{manifest}"
 export HOME="$scratch/home"
 cd "$scratch/tree/{package}"
-"{node}" node_modules/.bin/astro build --outDir "$scratch/dist"
+entry="$(tool astro)"
+"{node}" "$entry" build --outDir "$scratch/dist"
 cp -R "$scratch/dist/." "$root/{output}/"
 """
 
@@ -41,7 +51,8 @@ set -eu
 {stage}
 stage "$PWD" "$TMPDIR/tree" "$PWD/{manifest}"
 cd "$TMPDIR/tree/{package}"
-exec "{node}" node_modules/.bin/{tool} {arguments} "$@"
+entry="$(tool {tool})"
+exec "{node}" "$entry" {arguments} "$@"
 """
 
 _RUN = """#!{bash}
@@ -54,7 +65,8 @@ if [ -e "$package/node_modules" ] && [ ! -L "$package/node_modules" ]; then
 fi
 ln -sfn "{modules}" "$package/node_modules"
 cd "$package"
-exec "{node}" node_modules/.bin/{tool} {arguments} "$@"
+entry="$(tool {tool})"
+exec "{node}" "$entry" {arguments} "$@"
 """
 
 def _sources(ctx):
@@ -108,6 +120,8 @@ rikka_astro_site = rule(
 
     The sources and data are staged at their workspace paths with the Nix `node_modules` linked into
     the package, so the site reads workspace files by relative path exactly as `rikka_astro_run` does.
+    Node runs with `--preserve-symlinks`, so the modules keep their linked paths inside the package,
+    where Astro expects every `.astro` component to live.
     """,
     attrs = _SOURCE_ATTRS,
 )

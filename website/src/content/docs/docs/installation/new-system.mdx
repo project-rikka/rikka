@@ -1,0 +1,34 @@
+---
+title: Install NixOS with Rikka
+description: Install NixOS and Rikka together from a NixOS live USB with Rikka's installer.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Rikka's installer partitions your disk, generates `/etc/nixos` and installs NixOS
+with Rikka in one go. If NixOS is already installed on the machine,
+[add Rikka to it](/docs/installation/existing-nixos/) instead.
+
+<Steps>
+
+1. Boot the machine from a [NixOS live USB](https://nixos.org/download/#nixos-iso)
+   in UEFI mode and connect to the network. For Wi-Fi, run `nmtui`.
+
+2. Start the installer:
+
+   ```sh
+   curl -fsSL https://install.rikka.sh | sudo sh
+   ```
+
+3. Follow the prompts. You can erase the disk you choose, or partition by hand and
+   keep other systems such as Windows. Nothing is written to any disk before you
+   confirm **Install**.
+
+4. Reboot when the installer is done.
+
+</Steps>
+
+:::note
+Because it writes to disks, the installer only runs from a live environment. Started
+on a system booted from an internal disk, it stops before doing anything.
+:::

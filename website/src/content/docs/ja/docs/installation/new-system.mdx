@@ -1,0 +1,35 @@
+---
+title: NixOS と Rikka をまとめてインストール
+description: NixOS のライブ USB から、Rikka のインストーラーで NixOS と Rikka を一度にインストールします。
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Rikka のインストーラーは、ディスクのパーティション分割、`/etc/nixos` の生成、
+Rikka を組み込んだ NixOS のインストールをまとめて行います。すでに NixOS が
+インストールされているマシンでは、代わりに
+[既存の NixOS に Rikka を追加](/ja/docs/installation/existing-nixos/)します。
+
+<Steps>
+
+1. マシンを UEFI モードで [NixOS のライブ USB](https://nixos.org/download/#nixos-iso)
+   から起動し、ネットワークに接続します。Wi-Fi の場合は `nmtui` を使います。
+
+2. インストーラーを起動します。
+
+   ```sh
+   curl -fsSL https://install.rikka.sh | sudo sh
+   ```
+
+3. 画面の指示に従います。選択したディスクを消去するか、Windows などのほかの
+   システムを残して手動でパーティションを編集できます。**Install** を確定するまで、
+   どのディスクにも何も書き込まれません。
+
+4. インストールが完了したら再起動します。
+
+</Steps>
+
+:::note
+インストーラーはディスクに書き込むため、ライブ環境からのみ動作します。内蔵ディスクから
+起動したシステムで実行すると、何もせずに停止します。
+:::
