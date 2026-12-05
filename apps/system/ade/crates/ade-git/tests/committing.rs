@@ -6,6 +6,43 @@ use ade_git::{Draft, Error};
 use crate::support::{repository, tracked, write};
 
 #[test]
+fn commit_all_records_every_change_once() {
+    let Some((folder, repo)) = repository() else {
+        return;
+    };
+    let root = folder.path();
+    write(root, "src/main.rs", "fn main() {}\n");
+    write(root, "notes/new.md", "a new note\n");
+
+    let committed = repo.commit_all("update notes").expect("the commit is made");
+
+    assert_eq!(
+        committed,
+        [Path::new("notes/new.md"), Path::new("src/main.rs")]
+    );
+    assert!(
+        repo.status()
+            .expect("git says what is left")
+            .changes()
+            .is_empty()
+    );
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(["log", "-1", "--pretty=%s%n%n%b"])
+        .output()
+        .expect("git says what was committed");
+    let content = String::from_utf8_lossy(&output.stdout);
+    assert!(content.starts_with("update notes\n"), "{content}");
+    assert!(content.contains("notes/new.md"), "{content}");
+    assert_eq!(
+        repo.commit_all("update notes")
+            .expect("nothing to commit is fine"),
+        Vec::<std::path::PathBuf>::new()
+    );
+    assert_eq!(repo.history().expect("commits").len(), 2);
+}
+
+#[test]
 fn commits_only_selected_files() {
     let Some((folder, repo)) = repository() else {
         return;

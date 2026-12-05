@@ -212,6 +212,29 @@ impl Repo {
         git(&self.root).arg("commit").args(draft.message()).run()
     }
 
+    pub fn commit_all(&self, summary: &str) -> Result<Vec<PathBuf>> {
+        git(&self.root).args(["add", "--all"]).run()?;
+        let staged: Vec<PathBuf> = git(&self.root)
+            .args(["diff", "--cached", "--name-only", "-z"])
+            .read()?
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from)
+            .collect();
+        if staged.is_empty() {
+            return Ok(staged);
+        }
+        let listing: Vec<String> = staged
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect();
+        git(&self.root)
+            .args(["commit", "--quiet", "-m", summary, "-m"])
+            .arg(listing.join("\n"))
+            .run()?;
+        Ok(staged)
+    }
+
     pub fn switch(&self, branch: &Branch) -> Result<()> {
         if branch.is_head() {
             return Ok(());
