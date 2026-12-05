@@ -31,7 +31,6 @@ pub use blocks::gliding::{Gliding, gliding};
 pub use blocks::hover_lift::{HoverLift, hover_lift};
 pub use blocks::lazy::{Lazy, lazy};
 pub use blocks::live::{Live, live, live_observed};
-pub use blocks::odometer::odometer;
 pub use blocks::page::{Field, card, field, page, section};
 pub use blocks::popover::{Popover, popover};
 pub use blocks::rule::{rule, rule_upright};

@@ -1,9 +1,9 @@
 use rikka_sound::Volume;
 use rikka_types::{Point, PointerButton, Rect};
 use rikka_ui::{
-    Align, Axis, Length, MaterialSymbol, Space, TextStyled, View, motion, palette, text,
+    Align, Axis, Counting, Length, MaterialSymbol, Space, TextStyled, View, motion, palette, text,
 };
-use rikka_widgets::{container, icon, odometer};
+use rikka_widgets::{container, icon};
 use shell_feeds::{Daemons, percent, symbols};
 use shell_kit::{highlight_button, presses};
 
@@ -40,10 +40,11 @@ pub(crate) fn status(status: Status<'_>) -> impl View {
         let battery_symbol = symbols::battery(&battery);
         axis::line(axis, [symbol(battery_symbol)])
             .extend(percentage.then(|| {
-                let charge = percent(battery.charge);
-                odometer(&charge, |piece| {
-                    text(piece).label().no_wrap().color(palette.text)
-                })
+                text(percent(battery.charge))
+                    .label()
+                    .no_wrap()
+                    .color(palette.text)
+                    .odometer(Counting::Value(f64::from(battery.charge)))
             }))
             .gap(Space::TIGHT)
             .align_items(Align::Center)

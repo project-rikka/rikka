@@ -62,8 +62,8 @@ pub use task::{
     stream_keyed, with_animation, work_runtime,
 };
 pub use text::{
-    Label, LineEnding, Text, TextColor, TextDocument, TextRole, TextRun, TextShadow, TextStyle,
-    TextStyled, text,
+    Counting, Label, LineEnding, Text, TextColor, TextDocument, TextRole, TextRun, TextShadow,
+    TextStyle, TextStyled, text,
 };
 pub use view::{
     Anchor, AnchorEdge, AnchorWidth, Arranged, Behavior, DropdownPlacement, Element, Env, Observed,

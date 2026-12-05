@@ -259,12 +259,16 @@ pub(crate) fn code(name: Label, uri: &str, now: jiff::Timestamp) -> Element {
             icon(MaterialSymbol::TIMER).extent(Length::px(ICON)).color(palette().accent);
             column! {
                 text(name).caption().muted().no_wrap();
-                odometer(&display, |piece| text(piece).heading().no_wrap());
+                text(display).heading().no_wrap().odometer(Counting::Up);
             }
             .gap(Space::HAIR)
             .grow(1.0);
             if let Some(code) = &current {
-                odometer(&code.remaining.to_string(), |piece| text(piece).caption().muted().no_wrap());
+                text(code.remaining.to_string())
+                    .caption()
+                    .muted()
+                    .no_wrap()
+                    .odometer(Counting::Value(f64::from(code.remaining)));
                 gauge(code.remaining_fraction()).extent(Length::px(18.0));
             }
             if !copied.is_empty() {

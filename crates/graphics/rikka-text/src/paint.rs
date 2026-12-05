@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::Arc;
 
 use rikka_svg::ColorScheme;
@@ -12,6 +13,7 @@ pub struct TextPaint {
     pub inks: Inks,
     pub scale: f32,
     pub color_scheme: ColorScheme,
+    pub part: Option<Range<usize>>,
 }
 
 impl TextPaint {
@@ -22,6 +24,21 @@ impl TextPaint {
             inks: Inks::default(),
             scale: 1.0,
             color_scheme: ColorScheme::default(),
+            part: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_part(mut self, part: Range<usize>) -> Self {
+        self.part = Some(part);
+        self
+    }
+
+    #[must_use]
+    pub fn draws(&self, offset: Option<usize>) -> bool {
+        match &self.part {
+            None => true,
+            Some(part) => offset.is_some_and(|offset| part.contains(&offset)),
         }
     }
 
@@ -55,6 +72,7 @@ impl PartialEq for TextPaint {
             && self.inks == other.inks
             && self.scale == other.scale
             && self.color_scheme == other.color_scheme
+            && self.part == other.part
     }
 }
 

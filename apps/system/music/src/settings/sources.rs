@@ -18,7 +18,11 @@ pub(super) fn view(music: &Music) -> impl View {
             );
             let (earlier, later) = (slug.clone(), slug.clone());
             row! {
-                odometer(&(at + 1).to_string(), |piece| text(piece).label().muted()).width(20.0);
+                text((at + 1).to_string())
+                    .label()
+                    .muted()
+                    .odometer(Counting::Value(at as f64))
+                    .width(20.0);
                 icon(mark_of(music.providers(), slug)).extent(Length::px(20.0)).color(palette().accent);
                 text(name).label().medium().grow(1.0).min_width(0.0).no_wrap();
                 button(icon(MaterialSymbol::ARROW_UPWARD).extent(Length::px(18.0)))

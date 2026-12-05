@@ -1,9 +1,9 @@
 use rikka_types::Color;
 use rikka_ui::{
-    Align, Element, Family, Label, Length, MaterialSymbol, Space, Styled, Text, TextStyled, View,
-    motion, palette, text,
+    Align, Counting, Element, Family, Label, Length, MaterialSymbol, Space, Styled, Text,
+    TextStyled, View, motion, palette, text,
 };
-use rikka_widgets::{icon, odometer, row, spacer};
+use rikka_widgets::{icon, row, spacer};
 
 pub(crate) const LINE: f32 = 2.0;
 pub(crate) const CONTENT: &str = "content";
@@ -102,6 +102,8 @@ pub(super) fn monospaced(shown: Text) -> Text {
 }
 
 #[must_use]
-pub(crate) fn counted(content: &str, size: f32) -> Element {
-    odometer(content, |piece| display(piece, size)).build()
+pub(crate) fn counted(content: &str, value: f32, size: f32) -> Element {
+    display(content, size)
+        .odometer(Counting::Value(f64::from(value)))
+        .build()
 }

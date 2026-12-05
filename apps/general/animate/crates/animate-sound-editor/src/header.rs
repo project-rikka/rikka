@@ -201,7 +201,11 @@ fn header(
         fader;
         row! {
             mode;
-            odometer(&decibels, |piece| text(piece).caption().muted().no_wrap());
+            text(decibels)
+                .caption()
+                .muted()
+                .no_wrap()
+                .odometer(Counting::Value(f64::from(shown.volume)));
         }
         .gap(Space::TIGHT)
         .align_items(Align::Center)

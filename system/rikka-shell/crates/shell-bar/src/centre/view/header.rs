@@ -2,10 +2,10 @@ use std::time::Duration;
 
 use rikka_battery::{Charge, Reading};
 use rikka_ui::{
-    Align, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled, View, motion,
-    palette, text, tr,
+    Align, Counting, Element, Inset, Label, Length, MaterialSymbol, Space, Styled, TextStyled,
+    View, motion, palette, text, tr,
 };
-use rikka_widgets::{column, icon, odometer, row, spacer};
+use rikka_widgets::{column, icon, row, spacer};
 use shell_feeds::symbols;
 
 use crate::centre::state::Centre;
@@ -47,7 +47,10 @@ fn readout(battery: &Reading) -> impl View {
                 _ if battery.charge <= 0.1 => palette.danger,
                 _ => palette.text,
             });
-        odometer(&format!("{charge}%"), |piece| text(piece).label().medium());
+        text(format!("{charge}%"))
+            .label()
+            .medium()
+            .odometer(Counting::Value(f64::from(charge)));
         motion::swap(
             remaining.clone(),
             text(remaining).text_size(tile::DETAIL).muted().no_wrap(),

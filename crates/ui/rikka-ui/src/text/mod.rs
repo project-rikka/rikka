@@ -3,6 +3,7 @@ mod display_text;
 mod document;
 pub mod elide;
 mod keying;
+mod odometer;
 mod run;
 pub mod selection;
 mod shadow;
@@ -14,6 +15,7 @@ pub use blink::Blink;
 pub use display_text::{BULLET, DisplayRevision, DisplayText};
 pub use document::TextDocument;
 pub use keying::KeyEdit;
+pub use odometer::Counting;
 pub use rikka_i18n::Label;
 pub use rikka_text::{TextLayout, WordRule};
 pub use rikka_text_document::{

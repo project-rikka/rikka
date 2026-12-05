@@ -42,7 +42,12 @@ impl Minute {
 pub(crate) fn view(page: &HomePage) -> Element {
     let now = page.now();
     column! {
-        odometer(&now.time(), |piece| text(piece).display().light().text_size(TIME).no_wrap());
+        text(now.time())
+            .display()
+            .light()
+            .text_size(TIME)
+            .no_wrap()
+            .odometer(Counting::Up);
         text(days::weekday_and_date(now.date)).body().muted();
     }
     .gap(Space::TIGHT)

@@ -5,6 +5,7 @@ mod edge_scroll;
 mod fetch;
 mod hit_testing;
 mod layout;
+mod odometer;
 mod pointer_lock;
 mod search;
 mod stylus;

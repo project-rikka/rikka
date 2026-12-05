@@ -302,14 +302,8 @@ const fn axis(arrive: Point, depart: Point) -> Transition {
             nudge: depart,
             ..Pose::REST
         },
-        enter: Curve::Tween {
-            easing: Easing::Emphasized,
-            duration: DurationToken::Medium2,
-        },
-        exit: Curve::Tween {
-            easing: Easing::EmphasizedAccel,
-            duration: DurationToken::Short3,
-        },
+        enter: motion::ROLL_IN,
+        exit: motion::ROLL_OUT,
         delay: None,
     }
 }
@@ -326,14 +320,8 @@ pub const fn shared_axis_z() -> Transition {
     Transition {
         arrive: faded(0.0, 0.8),
         depart: faded(0.0, 1.1),
-        enter: Curve::Tween {
-            easing: Easing::Emphasized,
-            duration: DurationToken::Medium2,
-        },
-        exit: Curve::Tween {
-            easing: Easing::EmphasizedAccel,
-            duration: DurationToken::Short3,
-        },
+        enter: motion::ROLL_IN,
+        exit: motion::ROLL_OUT,
         delay: None,
     }
 }

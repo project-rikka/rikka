@@ -36,7 +36,7 @@ pub(crate) fn status(
     .align_items(Align::Center)
 }
 
-pub(crate) fn detail(label: impl Into<Label>, color: Color) -> impl View {
+pub(crate) fn detail(label: impl Into<Label>, color: Color) -> Text {
     text(label).caption().color(color).no_wrap()
 }
 
@@ -66,7 +66,8 @@ fn navigation(neighbours: &Neighbours, stepping_blocked: bool) -> impl View {
     row! {
         step(MaterialSymbol::CHEVRON_LEFT, Step::Previous);
         step(MaterialSymbol::CHEVRON_RIGHT, Step::Next);
-        odometer(&position, |piece| detail(piece, palette().text_muted));
+        detail(position, palette().text_muted)
+            .odometer(Counting::Value(neighbours.index() as f64));
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center)

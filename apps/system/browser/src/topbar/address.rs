@@ -172,7 +172,7 @@ pub(crate) fn view(shell: &Shell) -> Element {
         let percent = format!("{:.0}%", zoom * 100.0);
         motion::mark(
             "zoom",
-            button(odometer(&percent, |piece| text(piece).caption()))
+            button(text(percent).caption().odometer(Counting::Value(zoom)))
                 .ghost()
                 .small()
                 .focusless()

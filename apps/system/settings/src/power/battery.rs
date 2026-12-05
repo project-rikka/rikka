@@ -22,7 +22,10 @@ pub(crate) fn view(page: &PowerPage, reading: Reading) -> impl View {
             row! {
                 icon(symbol(&reading)).extent(Length::px(36.0));
                 column! {
-                    odometer(&percent(reading.charge), |piece| text(piece).title().semibold());
+                    text(percent(reading.charge))
+                        .title()
+                        .semibold()
+                        .odometer(Counting::Value(f64::from(reading.charge)));
                     motion::roll(
                         condition(&reading).to_string(),
                         text(condition(&reading)).label().muted(),
@@ -127,7 +130,12 @@ pub(crate) fn peripherals(devices: &[Device]) -> impl View {
                     .label()
                     .no_wrap();
                     spacer().grow(1.0);
-                    odometer(device_charge(device).as_str(), |piece| text(piece).label().muted());
+                    text(device_charge(device))
+                        .label()
+                        .muted()
+                        .odometer(Counting::Value(f64::from(
+                            device.charge.unwrap_or_default(),
+                        )));
                 }
                 .gap(Space::SNUG)
                 .align_items(Align::Center)

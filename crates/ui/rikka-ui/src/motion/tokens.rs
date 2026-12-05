@@ -14,6 +14,10 @@ pub const RIPPLE_FADE: Curve = Curve::Spring(Spring::SLOW_EFFECTS);
 
 pub const ARRIVAL: Curve = tween(Easing::EmphasizedDecel, DurationToken::Short4);
 
+pub const ROLL_IN: Curve = tween(Easing::Emphasized, DurationToken::Medium2);
+
+pub const ROLL_OUT: Curve = tween(Easing::EmphasizedAccel, DurationToken::Short3);
+
 pub const TURN_IN_DELAY: DurationToken = DurationToken::Short2;
 
 pub const TURN_OUT: Curve = tween(Easing::EmphasizedAccel, DurationToken::Short3);

@@ -297,6 +297,9 @@ pub(crate) fn emit_node(
                     else {
                         continue;
                     };
+                    if !paint.draws(glyph.offset) {
+                        continue;
+                    }
                     let color = paint.ink(glyph.offset).unwrap_or(node.fill);
                     instances.push(match *slot {
                         GlyphSlot::Image(image) => glyph_instance(
@@ -354,6 +357,9 @@ fn emit_decorations(
             continue;
         }
         let offset = row.line_start() + decoration.start as usize;
+        if !paint.draws(Some(offset)) {
+            continue;
+        }
         let color = paint.ink(Some(offset)).unwrap_or(node.fill);
         let thickness = (decoration.thickness * scale).max(1.0).ceil();
         let mut instance = *placed;

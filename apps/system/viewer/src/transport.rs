@@ -37,7 +37,9 @@ pub(crate) fn transport(playback: Playback) -> impl View {
             .on_seek(|screen: &mut Screen, position: Duration| screen.seek(position))
             .on_scrub(|screen: &mut Screen, position: Duration| screen.seek(position))
             .grow(1.0);
-        odometer(&total, readout);
+        readout(total).odometer(Counting::Value(
+            playback.duration.unwrap_or_default().as_secs_f64(),
+        ));
         if let Some(volume) = playback.volume {
             motion::advance(
                 "volume",
@@ -57,6 +59,6 @@ pub(crate) fn transport(playback: Playback) -> impl View {
     .align_items(Align::Center)
 }
 
-fn readout(clock: String) -> impl View {
+fn readout(clock: String) -> Text {
     text(clock).caption().muted().no_wrap()
 }

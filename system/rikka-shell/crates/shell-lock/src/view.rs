@@ -3,12 +3,12 @@ use rikka_dirs::passwd::Entry;
 use rikka_power::Action;
 use rikka_types::{Color, CornerRadii};
 use rikka_ui::{
-    Align, Element, Family, Inset, Justify, Label, Length, MaterialSymbol, Motion, Space, Spring,
-    Styled, TextStyled, View, font, motion, text, tr,
+    Align, Counting, Element, Family, Inset, Justify, Label, Length, MaterialSymbol, Motion, Space,
+    Spring, Styled, TextStyled, View, font, motion, text, tr,
 };
 use rikka_widgets::{
-    ControlSize, ImageFit, button, column, column_of, container, icon, image, odometer, row,
-    spacer, spinner, text_field,
+    ControlSize, ImageFit, button, column, column_of, container, icon, image, row, spacer, spinner,
+    text_field,
 };
 use shell_feeds::{dates, power_symbol};
 use shell_kit::{Period, scrim};
@@ -87,15 +87,14 @@ fn clock(guard: &Guard) -> Element {
     let day = now.strftime(DAY).to_string();
     let time = dates::time(now.hour(), now.minute());
     column! {
-        odometer(&time, |piece| {
-            text(piece)
-                .family(Family::parse(font::INTER_DISPLAY))
-                .text_size(CLOCK)
-                .line_height(CLOCK_LINE)
-                .bold()
-                .color(INK)
-                .no_wrap()
-        });
+        text(time)
+            .family(Family::parse(font::INTER_DISPLAY))
+            .text_size(CLOCK)
+            .line_height(CLOCK_LINE)
+            .bold()
+            .color(INK)
+            .no_wrap()
+            .odometer(Counting::Up);
         motion::roll(
             day.clone(),
             text(Label::from(day))

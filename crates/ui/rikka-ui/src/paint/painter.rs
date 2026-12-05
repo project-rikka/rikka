@@ -1,4 +1,5 @@
 use std::hash::Hash;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -1070,22 +1071,20 @@ impl PaintCtx<'_> {
     }
 
     pub fn draw_text(&mut self, rect: Rect, run: TextRun, ink: impl Into<Ink>) {
-        let width = rect.width();
-        let laid = self
-            .layouts
-            .leaf(self.node)
-            .and_then(|leaf| leaf.laid(&run, width))
-            .unwrap_or_else(|| rikka_text::layout_approx(run.as_shape(), Some(width)));
+        let laid = self.text_layout(&run, rect.width());
         self.draw_laid_text(rect, run, laid, ink);
     }
 
-    pub(crate) fn draw_measured_text(&mut self, rect: Rect, ink: impl Into<Ink>) -> bool {
-        let Some(leaf) = self.layouts.leaf(self.node) else {
-            return false;
-        };
-        let Some(run) = leaf.measured_run() else {
-            return false;
-        };
+    pub(crate) fn text_layout(&self, run: &TextRun, width: f32) -> Arc<TextLayout> {
+        self.layouts
+            .leaf(self.node)
+            .and_then(|leaf| leaf.laid(run, width))
+            .unwrap_or_else(|| rikka_text::layout_approx(run.as_shape(), Some(width)))
+    }
+
+    pub(crate) fn measured_text(&self, rect: Rect) -> Option<(TextRun, Arc<TextLayout>)> {
+        let leaf = self.layouts.leaf(self.node)?;
+        let run = leaf.measured_run()?;
         let solved = self.layouts.solved_width(self.node);
         let width = match (solved - rect.width()).abs() < 1.0 {
             true => solved,
@@ -1094,9 +1093,7 @@ impl PaintCtx<'_> {
         let laid = leaf
             .laid_within(width)
             .unwrap_or_else(|| rikka_text::layout_approx(run.as_shape(), Some(width)));
-        let run = run.clone();
-        self.draw_laid_text(rect, run, laid, ink);
-        true
+        Some((run.clone(), laid))
     }
 
     pub fn draw_laid_text(
@@ -1106,16 +1103,30 @@ impl PaintCtx<'_> {
         laid: Arc<TextLayout>,
         ink: impl Into<Ink>,
     ) {
+        self.draw_text_paint(rect, run, TextPaint::new(laid), ink.into());
+    }
+
+    pub(crate) fn draw_text_part(
+        &mut self,
+        rect: Rect,
+        run: TextRun,
+        laid: Arc<TextLayout>,
+        part: Range<usize>,
+        ink: Ink,
+    ) {
+        self.draw_text_paint(rect, run, TextPaint::new(laid).with_part(part), ink);
+    }
+
+    fn draw_text_paint(&mut self, rect: Rect, run: TextRun, paint: TextPaint, ink: Ink) {
         let scheme = match self.theme().is_dark() {
             true => ColorScheme::Dark,
             false => ColorScheme::Light,
         };
-        let paint = TextPaint::new(laid)
+        let paint = paint
             .with_spans(&run.spans)
             .scaled(self.scale)
             .with_color_scheme(scheme);
         let run = crate::text::elide::shown(run, &paint.layout);
-        let ink = ink.into();
         self.push(Primitive::Text {
             rect: self.place(rect),
             run,

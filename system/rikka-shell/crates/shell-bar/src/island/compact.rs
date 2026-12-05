@@ -4,9 +4,10 @@ use rikka_sound::Spectrum;
 use rikka_theme::{Corner, Palette};
 use rikka_types::Color;
 use rikka_ui::{
-    Align, Axis, Element, Length, MaterialSymbol, Space, Styled, TextStyled, View, palette, text,
+    Align, Axis, Counting, Element, Length, MaterialSymbol, Space, Styled, TextStyled, View,
+    palette, text,
 };
-use rikka_widgets::{column, container, icon, odometer, row, spacer};
+use rikka_widgets::{column, container, icon, row, spacer};
 use shell_feeds::{art, cover, percent, waveform};
 use shell_kit::taskbar::DEPTH;
 
@@ -264,8 +265,8 @@ fn middle(island: &Island, lead: Option<&Live>, axis: Axis) -> Option<Element> {
         (Some(Live::Media(_)), Axis::Vertical) => None,
         (_, Axis::Vertical) => Some(
             column! {
-                odometer(&clock.hour(), |piece| text(piece).label().no_wrap());
-                odometer(&clock.minute(), |piece| text(piece).label().no_wrap());
+                text(clock.hour()).label().no_wrap().odometer(Counting::Up);
+                text(clock.minute()).label().no_wrap().odometer(Counting::Up);
             }
             .align_items(Align::Center)
             .build(),
@@ -277,13 +278,17 @@ fn middle(island: &Island, lead: Option<&Live>, axis: Axis) -> Option<Element> {
                 .max_width(Length::px(TITLE))
                 .build(),
         ),
-        (Some(_), Axis::Horizontal) => {
-            Some(odometer(&clock.time(), |piece| text(piece).label().no_wrap()).build())
-        }
+        (Some(_), Axis::Horizontal) => Some(
+            text(clock.time())
+                .label()
+                .no_wrap()
+                .odometer(Counting::Up)
+                .build(),
+        ),
         (None, Axis::Horizontal) => Some(
             row! {
                 text(clock.date()).label().no_wrap();
-                odometer(&clock.time(), |piece| text(piece).label().no_wrap());
+                text(clock.time()).label().no_wrap().odometer(Counting::Up);
             }
             .gap(Space::SNUG)
             .align_items(Align::Center)

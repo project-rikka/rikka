@@ -1,9 +1,9 @@
 use rikka_ui::{
-    Align, Element, Label, Length, MaterialSymbol, Space, Styled, Text, TextStyled, View, motion,
-    palette, text, tr,
+    Align, Counting, Element, Label, Length, MaterialSymbol, Space, Styled, Text, TextStyled, View,
+    motion, palette, text, tr,
 };
 use rikka_weather::{ATTRIBUTION, Day, Now, Report, Temperature, TemperatureUnit};
-use rikka_widgets::{icon, odometer, row, row_of};
+use rikka_widgets::{icon, row, row_of};
 use shell_feeds::{degrees, describe, percent, sky, symbol};
 
 use crate::widgets::kit::{Header, display, figures, header, rolled};
@@ -43,8 +43,10 @@ impl WeatherView<'_> {
     }
 
     pub(crate) fn temperature(&self, size: f32) -> Element {
-        let degrees = self.degrees(self.now().temperature);
-        odometer(&degrees, |piece| display(piece, size)).build()
+        let temperature = self.now().temperature;
+        display(self.degrees(temperature), size)
+            .odometer(Counting::Value(f64::from(temperature.in_unit(self.unit))))
+            .build()
     }
 
     pub(crate) fn sky(&self, size: f32) -> Element {
@@ -73,16 +75,26 @@ impl WeatherView<'_> {
     pub(crate) fn details(&self) -> Element {
         let now = self.now();
         let chips = [
-            now.feels_like
-                .map(|feels| (Some(MaterialSymbol::THERMOSTAT), self.degrees(feels))),
-            now.humidity
-                .map(|humidity| (Some(MaterialSymbol::WATER_DROP), percent(humidity))),
-            now.uv_index.map(|uv| (None, format!("UV {uv:.0}"))),
+            now.feels_like.map(|feels| {
+                (
+                    Some(MaterialSymbol::THERMOSTAT),
+                    self.degrees(feels),
+                    feels.in_unit(self.unit),
+                )
+            }),
+            now.humidity.map(|humidity| {
+                (
+                    Some(MaterialSymbol::WATER_DROP),
+                    percent(humidity),
+                    humidity,
+                )
+            }),
+            now.uv_index.map(|uv| (None, format!("UV {uv:.0}"), uv)),
         ]
         .into_iter()
         .enumerate()
         .filter_map(|(kind, chip)| chip.map(|chip| (kind, chip)))
-        .map(|(kind, (symbol, shown_text))| {
+        .map(|(kind, (symbol, shown_text, value))| {
             motion::swap(
                 kind,
                 row! {
@@ -91,7 +103,11 @@ impl WeatherView<'_> {
                             .extent(Length::px(DETAIL))
                             .color(palette().text_muted);
                     }
-                    odometer(&shown_text, |piece| text(piece).caption().muted().no_wrap());
+                    text(shown_text)
+                        .caption()
+                        .muted()
+                        .no_wrap()
+                        .odometer(Counting::Value(f64::from(value)));
                 }
                 .gap(DETAIL_GAP)
                 .align_items(Align::Center),
