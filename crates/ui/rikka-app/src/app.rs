@@ -92,6 +92,18 @@ impl App {
         self
     }
 
+    pub fn hand_off(&self) -> bool {
+        let ignored: rikka_instance::Sink = std::sync::Arc::new(|_| {});
+        match rikka_instance::claim(&self.name, ignored) {
+            Startup::Running(peer) => forward_to_running_instance(
+                &self.name,
+                &peer,
+                &LaunchRequest::from_arguments(std::env::args_os()),
+            ),
+            Startup::Primary(_) | Startup::Standalone => false,
+        }
+    }
+
     pub fn run(mut self) -> Result<()> {
         #[cfg(target_os = "linux")]
         rikka_heap::return_large_glibc_blocks();

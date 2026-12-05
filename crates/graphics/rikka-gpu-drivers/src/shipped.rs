@@ -17,9 +17,9 @@ const MESA: Shipped = Shipped {
     installed: "lib/rikka-mesa",
 };
 
-const GBM_BACKENDS_ENV: &str = "GBM_BACKENDS_PATH";
+pub(crate) const GBM_BACKENDS_ENV: &str = "GBM_BACKENDS_PATH";
 
-const VA_DRIVERS_ENV: &str = "LIBVA_DRIVERS_PATH";
+pub(crate) const VA_DRIVERS_ENV: &str = "LIBVA_DRIVERS_PATH";
 
 const GBM_BACKENDS: &str = "lib/gbm";
 
