@@ -28,6 +28,7 @@ const REPORT_SPAN: usize = 1 << 15;
 struct Output<'o> {
     bytes: &'o mut Vec<u8>,
     start: usize,
+    floor: usize,
     at: usize,
     settled: usize,
     limit: usize,
@@ -39,6 +40,11 @@ impl Output<'_> {
     #[inline]
     fn produced(&self) -> usize {
         self.at - self.start
+    }
+
+    #[inline]
+    fn reach(&self) -> usize {
+        self.at - self.floor
     }
 
     #[inline]
@@ -115,6 +121,15 @@ impl Inflater {
         self.inflate_reporting(data, out, limit, &mut |_| {})
     }
 
+    pub fn inflate_continuing(
+        &mut self,
+        data: &[u8],
+        out: &mut Vec<u8>,
+        limit: usize,
+    ) -> Result<usize> {
+        self.run(data, out, 0, limit, &mut |_| {})
+    }
+
     pub(crate) fn inflate_reporting(
         &mut self,
         data: &[u8],
@@ -122,8 +137,21 @@ impl Inflater {
         limit: usize,
         report: &mut dyn FnMut(&[u8]),
     ) -> Result<usize> {
+        let floor = out.len();
+        self.run(data, out, floor, limit, report)
+    }
+
+    fn run(
+        &mut self,
+        data: &[u8],
+        out: &mut Vec<u8>,
+        floor: usize,
+        limit: usize,
+        report: &mut dyn FnMut(&[u8]),
+    ) -> Result<usize> {
         let mut out = Output {
             start: out.len(),
+            floor,
             at: out.len(),
             settled: out.len(),
             bytes: out,
@@ -262,6 +290,7 @@ fn codes(
     let mut writer = Output {
         bytes: &mut *out.bytes,
         start: out.start,
+        floor: out.floor,
         at: out.at,
         settled: out.at,
         limit: out.limit,
@@ -321,7 +350,7 @@ fn decode_codes(
         if bits.is_overrun() {
             return Err(Error::Truncated);
         }
-        if distance > out.produced() {
+        if distance > out.reach() {
             return Err(Error::Malformed);
         }
         if length > out.room() {

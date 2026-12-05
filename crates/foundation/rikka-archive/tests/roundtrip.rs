@@ -5,7 +5,7 @@ use rikka_archive::{Archive, ArchiveWriter, CreateOptions, Format};
 fn containers() -> impl Iterator<Item = Format> {
     Format::ALL
         .into_iter()
-        .filter(|format| format.is_container())
+        .filter(|format| format.is_container() && format.is_writable())
 }
 
 fn single_file_formats() -> impl Iterator<Item = Format> {

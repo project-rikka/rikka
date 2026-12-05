@@ -8,6 +8,7 @@ rikka_library(
         "//visibility:public",
     ],
     deps = [
+        "//crates/foundation/rikka-deflate",
         "//crates/foundation/rikka-encoding",
         "//crates/foundation/rikka-fs",
         "//crates/foundation/rikka-types",
@@ -29,6 +30,7 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-archive",
+        "//crates/foundation/rikka-test-property",
         "@crates//:encoding_rs",
         "@crates//:flate2",
         "@crates//:tempfile",

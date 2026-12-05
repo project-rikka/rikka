@@ -1,3 +1,4 @@
+mod cab;
 mod encryption;
 mod filenames;
 mod options;

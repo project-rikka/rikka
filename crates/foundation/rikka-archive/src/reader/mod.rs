@@ -1,3 +1,4 @@
+mod cab;
 mod sevenz;
 mod single;
 mod tar;
@@ -16,6 +17,8 @@ use crate::error::{Error, Result};
 use crate::extract::{ExtractOptions, ExtractSummary};
 use crate::format::Format;
 use crate::password::Password;
+
+const MAX_UP_FRONT_RESERVE: usize = 64 << 20;
 
 pub type EntrySink<'a> = dyn FnMut(usize, &mut dyn Read) -> Result<()> + 'a;
 
@@ -82,6 +85,21 @@ impl Archive {
         Archive::with_source(format, source, password.into(), None)
     }
 
+    pub fn open_cabinets(path: impl AsRef<Path>) -> Result<Vec<Archive>> {
+        let path = path.as_ref();
+        let offsets = cab::locate(&mut BufReader::new(File::open(path)?))?;
+        if offsets.is_empty() {
+            return Err(Error::UnknownFormat);
+        }
+        offsets
+            .into_iter()
+            .map(|offset| {
+                let source = cab::Window::new(BufReader::new(File::open(path)?), offset)?;
+                Archive::with_source(Format::Cab, source, Password::default(), None)
+            })
+            .collect()
+    }
+
     fn with_source<R: Read + Seek + 'static>(
         format: Format,
         source: R,
@@ -101,6 +119,7 @@ impl Archive {
                 let name = name_hint.map(|hint| format.strip_extension(hint));
                 Box::new(single::SingleReader::new(source, compression, name)?)
             }
+            Format::Cab => Box::new(cab::CabReader::new(source)?),
         };
 
         Ok(Archive {
@@ -162,7 +181,7 @@ impl Archive {
 
     pub fn read_entry(&mut self, index: usize) -> Result<Vec<u8>> {
         let size = usize::try_from(self.entry(index)?.size).unwrap_or(0);
-        let mut data = Vec::with_capacity(size);
+        let mut data = Vec::with_capacity(size.min(MAX_UP_FRONT_RESERVE));
         self.copy_entry(index, &mut data)?;
         Ok(data)
     }

@@ -16,6 +16,9 @@ pub enum Compression {
     Implode,
     Shrink,
     Reduce,
+    MsZip,
+    Lzx,
+    Quantum,
     Unknown,
 }
 
@@ -78,6 +81,9 @@ impl fmt::Display for Compression {
             Compression::Implode => "implode",
             Compression::Shrink => "shrink",
             Compression::Reduce => "reduce",
+            Compression::MsZip => "MSZIP",
+            Compression::Lzx => "LZX",
+            Compression::Quantum => "Quantum",
             Compression::Unknown => "unknown",
         };
         f.write_str(name)

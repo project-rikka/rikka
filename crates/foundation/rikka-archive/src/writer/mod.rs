@@ -53,6 +53,10 @@ impl NewEntry {
     }
 }
 
+fn read_only(format: Format) -> Error {
+    Error::Unsupported(format!("{format} is read-only"))
+}
+
 pub(crate) trait WriterBackend {
     fn add_file(&mut self, entry: &NewEntry, data: &mut dyn Read) -> Result<()>;
 
@@ -98,6 +102,9 @@ impl<'a> ArchiveWriter<'a> {
         format: Format,
         options: CreateOptions<'a>,
     ) -> Result<ArchiveWriter<'a>> {
+        if !format.is_writable() {
+            return Err(read_only(format));
+        }
         let file = BufWriter::new(File::create(path)?);
         ArchiveWriter::new(file, format, options)
     }
@@ -138,6 +145,7 @@ impl<'a> ArchiveWriter<'a> {
                     &options,
                 ))
             }
+            Format::Cab => return Err(read_only(format)),
         };
 
         Ok(ArchiveWriter {

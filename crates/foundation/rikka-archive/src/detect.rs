@@ -10,6 +10,8 @@ const TAR_BLOCK: usize = 512;
 
 const HEAD_PROBE_LEN: u64 = 1024;
 
+const CABINET_SIGNATURE: &[u8] = b"MSCF\0\0\0\0";
+
 const PROBE_STEP: u64 = 256 * 1024;
 const PROBE_LIMIT: usize = 4 * 1024 * 1024;
 
@@ -62,6 +64,9 @@ fn surface_format(data: &[u8]) -> Option<Format> {
     }
     if data.starts_with(&[0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]) {
         return Some(Format::SevenZ);
+    }
+    if data.starts_with(CABINET_SIGNATURE) {
+        return Some(Format::Cab);
     }
 
     for (compression, format) in [

@@ -16,10 +16,11 @@ pub enum Format {
     Bzip2,
     Xz,
     Zstd,
+    Cab,
 }
 
 impl Format {
-    pub const ALL: [Format; 11] = [
+    pub const ALL: [Format; 12] = [
         Format::Zip,
         Format::SevenZ,
         Format::TarGzip,
@@ -31,6 +32,7 @@ impl Format {
         Format::Bzip2,
         Format::Xz,
         Format::Zstd,
+        Format::Cab,
     ];
 
     #[must_use]
@@ -44,7 +46,13 @@ impl Format {
                 | Format::TarBzip2
                 | Format::TarXz
                 | Format::TarZstd
+                | Format::Cab
         )
+    }
+
+    #[must_use]
+    pub const fn is_writable(self) -> bool {
+        !matches!(self, Format::Cab)
     }
 
     #[must_use]
@@ -88,6 +96,7 @@ impl Format {
             Format::Bzip2 => "bz2",
             Format::Xz => "xz",
             Format::Zstd => "zst",
+            Format::Cab => "cab",
         }
     }
 
@@ -114,7 +123,7 @@ impl Format {
     }
 }
 
-const SUFFIXES: [(&str, Format); 20] = [
+const SUFFIXES: [(&str, Format); 21] = [
     (".tar.gz", Format::TarGzip),
     (".tar.bz2", Format::TarBzip2),
     (".tar.xz", Format::TarXz),
@@ -135,6 +144,7 @@ const SUFFIXES: [(&str, Format); 20] = [
     (".xz", Format::Xz),
     (".zst", Format::Zstd),
     (".zstd", Format::Zstd),
+    (".cab", Format::Cab),
 ];
 
 fn suffix_of(name: &str) -> Option<(&'static str, Format)> {
