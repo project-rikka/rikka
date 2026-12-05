@@ -4,10 +4,7 @@ load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 _THEMES = glob(["themes/*.toml"])
 
 exports_files(
-    [
-        "themes/rikka.toml",
-        "themes/rikka-light.toml",
-    ],
+    _THEMES,
     visibility = ["//website:__pkg__"],
 )
 

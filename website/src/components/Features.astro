@@ -1,0 +1,160 @@
+---
+import { Picture } from "astro:assets";
+import { cornerGradient } from "../data/backdrop";
+import { features } from "../data/desktop";
+
+const screenSizing = {
+  widths: [480, 760, 1120, 1920],
+  sizes: "(min-width: 900px) 740px, 92vw",
+};
+
+const cards = await Promise.all(
+  features.map(async (feature) => {
+    if (feature.framing === "screen") {
+      return { feature, sizing: screenSizing, style: undefined };
+    }
+    const backdrop = await cornerGradient(feature.shot.file);
+    return { feature, sizing: {}, style: `--backdrop: url("${backdrop}")` };
+  }),
+);
+---
+
+<section class="section" id="features" aria-labelledby="features-title">
+  <div class="container">
+    <div class="section-head">
+      <h2 id="features-title">Features</h2>
+      <p>Built into the desktop, no extensions needed.</p>
+    </div>
+    <ul class="grid" role="list">
+      {cards.map(({ feature, sizing, style }) => (
+        <li class:list={["card", feature.span]}>
+          <div class:list={["media", feature.framing]} style={style}>
+            <Picture
+              src={feature.shot.image}
+              alt={feature.alt}
+              {...sizing}
+              formats={["avif", "webp"]}
+              fallbackFormat="webp"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <div class="text">
+            <h3>{feature.title}</h3>
+            <p>{feature.summary}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .wide {
+    grid-column: span 4;
+  }
+
+  .half {
+    grid-column: span 3;
+  }
+
+  .narrow {
+    grid-column: span 2;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--corner-panel);
+    background: var(--mantle);
+  }
+
+  .media {
+    position: relative;
+    overflow: hidden;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--surface);
+  }
+
+  .media.screen :global(img) {
+    width: 100%;
+  }
+
+  .media.popup {
+    --inset: 28px;
+    --feather: 5%;
+
+    flex: 1 0 auto;
+    min-height: 300px;
+    background: var(--backdrop) center / 100% 100%;
+  }
+
+  .media.popup :global(img) {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    max-width: calc(100% - 2 * var(--inset));
+    max-height: calc(100% - 2 * var(--inset));
+    margin: auto;
+    mask-image:
+      linear-gradient(
+        to right,
+        transparent,
+        black var(--feather),
+        black calc(100% - var(--feather)),
+        transparent
+      ),
+      linear-gradient(
+        to bottom,
+        transparent,
+        black var(--feather),
+        black calc(100% - var(--feather)),
+        transparent
+      );
+    mask-composite: intersect;
+  }
+
+  .text {
+    display: grid;
+    gap: 6px;
+    padding: 18px 20px 20px;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .text p {
+    color: var(--subtext);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  @media (max-width: 899px) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .card {
+      grid-column: auto;
+    }
+
+    .media.popup {
+      min-height: 280px;
+    }
+  }
+</style>

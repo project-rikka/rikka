@@ -1,0 +1,214 @@
+---
+import { Picture } from "astro:assets";
+import { looks } from "../data/desktop";
+
+const shotWidths = [640, 960, 1280, 1920];
+const shotSizes = "(min-width: 1200px) 1120px, 92vw";
+---
+
+<section class="section" id="desktop" aria-labelledby="desktop-title">
+  <div class="container">
+    <div class="section-head">
+      <h2 id="desktop-title">Themes</h2>
+      <p>
+        Catppuccin, Gruvbox, Nord, Tokyo Night and more, or Material You colours
+        from your wallpaper. Glass makes any theme translucent.
+      </p>
+    </div>
+    <div class="showcase" data-showcase style={`--count: ${looks.length}`}>
+      <div class="screen">
+        {looks.map((look, index) => (
+          <div
+            class="shot"
+            data-shot
+            aria-hidden={index === 0 ? "false" : "true"}
+          >
+            <Picture
+              src={look.shot.image}
+              alt={look.alt}
+              widths={shotWidths}
+              sizes={shotSizes}
+              formats={["avif", "webp"]}
+              fallbackFormat="webp"
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+        ))}
+      </div>
+      <fieldset class="looks">
+        <legend class="visually-hidden">Theme</legend>
+        <div class="track">
+          {looks.map((look, index) => (
+            <label class="look">
+              <input
+                class="visually-hidden"
+                type="radio"
+                name="desktop-look"
+                value={look.id}
+                checked={index === 0}
+              />
+              <span
+                class:list={["swatch", look.background]}
+                style={`--swatch-base: ${look.palette.colors.base}; --swatch-accent: ${look.palette.colors.accent}`}
+                aria-hidden="true"
+              ></span>
+              {look.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </div>
+  </div>
+</section>
+
+<script>
+  for (const showcase of document.querySelectorAll<HTMLElement>(
+    "[data-showcase]",
+  )) {
+    const choices = [
+      ...showcase.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+    ];
+    const shots = [...showcase.querySelectorAll<HTMLElement>("[data-shot]")];
+
+    const show = () => {
+      const chosen = Math.max(
+        0,
+        choices.findIndex((choice) => choice.checked),
+      );
+      showcase.style.setProperty("--index", String(chosen));
+      shots.forEach((shot, index) => {
+        shot.setAttribute("aria-hidden", String(index !== chosen));
+      });
+    };
+
+    for (const choice of choices) {
+      choice.addEventListener("change", show);
+    }
+    show();
+  }
+</script>
+
+<style>
+  .showcase {
+    --index: 0;
+
+    display: grid;
+    gap: 20px;
+  }
+
+  .screen {
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--corner-panel);
+    background: var(--surface);
+    box-shadow:
+      0 1px 2px color-mix(in oklab, var(--crust) 40%, transparent),
+      0 24px 64px -24px color-mix(in oklab, var(--accent) 35%, transparent);
+  }
+
+  .shot {
+    grid-area: 1 / 1;
+    opacity: 1;
+    transition: opacity var(--slow) var(--ease);
+  }
+
+  .shot[aria-hidden="true"] {
+    opacity: 0;
+  }
+
+  .shot :global(img) {
+    width: 100%;
+  }
+
+  .looks {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .track {
+    --pad: 4px;
+    --gap: 2px;
+
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+    gap: var(--gap);
+    width: max-content;
+    margin-inline: auto;
+    padding: var(--pad);
+    border: 1px solid var(--hairline);
+    border-radius: calc(var(--corner-control) + var(--pad));
+    background: var(--surface);
+  }
+
+  .track::before {
+    content: "";
+    position: absolute;
+    top: var(--pad);
+    bottom: var(--pad);
+    left: var(--pad);
+    width: calc(
+      (100% - 2 * var(--pad) - (var(--count) - 1) * var(--gap)) / var(--count)
+    );
+    border-radius: var(--corner-control);
+    background: var(--base);
+    box-shadow: 0 0 0 1px var(--hairline);
+    translate: calc(var(--index) * (100% + var(--gap))) 0;
+    transition: translate var(--slow) var(--ease);
+  }
+
+  .look {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 36px;
+    padding-inline: 16px;
+    border-radius: var(--corner-control);
+    color: var(--subtext);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--quick) var(--ease);
+  }
+
+  .look:hover,
+  .look:has(:checked) {
+    color: var(--text);
+  }
+
+  .look:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .swatch {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: linear-gradient(
+      135deg,
+      var(--swatch-base) 50%,
+      var(--swatch-accent) 50%
+    );
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklab, var(--text) 18%, transparent);
+  }
+
+  .swatch.glass {
+    background: linear-gradient(
+      135deg,
+      color-mix(in oklab, var(--swatch-base) 35%, transparent) 50%,
+      color-mix(in oklab, var(--swatch-accent) 55%, transparent) 50%
+    );
+  }
+</style>

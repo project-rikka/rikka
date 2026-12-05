@@ -1,0 +1,101 @@
+<h1 align="center">Rikka</h1>
+
+<p align="center">
+  Wayland compositor and desktop on NixOS, built for clean UI and usability.
+</p>
+
+<p align="center">
+  <a href="https://rikka.sh">Website</a> ·
+  <a href="https://rikka.sh/docs/">Docs</a> ·
+  <a href="https://discord.gg/m39vzmyg5J">Discord</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="website/src/assets/desktop/themes/nord.webp">
+  <img src="website/src/assets/desktop/themes/rikka-light-glass.webp" alt="The Rikka desktop with Files and Task Manager.">
+</picture>
+
+## Themes
+
+Catppuccin, Gruvbox, Nord, Tokyo Night and more, or Material You colours from your wallpaper. Glass makes any theme translucent.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="website/src/assets/desktop/themes/rikka-light.webp" alt="Files and Task Manager in Rikka Light.">
+      <br><sub>Rikka Light</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="website/src/assets/desktop/themes/gruvbox-light.webp" alt="Files and Task Manager in Gruvbox Light.">
+      <br><sub>Gruvbox Light</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="website/src/assets/desktop/themes/ayu-dark.webp" alt="Files and Task Manager in Ayu Dark.">
+      <br><sub>Ayu Dark</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="website/src/assets/desktop/themes/nord.webp" alt="Files and Task Manager in Nord.">
+      <br><sub>Nord</sub>
+    </td>
+  </tr>
+</table>
+
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="website/src/assets/desktop/launcher.webp" alt="The launcher listing Files, ADE, Task Manager, Packages and Proton.">
+      <p><b>Launcher</b><br>Launch apps, run commands, do quick maths and search the web.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="website/src/assets/desktop/overview.webp" alt="The overview with workspace thumbnails above the current workspace.">
+      <p><b>Overview</b><br>All workspaces and windows at a glance. Also opens with a three-finger swipe.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="website/src/assets/desktop/widgets.webp" alt="The widget editor with a wallpaper gallery and a widget list.">
+      <p><b>Desktop widgets</b><br>Calendar, weather, media and system widgets, laid out per wallpaper.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="website/src/assets/desktop/windows.webp" alt="Files and Task Manager snapped side by side.">
+      <p><b>Floating and tiling</b><br>Float and snap windows, or let them tile, with an optional scrolling layout.</p>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="website/src/assets/desktop/clipboard.webp" alt="The clipboard history listing three copied screenshots." width="260">
+      <p><b>Clipboard history</b><br>Search and pin past copies. Kept in memory only.</p>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="website/src/assets/desktop/emoji.webp" alt="The emoji picker." width="260">
+      <p><b>Emoji</b><br>Search in your language and type straight into the focused app.</p>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="website/src/assets/desktop/color-picker.webp" alt="The colour picker's loupe above the picked value, edf4ff." width="200">
+      <p><b>Colour picker</b><br>Pick any pixel on screen and copy it in your format.</p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="3" align="center">
+      <img src="website/src/assets/desktop/keyboard.webp" alt="The on-screen keyboard." width="640">
+      <p><b>On-screen keyboard</b><br>A full keyboard for touch screens.</p>
+    </td>
+  </tr>
+</table>
+
+Also built in: screenshots, screen recording, instant replay, QR code scanning, translation and notifications.
+
+## Installation
+
+See the [installation guide](https://rikka.sh/docs/).
+
+## License
+
+[GPL-3.0](LICENSE). The Gecko sources in [`engine/gecko`](engine/gecko) are MPL-2.0.

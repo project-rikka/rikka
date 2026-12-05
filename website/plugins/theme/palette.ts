@@ -33,6 +33,7 @@ export type Role = (typeof ROLES)[number];
 
 export interface Palette {
   readonly slug: string;
+  readonly name: string;
   readonly variant: Variant;
   readonly colors: Readonly<Record<Role, string>>;
   readonly onAccent: string;
@@ -44,6 +45,10 @@ const AA = 4.5;
 
 export function readPalette(source: string, slug: string): Palette {
   const spec = parse(source);
+  const name = spec["name"];
+  if (typeof name !== "string" || name.trim() === "") {
+    throw new Error(`theme ${slug}: name must be a non-empty string`);
+  }
   const variant = spec["variant"];
   if (!isVariant(variant)) {
     throw new Error(`theme ${slug}: variant must be light or dark`);
@@ -64,6 +69,7 @@ export function readPalette(source: string, slug: string): Palette {
   ) as Record<Role, string>;
   return {
     slug,
+    name,
     variant,
     colors,
     onAccent: contrastingText(colors.accent, colors.crust, colors.text),

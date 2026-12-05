@@ -6,6 +6,12 @@ declare module "virtual:rikka-theme" {
   export const dark: Palette;
 }
 
+declare module "virtual:rikka-palette/*" {
+  import type { Palette } from "../plugins/theme/palette";
+  const palette: Palette;
+  export default palette;
+}
+
 declare module "virtual:rikka-theme.css";
 
 declare module "workspace:*" {

@@ -1,4 +1,6 @@
 ---
+import Desktop from "../components/Desktop.astro";
+import Features from "../components/Features.astro";
 import Hero from "../components/Hero.astro";
 import Sdk from "../components/Sdk.astro";
 import Base from "../layouts/Base.astro";
@@ -10,5 +12,7 @@ import { site } from "../site";
   description={site.description}
 >
   <Hero />
+  <Desktop />
+  <Features />
   <Sdk />
 </Base>

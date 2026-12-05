@@ -5,6 +5,9 @@ import { readPalette, ROLES, type Palette } from "./palette";
 
 const MODULE = "virtual:rikka-theme";
 const STYLESHEET = "virtual:rikka-theme.css";
+const NAMED = "virtual:rikka-palette/";
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export interface ThemeSources {
   readonly directory: string;
@@ -17,17 +20,20 @@ export interface Palettes {
   readonly dark: Palette;
 }
 
-function palettePaths(sources: ThemeSources) {
-  return {
-    light: join(sources.directory, `${sources.light}.toml`),
-    dark: join(sources.directory, `${sources.dark}.toml`),
-  };
+function themePath(directory: string, slug: string): string {
+  if (!SLUG.test(slug)) {
+    throw new Error(`rikka-theme: ${JSON.stringify(slug)} is not a theme slug`);
+  }
+  return join(directory, `${slug}.toml`);
+}
+
+function readTheme(directory: string, slug: string): Palette {
+  return readPalette(readFileSync(themePath(directory, slug), "utf8"), slug);
 }
 
 export function readPalettes(sources: ThemeSources): Palettes {
-  const paths = palettePaths(sources);
-  const light = readPalette(readFileSync(paths.light, "utf8"), sources.light);
-  const dark = readPalette(readFileSync(paths.dark, "utf8"), sources.dark);
+  const light = readTheme(sources.directory, sources.light);
+  const dark = readTheme(sources.directory, sources.dark);
   if (light.variant !== "light" || dark.variant !== "dark") {
     throw new Error(
       `rikka-theme: ${light.slug} must be light and ${dark.slug} dark`,
@@ -37,20 +43,30 @@ export function readPalettes(sources: ThemeSources): Palettes {
 }
 
 export function rikkaTheme(sources: ThemeSources): Plugin {
-  const paths = palettePaths(sources);
   return {
     name: "rikka-theme",
     resolveId(id) {
-      return id === MODULE || id === STYLESHEET ? `\0${id}` : undefined;
+      return id === MODULE || id === STYLESHEET || id.startsWith(NAMED)
+        ? `\0${id}`
+        : undefined;
     },
     load(id) {
-      if (id !== `\0${MODULE}` && id !== `\0${STYLESHEET}`) {
+      if (!id.startsWith("\0")) {
         return undefined;
       }
-      this.addWatchFile(paths.light);
-      this.addWatchFile(paths.dark);
+      const module = id.slice(1);
+      if (module.startsWith(NAMED)) {
+        const slug = module.slice(NAMED.length);
+        this.addWatchFile(themePath(sources.directory, slug));
+        return `export default ${JSON.stringify(readTheme(sources.directory, slug))};\n`;
+      }
+      if (module !== MODULE && module !== STYLESHEET) {
+        return undefined;
+      }
+      this.addWatchFile(themePath(sources.directory, sources.light));
+      this.addWatchFile(themePath(sources.directory, sources.dark));
       const { light, dark } = readPalettes(sources);
-      return id === `\0${MODULE}`
+      return module === MODULE
         ? `export const light = ${JSON.stringify(light)};\nexport const dark = ${JSON.stringify(dark)};\n`
         : stylesheet(light, dark);
     },
