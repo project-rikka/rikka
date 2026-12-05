@@ -108,14 +108,7 @@ public final class ModMenuScreen extends RikkaScreen {
 
 	private void topBar(View view, Page page) {
 		view.row(() -> {
-				view.iconButton("arrow_back")
-					.tooltip(Labels.of("back"))
-					.enabled(this.state.canGoBack())
-					.onPress(context -> this.state.back());
-				view.iconButton("arrow_forward")
-					.tooltip(Labels.of("forward"))
-					.enabled(this.state.canGoForward())
-					.onPress(context -> this.state.forward());
+				view.icon(Sidebar.icon(page)).tint(view.paletteColor(ColorRole.TEXT_MUTED));
 				view.text(title(page)).textStyle(TextRole.HEADING).textNoWrap().grow(1.0F).shrink(1.0F);
 				if (page instanceof Page.Mods) {
 					search(view, this.state.search(), "search");
