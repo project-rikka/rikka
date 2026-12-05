@@ -108,6 +108,8 @@ rec {
 
   minecraftRuntime = callPackage ./dist/minecraft-runtime.nix { };
 
+  windowsHost = callPackage ./dist/windows-host.nix { };
+
   shipped = {
     RIKKA_ICON_FONTS = "${iconFonts}/share/rikka/fonts";
     RIKKA_ICON_LISTINGS = "${iconFonts}/share/rikka/listings";
@@ -115,6 +117,7 @@ rec {
     RIKKA_HRTF = "${hrtf}/share/rikka/hrtf";
     RIKKA_MESA = "${mesa}";
     RIKKA_MINECRAFT = "${minecraftRuntime}/lib/rikka-minecraft";
+    RIKKA_WINDOWS_HOST = "${windowsHost}/lib/rikka-windows-host";
   };
 
   runtimeTools = [
