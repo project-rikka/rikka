@@ -14,6 +14,10 @@ pub(crate) const CAPTION_HEIGHT: f32 = caption::HEIGHT;
 
 const CONTENT_KEY: &str = "rikka:title-bar:content";
 
+const NAMED_KEY: &str = "rikka:title-bar:named";
+
+const BUTTON_KEY: &str = "rikka:title-bar:button";
+
 const CONTENT_INSET: f32 = 8.0;
 
 const SEPARATOR: f32 = caption::SEPARATOR;
@@ -240,7 +244,7 @@ impl View for TitleBar {
             .collect();
         children.extend(
             self.captions()
-                .map(|caption| caption_button(caption).build().keyed(caption)),
+                .map(|caption| caption_button(caption).build().keyed((BUTTON_KEY, caption))),
         );
         Element::with_children(self, children)
     }
@@ -256,7 +260,7 @@ fn caption_cell(content: Element, share: SplitRatios, index: usize, ends: bool) 
     };
     let column = Element::with_children(layout, vec![content]);
     match named {
-        Some(key) => column.keyed(key),
+        Some(key) => column.keyed((NAMED_KEY, key)),
         None => column.keyed((CONTENT_KEY, index)),
     }
 }

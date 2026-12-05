@@ -1,3 +1,4 @@
+use crate::runtime::instance::Slot;
 use crate::runtime::layout::{Layouts, Node};
 use crate::runtime::reconcile::{ReconcileCx, unfold};
 use crate::runtime::table::Table;
@@ -58,7 +59,11 @@ fn differs(
         ));
     }
     let named = instance.widget.debug_name();
-    if !top && (instance.key != element.key || instance.branch != element.branch) {
+    let rekeyed = match top {
+        true => instance.key != element.key,
+        false => instance.slot != Slot::of(element),
+    };
+    if rekeyed {
         return Some(format!("a `{named}` under another key"));
     }
     if !top && (instance.style != element.style || instance.visual != element.visual) {

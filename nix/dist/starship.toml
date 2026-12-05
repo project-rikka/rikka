@@ -2,7 +2,7 @@
 
 add_newline = true
 format = """
-$cmd_duration$directory$git_branch$git_status$nix_shell
+$directory$git_branch$git_state$git_status$nix_shell$cmd_duration
 $character"""
 
 [character]
@@ -10,26 +10,31 @@ success_symbol = "[➜](bold green)"
 error_symbol = "[➜](bold red)"
 vimcmd_symbol = "[➜](bold yellow)"
 
-[cmd_duration]
-min_time = 0
-format = "[\ue0b6](fg:green)[$duration](bold bg:green fg:black)[\ue0b4](fg:green) "
-
 [directory]
-format = "[\ue0b6](fg:bright-black)[$path](bg:bright-black fg:white)[$read_only](bg:bright-black fg:red)[\ue0b4](fg:bright-black) "
-home_symbol = "\uf015"
+style = "bold blue"
+read_only_style = "red"
+format = "[$path]($style)[$read_only]($read_only_style) "
 read_only = " \uf023"
 truncation_symbol = "…/"
 
-[directory.substitutions]
-"/" = " / "
-
 [git_branch]
 symbol = "\uf418 "
-format = "[\ue0b6](fg:magenta)[$symbol$branch](bg:magenta fg:black)[\ue0b4](fg:magenta) "
+style = "purple"
+format = "[$symbol$branch]($style) "
+
+[git_state]
+style = "yellow"
+format = "[$state( $progress_current/$progress_total)]($style) "
 
 [git_status]
-format = "([$all_status$ahead_behind](bold magenta) )"
+style = "purple"
+format = "([$all_status$ahead_behind]($style) )"
 
 [nix_shell]
 symbol = "\uf313 "
-format = "[\ue0b6](fg:blue)[$symbol$state](bg:blue fg:black)[\ue0b4](fg:blue) "
+style = "cyan"
+format = "[$symbol$state]($style) "
+
+[cmd_duration]
+style = "bright-black"
+format = "[$duration]($style) "
