@@ -8,6 +8,8 @@ use crate::host;
 
 pub(super) const REPOSITORY: &str = "project-rikka/rikka";
 
+const NOT_FOUND: &str = "release not found";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum State {
     Absent,
@@ -31,7 +33,11 @@ impl GithubRelease {
             .output()
             .context("failed to run gh release view")?;
         if !viewed.status.success() {
-            return Ok(State::Absent);
+            let reason = String::from_utf8_lossy(&viewed.stderr);
+            if reason.contains(NOT_FOUND) {
+                return Ok(State::Absent);
+            }
+            bail!("gh release view {self} failed: {}", reason.trim());
         }
         match String::from_utf8_lossy(&viewed.stdout).trim() {
             "true" => Ok(State::Draft),
