@@ -131,7 +131,7 @@ public final class HudEditorScreen extends RikkaScreen implements HudEditing {
 		boolean isSelected = this.selected.equals(Optional.of(element));
 		boolean isHovered = this.hovered.equals(Optional.of(element));
 		boolean active = isSelected || isHovered;
-		boolean hidden = element.visibility().map(visible -> !visible.get()).orElse(false);
+		boolean hidden = !element.isVisible();
 		float fill = isSelected ? SELECTED_FILL : isHovered ? HOVERED_FILL : RESTING_FILL;
 		float outline = hidden ? HIDDEN_OUTLINE : RESTING_OUTLINE;
 		view.box(() -> {

@@ -17,9 +17,13 @@ public abstract class HudMod extends Mod implements HudElement {
 	private final PositionSetting position;
 	private final DoubleSetting scale;
 
-	@SuppressWarnings("this-escape")
 	protected HudMod(String id, ScreenPosition defaultPosition, String icon) {
-		super(id, Category.HUD, icon);
+		this(id, Category.HUD, defaultPosition, icon);
+	}
+
+	@SuppressWarnings("this-escape")
+	protected HudMod(String id, Category category, ScreenPosition defaultPosition, String icon) {
+		super(id, category, icon);
 		this.position = position("position", defaultPosition);
 		this.scale = number("scale", 1.0, MIN_SCALE, MAX_SCALE).step(SCALE_STEP);
 	}
@@ -63,6 +67,7 @@ public abstract class HudMod extends Mod implements HudElement {
 	public final void place(View view, HudLook look, float screenWidth, float screenHeight) {
 		HudBounds bounds = bounds(screenWidth, screenHeight);
 		view.column(() -> view(view, look))
+			.key(id())
 			.position(bounds.left(), bounds.top())
 			.width(width())
 			.height(height())

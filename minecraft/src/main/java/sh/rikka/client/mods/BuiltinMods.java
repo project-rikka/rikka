@@ -42,6 +42,7 @@ import sh.rikka.client.mods.item.Items2DMod;
 import sh.rikka.client.mods.mechanic.HitDelayFixMod;
 import sh.rikka.client.mods.mechanic.NoJumpDelayMod;
 import sh.rikka.client.mods.mechanic.SnapTapMod;
+import sh.rikka.client.mods.mechanic.ToggleSprintSneakMod;
 import sh.rikka.client.mods.minimap.MinimapMod;
 import sh.rikka.client.mods.motionblur.MotionBlurMod;
 import sh.rikka.client.mods.potion.PotionStatusMod;
@@ -128,6 +129,7 @@ public final class BuiltinMods {
 		mods.register(new HitDelayFixMod());
 		mods.register(new NoJumpDelayMod());
 		mods.register(new SnapTapMod());
+		mods.register(new ToggleSprintSneakMod(left(9)));
 		mods.register(new QuickSwitchMod());
 		mods.register(new ScrollableTooltipsMod());
 		mods.register(new ShulkerPreviewMod(containers));
@@ -167,7 +169,7 @@ public final class BuiltinMods {
 		mods.register(new ItemCounterMod(new ScreenPosition(Anchor.BOTTOM_CENTER, ITEM_COUNTER_BESIDE_HOTBAR, -MARGIN)));
 		mods.register(new PotionCounterMod(new ScreenPosition(Anchor.BOTTOM_CENTER, POTION_COUNTER_BESIDE_HOTBAR, -MARGIN)));
 		mods.register(new TotemCounterMod(new ScreenPosition(Anchor.BOTTOM_CENTER, TOTEM_COUNTER_BESIDE_HOTBAR, -MARGIN)));
-		mods.register(new ItemTrackerMod(left(9)));
+		mods.register(new ItemTrackerMod(left(10)));
 		mods.register(new ContainerPeekMod(containers, new ScreenPosition(Anchor.CENTER, CONTAINER_PEEK_RIGHT_OF_CENTER, 0.0)));
 	}
 
