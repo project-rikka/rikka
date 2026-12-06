@@ -1,11 +1,15 @@
 use rikka_app::prelude::*;
 use rikka_ime::InputSource;
+use rikka_input::Layout;
 use rikka_widgets::{column, row};
 
 use crate::domain::DomainPage;
-use crate::keyboard::component::{self, Keyboard};
+use crate::keyboard::addons::Installed;
+use crate::keyboard::catalogue;
+use crate::keyboard::component::{self, Availability, Keyboard, SourceEdit};
 use crate::keyboard::pane::Pane;
-use crate::keyboard::{catalogue, console, options, shortcuts};
+use crate::keyboard::shortcuts;
+use crate::keyboard::startup::{self, Startup};
 use crate::notice::{domain_notice, notice};
 use crate::pending::Pending;
 use crate::picker::value_picker;
@@ -14,11 +18,14 @@ use crate::settings::Settings;
 const OFFERS: f32 = 320.0;
 const UNREADABLE: &str = "settings-keyboard-unreadable";
 const ADDING: &str = "settings-keyboard-adding";
-const CONSOLE: &str = "settings-keyboard-console";
+const SOURCES: &str = "settings-keyboard-sources";
 const IME_NONE: &str = "settings-keyboard-ime-none";
 const IME_CONFIGURE: &str = "settings-keyboard-ime-configure";
 const NOTHING: &str = "settings-keyboard-nothing";
 const OFFER_LIST: &str = "settings-keyboard-offers";
+const STATUS: &str = "settings-keyboard-status";
+const STARTUP: &str = "settings-keyboard-startup";
+const INSTALL: &str = "settings-keyboard-install";
 
 pub(crate) fn view(keyboard: &Keyboard, pending: &Pending) -> impl View {
     column! {
@@ -44,6 +51,8 @@ fn panes(pane: Pane) -> impl View {
 }
 
 fn input(keyboard: &Keyboard, pending: &Pending) -> impl View {
+    let current = keyboard.sources();
+    let installed = Installed::read(pending);
     column! {
         domain_notice(
             keyboard.domain(),
@@ -60,27 +69,38 @@ fn input(keyboard: &Keyboard, pending: &Pending) -> impl View {
         keyboard.unreadable().map(|reason| {
             motion::unfold(UNREADABLE, text(reason.to_owned()).label().muted())
         });
-        if keyboard.adding().is_some() {
-            motion::swap(ADDING, adding(keyboard, pending));
-        } else {
-            sources(keyboard).transition(fade());
-            if pending.unavailable().is_none() {
-                motion::unfold(CONSOLE, console::card(keyboard.layouts(), keyboard.keymaps(), pending));
-            }
-        }
+        match keyboard.adding() {
+            Some(_) => motion::swap(ADDING, adding(keyboard, &current, &installed)),
+            None => motion::swap(SOURCES, sources(keyboard, &current, &installed, pending)),
+        };
     }
     .gap(Space::ROOMY)
     .fill_width()
 }
 
-fn sources(keyboard: &Keyboard) -> Element {
-    let sources = keyboard.sources();
+fn sources(
+    keyboard: &Keyboard,
+    sources: &[InputSource],
+    installed: &Installed,
+    pending: &Pending,
+) -> Element {
     let last = sources.len().saturating_sub(1);
+    let startup_row = startup::row(sources);
+    let startup_caption = startup_caption(startup::state(sources, pending));
     keyboard.sources_section(section(
         tr!("settings.keyboard.sources"),
         column! {
             for (index, source) in sources.iter().enumerate() {
-                motion::unfold(keyboard.describe(source), row_for(keyboard, index, source, last));
+                motion::unfold(
+                    identity(source),
+                    row_for(
+                        keyboard,
+                        source,
+                        keyboard.availability(source, installed),
+                        startup_caption.clone().filter(|_| startup_row == Some(index)),
+                        (index > 0, index < last),
+                    ),
+                );
             }
             spacer().height(4.0);
             footer(keyboard);
@@ -111,7 +131,7 @@ fn footer(keyboard: &Keyboard) -> impl View {
                 button(tr!("settings.keyboard.configure"))
                     .ghost()
                     .small()
-                    .on_press(component::configure),
+                    .on_press(|| component::configure(String::new())),
             ),
         }
     }
@@ -120,20 +140,45 @@ fn footer(keyboard: &Keyboard) -> impl View {
     .fill_width()
 }
 
-fn row_for(keyboard: &Keyboard, index: usize, source: &InputSource, last: usize) -> impl View {
+fn row_for(
+    keyboard: &Keyboard,
+    source: &InputSource,
+    availability: Availability,
+    startup: Option<Label>,
+    (raises, lowers): (bool, bool),
+) -> impl View {
+    let removable = raises || lowers;
     container(
         row! {
-            text(keyboard.describe(source)).label().no_wrap();
+            column! {
+                text(keyboard.describe(source)).label().no_wrap();
+                status(availability).map(|caption| {
+                    motion::unfold(STATUS, text(caption).caption().muted())
+                });
+                startup.map(|caption| motion::unfold(STARTUP, text(caption).caption().muted()));
+            }
+            .gap(2.0)
+            .shrink(1.0);
             spacer();
-            variants(keyboard, source, index);
-            step(MaterialSymbol::ARROW_UPWARD, index, -1, index > 0);
-            step(MaterialSymbol::ARROW_DOWNWARD, index, 1, index < last);
+            matches!(availability, Availability::Missing(Some(_))).then(|| {
+                motion::unfold(
+                    INSTALL,
+                    button(tr!("settings.keyboard.install-method"))
+                        .secondary()
+                        .small()
+                        .on_press(edit(SourceEdit::Install(source.clone()))),
+                )
+            });
+            variants(keyboard.layouts().layout(&source.layout), source);
+            keyboard.is_configurable(source).then(|| configure(source.engine.clone()));
+            step(MaterialSymbol::ARROW_UPWARD, source, -1, raises);
+            step(MaterialSymbol::ARROW_DOWNWARD, source, 1, lowers);
             button(icon(MaterialSymbol::CLOSE))
                 .ghost()
                 .small()
                 .icon_only()
-                .enabled(last != 0)
-                .on_press(move |keyboard: &mut Keyboard| keyboard.remove(index));
+                .enabled(removable)
+                .on_press(edit(SourceEdit::Remove(source.clone())));
         }
         .gap(Space::TIGHT)
         .align_items(Align::Center),
@@ -141,32 +186,83 @@ fn row_for(keyboard: &Keyboard, index: usize, source: &InputSource, last: usize)
     .padding(Space::SNUG)
 }
 
-fn step(symbol: MaterialSymbol, index: usize, step: isize, enabled: bool) -> impl View {
+fn status(availability: Availability) -> Option<Label> {
+    match availability {
+        Availability::Ready => None,
+        Availability::Installing => Some(tr!("settings.keyboard.after-apply")),
+        Availability::Loading => Some(tr!("settings.keyboard.loading")),
+        Availability::Missing(_) => Some(tr!("settings.keyboard.missing")),
+    }
+}
+
+fn edit(edit: SourceEdit) -> impl Fn(&mut Settings) + 'static {
+    move |settings: &mut Settings| settings.edit_sources(edit.clone())
+}
+
+fn startup_caption(startup: Startup) -> Option<Label> {
+    match startup {
+        Startup::Unknown => None,
+        Startup::Applied => Some(tr!("settings.keyboard.startup")),
+        Startup::AfterApply => Some(tr!("settings.keyboard.startup-after-apply")),
+    }
+}
+
+fn configure(engine: String) -> impl View {
+    button(icon(MaterialSymbol::SETTINGS))
+        .ghost()
+        .small()
+        .icon_only()
+        .on_press(move || component::configure(engine.clone()))
+        .tooltip(tr!("settings.keyboard.configure-method"))
+}
+
+fn step(symbol: MaterialSymbol, source: &InputSource, step: isize, enabled: bool) -> impl View {
     button(icon(symbol))
         .ghost()
         .small()
         .icon_only()
         .enabled(enabled)
-        .on_press(move |keyboard: &mut Keyboard| keyboard.shift(index, step))
+        .on_press(edit(SourceEdit::Shift {
+            source: source.clone(),
+            step,
+        }))
 }
 
-fn variants(keyboard: &Keyboard, source: &InputSource, index: usize) -> Option<impl View> {
-    let offered = options::variants(keyboard.layouts().layout(&source.layout));
+fn variants(layout: Option<&Layout>, source: &InputSource) -> Option<impl View> {
+    let offered: Vec<(String, Label)> = layout?
+        .variants
+        .iter()
+        .map(|variant| {
+            (
+                variant.name.clone(),
+                Label::from(variant.description.as_str()),
+            )
+        })
+        .collect();
     if offered.is_empty() {
         return None;
     }
+    let edited = source.clone();
     Some(value_picker(
         tr!("settings.keyboard.plain-layout"),
         offered,
         Some(source.variant.as_str()).filter(|variant| !variant.is_empty()),
-        move |keyboard: &mut Keyboard, variant: Option<String>| {
-            keyboard.set_variant(index, variant);
+        move |settings: &mut Settings, variant: Option<String>| {
+            settings.edit_sources(SourceEdit::Variant {
+                source: edited.clone(),
+                variant,
+            });
         },
     ))
 }
 
-fn adding(keyboard: &Keyboard, pending: &Pending) -> impl View {
-    let offers = catalogue::offers(keyboard, pending);
+fn identity(source: &InputSource) -> String {
+    format!("{}:{}:{}", source.layout, source.variant, source.engine)
+}
+
+fn adding(keyboard: &Keyboard, current: &[InputSource], installed: &Installed) -> impl View {
+    let offers = catalogue::offers(keyboard, current, installed);
+    let rows = catalogue::rows(keyboard, installed, &offers);
     let query = keyboard.adding().expect("the sheet holds what was typed");
 
     card(
@@ -191,11 +287,13 @@ fn adding(keyboard: &Keyboard, pending: &Pending) -> impl View {
             } else {
                 motion::swap(
                     OFFER_LIST,
-                    list(catalogue::rows(keyboard, &offers))
+                    list(rows)
                         .selected(None)
                         .control_size(ControlSize::Small)
-                        .on_select(|settings: &mut Settings, index: usize| {
-                            settings.choose_offer(index);
+                        .on_select(move |settings: &mut Settings, index: usize| {
+                            if let Some(offer) = offers.get(index).cloned() {
+                                settings.edit_sources(SourceEdit::Choose(offer));
+                            }
                         })
                         .height(OFFERS)
                         .fill_width(),

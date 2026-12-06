@@ -1,5 +1,6 @@
 mod catalog;
 mod configuration;
+mod input;
 mod layout;
 mod release;
 mod restore;

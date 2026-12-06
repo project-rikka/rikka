@@ -13,6 +13,7 @@ rikka_library(
         "//crates/graphics/rikka-theme",
         "//crates/session/rikka-seam",
         "//crates/session/rikka-session",
+        "//crates/session/rikka-settings",
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-widgets",
         "//system/rikka-shell/crates/shell-apps",

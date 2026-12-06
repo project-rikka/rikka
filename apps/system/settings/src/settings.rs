@@ -15,7 +15,7 @@ use crate::date_time::{self, DateTimePage};
 use crate::defaults::{self, Defaults};
 use crate::displays::{self, Displays};
 use crate::hardware::Hardware;
-use crate::keyboard::{self, Keyboard};
+use crate::keyboard::{self, Keyboard, SourceEdit};
 use crate::keyring::{self, Keyring};
 use crate::language::{self, Language};
 use crate::lock::{self, Lock};
@@ -190,8 +190,12 @@ impl Settings {
         self.open(next);
     }
 
-    pub(crate) fn choose_offer(&mut self, index: usize) {
-        self.keyboard.choose(index, &mut self.pending);
+    pub(crate) fn edit_sources(&mut self, edit: SourceEdit) {
+        self.keyboard.edit(edit, &mut self.pending);
+    }
+
+    pub(crate) fn follow_startup(&mut self) {
+        self.keyboard.follow_startup(&mut self.pending);
     }
 
     pub(crate) fn write_remote(&mut self, key: &'static str, value: impl serde::Serialize) {
@@ -266,7 +270,6 @@ impl Settings {
 
     fn rebuild_finished(&mut self) {
         self.system.rebuild_finished();
-        self.keyboard.rebuild_finished();
         self.users.rebuild_finished(&self.pending);
         self.backup.rebuild_finished(&self.pending);
     }

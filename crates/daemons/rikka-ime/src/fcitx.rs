@@ -14,8 +14,11 @@ pub struct Fcitx {
 
 impl Fcitx {
     pub fn connect() -> Result<Fcitx> {
-        let connection = Connection::session().map_err(Error::bus)?;
-        let controller = ControllerProxyBlocking::new(&connection).map_err(Error::bus)?;
+        Fcitx::on(&Connection::session().map_err(Error::bus)?)
+    }
+
+    pub(crate) fn on(connection: &Connection) -> Result<Fcitx> {
+        let controller = ControllerProxyBlocking::new(connection).map_err(Error::bus)?;
         Ok(Fcitx { controller })
     }
 

@@ -1,6 +1,6 @@
 use installer_core::{
     Answers, BASE_PACKAGES, BINARY_CACHE, Change, KERNEL_PACKAGES, Offer, RIKKA_FLAKE,
-    RIKKA_NIXPKGS, Storage, fcitx5_addons,
+    RIKKA_NIXPKGS, Storage,
 };
 use ratatui::{
     layout::Rect,
@@ -36,6 +36,7 @@ fn locale(sheet: &mut Sheet<'_, '_, '_>, answers: &Answers) {
         sheet.row("Messages", "en_US.UTF-8");
     }
     sheet.row("Keyboard", answers.keyboard.label);
+    sheet.row("Input methods", &input_methods(answers));
     sheet.row("Time zone", &answers.timezone);
 }
 
@@ -111,7 +112,7 @@ fn configuration(sheet: &mut Sheet<'_, '_, '_>, answers: &Answers) {
     sheet.row("Packages", &BASE_PACKAGES.join(" "));
     sheet.row("Login", &format!("Rikka on tty1 as {}", answers.username));
     sheet.note("console login when the session exits");
-    sheet.row("Input method", &input_method(answers, &sheet.glyphs()));
+    sheet.row("fcitx5 addons", &packages(answers));
     sheet.row(
         "Unfree",
         match answers.allow_unfree {
@@ -179,12 +180,19 @@ fn ssh(answers: &Answers, glyphs: &Glyphs) -> String {
     facts.join(glyphs.separator)
 }
 
-fn input_method(answers: &Answers, glyphs: &Glyphs) -> String {
-    let addons = fcitx5_addons(answers.locale);
-    if addons.is_empty() {
-        return "fcitx5 (no engine; the keyboard types this locale)".to_owned();
+fn input_methods(answers: &Answers) -> String {
+    let titles: Vec<&str> = answers.input_methods().map(|addon| addon.title).collect();
+    match titles.is_empty() {
+        true => "none; the keyboard types directly".to_owned(),
+        false => titles.join(", "),
     }
-    format!("fcitx5{}{}", glyphs.separator, addons.join(" "))
+}
+
+fn packages(answers: &Answers) -> String {
+    match answers.addons.is_empty() {
+        true => "none".to_owned(),
+        false => answers.addons.join(" "),
+    }
 }
 
 struct Sheet<'a, 'b, 'c> {

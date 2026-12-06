@@ -26,7 +26,7 @@ impl RenderModule for Module {
             Self::System => system::body(answers),
         };
         if let Some(restored) = &answers.restored
-            && let Some(text) = restored.render(self, &body, &answers.username)?
+            && let Some(text) = restored.render(self, &body, answers)?
         {
             return Ok(text);
         }

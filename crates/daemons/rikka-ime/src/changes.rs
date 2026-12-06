@@ -9,18 +9,20 @@ use crate::controller::{INTERFACE, PATH};
 use crate::error::{Error, Result};
 use crate::names;
 
+pub(crate) fn signals() -> Signals {
+    Signals::new().rule(names::owner_changed()).rule(
+        Rule::new()
+            .sender(names::FCITX)
+            .path(PATH)
+            .interface(INTERFACE),
+    )
+}
+
 pub(crate) fn start() -> Result<impl Stream<Item = ()> + Send + 'static> {
     let connection = Connection::session().map_err(Error::bus)?;
     let (notify, changes) = mpsc::channel::<()>(1);
     let notify = Mutex::new(notify);
-    let watch = Signals::new()
-        .rule(names::owner_changed())
-        .rule(
-            Rule::new()
-                .sender(names::FCITX)
-                .path(PATH)
-                .interface(INTERFACE),
-        )
+    let watch = signals()
         .each(
             &connection,
             |_| Some(()),

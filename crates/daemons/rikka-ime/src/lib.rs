@@ -22,6 +22,7 @@ mod property;
 mod source;
 mod state;
 mod status_area;
+mod sync;
 
 pub use candidate::{Candidate, CandidateLayout, Candidates};
 pub use caret::Caret;
@@ -39,5 +40,6 @@ pub use panel_anchor::PanelAnchor;
 pub use property::Property;
 pub use source::{DEFAULT_LAYOUT, InputSource};
 pub use status_area::{Menu, StatusArea};
+pub use sync::SourceSync;
 
 pub const IM_NAME: &str = "fcitx";

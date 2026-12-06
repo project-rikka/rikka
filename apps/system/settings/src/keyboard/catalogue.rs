@@ -1,75 +1,88 @@
 use rikka_app::prelude::*;
 use rikka_ime::{Engine, InputSource};
 use rikka_input::Layout;
+use rikka_nix::input::{ADDONS, Addon};
 
-use crate::keyboard::component::Keyboard;
-use crate::keyboard::packages::{self, OFFERED, Package};
-use crate::pending::Pending;
+use crate::keyboard::addons::{self, Install, Installed};
+use crate::keyboard::component::{Keyboard, SourceEdit};
 use crate::settings::Settings;
 
 const METHODS: &str = "settings.keyboard.methods";
 const LAYOUTS: &str = "settings.keyboard.layouts";
-const INSTALL: &str = "settings.keyboard.install";
+const MORE: &str = "settings.keyboard.install";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Offer {
     Heading(&'static str),
     Engine(String),
+    Addon(&'static Addon),
     Layout(String),
-    Package(&'static Package),
+    Collection(&'static Addon),
 }
 
-pub(crate) fn offers(keyboard: &Keyboard, pending: &Pending) -> Vec<Offer> {
+pub(crate) fn offers(
+    keyboard: &Keyboard,
+    current: &[InputSource],
+    installed: &Installed,
+) -> Vec<Offer> {
     let query = keyboard.query().to_lowercase();
+    let managed = installed.is_managed();
     let mut offers = Vec::new();
 
-    let methods = keyboard
-        .composing()
-        .into_iter()
+    let running = keyboard
+        .engines()
+        .iter()
+        .filter(|engine| !engine.is_plain())
+        .filter(|engine| !is_listed(current, &engine.id))
         .filter(|engine| names(engine).iter().any(|name| matches(name, &query)))
         .map(|engine| Offer::Engine(engine.id.clone()));
-    extend(&mut offers, METHODS, methods);
+    let installable = ADDONS
+        .iter()
+        .filter(|_| managed)
+        .filter(|addon| {
+            addon.method.as_ref().is_some_and(|method| {
+                keyboard.engine(method.id).is_none() && !is_listed(current, method.id)
+            })
+        })
+        .filter(|addon| addon_matches(addon, &query))
+        .map(Offer::Addon);
+    extend(&mut offers, METHODS, running.chain(installable));
 
-    let current = keyboard.sources();
     let layouts = keyboard
         .layouts()
         .all()
         .iter()
-        .filter(|layout| !has_plain_layout(&current, layout))
+        .filter(|layout| !has_plain_layout(current, layout))
         .filter(|layout| matches(&layout.description, &query) || matches(&layout.name, &query))
         .map(|layout| Offer::Layout(layout.name.clone()));
     extend(&mut offers, LAYOUTS, layouts);
 
-    if pending.unavailable().is_none() {
-        let installed = packages::installed(pending);
-        let install = OFFERED
-            .iter()
-            .filter(|package| {
-                keyboard.stages(package.attribute)
-                    || !packages::installs(&installed, package.attribute)
-            })
-            .filter(|package| matches(&Label::translated(package.label), &query))
-            .map(Offer::Package);
-        extend(&mut offers, INSTALL, install);
-    }
+    let collections = ADDONS
+        .iter()
+        .filter(|_| managed)
+        .filter(|addon| addon.method.is_none())
+        .filter(|addon| installed.install(addon) != Install::Saved)
+        .filter(|addon| addon_matches(addon, &query))
+        .map(Offer::Collection);
+    extend(&mut offers, MORE, collections);
 
     offers
 }
 
-pub(crate) fn rows(keyboard: &Keyboard, offers: &[Offer]) -> Vec<ListItem> {
+pub(crate) fn rows(keyboard: &Keyboard, installed: &Installed, offers: &[Offer]) -> Vec<ListItem> {
     offers
         .iter()
-        .enumerate()
-        .map(|(index, offer)| row(keyboard, offer, index))
+        .map(|offer| row(keyboard, installed, offer))
         .collect()
 }
 
-fn row(keyboard: &Keyboard, offer: &Offer, index: usize) -> ListItem {
+fn row(keyboard: &Keyboard, installed: &Installed, offer: &Offer) -> ListItem {
     match offer {
         Offer::Heading(title) => list_header(Label::translated(title)),
         Offer::Engine(id) => engine_row(keyboard, id),
+        Offer::Addon(addon) => addon_row(installed, addon),
         Offer::Layout(name) => layout_row(keyboard, name),
-        Offer::Package(package) => package_row(keyboard, package, index),
+        Offer::Collection(addon) => collection_row(installed, addon),
     }
 }
 
@@ -84,6 +97,14 @@ fn engine_row(keyboard: &Keyboard, id: &str) -> ListItem {
     }
 }
 
+fn addon_row(installed: &Installed, addon: &Addon) -> ListItem {
+    let row = list_item(addons::label(addon));
+    match installed.install(addon) {
+        Install::Saved => row,
+        Install::Absent | Install::Staged => row.trailing(tr!("settings.keyboard.after-apply")),
+    }
+}
+
 fn layout_row(keyboard: &Keyboard, name: &str) -> ListItem {
     let described = keyboard
         .layouts()
@@ -93,11 +114,13 @@ fn layout_row(keyboard: &Keyboard, name: &str) -> ListItem {
     list_item(described).secondary(name)
 }
 
-fn package_row(keyboard: &Keyboard, package: &'static Package, index: usize) -> ListItem {
-    let staged = keyboard.stages(package.attribute);
-    let row = list_item(Label::translated(package.label))
-        .check(staged)
-        .on_check(move |settings: &mut Settings, _: bool| settings.choose_offer(index));
+fn collection_row(installed: &Installed, addon: &'static Addon) -> ListItem {
+    let staged = installed.install(addon) == Install::Staged;
+    let row = list_item(addons::label(addon)).check(staged).on_check(
+        move |settings: &mut Settings, _: bool| {
+            settings.edit_sources(SourceEdit::Choose(Offer::Collection(addon)));
+        },
+    );
     match staged {
         true => row.trailing(tr!("settings.keyboard.after-apply")),
         false => row,
@@ -121,11 +144,24 @@ fn names(engine: &Engine) -> [&str; 3] {
     ]
 }
 
+fn addon_matches(addon: &Addon, query: &str) -> bool {
+    matches(addons::label(addon).as_ref(), query)
+        || matches(addon.title, query)
+        || addon
+            .method
+            .as_ref()
+            .is_some_and(|method| matches(method.name, query))
+}
+
 fn language_name(engine: &Engine) -> Option<String> {
     [&engine.native_name, &engine.language]
         .into_iter()
         .find(|name| !name.is_empty())
         .cloned()
+}
+
+fn is_listed(sources: &[InputSource], engine: &str) -> bool {
+    sources.iter().any(|source| source.engine == engine)
 }
 
 fn has_plain_layout(sources: &[InputSource], layout: &Layout) -> bool {

@@ -88,7 +88,7 @@ fn drive(
 }
 
 fn follow_keyboard(host: &dyn Host, app: &App, applied: &'static str) -> &'static str {
-    let requested_keymap = app.answers().keyboard.keymap;
+    let requested_keymap = app.answers().keyboard.live_console_keymap();
     if requested_keymap == applied {
         return applied;
     }

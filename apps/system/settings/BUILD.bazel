@@ -12,7 +12,6 @@ rikka_binary(
         "//apps/system/settings/crates/settings-backup",
         "//apps/system/settings/crates/settings-declared",
         "//apps/system/settings/crates/settings-displays",
-        "//apps/system/settings/crates/settings-sources",
         "//crates/ai/rikka-llm-accounts",
         "//crates/ai/rikka-llm-settings",
         "//crates/ai/rikka-usage-bar",

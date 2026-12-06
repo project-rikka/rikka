@@ -1,6 +1,8 @@
 mod storage;
 
-use installer_core::{Answers, KEYBOARDS, LOCALES, Offer, Start, Step, Strength, Topic};
+use installer_core::{
+    Answers, KEYBOARDS, LOCALES, Offer, Start, Step, Strength, Topic, offered_input_methods,
+};
 
 use crate::form::{ButtonId, Choice, Field, FieldId, Form, Tone};
 
@@ -63,7 +65,7 @@ pub(crate) fn commit(step: Step, form: &Form, answers: &mut Answers, timezones: 
         Step::Restore => commit_restore(form, answers),
         Step::Language => {
             if let Some(locale) = picked(LOCALES, form, FieldId::Locale) {
-                answers.locale = locale;
+                answers.choose_locale(locale);
             }
             answers.english_messages =
                 form.on_or(FieldId::EnglishMessages, answers.english_messages);
@@ -71,6 +73,9 @@ pub(crate) fn commit(step: Step, form: &Form, answers: &mut Answers, timezones: 
         Step::Keyboard => {
             if let Some(keyboard) = picked(KEYBOARDS, form, FieldId::Keyboard) {
                 answers.keyboard = keyboard;
+            }
+            for (index, addon) in offered_input_methods().enumerate() {
+                answers.choose_input_method(addon, form.is_checked(FieldId::InputMethod(index)));
             }
         }
         Step::Timezone => {
@@ -153,9 +158,9 @@ pub(crate) fn detail(step: Step, answers: &Answers) -> Vec<(String, Tone)> {
             }
         }
 
-        Step::Language | Step::Keyboard | Step::Timezone | Step::Summary | Step::Install => {
-            Vec::new()
-        }
+        Step::Keyboard => vec![(keyboard_detail(answers), Tone::Plain)],
+
+        Step::Language | Step::Timezone | Step::Summary | Step::Install => Vec::new(),
     }
 }
 
@@ -282,19 +287,39 @@ fn keyboard(answers: &Answers) -> Vec<Field> {
     let options = KEYBOARDS
         .iter()
         .map(|keyboard| {
-            Choice::with_note(
-                keyboard.label,
-                format!("{} / {}", keyboard.keymap, keyboard.layout),
-            )
+            let note = match keyboard.variant {
+                "" => keyboard.layout.to_owned(),
+                variant => format!("{}({variant})", keyboard.layout),
+            };
+            Choice::with_note(keyboard.label, note)
         })
         .collect();
 
-    vec![Field::dropdown(
+    let mut fields = vec![Field::dropdown(
         FieldId::Keyboard,
         "Keyboard",
         options,
         selected,
-    )]
+    )];
+    let chosen: Vec<&str> = answers.input_methods().map(|addon| addon.package).collect();
+    fields.extend(offered_input_methods().enumerate().map(|(index, addon)| {
+        Field::checkbox(
+            FieldId::InputMethod(index),
+            addon.title,
+            chosen.contains(&addon.package),
+        )
+    }));
+    fields
+}
+
+fn keyboard_detail(answers: &Answers) -> String {
+    match answers.keyboard.is_latin() {
+        true => "Also used to unlock the disk at boot and in the text console.".to_owned(),
+        false => format!(
+            "Disk unlock and the text console use English (US); the desktop types {} too.",
+            answers.keyboard.label
+        ),
+    }
 }
 
 fn timezone(answers: &Answers, timezones: &[String]) -> Vec<Field> {

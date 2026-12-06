@@ -10,6 +10,8 @@ pub enum Error {
     Refused { call: &'static str, reason: String },
     #[error("unexpected fcitx5 reply to `{call}`: {reason}")]
     Unintelligible { call: &'static str, reason: String },
+    #[error("failed to start the input source sync: {0}")]
+    Spawn(#[source] std::io::Error),
 }
 
 impl Error {

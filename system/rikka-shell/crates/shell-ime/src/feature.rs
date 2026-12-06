@@ -1,6 +1,9 @@
-use rikka_ime::{Composer, Panel, Startup};
+use rikka_ime::{Composer, InputSource, Panel, SourceSync, Startup};
 use rikka_seam::Request;
 use rikka_session::surfaces;
+use rikka_settings::Value;
+use rikka_settings::seam::protocol;
+use rikka_settings::session::ime;
 use shell_apps::Installed;
 use shell_kit::{Feature, Layer, Placement, PointerMode, Positioner, Shell, SurfaceDesc};
 
@@ -27,6 +30,7 @@ impl InputMethod {
 impl Feature for InputMethod {
     fn install(self, shell: Shell) -> Shell {
         compose(&self.installed);
+        let shell = sync_sources(shell);
 
         let seam = shell.seam();
         let reporting = seam.clone();
@@ -68,6 +72,27 @@ impl Feature for InputMethod {
             .positioned(positioner)
             .pointer(PointerMode::Ignore),
         )
+    }
+}
+
+fn sync_sources(shell: Shell) -> Shell {
+    let shell = shell.settings(ime::schema());
+    let wanted = shell
+        .setting::<Vec<InputSource>>(ime::DOMAIN, ime::SOURCES)
+        .unwrap_or_default();
+    let seam = shell.seam();
+    let sync = SourceSync::start(wanted, move |sources| match Value::from(&sources) {
+        Ok(value) => seam.notify(protocol::set(ime::DOMAIN, ime::SOURCES, value)),
+        Err(error) => tracing::warn!("failed to keep input sources changed in fcitx5: {error}"),
+    });
+    match sync {
+        Ok(sync) => shell.on_setting(ime::DOMAIN, ime::SOURCES, move |_, sources| {
+            sync.want(sources);
+        }),
+        Err(error) => {
+            tracing::warn!("input sources stay as fcitx5 has them: {error}");
+            shell
+        }
     }
 }
 

@@ -101,6 +101,7 @@ pub(crate) fn answers() -> Answers {
     let mut answers = Answers {
         locale: Locale::find("ja_JP.UTF-8").expect("entry should be in the catalog"),
         keyboard: Keyboard::find("Japanese (JIS 106)").expect("entry should be in the catalog"),
+        addons: vec!["fcitx5-mozc".to_owned()],
         timezone: "Asia/Tokyo".to_owned(),
         hostname: "rikka".to_owned(),
         username: "eldodebug".to_owned(),

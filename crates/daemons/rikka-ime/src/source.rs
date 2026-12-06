@@ -1,3 +1,5 @@
+use crate::engine::Engine;
+
 pub const DEFAULT_LAYOUT: &str = "us";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -33,5 +35,10 @@ impl InputSource {
     #[must_use]
     pub fn is_plain(&self) -> bool {
         self.engine.is_empty()
+    }
+
+    #[must_use]
+    pub fn is_available(&self, engines: &[Engine]) -> bool {
+        self.is_plain() || engines.iter().any(|engine| engine.id == self.engine)
     }
 }

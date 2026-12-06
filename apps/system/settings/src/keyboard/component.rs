@@ -1,24 +1,43 @@
-use std::collections::BTreeSet;
-
 use rikka_app::prelude::*;
-use rikka_ime::{DEFAULT_LAYOUT, Engine, Fcitx, Group, InputSource};
+use rikka_ime::{DEFAULT_LAYOUT, Engine, Fcitx, InputSource};
 use rikka_input::Layouts;
+use rikka_nix::input::Addon;
+use rikka_settings::seam::Announcement;
 use rikka_settings::session::ime;
 
-use crate::domain::{Domain, domain_page};
-use crate::keyboard::catalogue::{self, Offer};
+use crate::domain::{Domain, DomainPage};
+use crate::keyboard::addons::{self, Install, Installed};
+use crate::keyboard::catalogue::Offer;
 use crate::keyboard::pane::Pane;
 use crate::keyboard::shortcuts::Shortcuts;
-use crate::keyboard::{keymaps, packages};
+use crate::keyboard::startup;
 use crate::page::Page;
 use crate::pending::Pending;
 use crate::session::Session;
+use crate::settings::Settings;
 use crate::spot_reveal::SpotReveal;
 
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Installed {
-    pub(crate) engines: Vec<Engine>,
-    pub(crate) group: Group,
+#[derive(Clone, Debug)]
+pub(crate) enum SourceEdit {
+    Choose(Offer),
+    Remove(InputSource),
+    Shift {
+        source: InputSource,
+        step: isize,
+    },
+    Variant {
+        source: InputSource,
+        variant: Option<String>,
+    },
+    Install(InputSource),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Availability {
+    Ready,
+    Installing,
+    Loading,
+    Missing(Option<&'static Addon>),
 }
 
 #[derive(State)]
@@ -28,13 +47,10 @@ pub(crate) struct Keyboard {
     layouts: Layouts,
     unreadable: Option<String>,
     engines: Vec<Engine>,
-    group: Option<Group>,
     ime_unavailable: Option<String>,
     error: Option<String>,
     following: bool,
     adding: Option<TextDocument>,
-    staged: BTreeSet<&'static str>,
-    keymaps: Vec<String>,
     shortcuts: Shortcuts,
     reveal: SpotReveal<()>,
 }
@@ -47,15 +63,10 @@ impl Page for Keyboard {
             && let Ok(changes) = Fcitx::changes()
         {
             self.following = true;
-            stream(changes, |(): ()| read_installed());
+            stream(changes, |(): ()| read_engines());
         }
-        read_installed();
-        if self.keymaps.is_empty() {
-            spawn_blocking(
-                keymaps::installed,
-                |keyboard: &mut Keyboard, keymaps: Vec<String>| keyboard.keymaps = keymaps,
-            );
-        }
+        read_engines();
+        follow_startup_later();
         if self.layouts.all().is_empty() && self.unreadable.is_none() {
             spawn_blocking(
                 || Layouts::load().map_err(|error| error.to_string()),
@@ -72,7 +83,22 @@ impl Page for Keyboard {
     }
 }
 
-domain_page!(Keyboard);
+impl DomainPage for Keyboard {
+    fn domain(&self) -> &Domain {
+        &self.domain
+    }
+
+    fn domain_mut(&mut self) -> &mut Domain {
+        &mut self.domain
+    }
+
+    fn announced(&mut self, announcement: Announcement) {
+        if !self.domain.follow(announcement) {
+            return skip_view();
+        }
+        follow_startup_later();
+    }
+}
 
 impl Keyboard {
     pub(crate) fn new() -> Self {
@@ -82,13 +108,10 @@ impl Keyboard {
             layouts: Layouts::default(),
             unreadable: None,
             engines: Vec::new(),
-            group: None,
             ime_unavailable: None,
             error: None,
             following: false,
             adding: None,
-            staged: BTreeSet::new(),
-            keymaps: Vec::new(),
             shortcuts: Shortcuts::new(),
             reveal: SpotReveal::new(),
         }
@@ -113,23 +136,19 @@ impl Keyboard {
         &self.shortcuts
     }
 
-    pub(crate) fn rebuild_finished(&mut self) {
-        self.staged.clear();
+    pub(crate) fn sources(&self) -> Vec<InputSource> {
+        self.wanted()
+            .unwrap_or_else(|| vec![InputSource::layout(DEFAULT_LAYOUT)])
     }
 
-    pub(crate) fn sources(&self) -> Vec<InputSource> {
-        match &self.group {
-            Some(group) if !group.members.is_empty() => settings_sources::sources_from_group(group),
-            _ => self.sources_to_write(),
-        }
+    fn wanted(&self) -> Option<Vec<InputSource>> {
+        self.domain
+            .get::<Vec<InputSource>>(ime::SOURCES)
+            .filter(|sources| !sources.is_empty())
     }
 
     pub(crate) fn layouts(&self) -> &Layouts {
         &self.layouts
-    }
-
-    pub(crate) fn keymaps(&self) -> &[String] {
-        &self.keymaps
     }
 
     pub(crate) fn adding(&self) -> Option<&TextDocument> {
@@ -143,21 +162,27 @@ impl Keyboard {
             .unwrap_or_default()
     }
 
-    pub(crate) fn stages(&self, attribute: &str) -> bool {
-        self.staged.contains(attribute)
-    }
-
-    pub(crate) fn composing(&self) -> Vec<&Engine> {
-        let current = self.sources();
-        self.engines
-            .iter()
-            .filter(|engine| !engine.is_plain())
-            .filter(|engine| !current.iter().any(|source| source.engine == engine.id))
-            .collect()
+    pub(crate) fn engines(&self) -> &[Engine] {
+        &self.engines
     }
 
     pub(crate) fn engine(&self, id: &str) -> Option<&Engine> {
         self.engines.iter().find(|engine| engine.id == id)
+    }
+
+    pub(crate) fn availability(&self, source: &InputSource, installed: &Installed) -> Availability {
+        if self.ime_unavailable.is_some() || source.is_available(&self.engines) {
+            return Availability::Ready;
+        }
+        let addon = Addon::providing(&source.engine).filter(|_| installed.is_managed());
+        let Some(addon) = addon else {
+            return Availability::Missing(None);
+        };
+        match installed.install(addon) {
+            Install::Saved => Availability::Loading,
+            Install::Staged => Availability::Installing,
+            Install::Absent => Availability::Missing(Some(addon)),
+        }
     }
 
     pub(crate) fn describe(&self, source: &InputSource) -> String {
@@ -165,11 +190,24 @@ impl Keyboard {
             .layouts
             .describe(&source.layout, &source.variant)
             .unwrap_or_else(|| source.layout.clone());
-        match self.engine(&source.engine) {
-            Some(engine) => format!("{} — {layout}", engine.name),
-            None if source.engine.is_empty() => layout,
-            None => format!("{} — {layout}", source.engine),
+        if source.is_plain() {
+            return layout;
         }
+        let method = self
+            .engine(&source.engine)
+            .map(|engine| engine.name.as_str())
+            .or_else(|| {
+                Addon::providing(&source.engine)
+                    .and_then(|addon| addon.method.as_ref())
+                    .map(|method| method.name)
+            })
+            .unwrap_or(source.engine.as_str());
+        format!("{method} — {layout}")
+    }
+
+    pub(crate) fn is_configurable(&self, source: &InputSource) -> bool {
+        self.engine(&source.engine)
+            .is_some_and(|engine| engine.configurable)
     }
 
     pub(crate) fn unreadable(&self) -> Option<&str> {
@@ -198,126 +236,97 @@ impl Keyboard {
         self.adding = None;
     }
 
-    fn installed_read(&mut self, installed: Result<Installed, String>) {
+    pub(crate) fn edit(&mut self, edit: SourceEdit, pending: &mut Pending) {
         motion::reshape();
-        match installed {
-            Ok(installed) => self.adopt(installed),
+        let Some(mut sources) = self.wanted() else {
+            return;
+        };
+        let at = |sources: &[InputSource], source: &InputSource| {
+            sources.iter().position(|listed| listed == source)
+        };
+        match edit {
+            SourceEdit::Choose(offer) => {
+                let added = match offer {
+                    Offer::Layout(name) => InputSource::layout(name),
+                    Offer::Engine(id) => composing(&sources, id),
+                    Offer::Addon(addon) => {
+                        let Some(method) = &addon.method else {
+                            return;
+                        };
+                        addons::include(pending, addon);
+                        composing(&sources, method.id.to_owned())
+                    }
+                    Offer::Collection(addon) => {
+                        match Installed::read(pending).install(addon) {
+                            Install::Staged => addons::exclude(pending, addon),
+                            Install::Absent | Install::Saved => addons::include(pending, addon),
+                        }
+                        return;
+                    }
+                    Offer::Heading(_) => return,
+                };
+                self.adding = None;
+                if sources.contains(&added) {
+                    return;
+                }
+                sources.push(added);
+            }
+            SourceEdit::Remove(source) => {
+                let Some(index) = at(&sources, &source).filter(|_| sources.len() > 1) else {
+                    return;
+                };
+                let removed = sources.remove(index);
+                addons::release(pending, &removed, &sources);
+            }
+            SourceEdit::Shift { source, step } => {
+                let Some((index, to)) = at(&sources, &source).and_then(|index| {
+                    index
+                        .checked_add_signed(step)
+                        .filter(|to| *to < sources.len())
+                        .map(|to| (index, to))
+                }) else {
+                    return;
+                };
+                sources.swap(index, to);
+            }
+            SourceEdit::Variant { source, variant } => {
+                let Some(index) = at(&sources, &source) else {
+                    return;
+                };
+                sources[index].variant = variant.unwrap_or_default();
+            }
+            SourceEdit::Install(source) => {
+                let installed = Installed::read(pending);
+                if let Availability::Missing(Some(addon)) = self.availability(&source, &installed) {
+                    addons::include(pending, addon);
+                }
+                return;
+            }
+        }
+        self.domain.set(ime::SOURCES, &sources);
+        if self.domain.error().is_none() {
+            startup::follow(&sources, pending);
+        }
+    }
+
+    pub(crate) fn follow_startup(&self, pending: &mut Pending) {
+        if let Some(sources) = self.wanted() {
+            startup::follow(&sources, pending);
+        }
+    }
+
+    fn engines_read(&mut self, engines: Result<Vec<Engine>, String>) {
+        motion::reshape();
+        match engines {
+            Ok(engines) => {
+                self.ime_unavailable = None;
+                self.engines = engines;
+            }
             Err(reason) => {
                 self.ime_unavailable = Some(reason);
-                self.group = None;
                 self.engines.clear();
             }
         }
-    }
-
-    pub(crate) fn choose(&mut self, index: usize, pending: &mut Pending) {
-        match catalogue::offers(self, pending).get(index) {
-            Some(Offer::Layout(name)) => {
-                self.adding = None;
-                self.add(InputSource::layout(name.clone()));
-            }
-            Some(Offer::Engine(id)) => {
-                let source = self.first_composing_source(id.clone());
-                self.adding = None;
-                self.add(source);
-            }
-            Some(Offer::Package(package)) => self.stage(pending, package.attribute),
-            Some(Offer::Heading(_)) | None => {}
-        }
-    }
-
-    fn stage(&mut self, pending: &mut Pending, attribute: &'static str) {
-        let installing = !self.staged.contains(attribute);
-        match installing {
-            true => self.staged.insert(attribute),
-            false => self.staged.remove(attribute),
-        };
-        packages::install(pending, attribute, installing);
-    }
-
-    fn sources_to_write(&self) -> Vec<InputSource> {
-        self.domain
-            .value(ime::SOURCES)
-            .and_then(|value| value.get::<Vec<InputSource>>().ok())
-            .filter(|sources| !sources.is_empty())
-            .unwrap_or_else(|| vec![InputSource::layout(DEFAULT_LAYOUT)])
-    }
-
-    fn adopt(&mut self, installed: Installed) {
-        self.ime_unavailable = None;
-        self.error = None;
-        self.engines = installed.engines;
-        self.group = Some(installed.group);
-        let sources = self.sources();
-        if sources != self.sources_to_write() {
-            self.write(&sources);
-        }
-    }
-
-    fn first_composing_source(&self, engine: String) -> InputSource {
-        let first = self
-            .sources()
-            .first()
-            .cloned()
-            .unwrap_or_else(|| InputSource::layout(DEFAULT_LAYOUT));
-        InputSource::layout(first.layout)
-            .variant(first.variant)
-            .engine(engine)
-    }
-
-    fn add(&mut self, source: InputSource) {
-        let mut sources = self.sources();
-        if sources.contains(&source) {
-            return;
-        }
-        sources.push(source);
-        self.commit(&sources);
-    }
-
-    pub(crate) fn remove(&mut self, index: usize) {
-        let mut sources = self.sources();
-        if index >= sources.len() || sources.len() == 1 {
-            return;
-        }
-        sources.remove(index);
-        self.commit(&sources);
-    }
-
-    pub(crate) fn shift(&mut self, index: usize, step: isize) {
-        let mut sources = self.sources();
-        let Some(to) = index
-            .checked_add_signed(step)
-            .filter(|to| *to < sources.len())
-        else {
-            return;
-        };
-        sources.swap(index, to);
-        self.commit(&sources);
-    }
-
-    pub(crate) fn set_variant(&mut self, index: usize, variant: Option<String>) {
-        let mut sources = self.sources();
-        let Some(source) = sources.get_mut(index) else {
-            return;
-        };
-        source.variant = variant.unwrap_or_default();
-        self.commit(&sources);
-    }
-
-    fn commit(&mut self, sources: &[InputSource]) {
-        self.write(sources);
-        let Some(group) = &mut self.group else {
-            return;
-        };
-        *group = settings_sources::group_from_sources(group, sources);
-        let group_name = group.clone();
-        spawn_blocking(move || set(&group_name), set_ime_error);
-    }
-
-    fn write(&mut self, sources: &[InputSource]) {
-        let value = rikka_settings::Value::from(&sources)
-            .expect("an input source is a table of strings and nothing else");
-        self.domain.set_value(ime::SOURCES, value);
     }
 }
 
@@ -332,40 +341,46 @@ impl std::fmt::Debug for Keyboard {
     }
 }
 
-pub(crate) fn configure() {
-    spawn_blocking(configured, set_ime_error);
-}
-
-fn set_ime_error(keyboard: &mut Keyboard, error: Option<String>) {
-    keyboard.error = error;
-}
-
-fn read_installed() {
+pub(crate) fn configure(engine: String) {
     spawn_blocking(
-        ask,
-        |keyboard: &mut Keyboard, installed: Result<Installed, String>| {
-            keyboard.installed_read(installed)
+        move || {
+            Fcitx::connect()
+                .and_then(|fcitx| fcitx.configure(&engine))
+                .err()
+                .map(|error| error.to_string())
+        },
+        |keyboard: &mut Keyboard, error: Option<String>| {
+            motion::reshape();
+            keyboard.error = error;
         },
     );
 }
 
-fn ask() -> Result<Installed, String> {
-    let fcitx = Fcitx::connect().map_err(|error| error.to_string())?;
-    let engines = fcitx.engines().map_err(|error| error.to_string())?;
-    let group = fcitx.group().map_err(|error| error.to_string())?;
-    Ok(Installed { engines, group })
+fn composing(sources: &[InputSource], engine: String) -> InputSource {
+    let first = sources
+        .first()
+        .cloned()
+        .unwrap_or_else(|| InputSource::layout(DEFAULT_LAYOUT));
+    InputSource::layout(first.layout)
+        .variant(first.variant)
+        .engine(engine)
 }
 
-fn set(group: &Group) -> Option<String> {
-    Fcitx::connect()
-        .and_then(|fcitx| fcitx.set_group(group))
-        .err()
-        .map(|error| error.to_string())
+fn follow_startup_later() {
+    spawn(std::future::ready(()), |settings: &mut Settings, ()| {
+        settings.follow_startup();
+    });
 }
 
-fn configured() -> Option<String> {
-    Fcitx::connect()
-        .and_then(|fcitx| fcitx.configure(""))
-        .err()
-        .map(|error| error.to_string())
+fn read_engines() {
+    spawn_blocking(
+        || {
+            Fcitx::connect()
+                .and_then(|fcitx| fcitx.engines())
+                .map_err(|error| error.to_string())
+        },
+        |keyboard: &mut Keyboard, engines: Result<Vec<Engine>, String>| {
+            keyboard.engines_read(engines);
+        },
+    );
 }

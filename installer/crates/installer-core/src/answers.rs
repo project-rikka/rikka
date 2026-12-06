@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use rikka_nixos_layout::input::Addon;
+
 use crate::{
     FALLBACK_RELEASE,
     catalog::{Catalog, Offer},
@@ -7,6 +9,7 @@ use crate::{
     keyboard::{KEYBOARDS, Keyboard},
     locale::{LOCALES, Locale},
     restore::{Restored, Start},
+    rikka::suggested_addons,
     secret::Secret,
     storage::Storage,
 };
@@ -23,6 +26,7 @@ pub struct Answers {
     pub locale: &'static Locale,
     pub english_messages: bool,
     pub keyboard: &'static Keyboard,
+    pub addons: Vec<String>,
     pub timezone: String,
 
     pub storage: Storage,
@@ -62,6 +66,7 @@ impl Default for Answers {
             locale: &LOCALES[0],
             english_messages: false,
             keyboard: &KEYBOARDS[0],
+            addons: Vec::new(),
             timezone: "UTC".to_owned(),
 
             storage: Storage::default(),
@@ -99,6 +104,31 @@ impl Answers {
     #[must_use]
     pub fn root_password_file() -> String {
         format!("{}/root", crate::SECRETS_DIR)
+    }
+
+    pub fn choose_locale(&mut self, locale: &'static Locale) {
+        if locale == self.locale {
+            return;
+        }
+        self.locale = locale;
+        self.keyboard = Keyboard::for_locale(locale);
+        self.addons = suggested_addons(locale);
+    }
+
+    pub fn choose_input_method(&mut self, addon: &Addon, chosen: bool) {
+        let listed = self.addons.iter().any(|package| package == addon.package);
+        match (chosen, listed) {
+            (true, false) => self.addons.push(addon.package.to_owned()),
+            (false, true) => self.addons.retain(|package| package != addon.package),
+            _ => {}
+        }
+    }
+
+    pub fn input_methods(&self) -> impl Iterator<Item = &'static Addon> + '_ {
+        self.addons
+            .iter()
+            .filter_map(|package| Addon::packaged(package))
+            .filter(|addon| addon.method.is_some())
     }
 
     pub fn offer(&mut self, catalog: Catalog) {

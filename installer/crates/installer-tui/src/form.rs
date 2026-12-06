@@ -15,6 +15,7 @@ pub(crate) enum FieldId {
     Locale,
     EnglishMessages,
     Keyboard,
+    InputMethod(usize),
     Timezone,
     Method,
     Disk,

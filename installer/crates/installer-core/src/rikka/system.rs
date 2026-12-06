@@ -11,7 +11,5 @@ pub(crate) fn body(answers: &Answers) -> Set {
         true => set.bind("i18n.extraLocaleSettings.LC_MESSAGES", "en_US.UTF-8"),
         false => set,
     };
-    set.bind("console.keyMap", answers.keyboard.keymap)
-        .bind("services.xserver.xkb.layout", answers.keyboard.layout)
-        .bind("services.xserver.xkb.variant", answers.keyboard.variant)
+    answers.keyboard.startup().bind(set)
 }

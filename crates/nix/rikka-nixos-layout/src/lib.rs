@@ -1,4 +1,5 @@
 mod error;
+pub mod input;
 mod location;
 mod module;
 mod modules;

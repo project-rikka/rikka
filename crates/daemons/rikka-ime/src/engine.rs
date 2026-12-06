@@ -16,4 +16,4 @@ impl Engine {
     }
 }
 
-const KEYBOARD: &str = "keyboard-";
+pub(crate) const KEYBOARD: &str = "keyboard-";
