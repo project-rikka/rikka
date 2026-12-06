@@ -7,7 +7,7 @@ pub use crate::completions::{Completions, CompletionsDialect};
 pub use crate::failure::translate;
 pub use crate::headers::{Headers, headers};
 pub use crate::listing::{ListedModel, lineup};
-pub use crate::messages::Messages;
+pub use crate::messages::{Messages, MessagesDialect};
 pub use crate::provider::Call;
 pub use crate::responses::{Responses, ResponsesDialect};
 pub use crate::transport::{Authorize, Transport, client, count_of, text_of};

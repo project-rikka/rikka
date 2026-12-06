@@ -6,7 +6,6 @@ use rikka_llm::{Error, Result};
 use rikka_net::{Client, HeaderMap, StatusCode, Url};
 use serde_json::{Value, json};
 
-use crate::endpoint::VERSIONED;
 use crate::offered::{Described, Offered};
 
 const VERSION: &str = "/api/version";
@@ -30,10 +29,7 @@ pub(crate) struct Ollama {
 }
 
 impl Ollama {
-    pub(crate) async fn recognize(base: &str, headers: HeaderMap) -> Result<Option<Ollama>> {
-        let Some(root) = base.strip_suffix(VERSIONED) else {
-            return Ok(None);
-        };
+    pub(crate) async fn recognize(root: &str, headers: HeaderMap) -> Result<Option<Ollama>> {
         let ollama = Ollama {
             client: wire::client(TIMEOUT, CONNECT_TIMEOUT)?,
             root: root.to_owned(),

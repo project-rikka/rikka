@@ -1,15 +1,16 @@
-use rikka_llm::{Error, Model, Response, Stop};
-use rikka_llm_providers::{Endpoint, EndpointCredentials, Header, Wire};
+use rikka_llm::{Effort, Error, Model, ModelInfo, Response, Stop};
+use rikka_llm_providers::{Endpoint, EndpointCredentials, Header, Listing, Wire};
 use rikka_test_llm::{Exchange, Reply, Server};
 use serde_json::{Value, json};
 
 const KEY: &str = "notarealkey";
 const MODEL: &str = "qwen3:8b";
 const CHAT: &str = "/v1/chat/completions";
+const MESSAGES: &str = "/v1/messages";
+const MODELS: &str = "/v1/models";
+
 fn endpoint(server: &Server, wire: Wire) -> Endpoint {
-    Endpoint::new(server.url())
-        .expect("the server's address should be an endpoint")
-        .with_wire(wire)
+    Endpoint::new(server.url(), wire).expect("the server's address should be an endpoint")
 }
 
 fn credentials() -> EndpointCredentials {
@@ -19,8 +20,175 @@ fn credentials() -> EndpointCredentials {
 
 fn connected(server: &Server, wire: Wire) -> Model {
     endpoint(server, wire)
-        .connect(&credentials(), MODEL)
+        .connect(&credentials(), &ModelInfo::new(MODEL, MODEL, 0, 0))
         .expect("model should connect")
+}
+
+#[test]
+fn base_urls_follow_each_protocol_convention() {
+    let cases = [
+        (
+            "http://localhost:11434",
+            Wire::Completions,
+            "http://localhost:11434/v1",
+        ),
+        (
+            "https://gateway.example/v1/chat/completions?team=a",
+            Wire::Completions,
+            "https://gateway.example/v1",
+        ),
+        (
+            "https://gateway.example/openai/v1/responses",
+            Wire::Responses,
+            "https://gateway.example/openai/v1",
+        ),
+        (
+            "http://localhost:11434/",
+            Wire::Messages,
+            "http://localhost:11434",
+        ),
+        (
+            "https://api.anthropic.com/v1/messages",
+            Wire::Messages,
+            "https://api.anthropic.com",
+        ),
+        (
+            "https://openrouter.ai/api/v1",
+            Wire::Messages,
+            "https://openrouter.ai/api",
+        ),
+        (
+            "https://api.deepseek.com/anthropic",
+            Wire::Messages,
+            "https://api.deepseek.com/anthropic",
+        ),
+        (
+            "https://proxy.example/anthropic/v1/models",
+            Wire::Messages,
+            "https://proxy.example/anthropic",
+        ),
+    ];
+    for (typed, wire, expected) in cases {
+        let endpoint = Endpoint::new(typed, wire).expect("address should be accepted");
+        assert_eq!(endpoint.base(), expected, "{typed}");
+    }
+    for refused in [
+        "localhost:11434",
+        "ftp://host/v1",
+        "https://user:secret@host",
+    ] {
+        assert!(Endpoint::new(refused, Wire::Messages).is_err(), "{refused}");
+    }
+}
+
+#[tokio::test]
+async fn messages_endpoint_speaks_anthropic() {
+    let reply = Reply::events(&[
+        r#"{"type":"message_start","message":{"id":"msg_1","model":"glm-5","usage":{"input_tokens":12}}}"#,
+        r#"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+        r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}"#,
+        r#"{"type":"content_block_stop","index":0}"#,
+        r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}"#,
+        r#"{"type":"message_stop"}"#,
+    ]);
+    let server = Server::routed(move |exchange: &Exchange| match exchange.path() {
+        MESSAGES => reply.clone(),
+        _ => Reply::json(
+            404,
+            &json!({ "type": "error", "error": { "type": "not_found_error", "message": "not found" } }),
+        ),
+    });
+    let model = ModelInfo::new("glm-5", "GLM-5", 200_000, 4_096).with_efforts(vec![Effort::High]);
+    let connected = endpoint(&server, Wire::Messages)
+        .connect(&credentials(), &model)
+        .expect("model should connect");
+    let response = connected
+        .chat()
+        .user("hi")
+        .effort(Effort::High)
+        .stream()
+        .await
+        .expect("stream should open")
+        .response()
+        .await
+        .expect("answer should stream");
+
+    assert_eq!(response.text(), "Hello");
+    assert_eq!(response.stop(), &Stop::End);
+    let asked = asked(&server, MESSAGES);
+    assert_eq!(asked.header("x-api-key"), Some(KEY));
+    assert_eq!(asked.header("anthropic-version"), Some("2023-06-01"));
+    assert_eq!(asked.header("x-gateway-team"), Some("rikka"));
+    assert_eq!(asked.header("authorization"), None);
+    let body = asked.body().expect("a body should be sent");
+    assert_eq!(body["model"], json!("glm-5"));
+    assert_eq!(body["max_tokens"], json!(4_096));
+    assert_eq!(
+        body["thinking"],
+        json!({ "type": "enabled", "budget_tokens": 3_276 })
+    );
+    assert!(body.get("output_config").is_none());
+}
+
+#[tokio::test]
+async fn messages_listing_follows_pages() {
+    let server = Server::routed(|exchange: &Exchange| match exchange.path() {
+        MODELS => Reply::json(
+            200,
+            &json!({
+                "data": [{
+                    "type": "model",
+                    "id": "glm-5",
+                    "display_name": "GLM-5",
+                    "max_input_tokens": 200_000,
+                    "max_tokens": 64_000,
+                    "capabilities": {
+                        "image_input": { "supported": true },
+                        "thinking": { "supported": true },
+                        "effort": {
+                            "low": { "supported": true },
+                            "high": { "supported": true },
+                            "max": { "supported": false }
+                        }
+                    }
+                }],
+                "has_more": true,
+                "first_id": "glm-5",
+                "last_id": "glm-5"
+            }),
+        ),
+        "/v1/models?after_id=glm-5" => Reply::json(
+            200,
+            &json!({
+                "data": [
+                    { "type": "model", "id": "glm-4", "lifecycle": "retired" },
+                    { "type": "model", "id": "glm-5-air", "display_name": "GLM-5 Air" }
+                ],
+                "has_more": false,
+                "last_id": "glm-5-air"
+            }),
+        ),
+        _ => Reply::json(404, &json!({ "error": "not found" })),
+    });
+    let listing = endpoint(&server, Wire::Messages)
+        .models(&credentials())
+        .await
+        .expect("models should be listed");
+
+    let Listing::Models(models) = listing else {
+        panic!("the server lists models");
+    };
+    let ids: Vec<&str> = models.iter().map(|offered| offered.id()).collect();
+    assert_eq!(ids, ["glm-5", "glm-5-air"]);
+    let info = models[0].model_info();
+    assert_eq!(info.name(), "GLM-5");
+    assert_eq!(info.context(), 200_000);
+    assert_eq!(info.output(), 64_000);
+    assert!(info.vision());
+    assert_eq!(info.efforts(), [Effort::Low, Effort::High]);
+    let asked = asked(&server, MODELS);
+    assert_eq!(asked.header("x-api-key"), Some(KEY));
+    assert_eq!(asked.header("anthropic-version"), Some("2023-06-01"));
 }
 
 fn streaming(frames: &[&str]) -> Server {

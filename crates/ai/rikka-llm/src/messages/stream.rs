@@ -39,8 +39,9 @@ enum Block {
     Ignored,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Assembler {
+    vendor: Vendor,
     id: String,
     model: String,
     blocks: Vec<Block>,
@@ -77,6 +78,20 @@ impl Assemble for Assembler {
 }
 
 impl Assembler {
+    pub(crate) fn new(vendor: Vendor) -> Assembler {
+        Assembler {
+            vendor,
+            id: String::new(),
+            model: String::new(),
+            blocks: Vec::new(),
+            content: Vec::new(),
+            calls: 0,
+            unreadable: None,
+            stop: Stop::default(),
+            usage: Usage::default(),
+        }
+    }
+
     fn start(&mut self, data: &Value) -> Vec<Event> {
         let Some(message) = data.get("message") else {
             return Vec::new();
@@ -210,13 +225,11 @@ impl Assembler {
                     "thinking": text,
                     "signature": signature,
                 });
-                Content::Reasoning(Reasoning::opaque(Vendor::Anthropic, text.clone(), payload))
+                Content::Reasoning(Reasoning::opaque(self.vendor, text.clone(), payload))
             }
-            Block::Redacted(value) => Content::Reasoning(Reasoning::opaque(
-                Vendor::Anthropic,
-                String::new(),
-                value.clone(),
-            )),
+            Block::Redacted(value) => {
+                Content::Reasoning(Reasoning::opaque(self.vendor, String::new(), value.clone()))
+            }
             Block::Tool {
                 id, name, input, ..
             } => match arguments(input) {
@@ -231,7 +244,7 @@ impl Assembler {
                 Ok(input) => {
                     let mut block = block.clone();
                     block["input"] = input;
-                    match Hosted::read(Vendor::Anthropic, block) {
+                    match Hosted::read(self.vendor, block) {
                         Some(hosted) => Content::Hosted(hosted),
                         None => return Ok(self.ignore(index)),
                     }
@@ -241,7 +254,7 @@ impl Assembler {
                     return Ok(self.ignore(index));
                 }
             },
-            Block::ServerResult(block) => match Hosted::read(Vendor::Anthropic, block.clone()) {
+            Block::ServerResult(block) => match Hosted::read(self.vendor, block.clone()) {
                 Some(hosted) => Content::Hosted(hosted),
                 None => return Ok(self.ignore(index)),
             },

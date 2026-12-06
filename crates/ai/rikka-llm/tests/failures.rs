@@ -1,4 +1,4 @@
-use rikka_llm::wire::{CompletionsDialect, ResponsesDialect};
+use rikka_llm::wire::{CompletionsDialect, MessagesDialect, ResponsesDialect};
 use rikka_llm::{Error, Stop};
 use serde_json::json;
 
@@ -14,7 +14,7 @@ async fn oversized_prompt_is_context_overflow() {
         json!({"error": {"type": "invalid_request_error", "message": "", "code": "context_length_exceeded"}}),
     ] {
         let server = Server::failing(400, &body);
-        let model = server.messages("claude-opus-5");
+        let model = server.messages("claude-opus-5", MessagesDialect::Anthropic);
         let refused = answer(&model, &model.chat().user("hi").build()).await;
         assert!(matches!(refused, Err(Error::ContextOverflow)), "{body}");
     }
@@ -24,7 +24,7 @@ async fn oversized_prompt_is_context_overflow() {
         json!({"detail": "tools.0.name: required"}),
     ] {
         let server = Server::failing(400, &body);
-        let model = server.messages("claude-opus-5");
+        let model = server.messages("claude-opus-5", MessagesDialect::Anthropic);
         let refused = answer(&model, &model.chat().user("hi").build()).await;
         assert!(
             matches!(&refused, Err(Error::Rejected(reason)) if reason.contains("tools.0.name: required")),
@@ -39,7 +39,7 @@ async fn exhausted_quota_is_not_rate_limit() {
         429,
         &json!({"error": {"type": "insufficient_quota", "message": "", "code": "insufficient_quota"}}),
     );
-    let model = server.messages("claude-opus-5");
+    let model = server.messages("claude-opus-5", MessagesDialect::Anthropic);
     let refused = answer(&model, &model.chat().user("hi").build()).await;
 
     assert!(matches!(refused, Err(Error::QuotaExceeded)), "{refused:?}");
@@ -73,7 +73,7 @@ async fn call_cut_by_output_limit_is_dropped() {
         Server::streaming(&responses),
     ];
     let models = [
-        cut[0].messages("m"),
+        cut[0].messages("m", MessagesDialect::Anthropic),
         cut[1].completions("m", CompletionsDialect::Compatible),
         cut[2].responses("m", ResponsesDialect::Codex),
     ];
@@ -89,7 +89,7 @@ async fn call_cut_by_output_limit_is_dropped() {
     let mut whole = messages;
     whole[7] = r#"{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":9}}"#;
     let garbled = Server::streaming(&whole);
-    let model = garbled.messages("m");
+    let model = garbled.messages("m", MessagesDialect::Anthropic);
     let refused = answer(&model, &model.chat().user("hi").build()).await;
     assert!(matches!(refused, Err(Error::Malformed(_))), "{refused:?}");
 }

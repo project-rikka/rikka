@@ -2023,7 +2023,7 @@
         {
           "name": "endpoints",
           "default": [],
-          "summary": "The OpenAI-compatible endpoints the person added, and their models"
+          "summary": "The OpenAI- or Anthropic-compatible endpoints the person added, and their models"
         },
         {
           "name": "backend",

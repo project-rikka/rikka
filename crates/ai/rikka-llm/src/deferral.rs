@@ -42,6 +42,11 @@ impl<'a> Deferral<'a> {
         }
     }
 
+    pub(crate) fn natively(mut self, supported: bool) -> Deferral<'a> {
+        self.native &= supported;
+        self
+    }
+
     pub(crate) fn is_native(&self) -> bool {
         self.native
     }

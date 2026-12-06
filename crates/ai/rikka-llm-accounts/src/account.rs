@@ -284,10 +284,10 @@ impl Account {
         if model.is_empty() {
             return Err(Error::Modelless(self.label().to_owned()));
         }
+        let unlisted = || ModelInfo::new(model, model, 0, 0);
+        let info = self.find_model(model).cloned().unwrap_or_else(unlisted);
         match &self.origin {
             Origin::Backend { backend, .. } => {
-                let unlisted = || ModelInfo::new(model, model, 0, 0);
-                let info = self.find_model(model).cloned().unwrap_or_else(unlisted);
                 Ok(backend.connect(self.credential(), &info, renewal)?)
             }
             Origin::Endpoint {
@@ -295,7 +295,7 @@ impl Account {
                 credentials,
                 ..
             } => endpoint
-                .connect(credentials, model)
+                .connect(credentials, &info)
                 .map_err(|refused| Error::Refused(refused.to_string())),
         }
     }

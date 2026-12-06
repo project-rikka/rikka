@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use rikka_llm::{Error, Result};
 use serde_json::Value;
 
@@ -23,19 +21,25 @@ impl Listing {
     }
 }
 
-pub(crate) fn read(body: &Value) -> Result<Listing> {
+pub(crate) struct Page {
+    pub(crate) models: Vec<Offered>,
+    pub(crate) after: Option<String>,
+}
+
+pub(crate) fn read(body: &Value) -> Result<Page> {
     let entries = LISTS
         .iter()
         .find_map(|field| body.get(field).and_then(Value::as_array))
         .or_else(|| body.as_array())
         .ok_or_else(|| Error::Malformed("the model list is not a list".to_owned()))?;
-
-    let mut seen = BTreeSet::new();
-    Ok(Listing::Models(
-        entries
-            .iter()
-            .filter_map(Offered::read)
-            .filter(|offered| seen.insert(offered.id().to_owned()))
-            .collect(),
-    ))
+    let more = body.get("has_more").and_then(Value::as_bool) == Some(true);
+    let after = body
+        .get("last_id")
+        .and_then(Value::as_str)
+        .filter(|last| more && !last.is_empty())
+        .map(str::to_owned);
+    Ok(Page {
+        models: entries.iter().filter_map(Offered::read).collect(),
+        after,
+    })
 }

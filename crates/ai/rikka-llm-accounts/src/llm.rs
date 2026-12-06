@@ -540,10 +540,9 @@ impl Llm {
                     .role(Role::State)
                     .summary("The models each backend offered when it was last asked"),
             )
-            .key(
-                Key::list(ENDPOINTS, [])
-                    .summary("The OpenAI-compatible endpoints the person added, and their models"),
-            )
+            .key(Key::list(ENDPOINTS, []).summary(
+                "The OpenAI- or Anthropic-compatible endpoints the person added, and their models",
+            ))
             .key(
                 Key::string(CHOSEN, "")
                     .summary("Which of them answers when nothing else is asked for"),

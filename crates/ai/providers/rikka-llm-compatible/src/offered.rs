@@ -8,6 +8,7 @@ const REASONING: [Effort; 3] = [Effort::Low, Effort::Medium, Effort::High];
 const CONTEXT: &[&[&str]] = &[
     &["context_length"],
     &["context_window"],
+    &["max_input_tokens"],
     &["max_model_len"],
     &["max_context_length"],
     &["loaded_context_length"],
@@ -21,7 +22,10 @@ const OUTPUT: &[&[&str]] = &[
     &["max_completion_tokens"],
     &["max_output_tokens"],
     &["top_provider", "max_completion_tokens"],
+    &["max_tokens"],
 ];
+
+const RETIRED: &str = "retired";
 
 const EMBEDDING: [&str; 2] = ["embedding", "embeddings"];
 const CHATTING: [&str; 3] = ["completion", "chat", "completion_chat"];
@@ -51,7 +55,13 @@ const THINKING: Capability = Capability {
 };
 
 const VISION: [&str; 3] = ["vision", "image", "images"];
-const VISION_FLAGS: &[&str] = &["vision", "supports_vision", "supports_image_input"];
+const VISION_FLAGS: &[&str] = &[
+    "vision",
+    "supports_vision",
+    "supports_image_input",
+    "image_input",
+];
+const EFFORT: &str = "effort";
 const VISION_KIND: &str = "vlm";
 
 pub(crate) struct Described {
@@ -70,6 +80,7 @@ pub struct Offered {
     vision: Option<bool>,
     tools: Option<bool>,
     reasoning: Option<bool>,
+    efforts: Option<Vec<Effort>>,
 }
 
 impl Offered {
@@ -85,17 +96,22 @@ impl Offered {
 
     pub(crate) fn read(entry: &Value) -> Option<Offered> {
         let id = first_text(entry, &["id", "model", "name"])?;
-        if is_embedding(entry) {
+        if is_embedding(entry) || entry.get("lifecycle").and_then(Value::as_str) == Some(RETIRED) {
             return None;
         }
         let name = first_text(entry, &["display_name", "name"]).unwrap_or_else(|| id.clone());
+        let efforts = efforts(entry);
         Some(Offered {
             context: first_count(entry, CONTEXT),
             output: first_count(entry, OUTPUT)
                 .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX)),
             vision: vision(entry),
             tools: capability(entry, &TOOLS),
-            reasoning: capability(entry, &THINKING),
+            reasoning: efforts
+                .as_ref()
+                .map(|_| true)
+                .or_else(|| capability(entry, &THINKING)),
+            efforts,
             id,
             name,
         })
@@ -152,9 +168,10 @@ impl Offered {
         let output = self.output.unwrap_or_else(|| {
             u32::try_from(context).map_or(DEFAULT_OUTPUT, |context| context.min(DEFAULT_OUTPUT))
         });
-        let efforts = match self.reasoning {
-            Some(true) => REASONING.to_vec(),
-            Some(false) | None => Vec::new(),
+        let efforts = match (&self.efforts, self.reasoning) {
+            (Some(levels), _) => levels.clone(),
+            (None, Some(true)) => REASONING.to_vec(),
+            (None, Some(false) | None) => Vec::new(),
         };
         ModelInfo::new(&self.id, &self.name, context, output)
             .with_vision(self.vision.unwrap_or(false))
@@ -212,8 +229,25 @@ fn flagged(entry: &Value, flags: &[&str]) -> Option<bool> {
     flags.iter().find_map(|flag| {
         held.iter()
             .flatten()
-            .find_map(|holder| holder.get(flag).and_then(Value::as_bool))
+            .find_map(|holder| holder.get(flag).and_then(supported))
     })
+}
+
+fn supported(flag: &Value) -> Option<bool> {
+    flag.as_bool()
+        .or_else(|| flag.get("supported").and_then(Value::as_bool))
+}
+
+fn efforts(entry: &Value) -> Option<Vec<Effort>> {
+    let levels = entry.get("capabilities")?.get(EFFORT)?.as_object()?;
+    let mut efforts: Vec<Effort> = levels
+        .iter()
+        .filter(|(_, level)| supported(level) == Some(true))
+        .filter_map(|(name, _)| Effort::from_id(name))
+        .filter(|effort| *effort != Effort::Off)
+        .collect();
+    efforts.sort_unstable();
+    (!efforts.is_empty()).then_some(efforts)
 }
 
 fn capability(entry: &Value, capability: &Capability) -> Option<bool> {

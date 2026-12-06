@@ -2,7 +2,12 @@ use rikka_llm::wire::{self, Headers};
 use rikka_llm::{Error, Result};
 use rikka_net::{HeaderName, HeaderValue};
 
+use crate::endpoint::Wire;
+
 const HEADER: &str = "a header of the endpoint";
+const API_KEY: &str = "x-api-key";
+const VERSION: &str = "anthropic-version";
+const ANTHROPIC_VERSION: &str = "2023-06-01";
 
 #[derive(Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EndpointCredentials {
@@ -48,10 +53,19 @@ impl EndpointCredentials {
         self.key.is_empty() && self.headers.is_empty()
     }
 
-    pub(crate) fn signed(&self) -> Headers {
+    pub(crate) fn signed(&self, protocol: Wire) -> Headers {
         let mut headers = wire::headers();
-        if !self.key.is_empty() {
-            headers = headers.bearer(&self.key);
+        match protocol {
+            Wire::Completions | Wire::Responses if !self.key.is_empty() => {
+                headers = headers.bearer(&self.key);
+            }
+            Wire::Completions | Wire::Responses => {}
+            Wire::Messages => {
+                if !self.key.is_empty() {
+                    headers = headers.secret(API_KEY, &self.key, "the API key");
+                }
+                headers = headers.text(VERSION, ANTHROPIC_VERSION, "the API version");
+            }
         }
         for header in &self.headers {
             headers = headers.secret(header.name.as_str(), &header.value, HEADER);

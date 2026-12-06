@@ -6,6 +6,7 @@ pub enum Vendor {
     OpenAi,
     OpenRouter,
     Compatible,
+    AnthropicCompatible,
 }
 
 impl Vendor {
@@ -15,7 +16,7 @@ impl Vendor {
             Vendor::Anthropic => "Anthropic",
             Vendor::OpenAi => "OpenAI",
             Vendor::OpenRouter => "OpenRouter",
-            Vendor::Compatible => "the endpoint",
+            Vendor::Compatible | Vendor::AnthropicCompatible => "the endpoint",
         }
     }
 }

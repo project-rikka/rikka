@@ -12,6 +12,7 @@ use crate::document::{Document, DocumentSource};
 use crate::effort::{Effort, Reveal};
 use crate::error::{Error, Result};
 use crate::message::Message;
+use crate::messages::dialect::{self, MessagesDialect};
 use crate::messages::hosted::{self, Answered};
 use crate::model::DEFAULT_MAX_TOKENS;
 use crate::request::Request;
@@ -45,6 +46,7 @@ impl Room {
 pub(super) struct Encoding<'a> {
     pub(super) room: Room,
     pub(super) stream: bool,
+    pub(super) dialect: MessagesDialect,
     pub(super) placement: Placement,
     pub(super) thinking_off: ThinkingOff,
     pub(super) server_tools: &'a [ServerTool],
@@ -59,15 +61,17 @@ pub(super) fn body(request: &Request, model: &str, encoding: Encoding<'_>) -> Re
     }
 
     let plan = breakpoint::place(request, Carries::Everything, encoding.placement);
-    let deferral = Deferral::new(request);
+    let deferral = Deferral::new(request).natively(encoding.dialect.defers_tools());
+    let vendor = encoding.dialect.vendor();
+    let ceiling = ceiling(request, encoding.room, encoding.stream);
 
     let mut body = Map::new();
     body.insert("model".to_owned(), json!(model));
+    body.insert("max_tokens".to_owned(), json!(ceiling));
     body.insert(
-        "max_tokens".to_owned(),
-        json!(ceiling(request, encoding.room, encoding.stream)),
+        "messages".to_owned(),
+        messages(request, &plan, &deferral, vendor),
     );
-    body.insert("messages".to_owned(), messages(request, &plan, &deferral));
 
     if !request.system.is_empty() {
         body.insert(
@@ -90,10 +94,14 @@ pub(super) fn body(request: &Request, model: &str, encoding: Encoding<'_>) -> Re
     if !request.stop.is_empty() {
         body.insert("stop_sequences".to_owned(), json!(request.stop));
     }
-    if let Some(thinking) = thinking(request, encoding.thinking_off) {
+    let thinking = match encoding.dialect.adapts_thinking() {
+        true => adaptive_thinking(request, encoding.thinking_off),
+        false => budgeted_thinking(request, ceiling),
+    };
+    if let Some(thinking) = thinking {
         body.insert("thinking".to_owned(), thinking);
     }
-    if let Some(config) = output_config(request) {
+    if let Some(config) = output_config(request, encoding.dialect) {
         body.insert("output_config".to_owned(), config);
     }
     if plan.automatic {
@@ -109,7 +117,16 @@ pub(super) fn body(request: &Request, model: &str, encoding: Encoding<'_>) -> Re
 pub(super) fn reply(content: &[Content]) -> Option<Value> {
     let request = Request::default();
     let deferral = Deferral::new(&request);
-    let turn = blocks_turn(Role::Assistant, content, false, Ttl::Short, &deferral);
+    let turn = blocks_turn(
+        Role::Assistant,
+        content,
+        Turning {
+            mark_last: false,
+            ttl: Ttl::Short,
+            deferral: &deferral,
+            vendor: Vendor::Anthropic,
+        },
+    );
     (!is_empty(&turn)).then_some(turn)
 }
 
@@ -198,7 +215,15 @@ fn tool_choice(request: &Request) -> Value {
     choice
 }
 
-fn thinking(request: &Request, off: ThinkingOff) -> Option<Value> {
+fn budgeted_thinking(request: &Request, ceiling: u32) -> Option<Value> {
+    if matches!(request.tool_choice, ToolChoice::Any | ToolChoice::Named(_)) {
+        return None;
+    }
+    let budget = dialect::thinking_budget(request.effort?, ceiling)?;
+    Some(json!({ "type": "enabled", "budget_tokens": budget }))
+}
+
+fn adaptive_thinking(request: &Request, off: ThinkingOff) -> Option<Value> {
     let display = match request.reveal {
         Reveal::Hidden => "omitted",
         Reveal::Summary => "summarized",
@@ -216,10 +241,14 @@ fn thinking(request: &Request, off: ThinkingOff) -> Option<Value> {
     }
 }
 
-fn output_config(request: &Request) -> Option<Value> {
+fn output_config(request: &Request, dialect: MessagesDialect) -> Option<Value> {
     let mut config = Map::new();
 
-    if let Some(effort) = request.effort.and_then(Effort::name) {
+    if let Some(effort) = request
+        .effort
+        .filter(|_| dialect.adapts_thinking())
+        .and_then(Effort::name)
+    {
         let effort = if effort == "minimal" { "low" } else { effort };
         config.insert("effort".to_owned(), json!(effort));
     }
@@ -233,7 +262,7 @@ fn output_config(request: &Request) -> Option<Value> {
     (!config.is_empty()).then_some(Value::Object(config))
 }
 
-fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>) -> Value {
+fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>, vendor: Vendor) -> Value {
     let answered = Answered::new(&request.messages);
     let messages = request
         .messages
@@ -248,7 +277,13 @@ fn messages(request: &Request, plan: &Plan, deferral: &Deferral<'_>) -> Value {
                 true => Cow::Borrowed(message.content()),
                 false => answered.settled(message.content()),
             };
-            turn(message, &content, plan.marks(index), request.ttl, deferral)
+            let turning = Turning {
+                mark_last: plan.marks(index),
+                ttl: request.ttl,
+                deferral,
+                vendor,
+            };
+            turn(message, &content, turning)
         })
         .filter(|turn| !is_empty(turn))
         .collect::<Vec<_>>();
@@ -268,26 +303,28 @@ fn is_empty(turn: &Value) -> bool {
     }
 }
 
-fn turn(
-    message: &Message,
-    content: &[Content],
+#[derive(Clone, Copy)]
+struct Turning<'d, 'a> {
     mark_last: bool,
     ttl: Ttl,
-    deferral: &Deferral<'_>,
-) -> Value {
+    deferral: &'d Deferral<'a>,
+    vendor: Vendor,
+}
+
+fn turn(message: &Message, content: &[Content], turning: Turning<'_, '_>) -> Value {
     match message.role() {
         Role::System => json!({ "role": "system", "content": message.text() }),
-        role => blocks_turn(role, content, mark_last, ttl, deferral),
+        role => blocks_turn(role, content, turning),
     }
 }
 
-fn blocks_turn(
-    role: Role,
-    content: &[Content],
-    mark_last: bool,
-    ttl: Ttl,
-    deferral: &Deferral<'_>,
-) -> Value {
+fn blocks_turn(role: Role, content: &[Content], turning: Turning<'_, '_>) -> Value {
+    let Turning {
+        mark_last,
+        ttl,
+        deferral,
+        vendor,
+    } = turning;
     let mut blocks: Vec<(Value, bool)> = Vec::with_capacity(content.len());
     let mut trailing: Vec<Value> = Vec::new();
     for content in content {
@@ -297,7 +334,7 @@ fn blocks_turn(
             spaced(&mut blocks, text.as_str());
             continue;
         }
-        if let Some(value) = block(content, deferral, &mut trailing) {
+        if let Some(value) = block(content, deferral, vendor, &mut trailing) {
             blocks.push((value, content.is_cached()));
         }
     }
@@ -333,7 +370,12 @@ fn cacheable(value: &Value) -> bool {
     ) && !hosted::is_block(value)
 }
 
-fn block(content: &Content, deferral: &Deferral<'_>, trailing: &mut Vec<Value>) -> Option<Value> {
+fn block(
+    content: &Content,
+    deferral: &Deferral<'_>,
+    vendor: Vendor,
+    trailing: &mut Vec<Value>,
+) -> Option<Value> {
     let value = match content {
         Content::Text(text) => json!({ "type": "text", "text": text.as_str() }),
         Content::Image(image) => image_block(image),
@@ -345,8 +387,8 @@ fn block(content: &Content, deferral: &Deferral<'_>, trailing: &mut Vec<Value>) 
             "input": call.input(),
         }),
         Content::ToolResult(result) => tool_result(result, deferral, trailing),
-        Content::Reasoning(reasoning) => reasoning.replay(Vendor::Anthropic)?.clone(),
-        Content::Hosted(hosted) => hosted.replay(Vendor::Anthropic)?.clone(),
+        Content::Reasoning(reasoning) => reasoning.replay(vendor)?.clone(),
+        Content::Hosted(hosted) => hosted.replay(vendor)?.clone(),
     };
 
     Some(value)

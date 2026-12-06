@@ -1,4 +1,4 @@
-use rikka_llm::wire::ResponsesDialect;
+use rikka_llm::wire::{MessagesDialect, ResponsesDialect};
 use rikka_llm::{Message, Model, Request, Tool, ToolResult, ToolUse};
 use serde_json::{Value, json};
 
@@ -47,7 +47,7 @@ fn named(tools: &Value) -> Vec<&str> {
 #[tokio::test]
 async fn messages_keep_references_alone_in_their_result() {
     let server = Server::streaming(&[]);
-    let model = server.messages("claude-opus-5");
+    let model = server.messages("claude-opus-5", MessagesDialect::Anthropic);
     let request = model
         .chat()
         .tool(tool("search"))
@@ -82,6 +82,22 @@ async fn messages_keep_references_alone_in_their_result() {
     assert_eq!(content[2]["type"], json!("text"));
     assert_eq!(content[2]["text"], json!("found"));
     assert_eq!(content.as_array().map(Vec::len), Some(3));
+}
+
+#[tokio::test]
+async fn compatible_messages_declare_only_loaded_tools() {
+    let server = Server::streaming(&[]);
+    let model = server.messages("glm-5", MessagesDialect::Compatible);
+    let body = sent(&model, &loading(&model), &server).await;
+
+    assert_eq!(named(&body["tools"]), ["search", "weather"]);
+    for tool in body["tools"].as_array().expect("tools should be listed") {
+        assert!(tool.get("defer_loading").is_none(), "{tool} defers loading");
+    }
+    assert_eq!(
+        body["messages"][2]["content"][0]["content"],
+        json!([{ "type": "text", "text": "found" }])
+    );
 }
 
 #[tokio::test]

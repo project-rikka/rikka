@@ -37,8 +37,8 @@ pub(super) fn body(
         true => breakpoint::plan(request, breakpoint::Carries::Transcript),
         false => Plan::default(),
     };
-    let deferral = Deferral::new(request);
-    let native = dialect.defers_tools() && deferral.is_native();
+    let deferral = Deferral::new(request).natively(dialect.defers_tools());
+    let native = deferral.is_native();
     let declared = match native {
         true => deferral.upfront(),
         false => deferral.eager(),

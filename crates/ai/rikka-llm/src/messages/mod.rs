@@ -1,9 +1,11 @@
 mod decode;
+mod dialect;
 mod encode;
 mod hosted;
 mod stream;
 mod thread;
 
+pub use dialect::MessagesDialect;
 pub(crate) use hosted::part as hosted_part;
 
 use std::future::Future;
@@ -39,6 +41,7 @@ type Delivery<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 
 pub struct Messages {
     transport: Transport,
     model: String,
+    dialect: MessagesDialect,
     max_tokens: Option<u32>,
     listed_output: Option<u32>,
     thinking_off: ThinkingOff,
@@ -53,6 +56,7 @@ impl Messages {
         Messages {
             transport,
             model: model.into(),
+            dialect: MessagesDialect::default(),
             max_tokens: None,
             listed_output: None,
             thinking_off: ThinkingOff::Disabled,
@@ -61,6 +65,11 @@ impl Messages {
             shape: |_| {},
             threaded: false,
         }
+    }
+
+    pub fn dialect(mut self, dialect: MessagesDialect) -> Self {
+        self.dialect = dialect;
+        self
     }
 
     pub fn max_tokens(mut self, tokens: Option<u32>) -> Self {
@@ -116,6 +125,7 @@ impl Messages {
         let encoding = Encoding {
             room: Room::new(self.max_tokens, self.listed_output.filter(|_| configured)),
             stream: D::STREAM,
+            dialect: self.dialect,
             placement,
             thinking_off: match configured {
                 true => self.thinking_off,
@@ -275,7 +285,7 @@ impl Deliver for Streamed {
 
 impl Provider for Messages {
     fn vendor(&self) -> Vendor {
-        Vendor::Anthropic
+        self.dialect.vendor()
     }
 
     fn model(&self) -> &str {
@@ -285,7 +295,7 @@ impl Provider for Messages {
     fn send<'a>(&'a self, request: &'a Request) -> Call<'a, Response> {
         Box::pin(async move {
             let (body, recording) = self.exchange::<Answer>(request).await?;
-            let response = decode::response(&body)?;
+            let response = decode::response(&body, self.dialect.vendor())?;
             if let Some(recording) = recording {
                 recording.record(&response);
             }
@@ -296,7 +306,7 @@ impl Provider for Messages {
     fn stream<'a>(&'a self, request: &'a Request) -> Call<'a, Stream> {
         Box::pin(async move {
             let (frames, recording) = self.exchange::<Streamed>(request).await?;
-            let stream = assembler::assemble(frames, stream::Assembler::default());
+            let stream = assembler::assemble(frames, stream::Assembler::new(self.dialect.vendor()));
             Ok(match recording {
                 Some(recording) => thread::recorded(stream, recording),
                 None => stream,
@@ -311,6 +321,7 @@ impl std::fmt::Debug for Messages {
             .debug_struct("Messages")
             .field("transport", &self.transport)
             .field("model", &self.model)
+            .field("dialect", &self.dialect)
             .field("max_tokens", &self.max_tokens)
             .field("threaded", &self.threaded)
             .finish_non_exhaustive()

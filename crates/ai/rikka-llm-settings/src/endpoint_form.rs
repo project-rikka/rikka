@@ -7,7 +7,7 @@ use rikka_widgets::{column, row};
 use crate::llm_settings::LlmSettings;
 use crate::rows::asking;
 
-const WIRES: [Wire; 2] = [Wire::Completions, Wire::Responses];
+const WIRES: [Wire; 3] = [Wire::Completions, Wire::Responses, Wire::Messages];
 const PROBLEM: &str = "llm-settings.endpoint.problem";
 const HEADER: &str = "llm-settings.endpoint.header";
 const TESTING: &str = "llm-settings.endpoint.testing";
@@ -121,9 +121,8 @@ impl EndpointForm {
         if name.is_empty() {
             return Err(Problem::Unnamed);
         }
-        let endpoint = Endpoint::new(&self.address.text())
-            .map_err(|_| Problem::Address)?
-            .with_wire(self.wire);
+        let endpoint =
+            Endpoint::new(&self.address.text(), self.wire).map_err(|_| Problem::Address)?;
         let mut headers = Vec::new();
         for row in &self.headers {
             let (name, value) = (row.name.text(), row.value.text());
@@ -193,7 +192,10 @@ pub(crate) fn view(form: &EndpointForm) -> impl View {
         field(
             tr!("llm-settings.endpoint.address"),
             text_field(&form.address)
-                .placeholder(tr!("llm-settings.endpoint.address-placeholder"))
+                .placeholder(match form.wire {
+                    Wire::Completions | Wire::Responses => tr!("llm-settings.endpoint.address-placeholder"),
+                    Wire::Messages => tr!("llm-settings.endpoint.address-placeholder-messages"),
+                })
                 .error(matches!(form.problem, Some(Problem::Address)))
                 .control_size(ControlSize::Small)
                 .on_change(|| {})
@@ -206,6 +208,7 @@ pub(crate) fn view(form: &EndpointForm) -> impl View {
                 .segments([
                     tr!("llm-settings.endpoint.completions"),
                     tr!("llm-settings.endpoint.responses"),
+                    tr!("llm-settings.endpoint.messages"),
                 ])
                 .control_size(ControlSize::Small)
                 .on_select(|settings: &mut LlmSettings, at: usize| {

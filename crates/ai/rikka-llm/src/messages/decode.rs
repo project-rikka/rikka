@@ -12,11 +12,16 @@ use crate::transport::{count_of, text_of};
 use crate::vendor::Vendor;
 use rikka_tool::Usage;
 
-pub(crate) fn response(body: &Value) -> Result<Response> {
+pub(crate) fn response(body: &Value, vendor: Vendor) -> Result<Response> {
     let content = body
         .get("content")
         .and_then(Value::as_array)
-        .map(|blocks| blocks.iter().filter_map(block).collect())
+        .map(|blocks| {
+            blocks
+                .iter()
+                .filter_map(|value| block(value, vendor))
+                .collect()
+        })
         .unwrap_or_default();
 
     Ok(Response::new(
@@ -28,16 +33,16 @@ pub(crate) fn response(body: &Value) -> Result<Response> {
     ))
 }
 
-pub(crate) fn block(value: &Value) -> Option<Content> {
+fn block(value: &Value, vendor: Vendor) -> Option<Content> {
     match value.get("type").and_then(Value::as_str)? {
         "text" => Some(Content::Text(Text::new(text_of(value, "text")))),
         "thinking" => Some(Content::Reasoning(Reasoning::opaque(
-            Vendor::Anthropic,
+            vendor,
             text_of(value, "thinking"),
             value.clone(),
         ))),
         "redacted_thinking" => Some(Content::Reasoning(Reasoning::opaque(
-            Vendor::Anthropic,
+            vendor,
             String::new(),
             value.clone(),
         ))),
@@ -46,7 +51,7 @@ pub(crate) fn block(value: &Value) -> Option<Content> {
             text_of(value, "name"),
             value.get("input").cloned().unwrap_or(Value::Null),
         ))),
-        _ => Hosted::read(Vendor::Anthropic, value.clone()).map(Content::Hosted),
+        _ => Hosted::read(vendor, value.clone()).map(Content::Hosted),
     }
 }
 

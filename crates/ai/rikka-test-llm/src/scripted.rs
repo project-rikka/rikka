@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use rikka_llm::wire::MessagesDialect;
 use rikka_llm::{Content, Error, IntoContent, Model, Stop, ToolUse, Usage};
 use serde_json::{Value, json};
 
@@ -132,7 +133,7 @@ impl Scripted {
 
     #[must_use]
     pub fn model(&self) -> Model {
-        self.server.messages(MODEL)
+        self.server.messages(MODEL, MessagesDialect::Anthropic)
     }
 
     #[must_use]

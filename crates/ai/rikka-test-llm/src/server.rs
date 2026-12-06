@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use rikka_llm::Model;
 use rikka_llm::wire::{
-    Completions, CompletionsDialect, Messages, Responses, ResponsesDialect, Transport, endpoint,
+    Completions, CompletionsDialect, Messages, MessagesDialect, Responses, ResponsesDialect,
+    Transport, endpoint,
 };
 use rikka_net::HeaderMap;
 use serde_json::Value;
@@ -102,8 +103,10 @@ impl Server {
     }
 
     #[must_use]
-    pub fn messages(&self, model: &str) -> Model {
-        Messages::new(self.transport(), model).build()
+    pub fn messages(&self, model: &str, dialect: MessagesDialect) -> Model {
+        Messages::new(self.transport(), model)
+            .dialect(dialect)
+            .build()
     }
 
     #[must_use]

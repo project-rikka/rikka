@@ -25,14 +25,14 @@ fn endpoints_round_trip_with_secrets_in_the_keyring() {
     };
     let ollama = llm.add_endpoint(
         "Ollama",
-        Endpoint::new("http://127.0.0.1:11434").expect("address should be accepted"),
+        Endpoint::new("http://127.0.0.1:11434", Wire::Completions)
+            .expect("address should be accepted"),
         credentials(),
     );
     let gateway = llm.add_endpoint(
         "Gateway",
-        Endpoint::new("https://gateway.example/openai/v1")
-            .expect("address should be accepted")
-            .with_wire(Wire::Responses),
+        Endpoint::new("https://gateway.example/openai/v1", Wire::Responses)
+            .expect("address should be accepted"),
         EndpointCredentials::default(),
     );
     llm.add_model(ollama, model("qwen3:8b"));
