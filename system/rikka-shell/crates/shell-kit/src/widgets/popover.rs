@@ -1,6 +1,6 @@
 use rikka_types::{Key, Modifiers, Point, Rect};
 use rikka_ui::{
-    Anchor, AnchorEdge, Element, Handler, IntoHandler, Length, Styled, View, emerge, is_exiting,
+    Anchor, AnchorEdge, Element, Handler, IntoHandler, Length, Styled, View, is_exiting, pop,
 };
 use rikka_widgets::column;
 
@@ -134,7 +134,7 @@ impl View for Popover {
                 .build()
                 .width(width)
                 .max_width(Length::portion(WIDEST / 100.0))
-                .transition(emerge())
+                .transition(pop())
                 .anchored(anchor)
         });
 
