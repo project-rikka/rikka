@@ -1,4 +1,5 @@
 use rikka_gpu::Pixels;
+use rikka_gpu::texture::Upload;
 use rikka_renderer::{Error, Node, Scene, TextureId};
 use rikka_test_renderer::TestRenderer;
 use rikka_types::{Color, Rect};
@@ -34,6 +35,32 @@ fn rejects_texture_beyond_device_limit() {
         renderer.textures().blank(1 << 20, 1),
         Err(Error::Unsupported(_))
     ));
+}
+
+#[test]
+fn uploads_waiting_without_a_draw_keep_only_the_newest_state() {
+    let renderer = renderer();
+    let uploads = renderer.uploads();
+    let picture = |shade: u8| Pixels::premultiplied(16, 16, fill(16, 16, |_, _| [shade; 4]));
+    let kept = uploads.create(picture(0)).unwrap();
+    let dropped = uploads.create(picture(0)).unwrap();
+    for shade in 0..64 {
+        uploads.update_region(kept, [0, 0], picture(shade)).unwrap();
+        uploads
+            .update_region(dropped, [0, 0], picture(shade))
+            .unwrap();
+    }
+    assert!(uploads.destroy(dropped));
+    let mut waiting = Vec::new();
+    uploads.take_into(&mut waiting);
+    assert!(
+        matches!(
+            waiting.as_slice(),
+            [Upload::Insert { id: inserted, .. }, Upload::Update { id: updated, .. }]
+                if *inserted == kept && *updated == kept
+        ),
+        "{waiting:?}"
+    );
 }
 
 #[test]

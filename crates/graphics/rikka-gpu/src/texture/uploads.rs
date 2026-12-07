@@ -66,12 +66,27 @@ pub enum Upload {
 }
 
 impl Upload {
+    fn texture(&self) -> TextureId {
+        match self {
+            Self::Insert { id, .. }
+            | Self::Update { id, .. }
+            | Self::Staged { id, .. }
+            | Self::Committed(id)
+            | Self::Destroy(id)
+            | Self::Computed { id, .. } => *id,
+            Self::Video { texture, .. } => *texture,
+        }
+    }
+
     fn written(&self) -> Option<(TextureId, TexelRect)> {
         match self {
             Self::Update {
                 id, offset, extent, ..
             } => Some((*id, TexelRect::new(*offset, *extent))),
             Self::Staged { id, rect, .. } => Some((*id, *rect)),
+            Self::Computed { id, offset, copy } => {
+                Some((*id, TexelRect::new(*offset, copy.extent())))
+            }
             _ => None,
         }
     }
@@ -301,7 +316,7 @@ impl Uploads {
         self.queue.book.find(id)?;
         let mut waiting = self.open()?;
         for (rect, span) in parts {
-            queue_into(&mut waiting, Upload::Staged { id, rect, span });
+            waiting.queue(&self.queue.slots, Upload::Staged { id, rect, span });
         }
         Ok(())
     }
@@ -320,7 +335,7 @@ impl Uploads {
 
     fn send(&self, upload: Upload) -> Result<()> {
         let mut waiting = self.open()?;
-        queue_into(&mut waiting, upload);
+        waiting.queue(&self.queue.slots, upload);
         Ok(())
     }
 
@@ -333,13 +348,42 @@ impl Uploads {
     }
 }
 
-fn queue_into(waiting: &mut Waiting, upload: Upload) {
-    if let Some((id, rect)) = upload.written() {
-        waiting
-            .uploads
-            .retain(|earlier| !overwrites(id, rect, earlier));
+impl Waiting {
+    fn queue(&mut self, slots: &TextureSlots, upload: Upload) {
+        let id = upload.texture();
+        match &upload {
+            Upload::Video { .. } => self.uploads.retain(
+                |earlier| !matches!(earlier, Upload::Video { texture, .. } if *texture == id),
+            ),
+            Upload::Committed(_) => {
+                if self.uploads.iter().any(
+                    |earlier| matches!(earlier, Upload::Committed(committed) if *committed == id),
+                ) {
+                    return;
+                }
+            }
+            Upload::Destroy(_) => {
+                let unapplied = self.uploads.iter().find_map(|earlier| match earlier {
+                    Upload::Insert {
+                        id: inserted, slot, ..
+                    } if *inserted == id => Some(*slot),
+                    _ => None,
+                });
+                self.uploads.retain(|earlier| earlier.texture() != id);
+                if let Some(slot) = unapplied {
+                    slots.release_unbound(slot);
+                    return;
+                }
+            }
+            _ => {
+                if let Some((_, rect)) = upload.written() {
+                    self.uploads
+                        .retain(|earlier| !overwrites(id, rect, earlier));
+                }
+            }
+        }
+        self.uploads.push(upload);
     }
-    waiting.uploads.push(upload);
 }
 
 fn overwrites(id: TextureId, rect: TexelRect, earlier: &Upload) -> bool {

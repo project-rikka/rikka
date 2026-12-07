@@ -82,6 +82,7 @@ impl Drop for Clock {
 
 fn run(armed: &EventFd, ticks: &EventNotifier, stopping: &AtomicBool) {
     let compositor = compositor_clock();
+    let stops = [HANDLE(armed.as_handle().as_raw_handle())];
     loop {
         if let Err(error) = armed.wait() {
             tracing::error!("display clock failed: {error}");
@@ -93,7 +94,10 @@ fn run(armed: &EventFd, ticks: &EventNotifier, stopping: &AtomicBool) {
         }
         match compositor {
             Some(wait) => {
-                unsafe { wait(0, std::ptr::null(), INFINITE) };
+                unsafe { wait(1, stops.as_ptr(), INFINITE) };
+                if stopping.load(Ordering::Acquire) {
+                    return;
+                }
             }
             None => {
                 if let Err(error) = unsafe { DwmFlush() } {

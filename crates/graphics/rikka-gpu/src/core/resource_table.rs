@@ -80,6 +80,10 @@ impl TextureSlots {
         self.0.lock().allocate()
     }
 
+    pub(crate) fn release_unbound(&self, slot: u32) {
+        self.0.lock().free.push(slot);
+    }
+
     fn capacity(&self) -> u32 {
         self.0.lock().capacity
     }
