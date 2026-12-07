@@ -195,6 +195,7 @@ impl SessionCtx<'_> {
         let Some(mut process) = self.session.desktop.process.take() else {
             return;
         };
+        self.session.claims.clear();
         self.core.reactor.remove(process.exit_watch);
         if let Some(stop) = &process.stop {
             self.core.reactor.remove(stop.kill_timer);

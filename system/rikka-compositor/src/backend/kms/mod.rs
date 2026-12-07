@@ -311,6 +311,8 @@ impl Kms {
         if resumed {
             Kms::rescan_connectors(compositor);
             compositor.frames.request_all();
+        } else {
+            crate::context::windows_ctx!(compositor).stop_shortcut_repeat();
         }
     }
 

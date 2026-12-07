@@ -3,6 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use rikka_app::prelude::*;
 use rikka_battery::{Battery, DeviceId, Sample};
+use rikka_brightness::Brightness;
 use rikka_power::Power;
 use rikka_power_profiles::{PowerProfiles, Profile};
 use rikka_settings::session::power::DOMAIN;
@@ -14,6 +15,7 @@ use crate::power::buttons;
 use crate::session::Session;
 
 const FOLLOWING_POWER: &str = "power-following-logind";
+const FOLLOWING_BRIGHTNESS: &str = "power-following-brightness";
 const FOLLOWING_BATTERY: &str = "power-following-battery";
 const FOLLOWING_PROFILES: &str = "power-following-profiles";
 
@@ -25,6 +27,7 @@ pub(crate) struct PowerPage {
     domain: Domain,
     daemons: Option<Daemons>,
     power: rikka_power::State,
+    brightness: rikka_brightness::State,
     battery: rikka_battery::State,
     profiles: rikka_power_profiles::State,
     history: Rc<Vec<Sample>>,
@@ -35,6 +38,7 @@ pub(crate) struct PowerPage {
 
 struct Daemons {
     power: Power,
+    brightness: Brightness,
     battery: Battery,
     profiles: PowerProfiles,
 }
@@ -45,11 +49,12 @@ impl Page for PowerPage {
         self.lid = buttons::has_lid();
         let daemons = self.daemons.get_or_insert_with(|| Daemons {
             power: Power::start(),
+            brightness: Brightness::start(),
             battery: Battery::start(),
             profiles: PowerProfiles::start(),
         });
-        daemons.power.reread();
         self.power = daemons.power.state();
+        self.brightness = daemons.brightness.state();
         self.battery = daemons.battery.state();
         self.history = Rc::new(self.battery.history.clone());
         self.profiles = daemons.profiles.state();
@@ -59,6 +64,14 @@ impl Page for PowerPage {
             |page: &mut PowerPage, state: rikka_power::State| {
                 motion::reshape();
                 page.power = state;
+            },
+        );
+        stream_keyed(
+            FOLLOWING_BRIGHTNESS,
+            daemons.brightness.changes(),
+            |page: &mut PowerPage, state: rikka_brightness::State| {
+                motion::reshape();
+                page.brightness = state;
             },
         );
         stream_keyed(
@@ -79,6 +92,7 @@ impl Page for PowerPage {
 
     fn closed(&mut self) {
         cancel(FOLLOWING_POWER);
+        cancel(FOLLOWING_BRIGHTNESS);
         cancel(FOLLOWING_BATTERY);
         cancel(FOLLOWING_PROFILES);
     }
@@ -92,6 +106,7 @@ impl PowerPage {
             domain: Domain::new(DOMAIN),
             daemons: None,
             power: rikka_power::State::default(),
+            brightness: rikka_brightness::State::default(),
             battery: rikka_battery::State::default(),
             profiles: rikka_power_profiles::State::default(),
             history: Rc::new(Vec::new()),
@@ -103,6 +118,10 @@ impl PowerPage {
 
     pub(crate) fn power(&self) -> &rikka_power::State {
         &self.power
+    }
+
+    pub(crate) fn brightness(&self) -> &rikka_brightness::State {
+        &self.brightness
     }
 
     pub(crate) fn battery(&self) -> &rikka_battery::State {
@@ -125,9 +144,15 @@ impl PowerPage {
         self.lid
     }
 
-    pub(crate) fn brighten(&mut self, percent: f32) {
+    pub(crate) fn brighten(&mut self, id: &str, percent: f32) {
         if let Some(daemons) = &self.daemons {
-            daemons.power.brighten(percent / 100.0);
+            daemons.brightness.set(id, percent / 100.0);
+        }
+    }
+
+    pub(crate) fn light_keyboard(&mut self, level: f32) {
+        if let Some(daemons) = &self.daemons {
+            daemons.brightness.set_keyboard(level.round() as u32);
         }
     }
 

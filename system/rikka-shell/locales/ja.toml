@@ -379,7 +379,6 @@ up-hours = "{hours}時間{minutes}分"
 [shell.island]
 date = "{month}月{day}日({weekday})"
 long-date = "{month}月{day}日 {weekday}"
-brightness = "明るさ"
 playing-through = "再生先"
 microphone-muted = "マイクをミュートしました"
 microphone-live = "マイクをオンにしました"

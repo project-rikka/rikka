@@ -22,6 +22,10 @@ impl Sound {
         self.0.state()
     }
 
+    pub fn read<R>(&self, read: impl FnOnce(&Snapshot) -> R) -> R {
+        self.0.read(read)
+    }
+
     pub fn changes(&self) -> impl Stream<Item = Snapshot> + Send + 'static {
         self.0.changes()
     }
@@ -44,8 +48,26 @@ impl Sound {
         self.retune(node, |volume| volume.at_level(level));
     }
 
+    pub fn step(&self, node: u32, steps: f32, step: f32) {
+        self.retune(node, |volume| volume.stepped(steps, step));
+    }
+
+    pub fn set_audible_level(&self, node: u32, level: f32) {
+        self.retune(node, |volume| {
+            let leveled = volume.at_level(level);
+            match level > 0.0 {
+                true => leveled.muted_to(false),
+                false => leveled,
+            }
+        });
+    }
+
     pub fn mute(&self, node: u32, muted: bool) {
         self.retune(node, |volume| volume.muted_to(muted));
+    }
+
+    pub fn toggle_mute(&self, node: u32) {
+        self.retune(node, |volume| volume.muted_to(!volume.muted()));
     }
 
     pub fn use_device(&self, kind: NodeKind, name: &str) {

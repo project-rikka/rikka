@@ -29,6 +29,7 @@ rikka_binary(
         "//system/rikka-shell/crates/shell-kit",
         "//system/rikka-shell/crates/shell-launcher",
         "//system/rikka-shell/crates/shell-lock",
+        "//system/rikka-shell/crates/shell-media-keys",
         "//system/rikka-shell/crates/shell-markup",
         "//system/rikka-shell/crates/shell-notifications",
         "//system/rikka-shell/crates/shell-overview",

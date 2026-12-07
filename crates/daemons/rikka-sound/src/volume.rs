@@ -57,6 +57,16 @@ impl Volume {
         }
     }
 
+    pub fn stepped(&self, steps: f32, step: f32) -> Self {
+        let level = self.level();
+        let target = (((level / step).round() + steps) * step).clamp(0.0, level.max(1.0));
+        let stepped = self.at_level(target);
+        match steps > 0.0 {
+            true => stepped.muted_to(false),
+            false => stepped,
+        }
+    }
+
     pub fn balance(&self) -> f32 {
         let Some([left, right]) = self.stereo() else {
             return 0.0;

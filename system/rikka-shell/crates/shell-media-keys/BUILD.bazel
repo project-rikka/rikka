@@ -1,0 +1,19 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+
+rikka_library(
+    name = "shell-media-keys",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//system/rikka-shell:__subpackages__",
+    ],
+    deps = [
+        "//crates/daemons/rikka-brightness",
+        "//crates/daemons/rikka-mpris",
+        "//crates/session/rikka-seam",
+        "//crates/session/rikka-session",
+        "//crates/session/rikka-settings",
+        "//system/rikka-shell/crates/shell-feeds",
+        "//system/rikka-shell/crates/shell-kit",
+        "@crates//:futures-util",
+    ],
+)

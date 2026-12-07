@@ -9,7 +9,7 @@ use crate::domain::{Domain, DomainPage};
 use crate::keyboard::addons::{self, Install, Installed};
 use crate::keyboard::catalogue::Offer;
 use crate::keyboard::pane::Pane;
-use crate::keyboard::shortcuts::Shortcuts;
+use crate::keyboard::shortcuts::{MediaKeySteps, Shortcuts};
 use crate::keyboard::startup;
 use crate::page::Page;
 use crate::pending::Pending;
@@ -52,6 +52,7 @@ pub(crate) struct Keyboard {
     following: bool,
     adding: Option<TextDocument>,
     shortcuts: Shortcuts,
+    steps: MediaKeySteps,
     reveal: SpotReveal<()>,
 }
 
@@ -59,6 +60,7 @@ impl Page for Keyboard {
     fn opened(&mut self, _: &Pending, session: &Session) {
         self.domain.open::<Self>(session);
         self.shortcuts.watch(session);
+        self.steps.watch(session);
         if !self.following
             && let Ok(changes) = Fcitx::changes()
         {
@@ -113,6 +115,7 @@ impl Keyboard {
             following: false,
             adding: None,
             shortcuts: Shortcuts::new(),
+            steps: MediaKeySteps::new(),
             reveal: SpotReveal::new(),
         }
     }
@@ -134,6 +137,10 @@ impl Keyboard {
 
     pub(crate) fn shortcuts(&self) -> &Shortcuts {
         &self.shortcuts
+    }
+
+    pub(crate) fn steps(&self) -> &MediaKeySteps {
+        &self.steps
     }
 
     pub(crate) fn sources(&self) -> Vec<InputSource> {

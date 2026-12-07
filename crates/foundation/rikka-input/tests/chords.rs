@@ -17,6 +17,11 @@ fn chord_round_trips_text() {
         "Up",
         "Ctrl++",
         "Space",
+        "VolumeUp",
+        "Shift+BrightnessDown",
+        "MicMute",
+        "KbdLight",
+        "NextTrack",
     ] {
         let parsed = chord(text);
         let printed = parsed.to_string();
@@ -30,6 +35,8 @@ fn chord_round_trips_text() {
     assert_eq!(chord("arrowup").to_string(), "Up");
     assert_eq!(chord("Win+Q"), chord("Super+q"));
     assert_eq!(chord("Super+Return"), chord("super+enter"));
+    assert_eq!(chord("MediaPlayPause").to_string(), "PlayPause");
+    assert_eq!(chord("audiovolumemute").key(), Key::AudioVolumeMute);
 }
 
 #[test]

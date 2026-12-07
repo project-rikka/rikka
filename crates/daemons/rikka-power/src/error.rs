@@ -4,10 +4,6 @@ use rikka_bus::{Daemon, Fault};
 pub(crate) enum Error {
     #[error(transparent)]
     Bus(#[from] Fault),
-    #[error("logind has no session for this process: {0}")]
-    Sessionless(String),
-    #[error("failed to read backlight: {0}")]
-    Backlight(String),
 }
 
 rikka_bus::daemon_error!(Error, Daemon::Logind);

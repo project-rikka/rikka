@@ -20,6 +20,7 @@ use shell_kit::{SessionLock, Shell};
 use shell_launcher::Search;
 use shell_lock::{KeyringPrompt, ScreenLock};
 use shell_markup::{Editing, Markup};
+use shell_media_keys::MediaKeys;
 use shell_notifications::{History, NotificationCenter, Quiet};
 use shell_overview::Overview;
 use shell_polkit::PolkitAgent;
@@ -55,11 +56,7 @@ fn desktop() -> Shell {
     let (shell, feeds) = Feeds::follow(shell, daemons.clone());
     let session_lock = SessionLock::default();
     let lockscreen = ScreenLock::new(daemons.power().clone(), session_lock.clone());
-    let power_saving = PowerSaving::new(
-        daemons.power().clone(),
-        daemons.battery().clone(),
-        feeds.services.profiles().clone(),
-    );
+    let power_saving = PowerSaving::new(daemons.clone(), feeds.services.profiles().clone());
     let backdrop = Backdrop::beside_taskbar();
     let material = MaterialTheme::following(backdrop.shown_on());
     let desk = Desk::new(shell.seam(), feeds.clone(), backdrop.shown_on());
@@ -77,6 +74,7 @@ fn desktop() -> Shell {
         .feature(backdrop)
         .feature(material)
         .feature(power_saving)
+        .feature(MediaKeys::new(feeds.clone()))
         .feature(Taskbar {
             recording: capture.recording(),
             daemons,

@@ -3,10 +3,12 @@ use std::sync::{Arc, OnceLock};
 use futures_util::{Stream, StreamExt};
 use rikka_battery::Battery;
 use rikka_bluetooth::Bluetooth;
+use rikka_brightness::Brightness;
 use rikka_mpris::Players;
 use rikka_network::{Connectivity, Network};
 use rikka_power_profiles::PowerProfiles;
 use rikka_privacy::Privacy;
+use rikka_sound::Sound;
 use rikka_sysmon::Machine;
 use rikka_weather::{Spot, Weather};
 use shell_activity::{Activities, ActivityEvent, ActivityMonitor, Sources};
@@ -39,6 +41,14 @@ impl Services {
             profiles: OnceLock::new(),
             activity_monitor: OnceLock::new(),
         }))
+    }
+
+    pub fn sound(&self) -> &Sound {
+        self.0.daemons.sound()
+    }
+
+    pub fn brightness(&self) -> &Brightness {
+        self.0.daemons.brightness()
     }
 
     pub fn battery(&self) -> &Battery {
@@ -85,7 +95,7 @@ impl Services {
                 sound: daemons.sound().clone(),
                 battery: daemons.battery().clone(),
                 bluetooth: daemons.bluetooth().clone(),
-                power: daemons.power().clone(),
+                brightness: daemons.brightness().clone(),
                 network: daemons.network().clone(),
                 profiles: self.profiles().clone(),
                 media: self.media().clone(),

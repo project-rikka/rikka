@@ -6,6 +6,7 @@ use rikka_widgets::{column, row};
 
 use crate::domain::{Domain, DomainPage};
 use crate::keyboard::shortcuts::binding::{Binding, Bindings};
+use crate::keyboard::shortcuts::steps::{MediaKeySteps, steps_view};
 use crate::notice::domain_notice;
 use crate::session::Session;
 
@@ -117,7 +118,7 @@ impl Shortcuts {
     }
 }
 
-pub(crate) fn view(shortcuts: &Shortcuts) -> impl View {
+pub(crate) fn view(shortcuts: &Shortcuts, steps: &MediaKeySteps) -> impl View {
     column! {
         domain_notice(
             &shortcuts.domain,
@@ -127,6 +128,9 @@ pub(crate) fn view(shortcuts: &Shortcuts) -> impl View {
         if !shortcuts.bindings.is_empty() {
             for group in shortcuts.bindings.groups().iter().copied() {
                 group_card(shortcuts, group);
+                if group == Some(Group::Hardware) {
+                    steps_view(steps);
+                }
             }
         }
     }
@@ -257,6 +261,7 @@ fn group_title(group: Option<Group>) -> Label {
         Some(Group::Columns) => tr!("settings.shortcuts.group.columns"),
         Some(Group::Workspace) => tr!("settings.shortcuts.group.workspace"),
         Some(Group::Desktop) => tr!("settings.shortcuts.group.desktop"),
+        Some(Group::Hardware) => tr!("settings.shortcuts.group.hardware"),
         None => tr!("settings.shortcuts.group.other"),
     }
 }

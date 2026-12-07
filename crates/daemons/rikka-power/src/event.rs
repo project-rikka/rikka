@@ -1,14 +1,10 @@
-use crate::action::{Operation, PowerCapabilities};
+use crate::action::{Action, PowerCapabilities};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Event {
-    Started {
-        capabilities: PowerCapabilities,
-        brightness: Option<f32>,
-    },
-    Brightness(Option<f32>),
+    Started(PowerCapabilities),
     Answered {
-        operation: Operation,
+        action: Action,
         error: Option<String>,
     },
 }

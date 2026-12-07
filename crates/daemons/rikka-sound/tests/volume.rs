@@ -23,3 +23,24 @@ fn slider_is_cubic_and_keeps_channel_ratios() {
         -6.0206
     ));
 }
+
+#[test]
+fn steps_round_to_grid_unmute_upward_and_keep_boost() {
+    let quiet = Volume::new(vec![0.537_f32.powi(3)], true);
+    let raised = quiet.stepped(1.0, 0.05);
+    assert!(close(raised.level(), 0.6));
+    assert!(!raised.muted(), "raising unmutes");
+    let lowered = quiet.stepped(-1.0, 0.05);
+    assert!(close(lowered.level(), 0.5));
+    assert!(lowered.muted(), "lowering keeps mute");
+
+    let full = Volume::new(vec![1.0], false);
+    assert!(close(full.stepped(1.0, 0.05).level(), 1.0));
+    let boosted = Volume::new(vec![1.2_f32.powi(3)], false);
+    assert!(close(boosted.stepped(1.0, 0.05).level(), 1.2));
+    assert!(close(boosted.stepped(-1.0, 0.05).level(), 1.15));
+    assert!(close(
+        Volume::new(vec![0.0], false).stepped(-1.0, 0.05).level(),
+        0.0
+    ));
+}

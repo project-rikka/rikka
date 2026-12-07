@@ -5,9 +5,10 @@ use rikka_mpris::{Control, Player};
 use rikka_session::{toplevels, workspaces};
 use rikka_sound::Spectrum;
 use rikka_types::{PointerButton, Rect};
-use rikka_ui::{State, after_keyed, skip_view, stream};
+use rikka_ui::{State, after_keyed, cancel, skip_view, stream};
 use rikka_weather::TemperatureUnit;
 use shell_activity::{Activity, ActivityEvent};
+use shell_feeds::osd::{Gauge, KeyPress, Readout, SHOWN_FOR};
 use shell_feeds::{Feeds, ScreenRecording};
 use shell_kit::{Need, Period, Placement};
 
@@ -25,6 +26,13 @@ const PEEK_FOR: Duration = Duration::from_millis(2600);
 
 const INTENT: &str = "island.intent";
 const PEEKING: &str = "island.peek";
+const READING: &str = "island.readout";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Reading {
+    pub(crate) fraction: f32,
+    pub(crate) muted: bool,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Target {
@@ -52,6 +60,8 @@ pub(crate) struct Island {
     aim: Option<Target>,
     showing: Option<Target>,
     peek: Option<ActivityEvent>,
+    readout: Option<Readout>,
+    holding_readout: bool,
     activities: Vec<Activity>,
     listening: Option<Rc<Spectrum>>,
     #[untracked]
@@ -83,6 +93,8 @@ impl Island {
             aim: None,
             showing: None,
             peek: None,
+            readout: None,
+            holding_readout: false,
             activities: Vec::new(),
             listening: None,
             minutes,
@@ -98,6 +110,7 @@ impl Island {
         self.event(activities.state());
         stream(activities.changes(), Island::event);
         stream(services.activity_events(), Island::on_activity_event);
+        stream(self.feeds.osd.presses(), Island::pressed);
         stream(self.recording.changes(), |island: &mut Island, _: bool| {
             island.pace();
         });
@@ -206,7 +219,7 @@ impl Island {
     }
 
     pub(crate) fn hover_face(&mut self, over: bool) {
-        match over && self.tasks.shown().is_empty() {
+        match over && self.tasks.shown().is_empty() && self.readout.is_none() {
             true => self.aimed(Target::Live),
             false => skip_view(),
         }
@@ -308,6 +321,13 @@ impl Island {
     }
 
     fn on_activity_event(&mut self, activity_event: ActivityEvent) {
+        if let Some(gauge) = self.gauge_of(&activity_event) {
+            if self.feeds.osd.pressed_lately(&gauge) {
+                skip_view();
+                return;
+            }
+            return self.show_readout(Readout::Gauge(gauge));
+        }
         let hidden = self.is_open() && matches!(activity_event, ActivityEvent::Track { .. });
         if hidden || !notice::shows_notice(&activity_event) {
             skip_view();
@@ -315,6 +335,109 @@ impl Island {
         }
         self.peek = Some(activity_event);
         after_keyed(PEEKING, PEEK_FOR, |island: &mut Island| island.peek = None);
+    }
+
+    fn gauge_of(&self, activity_event: &ActivityEvent) -> Option<Gauge> {
+        match activity_event {
+            ActivityEvent::Volume { .. } => Some(Gauge::Volume),
+            ActivityEvent::Microphone { .. } => Some(Gauge::Microphone),
+            ActivityEvent::Brightness { display } => display
+                .is_on(self.tasks.output())
+                .then(|| Gauge::Brightness(display.id.clone())),
+            ActivityEvent::KeyboardLight { .. } => Some(Gauge::KeyboardLight),
+            _ => None,
+        }
+    }
+
+    fn pressed(&mut self, press: KeyPress) {
+        match press.shows_on(self.tasks.output()) {
+            true => self.show_readout(press.readout),
+            false => skip_view(),
+        }
+    }
+
+    fn show_readout(&mut self, readout: Readout) {
+        self.readout = Some(readout);
+        self.aim = None;
+        self.showing = None;
+        self.peek = None;
+        cancel(PEEKING);
+        self.pace();
+        if !self.holding_readout {
+            after_keyed(READING, SHOWN_FOR, Island::readout_elapsed);
+        }
+    }
+
+    fn readout_elapsed(&mut self) {
+        match self.holding_readout || self.readout.is_none() {
+            true => skip_view(),
+            false => self.readout = None,
+        }
+    }
+
+    pub(crate) fn hover_readout(&mut self, over: bool) {
+        self.holding_readout = over;
+        if !over {
+            after_keyed(READING, SHOWN_FOR, Island::readout_elapsed);
+        }
+        skip_view();
+    }
+
+    pub(crate) fn adjust(&mut self, fraction: f32) {
+        after_keyed(READING, SHOWN_FOR, Island::readout_elapsed);
+        skip_view();
+        let services = &self.feeds.services;
+        match &self.readout {
+            Some(Readout::Gauge(Gauge::Volume)) => {
+                let sound = services.sound();
+                if let Some(sink) = sound.read(|graph| graph.sink().map(|sink| sink.id)) {
+                    sound.set_audible_level(sink, fraction);
+                }
+            }
+            Some(Readout::Gauge(Gauge::Brightness(id))) => services.brightness().set(id, fraction),
+            Some(Readout::Gauge(Gauge::KeyboardLight)) => {
+                let brightness = services.brightness();
+                if let Some(keyboard) = brightness.read(|state| state.keyboard) {
+                    let level = (fraction * keyboard.maximum as f32).round() as u32;
+                    brightness.set_keyboard(level);
+                }
+            }
+            Some(Readout::Gauge(Gauge::Microphone) | Readout::Transport(_)) | None => {}
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn readout(&self) -> Option<&Readout> {
+        self.readout.as_ref()
+    }
+
+    #[must_use]
+    pub(crate) fn reading(&self, gauge: &Gauge) -> Option<Reading> {
+        let services = &self.feeds.services;
+        match gauge {
+            Gauge::Volume | Gauge::Microphone => services.sound().read(|graph| {
+                let node = match gauge {
+                    Gauge::Microphone => graph.source(),
+                    _ => graph.sink(),
+                }?;
+                Some(Reading {
+                    fraction: node.volume.level().clamp(0.0, 1.0),
+                    muted: node.volume.muted(),
+                })
+            }),
+            Gauge::Brightness(id) => services.brightness().read(|state| {
+                state.display(id).map(|display| Reading {
+                    fraction: display.level,
+                    muted: false,
+                })
+            }),
+            Gauge::KeyboardLight => services.brightness().read(|state| {
+                state.keyboard.map(|keyboard| Reading {
+                    fraction: keyboard.fraction(),
+                    muted: false,
+                })
+            }),
+        }
     }
 
     pub(crate) fn control(&mut self, control: Control) {

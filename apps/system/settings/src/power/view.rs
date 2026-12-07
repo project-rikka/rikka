@@ -1,4 +1,5 @@
 use rikka_app::prelude::*;
+use rikka_brightness::{Control, Display, Keyboard};
 use rikka_power_profiles::{Degraded, Profile};
 use rikka_settings::session::power::{
     DIM, DIM_DEFAULT, MINUTES, SAVER_ON_LOW_BATTERY, SAVER_ON_LOW_BATTERY_DEFAULT,
@@ -27,11 +28,17 @@ const SCREEN_OFF_ON_BATTERY: &str = "settings-power-screen-off-battery";
 const SUSPEND_ON_BATTERY: &str = "settings-power-suspend-battery";
 const SUSPEND_UNAVAILABLE: &str = "settings-power-suspend-unavailable";
 const HOLD: &str = "settings-power-hold";
+const BRIGHTNESS: &str = "settings-power-brightness";
+const KEYBOARD_LIGHT: &str = "settings-power-keyboard-light";
 
 pub(crate) fn view(page: &PowerPage, pending: &Pending) -> impl View {
     let reading = page.battery().main;
     let reasons = [
         page.power()
+            .error
+            .as_ref()
+            .map(|refused| refused.reason.clone()),
+        page.brightness()
             .error
             .as_ref()
             .map(|refused| refused.reason.clone()),
@@ -127,23 +134,54 @@ fn mode(page: &PowerPage, has_battery: bool) -> Option<impl View> {
     ))
 }
 
+fn brightness(display: &Display, alone: bool) -> impl View {
+    let percent = (display.level * 100.0).round();
+    let label = match (display.control, &display.name) {
+        (Control::Backlight, _) if alone => tr!("settings.power.brightness"),
+        (Control::Backlight, _) => tr!("settings.power.built-in-display"),
+        (Control::Ddc, Some(name)) => Label::from(name.as_str()),
+        (Control::Ddc, None) => Label::from(display.connector.as_str()),
+    };
+    let id = display.id.clone();
+    field(
+        label,
+        amount(
+            percent,
+            display.control.lowest() * 100.0..=100.0,
+            1.0,
+            format!("{percent:.0}%"),
+            move |page: &mut PowerPage, percent: f32| page.brighten(&id, percent),
+        ),
+    )
+}
+
+fn keyboard_light(keyboard: Keyboard) -> impl View {
+    let percent = (keyboard.fraction() * 100.0).round();
+    field(
+        tr!("settings.power.keyboard-light"),
+        amount(
+            keyboard.level as f32,
+            0.0..=keyboard.maximum as f32,
+            1.0,
+            format!("{percent:.0}%"),
+            PowerPage::light_keyboard,
+        ),
+    )
+}
+
 fn screen(page: &PowerPage, has_battery: bool) -> impl View {
     let minutes = span(&MINUTES);
     section(
         tr!("settings.power.screen"),
         column! {
-            page.power().brightness.map(|level| {
-                let percent = (level * 100.0).round();
-                field(
-                    tr!("settings.power.brightness"),
-                    amount(
-                        percent,
-                        1.0..=100.0,
-                        1.0,
-                        format!("{percent:.0}%"),
-                        PowerPage::brighten,
-                    ),
-                )
+            for display in &page.brightness().displays {
+                motion::unfold(
+                    (BRIGHTNESS, display.id.clone()),
+                    brightness(display, page.brightness().displays.len() == 1),
+                );
+            }
+            page.brightness().keyboard.map(|keyboard| {
+                motion::unfold(KEYBOARD_LIGHT, keyboard_light(keyboard))
             });
             Count {
                 key: SCREEN_OFF_PLUGGED,

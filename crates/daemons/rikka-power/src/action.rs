@@ -9,12 +9,6 @@ impl Action {
     pub const ALL: [Action; 3] = [Action::PowerOff, Action::Reboot, Action::Suspend];
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Operation {
-    Ask(Action),
-    Brighten,
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PowerCapabilities {
     power_off: bool,

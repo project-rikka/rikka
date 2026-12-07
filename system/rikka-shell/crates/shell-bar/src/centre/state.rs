@@ -164,11 +164,7 @@ impl Centre {
     }
 
     pub(super) fn mute(&mut self, node: u32) {
-        let sound = self.daemons().sound();
-        let Some(muted) = sound.state().node(node).map(|node| node.volume.muted()) else {
-            return;
-        };
-        sound.mute(node, !muted);
+        self.daemons().sound().toggle_mute(node);
     }
 
     pub(crate) fn connect(&mut self, device: &DeviceId, connected: bool) {

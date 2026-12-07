@@ -1893,6 +1893,106 @@
           "summary": "Locks the screen until the password is typed again"
         },
         {
+          "name": "raise-volume",
+          "default": "VolumeUp",
+          "summary": "Raises the sound output's volume by one step"
+        },
+        {
+          "name": "lower-volume",
+          "default": "VolumeDown",
+          "summary": "Lowers the sound output's volume by one step"
+        },
+        {
+          "name": "raise-volume-finely",
+          "default": "Shift+VolumeUp",
+          "summary": "Raises the sound output's volume by one percent"
+        },
+        {
+          "name": "lower-volume-finely",
+          "default": "Shift+VolumeDown",
+          "summary": "Lowers the sound output's volume by one percent"
+        },
+        {
+          "name": "toggle-mute",
+          "default": "VolumeMute",
+          "summary": "Mutes the sound output, or unmutes it"
+        },
+        {
+          "name": "toggle-microphone",
+          "default": "MicMute",
+          "summary": "Mutes the microphone, or unmutes it"
+        },
+        {
+          "name": "play-pause",
+          "default": "PlayPause",
+          "summary": "Plays or pauses the media player in use"
+        },
+        {
+          "name": "pause-media",
+          "default": "MediaPause",
+          "summary": "Pauses the media player in use"
+        },
+        {
+          "name": "stop-media",
+          "default": "MediaStop",
+          "summary": "Stops the media player in use"
+        },
+        {
+          "name": "next-track",
+          "default": "NextTrack",
+          "summary": "Skips to the next track of the media player in use"
+        },
+        {
+          "name": "previous-track",
+          "default": "PreviousTrack",
+          "summary": "Goes back to the previous track of the media player in use"
+        },
+        {
+          "name": "seek-forward",
+          "default": "FastForward",
+          "summary": "Skips ahead in what the media player in use is playing"
+        },
+        {
+          "name": "seek-backward",
+          "default": "Rewind",
+          "summary": "Skips back in what the media player in use is playing"
+        },
+        {
+          "name": "raise-brightness",
+          "default": "BrightnessUp",
+          "summary": "Brightens the display the pointer is on by one step"
+        },
+        {
+          "name": "lower-brightness",
+          "default": "BrightnessDown",
+          "summary": "Dims the display the pointer is on by one step"
+        },
+        {
+          "name": "raise-brightness-finely",
+          "default": "Shift+BrightnessUp",
+          "summary": "Brightens the display the pointer is on by one percent"
+        },
+        {
+          "name": "lower-brightness-finely",
+          "default": "Shift+BrightnessDown",
+          "summary": "Dims the display the pointer is on by one percent"
+        },
+        {
+          "name": "raise-keyboard-light",
+          "default": "KbdBrightnessUp",
+          "summary": "Brightens the keyboard's backlight by one step"
+        },
+        {
+          "name": "lower-keyboard-light",
+          "default": "KbdBrightnessDown",
+          "summary": "Dims the keyboard's backlight by one step"
+        },
+        {
+          "name": "toggle-keyboard-light",
+          "default": "KbdLight",
+          "summary": "Turns the keyboard's backlight off, or back on"
+        },
+        {
           "name": "workspace-1",
           "default": "Super+1",
           "summary": "Shows workspace 1 on the display the pointer is on"
@@ -2066,6 +2166,34 @@
           "name": "at-login",
           "default": true,
           "summary": "Whether a session started on the console begins at the lock screen"
+        }
+      ]
+    },
+    {
+      "domain": "rikka.media-keys",
+      "summary": "How far the volume and brightness keys move each press",
+      "keys": [
+        {
+          "name": "volume-step",
+          "default": 5,
+          "summary": "Percent the volume keys raise or lower the sound output per press",
+          "constraint": {
+            "range": {
+              "min": 1,
+              "max": 25
+            }
+          }
+        },
+        {
+          "name": "brightness-step",
+          "default": 5,
+          "summary": "Percent the brightness keys raise or lower the display per press",
+          "constraint": {
+            "range": {
+              "min": 1,
+              "max": 25
+            }
+          }
         }
       ]
     },

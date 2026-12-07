@@ -174,4 +174,10 @@ impl Outputs {
                 .is_some_and(|area| area.to_f64().contains(point))
         })
     }
+
+    pub(crate) fn published_at(&self, point: Point<f64, Logical>) -> Option<OutputId> {
+        self.containing(point)
+            .map(Output::id)
+            .filter(|output| self.wayland.is_published(*output))
+    }
 }

@@ -24,7 +24,7 @@ use rikka_compositor_reactor::Reactor;
 use rikka_power::LoginSession;
 use rikka_seam::Request;
 use rikka_session::profile::Profile;
-use rikka_session::shortcuts::Shortcut;
+use rikka_session::shortcuts::Activation;
 use rikka_session::{
     activation as activation_seam, display_power as display_power_seam, gestures as gestures_seam,
     lock as lock_seam, pointer as pointer_seam, shortcuts as shortcuts_seam,
@@ -53,6 +53,7 @@ use display_power::DisplayPowerService;
 use gestures::GesturesService;
 use lock::LockService;
 use pointer::PointerService;
+pub(crate) use shortcuts::Claims;
 use shortcuts::ShortcutsService;
 use switcher::SwitcherService;
 use toplevels::ToplevelsService;
@@ -68,6 +69,7 @@ pub(crate) struct Session {
     pub(crate) guarded: Guarded,
     pub(crate) slumber: Slumber,
     pub(crate) pointing: pointer::Pointing,
+    pub(crate) claims: Claims,
     desktop: Desktop,
     pub(crate) standing: SessionKind,
 }
@@ -136,15 +138,16 @@ impl Session {
             swipes,
             guarded,
             pointing,
+            claims: Claims::default(),
             slumber,
             standing,
             desktop,
         })
     }
 
-    pub(crate) fn announce(&mut self, shortcut: Shortcut) {
+    pub(crate) fn announce(&mut self, activation: &Activation) {
         self.seam.seam().client().notify(
-            Request::new(shortcuts_seam::CAPABILITY, shortcuts_seam::ACTIVATE).encode(&shortcut),
+            Request::new(shortcuts_seam::CAPABILITY, shortcuts_seam::ACTIVATE).encode(activation),
         );
     }
 }

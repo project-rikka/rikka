@@ -1,5 +1,5 @@
 use rikka_seam::Request;
-use rikka_session::shortcuts::{self, Shortcut};
+use rikka_session::shortcuts::Shortcut;
 use shell_kit::{EXIT_DURATION, Feature, OPEN, PresenceService, Shell, SurfaceDesc};
 
 use crate::replay::chooser::{CAPABILITY, Chooser, SUBJECT, SUMMARY, Shared};
@@ -25,12 +25,8 @@ impl Feature for InstantReplay {
             .on_shortcuts(|shortcut| {
                 (shortcut == Shortcut::ChooseReplay).then(|| Request::new(CAPABILITY, OPEN))
             })
-            .watch(shortcuts::CAPABILITY, |host, incoming| {
-                let saving = incoming
-                    .event()
-                    .and_then(shortcuts::activated)
-                    .is_some_and(|shortcut| shortcut == Shortcut::SaveReplay);
-                if saving {
+            .on_activations(|host, activation| {
+                if activation.shortcut == Shortcut::SaveReplay {
                     saving::save_now(host.seam().clone());
                 }
             })

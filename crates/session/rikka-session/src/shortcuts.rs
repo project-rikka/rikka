@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
 
-use rikka_seam::{Event, Version};
+use rikka_seam::{Event, SeamClient, Version};
 use rikka_settings::{Key, Schema};
 use serde::de::{Error as _, Unexpected};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::profile::Profile;
 use crate::protocol::Protocol;
 
-pub const PROTOCOL: Protocol = Protocol::new("rikka.shortcuts", Version::new(1, 0));
+pub const PROTOCOL: Protocol = Protocol::new("rikka.shortcuts", Version::new(2, 0));
 pub const CAPABILITY: &str = PROTOCOL.capability();
 pub const VERSION: Version = PROTOCOL.version();
 
@@ -18,6 +18,7 @@ pub const DOMAIN: &str = "rikka.input";
 
 pub const ACTIVATE: &str = "activate";
 pub const ACTIVATED: &str = "activated";
+pub const CLAIM: &str = "claim";
 
 pub const WORKSPACES: u8 = 10;
 
@@ -28,16 +29,24 @@ pub enum Group {
     Columns,
     Workspace,
     Desktop,
+    Hardware,
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [
+    pub const ALL: [Group; 6] = [
         Group::Session,
         Group::Window,
         Group::Columns,
         Group::Workspace,
         Group::Desktop,
+        Group::Hardware,
     ];
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Activation {
+    pub shortcut: Shortcut,
+    pub output: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -81,6 +90,26 @@ pub enum Shortcut {
     ColorPicker,
     ScanCode,
     LockScreen,
+    RaiseVolume,
+    LowerVolume,
+    RaiseVolumeFinely,
+    LowerVolumeFinely,
+    ToggleMute,
+    ToggleMicrophone,
+    PlayPause,
+    PauseMedia,
+    StopMedia,
+    NextTrack,
+    PreviousTrack,
+    SeekForward,
+    SeekBackward,
+    RaiseBrightness,
+    LowerBrightness,
+    RaiseBrightnessFinely,
+    LowerBrightnessFinely,
+    RaiseKeyboardLight,
+    LowerKeyboardLight,
+    ToggleKeyboardLight,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,7 +120,7 @@ pub struct ShortcutInfo {
     pub group: Group,
 }
 
-const NAMED: [Shortcut; 37] = [
+const NAMED: [Shortcut; 57] = [
     Shortcut::Quit,
     Shortcut::StopDesktop,
     Shortcut::SpawnTerminal,
@@ -129,6 +158,26 @@ const NAMED: [Shortcut; 37] = [
     Shortcut::ColorPicker,
     Shortcut::ScanCode,
     Shortcut::LockScreen,
+    Shortcut::RaiseVolume,
+    Shortcut::LowerVolume,
+    Shortcut::RaiseVolumeFinely,
+    Shortcut::LowerVolumeFinely,
+    Shortcut::ToggleMute,
+    Shortcut::ToggleMicrophone,
+    Shortcut::PlayPause,
+    Shortcut::PauseMedia,
+    Shortcut::StopMedia,
+    Shortcut::NextTrack,
+    Shortcut::PreviousTrack,
+    Shortcut::SeekForward,
+    Shortcut::SeekBackward,
+    Shortcut::RaiseBrightness,
+    Shortcut::LowerBrightness,
+    Shortcut::RaiseBrightnessFinely,
+    Shortcut::LowerBrightnessFinely,
+    Shortcut::RaiseKeyboardLight,
+    Shortcut::LowerKeyboardLight,
+    Shortcut::ToggleKeyboardLight,
 ];
 
 const WORKSPACE: &str = "workspace-";
@@ -192,7 +241,49 @@ impl Shortcut {
             | Self::ColorPicker
             | Self::ScanCode
             | Self::LockScreen => Group::Desktop,
+            Self::RaiseVolume
+            | Self::LowerVolume
+            | Self::RaiseVolumeFinely
+            | Self::LowerVolumeFinely
+            | Self::ToggleMute
+            | Self::ToggleMicrophone
+            | Self::PlayPause
+            | Self::PauseMedia
+            | Self::StopMedia
+            | Self::NextTrack
+            | Self::PreviousTrack
+            | Self::SeekForward
+            | Self::SeekBackward
+            | Self::RaiseBrightness
+            | Self::LowerBrightness
+            | Self::RaiseBrightnessFinely
+            | Self::LowerBrightnessFinely
+            | Self::RaiseKeyboardLight
+            | Self::LowerKeyboardLight
+            | Self::ToggleKeyboardLight => Group::Hardware,
         }
+    }
+
+    #[must_use]
+    pub fn repeats(self) -> bool {
+        matches!(
+            self,
+            Self::RaiseVolume
+                | Self::LowerVolume
+                | Self::RaiseVolumeFinely
+                | Self::LowerVolumeFinely
+                | Self::RaiseBrightness
+                | Self::LowerBrightness
+                | Self::RaiseBrightnessFinely
+                | Self::LowerBrightnessFinely
+                | Self::RaiseKeyboardLight
+                | Self::LowerKeyboardLight
+        )
+    }
+
+    #[must_use]
+    pub fn is_hardware(self) -> bool {
+        self.group() == Group::Hardware
     }
 
     #[must_use]
@@ -382,6 +473,102 @@ impl Shortcut {
                 "Super+L",
                 "Locks the screen until the password is typed again",
             ),
+            Self::RaiseVolume => (
+                "raise-volume",
+                "VolumeUp",
+                "Raises the sound output's volume by one step",
+            ),
+            Self::LowerVolume => (
+                "lower-volume",
+                "VolumeDown",
+                "Lowers the sound output's volume by one step",
+            ),
+            Self::RaiseVolumeFinely => (
+                "raise-volume-finely",
+                "Shift+VolumeUp",
+                "Raises the sound output's volume by one percent",
+            ),
+            Self::LowerVolumeFinely => (
+                "lower-volume-finely",
+                "Shift+VolumeDown",
+                "Lowers the sound output's volume by one percent",
+            ),
+            Self::ToggleMute => (
+                "toggle-mute",
+                "VolumeMute",
+                "Mutes the sound output, or unmutes it",
+            ),
+            Self::ToggleMicrophone => (
+                "toggle-microphone",
+                "MicMute",
+                "Mutes the microphone, or unmutes it",
+            ),
+            Self::PlayPause => (
+                "play-pause",
+                "PlayPause",
+                "Plays or pauses the media player in use",
+            ),
+            Self::PauseMedia => (
+                "pause-media",
+                "MediaPause",
+                "Pauses the media player in use",
+            ),
+            Self::StopMedia => ("stop-media", "MediaStop", "Stops the media player in use"),
+            Self::NextTrack => (
+                "next-track",
+                "NextTrack",
+                "Skips to the next track of the media player in use",
+            ),
+            Self::PreviousTrack => (
+                "previous-track",
+                "PreviousTrack",
+                "Goes back to the previous track of the media player in use",
+            ),
+            Self::SeekForward => (
+                "seek-forward",
+                "FastForward",
+                "Skips ahead in what the media player in use is playing",
+            ),
+            Self::SeekBackward => (
+                "seek-backward",
+                "Rewind",
+                "Skips back in what the media player in use is playing",
+            ),
+            Self::RaiseBrightness => (
+                "raise-brightness",
+                "BrightnessUp",
+                "Brightens the display the pointer is on by one step",
+            ),
+            Self::LowerBrightness => (
+                "lower-brightness",
+                "BrightnessDown",
+                "Dims the display the pointer is on by one step",
+            ),
+            Self::RaiseBrightnessFinely => (
+                "raise-brightness-finely",
+                "Shift+BrightnessUp",
+                "Brightens the display the pointer is on by one percent",
+            ),
+            Self::LowerBrightnessFinely => (
+                "lower-brightness-finely",
+                "Shift+BrightnessDown",
+                "Dims the display the pointer is on by one percent",
+            ),
+            Self::RaiseKeyboardLight => (
+                "raise-keyboard-light",
+                "KbdBrightnessUp",
+                "Brightens the keyboard's backlight by one step",
+            ),
+            Self::LowerKeyboardLight => (
+                "lower-keyboard-light",
+                "KbdBrightnessDown",
+                "Dims the keyboard's backlight by one step",
+            ),
+            Self::ToggleKeyboardLight => (
+                "toggle-keyboard-light",
+                "KbdLight",
+                "Turns the keyboard's backlight off, or back on",
+            ),
             Self::ShowWorkspace(number) => {
                 return ShortcutInfo {
                     name: Cow::Owned(format!("{WORKSPACE}{number}")),
@@ -411,7 +598,7 @@ impl Shortcut {
 
     #[must_use]
     pub fn is_published(self) -> bool {
-        self.group() == Group::Desktop
+        matches!(self.group(), Group::Desktop | Group::Hardware)
     }
 
     #[must_use]
@@ -419,7 +606,7 @@ impl Shortcut {
         profile.is_full()
             || !matches!(
                 self.group(),
-                Group::Columns | Group::Workspace | Group::Desktop
+                Group::Columns | Group::Workspace | Group::Desktop | Group::Hardware
             ) && self != Self::ToggleFloating
     }
 }
@@ -483,6 +670,10 @@ impl<'de> Deserialize<'de> for Shortcut {
 }
 
 #[must_use]
-pub fn activated(event: &Event) -> Option<Shortcut> {
+pub fn activated(event: &Event) -> Option<Activation> {
     PROTOCOL.decode_event(event, ACTIVATED)
+}
+
+pub fn claim(seam: &SeamClient, shortcuts: &[Shortcut]) {
+    PROTOCOL.notify_with(seam, CLAIM, shortcuts);
 }

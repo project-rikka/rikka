@@ -15,6 +15,7 @@ mod keys;
 mod leds;
 mod origin;
 mod pending;
+mod repeat;
 mod rules;
 mod seat_host;
 mod seats;
@@ -46,6 +47,7 @@ pub(crate) use seats::PERSON_SEAT;
 
 use crate::caret::Carets;
 use crate::settings::SessionSettings;
+use repeat::ShortcutRepeat;
 use tablet::TabletDevices;
 use wheel::Detent;
 
@@ -58,6 +60,7 @@ pub(crate) struct Input {
     pub(crate) grabs: Grabs,
     pub(crate) restrictions: PointerRestrictions,
     pub(crate) actions: Vec<KeyAction>,
+    repeat: Option<ShortcutRepeat>,
     pub(crate) caret: Carets,
     pub(crate) popups: InputPopups,
     leds: Leds,
@@ -76,6 +79,7 @@ impl Input {
             grabs: Grabs::default(),
             restrictions: PointerRestrictions::empty(),
             actions: Vec::new(),
+            repeat: None,
             caret: Carets::default(),
             popups: InputPopups::default(),
             leds: Leds::empty(),

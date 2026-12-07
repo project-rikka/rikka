@@ -1,6 +1,6 @@
 use futures_util::Stream;
 
-use crate::action::{Action, Operation, PowerCapabilities};
+use crate::action::{Action, PowerCapabilities};
 use crate::event::Event;
 use crate::logind::Logind;
 use crate::request::Request;
@@ -9,14 +9,13 @@ use rikka_bus::{Apply, Monitor, Refused, Refusing, Service};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
     pub capabilities: PowerCapabilities,
-    pub brightness: Option<f32>,
-    pub error: Option<Refused<Operation>>,
+    pub error: Option<Refused<Action>>,
 }
 
 impl Refusing for State {
-    type Action = Operation;
+    type Action = Action;
 
-    fn refused(&mut self) -> &mut Option<Refused<Operation>> {
+    fn refused(&mut self) -> &mut Option<Refused<Action>> {
         &mut self.error
     }
 }
@@ -24,17 +23,8 @@ impl Refusing for State {
 impl Apply<Event> for State {
     fn apply(&mut self, event: Event) -> bool {
         match event {
-            Event::Started {
-                capabilities,
-                brightness,
-            } => {
-                let moved = self.capabilities != capabilities || self.brightness != brightness;
-                self.capabilities = capabilities;
-                self.brightness = brightness;
-                moved
-            }
-            Event::Brightness(brightness) => self.brightness.apply(brightness),
-            Event::Answered { operation, error } => self.answer(operation, error),
+            Event::Started(capabilities) => self.capabilities.apply(capabilities),
+            Event::Answered { action, error } => self.answer(action, error),
         }
     }
 }
@@ -59,17 +49,5 @@ impl Power {
 
     pub fn ask(&self, action: Action) {
         self.0.attempt(Request::Ask(action));
-    }
-
-    pub fn brighten(&self, level: f32) {
-        self.0.edit(|state| {
-            let target = state.brightness.map(|_| level.clamp(0.0, 1.0));
-            state.brightness.apply(target)
-        });
-        self.0.attempt(Request::Brighten(level));
-    }
-
-    pub fn reread(&self) {
-        self.0.request(Request::Reread);
     }
 }

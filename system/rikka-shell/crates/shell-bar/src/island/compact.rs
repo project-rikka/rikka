@@ -19,6 +19,7 @@ use crate::island::face::{self, Face, face};
 use crate::island::live::{self, Live};
 use crate::island::notice::{Tone, sensor_symbol, sensor_tone};
 use crate::island::pill::{self, bubble, pill};
+use crate::island::readout;
 use crate::island::state::Island;
 use crate::tasks::{TaskList, task_list};
 
@@ -115,13 +116,17 @@ fn flank(axis: Axis) -> f32 {
     }
 }
 
-pub(crate) fn compact(island: &Island, live_activities: &[Live], seated: bool) -> Face {
+pub(crate) fn compact(island: &Island, live_activities: &[Live], shown: bool) -> Face {
     let axis = island.dock().axis();
     let lead = live_activities.first();
     let mode = Mode::of(island);
+    let (before, after) = match island.readout() {
+        Some(_) => readout::insets(axis),
+        None => (mode.lead_inset(lead), mode.trail_inset(lead)),
+    };
     let main = pill(
         content(island, lead, mode, axis),
-        axis::inset(axis, mode.lead_inset(lead), mode.trail_inset(lead)),
+        axis::inset(axis, before, after),
         axis,
     );
     let main = container(main)
@@ -155,14 +160,14 @@ pub(crate) fn compact(island: &Island, live_activities: &[Live], seated: bool) -
         .chain(std::iter::once(main))
         .chain(bubbles)
         .collect();
-    face(children, seated, axis)
+    face(children, shown, axis)
 }
 
 fn content(island: &Island, lead: Option<&Live>, mode: Mode, axis: Axis) -> Element {
     let tasks = island.tasks();
-    let shown = match mode {
-        Mode::Idle => &[][..],
-        Mode::Tasks => tasks.shown(),
+    let shown = match (mode, island.readout()) {
+        (Mode::Tasks, None) => tasks.shown(),
+        (Mode::Idle, _) | (_, Some(_)) => &[][..],
     };
     let list = task_list(
         TaskList {
@@ -175,6 +180,9 @@ fn content(island: &Island, lead: Option<&Live>, mode: Mode, axis: Axis) -> Elem
         Island::touched,
     )
     .keyed(LIST);
+    if let Some(shown) = island.readout() {
+        return readout::line(island, shown, axis, list);
+    }
     let leading =
         lead.map(|live| {
             glide(

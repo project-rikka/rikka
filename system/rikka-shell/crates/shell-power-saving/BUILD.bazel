@@ -13,6 +13,7 @@ rikka_library(
         "//crates/session/rikka-seam",
         "//crates/session/rikka-session",
         "//crates/session/rikka-settings",
+        "//system/rikka-shell/crates/shell-feeds",
         "//system/rikka-shell/crates/shell-kit",
         "@crates//:futures-util",
         "@crates//:tracing",

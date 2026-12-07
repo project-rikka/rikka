@@ -1,5 +1,5 @@
 use rikka_compositor_scrolling::{Direction, Side};
-use rikka_session::shortcuts::Shortcut;
+use rikka_session::shortcuts::{Activation, Shortcut};
 use rikka_xdg::Terminals;
 
 use super::KeyAction;
@@ -136,7 +136,35 @@ impl InputCtx<'_> {
             | Shortcut::TranslateRegion
             | Shortcut::ColorPicker
             | Shortcut::ScanCode
-            | Shortcut::LockScreen => self.session.announce(shortcut),
+            | Shortcut::LockScreen
+            | Shortcut::RaiseVolume
+            | Shortcut::LowerVolume
+            | Shortcut::RaiseVolumeFinely
+            | Shortcut::LowerVolumeFinely
+            | Shortcut::ToggleMute
+            | Shortcut::ToggleMicrophone
+            | Shortcut::PlayPause
+            | Shortcut::PauseMedia
+            | Shortcut::StopMedia
+            | Shortcut::NextTrack
+            | Shortcut::PreviousTrack
+            | Shortcut::SeekForward
+            | Shortcut::SeekBackward
+            | Shortcut::RaiseBrightness
+            | Shortcut::LowerBrightness
+            | Shortcut::RaiseBrightnessFinely
+            | Shortcut::LowerBrightnessFinely
+            | Shortcut::RaiseKeyboardLight
+            | Shortcut::LowerKeyboardLight
+            | Shortcut::ToggleKeyboardLight => {
+                let output = self.pointed_output();
+                self.session.announce(&Activation { shortcut, output });
+            }
         }
+    }
+
+    fn pointed_output(&self) -> Option<String> {
+        let output = self.outputs.published_at(self.cursor.position())?;
+        self.outputs.wayland().name(output).map(str::to_owned)
     }
 }

@@ -15,10 +15,7 @@ impl Compositor {
         let (windows, outputs, at) = (&self.windows, &self.outputs, self.cursor.position());
         let announcing = swipes.is_some();
         let outcome = self.input.swiping.handle(gesture, || {
-            let published = outputs
-                .containing(at)
-                .map(|output| output.id())
-                .filter(|output| outputs.wayland().is_published(*output));
+            let published = outputs.published_at(at);
             let sideways_kept = published.is_some_and(|output| overviewed(windows, output));
             Pointed {
                 announcing,

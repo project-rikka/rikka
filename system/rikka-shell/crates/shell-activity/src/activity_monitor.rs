@@ -4,9 +4,9 @@ use std::pin::Pin;
 use futures_util::{Stream, StreamExt};
 use rikka_battery::Battery;
 use rikka_bluetooth::Bluetooth;
+use rikka_brightness::Brightness;
 use rikka_mpris::Players;
 use rikka_network::Network;
-use rikka_power::Power;
 use rikka_power_profiles::PowerProfiles;
 use rikka_privacy::Privacy;
 use rikka_sound::Sound;
@@ -25,7 +25,7 @@ pub struct Sources {
     pub sound: Sound,
     pub battery: Battery,
     pub bluetooth: Bluetooth,
-    pub power: Power,
+    pub brightness: Brightness,
     pub network: Network,
     pub profiles: PowerProfiles,
     pub media: Players,
@@ -36,7 +36,7 @@ enum Update {
     Sound(rikka_sound::Snapshot),
     Battery(rikka_battery::State),
     Bluetooth(rikka_bluetooth::State),
-    Power(rikka_power::State),
+    Brightness(rikka_brightness::State),
     Network(rikka_network::State),
     Profiles(rikka_power_profiles::State),
     Media(rikka_mpris::State),
@@ -136,7 +136,7 @@ async fn monitor(
         sources.sound.changes().map(Update::Sound).boxed(),
         sources.battery.changes().map(Update::Battery).boxed(),
         sources.bluetooth.changes().map(Update::Bluetooth).boxed(),
-        sources.power.changes().map(Update::Power).boxed(),
+        sources.brightness.changes().map(Update::Brightness).boxed(),
         sources.network.changes().map(Update::Network).boxed(),
         sources.profiles.changes().map(Update::Profiles).boxed(),
         sources.media.changes().map(Update::Media).boxed(),
@@ -153,7 +153,7 @@ async fn monitor(
     tracker.sound(&sources.sound.state());
     tracker.battery(sources.battery.state());
     tracker.bluetooth(&sources.bluetooth.state());
-    tracker.power(&sources.power.state());
+    tracker.brightness(&sources.brightness.state());
     tracker.network(&sources.network.state());
     tracker.profiles(&sources.profiles.state());
     tracker.media(sources.media.state());
@@ -165,7 +165,7 @@ async fn monitor(
             Update::Shutdown => return,
             Update::Sound(graph) => (tracker.sound(&graph), false),
             Update::Bluetooth(state) => (tracker.bluetooth(&state), false),
-            Update::Power(state) => (tracker.power(&state), false),
+            Update::Brightness(state) => (tracker.brightness(&state), false),
             Update::Network(state) => (tracker.network(&state), false),
             Update::Profiles(state) => (tracker.profiles(&state), false),
             Update::Battery(state) => (tracker.battery(state), true),

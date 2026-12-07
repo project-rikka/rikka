@@ -9,6 +9,7 @@ rikka_library(
     deps = [
         "//crates/daemons/rikka-battery",
         "//crates/daemons/rikka-bluetooth",
+        "//crates/daemons/rikka-brightness",
         "//crates/daemons/rikka-mpris",
         "//crates/daemons/rikka-network",
         "//crates/daemons/rikka-power",
@@ -17,6 +18,7 @@ rikka_library(
         "//crates/daemons/rikka-sound",
         "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-net",
+        "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-worker",
         "//crates/graphics/rikka-theme",

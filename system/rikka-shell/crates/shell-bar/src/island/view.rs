@@ -9,14 +9,15 @@ use crate::island::state::Island;
 pub(crate) fn island(island: &Island) -> Element {
     let live_activities = island.live_activities();
     let rest = cover_target(island, &live_activities);
-    let seated = island.peek().is_none() && !island.is_open();
+    let shown = island.peek().is_none() && !island.is_open();
+    let seated = shown && island.readout().is_none();
     let (card, open) = match details(island, &live_activities) {
         Some(Details { card, cover_target }) => (Some(card), cover_target),
         None => (None, None),
     };
     body(
         island.dock(),
-        compact(island, &live_activities, seated),
+        compact(island, &live_activities, shown),
         card,
         CoverTransition::new(rest, open, seated),
         Island::hover,

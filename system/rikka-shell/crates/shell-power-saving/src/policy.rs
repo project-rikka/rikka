@@ -1,13 +1,14 @@
 use std::time::Duration;
 
-use rikka_battery::{Battery, Warning};
-use rikka_power::{Action, Power};
+use rikka_battery::Warning;
+use rikka_power::Action;
 use rikka_power_profiles::{PowerProfiles, Profile};
 use rikka_session::display_power;
 use rikka_settings::session::power::{
     DIM_DEFAULT, SAVER_ON_LOW_BATTERY_DEFAULT, SCREEN_OFF_BATTERY_DEFAULT,
     SCREEN_OFF_PLUGGED_DEFAULT, SUSPEND_BATTERY_DEFAULT, SUSPEND_PLUGGED_DEFAULT,
 };
+use shell_feeds::Daemons;
 use shell_kit::{Idle, Slot, idle_minutes};
 
 const DIM_LEAD: Duration = Duration::from_secs(30);
@@ -39,21 +40,15 @@ struct Timers {
 pub(super) struct Policy {
     chosen: Chosen,
     on_battery: bool,
-    undimmed: Option<f32>,
+    undimmed: Option<(String, f32)>,
     saver_replaced: Option<Profile>,
     timers: Timers,
-    power: Power,
-    battery: Battery,
+    daemons: Daemons,
     profiles: PowerProfiles,
 }
 
 impl Policy {
-    pub(super) fn new(
-        idles: [Idle; 3],
-        power: Power,
-        battery: Battery,
-        profiles: PowerProfiles,
-    ) -> Policy {
+    pub(super) fn new(idles: [Idle; 3], daemons: Daemons, profiles: PowerProfiles) -> Policy {
         let [dim, screen_off, suspend] = idles;
         let mut policy = Policy {
             chosen: Chosen {
@@ -76,8 +71,7 @@ impl Policy {
                 screen_off,
                 suspend,
             },
-            power,
-            battery,
+            daemons,
             profiles,
         };
         policy.review();
@@ -105,7 +99,7 @@ impl Policy {
     }
 
     pub(super) fn review(&mut self) {
-        let state = self.battery.state();
+        let state = self.daemons.battery().state();
         let moved = self.on_battery != state.on_battery;
         self.on_battery = state.on_battery;
         if moved {
@@ -165,23 +159,25 @@ impl Policy {
     }
 
     fn dim(&mut self) {
-        let Some(level) = self.power.state().brightness else {
+        let brightness = self.daemons.brightness();
+        let Some(panel) = brightness.state().panel().cloned() else {
             return;
         };
-        self.undimmed = Some(level);
-        self.power.brighten(level * DIMMED);
+        brightness.set(&panel.id, panel.level * DIMMED);
+        self.undimmed = Some((panel.id, panel.level));
     }
 
     fn undim(&mut self) {
-        if let Some(level) = self.undimmed.take() {
-            self.power.brighten(level);
+        if let Some((id, level)) = self.undimmed.take() {
+            self.daemons.brightness().set(&id, level);
         }
     }
 
     fn suspend(&self) {
-        if self.power.state().capabilities.allows(Action::Suspend) {
+        let power = self.daemons.power();
+        if power.state().capabilities.allows(Action::Suspend) {
             tracing::info!("idle; suspending");
-            self.power.ask(Action::Suspend);
+            power.ask(Action::Suspend);
         }
     }
 }

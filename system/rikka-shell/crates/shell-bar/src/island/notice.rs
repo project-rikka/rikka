@@ -24,7 +24,11 @@ pub(crate) struct Notice {
 #[must_use]
 pub(super) fn shows_notice(activity_event: &ActivityEvent) -> bool {
     match activity_event {
-        ActivityEvent::Playback { .. } => false,
+        ActivityEvent::Playback { .. }
+        | ActivityEvent::Volume { .. }
+        | ActivityEvent::Microphone { .. }
+        | ActivityEvent::Brightness { .. }
+        | ActivityEvent::KeyboardLight { .. } => false,
         ActivityEvent::Sensor { active, .. } => *active,
         _ => true,
     }
@@ -59,31 +63,9 @@ impl Notice {
     #[must_use]
     pub(super) fn from_event(activity_event: &ActivityEvent) -> Option<Notice> {
         Some(match activity_event {
-            ActivityEvent::Volume {
-                output,
-                level,
-                muted,
-            } => Notice::new(
-                symbols::loudness(*level, *muted),
-                Label::from(output.as_str()),
-            )
-            .level(if *muted { 0.0 } else { *level }),
-            ActivityEvent::Brightness { level } => Notice::new(
-                MaterialSymbol::BRIGHTNESS_MEDIUM,
-                tr!("shell.island.brightness"),
-            )
-            .level(*level),
             ActivityEvent::Output { title, .. } => {
                 Notice::new(MaterialSymbol::HEADPHONES, Label::from(title.as_str()))
                     .detail(tr!("shell.island.playing-through"))
-            }
-            ActivityEvent::Microphone { muted: true } => Notice::new(
-                MaterialSymbol::MIC_OFF,
-                tr!("shell.island.microphone-muted"),
-            )
-            .tone(Tone::Warning),
-            ActivityEvent::Microphone { muted: false } => {
-                Notice::new(MaterialSymbol::MIC, tr!("shell.island.microphone-live"))
             }
             ActivityEvent::Charger { plugged, charge } => {
                 let notice = match plugged {
@@ -164,7 +146,12 @@ impl Notice {
                 false => Notice::new(MaterialSymbol::VPN_KEY, tr!("shell.island.vpn-off"))
                     .detail(Label::from(name.as_str())),
             },
-            ActivityEvent::Track { .. } | ActivityEvent::Playback { .. } => return None,
+            ActivityEvent::Track { .. }
+            | ActivityEvent::Playback { .. }
+            | ActivityEvent::Volume { .. }
+            | ActivityEvent::Microphone { .. }
+            | ActivityEvent::Brightness { .. }
+            | ActivityEvent::KeyboardLight { .. } => return None,
         })
     }
 }

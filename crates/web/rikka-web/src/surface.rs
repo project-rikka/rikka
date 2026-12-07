@@ -751,6 +751,22 @@ fn dom_key(key: Key) -> String {
         Key::Undo => "Undo",
         Key::Redo => "Redo",
         Key::Find => "Find",
+        Key::AudioVolumeUp => "AudioVolumeUp",
+        Key::AudioVolumeDown => "AudioVolumeDown",
+        Key::AudioVolumeMute => "AudioVolumeMute",
+        Key::MicrophoneVolumeMute => "MicrophoneVolumeMute",
+        Key::MediaPlayPause => "MediaPlayPause",
+        Key::MediaPause => "MediaPause",
+        Key::MediaStop => "MediaStop",
+        Key::MediaTrackNext => "MediaTrackNext",
+        Key::MediaTrackPrevious => "MediaTrackPrevious",
+        Key::MediaFastForward => "MediaFastForward",
+        Key::MediaRewind => "MediaRewind",
+        Key::BrightnessUp => "BrightnessUp",
+        Key::BrightnessDown => "BrightnessDown",
+        Key::KeyboardBrightnessUp | Key::KeyboardBrightnessDown | Key::KeyboardBrightnessToggle => {
+            "Unidentified"
+        }
         Key::Convert => "Convert",
         Key::NonConvert => "NonConvert",
         Key::ZenkakuHankaku => "ZenkakuHankaku",

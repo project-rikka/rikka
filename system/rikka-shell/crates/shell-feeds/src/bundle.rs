@@ -7,6 +7,7 @@ use shell_kit::{Shell, WallClock};
 
 use crate::audio_spectrum::AudioSpectrum;
 use crate::daemons::Daemons;
+use crate::osd::Osd;
 use crate::scale::Scale;
 use crate::services::Services;
 
@@ -16,6 +17,7 @@ pub struct Feeds {
     pub audio_spectrum: AudioSpectrum,
     pub scale: Scale,
     pub wall: WallClock,
+    pub osd: Osd,
 }
 
 #[derive(Debug, Default)]
@@ -43,6 +45,7 @@ impl Feeds {
             audio_spectrum: AudioSpectrum::default(),
             scale: Scale::default(),
             wall: shell.wall(),
+            osd: Osd::default(),
         };
 
         let whereabouts = Rc::new(RefCell::new(whereabouts));

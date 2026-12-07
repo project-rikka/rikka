@@ -379,7 +379,6 @@ up-hours = "{hours}小时{minutes}分"
 [shell.island]
 date = "{month}月{day}日 {weekday}"
 long-date = "{month}月{day}日 {weekday}"
-brightness = "亮度"
 playing-through = "正在通过此设备播放"
 microphone-muted = "麦克风已静音"
 microphone-live = "麦克风已开启"

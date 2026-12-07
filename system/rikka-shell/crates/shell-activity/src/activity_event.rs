@@ -19,6 +19,9 @@ pub enum ActivityEvent {
         muted: bool,
     },
     Brightness {
+        display: rikka_brightness::Display,
+    },
+    KeyboardLight {
         level: f32,
     },
     Charger {

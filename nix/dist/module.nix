@@ -211,6 +211,12 @@ in
         services.displayManager.sessionPackages = [ base ];
 
         hardware.graphics.enable = lib.mkDefault true;
+        boot.kernelModules = [ "i2c-dev" ];
+        services.udev.packages = [
+          (pkgs.writeTextDir "lib/udev/rules.d/70-rikka-ddc.rules" ''
+            SUBSYSTEM=="i2c-dev", KERNEL=="i2c-[0-9]*", ATTRS{class}=="0x03*", TAG+="uaccess"
+          '')
+        ];
         programs.xwayland.enable = lib.mkDefault true;
         programs.dconf.enable = lib.mkDefault true;
         xdg.icons.fallbackCursorThemes = lib.mkDefault [ "Adwaita" ];

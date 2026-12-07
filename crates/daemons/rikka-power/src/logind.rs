@@ -1,19 +1,17 @@
 use zbus::blocking::Connection;
 
-use crate::action::{Action, Operation, PowerCapabilities, permits};
-use crate::backlight::Backlight;
+use crate::action::{Action, PowerCapabilities, permits};
 use crate::error::{Error, Result};
 use crate::event::Event;
 use crate::request::Request;
 use crate::state::State;
 use std::convert::Infallible;
 
-use rikka_bus::login::{ManagerProxy, current_session};
+use rikka_bus::login::ManagerProxy;
 use rikka_bus::{DaemonError, EventSink, Handler, Notifier, StartError};
 
 pub(crate) struct Logind {
     manager: ManagerProxy<'static>,
-    backlight: Option<Backlight>,
 }
 
 impl Handler for Logind {
@@ -32,41 +30,21 @@ impl Handler for Logind {
         report: &EventSink<Event>,
     ) -> Result<Logind, StartError> {
         let logind = open()?;
-        report.emit(Event::Started {
-            capabilities: logind.capabilities(),
-            brightness: logind.brightness(),
-        });
+        report.emit(Event::Started(logind.capabilities()));
         Ok(logind)
     }
 
     fn handle_request(&mut self, request: Request, report: &EventSink<Event>) {
         match request {
             Request::Ask(action) => report.emit(Event::Answered {
-                operation: Operation::Ask(action),
+                action,
                 error: failure(self.ask(action)),
             }),
-            Request::Brighten(level) => {
-                let Some(backlight) = &self.backlight else {
-                    return;
-                };
-                report.emit(Event::Answered {
-                    operation: Operation::Brighten,
-                    error: failure(backlight.set_level(level)),
-                });
-            }
-            Request::Reread => report.emit(Event::Brightness(self.brightness())),
         }
     }
 
     fn handle_notice(&mut self, stir: Infallible, _report: &EventSink<Event>) {
         match stir {}
-    }
-
-    fn replaces(pending: &Request, next: &Request) -> bool {
-        matches!(
-            (pending, next),
-            (Request::Brighten(_), Request::Brighten(_))
-        )
     }
 }
 
@@ -101,23 +79,12 @@ impl Logind {
         }?;
         Ok(())
     }
-
-    fn brightness(&self) -> Option<f32> {
-        self.backlight
-            .as_ref()?
-            .level()
-            .inspect_err(|error| tracing::debug!(%error, "failed to read backlight"))
-            .ok()
-    }
 }
 
 fn open() -> Result<Logind> {
     let connection = Connection::system().map_err(Error::unreachable)?;
     let manager = ManagerProxy::new(&connection).map_err(Error::unreachable)?;
-    let session =
-        current_session(&manager).map_err(|error| Error::Sessionless(error.to_string()))?;
-    let backlight = Backlight::found(&connection, session);
-    Ok(Logind { manager, backlight })
+    Ok(Logind { manager })
 }
 
 fn failure(done: Result<()>) -> Option<String> {

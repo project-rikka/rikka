@@ -8,6 +8,7 @@ pub mod emoji;
 pub mod ime;
 pub mod language;
 pub mod lock;
+pub mod media_keys;
 pub mod network;
 pub mod notifications;
 pub mod pointer;
@@ -31,6 +32,7 @@ pub fn catalog() -> Catalog {
         ime::schema(),
         language::schema(),
         lock::schema(),
+        media_keys::schema(),
         network::schema(),
         notifications::schema(),
         pointer::schema(),

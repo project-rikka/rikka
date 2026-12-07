@@ -58,6 +58,7 @@ impl Bar {
     pub(crate) fn start(&mut self) {
         let daemons = &self.shared.daemons;
         stream(daemons.sound().changes().map(|_| ()), moved);
+        stream(daemons.brightness().changes().map(|_| ()), moved);
         stream(daemons.network().changes().map(|_| ()), moved);
         stream(daemons.battery().main_changes().map(|_| ()), moved);
         stream(self.shared.tray.changes().map(|_| ()), moved);
@@ -117,31 +118,16 @@ impl Bar {
 
     pub(crate) fn nudge_volume(&mut self, detents: f32) {
         let sound = self.shared.daemons.sound();
-        let Some((node, volume)) = sound
-            .state()
-            .sink()
-            .map(|sink| (sink.id, sink.volume.clone()))
-        else {
-            return;
-        };
-        let level = volume.level();
-        let steps = (level / VOLUME_STEP).round() + detents;
-        sound.set_level(node, (steps * VOLUME_STEP).clamp(0.0, level.max(1.0)));
-        if detents > 0.0 && volume.muted() {
-            sound.mute(node, false);
+        if let Some(node) = sound.read(|graph| graph.sink().map(|sink| sink.id)) {
+            sound.step(node, detents, VOLUME_STEP);
         }
     }
 
     pub(crate) fn toggle_mute(&mut self) {
         let sound = self.shared.daemons.sound();
-        let Some((node, muted)) = sound
-            .state()
-            .sink()
-            .map(|sink| (sink.id, sink.volume.muted()))
-        else {
-            return;
-        };
-        sound.mute(node, !muted);
+        if let Some(node) = sound.read(|graph| graph.sink().map(|sink| sink.id)) {
+            sound.toggle_mute(node);
+        }
     }
 
     pub(crate) fn unfold(&mut self, chevron: Rect) {

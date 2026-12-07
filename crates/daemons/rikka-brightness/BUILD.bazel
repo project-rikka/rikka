@@ -1,0 +1,26 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "rikka-brightness",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//visibility:public",
+    ],
+    deps = [
+        "//crates/daemons/rikka-bus",
+        "//crates/desktop/rikka-ddc",
+        "//crates/foundation/rikka-worker",
+        "@crates//:futures-util",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+        "@crates//:udev",
+        "@crates//:zbus",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":rikka-brightness",
+    ],
+)

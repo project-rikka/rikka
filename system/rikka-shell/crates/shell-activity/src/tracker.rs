@@ -73,7 +73,8 @@ pub(super) struct ActivityTracker {
     sound: Option<SoundState>,
     battery: Option<rikka_battery::State>,
     bluetooth: Option<Vec<rikka_bluetooth::Device>>,
-    brightness: Option<Option<f32>>,
+    displays: Option<Vec<rikka_brightness::Display>>,
+    keyboard: Option<Option<rikka_brightness::Keyboard>>,
     profile: Option<Option<rikka_power_profiles::Profile>>,
     media: Option<rikka_mpris::State>,
     privacy: Option<rikka_privacy::State>,
@@ -138,16 +139,31 @@ impl ActivityTracker {
             .collect()
     }
 
-    pub(super) fn power(&mut self, now: &rikka_power::State) -> Vec<ActivityEvent> {
-        let Some(previous) = self.brightness.replace(now.brightness) else {
-            return Vec::new();
-        };
-        match (previous, now.brightness) {
-            (Some(was), Some(is)) if (was - is).abs() > NUDGE => {
-                vec![ActivityEvent::Brightness { level: is }]
-            }
-            _ => Vec::new(),
+    pub(super) fn brightness(&mut self, now: &rikka_brightness::State) -> Vec<ActivityEvent> {
+        let displays = self.displays.replace(now.displays.clone());
+        let keyboard = self.keyboard.replace(now.keyboard);
+        let mut activity_events: Vec<ActivityEvent> = displays
+            .iter()
+            .flat_map(|previous| {
+                now.displays.iter().filter(|display| {
+                    previous.iter().any(|was| {
+                        was.id == display.id && (was.level - display.level).abs() > NUDGE
+                    })
+                })
+            })
+            .map(|display| ActivityEvent::Brightness {
+                display: display.clone(),
+            })
+            .collect();
+        if let Some(Some(was)) = keyboard
+            && let Some(is) = now.keyboard
+            && was.level != is.level
+        {
+            activity_events.push(ActivityEvent::KeyboardLight {
+                level: is.fraction(),
+            });
         }
+        activity_events
     }
 
     pub(super) fn profiles(&mut self, now: &rikka_power_profiles::State) -> Vec<ActivityEvent> {

@@ -3,6 +3,7 @@ mod common;
 mod decorations;
 mod desktop;
 mod frames;
+mod hardware_keys;
 mod input;
 mod output_capture;
 mod sandbox;

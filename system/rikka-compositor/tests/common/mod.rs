@@ -65,6 +65,10 @@ impl Harness {
         Self::start(extent, Profile::Simple, settings, true, None)
     }
 
+    pub(crate) fn full_starting_locked(extent: Extent) -> Self {
+        Self::start(extent, Profile::Full, &[], true, None)
+    }
+
     pub(crate) fn supervising(extent: Extent, shell: &str) -> Self {
         Self::start(extent, Profile::Simple, &[], false, Some(shell))
     }

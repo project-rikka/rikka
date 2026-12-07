@@ -34,7 +34,7 @@ pub(crate) fn view(keyboard: &Keyboard, pending: &Pending) -> impl View {
             keyboard.pane().index(),
             match keyboard.pane() {
                 Pane::Input => input(keyboard, pending).build(),
-                Pane::Shortcuts => shortcuts::view(keyboard.shortcuts()).build(),
+                Pane::Shortcuts => shortcuts::view(keyboard.shortcuts(), keyboard.steps()).build(),
             },
         )
         .fill_width();

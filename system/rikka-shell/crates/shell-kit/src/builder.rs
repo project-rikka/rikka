@@ -2,7 +2,7 @@ use std::sync::mpsc::Receiver;
 
 use rikka_clipboard::Clipboard;
 use rikka_seam::{Call, CapabilityId, Delivery, Request, Seam, SeamClient, Service};
-use rikka_session::shortcuts::{self, Shortcut};
+use rikka_session::shortcuts::{self, Activation, Shortcut};
 use rikka_settings::Schema;
 use rikka_settings::seam::Settings;
 use rikka_theme::Theme;
@@ -163,13 +163,17 @@ impl Shell {
     }
 
     pub fn on_shortcuts(self, request_for: impl Fn(Shortcut) -> Option<Request> + 'static) -> Self {
-        self.watch(shortcuts::CAPABILITY, move |host, incoming| {
-            if let Some(request) = incoming
-                .event()
-                .and_then(shortcuts::activated)
-                .and_then(&request_for)
-            {
+        self.on_activations(move |host, activation| {
+            if let Some(request) = request_for(activation.shortcut) {
                 host.seam().notify(request);
+            }
+        })
+    }
+
+    pub fn on_activations(self, act: impl Fn(&mut Host, Activation) + 'static) -> Self {
+        self.watch(shortcuts::CAPABILITY, move |host, incoming| {
+            if let Some(activation) = incoming.event().and_then(shortcuts::activated) {
+                act(host, activation);
             }
         })
     }
