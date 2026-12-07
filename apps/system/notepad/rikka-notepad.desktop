@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Notepad
+Name[ja]=メモ帳
+Name[zh_CN]=记事本
+GenericName=Text Editor
+GenericName[ja]=テキストエディター
+GenericName[zh_CN]=文本编辑器
+Comment=Jot down, paste and keep plain text
+Comment[ja]=テキストを書き留めたり、貼り付けて残したりします
+Comment[zh_CN]=记下、粘贴并保存纯文本
+Exec=rikka-notepad %U
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;
+Keywords=notepad;note;memo;text;editor;txt;
+Keywords[ja]=メモ帳;メモ;ノート;テキスト;エディター;
+Keywords[zh_CN]=记事本;笔记;备忘;文本;编辑器;
+StartupNotify=true
+MimeType=text/plain;text/markdown;text/csv;text/tab-separated-values;text/xml;text/css;text/javascript;text/rust;text/x-csrc;text/x-chdr;text/x-c++src;text/x-c++hdr;text/x-python;text/x-java;text/x-go;text/x-shellscript;text/x-log;application/json;application/xml;application/toml;application/yaml;application/x-shellscript;

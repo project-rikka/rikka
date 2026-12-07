@@ -4,7 +4,7 @@ mod gutter;
 use std::ops::RangeInclusive;
 
 use rikka_text::{Family, Wrap};
-use rikka_types::{Color, CursorShape, Key, Modifiers, Point, Rect, Size};
+use rikka_types::{Color, CursorShape, Key, Modifiers, Point, Rect, Size, ZoomTravel};
 
 use crate::text::editing::{Editing, EditingState, Options, Room, TAB_WIDTH};
 use rikka_ui::scroll::Place;
@@ -33,10 +33,12 @@ pub struct TextEditor {
     edits: Edits,
     fits_text: Option<RangeInclusive<f32>>,
     autofocus: bool,
+    claims_focus: bool,
     color: Option<Color>,
     font_size: Option<f32>,
     line_height: Option<f32>,
     family: Option<Family>,
+    on_zoom: Action<(i32,)>,
     #[style]
     style: Style,
 }
@@ -48,10 +50,12 @@ pub fn text_editor(document: &TextDocument) -> TextEditor {
         edits: Edits::default(),
         fits_text: None,
         autofocus: false,
+        claims_focus: false,
         color: None,
         font_size: None,
         line_height: None,
         family: None,
+        on_zoom: Action::default(),
         style: Style {
             default_grow: Some(1.0),
             ..Style::default()
@@ -166,6 +170,16 @@ impl TextEditor {
         self
     }
 
+    pub fn claims_focus(mut self, claims_focus: bool) -> Self {
+        self.claims_focus = claims_focus;
+        self
+    }
+
+    pub fn on_zoom<Marker>(mut self, on_zoom: impl IntoHandler<(i32,), (), Marker>) -> Self {
+        self.on_zoom = Action::new(on_zoom);
+        self
+    }
+
     fn editable(&self) -> bool {
         self.editing.editable()
     }
@@ -252,6 +266,7 @@ pub struct TextEditorState {
     pub(crate) numbers: Numbers,
     pub(crate) template: Option<TextRun>,
     pub(crate) refused: Option<(u32, u32)>,
+    zoom_travel: ZoomTravel,
 }
 
 impl Widget for TextEditor {
@@ -290,6 +305,7 @@ impl Widget for TextEditor {
             | Behavior::TRACKS_HOVER
             | Behavior::FOCUSABLE
             | Behavior::AUTOFOCUS.when(self.autofocus)
+            | Behavior::TAKES_FOCUS.when(self.claims_focus)
             | Behavior::TAKES_TAB.when(self.editable())
     }
 
@@ -312,6 +328,19 @@ impl Widget for TextEditor {
     }
 
     fn event(&self, state: &mut TextEditorState, event: &Event, ctx: &mut EventCtx<'_>) {
+        if let Event::Scroll {
+            delta, modifiers, ..
+        } = event
+            && modifiers.control
+            && self.on_zoom.is_set()
+        {
+            ctx.set_handled();
+            let steps = state.zoom_travel.steps(*delta);
+            if steps != 0 {
+                ctx.act(&self.on_zoom, (steps,));
+            }
+            return;
+        }
         let revision = self.editing.document.revision();
         self.editing.event(&mut state.editing, event, ctx);
         if self.fits_text.is_some() && self.editing.document.revision() != revision {
@@ -339,6 +368,7 @@ impl Widget for TextEditor {
             && self.edits == other.edits
             && self.fits_text == other.fits_text
             && self.autofocus == other.autofocus
+            && self.claims_focus == other.claims_focus
             && self.color == other.color
             && self.font_size == other.font_size
             && self.line_height == other.line_height

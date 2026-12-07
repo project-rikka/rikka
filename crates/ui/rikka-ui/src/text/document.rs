@@ -1,4 +1,4 @@
-use std::cell::{Ref, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -13,6 +13,7 @@ pub struct TextDocument(Rc<Shared>);
 struct Shared {
     content: RefCell<Content>,
     observers: Observers,
+    reveals: Cell<u64>,
 }
 
 impl TextDocument {
@@ -20,6 +21,7 @@ impl TextDocument {
         Self(Rc::new(Shared {
             content: RefCell::new(Content::new(text.as_ref())),
             observers: Observers::new(),
+            reveals: Cell::new(0),
         }))
     }
 
@@ -53,6 +55,18 @@ impl TextDocument {
         let mut line = String::new();
         self.read().line_into(index, &mut line);
         line
+    }
+
+    #[must_use]
+    pub fn line_prefix(&self, index: usize, chars: usize) -> String {
+        let content = self.read();
+        let start = content.line_start(index);
+        content
+            .rope()
+            .chars_from(start)
+            .take_while(|character| *character != '\n')
+            .take(chars)
+            .collect()
     }
 
     #[must_use]
@@ -127,6 +141,21 @@ impl TextDocument {
     #[must_use]
     pub fn selected_text(&self) -> String {
         self.read().selected_text()
+    }
+
+    #[must_use]
+    pub fn selected_char_count(&self) -> usize {
+        self.read().selected_char_count()
+    }
+
+    pub fn reveal_caret(&self) {
+        self.0.reveals.set(self.0.reveals.get() + 1);
+        self.0.observers.changed();
+    }
+
+    #[must_use]
+    pub fn caret_reveals(&self) -> u64 {
+        self.0.reveals.get()
     }
 
     pub fn set_text(&self, text: impl AsRef<str>) {

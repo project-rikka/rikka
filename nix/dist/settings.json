@@ -2248,6 +2248,33 @@
       ]
     },
     {
+      "domain": "rikka.notepad",
+      "summary": "Notepad",
+      "keys": [
+        {
+          "name": "word-wrap",
+          "default": true,
+          "summary": "Wrap long lines at the window edge"
+        },
+        {
+          "name": "line-numbers",
+          "default": false,
+          "summary": "Show line numbers beside the text"
+        },
+        {
+          "name": "font",
+          "default": "monospace",
+          "summary": "Typeface of the text",
+          "constraint": {
+            "choices": [
+              "monospace",
+              "proportional"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "domain": "rikka.notifications",
       "summary": "What the desktop does with what applications tell it",
       "keys": [

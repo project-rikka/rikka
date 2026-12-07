@@ -1,0 +1,24 @@
+load("//bazel/rust:defs.bzl", "rikka_binary")
+
+rikka_binary(
+    name = "rikka-notepad",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//apps/system/notepad/crates/notepad-preferences",
+        "//crates/desktop/rikka-dialog",
+        "//crates/desktop/rikka-open",
+        "//crates/desktop/rikka-xdg",
+        "//crates/foundation/rikka-encoding",
+        "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-i18n",
+        "//crates/foundation/rikka-input",
+        "//crates/foundation/rikka-text-file",
+        "//crates/foundation/rikka-types",
+        "//crates/foundation/rikka-watch",
+        "//crates/session/rikka-settings",
+        "//crates/ui/rikka-app",
+        "//crates/ui/rikka-ui",
+        "//crates/ui/rikka-widgets",
+        "@crates//:tracing",
+    ],
+)

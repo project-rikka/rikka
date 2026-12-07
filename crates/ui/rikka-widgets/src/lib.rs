@@ -37,7 +37,9 @@ pub use blocks::rule::{rule, rule_upright};
 pub use blocks::scaled::{Scaled, scaled};
 pub use blocks::scrim::{Scrim, scrim};
 pub use blocks::scrollable::{Scrollable, scrollable};
-pub use blocks::sheet::{Sheet, Unsaved, alert_prompt, confirm_prompt, sheet, unsaved_prompt};
+pub use blocks::sheet::{
+    Closing, Sheet, Unsaved, UnsavedQueue, alert_prompt, confirm_prompt, sheet, unsaved_prompt,
+};
 pub use blocks::shortcuts::{Shortcuts, shortcuts};
 pub use blocks::spacer::{Spacer, spacer};
 pub use blocks::status_page::{StatusPage, status_page};

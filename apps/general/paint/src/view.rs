@@ -34,7 +34,7 @@ pub(crate) fn view(paint: &Paint) -> impl View {
     if let (Some(prompt), Some(tab)) = (paint.unsaved_prompt(), paint.prompted_tab()) {
         layers.extend(
             unsaved_prompt(&tab.name(), prompt.is_saving(), Paint::answer)
-                .keyed(("paint-unsaved", prompt.tab()))
+                .keyed(("paint-unsaved", prompt.asking()))
                 .centered_on(STAGE)
                 .with_scrim(),
         );

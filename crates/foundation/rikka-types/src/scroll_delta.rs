@@ -81,3 +81,21 @@ impl ScrollDelta {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ZoomTravel {
+    notches: f32,
+}
+
+impl ZoomTravel {
+    pub fn steps(&mut self, delta: ScrollDelta) -> i32 {
+        self.notches += delta.zoom();
+        let steps = self.notches.trunc();
+        self.notches -= steps;
+        steps as i32
+    }
+
+    pub fn reset(&mut self) {
+        self.notches = 0.0;
+    }
+}

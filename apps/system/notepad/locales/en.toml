@@ -1,0 +1,121 @@
+[i18n]
+locale = "en"
+name = "English"
+
+[notepad]
+title = "Notepad"
+window-title = "{name} – Notepad"
+untitled = "Untitled"
+unreadable = "This file could not be read: {reason}"
+
+[notepad.menu]
+file = "File"
+edit = "Edit"
+view = "View"
+
+[notepad.command]
+new-tab = "New tab"
+new-window = "New window"
+open = "Open…"
+recent = "Open recent"
+save = "Save"
+save-as = "Save as…"
+save-all = "Save all"
+close-tab = "Close tab"
+close-window = "Close window"
+undo = "Undo"
+redo = "Redo"
+cut = "Cut"
+copy = "Copy"
+paste = "Paste"
+delete = "Delete"
+find = "Find…"
+find-next = "Find next"
+find-previous = "Find previous"
+replace = "Replace…"
+go-to-line = "Go to line…"
+select-all = "Select all"
+time-date = "Time and date"
+zoom = "Zoom"
+zoom-in = "Zoom in"
+zoom-out = "Zoom out"
+reset-zoom = "Reset zoom"
+word-wrap = "Word wrap"
+line-numbers = "Line numbers"
+font = "Font"
+next-tab = "Next tab"
+previous-tab = "Previous tab"
+
+[notepad.font]
+monospace = "Monospace"
+proportional = "Proportional"
+
+[notepad.open]
+title = "Open"
+accept = "Open"
+unasked = "The file chooser could not open: {reason}"
+
+[notepad.save]
+title = "Save as"
+accept = "Save"
+unasked = "The file chooser could not open: {reason}"
+open-elsewhere = "“{name}” is open in another tab with unsaved changes."
+
+[notepad.filter]
+text = "Text documents"
+everything = "All files"
+
+[notepad.go-to]
+title = "Go to line"
+range = "Line 1–{last}"
+cancel = "Cancel"
+accept = "Go to"
+
+[notepad.status]
+line = "Ln {line}"
+column = "Col {column}"
+selected = "{count} selected"
+characters = "{count, plural, one {# character} other {# characters}}"
+zoom = "{percent}%"
+line-ending = "Line endings"
+encoding = "Encoding"
+saving = "Saving…"
+truncated = "Read-only: showing the first 32 MiB"
+
+[notepad.line-ending]
+lf = "Unix (LF)"
+crlf = "Windows (CRLF)"
+cr = "Classic Mac (CR)"
+
+[notepad.encoding]
+save-with = "Save with encoding"
+reopen-with = "Reopen with encoding"
+utf-8-bom = "UTF-8 with BOM"
+described = "{script} ({name})"
+
+[notepad.encoding.script]
+unicode = "Unicode"
+japanese = "Japanese"
+simplified-chinese = "Simplified Chinese"
+traditional-chinese = "Traditional Chinese"
+korean = "Korean"
+western = "Western"
+central-european = "Central European"
+cyrillic = "Cyrillic"
+
+[notepad.notice]
+dismiss = "Dismiss"
+changed = "This file changed on disk."
+reload = "Reload"
+keep = "Keep mine"
+removed = "This file was removed from disk. Save to keep it."
+save-utf-8 = "Save as UTF-8"
+save-failed = "Could not save: {reason}"
+unencodable-character = "“{character}” cannot be saved in {encoding}."
+unencodable-encoding = "Text cannot be saved in {encoding}."
+
+[ui.find]
+pattern = "Find"
+replacement = "Replace"
+nothing = "No results"
+broken = "Bad pattern"

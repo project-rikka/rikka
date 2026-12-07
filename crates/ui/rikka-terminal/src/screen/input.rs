@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use rikka_types::{
-    Key, KeyLocation, Modifiers, Point, PointerButton, Rect, SCROLL_LINE, ScrollDelta, Size,
+    Key, KeyLocation, Modifiers, Point, PointerButton, Rect, ScrollDelta, Size, ZoomTravel,
 };
 use rikka_ui::{Command, Event as Input, EventCtx, Selection};
 use rikka_widgets::{ContextMenu, MenuItem, command_item, menu_separator};
@@ -34,7 +34,7 @@ pub struct ScreenState {
     hover: Option<GridPoint<usize>>,
     pub(crate) link: Option<Link>,
     linked: Option<Linked>,
-    zoom_travel: f32,
+    zoom_travel: ZoomTravel,
     pub(crate) cursor: Rc<CursorCell>,
     pub(crate) found: crate::find::Found,
     pub(crate) snapshot: crate::screen::Snapshot,
@@ -336,10 +336,10 @@ impl Screen {
         ctx.set_handled();
         let content = delta.content();
         if modifiers.control && self.on_zoom.is_set() {
-            self.zoom(state, ctx, content.y);
+            self.zoom(state, ctx, delta);
             return;
         }
-        state.zoom_travel = 0.0;
+        state.zoom_travel.reset();
         let across = detents(content.x, cell.width);
         let up = detents(content.y, cell.height);
         let at = cell_at(ctx.bounds(), cell, self.session.layout(), position);
@@ -352,14 +352,11 @@ impl Screen {
         }
     }
 
-    fn zoom(&self, state: &mut ScreenState, ctx: &mut EventCtx<'_>, travel: f32) {
-        state.zoom_travel += travel;
-        let steps = (state.zoom_travel / SCROLL_LINE).trunc();
-        if steps == 0.0 {
-            return;
+    fn zoom(&self, state: &mut ScreenState, ctx: &mut EventCtx<'_>, delta: ScrollDelta) {
+        let steps = state.zoom_travel.steps(delta);
+        if steps != 0 {
+            ctx.act(&self.on_zoom, (steps,));
         }
-        state.zoom_travel -= steps * SCROLL_LINE;
-        ctx.act(&self.on_zoom, (steps as i32,));
     }
 
     pub(super) fn pressed(

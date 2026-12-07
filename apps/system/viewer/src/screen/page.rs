@@ -6,9 +6,9 @@ use std::sync::Arc;
 use rikka_app::prelude::*;
 use rikka_markdown::{markdown, markdown_text};
 use rikka_syntax::Language;
+use rikka_text_file::{Format, TextFile};
 use rikka_ui::search::{Action, Hits, Search, Tally};
 use rikka_widgets::{column, find_bar, find_mark, segmented, text_editor};
-use viewer_text::{TextFile, WriteReport};
 
 use crate::bar;
 use crate::screen::{Screen, status};
@@ -21,9 +21,15 @@ const FIND: &str = "viewer-find";
 
 #[derive(Clone, Copy, Debug)]
 struct Meta {
-    encoding: &'static str,
-    bom: bool,
+    format: Format,
     truncated: bool,
+}
+
+#[derive(Debug)]
+enum Saved {
+    Kept,
+    Converted,
+    Failed(String),
 }
 
 #[derive(Debug)]
@@ -35,7 +41,7 @@ pub(crate) struct Page {
     markdown: bool,
     preview: bool,
     saving: bool,
-    saved: Option<io::Result<WriteReport>>,
+    saved: Option<Saved>,
     source: RefCell<Option<(u64, Arc<str>)>>,
     plain: RefCell<Option<(u64, Arc<str>)>>,
     search: Search,
@@ -77,8 +83,7 @@ impl Page {
             Ok(file) => {
                 self.document.reset(&file.text);
                 self.read = Some(Meta {
-                    encoding: file.encoding,
-                    bom: file.bom,
+                    format: file.format,
                     truncated: file.truncated,
                 });
             }
@@ -99,10 +104,10 @@ impl Page {
             .join(&self.document.text())
             .into_owned();
         spawn_blocking(
-            move || TextFile::write(&path, &text, read.encoding, read.bom),
-            |screen: &mut Screen, report| {
+            move || write(&path, &text, read.format),
+            |screen: &mut Screen, written| {
                 if let Some(page) = screen.page() {
-                    page.saved(report);
+                    page.saved(written);
                 }
             },
         );
@@ -112,12 +117,21 @@ impl Page {
         self.read.is_some_and(|read| !read.truncated) && !self.saving && self.document.is_modified()
     }
 
-    fn saved(&mut self, report: io::Result<WriteReport>) {
+    fn saved(&mut self, written: Result<Format, String>) {
         self.saving = false;
-        if report.is_ok() {
-            self.document.mark_saved();
-        }
-        self.saved = Some(report);
+        self.saved = Some(match (written, self.read.as_mut()) {
+            (Ok(format), Some(read)) => {
+                self.document.mark_saved();
+                let converted = format != read.format;
+                read.format = format;
+                match converted {
+                    true => Saved::Converted,
+                    false => Saved::Kept,
+                }
+            }
+            (Ok(_), None) => Saved::Kept,
+            (Err(reason), _) => Saved::Failed(reason),
+        });
     }
 
     pub(crate) fn unsaved(&self) -> bool {
@@ -255,7 +269,7 @@ impl Page {
         let palette = palette();
         Some(
             row! {
-                bar::detail(read.encoding, palette.text_muted);
+                bar::detail(read.format.encoding.name(), palette.text_muted);
                 bar::detail(
                     tr!("viewer.text.lines", count = self.document.line_count()),
                     palette.text_muted,
@@ -307,28 +321,37 @@ impl Page {
             ));
         }
         match self.saved.as_ref()? {
-            Err(error) => Some(motion::swap(
+            Saved::Failed(reason) => Some(motion::swap(
                 "unsaved",
                 bar::detail(
-                    tr!("viewer.text.unsaved", reason = error.to_string().as_str()),
+                    tr!("viewer.text.unsaved", reason = reason.as_str()),
                     palette.danger,
                 ),
             )),
-            Ok(report) if report.lossy => Some(motion::swap(
-                "lossy",
-                bar::detail(
-                    tr!("viewer.text.lossy", encoding = report.encoding),
-                    palette.warning,
-                ),
-            )),
-            Ok(report) if report.encoding != self.read.as_ref()?.encoding => Some(motion::swap(
+            Saved::Converted => Some(motion::swap(
                 "converted",
                 bar::detail(
-                    tr!("viewer.text.converted", encoding = report.encoding),
+                    tr!(
+                        "viewer.text.converted",
+                        encoding = self.read.as_ref()?.format.encoding.name()
+                    ),
                     palette.warning,
                 ),
             )),
-            Ok(_) => None,
+            Saved::Kept => None,
         }
+    }
+}
+
+fn write(path: &Path, text: &str, format: Format) -> Result<Format, String> {
+    match TextFile::write(path, text, format) {
+        Ok(_) => Ok(format),
+        Err(rikka_text_file::Error::Unencodable(_)) => {
+            let fallback = Format::default();
+            TextFile::write(path, text, fallback)
+                .map(|_| fallback)
+                .map_err(|error| error.to_string())
+        }
+        Err(error) => Err(error.to_string()),
     }
 }

@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Size};
+use rikka_types::{Key, KeyCode, KeyLocation, Modifiers, Point, ScrollDelta, Size};
 use rikka_ui::*;
 use rikka_widgets::*;
 
@@ -27,6 +27,7 @@ struct Pad {
     code: bool,
     language: Option<rikka_syntax::Language>,
     edits: usize,
+    zoomed: i32,
 }
 
 fn document_of(text: &str) -> TextDocument {
@@ -44,6 +45,7 @@ impl Pad {
             code: false,
             language: None,
             edits: 0,
+            zoomed: 0,
         }
     }
 
@@ -64,6 +66,7 @@ fn pad_view(pad: &Pad) -> Element {
         .language(pad.language)
         .autofocus(true)
         .on_change(|pad: &mut Pad| pad.edits += 1)
+        .on_zoom(|pad: &mut Pad, steps: i32| pad.zoomed += steps)
         .grow(1.0)
         .build()
 }
@@ -142,6 +145,27 @@ fn typing_edits_document_once_per_key() {
 
     assert_eq!(harness.document().text(), "Hi あ");
     assert_eq!(harness.state().edits, 4, "expected one report per edit");
+}
+
+#[test]
+fn control_wheel_zooms_instead_of_scrolling() {
+    let text = (0..40).map(|line| line.to_string()).collect::<Vec<_>>();
+    let mut harness = Stage::pad(Pad::new(&text.join("\n")));
+    let wheel = |harness: &mut Stage<Pad>, modifiers: Modifiers| {
+        harness.ui.handle_event(Event::Scroll {
+            position: Point::new(VIEW.width / 2.0, VIEW.height / 2.0),
+            delta: ScrollDelta::from_up(-2.0),
+            modifiers,
+            source: ScrollSource::Wheel,
+        });
+        harness.settle();
+    };
+
+    wheel(&mut harness, CONTROL);
+    assert_eq!(harness.state().zoomed, -2);
+
+    wheel(&mut harness, Modifiers::NONE);
+    assert_eq!(harness.state().zoomed, -2);
 }
 
 #[test]
