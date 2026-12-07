@@ -56,6 +56,7 @@ impl Headless {
             modes: vec![mode],
             scale: 1.0,
             hdr: None,
+            built_in: false,
         });
         Ok(Self {
             reactor: reactor.clone(),

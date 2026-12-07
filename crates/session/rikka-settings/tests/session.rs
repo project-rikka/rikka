@@ -1,9 +1,10 @@
 use rikka_settings::Value;
 use rikka_settings::session::color_picker::{Activation, Format};
 use rikka_settings::session::displays::{self, Mode, Position};
+use rikka_settings::session::night_light::{ClockTime, Place};
 use rikka_settings::session::{
     animation, appearance, capture, clipboard, color_picker, emoji, ime, language, network,
-    notifications, pointer, power, remote, replay, translate, weather, windows,
+    night_light, notifications, pointer, power, remote, replay, translate, weather, windows,
 };
 use rikka_types::Transform;
 
@@ -19,6 +20,7 @@ fn desktop_domains_are_consistent() {
         (ime::schema(), ime::DOMAIN),
         (language::schema(), language::DOMAIN),
         (network::schema(), network::DOMAIN),
+        (night_light::schema(), night_light::DOMAIN),
         (notifications::schema(), notifications::DOMAIN),
         (pointer::schema(), pointer::DOMAIN),
         (power::schema(), power::DOMAIN),
@@ -36,6 +38,33 @@ fn desktop_domains_are_consistent() {
             named
         );
     }
+}
+
+#[test]
+fn night_light_times_and_places_round_trip_and_reject_invalid() {
+    assert_eq!(
+        ClockTime::parse("07:05"),
+        Some(ClockTime { hour: 7, minute: 5 })
+    );
+    assert_eq!(ClockTime { hour: 7, minute: 5 }.to_string(), "07:05");
+    assert_eq!(ClockTime::from_minutes(24 * 60 + 61).to_string(), "01:01");
+    for refused in ["24:00", "7:60", "noon", ""] {
+        assert_eq!(ClockTime::parse(refused), None, "{refused}");
+    }
+
+    let place = Place::parse("35.69, 139.69").expect("a place");
+    assert_eq!(place.to_string(), "35.69,139.69");
+    assert_eq!(Place::parse("91,0"), None);
+
+    let schema = night_light::schema();
+    let from = schema.key_named(night_light::FROM).expect("from key");
+    assert!(from.accepts(Value::String("21:30".into())).is_ok());
+    assert!(from.accepts(Value::String("25:00".into())).is_err());
+    let location = schema
+        .key_named(night_light::LOCATION)
+        .expect("location key");
+    assert!(location.accepts(Value::String(String::new())).is_ok());
+    assert!(location.accepts(Value::String("north".into())).is_err());
 }
 
 #[test]

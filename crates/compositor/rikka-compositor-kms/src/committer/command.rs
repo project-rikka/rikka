@@ -15,6 +15,10 @@ pub(crate) enum Command {
         crtc: CrtcId,
         enabled: bool,
     },
+    Gamma {
+        crtc: CrtcId,
+        lut: Option<Blob>,
+    },
     Present(Present),
     Cursor {
         crtc: CrtcId,

@@ -1,8 +1,12 @@
 use rikka_app::prelude::*;
 use rikka_ime::InputSource;
 use rikka_input::Layout;
+use rikka_settings::session::ime::{
+    SCREEN_KEYBOARD_IN_TABLET_MODE, SCREEN_KEYBOARD_IN_TABLET_MODE_DEFAULT,
+};
 use rikka_widgets::{column, row};
 
+use crate::controls::flag_or;
 use crate::domain::DomainPage;
 use crate::keyboard::addons::Installed;
 use crate::keyboard::catalogue;
@@ -73,6 +77,15 @@ fn input(keyboard: &Keyboard, pending: &Pending) -> impl View {
             Some(_) => motion::swap(ADDING, adding(keyboard, &current, &installed)),
             None => motion::swap(SOURCES, sources(keyboard, &current, &installed, pending)),
         };
+        section(
+            tr!("settings.keyboard.screen-keyboard"),
+            flag_or(
+                keyboard,
+                tr!("settings.keyboard.screen-keyboard-in-tablet-mode"),
+                SCREEN_KEYBOARD_IN_TABLET_MODE,
+                SCREEN_KEYBOARD_IN_TABLET_MODE_DEFAULT,
+            ),
+        );
     }
     .gap(Space::ROOMY)
     .fill_width()

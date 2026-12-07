@@ -2,9 +2,11 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use rikka_compositor_geometry::{Logical, Point};
-use rikka_compositor_input::{DeviceId, DeviceInfo, Normalized, ToolEvent, ToolState};
+use rikka_compositor_input::{DeviceId, DeviceInfo, Normalized, Switch, ToolEvent, ToolState};
 use rikka_compositor_seat::{Axis, InputDevice};
 use rikka_compositor_types::{Gesture, PadInput, Press, ToolInfo};
+
+use super::chassis::SwitchSource;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PendingEvent {
@@ -47,6 +49,11 @@ pub(crate) enum PendingEvent {
     },
     Added(DeviceInfo),
     Removed(DeviceId),
+    Switch {
+        source: SwitchSource,
+        switch: Switch,
+        on: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

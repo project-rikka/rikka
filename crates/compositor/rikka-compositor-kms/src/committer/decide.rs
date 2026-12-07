@@ -34,6 +34,7 @@ pub(crate) struct CommitState {
     pub(crate) async_cursor: bool,
     pub(crate) last_async: Option<Timestamp>,
     pub(crate) restore: bool,
+    pub(crate) recolor: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,7 +85,7 @@ pub(crate) fn decide(commit_state: &CommitState) -> Decision {
             _ => Decision::Now,
         };
     }
-    let other = commit_state.cursor_dirty || commit_state.restore;
+    let other = commit_state.cursor_dirty || commit_state.restore || commit_state.recolor;
     if commit_state.content == Content::None && !other {
         return Decision::Wait;
     }
@@ -92,6 +93,7 @@ pub(crate) fn decide(commit_state: &CommitState) -> Decision {
         && commit_state.cursor_dirty
         && commit_state.async_cursor
         && !commit_state.restore
+        && !commit_state.recolor
     {
         let settled = commit_state
             .last_async

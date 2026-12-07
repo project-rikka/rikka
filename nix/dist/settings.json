@@ -1700,6 +1700,11 @@
           "name": "keyboard-options",
           "default": "",
           "summary": "xkb options, comma separated — `caps:escape` and the like"
+        },
+        {
+          "name": "screen-keyboard-in-tablet-mode",
+          "default": true,
+          "summary": "Whether the on-screen keyboard opens for text fields in tablet mode"
         }
       ]
     },
@@ -2244,6 +2249,52 @@
               "max": 65535
             }
           }
+        }
+      ]
+    },
+    {
+      "domain": "rikka.night-light",
+      "summary": "When the displays warm their colour at night, and how warm they get",
+      "keys": [
+        {
+          "name": "schedule",
+          "default": "off",
+          "summary": "When night light is on: off, from sunset to sunrise, between custom times, or always",
+          "constraint": {
+            "choices": [
+              "off",
+              "sunset-to-sunrise",
+              "custom",
+              "always"
+            ]
+          }
+        },
+        {
+          "name": "temperature",
+          "default": 4000,
+          "summary": "Colour temperature at night in kelvin; lower is warmer",
+          "constraint": {
+            "range": {
+              "min": 1700,
+              "max": 6500
+            }
+          }
+        },
+        {
+          "name": "from",
+          "default": "20:00",
+          "summary": "When night light begins with custom times (`HH:MM`)"
+        },
+        {
+          "name": "to",
+          "default": "06:00",
+          "summary": "When night light ends with custom times (`HH:MM`)"
+        },
+        {
+          "name": "location",
+          "default": "",
+          "summary": "Where the sun was last seen setting from (`latitude,longitude`)",
+          "role": "state"
         }
       ]
     },

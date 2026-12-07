@@ -10,10 +10,11 @@ use rikka_compositor_reactor::{Interest, Reactor, Sender, Timestamp, Token};
 
 use super::command::{Command, Hardware, Setup};
 use super::realtime;
-use super::screen::{Cursor, Frame, InFlightCommit, Screen};
+use super::screen::{Cursor, Frame, Gamma, InFlightCommit, Screen};
 use super::slots::CursorSlots;
 use super::stamp::vblank_at;
 use crate::atomic::AtomicRequest;
+use crate::blob::Blob;
 use crate::cursor::CursorImage;
 use crate::drm_fd::DrmFd;
 use crate::error::{Error, Result};
@@ -107,6 +108,7 @@ impl Worker {
             Command::Enable(setup) => self.enable(*setup),
             Command::Disable(crtc) => self.disable(crtc),
             Command::Vrr { crtc, enabled } => self.set_vrr(crtc, enabled),
+            Command::Gamma { crtc, lut } => self.set_gamma(crtc, lut),
             Command::Present(present) => self.present(present),
             Command::Cursor { crtc, image } => self.cursor_image(crtc, image),
             Command::Pause => self.pause(),
@@ -117,20 +119,25 @@ impl Worker {
 
     fn enable(&mut self, setup: Setup) {
         let crtc = setup.crtc;
-        let (cursor, flipping) = match self.screens.remove(&crtc) {
-            Some(old) => {
+        let (cursor, gamma, flipping) = match self.screens.remove(&crtc) {
+            Some(mut old) => {
                 let flipping = old.in_flight.is_some();
-                (self.release(old), flipping)
+                let gamma = Gamma {
+                    lut: old.gamma.lut.take(),
+                    ..Gamma::default()
+                };
+                (self.release(old), gamma, flipping)
             }
             None => (
                 Cursor {
                     at: self.cursors.position(crtc),
                     ..Cursor::default()
                 },
+                Gamma::default(),
                 false,
             ),
         };
-        let mut screen = Screen::new(setup, cursor);
+        let mut screen = Screen::new(setup, cursor, gamma);
         if flipping {
             screen.in_flight = Some(InFlightCommit {
                 frame: None,
@@ -208,6 +215,18 @@ impl Worker {
         screen.vrr_dirty = has_property;
         screen.validated.clear();
         screen.publish();
+    }
+
+    fn set_gamma(&mut self, crtc: CrtcId, lut: Option<Blob>) {
+        let Some(screen) = self.screens.get_mut(&crtc) else {
+            return;
+        };
+        if screen.gamma.refused || screen.setup.crtc_props.gamma.is_none() {
+            return;
+        }
+        screen.gamma.lut = lut;
+        screen.gamma.dirty = true;
+        self.schedule(crtc);
     }
 
     fn present(&mut self, present: Present) {

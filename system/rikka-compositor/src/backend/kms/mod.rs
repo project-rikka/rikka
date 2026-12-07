@@ -21,6 +21,7 @@ use rikka_compositor_kms::{
     Connector, CrtcId, Device, Gpu, Hotplug, HotplugEvent, KmsEvent,
     OutputConfig as KmsOutputConfig, Rejection, Session, SessionEvent, Signal, Wake,
 };
+use rikka_compositor_night_light::NEUTRAL_KELVIN;
 use rikka_compositor_planes::VrrPolicy;
 use rikka_compositor_reactor::{Reactor, Sender};
 use rikka_compositor_types::OutputId;
@@ -48,6 +49,9 @@ pub(crate) struct Kms {
     cards: BTreeMap<CardId, Card>,
     floors: BTreeMap<OutputId, Tier>,
     hdr_refused: BTreeSet<OutputId>,
+    warmth: f64,
+    gamma_refused: BTreeSet<OutputId>,
+    gammaless: BTreeSet<OutputId>,
     mailboxes: HashMap<CardId, Sender<KmsEvent>>,
     hotplug: Hotplug<Compositor>,
     renderer: Renderer,
@@ -93,6 +97,9 @@ impl Kms {
             cards,
             floors: BTreeMap::new(),
             hdr_refused: BTreeSet::new(),
+            warmth: NEUTRAL_KELVIN,
+            gamma_refused: BTreeSet::new(),
+            gammaless: BTreeSet::new(),
             mailboxes,
             hotplug,
             formats: Formats::from_renderer(&renderer),
@@ -203,12 +210,16 @@ impl Kms {
     }
 
     fn kms_event(compositor: &mut Compositor, card: CardId, event: KmsEvent) {
+        let recolored = matches!(event, KmsEvent::GammaRejected { .. });
         let (rescan, demoted) = {
             let Some((kms, mut parts)) = compositor.backend::<Kms>() else {
                 return;
             };
             kms.handle_kms_event(&mut parts, card, event)
         };
+        if recolored {
+            compositor.announce_night_light();
+        }
         if let Some(output) = demoted {
             Kms::demote(compositor, output);
         }
@@ -276,6 +287,12 @@ impl Kms {
                 parts.outputs.set_cursor_plane(output, false);
                 parts.frames.request(output);
                 self.publish_route(parts);
+            }
+            KmsEvent::GammaRejected { crtc } => {
+                if let Some((output, screen)) = self.screen_on(card, crtc) {
+                    tracing::warn!("{} cannot warm for night light", screen.output().name());
+                    self.gamma_refused.insert(output);
+                }
             }
             KmsEvent::Lost { crtc } => {
                 tracing::warn!("{crtc} lost; rescanning connectors");
@@ -379,8 +396,7 @@ impl Kms {
             .unwrap_or_default();
         for output in gone {
             self.disable_output(output, parts);
-            self.floors.remove(&output);
-            self.hdr_refused.remove(&output);
+            self.forget_output(output);
         }
         if let Some(card_state) = self.cards.remove(&card) {
             card_state.close(&self.session);
@@ -428,10 +444,36 @@ impl Kms {
         let rescan = self.rescan_card(card, parts.outputs);
         for output in &rescan.gone {
             self.disable_output(*output, parts);
-            self.floors.remove(output);
-            self.hdr_refused.remove(output);
+            self.forget_output(*output);
         }
         rescan.changed
+    }
+
+    fn forget_output(&mut self, output: OutputId) {
+        self.floors.remove(&output);
+        self.hdr_refused.remove(&output);
+        self.gamma_refused.remove(&output);
+        self.gammaless.remove(&output);
+    }
+
+    fn warm_screen(&mut self, output: OutputId) {
+        let Some(screen) = self.screens.get(&output) else {
+            return;
+        };
+        let Some(size) = screen.output().gamma_size() else {
+            return;
+        };
+        if self.gamma_refused.contains(&output) {
+            return;
+        }
+        let Some(card) = self.cards.get(&screen.card()) else {
+            return;
+        };
+        let ramp = (self.warmth < NEUTRAL_KELVIN)
+            .then(|| color::warmth_ramp(&screen.blend_space(), self.warmth, size));
+        if let Err(error) = card.device.set_gamma(screen.output(), ramp.as_ref()) {
+            tracing::warn!("cannot warm {}: {error}", screen.output().name());
+        }
     }
 
     fn rescan_card(&mut self, card: CardId, outputs: &mut Outputs) -> connectors::Rescan {
@@ -558,6 +600,16 @@ impl Kms {
         screen.set_blend_space(color::blend_space(&head, &applied));
         screen.turn(config.transform);
         screen.set_vrr_policy(config.adaptive_sync);
+        match screen.output().gamma_size() {
+            Some(_) => self.gammaless.remove(&output),
+            None => self.gammaless.insert(output),
+        };
+        if self.warmth < NEUTRAL_KELVIN {
+            self.warm_screen(output);
+        }
+        let Some(screen) = self.screens.get(&output) else {
+            return false;
+        };
         let kms_output = screen.output();
         tracing::info!(
             "{} enabled at {}x{}@{:.2}Hz on {}",
@@ -947,6 +999,21 @@ impl Backend for Kms {
 
     fn interacted(&mut self) {
         self.boost.touch();
+    }
+
+    fn warm(&mut self, kelvin: f64) {
+        if kelvin == self.warmth {
+            return;
+        }
+        self.warmth = kelvin;
+        let lit: Vec<OutputId> = self.screens.keys().copied().collect();
+        for output in lit {
+            self.warm_screen(output);
+        }
+    }
+
+    fn warms(&self, output: OutputId) -> bool {
+        !self.gamma_refused.contains(&output) && !self.gammaless.contains(&output)
     }
 
     fn syncobj_device(&self) -> Option<OwnedFd> {

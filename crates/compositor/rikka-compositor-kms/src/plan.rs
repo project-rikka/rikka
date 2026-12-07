@@ -20,6 +20,7 @@ impl Plan {
     pub(crate) fn switch_off(&mut self, crtc: &CrtcProps) {
         self.set(crtc.id, crtc.active, 0);
         self.set(crtc.id, crtc.mode_id, 0);
+        crtc.encode_neutral_color(self);
         self.modeset = true;
     }
 

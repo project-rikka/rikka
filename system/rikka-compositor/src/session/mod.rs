@@ -11,6 +11,7 @@ mod nice;
 mod pointer;
 mod priority;
 mod publish;
+mod screen_keyboard;
 mod seam;
 mod shortcuts;
 mod switcher;
@@ -27,8 +28,9 @@ use rikka_session::profile::Profile;
 use rikka_session::shortcuts::Shortcut;
 use rikka_session::{
     activation as activation_seam, display_power as display_power_seam, gestures as gestures_seam,
-    lock as lock_seam, pointer as pointer_seam, shortcuts as shortcuts_seam,
-    switcher as switcher_seam, toplevels as toplevels_seam, workspaces as workspaces_seam,
+    lock as lock_seam, pointer as pointer_seam, screen_keyboard as screen_keyboard_seam,
+    shortcuts as shortcuts_seam, switcher as switcher_seam, toplevels as toplevels_seam,
+    workspaces as workspaces_seam,
 };
 
 pub(crate) use announced::Announced;
@@ -53,6 +55,7 @@ use display_power::DisplayPowerService;
 use gestures::GesturesService;
 use lock::LockService;
 use pointer::PointerService;
+use screen_keyboard::{ScreenKeyboard, ScreenKeyboardService};
 use shortcuts::ShortcutsService;
 use switcher::SwitcherService;
 use toplevels::ToplevelsService;
@@ -68,6 +71,7 @@ pub(crate) struct Session {
     pub(crate) guarded: Guarded,
     pub(crate) slumber: Slumber,
     pub(crate) pointing: pointer::Pointing,
+    pub(crate) screen_keyboard: ScreenKeyboard,
     desktop: Desktop,
     pub(crate) standing: SessionKind,
 }
@@ -128,6 +132,12 @@ impl Session {
         if let Some(context) = seam.register(pointer_seam::CAPABILITY, PointerService) {
             pointing.attach(context.publisher().clone());
         }
+        let mut screen_keyboard = ScreenKeyboard::default();
+        if let Some(context) =
+            seam.register(screen_keyboard_seam::CAPABILITY, ScreenKeyboardService)
+        {
+            screen_keyboard.attach(context.publisher().clone());
+        }
         Ok(Self {
             seam,
             workspaces,
@@ -136,6 +146,7 @@ impl Session {
             swipes,
             guarded,
             pointing,
+            screen_keyboard,
             slumber,
             standing,
             desktop,

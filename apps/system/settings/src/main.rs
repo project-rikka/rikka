@@ -20,6 +20,7 @@ mod language;
 mod llm;
 mod lock;
 mod network;
+mod night_light;
 mod notice;
 mod notifications;
 mod page;

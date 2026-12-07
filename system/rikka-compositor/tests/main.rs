@@ -4,6 +4,7 @@ mod decorations;
 mod desktop;
 mod frames;
 mod input;
+mod night_light;
 mod output_capture;
 mod sandbox;
 mod selection;

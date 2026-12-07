@@ -11,6 +11,7 @@ pub(crate) struct FrameCommit {
     pub(crate) crtc: CrtcProps,
     pub(crate) modeset: Option<Modeset>,
     pub(crate) vrr: Option<bool>,
+    pub(crate) gamma: Option<u64>,
     pub(crate) primary: Option<PlaneUpdate>,
     pub(crate) overlay: Option<PlaneUpdate>,
     pub(crate) cursor: Option<PlaneUpdate>,
@@ -45,6 +46,7 @@ pub(crate) struct PlaneScanout {
 pub(crate) struct Config {
     modeset: Option<Modeset>,
     vrr: Option<bool>,
+    tinted: Option<bool>,
     primary: Option<PlaneConfig>,
     overlay: Option<PlaneConfig>,
     cursor: Option<PlaneConfig>,
@@ -67,6 +69,7 @@ impl FrameCommit {
             crtc,
             modeset: None,
             vrr: None,
+            gamma: None,
             primary: None,
             overlay: None,
             cursor: None,
@@ -80,6 +83,7 @@ impl FrameCommit {
     pub(crate) fn is_empty(&self) -> bool {
         self.modeset.is_none()
             && self.vrr.is_none()
+            && self.gamma.is_none()
             && self.primary.is_none()
             && self.overlay.is_none()
             && self.cursor.is_none()
@@ -87,6 +91,10 @@ impl FrameCommit {
 
     pub(crate) fn changes_vrr(&self) -> bool {
         self.vrr.is_some() && self.modeset.is_none()
+    }
+
+    pub(crate) fn tints(&self) -> bool {
+        self.gamma.is_some_and(|blob| blob != 0)
     }
 
     pub(crate) fn without_cursor(&self) -> Option<Self> {
@@ -101,6 +109,7 @@ impl FrameCommit {
         Config {
             modeset: self.modeset,
             vrr: self.vrr,
+            tinted: self.gamma.map(|blob| blob != 0),
             primary: self.primary.map(PlaneUpdate::config),
             overlay: self.overlay.map(PlaneUpdate::config),
             cursor: self.cursor.map(PlaneUpdate::config),
@@ -116,6 +125,9 @@ impl FrameCommit {
         }
         if let (Some(enabled), Some(property)) = (self.vrr, crtc.vrr_enabled) {
             sink.set(crtc.id, property, u64::from(enabled));
+        }
+        if let (Some(blob), Some(lut)) = (self.gamma, crtc.gamma) {
+            sink.set(crtc.id, lut.handle, blob);
         }
         if let Some(modeset) = &self.modeset {
             let connector = modeset.connector;

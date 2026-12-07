@@ -12,6 +12,9 @@ pub const MODEL: &str = "keyboard-model";
 
 pub const OPTIONS: &str = "keyboard-options";
 
+pub const SCREEN_KEYBOARD_IN_TABLET_MODE: &str = "screen-keyboard-in-tablet-mode";
+pub const SCREEN_KEYBOARD_IN_TABLET_MODE_DEFAULT: bool = true;
+
 pub const LAYOUT: &str = "layout";
 pub const VARIANT: &str = "variant";
 pub const ENGINE: &str = "engine";
@@ -45,5 +48,12 @@ pub fn schema() -> Schema {
         .key(
             Key::string(OPTIONS, UNSET)
                 .summary("xkb options, comma separated — `caps:escape` and the like"),
+        )
+        .key(
+            Key::bool(
+                SCREEN_KEYBOARD_IN_TABLET_MODE,
+                SCREEN_KEYBOARD_IN_TABLET_MODE_DEFAULT,
+            )
+            .summary("Whether the on-screen keyboard opens for text fields in tablet mode"),
         )
 }

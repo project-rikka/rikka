@@ -52,6 +52,7 @@ fn event_seat(event: &SeatEvent) -> Option<SeatId> {
         | SeatEvent::CursorHint { seat, .. }
         | SeatEvent::Warp { seat, .. }
         | SeatEvent::Caret { seat, .. }
+        | SeatEvent::TextEntry { seat, .. }
         | SeatEvent::InputPanel { seat, .. }
         | SeatEvent::InputPopup { seat, .. }
         | SeatEvent::InputPopupGone { seat, .. }
@@ -92,6 +93,9 @@ impl InputCtx<'_> {
             SeatEvent::Caret { caret, .. } => {
                 self.input.caret.follow(caret);
                 self.announce_caret();
+            }
+            SeatEvent::TextEntry { active, .. } => {
+                self.session.screen_keyboard.set_text_entry(active);
             }
             SeatEvent::InputPanel { surface, shown, .. } => {
                 tracing::debug!("{surface:?} on-screen keyboard requested: {shown}");

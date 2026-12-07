@@ -18,6 +18,15 @@ pub(crate) struct CrtcProps {
     pub(crate) active: property::Handle,
     pub(crate) mode_id: property::Handle,
     pub(crate) vrr_enabled: Option<property::Handle>,
+    pub(crate) gamma: Option<GammaLut>,
+    pub(crate) degamma: Option<property::Handle>,
+    pub(crate) ctm: Option<property::Handle>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct GammaLut {
+    pub(crate) handle: property::Handle,
+    pub(crate) size: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +114,30 @@ impl CrtcProps {
             active: properties.required("ACTIVE")?,
             mode_id: properties.required("MODE_ID")?,
             vrr_enabled: properties.handle("VRR_ENABLED"),
+            gamma: GammaLut::resolve(properties),
+            degamma: properties.handle("DEGAMMA_LUT"),
+            ctm: properties.handle("CTM"),
+        })
+    }
+
+    pub(crate) fn encode_neutral_color(&self, sink: &mut impl Sink) {
+        let handles = [self.gamma.map(|gamma| gamma.handle), self.degamma, self.ctm];
+        for handle in handles.into_iter().flatten() {
+            sink.set(self.id, handle, 0);
+        }
+    }
+}
+
+impl GammaLut {
+    const SMALLEST: u64 = 2;
+
+    fn resolve(properties: &ObjectProperties) -> Option<Self> {
+        let size = properties
+            .raw("GAMMA_LUT_SIZE")
+            .filter(|size| *size >= Self::SMALLEST)?;
+        Some(Self {
+            handle: properties.handle("GAMMA_LUT")?,
+            size: u32::try_from(size).ok()?,
         })
     }
 }

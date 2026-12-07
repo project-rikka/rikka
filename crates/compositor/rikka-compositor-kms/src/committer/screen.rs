@@ -9,6 +9,7 @@ use super::lead_time::LeadTime;
 use super::sequence::Sequence;
 use super::slots::CursorSlots;
 use super::validated::Validated;
+use crate::blob::Blob;
 use crate::cursor::CursorImage;
 use crate::damage::Damage;
 use crate::event::{Refresh, Retired};
@@ -26,6 +27,7 @@ pub(super) struct Screen {
     pub(super) modeset: bool,
     pub(super) vrr_dirty: bool,
     pub(super) vrr_fixed: bool,
+    pub(super) gamma: Gamma,
     pub(super) queue: VecDeque<Queued>,
     pub(super) in_flight: Option<InFlightCommit>,
     pub(super) front: Option<Frame>,
@@ -63,6 +65,19 @@ pub(super) struct InFlightCommit {
 }
 
 #[derive(Debug, Default)]
+pub(super) struct Gamma {
+    pub(super) lut: Option<Blob>,
+    pub(super) dirty: bool,
+    pub(super) refused: bool,
+}
+
+impl Gamma {
+    fn blob(&self) -> u64 {
+        self.lut.as_ref().map_or(0, Blob::id)
+    }
+}
+
+#[derive(Debug, Default)]
 pub(super) struct Cursor {
     pub(super) image: Option<CursorImage>,
     pub(super) at: Option<(i32, i32)>,
@@ -72,12 +87,13 @@ pub(super) struct Cursor {
 }
 
 impl Screen {
-    pub(super) fn new(setup: Setup, cursor: Cursor) -> Self {
+    pub(super) fn new(setup: Setup, cursor: Cursor, gamma: Gamma) -> Self {
         Self {
             setup,
             modeset: true,
             vrr_dirty: false,
             vrr_fixed: false,
+            gamma,
             queue: VecDeque::new(),
             in_flight: None,
             front: None,
@@ -130,7 +146,7 @@ impl Screen {
     }
 
     fn flips_asynchronously(&self, supported: bool) -> bool {
-        supported && !self.modeset && !self.vrr_dirty && self.front.is_some()
+        supported && !self.modeset && !self.vrr_dirty && !self.gamma.dirty && self.front.is_some()
     }
 
     pub(super) fn commit_state(
@@ -162,6 +178,7 @@ impl Screen {
                 && self.flips_asynchronously(support.cursor),
             last_async: self.last_async,
             restore: self.modeset && self.front.is_some(),
+            recolor: self.gamma.dirty && !self.modeset && self.front.is_some(),
         }
     }
 
@@ -183,6 +200,9 @@ impl Screen {
             commit.overlay = setup.overlay.map(PlaneUpdate::Hide);
         } else if self.vrr_dirty {
             commit.vrr = Some(setup.vrr);
+        }
+        if setup.crtc_props.gamma.is_some() && (self.modeset || self.gamma.dirty) {
+            commit.gamma = Some(self.gamma.blob());
         }
         if let Some(primary) = shown {
             commit.primary = Some(PlaneUpdate::Show(show(setup.primary, primary)));

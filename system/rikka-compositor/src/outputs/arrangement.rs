@@ -52,6 +52,9 @@ impl Compositor {
             Some(settings) => settings.display_configs(displays),
             None => displays.iter().map(Display::automatic).collect(),
         };
+        if self.input.lid_closed() {
+            shut_lid(displays, &mut display_configs);
+        }
         if !display_configs.is_empty() && display_configs.iter().all(|config| !config.enabled) {
             tracing::warn!("all outputs disabled; keeping the first one enabled");
             display_configs[0].enabled = true;
@@ -98,6 +101,24 @@ impl Compositor {
             }
         }
         self.announce_outputs();
+        self.announce_night_light();
         applied
+    }
+}
+
+fn shut_lid(displays: &[Display], configs: &mut [OutputConfig]) {
+    let lit_elsewhere = displays
+        .iter()
+        .zip(configs.iter())
+        .any(|(display, config)| !display.is_built_in() && config.enabled);
+    if !lit_elsewhere {
+        return;
+    }
+    for (panel, config) in displays.iter().zip(configs.iter_mut()) {
+        if panel.is_built_in() && config.enabled {
+            let label = panel.identity().label();
+            tracing::info!("{label} rests behind the closed lid");
+            config.enabled = false;
+        }
     }
 }

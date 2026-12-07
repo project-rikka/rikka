@@ -36,9 +36,17 @@ pub(crate) fn begin<A: Access>(
     let Some(entry) = state.seats().seat_mut(seat) else {
         return;
     };
-    entry.ime.composing.active = Some((text_input, surface));
+    let began = entry
+        .ime
+        .composing
+        .active
+        .replace((text_input, surface))
+        .is_none();
     if let Some(method) = &entry.ime.method {
         method.resource.activate();
+    }
+    if began {
+        state.report(SeatEvent::TextEntry { seat, active: true });
     }
 }
 
@@ -54,6 +62,10 @@ pub(crate) fn end<A: Access>(state: &mut A, seat: SeatId) {
         method.resource.done();
     }
     announce(state, seat);
+    state.report(SeatEvent::TextEntry {
+        seat,
+        active: false,
+    });
 }
 
 pub(crate) fn deliver<A: Access>(state: &mut A, seat: SeatId, composition: &Composition) {

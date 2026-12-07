@@ -168,6 +168,9 @@ impl Worker {
                 }
                 screen.modeset = false;
                 screen.vrr_dirty = false;
+                if attempt.commit.gamma.is_some() {
+                    screen.gamma.dirty = false;
+                }
                 if attempt.cursor.is_some() {
                     screen.cursor.dirty = false;
                 }
@@ -207,6 +210,20 @@ impl Worker {
                 attempt.asynchronous = false;
                 self.validate(crtc, attempt)
             }
+            TestResult::Failed(error) if attempt.commit.tints() => {
+                let ramp = attempt.commit.gamma.replace(0);
+                match self.validate(crtc, attempt) {
+                    Ok(config) => {
+                        tracing::info!("{crtc} refused its gamma ramp: {error}");
+                        self.gamma_refused(crtc);
+                        Ok(config)
+                    }
+                    Err(_) => {
+                        attempt.commit.gamma = ramp;
+                        Err(error)
+                    }
+                }
+            }
             TestResult::Failed(error) if attempt.commit.changes_vrr() => {
                 tracing::info!("{crtc} cannot switch variable refresh without a modeset: {error}");
                 self.vrr_refused(crtc);
@@ -215,6 +232,16 @@ impl Worker {
             }
             TestResult::Failed(error) => Err(error),
         }
+    }
+
+    fn gamma_refused(&mut self, crtc: CrtcId) {
+        let Some(screen) = self.screens.get_mut(&crtc) else {
+            return;
+        };
+        screen.gamma.lut = None;
+        screen.gamma.refused = true;
+        screen.validated.clear();
+        let _ = self.events.send(KmsEvent::GammaRejected { crtc });
     }
 
     fn vrr_refused(&mut self, crtc: CrtcId) {

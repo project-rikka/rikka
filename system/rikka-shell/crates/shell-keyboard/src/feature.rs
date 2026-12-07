@@ -1,8 +1,9 @@
 use rikka_seam::Request;
+use rikka_session::screen_keyboard;
 use rikka_session::shortcuts::Shortcut;
 use rikka_ui::Inset;
 use shell_kit::{
-    Anchor, Feature, KeyboardMode, Layer, PresenceService, Shell, SurfaceDesc, TOGGLE,
+    Anchor, CLOSE, Feature, KeyboardMode, Layer, OPEN, PresenceService, Shell, SurfaceDesc, TOGGLE,
 };
 
 use crate::board::Board;
@@ -35,6 +36,12 @@ impl Feature for OnScreenKeyboard {
 
         shell
             .on_shortcut(Shortcut::ToggleKeyboard, Request::new(CAPABILITY, TOGGLE))
+            .watch(screen_keyboard::CAPABILITY, |host, incoming| {
+                if let Some(wanted) = incoming.event().and_then(screen_keyboard::changed) {
+                    let method = if wanted { OPEN } else { CLOSE };
+                    host.seam().notify(Request::new(CAPABILITY, method));
+                }
+            })
             .surface(
                 SurfaceDesc::new(move || Keypad::new(seam.clone(), board.clone()), view::view)
                     .layer(Layer::Overlay)

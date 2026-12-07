@@ -478,6 +478,7 @@ fn head(shape: Shape, refresh: u32) -> Head {
         }],
         scale: shape.scale,
         hdr: None,
+        built_in: false,
     }
 }
 

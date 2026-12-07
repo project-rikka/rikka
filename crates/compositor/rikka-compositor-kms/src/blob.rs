@@ -6,6 +6,7 @@ use rustix::ioctl::{Updater, ioctl, opcode};
 
 use crate::damage::{Damage, MAX_RECTS};
 use crate::drm_fd::DrmFd;
+use crate::gamma::GammaRamp;
 use crate::hdr::HdrMetadata;
 use crate::mode::Mode;
 
@@ -63,6 +64,11 @@ impl Blob {
 
     pub(crate) fn hdr_metadata(fd: &DrmFd, metadata: &HdrMetadata) -> io::Result<Self> {
         let bytes = metadata.blob();
+        Self::create(fd, bytes.as_ptr() as u64, bytes.len())
+    }
+
+    pub(crate) fn gamma(fd: &DrmFd, ramp: &GammaRamp) -> io::Result<Self> {
+        let bytes = ramp.blob();
         Self::create(fd, bytes.as_ptr() as u64, bytes.len())
     }
 

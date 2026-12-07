@@ -38,6 +38,12 @@ impl Compositor {
             let displays = describe(self.outputs.iter());
             self.arrange(&displays);
         }
+        if rebuild.night_light {
+            self.follow_night_light();
+        }
+        if rebuild.policy {
+            self.follow_screen_keyboard();
+        }
     }
 
     fn policy_changed(&mut self, read: Policy) {

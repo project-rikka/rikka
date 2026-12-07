@@ -19,6 +19,13 @@ pub(crate) fn keymap(settings: &Settings) -> Keymap {
     )
 }
 
+pub(crate) fn screen_keyboard_in_tablet_mode(settings: &Settings) -> bool {
+    settings.read_or(
+        ime::SCREEN_KEYBOARD_IN_TABLET_MODE,
+        ime::SCREEN_KEYBOARD_IN_TABLET_MODE_DEFAULT,
+    )
+}
+
 fn sources(settings: &Settings) -> Vec<InputSource> {
     settings.read(ime::SOURCES).unwrap_or_default()
 }

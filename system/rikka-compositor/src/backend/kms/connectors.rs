@@ -137,5 +137,6 @@ fn head(connector: &Connector, name: String) -> Head {
         hdr: edid
             .filter(|_| connector.signals_pq())
             .and_then(HdrDisplay::from_edid),
+        built_in: connector.is_built_in(),
     }
 }
