@@ -17,11 +17,29 @@ pub(crate) struct Sheet {
     queries: Vec<QueryList>,
 }
 
-impl Sheet {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.rules.is_empty()
+pub(crate) struct Applying<'s> {
+    sheet: &'s Sheet,
+    rules: Vec<&'s Rule>,
+}
+
+impl<'s> Applying<'s> {
+    pub(crate) fn matching<S: Scope>(&self, scope: &S, node: S::Node, work: &Work) -> Vec<usize> {
+        let mut matched: Vec<&Rule> = self
+            .rules
+            .iter()
+            .copied()
+            .filter(|rule| rule.selector.matches(scope, node, work))
+            .collect();
+        matched.sort_by_key(|rule| rule.selector.specificity());
+        matched.into_iter().map(|rule| rule.declarations).collect()
     }
 
+    pub(crate) fn declarations(&self, block: usize) -> &'s [(String, String)] {
+        &self.sheet.blocks[block]
+    }
+}
+
+impl Sheet {
     pub(crate) fn queries(&self) -> &[QueryList] {
         &self.queries
     }
@@ -79,24 +97,15 @@ impl Sheet {
             .collect()
     }
 
-    pub(crate) fn matching<S: Scope>(
-        &self,
-        scope: &S,
-        node: S::Node,
-        active: &[bool],
-        work: &Work,
-    ) -> Vec<(String, String)> {
-        let mut matched: Vec<&Rule> = self
-            .rules
-            .iter()
-            .filter(|rule| rule.media.iter().all(|query| active[*query]))
-            .filter(|rule| rule.selector.matches(scope, node, work))
-            .collect();
-        matched.sort_by_key(|rule| rule.selector.specificity());
-        matched
-            .into_iter()
-            .flat_map(|rule| self.blocks[rule.declarations].iter().cloned())
-            .collect()
+    pub(crate) fn applying(&self, active: &[bool]) -> Applying<'_> {
+        Applying {
+            sheet: self,
+            rules: self
+                .rules
+                .iter()
+                .filter(|rule| rule.media.iter().all(|query| active[*query]))
+                .collect(),
+        }
     }
 }
 

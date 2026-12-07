@@ -1,11 +1,14 @@
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use crate::element::{Attribute, Element, Node};
 use crate::entities::decode;
 use crate::error::{Error, Markup, Position, Result};
-use crate::namespaces::{Declaration, Resolved, Role, Scopes};
+use crate::namespaces::{Declaration, Resolved, Role, Scopes, Uri};
 
 pub const MAX_DEPTH: usize = 512;
+
+const SCANNED_ATTRIBUTES: usize = 16;
 
 const BYTE_ORDER_MARK: char = '\u{FEFF}';
 
@@ -136,12 +139,10 @@ impl<'a> Parser<'a> {
 
     fn declaration(&mut self) -> Result<()> {
         let rest = self.rest();
-        let close = rest.find('>');
-        match rest.find('[') {
-            Some(subset) if close.is_none_or(|close| subset < close) => {
-                self.skip_past("<!", "]>", Markup::Declaration)
-            }
-            _ => self.skip_past("<!", ">", Markup::Declaration),
+        let head = rest.find('>').map_or(rest, |close| &rest[..close]);
+        match head.contains('[') {
+            true => self.skip_past("<!", "]>", Markup::Declaration),
+            false => self.skip_past("<!", ">", Markup::Declaration),
         }
     }
 
@@ -348,11 +349,19 @@ impl<'a> Parser<'a> {
         let scope = self.scopes.depth();
         let mut declarations = Vec::new();
         let mut plain: Vec<(&'a str, Cow<'a, str>)> = Vec::with_capacity(tag.attributes.len());
+        let mut indexed = (tag.attributes.len() > SCANNED_ATTRIBUTES).then(HashSet::new);
         for (name, value) in tag.attributes {
             match Role::of(name) {
-                Role::Declares(prefix) => declarations.push(Declaration { prefix, uri: value }),
+                Role::Declares(prefix) => declarations.push(Declaration {
+                    prefix,
+                    uri: Uri::from(value),
+                }),
                 Role::Attribute => {
-                    if plain.iter().any(|&(known, _)| known == name) {
+                    let repeated = match &mut indexed {
+                        Some(known) => !known.insert(name),
+                        None => plain.iter().any(|&(known, _)| known == name),
+                    };
+                    if repeated {
                         self.tolerate(tag.start, |at| Error::DuplicateAttribute {
                             name: name.to_owned(),
                             at,
@@ -393,7 +402,7 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn namespace(&self, prefix: Option<&str>, at: usize) -> Result<Option<Cow<'a, str>>> {
+    fn namespace(&self, prefix: Option<&str>, at: usize) -> Result<Option<Uri<'a>>> {
         match self.scopes.resolve(prefix) {
             Resolved::Namespace(uri) => Ok(Some(uri)),
             Resolved::None => Ok(None),

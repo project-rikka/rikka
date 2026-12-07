@@ -17,31 +17,31 @@ enum Kind {
     F64,
 }
 
-impl Kind {
-    fn width(self) -> usize {
-        match self {
-            Kind::U8 => 1,
-            Kind::S16 => 2,
-            Kind::S32 | Kind::F32 => 4,
-            Kind::S64 | Kind::F64 => 8,
-        }
-    }
+#[derive(Clone, Copy)]
+struct Planes {
+    data: *const *mut u8,
+    channels: usize,
+    frames: usize,
+    planar: bool,
+}
 
-    fn read(self, bytes: &[u8]) -> f32 {
-        match self {
-            Kind::U8 => (f32::from(bytes[0]) - 128.0) / 128.0,
-            Kind::S16 => f32::from(i16::from_ne_bytes([bytes[0], bytes[1]])) / 32_768.0,
-            Kind::S32 => {
-                (f64::from(i32::from_ne_bytes(
-                    bytes[..4].try_into().unwrap_or_default(),
-                )) / 2_147_483_648.0) as f32
+impl Planes {
+    fn spread<const W: usize>(self, out: &mut [f32], read: impl Fn([u8; W]) -> f32) {
+        if !self.planar {
+            let packed =
+                unsafe { std::slice::from_raw_parts(*self.data, self.frames * self.channels * W) };
+            for (target, sample) in out.iter_mut().zip(packed.as_chunks::<W>().0) {
+                *target = read(*sample);
             }
-            Kind::S64 => {
-                (i64::from_ne_bytes(bytes[..8].try_into().unwrap_or_default()) as f64
-                    / 9_223_372_036_854_775_808.0) as f32
+            return;
+        }
+        for channel in 0..self.channels {
+            let plane =
+                unsafe { std::slice::from_raw_parts(*self.data.add(channel), self.frames * W) };
+            let targets = out[channel..].iter_mut().step_by(self.channels);
+            for (target, sample) in targets.zip(plane.as_chunks::<W>().0) {
+                *target = read(*sample);
             }
-            Kind::F32 => f32::from_ne_bytes(bytes[..4].try_into().unwrap_or_default()),
-            Kind::F64 => f64::from_ne_bytes(bytes[..8].try_into().unwrap_or_default()) as f32,
         }
     }
 }
@@ -62,28 +62,31 @@ pub(crate) fn interleave(frame: &Frame, out: &mut Vec<f32>) -> Result<()> {
         AV_SAMPLE_FMT_DBLP => (Kind::F64, true),
         other => return Err(Error::SampleFormat(other)),
     };
-    let channels = frame.channels();
-    let frames = frame.samples();
-    let width = kind.width();
-    let data = frame.extended_data();
-    if frames == 0 || channels == 0 || data.is_null() {
+    let planes = Planes {
+        data: frame.extended_data(),
+        channels: frame.channels(),
+        frames: frame.samples(),
+        planar,
+    };
+    if planes.frames == 0 || planes.channels == 0 || planes.data.is_null() {
         return Ok(());
     }
-    out.reserve(frames * channels);
-    if planar {
-        let planes: Vec<&[u8]> = (0..channels)
-            .map(|channel| unsafe {
-                std::slice::from_raw_parts(*data.add(channel), frames * width)
-            })
-            .collect();
-        for index in 0..frames {
-            for plane in &planes {
-                out.push(kind.read(&plane[index * width..]));
-            }
-        }
-    } else {
-        let packed = unsafe { std::slice::from_raw_parts(*data, frames * channels * width) };
-        out.extend(packed.chunks_exact(width).map(|sample| kind.read(sample)));
+    let start = out.len();
+    out.resize(start + planes.frames * planes.channels, 0.0);
+    let out = &mut out[start..];
+    match kind {
+        Kind::U8 => planes.spread(out, |[sample]: [u8; 1]| (f32::from(sample) - 128.0) / 128.0),
+        Kind::S16 => planes.spread(out, |sample| {
+            f32::from(i16::from_ne_bytes(sample)) / 32_768.0
+        }),
+        Kind::S32 => planes.spread(out, |sample| {
+            (f64::from(i32::from_ne_bytes(sample)) / 2_147_483_648.0) as f32
+        }),
+        Kind::S64 => planes.spread(out, |sample| {
+            (i64::from_ne_bytes(sample) as f64 / 9_223_372_036_854_775_808.0) as f32
+        }),
+        Kind::F32 => planes.spread(out, f32::from_ne_bytes),
+        Kind::F64 => planes.spread(out, |sample| f64::from_ne_bytes(sample) as f32),
     }
     Ok(())
 }

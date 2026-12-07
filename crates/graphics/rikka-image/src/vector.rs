@@ -3,7 +3,10 @@ use rikka_types::Source;
 
 use crate::error::Result;
 use crate::raster::Image;
-use crate::read::read;
+use crate::read::{DEFAULT_MAX_ALLOC, read};
+
+const RGBA8_PIXEL: u64 = 4;
+const DEEPEST_PIXEL: u64 = 16;
 
 pub(crate) struct Rasterized {
     pub(crate) image: Image,
@@ -39,8 +42,11 @@ pub(crate) fn rasterize_to_fit(
 }
 
 fn open(source: &Source<'_>, scheme: ColorScheme) -> Result<Svg> {
-    let embedded = |bytes: &[u8]| {
-        let image = read(bytes).decode().ok()?;
+    let embedded = |bytes: &[u8], room: usize| {
+        let most = (room as u64)
+            .saturating_mul(DEEPEST_PIXEL / RGBA8_PIXEL)
+            .min(DEFAULT_MAX_ALLOC);
+        let image = read(bytes).max_alloc(most).decode().ok()?;
         Some(Bitmap {
             width: image.width(),
             height: image.height(),

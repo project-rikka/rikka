@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use rikka_svg::Svg;
+use rustix::fs::{CWD, Mode, mkfifoat};
 
 const TILE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
     <rect width="10" height="10" fill="#00ff00"/>
@@ -34,10 +35,17 @@ fn links_reach_only_files_beside_the_document() {
     std::fs::write(folder.join("tile.svg"), TILE).expect("tile written");
     std::fs::write(&outside, TILE).expect("outside written");
     std::os::unix::fs::symlink(&outside, folder.join("escape.svg")).expect("link created");
+    mkfifoat(CWD, folder.join("pipe.svg"), Mode::RUSR | Mode::WUSR).expect("pipe created");
     let absolute = outside.to_str().expect("utf-8 path");
 
     assert!(paints(&opened(&folder, "tile.svg")), "sibling");
-    for refused in ["../outside.svg", "escape.svg", absolute, "/dev/zero"] {
+    for refused in [
+        "../outside.svg",
+        "escape.svg",
+        "pipe.svg",
+        absolute,
+        "/dev/zero",
+    ] {
         assert!(!paints(&opened(&folder, refused)), "{refused}");
     }
 }

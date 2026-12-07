@@ -4,10 +4,10 @@ use tar::EntryType;
 
 use crate::encoding;
 use crate::entry::{Entry, EntryKind};
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::password::Password;
 use crate::path;
-use crate::reader::{EntrySink, ReaderBackend};
+use crate::reader::{EntrySink, MAX_ENTRIES, ReaderBackend};
 use crate::stream::StreamCompression;
 use crate::timestamp;
 
@@ -15,7 +15,7 @@ pub(crate) struct TarReader<R: Read + Seek> {
     source: R,
     compression: Option<StreamCompression>,
     entries: Vec<Entry>,
-    positions: Vec<u64>,
+    positions: Vec<Option<u64>>,
 }
 
 impl<R: Read + Seek> TarReader<R> {
@@ -31,7 +31,15 @@ impl<R: Read + Seek> TarReader<R> {
             let mut archive = tar::Archive::new(stream);
             for entry in archive.entries()? {
                 let entry = entry?;
-                positions.push(entry.raw_file_position());
+                if entries.len() == MAX_ENTRIES {
+                    return Err(Error::Unsupported(format!(
+                        "more than {MAX_ENTRIES} entries"
+                    )));
+                }
+                positions.push(match entry.header().entry_type() {
+                    EntryType::GNUSparse => None,
+                    _ => Some(entry.raw_file_position()),
+                });
                 entries.push(read_entry(&entry));
             }
         }
@@ -56,9 +64,13 @@ impl<R: Read + Seek> ReaderBackend for TarReader<R> {
         _password: &Password,
         each: &mut EntrySink<'_>,
     ) -> Result<()> {
-        if self.compression.is_none() {
-            for &index in indices {
-                self.source.seek(SeekFrom::Start(self.positions[index]))?;
+        let stored: Option<Vec<u64>> = match self.compression {
+            None => indices.iter().map(|&index| self.positions[index]).collect(),
+            Some(_) => None,
+        };
+        if let Some(stored) = stored {
+            for (&index, position) in indices.iter().zip(stored) {
+                self.source.seek(SeekFrom::Start(position))?;
                 let mut data = (&mut self.source).take(self.entries[index].size);
                 each(index, &mut data)?;
             }

@@ -165,12 +165,7 @@ impl Peaks {
     }
 
     fn flush_pending(&mut self) {
-        let flushed: Vec<Bucket> = self
-            .pending
-            .iter()
-            .copied()
-            .map(Accumulator::to_bucket)
-            .collect();
+        let flushed = self.pending.iter().copied().map(Accumulator::to_bucket);
         self.levels[0].extend(flushed);
         self.pending.fill(Accumulator::EMPTY);
         while self.build_next_level() {}

@@ -1,12 +1,13 @@
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rikka_sync::Mutex;
 use rikka_types::Size;
-use rikka_vector::{Canvas, Pixmap, Transform};
+use rikka_vector::{Canvas, Transform};
 
 use crate::budget::Budget;
 use crate::error::{Error, Result};
@@ -63,7 +64,10 @@ impl<'d> Loader<'d> {
 
     pub fn open(&self, path: impl AsRef<Path>) -> Result<Svg> {
         let path = path.as_ref();
-        let data = std::fs::read(path)?;
+        let mut data = Vec::new();
+        File::open(path)?
+            .take(MAX_DOCUMENT + 1)
+            .read_to_end(&mut data)?;
         self.load(&data, folder_of(path).as_ref())
     }
 
@@ -165,7 +169,8 @@ impl Svg {
         canvas.begin(width, height);
         let fit = fit(&tree, width, height);
         draw_group(&tree.root, &fit, Host::of(&fit), &mut canvas);
-        let pixmap = Pixmap::from_premultiplied(width, height, canvas.pixels().to_vec())
+        let pixmap = canvas
+            .into_pixmap()
             .map_err(|_| Error::InvalidSize { width, height })?;
         Ok(Raster::new(width, height, pixmap.into_straight()))
     }
@@ -243,7 +248,10 @@ pub(crate) fn parse_nested(data: &[u8], sources: &Sources<'_>) -> Result<Tree> {
 
 fn inflated(data: &[u8]) -> Result<Cow<'_, [u8]>> {
     if !data.starts_with(&GZIP) {
-        return Ok(Cow::Borrowed(data));
+        return match data.len() as u64 > MAX_DOCUMENT {
+            true => Err(Error::TooComplex),
+            false => Ok(Cow::Borrowed(data)),
+        };
     }
     let mut bytes = Vec::new();
     flate2::read::GzDecoder::new(data)

@@ -329,7 +329,11 @@ impl Opened<'_> {
             text = described.text;
             (described.probe, described.orientation)
         } else if format == Format::Ico {
-            probe_in_memory(format, &self.stored.whole(&unlimited)?)?
+            let bounded = Limits {
+                max_alloc: Some(DEFAULT_MAX_ALLOC),
+                ..unlimited
+            };
+            probe_in_memory(format, &self.stored.whole(&bounded)?)?
         } else {
             probe_in_memory(format, &self.stored.head(HEADER_BYTES)?)?
         };

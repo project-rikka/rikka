@@ -180,7 +180,7 @@ fn deviation(ours: &[u8], native: &Rendering, supersampled: &Rendering) -> Devia
 
 #[test]
 fn renders_like_the_oracle() {
-    let decoder = |data: &[u8]| decoded(data);
+    let decoder = |data: &[u8], _room: usize| decoded(data);
     let options = Options {
         fontdb: oracle_fonts(),
         ..Options::default()

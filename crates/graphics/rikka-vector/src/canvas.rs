@@ -298,6 +298,15 @@ impl Canvas {
         Pixmap::from_premultiplied(self.width(), self.height(), self.pixels().to_vec())
     }
 
+    pub fn into_pixmap(mut self) -> Result<Pixmap> {
+        let (width, height) = (self.width(), self.height());
+        let pixels = match self.layers.first_mut() {
+            Some(root) => std::mem::take(&mut root.pixels),
+            None => Vec::new(),
+        };
+        Pixmap::from_premultiplied(width, height, pixels)
+    }
+
     #[must_use]
     pub fn clip_area(&self) -> Area {
         self.current_clip().area

@@ -10,6 +10,9 @@ const SVG: &str = "http://www.w3.org/2000/svg";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 const MAX_ELEMENTS: usize = 1 << 20;
 const MAX_MARKUP: usize = 2 * MAX_ELEMENTS;
+const MAX_ATTRIBUTES: usize = 1024;
+const CASCADE_FLOOR: usize = 16 << 20;
+const CASCADE_PER_SOURCE_BYTE: usize = 16;
 const FALLBACK_SIDE: f32 = 100.0;
 
 const PRESENTATION: [&str; 59] = [
@@ -177,12 +180,24 @@ impl Element {
             .map(|(_, value)| value.as_str())
     }
 
-    fn set(&mut self, name: &str, value: &str) {
-        match self.attributes.iter_mut().find(|(own, _)| own == name) {
-            Some((_, own)) => value.clone_into(own),
-            None => self.attributes.push((name.to_owned(), value.to_owned())),
+    fn set(&mut self, name: &str, value: &str) -> Result<usize> {
+        if let Some((_, own)) = self.attributes.iter_mut().find(|(own, _)| own == name) {
+            let grown = value.len().saturating_sub(own.len());
+            value.clone_into(own);
+            return Ok(grown);
         }
+        if self.attributes.len() == MAX_ATTRIBUTES {
+            return Err(Error::TooComplex);
+        }
+        self.attributes.push((name.to_owned(), value.to_owned()));
+        Ok(size_of::<(String, String)>() + name.len() + value.len())
     }
+}
+
+struct Styled {
+    element: usize,
+    blocks: Vec<usize>,
+    inline: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -233,7 +248,9 @@ impl Dom {
             height,
             scheme,
         };
-        dom.cascade(&sheet, &sheet.active(&media))?;
+        let allowance =
+            CASCADE_FLOOR.saturating_add(source.len().saturating_mul(CASCADE_PER_SOURCE_BYTE));
+        dom.cascade(&sheet, &sheet.active(&media), allowance)?;
         Ok(dom)
     }
 
@@ -317,15 +334,14 @@ impl Dom {
             siblings: 1,
         };
         for (namespace, name, value) in source.attributes() {
-            match (namespace, name) {
-                (None, _) => element.set(name, value),
-                (Some(XML), "space") => element.set("xml:space", value),
-                (Some(_), "href") => {
-                    if element.attribute("href").is_none() {
-                        element.set("href", value);
-                    }
-                }
-                (Some(_), _) => {}
+            let own = match (namespace, name) {
+                (None, _) => Some(name),
+                (Some(XML), "space") => Some("xml:space"),
+                (Some(_), "href") if element.attribute("href").is_none() => Some("href"),
+                (Some(_), _) => None,
+            };
+            if let Some(own) = own {
+                element.set(own, value)?;
             }
         }
         if let Some(id) = element.attribute("id") {
@@ -385,39 +401,57 @@ impl Dom {
         Ok(node)
     }
 
-    fn cascade(&mut self, sheet: &Sheet, active: &[bool]) -> Result<()> {
+    fn cascade(&mut self, sheet: &Sheet, active: &[bool], allowance: usize) -> Result<()> {
         let work = Work::default();
-        let mut styled: Vec<(usize, Vec<(String, String)>)> = Vec::new();
+        let applying = sheet.applying(active);
+        let mut allowance = allowance;
+        let mut spend = |bytes: usize| -> Result<()> {
+            allowance = allowance.checked_sub(bytes).ok_or(Error::TooComplex)?;
+            Ok(())
+        };
+        let mut styled: Vec<Styled> = Vec::new();
         for index in 0..self.elements.len() {
             let element = &self.elements[index];
             if element.tag == Tag::Characters {
                 continue;
             }
-            let mut found = match sheet.is_empty() {
-                true => Vec::new(),
-                false => sheet.matching(&*self, NodeId(index), active, &work),
-            };
-            if let Some(style) = element.attribute("style") {
-                found.extend(declarations(style));
+            let blocks = applying.matching(&*self, NodeId(index), &work);
+            if work.exhausted() {
+                return Err(Error::TooComplex);
             }
-            if !found.is_empty() {
-                styled.push((index, found));
+            let inline = element
+                .attribute("style")
+                .map(declarations)
+                .unwrap_or_default();
+            if !blocks.is_empty() || !inline.is_empty() {
+                spend(size_of::<Styled>() + size_of_val(blocks.as_slice()))?;
+                styled.push(Styled {
+                    element: index,
+                    blocks,
+                    inline,
+                });
             }
         }
-        if work.exhausted() {
-            return Err(Error::TooComplex);
-        }
-        for (index, declarations) in styled {
-            let element = &mut self.elements[index];
+        for Styled {
+            element,
+            blocks,
+            inline,
+        } in styled
+        {
+            let element = &mut self.elements[element];
             let tag = element.tag;
-            for (name, value) in declarations {
+            let cascaded = blocks
+                .iter()
+                .flat_map(|&block| applying.declarations(block))
+                .chain(&inline);
+            for (name, value) in cascaded {
                 let names: &[&str] = match name.as_str() {
                     "marker" => &MARKERS,
                     other => &[other][..],
                 };
                 for name in names {
                     if applies(name, tag) {
-                        element.set(name, &value);
+                        spend(element.set(name, value)?)?;
                     }
                 }
             }
@@ -448,6 +482,10 @@ impl Scope for Dom {
 
     fn attribute(&self, node: NodeId, name: &str) -> Option<&str> {
         self.elements[node.0].attribute(name)
+    }
+
+    fn attribute_count(&self, node: NodeId) -> usize {
+        self.elements[node.0].attributes.len()
     }
 
     fn ordinal(&self, node: NodeId) -> (usize, usize) {

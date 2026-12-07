@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use rikka_image_ffmpeg::{Animation, Layout, Samples, Settings};
 
-use crate::animated::{AnimatedImage, Blend, Compositor, Dispose, Patch};
+use crate::animated::{AnimatedImage, Compositor};
 use crate::codecs::{Limits, Probe};
 use crate::color_type::ColorType;
 use crate::error::{Error, Result};
@@ -144,14 +144,7 @@ pub(crate) fn animation(
     let mut compositor = Compositor::new(width, height, limits)?;
     let mut rgba = Vec::new();
     while let Some(delay) = animation.next_frame(&mut rgba).map_err(failed)? {
-        let patch = Patch {
-            left: 0,
-            top: 0,
-            width,
-            height,
-            rgba: &rgba,
-        };
-        compositor.push(patch, Blend::Source, Dispose::Keep, delay)?;
+        compositor.push_canvas(std::mem::take(&mut rgba), delay)?;
     }
     let loops = match animation.plays() {
         Some(plays) => Loops::Finite(plays),

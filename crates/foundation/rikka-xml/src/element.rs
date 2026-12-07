@@ -1,13 +1,13 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use crate::namespaces::Declaration;
+use crate::namespaces::{Declaration, Uri};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Element<'a> {
     pub(crate) qualified: &'a str,
     pub(crate) name: &'a str,
-    pub(crate) namespace: Option<Cow<'a, str>>,
+    pub(crate) namespace: Option<Uri<'a>>,
     pub(crate) attributes: Vec<Attribute<'a>>,
     pub(crate) declarations: Vec<Declaration<'a>>,
     pub(crate) children: Vec<Node<'a>>,
@@ -17,7 +17,7 @@ pub struct Element<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Attribute<'a> {
     pub(crate) name: &'a str,
-    pub(crate) namespace: Option<Cow<'a, str>>,
+    pub(crate) namespace: Option<Uri<'a>>,
     pub(crate) value: Cow<'a, str>,
 }
 
@@ -41,7 +41,7 @@ impl<'a> Element<'a> {
 
     #[must_use]
     pub fn namespace(&self) -> Option<&str> {
-        self.namespace.as_deref()
+        self.namespace.as_ref().map(Uri::as_str)
     }
 
     #[must_use]
@@ -62,7 +62,7 @@ impl<'a> Element<'a> {
     pub fn attributes(&self) -> impl Iterator<Item = (Option<&str>, &'a str, &str)> {
         self.attributes.iter().map(|attribute| {
             (
-                attribute.namespace.as_deref(),
+                attribute.namespace.as_ref().map(Uri::as_str),
                 attribute.name,
                 attribute.value.as_ref(),
             )
@@ -72,7 +72,7 @@ impl<'a> Element<'a> {
     pub fn namespaces(&self) -> impl Iterator<Item = (Option<&'a str>, &str)> {
         self.declarations
             .iter()
-            .map(|declaration| (declaration.prefix, declaration.uri.as_ref()))
+            .map(|declaration| (declaration.prefix, declaration.uri.as_str()))
     }
 
     pub fn children(&self) -> impl Iterator<Item = &Element<'a>> {
@@ -120,7 +120,9 @@ impl<'a> Element<'a> {
     fn find_attribute(&self, namespace: Option<&str>, name: &str) -> Option<&str> {
         self.attributes
             .iter()
-            .find(|attribute| attribute.name == name && attribute.namespace.as_deref() == namespace)
+            .find(|attribute| {
+                attribute.name == name && attribute.namespace.as_ref().map(Uri::as_str) == namespace
+            })
             .map(|attribute| attribute.value.as_ref())
     }
 }

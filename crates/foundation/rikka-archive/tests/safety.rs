@@ -1,4 +1,5 @@
 use std::fs::File;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use rikka_archive::{Archive, ArchiveWriter, CreateOptions, Error, Format};
@@ -88,6 +89,79 @@ fn rejects_symlink_chains_leaving_destination() {
             "chain {chain:?} left a link leaving the destination"
         );
     }
+}
+
+fn tar_of(path: &Path, fill: impl FnOnce(&mut tar::Builder<File>)) {
+    let mut builder = tar::Builder::new(File::create(path).unwrap());
+    fill(&mut builder);
+    builder.finish().unwrap();
+}
+
+fn header(kind: tar::EntryType, mode: u32, size: u64) -> tar::Header {
+    let mut header = tar::Header::new_gnu();
+    header.set_entry_type(kind);
+    header.set_mode(mode);
+    header.set_size(size);
+    header
+}
+
+fn access_of(path: &Path) -> u32 {
+    path.symlink_metadata().unwrap().permissions().mode() & 0o7777
+}
+
+#[test]
+fn hard_links_never_copy_a_link_to_another_folder() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("relinked.tar");
+    tar_of(&path, |builder| {
+        let mut file = header(tar::EntryType::Regular, 0o644, 4);
+        builder
+            .append_data(&mut file, "inside", &b"data"[..])
+            .unwrap();
+        let mut link = header(tar::EntryType::Symlink, 0o777, 0);
+        builder
+            .append_link(&mut link, "a/b/c/link", "../../../inside")
+            .unwrap();
+        let mut twin = header(tar::EntryType::Link, 0o644, 0);
+        builder.append_link(&mut twin, "twin", "inside").unwrap();
+        let mut moved = header(tar::EntryType::Link, 0o777, 0);
+        builder
+            .append_link(&mut moved, "top", "a/b/c/link")
+            .unwrap();
+    });
+
+    let out = directory.path().join("nested").join("out");
+    let summary = Archive::open(&path).unwrap().extract(&out).unwrap();
+
+    assert_eq!(std::fs::read(out.join("twin")).unwrap(), b"data");
+    assert_eq!(std::fs::read(out.join("a/b/c/link")).unwrap(), b"data");
+    assert!(out.join("top").symlink_metadata().is_err());
+    assert_eq!((summary.links, summary.skipped), (2, 1));
+}
+
+#[test]
+fn folder_modes_apply_after_their_files_and_special_bits_are_dropped() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("modes.tar");
+    tar_of(&path, |builder| {
+        let mut folder = header(tar::EntryType::Directory, 0o555, 0);
+        builder
+            .append_data(&mut folder, "locked/", std::io::empty())
+            .unwrap();
+        let mut file = header(tar::EntryType::Regular, 0o6755, 4);
+        builder
+            .append_data(&mut file, "locked/tool", &b"data"[..])
+            .unwrap();
+    });
+
+    let out = directory.path().join("out");
+    Archive::open(&path).unwrap().extract(&out).unwrap();
+    let locked = out.join("locked");
+
+    assert_eq!(std::fs::read(locked.join("tool")).unwrap(), b"data");
+    assert_eq!(access_of(&locked.join("tool")), 0o755);
+    assert_eq!(access_of(&locked), 0o555);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 #[test]

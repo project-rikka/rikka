@@ -23,15 +23,14 @@ impl Image {
             16 => ColorType::Rgba16,
             _ => ColorType::Rgba32F,
         };
-        let source = self.in_color(working);
         let job = Job {
             x: Axis::fit(source_width as usize, width as usize),
             y: Axis::fit(source_height as usize, height as usize),
             footprint: Footprint::Filtered(filter.kernel()),
             threads: Threads::Available,
         };
-        let translucent = self.color().has_alpha();
-        let pixels = by_depth!(&source.pixels, samples => resampled(samples, job, translucent));
+        let layout = Layout::of(self.color());
+        let pixels = by_depth!(&self.pixels, samples => resampled(samples, layout, job));
         let resized = Image::from_pixels(width, height, working, pixels)
             .with_icc_profile(self.icc_profile().map(Into::into));
         Ok(resized.convert(self.color()))
@@ -51,27 +50,90 @@ impl Image {
     }
 }
 
-fn resampled<S: Sample>(source: &[S], job: Job, translucent: bool) -> Pixels {
-    let pitch = job.x.source_len * CHANNELS;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Layout {
+    Gray,
+    GrayAlpha,
+    Rgb,
+    Rgba,
+}
+
+impl Layout {
+    fn of(color: ColorType) -> Layout {
+        match (color.has_color(), color.has_alpha()) {
+            (false, false) => Layout::Gray,
+            (false, true) => Layout::GrayAlpha,
+            (true, false) => Layout::Rgb,
+            (true, true) => Layout::Rgba,
+        }
+    }
+
+    const fn channels(self) -> usize {
+        match self {
+            Layout::Gray => 1,
+            Layout::GrayAlpha => 2,
+            Layout::Rgb => 3,
+            Layout::Rgba => 4,
+        }
+    }
+
+    const fn is_translucent(self) -> bool {
+        matches!(self, Layout::GrayAlpha | Layout::Rgba)
+    }
+
+    fn premultiply<S: Sample>(self, line: &[S], out: &mut [[f32; CHANNELS]]) {
+        let full = S::FULL.scaled();
+        let unit = 1.0 / full;
+        match self {
+            Layout::Gray => {
+                for (premultiplied, gray) in out.iter_mut().zip(line) {
+                    let gray = gray.scaled();
+                    *premultiplied = [gray, gray, gray, full];
+                }
+            }
+            Layout::GrayAlpha => {
+                for (premultiplied, texel) in out.iter_mut().zip(line.as_chunks::<2>().0) {
+                    let alpha = texel[1].scaled();
+                    let gray = texel[0].scaled() * (alpha * unit);
+                    *premultiplied = [gray, gray, gray, alpha];
+                }
+            }
+            Layout::Rgb => {
+                for (premultiplied, texel) in out.iter_mut().zip(line.as_chunks::<3>().0) {
+                    *premultiplied = [
+                        texel[0].scaled(),
+                        texel[1].scaled(),
+                        texel[2].scaled(),
+                        full,
+                    ];
+                }
+            }
+            Layout::Rgba => {
+                for (premultiplied, texel) in out.iter_mut().zip(line.as_chunks::<4>().0) {
+                    let alpha = texel[3].scaled();
+                    let coverage = alpha * unit;
+                    *premultiplied = [
+                        texel[0].scaled() * coverage,
+                        texel[1].scaled() * coverage,
+                        texel[2].scaled() * coverage,
+                        alpha,
+                    ];
+                }
+            }
+        }
+    }
+}
+
+fn resampled<S: Sample>(source: &[S], layout: Layout, job: Job) -> Pixels {
+    let pitch = job.x.source_len * layout.channels();
+    let translucent = layout.is_translucent();
     let mut target = vec![S::default(); job.x.target_len * job.y.target_len * CHANNELS];
-    let unit = 1.0 / S::FULL.scaled();
     Resampler::new().resample::<S, CHANNELS>(
         job,
         &mut target,
         |row, out| {
-            let texels = source[row * pitch..(row + 1) * pitch]
-                .as_chunks::<CHANNELS>()
-                .0;
-            for (premultiplied, texel) in out.as_chunks_mut::<CHANNELS>().0.iter_mut().zip(texels) {
-                let alpha = texel[3].scaled();
-                let coverage = if translucent { alpha * unit } else { 1.0 };
-                *premultiplied = [
-                    texel[0].scaled() * coverage,
-                    texel[1].scaled() * coverage,
-                    texel[2].scaled() * coverage,
-                    alpha,
-                ];
-            }
+            let line = &source[row * pitch..(row + 1) * pitch];
+            layout.premultiply(line, out.as_chunks_mut::<CHANNELS>().0);
         },
         |blended, out| {
             let premultiplied = blended.as_chunks::<CHANNELS>().0;

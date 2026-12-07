@@ -60,7 +60,7 @@ pub(crate) fn picture(href: &str, sources: &Sources<'_>) -> Option<PictureConten
             .ok()
             .map(|tree| PictureContent::Vector(Arc::new(tree)));
     }
-    let bitmap = (sources.decoder?)(&bytes)?;
+    let bitmap = (sources.decoder?)(&bytes, sources.budget.remaining())?;
     if !sources.budget.spend(bitmap.rgba.len()) {
         return None;
     }

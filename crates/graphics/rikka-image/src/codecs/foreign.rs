@@ -171,6 +171,10 @@ pub(crate) fn webp_animation<'r, R: BufRead + Seek + 'r>(
         let delay = Duration::from(frame.delay());
         let (left, top) = (frame.left(), frame.top());
         let buffer = frame.into_buffer();
+        if compositor.covers(left, top, buffer.width(), buffer.height()) {
+            compositor.push_canvas(buffer.into_raw(), delay)?;
+            continue;
+        }
         let patch = Patch {
             left,
             top,

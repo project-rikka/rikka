@@ -13,7 +13,7 @@ pub struct Bitmap {
     pub rgba: Vec<u8>,
 }
 
-pub type Decoder<'d> = dyn Fn(&[u8]) -> Option<Bitmap> + 'd;
+pub type Decoder<'d> = dyn Fn(&[u8], usize) -> Option<Bitmap> + 'd;
 
 pub(crate) type Prefetched = HashMap<String, Option<PictureContent>>;
 
