@@ -57,7 +57,7 @@ impl Monitor for Network<'_> {
             pane::header(self.title(), interface.name.clone());
             pane::plot(
                 Plot {
-                    samples: self.data.samples(),
+                    samples: self.data.primary(),
                     second: Some(self.data.secondary()),
                     scale: ceiling,
                     colour: COLOUR,

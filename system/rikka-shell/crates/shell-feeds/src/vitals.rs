@@ -44,6 +44,7 @@ pub struct History {
     vitals: Option<Arc<Vitals>>,
     at: Option<Instant>,
     traces: [VecDeque<f32>; TRACES.len()],
+    recorded: u64,
 }
 
 impl History {
@@ -71,8 +72,14 @@ impl History {
             }
             samples.push_back(reading(*trace, &vitals));
         }
+        self.recorded += 1;
         self.vitals = Some(vitals);
         true
+    }
+
+    #[must_use]
+    pub fn recorded(&self) -> u64 {
+        self.recorded
     }
 
     #[must_use]

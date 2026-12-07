@@ -1,17 +1,15 @@
-use std::rc::Rc;
-
 use rikka_app::prelude::*;
 use rikka_widgets::column;
 
-use crate::performance::graph::unit;
-use crate::performance::history::SPAN;
+use crate::performance::graph::{trace, unit};
+use crate::performance::history::History;
 
 const RULES: usize = 10;
 const UNDER_MIX: f32 = 0.35;
 
 pub(crate) struct Plot {
-    pub(crate) samples: Rc<Vec<f32>>,
-    pub(crate) second: Option<Rc<Vec<f32>>>,
+    pub(crate) samples: History,
+    pub(crate) second: Option<History>,
     pub(crate) scale: f32,
     pub(crate) colour: Color,
     pub(crate) ceiling: String,
@@ -49,12 +47,12 @@ pub(crate) fn plot(plot: Plot, grow: f32) -> impl View {
 }
 
 fn series(plot: &Plot) -> Sparkline {
-    let line = sparkline(unit(&plot.samples, plot.scale), SPAN, plot.colour)
+    let line = trace(&plot.samples, plot.scale, plot.colour)
         .framed()
         .grid(RULES, RULES);
     match &plot.second {
         Some(second) => line.under(
-            unit(second, plot.scale),
+            unit(second.samples(), plot.scale),
             plot.colour.mix(palette().text, UNDER_MIX),
         ),
         None => line,
@@ -70,7 +68,7 @@ pub(crate) fn footer(stats: impl View, details: impl View) -> impl View {
     .gap(Space::LOOSE)
 }
 
-pub(crate) fn percentage(samples: Rc<Vec<f32>>, colour: Color, caption: Label) -> impl View {
+pub(crate) fn percentage(samples: History, colour: Color, caption: Label) -> impl View {
     plot(
         Plot {
             samples,

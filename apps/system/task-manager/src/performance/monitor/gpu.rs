@@ -52,7 +52,7 @@ impl Monitor for Gpu<'_> {
 
         column! {
             pane::header(self.title(), adapter.name.clone());
-            pane::percentage(self.data.samples(), COLOUR, tr!("tasks.gpu.graph"));
+            pane::percentage(self.data.primary(), COLOUR, tr!("tasks.gpu.graph"));
             if dedicated.is_some() {
                 pane::plot(
                     Plot {

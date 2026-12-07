@@ -107,7 +107,7 @@ fn body(meter: Meter, vitals: &Vitals, history: &History, reading: &Reading) -> 
 
 fn cpu(vitals: &Vitals, history: &History, color: Color) -> Vec<Element> {
     let cpu = &vitals.cpu;
-    let mut rows = vec![graph(history.trace(Trace::Cpu), color).build()];
+    let mut rows = vec![graph(history, Trace::Cpu, color).build()];
     if cpu.cores.len() > 1 {
         rows.push(
             container(
@@ -157,7 +157,7 @@ fn cpu(vitals: &Vitals, history: &History, color: Color) -> Vec<Element> {
 fn memory(vitals: &Vitals, history: &History, color: Color) -> Vec<Element> {
     let memory = &vitals.memory;
     let mut rows = vec![
-        graph(history.trace(Trace::Memory), color).build(),
+        graph(history, Trace::Memory, color).build(),
         fact(
             tr!("shell.indicators.vitals.used"),
             used_of(memory.used, memory.total),
@@ -194,7 +194,7 @@ fn gpu(vitals: &Vitals, history: &History, color: Color) -> Vec<Element> {
         container(text(gpu.name.as_str()).caption().muted().no_wrap())
             .padding(Inset::xy(ROW_INSET, 0.0))
             .build(),
-        graph(history.trace(Trace::Gpu), color).build(),
+        graph(history, Trace::Gpu, color).build(),
     ];
     if let Some(memory) = gpu.dedicated {
         rows.push(
@@ -227,7 +227,7 @@ fn gpu(vitals: &Vitals, history: &History, color: Color) -> Vec<Element> {
 }
 
 fn temperature(vitals: &Vitals, history: &History, color: Color) -> Vec<Element> {
-    let mut rows = vec![graph(history.trace(Trace::Temperature), color).build()];
+    let mut rows = vec![graph(history, Trace::Temperature, color).build()];
     if let Some(degrees) = vitals.cpu_temperature() {
         rows.push(fact(tr!("shell.indicators.vitals.cpu"), celsius(degrees)).build());
     }
@@ -262,7 +262,7 @@ fn disk(vitals: &Vitals, history: &History) -> Vec<Element> {
     let mut rows = vec![
         fact(tr!("shell.indicators.vitals.read"), rate(io.read)).build(),
         fact(tr!("shell.indicators.vitals.write"), rate(io.write)).build(),
-        graph(history.trace(Trace::Io), palette().accent).build(),
+        graph(history, Trace::Io, palette().accent).build(),
     ];
     if !vitals.volumes.is_empty() {
         rows.push(heading(tr!("shell.indicators.vitals.volumes")).build());
@@ -308,13 +308,13 @@ fn network(vitals: &Vitals, history: &History) -> Vec<Element> {
             rate(traffic.receive),
         )
         .build(),
-        graph(history.trace(Trace::Receive), accent).build(),
+        graph(history, Trace::Receive, accent).build(),
         fact(
             Label::from(format!("{SEND} {}", tr!("shell.indicators.vitals.upload"))),
             rate(traffic.send),
         )
         .build(),
-        graph(history.trace(Trace::Send), accent).build(),
+        graph(history, Trace::Send, accent).build(),
     ];
     let links: Vec<_> = vitals.online_links().collect();
     if !links.is_empty() {

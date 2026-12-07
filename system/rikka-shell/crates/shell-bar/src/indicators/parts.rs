@@ -4,7 +4,7 @@ use rikka_ui::{
     motion, palette, text,
 };
 use rikka_widgets::{column, container, icon, row, spacer, sparkline};
-use shell_feeds::vitals::SAMPLES;
+use shell_feeds::vitals::{History, SAMPLES, Trace};
 use shell_kit::highlight_button;
 
 use crate::dropdown_panel::{DETAIL, ROW_DEPTH, ROW_INSET, ROW_RADIUS};
@@ -42,11 +42,16 @@ pub(crate) fn fact(label: impl Into<Label>, value: impl Into<Label>) -> impl Vie
 }
 
 #[must_use]
-pub(crate) fn graph(trace: Vec<f32>, color: Color) -> impl View {
-    container(sparkline(trace, SAMPLES, color).grid(4, 0).fill())
-        .height(Length::px(GRAPH))
-        .fill_width()
-        .padding(Inset::xy(ROW_INSET, Space::TIGHT))
+pub(crate) fn graph(history: &History, trace: Trace, color: Color) -> impl View {
+    container(
+        sparkline(history.trace(trace), SAMPLES, color)
+            .rolling(history.recorded())
+            .grid(4, 0)
+            .fill(),
+    )
+    .height(Length::px(GRAPH))
+    .fill_width()
+    .padding(Inset::xy(ROW_INSET, Space::TIGHT))
 }
 
 #[must_use]

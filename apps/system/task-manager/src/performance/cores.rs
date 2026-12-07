@@ -1,19 +1,18 @@
-use std::rc::Rc;
-
 use rikka_app::prelude::*;
 
-use crate::performance::history::SPAN;
+use crate::performance::graph::trace;
+use crate::performance::history::History;
 
 const GAP: f32 = 6.0;
 const ACROSS: usize = 8;
 
-pub(crate) fn cores(series: &[Rc<Vec<f32>>], colour: Color) -> Flex {
+pub(crate) fn cores(series: &[History], colour: Color) -> Flex {
     let across = ACROSS.min(series.len()).max(1);
     let rows = series.chunks(across).map(|chunk| {
         let cells = chunk
             .iter()
-            .map(|samples| {
-                sparkline(samples.iter().copied(), SPAN, colour)
+            .map(|history| {
+                trace(history, 1.0, colour)
                     .framed()
                     .grow(1.0)
                     .height(Length::FILL)

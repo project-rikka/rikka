@@ -58,7 +58,7 @@ impl Monitor for Memory<'_> {
             pane::header(self.title(), format_bytes(memory.total));
             pane::plot(
                 Plot {
-                    samples: self.data.samples(),
+                    samples: self.data.primary(),
                     second: None,
                     scale: self.scale(),
                     colour: COLOUR,

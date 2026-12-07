@@ -9,6 +9,83 @@ const BASELINE_ALPHA: f32 = 0.18;
 const DOT: f32 = 5.0;
 const GRID_ALPHA: f32 = 0.06;
 const FRAME: f32 = 1.0;
+const FLOW: &str = "flow";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Series {
+    Main,
+    Under,
+}
+
+#[derive(Debug, Default)]
+pub struct Flow {
+    recorded: Option<u64>,
+    main: Trail,
+    under: Trail,
+}
+
+#[derive(Debug, Default)]
+struct Trail {
+    shown: Vec<f32>,
+    departed: Vec<f32>,
+}
+
+#[derive(Clone, Copy)]
+struct Run<'a> {
+    departed: &'a [f32],
+    shown: &'a [f32],
+}
+
+impl<'a> Run<'a> {
+    fn still(shown: &'a [f32]) -> Self {
+        Self {
+            departed: &[],
+            shown,
+        }
+    }
+}
+
+impl Trail {
+    fn run(&self) -> Run<'_> {
+        Run {
+            departed: &self.departed,
+            shown: &self.shown,
+        }
+    }
+
+    fn advance(&mut self, ctx: &mut PaintCtx<'_>, series: Series, values: &[f32], arrived: usize) {
+        if arrived > 0 {
+            let dropped = (self.shown.len() + arrived)
+                .saturating_sub(values.len())
+                .min(self.shown.len());
+            if dropped > 0 {
+                for (index, value) in self.shown.iter().enumerate().skip(dropped) {
+                    let height = ctx.animate_curve((series, index), *value, motion::GLIDE);
+                    ctx.jump((series, index - dropped), height);
+                }
+                self.departed.extend_from_slice(&self.shown[..dropped]);
+            }
+            let kept = self.shown.len() - dropped;
+            for (index, value) in values.iter().enumerate().skip(kept) {
+                ctx.jump((series, index), *value);
+            }
+        }
+        self.shown.clear();
+        self.shown.extend_from_slice(values);
+    }
+
+    fn keep(&mut self, lag: f32) {
+        let kept = lag.ceil() as usize;
+        let excess = self.departed.len().saturating_sub(kept);
+        self.departed.drain(..excess);
+    }
+
+    fn reset(&mut self, values: &[f32]) {
+        self.departed.clear();
+        self.shown.clear();
+        self.shown.extend_from_slice(values);
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Grid {
@@ -30,6 +107,7 @@ pub struct Sparkline {
     color: Color,
     under: Option<Under>,
     grid: Option<Grid>,
+    rolling: Option<u64>,
     filled: bool,
     dots: bool,
     framed: bool,
@@ -43,6 +121,7 @@ pub fn sparkline(values: impl IntoIterator<Item = f32>, room: usize, color: Colo
         color,
         under: None,
         grid: None,
+        rolling: None,
         filled: true,
         dots: false,
         framed: false,
@@ -71,6 +150,11 @@ impl Sparkline {
         self
     }
 
+    pub fn rolling(mut self, recorded: u64) -> Self {
+        self.rolling = Some(recorded);
+        self
+    }
+
     pub fn filled(mut self, filled: bool) -> Self {
         self.filled = filled;
         self
@@ -86,7 +170,43 @@ impl Sparkline {
         self
     }
 
-    fn points(&self, ctx: &mut PaintCtx<'_>, plot: Rect, values: &[f32], key: u8) -> Vec<Point> {
+    fn under_values(&self) -> &[f32] {
+        self.under.as_ref().map_or(&[], |under| &under.values)
+    }
+
+    fn lag(&self, flow: &mut Flow, ctx: &mut PaintCtx<'_>, recorded: u64) -> f32 {
+        let arrived = flow
+            .recorded
+            .replace(recorded)
+            .and_then(|seen| recorded.checked_sub(seen))
+            .and_then(|arrived| usize::try_from(arrived).ok())
+            .filter(|arrived| *arrived <= self.room)
+            .filter(|_| self.values.len() >= flow.main.shown.len());
+        let Some(arrived) = arrived else {
+            ctx.jump(FLOW, 0.0_f32);
+            flow.main.reset(&self.values);
+            flow.under.reset(self.under_values());
+            return 0.0;
+        };
+        ctx.shift(FLOW, arrived as f32);
+        flow.main.advance(ctx, Series::Main, &self.values, arrived);
+        flow.under
+            .advance(ctx, Series::Under, self.under_values(), arrived);
+        let lag = ctx.animate_curve(FLOW, 0.0_f32, motion::GLIDE);
+        flow.main.keep(lag);
+        flow.under.keep(lag);
+        lag
+    }
+
+    fn points(
+        &self,
+        ctx: &mut PaintCtx<'_>,
+        plot: Rect,
+        run: Run<'_>,
+        series: Series,
+        lag: f32,
+    ) -> Vec<Point> {
+        let Run { departed, shown } = run;
         let (inset, pitch, start) = match self.dots {
             true => {
                 let pitch = plot.width() / self.room as f32;
@@ -98,16 +218,21 @@ impl Sparkline {
                 (inset, pitch, plot.x() + inset)
             }
         };
-        let first = self.room.saturating_sub(values.len());
+        let first = self.room.saturating_sub(shown.len()) as f32 + lag;
+        let leftmost = first - departed.len() as f32;
         let reach = plot.height() - inset * 2.0;
-        values
-            .iter()
+        let heights = departed.iter().copied().chain(
+            shown
+                .iter()
+                .enumerate()
+                .map(|(index, value)| ctx.animate_curve((series, index), *value, motion::GLIDE)),
+        );
+        heights
             .enumerate()
-            .map(|(index, value)| {
-                let value = ctx.animate_curve((key, index), *value, motion::GLIDE);
+            .map(|(slot, height)| {
                 Point::new(
-                    start + pitch * (first + index) as f32,
-                    plot.max_y() - inset - reach * value.max(LEAST),
+                    start + pitch * (leftmost + slot as f32),
+                    plot.max_y() - inset - reach * height.max(LEAST),
                 )
             })
             .collect()
@@ -154,13 +279,13 @@ impl Sparkline {
 }
 
 impl Widget for Sparkline {
-    type State = ();
+    type State = Flow;
 
     fn layout(&self) -> Layout {
         Layout::DEFAULT.with(&self.style)
     }
 
-    fn paint(&self, (): &mut (), ctx: &mut PaintCtx<'_>) {
+    fn paint(&self, flow: &mut Flow, ctx: &mut PaintCtx<'_>) {
         let bounds = ctx.bounds();
         if bounds.width() <= 0.0 || bounds.height() <= LINE {
             return;
@@ -191,24 +316,31 @@ impl Widget for Sparkline {
         if let Some(grid) = self.grid {
             self.paint_grid(ctx, plot, grid);
         }
-        ctx.clipped(plot, |ctx| {
-            if let Some(under) = &self.under {
-                let points = self.points(ctx, plot, &under.values, 1);
-                Self::paint_line(ctx, &points, under.color);
+        let (lag, main, under) = match self.rolling {
+            Some(recorded) => {
+                let lag = self.lag(flow, ctx, recorded);
+                (lag, flow.main.run(), flow.under.run())
             }
-            let points = self.points(ctx, plot, &self.values, 0);
+            None => (
+                0.0,
+                Run::still(&self.values),
+                Run::still(self.under_values()),
+            ),
+        };
+        ctx.clipped(plot, |ctx| {
+            if let Some(color) = self.under.as_ref().map(|under| under.color) {
+                let points = self.points(ctx, plot, under, Series::Under, lag);
+                Self::paint_line(ctx, &points, color);
+            }
+            let points = self.points(ctx, plot, main, Series::Main, lag);
             if self.filled {
                 Self::paint_area(ctx, plot, &points, self.color);
             }
             Self::paint_line(ctx, &points, self.color);
-            match (self.dots, points.last()) {
-                (true, _) => {
-                    for point in &points {
-                        ctx.draw_circle(*point, DOT, self.color);
-                    }
+            if self.dots {
+                for point in &points {
+                    ctx.draw_circle(*point, DOT, self.color);
                 }
-                (false, Some(last)) => ctx.draw_circle(*last, DOT, self.color),
-                (false, None) => {}
             }
         });
     }
@@ -219,6 +351,7 @@ impl Widget for Sparkline {
             && self.color == other.color
             && self.under == other.under
             && self.grid == other.grid
+            && self.rolling == other.rolling
             && self.filled == other.filled
             && self.dots == other.dots
             && self.framed == other.framed

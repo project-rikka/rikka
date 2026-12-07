@@ -4,10 +4,9 @@ mod gpu;
 mod memory;
 mod network;
 
-use std::rc::Rc;
-
 use rikka_app::prelude::*;
 
+use crate::performance::history::History;
 use crate::performance::pane;
 use crate::performance::series::Series;
 use crate::sampler::Reading;
@@ -45,15 +44,15 @@ impl<'a> MonitorData<'a> {
         Self { reading, series }
     }
 
-    pub(crate) fn samples(&self) -> Rc<Vec<f32>> {
+    pub(crate) fn primary(&self) -> History {
         self.series
-            .map(|series| series.primary.samples())
+            .map(|series| series.primary.clone())
             .unwrap_or_default()
     }
 
-    fn secondary(&self) -> Rc<Vec<f32>> {
+    fn secondary(&self) -> History {
         self.series
-            .map(|series| series.secondary.samples())
+            .map(|series| series.secondary.clone())
             .unwrap_or_default()
     }
 

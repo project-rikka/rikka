@@ -46,6 +46,7 @@ struct Widths {
 struct MeterSample {
     gauged: MeterReading,
     trace: Vec<f32>,
+    recorded: u64,
 }
 
 impl MeterSample {
@@ -69,7 +70,8 @@ impl MeterSample {
             .fill_height()
             .build();
         }
-        let line = sparkline(self.trace.iter().copied(), SAMPLES, palette().accent);
+        let line =
+            sparkline(self.trace.iter().copied(), SAMPLES, palette().accent).rolling(self.recorded);
         match gridded {
             true => line.grid(4, 0),
             false => line,
@@ -109,6 +111,7 @@ pub(crate) fn view(monitor: &Monitor, size: Size, sources: &Sources) -> Element 
             .filter_map(|meter| gauged(*meter, vitals))
             .map(|gauged| MeterSample {
                 trace: history.trace(gauged.trace()),
+                recorded: history.recorded(),
                 gauged,
             })
             .collect();

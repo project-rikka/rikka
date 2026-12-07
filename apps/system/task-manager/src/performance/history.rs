@@ -5,6 +5,7 @@ pub(crate) const SPAN: usize = 60;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct History {
     samples: Rc<Vec<f32>>,
+    recorded: u64,
 }
 
 impl History {
@@ -14,10 +15,15 @@ impl History {
             samples.remove(0);
         }
         samples.push(value);
+        self.recorded += 1;
     }
 
-    pub(crate) fn samples(&self) -> Rc<Vec<f32>> {
-        Rc::clone(&self.samples)
+    pub(crate) fn samples(&self) -> &[f32] {
+        &self.samples
+    }
+
+    pub(crate) fn recorded(&self) -> u64 {
+        self.recorded
     }
 
     pub(crate) fn peak(&self) -> f32 {

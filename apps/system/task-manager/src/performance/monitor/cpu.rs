@@ -5,7 +5,6 @@ use rikka_widgets::column;
 use super::{Monitor, MonitorData};
 use crate::format;
 use crate::performance::cores::cores;
-use crate::performance::history::History;
 use crate::performance::{pane, readout};
 
 const COLOUR: Color = Color::rgb(0.10, 0.53, 0.82);
@@ -30,7 +29,7 @@ impl<'a> Cpu<'a> {
 
     fn graph(&self) -> Element {
         if !self.logical {
-            return pane::percentage(self.data.samples(), COLOUR, tr!("tasks.cpu.graph")).build();
+            return pane::percentage(self.data.primary(), COLOUR, tr!("tasks.cpu.graph")).build();
         }
         column! {
             row! {
@@ -39,11 +38,7 @@ impl<'a> Cpu<'a> {
                 text(tr!("tasks.graph.full")).caption().muted();
             };
             cores(
-                &self
-                    .data
-                    .series
-                    .map(|series| series.cores.iter().map(History::samples).collect::<Vec<_>>())
-                    .unwrap_or_default(),
+                self.data.series.map_or(&[][..], |series| &series.cores),
                 COLOUR,
             )
             .fill_width()

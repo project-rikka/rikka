@@ -52,7 +52,7 @@ impl Monitor for Disk<'_> {
 
         column! {
             pane::header(self.title(), disk.model.clone());
-            pane::percentage(self.data.samples(), COLOUR, tr!("tasks.disk.graph"));
+            pane::percentage(self.data.primary(), COLOUR, tr!("tasks.disk.graph"));
             pane::plot(
                 Plot {
                     samples: self.data.secondary(),
