@@ -1,5 +1,5 @@
-use rikka_compositor_desktop::{Drawn, Target};
-use rikka_compositor_geometry::{Logical, Physical, Point, Rect, Region, Scale};
+use rikka_compositor_desktop::{Drawn, Target, WindowId};
+use rikka_compositor_geometry::{Direction, Logical, Physical, Point, Rect, Region, Scale};
 use rikka_compositor_planes::Surface as Candidate;
 use rikka_compositor_surface::{SurfaceId, Surfaces};
 use rikka_renderer::{Renderer, Scene};
@@ -10,7 +10,7 @@ use super::caption::PlacedCaption;
 use super::corners::Corners;
 use super::depth::Depth;
 use super::edge::Edge;
-use super::outline::OutlineNodes;
+use super::marks::EdgeMarks;
 use super::pointer::{CURSOR_Z, Pointer};
 use super::scenes::Composed;
 use super::staged::Staged;
@@ -44,7 +44,8 @@ pub(super) struct Composition {
     pub(super) corners: Option<Corners>,
     pub(super) pointer: Option<Pointer>,
     pub(super) panes: Panes,
-    outline: OutlineNodes,
+    outlines: EdgeMarks<WindowId>,
+    preselections: EdgeMarks<(WindowId, Direction)>,
     bands: Vec<(usize, Rect<i32, Physical>)>,
     moving: Vec<usize>,
     spare: Vec<SurfaceTree>,
@@ -79,7 +80,8 @@ impl Composition {
             corners: None,
             pointer: None,
             panes: Panes::default(),
-            outline: OutlineNodes::default(),
+            outlines: EdgeMarks::default(),
+            preselections: EdgeMarks::default(),
             bands: Vec::new(),
             moving: Vec::new(),
             spare: Vec::new(),
@@ -131,7 +133,8 @@ impl Composition {
         self.moving.clear();
         self.extras.clear();
         self.panes.begin();
-        self.outline.begin();
+        self.outlines.begin();
+        self.preselections.begin();
         if let Some(view) = view {
             self.staged.mark_seen(view);
             let mut brush = Brush {
@@ -213,7 +216,8 @@ impl Composition {
             }
         }
         self.staged.finish(&mut self.scene, staging);
-        self.outline.finish(&mut self.scene);
+        self.outlines.finish(&mut self.scene);
+        self.preselections.finish(&mut self.scene);
         for mut gone in previous_trees.drain(..) {
             gone.clear(&mut self.scene);
         }
@@ -313,25 +317,36 @@ impl Composition {
             return;
         };
         for outline in &brush.staging.outlines {
-            if Target::Window(outline.window) == target
-                && let Some((rect, alpha)) = self.outline.show(
-                    &mut self.scene,
-                    *outline,
-                    shaped.area,
-                    placement.alpha,
-                    view,
-                    depth,
-                )
-            {
-                self.extras.push(BackdropExtra {
-                    tree: self.trees.len(),
-                    pane: self.panes.placed().len(),
-                    surface: Painted::Outline(outline.window),
-                    rect,
-                    alpha,
-                    clip: None,
-                });
+            if Target::Window(outline.window) == target {
+                let edge = outline.edge(shaped.area, placement.alpha, view);
+                let shown = self
+                    .outlines
+                    .show(&mut self.scene, outline.window, edge, depth);
+                self.backdrop_mark(shown, Painted::Outline(outline.window));
             }
+        }
+        for preselected in &brush.staging.preselections {
+            if Target::Window(preselected.window) == target {
+                let edge = preselected.edge(shaped.area, placement.alpha, view);
+                let shown =
+                    self.preselections
+                        .show(&mut self.scene, preselected.key(), edge, depth);
+                let (window, direction) = preselected.key();
+                self.backdrop_mark(shown, Painted::Preselection(window, direction));
+            }
+        }
+    }
+
+    fn backdrop_mark(&mut self, shown: Option<(Rect<i32, Physical>, f32)>, surface: Painted) {
+        if let Some((rect, alpha)) = shown {
+            self.extras.push(BackdropExtra {
+                tree: self.trees.len(),
+                pane: self.panes.placed().len(),
+                surface,
+                rect,
+                alpha,
+                clip: None,
+            });
         }
     }
 

@@ -4,6 +4,7 @@ use rikka_compositor_types::OutputId;
 use rikka_session::workspaces::{COUNT, Displayed, State};
 
 use super::Windows;
+use super::tiling::Landing;
 use crate::animation::slide_apart;
 use crate::context::{WindowsCtx, WindowsRef, windows_ref};
 
@@ -39,7 +40,7 @@ impl WindowsCtx<'_> {
             self.animate_exit(window);
         }
         if self.windows.tiling.remove(window).is_some() {
-            self.windows.place_tile(to, window, None);
+            self.windows.place_tile(to, window, Landing::Beside(None));
         }
         Some(from.output())
     }

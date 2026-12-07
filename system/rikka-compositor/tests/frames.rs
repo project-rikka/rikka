@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use rikka_compositor::{Extent, Snapshot};
+use rikka_input::evdev::KEY_LEFTMETA;
 use rikka_wayland_client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
 use rikka_wayland_client::wl_compositor::WlCompositor;
 use rikka_wayland_client::wl_surface::WlSurface;
@@ -31,7 +32,6 @@ const SHOWN_GREEN: [u8; 4] = [0, 255, 0, 255];
 
 const AT: (i32, i32) = (48, 48);
 
-const KEY_LEFTMETA: u32 = 125;
 const KEY_1: u32 = 2;
 const KEY_2: u32 = 3;
 

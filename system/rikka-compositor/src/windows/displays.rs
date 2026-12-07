@@ -2,6 +2,7 @@ use rikka_compositor_desktop::WindowId;
 use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_types::{OutputId, OutputLayout};
 
+use super::tiling::Landing;
 use crate::context::WindowsCtx;
 
 impl WindowsCtx<'_> {
@@ -126,7 +127,7 @@ impl WindowsCtx<'_> {
                 continue;
             };
             let onto = rikka_compositor_desktop::Workspace::new(workspace.output(), number);
-            self.windows.place_tile(onto, window, None);
+            self.windows.place_tile(onto, window, Landing::Beside(None));
         }
         let refuge = self.windows.desktop.outputs().next().map(|(id, _)| id);
         if let Some(refuge) = refuge {

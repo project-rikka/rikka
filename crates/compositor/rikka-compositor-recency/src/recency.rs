@@ -61,6 +61,10 @@ impl<W: Copy + PartialEq> Recency<W> {
         self.focused.map(|focused| focused.window)
     }
 
+    pub fn rank(&self, window: W) -> Option<usize> {
+        self.order().position(|recent| recent == window)
+    }
+
     pub fn order(&self) -> impl Iterator<Item = W> + '_ {
         let current = self.current();
         current.into_iter().chain(

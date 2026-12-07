@@ -198,18 +198,31 @@ impl Harness {
     }
 
     pub(crate) fn press(&self, keys: &[u32]) {
-        let mut injected: Vec<Injected> = keys
+        self.hold(keys);
+        self.release(keys);
+    }
+
+    pub(crate) fn hold(&self, keys: &[u32]) {
+        let pressed: Vec<Injected> = keys
             .iter()
             .map(|code| Injected::Key {
                 code: *code,
                 pressed: true,
             })
             .collect();
-        injected.extend(keys.iter().rev().map(|code| Injected::Key {
-            code: *code,
-            pressed: false,
-        }));
-        self.inject(&injected);
+        self.inject(&pressed);
+    }
+
+    pub(crate) fn release(&self, keys: &[u32]) {
+        let released: Vec<Injected> = keys
+            .iter()
+            .rev()
+            .map(|code| Injected::Key {
+                code: *code,
+                pressed: false,
+            })
+            .collect();
+        self.inject(&released);
     }
 
     pub(crate) fn x11(&self) -> (RustConnection, usize) {

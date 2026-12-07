@@ -61,6 +61,14 @@ impl<N: Coordinate, S> Rect<N, S> {
         Rect::new(self.loc.to_f64(), self.size.to_f64())
     }
 
+    pub fn centre(self) -> Point<f64, S> {
+        let rect = self.to_f64();
+        Point::new(
+            rect.loc.x + rect.size.w / 2.0,
+            rect.loc.y + rect.size.h / 2.0,
+        )
+    }
+
     pub fn upscale(self, scale: impl Into<Scale<N>>) -> Self {
         let scale = scale.into();
         Rect::new(self.loc.upscale(scale), self.size.upscale(scale))

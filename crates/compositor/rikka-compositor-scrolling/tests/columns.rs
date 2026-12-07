@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use rikka_compositor_geometry::{Logical, Point, Rect, Size};
-use rikka_compositor_scrolling::{Direction, Edge, Frame, Side, Sizing, Spacing, Strip};
+use rikka_compositor_geometry::{Direction, Logical, Point, Rect, Size};
+use rikka_compositor_scrolling::{Edge, Frame, Side, Sizing, Spacing, Strip};
 use rikka_test_property::{Source, StateMachine, check_machine};
 
 use crate::common::{frame, laid, strip_with};

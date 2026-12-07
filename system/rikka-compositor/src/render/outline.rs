@@ -1,12 +1,8 @@
-use std::collections::HashMap;
-
 use rikka_compositor_desktop::WindowId;
-use rikka_compositor_geometry::{Physical, Rect};
-use rikka_renderer::{Audience, Scene, Stroke};
+use rikka_renderer::Stroke;
 use rikka_types::{Color, CornerRadii, RoundedRect};
 
-use super::depth::Depth;
-use super::edge::{Edge, EdgeNode};
+use super::edge::Edge;
 use super::view::View;
 
 const WIDTH: f32 = 2.0;
@@ -17,56 +13,15 @@ pub(crate) struct Outline {
     pub(crate) colour: Color,
 }
 
-#[derive(Debug, Default)]
-struct Ring {
-    edge: EdgeNode,
-    drawn: bool,
-}
-
-#[derive(Debug, Default)]
-pub(super) struct OutlineNodes {
-    rings: HashMap<WindowId, Ring>,
-}
-
-impl OutlineNodes {
-    pub(super) fn begin(&mut self) {
-        for ring in self.rings.values_mut() {
-            ring.drawn = false;
-        }
-    }
-
-    pub(super) fn show(
-        &mut self,
-        scene: &mut Scene,
-        outline: Outline,
-        around: RoundedRect,
-        alpha: f32,
-        view: View,
-        depth: &mut Depth,
-    ) -> Option<(Rect<i32, Physical>, f32)> {
+impl Outline {
+    pub(super) fn edge(self, around: RoundedRect, alpha: f32, view: View) -> Edge {
         let width = view.measure(WIDTH).round();
-        let ring = self.rings.entry(outline.window).or_default();
-        ring.edge.draw(
-            scene,
-            Some(Edge {
-                shape: surrounding(around, width),
-                stroke: Stroke::new(width, outline.colour.scale_alpha(alpha)),
-                clip: None,
-            }),
-            Audience::Everyone,
-            depth,
-        );
-        ring.drawn = true;
-        ring.edge.bounds().map(|(rect, alpha, _)| (rect, alpha))
-    }
-
-    pub(super) fn finish(&mut self, scene: &mut Scene) {
-        self.rings.retain(|_, ring| {
-            if !ring.drawn {
-                ring.edge.clear(scene);
-            }
-            ring.drawn
-        });
+        Edge {
+            shape: surrounding(around, width),
+            fill: Color::TRANSPARENT,
+            stroke: Stroke::new(width, self.colour.scale_alpha(alpha)),
+            clip: None,
+        }
     }
 }
 

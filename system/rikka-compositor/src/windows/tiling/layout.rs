@@ -1,11 +1,11 @@
 use rikka_compositor_desktop::WindowId;
-use rikka_compositor_geometry::{Logical, Point, Rect};
+use rikka_compositor_geometry::{Direction, Logical, Point, Rect};
 use rikka_compositor_scrolling::{Edge, Frame, Sizing, Strip};
-
-use rikka_compositor_tiling::{Gaps, Tree};
+use rikka_compositor_tiling::{Edges, Gaps, Tree};
 
 use crate::policy::LayoutMode;
-use rikka_compositor_tiling::Edges;
+
+const RESIZE_STEP: f64 = 0.05;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -18,6 +18,52 @@ impl Kind {
         match mode {
             LayoutMode::Scrolling => Self::Columns,
             LayoutMode::Floating | LayoutMode::Tiling => Self::Dwindle,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Landing {
+    Beside(Option<WindowId>),
+    Toward(WindowId, Direction),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dimension {
+    Width,
+    Height,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Resize {
+    Grow,
+    Shrink,
+}
+
+impl Dimension {
+    fn step(self, area: Rect<i32, Logical>, resize: Resize) -> f64 {
+        let extent = match self {
+            Self::Width => area.size.w,
+            Self::Height => area.size.h,
+        };
+        let step = f64::from(extent) * RESIZE_STEP;
+        match resize {
+            Resize::Grow => step,
+            Resize::Shrink => -step,
+        }
+    }
+
+    fn edges(self) -> (Edges, Edges) {
+        match self {
+            Self::Width => (Edges::RIGHT, Edges::LEFT),
+            Self::Height => (Edges::BOTTOM, Edges::TOP),
+        }
+    }
+
+    fn along(self, by: f64) -> Point<f64, Logical> {
+        match self {
+            Self::Width => Point::new(by, 0.0),
+            Self::Height => Point::new(0.0, by),
         }
     }
 }
@@ -71,10 +117,33 @@ impl Layout {
         }
     }
 
-    pub(crate) fn insert(&mut self, frame: Frame, window: WindowId, next_to: Option<WindowId>) {
+    pub(crate) fn tree(&self) -> Option<&Tree<WindowId>> {
         match self {
-            Self::Dwindle(tree) => tree.insert(frame.work, window, next_to.as_ref()),
-            Self::Columns(strip) => {
+            Self::Dwindle(tree) => Some(tree),
+            Self::Columns(_) => None,
+        }
+    }
+
+    pub(crate) fn tree_mut(&mut self) -> Option<&mut Tree<WindowId>> {
+        match self {
+            Self::Dwindle(tree) => Some(tree),
+            Self::Columns(_) => None,
+        }
+    }
+
+    pub(crate) fn insert(&mut self, frame: Frame, window: WindowId, landing: Landing) {
+        match (self, landing) {
+            (Self::Dwindle(tree), Landing::Beside(next_to)) => {
+                tree.insert(frame.work, window, next_to.as_ref());
+            }
+            (Self::Dwindle(tree), Landing::Toward(next_to, direction)) => {
+                tree.insert_toward(frame.work, window, &next_to, direction);
+            }
+            (Self::Columns(strip), landing) => {
+                let next_to = match landing {
+                    Landing::Beside(next_to) => next_to,
+                    Landing::Toward(next_to, _) => Some(next_to),
+                };
                 strip.reframe(frame);
                 strip.insert(window, next_to.as_ref());
             }
@@ -117,6 +186,13 @@ impl Layout {
         }
     }
 
+    pub(crate) fn tile_of(&self, frame: Frame, window: WindowId) -> Option<Rect<i32, Logical>> {
+        self.tiles(frame)
+            .into_iter()
+            .find(|(tiled, _)| *tiled == window)
+            .map(|(_, tile)| tile)
+    }
+
     pub(crate) fn window_at(&self, frame: Frame, at: Point<f64, Logical>) -> Option<WindowId> {
         self.tiles(frame)
             .into_iter()
@@ -157,6 +233,23 @@ impl Layout {
                 strip.resize(&window, edge, by) | moved
             }),
         }
+    }
+
+    pub(crate) fn grow(
+        &mut self,
+        frame: Frame,
+        window: WindowId,
+        dimension: Dimension,
+        resize: Resize,
+    ) -> bool {
+        let by = dimension.step(frame.work, resize);
+        let (far, near) = dimension.edges();
+        let grown = self.resize(frame, window, far, dimension.along(by))
+            || self.resize(frame, window, near, dimension.along(-by));
+        if let Self::Columns(strip) = self {
+            strip.release();
+        }
+        grown
     }
 
     pub(crate) fn rearrange(&mut self, frame: Frame, window: WindowId, at: Point<f64, Logical>) {

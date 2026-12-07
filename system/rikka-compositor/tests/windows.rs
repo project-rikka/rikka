@@ -1,4 +1,5 @@
 use rikka_compositor::Extent;
+use rikka_input::evdev::{KEY_LEFTALT, KEY_LEFTCTRL, KEY_LEFTMETA, KEY_LEFTSHIFT};
 use rikka_seam::Request;
 use rikka_session::lock::{self, LockState};
 use rikka_session::toplevels::{self, ToplevelRef};
@@ -6,8 +7,9 @@ use rikka_theme::Theme;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, CreateWindowAux, WindowClass};
 
+use crate::common::input::{J, LEFT, RIGHT, UP};
 use crate::common::shortcuts::Announced;
-use crate::common::{Harness, mapped, shows, tile};
+use crate::common::{Client, Harness, Toplevel, mapped, shows, tile};
 
 const EXTENT: Extent = Extent {
     width: 320,
@@ -374,6 +376,131 @@ fn tiles_have_rounded_corners_and_an_edge() {
             && shows(snapshot, 166, 100, SHOWN_BLUE)
             && !shows(snapshot, 164, 100, SHOWN_BLUE)
     });
+}
+
+fn side_by_side(harness: &Harness, client: &mut Client) -> (Toplevel, Toplevel) {
+    let first = tile(client, 1, GREEN);
+    let second = tile(client, 2, BLUE);
+    client.until("first window configured to make room", |recorded| {
+        recorded
+            .shell
+            .last_configure(1)
+            .is_some_and(|configure| (configure.width, configure.height) == (148, 224))
+    });
+    client.ack(&first.xdg, 1);
+    let pixels = client.pixels(148, 224, 1);
+    pixels.fill(0..224, GREEN);
+    client.show(&first.surface, &pixels);
+    harness.frame_where(|snapshot| {
+        shows(snapshot, 60, 100, SHOWN_GREEN) && shows(snapshot, 240, 100, SHOWN_BLUE)
+    });
+    (first, second)
+}
+
+fn configured(client: &Client, tag: u32) -> Option<(i32, i32)> {
+    client
+        .received
+        .shell
+        .last_configure(tag)
+        .map(|configure| (configure.width, configure.height))
+}
+
+#[test]
+fn keyboard_focus_crosses_tiles_and_brings_the_pointer() {
+    let harness = Harness::full(EXTENT, &TILING);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let (first, second) = side_by_side(&harness, &mut client);
+    let (first, second) = (first.surface.id(), second.surface.id());
+    client.until("newest tile focused", |recorded| {
+        recorded.shell.keyboard_on == Some(second)
+    });
+
+    harness.press(&[KEY_LEFTMETA, LEFT]);
+    client.until("left tile focused with the pointer on it", |recorded| {
+        recorded.shell.keyboard_on == Some(first) && recorded.shell.pointer_on == Some(first)
+    });
+
+    harness.press(&[KEY_LEFTMETA, RIGHT]);
+    client.until("right tile focused with the pointer on it", |recorded| {
+        recorded.shell.keyboard_on == Some(second) && recorded.shell.pointer_on == Some(second)
+    });
+}
+
+#[test]
+fn keyboard_move_swaps_the_focused_tile_with_its_neighbour() {
+    let harness = Harness::full(EXTENT, &TILING);
+    let mut client = harness.client();
+    let _tiles = side_by_side(&harness, &mut client);
+
+    harness.press(&[KEY_LEFTMETA, KEY_LEFTCTRL, LEFT]);
+    harness.frame_where(|snapshot| {
+        shows(snapshot, 60, 100, SHOWN_BLUE) && shows(snapshot, 240, 100, SHOWN_GREEN)
+    });
+}
+
+#[test]
+fn toggled_split_stacks_the_tiles() {
+    let harness = Harness::full(EXTENT, &TILING);
+    let mut client = harness.client();
+    let _tiles = side_by_side(&harness, &mut client);
+
+    harness.press(&[KEY_LEFTMETA, J]);
+    client.until("tiles stacked one above the other", |recorded| {
+        [1, 2].into_iter().all(|tag| {
+            recorded
+                .shell
+                .last_configure(tag)
+                .is_some_and(|configure| (configure.width, configure.height) == (304, 108))
+        })
+    });
+}
+
+#[test]
+fn preselected_side_receives_the_next_window() {
+    let harness = Harness::full(EXTENT, &TILING);
+    let mut client = harness.client();
+    let _tiles = side_by_side(&harness, &mut client);
+
+    harness.press(&[KEY_LEFTMETA, KEY_LEFTALT, UP]);
+    harness.frame_where(|snapshot| {
+        !shows(snapshot, 240, 60, SHOWN_BLUE) && shows(snapshot, 240, 180, SHOWN_BLUE)
+    });
+    let _third = tile(&mut client, 3, RED);
+    assert_eq!(configured(&client, 3), Some((148, 108)));
+    client.until("preselected tile halved", |recorded| {
+        recorded
+            .shell
+            .last_configure(2)
+            .is_some_and(|configure| (configure.width, configure.height) == (148, 108))
+    });
+    harness.frame_where(|snapshot| shows(snapshot, 240, 60, SHOWN_RED));
+}
+
+#[test]
+fn held_resize_keeps_widening_the_focused_tile() {
+    let harness = Harness::full(EXTENT, &TILING);
+    let mut client = harness.client();
+    let _tiles = side_by_side(&harness, &mut client);
+    let chord = [KEY_LEFTMETA, KEY_LEFTSHIFT, RIGHT];
+
+    harness.press(&chord);
+    client.until("right tile widened one step", |recorded| {
+        recorded
+            .shell
+            .last_configure(2)
+            .is_some_and(|configure| configure.width == 164)
+    });
+    assert_eq!(configured(&client, 1).map(|(width, _)| width), Some(132));
+
+    harness.hold(&chord);
+    client.until("held chord repeats", |recorded| {
+        recorded
+            .shell
+            .last_configure(2)
+            .is_some_and(|configure| configure.width >= 196)
+    });
+    harness.release(&chord);
 }
 
 #[test]

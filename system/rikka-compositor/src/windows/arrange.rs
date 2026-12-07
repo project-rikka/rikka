@@ -7,7 +7,7 @@ use rikka_compositor_xwm::WindowType;
 
 use crate::policy::WindowRules;
 
-use super::tiling::Kind;
+use super::tiling::{Kind, Landing};
 use super::{Enlargements, Windows};
 use crate::context::{WindowsCtx, windows_ref};
 
@@ -53,19 +53,14 @@ impl Windows {
         if let Some(policy) = self.desktop.policy_mut(window) {
             policy.mode.tiled_from(standing);
         }
-        self.place_tile(workspace, window, next_to);
+        self.place_tile(workspace, window, Landing::Beside(next_to));
         Some(workspace.output())
     }
 
-    pub(crate) fn place_tile(
-        &mut self,
-        workspace: Workspace,
-        window: WindowId,
-        next_to: Option<WindowId>,
-    ) {
+    pub(crate) fn place_tile(&mut self, workspace: Workspace, window: WindowId, landing: Landing) {
         let frame = self.frame(workspace.output());
         let modes = self.enlargements(window);
-        self.tiling.insert(workspace, frame, window, next_to);
+        self.tiling.insert(workspace, frame, window, landing);
         self.tiling.enlarge(window, sizing(modes));
     }
 
@@ -308,7 +303,8 @@ impl WindowsCtx<'_> {
                 .window(window)
                 .and_then(|record| record.workspace());
             if let Some(workspace) = workspace {
-                self.windows.place_tile(workspace, window, None);
+                self.windows
+                    .place_tile(workspace, window, Landing::Beside(None));
             }
         }
         self.rearrange_every_display();

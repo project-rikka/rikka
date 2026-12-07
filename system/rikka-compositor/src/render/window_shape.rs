@@ -68,6 +68,7 @@ impl Shaped {
         let shown = colour.scale_alpha(self.shape.rounding() * alpha);
         (shown.a > 0.0).then(|| Edge {
             shape: self.area,
+            fill: Color::TRANSPARENT,
             stroke: Stroke::new((EDGE_WIDTH * self.zoom).round().max(1.0), shown),
             clip: None,
         })

@@ -25,15 +25,19 @@ pub const WORKSPACES: u8 = 10;
 pub enum Group {
     Session,
     Window,
+    Tiling,
+    Dwindle,
     Columns,
     Workspace,
     Desktop,
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [
+    pub const ALL: [Group; 7] = [
         Group::Session,
         Group::Window,
+        Group::Tiling,
+        Group::Dwindle,
         Group::Columns,
         Group::Workspace,
         Group::Desktop,
@@ -51,14 +55,26 @@ pub enum Shortcut {
     ToggleFloating,
     SwitchWindows,
     SwitchWindowsBack,
-    FocusColumnLeft,
-    FocusColumnRight,
-    FocusWindowUp,
-    FocusWindowDown,
-    MoveColumnLeft,
-    MoveColumnRight,
-    MoveWindowUp,
-    MoveWindowDown,
+    FocusLeft,
+    FocusRight,
+    FocusUp,
+    FocusDown,
+    MoveLeft,
+    MoveRight,
+    MoveUp,
+    MoveDown,
+    ResizeWider,
+    ResizeNarrower,
+    ResizeTaller,
+    ResizeShorter,
+    ToggleSplit,
+    SwapSplit,
+    PreselectLeft,
+    PreselectRight,
+    PreselectUp,
+    PreselectDown,
+    MoveToRoot,
+    EqualizeSplits,
     ConsumeOrExpelLeft,
     ConsumeOrExpelRight,
     SwitchColumnWidth,
@@ -91,7 +107,7 @@ pub struct ShortcutInfo {
     pub group: Group,
 }
 
-const NAMED: [Shortcut; 37] = [
+const NAMED: [Shortcut; 49] = [
     Shortcut::Quit,
     Shortcut::StopDesktop,
     Shortcut::SpawnTerminal,
@@ -101,14 +117,26 @@ const NAMED: [Shortcut; 37] = [
     Shortcut::ToggleFloating,
     Shortcut::SwitchWindows,
     Shortcut::SwitchWindowsBack,
-    Shortcut::FocusColumnLeft,
-    Shortcut::FocusColumnRight,
-    Shortcut::FocusWindowUp,
-    Shortcut::FocusWindowDown,
-    Shortcut::MoveColumnLeft,
-    Shortcut::MoveColumnRight,
-    Shortcut::MoveWindowUp,
-    Shortcut::MoveWindowDown,
+    Shortcut::FocusLeft,
+    Shortcut::FocusRight,
+    Shortcut::FocusUp,
+    Shortcut::FocusDown,
+    Shortcut::MoveLeft,
+    Shortcut::MoveRight,
+    Shortcut::MoveUp,
+    Shortcut::MoveDown,
+    Shortcut::ResizeWider,
+    Shortcut::ResizeNarrower,
+    Shortcut::ResizeTaller,
+    Shortcut::ResizeShorter,
+    Shortcut::ToggleSplit,
+    Shortcut::SwapSplit,
+    Shortcut::PreselectLeft,
+    Shortcut::PreselectRight,
+    Shortcut::PreselectUp,
+    Shortcut::PreselectDown,
+    Shortcut::MoveToRoot,
+    Shortcut::EqualizeSplits,
     Shortcut::ConsumeOrExpelLeft,
     Shortcut::ConsumeOrExpelRight,
     Shortcut::SwitchColumnWidth,
@@ -163,17 +191,29 @@ impl Shortcut {
             | Self::ToggleFloating
             | Self::SwitchWindows
             | Self::SwitchWindowsBack => Group::Window,
-            Self::FocusColumnLeft
-            | Self::FocusColumnRight
-            | Self::FocusWindowUp
-            | Self::FocusWindowDown
-            | Self::MoveColumnLeft
-            | Self::MoveColumnRight
-            | Self::MoveWindowUp
-            | Self::MoveWindowDown
-            | Self::ConsumeOrExpelLeft
-            | Self::ConsumeOrExpelRight
-            | Self::SwitchColumnWidth => Group::Columns,
+            Self::FocusLeft
+            | Self::FocusRight
+            | Self::FocusUp
+            | Self::FocusDown
+            | Self::MoveLeft
+            | Self::MoveRight
+            | Self::MoveUp
+            | Self::MoveDown
+            | Self::ResizeWider
+            | Self::ResizeNarrower
+            | Self::ResizeTaller
+            | Self::ResizeShorter => Group::Tiling,
+            Self::ToggleSplit
+            | Self::SwapSplit
+            | Self::PreselectLeft
+            | Self::PreselectRight
+            | Self::PreselectUp
+            | Self::PreselectDown
+            | Self::MoveToRoot
+            | Self::EqualizeSplits => Group::Dwindle,
+            Self::ConsumeOrExpelLeft | Self::ConsumeOrExpelRight | Self::SwitchColumnWidth => {
+                Group::Columns
+            }
             Self::ShowWorkspace(_) | Self::MoveToWorkspace(_) => Group::Workspace,
             Self::ToggleOverview
             | Self::EditDesk
@@ -238,45 +278,117 @@ impl Shortcut {
                 "Goes to the window used longest ago; holding Alt, each Tab goes one window \
                  more recent",
             ),
-            Self::FocusColumnLeft => (
-                "focus-column-left",
+            Self::FocusLeft => (
+                "focus-left",
                 "Super+Left",
-                "Focuses the column to the left, scrolling it into view",
+                "Focuses the tile to the left, going on to the next display past the edge; \
+                 with scrolling, the column to the left, scrolled into view",
             ),
-            Self::FocusColumnRight => (
-                "focus-column-right",
+            Self::FocusRight => (
+                "focus-right",
                 "Super+Right",
-                "Focuses the column to the right, scrolling it into view",
+                "Focuses the tile to the right, going on to the next display past the edge; \
+                 with scrolling, the column to the right, scrolled into view",
             ),
-            Self::FocusWindowUp => (
-                "focus-window-up",
+            Self::FocusUp => (
+                "focus-up",
                 "Super+Up",
-                "Focuses the window above in the same column",
+                "Focuses the tile above, going on to the next display past the edge; with \
+                 scrolling, the window above in the same column",
             ),
-            Self::FocusWindowDown => (
-                "focus-window-down",
+            Self::FocusDown => (
+                "focus-down",
                 "Super+Down",
-                "Focuses the window below in the same column",
+                "Focuses the tile below, going on to the next display past the edge; with \
+                 scrolling, the window below in the same column",
             ),
-            Self::MoveColumnLeft => (
-                "move-column-left",
+            Self::MoveLeft => (
+                "move-left",
                 "Super+Ctrl+Left",
-                "Moves the focused column one place to the left",
+                "Swaps the focused tile with the one to the left, or sends it to the next \
+                 display past the edge; with scrolling, moves its column one place left",
             ),
-            Self::MoveColumnRight => (
-                "move-column-right",
+            Self::MoveRight => (
+                "move-right",
                 "Super+Ctrl+Right",
-                "Moves the focused column one place to the right",
+                "Swaps the focused tile with the one to the right, or sends it to the next \
+                 display past the edge; with scrolling, moves its column one place right",
             ),
-            Self::MoveWindowUp => (
-                "move-window-up",
+            Self::MoveUp => (
+                "move-up",
                 "Super+Ctrl+Up",
-                "Moves the focused window up within its column",
+                "Swaps the focused tile with the one above, or sends it to the next display \
+                 past the edge; with scrolling, moves it up within its column",
             ),
-            Self::MoveWindowDown => (
-                "move-window-down",
+            Self::MoveDown => (
+                "move-down",
                 "Super+Ctrl+Down",
-                "Moves the focused window down within its column",
+                "Swaps the focused tile with the one below, or sends it to the next display \
+                 past the edge; with scrolling, moves it down within its column",
+            ),
+            Self::ResizeWider => (
+                "resize-wider",
+                "Super+Shift+Right",
+                "Makes the focused tile or column wider, again and again while held",
+            ),
+            Self::ResizeNarrower => (
+                "resize-narrower",
+                "Super+Shift+Left",
+                "Makes the focused tile or column narrower, again and again while held",
+            ),
+            Self::ResizeTaller => (
+                "resize-taller",
+                "Super+Shift+Down",
+                "Makes the focused tile taller, again and again while held",
+            ),
+            Self::ResizeShorter => (
+                "resize-shorter",
+                "Super+Shift+Up",
+                "Makes the focused tile shorter, again and again while held",
+            ),
+            Self::ToggleSplit => (
+                "toggle-split",
+                "Super+J",
+                "Turns the split the focused tile shares between side by side and one above \
+                 the other",
+            ),
+            Self::SwapSplit => (
+                "swap-split",
+                "Super+Shift+J",
+                "Swaps the two sides of the split the focused tile shares",
+            ),
+            Self::PreselectLeft => (
+                "preselect-left",
+                "Super+Alt+Left",
+                "Opens the next window to the left of the focused tile; pressed again, \
+                 forgets it",
+            ),
+            Self::PreselectRight => (
+                "preselect-right",
+                "Super+Alt+Right",
+                "Opens the next window to the right of the focused tile; pressed again, \
+                 forgets it",
+            ),
+            Self::PreselectUp => (
+                "preselect-up",
+                "Super+Alt+Up",
+                "Opens the next window above the focused tile; pressed again, forgets it",
+            ),
+            Self::PreselectDown => (
+                "preselect-down",
+                "Super+Alt+Down",
+                "Opens the next window below the focused tile; pressed again, forgets it",
+            ),
+            Self::MoveToRoot => (
+                "move-to-root",
+                "Super+Shift+Return",
+                "Gives the focused tile the whole half of the display it is in and gathers \
+                 the other tiles in the other half",
+            ),
+            Self::EqualizeSplits => (
+                "equalize-splits",
+                "Super+Shift+E",
+                "Divides every split on the focused tile's workspace in half again",
             ),
             Self::ConsumeOrExpelLeft => (
                 "consume-or-expel-left",
@@ -415,11 +527,19 @@ impl Shortcut {
     }
 
     #[must_use]
+    pub fn repeats(self) -> bool {
+        matches!(
+            self,
+            Self::ResizeWider | Self::ResizeNarrower | Self::ResizeTaller | Self::ResizeShorter
+        )
+    }
+
+    #[must_use]
     pub fn is_available_in(self, profile: Profile) -> bool {
         profile.is_full()
             || !matches!(
                 self.group(),
-                Group::Columns | Group::Workspace | Group::Desktop
+                Group::Tiling | Group::Dwindle | Group::Columns | Group::Workspace | Group::Desktop
             ) && self != Self::ToggleFloating
     }
 }

@@ -1753,44 +1753,104 @@
           "summary": "Goes to the window used longest ago; holding Alt, each Tab goes one window more recent"
         },
         {
-          "name": "focus-column-left",
+          "name": "focus-left",
           "default": "Super+Left",
-          "summary": "Focuses the column to the left, scrolling it into view"
+          "summary": "Focuses the tile to the left, going on to the next display past the edge; with scrolling, the column to the left, scrolled into view"
         },
         {
-          "name": "focus-column-right",
+          "name": "focus-right",
           "default": "Super+Right",
-          "summary": "Focuses the column to the right, scrolling it into view"
+          "summary": "Focuses the tile to the right, going on to the next display past the edge; with scrolling, the column to the right, scrolled into view"
         },
         {
-          "name": "focus-window-up",
+          "name": "focus-up",
           "default": "Super+Up",
-          "summary": "Focuses the window above in the same column"
+          "summary": "Focuses the tile above, going on to the next display past the edge; with scrolling, the window above in the same column"
         },
         {
-          "name": "focus-window-down",
+          "name": "focus-down",
           "default": "Super+Down",
-          "summary": "Focuses the window below in the same column"
+          "summary": "Focuses the tile below, going on to the next display past the edge; with scrolling, the window below in the same column"
         },
         {
-          "name": "move-column-left",
+          "name": "move-left",
           "default": "Super+Ctrl+Left",
-          "summary": "Moves the focused column one place to the left"
+          "summary": "Swaps the focused tile with the one to the left, or sends it to the next display past the edge; with scrolling, moves its column one place left"
         },
         {
-          "name": "move-column-right",
+          "name": "move-right",
           "default": "Super+Ctrl+Right",
-          "summary": "Moves the focused column one place to the right"
+          "summary": "Swaps the focused tile with the one to the right, or sends it to the next display past the edge; with scrolling, moves its column one place right"
         },
         {
-          "name": "move-window-up",
+          "name": "move-up",
           "default": "Super+Ctrl+Up",
-          "summary": "Moves the focused window up within its column"
+          "summary": "Swaps the focused tile with the one above, or sends it to the next display past the edge; with scrolling, moves it up within its column"
         },
         {
-          "name": "move-window-down",
+          "name": "move-down",
           "default": "Super+Ctrl+Down",
-          "summary": "Moves the focused window down within its column"
+          "summary": "Swaps the focused tile with the one below, or sends it to the next display past the edge; with scrolling, moves it down within its column"
+        },
+        {
+          "name": "resize-wider",
+          "default": "Super+Shift+Right",
+          "summary": "Makes the focused tile or column wider, again and again while held"
+        },
+        {
+          "name": "resize-narrower",
+          "default": "Super+Shift+Left",
+          "summary": "Makes the focused tile or column narrower, again and again while held"
+        },
+        {
+          "name": "resize-taller",
+          "default": "Super+Shift+Down",
+          "summary": "Makes the focused tile taller, again and again while held"
+        },
+        {
+          "name": "resize-shorter",
+          "default": "Super+Shift+Up",
+          "summary": "Makes the focused tile shorter, again and again while held"
+        },
+        {
+          "name": "toggle-split",
+          "default": "Super+J",
+          "summary": "Turns the split the focused tile shares between side by side and one above the other"
+        },
+        {
+          "name": "swap-split",
+          "default": "Super+Shift+J",
+          "summary": "Swaps the two sides of the split the focused tile shares"
+        },
+        {
+          "name": "preselect-left",
+          "default": "Super+Alt+Left",
+          "summary": "Opens the next window to the left of the focused tile; pressed again, forgets it"
+        },
+        {
+          "name": "preselect-right",
+          "default": "Super+Alt+Right",
+          "summary": "Opens the next window to the right of the focused tile; pressed again, forgets it"
+        },
+        {
+          "name": "preselect-up",
+          "default": "Super+Alt+Up",
+          "summary": "Opens the next window above the focused tile; pressed again, forgets it"
+        },
+        {
+          "name": "preselect-down",
+          "default": "Super+Alt+Down",
+          "summary": "Opens the next window below the focused tile; pressed again, forgets it"
+        },
+        {
+          "name": "move-to-root",
+          "default": "Super+Shift+Return",
+          "summary": "Gives the focused tile the whole half of the display it is in and gathers the other tiles in the other half"
+        },
+        {
+          "name": "equalize-splits",
+          "default": "Super+Shift+E",
+          "summary": "Divides every split on the focused tile's workspace in half again"
         },
         {
           "name": "consume-or-expel-left",

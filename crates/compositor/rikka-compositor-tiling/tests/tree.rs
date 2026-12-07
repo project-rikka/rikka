@@ -1,5 +1,5 @@
-use rikka_compositor_geometry::{Logical, Point, Rect};
-use rikka_compositor_tiling::{Edges, Gaps, Tree};
+use rikka_compositor_geometry::{Direction, Logical, Point, Rect};
+use rikka_compositor_tiling::{Edges, Gaps, Preselection, Tree};
 
 const GAPS: Gaps = Gaps {
     inner: 8,
@@ -10,6 +10,10 @@ const TIGHT: Gaps = Gaps { inner: 0, outer: 0 };
 
 fn area() -> Rect<i32, Logical> {
     Rect::new((0, 40).into(), (1920, 1040).into())
+}
+
+fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect<i32, Logical> {
+    Rect::new((x, y).into(), (w, h).into())
 }
 
 fn grown(count: u32) -> Tree<u32> {
@@ -117,4 +121,86 @@ fn swapped_windows_trade_tiles() {
     assert_eq!(tile_of(&tree, GAPS, 2), first);
     assert!(!tree.swap(&0, &0));
     assert!(!tree.swap(&0, &9));
+}
+
+#[test]
+fn preselected_side_receives_the_next_window() {
+    let mut tree = grown(2);
+    assert!(tree.preselect(&1, Direction::Up));
+    let arrival = tree.arrival(area(), TIGHT, Some(&1));
+    tree.insert(area(), 2, Some(&1));
+    assert_eq!(tile_of(&tree, TIGHT, 2), rect(960, 40, 960, 520));
+    assert_eq!(tile_of(&tree, TIGHT, 2), arrival);
+    assert_eq!(tile_of(&tree, TIGHT, 1), rect(960, 560, 960, 520));
+    assert_eq!(tree.preselection(), None);
+}
+
+#[test]
+fn preselection_waits_for_its_window_and_toggles_off() {
+    let mut tree = grown(2);
+    assert!(tree.preselect(&0, Direction::Left));
+    tree.insert(area(), 2, Some(&1));
+    let waiting = Preselection {
+        window: 0,
+        direction: Direction::Left,
+    };
+    assert_eq!(tree.preselection(), Some(&waiting));
+
+    tree.insert(area(), 3, None);
+    assert_eq!(tile_of(&tree, TIGHT, 3), rect(0, 40, 480, 1040));
+    assert_eq!(tile_of(&tree, TIGHT, 0), rect(480, 40, 480, 1040));
+
+    assert!(tree.preselect(&0, Direction::Down));
+    assert!(tree.preselect(&0, Direction::Down));
+    assert_eq!(tree.preselection(), None);
+    assert!(tree.preselect(&0, Direction::Down));
+    assert!(tree.remove(&0));
+    assert_eq!(tree.preselection(), None);
+    assert!(!tree.preselect(&9, Direction::Up));
+}
+
+#[test]
+fn inserted_toward_lands_on_the_named_side() {
+    let mut tree = grown(2);
+    tree.insert_toward(area(), 2, &0, Direction::Up);
+    assert_eq!(tile_of(&tree, TIGHT, 2), rect(0, 40, 960, 520));
+    assert_eq!(tile_of(&tree, TIGHT, 0), rect(0, 560, 960, 520));
+}
+
+#[test]
+fn toggled_split_stacks_and_swapped_split_trades_sides() {
+    let mut tree = grown(2);
+    assert!(tree.toggle_split(&1));
+    assert_eq!(tile_of(&tree, TIGHT, 0), rect(0, 40, 1920, 520));
+    assert_eq!(tile_of(&tree, TIGHT, 1), rect(0, 560, 1920, 520));
+    assert!(tree.swap_split(&0));
+    assert_eq!(tile_of(&tree, TIGHT, 1), rect(0, 40, 1920, 520));
+    assert_eq!(tile_of(&tree, TIGHT, 0), rect(0, 560, 1920, 520));
+
+    let mut alone = grown(1);
+    assert!(!alone.toggle_split(&0));
+    assert!(!alone.swap_split(&0));
+}
+
+#[test]
+fn window_moved_to_root_takes_its_whole_half() {
+    let mut tree = grown(4);
+    assert!(!tree.move_to_root(&0));
+    assert!(tree.move_to_root(&3));
+    assert_eq!(tile_of(&tree, TIGHT, 3), rect(960, 40, 960, 1040));
+    assert_eq!(tile_of(&tree, TIGHT, 0), rect(0, 40, 480, 1040));
+    assert_eq!(tile_of(&tree, TIGHT, 1), rect(480, 40, 480, 520));
+    assert_eq!(tile_of(&tree, TIGHT, 2), rect(480, 560, 480, 520));
+    assert!(!tree.move_to_root(&3));
+}
+
+#[test]
+fn equalized_splits_return_to_halves() {
+    let mut tree = grown(3);
+    assert!(!tree.equalize());
+    assert!(tree.resize(area(), TIGHT, &0, Edges::RIGHT, Point::from((96.0, 0.0))));
+    assert!(tree.resize(area(), TIGHT, &1, Edges::BOTTOM, Point::from((0.0, 104.0))));
+    assert!(tree.equalize());
+    assert_eq!(tile_of(&tree, TIGHT, 0), rect(0, 40, 960, 1040));
+    assert_eq!(tile_of(&tree, TIGHT, 1), rect(960, 40, 960, 520));
 }

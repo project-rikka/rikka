@@ -4,9 +4,10 @@ use std::collections::HashMap;
 
 use rikka_compositor_desktop::{WindowId, Workspace};
 use rikka_compositor_scrolling::{Frame, Sizing, Strip};
+use rikka_compositor_tiling::{Preselection, Tree};
 use rikka_compositor_types::OutputId;
 
-pub(crate) use layout::{Kind, Layout};
+pub(crate) use layout::{Dimension, Kind, Landing, Layout, Resize};
 
 #[derive(Debug)]
 pub(crate) struct Tiling {
@@ -40,13 +41,13 @@ impl Tiling {
         workspace: Workspace,
         frame: Frame,
         window: WindowId,
-        next_to: Option<WindowId>,
+        landing: Landing,
     ) {
         let kind = self.kind;
         self.layouts
             .entry(workspace)
             .or_insert_with(|| Layout::new(kind, frame))
-            .insert(frame, window, next_to);
+            .insert(frame, window, landing);
     }
 
     pub(crate) fn remove(&mut self, window: WindowId) -> Option<Workspace> {
@@ -97,6 +98,16 @@ impl Tiling {
 
     pub(crate) fn strip_mut(&mut self, workspace: Workspace) -> Option<&mut Strip<WindowId>> {
         self.layouts.get_mut(&workspace)?.strip_mut()
+    }
+
+    pub(crate) fn tree_mut(&mut self, workspace: Workspace) -> Option<&mut Tree<WindowId>> {
+        self.layouts.get_mut(&workspace)?.tree_mut()
+    }
+
+    pub(crate) fn preselections(&self) -> impl Iterator<Item = Preselection<WindowId>> + '_ {
+        self.layouts
+            .values()
+            .filter_map(|layout| layout.tree()?.preselection().copied())
     }
 
     pub(crate) fn tiled_representative(&self, window: WindowId) -> WindowId {
