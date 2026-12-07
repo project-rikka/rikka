@@ -118,7 +118,7 @@ impl Pieces<'_> {
                 script: run.script,
                 rtl: run.level.is_rtl(),
                 context,
-                caps: shaped.caps,
+                features: shaped.features,
             },
             self.fragments,
         );

@@ -1,19 +1,19 @@
 use rikka_text_catalog::{Family, FontStyle, Query, Weight, Width};
 
-use crate::style::Caps;
+use crate::style::{Caps, Features, Numerals};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[must_use]
 pub struct TextStyle {
     query: Query,
-    pub(crate) caps: Caps,
+    pub(crate) features: Features,
 }
 
 impl TextStyle {
     pub fn new<F: Into<Family>>(families: impl IntoIterator<Item = F>) -> Self {
         Self {
             query: Query::new(families),
-            caps: Caps::Normal,
+            features: Features::default(),
         }
     }
 
@@ -33,7 +33,12 @@ impl TextStyle {
     }
 
     pub fn caps(mut self, caps: Caps) -> Self {
-        self.caps = caps;
+        self.features.caps = caps;
+        self
+    }
+
+    pub fn numerals(mut self, numerals: Numerals) -> Self {
+        self.features.numerals = numerals;
         self
     }
 

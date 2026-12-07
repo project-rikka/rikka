@@ -1,6 +1,6 @@
 use std::sync::{Arc, LazyLock};
 
-use rikka_text::{Align, Family, FontStyle, Weight, Wrap};
+use rikka_text::{Align, Family, FontStyle, Numerals, Weight, Wrap};
 use rikka_text::{Text, TextShape, TextSpan};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -11,10 +11,12 @@ pub struct TextRun {
     pub family: Family,
     pub weight: Weight,
     pub style: FontStyle,
+    pub numerals: Numerals,
     pub wrap: Wrap,
     pub align: Option<Align>,
     pub tab_width: u16,
     pub ellipsize: bool,
+    pub letter_spacing: f32,
     pub spans: Arc<[TextSpan]>,
 }
 
@@ -81,10 +83,12 @@ impl TextRun {
             family: Family::SansSerif,
             weight: Weight::NORMAL,
             style: FontStyle::Normal,
+            numerals: Numerals::Normal,
             wrap: Wrap::WordOrGlyph,
             align: None,
             tab_width: 8,
             ellipsize: false,
+            letter_spacing: 0.0,
             spans: no_spans(),
         }
     }
@@ -98,10 +102,12 @@ impl TextRun {
             family: &self.family,
             weight: self.weight,
             style: self.style,
+            numerals: self.numerals,
             wrap: self.wrap,
             align: self.align,
             tab_width: self.tab_width,
             ellipsize: self.ellipsize,
+            letter_spacing: self.letter_spacing,
         }
     }
 }

@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use rikka_text_layout::{
-    Family, FontStyle, Paragraph, ShapedParagraph, StyleSpan, TextStyle, Weight,
+    Family, FontStyle, Numerals, Paragraph, ShapedParagraph, StyleSpan, TextStyle, Weight,
 };
 use rustc_hash::FxHasher;
 
@@ -39,6 +39,7 @@ pub(crate) struct Face<'a> {
     family: &'a Family,
     weight: Weight,
     style: FontStyle,
+    numerals: Numerals,
     tab_width: u16,
 }
 
@@ -48,6 +49,7 @@ impl<'a> Face<'a> {
             family: shape.family,
             weight: shape.weight,
             style: shape.style,
+            numerals: shape.numerals,
             tab_width: shape.tab_width,
         }
     }
@@ -56,6 +58,7 @@ impl<'a> Face<'a> {
         TextStyle::new([self.family.clone()])
             .weight(self.weight)
             .style(self.style)
+            .numerals(self.numerals)
     }
 }
 
@@ -64,6 +67,7 @@ struct ShapeKey {
     family: Family,
     weight: Weight,
     style: FontStyle,
+    numerals: Numerals,
     tab_width: u16,
     spans: Box<[TextSpan]>,
 }
@@ -74,6 +78,7 @@ impl ShapeKey {
             family: face.family.clone(),
             weight: face.weight,
             style: face.style,
+            numerals: face.numerals,
             tab_width: face.tab_width,
             spans,
         }
@@ -83,6 +88,7 @@ impl ShapeKey {
         let mut requested_spans = spans.into_iter();
         self.weight == face.weight
             && self.style == face.style
+            && self.numerals == face.numerals
             && self.tab_width == face.tab_width
             && self.family == *face.family
             && self.spans.iter().all(|cached| {
@@ -108,6 +114,7 @@ impl LineRequest<'_> {
         self.face.family.hash(&mut hasher);
         self.face.weight.hash(&mut hasher);
         self.face.style.hash(&mut hasher);
+        self.face.numerals.hash(&mut hasher);
         self.face.tab_width.hash(&mut hasher);
         for span in self.spans {
             span.hash_shape(&mut hasher);

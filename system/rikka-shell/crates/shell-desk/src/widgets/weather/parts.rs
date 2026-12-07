@@ -1,12 +1,12 @@
 use rikka_ui::{
-    Align, Counting, Element, Label, Length, MaterialSymbol, Space, Styled, Text, TextStyled, View,
-    motion, palette, text, tr,
+    Align, Counting, Element, Label, Length, MaterialSymbol, Space, Text, TextStyled, View, motion,
+    palette, text, tr,
 };
 use rikka_weather::{ATTRIBUTION, Day, Now, Report, Temperature, TemperatureUnit};
 use rikka_widgets::{icon, row, row_of};
 use shell_feeds::{degrees, describe, percent, sky, symbol};
 
-use crate::widgets::kit::{Header, display, figures, header, rolled};
+use crate::widgets::kit::{Eyebrow, display, eyebrow, figures, rolled};
 
 pub(super) const SMALL_TEXT: f32 = 10.0;
 
@@ -35,11 +35,12 @@ impl WeatherView<'_> {
         degrees(temperature, self.unit)
     }
 
-    pub(crate) fn place(&self) -> Header {
-        header(
-            self.here.then_some(MaterialSymbol::NEAR_ME),
-            Label::from(self.place),
-        )
+    pub(crate) fn place(&self) -> Eyebrow {
+        let place = eyebrow(Label::from(self.place));
+        match self.here {
+            true => place.symbol(MaterialSymbol::NEAR_ME),
+            false => place,
+        }
     }
 
     pub(crate) fn temperature(&self, size: f32) -> Element {
@@ -134,10 +135,10 @@ pub(super) fn chance(chance: Option<f32>) -> Text {
 }
 
 #[must_use]
-pub(super) fn credit(wraps: bool) -> Element {
-    let credit = text(ATTRIBUTION).text_size(CREDIT).faint();
-    match wraps {
-        true => credit.fill_width().build(),
-        false => credit.no_wrap().build(),
-    }
+pub(super) fn credit() -> Element {
+    text(ATTRIBUTION)
+        .text_size(CREDIT)
+        .faint()
+        .no_wrap()
+        .build()
 }

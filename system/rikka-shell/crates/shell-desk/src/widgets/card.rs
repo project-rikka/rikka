@@ -6,7 +6,7 @@ use rikka_widgets::container;
 use crate::widgets::Mode;
 use crate::widgets::body::body;
 
-pub(crate) const INSET: Space = Space::NORMAL;
+pub(crate) const INSET: Space = Space::ROOMY;
 
 pub(super) const INNER: Corner = Corner::Item;
 

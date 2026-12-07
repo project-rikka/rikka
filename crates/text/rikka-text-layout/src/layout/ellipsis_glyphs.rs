@@ -2,7 +2,7 @@ use rikka_text_unicode::Script;
 
 use crate::fonts::{EllipsisGlyph, EllipsisGlyphs, FaceInstance};
 use crate::shaping::{Context, GlyphColumns, RunRequest, shape_run};
-use crate::style::Caps;
+use crate::style::Features;
 
 const ELLIPSIS_TEXTS: [&str; 2] = ["\u{2026}", "..."];
 
@@ -23,7 +23,7 @@ fn shape_ellipsis(face: &FaceInstance) -> Option<EllipsisGlyphs> {
             script: Script::Common,
             rtl: false,
             context: Context::FULL,
-            caps: Caps::Normal,
+            features: Features::default(),
         },
         &mut columns,
     );

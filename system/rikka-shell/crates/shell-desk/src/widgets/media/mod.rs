@@ -14,7 +14,7 @@ use shell_feeds::art;
 use shell_kit::Period;
 
 use crate::widgets::card::{INNER, padded};
-use crate::widgets::kit::{CONTENT, Header, LINE, header, rolled};
+use crate::widgets::kit::{CONTENT, Eyebrow, LINE, eyebrow, rolled};
 use crate::widgets::live::Live;
 use crate::widgets::media::controls::{Deck, controls, play, remaining, times};
 use crate::widgets::media::scrubber::scrubber;
@@ -25,7 +25,7 @@ const SMALL_ART: f32 = 64.0;
 const SMALL_DISC: f32 = 36.0;
 const SMALL_SCRUB: f32 = 16.0;
 const SMALL_BARS: usize = 18;
-const MEDIUM_ART: f32 = 128.0;
+const MEDIUM_ART: f32 = 120.0;
 const MEDIUM_DISC: f32 = 30.0;
 const MEDIUM_SCRUB: f32 = 20.0;
 const MEDIUM_BARS: usize = 24;
@@ -95,11 +95,8 @@ impl Playing<'_> {
         }
     }
 
-    fn media_header(&self) -> Header {
-        header(
-            Some(MaterialSymbol::GRAPHIC_EQ),
-            Label::from(self.player.identity.as_str()),
-        )
+    fn source(&self) -> Eyebrow {
+        eyebrow(Label::from(self.player.identity.as_str()))
     }
 
     fn title(&self) -> Label {
@@ -159,17 +156,15 @@ fn small(playing: &Playing<'_>) -> Element {
 }
 
 fn medium(playing: &Playing<'_>) -> Element {
-    let media_header = match playing.length {
-        Some(length) => playing
-            .media_header()
-            .trailing(remaining(playing.at, length)),
-        None => playing.media_header(),
+    let source = match playing.length {
+        Some(length) => playing.source().trailing(remaining(playing.at, length)),
+        None => playing.source(),
     };
     padded(
         row! {
             playing.cover(MEDIUM_ART);
             column! {
-                media_header;
+                source;
                 column! {
                     rolled(playing.title(), |title| title.semibold().no_wrap());
                     if let Some(artist) = playing.artist() {
@@ -187,7 +182,7 @@ fn medium(playing: &Playing<'_>) -> Element {
             .min_width(0.0)
             .fill_height();
         }
-        .gap(Space::NORMAL)
+        .gap(Space::ROOMY)
         .fill(),
     )
 }
@@ -198,7 +193,7 @@ fn large(playing: &Playing<'_>) -> Element {
             row! {
                 playing.cover(LARGE_ART);
                 column! {
-                    playing.media_header();
+                    playing.source();
                     spacer().grow(1.0);
                     rolled(playing.title(), |title| title.subheading().semibold().no_wrap());
                     if let Some(artist) = playing.artist() {

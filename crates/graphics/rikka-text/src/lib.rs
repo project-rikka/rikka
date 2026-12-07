@@ -50,7 +50,7 @@ pub use rikka_svg::ColorScheme;
 pub use rikka_text_font::OutlineSink as GlyphPath;
 pub use rikka_text_layout::{
     Affinity, Align, Caret, Decoration, DecorationKind, Family, FontStyle, Glyph, Movement,
-    ParagraphLayout, TextSource, Weight, WordRule, Wrap, next_word_boundary,
+    Numerals, ParagraphLayout, TextSource, Weight, WordRule, Wrap, next_word_boundary,
     previous_word_boundary, word_range_at,
 };
 pub use rikka_text_raster::{CurveBlob, CurveHeader};

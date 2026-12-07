@@ -1,17 +1,19 @@
 use rikka_types::Color;
 use rikka_ui::{
-    Align, Counting, Element, Family, Label, Length, MaterialSymbol, Space, Styled, Text,
-    TextStyled, View, motion, palette, text,
+    Align, Counting, Element, Label, Length, MaterialSymbol, Space, Styled, Text, TextStyled, View,
+    motion, palette, text,
 };
 use rikka_widgets::{icon, row, spacer};
 
 pub(crate) const LINE: f32 = 2.0;
 pub(crate) const CONTENT: &str = "content";
 
-const GLYPH: f32 = 14.0;
-const GLYPH_GAP: f32 = 6.0;
+const GLYPH: f32 = 13.0;
+const GLYPH_GAP: f32 = 4.0;
+const EYEBROW_TRACKING: f32 = 0.02;
+const DISPLAY_TRACKING: f32 = -0.03;
 
-pub(super) struct Header {
+pub(super) struct Eyebrow {
     symbol: Option<MaterialSymbol>,
     title: Label,
     tint: Option<Color>,
@@ -19,37 +21,48 @@ pub(super) struct Header {
 }
 
 #[must_use]
-pub(crate) fn header(symbol: Option<MaterialSymbol>, title: impl Into<Label>) -> Header {
-    Header {
-        symbol,
+pub(crate) fn eyebrow(title: impl Into<Label>) -> Eyebrow {
+    Eyebrow {
+        symbol: None,
         title: title.into(),
         tint: None,
         trailing: None,
     }
 }
 
-impl Header {
+impl Eyebrow {
     #[must_use]
-    pub(crate) fn tint(mut self, tint: Color) -> Header {
+    pub(crate) fn symbol(mut self, symbol: MaterialSymbol) -> Eyebrow {
+        self.symbol = Some(symbol);
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn accent(self) -> Eyebrow {
+        self.tint(palette().accent)
+    }
+
+    #[must_use]
+    pub(crate) fn tint(mut self, tint: Color) -> Eyebrow {
         self.tint = Some(tint);
         self
     }
 
     #[must_use]
-    pub(crate) fn trailing(self, trailing: impl Into<Label>) -> Header {
+    pub(crate) fn trailing(self, trailing: impl Into<Label>) -> Eyebrow {
         self.beside(figures(trailing).caption().muted().no_wrap().shrink(1.0))
     }
 
     #[must_use]
-    pub(crate) fn beside(mut self, trailing: impl View) -> Header {
+    pub(crate) fn beside(mut self, trailing: impl View) -> Eyebrow {
         self.trailing = Some(trailing.build());
         self
     }
 }
 
-impl View for Header {
+impl View for Eyebrow {
     fn build(self) -> Element {
-        let tint = self.tint.unwrap_or_else(|| palette().accent);
+        let tint = self.tint.unwrap_or_else(|| palette().text_muted);
         let title_key = self.title.as_str().to_owned();
         row! {
             if let Some(symbol) = self.symbol {
@@ -60,6 +73,7 @@ impl View for Header {
                 text(self.title)
                     .caption()
                     .semibold()
+                    .tracking(EYEBROW_TRACKING)
                     .color(tint)
                     .no_wrap(),
             )
@@ -78,7 +92,7 @@ impl View for Header {
 
 #[must_use]
 pub(super) fn figures(content: impl Into<Label>) -> Text {
-    text(content).family(Family::Monospace)
+    text(content).tabular()
 }
 
 #[must_use]
@@ -86,6 +100,7 @@ pub(crate) fn display(content: impl Into<Label>, size: f32) -> Text {
     text(content)
         .text_size(size)
         .light()
+        .tracking(DISPLAY_TRACKING)
         .line_height(size)
         .no_wrap()
 }
@@ -94,11 +109,6 @@ pub(crate) fn display(content: impl Into<Label>, size: f32) -> Text {
 pub(crate) fn rolled(label: impl Into<Label>, style: impl FnOnce(Text) -> Text) -> Element {
     let label = label.into();
     motion::roll(label.as_str().to_owned(), style(text(label)))
-}
-
-#[must_use]
-pub(super) fn monospaced(shown: Text) -> Text {
-    shown.family(Family::Monospace)
 }
 
 #[must_use]

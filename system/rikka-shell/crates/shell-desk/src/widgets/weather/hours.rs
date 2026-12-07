@@ -1,36 +1,23 @@
 use std::time::SystemTime;
 
-use rikka_ui::{Align, Element, Length, Space, Styled, TextAlign, TextStyled, View, palette, tr};
+use rikka_ui::{Align, Element, Space, Styled, TextAlign, TextStyled, View, tr};
 use rikka_weather::Hour;
-use rikka_widgets::{column, column_of, row_of, sparkline};
+use rikka_widgets::{column, column_of, row_of};
 use shell_feeds::{sky, symbol};
 
-use crate::widgets::kit::{monospaced, rolled};
+use crate::widgets::kit::rolled;
 use crate::widgets::weather::parts::{SMALL_TEXT, WeatherView, chance, wet};
 
-const SKY: f32 = 18.0;
-
-#[derive(Clone, Copy)]
-pub(super) struct Chart {
-    pub(crate) hours: usize,
-    pub(crate) trend: f32,
-}
+const SKY: f32 = 20.0;
 
 #[must_use]
-pub(crate) fn hours(forecast_view: &WeatherView<'_>, chart: Chart) -> Element {
+pub(crate) fn hours(forecast_view: &WeatherView<'_>, shown: usize) -> Element {
     let report = forecast_view.report;
     let coming: Vec<&Hour> = report
         .hours_from(SystemTime::now())
         .iter()
-        .take(chart.hours)
+        .take(shown)
         .collect();
-    let degrees: Vec<f32> = coming
-        .iter()
-        .map(|hour| hour.temperature.celsius())
-        .collect();
-    let floor = degrees.iter().copied().fold(f32::INFINITY, f32::min);
-    let ceiling = degrees.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    let spread = (ceiling - floor).max(1.0);
     let heads = coming.iter().enumerate().map(|(index, hour)| {
         let when = match index {
             0 => tr!("shell.desk.widget.weather.now"),
@@ -41,8 +28,9 @@ pub(crate) fn hours(forecast_view: &WeatherView<'_>, chart: Chart) -> Element {
         };
         column! {
             rolled(when, |when| {
-                monospaced(when)
+                when.tabular()
                     .text_size(SMALL_TEXT)
+                    .semibold()
                     .muted()
                     .align(TextAlign::Center)
                     .no_wrap()
@@ -51,14 +39,14 @@ pub(crate) fn hours(forecast_view: &WeatherView<'_>, chart: Chart) -> Element {
             sky(symbol(hour.condition, hour.daytime), SKY);
             rolled(forecast_view.degrees(hour.temperature), |degrees| {
                 degrees
-                    .caption()
+                    .label()
                     .medium()
                     .align(TextAlign::Center)
                     .no_wrap()
                     .fill_width()
             });
         }
-        .gap(Space::HAIR)
+        .gap(Space::TIGHT)
         .align_items(Align::Center)
         .grow(1.0)
         .min_width(0.0)
@@ -79,24 +67,9 @@ pub(crate) fn hours(forecast_view: &WeatherView<'_>, chart: Chart) -> Element {
             .build()
         });
     column_of(
-        [
-            Some(row_of(heads).fill_width().build()),
-            Some(
-                sparkline(
-                    degrees.iter().map(|degrees| (degrees - floor) / spread),
-                    degrees.len(),
-                    palette().accent,
-                )
-                .filled(false)
-                .dots()
-                .height(Length::px(chart.trend))
-                .fill_width()
-                .build(),
-            ),
-            chances,
-        ]
-        .into_iter()
-        .flatten(),
+        [Some(row_of(heads).fill_width().build()), chances]
+            .into_iter()
+            .flatten(),
     )
     .gap(Space::HAIR)
     .fill_width()

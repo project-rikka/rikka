@@ -1,5 +1,6 @@
-use rikka_text_font::Tag;
 use rikka_text_shape::Feature;
+
+use crate::style::features::enabled;
 
 const SMALL: Feature = enabled(b"smcp");
 const SMALL_FROM_CAPITALS: Feature = enabled(b"c2sc");
@@ -31,14 +32,5 @@ impl Caps {
             Caps::Unicase => &[UNICASE],
             Caps::Titling => &[TITLING],
         }
-    }
-}
-
-const fn enabled(tag: &[u8; 4]) -> Feature {
-    Feature {
-        tag: Tag::new(tag),
-        value: 1,
-        start: 0,
-        end: u32::MAX,
     }
 }

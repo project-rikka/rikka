@@ -150,6 +150,8 @@ pub(crate) fn measure_key(run: &TextRun, width: Option<f32>) -> MeasureKey {
     run.family.hash(&mut hasher);
     run.weight.hash(&mut hasher);
     run.style.hash(&mut hasher);
+    run.numerals.hash(&mut hasher);
+    run.letter_spacing.to_bits().hash(&mut hasher);
     run.wrap.hash(&mut hasher);
     run.align.hash(&mut hasher);
     run.tab_width.hash(&mut hasher);

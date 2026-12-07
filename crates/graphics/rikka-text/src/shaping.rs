@@ -1,7 +1,7 @@
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use rikka_text_layout::{Align, Family, FontStyle, LayoutParams, Weight, Wrap};
+use rikka_text_layout::{Align, Family, FontStyle, LayoutParams, Numerals, Weight, Wrap};
 use rustc_hash::FxHasher;
 
 use crate::span::TextSpan;
@@ -16,14 +16,16 @@ pub struct TextShape<'a> {
     pub family: &'a Family,
     pub weight: Weight,
     pub style: FontStyle,
+    pub numerals: Numerals,
     pub wrap: Wrap,
     pub align: Option<Align>,
     pub tab_width: u16,
     pub ellipsize: bool,
+    pub letter_spacing: f32,
 }
 
 impl TextShape<'_> {
-    pub(crate) fn layout_request(&self, width: Option<f32>, letter_spacing: f32) -> LayoutRequest {
+    pub(crate) fn layout_request(&self, width: Option<f32>) -> LayoutRequest {
         LayoutRequest {
             font_size: self.font_size.max(1.0),
             line_height: self.line_height.max(1.0),
@@ -31,8 +33,8 @@ impl TextShape<'_> {
             wrap: self.wrap,
             align: self.align,
             ellipsize: self.ellipsize && self.wrap == Wrap::None,
-            letter_spacing: match letter_spacing.is_finite() {
-                true => letter_spacing,
+            letter_spacing: match self.letter_spacing.is_finite() {
+                true => self.letter_spacing,
                 false => 0.0,
             },
         }
@@ -44,6 +46,7 @@ impl TextShape<'_> {
         self.family.hash(&mut hasher);
         self.weight.hash(&mut hasher);
         self.style.hash(&mut hasher);
+        self.numerals.hash(&mut hasher);
         self.tab_width.hash(&mut hasher);
         for span in self.spans.iter().filter(|span| span.shapes()) {
             span.hash_shape(&mut hasher);

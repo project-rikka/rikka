@@ -7,24 +7,29 @@ use rikka_types::{Color, Point};
 use rikka_ui::{Element, Layout, Length, PaintCtx, View, Widget, motion};
 use shell_kit::{Period, WallClock};
 
-const FINE_MARKS: f32 = 150.0;
-const FACE_ALPHA: f32 = 0.05;
-const MINOR_ALPHA: f32 = 0.45;
+const TICK_OUTER: f32 = 0.96;
+const TICK_INNER: f32 = 0.88;
+const QUARTER_INNER: f32 = 0.82;
+const TICK_WIDTH: f32 = 0.022;
+const TICK_ALPHA: f32 = 0.4;
+const QUARTER_ALPHA: f32 = 0.85;
+const HUB: f32 = 0.1;
+const PIN: f32 = 0.05;
 
 const HOUR: Hand = Hand {
     reach: 0.5,
-    tail: 0.08,
-    width: 0.04,
+    tail: 0.0,
+    width: 0.032,
 };
 const MINUTE: Hand = Hand {
-    reach: 0.76,
-    tail: 0.1,
-    width: 0.028,
+    reach: 0.78,
+    tail: 0.0,
+    width: 0.02,
 };
 const SECOND: Hand = Hand {
     reach: 0.86,
-    tail: 0.2,
-    width: 0.01,
+    tail: 0.16,
+    width: 0.008,
 };
 
 #[derive(Clone, Copy)]
@@ -77,8 +82,7 @@ impl Widget for Dial {
         let bounds = ctx.bounds();
         let center = bounds.center();
         let radius = bounds.width().min(bounds.height()) / 2.0;
-        ctx.draw_circle(center, radius * 2.0, ink.scale_alpha(FACE_ALPHA));
-        self.draw_marks(ctx, center, radius, palette.text_muted);
+        draw_ticks(ctx, center, radius, ink);
 
         let zoned = Timestamp::now().to_zoned(self.zone());
         let second = f32::from(zoned.second());
@@ -103,12 +107,10 @@ impl Widget for Dial {
         if self.seconds {
             draw_hand(ctx, center, radius, SECOND, turned[2], palette.accent);
         }
-        ctx.draw_circle(center, radius * 0.1, ink);
-        let pin = match self.seconds {
-            true => palette.accent,
-            false => palette.surface,
-        };
-        ctx.draw_circle(center, radius * 0.045, pin);
+        ctx.draw_circle(center, radius * HUB, ink);
+        if self.seconds {
+            ctx.draw_circle(center, radius * PIN, palette.accent);
+        }
         self.wall.painting(match self.seconds {
             true => Period::Second,
             false => Period::Minute,
@@ -132,38 +134,24 @@ impl Dial {
             .cloned()
             .unwrap_or_else(TimeZone::system)
     }
+}
 
-    fn draw_marks(&self, ctx: &mut PaintCtx<'_>, center: Point, radius: f32, color: Color) {
-        let fine = self.diameter >= FINE_MARKS;
-        for mark in 0..60 {
-            let hourly = mark % 5 == 0;
-            if !hourly && !fine {
-                continue;
-            }
-            let angle = mark as f32 / 60.0 * TAU;
-            let (sin, cos) = angle.sin_cos();
-            let toward = |reach: f32| Point::new(center.x + sin * reach, center.y - cos * reach);
-            match hourly {
-                true => {
-                    let quarter = mark % 15 == 0;
-                    let inner = match quarter {
-                        true => 0.8,
-                        false => 0.85,
-                    };
-                    let width = radius
-                        * match quarter {
-                            true => 0.035,
-                            false => 0.025,
-                        };
-                    ctx.draw_segment(toward(radius * inner), toward(radius * 0.93), width, color);
-                }
-                false => ctx.draw_circle(
-                    toward(radius * 0.92),
-                    (radius * 0.022).max(1.5),
-                    color.scale_alpha(MINOR_ALPHA),
-                ),
-            }
-        }
+fn draw_ticks(ctx: &mut PaintCtx<'_>, center: Point, radius: f32, ink: Color) {
+    let width = (radius * TICK_WIDTH * 2.0).max(1.0);
+    for hour in 0..12 {
+        let (inner, alpha) = match hour % 3 == 0 {
+            true => (QUARTER_INNER, QUARTER_ALPHA),
+            false => (TICK_INNER, TICK_ALPHA),
+        };
+        let (sin, cos) = (hour as f32 / 12.0 * TAU).sin_cos();
+        let toward = |reach: f32| Point::new(center.x + sin * reach, center.y - cos * reach);
+        let outer = radius * TICK_OUTER - width / 2.0;
+        ctx.draw_segment(
+            toward(radius * inner),
+            toward(outer),
+            width,
+            ink.scale_alpha(alpha),
+        );
     }
 }
 
