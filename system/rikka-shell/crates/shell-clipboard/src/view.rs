@@ -130,6 +130,7 @@ fn rows(picker: &Picker) -> Element {
             AnimatedPosition::default()
                 .along(Axis::Vertical)
                 .holding(clipping(entry, at, at == picker.selected()))
+                .fill_width()
                 .transition(fade())
                 .keyed(entry.id);
         }
@@ -162,6 +163,7 @@ fn clipping(entry: &Entry, at: usize, selected: bool) -> impl View {
     .fill_width();
 
     let card = container(line)
+        .fill_width()
         .padding(Space::SNUG)
         .radius(Corner::Panel)
         .background(palette.surface_variant)
