@@ -197,25 +197,6 @@ impl Llm {
         Some(Selection::new(account.id(), account.model(), self.effort))
     }
 
-    #[must_use]
-    pub fn selection_for(&self, model: &str) -> Option<Selection> {
-        let account = self
-            .selected_account()
-            .into_iter()
-            .chain(self.ready())
-            .chain(self.accounts())
-            .find(|account| account.find_model(model).is_some())?;
-        Some(Selection::new(account.id(), model, self.effort))
-    }
-
-    #[must_use]
-    pub fn restore_selection(&self, model: &str) -> Option<Selection> {
-        Some(model)
-            .filter(|model| !model.is_empty())
-            .and_then(|model| self.selection_for(model))
-            .or_else(|| self.selection())
-    }
-
     pub fn select(&mut self, selection: &Selection) {
         let id = selection.account();
         self.select_account(id);

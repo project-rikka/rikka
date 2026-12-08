@@ -31,8 +31,6 @@ pub struct Summary {
     filled: u64,
     #[serde(default)]
     turns: usize,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    model: String,
 }
 
 impl Summary {
@@ -63,9 +61,7 @@ impl Summary {
 
     #[must_use]
     pub fn selection_in(&self, llm: &Llm) -> Option<Selection> {
-        self.selection
-            .clone()
-            .or_else(|| llm.restore_selection(&self.model))
+        self.selection.clone().or_else(|| llm.selection())
     }
 
     #[must_use]
@@ -76,11 +72,6 @@ impl Summary {
     #[must_use]
     pub fn turns(&self) -> usize {
         self.turns
-    }
-
-    #[must_use]
-    pub fn model(&self) -> &str {
-        &self.model
     }
 }
 
@@ -131,9 +122,7 @@ impl Thread {
 
     #[must_use]
     pub fn selection_in(&self, llm: &Llm) -> Option<Selection> {
-        self.selection
-            .clone()
-            .or_else(|| llm.restore_selection(self.last_model()))
+        self.selection.clone().or_else(|| llm.selection())
     }
 
     pub fn connect_model(&mut self, llm: &Llm) -> rikka_llm_accounts::Result<ConnectedModel> {
@@ -202,17 +191,7 @@ impl Thread {
             selection: self.selection.clone(),
             filled: self.filled,
             turns: self.turns().len(),
-            model: self.last_model().to_owned(),
         }
-    }
-
-    fn last_model(&self) -> &str {
-        self.turns
-            .iter()
-            .rev()
-            .map(|turn| turn.model())
-            .find(|model| !model.is_empty())
-            .unwrap_or_default()
     }
 
     #[must_use]
