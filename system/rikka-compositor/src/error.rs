@@ -22,6 +22,8 @@ pub enum Error {
     NoRuntimeDir,
     #[error("cannot start private session bus: {0}")]
     Bus(#[source] rikka_private_bus::Error),
+    #[error("{0}")]
+    Program(#[source] crate::session::ProgramFailure),
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

@@ -27,7 +27,7 @@ pub(crate) use service::DesktopService;
 use shell_log::ShellLog;
 use start_failure::StartFailure;
 
-const STOP_TIMEOUT: Duration = Duration::from_secs(2);
+pub(super) const STOP_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(crate) const LOCKER_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -304,8 +304,7 @@ impl SessionCtx<'_> {
 
 impl SessionRef<'_> {
     fn spawn_desktop(&self) -> Result<Process, StartFailure> {
-        let program = self.session.desktop.program.to_string_lossy();
-        let mut command = self.session_command(&program);
+        let mut command = self.session_command(&self.session.desktop.program);
         let mut output = Output::attach(&mut command).map_err(StartFailure::Capture)?;
         let child = command.spawn().map_err(StartFailure::Spawn)?;
         drop(command);

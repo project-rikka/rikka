@@ -1,32 +1,56 @@
 ---
-title: 全新安装 NixOS 和 Rikka
-description: 从 NixOS Live USB 使用 Rikka 安装程序一次性安装 NixOS 和 Rikka。
+title: 安装 RikkaOS
+description: 将 RikkaOS 镜像写入 U 盘，从 U 盘启动，并使用 Rikka 安装程序完成安装。
 ---
 
 import { Steps } from "@astrojs/starlight/components";
 
-Rikka 的安装程序会一次完成磁盘分区、生成 `/etc/nixos` 以及安装集成了 Rikka 的 NixOS。
-如果计算机上已经装有 NixOS，请改为[在现有 NixOS 上添加 Rikka](/zh-cn/docs/installation/existing-nixos/)。
+RikkaOS 是集成了 Rikka 的 NixOS，通过专用的 U 盘镜像安装。安装程序会一次完成
+磁盘分区、生成 `/etc/nixos` 和安装。如果计算机上已经装有 NixOS，请改为
+[在现有 NixOS 上添加 Rikka](/zh-cn/docs/installation/existing-nixos/)。
 
 <Steps>
 
-1. 以 UEFI 模式从 [NixOS Live USB](https://nixos.org/download/#nixos-iso) 启动计算机，
-   并连接网络。Wi-Fi 可使用 `nmtui` 连接。
-
-2. 启动安装程序：
+1. 从[最新发布](https://github.com/project-rikka/rikka/releases/latest)下载
+   `rikkaos-<版本>-x86_64.iso` 及其 `.sha256`，并校验：
 
    ```sh
-   curl -fsSL https://install.rikka.sh | sudo sh
+   sha256sum --check rikkaos-*-x86_64.iso.sha256
    ```
 
-3. 按照提示操作。你可以清空所选的磁盘，也可以手动分区并保留 Windows 等其他系统。
-   在确认 **Install** 之前，不会向任何磁盘写入内容。
+2. 将镜像写入 4 GB 以上的 U 盘。U 盘上的所有内容都会被清除。在 Linux 上，
+   将 `/dev/sdX` 替换为 U 盘（用 `lsblk` 查看）：
 
-4. 安装完成后重启。
+   ```sh
+   sudo dd if=rikkaos-<版本>-x86_64.iso of=/dev/sdX bs=4M conv=fsync status=progress
+   ```
+
+   在 Windows 或 macOS 上，请使用 [Fedora Media Writer](https://fedoraproject.org/workstation/download)
+   或 DD 模式的 [Rufus](https://rufus.ie/)。
+
+3. 以 UEFI 模式从 U 盘启动电脑。固件的启动菜单通常用 F12、F11、F8 或 Esc 打开。
+   选择 **RikkaOS Installer**。
+
+4. 按照安装程序操作。它会依次询问语言、网络、键盘和时区、安装位置（清除磁盘、
+   使用 Windows 旁的空闲空间或手动分区）、账户、应用和驱动。在确认**安装**之前，
+   不会向任何磁盘写入内容。
+
+5. 完成后拔出 U 盘并重新启动。
 
 </Steps>
 
+安装需要连接互联网：U 盘上没有的内容（例如您选择的应用）会在安装时下载。
+
 :::note
-由于安装程序会写入磁盘，它只能在 Live 环境中运行。在从内置磁盘启动的系统上运行时，
-它会在执行任何操作之前停止。
+U 盘只能在以 UEFI 方式启动的电脑上启动。如果电脑无法运行 Rikka 的桌面，例如显卡
+不支持 Vulkan 1.3 或是虚拟机，U 盘会在文本界面上显示原因，而不是启动安装程序。
+另请参阅[系统要求](/zh-cn/docs/requirements/)。
 :::
+
+## 不安装，先试用
+
+在仓库的检出目录中，可以在一台不会被写入任何内容的虚构机器上运行与 U 盘相同的安装程序：
+
+```sh
+bazel run //xtask -- installer
+```

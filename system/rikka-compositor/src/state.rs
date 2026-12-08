@@ -25,7 +25,7 @@ use crate::outputs::Outputs;
 use crate::policy::Policy;
 use crate::render::{FrameScheduler, FrameTargets, Resting, Scenes, Snapshot, Throttle};
 use crate::selection::Selection;
-use crate::session::Session;
+use crate::session::{Ending, Session};
 use crate::settings::SessionSettings;
 use crate::shell::Locking;
 use crate::snap::Snapping;
@@ -131,7 +131,11 @@ impl Compositor {
         let ran = reactor.run(self, |compositor| !compositor.core.running);
         session_ref!(self).retire_session_environment();
         tracing::info!("compositor shutting down");
-        ran.map_err(Error::EventLoop)
+        ran.map_err(Error::EventLoop)?;
+        match self.session.take_ending() {
+            Some(Ending::Failed(failure)) => Err(Error::Program(failure)),
+            Some(Ending::Succeeded) | None => Ok(()),
+        }
     }
 
     pub fn stop(&mut self) {

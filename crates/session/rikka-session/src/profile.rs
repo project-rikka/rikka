@@ -22,7 +22,7 @@ impl Profile {
     }
 
     #[must_use]
-    fn from_name(name: &str) -> Option<Profile> {
+    pub fn from_name(name: &str) -> Option<Profile> {
         PROFILES
             .iter()
             .find(|(_, stored)| *stored == name)

@@ -30,6 +30,29 @@ Rikka デスクトップをインストールして有効にします。
 - **既定値:** `null`
 - **例:** `"alice"`
 
+## `rikka.autologin.kiosk`
+
+デスクトップの代わりに、シンプルなセッション (壁紙とワークスペース 1 つだけで、
+タスクバーやロック画面はありません) でこのプログラムだけを引数付きで起動します。
+プログラムが終了するとセッションも終わります。`rikka.autologin.user` が必要です。
+RikkaOS の USB イメージはこの方法でインストーラーを動かしています。
+
+- **型:** null または空でない文字列のリスト
+- **既定値:** `null`
+- **例:** `[ "rikka-terminal" ]`
+
+## `rikka.fetch.enable`
+
+RikkaOS と Rikka の絵を表示する fastfetch をインストールします。個人の
+`~/.config/fastfetch/config.jsonc` があればシステムの設定の代わりにそれを使います。
+
+- **型:** 真偽値
+- **既定値:** `true`
+- **例:** `false`
+
+このモジュールはシステムの名前を RikkaOS にします (`/etc/os-release` と起動メニューの
+`system.nixos.distroName` と `distroId`)。変えるにはそれらのオプションを設定します。
+
 ## `rikka.terminal.prompt.enable`
 
 Rikka の Terminal で動く bash、zsh、fish に Rikka の starship プロンプトを使います。

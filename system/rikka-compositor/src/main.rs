@@ -1,13 +1,17 @@
+use std::ffi::OsString;
 use std::process::ExitCode;
 
 use rikka_activation::Inherited;
 use rikka_compositor::{Extent, Launch, Logging, Result};
+use rikka_session::profile::Profile;
 
 struct Options {
     desktop: bool,
     headless: Option<Extent>,
     session_bus: Option<String>,
     socket: Option<String>,
+    profile: Option<Profile>,
+    program: Vec<OsString>,
 }
 
 enum Screens {
@@ -33,7 +37,7 @@ impl std::fmt::Display for Refused {
 }
 
 const USAGE: &str = "\
-Usage: rikka-compositor [OPTIONS]
+Usage: rikka-compositor [OPTIONS] [-- PROGRAM [ARGUMENTS]...]
 
 The Rikka Wayland compositor.
 
@@ -45,7 +49,13 @@ Options:
                     With --headless, join the D-Bus session bus at ADDRESS
                     instead of starting a private one
   --socket <NAME>   Wayland socket name
+  --profile <NAME>  full (the desktop) or simple (the wallpaper and one
+                    workspace of floating windows, with no lock screen);
+                    headless sessions are simple, others full
   -h, --help        Print this help
+
+A PROGRAM after `--` runs inside the session, which ends when it exits and
+fails when it fails; `--profile simple -- PROGRAM` makes a kiosk.
 
 Sockets handed over by socket activation (LISTEN_FDS) and named wayland, x11
 or seam are served instead of binding new ones.
@@ -53,7 +63,7 @@ or seam are served instead of binding new ones.
 Without --headless the backend follows the environment: nested in an existing
 Wayland session, or DRM/KMS on a TTY.
 
-A TTY session starts locked and shows nothing until unlocked (disable with
+A full TTY session starts locked and shows nothing until unlocked (disable with
 rikka.lock/at-login; never with --no-shell). It follows loginctl
 lock-session and unlock-session.
 
@@ -95,15 +105,23 @@ fn main() -> ExitCode {
         None if nested() => Screens::Nested,
         None => Screens::Kms,
     };
+    let kiosk = options.profile == Some(Profile::Simple);
     let launch = match screens {
         Screens::Headless(extent) => match options.session_bus {
             Some(address) => Launch::headless(extent).session_bus(address),
             None => Launch::headless(extent).private_bus(),
         },
         Screens::Nested => Launch::nested(),
-        Screens::Kms => Launch::kms().locked(options.desktop),
+        Screens::Kms => Launch::kms().locked(options.desktop && !kiosk),
     };
-    let launch = launch.desktop(options.desktop).inherit(handed);
+    let launch = match options.profile {
+        Some(profile) => launch.profile(profile),
+        None => launch,
+    };
+    let launch = launch
+        .desktop(options.desktop)
+        .program(options.program)
+        .inherit(handed);
     let launch = match options.socket {
         Some(name) => launch.socket(name),
         None => launch,
@@ -144,27 +162,44 @@ fn parse() -> Result<Option<Options>, Refused> {
         headless: None,
         session_bus: None,
         socket: None,
+        profile: None,
+        program: Vec::new(),
     };
-    let mut arguments = std::env::args().skip(1);
+    let mut arguments = std::env::args_os().skip(1);
 
     while let Some(argument) = arguments.next() {
-        match argument.as_str() {
+        let Some(text) = argument.to_str() else {
+            return Err(Refused::Unknown(argument.to_string_lossy().into_owned()));
+        };
+        match text {
+            "--" => {
+                options.program = arguments.collect();
+                break;
+            }
             "--no-shell" => options.desktop = false,
             "--headless" => options.headless = Some(HEADLESS),
-            "--session-bus" => match arguments.next() {
+            "--session-bus" => match arguments
+                .next()
+                .and_then(|address| address.into_string().ok())
+            {
                 Some(address) => options.session_bus = Some(address),
                 None => return Err(Refused::Unknown("--session-bus <ADDRESS>".to_owned())),
             },
-            "--socket" => match arguments.next() {
+            "--socket" => match arguments.next().and_then(|name| name.into_string().ok()) {
                 Some(name) => options.socket = Some(name),
                 None => return Err(Refused::Unknown("--socket <NAME>".to_owned())),
             },
+            "--profile" => {
+                let name = arguments.next().and_then(|name| name.into_string().ok());
+                options.profile = Some(profile(name.as_deref().unwrap_or_default())?);
+            }
             "-h" | "--help" => return Ok(None),
-            _ => match named(&argument) {
+            _ => match named(text) {
                 Some(("--headless", size)) => options.headless = Some(extent(size)?),
                 Some(("--session-bus", address)) => options.session_bus = Some(address.to_owned()),
                 Some(("--socket", name)) => options.socket = Some(name.to_owned()),
-                _ => return Err(Refused::Unknown(argument)),
+                Some(("--profile", name)) => options.profile = Some(profile(name)?),
+                _ => return Err(Refused::Unknown(text.to_owned())),
             },
         }
     }
@@ -172,6 +207,10 @@ fn parse() -> Result<Option<Options>, Refused> {
         return Err(Refused::SessionBusWithoutHeadless);
     }
     Ok(Some(options))
+}
+
+fn profile(name: &str) -> Result<Profile, Refused> {
+    Profile::from_name(name).ok_or_else(|| Refused::Unknown(format!("--profile={name}")))
 }
 
 fn named(argument: &str) -> Option<(&str, &str)> {

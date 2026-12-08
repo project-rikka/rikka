@@ -31,7 +31,7 @@ pub(crate) struct Distribution {
 }
 
 impl Distribution {
-    pub(crate) fn add_source(&mut self, pin: &str, path: &Path) -> Result<()> {
+    fn add_source(&mut self, pin: &str, path: &Path) -> Result<()> {
         if let Some(present) = self.sources.insert(pin.to_owned(), path.to_owned()) {
             bail!(
                 "the pin {pin} names both {} and {}",

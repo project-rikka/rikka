@@ -71,6 +71,7 @@ pub(crate) enum Offer {
     Required,
     Selected,
     Offered,
+    Live,
 }
 
 #[derive(Clone, Copy, Debug)]

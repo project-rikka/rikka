@@ -1,3 +1,5 @@
+use std::ffi::OsString;
+
 use rikka_activation::{Inherited, Role, XDisplay};
 use rikka_compositor_output::{
     BackgroundEffectProtocols, BackgroundEffects, CaptureProtocols, Captures, DrmLeaseProtocols,
@@ -31,7 +33,7 @@ use crate::programs;
 use crate::render::{FrameScheduler, Resting, Scenes, Throttle, TimelineWatch};
 use crate::selection::Selection;
 use crate::session::{
-    self, Desktop, FIRST_LOCKER_TIMEOUT, NiceCapability, Session, SessionBus, SessionKind,
+    self, Desktop, FIRST_LOCKER_TIMEOUT, NiceCapability, Program, Session, SessionBus, SessionKind,
     raise_frame_loop,
 };
 use crate::settings::SessionSettings;
@@ -72,6 +74,7 @@ pub struct Launch {
     desktop: bool,
     locked: bool,
     socket: Option<String>,
+    program: Vec<OsString>,
     handed: Inherited,
 }
 
@@ -107,6 +110,7 @@ impl Launch {
             desktop: true,
             locked: false,
             socket: None,
+            program: Vec::new(),
             handed: Inherited::default(),
         }
     }
@@ -128,6 +132,11 @@ impl Launch {
 
     pub fn socket(mut self, name: impl Into<String>) -> Self {
         self.socket = Some(name.into());
+        self
+    }
+
+    pub fn program(mut self, command: Vec<OsString>) -> Self {
+        self.program = command;
         self
     }
 
@@ -182,8 +191,9 @@ impl Launch {
 
         let standing = standing(&self.screens, socket.name())?;
         let desktop = Desktop::new(self.journal(), socket.name());
-        let mut session =
-            Session::new(&reactor, profile, standing, desktop).map_err(Error::EventLoop)?;
+        let program = Program::new(std::mem::take(&mut self.program));
+        let mut session = Session::new(&reactor, profile, standing, desktop, program)
+            .map_err(Error::EventLoop)?;
         install_protocols(&display, profile);
         let night_light = NightLight::new(&reactor, &mut session.seam, session.standing.is_login());
         let mut settings = SessionSettings::start(session.seam.seam(), profile, &session.standing);
@@ -287,6 +297,7 @@ impl Launch {
         if self.desktop {
             session_ctx!(compositor).start_desktop();
         }
+        session_ctx!(compositor).start_program();
         Ok(compositor)
     }
 }

@@ -4,10 +4,7 @@ rikka_library(
     name = "rikka-nixos-layout",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = [
-        "//benchmarks:__subpackages__",
-        "//crates:__subpackages__",
-        "//installer:__subpackages__",
-        "//xtask:__subpackages__",
+        "//visibility:public",
     ],
     deps = [
         "//crates/nix/rikka-nix-edit",

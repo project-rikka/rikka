@@ -40,26 +40,15 @@ let
 
   linked = link: if link ? flake then flake.${link.flake} else "${asset link.asset}";
 
-  components = lib.mapAttrs (
-    id: entry:
-    pkgs.callPackage ./component.nix {
-      inherit id entry runtime;
-      src = portable {
-        artifact = entry.source;
-        meta.license = lib.licenses.gpl3Plus;
-      };
-      links = lib.mapAttrs (_: linked) entry.links;
-    }
-  ) release.components;
-
-  installer = portable {
-    artifact = release.installer;
-    meta = {
-      description = "The installer that sets up NixOS with Rikka on a disk";
-      homepage = "https://github.com/project-rikka/rikka/tree/main/installer";
-      license = lib.licenses.gpl3Plus;
-      mainProgram = "rikka-installer";
-    };
-  };
 in
-components // lib.optionalAttrs (release ? installer) { inherit installer; }
+lib.mapAttrs (
+  id: entry:
+  pkgs.callPackage ./component.nix {
+    inherit id entry runtime;
+    src = portable {
+      artifact = entry.source;
+      meta.license = lib.licenses.gpl3Plus;
+    };
+    links = lib.mapAttrs (_: linked) entry.links;
+  }
+) release.components
