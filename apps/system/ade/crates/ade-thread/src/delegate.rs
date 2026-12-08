@@ -139,12 +139,11 @@ fn dispatch_report(report: &DispatchReport) -> String {
             if !agent.label.is_empty() {
                 write!(out, " label=\"{}\"", escape_attribute(&agent.label))?;
             }
-            write!(
-                out,
-                " model=\"{}\" doing=\"{}\" />",
-                escape_attribute(&agent.model),
-                agent.kind.as_str()
-            )?;
+            write!(out, " model=\"{}\"", escape_attribute(&agent.model))?;
+            if let Some(account) = &agent.account {
+                write!(out, " account=\"{}\"", escape_attribute(account))?;
+            }
+            write!(out, " doing=\"{}\" />", agent.kind.as_str())?;
         }
         for trouble in &report.errors {
             write!(out, "\n<trouble>{}</trouble>", escape_attribute(trouble))?;

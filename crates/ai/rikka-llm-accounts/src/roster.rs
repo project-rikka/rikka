@@ -72,8 +72,9 @@ impl ModelRoster {
         let Some(selection) = selection else {
             let account = self.selected_account().ok_or(Error::Unconfigured)?;
             let model = account.connect(&self.renewal)?;
-            return Ok(ConnectedModel::from_bench(
+            return Ok(ConnectedModel::from_roster(
                 self.clone(),
+                account.id(),
                 model,
                 account.model_info().cloned(),
                 self.effort,
@@ -86,30 +87,41 @@ impl ModelRoster {
         let model = account.connect_to(selection.model(), &self.renewal)?;
         let info = account.find_model(selection.model()).cloned();
 
-        Ok(ConnectedModel::from_bench(
+        Ok(ConnectedModel::from_roster(
             self.clone(),
+            account.id(),
             model,
             info,
             selection.effort(),
         ))
     }
 
-    pub fn connect_named(&self, named: &str, effort: Option<Effort>) -> Result<ConnectedModel> {
-        let (account, info) = self.find(named).ok_or_else(|| Error::Unoffered {
+    pub fn connect_named(
+        &self,
+        named: &str,
+        effort: Option<Effort>,
+        near: &[AccountId],
+    ) -> Result<ConnectedModel> {
+        let (account, info) = self.find(named, near).ok_or_else(|| Error::Unoffered {
             named: named.to_owned(),
             offered: self.summary(),
         })?;
         let model = account.connect_to(info.id(), &self.renewal)?;
 
-        Ok(ConnectedModel::from_bench(
+        Ok(ConnectedModel::from_roster(
             self.clone(),
+            account.id(),
             model,
             Some(info.clone()),
             effort.unwrap_or(self.effort),
         ))
     }
 
-    fn find(&self, named: &str) -> Option<(&Account, &ModelInfo)> {
+    pub(crate) fn label_of(&self, id: AccountId) -> Option<&str> {
+        self.account(id).map(Account::label)
+    }
+
+    fn find(&self, named: &str, near: &[AccountId]) -> Option<(&Account, &ModelInfo)> {
         let named = named.trim();
         let plain = simplified(named);
         if plain.is_empty() {
@@ -117,7 +129,7 @@ impl ModelRoster {
         }
 
         let found = |taken: fn(&ModelInfo) -> &str, exact: bool| {
-            self.ordered().find_map(|account| {
+            self.nearest_first(near).find_map(|account| {
                 let model = account.models().iter().find(|model| match exact {
                     true => taken(model) == named,
                     false => simplified(taken(model)) == plain,
@@ -144,11 +156,15 @@ impl ModelRoster {
         self.accounts.iter().filter(|account| account.is_ready())
     }
 
-    fn ordered(&self) -> impl Iterator<Item = &Account> {
-        self.selected_account().into_iter().chain(
-            self.ready()
-                .filter(move |account| Some(account.id()) != self.selected),
-        )
+    fn nearest_first<'a>(&'a self, near: &[AccountId]) -> impl Iterator<Item = &'a Account> {
+        let preferred = near
+            .iter()
+            .filter_map(|id| self.account(*id))
+            .filter(|account| account.is_ready());
+        let rest = self
+            .ready()
+            .filter(move |account| !near.contains(&account.id()));
+        preferred.chain(rest)
     }
 }
 

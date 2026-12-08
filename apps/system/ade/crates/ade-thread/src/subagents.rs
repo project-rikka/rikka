@@ -8,7 +8,7 @@ use rikka_agent::{
     Outcome,
 };
 use rikka_llm::{Effort, HostedPart, Message, Trouble, Usage};
-use rikka_llm_accounts::ConnectedModel;
+use rikka_llm_accounts::{AccountId, ConnectedModel};
 use rikka_types::CancelToken;
 
 use crate::conversation::{joined, reply_for};
@@ -50,7 +50,20 @@ pub(crate) struct Started {
     pub(crate) label: String,
     pub(crate) job: u64,
     pub(crate) model: String,
+    pub(crate) account: Option<String>,
     pub(crate) kind: DispatchKind,
+}
+
+impl Started {
+    fn new(label: String, job: u64, hired: &ConnectedModel, kind: DispatchKind) -> Started {
+        Started {
+            label,
+            job,
+            model: hired.label(),
+            account: hired.account_label().map(str::to_owned),
+            kind,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -91,6 +104,7 @@ type Workers = BTreeMap<u64, TrackedWorker>;
 #[derive(Debug)]
 struct TrackedWorker {
     label: String,
+    recalled_account: Option<AccountId>,
     on: On,
     hired: Option<ConnectedModel>,
     toolbox: Option<Arc<Toolbox>>,
@@ -109,10 +123,17 @@ impl TrackedWorker {
             .map_or_else(|| self.on.model(), |hired| hired.model().name())
     }
 
+    fn account(&self) -> Option<AccountId> {
+        self.hired
+            .as_ref()
+            .map_or(self.recalled_account, ConnectedModel::account)
+    }
+
     fn member(&self, job: u64, standing: Standing) -> Member {
         Member {
             job,
             label: self.label.clone(),
+            account: self.account(),
             model: self.on.model().to_owned(),
             effort: self.on.effort(),
             standing,
@@ -226,6 +247,7 @@ impl Subagents {
                 member.job,
                 TrackedWorker {
                     label: member.label,
+                    recalled_account: member.account,
                     on,
                     hired: None,
                     toolbox: None,
@@ -322,9 +344,10 @@ impl Subagents {
         let kept = self.crew().is_some();
         let mut transcript = self.fresh_transcript(job);
         transcript.push_task(&task, Some(instructions));
-        let model = hired.label();
+        let started = Started::new(label.clone(), job, &hired, DispatchKind::Started);
         let worker = TrackedWorker {
-            label: label.clone(),
+            label,
+            recalled_account: None,
             on,
             hired: Some(hired),
             toolbox: Some(toolbox),
@@ -339,12 +362,7 @@ impl Subagents {
         workers.insert(job, worker);
         self.run(ticket, agent, task, Vec::new());
 
-        Ok(Started {
-            label,
-            job,
-            model,
-            kind: DispatchKind::Started,
-        })
+        Ok(started)
     }
 
     fn again(
@@ -396,8 +414,7 @@ impl Subagents {
             .history
             .take()
             .unwrap_or_else(|| transcript.thread().transcript(hired.model().name()));
-        let label = worker.label.clone();
-        let model = hired.label();
+        let started = Started::new(worker.label.clone(), job, &hired, DispatchKind::Resumed);
         ticket.append_output(&carried(DispatchKind::Resumed, &task));
         transcript.push_task(&task, None);
         worker.on = on;
@@ -409,12 +426,7 @@ impl Subagents {
         self.remember(job, worker, Standing::Running);
         self.run(ticket, agent, task, history);
 
-        Ok(Started {
-            label,
-            job,
-            model,
-            kind: DispatchKind::Resumed,
-        })
+        Ok(started)
     }
 
     fn run(&self, ticket: Ticket, agent: Agent, task: String, history: Vec<Message>) {
@@ -652,22 +664,32 @@ fn planned(
         return Plan::Send { job, task };
     }
 
-    let current = match &worker.hired {
-        Some(hired) => hired.clone(),
-        None if model.is_some() => run_context.hired.clone(),
-        None => {
-            let conversation = &run_context.hired;
-            let named = (worker.on.model() != conversation.name()).then_some(worker.on.model());
-            match hired(conversation, named, worker.on.effort()) {
-                Ok(hired) => hired,
-                Err(trouble) => return Plan::Refused(trouble),
-            }
-        }
+    let resumed = match (model.as_deref(), &worker.hired) {
+        (Some(named), _) => hired(&run_context.hired, Some(named), effort),
+        (None, Some(own)) => hired(own, None, effort),
+        (None, None) => restored(&run_context.hired, worker, effort),
     };
-    match hired(&current, model.as_deref(), effort) {
+    match resumed {
         Ok(hired) => Plan::Resume { job, task, hired },
         Err(trouble) => Plan::Refused(trouble),
     }
+}
+
+fn restored(
+    conversation: &ConnectedModel,
+    worker: &TrackedWorker,
+    effort: Option<Effort>,
+) -> MessageResult<ConnectedModel> {
+    let effort = effort.or(worker.on.effort());
+    let kept = worker.account();
+    if kept == conversation.account() && worker.on.model() == conversation.name() {
+        return hired(conversation, None, effort);
+    }
+    let near: Vec<AccountId> = kept.into_iter().chain(conversation.account()).collect();
+    conversation
+        .roster()
+        .connect_named(worker.on.model(), effort.or(conversation.effort()), &near)
+        .map_err(|error| error.to_string())
 }
 
 fn running_on(hired: &ConnectedModel) -> On {
@@ -679,17 +701,12 @@ fn hired(
     model: Option<&str>,
     effort: Option<Effort>,
 ) -> MessageResult<ConnectedModel> {
-    let Some(named) = model else {
-        return Ok(match effort {
-            Some(effort) => current.with_effort(effort),
-            None => current.clone(),
-        });
-    };
-
-    current
-        .roster()
-        .connect_named(named, effort)
-        .map_err(|error| error.to_string())
+    match model {
+        Some(named) => current
+            .connect_named(named, effort)
+            .map_err(|error| error.to_string()),
+        None => Ok(effort.map_or_else(|| current.clone(), |effort| current.with_effort(effort))),
+    }
 }
 
 fn named_once(plans: &[Plan]) -> MessageResult<()> {
@@ -713,15 +730,11 @@ fn sent(workers: &Workers, job: u64, task: &str) -> Started {
         .writer
         .append_output(&carried(DispatchKind::Sent, task));
 
-    Started {
-        label: worker.label.clone(),
-        job,
-        model: worker
-            .hired
-            .as_ref()
-            .map_or_else(|| worker.on.model().to_owned(), ConnectedModel::label),
-        kind: DispatchKind::Sent,
-    }
+    let hired = worker
+        .hired
+        .as_ref()
+        .expect("a running agent should have its model");
+    Started::new(worker.label.clone(), job, hired, DispatchKind::Sent)
 }
 
 fn message(task: &str) -> String {

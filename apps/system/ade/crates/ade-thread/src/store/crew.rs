@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use ade_tools::State;
 use rikka_llm::Effort;
+use rikka_llm_accounts::AccountId;
 use serde::{Deserialize, Serialize};
 
 use super::format::META;
@@ -38,6 +39,8 @@ struct Kept {
 pub(crate) struct Member {
     pub(crate) job: u64,
     pub(crate) label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) account: Option<AccountId>,
     pub(crate) model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) effort: Option<Effort>,
