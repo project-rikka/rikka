@@ -45,6 +45,7 @@ rikka_test(
         "//crates/model/rikka-humanoid",
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
+        "//crates/model/rikka-spatial",
         "//crates/model/rikka-vrm",
         "@crates//:glam",
         "@crates//:tempfile",

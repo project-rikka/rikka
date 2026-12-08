@@ -13,12 +13,17 @@ use crate::asset::{Body, BodyCollider, BodyVertex};
 use crate::cloth_settings::Role;
 use crate::figure::{Figure, Skeleton};
 use crate::frame::particle_normals;
-use crate::geometry::{Decimator, Shell, is_proper};
+use crate::geometry::{Decimator, HoleLimit, Shell, fill_holes, is_proper};
 use pose::Pose;
 use solid::Solid;
 
 const WELD: f32 = 1e-4;
-const MAX_TRIANGLES: usize = 8_000;
+const TARGET_TRIANGLES: usize = 8_000;
+const DEVIATION: f32 = 0.003;
+const CLOSED_HOLES: HoleLimit = HoleLimit {
+    sides: usize::MAX,
+    perimeter: 0.15,
+};
 const FEWEST: usize = 24;
 const ENCLOSED: f32 = 0.001;
 const MARGIN: f32 = 0.002;
@@ -77,8 +82,9 @@ pub(crate) fn skin_body(figure: &Figure<'_>, roles: &[Role]) -> Body {
     unique.dedup_by(|later, earlier| later.0 == earlier.0);
     let mut indices: Vec<usize> = unique.into_iter().map(|(_, index)| index).collect();
     indices.sort_unstable();
-    let triangles: Vec<[u32; 3]> = indices.into_iter().map(|index| triangles[index]).collect();
-    let (positions, triangles, source) = if triangles.len() > MAX_TRIANGLES {
+    let mut triangles: Vec<[u32; 3]> = indices.into_iter().map(|index| triangles[index]).collect();
+    fill_holes(&positions, &mut triangles, CLOSED_HOLES);
+    let (positions, triangles, source) = if triangles.len() > TARGET_TRIANGLES {
         decimated(positions, triangles, source)
     } else {
         (positions, triangles, source)
@@ -108,14 +114,14 @@ fn decimated(
     source: Vec<u32>,
 ) -> (Vec<Vec3>, Vec<[u32; 3]>, Vec<u32>) {
     let count = positions.len();
-    let target = count * MAX_TRIANGLES / triangles.len().max(1);
+    let target = count * TARGET_TRIANGLES / triangles.len().max(1);
     let shortest = triangles
         .iter()
         .flat_map(|triangle| (0..3).map(move |side| (triangle[side], triangle[(side + 1) % 3])))
         .map(|(a, b)| positions[a as usize].distance(positions[b as usize]))
         .fold(f32::MAX, f32::min)
         .max(1e-4);
-    let mut decimator = Decimator::new(positions, vec![false; count], triangles);
+    let mut decimator = Decimator::new(positions, triangles, DEVIATION);
     decimator.reduce_to(shortest, target);
     let reduced = decimator.finish();
     let mut sources = vec![u32::MAX; reduced.positions.len()];

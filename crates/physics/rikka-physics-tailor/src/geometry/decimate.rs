@@ -1,18 +1,74 @@
 use glam::Vec3;
 use rustc_hash::FxHashMap;
 
-use crate::geometry::{Growth, followed};
+use crate::geometry::{Growth, doubled_area_normal, followed, quality};
 
 const ATTEMPTS: usize = 100;
 const TURN: f32 = 0.2;
-const SLIVER: f32 = 0.08;
+const DEGENERATE: f32 = 1.15e-6;
+const SLIVER: f32 = 0.092;
 const CORNER: f32 = 0.85;
 const UNKNOWN: u32 = u32::MAX;
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Quadric {
+    terms: [f64; 10],
+    area: f64,
+}
+
+impl Quadric {
+    fn plane(corners: [Vec3; 3]) -> Quadric {
+        let doubled = doubled_area_normal(corners).as_dvec3();
+        let area = doubled.length() * 0.5;
+        let normal = doubled.normalize_or_zero();
+        let d = -normal.dot(corners[0].as_dvec3());
+        let (a, b, c) = (normal.x, normal.y, normal.z);
+        Quadric {
+            terms: [
+                a * a,
+                a * b,
+                a * c,
+                a * d,
+                b * b,
+                b * c,
+                b * d,
+                c * c,
+                c * d,
+                d * d,
+            ]
+            .map(|term| term * area),
+            area,
+        }
+    }
+
+    fn sum(self, other: Quadric) -> Quadric {
+        Quadric {
+            terms: std::array::from_fn(|at| self.terms[at] + other.terms[at]),
+            area: self.area + other.area,
+        }
+    }
+
+    fn mean_squared_distance(&self, point: Vec3) -> f64 {
+        if self.area <= 0.0 {
+            return 0.0;
+        }
+        let [xx, xy, xz, xw, yy, yz, yw, zz, zw, ww] = self.terms;
+        let p = point.as_dvec3();
+        let weighted = xx * p.x * p.x
+            + yy * p.y * p.y
+            + zz * p.z * p.z
+            + 2.0 * (xy * p.x * p.y + xz * p.x * p.z + yz * p.y * p.z)
+            + 2.0 * (xw * p.x + yw * p.y + zw * p.z)
+            + ww;
+        weighted / self.area
+    }
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct Decimator {
     positions: Vec<Vec3>,
-    pinned: Vec<bool>,
+    quadrics: Vec<Quadric>,
+    deviation: f64,
     alive: Vec<bool>,
     living: usize,
     triangles: Vec<[u32; 3]>,
@@ -168,21 +224,19 @@ struct Collapse {
 
 pub(crate) struct Reduced {
     pub(crate) positions: Vec<Vec3>,
-    pub(crate) pinned: Vec<bool>,
     pub(crate) triangles: Vec<[u32; 3]>,
     pub(crate) index: Vec<u32>,
 }
 
 impl Decimator {
-    pub(crate) fn new(
-        positions: Vec<Vec3>,
-        pinned: Vec<bool>,
-        triangles: Vec<[u32; 3]>,
-    ) -> Decimator {
+    pub(crate) fn new(positions: Vec<Vec3>, triangles: Vec<[u32; 3]>, deviation: f32) -> Decimator {
         let mut incident = vec![Vec::new(); positions.len()];
+        let mut quadrics = vec![Quadric::default(); positions.len()];
         for (index, triangle) in triangles.iter().enumerate() {
+            let plane = Quadric::plane(triangle.map(|corner| positions[corner as usize]));
             for corner in triangle {
                 incident[*corner as usize].push(index as u32);
+                quadrics[*corner as usize] = quadrics[*corner as usize].sum(plane);
             }
         }
         let alive: Vec<bool> = incident
@@ -198,7 +252,8 @@ impl Decimator {
             touched: Touched::everything(count),
             living: alive.iter().filter(|alive| **alive).count(),
             positions,
-            pinned,
+            quadrics,
+            deviation: f64::from(deviation) * f64::from(deviation),
             alive,
             triangles,
             incident,
@@ -237,16 +292,28 @@ impl Decimator {
             if self.count() <= count {
                 break;
             }
+            let before = self.count();
             radius *= 1.15;
             self.reduce(start, radius);
+            if self.count() == before && radius >= self.longest_edge() {
+                break;
+            }
         }
+    }
+
+    fn longest_edge(&self) -> f32 {
+        self.lengths
+            .iter()
+            .zip(&self.live)
+            .filter(|(_, live)| **live)
+            .flat_map(|(lengths, _)| *lengths)
+            .fold(0.0, f32::max)
     }
 
     pub(crate) fn finish(&self) -> Reduced {
         let mut index = vec![u32::MAX; self.positions.len()];
         let mut reduced = Reduced {
             positions: Vec::new(),
-            pinned: Vec::new(),
             triangles: Vec::new(),
             index: Vec::new(),
         };
@@ -254,7 +321,6 @@ impl Decimator {
             if *alive && !self.incident[vertex].is_empty() {
                 index[vertex] = reduced.positions.len() as u32;
                 reduced.positions.push(self.positions[vertex]);
-                reduced.pinned.push(self.pinned[vertex]);
             }
         }
         for (triangle, live) in self.triangles.iter().zip(&self.live) {
@@ -304,9 +370,6 @@ impl Decimator {
     }
 
     fn rank(&self, vertex: u32, rim: &[u32]) -> u8 {
-        if self.pinned[vertex as usize] {
-            return 3;
-        }
         let at = self.positions[vertex as usize];
         match rim {
             [] => 0,
@@ -520,6 +583,10 @@ impl Decimator {
             std::cmp::Ordering::Equal if rank_a == 2 => return None,
             std::cmp::Ordering::Equal => (pa + pb) * 0.5,
         };
+        let merged = self.quadrics[a as usize].sum(self.quadrics[b as usize]);
+        if merged.mean_squared_distance(target) > self.deviation {
+            return None;
+        }
         for (vertex, other) in [(a, b), (b, a)] {
             for triangle in &self.incident[vertex as usize] {
                 let corners = self.triangles[*triangle as usize];
@@ -563,7 +630,7 @@ impl Decimator {
         self.living -= 1;
         self.redirect[b as usize] = a;
         self.positions[a as usize] = collapse.target;
-        self.pinned[a as usize] |= self.pinned[b as usize];
+        self.quadrics[a as usize] = self.quadrics[a as usize].sum(self.quadrics[b as usize]);
         for at in 0..self.incident[a as usize].len() {
             self.measure(self.incident[a as usize][at] as usize);
         }
@@ -605,24 +672,9 @@ impl Shape {
     }
 }
 
-fn quality(corners: [Vec3; 3]) -> f32 {
-    let longest = corners[0]
-        .distance_squared(corners[1])
-        .max(corners[1].distance_squared(corners[2]))
-        .max(corners[2].distance_squared(corners[0]));
-    let doubled = (corners[1] - corners[0])
-        .cross(corners[2] - corners[0])
-        .length();
-    if longest > 1e-14 {
-        doubled / longest
-    } else {
-        0.0
-    }
-}
-
 fn acceptable(before: Shape, after: [Vec3; 3]) -> bool {
     let new = quality(after);
-    if new <= 1e-6 || (new < SLIVER && new < before.quality) {
+    if new <= DEGENERATE || (new < SLIVER && new < before.quality) {
         return false;
     }
     let normal_after = (after[1] - after[0]).cross(after[2] - after[0]);

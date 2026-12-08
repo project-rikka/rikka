@@ -19,6 +19,7 @@ struct RikkaHullVaryings {
     [[vk::location(4)]] float4 color;
     [[vk::location(5)]] nointerpolation uint instance;
     [[vk::location(6)]] float3 surface_position;
+    [[vk::location(7)]] float width;
 
     RikkaVaryings shaded() {
         RikkaVaryings v;

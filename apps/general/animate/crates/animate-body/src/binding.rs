@@ -2,7 +2,7 @@ use rikka_model_core::glam::{Mat4, Quat, Vec3};
 use rikka_model_core::{HumanBone, Model, NodeId, Transform};
 
 use crate::hierarchy::{HUMAN_BONES, aims};
-use crate::mapping::{Append, Mapping};
+use crate::mapping::{Append, Mapping, Twisting};
 use crate::pose::HumanPose;
 use crate::skeleton::{Skeleton, position_of, rotation_of};
 use crate::turn::{canonical, split};
@@ -11,6 +11,19 @@ use crate::turn::{canonical, split};
 const HALF_TURN: f32 = 3.14;
 
 const SHORTEST: f32 = 1.192_092_9e-7;
+
+const PASSED_TWIST: f32 = 0.5;
+
+const SHARING_TWIST: [HumanBone; 8] = [
+    HumanBone::LeftUpperArm,
+    HumanBone::LeftLowerArm,
+    HumanBone::RightUpperArm,
+    HumanBone::RightLowerArm,
+    HumanBone::LeftUpperLeg,
+    HumanBone::LeftLowerLeg,
+    HumanBone::RightUpperLeg,
+    HumanBone::RightLowerLeg,
+];
 
 #[derive(Clone, Copy, Debug)]
 struct Twist {
@@ -27,8 +40,11 @@ pub(crate) struct Binding {
     appends: Vec<Option<Append>>,
     humans: Vec<(HumanBone, NodeId)>,
     twists: Vec<Twist>,
+    sharing: Vec<HumanBone>,
     carrier: NodeId,
     hips: NodeId,
+    pelvis: NodeId,
+    pelvis_to_hips: Quat,
     base: Mat4,
     lift: Mat4,
     girth: Vec3,
@@ -38,6 +54,7 @@ impl Binding {
     pub(crate) fn new(model: &Model, mapping: &Mapping, rest: &[Mat4]) -> Self {
         let carrier = mapping.carrier();
         let hips = mapping.node(HumanBone::Hips).unwrap_or(carrier);
+        let pelvis = mapping.pelvis();
         let humans: Vec<(HumanBone, NodeId)> = HumanBone::ALL
             .iter()
             .filter_map(|bone| Some((*bone, mapping.node(*bone)?)))
@@ -53,6 +70,13 @@ impl Binding {
                 Some(Twist { bone, node, axis })
             })
             .collect();
+        let sharing = match mapping.twisting() {
+            Twisting::Whole => Vec::new(),
+            Twisting::Shared => SHARING_TWIST
+                .into_iter()
+                .filter(|bone| mapping.node(*bone).is_some() && mapping.twist(*bone).is_none())
+                .collect(),
+        };
         let mut driven = vec![carrier];
         driven.extend(mapping.intermediates().iter().copied());
         driven.extend(
@@ -71,8 +95,13 @@ impl Binding {
                 .collect(),
             humans,
             twists,
+            sharing,
             carrier,
             hips,
+            pelvis,
+            pelvis_to_hips: (rotation_of(rest[pelvis.index()]).inverse()
+                * rotation_of(rest[hips.index()]))
+            .normalize(),
             base: Mat4::IDENTITY,
             lift: Mat4::IDENTITY,
             girth: rest[hips.index()].to_scale_rotation_translation().0,
@@ -111,7 +140,11 @@ impl Binding {
             let Some(joint) = worlds.get(*bone) else {
                 continue;
             };
-            let desired = joint.rotation * skeleton.frame(*bone).tpose;
+            let kept = match self.sharing.contains(bone) {
+                true => joint.rotation * skeleton.own_twist(*bone, pose, -PASSED_TWIST),
+                false => joint.rotation,
+            };
+            let desired = kept * skeleton.frame(*bone).tpose;
             let above = self.parents[node.index()].map_or(Quat::IDENTITY, |parent| {
                 rotation_of(self.world(parent, &locals))
             });
@@ -135,27 +168,19 @@ impl Binding {
 
     pub(crate) fn read(&self, skeleton: &Skeleton, world: impl Fn(NodeId) -> Mat4) -> HumanPose {
         let mut pose = HumanPose::default();
-        let mut normal = [Quat::IDENTITY; HUMAN_BONES];
+        let mut normals = [Quat::IDENTITY; HUMAN_BONES];
         for (bone, node) in &self.humans {
-            let world_rotation = match self.twists.iter().find(|twist| twist.bone == *bone) {
-                Some(twist) => {
-                    rotation_of(world(twist.node))
-                        * self.rests[twist.node.index()].rotation.inverse()
-                }
-                None => rotation_of(world(*node)),
+            let world_rotation = if *node == self.hips {
+                rotation_of(world(self.pelvis)) * self.pelvis_to_hips
+            } else if let Some(twist) = self.twists.iter().find(|twist| twist.bone == *bone) {
+                rotation_of(world(twist.node)) * self.rests[twist.node.index()].rotation.inverse()
+            } else {
+                rotation_of(world(*node))
             };
-            let frame = skeleton.frame(*bone);
-            let normalized = (world_rotation * frame.tpose.inverse()).normalize();
-            normal[bone.index()] = normalized;
-            match frame.parent {
-                Some(parent) if *bone != HumanBone::Hips => {
-                    let local = normal[parent.index()].inverse() * normalized;
-                    skeleton.set_local_rotation(*bone, local, &mut pose);
-                }
-                _ => {
-                    pose.root_rot = canonical(normalized);
-                    pose.root_pos = position_of(world(*node)) / skeleton.scale();
-                }
+            let normalized = (world_rotation * skeleton.frame(*bone).tpose.inverse()).normalize();
+            skeleton.read_joint(*bone, normalized, &mut pose, &mut normals);
+            if *bone == HumanBone::Hips {
+                pose.root_pos = position_of(world(*node)) / skeleton.scale();
             }
         }
         pose

@@ -13,10 +13,18 @@ pub(crate) struct Append {
     pub(crate) moves: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Twisting {
+    Whole,
+    Shared,
+}
+
 #[derive(Clone, Debug)]
 pub struct Mapping {
     humanoid: Humanoid,
     carrier: NodeId,
+    pelvis: NodeId,
+    twisting: Twisting,
     intermediates: Vec<NodeId>,
     twists: Vec<(HumanBone, NodeId)>,
     followers: Vec<NodeId>,
@@ -38,19 +46,26 @@ impl Mapping {
             return Err(MappingError { missing });
         };
         let twists: Vec<(HumanBone, NodeId)> = anatomy.twists().collect();
-        let mut mapping = match model.extensions.get::<Pmx>() {
-            Some(pmx) if !model.extensions.contains::<Vrm>() => {
-                Self::from_pmx(model, pmx, humanoid, hips, twists)
-            }
-            _ => Self::settled(
-                model,
-                humanoid,
-                hips,
-                twists,
-                vec![None; model.nodes.len()],
-                Vec::new(),
+        let pelvis = pelvis(model, &humanoid, hips);
+        let (mut mapping, twisting) = match model.extensions.get::<Pmx>() {
+            Some(pmx) if !model.extensions.contains::<Vrm>() => (
+                Self::from_pmx(model, pmx, humanoid, hips, twists),
+                Twisting::Whole,
+            ),
+            _ => (
+                Self::settled(
+                    model,
+                    humanoid,
+                    hips,
+                    twists,
+                    vec![None; model.nodes.len()],
+                    Vec::new(),
+                ),
+                Twisting::Shared,
             ),
         };
+        mapping.pelvis = pelvis;
+        mapping.twisting = twisting;
         mapping.flesh_swings = anatomy
             .swings()
             .iter()
@@ -141,6 +156,8 @@ impl Mapping {
         let mut mapping = Self {
             humanoid,
             carrier,
+            pelvis: carrier,
+            twisting: Twisting::Whole,
             intermediates: Vec::new(),
             twists,
             followers: Vec::new(),
@@ -274,6 +291,14 @@ impl Mapping {
         self.carrier
     }
 
+    pub(crate) fn pelvis(&self) -> NodeId {
+        self.pelvis
+    }
+
+    pub(crate) fn twisting(&self) -> Twisting {
+        self.twisting
+    }
+
     #[must_use]
     pub fn intermediates(&self) -> &[NodeId] {
         &self.intermediates
@@ -333,4 +358,27 @@ impl Mapping {
         }
         None
     }
+}
+
+fn pelvis(model: &Model, humanoid: &Humanoid, hips: NodeId) -> NodeId {
+    let carriers = |leg: HumanBone| {
+        let mut path = Vec::new();
+        let mut node = humanoid.bone(leg).and_then(|leg| model.node(leg).parent);
+        while let Some(ancestor) = node {
+            if path.len() > model.nodes.len() {
+                return Vec::new();
+            }
+            path.push(ancestor);
+            if ancestor == hips {
+                return path;
+            }
+            node = model.node(ancestor).parent;
+        }
+        Vec::new()
+    };
+    let right = carriers(HumanBone::RightUpperLeg);
+    carriers(HumanBone::LeftUpperLeg)
+        .into_iter()
+        .find(|node| right.contains(node))
+        .unwrap_or(hips)
 }

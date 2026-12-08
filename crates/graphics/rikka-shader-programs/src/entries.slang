@@ -43,6 +43,7 @@ RikkaHullVaryings rikka_entry_hull_vertex(
 float4 rikka_entry_hull(RikkaHullVaryings varyings, float4 frag_coord: SV_Position, bool front_facing: SV_IsFrontFace)
     : SV_Target
 {
+    rikka_hull_cut(varyings);
     RikkaContext context = rikka_context(varyings.instance);
     RikkaMaterialBlock* block = rikka_block<RikkaMaterialBlock>(context);
     RikkaPixel pixel = rikka_pixel(context, varyings.shaded(), frag_coord, front_facing, true);
@@ -53,6 +54,7 @@ float4 rikka_entry_hull(RikkaHullVaryings varyings, float4 frag_coord: SV_Positi
 float4 rikka_entry_hull_traced(RikkaHullVaryings varyings, float4 frag_coord: SV_Position, bool front_facing: SV_IsFrontFace)
     : SV_Target
 {
+    rikka_hull_cut(varyings);
     RikkaContext context = rikka_context(varyings.instance);
     RikkaMaterialBlock* block = rikka_block<RikkaMaterialBlock>(context);
     RikkaPixel pixel = rikka_pixel(context, varyings.shaded(), frag_coord, front_facing, true);
