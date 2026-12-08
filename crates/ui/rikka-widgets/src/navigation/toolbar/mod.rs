@@ -13,12 +13,13 @@ use rikka_ui::{
     Widget, hash_of, tr,
 };
 
+use crate::blocks::container::container;
 use crate::blocks::flex::row_of;
 use crate::control::ControlSize;
 use crate::media::icon::icon;
 use crate::navigation::menu::{MenuItem, menu_separator};
 use crate::navigation::menu_button::menu_button;
-use crate::navigation::toolbar::fit::{Measure, Room};
+use crate::navigation::toolbar::fit::{Fit, ItemWidth, Measure, Room};
 use crate::navigation::toolbar::menu::tool_glyph;
 use crate::navigation::toolbar::slot::{Placement, Slot, divider_space};
 
@@ -32,7 +33,8 @@ const CONTENT: u8 = 0;
 #[must_use]
 pub struct Toolbar {
     entries: Vec<Entry>,
-    contents: RefCell<Option<Vec<Vec<Element>>>>,
+    seats: Vec<Seat>,
+    contents: RefCell<Option<Vec<Option<Element>>>>,
     divided: bool,
     gap: f32,
     padding: Inset,
@@ -53,9 +55,24 @@ enum Entry {
     Spacer,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Form {
+    Full,
+    Compact,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Seat {
+    entry: usize,
+    item: usize,
+    form: Form,
+    compactable: bool,
+}
+
 pub fn toolbar() -> Toolbar {
     Toolbar {
         entries: Vec::new(),
+        seats: Vec::new(),
         contents: RefCell::new(Some(Vec::new())),
         divided: false,
         gap: Space::SNUG.px(),
@@ -70,11 +87,25 @@ impl Toolbar {
         if group.items.is_empty() {
             return self;
         }
+        let entry = self.entries.len();
         let mut overflow = Vec::new();
         let mut content = Vec::with_capacity(group.items.len());
-        for item in group.items {
-            overflow.extend(item.overflow);
-            content.push(item.content);
+        let mut seats = Vec::with_capacity(group.items.len());
+        for (item, tool) in group.items.into_iter().enumerate() {
+            overflow.extend(tool.overflow);
+            let compactable = tool.compact.is_some();
+            let seat = |form| Seat {
+                entry,
+                item,
+                form,
+                compactable,
+            };
+            content.push(Some(holder(tool.content)));
+            seats.push(seat(Form::Full));
+            if let Some(compact) = tool.compact {
+                content.push(Some(holder(compact)));
+                seats.push(seat(Form::Compact));
+            }
         }
         self.push(
             Entry::Group {
@@ -83,16 +114,23 @@ impl Toolbar {
                 overflow,
                 key: group.key,
             },
+            seats,
             content,
         )
     }
 
     pub fn spacer(self) -> Self {
-        self.push(Entry::Spacer, Vec::new())
+        let seat = self.lone_seat();
+        self.push(Entry::Spacer, vec![seat], vec![None])
     }
 
     pub fn flexible(self, content: impl View, least: f32) -> Self {
-        self.push(Entry::Flexible { least }, vec![content.build()])
+        let content = row_of([content.build()])
+            .align_items(Align::Center)
+            .fill_width()
+            .build();
+        let seat = self.lone_seat();
+        self.push(Entry::Flexible { least }, vec![seat], vec![Some(content)])
     }
 
     pub fn divided(mut self) -> Self {
@@ -115,13 +153,23 @@ impl Toolbar {
         self
     }
 
-    fn push(mut self, entry: Entry, content: Vec<Element>) -> Self {
+    fn lone_seat(&self) -> Seat {
+        Seat {
+            entry: self.entries.len(),
+            item: 0,
+            form: Form::Full,
+            compactable: false,
+        }
+    }
+
+    fn push(mut self, entry: Entry, seats: Vec<Seat>, content: Vec<Option<Element>>) -> Self {
         self.entries.push(entry);
+        self.seats.extend(seats);
         self.contents
             .get_mut()
             .as_mut()
             .expect("contents are taken only by build")
-            .push(content);
+            .extend(content);
         self
     }
 
@@ -136,14 +184,40 @@ impl Toolbar {
         self.divided.then(|| divider_space(self.gap))
     }
 
-    fn holder(&self, entry: &Entry, content: Vec<Element>) -> Element {
-        let row = row_of(content).align_items(Align::Center);
-        let row = match entry {
-            Entry::Group { gap, .. } => row.gap(gap.unwrap_or(self.gap)),
-            Entry::Flexible { .. } => row.gap(self.gap).fill_width(),
-            Entry::Spacer => row,
+    fn group_gap(&self, gap: Option<f32>) -> f32 {
+        gap.unwrap_or(self.gap)
+    }
+
+    fn placement(&self, seat: Seat, state: &ToolbarState, last: &mut Option<usize>) -> Placement {
+        if !seat.shows(state.fits[seat.entry]) {
+            return Placement::Offstage {
+                x: state.offstage_x,
+            };
+        }
+        let entry = &self.entries[seat.entry];
+        let (lead, rule) = match (*last, entry) {
+            (None, _) => (0.0, None),
+            (Some(previous), Entry::Group { gap, .. }) if previous == seat.entry => {
+                (self.group_gap(*gap), None)
+            }
+            (Some(_), _) if state.divided[seat.entry] => {
+                (self.gap + divider_space(self.gap), Some(self.gap))
+            }
+            (Some(_), _) => (self.gap, None),
         };
-        row.build().keyed(CONTENT)
+        *last = Some(seat.entry);
+        match entry {
+            Entry::Group { .. } => Placement::Fixed { lead, rule },
+            Entry::Flexible { least } => Placement::Flexible {
+                least: *least,
+                lead,
+            },
+            Entry::Spacer => Placement::Flexible { least: 0.0, lead },
+        }
+    }
+
+    fn offstage(&self, fits: &[Fit]) -> bool {
+        fits.contains(&Fit::Hidden) || self.seats.iter().any(|seat| seat.form == Form::Compact)
     }
 
     fn room(&self, room: f32) -> Room {
@@ -173,29 +247,33 @@ impl Toolbar {
         self.entries
             .iter()
             .zip(measures)
-            .map(|(entry, measure)| match (entry, *measure) {
+            .map(|(entry, measure)| match (entry, measure) {
                 (
                     Entry::Group { priority, .. },
                     Measure::Group {
-                        width, overflows, ..
+                        items,
+                        gap,
+                        overflows,
+                        ..
                     },
                 ) => Measure::Group {
-                    width,
+                    items: items.clone(),
+                    gap: *gap,
                     priority: *priority,
-                    overflows,
+                    overflows: *overflows,
                 },
-                (_, measure) => measure,
+                (_, measure) => measure.clone(),
             })
             .collect()
     }
 
-    fn overflow(&self, hidden: &[bool]) -> Vec<MenuItem> {
+    fn overflow(&self, fits: &[Fit]) -> Vec<MenuItem> {
         let mut items = Vec::new();
         for (entry, _) in self
             .entries
             .iter()
-            .zip(hidden)
-            .filter(|(_, hidden)| **hidden)
+            .zip(fits)
+            .filter(|(_, fit)| **fit == Fit::Hidden)
         {
             if let Entry::Group { overflow, .. } = entry
                 && !overflow.is_empty()
@@ -211,10 +289,12 @@ impl Toolbar {
 #[derive(Debug, Default)]
 #[doc(hidden)]
 pub struct ToolbarState {
-    hidden: Vec<bool>,
+    fits: Vec<Fit>,
     divided: Vec<bool>,
     room: f32,
+    offstage_x: f32,
     measures: Vec<Measure>,
+    leads: Vec<f32>,
     slots: Option<Vec<u64>>,
 }
 
@@ -226,7 +306,6 @@ impl Widget for Toolbar {
     fn layout(&self) -> Layout {
         Layout::row()
             .align_items(Align::Center)
-            .gap_exact(self.gap, self.gap)
             .padding(self.padding)
             .size(Length::FILL, Length::HUG)
             .min_width(Length::px(0.0))
@@ -238,37 +317,38 @@ impl Widget for Toolbar {
     }
 
     fn build(&self, state: &mut ToolbarState) -> Vec<Element> {
-        if state.hidden.len() != self.entries.len() {
-            state.hidden = vec![false; self.entries.len()];
+        if state.fits.len() != self.entries.len() {
+            state.fits = vec![Fit::Full; self.entries.len()];
         }
         if self.reprioritized(&state.measures) {
             state.measures = self.measures(&state.measures);
-            state.hidden = fit::hidden(&state.measures, &self.room(state.room));
+            state.fits = fit::fit(&state.measures, &self.room(state.room));
         }
-        state.divided = fit::divided(&self.groups(), &state.hidden, self.divided);
+        state.divided = fit::divided(&self.groups(), &state.fits, self.divided);
+        state.offstage_x = state.room;
         let mut fresh = self.contents.borrow_mut().take().map(Vec::into_iter);
-        let mut children = Vec::with_capacity(self.entries.len() + 1);
-        let mut slots = Vec::with_capacity(self.entries.len());
-        for (index, entry) in self.entries.iter().enumerate() {
+        let mut children = Vec::with_capacity(self.seats.len() + 1);
+        let mut slots = Vec::with_capacity(self.seats.len());
+        let mut leads = Vec::with_capacity(self.seats.len());
+        let mut last = None;
+        for &seat in &self.seats {
             let content = fresh
                 .as_mut()
-                .map(|fresh| fresh.next().expect("one content per entry"));
-            let placement = match entry {
-                _ if state.hidden[index] => Placement::Offstage { x: state.room },
-                Entry::Group { .. } => Placement::Fixed {
-                    divider: state.divided[index].then(|| divider_space(self.gap)),
-                },
-                Entry::Flexible { least } => Placement::Flexible { least: *least },
-                Entry::Spacer => Placement::Flexible { least: 0.0 },
-            };
-            let child = match (entry, content) {
-                (Entry::Spacer, _) => None,
-                (_, Some(content)) => Some(self.holder(entry, content)),
-                (_, None) => Some(Element::retained(CONTENT)),
+                .and_then(|fresh| fresh.next().expect("one content per slot"));
+            let placement = self.placement(seat, state, &mut last);
+            leads.push(placement.lead());
+            let entry = &self.entries[seat.entry];
+            let child = match entry {
+                Entry::Spacer => None,
+                Entry::Group { .. } | Entry::Flexible { .. } => {
+                    Some(content.map_or_else(|| Element::retained(CONTENT), |c| c.keyed(CONTENT)))
+                }
             };
             let (key, named) = match entry {
-                Entry::Group { key: Some(key), .. } => (hash_of(("group", *key)), true),
-                _ => (hash_of(("slot", index)), false),
+                Entry::Group { key: Some(key), .. } => {
+                    (hash_of(("group", *key, seat.item, seat.form)), true)
+                }
+                _ => (hash_of(("slot", seat.entry, seat.item, seat.form)), false),
             };
             let arriving = named
                 && state
@@ -286,18 +366,26 @@ impl Widget for Toolbar {
             children.push(slot.keyed(key));
         }
         state.slots = Some(slots);
-        let items = self.overflow(&state.hidden);
+        state.leads = leads;
+        let items = self.overflow(&state.fits);
         if !items.is_empty() {
             let glyph = icon(MaterialSymbol::MORE_HORIZ).extent(Length::px(tool_glyph(self.size)));
+            let more = menu_button(glyph, move || items.clone())
+                .ghost()
+                .icon_only()
+                .focusless()
+                .align_end()
+                .control_size(self.size)
+                .tooltip(Tooltip::new(tr!("widgets.toolbar.more")));
+            let lead = match last {
+                Some(_) => self.gap,
+                None => 0.0,
+            };
             children.push(
-                menu_button(glyph, move || items.clone())
-                    .ghost()
-                    .icon_only()
-                    .focusless()
-                    .align_end()
-                    .control_size(self.size)
-                    .tooltip(Tooltip::new(tr!("widgets.toolbar.more")))
-                    .keyed(self.entries.len()),
+                container(more)
+                    .padding(Inset::exact(0.0, 0.0, 0.0, lead))
+                    .build()
+                    .keyed("more"),
             );
         }
         children
@@ -305,37 +393,61 @@ impl Widget for Toolbar {
 
     fn arranged(&self, state: &mut ToolbarState, arranged: Arranged<'_>) -> bool {
         let room = arranged.room().width();
-        let laid: Vec<Measure> = self
+        let mut laid: Vec<Measure> = self
             .entries
             .iter()
-            .enumerate()
-            .map(|(index, entry)| match entry {
+            .map(|entry| match entry {
                 Entry::Group {
-                    priority, overflow, ..
-                } => {
-                    let laid = arranged.child_rect(index).map_or(0.0, |rect| rect.width());
-                    let divider = match state.divided.get(index) {
-                        Some(true) => divider_space(self.gap),
-                        _ => 0.0,
-                    };
-                    Measure::Group {
-                        width: laid - divider,
-                        priority: *priority,
-                        overflows: !overflow.is_empty(),
-                    }
-                }
+                    priority,
+                    gap,
+                    overflow,
+                    ..
+                } => Measure::Group {
+                    items: Vec::new(),
+                    gap: self.group_gap(*gap),
+                    priority: *priority,
+                    overflows: !overflow.is_empty(),
+                },
                 Entry::Flexible { least } => Measure::Flexible { least: *least },
                 Entry::Spacer => Measure::Flexible { least: 0.0 },
             })
             .collect();
-        let hidden = fit::hidden(&laid, &self.room(room));
-        let moved = room != state.room && hidden.contains(&true);
-        let changed = hidden != state.hidden || moved;
-        state.hidden = hidden;
+        for (index, seat) in self.seats.iter().enumerate() {
+            let Measure::Group { items, .. } = &mut laid[seat.entry] else {
+                continue;
+            };
+            let width = arranged.child_rect(index).map_or(0.0, |rect| rect.width())
+                - state.leads.get(index).copied().unwrap_or_default();
+            match (seat.form, items.last_mut()) {
+                (Form::Compact, Some(item)) => item.compact = Some(width),
+                _ => items.push(ItemWidth {
+                    full: width,
+                    compact: None,
+                }),
+            }
+        }
+        let fits = fit::fit(&laid, &self.room(room));
+        let moved = room > state.offstage_x && self.offstage(&fits);
+        let changed = fits != state.fits || moved;
+        state.fits = fits;
         state.room = room;
         state.measures = laid;
         changed
     }
+}
+
+impl Seat {
+    fn shows(self, fit: Fit) -> bool {
+        match fit {
+            Fit::Hidden => false,
+            Fit::Compact if self.compactable => self.form == Form::Compact,
+            Fit::Full | Fit::Compact => self.form == Form::Full,
+        }
+    }
+}
+
+fn holder(content: Element) -> Element {
+    row_of([content]).align_items(Align::Center).build()
 }
 
 impl View for Toolbar {

@@ -3,7 +3,7 @@ use rikka_app::prelude::*;
 use rikka_renderer_3d::{Hint, Role, TextureKind};
 use rikka_shader_graph::{Category, Interpolation, Noise, ValueType};
 
-use crate::state::{Mode, Tab};
+use crate::state::Tab;
 use crate::views::parameters::Shape;
 
 pub(crate) fn tab(tab: Tab) -> Label {
@@ -11,13 +11,6 @@ pub(crate) fn tab(tab: Tab) -> Label {
         Tab::World => tr!("animate.shader.tab.world"),
         Tab::Composite => tr!("animate.shader.tab.composite"),
         Tab::Material => tr!("animate.shader.tab.material"),
-    }
-}
-
-pub(crate) fn mode(mode: Mode) -> Label {
-    match mode {
-        Mode::Easy => tr!("animate.shader.mode.easy"),
-        Mode::Nodes => tr!("animate.shader.mode.nodes"),
     }
 }
 

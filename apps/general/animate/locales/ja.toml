@@ -21,8 +21,8 @@ save_scene = "シーンを保存"
 save_scene_as = "名前を付けてシーンを保存…"
 collect_scene = "ファイルをまとめて保存…"
 export_motion = "モーションを書き出す…"
-effects_dock = "エフェクトエディター"
-split_dock = "タイムラインとエフェクトを並べる"
+node_dock = "ノードエディター"
+split_dock = "タイムラインとノードを並べる"
 sound_dock = "サウンドエディター"
 stack_dock = "タイムラインの下にサウンド"
 add_track = "サウンドトラックを追加"
@@ -201,9 +201,8 @@ copy = "{name} のコピー"
 
 [animate.dock]
 timeline = "タイムライン"
-effects = "エフェクト"
+nodes = "ノード"
 sound = "サウンド"
-panel = "下部パネル"
 
 [animate.look]
 images = "画像とカラールックアップ"

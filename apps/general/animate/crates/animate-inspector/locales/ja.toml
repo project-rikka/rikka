@@ -12,7 +12,7 @@ reset = "リセット"
 
 [animate.inspector]
 motion = "モーション"
-node = "ノード"
+effects = "エフェクト"
 physics = "物理"
 interpolation = "補間曲線"
 linked = "全軸"

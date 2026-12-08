@@ -22,29 +22,29 @@ const CHANNEL_WIDTH: f32 = 120.0;
 
 pub fn inspector(
     desk: Desk<'_>,
-    node: impl FnOnce() -> Element,
+    effects: impl FnOnce() -> Element,
     sound: impl FnOnce() -> Option<Element>,
 ) -> impl View {
     let pane = desk.controls().pane;
-    let chosen = Pane::ALL
+    let body = match pane {
+        Pane::Motion => scrolled(motion(desk, sound)),
+        Pane::Effects => effects(),
+        Pane::Physics => scrolled(physics::physics(desk)),
+    };
+    let page = Pane::ALL
         .iter()
         .position(|candidate| *candidate == pane)
         .unwrap_or(0);
-    let tabs = segmented(chosen)
+    let tabs = segmented(page)
         .segments(Pane::ALL.map(wording::pane))
         .control_size(ControlSize::Small)
-        .on_select(desk.act_with(move |studio, index: usize| {
+        .on_select(desk.act_with(|studio, index: usize| {
             if let Some(pane) = Pane::ALL.get(index) {
                 studio.show_pane(*pane);
             }
         }))
         .fill_width();
-    let body = match pane {
-        Pane::Motion => scrolled(motion(desk, sound)),
-        Pane::Node => node(),
-        Pane::Physics => scrolled(physics::physics(desk)),
-    };
-    let page = page_stack(chosen, body).grow(1.0).fill_width();
+    let page = page_stack(page, body).grow(1.0).fill_width();
     container(
         column_of([
             container(tabs).padding(Inset::all(12.0)).fill_width().any(),

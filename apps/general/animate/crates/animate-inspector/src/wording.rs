@@ -123,7 +123,7 @@ pub(crate) fn gaze(mode: GazeMode) -> Label {
 pub(crate) fn pane(pane: Pane) -> Label {
     match pane {
         Pane::Motion => tr!("animate.inspector.motion"),
-        Pane::Node => tr!("animate.inspector.node"),
+        Pane::Effects => tr!("animate.inspector.effects"),
         Pane::Physics => tr!("animate.inspector.physics"),
     }
 }

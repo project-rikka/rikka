@@ -1,5 +1,6 @@
 mod catalog;
 mod editor;
+mod effects;
 mod functions;
 mod instances;
 pub(crate) mod parameters;
@@ -12,5 +13,5 @@ mod slots;
 mod stack;
 mod wording;
 
-pub use editor::node_editor;
-pub use properties::node_properties;
+pub use editor::{HeaderTools, header_tools, node_editor};
+pub use effects::effects_panel;

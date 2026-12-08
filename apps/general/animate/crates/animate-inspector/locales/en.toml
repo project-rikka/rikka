@@ -12,7 +12,7 @@ reset = "Reset"
 
 [animate.inspector]
 motion = "Motion"
-node = "Node"
+effects = "Effects"
 physics = "Physics"
 interpolation = "Interpolation"
 linked = "All channels"

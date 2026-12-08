@@ -105,7 +105,7 @@ impl dyn Workshop + '_ {
     pub(crate) fn start_renaming(&mut self, renaming: Renaming) {
         let shader = self.shader_mut();
         let current = match &renaming {
-            Renaming::Material(key) => key.clone(),
+            Renaming::Material { key, .. } => key.clone(),
             Renaming::Function(name) => name.clone(),
         };
         shader.naming.reset(&current);
@@ -119,7 +119,7 @@ impl dyn Workshop + '_ {
         };
         let to = self.shader().naming.text().trim().to_owned();
         match renaming {
-            Renaming::Material(from) => {
+            Renaming::Material { key: from, .. } => {
                 if from == to {
                     return;
                 }

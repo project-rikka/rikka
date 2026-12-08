@@ -12,6 +12,8 @@ reset_slots = "恢复为导入"
 assigned_material = "{name}（{count}）"
 slot_values = "{slot} 的值"
 no_materials = "还没有材质图"
+back_to_effects = "全部效果"
+details = "高级设置"
 new_material = "新建材质"
 empty_material = "空白"
 duplicate_material = "复制"
@@ -198,11 +200,6 @@ lash = "睫毛"
 blush = "腮红"
 stocking = "丝袜"
 other = "其他"
-
-[animate.shader.mode]
-easy = "简单"
-nodes = "节点"
-title = "编辑方式"
 
 [animate.shader.section]
 scene = "光与色彩"

@@ -64,6 +64,9 @@ impl dyn Workshop + '_ {
         let chosen = self.shader().slots.clone();
         self.highlight_slots(figure, &chosen);
         if !chosen.is_empty() {
+            let shader = self.shader_mut();
+            shader.details = true;
+            shader.revealed = false;
             self.reveal_properties();
         }
         let shown = match chosen.as_slice() {

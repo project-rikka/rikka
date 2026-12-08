@@ -21,8 +21,8 @@ save_scene = "Save Scene"
 save_scene_as = "Save Scene As…"
 collect_scene = "Collect Files and Save…"
 export_motion = "Export Motion…"
-effects_dock = "Effects Editor"
-split_dock = "Timeline and Effects Side by Side"
+node_dock = "Node Editor"
+split_dock = "Timeline and Nodes Side by Side"
 sound_dock = "Sound Editor"
 stack_dock = "Timeline over Sound"
 add_track = "Add Sound Track"
@@ -201,9 +201,8 @@ copy = "{name} copy"
 
 [animate.dock]
 timeline = "Timeline"
-effects = "Effects"
+nodes = "Nodes"
 sound = "Sound"
-panel = "Bottom Panel"
 
 [animate.look]
 images = "Images and colour lookups"

@@ -7,6 +7,7 @@ mod bar;
 mod caption;
 mod command;
 mod dialogs;
+mod dock;
 mod opening;
 mod output;
 mod view;

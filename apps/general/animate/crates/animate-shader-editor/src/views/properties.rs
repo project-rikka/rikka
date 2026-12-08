@@ -11,49 +11,67 @@ use crate::views::rows::{ValueRow, value_row};
 use crate::views::{functions, instances, parameters, payload};
 
 const PADDING: f32 = 12.0;
+const BACK_GLYPH: f32 = 18.0;
 
-pub fn node_properties(desk: Desk<'_>) -> impl View {
-    let (section, body) = match desk.shown() {
-        None => (
-            "none".to_owned(),
-            text(tr!("animate.shader.no_materials"))
+pub(crate) fn inspected(desk: Desk<'_>) -> Option<Element> {
+    let shader = desk.shader();
+    if !shader.revealed {
+        return None;
+    }
+    let (at, graph) = desk.shown()?;
+    let scope = shader.scope();
+    let nodes: Vec<NodeId> = desk.selected_nodes().into_iter().collect();
+    let (section, body) = match (nodes.as_slice(), shader.selection().frames().next()) {
+        ([], None) => return None,
+        ([id], _) => (
+            format!("{at:?}/{scope:?}/node/{id:?}"),
+            node_section(desk, &at, graph, &scope, *id),
+        ),
+        ([], Some(key)) => (
+            format!("{at:?}/{scope:?}/frame/{}", key.0),
+            frame_section(desk, graph, &scope, key),
+        ),
+        (many, _) => (
+            "many".to_owned(),
+            text(tr!("animate.shader.many_selected", count = many.len()))
                 .caption()
                 .muted()
                 .any(),
         ),
-        Some((at, graph)) => {
-            let shader = desk.shader();
-            let scope = shader.scope();
-            let nodes: Vec<NodeId> = desk.selected_nodes().into_iter().collect();
-            match (nodes.as_slice(), shader.selection().frames().next()) {
-                ([id], _) => (
-                    format!("{at:?}/{scope:?}/node/{id:?}"),
-                    node_section(desk, &at, graph, &scope, *id),
-                ),
-                ([], Some(key)) => (
-                    format!("{at:?}/{scope:?}/frame/{}", key.0),
-                    frame_section(desk, graph, &scope, key),
-                ),
-                ([], None) => (
-                    format!("{at:?}/{scope:?}/graph"),
-                    graph_section(desk, &at, graph),
-                ),
-                (many, _) => (
-                    "many".to_owned(),
-                    text(tr!("animate.shader.many_selected", count = many.len()))
-                        .caption()
-                        .muted()
-                        .any(),
-                ),
-            }
-        }
     };
-    scrollable(
-        container(motion::swap(section, body))
-            .padding(Inset::all(PADDING))
-            .fill_width(),
+    let back = button(
+        row_of([
+            icon(MaterialSymbol::ARROW_BACK)
+                .extent(Length::px(BACK_GLYPH))
+                .any(),
+            text(tr!("animate.shader.back_to_effects"))
+                .caption()
+                .no_wrap()
+                .any(),
+        ])
+        .gap(Space::TIGHT)
+        .align_items(Align::Center),
     )
-    .fill()
+    .ghost()
+    .small()
+    .focusless()
+    .on_press(desk.act(|studio| studio.select(Selection::default())));
+    Some(
+        column_of([
+            container(back).padding(Inset::xy(8.0, 4.0)).any(),
+            rule().any(),
+            scrollable(
+                container(motion::swap(section, body))
+                    .padding(Inset::all(PADDING))
+                    .fill_width(),
+            )
+            .grow(1.0)
+            .fill_width()
+            .any(),
+        ])
+        .fill()
+        .any(),
+    )
 }
 
 fn node_section(
@@ -230,7 +248,7 @@ fn frame_section(desk: Desk<'_>, graph: &Graph, scope: &Scope, key: FrameKey) ->
     .any()
 }
 
-fn graph_section(desk: Desk<'_>, at: &GraphRef, graph: &Graph) -> Element {
+pub(crate) fn graph_section(desk: Desk<'_>, at: &GraphRef, graph: &Graph) -> Element {
     let body = graph.body();
     let mut parts = vec![
         text(tr!(

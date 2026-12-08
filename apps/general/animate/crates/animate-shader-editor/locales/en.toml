@@ -12,6 +12,8 @@ reset_slots = "Reset to Imported"
 assigned_material = "{name} ({count})"
 slot_values = "{slot} values"
 no_materials = "No material graphs yet"
+back_to_effects = "All effects"
+details = "Advanced"
 new_material = "New Material"
 empty_material = "Empty"
 duplicate_material = "Duplicate"
@@ -198,11 +200,6 @@ lash = "Lashes"
 blush = "Blush"
 stocking = "Stockings"
 other = "Other"
-
-[animate.shader.mode]
-easy = "Easy"
-nodes = "Nodes"
-title = "Editing"
 
 [animate.shader.section]
 scene = "Light and colour"

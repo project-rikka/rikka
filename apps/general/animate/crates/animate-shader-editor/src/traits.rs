@@ -57,6 +57,7 @@ pub trait ShaderEditing {
     fn can_undo(&self) -> bool;
     fn can_redo(&self) -> bool;
     fn reveal_properties(&mut self);
+    fn reveal_canvas(&mut self);
 }
 
 pub trait MaterialGraphs {

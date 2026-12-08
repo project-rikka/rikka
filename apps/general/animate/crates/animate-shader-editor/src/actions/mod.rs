@@ -95,8 +95,10 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn select(&mut self, selection: Selection) {
-        let revealed = !selection.is_empty();
-        self.shader_mut().selection = selection;
+        let revealed = selection.nodes().next().is_some() || selection.frames().next().is_some();
+        let shader = self.shader_mut();
+        shader.selection = selection;
+        shader.revealed = revealed;
         if revealed {
             self.reveal_properties();
         }
@@ -104,6 +106,19 @@ impl dyn Workshop + '_ {
 
     pub(crate) fn select_node(&mut self, id: NodeId) {
         self.select(Selection::of([Item::Node(node_key(id))]));
+    }
+
+    pub(crate) fn point_at(&mut self, id: NodeId) {
+        self.show_scope(&Scope::Main);
+        let shader = self.shader_mut();
+        shader.selection = Selection::of([Item::Node(node_key(id))]);
+        shader.revealed = false;
+    }
+
+    pub(crate) fn show_in_nodes(&mut self, id: NodeId) {
+        self.reveal_canvas();
+        self.show_scope(&Scope::Main);
+        self.select_node(id);
     }
 
     pub(crate) fn toggle_problems(&mut self) {
@@ -204,7 +219,7 @@ impl dyn Workshop + '_ {
             Item::Frame(key) => crate::canvas_data::frame_id(body, key).is_some(),
             Item::Link(_) => false,
         });
-        self.select(kept);
+        self.shader_mut().selection = kept;
     }
 }
 

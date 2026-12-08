@@ -73,6 +73,69 @@ fn collapsed_group_is_chosen_from_the_overflow_menu() {
     assert_eq!(ui.state().pressed, ["low"]);
 }
 
+#[derive(State, Default)]
+struct Compacting {
+    pressed: Vec<&'static str>,
+}
+
+fn target(name: &'static str, width: f32) -> impl View {
+    container(spacer().width(width).height(BAR))
+        .focusless()
+        .on_press(move |compacting: &mut Compacting| compacting.pressed.push(name))
+}
+
+fn compacting(_: &Compacting) -> impl View {
+    column_of([toolbar()
+        .gap(0.0)
+        .padding(Inset::NONE)
+        .group(
+            tool_group([tool_item(target("full", 100.0)).compact(target("compact", 30.0))])
+                .priority(ToolPriority::Pinned),
+        )
+        .group(tool_group([tool_item(target("low", 50.0))]).priority(ToolPriority::Low))])
+    .fill()
+}
+
+struct Reach {
+    x: f32,
+    target: Option<&'static str>,
+}
+
+const fn reach(x: f32, target: Option<&'static str>) -> Reach {
+    Reach { x, target }
+}
+
+#[test]
+fn groups_compact_before_they_collapse() {
+    let cases = [
+        (
+            160.0,
+            [reach(50.0, Some("full")), reach(125.0, Some("low"))],
+        ),
+        (
+            120.0,
+            [reach(15.0, Some("compact")), reach(55.0, Some("low"))],
+        ),
+        (
+            80.0,
+            [reach(15.0, Some("compact")), reach(55.0, Some("low"))],
+        ),
+        (40.0, [reach(15.0, Some("compact")), reach(35.0, None)]),
+    ];
+    for (room, taps) in cases {
+        let mut scene = Scene::new();
+        let mut ui = TypedUi::new(Compacting::default(), compacting, Theme::dark());
+        ui.set_viewport(Size::new(room, HEIGHT), 1.0);
+        ui.render(&mut scene);
+        ui.render(&mut scene);
+        for tapped in &taps {
+            tap(&mut ui, &mut scene, Point::new(tapped.x, BAR / 2.0));
+        }
+        let expected: Vec<&str> = taps.iter().filter_map(|tapped| tapped.target).collect();
+        assert_eq!(ui.state().pressed, expected, "taps at {room} px");
+    }
+}
+
 const PRIORITIES: [ToolPriority; 4] = [
     ToolPriority::Low,
     ToolPriority::Normal,

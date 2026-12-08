@@ -6,7 +6,7 @@ use rikka_app::prelude::*;
 use rikka_shader_graph::{Graph, Library, NodeId, Scope};
 
 use crate::actions::slots::{assigning, users};
-use crate::state::{Adding, Mode};
+use crate::state::Adding;
 use crate::traits::Workshop;
 
 const STACK_BASE: &str = "Look";
@@ -30,13 +30,8 @@ fn same_recipe(a: Option<&'static Recipe>, b: Option<&'static Recipe>) -> bool {
 }
 
 impl dyn Workshop + '_ {
-    pub(crate) fn set_mode(&mut self, mode: Mode) {
-        self.close_adding();
-        let shader = self.shader_mut();
-        if shader.mode != mode {
-            shader.mode = mode;
-            shader.leave_to(0);
-        }
+    pub(crate) fn show_details(&mut self, open: bool) {
+        self.shader_mut().details = open;
     }
 
     fn edit_stack<T>(
@@ -98,7 +93,7 @@ impl dyn Workshop + '_ {
         if let Some(node) =
             self.change_stack(|graph, library| animate_effects::add(graph, library, recipe))
         {
-            self.select_node(node);
+            self.point_at(node);
         }
     }
 
@@ -172,7 +167,7 @@ impl dyn Workshop + '_ {
         if let Some(copy) =
             self.change_stack(|graph, library| animate_effects::duplicate(graph, library, node))
         {
-            self.select_node(copy);
+            self.point_at(copy);
         }
     }
 

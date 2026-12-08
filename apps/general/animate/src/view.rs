@@ -1,17 +1,15 @@
-use animate_fluid::Pour;
 use animate_inspector::HoldEditing;
 use animate_inspector::{CARDS_CORNER, Desk, Reach, cards, inspector};
-use animate_sheet::HoldSpan;
 use animate_stage::Blowing;
-use animate_timeline::{Dope, Names, playhead};
 use animate_viewport::{Gesture, Screen};
 use rikka_app::prelude::*;
 use rikka_ui::{Accept, DragAction, DragOffer};
-use rikka_widgets::{column, row};
+use rikka_widgets::row;
 
-use crate::animate::{Animate, DockLayout, DockTab, shelving, sound_editing, studio, workshop};
+use crate::animate::{Animate, shelving, studio};
 use crate::command::Command;
-use crate::{bar, dialogs};
+use crate::dialogs;
+use crate::dock::{dock, shader_desk, sound_desk};
 
 const URI_LIST: &str = "text/uri-list";
 const INSPECTOR: &str = "animate.inspector";
@@ -41,13 +39,7 @@ pub(crate) fn view(animate: &Animate) -> impl View {
                 rule_upright();
                 inspector(
                     Desk::new(animate, Reach::new(studio)),
-                    || {
-                        animate_shader_editor::node_properties(animate_shader_editor::Desk::new(
-                            animate,
-                            animate_shader_editor::Reach::new(workshop),
-                        ))
-                        .any()
-                    },
+                    || animate_shader_editor::effects_panel(shader_desk(animate)).any(),
                     || animate_sound_editor::placement(sound_desk(animate)),
                 );
             }
@@ -134,77 +126,4 @@ fn stage(animate: &Animate) -> impl View {
         layers.push(cards);
     }
     column_of(layers).fill()
-}
-
-fn dock(animate: &Animate) -> impl View {
-    let dock = animate.dock();
-    let layout = dock.layout();
-    let content = match layout {
-        DockLayout::TimelineBesideEffects => halves(
-            Axis::Horizontal,
-            &dock.ratio,
-            timeline(animate),
-            effects(animate),
-        ),
-        DockLayout::TimelineOverSound => halves(
-            Axis::Vertical,
-            &dock.stack,
-            timeline(animate),
-            sound(animate),
-        ),
-        DockLayout::Tab(DockTab::Timeline) => timeline(animate).any(),
-        DockLayout::Tab(DockTab::Effects) => effects(animate).any(),
-        DockLayout::Tab(DockTab::Sound) => sound(animate).any(),
-    };
-    let content = motion::swap(layout, content);
-    column! {
-        bar::bar(animate);
-        container(content).grow(1.0).fill_width();
-    }
-    .fill()
-}
-
-fn halves(axis: Axis, ratio: &Ratio, first: impl View, second: impl View) -> Element {
-    let resized = ratio.clone();
-    split(axis, ratio.first(), first, second)
-        .on_resize(move |share: f32| {
-            resized.set(share);
-            skip_view();
-        })
-        .fill()
-        .any()
-}
-
-fn sound_desk(animate: &Animate) -> animate_sound_editor::Desk<'_> {
-    animate_sound_editor::Desk::new(animate, animate_sound_editor::Reach::new(sound_editing))
-}
-
-fn sound(animate: &Animate) -> impl View {
-    animate_sound_editor::sound_editor(sound_desk(animate))
-}
-
-fn effects(animate: &Animate) -> impl View {
-    animate_shader_editor::node_editor(animate_shader_editor::Desk::new(
-        animate,
-        animate_shader_editor::Reach::new(workshop),
-    ))
-}
-
-fn timeline(animate: &Animate) -> impl View {
-    column! {
-            Element::new(Dope::new(
-                animate.timeline(),
-                animate.transport(),
-                Names::new(),
-                |animate: &mut Animate, by: i64| animate.shift_keys(by),
-                |animate: &mut Animate, pour: Pour| animate.retime_pour(pour),
-                |animate: &mut Animate, span: HoldSpan| animate.retime_chosen_hold(span),
-            ))
-            .grow(1.0);
-            playhead(animate.timeline(), animate.transport())
-                .build()
-                .position(0.0, 0.0)
-                .fill();
-    }
-    .fill()
 }

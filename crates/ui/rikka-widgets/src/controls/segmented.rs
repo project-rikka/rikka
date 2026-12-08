@@ -10,7 +10,7 @@ use crate::control::ControlSize;
 use crate::controls::track::{Facet, Track, TrackState};
 
 #[must_use]
-#[derive(PartialEq, Widget)]
+#[derive(Clone, PartialEq, Widget)]
 pub struct Segmented {
     #[debug]
     selected: usize,
@@ -78,6 +78,13 @@ impl Segmented {
     pub fn focusless(mut self) -> Self {
         self.focusless = true;
         self
+    }
+
+    pub(crate) fn iconic(&self) -> Option<Self> {
+        (self.labelled && self.glyphs.len() >= self.segments.len()).then(|| Self {
+            labelled: false,
+            ..self.clone()
+        })
     }
 
     fn is_active(&self) -> bool {
