@@ -78,6 +78,15 @@ in
   options.rikka = {
     enable = lib.mkEnableOption "the Rikka desktop";
 
+    fallbackPortal = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      internal = true;
+      description = ''
+        Adds xdg-desktop-portal-gtk for the portal interfaces Rikka does not serve itself.
+      '';
+    };
+
     apps = lib.mapAttrs (_: entry: {
       enable = lib.mkEnableOption "${entry.name}: ${entry.summary}";
     }) optional;
@@ -206,9 +215,9 @@ in
 
         xdg.portal = {
           enable = true;
-          extraPortals = lib.filter (package: package.passthru.portal) installed ++ [
-            pkgs.xdg-desktop-portal-gtk
-          ];
+          extraPortals =
+            lib.filter (package: package.passthru.portal) installed
+            ++ lib.optional cfg.fallbackPortal pkgs.xdg-desktop-portal-gtk;
           configPackages = [ base ];
         };
 

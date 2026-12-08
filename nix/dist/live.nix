@@ -67,14 +67,18 @@ in
     makeUsbBootable = true;
     grubTheme = null;
     efiSplashImage = branding.splash;
+    squashfsCompression = "xz -Xdict-size 100% -Xbcj x86";
   };
 
   documentation.enable = overImageMedia false;
   documentation.nixos.enable = overImageMedia false;
   services.openssh.enable = lib.mkForce false;
+  services.speechd.enable = false;
+  networking.networkmanager.plugins = lib.mkForce [ ];
 
   rikka = {
     enable = true;
+    fallbackPortal = false;
     autologin = {
       inherit user;
       kiosk = [ "rikka-installer" ];
