@@ -51,7 +51,8 @@ pub use rikka_types::{DragAction, DragActions, Gesture, GesturePhase};
 pub use runtime::{LayoutNode, LayoutTree, NodeHandle, Rendering, TypedUi, Ui, Watchers};
 pub use scroll::{Place, Reveal};
 pub use style::{
-    Align, Axis, Extent, Flow, Inset, Justify, Layout, Length, Space, Style, Styled, Track, Tracks,
+    Align, Axis, Extent, Flow, Inset, Justify, Layout, Length, Pin, Position, Space, Style, Styled,
+    Track, Tracks,
 };
 pub use task::fetch;
 pub use task::fetch::{Fetch, fetch, fetch_blocking};

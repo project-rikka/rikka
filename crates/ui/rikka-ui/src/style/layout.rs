@@ -2,6 +2,26 @@ use rikka_types::{Point, Rect, Size};
 
 use crate::style::{Align, Inset, Justify, Length, Space, Style};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pin {
+    #[default]
+    TopStart,
+    TopEnd,
+    BottomStart,
+    BottomEnd,
+}
+
+impl Pin {
+    pub(crate) fn measures_from_end(self) -> [bool; 2] {
+        match self {
+            Self::TopStart => [false, false],
+            Self::TopEnd => [true, false],
+            Self::BottomStart => [false, true],
+            Self::BottomEnd => [true, true],
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Extent {
     pub width: Length,
@@ -146,6 +166,7 @@ pub struct Layout {
     pub align_self: Option<Align>,
     pub justify: Option<Justify>,
     pub inset: Option<Point>,
+    pub pin: Pin,
 }
 
 impl Layout {
@@ -166,6 +187,7 @@ impl Layout {
         align_self: None,
         justify: None,
         inset: None,
+        pin: Pin::TopStart,
     };
 
     pub fn row() -> Self {

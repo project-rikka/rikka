@@ -278,21 +278,11 @@ pub(crate) fn view(chat: &Chat, props: &Props) -> Element {
             .any(),
         );
         if hovered && !editing {
-            layers.push(
-                row! {
-                    spacer().grow(1.0);
-                    hover::bar(&id, allowed);
-                }
-                .padding(Inset::edges(
-                    Space::NONE,
-                    Space::ROOMY,
-                    Space::NONE,
-                    Space::NONE,
-                ))
-                .fill_width()
-                .position(0.0, -Space::NORMAL.px())
-                .any(),
-            );
+            layers.push(hover::bar(&id, allowed).pinned(
+                Pin::TopEnd,
+                Space::ROOMY.px(),
+                -Space::NORMAL.px(),
+            ));
         }
         let tint = match () {
             _ if flashed => palette().accent.with_alpha(0.14),

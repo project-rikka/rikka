@@ -1,6 +1,6 @@
 use rikka_types::Point;
 
-use crate::style::{Extent, Inset, Layout, Length};
+use crate::style::{Extent, Inset, Layout, Length, Pin};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Align {
@@ -27,6 +27,12 @@ pub enum Justify {
     End,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Position {
+    pub pin: Pin,
+    pub offset: Point,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Style {
     pub width: Option<Length>,
@@ -40,7 +46,7 @@ pub struct Style {
     pub default_grow: Option<f32>,
     pub align_self: Option<Align>,
     pub margin: Option<Inset>,
-    pub position: Option<Point>,
+    pub position: Option<Position>,
 }
 
 impl Style {
@@ -85,7 +91,8 @@ impl Style {
             layout.margin = margin;
         }
         if let Some(position) = self.position {
-            layout.inset = Some(position);
+            layout.inset = Some(position.offset);
+            layout.pin = position.pin;
         }
     }
 }
@@ -179,8 +186,16 @@ pub trait Styled: Sized {
     }
 
     #[must_use]
-    fn position(mut self, x: f32, y: f32) -> Self {
-        self.style_mut().position = Some(Point::new(x, y));
+    fn position(self, x: f32, y: f32) -> Self {
+        self.pinned(Pin::TopStart, x, y)
+    }
+
+    #[must_use]
+    fn pinned(mut self, pin: Pin, x: f32, y: f32) -> Self {
+        self.style_mut().position = Some(Position {
+            pin,
+            offset: Point::new(x, y),
+        });
         self
     }
 }
