@@ -7,7 +7,7 @@ use crate::task::{IntoHandler, spawn_blocking};
 
 pub use rikka_clipboard_core::Selection;
 
-type Watcher = Arc<dyn Fn() + Send + Sync>;
+type Watcher = Arc<dyn Fn(Selection) + Send + Sync>;
 
 static SESSION: OnceLock<Box<dyn Session>> = OnceLock::new();
 static HELD: Mutex<SessionClipboard> = Mutex::new(SessionClipboard {
@@ -56,7 +56,7 @@ pub fn publish(offer: Offer) -> Result<()> {
     publish_to(Selection::Clipboard, offer)
 }
 
-pub fn watch(changed: impl Fn() + Send + Sync + 'static) -> Result<()> {
+pub fn watch(changed: impl Fn(Selection) + Send + Sync + 'static) -> Result<()> {
     match SESSION.get() {
         Some(session) => session.watch(Box::new(changed)),
         None => {
@@ -148,7 +148,7 @@ fn publish_to(selection: Selection, offer: Offer) -> Result<()> {
         shared.watchers.clone()
     };
     for watcher in watchers {
-        watcher();
+        watcher(selection);
     }
     Ok(())
 }

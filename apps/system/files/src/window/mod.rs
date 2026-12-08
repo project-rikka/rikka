@@ -1,5 +1,4 @@
 mod archives;
-mod clipboard;
 mod commands;
 mod conversions;
 mod dialog;

@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use files_core::{Entry, FolderKind, Location, SCHEME_TRASH, SortKey, Sorting, ViewMode};
 use files_thumbs::Thumbnail;
@@ -16,6 +17,7 @@ use rikka_ui::{Label, MaterialSymbol, Place, TextDocument, Watchers, hash_of};
 use rikka_widgets::{ColumnWidths, Tab as Strip, tab};
 
 use crate::browser::{Band, Browser, Row};
+use crate::clipboard::CutFiles;
 use crate::listing;
 use crate::rename::{RenameOutcome, Renaming};
 use crate::services::Services;
@@ -529,10 +531,11 @@ impl Tab {
         self.preferred.sorting = Some(self.sorting);
     }
 
-    pub(crate) fn browser(&self) -> Browser {
+    pub(crate) fn browser(&self, cut: &Arc<CutFiles>) -> Browser {
         Browser::new(
             Rc::clone(&self.rows),
             Rc::clone(&self.thumbnails),
+            Arc::clone(cut),
             self.drawing.clone(),
             self.scroll.clone(),
             self.widths.clone(),

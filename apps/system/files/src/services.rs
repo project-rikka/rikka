@@ -18,6 +18,7 @@ use rikka_mime::Database;
 use rikka_thumbnails::Cache;
 use rikka_ui::{Observers, State};
 
+use crate::clipboard::CutFiles;
 use crate::places;
 use crate::programs::Programs;
 
@@ -113,6 +114,7 @@ pub(crate) struct SharedServices {
     pub(crate) thumbnails: Option<Thumbnails>,
     programs: OnceCell<Programs>,
     pub(crate) drives: Arc<Drives>,
+    pub(crate) cut: Arc<CutFiles>,
     places: RefCell<Places>,
     shown: Observers,
     visible: RefCell<HashMap<WindowKey, HashSet<Location>>>,
@@ -144,6 +146,7 @@ impl SharedServices {
             thumbnails,
             programs: OnceCell::new(),
             drives,
+            cut: CutFiles::follow(),
             places: RefCell::new(Places::default()),
             shown: Observers::new(),
             visible: RefCell::new(HashMap::new()),

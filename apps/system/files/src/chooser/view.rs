@@ -142,7 +142,7 @@ fn listing(dialog: &Dialog) -> impl View {
     frame::listing(
         tab,
         0,
-        tab.browser()
+        tab.browser(&dialog.services.cut)
             .on_open(|dialog: &mut Dialog, index| dialog.open(index))
             .on_select(
                 |dialog: &mut Dialog, chosen: HashSet<usize>, focus: Option<usize>| {

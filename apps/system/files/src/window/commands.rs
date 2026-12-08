@@ -6,10 +6,11 @@ use files_undo::Step;
 use files_vfs::Task as Job;
 use rikka_app::prelude::*;
 
+use crate::clipboard;
 use crate::rename::RenameOutcome;
 use crate::window::jobs::{After, Finished};
 use crate::window::undo::Journal;
-use crate::window::{Dialog, WindowState, clipboard, properties};
+use crate::window::{Dialog, WindowState, properties};
 use crate::wording;
 
 impl WindowState {
