@@ -216,6 +216,16 @@ view-source = "ページのソースを表示"
 translate = "ページを翻訳"
 show-original = "原文を表示"
 fullscreen = "全画面表示"
+devtools = "開発ツールを切り替え"
+pick-element = "要素を選択"
+web-console = "Web コンソール"
+network = "ネットワークモニター"
+responsive = "レスポンシブデザインモード"
+
+[browser.devtools]
+menu = "ウェブ開発ツール"
+title = "開発ツール"
+window-title = "開発ツール — {title}"
 
 [browser.search]
 title = "検索"
@@ -441,6 +451,7 @@ select-all = "すべて選択"
 delete = "削除"
 no-suggestions = "修正候補はありません"
 add-to-dictionary = "辞書に追加"
+inspect = "調査"
 
 [browser.downloads]
 title = "ダウンロード"

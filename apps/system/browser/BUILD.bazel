@@ -4,6 +4,7 @@ rikka_binary(
     name = "rikka-browser",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//apps/system/browser/crates/browser-devtools-ui",
         "//apps/system/browser/crates/browser-engine-settings",
         "//apps/system/browser/crates/browser-model",
         "//apps/system/browser/crates/browser-pages",

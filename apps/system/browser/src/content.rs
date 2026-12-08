@@ -6,7 +6,7 @@ use crate::page::Page;
 use crate::requests::TabRequests;
 use crate::shell::Shell;
 use crate::widgets::presence;
-use crate::{gestures, internal, keys, peek};
+use crate::{devtools, gestures, internal, keys, peek};
 use browser_model::TabId;
 
 const PROGRESS: f32 = 2.0;
@@ -21,7 +21,10 @@ pub(crate) fn view(shell: &Shell) -> Element {
         None => crate::split::alone(shell, tab_entry),
     };
     drop(model);
-    layered(page, window_overlays(shell))
+    layered(
+        browser_devtools_ui::docked(&shell.devtools, page),
+        window_overlays(shell),
+    )
 }
 
 pub(crate) fn column() -> Element {
@@ -117,7 +120,12 @@ fn body(shell: &Shell, tab_entry: &Tab) -> Element {
                     shell.pinched(tab, phase, scale)
                 },
             );
-            crate::requests::framed(shell, tab, caught.keyed(("page", tab)))
+            let page = browser_devtools_ui::responsive(
+                &shell.devtools,
+                devtools::key_of(tab),
+                caught.keyed(("page", tab)),
+            );
+            crate::requests::framed(shell, tab, page)
         }
         Page::Unloaded | Page::Discarded(_) => container(spacer())
             .background(palette().background)

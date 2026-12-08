@@ -26,12 +26,21 @@ pub struct Spelling {
     pub suggestions: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeReference {
+    pub browsing_context_id: u64,
+    pub id: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContextMenu {
     #[serde(flatten)]
     pub menu: GeckoContextMenu,
     pub selection: Option<String>,
     pub editable: bool,
+    #[serde(default)]
+    pub node: Option<NodeReference>,
     pub spelling: Option<Spelling>,
 }
 

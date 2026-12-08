@@ -670,6 +670,81 @@
           "summary": "Sites kept in their own colours"
         },
         {
+          "name": "devtools-placement",
+          "default": "bottom",
+          "summary": "Where the developer tools open",
+          "constraint": {
+            "choices": [
+              "bottom",
+              "right",
+              "left",
+              "window"
+            ]
+          }
+        },
+        {
+          "name": "devtools-panel",
+          "default": "inspector",
+          "summary": "Developer tool shown when the toolbox opens",
+          "constraint": {
+            "choices": [
+              "inspector",
+              "console",
+              "debugger",
+              "network",
+              "style-editor",
+              "performance",
+              "memory",
+              "storage",
+              "accessibility",
+              "application"
+            ]
+          }
+        },
+        {
+          "name": "devtools-size",
+          "default": 40,
+          "summary": "Docked developer tools size in percent of the page",
+          "constraint": {
+            "range": {
+              "min": 10,
+              "max": 90
+            }
+          }
+        },
+        {
+          "name": "devtools-split-console",
+          "default": false,
+          "summary": "Show the console below other developer tools"
+        },
+        {
+          "name": "devtools-persist-logs",
+          "default": false,
+          "summary": "Keep console and network logs across navigations"
+        },
+        {
+          "name": "devtools-disable-cache",
+          "default": true,
+          "summary": "Disable the HTTP cache while the developer tools are open"
+        },
+        {
+          "name": "devtools-timestamps",
+          "default": false,
+          "summary": "Show timestamps in the console"
+        },
+        {
+          "name": "devtools-indent",
+          "default": 2,
+          "summary": "Indent size of the developer tools editors",
+          "constraint": {
+            "choices": [
+              2,
+              4,
+              8
+            ]
+          }
+        },
+        {
           "name": "sidebar-expanded",
           "default": true,
           "summary": "Show the sidebar expanded with titles"

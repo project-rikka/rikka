@@ -8,6 +8,7 @@ use rikka_gecko_protocol::display::ViewId;
 use rikka_gecko_protocol::{GeckoMessage, PROTOCOL, Target, WindowId};
 use rikka_types::Size;
 
+use crate::devtools::Relay;
 use crate::display::{Display, DisplayEvent};
 use crate::error::{Error, Result};
 use crate::outbox::Outbox;
@@ -30,6 +31,7 @@ pub(crate) struct RuntimeCore {
     display: Option<Display>,
     pub(crate) outbox: Outbox<RuntimeEvent>,
     pub(crate) ephemeral: bool,
+    pub(crate) devtools: Arc<Relay>,
     sessions: Mutex<Sessions>,
     version: Mutex<Option<String>>,
     minted: AtomicU64,
@@ -50,6 +52,7 @@ impl RuntimeCore {
             display: Some(display),
             outbox: Outbox::default(),
             ephemeral,
+            devtools: Arc::default(),
             sessions: Mutex::new(Sessions::default()),
             version: Mutex::new(None),
             minted: AtomicU64::new(1),
@@ -191,6 +194,7 @@ impl RuntimeCore {
 
     fn disconnect(&self, reason: CloseReason) {
         self.link.disconnect();
+        self.devtools.close_all();
         let sessions: Vec<Weak<SessionCore>> =
             self.sessions.lock().windows.values().cloned().collect();
         for session in sessions.iter().filter_map(Weak::upgrade) {

@@ -1,0 +1,46 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "browser-devtools",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/browser:__subpackages__",
+    ],
+    deps = [
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-worker",
+        "//crates/web/rikka-web",
+        "@crates//:futures-channel",
+        "@crates//:futures-util",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":browser-devtools",
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-worker",
+        "@crates//:futures-channel",
+        "@crates//:futures-util",
+        "@crates//:serde_json",
+    ],
+)
+
+rikka_test(
+    name = "gecko",
+    gecko = True,
+    deps = [
+        ":browser-devtools",
+        "//crates/graphics/rikka-picture",
+        "//crates/graphics/rikka-test-renderer",
+        "//crates/web/rikka-web",
+        "@crates//:futures-util",
+        "@crates//:serde_json",
+        "@crates//:tokio",
+    ],
+)

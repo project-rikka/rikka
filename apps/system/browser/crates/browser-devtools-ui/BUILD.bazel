@@ -1,0 +1,32 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+
+rikka_library(
+    name = "browser-devtools-ui",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/browser:__subpackages__",
+    ],
+    deps = [
+        "//apps/system/browser/crates/browser-devtools",
+        "//crates/desktop/rikka-dialog",
+        "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-i18n",
+        "//crates/foundation/rikka-input",
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
+        "//crates/foundation/rikka-worker",
+        "//crates/graphics/rikka-theme",
+        "//crates/ui/rikka-app",
+        "//crates/ui/rikka-syntax",
+        "//crates/ui/rikka-ui",
+        "//crates/web/rikka-web",
+        "@crates//:base64",
+        "@crates//:futures-channel",
+        "@crates//:futures-util",
+        "@crates//:jiff",
+        "@crates//:serde_json",
+        "@crates//:tracing",
+        "@crates//:url",
+    ],
+)

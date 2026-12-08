@@ -1,10 +1,13 @@
 mod edits;
 mod gutter;
+mod marks;
 
 use std::ops::RangeInclusive;
 
 use rikka_text::{Family, Wrap};
-use rikka_types::{Color, CursorShape, Key, Modifiers, Point, Rect, Size, ZoomTravel};
+use rikka_types::{
+    Color, CursorShape, Key, Modifiers, Point, PointerButton, Rect, Size, ZoomTravel,
+};
 
 use crate::text::editing::{Editing, EditingState, Options, Room, TAB_WIDTH};
 use rikka_ui::scroll::Place;
@@ -15,6 +18,7 @@ use rikka_ui::{
 };
 
 pub use edits::{Edit, Edits};
+pub use marks::{Marker, Marks};
 
 use gutter::{Digit, Numbers, digit_width};
 
@@ -31,6 +35,9 @@ pub struct TextEditor {
     editing: Editing,
     gutter: bool,
     edits: Edits,
+    marks: Marks,
+    current_line: Option<usize>,
+    on_gutter_press: Action<(usize, PointerButton, Point)>,
     fits_text: Option<RangeInclusive<f32>>,
     autofocus: bool,
     claims_focus: bool,
@@ -48,6 +55,9 @@ pub fn text_editor(document: &TextDocument) -> TextEditor {
         editing: Editing::new(document, Options::editor()),
         gutter: true,
         edits: Edits::default(),
+        marks: Marks::default(),
+        current_line: None,
+        on_gutter_press: Action::default(),
         fits_text: None,
         autofocus: false,
         claims_focus: false,
@@ -122,6 +132,24 @@ impl TextEditor {
 
     pub fn edits(mut self, edits: Edits) -> Self {
         self.edits = edits;
+        self
+    }
+
+    pub fn marks(mut self, marks: Marks) -> Self {
+        self.marks = marks;
+        self
+    }
+
+    pub fn current_line(mut self, line: Option<usize>) -> Self {
+        self.current_line = line;
+        self
+    }
+
+    pub fn on_gutter_press<Marker>(
+        mut self,
+        on_gutter_press: impl IntoHandler<(usize, PointerButton, Point), (), Marker>,
+    ) -> Self {
+        self.on_gutter_press = Action::new(on_gutter_press);
         self
     }
 
@@ -323,6 +351,7 @@ impl Widget for TextEditor {
             hint: palette.text_muted,
         };
         self.editing.paint(&mut state.editing, ctx, room, &template);
+        self.draw_current_line(state, ctx, gutter, palette);
         self.draw_gutter(state, ctx, gutter, palette, &template);
         self.refit(state, ctx);
     }
@@ -339,6 +368,15 @@ impl Widget for TextEditor {
             if steps != 0 {
                 ctx.act(&self.on_zoom, (steps,));
             }
+            return;
+        }
+        if let Event::PointerPressed {
+            position, button, ..
+        } = event
+            && let Some(line) = self.gutter_line(state, *position)
+        {
+            ctx.set_handled();
+            ctx.act(&self.on_gutter_press, (line, *button, *position));
             return;
         }
         let revision = self.editing.document.revision();
@@ -366,6 +404,9 @@ impl Widget for TextEditor {
         self.editing.looks_like(&other.editing)
             && self.gutter == other.gutter
             && self.edits == other.edits
+            && self.marks == other.marks
+            && self.current_line == other.current_line
+            && self.on_gutter_press == other.on_gutter_press
             && self.fits_text == other.fits_text
             && self.autofocus == other.autofocus
             && self.claims_focus == other.claims_focus

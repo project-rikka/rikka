@@ -1,3 +1,4 @@
+mod devtools;
 mod display;
 mod downloads;
 mod error;
@@ -16,6 +17,7 @@ mod threads;
 mod uris;
 mod wire;
 
+pub use devtools::{DevTools, DevToolsConnection};
 pub use downloads::{Download, DownloadRequest, Downloads};
 pub use error::{Error, Result};
 pub use extensions::{
@@ -78,7 +80,7 @@ pub use rikka_gecko_protocol::rikka::downloads::{DownloadId, DownloadReason, Dow
 pub use rikka_gecko_protocol::rikka::dropdown::{
     ChosenWith, DropdownGroup, DropdownId, DropdownItem, DropdownOption, UpdateDropdown,
 };
-pub use rikka_gecko_protocol::rikka::editing::EditCommand;
+pub use rikka_gecko_protocol::rikka::editing::{EditCommand, NodeReference};
 pub use rikka_gecko_protocol::rikka::notifications::NotificationAction;
 pub use rikka_gecko_protocol::rikka::storage::{Cookie, SameSite, SiteData};
 pub use rikka_gecko_protocol::rikka::user_content::{Frames, InjectAt, StyleLevel};

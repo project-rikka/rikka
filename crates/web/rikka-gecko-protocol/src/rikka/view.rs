@@ -64,6 +64,7 @@ pub struct Icons {
 
 empty_payload! {
     pub struct PermitUnload;
+    pub struct BrowserId;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,4 +82,5 @@ events! {
     Icons: "Rikka:View:Icons" => ForEmbedder;
     PermitUnload: "Rikka:View:PermitUnload" => ForGecko -> bool;
     Download: "Rikka:View:Download" => ForGecko -> ();
+    BrowserId: "Rikka:View:BrowserId" => ForGecko -> u64;
 }

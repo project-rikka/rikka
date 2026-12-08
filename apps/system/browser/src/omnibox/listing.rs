@@ -186,6 +186,10 @@ pub(crate) fn act_symbol(act: Act) -> MaterialSymbol {
             Command::Translate => MaterialSymbol::TRANSLATE,
             Command::Downloads => MaterialSymbol::DOWNLOAD,
             Command::Fullscreen => MaterialSymbol::FULLSCREEN,
+            Command::DevTools => MaterialSymbol::BUILD,
+            Command::PickElement => MaterialSymbol::ARROW_SELECTOR_TOOL,
+            Command::DevToolsPanel(panel) => panel.symbol(),
+            Command::ResponsiveDesign => MaterialSymbol::DEVICES,
             _ => MaterialSymbol::BOLT,
         },
     }

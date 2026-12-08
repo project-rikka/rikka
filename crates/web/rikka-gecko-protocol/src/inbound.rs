@@ -6,7 +6,8 @@ use crate::geckoview::{
     print, progress, prompt, runtime, selection, session_state,
 };
 use crate::rikka::{
-    capture, certificates, downloads, dropdown, editing, links, notifications, user_content, view,
+    capture, certificates, devtools, downloads, dropdown, editing, links, notifications,
+    user_content, view,
 };
 
 inbound! {
@@ -127,5 +128,7 @@ inbound! {
         DownloadRemoved(downloads::DownloadRemoved),
         ShowNotification(notifications::ShowNotification),
         CloseNotification(notifications::CloseNotification),
+        DevToolsPacket(devtools::Packet),
+        DevToolsClosed(devtools::Closed),
     }
 }

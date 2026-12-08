@@ -1,7 +1,8 @@
 use rikka_app::prelude::*;
 use rikka_languages::Language;
 use rikka_web::{
-    Choice as Option_, ChoiceMode, EditCommand, MediaCommand, MenuTarget, Playback, Spelling, World,
+    Choice as Option_, ChoiceMode, EditCommand, MediaCommand, MenuTarget, NodeReference, Playback,
+    Spelling, World,
 };
 use serde_json::Value;
 
@@ -27,7 +28,7 @@ const SELECTING: &str = "rikka-browser-selection";
 const SELECTION: &str = "String(window.getSelection() || '')";
 const WORLD: &str = "rikka-menu";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Choice {
     Suggestion(String),
     NoSuggestions,
@@ -55,6 +56,7 @@ pub(crate) enum Choice {
     ViewSource,
     Translate(Language),
     ShowOriginal,
+    Inspect(NodeReference),
     Separator,
 }
 
@@ -77,6 +79,7 @@ pub(crate) struct MenuContext<'a> {
     pub(crate) playing: bool,
     pub(crate) muted: bool,
     pub(crate) translation: Option<Translation>,
+    pub(crate) node: Option<NodeReference>,
 }
 
 fn separate(into: &mut Vec<Choice>) {
@@ -168,6 +171,10 @@ pub(crate) fn choices(context: &MenuContext<'_>) -> Vec<Choice> {
             None => {}
         }
     }
+    if let Some(node) = context.node {
+        separate(&mut into);
+        into.push(Choice::Inspect(node));
+    }
     if into.last() == Some(&Choice::Separator) {
         into.pop();
     }
@@ -230,6 +237,7 @@ fn label(choice: &Choice, engine: &str) -> Label {
             tr!("browser.context.translate", language = target.native_name())
         }
         Choice::ShowOriginal => tr!("browser.context.show-original"),
+        Choice::Inspect(_) => tr!("browser.context.inspect"),
         Choice::Separator => Label::default(),
     }
 }
@@ -267,6 +275,7 @@ fn symbol(choice: &Choice) -> Option<MaterialSymbol> {
         Choice::SavePage => MaterialSymbol::PICTURE_AS_PDF,
         Choice::ViewSource => MaterialSymbol::CODE,
         Choice::Translate(_) | Choice::ShowOriginal => MaterialSymbol::TRANSLATE,
+        Choice::Inspect(_) => MaterialSymbol::ARROW_SELECTOR_TOOL,
         Choice::Separator => return None,
     })
 }
@@ -425,6 +434,7 @@ impl Shell {
             Choice::ViewSource => self.view_source(tab),
             Choice::Translate(_) => self.start_translation(tab),
             Choice::ShowOriginal => self.show_original(tab),
+            Choice::Inspect(node) => self.inspect_node(tab, node),
             Choice::Separator => {}
         }
     }
@@ -495,6 +505,7 @@ pub(crate) fn context_view(
         playing,
         muted,
         translation,
+        node: menu.node,
     };
     let engines = shell.browser().search_engines();
     let engine = engines.default_engine().name().to_owned();

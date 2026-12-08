@@ -8,6 +8,7 @@ use browser_store::{SiteSettings, Store, Timestamp};
 use rikka_app::Sender;
 use rikka_web::{Runtime, Session};
 
+use crate::devtools::DevTools;
 use crate::engines::Engines;
 use crate::model::Model;
 use crate::page::{Activation, Live, Page};
@@ -20,13 +21,14 @@ use browser_model::{Loaded, ProfileId, ProfileKey, Reopening, TabId, WindowId};
 pub(crate) struct Browser {
     model: RefCell<Model>,
     engines: RefCell<Engines>,
-    preferences: Preferences,
+    preferences: Rc<Preferences>,
     senders: RefCell<HashMap<WindowId, Sender<Shell>>>,
     reopening: RefCell<Option<Vec<Reopening>>>,
     focused: Cell<Option<WindowId>>,
     session: Keeping,
     services: Services,
     look: PageLook,
+    devtools: DevTools,
 }
 
 #[derive(Debug, Default)]
@@ -52,17 +54,23 @@ impl Browser {
         services
             .engine_settings
             .load(&store, loaded.profiles.iter().map(|profile| profile.id));
-        Rc::new(Browser {
+        let preferences = Rc::new(preferences);
+        Rc::new_cyclic(|browser| Browser {
             model: RefCell::new(Model::load(store, loaded, crate::model::NAMES)),
             engines: RefCell::new(Engines::default()),
-            preferences,
+            preferences: Rc::clone(&preferences),
             senders: RefCell::new(HashMap::new()),
             reopening: RefCell::new(Some(loaded.reopening())),
             focused: Cell::new(None),
             session: Keeping::default(),
             services,
             look: PageLook::new(),
+            devtools: DevTools::new(browser.clone(), preferences),
         })
+    }
+
+    pub(crate) fn devtools(&self) -> &DevTools {
+        &self.devtools
     }
 
     pub(crate) fn look(&self) -> &PageLook {

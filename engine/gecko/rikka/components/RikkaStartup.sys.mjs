@@ -7,6 +7,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   RikkaCapture: "resource://gre/modules/RikkaCapture.sys.mjs",
   RikkaCertificates: "resource://gre/modules/RikkaCertificates.sys.mjs",
+  RikkaDevTools: "resource://gre/modules/RikkaDevTools.sys.mjs",
   RikkaDownloads: "resource://gre/modules/RikkaDownloads.sys.mjs",
   RikkaEditing: "resource://gre/modules/RikkaEditing.sys.mjs",
   RikkaExtensionIcons: "resource://gre/modules/RikkaExtensionIcons.sys.mjs",
@@ -50,5 +51,6 @@ export class RikkaStartup {
     new lazy.RikkaExtensionIcons().start();
     new lazy.RikkaNetwork().start();
     new lazy.RikkaRestyle().start();
+    new lazy.RikkaDevTools().start();
   }
 }

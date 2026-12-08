@@ -108,7 +108,7 @@ pub use navigation::toolbar::{
 };
 pub use navigation::window_frame::{WindowFrame, window_frame};
 
-pub use text::editor::{Edit, Edits, TextEditor, text_editor};
+pub use text::editor::{Edit, Edits, Marker, Marks, TextEditor, text_editor};
 pub use text::find_bar::{FindBar, find_bar, find_mark};
 pub use text::fitting::{FittedLine, fitted_line, fitted_lines};
 pub use text::menu::text_menu;

@@ -1,4 +1,5 @@
 mod default_browser;
+mod devtools;
 mod downloads;
 mod find;
 mod home;
@@ -200,13 +201,7 @@ impl Preferences {
     where
         T: PartialEq + serde::Serialize + serde::de::DeserializeOwned + Default,
     {
-        self.write(|settings| {
-            if settings.get::<T>(key) == value {
-                return false;
-            }
-            settings.set(key, value);
-            true
-        });
+        self.write(|settings| replace(settings, key, value));
     }
 
     fn write(&self, apply: impl FnOnce(&mut rikka_settings::seam::Preferences) -> bool) {
@@ -214,6 +209,17 @@ impl Preferences {
             self.observers.changed();
         }
     }
+}
+
+fn replace<T>(settings: &mut rikka_settings::seam::Preferences, key: &str, value: T) -> bool
+where
+    T: PartialEq + serde::Serialize + serde::de::DeserializeOwned + Default,
+{
+    if settings.get::<T>(key) == value {
+        return false;
+    }
+    settings.set(key, value);
+    true
 }
 
 impl Default for Preferences {
@@ -234,6 +240,7 @@ impl Preferences {
         let schema = translation::keys(schema);
         let schema = find::keys(schema);
         let schema = page_theme::keys(schema);
+        let schema = devtools::keys(schema);
         schema
             .summary("Browser")
             .key(Key::bool(SIDEBAR_EXPANDED, true).summary("Show the sidebar expanded with titles"))

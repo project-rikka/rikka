@@ -402,6 +402,12 @@ pub(crate) fn main(private: bool) -> Entries {
             .shortcut(keys::shortcut(Command::ViewSource))
             .on_press(|shell: &mut Shell| shell.command(Command::ViewSource)),
     );
+    entries.leaf(
+        menu_item(tr!("browser.devtools.menu"))
+            .icon(MaterialSymbol::BUILD)
+            .shortcut(keys::shortcut(Command::DevTools))
+            .on_press(|shell: &mut Shell| shell.command(Command::DevTools)),
+    );
     entries.separator();
     entries.leaf(
         menu_item(tr!("browser.extensions.title"))
