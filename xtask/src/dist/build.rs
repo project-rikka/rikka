@@ -17,6 +17,8 @@ use crate::tree;
 const PREFIX: &str = "@out@";
 
 const STORE: &[u8] = b"/nix/store/";
+const STORE_HASH_LENGTH: usize = 32;
+const NIX_BASE32: &[u8] = b"0123456789abcdfghijklmnpqrsvwxyz";
 
 const STAGE: &str = ".stage";
 
@@ -203,6 +205,17 @@ impl Builder<'_> {
     }
 }
 
+fn names_store_path(finder: &memmem::Finder, bytes: &[u8]) -> bool {
+    finder.find_iter(bytes).any(|at| {
+        let rest = &bytes[at + STORE.len()..];
+        rest.len() > STORE_HASH_LENGTH
+            && rest[..STORE_HASH_LENGTH]
+                .iter()
+                .all(|byte| NIX_BASE32.contains(byte))
+            && rest[STORE_HASH_LENGTH] == b'-'
+    })
+}
+
 fn refuse_store_paths(files: impl IntoIterator<Item = PathBuf>) -> Result<()> {
     let finder = memmem::Finder::new(STORE);
     let mut found = Vec::new();
@@ -217,7 +230,7 @@ fn refuse_store_paths(files: impl IntoIterator<Item = PathBuf>) -> Result<()> {
         } else {
             std::fs::read(&file).with_context(|| format!("failed to read {}", file.display()))?
         };
-        if finder.find(&bytes).is_some() {
+        if names_store_path(&finder, &bytes) {
             found.push(file.display().to_string());
         }
     }
