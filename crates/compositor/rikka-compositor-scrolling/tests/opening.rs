@@ -1,4 +1,4 @@
-use rikka_compositor_scrolling::Direction;
+use rikka_compositor_geometry::Direction;
 
 use crate::common::{corners, frame, laid, strip_with};
 

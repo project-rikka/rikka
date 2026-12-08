@@ -7,6 +7,7 @@ use super::depth::Depth;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Edge {
     pub(crate) shape: RoundedRect,
+    pub(crate) fill: Color,
     pub(crate) stroke: Stroke,
     pub(crate) clip: Option<RoundedRect>,
 }
@@ -44,6 +45,7 @@ impl EdgeNode {
                     .edit(drawn.node)
                     .rect(edge.shape.rect)
                     .radii(edge.shape.radii)
+                    .fill(edge.fill)
                     .stroke(edge.stroke)
                     .clip(edge.clip)
                     .z(z)
@@ -54,7 +56,7 @@ impl EdgeNode {
             }
             None => {
                 let node = Node::rounded_rect(edge.shape.rect, edge.shape.radii)
-                    .fill(Color::TRANSPARENT)
+                    .fill(edge.fill)
                     .stroke(edge.stroke)
                     .z(z)
                     .audience(audience);
@@ -81,6 +83,7 @@ impl EdgeNode {
     pub(crate) fn bounds(&self) -> Option<(Rect<i32, Physical>, f32, Option<RoundedRect>)> {
         let drawn = self.drawn.as_ref()?;
         let rect = Rect::covering(drawn.edge.shape.rect.inflate(drawn.edge.stroke.width));
-        Some((rect, drawn.edge.stroke.color.a, drawn.edge.clip))
+        let alpha = drawn.edge.stroke.color.a.max(drawn.edge.fill.a);
+        Some((rect, alpha, drawn.edge.clip))
     }
 }

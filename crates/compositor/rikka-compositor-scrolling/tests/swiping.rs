@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rikka_compositor_scrolling::Direction;
+use rikka_compositor_geometry::Direction;
 
 use crate::common::{laid, strip_with};
 

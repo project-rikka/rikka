@@ -12,7 +12,7 @@ use crate::context::{
     SwitcherCtx, SwitcherRef, person, switcher_ctx, switcher_ref, windows_ctx, windows_ref,
 };
 use crate::input::Input;
-use crate::input::{KeyAction, modifiers};
+use crate::input::{KeyAction, RepeatTiming, modifiers};
 use crate::session::SwitcherRequest;
 use crate::state::Compositor;
 use crate::switcher::Switcher;
@@ -69,24 +69,26 @@ impl SwitcherCtx<'_> {
 
     pub(super) fn repeat_switch_step(&mut self, code: u32, step: Step) {
         self.stop_switch_repeat();
-        let Some(repeat) = self
+        let Some(timing) = self
             .seats
             .get(self.input.seat)
-            .map(|seat| seat.keyboard().repeat())
+            .and_then(|seat| RepeatTiming::of(seat.keyboard().repeat()))
         else {
             return;
         };
-        if !step.repeats() || repeat.rate <= 0 || repeat.delay < 0 {
+        if !step.repeats() {
             return;
         }
-        let token = self.core.reactor.after(
-            Duration::from_millis(repeat.delay.unsigned_abs().into()),
-            |compositor: &mut Compositor| windows_ctx!(compositor).switch_repeated(),
-        );
+        let token = self
+            .core
+            .reactor
+            .after(timing.delay, |compositor: &mut Compositor| {
+                windows_ctx!(compositor).switch_repeated()
+            });
         self.switcher.repeating = Some(Repeating {
             code,
             step,
-            every: Duration::from_secs(1) / repeat.rate.unsigned_abs(),
+            every: timing.every,
             token,
         });
     }

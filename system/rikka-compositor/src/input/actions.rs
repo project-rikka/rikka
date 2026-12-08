@@ -1,4 +1,5 @@
-use rikka_compositor_scrolling::{Direction, Side};
+use rikka_compositor_geometry::{Direction, Logical, Rect};
+use rikka_compositor_scrolling::Side;
 use rikka_session::shortcuts::{Activation, Shortcut};
 use rikka_xdg::Terminals;
 
@@ -6,7 +7,7 @@ use super::KeyAction;
 use crate::context::InputCtx;
 use crate::context::{SessionRef, session_ctx, session_ref, windows_ctx, windows_ref};
 use crate::session::DESKTOP_NAME;
-use crate::windows::{ColumnCommand, Enlargement};
+use crate::windows::{ColumnCommand, Dimension, DwindleCommand, Enlargement, Resize, TileCommand};
 
 const TERMINAL_THREAD: &str = "rikka-terminal-spawn";
 
@@ -80,30 +81,40 @@ impl InputCtx<'_> {
                 }
             }
             Shortcut::SwitchWindows | Shortcut::SwitchWindowsBack => {}
-            Shortcut::FocusColumnLeft => {
-                windows_ctx!(self).command_columns(ColumnCommand::Focus(Direction::Left))
+            Shortcut::FocusLeft => self.steer(TileCommand::Focus(Direction::Left)),
+            Shortcut::FocusRight => self.steer(TileCommand::Focus(Direction::Right)),
+            Shortcut::FocusUp => self.steer(TileCommand::Focus(Direction::Up)),
+            Shortcut::FocusDown => self.steer(TileCommand::Focus(Direction::Down)),
+            Shortcut::MoveLeft => self.steer(TileCommand::Move(Direction::Left)),
+            Shortcut::MoveRight => self.steer(TileCommand::Move(Direction::Right)),
+            Shortcut::MoveUp => self.steer(TileCommand::Move(Direction::Up)),
+            Shortcut::MoveDown => self.steer(TileCommand::Move(Direction::Down)),
+            Shortcut::ResizeWider => {
+                self.steer(TileCommand::Resize(Dimension::Width, Resize::Grow))
             }
-            Shortcut::FocusColumnRight => {
-                windows_ctx!(self).command_columns(ColumnCommand::Focus(Direction::Right));
+            Shortcut::ResizeNarrower => {
+                self.steer(TileCommand::Resize(Dimension::Width, Resize::Shrink))
             }
-            Shortcut::FocusWindowUp => {
-                windows_ctx!(self).command_columns(ColumnCommand::Focus(Direction::Up))
+            Shortcut::ResizeTaller => {
+                self.steer(TileCommand::Resize(Dimension::Height, Resize::Grow))
             }
-            Shortcut::FocusWindowDown => {
-                windows_ctx!(self).command_columns(ColumnCommand::Focus(Direction::Down))
+            Shortcut::ResizeShorter => {
+                self.steer(TileCommand::Resize(Dimension::Height, Resize::Shrink))
             }
-            Shortcut::MoveColumnLeft => {
-                windows_ctx!(self).command_columns(ColumnCommand::Shift(Direction::Left))
+            Shortcut::ToggleSplit => self.command_dwindle(DwindleCommand::ToggleSplit),
+            Shortcut::SwapSplit => self.command_dwindle(DwindleCommand::SwapSplit),
+            Shortcut::PreselectLeft => {
+                self.command_dwindle(DwindleCommand::Preselect(Direction::Left))
             }
-            Shortcut::MoveColumnRight => {
-                windows_ctx!(self).command_columns(ColumnCommand::Shift(Direction::Right));
+            Shortcut::PreselectRight => {
+                self.command_dwindle(DwindleCommand::Preselect(Direction::Right))
             }
-            Shortcut::MoveWindowUp => {
-                windows_ctx!(self).command_columns(ColumnCommand::Shift(Direction::Up))
+            Shortcut::PreselectUp => self.command_dwindle(DwindleCommand::Preselect(Direction::Up)),
+            Shortcut::PreselectDown => {
+                self.command_dwindle(DwindleCommand::Preselect(Direction::Down))
             }
-            Shortcut::MoveWindowDown => {
-                windows_ctx!(self).command_columns(ColumnCommand::Shift(Direction::Down))
-            }
+            Shortcut::MoveToRoot => self.command_dwindle(DwindleCommand::MoveToRoot),
+            Shortcut::EqualizeSplits => self.command_dwindle(DwindleCommand::EqualizeSplits),
             Shortcut::ConsumeOrExpelLeft => {
                 windows_ctx!(self).command_columns(ColumnCommand::ConsumeOrExpel(Side::Left));
             }
@@ -166,5 +177,27 @@ impl InputCtx<'_> {
     fn pointed_output(&self) -> Option<String> {
         let output = self.outputs.published_at(self.cursor.position())?;
         self.outputs.wayland().name(output).map(str::to_owned)
+    }
+
+    fn steer(&mut self, command: TileCommand) {
+        let attended = windows_ctx!(self).steer(command);
+        self.keep_pointer_on(attended);
+    }
+
+    fn command_dwindle(&mut self, command: DwindleCommand) {
+        let attended = windows_ctx!(self).command_dwindle(command);
+        self.keep_pointer_on(attended);
+    }
+
+    fn keep_pointer_on(&mut self, attended: Option<Rect<i32, Logical>>) {
+        let Some(area) = attended else {
+            return;
+        };
+        if !self.windows.rules().mode.focus_follows_pointer()
+            || area.to_f64().contains(self.cursor.position())
+        {
+            return;
+        }
+        self.warp_pointer(area.centre());
     }
 }

@@ -1,6 +1,7 @@
 mod bands;
 mod coordinate;
 mod damage;
+mod direction;
 mod point;
 mod rect;
 mod region;
@@ -12,6 +13,7 @@ mod transform;
 
 pub use coordinate::Coordinate;
 pub use damage::Damage;
+pub use direction::Direction;
 pub use point::Point;
 pub use rect::Rect;
 pub use region::Region;

@@ -186,7 +186,7 @@ impl LockTransition {
                 .0
         });
         let progress = fade.map_or(0.0, |track| f64::from(track.value()));
-        let centre = centre_of(view.area);
+        let centre = view.area.centre();
         for frozen in &lowering.desktop {
             if !frozen.rect.overlaps(view.area) {
                 continue;
@@ -231,7 +231,7 @@ impl LockTransition {
             return false;
         };
         let progress = raising.track.value();
-        let centre = centre_of(view.area);
+        let centre = view.area.centre();
         let scale = UNLOCK_START_SCALE + (1.0 - UNLOCK_START_SCALE) * f64::from(progress);
         let alpha = (progress / DESKTOP_FADE_ALPHA).min(1.0);
         for drawn in view.drawn {
@@ -288,14 +288,6 @@ pub(crate) fn recedes<P>(desktop: &Desktop<P>, target: Target) -> bool {
         Target::Window(_) | Target::Popup(_) => true,
         Target::Lock(_) => false,
     }
-}
-
-fn centre_of(area: Rect<i32, Logical>) -> Point<f64, Logical> {
-    let area = area.to_f64();
-    Point::new(
-        area.loc.x + area.size.w / 2.0,
-        area.loc.y + area.size.h / 2.0,
-    )
 }
 
 fn zoomed(rect: Rect<f64, Logical>, centre: Point<f64, Logical>, scale: f64) -> Rect<f64, Logical> {

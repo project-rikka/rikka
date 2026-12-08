@@ -9,6 +9,7 @@ mod committed;
 mod configures;
 mod decoration;
 mod displays;
+mod dwindle;
 mod enlarge;
 mod enlargement;
 mod family;
@@ -25,6 +26,7 @@ mod portrayed;
 mod record;
 mod shape;
 mod stacking;
+mod steering;
 mod stretch;
 mod strip_swipe;
 mod tile_drag;
@@ -54,13 +56,16 @@ pub(crate) use arrive::Arrival;
 pub(crate) use caption_paint::ButtonLight;
 pub(crate) use columns::ColumnCommand;
 pub(crate) use decoration::{Decoration, frame_extents};
+pub(crate) use dwindle::DwindleCommand;
 pub(crate) use enlargement::{Enlargement, Enlargements};
 pub(crate) use hidden_pace::hidden_frame_pace;
 pub(crate) use mode::Snapped;
 pub(crate) use portrayed::portrayed;
 pub(crate) use record::Record;
 pub(crate) use stacking::XStacking;
+pub(crate) use steering::TileCommand;
 pub(crate) use stretch::{Anchor, gripped};
+pub(crate) use tiling::{Dimension, Resize};
 
 use crate::policy::{LayoutMode, WindowRules};
 use crate::render::WindowShape;
@@ -139,6 +144,10 @@ impl Windows {
 
     pub(crate) fn scrolling_mode(&self) -> bool {
         self.rules.mode == LayoutMode::Scrolling
+    }
+
+    pub(crate) fn dwindle_mode(&self) -> bool {
+        self.rules.mode == LayoutMode::Tiling
     }
 
     pub(crate) fn scrolls(&self, window: WindowId) -> bool {
@@ -223,14 +232,9 @@ impl Windows {
 
     pub(crate) fn output_of(&self, window: WindowId) -> Option<OutputId> {
         let window = self.desktop.window(window)?;
-        window.output().or_else(|| {
-            let centre = window.geometry().loc.to_f64()
-                + Point::new(
-                    f64::from(window.geometry().size.w) / 2.0,
-                    f64::from(window.geometry().size.h) / 2.0,
-                );
-            self.output_at(centre)
-        })
+        window
+            .output()
+            .or_else(|| self.output_at(window.geometry().centre()))
     }
 
     pub(crate) fn showing(&self, output: OutputId) -> Option<Workspace> {

@@ -9,6 +9,6 @@ mod swipe;
 mod tracker;
 
 pub use column::Sizing;
-pub use direction::{Direction, Edge, Side};
+pub use direction::{Edge, Side};
 pub use frame::{Frame, Spacing};
 pub use strip::Strip;

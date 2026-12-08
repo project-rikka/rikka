@@ -4,7 +4,7 @@ use std::time::Instant;
 use rikka_animation::{Curve, DurationToken, Easing, Spring};
 use rikka_compositor_caption::Button;
 use rikka_compositor_desktop::{SnapshotId, WindowId};
-use rikka_compositor_geometry::{Logical, Rect, Size};
+use rikka_compositor_geometry::{Direction, Logical, Rect, Size};
 use rikka_compositor_shell::LayerId;
 use rikka_compositor_types::OutputId;
 
@@ -47,6 +47,7 @@ pub(crate) struct Animations {
     closing: Vec<Closing>,
     slides: Vec<Slide>,
     outlines: Fades<WindowId>,
+    preselections: Fades<(WindowId, Direction)>,
     roundings: Roundings,
     scrims: Fades<LayerId>,
     caption_buttons: Fades<(WindowId, Button)>,
@@ -64,6 +65,7 @@ impl Default for Animations {
             motions: HashMap::new(),
             closing: Vec::new(),
             outlines: Fades::new(OUTLINE_FADE),
+            preselections: Fades::new(OUTLINE_FADE),
             roundings: Roundings::default(),
             scrims: Fades::new(SCRIM_FADE),
             caption_buttons: Fades::new(CAPTION_HOVER),
@@ -158,6 +160,7 @@ impl Animations {
     pub(crate) fn forget(&mut self, window: WindowId) {
         self.motions.remove(&window);
         self.outlines.forget(window);
+        self.preselections.retain(|(marked, _)| marked != window);
         self.caption_focus.forget(window);
         self.roundings.forget(window);
     }
@@ -179,10 +182,7 @@ impl Animations {
         snapshot: SnapshotId,
         geometry: Rect<i32, Logical>,
     ) {
-        self.motions.remove(&window);
-        self.outlines.forget(window);
-        self.caption_focus.forget(window);
-        self.roundings.forget(window);
+        self.forget(window);
         self.closing.push(Closing::new(
             Some(window),
             snapshot,
@@ -223,6 +223,7 @@ impl Animations {
     pub(crate) fn advance(&mut self, now: Instant) {
         self.lock_transition.advance(now);
         self.outlines.advance(now);
+        self.preselections.advance(now);
         self.caption_buttons.advance(now);
         self.caption_focus.advance(now);
         self.roundings.advance(now);
@@ -276,6 +277,15 @@ impl Animations {
         self.outlines
             .follow(outlined.map(|window| (window, true)), self.enabled);
         self.outlines.fades()
+    }
+
+    pub(crate) fn preselections(
+        &mut self,
+        shown: impl IntoIterator<Item = (WindowId, Direction)>,
+    ) -> impl Iterator<Item = Fade<(WindowId, Direction)>> + '_ {
+        self.preselections
+            .follow(shown.into_iter().map(|key| (key, true)), self.enabled);
+        self.preselections.fades()
     }
 
     pub(crate) fn round(&mut self, window: WindowId, target: f32) -> Rounding {

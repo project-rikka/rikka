@@ -47,6 +47,7 @@ pub(crate) use seats::PERSON_SEAT;
 
 use crate::caret::Carets;
 use crate::settings::SessionSettings;
+pub(crate) use repeat::RepeatTiming;
 use repeat::ShortcutRepeat;
 use tablet::TabletDevices;
 use wheel::Detent;

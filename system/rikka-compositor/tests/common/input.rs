@@ -19,6 +19,10 @@ use super::client::{Client, Recorded};
 pub(crate) const A: u32 = 30;
 pub(crate) const Q: u32 = 16;
 pub(crate) const SUPER: u32 = 125;
+pub(crate) const J: u32 = 36;
+pub(crate) const UP: u32 = 103;
+pub(crate) const LEFT: u32 = 105;
+pub(crate) const RIGHT: u32 = 106;
 pub(crate) const PRESSED: u32 = 1;
 pub(crate) const RELEASED: u32 = 0;
 

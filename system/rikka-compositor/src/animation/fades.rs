@@ -77,6 +77,10 @@ impl<K: Copy + Eq + Hash> Fades<K> {
         self.fading.remove(&key);
     }
 
+    pub(crate) fn retain(&mut self, mut kept: impl FnMut(K) -> bool) {
+        self.fading.retain(|key, _| kept(*key));
+    }
+
     pub(crate) fn fades(&self) -> impl Iterator<Item = Fade<K>> + '_ {
         self.fading.iter().map(|(key, fading)| Fade {
             key: *key,

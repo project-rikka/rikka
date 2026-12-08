@@ -9,6 +9,7 @@ use crate::context::person;
 use crate::context::{WindowsCtx, switcher_ctx};
 use crate::input::Input;
 use crate::session::Claims;
+use crate::windows::Windows;
 
 pub(crate) fn modifiers(state: SeatModifiers) -> Modifiers {
     [
@@ -91,8 +92,7 @@ impl WindowsCtx<'_> {
             return KeyFilter::Forward;
         };
         if let KeyAction::Run(shortcut) = action
-            && shortcut.group() == Group::Columns
-            && !self.windows.scrolling_mode()
+            && !arranges(self.windows, shortcut.group())
         {
             return KeyFilter::Forward;
         }
@@ -114,5 +114,16 @@ impl WindowsCtx<'_> {
         }
         self.frames.input_arrived();
         KeyFilter::Consume
+    }
+}
+
+fn arranges(windows: &Windows, group: Group) -> bool {
+    match group {
+        Group::Tiling => windows.tiling_mode(),
+        Group::Dwindle => windows.dwindle_mode(),
+        Group::Columns => windows.scrolling_mode(),
+        Group::Session | Group::Window | Group::Workspace | Group::Desktop | Group::Hardware => {
+            true
+        }
     }
 }

@@ -12,7 +12,7 @@ use super::lock_transition::{LockTransitionView, recedes};
 use super::scrim::{Fader, Scrim};
 use super::slide::SlidePosition;
 use crate::policy::CaptionLook;
-use crate::render::{Moved, Outline, Staging, View, Visual, WindowShape};
+use crate::render::{Moved, Outline, Preselected, Staging, View, Visual, WindowShape};
 use crate::snap::Snapping;
 use crate::windows::{ButtonLight, Windows};
 
@@ -113,6 +113,7 @@ impl StageContext<'_> {
         );
         running |= self.stage_shapes(drawn, &mut staging);
         running |= self.stage_outlines(drawn, &mut staging);
+        running |= self.stage_preselections(drawn, &mut staging);
         running |= self.stage_captions(drawn, &mut staging);
         running |= self.stage_scrims(drawn, &mut staging);
         for item in drawn {
@@ -211,6 +212,28 @@ impl StageContext<'_> {
             running |= !fade.settled;
             staging.outlines.push(Outline {
                 window: fade.key,
+                colour: selection.scale_alpha(fade.opacity),
+            });
+        }
+        running
+    }
+
+    fn stage_preselections(&mut self, drawn: &[Drawn], staging: &mut Staging) -> bool {
+        let selection = self.palette.selection;
+        let shown = self
+            .windows
+            .preselected()
+            .map(|preselection| (preselection.window, preselection.direction));
+        let mut running = false;
+        for fade in self.animations.preselections(shown) {
+            let (window, direction) = fade.key;
+            if !is_drawn(drawn, Target::Window(window)) {
+                continue;
+            }
+            running |= !fade.settled;
+            staging.preselections.push(Preselected {
+                window,
+                direction,
                 colour: selection.scale_alpha(fade.opacity),
             });
         }

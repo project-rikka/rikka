@@ -1,11 +1,27 @@
 use std::time::Duration;
 
 use rikka_compositor_reactor::Token;
+use rikka_compositor_seat::Repeat;
 use rikka_session::shortcuts::Shortcut;
 
 use super::KeyAction;
 use crate::context::{WindowsCtx, windows_ctx};
 use crate::state::Compositor;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RepeatTiming {
+    pub(crate) delay: Duration,
+    pub(crate) every: Duration,
+}
+
+impl RepeatTiming {
+    pub(crate) fn of(repeat: Repeat) -> Option<Self> {
+        (repeat.rate > 0 && repeat.delay >= 0).then(|| Self {
+            delay: Duration::from_millis(repeat.delay.unsigned_abs().into()),
+            every: Duration::from_secs(1) / repeat.rate.unsigned_abs(),
+        })
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct ShortcutRepeat {
@@ -21,24 +37,23 @@ impl WindowsCtx<'_> {
         if !shortcut.repeats() {
             return;
         }
-        let Some(repeat) = self
+        let Some(timing) = self
             .seats
             .get(self.input.seat)
-            .map(|seat| seat.keyboard().repeat())
+            .and_then(|seat| RepeatTiming::of(seat.keyboard().repeat()))
         else {
             return;
         };
-        if repeat.rate <= 0 || repeat.delay < 0 {
-            return;
-        }
-        let token = self.core.reactor.after(
-            Duration::from_millis(repeat.delay.unsigned_abs().into()),
-            |compositor: &mut Compositor| windows_ctx!(compositor).shortcut_repeated(),
-        );
+        let token = self
+            .core
+            .reactor
+            .after(timing.delay, |compositor: &mut Compositor| {
+                windows_ctx!(compositor).shortcut_repeated()
+            });
         self.input.repeat = Some(ShortcutRepeat {
             code,
             shortcut,
-            every: Duration::from_secs(1) / repeat.rate.unsigned_abs(),
+            every: timing.every,
             token,
         });
     }
@@ -61,9 +76,14 @@ impl WindowsCtx<'_> {
     }
 
     fn shortcut_repeated(&mut self) {
+        let locked = self.windows.desktop.locked();
         let Some(repeat) = &mut self.input.repeat else {
             return;
         };
+        if locked && !repeat.shortcut.is_hardware() {
+            self.input.repeat = None;
+            return;
+        }
         repeat.token = self
             .core
             .reactor

@@ -1,7 +1,7 @@
-use rikka_compositor_geometry::{Logical, Point};
+use rikka_compositor_geometry::{Direction, Logical, Point};
 
 use crate::column::Column;
-use crate::direction::{Direction, Side};
+use crate::direction::Side;
 use crate::strip::Strip;
 
 impl<W: Copy + PartialEq> Strip<W> {

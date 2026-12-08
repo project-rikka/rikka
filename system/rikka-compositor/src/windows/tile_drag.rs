@@ -3,6 +3,7 @@ use rikka_compositor_geometry::{Logical, Point};
 use rikka_compositor_types::OutputId;
 
 use super::Windows;
+use super::tiling::Landing;
 use crate::context::WindowsCtx;
 use rikka_compositor_tiling::{EDGE_REACH, Edges};
 
@@ -67,24 +68,41 @@ impl WindowsCtx<'_> {
             if let Some(layout) = self.windows.tiling.on_mut(onto) {
                 layout.rearrange(frame, window, at);
             }
+            self.retile(output);
         } else {
             let target = self
                 .windows
                 .tiling
                 .layout(onto)
                 .and_then(|layout| layout.window_at(frame, at));
-            self.windows.tiling.remove(window);
-            if let Err(error) = self.windows.desktop.move_to_workspace(window, onto) {
-                tracing::debug!("cannot move tile to output: {error}");
+            if !self.transfer_tile(window, onto, Landing::Beside(target)) {
+                self.retile(from.output());
             }
-            self.windows.place_tile(onto, window, target);
-            self.retile(from.output());
         }
-        self.retile(output);
         if self.windows.scrolls(window) {
             self.focus_window(Some(window));
         }
         self.windows.session_changed();
+        true
+    }
+
+    pub(crate) fn transfer_tile(
+        &mut self,
+        window: WindowId,
+        onto: Workspace,
+        landing: Landing,
+    ) -> bool {
+        let Some(from) = self.windows.tiling.workspace_of(window) else {
+            return false;
+        };
+        if let Err(error) = self.windows.desktop.move_to_workspace(window, onto) {
+            tracing::warn!("cannot move tile to another display: {error}");
+            return false;
+        }
+        self.windows.tiling.remove(window);
+        self.windows.place_tile(onto, window, landing);
+        self.retile(from.output());
+        self.retile(onto.output());
         true
     }
 }
