@@ -10,6 +10,7 @@
   rustc,
   cargo,
   rust-cbindgen,
+  sccache,
   nodejs,
   perl,
   python3,
@@ -234,6 +235,7 @@ stdenv.mkDerivation {
     python3
     rust-cbindgen
     rustc
+    sccache
     unzip
     which
     xz
