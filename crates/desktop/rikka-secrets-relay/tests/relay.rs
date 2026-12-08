@@ -16,8 +16,8 @@ const NAME: &str = "relayed";
 const SECRET: &[u8] = b"kept by the person's keyring";
 
 struct Relayed {
-    _relay: SecretsRelay,
-    _bus: PrivateBus,
+    relay: SecretsRelay,
+    bus: PrivateBus,
 }
 
 fn relayed() -> Option<Relayed> {
@@ -33,10 +33,7 @@ fn relayed() -> Option<Relayed> {
         SecretsRelay::start(person, machine).await
     })
     .expect("the relay should start");
-    Some(Relayed {
-        _relay: relay,
-        _bus: bus,
-    })
+    Some(Relayed { relay, bus })
 }
 
 async fn client() -> Connection {
@@ -129,4 +126,13 @@ fn only_the_secret_service_is_relayed() {
             );
         }
     });
+}
+
+#[test]
+fn the_relay_closes_when_the_relayed_bus_goes_away() {
+    let Some(Relayed { mut relay, bus }) = relayed() else {
+        return;
+    };
+    drop(bus);
+    zbus::block_on(relay.closed());
 }

@@ -6,6 +6,7 @@ use rikka_compositor::{Extent, Launch, Logging, Result};
 struct Options {
     desktop: bool,
     headless: Option<Extent>,
+    session_bus: Option<String>,
     socket: Option<String>,
 }
 
@@ -15,7 +16,21 @@ enum Screens {
     Headless(Extent),
 }
 
-struct UnknownOption(String);
+enum Refused {
+    Unknown(String),
+    SessionBusWithoutHeadless,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refused::Unknown(argument) => write!(formatter, "unknown option: {argument}"),
+            Refused::SessionBusWithoutHeadless => {
+                formatter.write_str("--session-bus needs --headless")
+            }
+        }
+    }
+}
 
 const USAGE: &str = "\
 Usage: rikka-compositor [OPTIONS]
@@ -26,11 +41,14 @@ Options:
   --no-shell        Do not start the desktop shell (rikka-shell); start it later
                     with `rikka desktop start`
   --headless[=WxH]  Run without a display (default 1280x800)
+  --session-bus <ADDRESS>
+                    With --headless, join the D-Bus session bus at ADDRESS
+                    instead of starting a private one
   --socket <NAME>   Wayland socket name
   -h, --help        Print this help
 
-Sockets handed over by socket activation (LISTEN_FDS) and named wayland, x11,
-seam or bus are served instead of binding new ones.
+Sockets handed over by socket activation (LISTEN_FDS) and named wayland, x11
+or seam are served instead of binding new ones.
 
 Without --headless the backend follows the environment: nested in an existing
 Wayland session, or DRM/KMS on a TTY.
@@ -46,9 +64,9 @@ While the window has focus, every key, including Super, goes to the nested
 session.
 
 A headless session renders offscreen on its own D-Bus session bus, which
-reaches the user's keyring; its output is reachable only through
-ext-image-copy-capture-v1. It shows only the wallpaper and notifications, has
-no workspaces and keeps every window floating.
+reaches the user's keyring, or on the one --session-bus names. Its output is
+reachable only through ext-image-copy-capture-v1. It shows only the wallpaper
+and notifications, has no workspaces and keeps every window floating.
 ";
 
 const HEADLESS: Extent = Extent {
@@ -65,9 +83,9 @@ fn main() -> ExitCode {
             print!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        Err(UnknownOption(argument)) => {
+        Err(refused) => {
             eprint!("{USAGE}");
-            eprintln!("unknown option: {argument}");
+            eprintln!("{refused}");
             return ExitCode::FAILURE;
         }
     };
@@ -78,7 +96,10 @@ fn main() -> ExitCode {
         None => Screens::Kms,
     };
     let launch = match screens {
-        Screens::Headless(extent) => Launch::headless(extent).private_bus(),
+        Screens::Headless(extent) => match options.session_bus {
+            Some(address) => Launch::headless(extent).session_bus(address),
+            None => Launch::headless(extent).private_bus(),
+        },
         Screens::Nested => Launch::nested(),
         Screens::Kms => Launch::kms().locked(options.desktop),
     };
@@ -117,10 +138,11 @@ fn nested() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("WAYLAND_SOCKET").is_some()
 }
 
-fn parse() -> Result<Option<Options>, UnknownOption> {
+fn parse() -> Result<Option<Options>, Refused> {
     let mut options = Options {
         desktop: true,
         headless: None,
+        session_bus: None,
         socket: None,
     };
     let mut arguments = std::env::args().skip(1);
@@ -129,17 +151,25 @@ fn parse() -> Result<Option<Options>, UnknownOption> {
         match argument.as_str() {
             "--no-shell" => options.desktop = false,
             "--headless" => options.headless = Some(HEADLESS),
+            "--session-bus" => match arguments.next() {
+                Some(address) => options.session_bus = Some(address),
+                None => return Err(Refused::Unknown("--session-bus <ADDRESS>".to_owned())),
+            },
             "--socket" => match arguments.next() {
                 Some(name) => options.socket = Some(name),
-                None => return Err(UnknownOption("--socket <NAME>".to_owned())),
+                None => return Err(Refused::Unknown("--socket <NAME>".to_owned())),
             },
             "-h" | "--help" => return Ok(None),
             _ => match named(&argument) {
                 Some(("--headless", size)) => options.headless = Some(extent(size)?),
+                Some(("--session-bus", address)) => options.session_bus = Some(address.to_owned()),
                 Some(("--socket", name)) => options.socket = Some(name.to_owned()),
-                _ => return Err(UnknownOption(argument)),
+                _ => return Err(Refused::Unknown(argument)),
             },
         }
+    }
+    if options.session_bus.is_some() && options.headless.is_none() {
+        return Err(Refused::SessionBusWithoutHeadless);
     }
     Ok(Some(options))
 }
@@ -149,8 +179,8 @@ fn named(argument: &str) -> Option<(&str, &str)> {
     name.starts_with("--").then_some((name, value))
 }
 
-fn extent(size: &str) -> Result<Extent, UnknownOption> {
-    let refuse = || UnknownOption(format!("--headless={size}"));
+fn extent(size: &str) -> Result<Extent, Refused> {
+    let refuse = || Refused::Unknown(format!("--headless={size}"));
     let (width, height) = size.split_once(['x', 'X']).ok_or_else(refuse)?;
     Ok(Extent {
         width: width.trim().parse().map_err(|_| refuse())?,

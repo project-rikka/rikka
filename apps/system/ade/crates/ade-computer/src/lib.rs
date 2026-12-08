@@ -1,5 +1,6 @@
 mod action;
 mod batch;
+mod bus;
 mod computer;
 mod computer_tool;
 mod display;
@@ -9,6 +10,7 @@ mod frame;
 mod frame_stream;
 mod input;
 mod launcher;
+mod programs;
 mod region;
 mod scroll_direction;
 mod session;

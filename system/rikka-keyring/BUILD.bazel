@@ -1,15 +1,28 @@
-load("//bazel/rust:defs.bzl", "rikka_binary")
+load("//bazel/rust:defs.bzl", "rikka_binary", "rikka_test")
 
 rikka_binary(
     name = "rikka-keyring",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//crates/daemons/rikka-keyring",
+        "//crates/desktop/rikka-secrets-relay",
         "//crates/foundation/rikka-dirs",
         "//crates/foundation/rikka-log",
         "@crates//:rustix",
         "@crates//:thiserror",
         "@crates//:tracing",
+        "@crates//:zbus",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    data = [":rikka-keyring"],
+    deps = [
+        "//crates/desktop/rikka-secrets",
+        "//crates/desktop/rikka-test-keyring",
+        "//crates/session/rikka-private-bus",
+        "@crates//:tempfile",
         "@crates//:zbus",
     ],
 )

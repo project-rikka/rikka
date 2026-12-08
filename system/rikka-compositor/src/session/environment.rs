@@ -60,8 +60,8 @@ impl SessionRef<'_> {
         if let Some(selected) = std::env::var_os(VULKAN_SELECT_ENV) {
             environment.push((VULKAN_SELECT_ENV, Some(selected)));
         }
-        if let Some(bus) = self.session.standing.private_bus() {
-            environment.push((BUS_ADDRESS_ENV, Some(bus.address().into())));
+        if let Some(address) = self.session.standing.bus_address() {
+            environment.push((BUS_ADDRESS_ENV, Some(address.into())));
         }
         if let Some(settings) = &self.settings {
             environment.extend(SessionSettings::proxy_environment(settings));

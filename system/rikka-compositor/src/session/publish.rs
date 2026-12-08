@@ -6,8 +6,6 @@ use std::path::{Path, PathBuf};
 
 use rikka_session::environment::BUS_ADDRESS_ENV;
 
-use super::bus::PrivateBus;
-use super::kind::SessionKind;
 use crate::context::SessionRef;
 use crate::state::Core;
 
@@ -154,14 +152,12 @@ impl SessionRef<'_> {
     pub(crate) fn publish_session_environment(&self) {
         self.write_session_environment();
 
-        match &self.session.standing {
-            SessionKind::Login => self.publish_to_login_session(),
-            SessionKind::Nested(bus) | SessionKind::Headless(Some(bus)) => {
-                self.publish_to_private_bus(bus);
-            }
-            SessionKind::Headless(None) => {
-                tracing::info!("headless session; environment not published");
-            }
+        if self.session.standing.is_login() {
+            return self.publish_to_login_session();
+        }
+        match self.session.standing.bus_address() {
+            Some(address) => self.publish_to_session_bus(address),
+            None => tracing::info!("headless session; environment not published"),
         }
     }
 
@@ -183,8 +179,8 @@ impl SessionRef<'_> {
         start_graphical_session_target(&manager);
     }
 
-    fn publish_to_private_bus(&self, bus: &PrivateBus) {
-        let connected = zbus::blocking::connection::Builder::address(bus.address())
+    fn publish_to_session_bus(&self, address: &str) {
+        let connected = zbus::blocking::connection::Builder::address(address)
             .and_then(zbus::blocking::connection::Builder::build);
         match connected {
             Ok(connection) => {
@@ -193,7 +189,7 @@ impl SessionRef<'_> {
                     &self.published_environment(BUS_ADDRESS_ENV),
                 );
             }
-            Err(error) => tracing::warn!("cannot connect to private session bus: {error}"),
+            Err(error) => tracing::warn!("cannot connect to the session's bus: {error}"),
         }
     }
 

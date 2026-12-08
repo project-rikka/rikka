@@ -12,6 +12,7 @@ use rikka_compositor_shell::{
     ForeignToplevelList, LayerShell, SessionLock, Shell, XdgShell, XwaylandShell,
 };
 use rikka_compositor_surface::{SurfaceProtocols, Surfaces};
+use rikka_private_bus::PrivateBus;
 use rikka_session::profile::Profile;
 
 use crate::animation::Animations;
@@ -26,10 +27,11 @@ use crate::logging::Journal;
 use crate::night_light::NightLight;
 use crate::outputs::{FALLBACK_REFRESH, Outputs};
 use crate::policy::Policy;
+use crate::programs;
 use crate::render::{FrameScheduler, Resting, Scenes, Throttle, TimelineWatch};
 use crate::selection::Selection;
 use crate::session::{
-    self, Desktop, FIRST_LOCKER_TIMEOUT, NiceCapability, PrivateBus, Session, SessionKind,
+    self, Desktop, FIRST_LOCKER_TIMEOUT, NiceCapability, Session, SessionBus, SessionKind,
     raise_frame_loop,
 };
 use crate::settings::SessionSettings;
@@ -44,7 +46,7 @@ use crate::wayland::{
 use crate::windows::Windows;
 use crate::x11::X11;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 enum Screens {
     Kms,
     Nested,
@@ -55,10 +57,11 @@ enum Screens {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 enum Bus {
     Host,
     Private,
+    Joined(String),
 }
 
 #[derive(Debug)]
@@ -133,9 +136,17 @@ impl Launch {
         self
     }
 
-    pub fn private_bus(mut self) -> Self {
+    pub fn private_bus(self) -> Self {
+        self.headless_bus(Bus::Private)
+    }
+
+    pub fn session_bus(self, address: impl Into<String>) -> Self {
+        self.headless_bus(Bus::Joined(address.into()))
+    }
+
+    fn headless_bus(mut self, chosen: Bus) -> Self {
         if let Screens::Headless { bus, .. } = &mut self.screens {
-            *bus = Bus::Private;
+            *bus = chosen;
         }
         self
     }
@@ -169,7 +180,7 @@ impl Launch {
         .map_err(Error::Socket)?;
         tracing::info!("listening on WAYLAND_DISPLAY={}", socket.name());
 
-        let standing = standing(self.screens, socket.name(), self.handed.take_one(Role::Bus))?;
+        let standing = standing(&self.screens, socket.name())?;
         let desktop = Desktop::new(self.journal(), socket.name());
         let mut session =
             Session::new(&reactor, profile, standing, desktop).map_err(Error::EventLoop)?;
@@ -290,26 +301,29 @@ fn handed_display(handed: &mut Inherited) -> Option<XDisplay> {
         .ok()
 }
 
-fn standing(
-    screens: Screens,
-    socket: &str,
-    handed: Option<std::os::fd::OwnedFd>,
-) -> Result<SessionKind> {
+fn standing(screens: &Screens, socket: &str) -> Result<SessionKind> {
     let start_bus = || {
-        let directory = session::directory(socket).ok_or_else(|| {
-            Error::Bus(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                "XDG_RUNTIME_DIR is not set",
-            ))
-        })?;
-        PrivateBus::start(&directory, handed).map_err(Error::Bus)
+        let directory = session::directory(socket).ok_or(Error::NoRuntimeDir)?;
+        let bus = PrivateBus::builder(directory);
+        match programs::prefix() {
+            Some(prefix) => bus.programs(prefix),
+            None => bus,
+        }
+        .start()
+        .map_err(Error::Bus)
     };
     match screens {
         Screens::Kms => Ok(SessionKind::Login),
         Screens::Headless { bus: Bus::Host, .. } => Ok(SessionKind::Headless(None)),
         Screens::Headless {
             bus: Bus::Private, ..
-        } => start_bus().map(|bus| SessionKind::Headless(Some(bus))),
+        } => start_bus().map(|bus| SessionKind::Headless(Some(SessionBus::Private(bus)))),
+        Screens::Headless {
+            bus: Bus::Joined(address),
+            ..
+        } => Ok(SessionKind::Headless(Some(SessionBus::Joined(
+            address.clone(),
+        )))),
         Screens::Nested => start_bus().map(SessionKind::Nested),
     }
 }

@@ -1,6 +1,5 @@
 mod activation;
 mod announced;
-mod bus;
 mod desktop;
 mod display_power;
 mod environment;
@@ -34,12 +33,11 @@ use rikka_session::{
 };
 
 pub(crate) use announced::Announced;
-pub(crate) use bus::PrivateBus;
 pub(crate) use desktop::{Desktop, FIRST_LOCKER_TIMEOUT, LOCKER_TIMEOUT};
 pub(crate) use display_power::Slumber;
 pub(crate) use environment::DESKTOP_NAME;
 pub(crate) use gestures::Swipes;
-pub(crate) use kind::SessionKind;
+pub(crate) use kind::{SessionBus, SessionKind};
 pub(crate) use lock::Guarded;
 pub(crate) use nice::NiceCapability;
 pub(crate) use priority::raise_frame_loop;
