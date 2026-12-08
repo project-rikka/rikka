@@ -1,9 +1,9 @@
 diff --git a/widget/gtk/PlatformWidgetTypes.ipdlh b/widget/gtk/PlatformWidgetTypes.ipdlh
-index aadfbd4b3b..d1fa172304 100644
+index 1906112f2b..087b822eed 100644
 --- a/widget/gtk/PlatformWidgetTypes.ipdlh
 +++ b/widget/gtk/PlatformWidgetTypes.ipdlh
-@@ -20,10 +20,17 @@ struct GtkCompositorWidgetInitData
-   LayoutDeviceIntSize InitialClientSize;
+@@ -22,10 +22,17 @@ struct GtkCompositorWidgetInitData
+   Endpoint<PNativeLayerRemoteChild> childEndpoint;
  };
  
 +struct RikkaCompositorWidgetInitData
