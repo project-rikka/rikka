@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use notepad_preferences::{Preferences, Presentation};
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
+use rikka_file_admin::Access;
 use rikka_text_file::TextFile;
 use rikka_ui::DragOffer;
 use rikka_xdg::RecentFile;
@@ -323,27 +324,36 @@ impl Notepad {
     }
 
     fn load(&mut self, id: NoteId, reading: Reading) {
-        let Some((path, declared)) = self.note(id).and_then(Note::reading) else {
+        self.load_as(id, reading, None);
+    }
+
+    fn load_as(&mut self, id: NoteId, reading: Reading, access: Option<Access>) {
+        let Some(source) = self.note(id).and_then(|note| note.source(access)) else {
             return;
         };
+        let access = source.access;
         spawn_blocking(
-            move || match declared {
-                Some(encoding) => TextFile::read_as(&path, encoding),
-                None => TextFile::read(&path),
-            },
+            move || source.access.read_text(&source.path, source.declared),
             move |notepad: &mut Notepad, read: io::Result<TextFile>| {
-                notepad.loaded(id, read, reading);
+                notepad.loaded(id, read, reading, access);
             },
         );
     }
 
-    fn loaded(&mut self, id: NoteId, read: io::Result<TextFile>, reading: Reading) {
+    pub(crate) fn open_as_admin(&mut self, id: NoteId) {
+        if let Some(note) = self.note_mut(id) {
+            note.begin_loading();
+        }
+        self.load_as(id, Reading::Open, Some(Access::Admin));
+    }
+
+    fn loaded(&mut self, id: NoteId, read: io::Result<TextFile>, reading: Reading, access: Access) {
         let Some(note) = self.note_mut(id) else {
             skip_view();
             return;
         };
         let opened = read.is_ok() && reading == Reading::Open;
-        note.read(read, reading);
+        note.read(read, reading, access);
         if opened && let Some(path) = note.path().map(Path::to_path_buf) {
             self.note_recent(path);
         }

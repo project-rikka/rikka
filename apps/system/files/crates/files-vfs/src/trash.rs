@@ -172,6 +172,7 @@ impl Backend for TrashBackend {
             empty: Self::is_root(at),
             watch: false,
             write: false,
+            admin: false,
         }
     }
 

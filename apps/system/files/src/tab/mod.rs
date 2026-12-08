@@ -7,17 +7,19 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use files_core::{Entry, FolderKind, Location, SCHEME_TRASH, SortKey, Sorting, ViewMode};
 use files_thumbs::Thumbnail;
 use files_vfs::{Capabilities, Change, Vfs, Watch};
+use rikka_file_admin::Admin;
 use rikka_i18n::tr;
 use rikka_ui::{Label, MaterialSymbol, Place, TextDocument, Watchers, hash_of};
 use rikka_widgets::{ColumnWidths, Tab as Strip, tab};
 
 use crate::browser::{Band, Browser, Row};
 use crate::listing;
-use crate::rename::{RenameOutcome, Renaming};
+use crate::rename::{self, RenameOutcome, Renaming};
 use crate::services::Services;
 
 pub(crate) use finding::Finding;
@@ -32,6 +34,7 @@ pub(crate) struct Listed {
     pub(crate) at: Location,
     pub(crate) entries: Vec<Entry>,
     pub(crate) failure: Option<String>,
+    pub(crate) denied: bool,
     pub(crate) kind: FolderKind,
 }
 
@@ -84,6 +87,9 @@ pub(crate) struct Tab {
     preferred: Preferred,
     watch: Option<Watch>,
     pending_changes: PendingChanges,
+    admin: Option<Arc<Admin>>,
+    denied: bool,
+    unprivileged: bool,
 }
 
 impl Tab {
@@ -120,6 +126,21 @@ impl Tab {
             preferred: Preferred::default(),
             watch: None,
             pending_changes: PendingChanges::default(),
+            admin: None,
+            denied: false,
+            unprivileged: false,
+        }
+    }
+
+    pub(crate) fn unprivileged(mut self) -> Self {
+        self.unprivileged = true;
+        self
+    }
+
+    fn allowed(&self, capabilities: Capabilities) -> Capabilities {
+        match self.unprivileged {
+            true => capabilities.unprivileged(),
+            false => capabilities,
         }
     }
 
@@ -163,11 +184,11 @@ impl Tab {
     }
 
     pub(crate) fn folder_allows(&self) -> Capabilities {
-        self.capabilities
+        self.allowed(self.capabilities)
     }
 
     pub(crate) fn selection_allows(&self) -> Capabilities {
-        self.selected
+        self.allowed(self.selected)
     }
 
     pub(crate) fn rows(&self) -> &[Row] {
@@ -216,6 +237,10 @@ impl Tab {
     }
 
     pub(crate) fn reset_for_navigation(&mut self) {
+        if !self.at.is_privileged() {
+            self.admin = None;
+        }
+        self.denied = false;
         self.failure = None;
         self.editing_path = false;
         self.renaming.end();
@@ -223,6 +248,20 @@ impl Tab {
         self.scroll.top();
         self.visible = 0..FIRST_SCREEN;
         self.pending_changes = PendingChanges::default();
+    }
+
+    pub(crate) fn admin(&self) -> Option<Arc<Admin>> {
+        self.admin.clone()
+    }
+
+    pub(crate) fn hold_admin(&mut self, admin: Arc<Admin>, at: &Location) {
+        if self.at == *at {
+            self.admin = Some(admin);
+        }
+    }
+
+    pub(crate) fn is_denied(&self) -> bool {
+        self.denied
     }
 
     pub(crate) fn set_watch(&mut self, watch: Option<Watch>) {
@@ -321,6 +360,7 @@ impl Tab {
 
     fn adopt(&mut self, listed: Listed) {
         self.entries = listed.entries;
+        self.denied = listed.denied;
         if listed.failure.is_some() {
             self.failure = listed.failure;
         }
@@ -500,7 +540,7 @@ impl Tab {
     }
 
     pub(crate) fn begin_rename(&mut self) {
-        let Some(row) = self.only_selected().filter(|_| self.capabilities.rename) else {
+        let Some(row) = self.only_selected().filter(|_| self.folder_allows().rename) else {
             return;
         };
         let (at, name, folder) = (row.at.clone(), row.name.clone(), row.is_directory());
@@ -511,12 +551,20 @@ impl Tab {
         self.renaming.end();
     }
 
-    pub(crate) fn commit_rename(&mut self, vfs: &Vfs, typed: &str) -> RenameOutcome {
-        self.renaming.commit(vfs, typed)
+    pub(crate) fn commit_rename(
+        &mut self,
+        typed: &str,
+        rename: impl FnOnce(&Location, &str) -> Result<Location, files_vfs::Error>,
+    ) -> RenameOutcome {
+        self.renaming.commit(typed, rename)
     }
 
-    pub(crate) fn make(&mut self, vfs: &Vfs, folder: bool) -> Result<Location, files_vfs::Error> {
-        self.renaming.make(vfs, &self.at, folder)
+    pub(crate) fn fresh_child(&self, vfs: &Vfs, folder: bool) -> Location {
+        rename::fresh(vfs, &self.at, folder)
+    }
+
+    pub(crate) fn begin_naming(&mut self, at: &Location, folder: bool) {
+        self.renaming.begin(at.clone(), &at.name(), folder);
     }
 
     pub(crate) fn view(&mut self, mode: ViewMode) {
@@ -546,15 +594,19 @@ impl Tab {
 
     pub(crate) fn strip(&self) -> Strip {
         let trash = self.at.scheme() == SCHEME_TRASH;
+        let privileged = self.at.is_privileged();
         let here = self.at.path();
         let label = match here.file_name() {
             Some(name) => Label::from(name.to_string_lossy().into_owned()),
             None if trash => tr!("files.places.trash"),
+            None if privileged => tr!("files.admin.root"),
             None if self.at.is_local() => Label::from("/"),
             None => Label::from(self.at.scheme()),
         };
         tab(label).icon(if trash {
             MaterialSymbol::DELETE
+        } else if privileged {
+            MaterialSymbol::SHIELD_PERSON
         } else {
             MaterialSymbol::FOLDER
         })

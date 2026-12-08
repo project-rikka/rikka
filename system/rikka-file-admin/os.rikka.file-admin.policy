@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<!--
+  One action for opening an administrator file session. A session lives as long as the
+  application holds it: one save, one copy, one folder kept open as administrator.
+  `auth_admin_keep` lets the next session within polkit's grace period open without a
+  second password, the way repeated saves of the same file expect.
+-->
+<policyconfig>
+  <vendor>Rikka</vendor>
+
+  <action id="os.rikka.file-admin">
+    <description>Read and change files as administrator</description>
+    <description xml:lang="ja">管理者としてファイルを読み書きする</description>
+    <description xml:lang="zh-Hans">以管理员身份读写文件</description>
+    <message>Authentication is required to access files as administrator</message>
+    <message xml:lang="ja">管理者としてファイルにアクセスするには認証が必要です</message>
+    <message xml:lang="zh-Hans">以管理员身份访问文件需要身份验证</message>
+    <icon_name>dialog-password</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

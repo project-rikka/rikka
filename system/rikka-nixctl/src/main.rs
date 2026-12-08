@@ -1,5 +1,4 @@
 mod error;
-mod polkit;
 mod recorder;
 mod run_guard;
 mod serve;

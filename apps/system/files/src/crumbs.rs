@@ -50,12 +50,10 @@ impl Crumbs {
         let labels = steps
             .iter()
             .enumerate()
-            .map(|(index, step)| {
-                if index == 0 && step.is_local() {
-                    "/".to_owned()
-                } else {
-                    step.name()
-                }
+            .map(|(index, step)| match index {
+                0 if step.is_local() => "/".to_owned(),
+                0 if step.is_privileged() => tr!("files.admin.root").to_string(),
+                _ => step.name(),
             })
             .collect();
         Self {

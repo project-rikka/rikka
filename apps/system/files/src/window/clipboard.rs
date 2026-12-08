@@ -2,6 +2,8 @@ use files_core::Location;
 use files_vfs::Task as Job;
 use rikka_clipboard::Offer;
 
+use crate::listing;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CopiedFiles {
     pub(crate) items: Vec<Location>,
@@ -47,14 +49,7 @@ fn clipboard_files() -> Option<CopiedFiles> {
 }
 
 fn offer(items: &[Location], cut: bool) -> Offer {
-    let uris: Vec<&str> = items.iter().map(Location::as_str).collect();
-    let written = items
-        .iter()
-        .map(|at| {
-            at.to_path()
-                .map_or_else(|| at.as_str().to_owned(), |path| path.display().to_string())
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    Offer::files(&uris, cut).with_text(written)
+    let transferred = listing::transferred(items);
+    let uris: Vec<&str> = transferred.uris.iter().map(String::as_str).collect();
+    Offer::files(&uris, cut).with_text(transferred.text)
 }

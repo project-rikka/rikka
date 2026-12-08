@@ -20,6 +20,8 @@ use rikka_widgets::{Surface, column};
 
 use lifted::{Art, lifted};
 
+use crate::listing;
+
 pub(crate) use row::Row;
 
 use layout::{Column, ROW, TILE, TILE_LINES, tile_height};
@@ -476,18 +478,9 @@ impl Browser {
         let Some(art) = self.art(index, &ctx.theme().palette()) else {
             return;
         };
-        let uris: Vec<&str> = rows.iter().map(|row| row.at.as_str()).collect();
-        let written = rows
-            .iter()
-            .map(|row| {
-                row.at.to_path().map_or_else(
-                    || row.at.as_str().to_owned(),
-                    |path| path.display().to_string(),
-                )
-            })
-            .collect::<Vec<String>>()
-            .join("\n");
-        let offer = Offer::uris(&uris).with_text(written);
+        let transferred = listing::transferred(rows.iter().map(|row| &row.at));
+        let uris: Vec<&str> = transferred.uris.iter().map(String::as_str).collect();
+        let offer = Offer::uris(&uris).with_text(transferred.text);
         let icon = lifted(ctx.theme().clone(), art, rows.len());
         ctx.start_drag(DragStart::new(offer, icon).actions(DragActions::COPY_OR_MOVE));
     }

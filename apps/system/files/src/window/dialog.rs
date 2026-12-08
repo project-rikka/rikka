@@ -11,7 +11,9 @@ pub(crate) enum Dialog {
     },
     ConfirmDelete {
         items: Vec<Location>,
+        admin: bool,
     },
+    Elevate(Elevation),
     ConfirmRun {
         program: Location,
     },
@@ -23,6 +25,12 @@ pub(crate) enum Dialog {
     Compress(Compressing),
     Convert(Converting),
     CompressVideo(VideoCompression),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Elevation {
+    Create { at: Location, folder: bool },
+    Rename { at: Location, name: String },
 }
 
 #[derive(Clone, Debug)]

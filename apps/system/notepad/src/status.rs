@@ -19,6 +19,22 @@ pub(crate) fn bar(notepad: &Notepad, note: &Note) -> impl View {
     let form = note.form();
     row! {
         state(note);
+        if note.is_elevated() {
+            motion::mark(
+                "elevated",
+                row! {
+                    icon(MaterialSymbol::SHIELD_PERSON)
+                        .extent(Length::px(SPINNER))
+                        .color(palette().warning);
+                    text(tr!("notepad.status.admin"))
+                        .caption()
+                        .color(palette().warning)
+                        .no_wrap();
+                }
+                .gap(Space::TIGHT)
+                .align_items(Align::Center),
+            );
+        }
         spacer();
         if ready {
             detail(tr!("notepad.status.line", line = line + 1))

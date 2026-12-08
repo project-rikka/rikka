@@ -12,6 +12,7 @@ mod status;
 use std::time::Duration;
 
 use rikka_app::prelude::*;
+use rikka_file_admin::Access;
 use rikka_ui::search::Action;
 use viewer_media::Kind;
 
@@ -35,21 +36,31 @@ pub(crate) enum Screen {
 }
 
 impl Screen {
-    pub(crate) fn open(file: &OpenFile) -> Self {
-        let path = file.path();
+    pub(crate) fn open(file: &mut OpenFile) -> Self {
         if let Some(reason) = file.error() {
             return Self::Status(StatusView::cannot_read(reason));
         }
         let Some(media) = file.media() else {
             return Self::Status(StatusView::unsupported());
         };
+        if file.access() == Access::Admin && media.kind() != Kind::Text {
+            return Self::Status(StatusView::text_only());
+        }
+        let path = file.path().to_path_buf();
+        let path = path.as_path();
         match media.kind() {
             Kind::Picture if media.format.is_photoshop() => Self::Picture(Picture::flatten(path)),
             Kind::Picture => Self::Picture(Picture::open(path, media.extent)),
             Kind::Movie => Self::Movie(Movie::open(path)),
             Kind::Sound => Self::Music(Music::open(path)),
             Kind::Model => Self::Figure(Figure::open(path, media.format.is_motion())),
-            Kind::Text => Self::Page(Page::open(path, media.format.is_markdown())),
+            Kind::Text => {
+                let markdown = media.format.is_markdown();
+                Self::Page(match file.take_text() {
+                    Some(text) => Page::elevated(path, markdown, text),
+                    None => Page::open(path, markdown),
+                })
+            }
         }
     }
 

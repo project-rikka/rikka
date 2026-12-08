@@ -73,4 +73,12 @@ pub trait Store: Send + Sync + 'static {
         from: &Self::Location,
         to: &Self::Location,
     ) -> Result<(), Self::Location>;
+
+    fn can_elevate(&self) -> bool {
+        false
+    }
+
+    fn elevate(&self, at: &Self::Location) -> Result<(), Self::Location> {
+        Err(Error::Denied { at: at.clone() })
+    }
 }

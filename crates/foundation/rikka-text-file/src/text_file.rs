@@ -22,24 +22,18 @@ impl TextFile {
     pub const LIMIT: u64 = 32 * 1024 * 1024;
 
     pub fn read(path: &Path) -> io::Result<TextFile> {
-        TextFile::decode(path, Decoder::new())
+        TextFile::from_file(File::open(path)?, None)
     }
 
     pub fn read_as(path: &Path, encoding: &'static Encoding) -> io::Result<TextFile> {
-        TextFile::decode(path, Decoder::new().declared(encoding))
+        TextFile::from_file(File::open(path)?, Some(encoding))
     }
 
-    pub fn write(path: &Path, text: &str, format: Format) -> Result<Stamp> {
-        let bytes = format.encode(text)?;
-        let mut staged = Replace::new(path).stage()?;
-        staged.write_all(&bytes)?;
-        let written = File::from(staged.as_fd().try_clone_to_owned()?).metadata()?;
-        staged.commit()?;
-        Ok(Stamp::from(&written))
-    }
-
-    fn decode(path: &Path, decoder: Decoder<'_>) -> io::Result<TextFile> {
-        let file = File::open(path)?;
+    pub fn from_file(file: File, declared: Option<&'static Encoding>) -> io::Result<TextFile> {
+        let decoder = match declared {
+            Some(encoding) => Decoder::new().declared(encoding),
+            None => Decoder::new(),
+        };
         let metadata = file.metadata()?;
         let length = metadata.len();
         let mut bytes =
@@ -54,5 +48,20 @@ impl TextFile {
             truncated,
             stamp: Stamp::from(&metadata),
         })
+    }
+
+    pub fn write(path: &Path, text: &str, format: Format) -> Result<Stamp> {
+        let bytes = format.encode(text)?;
+        let mut staged = Replace::new(path).stage()?;
+        let stamp = TextFile::write_into(&mut staged, &bytes)?;
+        staged.commit()?;
+        Ok(stamp)
+    }
+
+    pub fn write_into<D: Write + AsFd>(draft: &mut D, bytes: &[u8]) -> io::Result<Stamp> {
+        draft.write_all(bytes)?;
+        draft.flush()?;
+        let written = File::from(draft.as_fd().try_clone_to_owned()?).metadata()?;
+        Ok(Stamp::from(&written))
     }
 }

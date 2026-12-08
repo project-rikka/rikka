@@ -79,6 +79,19 @@ fn page(notepad: &Notepad, note: &Note) -> impl View {
 fn body(notepad: &Notepad, note: &Note) -> Element {
     match note.phase() {
         Phase::Loading => motion::swap("loading", container(spinner()).center().grow(1.0)),
+        Phase::Denied => {
+            let id = note.id();
+            motion::swap(
+                "denied",
+                status_page(MaterialSymbol::LOCK, tr!("notepad.denied"))
+                    .action(
+                        button(text(tr!("notepad.open-as-admin")))
+                            .primary()
+                            .on_press(move |notepad: &mut Notepad| notepad.open_as_admin(id)),
+                    )
+                    .grow(1.0),
+            )
+        }
         Phase::Failed(reason) => motion::swap(
             "failed",
             status_page(MaterialSymbol::ERROR, reason.clone()).grow(1.0),
@@ -135,6 +148,17 @@ fn notice(note: &Note) -> Option<Element> {
                 .on_action(tr!("notepad.notice.save-utf-8"), |notepad: &mut Notepad| {
                     notepad.save_with(Format::default());
                 })
+                .on_dismiss(tr!("notepad.notice.dismiss"), dismiss),
+        ),
+        Notice::SaveDenied(_) => (
+            "save-denied",
+            banner(tr!("notepad.notice.save-denied"))
+                .symbol(MaterialSymbol::LOCK)
+                .tint(palette().warning)
+                .on_action(
+                    tr!("notepad.notice.save-as-admin"),
+                    move |notepad: &mut Notepad| notepad.save_as_admin(id),
+                )
                 .on_dismiss(tr!("notepad.notice.dismiss"), dismiss),
         ),
         Notice::SaveFailed(reason) => (

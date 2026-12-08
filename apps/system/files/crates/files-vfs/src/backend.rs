@@ -16,6 +16,7 @@ pub struct Capabilities {
     pub empty: bool,
     pub watch: bool,
     pub write: bool,
+    pub admin: bool,
 }
 
 impl Capabilities {
@@ -30,6 +31,18 @@ impl Capabilities {
             empty: false,
             watch: false,
             write: false,
+            admin: false,
+        }
+    }
+
+    #[must_use]
+    pub const fn unprivileged(self) -> Self {
+        match self.admin {
+            true => Self {
+                watch: self.watch,
+                ..Self::read_only()
+            },
+            false => self,
         }
     }
 }

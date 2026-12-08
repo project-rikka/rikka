@@ -312,6 +312,10 @@ const BASE: Component = Component {
     system: Contents {
         programs: &[
             named("//system/rikka-boost:rikka-boost", "rikka-boost"),
+            named(
+                "//system/rikka-file-admin:rikka-file-admin",
+                "rikka-file-admin",
+            ),
             named("//system/rikka-nixctl:rikka-nixctl", "rikka-nixctl"),
             named(
                 "//system/rikka-pam-helper:rikka-pam-helper",
@@ -322,6 +326,14 @@ const BASE: Component = Component {
             data_file(
                 "system/rikka-boost/os.rikka.Boost1.conf",
                 SYSTEM_BUS_POLICIES,
+            ),
+            data_file(
+                "system/rikka-file-admin/os.rikka.FileAdmin1.conf",
+                SYSTEM_BUS_POLICIES,
+            ),
+            data_file(
+                "system/rikka-file-admin/os.rikka.file-admin.policy",
+                "share/polkit-1/actions",
             ),
             data_file(
                 "system/rikka-nixctl/os.rikka.Nix1.conf",
@@ -338,6 +350,14 @@ const BASE: Component = Component {
                 SYSTEM_BUS_SERVICES,
             ),
             data_file("system/rikka-boost/rikka-boost.service.in", SYSTEM_UNITS),
+            data_file(
+                "system/rikka-file-admin/os.rikka.FileAdmin1.service.in",
+                SYSTEM_BUS_SERVICES,
+            ),
+            data_file(
+                "system/rikka-file-admin/rikka-file-admin.service.in",
+                SYSTEM_UNITS,
+            ),
             data_file(
                 "system/rikka-nixctl/os.rikka.Nix1.service.in",
                 SYSTEM_BUS_SERVICES,

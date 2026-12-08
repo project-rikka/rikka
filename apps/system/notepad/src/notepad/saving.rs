@@ -2,10 +2,11 @@ use std::path::{Path, PathBuf};
 
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse};
-use rikka_text_file::{Stamp, TextFile};
+use rikka_file_admin::Access;
+use rikka_text_file::Stamp;
 
 use super::{Notepad, everything_filter, text_filter};
-use crate::note::{Note, NoteId, Written};
+use crate::note::{Note, NoteId, Notice, Written};
 
 const EXTENSION: &str = "txt";
 const NAME_CHARACTERS: usize = 60;
@@ -81,9 +82,20 @@ impl Notepad {
 
     fn write_to(&mut self, id: NoteId, path: PathBuf) {
         if let Some(note) = self.note_mut(id) {
-            let (written, text) = note.writing_to(path);
+            let (written, text) = note.writing_to(path, None);
             persist(id, written, text);
         }
+    }
+
+    pub(crate) fn save_as_admin(&mut self, id: NoteId) {
+        let Some(note) = self.note_mut(id).filter(|note| savable(note)) else {
+            return;
+        };
+        let Some(Notice::SaveDenied(path)) = note.notice().cloned() else {
+            return;
+        };
+        let (written, text) = note.writing_to(path, Some(Access::Admin));
+        persist(id, written, text);
     }
 
     fn wrote(&mut self, id: NoteId, written: Written, result: rikka_text_file::Result<Stamp>) {
@@ -191,8 +203,9 @@ fn savable(note: &Note) -> bool {
 fn persist(id: NoteId, written: Written, text: String) {
     let path = written.path.clone();
     let format = written.form.format;
+    let access = written.access;
     spawn_blocking(
-        move || TextFile::write(&path, &text, format),
+        move || access.write_text(&path, &text, format),
         move |notepad: &mut Notepad, result: rikka_text_file::Result<Stamp>| {
             notepad.wrote(id, written.clone(), result);
         },

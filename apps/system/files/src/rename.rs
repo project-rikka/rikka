@@ -9,8 +9,22 @@ use crate::wording;
 
 pub(crate) enum RenameOutcome {
     Nothing,
-    Renamed { from: Location, to: Location },
-    Refused(Error),
+    Renamed {
+        from: Location,
+        to: Location,
+    },
+    Refused {
+        at: Location,
+        name: String,
+        error: Error,
+    },
+}
+
+pub(crate) fn fresh(vfs: &Vfs, here: &Location, folder: bool) -> Location {
+    let name = rikka_format::unique_name(&wording::new_name(folder), |candidate| {
+        vfs.stat(&here.child(candidate)).is_ok()
+    });
+    here.child(&name)
 }
 
 #[derive(Debug, Default)]
@@ -20,26 +34,11 @@ pub(crate) struct Renaming {
 }
 
 impl Renaming {
-    pub(crate) fn make(
+    pub(crate) fn commit(
         &mut self,
-        vfs: &Vfs,
-        here: &Location,
-        folder: bool,
-    ) -> Result<Location, Error> {
-        let name = rikka_format::unique_name(&wording::new_name(folder), |candidate| {
-            vfs.stat(&here.child(candidate)).is_ok()
-        });
-        let at = here.child(&name);
-        if folder {
-            vfs.create_directory(&at)?;
-        } else {
-            vfs.create_file(&at)?;
-        }
-        self.begin(at.clone(), &name, folder);
-        Ok(at)
-    }
-
-    pub(crate) fn commit(&mut self, vfs: &Vfs, typed: &str) -> RenameOutcome {
+        typed: &str,
+        rename: impl FnOnce(&Location, &str) -> Result<Location, Error>,
+    ) -> RenameOutcome {
         let Some(open) = self.open.take() else {
             return RenameOutcome::Nothing;
         };
@@ -47,11 +46,16 @@ impl Renaming {
         if name == open.name {
             return RenameOutcome::Nothing;
         }
-        match vfs.rename(&open.at, name) {
+        match rename(&open.at, name) {
             Ok(to) => RenameOutcome::Renamed { from: open.at, to },
             Err(error) => {
+                let at = open.at.clone();
                 self.open = Some(open);
-                RenameOutcome::Refused(error)
+                RenameOutcome::Refused {
+                    at,
+                    name: name.to_owned(),
+                    error,
+                }
             }
         }
     }

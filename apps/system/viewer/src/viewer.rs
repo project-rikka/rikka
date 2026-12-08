@@ -27,9 +27,9 @@ enum Navigation {
 }
 
 impl Viewer {
-    pub(crate) fn open(file: OpenFile) -> Self {
+    pub(crate) fn open(mut file: OpenFile) -> Self {
         Self {
-            screen: Screen::open(&file),
+            screen: Screen::open(&mut file),
             file,
             neighbours: None,
             navigations: 0,
@@ -105,7 +105,7 @@ impl Viewer {
         }
         motion::reshape();
         self.file = file;
-        self.screen = Screen::open(&self.file);
+        self.screen = Screen::open(&mut self.file);
         match visit {
             Navigation::Link => {
                 self.neighbours = None;
@@ -113,6 +113,30 @@ impl Viewer {
             }
             Navigation::Neighbour => self.screen.start(),
         }
+    }
+
+    pub(crate) fn open_as_admin(&mut self) {
+        self.navigations += 1;
+        let number = self.navigations;
+        let path = self.file.path().to_path_buf();
+        spawn_blocking(
+            move || OpenFile::open_as_admin(path),
+            move |viewer: &mut Viewer, file: OpenFile| viewer.elevated(number, file),
+        );
+    }
+
+    fn elevated(&mut self, number: u64, file: OpenFile) {
+        let dismissed = file
+            .error()
+            .is_some_and(|error| error.kind() == ErrorKind::PermissionDenied);
+        if number != self.navigations || dismissed {
+            skip_view();
+            return;
+        }
+        motion::reshape();
+        self.file = file;
+        self.screen = Screen::open(&mut self.file);
+        self.screen.start();
     }
 }
 

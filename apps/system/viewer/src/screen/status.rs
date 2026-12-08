@@ -1,9 +1,13 @@
 use rikka_app::prelude::*;
+use rikka_file_admin::Admin;
+
+use crate::viewer::Viewer;
 
 #[derive(Debug)]
 pub(crate) struct StatusView {
     symbol: MaterialSymbol,
     message: Label,
+    elevates: bool,
 }
 
 impl StatusView {
@@ -11,13 +15,30 @@ impl StatusView {
         Self {
             symbol: MaterialSymbol::BROKEN_IMAGE,
             message: tr!("viewer.status.unsupported"),
+            elevates: false,
         }
     }
 
     pub(crate) fn cannot_read(error: &std::io::Error) -> Self {
+        if Admin::can_lift(error) {
+            return Self {
+                symbol: MaterialSymbol::LOCK,
+                message: tr!("viewer.status.denied"),
+                elevates: true,
+            };
+        }
         Self {
             symbol: MaterialSymbol::ERROR,
             message: unreadable(error),
+            elevates: false,
+        }
+    }
+
+    pub(crate) fn text_only() -> Self {
+        Self {
+            symbol: MaterialSymbol::SHIELD_PERSON,
+            message: tr!("viewer.status.admin-text-only"),
+            elevates: false,
         }
     }
 
@@ -25,13 +46,21 @@ impl StatusView {
         Self {
             symbol: MaterialSymbol::VISIBILITY,
             message: tr!("viewer.status.empty"),
+            elevates: false,
         }
     }
 
     pub(crate) fn stage(&self) -> Element {
-        status_page(self.symbol, self.message.clone())
-            .grow(1.0)
-            .build()
+        let page = status_page(self.symbol, self.message.clone());
+        let page = match self.elevates {
+            true => page.action(
+                button(text(tr!("viewer.status.open-as-admin")))
+                    .primary()
+                    .on_press(Viewer::open_as_admin),
+            ),
+            false => page,
+        };
+        motion::swap(self.message.to_string(), page.grow(1.0))
     }
 }
 

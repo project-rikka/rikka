@@ -1,0 +1,33 @@
+load("//bazel/rust:defs.bzl", "rikka_binary", "rikka_test")
+
+rikka_binary(
+    name = "rikka-file-admin",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//crates/daemons/rikka-bus",
+        "//crates/desktop/rikka-file-admin-protocol",
+        "//crates/desktop/rikka-file-operations",
+        "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-log",
+        "//crates/foundation/rikka-sync",
+        "@crates//:async-io",
+        "@crates//:blocking",
+        "@crates//:futures-util",
+        "@crates//:rustix",
+        "@crates//:thiserror",
+        "@crates//:zbus",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    compile_data = [
+        "os.rikka.FileAdmin1.conf",
+        "os.rikka.FileAdmin1.service.in",
+        "os.rikka.file-admin.policy",
+    ],
+    deps = [
+        "//crates/desktop/rikka-file-admin-protocol",
+        "//crates/foundation/rikka-xml",
+    ],
+)

@@ -3,6 +3,8 @@ use std::ops::Range;
 
 use files_convert::{Codec, Compression, Quality};
 use files_core::{Location, SortKey, ViewMode};
+use files_vfs::{Conflict, Denial, Question};
+use rikka_file_admin::Admin;
 use rikka_file_operations::Resolution;
 
 use rikka_app::prelude::*;
@@ -18,13 +20,15 @@ use crate::tabs::Tabs;
 use crate::window::jobs::{self, Jobs};
 use crate::window::menus::{Menu, Menus, Shown};
 use crate::window::{
-    Asking, Compressing, Converting, Dialog, TABS, VideoCompression, WindowState, clipboard,
+    Asking, Compressing, Converting, Dialog, Elevation, TABS, VideoCompression, WindowState,
+    clipboard,
 };
 use crate::wording;
 
 const MENU_KEY: &str = "files-menu";
 const DIALOG_KEY: &str = "files-dialog";
-const CONFLICT_KEY: &str = "files-conflict";
+const QUESTION_KEY: &str = "files-question";
+const DENIED_KEY: &str = "files-denied";
 const STATUS_JOB: &str = "files-status-job";
 const STATUS_FAILURE: &str = "files-status-failure";
 const PACK_PASSWORD: &str = "files-pack-password";
@@ -58,7 +62,7 @@ pub(crate) fn view(window: &WindowState) -> Element {
                 }
             }
             if let Some(question) = question {
-                for layer in collision(question) {
+                for layer in asking(question) {
                     layer;
                 }
             }
@@ -228,7 +232,21 @@ fn listing(window: &WindowState) -> impl View {
         ),
         false => browser,
     };
-    drop_zone(frame::listing(tab, window.tabs.active_index(), browser))
+    let elevatable = tab.is_denied() && tab.at().privileged().is_some() && Admin::is_available();
+    let content = match elevatable {
+        true => motion::swap(
+            (DENIED_KEY, tab.id()),
+            status_page(MaterialSymbol::LOCK, tr!("files.admin.denied-folder"))
+                .action(
+                    button(text(tr!("files.admin.open")))
+                        .primary()
+                        .on_press(WindowState::open_as_admin),
+                )
+                .grow(1.0),
+        ),
+        false => frame::browsing(tab, browser),
+    };
+    drop_zone(frame::listing(tab, window.tabs.active_index(), content))
         .content_first(true)
         .accepts(move |offer: &DragOffer| takes_files.then(|| accept_files(offer)).flatten())
         .on_drop(
@@ -301,9 +319,34 @@ fn dialog(dialog: &Dialog, key: u64) -> Vec<Element> {
         }
         .gap(Space::SNUG)
         .build(),
-        Dialog::ConfirmDelete { items } => column! {
-            text(tr!("files.dialog.confirm-delete")).semibold();
-            text(tr!("files.dialog.confirm-delete-detail", count = items.len())).caption();
+        Dialog::ConfirmDelete { items, admin } => column! {
+            text(match admin {
+                true => tr!("files.admin.confirm-delete"),
+                false => tr!("files.dialog.confirm-delete"),
+            })
+            .semibold();
+            text(match admin {
+                true => tr!("files.admin.confirm-delete-detail", count = items.len()),
+                false => tr!("files.dialog.confirm-delete-detail", count = items.len()),
+            })
+            .caption();
+        }
+        .gap(Space::NORMAL)
+        .build(),
+        Dialog::Elevate(elevation) => column! {
+            text(tr!("files.admin.heading")).semibold();
+            text(match elevation {
+                Elevation::Create { at, folder: true } => {
+                    tr!("files.admin.create-folder", name = &at.name())
+                }
+                Elevation::Create { at, folder: false } => {
+                    tr!("files.admin.create-file", name = &at.name())
+                }
+                Elevation::Rename { at, name } => {
+                    tr!("files.admin.rename", name = &at.name(), to = name.as_str())
+                }
+            })
+            .caption();
         }
         .gap(Space::NORMAL)
         .build(),
@@ -344,6 +387,7 @@ fn dialog(dialog: &Dialog, key: u64) -> Vec<Element> {
         .gap(Space::SNUG)
         .build(),
         Dialog::ConfirmRun { .. } => choice(tr!("files.dialog.run"), false).build(),
+        Dialog::Elevate(_) => choice(tr!("files.admin.continue"), false).build(),
         Dialog::Password { asking, .. } => choice(
             if asking.is_volume() {
                 tr!("files.unlock.open")
@@ -569,7 +613,54 @@ fn choice(accept: Label, blocked: bool) -> impl View {
     .gap(Space::SNUG)
 }
 
-fn collision(question: &files_vfs::Conflict) -> Vec<Element> {
+fn asking(question: &Question) -> Vec<Element> {
+    match question {
+        Question::Conflict(conflict) => collision(conflict),
+        Question::Denied(denial) => refusal(denial),
+    }
+}
+
+fn refusal(denial: &Denial) -> Vec<Element> {
+    let name = denial.at.name();
+    let (heading, detail, proceed) = match denial.permanent {
+        true => (
+            tr!("files.admin.untrashable", name = &name),
+            tr!("files.admin.untrashable-detail"),
+            button(text(tr!("files.admin.erase"))).danger(),
+        ),
+        false => (
+            tr!("files.admin.denied", name = &name),
+            tr!("files.admin.denied-detail"),
+            button(text(tr!("files.admin.continue"))).primary(),
+        ),
+    };
+    frame::sheet(
+        520.0,
+        (QUESTION_KEY, "denied"),
+        column! {
+            text(heading).semibold();
+            text(detail).caption().muted();
+            row! {
+                button(text(tr!("files.conflict.skip-all")))
+                    .ghost()
+                    .small()
+                    .on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Skip, true));
+                spacer().grow(1.0);
+                button(text(tr!("files.conflict.skip")))
+                    .ghost()
+                    .on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Skip, false));
+                proceed.on_press(|jobs: &mut Jobs| jobs.resolve(Resolution::Elevate, true));
+            }
+            .gap(Space::SNUG)
+            .align_items(Align::Center);
+        }
+        .gap(Space::ROOMY)
+        .padding(20.0),
+        |jobs: &mut Jobs| jobs.cancel(),
+    )
+}
+
+fn collision(question: &Conflict) -> Vec<Element> {
     let describe = |entry: &files_core::Entry| {
         tr!(
             "files.conflict.detail",
@@ -579,7 +670,7 @@ fn collision(question: &files_vfs::Conflict) -> Vec<Element> {
     };
     frame::sheet(
         520.0,
-        CONFLICT_KEY,
+        (QUESTION_KEY, "conflict"),
         column! {
             text(tr!("files.conflict.exists", name = &question.source.name)).semibold();
             column! {

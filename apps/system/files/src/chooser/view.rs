@@ -139,21 +139,19 @@ fn sidebar(dialog: &Dialog) -> impl View {
 
 fn listing(dialog: &Dialog) -> impl View {
     let tab = &dialog.tab;
-    frame::listing(
-        tab,
-        0,
-        tab.browser()
-            .on_open(|dialog: &mut Dialog, index| dialog.open(index))
-            .on_select(
-                |dialog: &mut Dialog, chosen: HashSet<usize>, focus: Option<usize>| {
-                    dialog.select(chosen, focus);
-                },
-            )
-            .on_sort(|dialog: &mut Dialog, key: SortKey| dialog.sort(key))
-            .on_visible(|dialog: &mut Dialog, range: Range<usize>| dialog.visible(range))
-            .on_rename(|dialog: &mut Dialog, name: String| dialog.rename_to(&name))
-            .on_rename_cancel(Tab::end_rename),
-    )
+    let browser = tab
+        .browser()
+        .on_open(|dialog: &mut Dialog, index| dialog.open(index))
+        .on_select(
+            |dialog: &mut Dialog, chosen: HashSet<usize>, focus: Option<usize>| {
+                dialog.select(chosen, focus);
+            },
+        )
+        .on_sort(|dialog: &mut Dialog, key: SortKey| dialog.sort(key))
+        .on_visible(|dialog: &mut Dialog, range: Range<usize>| dialog.visible(range))
+        .on_rename(|dialog: &mut Dialog, name: String| dialog.rename_to(&name))
+        .on_rename_cancel(Tab::end_rename);
+    frame::listing(tab, 0, frame::browsing(tab, browser))
 }
 
 fn footer(dialog: &Dialog) -> impl View {

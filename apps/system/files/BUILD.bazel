@@ -22,6 +22,7 @@ rikka_library(
         "//apps/system/files/crates/files-vfs",
         "//apps/system/files/crates/files-wallpaper",
         "//crates/desktop/rikka-clipboard",
+        "//crates/desktop/rikka-file-admin",
         "//crates/desktop/rikka-file-operations",
         "//crates/desktop/rikka-mime",
         "//crates/desktop/rikka-open",

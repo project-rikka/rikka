@@ -122,7 +122,23 @@ impl Kind {
 }
 
 impl Action {
-    fn as_str(self) -> &'static str {
+    const ALL: [Self; 7] = [
+        Self::Anything,
+        Self::Create,
+        Self::Rename,
+        Self::Trash,
+        Self::Write,
+        Self::Move,
+        Self::Restore,
+    ];
+
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|action| action.as_str() == name)
+    }
+
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Anything => "modify",
             Self::Create => "create",

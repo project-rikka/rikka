@@ -7,6 +7,7 @@ rikka_binary(
         "//apps/system/viewer/crates/viewer-media",
         "//apps/system/viewer/crates/viewer-psd",
         "//crates/desktop/rikka-dialog",
+        "//crates/desktop/rikka-file-admin",
         "//crates/desktop/rikka-open",
         "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-i18n",
