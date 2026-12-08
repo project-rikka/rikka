@@ -45,21 +45,6 @@ pub(crate) fn theme_toml(slug: &str, accent: &str) -> String {
     toml
 }
 
-pub(crate) fn contrast_ratio(a: Color, b: Color) -> f32 {
-    fn linearize(u: f32) -> f32 {
-        if u <= 0.04045 {
-            u / 12.92
-        } else {
-            ((u + 0.055) / 1.055).powf(2.4)
-        }
-    }
-    let luminance =
-        |c: Color| 0.2126 * linearize(c.r) + 0.7152 * linearize(c.g) + 0.0722 * linearize(c.b);
-    let (la, lb) = (luminance(a), luminance(b));
-    let (lighter, darker) = if la > lb { (la, lb) } else { (lb, la) };
-    (lighter + 0.05) / (darker + 0.05)
-}
-
 pub(crate) fn for_each_generated(act: impl Fn(&ThemeSpec)) {
     for seed in SEEDS {
         for style in MaterialStyle::ALL {

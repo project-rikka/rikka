@@ -4,13 +4,14 @@ use std::time::SystemTime;
 
 use rikka_sync::Mutex;
 use rikka_theme_wallpaper::ThemeWallpaper;
-use rikka_ui::{VideoController, WeakVideoController};
+use rikka_ui::VideoController;
 use shell_kit::Placement;
-use shell_kit::pictures::{self, Within};
+use shell_kit::pictures::{self, Developed, Within};
 
 use crate::Choice;
 use crate::kind::Kind;
-use crate::media::{Media, Picture};
+use crate::luminance::{FirstFrame, Luminance};
+use crate::media::{Media, Picture, Still, Video};
 use crate::thumbnails::Thumbnails;
 
 const UNKNOWN_COVER: (u32, u32) = (1920, 1080);
@@ -27,15 +28,15 @@ struct Stamp {
 
 #[derive(Debug)]
 enum CachedMedia {
-    Still(Weak<Picture>),
-    Video(WeakVideoController),
+    Still(Weak<Still>),
+    Video(Weak<Video>),
 }
 
 impl CachedMedia {
     fn media(&self) -> Option<Media> {
         match self {
-            CachedMedia::Still(picture) => picture.upgrade().map(Media::Still),
-            CachedMedia::Video(controller) => controller.upgrade().map(Media::Video),
+            CachedMedia::Still(still) => still.upgrade().map(Media::still),
+            CachedMedia::Video(video) => video.upgrade().map(Media::video),
         }
     }
 }
@@ -61,7 +62,7 @@ pub(crate) fn glimpse(choice: &Choice) -> Option<Media> {
         .filter(|path| Kind::from_path(path) == Some(Kind::Still))?;
     let thumbnail = Thumbnails::shared()?.made_for(picture)?;
     match pictures::develop(&thumbnail, None, Within::Cover) {
-        Ok(developed) => Some(Media::Still(Arc::new(Picture::from(developed.source())))),
+        Ok(developed) => Some(Media::still(Arc::new(still_of(&developed)))),
         Err(error) => {
             tracing::warn!(
                 "failed to read the thumbnail of {}: {error}",
@@ -74,7 +75,7 @@ pub(crate) fn glimpse(choice: &Choice) -> Option<Media> {
 
 fn themed(covered: Option<(u32, u32)>) -> Media {
     let (width, height) = covered.unwrap_or(UNKNOWN_COVER);
-    Media::Theme(ThemeWallpaper::new(width, height))
+    Media::theme(ThemeWallpaper::new(width, height))
 }
 
 fn load_file(path: &Path, covered: Option<(u32, u32)>) -> Result<Media, String> {
@@ -88,24 +89,32 @@ fn load_file(path: &Path, covered: Option<(u32, u32)>) -> Result<Media, String> 
             return Ok(shared);
         }
         if rikka_media_format::kind(path) != Some(rikka_media_format::Kind::Picture) {
-            let controller = video(path);
-            decoded.push((stamp, CachedMedia::Video(controller.downgrade())));
-            return Ok(Media::Video(controller));
+            let video = Arc::new(Video {
+                controller: video(path),
+                first_frame: FirstFrame {
+                    path: stamp.path.clone(),
+                    modified: stamp.modified,
+                },
+            });
+            decoded.push((stamp, CachedMedia::Video(Arc::downgrade(&video))));
+            return Ok(Media::video(video));
         }
     }
 
-    let picture = Arc::new(decode(path, covered)?);
+    let still = Arc::new(still_of(&pictures::develop(path, covered, Within::Cover)?));
     let mut decoded = DECODED.lock();
     if let Some(shared) = take_shared(&mut decoded, &stamp) {
         return Ok(shared);
     }
-    decoded.push((stamp, CachedMedia::Still(Arc::downgrade(&picture))));
-    Ok(Media::Still(picture))
+    decoded.push((stamp, CachedMedia::Still(Arc::downgrade(&still))));
+    Ok(Media::still(still))
 }
 
-fn decode(path: &Path, covered: Option<(u32, u32)>) -> Result<Picture, String> {
-    let developed = pictures::develop(path, covered, Within::Cover)?;
-    Ok(Picture::from(developed.source()))
+fn still_of(developed: &Developed) -> Still {
+    Still {
+        picture: Picture::from(developed.source()),
+        luminance: Luminance::from_rgba8(developed.width, developed.height, developed.pixels()),
+    }
 }
 
 fn shared_file(path: &Path, covered: Option<(u32, u32)>) -> Option<Media> {
