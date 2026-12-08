@@ -249,6 +249,7 @@ fn feedback(source: &mut Source) -> Feedback {
         stream: source.int(..),
         good: source.bool().then(|| source.int(..NO_FRAME)),
         lost: source.vec(0..=6, |source| source.int(..)),
+        decoding_us: source.int(..),
     }
 }
 

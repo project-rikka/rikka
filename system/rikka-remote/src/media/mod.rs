@@ -6,7 +6,7 @@ mod video;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rikka_remote_link::VideoFrame;
 use rikka_remote_wire::ServerMessage;
@@ -63,8 +63,8 @@ pub(crate) struct StreamInfo {
 pub(crate) struct OutgoingFrame {
     pub(crate) frame: VideoFrame,
     pub(crate) abandons: Option<u32>,
+    pub(crate) supersedes: bool,
     pub(crate) encode: Duration,
-    pub(crate) captured: Instant,
 }
 
 #[derive(Debug)]

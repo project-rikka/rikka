@@ -442,7 +442,7 @@ impl Live {
                 undecoded = self.decode_failures.recv() => {
                     if let Some(undecoded) = undecoded {
                         self.chain.retract(undecoded.stream, undecoded.frame);
-                        self.writer.send(ClientMessage::Keyframe);
+                        self.give_up(undecoded.stream, undecoded.frame);
                     }
                 }
                 changed = self.clipboard_changes.recv() => {
@@ -518,7 +518,7 @@ impl Live {
         }
         if !self.video.has_room() {
             tracing::debug!(frame = frame.frame, "the decoder fell behind");
-            self.writer.send(ClientMessage::Keyframe);
+            self.give_up(frame.stream, frame.frame);
             return;
         }
         self.chain.decoded(&frame);
@@ -538,6 +538,11 @@ impl Live {
         self.send_feedback();
     }
 
+    fn give_up(&mut self, stream: u16, frame: u32) {
+        self.feedback.lost_frame(stream, frame);
+        self.send_feedback();
+    }
+
     fn send_feedback(&mut self) {
         let budget = self
             .connection
@@ -547,6 +552,7 @@ impl Live {
         let report = FrameReport {
             stream: self.stream.unwrap_or_default(),
             good: self.chain.newest_good(),
+            decoding_us: self.video.decoding_us(),
         };
         for feedback in self.feedback.build(report, budget) {
             let mut bytes = Vec::with_capacity(budget);

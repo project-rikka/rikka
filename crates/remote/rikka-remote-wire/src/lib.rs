@@ -19,7 +19,7 @@ pub use types::{
 };
 
 pub const ALPN: &[u8] = b"rikka-remote/1";
-pub const VERSION: u16 = 2;
+pub const VERSION: u16 = 3;
 pub const DEFAULT_PORT: u16 = 47900;
 pub const POSITION_EXTENT: u32 = 1 << 16;
 pub const AUDIO_RATE: u32 = 48_000;

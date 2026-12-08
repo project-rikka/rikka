@@ -94,6 +94,14 @@ impl<T: Paced + Clone> Pacer<T> {
         queued
     }
 
+    pub fn withdraw_video(&mut self) -> usize {
+        let withdrawn = self.video.len();
+        self.video.clear();
+        self.video_bytes = 0;
+        self.queued_per_frame.clear();
+        withdrawn
+    }
+
     pub fn clear(&mut self) {
         self.urgent.clear();
         self.video.clear();

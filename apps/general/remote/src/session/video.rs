@@ -1,7 +1,7 @@
 use std::convert::Infallible;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use rikka_gpu::ash::vk;
 use rikka_picture::{Feed, FeedDevice};
@@ -13,7 +13,8 @@ use tokio::sync::mpsc::UnboundedSender;
 
 const THREAD: &str = "rikka-remote-viewer-picture";
 const DEVICE_PATIENCE: Duration = Duration::from_secs(5);
-const MOST_QUEUED_FRAMES: usize = 4;
+const MOST_QUEUED_FRAMES: usize = 3;
+const DECODING_SMOOTHING: u32 = 8;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum VideoError {
@@ -45,9 +46,30 @@ enum Picture {
     Stop,
 }
 
+#[derive(Debug, Default)]
+struct Load {
+    queued: AtomicUsize,
+    decoding_us: AtomicU32,
+}
+
+impl Load {
+    fn decoded(&self, took: Duration) {
+        let sample = took.as_micros().min(u128::from(u32::MAX)) as u32;
+        let known = self.decoding_us.load(Ordering::Relaxed);
+        let smoothed = match known {
+            0 => sample,
+            known => {
+                let moved = (i64::from(sample) - i64::from(known)) / i64::from(DECODING_SMOOTHING);
+                (i64::from(known) + moved).max(1) as u32
+            }
+        };
+        self.decoding_us.store(smoothed, Ordering::Relaxed);
+    }
+}
+
 pub(crate) struct VideoWorker {
     worker: Worker<CommandSender<Picture>>,
-    queued: Arc<AtomicUsize>,
+    load: Arc<Load>,
 }
 
 impl VideoWorker {
@@ -56,12 +78,12 @@ impl VideoWorker {
         failures: UnboundedSender<Undecoded>,
     ) -> Result<VideoWorker, VideoError> {
         let (pictures, received) = command_channel(|| Picture::Stop)?;
-        let queued = Arc::new(AtomicUsize::new(0));
-        let decoded = Arc::clone(&queued);
+        let load = Arc::new(Load::default());
+        let measured = Arc::clone(&load);
         let worker = Worker::spawn(THREAD, pictures, move || {
-            Ok::<_, Infallible>(move || decode(&feed, &received, &decoded, &failures))
+            Ok::<_, Infallible>(move || decode(&feed, &received, &measured, &failures))
         })?;
-        Ok(VideoWorker { worker, queued })
+        Ok(VideoWorker { worker, load })
     }
 
     pub(crate) fn begin_stream(&self, stream: Stream) {
@@ -69,11 +91,16 @@ impl VideoWorker {
     }
 
     pub(crate) fn has_room(&self) -> bool {
-        self.queued.load(Ordering::Acquire) < MOST_QUEUED_FRAMES
+        self.load.queued.load(Ordering::Acquire) < MOST_QUEUED_FRAMES
+    }
+
+    pub(crate) fn decoding_us(&self) -> u16 {
+        let decoding = self.load.decoding_us.load(Ordering::Relaxed);
+        decoding.min(u32::from(u16::MAX)) as u16
     }
 
     pub(crate) fn push(&self, frame: VideoFrame) {
-        self.queued.fetch_add(1, Ordering::AcqRel);
+        self.load.queued.fetch_add(1, Ordering::AcqRel);
         self.send(Picture::Frame(frame));
     }
 
@@ -113,7 +140,7 @@ pub(crate) fn gpu_codecs(device: Option<&FeedDevice>) -> Vec<Codec> {
 fn decode(
     feed: &Feed,
     pictures: &CommandReceiver<Picture>,
-    queued: &AtomicUsize,
+    load: &Load,
     failures: &UnboundedSender<Undecoded>,
 ) {
     let mut decoding: Option<Decoding> = None;
@@ -134,15 +161,19 @@ fn decode(
                     }
                 }
                 Picture::Frame(frame) => {
-                    queued.fetch_sub(1, Ordering::AcqRel);
+                    load.queued.fetch_sub(1, Ordering::AcqRel);
                     let Some(decoder) = &mut decoding else {
                         continue;
                     };
                     if !shown.decodable(&frame) {
                         continue;
                     }
+                    let started = Instant::now();
                     match show(feed, decoder, &frame) {
-                        Ok(()) => shown.decoded(&frame),
+                        Ok(()) => {
+                            load.decoded(started.elapsed());
+                            shown.decoded(&frame);
+                        }
                         Err(error) => {
                             tracing::warn!(frame = frame.frame, "cannot decode a frame: {error}");
                             let failed = Undecoded {

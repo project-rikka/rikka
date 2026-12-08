@@ -12,6 +12,7 @@ const LONGEST_RANGE: u32 = 1 << 15;
 pub struct FrameReport {
     pub stream: u16,
     pub good: Option<u32>,
+    pub decoding_us: u16,
 }
 
 #[derive(Debug)]
@@ -90,6 +91,7 @@ impl FeedbackBuilder {
                 stream: report.stream,
                 good: report.good,
                 lost: lost.clone(),
+                decoding_us: report.decoding_us,
             });
         }
         if feedbacks.is_empty() {
@@ -100,6 +102,7 @@ impl FeedbackBuilder {
                 stream: report.stream,
                 good: report.good,
                 lost,
+                decoding_us: report.decoding_us,
             });
         }
         feedbacks

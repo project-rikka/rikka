@@ -28,6 +28,7 @@ rikka_binary(
         "//crates/session/rikka-settings",
         "//crates/session/rikka-virtual-input",
         "//system/rikka-remote/crates/remote-access",
+        "//system/rikka-remote/crates/remote-quality",
         "@crates//:bytes",
         "@crates//:futures-util",
         "@crates//:getrandom",

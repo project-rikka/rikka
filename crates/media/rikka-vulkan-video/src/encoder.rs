@@ -22,6 +22,9 @@ const STATUS_COMPLETE: i32 = 1;
 const STATUS_OVERFLOW: i32 = -1_000_299_000;
 const SPARE_BITSTREAM: u64 = 1 << 20;
 const HEAVY_PIXEL_RATE: u64 = 2560 * 1440 * 60;
+const QP_PER_OCTAVE: f64 = 6.0;
+const SMALLEST_RAISE: u8 = 2;
+const MOST_RETRIES: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rate {
@@ -56,6 +59,7 @@ pub enum Quality {
 pub struct Request {
     reference: Option<u32>,
     quality: Quality,
+    limit: Option<usize>,
 }
 
 impl Request {
@@ -64,6 +68,7 @@ impl Request {
         Request {
             reference: None,
             quality: Quality::Rate,
+            limit: None,
         }
     }
 
@@ -71,7 +76,7 @@ impl Request {
     pub fn predicted(reference: u32) -> Request {
         Request {
             reference: Some(reference),
-            quality: Quality::Rate,
+            ..Request::intra()
         }
     }
 
@@ -82,6 +87,14 @@ impl Request {
             ..self
         }
     }
+
+    #[must_use]
+    pub fn at_most(self, bytes: usize) -> Request {
+        Request {
+            limit: Some(bytes.max(1)),
+            ..self
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -89,6 +102,7 @@ pub struct Encoded {
     pub frame: u32,
     pub reference: u32,
     pub intra: bool,
+    pub qp: Option<u8>,
     pub data: Vec<u8>,
     pub took: Duration,
 }
@@ -100,6 +114,7 @@ impl std::fmt::Debug for Encoded {
             .field("frame", &self.frame)
             .field("reference", &self.reference)
             .field("intra", &self.intra)
+            .field("qp", &self.qp)
             .field("bytes", &self.data.len())
             .field("took", &self.took)
             .finish()
@@ -146,6 +161,7 @@ impl EncoderBuilder<'_> {
 struct Applied {
     mode: vk::VideoEncodeRateControlModeFlagsKHR,
     rate: Rate,
+    frame_rate: u32,
 }
 
 pub struct Encoder {
@@ -419,8 +435,19 @@ impl Encoder {
         self.ring.holds(frame)
     }
 
+    #[must_use]
+    pub fn constant_quality(&self) -> bool {
+        self.capabilities
+            .rate_modes
+            .contains(vk::VideoEncodeRateControlModeFlagsKHR::DISABLED)
+    }
+
     pub fn import(&self, spec: &DmabufSpec<'_>) -> Result<Imported> {
         Ok(self.converter.import(spec)?)
+    }
+
+    pub fn set_frame_rate(&mut self, frame_rate: u32) {
+        self.frame_rate = frame_rate.max(1);
     }
 
     pub fn set_rate(&mut self, rate: Rate) {
@@ -429,19 +456,13 @@ impl Encoder {
 
     pub fn encode(&mut self, source: &Imported, request: Request) -> Result<Encoded> {
         let started = Instant::now();
-        let qp = match request.quality {
-            Quality::Constant(qp)
-                if self
-                    .capabilities
-                    .rate_modes
-                    .contains(vk::VideoEncodeRateControlModeFlagsKHR::DISABLED) =>
-            {
-                let (lowest, highest) = self.capabilities.qp_range();
-                Some(i32::from(qp).clamp(lowest, highest))
-            }
+        let (lowest_qp, highest_qp) = self.capabilities.qp_range();
+        let clamp = |qp: u8| i32::from(qp).clamp(lowest_qp, highest_qp) as u8;
+        let mut constant = match request.quality {
+            Quality::Constant(qp) if self.constant_quality() => Some(clamp(qp)),
             _ => None,
         };
-        let plan = self.ring.plan(request.reference, qp)?;
+        let mut plan = self.ring.plan(request.reference, constant.map(i32::from))?;
         self.timeline_value += 1;
         let target = Target {
             image: self.input.image,
@@ -453,18 +474,39 @@ impl Encoder {
             target.written(),
             (self.picture.width, self.picture.height),
         )?;
-        let wanted = match qp {
-            Some(_) => Applied {
-                mode: vk::VideoEncodeRateControlModeFlagsKHR::DISABLED,
-                rate: self.rate,
+        let wanted = Applied {
+            mode: match constant {
+                Some(_) => vk::VideoEncodeRateControlModeFlagsKHR::DISABLED,
+                None => self.rated_mode,
             },
-            None => Applied {
-                mode: self.rated_mode,
-                rate: self.rate,
-            },
+            rate: self.rate,
+            frame_rate: self.frame_rate,
         };
-        self.record(&plan, wanted)?;
-        self.submit()?;
+        let mut attempt = 0;
+        loop {
+            self.record(&plan, wanted, attempt > 0)?;
+            self.submit()?;
+            self.applied = Some(wanted);
+            self.references_ready = true;
+            let written = self.read_bitstream()?.len();
+            let raised = match (request.limit, constant) {
+                (Some(limit), Some(qp))
+                    if written > limit && attempt < MOST_RETRIES && i32::from(qp) < highest_qp =>
+                {
+                    let octaves = (written as f64 / limit as f64).log2();
+                    let raise = ((QP_PER_OCTAVE * octaves).ceil() as u8).max(SMALLEST_RAISE);
+                    Some(clamp(qp.saturating_add(raise)))
+                }
+                _ => None,
+            };
+            let Some(raised) = raised else {
+                break;
+            };
+            tracing::trace!(written, ?request.limit, raised, "re-encoding a picture above its budget");
+            constant = Some(raised);
+            plan.qp = Some(i32::from(raised));
+            attempt += 1;
+        }
         let bytes = self.read_bitstream()?;
         let mut data = Vec::with_capacity(bytes.len() + self.session.header.len());
         if plan.intra {
@@ -472,8 +514,6 @@ impl Encoder {
         }
         rikka_annexb::append_without_filler(bytes, nal_syntax(self.codec), &mut data);
         let frame = self.ring.commit(&plan);
-        self.applied = Some(wanted);
-        self.references_ready = true;
         let reference = match plan.reference {
             Some(reference) => frame - plan.order + reference.order,
             None => frame,
@@ -482,6 +522,7 @@ impl Encoder {
             frame,
             reference,
             intra: plan.intra,
+            qp: constant,
             data,
             took: started.elapsed(),
         })
@@ -524,7 +565,7 @@ impl Encoder {
             vk::VideoEncodeRateControlLayerInfoKHR::default()
                 .average_bitrate(rate.bitrate.max(1))
                 .max_bitrate(rate.bitrate.max(1))
-                .frame_rate_numerator(self.frame_rate)
+                .frame_rate_numerator(applied.frame_rate)
                 .frame_rate_denominator(1),
         );
         layer.p_next = codec.layer();
@@ -545,7 +586,7 @@ impl Encoder {
         }
     }
 
-    fn record(&mut self, plan: &Plan, wanted: Applied) -> Result<()> {
+    fn record(&mut self, plan: &Plan, wanted: Applied, again: bool) -> Result<()> {
         let device = &self.device.device;
         let command = self.command;
         unsafe {
@@ -562,7 +603,10 @@ impl Encoder {
                 .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
                 .dst_stage_mask(vk::PipelineStageFlags2::VIDEO_ENCODE_KHR)
                 .dst_access_mask(vk::AccessFlags2::VIDEO_ENCODE_READ_KHR)
-                .old_layout(vk::ImageLayout::GENERAL)
+                .old_layout(match again {
+                    true => vk::ImageLayout::VIDEO_ENCODE_SRC_KHR,
+                    false => vk::ImageLayout::GENERAL,
+                })
                 .new_layout(vk::ImageLayout::VIDEO_ENCODE_SRC_KHR)
                 .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)

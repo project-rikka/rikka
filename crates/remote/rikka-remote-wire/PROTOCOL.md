@@ -1,4 +1,4 @@
-# Rikka Remote Protocol, version 2
+# Rikka Remote Protocol, version 3
 
 A client shows and drives one desktop session of a Rikka machine. This document is the
 whole wire contract; any client that follows it interoperates with `rikka-remote`.
@@ -38,7 +38,7 @@ Client to server:
 | `0x02` | SignIn | `u8 method`; method 0: `str password`, `bool remember`; method 1: `bytes token` |
 | `0x03` | Start | `Viewport`, `u8 count`, `count × Decoder`, `u8 flags` (bit 0: send sound) |
 | `0x04` | Viewport | `Viewport` |
-| `0x05` | Keyframe | — |
+| `0x05` | Keyframe | — (the person asked for a fresh picture) |
 | `0x06` | PointerLock | `bool locked` |
 | `0x07` | Clipboard | `str mime`, `bytes data` |
 | `0x08` | Ping | `u64 id` |
@@ -210,6 +210,11 @@ Frames it cannot decode are never shown: the client keeps the last good picture 
 the server sends a frame predicting from a frame the client reported good, or an intra
 frame. A refinement frame improves the picture already shown.
 
+A client never asks for an intra frame to repair its own decoding. A frame it received
+but could not decode, or dropped because its decoder had fallen behind, it reports as
+lost in Feedback, and the server repairs the picture from the newest good frame. The
+server lowers its frame rate until the client's reported decoding time fits.
+
 ### Audio
 
 `u8 type`, `u32 seq`, `u32 timestamp` (48 kHz samples), `u8 flags`. With flags bit 0
@@ -249,6 +254,7 @@ when a frame is lost.
 | 4 | `good`, the newest frame of `stream` the client decoded (`0xFFFFFFFF` for none) |
 | 1 | `lost` count |
 | 4 × lost | frames of `stream` the client gave up on |
+| 2 | `decoding_us`, the client's recent average time to decode and show one frame, saturating at 65535 (0 while unknown) |
 
 Consecutive feedbacks cover consecutive ranges. A lost frame is reported in three
 consecutive feedbacks. The server ignores frame reports about another stream than the

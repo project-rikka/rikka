@@ -6,6 +6,7 @@ use std::net::{Ipv6Addr, SocketAddr, SocketAddrV6};
 use std::sync::Arc;
 use std::time::Duration;
 
+use quinn::congestion::BbrConfig;
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use quinn::{Endpoint, EndpointConfig, IdleTimeout, TransportConfig, VarInt};
 use rikka_remote_wire::{ALPN, HEADER_BYTES, Header};
@@ -79,6 +80,7 @@ pub fn client_config(trust: &Trust) -> Result<quinn::ClientConfig, LinkError> {
     let mut config = quinn::ClientConfig::new(Arc::new(crypto));
     let mut transport = transport()?;
     transport
+        .congestion_controller_factory(Arc::new(BbrConfig::default()))
         .keep_alive_interval(Some(KEEP_ALIVE))
         .max_concurrent_bidi_streams(VarInt::from_u32(0))
         .max_concurrent_uni_streams(VarInt::from_u32(0));

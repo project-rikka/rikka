@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use crate::acked::Acked;
 use crate::aimd::Aimd;
+use crate::alr::Alr;
 use crate::history::{Acknowledgement, Arrival, History, Sent};
 use crate::inter_arrival::InterArrival;
 use crate::limits::Limits;
@@ -16,10 +17,15 @@ const PROBE_SUCCESS: f64 = 0.7;
 const PROBE_PATIENCE: Duration = Duration::from_secs(1);
 const PROBE_SPAN: Duration = Duration::from_millis(15);
 const MOST_PROBE_PACKETS: usize = 100;
-const LIMITED_SHARE: f64 = 0.5;
 const LIMITED_FOR: Duration = Duration::from_secs(1);
 const PROBE_EVERY: Duration = Duration::from_secs(5);
 const SENT_WINDOW: Duration = Duration::from_millis(500);
+const PEAK_SPAN: Duration = Duration::from_secs(5);
+const LARGE_DROP: f64 = 0.66;
+const RECOVERY_SHARE: f64 = 0.85;
+const DROP_MEMORY: Duration = Duration::from_secs(30);
+const RECENTLY_LIMITED: Duration = Duration::from_secs(3);
+const DROP_PROBE_EVERY: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Update {
@@ -37,6 +43,12 @@ enum Planner {
     Idle { last: Option<Instant> },
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Mark {
+    rate: f64,
+    at: Instant,
+}
+
 #[derive(Debug)]
 pub struct Congestion {
     limits: Limits,
@@ -50,7 +62,12 @@ pub struct Congestion {
     planner: Planner,
     next_probe: u32,
     sent: VecDeque<(Instant, usize)>,
-    limited_since: Option<Instant>,
+    sent_bytes: usize,
+    alr: Alr,
+    peak: Option<Mark>,
+    dropped_from: Option<Mark>,
+    drop_probed: Option<Instant>,
+    requested: Option<f64>,
     usage: Usage,
     target: f64,
 }
@@ -71,7 +88,12 @@ impl Congestion {
             planner: Planner::Start,
             next_probe: 0,
             sent: VecDeque::new(),
-            limited_since: None,
+            sent_bytes: 0,
+            alr: Alr::default(),
+            peak: None,
+            dropped_from: None,
+            drop_probed: None,
+            requested: None,
             usage: Usage::Normal,
             target: rates.start,
         }
@@ -83,6 +105,8 @@ impl Congestion {
         self.aimd.set_limits(rates.lowest, rates.highest);
         self.loss.set_limits(limits);
         self.target = self.aimd.rate().min(self.loss.rate());
+        self.peak = None;
+        self.dropped_from = None;
     }
 
     #[must_use]
@@ -97,13 +121,15 @@ impl Congestion {
 
     pub fn sent(&mut self, packet: Sent) {
         self.history.sent(packet);
-        self.sent.push_back((packet.at, packet.bytes));
-        while self
-            .sent
-            .front()
-            .is_some_and(|(at, _)| packet.at.saturating_duration_since(*at) > SENT_WINDOW)
+        if packet.probe.is_none() {
+            self.sent.push_back((packet.at, packet.bytes));
+            self.sent_bytes += packet.bytes;
+        }
+        while let Some((at, bytes)) = self.sent.front().copied()
+            && packet.at.saturating_duration_since(at) > SENT_WINDOW
         {
             self.sent.pop_front();
+            self.sent_bytes -= bytes;
         }
     }
 
@@ -116,6 +142,7 @@ impl Congestion {
     where
         I: IntoIterator<Item = Arrival>,
     {
+        self.observe_demand(now);
         let results = self.history.acknowledge(acknowledgement);
         for result in &results {
             let Some(arrival) = result.arrival_us else {
@@ -127,7 +154,9 @@ impl Congestion {
             }
         }
         let acked = self.acked.rate();
-        let delay = self.aimd.update(self.usage, acked, now, rtt);
+        let delay = self
+            .aimd
+            .update(self.usage, acked, self.alr.is_limited(), now, rtt);
         let loss = self.loss.update(
             results.iter().map(|result| result.arrival_us.is_none()),
             acked,
@@ -138,6 +167,7 @@ impl Congestion {
         if let Some(probed) = self.probes.add(&results) {
             self.probed(probed, now);
         }
+        self.watch_drops(now);
         Update {
             target_bps: self.target as u64,
             acked_bps: acked.map(|rate| rate as u64),
@@ -147,30 +177,29 @@ impl Congestion {
     }
 
     pub fn probe(&mut self, now: Instant, packet_bytes: usize) -> Option<ProbeCluster> {
+        self.observe_demand(now);
         let rates = self.limits.rates();
-        let limited = self.sending_rate(now) < LIMITED_SHARE * self.target;
-        self.limited_since = match limited {
-            true => Some(self.limited_since.unwrap_or(now)),
-            false => None,
-        };
-        let rate = match self.planner {
-            Planner::Start => Some(FIRST_PROBE * rates.start),
-            Planner::Next { rate } => Some(rate),
-            Planner::Waiting { since, .. } => {
-                if now.saturating_duration_since(since) > PROBE_PATIENCE {
-                    self.planner = Planner::Idle { last: Some(since) };
-                }
-                None
+        if let Planner::Waiting { since, .. } = self.planner {
+            if now.saturating_duration_since(since) <= PROBE_PATIENCE {
+                return None;
             }
-            Planner::Idle { last } => {
+            self.planner = Planner::Idle { last: Some(since) };
+        }
+        let rate = match (self.requested.take(), self.planner) {
+            (Some(rate), _) => rate,
+            (None, Planner::Start) => FIRST_PROBE * rates.start,
+            (None, Planner::Next { rate }) => rate,
+            (None, Planner::Waiting { .. }) => return None,
+            (None, Planner::Idle { last }) => {
                 let due =
                     last.is_none_or(|last| now.saturating_duration_since(last) >= PROBE_EVERY);
-                let quiet = self
-                    .limited_since
-                    .is_some_and(|since| now.saturating_duration_since(since) >= LIMITED_FOR);
-                (due && quiet && self.target < rates.highest).then_some(NEXT_PROBE * self.target)
+                let quiet = self.alr.limited_for(now) >= LIMITED_FOR;
+                if !(due && quiet && self.target < rates.highest) {
+                    return None;
+                }
+                NEXT_PROBE * self.target
             }
-        }?;
+        };
         let rate = rate.min(rates.highest);
         if rate <= self.target {
             self.planner = Planner::Idle { last: Some(now) };
@@ -188,6 +217,70 @@ impl Congestion {
         };
         self.probes.planned(cluster);
         Some(cluster)
+    }
+
+    fn observe_demand(&mut self, now: Instant) {
+        let sending = self.sending_rate(now);
+        if self.alr.leaves(sending, self.target, now) {
+            self.recover_after_limit(now);
+        }
+    }
+
+    fn recover_after_limit(&mut self, now: Instant) {
+        let Some(dropped) = self.dropped_from else {
+            return;
+        };
+        if now.saturating_duration_since(dropped.at) <= DROP_MEMORY
+            && self.target < LARGE_DROP * dropped.rate
+        {
+            self.request(RECOVERY_SHARE * dropped.rate, now);
+        }
+    }
+
+    fn watch_drops(&mut self, now: Instant) {
+        let peak = match self.peak {
+            Some(peak)
+                if peak.rate > self.target
+                    && now.saturating_duration_since(peak.at) <= PEAK_SPAN =>
+            {
+                peak
+            }
+            _ => Mark {
+                rate: self.target,
+                at: now,
+            },
+        };
+        self.peak = Some(peak);
+        if self.target < LARGE_DROP * peak.rate
+            && self
+                .dropped_from
+                .is_none_or(|dropped| dropped.rate < peak.rate)
+        {
+            self.dropped_from = Some(Mark {
+                rate: peak.rate,
+                at: now,
+            });
+        }
+        let Some(dropped) = self.dropped_from else {
+            return;
+        };
+        if self.target >= RECOVERY_SHARE * dropped.rate
+            || now.saturating_duration_since(dropped.at) > DROP_MEMORY
+        {
+            self.dropped_from = None;
+            return;
+        }
+        let rested = self
+            .drop_probed
+            .is_none_or(|probed| now.saturating_duration_since(probed) >= DROP_PROBE_EVERY);
+        if rested && self.alr.recently(now, RECENTLY_LIMITED) {
+            self.request(RECOVERY_SHARE * dropped.rate, now);
+        }
+    }
+
+    fn request(&mut self, rate: f64, now: Instant) {
+        self.requested = Some(self.requested.map_or(rate, |known| known.max(rate)));
+        self.drop_probed = Some(now);
     }
 
     fn probed(&mut self, estimate: f64, now: Instant) {
@@ -212,7 +305,6 @@ impl Congestion {
             return 0.0;
         };
         let span = now.saturating_duration_since(*first).max(SENT_WINDOW / 4);
-        let bytes: usize = self.sent.iter().map(|(_, bytes)| bytes).sum();
-        bytes as f64 * 8.0 / span.as_secs_f64()
+        self.sent_bytes as f64 * 8.0 / span.as_secs_f64()
     }
 }
