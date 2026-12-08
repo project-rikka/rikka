@@ -1,9 +1,10 @@
 use desk_layout::Size;
-use rikka_ui::{Element, Space, Styled, TextStyled};
+use rikka_ui::{Element, Styled, Text, TextStyled};
 use rikka_widgets::{column, spacer};
 
 use crate::widgets::card::padded;
 use crate::widgets::clock::Reading;
+use crate::widgets::kit::LINE;
 
 const SMALL: Digits = Digits::new(46.0, 38.0, 16.0);
 const MEDIUM: Digits = Digits::new(64.0, 56.0, 24.0);
@@ -38,59 +39,22 @@ impl Digits {
 #[must_use]
 pub(crate) fn view(reading: &Reading, size: Size) -> Element {
     match size {
-        Size::Small => small(reading),
-        Size::Medium => medium(reading),
-        Size::Large => large(reading, LARGE, None),
-        Size::ExtraLarge => large(reading, HERO, Some(HERO_DATE)),
+        Size::Small => face(reading, SMALL, Text::label),
+        Size::Medium => face(reading, MEDIUM, Text::label),
+        Size::Large => face(reading, LARGE, Text::subheading),
+        Size::ExtraLarge => face(reading, HERO, |date| date.text_size(HERO_DATE)),
     }
 }
 
-fn small(reading: &Reading) -> Element {
+fn face(reading: &Reading, digits: Digits, date: impl FnOnce(Text) -> Text) -> Element {
     padded(
         column! {
-            reading.media_header().trailing(reading.week());
-            spacer().grow(1.0);
-            SMALL.drawn(reading);
-            reading.date_line();
-            spacer().grow(1.0);
-            reading.day_ruler(false);
-        }
-        .fill(),
-    )
-}
-
-fn medium(reading: &Reading) -> Element {
-    let media_header = reading.kicker_or(reading.week_and_day());
-    padded(
-        column! {
-            media_header;
-            spacer().grow(1.0);
-            MEDIUM.drawn(reading);
-            reading.long_date_with(|dated| dated.label());
-            spacer().grow(1.0);
-            reading.day_ruler(false);
-        }
-        .gap(Space::HAIR)
-        .fill(),
-    )
-}
-
-fn large(reading: &Reading, digits: Digits, date: Option<f32>) -> Element {
-    let media_header = reading.kicker_or(reading.week_and_day());
-    let dated = reading.long_date_with(|dated| match date {
-        Some(size) => dated.subheading().text_size(size),
-        None => dated.subheading(),
-    });
-    padded(
-        column! {
-            media_header;
+            reading.eyebrow();
             spacer().grow(1.0);
             digits.drawn(reading);
-            dated;
-            spacer().grow(1.0);
-            reading.day_ruler(true);
+            reading.date(date);
         }
-        .gap(Space::TIGHT)
+        .gap(LINE)
         .fill(),
     )
 }

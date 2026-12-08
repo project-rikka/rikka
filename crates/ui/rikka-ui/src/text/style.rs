@@ -1,4 +1,4 @@
-use rikka_text::{Align as TextAlign, Family, FontStyle, Weight, Wrap};
+use rikka_text::{Align as TextAlign, Family, FontStyle, Numerals, Weight, Wrap};
 use rikka_theme::Theme;
 use rikka_types::Color;
 
@@ -76,6 +76,8 @@ pub struct TextStyle {
     pub weight: Option<Weight>,
     pub slant: Option<FontStyle>,
     pub family: Option<Family>,
+    pub numerals: Option<Numerals>,
+    pub tracking: Option<f32>,
     pub align: Option<TextAlign>,
     pub wrap: Option<Wrap>,
     pub line_height: Option<f32>,
@@ -99,7 +101,8 @@ impl TextStyle {
     }
 
     pub fn run_in(&self, content: impl Into<std::sync::Arc<str>>, env: &Env) -> TextRun {
-        let mut run = TextRun::new(content, self.font_size(env));
+        let size = self.font_size(env);
+        let mut run = TextRun::new(content, size);
         if let Some(line_height) = self.line_height {
             run.line_height = line_height;
         }
@@ -111,6 +114,12 @@ impl TextStyle {
         }
         if let Some(slant) = self.slant {
             run.style = slant;
+        }
+        if let Some(numerals) = self.numerals {
+            run.numerals = numerals;
+        }
+        if let Some(em) = self.tracking {
+            run.letter_spacing = em * size;
         }
         if let Some(wrap) = self.wrap {
             run.wrap = wrap;
@@ -231,6 +240,18 @@ pub trait TextStyled: Sized {
     #[must_use]
     fn family(mut self, family: Family) -> Self {
         self.text_style_mut().family = Some(family);
+        self
+    }
+
+    #[must_use]
+    fn tabular(mut self) -> Self {
+        self.text_style_mut().numerals = Some(Numerals::Tabular);
+        self
+    }
+
+    #[must_use]
+    fn tracking(mut self, em: f32) -> Self {
+        self.text_style_mut().tracking = Some(em);
         self
     }
 

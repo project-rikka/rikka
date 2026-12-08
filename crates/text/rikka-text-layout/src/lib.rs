@@ -16,4 +16,4 @@ pub use rikka_text_catalog::{FaceId, Family, FontStyle, Weight, Width};
 pub use rikka_text_font::Synthesis;
 pub use rikka_text_unicode::{Level, WordRule};
 pub use shaping::{Paragraph, ShapedParagraph};
-pub use style::{Caps, StyleSpan, TextStyle};
+pub use style::{Caps, Numerals, StyleSpan, TextStyle};

@@ -10,7 +10,7 @@ use crate::fonts::ellipsis_glyphs::EllipsisGlyphs;
 use crate::fonts::language::shaping_language;
 use crate::fonts::location::LocationId;
 use crate::fonts::script_equivalence::ScriptEquivalence;
-use crate::style::Caps;
+use crate::style::Features;
 
 const SPACE: u32 = ' ' as u32;
 const CAPITAL: char = 'H';
@@ -115,7 +115,7 @@ impl FaceInstance {
         }
     }
 
-    pub(crate) fn plan(&self, script: Script, rtl: bool, caps: Caps) -> ShapePlan {
+    pub(crate) fn plan(&self, script: Script, rtl: bool, features: Features) -> ShapePlan {
         let direction = if rtl {
             Direction::RightToLeft
         } else {
@@ -124,7 +124,7 @@ impl FaceInstance {
         let properties = SegmentProperties::new(script)
             .with_direction(direction)
             .with_language(shaping_language());
-        self.shaping.plan(&properties, caps.features())
+        self.shaping.plan(&properties, &features.enabled())
     }
 
     pub(crate) fn shapes_equivalently(
@@ -132,14 +132,14 @@ impl FaceInstance {
         first: Script,
         second: Script,
         rtl: bool,
-        caps: Caps,
+        features: Features,
     ) -> bool {
         first == second
             || self
                 .equivalence
-                .get_or_insert((first, second, rtl, caps), || {
-                    self.plan(first, rtl, caps)
-                        .is_equivalent(&self.plan(second, rtl, caps))
+                .get_or_insert((first, second, rtl, features), || {
+                    self.plan(first, rtl, features)
+                        .is_equivalent(&self.plan(second, rtl, features))
                 })
     }
 

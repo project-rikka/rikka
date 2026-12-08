@@ -23,34 +23,22 @@ enum Reuse {
 
 #[must_use]
 pub fn layout(shape: TextShape<'_>, width: Option<f32>) -> Arc<TextLayout> {
-    layout_with(shape, width, 0.0, Reuse::Compatible)
-}
-
-pub(crate) fn layout_spaced(
-    shape: TextShape<'_>,
-    letter_spacing: f32,
-    width: Option<f32>,
-) -> Arc<TextLayout> {
-    layout_with(shape, width, letter_spacing, Reuse::Compatible)
+    layout_with(shape, width, Reuse::Compatible)
 }
 
 #[must_use]
 pub fn layout_approx(shape: TextShape<'_>, width: Option<f32>) -> Arc<TextLayout> {
-    layout_with(shape, width, 0.0, Reuse::Nearest)
+    layout_with(shape, width, Reuse::Nearest)
 }
 
 #[must_use]
 pub fn recent_layout(shape: TextShape<'_>, width: Option<f32>) -> Option<Arc<TextLayout>> {
-    let (key, request) = layout_key(&shape, width, 0.0);
+    let (key, request) = layout_key(&shape, width);
     recall(front_key(key, width), &shape, &request)
 }
 
-fn layout_key(
-    shape: &TextShape<'_>,
-    width: Option<f32>,
-    letter_spacing: f32,
-) -> (u64, LayoutRequest) {
-    let request = shape.layout_request(width, letter_spacing);
+fn layout_key(shape: &TextShape<'_>, width: Option<f32>) -> (u64, LayoutRequest) {
+    let request = shape.layout_request(width);
     (request.digest(shape.shape_digest()), request)
 }
 
@@ -137,13 +125,8 @@ fn store(key: u64, shape: &TextShape<'_>, layout: &Arc<TextLayout>) {
     front::keep(front_key(key, layout.width()), layout);
 }
 
-fn layout_with(
-    shape: TextShape<'_>,
-    width: Option<f32>,
-    letter_spacing: f32,
-    reuse: Reuse,
-) -> Arc<TextLayout> {
-    let (key, request) = layout_key(&shape, width, letter_spacing);
+fn layout_with(shape: TextShape<'_>, width: Option<f32>, reuse: Reuse) -> Arc<TextLayout> {
+    let (key, request) = layout_key(&shape, width);
     if let Some(found) = lookup(key, &shape, &request, reuse) {
         return found;
     }

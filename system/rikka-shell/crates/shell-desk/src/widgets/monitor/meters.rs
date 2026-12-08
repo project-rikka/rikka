@@ -30,6 +30,14 @@ impl MeterReading {
     }
 
     #[must_use]
+    pub(super) fn headline(&self) -> Label {
+        match self.meter {
+            Meter::Network => self.brief(),
+            Meter::Cpu | Meter::Memory | Meter::Gpu | Meter::Disk => self.shown.clone(),
+        }
+    }
+
+    #[must_use]
     pub(crate) fn trace(&self) -> Trace {
         match self.meter {
             Meter::Cpu => Trace::Cpu,

@@ -2,9 +2,9 @@ use rikka_sync::RwLock;
 
 use rikka_text_unicode::Script;
 
-use crate::style::Caps;
+use crate::style::Features;
 
-type Pair = (Script, Script, bool, Caps);
+type Pair = (Script, Script, bool, Features);
 
 #[derive(Debug, Default)]
 pub(crate) struct ScriptEquivalence {

@@ -1,4 +1,4 @@
-use rikka_text_layout::{Caps, Paragraph, TextStyle, Wrap};
+use rikka_text_layout::{Caps, Numerals, Paragraph, TextStyle, Wrap};
 
 use crate::support::{family, layout_text, params, shape, wrapped};
 
@@ -27,6 +27,29 @@ fn caps_select_the_font_features_through_line_breaks() {
         ids(Caps::Small, Some(60.0)),
         small,
         "wrapped rows keep them"
+    );
+}
+
+#[test]
+fn tabular_numerals_give_every_digit_one_advance() {
+    let advances = |numerals: Numerals| -> Vec<f32> {
+        Paragraph::new("1170", &TextStyle::new(["Inter"]).numerals(numerals))
+            .shape()
+            .layout(&params())
+            .all_glyphs()
+            .iter()
+            .map(|glyph| glyph.advance)
+            .collect()
+    };
+    let normal = advances(Numerals::Normal);
+    assert_ne!(
+        normal[0], normal[3],
+        "Inter's default digits are proportional"
+    );
+    let tabular = advances(Numerals::Tabular);
+    assert!(
+        tabular.iter().all(|advance| *advance == tabular[0]),
+        "tabular digits share one advance: {tabular:?}"
     );
 }
 

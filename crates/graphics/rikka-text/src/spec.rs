@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use rikka_text_layout::{Align, Family, FontStyle, Weight, Wrap};
+use rikka_text_layout::{Align, Family, FontStyle, Numerals, Weight, Wrap};
 
-use crate::layouts::layout_spaced;
+use crate::layouts::layout;
 use crate::shaping::TextShape;
 use crate::span::{TextSpan, no_spans};
 use crate::text::Text;
@@ -102,15 +102,17 @@ impl TextSpec {
             family: &self.family,
             weight: self.weight,
             style: self.style,
+            numerals: Numerals::Normal,
             wrap: self.wrap,
             align: self.align,
             tab_width: self.tab_width,
             ellipsize: self.ellipsize,
+            letter_spacing: self.letter_spacing,
         }
     }
 
     #[must_use]
     pub fn layout(&self, width: Option<f32>) -> Arc<TextLayout> {
-        layout_spaced(self.as_shape(), self.letter_spacing, width)
+        layout(self.as_shape(), width)
     }
 }

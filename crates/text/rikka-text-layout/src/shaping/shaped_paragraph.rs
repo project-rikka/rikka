@@ -7,7 +7,7 @@ use crate::fonts::{EmMetrics, FaceInstance};
 use crate::shaping::columns::GlyphColumns;
 use crate::shaping::run::{Run, RunStyle};
 use crate::shaping::segments::Segment;
-use crate::style::Caps;
+use crate::style::Features;
 
 #[derive(Clone)]
 pub struct ShapedParagraph(pub(crate) Arc<Shaped>);
@@ -17,7 +17,7 @@ pub(crate) struct Shaped {
     pub(crate) text: Box<str>,
     pub(crate) base_level: Level,
     pub(crate) tab_width: u16,
-    pub(crate) caps: Caps,
+    pub(crate) features: Features,
     pub(crate) faces: Box<[Arc<FaceInstance>]>,
     pub(crate) styles: Box<[RunStyle]>,
     pub(crate) runs: Box<[Run]>,

@@ -5,21 +5,17 @@ mod zone;
 
 use desk_layout::{Clock, Face, Size};
 use jiff::{Timestamp, Zoned};
-use rikka_ui::{
-    Align, Counting, Element, Inset, Label, Length, Styled, Text, TextStyled, View, palette, tr,
-};
+use rikka_ui::{Align, Counting, Element, Inset, Label, Styled, Text, TextStyled, View, palette};
 use rikka_widgets::row;
 use shell_feeds::{NameLength, dates, weekday};
 use shell_kit::{Period, WallClock};
 use zone::Resolved;
 pub(crate) use zone::{Offset, city, offset};
 
-use crate::widgets::kit::{Header, display, header, rolled};
-use crate::widgets::paint::{Ruler, ruler};
+use crate::widgets::kit::{Eyebrow, display, eyebrow, rolled};
 use crate::widgets::sources::Sources;
 
 const DESCENT: f32 = 0.2;
-const SECONDS_OF_DAY: f32 = 86_400.0;
 
 pub(crate) struct Reading {
     wall: WallClock,
@@ -62,54 +58,15 @@ impl Reading {
         }
     }
 
-    fn media_header(&self) -> Header {
-        header(None, self.headline())
-    }
-
-    fn kicker_or(&self, at_home: Label) -> Header {
-        self.media_header()
-            .trailing(self.resolved.relative(self.at).unwrap_or(at_home))
-    }
-
-    fn week(&self) -> Label {
-        dates::week(self.zoned.date())
-    }
-
-    fn week_and_day(&self) -> Label {
-        tr!(
-            "shell.desk.widget.clock.week-day",
-            week = self.zoned.date().iso_week_date().week(),
-            day = self.zoned.date().day_of_year(),
-        )
+    fn eyebrow(&self) -> Eyebrow {
+        eyebrow(self.headline()).accent()
     }
 
     fn footnote(&self) -> Label {
         match self.resolved.relative(self.at) {
             Some(relative) => relative,
-            None => dates::long_date(self.zoned.date()),
-        }
-    }
-
-    fn dateline(&self) -> Label {
-        match self.resolved.city() {
-            Some(_) => self.footnote(),
             None => dates::day_month(self.zoned.date()),
         }
-    }
-
-    fn through_day(&self) -> f32 {
-        let seconds = i32::from(self.zoned.hour()) * 3600
-            + i32::from(self.zoned.minute()) * 60
-            + i32::from(self.zoned.second());
-        seconds as f32 / SECONDS_OF_DAY
-    }
-
-    fn day_ruler(&self, labelled: bool) -> Element {
-        ruler(self.through_day())
-            .labelled(labelled)
-            .height(Length::px(Ruler::height(labelled)))
-            .fill_width()
-            .build()
     }
 
     fn time(&self, size: f32, seconds: f32) -> Element {
@@ -128,13 +85,7 @@ impl Reading {
         .build()
     }
 
-    fn date_line(&self) -> Element {
-        rolled(self.dateline(), |line| line.label().muted().no_wrap())
-    }
-
-    fn long_date_with(&self, style: impl FnOnce(Text) -> Text) -> Element {
-        rolled(dates::long_date(self.zoned.date()), |date| {
-            style(date.muted().no_wrap())
-        })
+    fn date(&self, style: impl FnOnce(Text) -> Text) -> Element {
+        rolled(self.footnote(), |date| style(date.muted().no_wrap()))
     }
 }

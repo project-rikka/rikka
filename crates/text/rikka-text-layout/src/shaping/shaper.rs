@@ -13,7 +13,7 @@ use crate::shaping::run::{Run, RunStyle};
 use crate::shaping::segments::{Segment, segments};
 use crate::shaping::shape_run::{Context, RunRequest, shape_run};
 use crate::shaping::shaped_paragraph::{Shaped, ShapedParagraph};
-use crate::style::{Caps, StyleSpan};
+use crate::style::{Features, StyleSpan};
 
 #[derive(Default)]
 struct Scratch {
@@ -30,7 +30,7 @@ struct Scratch {
     runs: Vec<Run>,
     segments: Vec<Segment>,
     equivalences: Vec<((u16, Script, Script, bool), bool)>,
-    caps: Caps,
+    features: Features,
 }
 
 thread_local! {
@@ -47,7 +47,7 @@ pub(crate) fn shape(paragraph: &Paragraph<'_>) -> ShapedParagraph {
 impl Scratch {
     fn shape(&mut self, paragraph: &Paragraph<'_>) -> Shaped {
         let text = paragraph.text;
-        self.caps = paragraph.style.caps;
+        self.features = paragraph.style.features;
         self.resolve_styles(paragraph);
         self.bidi.analyze(text, BaseDirection::Auto);
         let base_level = self
@@ -105,7 +105,7 @@ impl Scratch {
             text: text.into(),
             base_level,
             tab_width: paragraph.tab_width,
-            caps: self.caps,
+            features: self.features,
             faces: self.faces.as_slice().into(),
             styles: self.styles.as_slice().into(),
             runs: self.runs.as_slice().into(),
@@ -182,7 +182,7 @@ impl Scratch {
             first.script,
             next.script,
             key.3,
-            self.caps,
+            self.features,
         );
         self.equivalences.push((key, equivalences));
         equivalences
@@ -224,7 +224,7 @@ impl Scratch {
                 script: first.script,
                 rtl: first.level.is_rtl(),
                 context: Context::FULL,
-                caps: self.caps,
+                features: self.features,
             },
             &mut self.glyphs,
         );

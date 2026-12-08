@@ -1,14 +1,16 @@
-use rikka_types::{Color, Point, Rect};
+use std::f32::consts::PI;
+
+use rikka_types::{Color, Gradient, Point, Rect};
 use rikka_ui::{Element, Layout, PaintCtx, Quad, Style, Styled, View, Widget, motion};
 
 const LINE: f32 = 1.5;
-const AREA_ALPHA: f32 = 0.16;
+const AREA_ALPHA: f32 = 0.28;
 const LEAST: f32 = 0.02;
-const BASELINE: f32 = 1.0;
-const BASELINE_ALPHA: f32 = 0.18;
-const DOT: f32 = 5.0;
 const GRID_ALPHA: f32 = 0.06;
 const FRAME: f32 = 1.0;
+const BASELINE: f32 = 1.0;
+const STEP: f32 = 2.0;
+const MOST_PIECES: f32 = 240.0;
 const FLOW: &str = "flow";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -109,7 +111,6 @@ pub struct Sparkline {
     grid: Option<Grid>,
     rolling: Option<u64>,
     filled: bool,
-    dots: bool,
     framed: bool,
     style: Style,
 }
@@ -123,7 +124,6 @@ pub fn sparkline(values: impl IntoIterator<Item = f32>, room: usize, color: Colo
         grid: None,
         rolling: None,
         filled: true,
-        dots: false,
         framed: false,
         style: Style::default(),
     }
@@ -160,11 +160,6 @@ impl Sparkline {
         self
     }
 
-    pub fn dots(mut self) -> Self {
-        self.dots = true;
-        self
-    }
-
     pub fn framed(mut self) -> Self {
         self.framed = true;
         self
@@ -198,26 +193,17 @@ impl Sparkline {
         lag
     }
 
-    fn points(
+    fn curve(
         &self,
         ctx: &mut PaintCtx<'_>,
         plot: Rect,
         run: Run<'_>,
         series: Series,
         lag: f32,
-    ) -> Vec<Point> {
+    ) -> Monotone {
         let Run { departed, shown } = run;
-        let (inset, pitch, start) = match self.dots {
-            true => {
-                let pitch = plot.width() / self.room as f32;
-                (DOT / 2.0, pitch, plot.x() + pitch / 2.0)
-            }
-            false => {
-                let inset = LINE / 2.0;
-                let pitch = (plot.width() - inset * 2.0) / (self.room - 1) as f32;
-                (inset, pitch, plot.x() + inset)
-            }
-        };
+        let inset = LINE / 2.0;
+        let pitch = (plot.width() - inset * 2.0) / (self.room - 1) as f32;
         let first = self.room.saturating_sub(shown.len()) as f32 + lag;
         let leftmost = first - departed.len() as f32;
         let reach = plot.height() - inset * 2.0;
@@ -227,15 +213,16 @@ impl Sparkline {
                 .enumerate()
                 .map(|(index, value)| ctx.animate_curve((series, index), *value, motion::GLIDE)),
         );
-        heights
+        let knots = heights
             .enumerate()
             .map(|(slot, height)| {
                 Point::new(
-                    start + pitch * (leftmost + slot as f32),
+                    plot.x() + inset + pitch * (leftmost + slot as f32),
                     plot.max_y() - inset - reach * height.max(LEAST),
                 )
             })
-            .collect()
+            .collect();
+        Monotone::through(knots)
     }
 
     fn paint_grid(&self, ctx: &mut PaintCtx<'_>, plot: Rect, grid: Grid) {
@@ -250,30 +237,42 @@ impl Sparkline {
         }
     }
 
-    fn paint_area(ctx: &mut PaintCtx<'_>, plot: Rect, points: &[Point], color: Color) {
-        let pitch = match points {
-            [first, second, ..] => second.x - first.x,
-            _ => return,
+    fn paint_area(ctx: &mut PaintCtx<'_>, plot: Rect, curve: &Monotone, color: Color) {
+        let Some((start, end)) = curve.extent() else {
+            return;
         };
-        let area = color.scale_alpha(AREA_ALPHA);
-        for point in points {
-            let left = (point.x - pitch / 2.0).max(plot.x());
-            let right = (point.x + pitch / 2.0).min(plot.max_x());
-            ctx.draw_quad(
-                Quad::new(Rect::new(
-                    left,
-                    point.y,
-                    right - left,
-                    plot.max_y() - point.y,
-                ))
-                .fill(area),
-            );
+        let (start, end) = (start.max(plot.x()), end.min(plot.max_x()));
+        let pitch = ctx.snap(plot.width() / MOST_PIECES).max(1.0 / ctx.scale());
+        let grid = ctx.snap_rect(plot).x();
+        let first = ((start - grid) / pitch).floor() as i32;
+        let last = ((end - grid) / pitch).ceil() as i32;
+        let clear = color.scale_alpha(0.0);
+        let mut tracer = curve.tracer();
+        for column in first..last {
+            let left = grid + column as f32 * pitch;
+            let top = tracer.y_at(left + pitch / 2.0);
+            let depth = plot.max_y() - top;
+            if depth > 0.0 {
+                let strength = AREA_ALPHA * depth / plot.height();
+                ctx.draw_quad(
+                    Quad::new(Rect::new(left, top, pitch, depth)).fill(Gradient::linear(
+                        PI,
+                        color.scale_alpha(strength),
+                        clear,
+                    )),
+                );
+            }
         }
     }
 
-    fn paint_line(ctx: &mut PaintCtx<'_>, points: &[Point], color: Color) {
-        for pair in points.windows(2) {
-            ctx.draw_segment(pair[0], pair[1], LINE, color);
+    fn paint_line(ctx: &mut PaintCtx<'_>, plot: Rect, curve: &Monotone, color: Color) {
+        let mut samples = curve.samples((plot.width() / MOST_PIECES).max(STEP));
+        let Some(mut from) = samples.next() else {
+            return;
+        };
+        for to in samples {
+            ctx.draw_segment(from, to, LINE, color);
+            from = to;
         }
     }
 }
@@ -300,19 +299,11 @@ impl Widget for Sparkline {
                 );
                 bounds.inflate(-FRAME)
             }
-            false => {
-                ctx.draw_quad(
-                    Quad::new(Rect::new(
-                        bounds.x(),
-                        bounds.max_y() - BASELINE,
-                        bounds.width(),
-                        BASELINE,
-                    ))
-                    .fill(self.color.scale_alpha(BASELINE_ALPHA)),
-                );
-                bounds
-            }
+            false => bounds,
         };
+        if plot.width() <= LINE || plot.height() <= LINE {
+            return;
+        }
         if let Some(grid) = self.grid {
             self.paint_grid(ctx, plot, grid);
         }
@@ -329,19 +320,14 @@ impl Widget for Sparkline {
         };
         ctx.clipped(plot, |ctx| {
             if let Some(color) = self.under.as_ref().map(|under| under.color) {
-                let points = self.points(ctx, plot, under, Series::Under, lag);
-                Self::paint_line(ctx, &points, color);
+                let curve = self.curve(ctx, plot, under, Series::Under, lag);
+                Self::paint_line(ctx, plot, &curve, color);
             }
-            let points = self.points(ctx, plot, main, Series::Main, lag);
+            let curve = self.curve(ctx, plot, main, Series::Main, lag);
             if self.filled {
-                Self::paint_area(ctx, plot, &points, self.color);
+                Self::paint_area(ctx, plot, &curve, self.color);
             }
-            Self::paint_line(ctx, &points, self.color);
-            if self.dots {
-                for point in &points {
-                    ctx.draw_circle(*point, DOT, self.color);
-                }
-            }
+            Self::paint_line(ctx, plot, &curve, self.color);
         });
     }
 
@@ -353,10 +339,88 @@ impl Widget for Sparkline {
             && self.grid == other.grid
             && self.rolling == other.rolling
             && self.filled == other.filled
-            && self.dots == other.dots
             && self.framed == other.framed
             && self.style == other.style
     }
+}
+
+struct Monotone {
+    knots: Vec<Point>,
+    tangents: Vec<f32>,
+}
+
+impl Monotone {
+    fn through(knots: Vec<Point>) -> Monotone {
+        let secants: Vec<f32> = knots
+            .windows(2)
+            .map(|pair| (pair[1].y - pair[0].y) / (pair[1].x - pair[0].x))
+            .collect();
+        let tangents = (0..knots.len())
+            .map(|index| match (index.checked_sub(1), secants.get(index)) {
+                (Some(before), Some(after)) => steffen(secants[before], *after),
+                (Some(before), None) => secants[before],
+                (None, Some(after)) => *after,
+                (None, None) => 0.0,
+            })
+            .collect();
+        Monotone { knots, tangents }
+    }
+
+    fn extent(&self) -> Option<(f32, f32)> {
+        match self.knots.as_slice() {
+            [first, .., last] => Some((first.x, last.x)),
+            _ => None,
+        }
+    }
+
+    fn tracer(&self) -> Tracer<'_> {
+        Tracer {
+            curve: self,
+            segment: 0,
+        }
+    }
+
+    fn samples(&self, step: f32) -> impl Iterator<Item = Point> + '_ {
+        self.extent().into_iter().flat_map(move |(start, end)| {
+            let count = ((end - start) / step).ceil() as usize;
+            let mut tracer = self.tracer();
+            (0..=count).map(move |index| {
+                let x = (start + step * index as f32).min(end);
+                Point::new(x, tracer.y_at(x))
+            })
+        })
+    }
+}
+
+struct Tracer<'a> {
+    curve: &'a Monotone,
+    segment: usize,
+}
+
+impl Tracer<'_> {
+    fn y_at(&mut self, x: f32) -> f32 {
+        let Monotone { knots, tangents } = self.curve;
+        while self.segment + 2 < knots.len() && knots[self.segment + 1].x <= x {
+            self.segment += 1;
+        }
+        let at = self.segment;
+        let (left, right) = (knots[at], knots[at + 1]);
+        let width = right.x - left.x;
+        let t = ((x - left.x) / width).clamp(0.0, 1.0);
+        let (t2, t3) = (t * t, t * t * t);
+        (2.0 * t3 - 3.0 * t2 + 1.0) * left.y
+            + (t3 - 2.0 * t2 + t) * width * tangents[at]
+            + (3.0 * t2 - 2.0 * t3) * right.y
+            + (t3 - t2) * width * tangents[at + 1]
+    }
+}
+
+fn steffen(before: f32, after: f32) -> f32 {
+    if before * after <= 0.0 {
+        return 0.0;
+    }
+    let mean = (before + after) / 2.0;
+    before.signum() * before.abs().min(after.abs()).min(mean.abs() / 2.0) * 2.0
 }
 
 impl Styled for Sparkline {

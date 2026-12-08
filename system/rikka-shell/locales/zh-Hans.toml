@@ -483,14 +483,11 @@ relative = "{day} {shift}"
 hours = "{sign}{hours}小时"
 hours-minutes = "{sign}{hours}小时{minutes}分"
 unknown-zone = "未知时区"
-week = "第{week}周"
-week-day = "第{week}周 · 第{day}天"
 
 [shell.desk.widget.calendar]
 name = "日历"
 
 [shell.desk.widget.date]
-long = "{month}月{day}日 {weekday}"
 day-month = "{month}月{day}日"
 month = "{month}月"
 month-year = "{year}年{month}月"

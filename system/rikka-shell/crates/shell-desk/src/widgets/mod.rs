@@ -11,7 +11,6 @@ mod monitor;
 mod needs;
 mod note;
 mod options;
-mod paint;
 mod photos;
 mod power;
 mod quiet;

@@ -483,14 +483,11 @@ relative = "{day}, {shift}"
 hours = "{sign}{hours} h"
 hours-minutes = "{sign}{hours} h {minutes} min"
 unknown-zone = "Unknown time zone"
-week = "W{week}"
-week-day = "W{week} · Day {day}"
 
 [shell.desk.widget.calendar]
 name = "Calendar"
 
 [shell.desk.widget.date]
-long = "{weekday} {day} {month, plural, =1 {January} =2 {February} =3 {March} =4 {April} =5 {May} =6 {June} =7 {July} =8 {August} =9 {September} =10 {October} =11 {November} =12 {December} other {}}"
 day-month = "{day} {month, plural, =1 {January} =2 {February} =3 {March} =4 {April} =5 {May} =6 {June} =7 {July} =8 {August} =9 {September} =10 {October} =11 {November} =12 {December} other {}}"
 month = "{month, plural, =1 {January} =2 {February} =3 {March} =4 {April} =5 {May} =6 {June} =7 {July} =8 {August} =9 {September} =10 {October} =11 {November} =12 {December} other {}}"
 month-year = "{month, plural, =1 {January} =2 {February} =3 {March} =4 {April} =5 {May} =6 {June} =7 {July} =8 {August} =9 {September} =10 {October} =11 {November} =12 {December} other {}} {year}"

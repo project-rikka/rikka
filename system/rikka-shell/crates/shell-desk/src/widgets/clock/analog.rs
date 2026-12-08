@@ -1,19 +1,20 @@
 use desk_layout::Size;
 use rikka_ui::{
-    Align, Element, Justify, Space, Styled, TextAlign, TextStyled, View, palette, text,
+    Align, Element, Justify, Space, Styled, Text, TextAlign, TextStyled, View, palette, text,
 };
 use rikka_widgets::{column, container, row, spacer};
 
 use crate::widgets::card::padded;
 use crate::widgets::clock::Reading;
 use crate::widgets::clock::dial::dial;
+use crate::widgets::kit::LINE;
 
-const SMALL: f32 = 128.0;
-const SMALL_AWAY: f32 = 106.0;
-const MEDIUM: f32 = 128.0;
+const SMALL: f32 = 120.0;
+const SMALL_AWAY: f32 = 100.0;
+const MEDIUM: f32 = 120.0;
 const MEDIUM_TIME: f32 = 36.0;
 const LARGE: f32 = 248.0;
-const HERO: f32 = 292.0;
+const HERO: f32 = 284.0;
 const HERO_TIME: f32 = 88.0;
 
 #[must_use]
@@ -60,30 +61,26 @@ fn small(reading: &Reading) -> Element {
 
 fn beside(reading: &Reading, diameter: f32, time: f32) -> Element {
     let big = diameter >= HERO;
-    let media_header = reading.kicker_or(reading.week());
-    let dated = reading.long_date_with(|dated| match big {
-        true => dated.subheading(),
-        false => dated.label(),
-    });
     padded(
         row! {
             face(reading, diameter);
             column! {
-                media_header;
+                reading.eyebrow();
                 spacer().grow(1.0);
                 reading.time(time, 0.0);
-                dated;
-                spacer().grow(1.0);
-                reading.day_ruler(big);
+                reading.date(match big {
+                    true => Text::subheading,
+                    false => Text::label,
+                });
             }
-            .gap(Space::TIGHT)
+            .gap(LINE)
             .grow(1.0)
             .min_width(0.0)
             .fill_height();
         }
         .gap(match big {
             true => Space::WIDE,
-            false => Space::NORMAL,
+            false => Space::ROOMY,
         })
         .align_items(Align::Center)
         .fill(),
@@ -93,10 +90,10 @@ fn beside(reading: &Reading, diameter: f32, time: f32) -> Element {
 fn large(reading: &Reading) -> Element {
     padded(
         column! {
-            reading.media_header().trailing(reading.dateline());
+            reading.eyebrow().trailing(reading.footnote());
             container(face(reading, LARGE)).center().grow(1.0).fill_width();
         }
-        .gap(Space::TIGHT)
+        .gap(Space::SNUG)
         .fill(),
     )
 }

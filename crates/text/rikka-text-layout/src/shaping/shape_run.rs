@@ -7,7 +7,7 @@ use rikka_text_unicode::Script;
 use crate::fonts::FaceInstance;
 use crate::shaping::classify::{INVISIBLE, classify};
 use crate::shaping::columns::{GlyphColumns, flag};
-use crate::style::Caps;
+use crate::style::Features;
 
 thread_local! {
     static BUFFER: RefCell<Buffer> = RefCell::new(Buffer::new());
@@ -34,7 +34,7 @@ pub(crate) struct RunRequest<'a> {
     pub(crate) script: Script,
     pub(crate) rtl: bool,
     pub(crate) context: Context,
-    pub(crate) caps: Caps,
+    pub(crate) features: Features,
 }
 
 pub(crate) fn shape_run(request: &RunRequest<'_>, out: &mut GlyphColumns) {
@@ -49,7 +49,7 @@ fn shape_with(request: &RunRequest<'_>, buffer: &mut Buffer, out: &mut GlyphColu
         script,
         rtl,
         context,
-        caps,
+        features,
     } = *request;
     buffer.clear();
     buffer.push_str(&text[range.clone()], range.start as u32);
@@ -67,7 +67,7 @@ fn shape_with(request: &RunRequest<'_>, buffer: &mut Buffer, out: &mut GlyphColu
         flags |= BufferFlags::END_OF_TEXT;
     }
     buffer.set_flags(flags);
-    face.plan(script, rtl, caps).shape(buffer);
+    face.plan(script, rtl, features).shape(buffer);
     let infos = buffer.glyph_infos();
     let positions = buffer.glyph_positions();
     let first = out.len();

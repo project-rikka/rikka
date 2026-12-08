@@ -14,18 +14,15 @@ use shell_feeds::marks::span;
 use shell_feeds::{percent, symbols};
 
 use crate::widgets::card::padded;
-use crate::widgets::kit::{CONTENT, Header, LINE, counted, header, monospaced, rolled};
-use crate::widgets::paint::segments;
+use crate::widgets::kit::{CONTENT, Eyebrow, LINE, counted, eyebrow, rolled};
 use crate::widgets::power::charges::{Charges, PowerDevice};
 use crate::widgets::power::labels::{condition, named};
 use crate::widgets::quiet::quiet;
 use crate::widgets::sources::Sources;
 
 const SMALL_PERCENT: f32 = 44.0;
-const SMALL_CELLS: usize = 10;
 const MEDIUM_PERCENT: f32 = 52.0;
-const MEDIUM_CELLS: usize = 20;
-const CELL_HEIGHT: f32 = 12.0;
+const CHARGE_HEIGHT: f32 = 6.0;
 const BOLT: f32 = 14.0;
 const SYMBOL: f32 = 16.0;
 const LEVEL: f32 = 64.0;
@@ -95,12 +92,19 @@ fn tint(cell: &Cell) -> Color {
     }
 }
 
-fn media_header(cell: &Cell) -> Header {
+fn named_eyebrow(cell: &Cell) -> Eyebrow {
     let symbol = match cell.charging {
         true => MaterialSymbol::BOLT,
         false => cell.symbol,
     };
-    header(Some(symbol), cell.name.clone()).tint(tint(cell))
+    eyebrow(cell.name.clone()).symbol(symbol).tint(tint(cell))
+}
+
+fn charge(cell: &Cell) -> Element {
+    span(0.0, cell.charge, tint(cell))
+        .height(Length::px(CHARGE_HEIGHT))
+        .fill_width()
+        .build()
 }
 
 fn status_label(cell: &Cell, charges: &Charges) -> Option<Label> {
@@ -115,14 +119,12 @@ fn status_label(cell: &Cell, charges: &Charges) -> Option<Label> {
 fn small(cell: &Cell, charges: &Charges) -> Element {
     padded(
         column! {
-            media_header(cell);
+            named_eyebrow(cell);
             spacer().grow(1.0);
             counted(&percent(cell.charge), cell.charge, SMALL_PERCENT);
             status_label(cell, charges).map(|shown_text| rolled(shown_text, |status| status.caption().muted().no_wrap()));
             spacer().grow(1.0);
-            segments(cell.charge, SMALL_CELLS, tint(cell))
-                .height(Length::px(CELL_HEIGHT))
-                .fill_width();
+            charge(cell);
         }
         .gap(LINE)
         .fill(),
@@ -136,13 +138,13 @@ fn alone(cell: &Cell, main: &Reading, charges: &Charges) -> Element {
             watts = format!("{watts:.1}").as_str()
         )
     });
-    let media_header = match drawing {
-        Some(drawing) => media_header(cell).trailing(drawing),
-        None => media_header(cell),
+    let heading = match drawing {
+        Some(drawing) => named_eyebrow(cell).trailing(drawing),
+        None => named_eyebrow(cell),
     };
     padded(
         column! {
-            media_header;
+            heading;
             spacer().grow(1.0);
             row! {
                 counted(&percent(cell.charge), cell.charge, MEDIUM_PERCENT);
@@ -160,9 +162,7 @@ fn alone(cell: &Cell, main: &Reading, charges: &Charges) -> Element {
             .align_items(Align::End)
             .fill_width();
             spacer().grow(1.0);
-            segments(cell.charge, MEDIUM_CELLS, tint(cell))
-                .height(Length::px(CELL_HEIGHT))
-                .fill_width();
+            charge(cell);
         }
         .gap(LINE)
         .fill(),
@@ -190,7 +190,8 @@ fn listed(cells: &[Cell]) -> Element {
                 .width(Length::px(LEVEL))
                 .height(Length::px(LEVEL_HEIGHT));
             rolled(percent(cell.charge), |shown| {
-                monospaced(shown)
+                shown
+                    .tabular()
                     .label()
                     .align(TextAlign::End)
                     .no_wrap()
@@ -205,13 +206,10 @@ fn listed(cells: &[Cell]) -> Element {
     });
     padded(
         column! {
-            header(
-                Some(MaterialSymbol::BATTERY_FULL),
-                tr!("shell.desk.widget.power.name"),
-            );
+            eyebrow(tr!("shell.desk.widget.power.name"));
             column_of(rows).grow(1.0).fill_width();
         }
-        .gap(Space::TIGHT)
+        .gap(Space::SNUG)
         .fill(),
     )
 }

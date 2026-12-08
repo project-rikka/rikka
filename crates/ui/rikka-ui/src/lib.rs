@@ -82,7 +82,7 @@ pub use rikka_text::TextSpan;
 pub use rikka_i18n as i18n;
 pub use rikka_i18n::{Args, I18n, Locale, args, tr};
 
-pub use rikka_text::{Align as TextAlign, Family, FontStyle, Weight, Wrap};
+pub use rikka_text::{Align as TextAlign, Family, FontStyle, Numerals, Weight, Wrap};
 
 pub use rikka_theme::Corner;
 

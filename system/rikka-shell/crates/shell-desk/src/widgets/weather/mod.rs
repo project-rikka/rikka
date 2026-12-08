@@ -4,7 +4,7 @@ mod hours;
 mod parts;
 
 use desk_layout::{Size, Weather};
-use rikka_ui::{Align, Element, MaterialSymbol, Space, Styled, motion, tr};
+use rikka_ui::{Align, Element, Justify, MaterialSymbol, Space, Styled, motion, tr};
 use rikka_weather::{Spot, State, WeatherError};
 use rikka_widgets::{column, row, spacer};
 use shell_kit::Period;
@@ -13,23 +13,17 @@ use crate::widgets::card::padded;
 use crate::widgets::kit::{CONTENT, LINE};
 use crate::widgets::quiet::quiet;
 use crate::widgets::sources::Sources;
-use crate::widgets::weather::hours::{Chart, hours};
+use crate::widgets::weather::hours::hours;
 use crate::widgets::weather::parts::{WeatherView, credit};
 
 const SMALL_DEGREES: f32 = 44.0;
 const SMALL_SKY: f32 = 30.0;
 const MEDIUM_DEGREES: f32 = 44.0;
 const MEDIUM_SIDE: f32 = 104.0;
+const MEDIUM_HOURS: usize = 5;
 const LARGE_DEGREES: f32 = 52.0;
 const LARGE_SKY: f32 = 36.0;
-const MEDIUM_CHART: Chart = Chart {
-    hours: 6,
-    trend: 26.0,
-};
-const LARGE_CHART: Chart = Chart {
-    hours: 8,
-    trend: 16.0,
-};
+const LARGE_HOURS: usize = 7;
 const LARGE_DAYS: usize = 5;
 
 #[must_use]
@@ -90,10 +84,9 @@ fn small(forecast_view: &WeatherView<'_>) -> Element {
             }
             .align_items(Align::Center)
             .fill_width();
+            spacer().grow(1.0);
             forecast_view.condition();
             forecast_view.range();
-            spacer().grow(1.0);
-            credit(true);
         }
         .gap(LINE)
         .fill(),
@@ -106,21 +99,20 @@ fn medium(forecast_view: &WeatherView<'_>) -> Element {
             column! {
                 forecast_view.place();
                 forecast_view.temperature(MEDIUM_DEGREES);
+                spacer().grow(1.0);
                 forecast_view.condition();
                 forecast_view.range();
-                spacer().grow(1.0);
-                credit(true);
             }
             .gap(LINE)
             .width(MEDIUM_SIDE)
             .fill_height();
-            column! { hours(forecast_view, MEDIUM_CHART) }
-                .justify(rikka_ui::Justify::Center)
+            column! { hours(forecast_view, MEDIUM_HOURS) }
+                .justify(Justify::Center)
                 .grow(1.0)
                 .min_width(0.0)
                 .fill_height();
         }
-        .gap(Space::NORMAL)
+        .gap(Space::ROOMY)
         .fill(),
     )
 }
@@ -148,11 +140,11 @@ fn large(forecast_view: &WeatherView<'_>, air: bool) -> Element {
             .gap(Space::SNUG)
             .align_items(Align::Center)
             .fill_width();
-            hours(forecast_view, LARGE_CHART);
+            hours(forecast_view, LARGE_HOURS);
             days::days(forecast_view, LARGE_DAYS).grow(1.0);
-            credit(false);
+            credit();
         }
-        .gap(Space::TIGHT)
+        .gap(Space::SNUG)
         .fill(),
     )
 }
