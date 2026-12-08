@@ -53,16 +53,6 @@ Installs fastfetch, which shows RikkaOS and Rikka's picture. A personal
 The module also names the system RikkaOS (`system.nixos.distroName` and
 `distroId`, in `/etc/os-release` and the boot menu); set those options to change it.
 
-## `rikka.terminal.prompt.enable`
-
-Gives bash, zsh and fish in Rikka's Terminal the Rikka starship prompt. A personal
-`~/.config/starship.toml` replaces the preset, and enabling `programs.starship`
-hands the prompt to that module everywhere.
-
-- **Type:** boolean
-- **Default:** `true`
-- **Example:** `false`
-
 ## `rikka.configuration.flake`
 
 The flake this system is built from. Rikka's Settings, Packages and system updates

@@ -53,16 +53,6 @@ RikkaOS と Rikka の絵を表示する fastfetch をインストールします
 このモジュールはシステムの名前を RikkaOS にします (`/etc/os-release` と起動メニューの
 `system.nixos.distroName` と `distroId`)。変えるにはそれらのオプションを設定します。
 
-## `rikka.terminal.prompt.enable`
-
-Rikka の Terminal で動く bash、zsh、fish に Rikka の starship プロンプトを使います。
-個人の `~/.config/starship.toml` があればプリセットの代わりにそれを使い、
-`programs.starship` を有効にするとプロンプトはどこでもそのモジュールに任されます。
-
-- **型:** 真偽値
-- **既定値:** `true`
-- **例:** `false`
-
 ## `rikka.configuration.flake`
 
 このシステムをビルドする flake。Rikka の設定アプリ、Packages アプリ、システムの更新は
