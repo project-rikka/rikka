@@ -30,5 +30,5 @@ pub use ops::{compress, extract, extract_with, list};
 pub use password::Password;
 pub use progress::{CancelToken, Flow, Progress};
 pub use reader::{Archive, EntrySink};
-pub use stream::StreamCompression;
+pub use stream::{EncoderStream, StreamCompression};
 pub use writer::{ArchiveWriter, CreateOptions};

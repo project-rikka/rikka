@@ -1,11 +1,17 @@
+use std::time::Duration;
+
 use files_convert::{ModelFormat, MovieFormat, Quality, Scale, SoundFormat, Target};
 use files_core::ViewMode;
-use files_drives::Volume;
+use files_drives::{Content, Disk, Volume};
+use files_format::{FileSystem, KIB, LabelError, MIB};
+use files_media::{Image, Layout, Method, Outcome, Phase as MediaPhase, Status};
 use files_places::{Group, Place, PlaceIcon};
 use files_vfs::Error;
 use rikka_app::prelude::*;
 use rikka_file_operations::{Action, Kind, Phase, Progress, TaskKind};
-use rikka_format::format_bytes;
+use rikka_format::{format_bytes, format_duration};
+
+use crate::media::{Blocker, Page, Run};
 
 pub(crate) fn view_mode(mode: ViewMode) -> Label {
     match mode {
@@ -137,6 +143,13 @@ pub(crate) fn volume(volume: &Volume) -> String {
     if let Some(label) = &volume.label {
         return label.clone();
     }
+    if volume.content == Content::Unformatted {
+        return tr!(
+            "files.places.unformatted",
+            size = &format_bytes(volume.size)
+        )
+        .to_string();
+    }
     if volume.is_root {
         return tr!("files.places.system").to_string();
     }
@@ -174,8 +187,264 @@ pub(crate) fn device(error: &files_drives::Error) -> String {
         Refusal::AlreadyMounted => tr!("files.device.already-mounted").to_string(),
         Refusal::NotMounted => tr!("files.device.not-mounted").to_string(),
         Refusal::WrongPassphrase => tr!("files.device.wrong-passphrase").to_string(),
+        Refusal::Gone => tr!("files.device.gone").to_string(),
+        Refusal::System => tr!("files.device.system").to_string(),
+        Refusal::Unrecognized => tr!("files.device.unrecognized").to_string(),
+        Refusal::Open { message, .. } => tr!("files.device.open", message = message).to_string(),
         Refusal::Refused { message } => tr!("files.device.refused", message = message).to_string(),
     }
+}
+
+pub(crate) fn disk(disk: &Disk) -> String {
+    match &disk.name {
+        Some(name) => name.clone(),
+        None => tr!("files.places.drive", size = &format_bytes(disk.size)).to_string(),
+    }
+}
+
+pub(crate) fn disk_detail(disk: &Disk) -> String {
+    tr!(
+        "files.media.disk-detail",
+        size = &format_bytes(disk.size),
+        device = &disk.device.display().to_string(),
+    )
+    .to_string()
+}
+
+pub(crate) fn disk_summary(disk: &Disk) -> String {
+    tr!(
+        "files.media.disk-summary",
+        name = &self::disk(disk),
+        size = &format_bytes(disk.size),
+        device = &disk.device.display().to_string(),
+    )
+    .to_string()
+}
+
+pub(crate) fn backup_name(disk: &Disk) -> String {
+    let stem = disk.label.clone().unwrap_or_else(|| self::disk(disk));
+    let name = format!("{stem}.{}", files_media::BackupFormat::Zstd.extension());
+    rikka_format::safe_file_name(&name).unwrap_or(name)
+}
+
+pub(crate) fn too_small_to_format() -> String {
+    tr!("files.format.too-small").to_string()
+}
+
+pub(crate) fn label_error(error: &LabelError) -> String {
+    match error {
+        LabelError::TooLong { limit } => tr!("files.format.label-too-long", limit = *limit),
+        LabelError::Forbidden(character) => tr!(
+            "files.format.label-forbidden",
+            character = &character.to_string()
+        ),
+    }
+    .to_string()
+}
+
+pub(crate) fn filesystem_offer(filesystem: FileSystem, missing: bool) -> Label {
+    match missing {
+        true => tr!("files.format.offer-missing", name = filesystem.name()),
+        false => Label::from(filesystem.name()),
+    }
+}
+
+pub(crate) fn cluster(bytes: u32) -> String {
+    let bytes = u64::from(bytes);
+    match bytes {
+        bytes if bytes < KIB => tr!("files.format.cluster-bytes", count = bytes),
+        bytes if bytes < MIB => tr!("files.format.cluster-kib", count = bytes / KIB),
+        bytes => tr!("files.format.cluster-mib", count = bytes / MIB),
+    }
+    .to_string()
+}
+
+pub(crate) fn default_cluster(bytes: Option<u32>) -> String {
+    match bytes {
+        Some(bytes) => tr!("files.format.cluster-default-sized", size = &cluster(bytes)),
+        None => tr!("files.format.cluster-default"),
+    }
+    .to_string()
+}
+
+pub(crate) fn format_summary(filesystem: FileSystem, label: &str, quick: bool) -> String {
+    let label = match label.is_empty() {
+        true => tr!("files.format.label-none").to_string(),
+        false => label.to_owned(),
+    };
+    tr!(
+        match quick {
+            true => "files.format.summary-quick",
+            false => "files.format.summary-full",
+        },
+        filesystem = filesystem.name(),
+        label = &label,
+    )
+    .to_string()
+}
+
+pub(crate) fn image_detail(image: &Image) -> String {
+    let kind = tr!(match (image.layout, image.method()) {
+        (Layout::Iso { .. }, Method::Extract) => "files.media.kind-uefi-iso",
+        (Layout::Partitioned, _)
+            if image
+                .path
+                .file_name()
+                .is_some_and(|name| files_media::is_disc_image(&name.to_string_lossy())) =>
+        {
+            "files.media.kind-hybrid-iso"
+        }
+        (Layout::Iso { .. }, Method::Raw) => "files.media.kind-iso",
+        _ => "files.media.kind-disk",
+    });
+    let label = image.label.as_deref().unwrap_or_default();
+    match (image.compression, label.is_empty()) {
+        (Some(_), _) => tr!(
+            "files.media.image-compressed",
+            size = &format_bytes(image.size),
+            kind = &kind.to_string(),
+        ),
+        (None, true) => tr!(
+            "files.media.image-detail",
+            size = &format_bytes(image.size),
+            kind = &kind.to_string(),
+        ),
+        (None, false) => tr!(
+            "files.media.image-labelled",
+            size = &format_bytes(image.size),
+            kind = &kind.to_string(),
+            label = label,
+        ),
+    }
+    .to_string()
+}
+
+pub(crate) fn blocker(blocker: Blocker) -> Label {
+    match blocker {
+        Blocker::TooSmall => tr!("files.media.too-small"),
+        Blocker::ReadOnly => tr!("files.media.read-only"),
+        Blocker::Busy => tr!("files.media.busy"),
+        Blocker::HoldsTarget => tr!("files.media.holds-target"),
+    }
+}
+
+pub(crate) fn chooser_failure(reason: &str) -> String {
+    tr!("files.media.chooser-failed", reason = reason).to_string()
+}
+
+pub(crate) fn media_failure(error: &files_media::Error) -> String {
+    use files_media::Error as Failure;
+    match error {
+        Failure::Drive(error) => device(error),
+        Failure::Read(reason) => tr!("files.media.error.read", reason = reason).to_string(),
+        Failure::Write(reason) => tr!("files.media.error.write", reason = reason).to_string(),
+        Failure::ReadBack(reason) => {
+            tr!("files.media.error.read-back", reason = reason).to_string()
+        }
+        Failure::Output(reason) => tr!("files.media.error.output", reason = reason).to_string(),
+        Failure::TooLarge { image, capacity } => tr!(
+            "files.media.error.too-large",
+            image = &format_bytes(*image),
+            capacity = &format_bytes(*capacity),
+        )
+        .to_string(),
+        Failure::Mismatch { offset } => tr!(
+            "files.media.error.mismatch",
+            offset = &format_bytes(*offset),
+        )
+        .to_string(),
+        Failure::FileMismatch { name } => {
+            tr!("files.media.error.file-mismatch", name = name).to_string()
+        }
+        Failure::NoBootLoader => tr!("files.media.error.no-loader").to_string(),
+        Failure::TooLargeForFat32 { name } => {
+            tr!("files.media.error.too-large-file", name = name).to_string()
+        }
+        Failure::Unsplittable { name, reason } => tr!(
+            "files.media.error.unsplittable",
+            name = name,
+            reason = reason
+        )
+        .to_string(),
+        Failure::Wim(reason) => tr!("files.media.error.wim", reason = reason).to_string(),
+        Failure::Cancelled => tr!("files.error.cancelled").to_string(),
+        Failure::Start(reason) => tr!("files.media.error.start", reason = reason).to_string(),
+    }
+}
+
+pub(crate) fn media_phase_key(run: &Run, phase: MediaPhase) -> &'static str {
+    match (run.page, phase) {
+        (_, MediaPhase::Preparing) => "files.media.phase.preparing",
+        (_, MediaPhase::Formatting) => "files.media.phase.formatting",
+        (Page::Write, MediaPhase::Writing) if run.method == Some(Method::Extract) => {
+            "files.media.phase.copying"
+        }
+        (Page::Write, MediaPhase::Writing) => "files.media.phase.writing",
+        (Page::Backup, MediaPhase::Writing) => "files.media.phase.reading",
+        (_, MediaPhase::Syncing) => "files.media.phase.syncing",
+        (_, MediaPhase::Verifying) => "files.media.phase.verifying",
+    }
+}
+
+pub(crate) fn media_phase(run: &Run, phase: MediaPhase) -> Label {
+    tr!(media_phase_key(run, phase))
+}
+
+pub(crate) fn media_progress(status: &Status) -> String {
+    let done = format_bytes(status.done);
+    let amount = match status.total {
+        Some(total) => tr!(
+            "files.media.amount",
+            done = &done,
+            total = &format_bytes(total)
+        ),
+        None => tr!("files.media.amount-open", done = &done),
+    };
+    let mut line = amount.to_string();
+    if let Some(rate) = status.rate {
+        let rate = tr!("files.media.rate", rate = &format_bytes(rate as u64)).to_string();
+        line = tr!("files.media.joined", first = &line, second = &rate).to_string();
+    }
+    if let Some(remaining) = status.remaining() {
+        let remaining = tr!(
+            "files.media.remaining",
+            time = &format_duration(round_up_seconds(remaining)),
+        )
+        .to_string();
+        line = tr!("files.media.joined", first = &line, second = &remaining).to_string();
+    }
+    line
+}
+
+fn round_up_seconds(duration: Duration) -> Duration {
+    Duration::from_secs(duration.as_secs() + u64::from(duration.subsec_nanos() > 0))
+}
+
+pub(crate) fn media_heading(page: Page, outcome: &Outcome) -> Label {
+    tr!(match (page, outcome) {
+        (Page::Write, Outcome::Finished) => "files.media.done-write",
+        (Page::Backup, Outcome::Finished) => "files.media.done-backup",
+        (_, Outcome::Cancelled) => "files.media.cancelled",
+        (Page::Write, Outcome::Failed(_)) => "files.media.failed-write",
+        (Page::Backup, Outcome::Failed(_)) => "files.media.failed-backup",
+    })
+}
+
+pub(crate) fn media_detail(page: Page, disk: &Disk, outcome: &Outcome) -> Option<String> {
+    match (page, outcome) {
+        (_, Outcome::Finished) => Some(disk_summary(disk)),
+        (Page::Write, Outcome::Cancelled) => Some(tr!("files.media.cancelled-write").to_string()),
+        (Page::Backup, Outcome::Cancelled) => None,
+        (_, Outcome::Failed(error)) => Some(media_failure(error)),
+    }
+}
+
+pub(crate) fn abort_detail(page: Option<Page>) -> String {
+    tr!(match page {
+        Some(Page::Backup) => "files.media.abort-backup",
+        _ => "files.media.abort-write",
+    })
+    .to_string()
 }
 
 pub(crate) fn kind(described: Option<String>, extension: Option<String>) -> String {

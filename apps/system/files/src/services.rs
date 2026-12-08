@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use files_archive::ArchiveBackend;
 use files_core::{FolderKind, Location};
-use files_drives::{Drives, Volume, VolumeId};
+use files_drives::{Disk, DiskId, Drives, Survey, Volume, VolumeId};
 use files_open::Applications;
 use files_places::Sidebar;
 use files_thumbs::Thumbnails;
@@ -183,15 +183,54 @@ impl SharedServices {
     pub(crate) fn volume(&self, id: &VolumeId) -> Option<Volume> {
         self.places
             .borrow()
+            .survey
             .volumes
             .iter()
             .find(|volume| volume.id == *id)
             .cloned()
     }
 
+    pub(crate) fn disks(&self) -> Vec<Disk> {
+        self.shown.read();
+        self.places.borrow().survey.disks.clone()
+    }
+
+    pub(crate) fn disk(&self, id: &DiskId) -> Option<Disk> {
+        self.places
+            .borrow()
+            .survey
+            .disks
+            .iter()
+            .find(|disk| disk.id == *id)
+            .cloned()
+    }
+
+    pub(crate) fn disk_holding(&self, path: &std::path::Path) -> Option<DiskId> {
+        self.shown.read();
+        self.places
+            .borrow()
+            .survey
+            .volumes
+            .iter()
+            .filter_map(|volume| Some((volume.mount.as_deref()?, volume.disk.as_ref()?)))
+            .filter(|(mount, _)| path.starts_with(mount))
+            .max_by_key(|(mount, _)| mount.as_os_str().len())
+            .map(|(_, disk)| disk.clone())
+    }
+
+    pub(crate) fn progress(&self, block: &str) -> Option<f64> {
+        self.shown.read();
+        self.places.borrow().survey.progress(block)
+    }
+
+    pub(crate) fn is_disk_busy(&self, id: &DiskId) -> bool {
+        self.shown.read();
+        self.places.borrow().busy_disks.contains(id)
+    }
+
     pub(crate) fn reload_places(&self) {
         let mut places = self.places.borrow_mut();
-        places.sidebar = Sidebar::load(&places.volumes);
+        places.sidebar = Sidebar::load(&places.survey.volumes);
         places.rebuild_rows();
         self.shown.changed();
     }
@@ -207,6 +246,17 @@ impl SharedServices {
         self.shown.changed();
     }
 
+    pub(crate) fn working_disk(&self, id: &DiskId, running: bool) {
+        let mut places = self.places.borrow_mut();
+        if running {
+            places.busy_disks.insert(id.clone());
+        } else {
+            places.busy_disks.remove(id);
+        }
+        places.rebuild_rows();
+        self.shown.changed();
+    }
+
     pub(crate) fn claim_automount(&self, arrived: Vec<VolumeId>) -> Vec<VolumeId> {
         let mut places = self.places.borrow_mut();
         arrived
@@ -215,21 +265,28 @@ impl SharedServices {
             .collect()
     }
 
-    pub(crate) fn adopt(&self, volumes: Vec<Volume>) {
-        {
+    pub(crate) fn adopt(&self, survey: Survey) {
+        let volumes_moved = {
             let mut places = self.places.borrow_mut();
-            if places.volumes == volumes {
+            if places.survey == survey {
                 return;
             }
+            let volumes = &survey.volumes;
             places
                 .busy
                 .retain(|id| volumes.iter().any(|volume| volume.id == *id));
             places
                 .automounted
                 .retain(|id| volumes.iter().any(|volume| volume.id == *id));
-            places.volumes = volumes;
+            let moved = places.survey.volumes != survey.volumes;
+            places.survey = survey;
+            moved
+        };
+        if volumes_moved {
+            self.reload_places();
+        } else {
+            self.shown.changed();
         }
-        self.reload_places();
     }
 
     fn next_key(&self) -> WindowKey {
@@ -253,7 +310,7 @@ impl std::fmt::Debug for SharedServices {
         let places = self.places.borrow();
         f.debug_struct("SharedServices")
             .field("places", &places.rows.len())
-            .field("volumes", &places.volumes.len())
+            .field("volumes", &places.survey.volumes.len())
             .field("windows", &self.visible.borrow().len())
             .finish_non_exhaustive()
     }
@@ -263,14 +320,15 @@ impl std::fmt::Debug for SharedServices {
 struct Places {
     sidebar: Sidebar,
     rows: Rc<Vec<places::Row>>,
-    volumes: Vec<Volume>,
+    survey: Survey,
     busy: HashSet<VolumeId>,
+    busy_disks: HashSet<DiskId>,
     automounted: HashSet<VolumeId>,
 }
 
 impl Places {
     fn rebuild_rows(&mut self) {
-        self.rows = Rc::new(places::rows(&self.sidebar, &self.busy));
+        self.rows = Rc::new(places::rows(&self.sidebar, &self.busy, &self.busy_disks));
     }
 }
 

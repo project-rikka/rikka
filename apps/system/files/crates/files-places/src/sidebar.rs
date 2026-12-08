@@ -1,5 +1,5 @@
 use files_core::{FolderKind, Location, SCHEME_TRASH};
-use files_drives::{Volume, VolumeKind};
+use files_drives::{DriveKind, Volume};
 use rikka_dirs::UserDirs;
 
 use crate::{bookmarks, user_dirs};
@@ -119,12 +119,12 @@ impl Sidebar {
 }
 
 fn icon_for(volume: &Volume) -> PlaceIcon {
-    if volume.locked {
+    if volume.is_locked() {
         return PlaceIcon::Locked;
     }
     match volume.kind {
-        VolumeKind::Optical => PlaceIcon::Disc,
-        VolumeKind::Removable => PlaceIcon::Removable,
-        VolumeKind::Internal => PlaceIcon::Disk,
+        DriveKind::Optical | DriveKind::Image => PlaceIcon::Disc,
+        DriveKind::Removable => PlaceIcon::Removable,
+        DriveKind::Internal => PlaceIcon::Disk,
     }
 }

@@ -5,6 +5,7 @@ rikka_library(
     target_compatible_with = ["@platforms//os:linux"],
     testonly = True,
     visibility = [
+        "//apps/system/files/crates/files-drives:__pkg__",
         "//crates/daemons:__subpackages__",
     ],
     deps = [

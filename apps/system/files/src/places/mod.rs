@@ -8,7 +8,7 @@ use files_core::Location;
 use rikka_app::prelude::{Event as Input, *};
 use rikka_ui::{Element, Handler, IntoHandler, View, hash_of, motion};
 
-pub(crate) use row::{Intent, Row, rows};
+pub(crate) use row::{Device, Intent, Row, rows};
 
 const ROW: f32 = 30.0;
 const HEADING: f32 = 28.0;
@@ -147,7 +147,10 @@ impl Places {
         if !self.managed {
             return None;
         }
-        self.rows.get(index)?.trailing()?;
+        let row = self.rows.get(index)?;
+        if row.trailing().is_none() && !row.busy {
+            return None;
+        }
         Some(Rect::new(
             rect.max_x() - ACTION - 2.0,
             rect.origin.y + (rect.size.height - ACTION) / 2.0,

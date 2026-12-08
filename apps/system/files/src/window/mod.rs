@@ -4,9 +4,11 @@ mod commands;
 mod conversions;
 mod dialog;
 mod dropping;
+mod format;
 mod items;
 mod jobs;
 pub(crate) mod keys;
+mod media;
 mod menus;
 mod places;
 mod properties;
@@ -285,6 +287,10 @@ impl WindowState {
         if row.is_directory() {
             let at = row.at.clone();
             self.navigate_active(at);
+            return;
+        }
+        if let Some(disc) = self.disc_image(index) {
+            self.mount_image(disc);
             return;
         }
         let Some(entry) = self.tabs.active().entry(index) else {

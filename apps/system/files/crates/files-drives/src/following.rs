@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use rikka_bus::{ManagedObjects, ObjectChanges, Watch};
-use rikka_sync::Mutex;
+use rikka_sync::{Condvar, Mutex};
 use rikka_worker::{Stop, Worker};
 use zbus::blocking::Connection;
 
@@ -11,7 +11,11 @@ use crate::udisks::{ROOT, SERVICE};
 
 const THREAD_NAME: &str = "rikka-files-drives";
 
-pub(crate) type Cache = Arc<Mutex<Option<ManagedObjects>>>;
+#[derive(Debug, Default)]
+pub(crate) struct Cache {
+    pub(crate) objects: Mutex<Option<ManagedObjects>>,
+    pub(crate) moved: Condvar,
+}
 
 #[derive(Debug)]
 pub(crate) struct Following {
@@ -37,7 +41,7 @@ impl Stop for Jobs {
 impl Following {
     pub(crate) fn start(
         connection: &Connection,
-        cache: Cache,
+        cache: Arc<Cache>,
         changed: impl Fn() + Send + 'static,
     ) -> Option<Following> {
         let (sender, jobs) = channel();
@@ -63,7 +67,7 @@ impl Following {
 fn follow(connection: &Connection, cache: &Cache, jobs: &Receiver<Job>, changed: &impl Fn()) {
     while let Ok(Job::Changes(changes)) = jobs.recv() {
         let moved = {
-            let mut objects = cache.lock();
+            let mut objects = cache.objects.lock();
             match objects
                 .as_mut()
                 .map(|objects| objects.follow(connection, changes))
@@ -78,6 +82,7 @@ fn follow(connection: &Connection, cache: &Cache, jobs: &Receiver<Job>, changed:
             }
         };
         if moved {
+            cache.moved.notify_all();
             changed();
         }
     }
