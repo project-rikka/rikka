@@ -4,8 +4,8 @@
       "name": "ADE",
       "summary": "Talk to a language model about a project",
       "offer": "offered",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -25,16 +25,16 @@
         }
       },
       "source": {
-        "name": "rikka-ade-0.4.7-portable",
-        "hash": "sha256-cz64CMYhya/6GRA4iLQdLmsxtoz2ip9CjdOTrZBXJr0="
+        "name": "rikka-ade-0.4.8-portable",
+        "hash": "sha256-8Od1fE2JCOXbrnl+DYY0izRCvB9xVNPa3B3e2NE3vW8="
       }
     },
     "animate": {
       "name": "Animate",
       "summary": "Play motions on 3D characters against a timeline with camera work and music",
       "offer": "offered",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -61,16 +61,16 @@
         }
       },
       "source": {
-        "name": "rikka-animate-0.4.7-portable",
-        "hash": "sha256-HZuDx93MI3MT5xPkwXAyPWs4qiJDGVa7bvIYZNCxYNs="
+        "name": "rikka-animate-0.4.8-portable",
+        "hash": "sha256-S7EnAOxoc/mlX3jfvyZqOFZjBdzPJTUfks3c/0r2wRE="
       }
     },
     "base": {
       "name": "Rikka desktop",
       "summary": "The compositor, shell, keyring, screen sharing and system services",
       "offer": "required",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [
         "rikka-lock"
       ],
@@ -82,6 +82,8 @@
         "share/systemd/user/rikka-keyring.service",
         "share/dbus-1/system-services/os.rikka.Boost1.service",
         "lib/systemd/system/rikka-boost.service",
+        "share/dbus-1/system-services/os.rikka.FileAdmin1.service",
+        "lib/systemd/system/rikka-file-admin.service",
         "share/dbus-1/system-services/os.rikka.Nix1.service",
         "lib/systemd/system/rikka-nixctl.service"
       ],
@@ -101,16 +103,16 @@
         }
       },
       "source": {
-        "name": "rikka-base-0.4.7-portable",
-        "hash": "sha256-PjjQY6MfZeVzOR4dwrvfcDH20M1dP/x1E5jpy4Si0dY="
+        "name": "rikka-base-0.4.8-portable",
+        "hash": "sha256-bh8MXdrmNyMy1b0G65uwPc+xw4oQOM7ZylsvjTy2q60="
       }
     },
     "browser": {
       "name": "Browser",
       "summary": "Browse the web",
       "offer": "selected",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -119,7 +121,7 @@
           "asset": {
             "id": "gecko",
             "name": "rikka-gecko-portable",
-            "hash": "sha256-Q8SjEEpSf16B86007UX3G747UoHlGAhz13aGG4ePWys="
+            "hash": "sha256-Y+yUzE6rxHQXIMCfKWbYwn10XGLTi+KFcn1jBT4L1iE="
           }
         },
         "lib/rikka-mesa": {
@@ -137,16 +139,16 @@
         }
       },
       "source": {
-        "name": "rikka-browser-0.4.7-portable",
-        "hash": "sha256-/6IisNqzOYC5Z5hf3OP9Ae/ODfelv7nwgy2O9A50PB0="
+        "name": "rikka-browser-0.4.8-portable",
+        "hash": "sha256-6ymdIH3wfUIwn1O6EmWqn/8fdKyCgfqGeALiFwU1daM="
       }
     },
     "calculator": {
       "name": "Calculator",
       "summary": "Work out a number",
       "offer": "selected",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -166,16 +168,16 @@
         }
       },
       "source": {
-        "name": "rikka-calculator-0.4.7-portable",
-        "hash": "sha256-+OVum6EW1d5kNsps6I2xlJJXBCOGz+ZMzP1zoSbxbfg="
+        "name": "rikka-calculator-0.4.8-portable",
+        "hash": "sha256-E4CzHHWwFecQwgEoZXLcqsmETaotZcV7maOAg9keOzs="
       }
     },
     "cut": {
       "name": "Cut",
       "summary": "Edit videos on a timeline",
       "offer": "selected",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -195,16 +197,16 @@
         }
       },
       "source": {
-        "name": "rikka-cut-0.4.7-portable",
-        "hash": "sha256-w8vN9Hrf5oXei+CdnuMG5WZ3tH4TsjIpr9cHeCjYAdo="
+        "name": "rikka-cut-0.4.8-portable",
+        "hash": "sha256-ov8g9VRytEeDTzz7nGQfszaEOohjKe3FaSRrm3zPD+w="
       }
     },
     "discord": {
       "name": "Discord",
       "summary": "Talk with friends and communities on Discord",
       "offer": "offered",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -213,7 +215,7 @@
           "asset": {
             "id": "gecko",
             "name": "rikka-gecko-portable",
-            "hash": "sha256-Q8SjEEpSf16B86007UX3G747UoHlGAhz13aGG4ePWys="
+            "hash": "sha256-Y+yUzE6rxHQXIMCfKWbYwn10XGLTi+KFcn1jBT4L1iE="
           }
         },
         "lib/rikka-mesa": {
@@ -231,16 +233,16 @@
         }
       },
       "source": {
-        "name": "rikka-discord-0.4.7-portable",
-        "hash": "sha256-Og12jeptNlgGggK+/xIlf9HYrDYC6tloD9jZes+3nII="
+        "name": "rikka-discord-0.4.8-portable",
+        "hash": "sha256-JeerTpZD2lRiAWZ4D+bIFH8FNMNgWBLqSiiob1o8cxo="
       }
     },
     "files": {
       "name": "Files",
       "summary": "Browse the files on this computer",
       "offer": "required",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": true,
       "templates": [
@@ -264,16 +266,45 @@
         }
       },
       "source": {
-        "name": "rikka-files-0.4.7-portable",
-        "hash": "sha256-1oNsi4AqDrJ/mUGbxfVBlbTRj0Xytu85BDgJeNBXC84="
+        "name": "rikka-files-0.4.8-portable",
+        "hash": "sha256-mobj1+W6HN2XB6U81gJhHnQRW0m0DWB8SOrmpPLK1VM="
+      }
+    },
+    "installer": {
+      "name": "RikkaOS installer",
+      "summary": "Installs RikkaOS from its live medium",
+      "offer": "live",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-installer-0.4.8-portable",
+        "hash": "sha256-suXgVSqewAIQLFRqCq1m3yhm+Y0+jexPP345jeBwrQ8="
       }
     },
     "launcher": {
       "name": "Rikka Launcher",
       "summary": "Play Minecraft with mods from Modrinth",
       "offer": "offered",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -296,16 +327,16 @@
         }
       },
       "source": {
-        "name": "rikka-launcher-0.4.7-portable",
-        "hash": "sha256-4OTluQZhV+XuULXR0q9k6XDWTUlzQl+Gzdtz8Ewd4Yo="
+        "name": "rikka-launcher-0.4.8-portable",
+        "hash": "sha256-hmeAbVcjpLQHuUG9r6Z67zul0CPnU4GoLGix9Bl6IWI="
       }
     },
     "music": {
       "name": "Music",
       "summary": "Play your music library and streaming services in high resolution",
       "offer": "selected",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -314,7 +345,7 @@
           "asset": {
             "id": "gecko",
             "name": "rikka-gecko-portable",
-            "hash": "sha256-Q8SjEEpSf16B86007UX3G747UoHlGAhz13aGG4ePWys="
+            "hash": "sha256-Y+yUzE6rxHQXIMCfKWbYwn10XGLTi+KFcn1jBT4L1iE="
           }
         },
         "lib/rikka-mesa": {
@@ -332,16 +363,45 @@
         }
       },
       "source": {
-        "name": "rikka-music-0.4.7-portable",
-        "hash": "sha256-FuSMZu0S3rWwkq2ogtCx2/1b2JsyZ5qZ8N6JBrY5kK4="
+        "name": "rikka-music-0.4.8-portable",
+        "hash": "sha256-sw0zJ6IH8qzKjg1bk44EnW1an/jFy3Vv52DPMrwWWvA="
+      }
+    },
+    "notepad": {
+      "name": "Notepad",
+      "summary": "Jot down, paste and keep plain text",
+      "offer": "selected",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
+      "pam": [],
+      "portal": false,
+      "templates": [],
+      "links": {
+        "lib/rikka-mesa": {
+          "flake": "mesa"
+        },
+        "lib/rikka/grammars": {
+          "asset": {
+            "id": "grammars",
+            "name": "rikka-grammars-portable",
+            "hash": "sha256-5gyllt0gVe+fXk8BL+GEYj/4GGURVD3jgRUtF7bkJfI="
+          }
+        },
+        "share/rikka/fonts": {
+          "flake": "icon-fonts"
+        }
+      },
+      "source": {
+        "name": "rikka-notepad-0.4.8-portable",
+        "hash": "sha256-H5golzJLMBvxbbpmLI5XMRiKNXkLciK4/Pa17ITTJ7k="
       }
     },
     "packages": {
       "name": "Packages",
       "summary": "Find, install and remove the software on this machine",
       "offer": "selected",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -361,16 +421,16 @@
         }
       },
       "source": {
-        "name": "rikka-packages-0.4.7-portable",
-        "hash": "sha256-YKJgjmDRTlp7TTBIcaD1JEUbbTJVRVmGNC/zUQIErpc="
+        "name": "rikka-packages-0.4.8-portable",
+        "hash": "sha256-Yzk3+3M13xGWc4k4b71TLkL4udYyFFFwGXGW7n1UrxI="
       }
     },
     "paint": {
       "name": "Paint",
       "summary": "Open, look at and edit pictures",
       "offer": "selected",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -390,16 +450,16 @@
         }
       },
       "source": {
-        "name": "rikka-paint-0.4.7-portable",
-        "hash": "sha256-eMW8WE/RTPV5cXMGIUJ4CzanfJ85gcANtU8Y7V8dcTo="
+        "name": "rikka-paint-0.4.8-portable",
+        "hash": "sha256-FXNUGPGJLcFw3O7L67XAmgYs7vgZOnTyLQToina+Mbo="
       }
     },
     "proton": {
       "name": "Proton",
       "summary": "Mail, Drive, Pass and Authenticator of a Proton account",
       "offer": "offered",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -419,16 +479,16 @@
         }
       },
       "source": {
-        "name": "rikka-proton-0.4.7-portable",
-        "hash": "sha256-d079/RD/lu0ljTQupRb9M5Z9wT3xrZGDY48ncI2G0f8="
+        "name": "rikka-proton-0.4.8-portable",
+        "hash": "sha256-eTvYveeQm+Q5Nc8ycLBhdQMvK0UEIkxOf+Fzb/RyDeg="
       }
     },
     "remote": {
       "name": "Remote desktop server",
       "summary": "Serves this session to Rikka Remote Viewer over QUIC",
       "offer": "offered",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [
         "rikka-remote"
       ],
@@ -442,16 +502,16 @@
         }
       },
       "source": {
-        "name": "rikka-remote-0.4.7-portable",
-        "hash": "sha256-AoSR/avDkguEJ7TJ7lLvaIRnEiNpv+ybCwFSzhCB40w="
+        "name": "rikka-remote-0.4.8-portable",
+        "hash": "sha256-GH3jhVahEMivzmZT1bPlJ13zhgNDE/igh9uIA6/GF6c="
       }
     },
     "remote-viewer": {
       "name": "Remote Desktop",
       "summary": "View and control another Rikka desktop",
       "offer": "offered",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -471,16 +531,16 @@
         }
       },
       "source": {
-        "name": "rikka-remote-viewer-0.4.7-portable",
-        "hash": "sha256-dh+Wis9/Irt7f2k0IMjexqKQWL6aUYwwh9/TScRpBxU="
+        "name": "rikka-remote-viewer-0.4.8-portable",
+        "hash": "sha256-x6pwscnJhCKQ7TsdVNqeCcWjALLujGSnUdGE301if9Q="
       }
     },
     "replay": {
       "name": "Instant replay",
       "summary": "Keeps the last minutes of the screen in memory to save as a clip",
       "offer": "offered",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [
@@ -492,16 +552,16 @@
         }
       },
       "source": {
-        "name": "rikka-replay-0.4.7-portable",
-        "hash": "sha256-Pz9U+AUFXVALXk8bgl1pcOXzj16T14/5U2GZPv4ER0Y="
+        "name": "rikka-replay-0.4.8-portable",
+        "hash": "sha256-M/pqLWYUSTU5GZ2fEI1ohf/V/cFBaqv6w1YGkXQ6Ag4="
       }
     },
     "sdk": {
       "name": "Application SDK",
       "summary": "librikka with C and C++ headers and Go, C#, Java and Python bindings",
       "offer": "offered",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [
@@ -523,16 +583,16 @@
         }
       },
       "source": {
-        "name": "rikka-sdk-0.4.7-portable",
-        "hash": "sha256-pqPy3OG0bdTXatNliPywFNT7yrdRyg8EsSqDRzLHu4s="
+        "name": "rikka-sdk-0.4.8-portable",
+        "hash": "sha256-FnGDDBu7QF7bL+uviFFE8+m9qx09o4C9+9sLo5L+Ouk="
       }
     },
     "settings": {
       "name": "Settings",
       "summary": "Change how this desktop looks and behaves",
       "offer": "required",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -552,16 +612,16 @@
         }
       },
       "source": {
-        "name": "rikka-settings-0.4.7-portable",
-        "hash": "sha256-FiTGHWZDimJ3UAoIZHipn/ZukICptnVKvH6sJkc9o58="
+        "name": "rikka-settings-0.4.8-portable",
+        "hash": "sha256-NSpOZ2+vNKjnid1GkbimBtbBAXGRNiio08Mj3YxtmD0="
       }
     },
     "task-manager": {
       "name": "Task Manager",
       "summary": "Watch what is running and what it is costing",
       "offer": "selected",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -581,16 +641,16 @@
         }
       },
       "source": {
-        "name": "rikka-task-manager-0.4.7-portable",
-        "hash": "sha256-USXxxzHJQhqYJDTtC7rKkzD+d2h3dFZdJnDWfYCrkW0="
+        "name": "rikka-task-manager-0.4.8-portable",
+        "hash": "sha256-pMQDrrvt/IdxPQBL2x7hf/mGxChJxuH4jrTJZzQ+1Jk="
       }
     },
     "terminal": {
       "name": "Terminal",
       "summary": "Run a shell",
       "offer": "required",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -610,16 +670,16 @@
         }
       },
       "source": {
-        "name": "rikka-terminal-0.4.7-portable",
-        "hash": "sha256-gOX6wICM+Eg4C7sx2Cj6EGn+STFtkK1opIztZUN+IDQ="
+        "name": "rikka-terminal-0.4.8-portable",
+        "hash": "sha256-qsUWPZLz/2WUy9rM+EjRKVq8+L1/5zTc1Jl/JM46V7w="
       }
     },
     "updates": {
       "name": "System Updates",
       "summary": "Follow and review changes applied to this system",
       "offer": "required",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -639,16 +699,16 @@
         }
       },
       "source": {
-        "name": "rikka-updates-0.4.7-portable",
-        "hash": "sha256-1MmztxHW0bY24Wg0zg3n581xCWBjCFK5acRgwLAvt60="
+        "name": "rikka-updates-0.4.8-portable",
+        "hash": "sha256-Yrk4cyQKt64dFEk4U34QDY46Nr3pKD+f0JV8nEkLP0k="
       }
     },
     "viewer": {
       "name": "Viewer",
       "summary": "Take a quick look at pictures, sound, film, models and text",
       "offer": "selected",
-      "version": "0.4.7",
-      "revision": "d1acb16c2bfabb878e8a03a0c309022573e2435a",
+      "version": "0.4.8",
+      "revision": "1fec91887767d019bccb8c0efd553a10f298a883",
       "pam": [],
       "portal": false,
       "templates": [],
@@ -668,8 +728,8 @@
         }
       },
       "source": {
-        "name": "rikka-viewer-0.4.7-portable",
-        "hash": "sha256-AB4CR8lwlQ1dF0UhmazomRHknew6jJX4rIzVdx+KJS8="
+        "name": "rikka-viewer-0.4.8-portable",
+        "hash": "sha256-vRMf6xix7hiVu8yfUlsRNgXIzCwBUE5/pMN/kiSFO2Q="
       }
     }
   }
