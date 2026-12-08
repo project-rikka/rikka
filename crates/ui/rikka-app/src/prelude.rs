@@ -18,7 +18,7 @@ pub use rikka_ui::{
     Curve, DurationToken, Easing, Edge, Element, Env, Event, EventCtx, Family, Feed, Fetch,
     Gesture, GesturePhase, Handler, IconGlyph, IconSource, ImageSource, ImportedBuffer, Inset,
     IntoHandler, Justify, Label, Layout, Length, MaterialSymbol, MeasureSpec, Motion, NodeHandle,
-    Observed, Observers, PaintCtx, Place, Property, Quad, Reveal, Revision, Ring, ScrollPhase,
+    Observed, Observers, PaintCtx, Pin, Place, Property, Quad, Reveal, Revision, Ring, ScrollPhase,
     ScrollSource, Selection, Setter, SourceKey, Space, Spring, Sprite, State, Style, Styled, Text,
     TextAlign, TextColor, TextDocument, TextRole, TextRun, TextSpan, TextStyle, TextStyled,
     Tooltip, TooltipSide, Tracked, TrackedVec, Transition, Vector, VectorKey, VectorSource,

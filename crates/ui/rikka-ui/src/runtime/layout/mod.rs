@@ -12,7 +12,7 @@ mod widths;
 use rikka_types::{Point, Rect, Size};
 
 use crate::paint::MeasureSpec;
-use crate::style::{Axis, Layout, Length};
+use crate::style::{Axis, Layout, Length, Pin};
 
 pub(crate) use leaf::Leaf;
 pub use standalone::LayoutTree;
@@ -362,6 +362,7 @@ impl Layouts {
                 max_height,
             }) => {
                 style.inset = Some(origin);
+                style.pin = Pin::TopStart;
                 if let Some(width) = width {
                     style.size.width = Length::px(width);
                 }
@@ -372,6 +373,7 @@ impl Layouts {
             }
             Some(Fix::Retained(rect)) => {
                 style.inset = Some(rect.origin);
+                style.pin = Pin::TopStart;
                 style.size.width = Length::px(rect.width());
                 style.size.height = Length::px(rect.height());
             }
@@ -459,13 +461,18 @@ impl Layouts {
             };
             self.lay_width(root, width);
             self.measure_heights(root);
-            let margin = self.style[root.index()].margin;
             let height = match placed {
-                Some(origin) => {
-                    self.at[root.index()] = [origin.x + margin.left(), origin.y + margin.top()];
-                    self.placed_height(root, viewport.height)
+                Some(_) => {
+                    let height = self.placed_height(root, viewport.height);
+                    self.at[root.index()] = self.pinned_at(
+                        root,
+                        [viewport.width, viewport.height],
+                        [self.size[root.index()][X], height],
+                    );
+                    height
                 }
                 None => {
+                    let margin = self.style[root.index()].margin;
                     let (height, cross) = self.root_height(root, viewport, measured);
                     self.at[root.index()] = [margin.left(), margin.top() + cross];
                     height

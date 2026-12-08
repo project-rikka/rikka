@@ -1,6 +1,6 @@
 use rikka_ui::{
-    Anchor, AnchorEdge, Edge, Family, Ink, Inset, Length, Point, Shadow, Space, TextAlign,
-    TextShadow, TextStyled, Transition, fade, fade_scale, pop, slide,
+    Anchor, AnchorEdge, Edge, Family, Ink, Inset, Length, Pin, Point, Position, Shadow, Space,
+    TextAlign, TextShadow, TextStyled, Transition, fade, fade_scale, pop, slide,
 };
 use rikka_widgets::{ControlSize, ImageFit};
 
@@ -78,7 +78,10 @@ pub(crate) fn position(view: &mut View, x: f32, y: f32) {
     if !(x.is_finite() && y.is_finite()) {
         violation(format!("({x}, {y}) is not a finite position"));
     }
-    view.current_element().common.style.position = Some(Point::new(x, y));
+    view.current_element().common.style.position = Some(Position {
+        pin: Pin::TopStart,
+        offset: Point::new(x, y),
+    });
 }
 
 pub(crate) fn scale(view: &mut View, factor: f32) {

@@ -1,6 +1,8 @@
 use rikka_test_property::{Property, Source};
-use rikka_types::{Rect, Size};
-use rikka_ui::{Align, Axis, Inset, Justify, Layout, LayoutNode, LayoutTree, Length, MeasureSpec};
+use rikka_types::{Point, Rect, Size};
+use rikka_ui::{
+    Align, Axis, Inset, Justify, Layout, LayoutNode, LayoutTree, Length, MeasureSpec, Pin,
+};
 
 const DEPTH: usize = 3;
 const PIXEL: f32 = 1.0;
@@ -270,6 +272,38 @@ fn assert_bounds(rects: &[(Rect, Layout)]) {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn pinned_children_measure_their_offset_from_the_pinned_corner() {
+    let parent = Size::new(300.0, 200.0);
+    let child = Size::new(40.0, 20.0);
+    for (pin, expected) in [
+        (Pin::TopStart, Point::new(14.0, 7.0)),
+        (Pin::TopEnd, Point::new(248.0, 7.0)),
+        (Pin::BottomStart, Point::new(14.0, 171.0)),
+        (Pin::BottomEnd, Point::new(248.0, 171.0)),
+    ] {
+        let mut tree = LayoutTree::new();
+        let root = tree
+            .container(Layout::column().size(Length::px(parent.width), Length::px(parent.height)));
+        let pinned = tree.container(
+            Layout {
+                margin: Inset::exact(1.0, 2.0, 3.0, 4.0),
+                inset: Some(Point::new(10.0, 6.0)),
+                pin,
+                ..Layout::DEFAULT
+            }
+            .size(Length::px(child.width), Length::px(child.height)),
+        );
+        tree.set_children(root, &[pinned]);
+        tree.solve(root, parent);
+        assert_eq!(
+            tree.rect(pinned),
+            Rect::from_origin_size(expected, child),
+            "{pin:?}"
+        );
     }
 }
 

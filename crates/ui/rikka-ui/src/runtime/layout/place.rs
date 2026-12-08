@@ -50,11 +50,8 @@ impl Layouts {
         let placed: Scratch<Node> = self.placed_out(node).collect();
         for &child in placed.iter() {
             let child_height = self.placed_height(child, area[Y]);
-            let child_style = self.style[child.index()];
-            let origin = child_style.inset.expect("node is out of flow");
-            let margin = self.edges(child).margin_start;
-            self.at[child.index()] = [origin.x + margin[X], origin.y + margin[Y]];
             let child_width = self.size[child.index()][X];
+            self.at[child.index()] = self.pinned_at(child, area, [child_width, child_height]);
             self.place(child, child_width, child_height);
             let contribution = match style.flow {
                 Flow::Grid(_) => self.contribution(child, [0.0, 0.0]),
@@ -99,6 +96,21 @@ impl Layouts {
         };
         let origin = self.at[child.index()];
         [origin[X] + reach[X], origin[Y] + reach[Y]]
+    }
+
+    pub(super) fn pinned_at(&self, node: Node, room: [f32; 2], size: [f32; 2]) -> [f32; 2] {
+        let style = &self.style[node.index()];
+        let offset = style.inset.expect("node is out of flow");
+        let edges = self.edges(node);
+        let from_end = style.pin.measures_from_end();
+        let along = |axis: usize, offset: f32| match from_end[axis] {
+            false => offset + edges.margin_start[axis],
+            true => {
+                let margin_end = edges.margin[axis] - edges.margin_start[axis];
+                room[axis] - size[axis] - offset - margin_end
+            }
+        };
+        [along(X, offset.x), along(Y, offset.y)]
     }
 
     pub(super) fn placed_height(&self, child: Node, area: f32) -> f32 {
