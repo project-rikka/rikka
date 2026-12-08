@@ -6,6 +6,7 @@ mod devices;
 mod frame;
 mod listing;
 mod manager;
+mod media;
 mod places;
 mod programs;
 mod rename;

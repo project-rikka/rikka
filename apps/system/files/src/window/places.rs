@@ -1,7 +1,7 @@
 use files_core::Location;
 use files_drives::VolumeId;
 
-use crate::devices::{Command, Outcome};
+use crate::devices::{Command, Kind, Outcome, Subject};
 use crate::places::Intent;
 use crate::window::{Asking, WindowState};
 use crate::wording;
@@ -69,16 +69,18 @@ impl WindowState {
     }
 
     pub(super) fn device_command_finished(&mut self, outcome: Outcome) {
-        if self.tabs.is_empty() {
+        if self.tabs.is_empty() || self.format_finished(&outcome) {
             return;
         }
         if let Some(at) = outcome.open {
             self.navigate_active(at);
         }
-        match outcome.failure {
-            Some(files_drives::Error::WrongPassphrase) => self.ask_passphrase(&outcome.id, true),
-            Some(error) => self.fail(wording::device(&error)),
-            None => {}
+        match (&outcome.failure, outcome.kind, &outcome.subject) {
+            (Some(files_drives::Error::WrongPassphrase), Kind::Unlock, Subject::Volume(id)) => {
+                self.ask_passphrase(id, true);
+            }
+            (Some(error), ..) => self.fail(wording::device(error)),
+            (None, ..) => {}
         }
     }
 

@@ -1,4 +1,4 @@
-load("//bazel/rust:defs.bzl", "rikka_library")
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "files-drives",
@@ -7,6 +7,7 @@ rikka_library(
         "//apps/system/files:__subpackages__",
     ],
     deps = [
+        "//apps/system/files/crates/files-format",
         "//crates/daemons/rikka-bus",
         "//crates/desktop/rikka-mounts",
         "//crates/foundation/rikka-format",
@@ -15,6 +16,17 @@ rikka_library(
         "@crates//:rustix",
         "@crates//:thiserror",
         "@crates//:tracing",
+        "@crates//:zbus",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":files-drives",
+        "//crates/daemons/rikka-test-objects",
+        "//crates/foundation/rikka-test-bus",
+        "@crates//:rustix",
         "@crates//:zbus",
     ],
 )

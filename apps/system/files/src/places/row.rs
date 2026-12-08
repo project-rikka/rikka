@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use files_core::Location;
-use files_drives::{Actions, VolumeId};
+use files_drives::{Actions, DiskId, VolumeId};
 use files_places::{Group, PlaceIcon, Sidebar};
 use rikka_ui::{MaterialSymbol, hash_of};
 
@@ -19,6 +19,7 @@ pub(crate) enum Kind {
 #[derive(Clone, Debug)]
 pub(crate) struct Device {
     pub(crate) id: VolumeId,
+    pub(crate) disk: Option<DiskId>,
     pub(crate) actions: Actions,
 }
 
@@ -108,7 +109,11 @@ impl Row {
     }
 }
 
-pub(crate) fn rows(sidebar: &Sidebar, busy: &HashSet<VolumeId>) -> Vec<Row> {
+pub(crate) fn rows(
+    sidebar: &Sidebar,
+    busy: &HashSet<VolumeId>,
+    busy_disks: &HashSet<DiskId>,
+) -> Vec<Row> {
     let mut rows = Vec::new();
     let mut last: Option<Group> = None;
 
@@ -129,6 +134,7 @@ pub(crate) fn rows(sidebar: &Sidebar, busy: &HashSet<VolumeId>) -> Vec<Row> {
         let kind = match (&place.volume, place.group) {
             (Some(volume), _) => Kind::Device(Device {
                 id: volume.id.clone(),
+                disk: volume.disk.clone(),
                 actions: volume.actions,
             }),
             (None, Group::Pinned) => Kind::Pin,
@@ -137,10 +143,13 @@ pub(crate) fn rows(sidebar: &Sidebar, busy: &HashSet<VolumeId>) -> Vec<Row> {
         rows.push(Row {
             label: wording::place(place),
             icon: symbol_of(place.icon),
-            busy: place
-                .volume
-                .as_ref()
-                .is_some_and(|volume| busy.contains(&volume.id)),
+            busy: place.volume.as_ref().is_some_and(|volume| {
+                busy.contains(&volume.id)
+                    || volume
+                        .disk
+                        .as_ref()
+                        .is_some_and(|disk| busy_disks.contains(disk))
+            }),
             kind,
             at: place.at.clone(),
         });

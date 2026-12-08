@@ -5,6 +5,8 @@ use rikka_app::prelude::*;
 use rikka_ui::Command as Standard;
 
 use crate::devices::{Command, Devices};
+use crate::media::Start;
+use crate::places::Device;
 use crate::tabs::Tabs;
 use crate::window::menus::{Menu, Rows};
 use crate::window::{WindowState, keys};
@@ -72,6 +74,7 @@ impl WindowState {
                 WindowState::set_wallpaper,
             );
         }
+        self.image_items(rows);
         rows.rule();
         if self.archive_selected().is_some() {
             rows.command(
@@ -365,6 +368,9 @@ impl WindowState {
                     Command::Lock(id.clone()),
                 );
             }
+            if !row.busy {
+                self.disk_items(rows, device);
+            }
             return;
         }
 
@@ -386,6 +392,78 @@ impl WindowState {
                 move |window: &mut WindowState| window.pin(&at),
             );
         }
+    }
+
+    fn disk_items(&self, rows: &mut Rows, device: &Device) {
+        rows.rule();
+        if device.actions.format {
+            let id = device.id.clone();
+            rows.command(
+                tr!("files.menu.format"),
+                MaterialSymbol::CLEANING_SERVICES,
+                move |window: &mut WindowState| window.show_volume_format(&id),
+            );
+        }
+        let Some(disk) = device.disk.clone().filter(|_| device.actions.whole_disk) else {
+            return;
+        };
+        let whole = disk.clone();
+        rows.command(
+            match device.actions.format {
+                true => tr!("files.menu.format-disk"),
+                false => tr!("files.menu.format"),
+            },
+            MaterialSymbol::CLEANING_SERVICES,
+            move |window: &mut WindowState| window.show_disk_format(&whole),
+        );
+        let target = disk.clone();
+        rows.command(
+            tr!("files.menu.write-image"),
+            MaterialSymbol::USB,
+            move |window: &mut WindowState| {
+                window.open_media(Start::Write {
+                    image: None,
+                    disk: Some(target.clone()),
+                });
+            },
+        );
+        rows.command(
+            tr!("files.menu.backup-disk"),
+            MaterialSymbol::BACKUP,
+            move |window: &mut WindowState| {
+                window.open_media(Start::Backup {
+                    disk: Some(disk.clone()),
+                });
+            },
+        );
+    }
+
+    fn image_items(&self, rows: &mut Rows) {
+        let Some(path) = self.image_selected() else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned());
+        if name.as_deref().is_some_and(files_media::is_disc_image) {
+            let mounted = path.clone();
+            device_command(
+                rows,
+                tr!("files.menu.mount-image"),
+                MaterialSymbol::ALBUM,
+                Command::MountImage(mounted),
+            );
+        }
+        rows.command(
+            tr!("files.menu.write-to-drive"),
+            MaterialSymbol::USB,
+            move |window: &mut WindowState| {
+                window.open_media(Start::Write {
+                    image: Some(path.clone()),
+                    disk: None,
+                });
+            },
+        );
     }
 
     fn sort_items(&self, rows: &mut Rows) {

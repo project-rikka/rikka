@@ -14,6 +14,14 @@ pub enum Error {
     NotMounted,
     #[error("wrong passphrase")]
     WrongPassphrase,
+    #[error("device is gone")]
+    Gone,
+    #[error("device holds the running system")]
+    System,
+    #[error("no file system was recognized")]
+    Unrecognized,
+    #[error("failed to open {path}: {message}")]
+    Open { path: String, message: String },
     #[error("udisks2 refused: {message}")]
     Refused { message: String },
 }
@@ -40,6 +48,7 @@ fn refusal(name: &str, message: &str) -> Error {
         Some("NotSupported" | "OptionNotPermitted") => Error::NotSupported,
         Some("AlreadyMounted") => Error::AlreadyMounted,
         Some("NotMounted") => Error::NotMounted,
+        Some("UnknownObject" | "UnknownMethod") => Error::Gone,
         _ if message.to_lowercase().contains("passphrase") => Error::WrongPassphrase,
         _ => Error::Refused {
             message: message.to_owned(),

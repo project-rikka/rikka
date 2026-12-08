@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use rikka_mounts::Mount;
 
-use crate::volume::{self, Actions, Volume, VolumeId, VolumeKind};
+use crate::volume::{self, Actions, Content, DriveKind, Volume, VolumeId};
+
+const SECTOR: u32 = 512;
 
 pub(crate) fn mounted() -> Vec<Volume> {
     let labels = labels();
@@ -17,11 +19,14 @@ pub(crate) fn mounted() -> Vec<Volume> {
             Volume {
                 label: labels.get(&device).cloned(),
                 drive: None,
+                disk: None,
                 size: node.as_deref().map(size_of).unwrap_or(0),
-                kind: node.as_deref().map_or(VolumeKind::Internal, kind_of),
+                sector: SECTOR,
+                kind: node.as_deref().map_or(DriveKind::Internal, kind_of),
+                content: Content::Filesystem(mount.filesystem.clone()),
                 is_root: mount.at == Path::new("/"),
-                locked: false,
                 actions: Actions::default(),
+                raw: VolumeId(mount.at.to_string_lossy().into_owned()),
                 id: VolumeId(mount.at.to_string_lossy().into_owned()),
                 mount: Some(mount.at),
                 device,
@@ -76,15 +81,15 @@ fn device_name(source: &Path) -> Option<String> {
     Some(name.to_string_lossy().replace('/', "!"))
 }
 
-fn kind_of(device: &str) -> VolumeKind {
+fn kind_of(device: &str) -> DriveKind {
     let disk = disk_of(device);
     if device.starts_with("sr") {
-        return VolumeKind::Optical;
+        return DriveKind::Optical;
     }
     if read_flag(&format!("/sys/block/{disk}/removable")) {
-        return VolumeKind::Removable;
+        return DriveKind::Removable;
     }
-    VolumeKind::Internal
+    DriveKind::Internal
 }
 
 fn read_flag(path: &str) -> bool {
@@ -92,14 +97,13 @@ fn read_flag(path: &str) -> bool {
 }
 
 fn size_of(device: &str) -> u64 {
-    const SECTOR: u64 = 512;
     let disk = disk_of(device);
     let sectors = std::fs::read_to_string(format!("/sys/block/{disk}/{device}/size"))
         .or_else(|_| std::fs::read_to_string(format!("/sys/block/{device}/size")))
         .ok()
         .and_then(|value| value.trim().parse::<u64>().ok())
         .unwrap_or(0);
-    sectors * SECTOR
+    sectors * u64::from(SECTOR)
 }
 
 fn disk_of(device: &str) -> String {

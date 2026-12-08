@@ -14,8 +14,10 @@ use crate::browser::accept_files;
 use crate::clipboard;
 use crate::frame;
 use crate::places::Places;
+use crate::services::Services;
 use crate::tab::Tab;
 use crate::tabs::Tabs;
+use crate::window::dialog::{FormatStage, Formatting};
 use crate::window::jobs::{self, Jobs};
 use crate::window::menus::{Menu, Menus, Shown};
 use crate::window::{Asking, Compressing, Converting, Dialog, TABS, VideoCompression, WindowState};
@@ -29,6 +31,14 @@ const STATUS_FAILURE: &str = "files-status-failure";
 const PACK_PASSWORD: &str = "files-pack-password";
 const CONVERT_QUALITY: &str = "files-convert-quality";
 const CONVERT_SIZE: &str = "files-convert-size";
+const FORMAT_MISSING: &str = "files-format-missing";
+const FORMAT_SCHEME: &str = "files-format-scheme";
+const FORMAT_LABEL_ERROR: &str = "files-format-label-error";
+const FORMAT_MEASURED: &str = "files-format-measured";
+const FORMAT_UNMEASURED: &str = "files-format-unmeasured";
+const FORMAT_LABEL_WIDTH: f32 = 150.0;
+const SHEET_WIDTH: f32 = 440.0;
+const FORMAT_SHEET_WIDTH: f32 = 500.0;
 
 pub(crate) fn view(window: &WindowState) -> Element {
     if window.tabs.is_empty() {
@@ -52,7 +62,7 @@ pub(crate) fn view(window: &WindowState) -> Element {
                 overlay_menu(window, shown);
             }
             if let Some(shown) = window.dialog.showing() {
-                for layer in dialog(shown, window.dialog.key()) {
+                for layer in dialog(&window.services, shown, window.dialog.key()) {
                     layer;
                 }
             }
@@ -286,7 +296,7 @@ fn overlay_menu(window: &WindowState, shown: Shown) -> Element {
         .anchored(anchor)
 }
 
-fn dialog(dialog: &Dialog, key: u64) -> Vec<Element> {
+fn dialog(services: &Services, dialog: &Dialog, key: u64) -> Vec<Element> {
     let body = match dialog {
         Dialog::Properties { heading, lines } => column! {
             text(heading.as_str()).semibold();
@@ -320,6 +330,7 @@ fn dialog(dialog: &Dialog, key: u64) -> Vec<Element> {
         Dialog::Compress(sheet) => packing_body(sheet).build(),
         Dialog::Convert(sheet) => converting_body(sheet).build(),
         Dialog::CompressVideo(sheet) => video_compression_body(sheet).build(),
+        Dialog::Format(sheet) => format_body(services, sheet),
     };
 
     let buttons = match dialog {
@@ -359,14 +370,21 @@ fn dialog(dialog: &Dialog, key: u64) -> Vec<Element> {
         .build(),
         Dialog::Convert(_) => choice(tr!("files.convert.go"), false).build(),
         Dialog::CompressVideo(_) => choice(tr!("files.compress-video.go"), false).build(),
+        Dialog::Format(_) => Element::empty(),
+    };
+    let (width, buttons) = match dialog {
+        Dialog::Format(_) => (FORMAT_SHEET_WIDTH, None),
+        _ => (SHEET_WIDTH, Some(buttons)),
     };
 
     frame::sheet(
-        440.0,
+        width,
         (DIALOG_KEY, key),
         column! {
             body;
-            buttons;
+            if let Some(buttons) = buttons {
+                buttons;
+            }
         }
         .gap(Space::ROOMY)
         .padding(20.0),
@@ -518,6 +536,174 @@ fn video_compression_body(sheet: &VideoCompression) -> impl View {
         }
         .gap(Space::SNUG)
         .align_items(Align::Center);
+    }
+    .gap(Space::NORMAL)
+}
+
+fn format_body(services: &Services, sheet: &Formatting) -> Element {
+    let page = match &sheet.stage {
+        FormatStage::Choosing => format_choices(sheet).build(),
+        FormatStage::Confirming => format_warning(sheet).build(),
+        FormatStage::Running => format_running(services, sheet).build(),
+        FormatStage::Finished => {
+            format_result(tr!("files.format.finished", name = &sheet.name), None).build()
+        }
+        FormatStage::Failed(reason) => format_result(
+            tr!("files.format.failed", name = &sheet.name),
+            Some(reason.as_str()),
+        )
+        .build(),
+    };
+    page_stack(sheet.stage.page(), page).fill_width().build()
+}
+
+fn format_row(label: Label, control: impl View) -> impl View {
+    row! {
+        text(label).caption().muted().width(FORMAT_LABEL_WIDTH);
+        control;
+    }
+    .gap(Space::SNUG)
+    .align_items(Align::Center)
+}
+
+fn format_choices(sheet: &Formatting) -> impl View {
+    let clusters = sheet.clusters();
+    let label_error = sheet.label_check().err();
+    let schemes = sheet.schemes();
+    let filesystem = sheet
+        .offers
+        .iter()
+        .position(|offer| *offer == sheet.filesystem)
+        .unwrap_or_default();
+    let cluster = sheet
+        .cluster
+        .and_then(|chosen| clusters.iter().position(|each| *each == chosen))
+        .map_or(0, |index| index + 1);
+    let cluster_options = std::iter::once(wording::default_cluster(sheet.default_cluster()))
+        .chain(clusters.iter().map(|cluster| wording::cluster(*cluster)));
+    let offers = sheet
+        .offers
+        .iter()
+        .map(|offer| wording::filesystem_offer(*offer, sheet.missing.contains_key(offer)));
+    column! {
+        text(tr!("files.format.heading", name = &sheet.name)).semibold();
+        format_row(
+            tr!("files.format.capacity"),
+            text(wording::size_detailed(sheet.capacity)).caption().grow(1.0),
+        );
+        format_row(
+            tr!("files.format.filesystem"),
+            combo(filesystem)
+                .options(offers)
+                .on_select(|window: &mut WindowState, index| window.format_filesystem(index))
+                .grow(1.0),
+        );
+        if let Some(utility) = sheet.missing_utility() {
+            motion::unfold(
+                FORMAT_MISSING,
+                text(tr!("files.format.missing", utility = utility))
+                    .caption()
+                    .color(TextColor::Danger),
+            );
+        }
+        format_row(
+            tr!("files.format.cluster"),
+            combo(cluster)
+                .options(cluster_options)
+                .on_select(|window: &mut WindowState, index| window.format_cluster(index))
+                .grow(1.0),
+        );
+        if let Some(chosen) = sheet.scheme() {
+            motion::unfold(
+                FORMAT_SCHEME,
+                format_row(
+                    tr!("files.format.scheme"),
+                    segmented(schemes.iter().position(|scheme| *scheme == chosen).unwrap_or_default())
+                        .segments(schemes.iter().map(|scheme| scheme.name()))
+                        .on_select(|window: &mut WindowState, index| window.format_scheme(index))
+                        .grow(1.0),
+                ),
+            );
+        }
+        format_row(
+            tr!("files.format.label"),
+            text_field(&sheet.label)
+                .placeholder(tr!("files.format.label-none"))
+                .error(label_error.is_some())
+                .on_change(|| {})
+                .on_submit(WindowState::accept)
+                .grow(1.0),
+        );
+        if let Some(error) = &label_error {
+            motion::unfold(
+                FORMAT_LABEL_ERROR,
+                text(wording::label_error(error))
+                    .caption()
+                    .color(TextColor::Danger),
+            );
+        }
+        format_row(
+            tr!("files.format.quick"),
+            switch(sheet.quick)
+                .on_toggle(|window: &mut WindowState, on: bool| window.format_quick(on)),
+        );
+        choice(tr!("files.format.start"), sheet.request().is_none());
+    }
+    .gap(Space::NORMAL)
+}
+
+fn format_warning(sheet: &Formatting) -> impl View {
+    let label = sheet.label_check().unwrap_or_default();
+    column! {
+        text(tr!("files.format.warning", name = &sheet.name)).semibold();
+        text(wording::format_summary(sheet.filesystem, &label, sheet.quick))
+            .caption()
+            .muted();
+        row! {
+            spacer().grow(1.0);
+            button(text(tr!("files.format.back")))
+                .ghost()
+                .on_press(WindowState::format_back);
+            button(text(tr!("files.format.confirm")))
+                .danger()
+                .on_press(WindowState::accept);
+        }
+        .gap(Space::SNUG);
+    }
+    .gap(Space::NORMAL)
+}
+
+fn format_running(services: &Services, sheet: &Formatting) -> impl View {
+    let fraction = services.progress(sheet.target.block());
+    column! {
+        text(match sheet.quick {
+            true => tr!("files.format.running", name = &sheet.name),
+            false => tr!("files.format.erasing", name = &sheet.name),
+        })
+        .semibold();
+        match fraction {
+            Some(fraction) => motion::swap(
+                FORMAT_MEASURED,
+                progress(fraction as f32).fill_width(),
+            ),
+            None => motion::swap(FORMAT_UNMEASURED, progress_indeterminate().fill_width()),
+        }
+    }
+    .gap(Space::ROOMY)
+}
+
+fn format_result(heading: Label, reason: Option<&str>) -> impl View {
+    column! {
+        text(heading).semibold();
+        if let Some(reason) = reason {
+            text(reason).caption().color(TextColor::Danger);
+        }
+        row! {
+            spacer().grow(1.0);
+            button(text(tr!("files.dialog.close")))
+                .primary()
+                .on_press(WindowState::accept);
+        };
     }
     .gap(Space::NORMAL)
 }

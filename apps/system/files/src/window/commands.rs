@@ -187,11 +187,16 @@ impl WindowState {
             Some(Dialog::Convert(_)) => self.convert_chosen(),
             Some(Dialog::CompressVideo(_)) => self.compress_video(),
             Some(Dialog::Password { .. }) => self.unlock(),
+            Some(Dialog::Format(_)) => self.advance_format(),
             _ => {}
         }
     }
 
     pub(crate) fn dismiss(&mut self) {
+        if self.format_running() {
+            skip_view();
+            return;
+        }
         self.dialog.dismiss();
     }
 

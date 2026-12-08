@@ -23,11 +23,25 @@ pub(crate) struct StreamMetadata {
     pub(crate) size: Option<u64>,
 }
 
-pub(crate) trait EncoderStream: Write {
+pub trait EncoderStream: Write {
     fn finish_stream(self: Box<Self>) -> Result<()>;
 }
 
 impl StreamCompression {
+    pub const ALL: [StreamCompression; 4] = [
+        StreamCompression::Gzip,
+        StreamCompression::Bzip2,
+        StreamCompression::Xz,
+        StreamCompression::Zstd,
+    ];
+
+    #[must_use]
+    pub fn sniff(head: &[u8]) -> Option<StreamCompression> {
+        Self::ALL
+            .into_iter()
+            .find(|compression| head.starts_with(compression.magic()))
+    }
+
     pub(crate) const fn magic(self) -> &'static [u8] {
         match self {
             StreamCompression::Gzip => &[0x1f, 0x8b],
@@ -37,7 +51,7 @@ impl StreamCompression {
         }
     }
 
-    pub(crate) fn decoder<'a, R: Read + 'a>(self, source: R) -> Result<Box<dyn Read + 'a>> {
+    pub fn decoder<'a, R: Read + 'a>(self, source: R) -> Result<Box<dyn Read + 'a>> {
         Ok(match self {
             StreamCompression::Gzip => Box::new(flate2::read::MultiGzDecoder::new(source)),
             StreamCompression::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(source)),
@@ -46,7 +60,7 @@ impl StreamCompression {
         })
     }
 
-    pub(crate) fn encoder<'a, W: Write + 'a>(
+    pub fn encoder<'a, W: Write + 'a>(
         self,
         sink: W,
         level: Level,

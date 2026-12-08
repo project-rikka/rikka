@@ -64,15 +64,13 @@ fn surface_format(data: &[u8]) -> Option<Format> {
         return Some(Format::SevenZ);
     }
 
-    for (compression, format) in [
-        (StreamCompression::Gzip, Format::Gzip),
-        (StreamCompression::Bzip2, Format::Bzip2),
-        (StreamCompression::Xz, Format::Xz),
-        (StreamCompression::Zstd, Format::Zstd),
-    ] {
-        if data.starts_with(compression.magic()) {
-            return Some(format);
-        }
+    if let Some(compression) = StreamCompression::sniff(data) {
+        return Some(match compression {
+            StreamCompression::Gzip => Format::Gzip,
+            StreamCompression::Bzip2 => Format::Bzip2,
+            StreamCompression::Xz => Format::Xz,
+            StreamCompression::Zstd => Format::Zstd,
+        });
     }
 
     (is_tar_header(data) || is_empty_tar(data)).then_some(Format::Tar)
