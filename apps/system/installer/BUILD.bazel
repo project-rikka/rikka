@@ -1,0 +1,30 @@
+load("//bazel/rust:defs.bzl", "rikka_binary")
+
+rikka_binary(
+    name = "rikka-installer",
+    target_compatible_with = ["@platforms//os:linux"],
+    compile_data = [
+        "//:nix/dist/branding/rikka-icon.png",
+        "//:nix/dist/branding/rikka-standing.png",
+    ],
+    rustc_env = {
+        "RIKKA_INSTALLER_ICON": "$(execpath //:nix/dist/branding/rikka-icon.png)",
+        "RIKKA_INSTALLER_STANDING": "$(execpath //:nix/dist/branding/rikka-standing.png)",
+    },
+    deps = [
+        "//apps/system/installer/crates/installer-core",
+        "//apps/system/installer/crates/installer-sys",
+        "//crates/daemons/rikka-network",
+        "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-fuzzy",
+        "//crates/foundation/rikka-i18n",
+        "//crates/foundation/rikka-languages",
+        "//crates/session/rikka-settings",
+        "//crates/ui/rikka-app",
+        "//crates/ui/rikka-ui",
+        "//crates/ui/rikka-widgets",
+        "@crates//:futures-channel",
+        "@crates//:futures-util",
+        "@crates//:tracing",
+    ],
+)

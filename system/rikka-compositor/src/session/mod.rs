@@ -10,6 +10,7 @@ mod lock;
 mod nice;
 mod pointer;
 mod priority;
+mod program;
 mod publish;
 mod screen_keyboard;
 mod seam;
@@ -43,6 +44,8 @@ pub(crate) use kind::SessionKind;
 pub(crate) use lock::Guarded;
 pub(crate) use nice::NiceCapability;
 pub(crate) use priority::raise_frame_loop;
+pub use program::ProgramFailure;
+pub(crate) use program::{Ending, Program};
 pub(crate) use seam::SeamHost;
 pub(crate) use switcher::{SwitcherRequest, Switches};
 pub(crate) use toplevels::ToplevelRequest;
@@ -75,6 +78,7 @@ pub(crate) struct Session {
     pub(crate) claims: Claims,
     pub(crate) screen_keyboard: ScreenKeyboard,
     desktop: Desktop,
+    program: Program,
     pub(crate) standing: SessionKind,
 }
 
@@ -84,6 +88,7 @@ impl Session {
         profile: Profile,
         standing: SessionKind,
         desktop: Desktop,
+        program: Program,
     ) -> io::Result<Self> {
         let mut seam = SeamHost::new(reactor)?;
         seam.register(desktop::CAPABILITY, DesktopService);
@@ -153,7 +158,12 @@ impl Session {
             slumber,
             standing,
             desktop,
+            program,
         })
+    }
+
+    pub(crate) fn take_ending(&mut self) -> Option<Ending> {
+        self.program.take_ending()
     }
 
     pub(crate) fn announce(&mut self, activation: &Activation) {

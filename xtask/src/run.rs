@@ -6,7 +6,9 @@ use rikka_instance::TAG_ENV;
 
 use crate::bazel::{self, Profile};
 use crate::components::COMPONENTS;
-use crate::shipped::{Contents, DOWNLOADED, Downloaded, Program, Provision, SHARED};
+use crate::shipped::{
+    Component, Contents, DOWNLOADED, Downloaded, Program, Provision, SHARED, Shared,
+};
 use crate::{host, tree};
 
 const TAG: &str = "dev";
@@ -21,19 +23,86 @@ const SESSION_TREES: &str = ".bazel/session";
 
 const STAGED: &str = "new";
 
+const INSTALLER_DEMO: &[&str] = &["--profile=simple", "--", "rikka-installer", "--demo"];
+
+const INSTALLER_SESSION: &[&str] = &[Component::BASE, "installer"];
+
+const CONFIG_HOME_ENV: &str = "XDG_CONFIG_HOME";
+
+const PRISTINE_SETTINGS: &str = "settings";
+
+pub(crate) fn installer(workspace: &Path, profile: Profile) -> Result<()> {
+    let session: Vec<Contents> = COMPONENTS
+        .iter()
+        .filter(|component| INSTALLER_SESSION.contains(&component.id))
+        .map(|component| component.session)
+        .collect();
+    let programs: Vec<&str> = session
+        .iter()
+        .flat_map(|contents| contents.programs)
+        .map(|program| program.target)
+        .collect();
+    let used = shared_reached(workspace, &programs)?;
+    let arguments: Vec<String> = INSTALLER_DEMO
+        .iter()
+        .map(|argument| (*argument).to_owned())
+        .collect();
+    let tree = format!("installer-{}", profile.name());
+    let settings = workspace
+        .join(SESSION_TREES)
+        .join(format!("{tree}-{PRISTINE_SETTINGS}"));
+    host::reset_dir(&settings)?;
+    let environment = [(CONFIG_HOME_ENV, settings.into_os_string())];
+    nest(
+        workspace,
+        profile,
+        &tree,
+        &session,
+        &used,
+        &arguments,
+        &environment,
+    )
+}
+
 pub(crate) fn compositor(workspace: &Path, profile: Profile, arguments: &[String]) -> Result<()> {
+    let session: Vec<Contents> = COMPONENTS
+        .iter()
+        .map(|component| component.session)
+        .collect();
+    let used: Vec<&Shared> = SHARED.iter().collect();
+    nest(
+        workspace,
+        profile,
+        profile.name(),
+        &session,
+        &used,
+        arguments,
+        &[],
+    )
+}
+
+fn nest(
+    workspace: &Path,
+    profile: Profile,
+    name: &str,
+    session: &[Contents],
+    used: &[&Shared],
+    arguments: &[String],
+    environment: &[(&str, OsString)],
+) -> Result<()> {
     let Some(mode) = display_mode(arguments) else {
         bail!("no Wayland session to nest in; run inside one or pass `-- --headless`");
     };
 
-    let tree = workspace.join(SESSION_TREES).join(profile.name());
+    let tree = workspace.join(SESSION_TREES).join(name);
     let staged = tree.with_extension(STAGED);
     host::reset_dir(&staged)?;
-    let session = session();
-    let shared = SHARED.iter().flat_map(tree::development_targets);
-    let built = bazel::build(workspace, profile, tree::targets(&session).chain(shared))?;
-    let laid = tree::lay(workspace, &built, &session, &tree, &staged)?;
-    tree::link_shared(&staged, &built)?;
+    let shared = used
+        .iter()
+        .flat_map(|shared| tree::development_targets(shared));
+    let built = bazel::build(workspace, profile, tree::targets(session).chain(shared))?;
+    let laid = tree::lay(workspace, &built, session, &tree, &staged)?;
+    tree::link_shared(&staged, &built, used)?;
     host::remove(&tree)?;
     std::fs::rename(&staged, &tree)
         .with_context(|| format!("failed to move {} to {}", staged.display(), tree.display()))?;
@@ -53,15 +122,25 @@ pub(crate) fn compositor(workspace: &Path, profile: Profile, arguments: &[String
     host::exec(
         host::clean_command(&compositor)
             .args(arguments)
-            .env(DATA_DIRS_ENV, data),
+            .env(DATA_DIRS_ENV, data)
+            .envs(environment.iter().map(|(name, value)| (*name, value))),
     )
 }
 
-fn session() -> Vec<Contents> {
-    COMPONENTS
-        .iter()
-        .map(|component| component.session)
-        .collect()
+fn shared_reached(workspace: &Path, targets: &[&str]) -> Result<Vec<&'static Shared>> {
+    let mut used = Vec::new();
+    for shared in SHARED {
+        let needed = match shared.provision {
+            Provision::Built { .. } => {
+                bazel::depends_on(workspace, targets.iter().copied(), shared.library)?
+            }
+            Provision::Flake { .. } | Provision::Asset { .. } => true,
+        };
+        if needed {
+            used.push(shared);
+        }
+    }
+    Ok(used)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -113,18 +192,7 @@ pub(crate) fn app(
             names.join(", ")
         );
     };
-    let mut used = Vec::new();
-    for shared in SHARED {
-        let needed = match shared.provision {
-            Provision::Built { .. } => {
-                bazel::depends_on(workspace, [application.target], shared.library)?
-            }
-            Provision::Flake { .. } | Provision::Asset { .. } => true,
-        };
-        if needed {
-            used.push(shared);
-        }
-    }
+    let used = shared_reached(workspace, &[application.target])?;
     let mut downloaded = Vec::new();
     for stand_in in DOWNLOADED {
         if bazel::depends_on(workspace, [application.target], stand_in.library)? {

@@ -77,12 +77,6 @@ common:dist --@rules_rust//rust/settings:extra_rustc_flag=-Ztranslate-remapped-p
 common:windows --platforms=//bazel/platforms:windows
 common:windows --experimental_platform_in_output_dir
 
-common:installer -c opt
-common:installer --platforms=//bazel/platforms:linux_musl
-common:installer --@rules_rust//rust/settings:lto=fat
-common:installer --@rules_rust//rust/settings:codegen_units=1
-common:installer --@rules_rust//rust/settings:extra_rustc_flag=-Copt-level=z
-
 common:bench -c opt
 common:bench --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=line-tables-only
 common:bench --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=none

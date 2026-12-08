@@ -1,8 +1,4 @@
 {
-  "installer": {
-    "name": "rikka-installer-0.4.7",
-    "hash": "sha256-CREWEUJCc1aoszq0xoBfdD5iZvJocWZMqOLJ0skXg8k="
-  },
   "components": {
     "ade": {
       "name": "ADE",

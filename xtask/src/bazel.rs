@@ -27,7 +27,6 @@ pub(crate) enum Profile {
     Release,
     Dev,
     Dist,
-    Installer,
     Windows,
 }
 
@@ -37,7 +36,6 @@ impl Profile {
             Self::Release => "release",
             Self::Dev => "dev",
             Self::Dist => "dist",
-            Self::Installer => "installer",
             Self::Windows => "windows",
         }
     }
@@ -47,7 +45,6 @@ impl Profile {
             Self::Release => &["--config=release"],
             Self::Dev => &[],
             Self::Dist => &["--config=dist"],
-            Self::Installer => &["--config=installer"],
             Self::Windows => &["--config=windows", "--config=release"],
         }
     }

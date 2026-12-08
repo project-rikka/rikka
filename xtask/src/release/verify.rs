@@ -7,18 +7,11 @@ use crate::dist::{Release, SYSTEM};
 use crate::host;
 use crate::nix;
 
-pub(super) fn verify(
-    workspace: &Path,
-    commit: &str,
-    release: &Release,
-    installer: &str,
-) -> Result<Vec<PathBuf>> {
+pub(super) fn verify(workspace: &Path, commit: &str, release: &Release) -> Result<Vec<PathBuf>> {
     let flake = format!("git+file://{}?rev={commit}", workspace.display());
     let packages: Vec<String> = release
         .components
         .keys()
-        .map(String::as_str)
-        .chain(release.installer.as_ref().map(|_| installer))
         .map(|package| format!("{flake}#{package}"))
         .collect();
     println!("building every package of {commit}");

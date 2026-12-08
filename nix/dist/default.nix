@@ -1,4 +1,8 @@
-{ nixpkgs, system }:
+{
+  nixpkgs,
+  system,
+  self,
+}:
 
 let
   inherit (nixpkgs) lib;
@@ -7,9 +11,78 @@ let
 
   pkgs = nixpkgs.legacyPackages.${system};
 
-  packages = import ./packages.nix { inherit pkgs release; };
+  components = import ./packages.nix { inherit pkgs release; };
 
-  module = import ./module.nix { inherit release packages; };
+  autologin = "rikka-autologin";
+
+  module = import ./module.nix {
+    inherit offered autologin;
+    packages = components;
+  };
+
+  offered = lib.filterAttrs (_: entry: entry.offer != "live") release.components;
+
+  flakeLock = lib.importJSON ../../flake.lock;
+
+  underRikka =
+    node:
+    node
+    // lib.optionalAttrs (node ? inputs) {
+      inputs = lib.mapAttrs (
+        _: input: if builtins.isList input then [ "rikka" ] ++ input else input
+      ) node.inputs;
+    };
+
+  repository = {
+    type = "github";
+    owner = "project-rikka";
+    repo = "rikka";
+  };
+
+  installLock =
+    if self ? rev then
+      builtins.toJSON {
+        version = 7;
+        root = "root";
+        nodes = lib.mapAttrs (_: underRikka) (removeAttrs flakeLock.nodes [ "root" ]) // {
+          root.inputs = {
+            rikka = "rikka";
+            nixpkgs = [
+              "rikka"
+              "nixpkgs"
+            ];
+          };
+          rikka = {
+            inherit (flakeLock.nodes.root) inputs;
+            locked = repository // {
+              inherit (self) rev narHash lastModified;
+            };
+            original = repository;
+          };
+        };
+      }
+    else
+      null;
+
+  live = lib.optionalAttrs (components ? installer) {
+    iso =
+      (lib.nixosSystem {
+        modules = [
+          module
+          (import ./live.nix {
+            inherit autologin;
+            inherit (release.components.installer) version;
+            installer = components.installer;
+            lock = installLock;
+            sources = lib.optionals (installLock != null) (
+              [ self.outPath ] ++ lib.mapAttrsToList (_: input: input.outPath) self.inputs
+            );
+          })
+        ];
+      }).config.system.build.isoImage;
+  };
+
+  packages = components // live;
 in
 {
   inherit packages;
@@ -23,7 +96,7 @@ in
       offer
       version
       ;
-  }) release.components;
+  }) offered;
 
   nixosModules.default = module;
 
@@ -62,7 +135,7 @@ in
           echo "unresolved: $program"
           unresolved=1
         fi
-      done < <(find ${toString (builtins.attrValues packages)} -type f -executable -print0)
+      done < <(find ${toString (builtins.attrValues components)} -type f -executable -print0)
       [ "$unresolved" = 0 ]
       touch "$out"
     '';
@@ -84,7 +157,7 @@ in
               enable = true;
               autologin.user = "rikka";
               apps = builtins.mapAttrs (_: _: { enable = true; }) (
-                lib.filterAttrs (_: entry: entry.offer != "required") release.components
+                lib.filterAttrs (_: entry: entry.offer != "required") offered
               );
               settings."rikka.windows".layout = "tiling";
               locked."rikka.windows" = [ "layout" ];

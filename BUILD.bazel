@@ -57,6 +57,14 @@ exports_files(
     visibility = ["//apps/system/settings:__pkg__"],
 )
 
+exports_files(
+    [
+        "nix/dist/branding/rikka-icon.png",
+        "nix/dist/branding/rikka-standing.png",
+    ],
+    visibility = ["//apps/system/installer:__pkg__"],
+)
+
 filegroup(
     name = "nixos_template",
     srcs = glob(["nix/dist/templates/configuration/**"]),

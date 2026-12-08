@@ -1,34 +1,62 @@
 ---
-title: Install NixOS with Rikka
-description: Install NixOS and Rikka together from a NixOS live USB with Rikka's installer.
+title: Install RikkaOS
+description: Write the RikkaOS image to a USB drive, start from it and install with Rikka's installer.
 ---
 
 import { Steps } from "@astrojs/starlight/components";
 
-Rikka's installer partitions your disk, generates `/etc/nixos` and installs NixOS
-with Rikka in one go. If NixOS is already installed on the machine,
+RikkaOS is NixOS with Rikka, installed from its own USB image. The installer
+partitions your disk, writes `/etc/nixos` and installs everything in one go. If
+NixOS is already installed on the machine,
 [add Rikka to it](/docs/installation/existing-nixos/) instead.
 
 <Steps>
 
-1. Boot the machine from a [NixOS live USB](https://nixos.org/download/#nixos-iso)
-   in UEFI mode and connect to the network. For Wi-Fi, run `nmtui`.
-
-2. Start the installer:
+1. Download `rikkaos-<version>-x86_64.iso` and its `.sha256` from the
+   [latest release](https://github.com/project-rikka/rikka/releases/latest), and
+   check it:
 
    ```sh
-   curl -fsSL https://install.rikka.sh | sudo sh
+   sha256sum --check rikkaos-*-x86_64.iso.sha256
    ```
 
-3. Follow the prompts. You can erase the disk you choose, or partition by hand and
-   keep other systems such as Windows. Nothing is written to any disk before you
-   confirm **Install**.
+2. Write the image to a USB drive of 4 GB or more. Everything on the drive is
+   erased. On Linux, replace `/dev/sdX` with the drive (see `lsblk`):
 
-4. Reboot when the installer is done.
+   ```sh
+   sudo dd if=rikkaos-<version>-x86_64.iso of=/dev/sdX bs=4M conv=fsync status=progress
+   ```
+
+   On Windows or macOS, use [Fedora Media Writer](https://fedoraproject.org/workstation/download)
+   or [Rufus](https://rufus.ie/) in DD mode.
+
+3. Start the computer from the USB drive in UEFI mode. The firmware's boot menu
+   usually opens with F12, F11, F8 or Esc. Choose **RikkaOS Installer**.
+
+4. Follow the installer. It asks for your language, network, keyboard and time
+   zone, where to install (erase a disk, use free space beside Windows, or
+   partition by hand), your account, apps and drivers. Nothing is written to any
+   disk before you confirm **Install**.
+
+5. When it's done, remove the USB drive and restart.
 
 </Steps>
 
+The installer needs the internet: what isn't on the USB drive, such as the apps
+you choose, is downloaded while it installs.
+
 :::note
-Because it writes to disks, the installer only runs from a live environment. Started
-on a system booted from an internal disk, it stops before doing anything.
+The USB drive starts only on computers that boot with UEFI. If the computer can't
+run Rikka's desktop, for example because its graphics card lacks Vulkan 1.3 or it
+is a virtual machine, the drive shows why on its text screen instead of the
+installer. See the [requirements](/docs/requirements/).
 :::
+
+## Try the installer without installing
+
+From a checkout of the repository, run the installer as the USB drive shows it,
+on a made-up machine that nothing is written to:
+
+```sh
+bazel run //xtask -- installer
+```

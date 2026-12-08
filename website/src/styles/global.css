@@ -171,6 +171,20 @@ pre {
   background: color-mix(in oklab, var(--surface), var(--text) 11%);
 }
 
+.button.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button.primary:hover {
+  background: color-mix(in oklab, var(--accent), var(--on-accent) 10%);
+}
+
+.button.primary:active {
+  background: color-mix(in oklab, var(--accent), var(--on-accent) 18%);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

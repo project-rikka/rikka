@@ -1,4 +1,8 @@
-{ release, packages }:
+{
+  offered,
+  packages,
+  autologin,
+}:
 
 {
   config,
@@ -12,13 +16,13 @@ let
 
   cache = import ./cache.nix;
 
-  inherit (release) components;
-
-  optional = lib.filterAttrs (_: entry: entry.offer != "required") components;
+  optional = lib.filterAttrs (_: entry: entry.offer != "required") offered;
 
   chosen = lib.attrNames (
-    lib.filterAttrs (id: entry: entry.offer == "required" || cfg.apps.${id}.enable) components
+    lib.filterAttrs (id: entry: entry.offer == "required" || cfg.apps.${id}.enable) offered
   );
+
+  branding = pkgs.callPackage ./branding.nix { };
 
   installed = map (id: packages.${id}) chosen;
 
@@ -42,8 +46,6 @@ let
     '';
   };
 
-  autologin = "rikka-autologin";
-
   console = "getty@tty1.service";
 
   overNixosDefault = lib.mkOverride 900;
@@ -60,6 +62,17 @@ let
     ${ownPrompt} || export STARSHIP_CONFIG=${./starship.toml}
     eval "$(${starship} init ${shell} --print-full-init)"
   '';
+
+  session = lib.escapeShellArgs (
+    [ "rikka-compositor" ]
+    ++ lib.optionals (cfg.autologin.kiosk != null) (
+      [
+        "--profile=simple"
+        "--"
+      ]
+      ++ cfg.autologin.kiosk
+    )
+  );
 
   otherDisplayManagers = lib.attrNames (
     lib.filterAttrs (
@@ -96,6 +109,27 @@ in
       default = null;
       example = "alice";
       description = "Starts Rikka on tty1 as this user at boot, without a greeter.";
+    };
+
+    autologin.kiosk = lib.mkOption {
+      type = lib.types.nullOr (lib.types.nonEmptyListOf lib.types.str);
+      default = null;
+      example = [ "rikka-terminal" ];
+      description = ''
+        Starts only this program, with its arguments, in a simple session (the wallpaper and
+        one workspace, without the taskbar or a lock screen) in place of the desktop. The
+        session ends when the program exits. The live medium's installer runs this way.
+      '';
+    };
+
+    fetch.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      example = false;
+      description = ''
+        Installs fastfetch, which shows RikkaOS and Rikka's picture. A personal
+        {file}`~/.config/fastfetch/config.jsonc` replaces the system's.
+      '';
     };
 
     configuration = {
@@ -139,7 +173,16 @@ in
               );
             message = "rikka.configuration.modules (${toString cfg.configuration.modules}) must be inside rikka.configuration.flake (${cfg.configuration.flake}).";
           }
+          {
+            assertion = cfg.autologin.kiosk == null || cfg.autologin.user != null;
+            message = "rikka.autologin.kiosk starts its program in the session rikka.autologin.user logs in to; set rikka.autologin.user.";
+          }
         ];
+
+        system.nixos = {
+          distroName = lib.mkDefault branding.name;
+          distroId = lib.mkDefault branding.id;
+        };
 
         environment.systemPackages = [
           (lib.hiPrio pamHelper)
@@ -170,7 +213,7 @@ in
               version
               ;
             installed = lib.elem id chosen;
-          }) components;
+          }) offered;
         };
 
         environment.etc."rikka/configuration.json" = lib.mkIf (cfg.configuration.flake != null) {
@@ -203,7 +246,7 @@ in
           trusted-public-keys = [ cache.publicKey ];
         };
 
-        security.pam.services = lib.genAttrs (lib.concatMap (id: components.${id}.pam) chosen) (_: { });
+        security.pam.services = lib.genAttrs (lib.concatMap (id: offered.${id}.pam) chosen) (_: { });
 
         security.polkit.enable = true;
         security.rtkit.enable = lib.mkDefault true;
@@ -260,6 +303,11 @@ in
           monospace = lib.mkDefault [ "JetBrains Mono" ];
         };
       }
+
+      (lib.mkIf cfg.fetch.enable {
+        environment.systemPackages = [ pkgs.fastfetch ];
+        environment.etc."xdg/fastfetch/config.jsonc".source = branding.fastfetch;
+      })
 
       (lib.mkIf (cfg.terminal.prompt.enable && !config.programs.starship.enable) {
         environment.systemPackages = [ pkgs.starship ];
@@ -325,7 +373,7 @@ in
             XDG_SESSION_CLASS = "user";
             XDG_SESSION_DESKTOP = "rikka";
           };
-          script = "exec \"$SHELL\" -l -c 'exec rikka-compositor'";
+          script = "exec \"$SHELL\" -l -c ${lib.escapeShellArg "exec ${session}"}";
           serviceConfig = {
             User = cfg.autologin.user;
             PAMName = autologin;
@@ -336,6 +384,7 @@ in
             StandardInput = "tty-fail";
             StandardOutput = "journal";
             StandardError = "journal";
+            SyslogIdentifier = autologin;
             UtmpIdentifier = "tty1";
             UtmpMode = "user";
             IgnoreSIGPIPE = false;

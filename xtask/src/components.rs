@@ -212,6 +212,7 @@ pub(crate) const COMPONENTS: &[Component] = &[
     REMOTE,
     REPLAY,
     SDK,
+    INSTALLER,
 ];
 
 const fn application(
@@ -442,6 +443,25 @@ const TERMINAL: Component = application(
     )],
     &[icon("rikka-terminal", "terminal")],
 );
+
+const INSTALLER: Component = Component {
+    id: "installer",
+    about: About::Text {
+        name: "RikkaOS installer",
+        summary: "Installs RikkaOS from its live medium",
+    },
+    offer: Offer::Live,
+    windows: None,
+    pam: &[],
+    session: Contents {
+        programs: &[named(
+            "//apps/system/installer:rikka-installer",
+            "rikka-installer",
+        )],
+        ..Contents::EMPTY
+    },
+    system: Contents::EMPTY,
+};
 
 const REMOTE: Component = Component {
     id: "remote",

@@ -29,6 +29,27 @@ NixOS 模块 `rikka.nixosModules.default` 声明了以下选项。
 - **默认值：** `null`
 - **示例：** `"alice"`
 
+## `rikka.autologin.kiosk`
+
+不启动桌面，而是在简易会话（只有壁纸和一个工作区，没有任务栏和锁屏）中只启动这个程序及其参数。
+程序退出时会话也随之结束。需要设置 `rikka.autologin.user`。RikkaOS 的 U 盘镜像就是这样运行安装程序的。
+
+- **类型：** null 或非空字符串列表
+- **默认值：** `null`
+- **示例：** `[ "rikka-terminal" ]`
+
+## `rikka.fetch.enable`
+
+安装 fastfetch，它会显示 RikkaOS 和 Rikka 的图像。个人的
+`~/.config/fastfetch/config.jsonc` 会取代系统的配置。
+
+- **类型：** 布尔值
+- **默认值：** `true`
+- **示例：** `false`
+
+此模块还会将系统命名为 RikkaOS（`/etc/os-release` 和启动菜单中的 `system.nixos.distroName`
+与 `distroId`）；如需更改，请设置这些选项。
+
 ## `rikka.terminal.prompt.enable`
 
 为 Rikka 终端中的 bash、zsh 和 fish 启用 Rikka 的 starship 提示符。个人的

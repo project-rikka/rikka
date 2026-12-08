@@ -36,4 +36,5 @@ pub use input::Injected;
 pub use launch::Launch;
 pub use logging::{Journal, Logging, install_logging};
 pub use render::Snapshot;
+pub use session::ProgramFailure;
 pub use state::Compositor;

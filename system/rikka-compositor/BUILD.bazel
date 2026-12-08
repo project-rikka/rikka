@@ -91,6 +91,7 @@ rikka_binary(
         "//crates/foundation/rikka-heap",
         "//crates/graphics/rikka-gpu-drivers",
         "//crates/session/rikka-activation",
+        "//crates/session/rikka-session",
         "@crates//:tracing",
     ],
 )

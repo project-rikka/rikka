@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rikka_compositor::Extent;
+use rikka_compositor::{Error, Extent, ProgramFailure};
 use rikka_seam::Request;
 use rikka_session::desktop::{CAPABILITY, STATUS, Status};
 
-use crate::common::Harness;
+use crate::common::{Harness, run_program};
 
 const EXTENT: Extent = Extent {
     width: 64,
@@ -42,6 +42,24 @@ fn crashed_shell_restarts_and_leaves_a_report() {
         (text.matches(LAST_WORDS).count() == 2).then_some(())
     });
     assert_eq!(crash_reports(harness.state()).len(), 1);
+}
+
+#[test]
+fn session_ends_with_its_program() {
+    let printed = r#"[ -n "$WAYLAND_DISPLAY" ] && exit 0 || exit 9"#;
+    assert!(run_program(EXTENT, &["sh", "-c", printed]).is_ok());
+
+    let failed = run_program(EXTENT, &["sh", "-c", "exit 3"]);
+    assert!(
+        matches!(&failed, Err(Error::Program(ProgramFailure::Exited(status))) if status.code() == Some(3)),
+        "{failed:?}"
+    );
+
+    let missing = run_program(EXTENT, &["/nonexistent/rikka-kiosk"]);
+    assert!(
+        matches!(&missing, Err(Error::Program(ProgramFailure::Spawn { .. }))),
+        "{missing:?}"
+    );
 }
 
 fn status(harness: &Harness) -> Status {

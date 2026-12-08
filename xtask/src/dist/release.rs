@@ -53,8 +53,6 @@ pub(crate) struct Fragment {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Release {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) installer: Option<Artifact>,
     pub(crate) components: BTreeMap<String, Entry>,
 }
 

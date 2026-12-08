@@ -33,7 +33,7 @@
 
       bazel = pkgs.callPackage ./nix/bazel.nix { env = pkgs.callPackage ./nix/env.nix { }; };
 
-      distribution = import ./nix/dist { inherit nixpkgs system; };
+      distribution = import ./nix/dist { inherit nixpkgs system self; };
     in
     {
       overlays.default = nixpkgs.lib.composeExtensions rust-overlay.overlays.default (

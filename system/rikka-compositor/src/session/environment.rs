@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::process::Command;
 
 use rikka_gpu_drivers::VULKAN_SELECT_ENV;
@@ -12,7 +12,7 @@ use crate::settings::SessionSettings;
 pub(crate) const DESKTOP_NAME: &str = "rikka";
 
 impl SessionRef<'_> {
-    pub(crate) fn session_command(&self, program: &str) -> Command {
+    pub(crate) fn session_command(&self, program: impl AsRef<OsStr>) -> Command {
         let mut command = Command::new(program);
         for (name, value) in self.session_environment() {
             match value {

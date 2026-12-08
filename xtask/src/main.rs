@@ -67,6 +67,14 @@ enum Task {
         #[arg(last = true, help = "arguments for the compositor")]
         arguments: Vec<String>,
     },
+    #[command(
+        about = "run the RikkaOS installer as the live medium shows it: a simple session in a \
+                 window with the theme wallpaper and the installer on a made-up machine"
+    )]
+    Installer {
+        #[command(flatten)]
+        build: DevBuild,
+    },
     #[command(about = "build one application and run it as a separate dev instance")]
     App {
         application: String,
@@ -265,6 +273,7 @@ fn main() -> Result<()> {
         Task::Compositor { build, arguments } => {
             run::compositor(&workspace, build.profile(), &arguments)
         }
+        Task::Installer { build } => run::installer(&workspace, build.profile()),
         Task::App {
             application,
             build,

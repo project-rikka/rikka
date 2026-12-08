@@ -40,16 +40,52 @@ pub(crate) struct Harness {
     tasks: Option<Sender<Task>>,
     thread: Option<JoinHandle<()>>,
     socket: PathBuf,
-    _runtime: TempDir,
-    _config: TempDir,
-    state: TempDir,
+    isolated: Isolated,
     _shell: Option<FakeShell>,
+}
+
+struct Isolated {
+    runtime: TempDir,
+    config: TempDir,
+    state: TempDir,
     _alone: MutexGuard<'static, ()>,
+}
+
+fn isolate() -> Isolated {
+    let alone = ONE_AT_A_TIME.lock();
+    let runtime = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(runtime.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    unsafe {
+        std::env::set_var("XDG_RUNTIME_DIR", runtime.path());
+        std::env::set_var("XDG_CONFIG_HOME", config.path());
+        std::env::set_var("XDG_STATE_HOME", state.path());
+        std::env::remove_var("WAYLAND_DISPLAY");
+        std::env::remove_var("DISPLAY");
+        std::env::remove_var("DBUS_SESSION_BUS_ADDRESS");
+    }
+    Isolated {
+        runtime,
+        config,
+        state,
+        _alone: alone,
+    }
 }
 
 struct FakeShell {
     _bin: TempDir,
     path: Option<OsString>,
+}
+
+pub(crate) fn run_program(extent: Extent, program: &[&str]) -> rikka_compositor::Result<()> {
+    let _isolated = isolate();
+    Launch::headless(extent)
+        .desktop(false)
+        .socket(SOCKET)
+        .program(program.iter().map(OsString::from).collect())
+        .start()?
+        .run()
 }
 
 impl Harness {
@@ -80,21 +116,9 @@ impl Harness {
         locked: bool,
         shell: Option<&str>,
     ) -> Self {
-        let alone = ONE_AT_A_TIME.lock();
-        let runtime = tempfile::tempdir().unwrap();
-        std::fs::set_permissions(runtime.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        let config = tempfile::tempdir().unwrap();
-        let state = tempfile::tempdir().unwrap();
+        let isolated = isolate();
         let shell = shell.map(FakeShell::install);
-        unsafe {
-            std::env::set_var("XDG_RUNTIME_DIR", runtime.path());
-            std::env::set_var("XDG_CONFIG_HOME", config.path());
-            std::env::set_var("XDG_STATE_HOME", state.path());
-            std::env::remove_var("WAYLAND_DISPLAY");
-            std::env::remove_var("DISPLAY");
-            std::env::remove_var("DBUS_SESSION_BUS_ADDRESS");
-        }
-        let written = config.path().join("rikka");
+        let written = isolated.config.path().join("rikka");
         std::fs::create_dir_all(&written).unwrap();
         for (domain, contents) in settings {
             std::fs::write(written.join(format!("{domain}.toml")), contents).unwrap();
@@ -124,17 +148,14 @@ impl Harness {
         Self {
             tasks: Some(tasks),
             thread: Some(thread),
-            socket: runtime.path().join(SOCKET),
-            _runtime: runtime,
-            _config: config,
-            state,
+            socket: isolated.runtime.path().join(SOCKET),
+            isolated,
             _shell: shell,
-            _alone: alone,
         }
     }
 
     pub(crate) fn state(&self) -> &std::path::Path {
-        self.state.path()
+        self.isolated.state.path()
     }
 
     pub(crate) fn call<T: Send + 'static>(

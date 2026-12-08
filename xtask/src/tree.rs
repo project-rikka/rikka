@@ -5,8 +5,7 @@ use anyhow::{Context, Result, bail};
 use crate::bazel::BuildOutput;
 use crate::host;
 use crate::shipped::{
-    Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SHARED, SYMBOLIC_ICON_DIRECTORY, Shared,
-    Supplied,
+    Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SYMBOLIC_ICON_DIRECTORY, Shared, Supplied,
 };
 
 pub(crate) const BIN: &str = "bin";
@@ -102,8 +101,8 @@ pub(crate) fn lay(
     Ok(laid)
 }
 
-pub(crate) fn link_shared(root: &Path, built: &BuildOutput) -> Result<()> {
-    for shared in SHARED {
+pub(crate) fn link_shared(root: &Path, built: &BuildOutput, used: &[&Shared]) -> Result<()> {
+    for shared in used {
         host::symlink(&development_path(shared, built)?, &root.join(shared.into))?;
     }
     Ok(())

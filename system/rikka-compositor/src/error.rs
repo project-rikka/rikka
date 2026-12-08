@@ -20,6 +20,8 @@ pub enum Error {
     Present(#[source] rikka_present::Error),
     #[error("cannot start private session bus: {0}")]
     Bus(#[source] io::Error),
+    #[error("{0}")]
+    Program(#[source] crate::session::ProgramFailure),
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

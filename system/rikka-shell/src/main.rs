@@ -108,7 +108,7 @@ fn desktop() -> Shell {
 }
 
 fn simple() -> Shell {
-    tracing::info!("headless session, installing the wallpaper and notifications");
+    tracing::info!("simple session, installing the wallpaper and notifications");
     let shell = Shell::new(NAME)
         .settings(appearance::schema())
         .settings(language::schema());
