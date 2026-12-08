@@ -51,8 +51,6 @@ pub fn node_editor(desk: Desk<'_>) -> impl View {
         .fill_width()
     });
     let parts = vec![
-        header(desk).any(),
-        rule().any(),
         container(page_stack(page, body).fill())
             .grow(1.0)
             .fill_width()
@@ -95,34 +93,49 @@ fn nodes(desk: Desk<'_>) -> impl View {
     container(body).fill()
 }
 
-fn header(desk: Desk<'_>) -> impl View {
+#[derive(Debug)]
+pub struct HeaderTools {
+    pub leading: Vec<ToolGroup>,
+    pub trailing: Vec<ToolGroup>,
+    pub popup: Option<Element>,
+}
+
+pub fn header_tools(desk: Desk<'_>) -> HeaderTools {
     let shader = desk.shader();
-    let mut popups = Vec::new();
     let easy = shader.mode() == Mode::Easy;
-    let mut bar = toolbar()
-        .padding(Inset::xy(12.0, 6.0))
-        .group(mode_tools(desk).priority(ToolPriority::High).keyed("mode"))
-        .group(tab_tools(desk).priority(ToolPriority::High).keyed("tabs"));
+    let mut leading = vec![
+        mode_tools(desk).priority(ToolPriority::High).keyed("mode"),
+        tab_tools(desk).priority(ToolPriority::High).keyed("tabs"),
+    ];
     if shader.tab() == Tab::Material {
-        bar = bar.group(
+        leading.push(
             material_tools(desk)
                 .priority(ToolPriority::High)
                 .keyed("materials"),
         );
     }
-    if let Some(at) = shader.graph() {
-        popups.extend(problems_list(desk, &at));
-        if !easy {
-            bar = bar.group(scope_tools(desk).keyed("scope"));
-        }
-        bar = bar
-            .spacer()
-            .group(history_tools(desk, easy).priority(ToolPriority::Low))
-            .group(
-                tool_group([tool_item(problems_chip(desk, &at))]).priority(ToolPriority::Pinned),
-            );
+    let Some(at) = shader.graph() else {
+        return HeaderTools {
+            leading,
+            trailing: Vec::new(),
+            popup: None,
+        };
+    };
+    if !easy {
+        leading.push(scope_tools(desk).keyed("scope"));
     }
-    column_of(std::iter::once(bar.any()).chain(popups)).fill_width()
+    HeaderTools {
+        leading,
+        trailing: vec![
+            history_tools(desk, easy)
+                .priority(ToolPriority::Low)
+                .keyed("history"),
+            tool_group([tool_item(problems_chip(desk, &at))])
+                .priority(ToolPriority::Pinned)
+                .keyed("problems"),
+        ],
+        popup: problems_list(desk, &at),
+    }
 }
 
 fn mode_tools(desk: Desk<'_>) -> ToolGroup {
@@ -263,15 +276,12 @@ fn material_items(desk: Desk<'_>, chosen: Option<String>) -> Vec<MenuItem> {
 fn scope_tools(desk: Desk<'_>) -> ToolGroup {
     let shader = desk.shader();
     let path = shader.path.clone();
-    let mut tools = vec![
-        tool_item(rule_upright()),
-        tool_item(crumb(
-            desk,
-            tr!("animate.shader.scope.main"),
-            0,
-            path.is_empty(),
-        )),
-    ];
+    let mut tools = vec![tool_item(crumb(
+        desk,
+        tr!("animate.shader.scope.main"),
+        0,
+        path.is_empty(),
+    ))];
     for (depth, step) in path.iter().enumerate() {
         tools.push(tool_item(
             icon(MaterialSymbol::CHEVRON_RIGHT).extent(Length::px(14.0)),

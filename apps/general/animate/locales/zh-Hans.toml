@@ -203,7 +203,6 @@ copy = "{name} 副本"
 timeline = "时间轴"
 effects = "效果"
 sound = "声音"
-panel = "底部面板"
 
 [animate.look]
 images = "图像与颜色查找表"

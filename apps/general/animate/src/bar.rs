@@ -4,7 +4,7 @@ use animate_timeline::{READOUT_WIDTH, Readout};
 use rikka_app::prelude::*;
 use rikka_widgets::row;
 
-use crate::animate::{Animate, DockTab};
+use crate::animate::Animate;
 use crate::command::Command;
 use crate::wording;
 
@@ -13,7 +13,6 @@ const PICKER_WIDTH: f32 = 200.0;
 const VOLUME_WIDTH: f32 = 96.0;
 const NOTICE_WIDTH: f32 = 320.0;
 const READOUT_HEIGHT: f32 = 28.0;
-const DOCK_TABS: [DockTab; 3] = [DockTab::Timeline, DockTab::Effects, DockTab::Sound];
 
 pub(crate) fn bar(animate: &Animate) -> impl View {
     let transport = animate.transport();
@@ -175,74 +174,14 @@ pub(crate) fn bar(animate: &Animate) -> impl View {
         Some(notice) => bar.group(tool_group([notice_tool(notice.clone())]).keyed("notice")),
         None => bar,
     };
-    let bar = match animate.arrangement().is_empty() {
+    match animate.arrangement().is_empty() {
         false => bar.group(
             monitor_tools(transport.monitor_volume())
                 .priority(ToolPriority::Low)
                 .keyed("sound"),
         ),
         true => bar,
-    };
-    bar.group(
-        tool_group([
-            Command::ZoomOut.tool(
-                MaterialSymbol::ZOOM_OUT,
-                tr!("animate.command.zoom_out"),
-                animate,
-            ),
-            Command::ZoomIn.tool(
-                MaterialSymbol::ZOOM_IN,
-                tr!("animate.command.zoom_in"),
-                animate,
-            ),
-            Command::ZoomToFit.tool(
-                MaterialSymbol::FIT_WIDTH,
-                tr!("animate.command.zoom_to_fit"),
-                animate,
-            ),
-        ])
-        .priority(ToolPriority::Low)
-        .keyed("zoom"),
-    )
-    .group(dock_tools(animate).keyed("dock"))
-}
-
-fn dock_tools(animate: &Animate) -> ToolGroup {
-    let dock = animate.dock();
-    let chosen = DOCK_TABS.iter().position(|tab| *tab == dock.tab);
-    let labels = [
-        tr!("animate.dock.timeline"),
-        tr!("animate.dock.effects"),
-        tr!("animate.dock.sound"),
-    ];
-    let show = |animate: &mut Animate, index: usize| {
-        if let Some(tab) = DOCK_TABS.get(index) {
-            animate.show_dock(*tab);
-        }
-    };
-    let tabs = segmented(chosen.unwrap_or(0))
-        .segments(labels.clone())
-        .control_size(ControlSize::Small)
-        .focusless()
-        .enabled(!dock.split)
-        .on_select(show);
-    tool_group([
-        tool_item(tabs).overflow([menu_item(tr!("animate.dock.panel"))
-            .icon(MaterialSymbol::DOCK_TO_BOTTOM)
-            .enabled(!dock.split)
-            .choices(labels, chosen, show)]),
-        Command::SplitDock
-            .tool(
-                match dock.tab {
-                    DockTab::Sound => MaterialSymbol::SPLITSCREEN,
-                    DockTab::Timeline | DockTab::Effects => MaterialSymbol::VERTICAL_SPLIT,
-                },
-                wording::split_dock(dock.tab),
-                animate,
-            )
-            .checked(dock.split)
-            .into(),
-    ])
+    }
 }
 
 fn subject_picker(animate: &Animate) -> ToolItem {

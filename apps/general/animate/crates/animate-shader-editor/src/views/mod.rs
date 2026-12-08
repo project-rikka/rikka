@@ -12,5 +12,5 @@ mod slots;
 mod stack;
 mod wording;
 
-pub use editor::node_editor;
+pub use editor::{HeaderTools, header_tools, node_editor};
 pub use properties::node_properties;

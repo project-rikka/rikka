@@ -18,6 +18,6 @@ pub use traits::{
     AssetFilter, Desk, KeyState, LookValues, MaterialGraphs, Reach, ShaderCompiling, ShaderEditing,
     SlotFigure, SlotMaterial, Workshop,
 };
-pub use views::{node_editor, node_properties};
+pub use views::{HeaderTools, header_tools, node_editor, node_properties};
 
 pub static CATALOGS: &[(&str, &str)] = rikka_i18n::catalogs!();

@@ -22,32 +22,43 @@ const CHANNEL_WIDTH: f32 = 120.0;
 
 pub fn inspector(
     desk: Desk<'_>,
-    node: impl FnOnce() -> Element,
+    node: Option<impl FnOnce() -> Element>,
     sound: impl FnOnce() -> Option<Element>,
 ) -> impl View {
-    let pane = desk.controls().pane;
-    let chosen = Pane::ALL
+    let panes: Vec<Pane> = Pane::ALL
+        .into_iter()
+        .filter(|pane| *pane != Pane::Node || node.is_some())
+        .collect();
+    let (pane, body) = match (desk.controls().pane, node) {
+        (Pane::Node, Some(node)) => (Pane::Node, node()),
+        (Pane::Physics, _) => (Pane::Physics, scrolled(physics::physics(desk))),
+        (Pane::Motion | Pane::Node, _) => (Pane::Motion, scrolled(motion(desk, sound))),
+    };
+    let chosen = panes
         .iter()
         .position(|candidate| *candidate == pane)
         .unwrap_or(0);
+    let page = Pane::ALL
+        .iter()
+        .position(|candidate| *candidate == pane)
+        .unwrap_or(0);
+    let shown = panes.len();
     let tabs = segmented(chosen)
-        .segments(Pane::ALL.map(wording::pane))
+        .segments(panes.iter().copied().map(wording::pane))
         .control_size(ControlSize::Small)
         .on_select(desk.act_with(move |studio, index: usize| {
-            if let Some(pane) = Pane::ALL.get(index) {
+            if let Some(pane) = panes.get(index) {
                 studio.show_pane(*pane);
             }
         }))
         .fill_width();
-    let body = match pane {
-        Pane::Motion => scrolled(motion(desk, sound)),
-        Pane::Node => node(),
-        Pane::Physics => scrolled(physics::physics(desk)),
-    };
-    let page = page_stack(chosen, body).grow(1.0).fill_width();
+    let page = page_stack(page, body).grow(1.0).fill_width();
     container(
         column_of([
-            container(tabs).padding(Inset::all(12.0)).fill_width().any(),
+            container(motion::swap(shown, tabs))
+                .padding(Inset::all(12.0))
+                .fill_width()
+                .any(),
             rule().any(),
             page.any(),
         ])

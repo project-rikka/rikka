@@ -7,9 +7,22 @@ const ARRIVAL: &str = "arrival";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Placement {
-    Fixed { divider: Option<f32> },
-    Flexible { least: f32 },
+    Fixed { lead: f32, rule: Option<f32> },
+    Flexible { least: f32, lead: f32 },
     Offstage { x: f32 },
+}
+
+impl Placement {
+    pub(super) fn lead(self) -> f32 {
+        match self {
+            Placement::Fixed { lead, .. } | Placement::Flexible { lead, .. } => lead,
+            Placement::Offstage { .. } => 0.0,
+        }
+    }
+
+    fn is_shown(self) -> bool {
+        !matches!(self, Placement::Offstage { .. })
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -21,6 +34,7 @@ pub(super) struct Slot {
 #[derive(Debug, Default)]
 pub(super) struct SlotState {
     painted: bool,
+    shown: bool,
 }
 
 pub(super) fn divider_space(gap: f32) -> f32 {
@@ -29,12 +43,16 @@ pub(super) fn divider_space(gap: f32) -> f32 {
 
 impl Slot {
     fn arrive(&self, state: &mut SlotState, ctx: &mut PaintCtx<'_>) {
+        let shown = self.placement.is_shown();
         if !std::mem::replace(&mut state.painted, true) {
             ctx.jump(ARRIVAL, f32::from(u8::from(!self.arriving)));
+        } else if shown && !state.shown {
+            ctx.jump(ARRIVAL, 0.0);
         }
-        let shown = ctx.progress(ARRIVAL, true, motion::POP, motion::POP_OUT);
-        if shown < 1.0 {
-            ctx.pop_subtree(shown, ctx.bounds().center());
+        state.shown = shown;
+        let progress = ctx.progress(ARRIVAL, true, motion::POP, motion::POP_OUT);
+        if progress < 1.0 {
+            ctx.pop_subtree(progress, ctx.bounds().center());
         }
     }
 }
@@ -44,27 +62,29 @@ impl Widget for Slot {
 
     fn layout(&self) -> Layout {
         let layout = Layout::row().align_items(Align::Center);
+        let leading = |lead: f32| Inset::exact(0.0, 0.0, 0.0, lead);
         match self.placement {
-            Placement::Fixed { divider } => {
-                layout
-                    .fixed()
-                    .padding(Inset::exact(0.0, 0.0, 0.0, divider.unwrap_or_default()))
-            }
-            Placement::Flexible { least } => {
-                layout.grow(1.0).shrink(1.0).min_width(Length::px(least))
-            }
+            Placement::Fixed { lead, .. } => layout.fixed().padding(leading(lead)),
+            Placement::Flexible { least, lead } => layout
+                .grow(1.0)
+                .shrink(1.0)
+                .padding(leading(lead))
+                .min_width(Length::px(least + lead)),
             Placement::Offstage { x } => layout.fixed().placed_at(Point::new(x, 0.0)),
         }
     }
 
     fn paint(&self, state: &mut SlotState, ctx: &mut PaintCtx<'_>) {
         self.arrive(state, ctx);
-        let Placement::Fixed { divider: Some(_) } = self.placement else {
+        let Placement::Fixed {
+            rule: Some(offset), ..
+        } = self.placement
+        else {
             return;
         };
         let bounds = ctx.bounds();
         let line = Rect::new(
-            bounds.x(),
+            bounds.x() + offset,
             bounds.center().y - DIVIDER_HEIGHT / 2.0,
             HAIRLINE,
             DIVIDER_HEIGHT,

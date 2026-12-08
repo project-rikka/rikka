@@ -176,6 +176,14 @@ pub(crate) fn fresh_track_name(tracks: usize) -> String {
     tr!("animate.sound.track_name", number = number.as_str()).to_string()
 }
 
+pub(crate) fn dock_tab(tab: DockTab) -> Label {
+    match tab {
+        DockTab::Timeline => tr!("animate.dock.timeline"),
+        DockTab::Effects => tr!("animate.dock.effects"),
+        DockTab::Sound => tr!("animate.dock.sound"),
+    }
+}
+
 pub(crate) fn split_dock(tab: DockTab) -> Label {
     match tab {
         DockTab::Sound => tr!("animate.command.stack_dock"),

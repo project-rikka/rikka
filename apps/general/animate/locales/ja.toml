@@ -203,7 +203,6 @@ copy = "{name} のコピー"
 timeline = "タイムライン"
 effects = "エフェクト"
 sound = "サウンド"
-panel = "下部パネル"
 
 [animate.look]
 images = "画像とカラールックアップ"

@@ -203,7 +203,6 @@ copy = "{name} copy"
 timeline = "Timeline"
 effects = "Effects"
 sound = "Sound"
-panel = "Bottom Panel"
 
 [animate.look]
 images = "Images and colour lookups"

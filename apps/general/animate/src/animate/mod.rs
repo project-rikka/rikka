@@ -63,7 +63,7 @@ use animate_document::{Motion, Scene};
 use animate_edit::{Channel, History, Position};
 use animate_export::Job;
 use animate_fluid::{EmitterId, FluidSettings};
-use animate_inspector::{Controls, Studio, StudioCore};
+use animate_inspector::{Controls, Pane, Studio, StudioCore};
 use animate_look::world::Sampling;
 use animate_look::{Plans, shared_library};
 use animate_motion::{Incoming, Take};
@@ -184,6 +184,10 @@ impl Dock {
             self.layout(),
             DockLayout::Tab(DockTab::Sound) | DockLayout::TimelineOverSound
         )
+    }
+
+    pub(crate) fn shows_time_axis(&self) -> bool {
+        self.layout() != DockLayout::Tab(DockTab::Effects)
     }
 }
 
@@ -947,7 +951,7 @@ impl Animate {
             true => DockTab::Timeline,
             false => DockTab::Effects,
         };
-        self.sync_speakers();
+        self.redocked();
     }
 
     pub(crate) fn toggle_sound_dock(&mut self) {
@@ -957,16 +961,23 @@ impl Animate {
             true => DockTab::Timeline,
             false => DockTab::Sound,
         };
-        self.sync_speakers();
+        self.redocked();
     }
 
     pub(crate) fn show_dock(&mut self, tab: DockTab) {
         self.dock.tab = tab;
-        self.sync_speakers();
+        self.redocked();
     }
 
     pub(crate) fn split_dock(&mut self) {
         self.dock.split = !self.dock.split;
+        self.redocked();
+    }
+
+    fn redocked(&mut self) {
+        if !self.dock.shows_effects() && self.controls.pane == Pane::Node {
+            self.controls.pane = Pane::Motion;
+        }
         self.sync_speakers();
     }
 }
