@@ -46,7 +46,8 @@ impl Session {
         if matches!(
             props.get(*keys::NODE_NAME),
             Some(meters::METER | spectrum::NAME)
-        ) {
+        ) || rikka_pipewire::is_exclusive_monitor(|key| props.get(key))
+        {
             return;
         }
         let Ok(proxy) = self.registry.bind::<NodeProxy, _>(global) else {

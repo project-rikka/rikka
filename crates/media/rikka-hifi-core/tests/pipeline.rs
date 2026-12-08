@@ -1,5 +1,6 @@
 use rikka_hifi_core::{
-    Carriage, Codec, Pipeline, Plan, Processor, SampleFormat, SourceFormat, Stage, VolumeControl,
+    Carriage, Codec, Framing, Pipeline, Plan, Processor, SampleFormat, SourceFormat, Stage,
+    VolumeControl,
 };
 
 fn flac(rate: u32, bits: u32) -> SourceFormat {
@@ -29,7 +30,11 @@ fn sixteen_bit_ramp() -> (Vec<i16>, Vec<f32>) {
 #[test]
 fn unity_gain_is_bit_exact() {
     let (values, samples) = sixteen_bit_ramp();
-    let mut pipeline = Pipeline::new(&flac(44_100, 16), exclusive(44_100, SampleFormat::S16));
+    let mut pipeline = Pipeline::new(
+        &flac(44_100, 16),
+        exclusive(44_100, SampleFormat::S16),
+        Framing::Plain,
+    );
     pipeline.set_replay_gain(0.0);
     pipeline.set_volume(Some(1.0));
     let mut out = Vec::new();
@@ -55,7 +60,11 @@ fn unity_gain_is_bit_exact() {
 #[test]
 fn stages_follow_processing_order() {
     let source = SourceFormat::pcm(44_100, 1).bits(24);
-    let mut pipeline = Pipeline::new(&source, exclusive(96_000, SampleFormat::S24Packed));
+    let mut pipeline = Pipeline::new(
+        &source,
+        exclusive(96_000, SampleFormat::S24Packed),
+        Framing::Plain,
+    );
     pipeline.set_replay_gain(-2.5);
     pipeline.set_volume(Some(0.8));
     assert_eq!(
@@ -92,6 +101,7 @@ fn dsd_ignores_gain_and_reports_dop() {
             format: SampleFormat::S24Packed,
             carriage: Carriage::Dop,
         },
+        Framing::Monitored,
     );
     dop.set_replay_gain(-6.0);
     dop.set_volume(Some(0.5));
@@ -101,7 +111,7 @@ fn dsd_ignores_gain_and_reports_dop() {
     dop.dsd(&[0x69; 8], &mut out);
     assert_eq!(out.len(), 2 * 2 * 3);
 
-    let converted = Pipeline::new(&source, Plan::shared(&source));
+    let converted = Pipeline::new(&source, Plan::shared(&source), Framing::Plain);
     assert_eq!(
         converted.stages(),
         [Stage::DsdToPcm {
@@ -111,7 +121,7 @@ fn dsd_ignores_gain_and_reports_dop() {
     );
 
     let decoded = SourceFormat::pcm(352_800, 2).encoding(source.encoding);
-    let pipeline = Pipeline::new(&decoded, Plan::shared(&decoded));
+    let pipeline = Pipeline::new(&decoded, Plan::shared(&decoded), Framing::Plain);
     assert_eq!(
         pipeline.stages(),
         [Stage::DsdToPcm {

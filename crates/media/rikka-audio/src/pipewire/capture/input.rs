@@ -42,6 +42,12 @@ pub(super) struct InputPlan {
     pub(super) passive: bool,
 }
 
+impl InputPlan {
+    pub(super) fn autoconnects(&self) -> bool {
+        !matches!(self.linked, Some(Linked::Others | Linked::Only(_)))
+    }
+}
+
 pub(super) fn plan(graph: &Graph, config: &CaptureConfig) -> Result<InputPlan> {
     let (target, monitor, linked) = match &config.source {
         CaptureSource::Microphone => {
@@ -49,8 +55,10 @@ pub(super) fn plan(graph: &Graph, config: &CaptureConfig) -> Result<InputPlan> {
             (None, false, None)
         }
         CaptureSource::SystemAudio => {
-            graph.outputs().next().ok_or(Error::NoSystemAudio)?;
-            (None, true, None)
+            if graph.outputs().next().is_none() && !graph.exclusive_monitors {
+                return Err(Error::NoSystemAudio);
+            }
+            (None, true, Some(Linked::ExclusiveMonitors))
         }
         CaptureSource::OtherApps => (None, false, Some(Linked::Others)),
         CaptureSource::Apps(keys) => (None, false, Some(Linked::Only(keys.clone()))),

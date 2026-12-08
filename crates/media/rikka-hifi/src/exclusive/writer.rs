@@ -5,8 +5,11 @@ use std::time::Duration;
 
 use alsa::pcm::{IO, PCM, State};
 use alsa::poll::Descriptors as _;
+use rikka_hifi_core::Playhead;
 use rikka_worker::{EventFd, Stop, Worker};
+use rustix::time::{ClockId, clock_gettime};
 
+use crate::exclusive::monitor::Feed;
 use crate::exclusive::pcm::PcmDevice;
 use crate::exclusive::realtime;
 use crate::notice::{Notice, Notifier};
@@ -41,6 +44,7 @@ pub(crate) fn spawn(
     pcm_device: PcmDevice,
     reader: RingReader,
     filled: EventFd,
+    feed: Option<Feed>,
     notifier: Notifier,
 ) -> Result<Worker<Arc<Control>>, String> {
     let control = Arc::new(Control {
@@ -57,6 +61,7 @@ pub(crate) fn spawn(
                 control: writing,
                 reader,
                 filled,
+                feed,
                 notifier,
             }
             .run();
@@ -70,6 +75,7 @@ struct Writer {
     control: Arc<Control>,
     reader: RingReader,
     filled: EventFd,
+    feed: Option<Feed>,
     notifier: Notifier,
 }
 
@@ -83,7 +89,15 @@ impl Writer {
         let pcm = &self.pcm_device.pcm;
         let io = pcm.io_bytes();
         let ring = Arc::clone(&self.control.ring);
-        let mut chunk = vec![0; self.pcm_device.period * ring.frame()];
+        let period = self.pcm_device.period;
+        let frame = ring.frame();
+        let output = self.pcm_device.frame;
+        let slot = frame - output;
+        let split_frames = if slot == 0 { 0 } else { period };
+        let mut chunk = vec![0; period * frame];
+        let mut carried_frames = vec![0; split_frames * output];
+        let mut heard_frames = vec![0; split_frames * slot];
+        let mut written = 0;
         let mut discard_epoch = ring.discards();
         let mut paused = false;
         loop {
@@ -100,6 +114,7 @@ impl Writer {
             if pause_requested != paused {
                 paused = pause_requested;
                 self.pause(pcm, paused);
+                self.measure(pcm, written);
             }
             if paused {
                 self.wait_for_resume(pcm);
@@ -108,6 +123,7 @@ impl Writer {
             if ring.discards() != discard_epoch {
                 discard_epoch = ring.discards();
                 restart(pcm);
+                self.measure(pcm, written);
             }
             let pulled = self.reader.pull(&mut chunk);
             if pulled == 0 {
@@ -117,12 +133,34 @@ impl Writer {
                 {
                     tracing::debug!(%error, "failed to start PCM");
                 }
-                self.measure(pcm);
+                self.measure(pcm, written);
                 self.wait(self.period());
                 continue;
             }
-            match self.write(pcm, &io, &chunk[..pulled], discard_epoch) {
-                Ok(()) => self.measure(pcm),
+            let pulled = &chunk[..pulled];
+            let (carried, heard) = if slot == 0 {
+                (pulled, pulled)
+            } else {
+                let frames = pulled.len() / frame;
+                split(
+                    pulled,
+                    frame,
+                    output,
+                    &mut carried_frames,
+                    &mut heard_frames,
+                );
+                (
+                    &carried_frames[..frames * output],
+                    &heard_frames[..frames * slot],
+                )
+            };
+            let first = written;
+            let result = self.write(pcm, &io, carried, discard_epoch, &mut written);
+            if let Some(feed) = self.feed.as_mut() {
+                feed.forward(first, written - first, heard);
+            }
+            match result {
+                Ok(()) => self.measure(pcm, written),
                 Err(Interrupted::Stopped) => {}
                 Err(Interrupted::Lost(error)) => {
                     self.notifier.send(Notice::Lost(error.to_string()));
@@ -138,8 +176,9 @@ impl Writer {
         io: &IO<'_, u8>,
         bytes: &[u8],
         discard_epoch: u64,
+        written: &mut u64,
     ) -> Result<(), Interrupted> {
-        let frame = self.control.ring.frame();
+        let frame = self.pcm_device.frame;
         let mut rest = bytes;
         while !rest.is_empty() {
             if self.control.stop.load(Ordering::Acquire)
@@ -149,7 +188,10 @@ impl Writer {
                 return Err(Interrupted::Stopped);
             }
             match io.writei(rest) {
-                Ok(frames) => rest = &rest[(frames * frame).min(rest.len())..],
+                Ok(frames) => {
+                    rest = &rest[(frames * frame).min(rest.len())..];
+                    *written += frames as u64;
+                }
                 Err(error) => match error.errno() {
                     libc::EAGAIN => {
                         if let Err(error) = pcm.wait(Some(wait_millis(self.period() * 4))) {
@@ -179,12 +221,20 @@ impl Writer {
         }
     }
 
-    fn measure(&self, pcm: &PCM) {
-        let delay = match state(pcm) {
+    fn measure(&self, pcm: &PCM, written: u64) {
+        let current = state(pcm);
+        let delay = match current {
             State::Running | State::Paused | State::Prepared => pcm.delay().unwrap_or(0),
             _ => 0,
         };
-        self.reader.set_latency(u64::try_from(delay).unwrap_or(0));
+        let delay = u64::try_from(delay).unwrap_or(0);
+        self.reader.set_latency(delay);
+        if let Some(feed) = &self.feed {
+            feed.publish((current == State::Running).then(|| Playhead {
+                position: written.saturating_sub(delay),
+                at: monotonic_nanos(),
+            }));
+        }
     }
 
     fn period(&self) -> Duration {
@@ -221,6 +271,27 @@ impl Writer {
         }
         self.filled.drain();
     }
+}
+
+fn split(frames: &[u8], frame: usize, output: usize, carried: &mut [u8], heard: &mut [u8]) {
+    let chunks = frames
+        .chunks_exact(frame)
+        .zip(carried.chunks_exact_mut(output))
+        .zip(heard.chunks_exact_mut(frame - output));
+    for ((frame, carried), heard) in chunks {
+        let (output_frame, monitored) = frame.split_at(output);
+        carried.copy_from_slice(output_frame);
+        heard.copy_from_slice(monitored);
+    }
+}
+
+fn monotonic_nanos() -> u64 {
+    let now = clock_gettime(ClockId::Monotonic);
+    let elapsed = Duration::new(
+        now.tv_sec.max(0) as u64,
+        now.tv_nsec.clamp(0, 999_999_999) as u32,
+    );
+    u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX)
 }
 
 fn state(pcm: &PCM) -> State {

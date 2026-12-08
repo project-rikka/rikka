@@ -3,7 +3,9 @@ mod device_id;
 mod dop;
 mod dsd_packer;
 mod dsd_pcm;
+mod follower;
 mod gain;
+mod monitor;
 mod path;
 mod pipeline;
 mod plan;
@@ -18,7 +20,9 @@ pub use device_id::{DeviceId, NotDevice};
 pub use dop::{DSD_SILENCE, DopPacker};
 pub use dsd_packer::DsdPacker;
 pub use dsd_pcm::DsdToPcm;
+pub use follower::{Follower, Playhead};
 pub use gain::{Gains, Loudness, ReplayGain, ReplayGainMode, amplitude};
+pub use monitor::{Framing, Monitor, MonitorDecoder};
 pub use path::{
     ExclusivePath, OutputPath, Processor, SharedPath, SignalPath, SinkPath, Stage, Verdict,
     VolumeControl,

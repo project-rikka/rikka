@@ -22,6 +22,7 @@ const LIST_TIMEOUT: Duration = Duration::from_secs(3);
 pub(super) enum Linked {
     Others,
     Only(Vec<String>),
+    ExclusiveMonitors,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +63,10 @@ fn prop<'a>(props: &'a Props, key: &str) -> Option<&'a str> {
         .get(key)
         .map(String::as_str)
         .filter(|value| !value.is_empty())
+}
+
+fn exclusive_monitor(props: &Props) -> bool {
+    rikka_pipewire::is_exclusive_monitor(|key| prop(props, key))
 }
 
 impl Graph {
@@ -106,7 +111,16 @@ impl Graph {
     fn playing_nodes(&self) -> impl Iterator<Item = (u32, &Props)> {
         self.nodes
             .iter()
-            .filter(|(_, props)| prop(props, "media.class") == Some(PLAYBACK))
+            .filter(|(_, props)| {
+                prop(props, "media.class") == Some(PLAYBACK) || exclusive_monitor(props)
+            })
+            .map(|(&id, props)| (id, props))
+    }
+
+    fn exclusive_monitors(&self) -> impl Iterator<Item = (u32, &Props)> {
+        self.nodes
+            .iter()
+            .filter(|(_, props)| exclusive_monitor(props))
             .map(|(&id, props)| (id, props))
     }
 
@@ -159,14 +173,15 @@ impl Graph {
             .filter(|(_, port)| port.node == capture_node && !port.output)
             .map(|(&id, port)| (id, port.channel))
             .collect();
-        let chosen: BTreeSet<u32> = self
-            .foreign_playing(own_pid)
-            .filter(|(_, props)| match linked {
-                Linked::Others => true,
-                Linked::Only(keys) => Graph::key(props).is_some_and(|key| keys.contains(&key)),
-            })
-            .map(|(id, _)| id)
-            .collect();
+        let chosen: BTreeSet<u32> = match linked {
+            Linked::Others => self.foreign_playing(own_pid).map(|(id, _)| id).collect(),
+            Linked::Only(keys) => self
+                .foreign_playing(own_pid)
+                .filter(|(_, props)| Graph::key(props).is_some_and(|key| keys.contains(&key)))
+                .map(|(id, _)| id)
+                .collect(),
+            Linked::ExclusiveMonitors => self.exclusive_monitors().map(|(id, _)| id).collect(),
+        };
         let mut links = BTreeSet::new();
         for (&output, port) in &self.ports {
             if !port.output || !chosen.contains(&port.node) {
@@ -278,16 +293,17 @@ impl Linker {
             let Some(from) = self.graph.ports.get(&output).map(|port| port.node) else {
                 continue;
             };
-            let linked = self.core.create_object::<Link>(
-                "link-factory",
-                &properties! {
-                    "link.output.node" => from.to_string(),
-                    "link.output.port" => output.to_string(),
-                    "link.input.node" => capture_node.to_string(),
-                    "link.input.port" => input.to_string(),
-                    "object.linger" => "false",
-                },
-            );
+            let mut props = properties! {
+                *keys::LINK_OUTPUT_NODE => from.to_string(),
+                *keys::LINK_OUTPUT_PORT => output.to_string(),
+                *keys::LINK_INPUT_NODE => capture_node.to_string(),
+                *keys::LINK_INPUT_PORT => input.to_string(),
+                *keys::OBJECT_LINGER => "false",
+            };
+            if self.graph.nodes.get(&from).is_some_and(exclusive_monitor) {
+                props.insert(*keys::LINK_PASSIVE, "false");
+            }
+            let linked = self.core.create_object::<Link>("link-factory", &props);
             match linked {
                 Ok(link) => {
                     self.links.insert((output, input), link);

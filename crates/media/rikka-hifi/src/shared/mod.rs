@@ -2,12 +2,10 @@ mod graph;
 mod pods;
 mod stream;
 
-use std::ops::ControlFlow;
 use std::rc::Rc;
 
 use rikka_hifi_core::Plan;
-use rikka_pipewire::Connection;
-use rikka_worker::{Stop, Worker};
+use rikka_pipewire::{Connection, LoopWorker};
 
 use crate::identity::Identity;
 use crate::notice::Notifier;
@@ -21,15 +19,6 @@ const BUFFERED_SECONDS_DIVISOR: usize = 4;
 enum Command {
     Active(bool),
     Volume(f32),
-    Quit,
-}
-
-struct QuitSender(pipewire::channel::Sender<Command>);
-
-impl Stop for QuitSender {
-    fn stop(&self) {
-        let _ = self.0.send(Command::Quit);
-    }
 }
 
 pub(crate) struct Setup {
@@ -52,7 +41,7 @@ pub(crate) struct SharedOutput {
     plan: Plan,
     ring: RingWriter,
     commands: pipewire::channel::Sender<Command>,
-    _worker: Worker<QuitSender>,
+    _worker: LoopWorker,
 }
 
 impl SharedOutput {
@@ -63,8 +52,8 @@ impl SharedOutput {
             .map_err(Unavailable::Ring)?;
         let (commands, arriving) = pipewire::channel::channel();
         let reader = opened.reader;
-        let worker = Worker::spawn(NAME, QuitSender(commands.clone()), move || {
-            run(setup, reader, notifier, arriving)
+        let worker = rikka_pipewire::spawn(NAME, move |stopping| {
+            run(setup, reader, notifier, stopping, arriving)
         })?;
         Ok(SharedOutput {
             plan,
@@ -87,11 +76,17 @@ impl SharedOutput {
     }
 
     pub(crate) fn set_active(&self, active: bool) {
-        let _ = self.commands.send(Command::Active(active));
+        self.send(Command::Active(active));
     }
 
     pub(crate) fn set_volume(&self, volume: f32) {
-        let _ = self.commands.send(Command::Volume(volume));
+        self.send(Command::Volume(volume));
+    }
+
+    fn send(&self, command: Command) {
+        if self.commands.send(command).is_err() {
+            tracing::debug!("shared output loop already stopped");
+        }
     }
 }
 
@@ -107,6 +102,7 @@ fn run(
     setup: Setup,
     ring: RingReader,
     notifier: Notifier,
+    stopping: pipewire::channel::Receiver<()>,
     commands: pipewire::channel::Receiver<Command>,
 ) -> Result<impl FnOnce(), pipewire::Error> {
     let connection = Connection::open()?;
@@ -139,16 +135,12 @@ fn run(
             })
             .register();
         let commanded = Rc::downgrade(&graph);
-        connection.run_with(commands, move |command| {
-            match command {
-                Command::Quit => return ControlFlow::Break(()),
-                Command::Active(active) => playing.set_active(active),
-                Command::Volume(volume) => {
-                    playing.set_volume(volume);
-                    with(&commanded, |graph| graph.set_volume(volume));
-                }
+        connection.serve(stopping, commands, move |command| match command {
+            Command::Active(active) => playing.set_active(active),
+            Command::Volume(volume) => {
+                playing.set_volume(volume);
+                with(&commanded, |graph| graph.set_volume(volume));
             }
-            ControlFlow::Continue(())
         });
     })
 }

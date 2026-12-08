@@ -100,11 +100,15 @@ impl Engine {
         let Some(backend) = &self.backend else {
             return;
         };
-        let volume = backend.software_volume(self.volume);
         let cursor = self.cursor(backend.ring());
         backend.set_running(true);
         self.timeline.begin(id, cursor, Duration::ZERO, plan.rate);
-        self.decoding = Some(Playing::new(stream, plan, volume, &self.replay_gain));
+        self.decoding = Some(Playing::new(
+            stream,
+            backend,
+            self.volume,
+            &self.replay_gain,
+        ));
         self.state = State::Playing;
         self.report_path();
     }

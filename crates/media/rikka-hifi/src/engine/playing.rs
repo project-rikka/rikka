@@ -1,5 +1,6 @@
 use rikka_hifi_core::{Pipeline, Plan, ReplayGain};
 
+use crate::engine::backend::Backend;
 use crate::source::{SourceId, SourceStream};
 
 pub(crate) struct Playing {
@@ -11,16 +12,16 @@ pub(crate) struct Playing {
 impl Playing {
     pub(crate) fn new(
         stream: SourceStream,
-        plan: Plan,
-        volume: Option<f32>,
+        backend: &Backend,
+        volume: f32,
         replay_gain: &ReplayGain,
     ) -> Playing {
         let mut playing = Playing {
-            pipeline: Pipeline::new(&stream.format, plan),
+            pipeline: Pipeline::new(&stream.format, backend.plan(), backend.framing()),
             stream,
             finished: false,
         };
-        playing.update_gains(volume, replay_gain);
+        playing.update_gains(backend.software_volume(volume), replay_gain);
         playing
     }
 
@@ -38,9 +39,9 @@ impl Playing {
         self.pipeline.set_volume(volume);
     }
 
-    pub(crate) fn set_plan(&mut self, plan: Plan, volume: Option<f32>, replay_gain: &ReplayGain) {
-        self.pipeline = Pipeline::new(&self.stream.format, plan);
+    pub(crate) fn set_backend(&mut self, backend: &Backend, volume: f32, replay_gain: &ReplayGain) {
+        self.pipeline = Pipeline::new(&self.stream.format, backend.plan(), backend.framing());
         self.finished = false;
-        self.update_gains(volume, replay_gain);
+        self.update_gains(backend.software_volume(volume), replay_gain);
     }
 }

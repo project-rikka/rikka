@@ -13,6 +13,7 @@ const BUSY_RETRY_INTERVAL: Duration = Duration::from_millis(50);
 
 pub(crate) struct PcmDevice {
     pub(crate) pcm: PCM,
+    pub(crate) frame: usize,
     pub(crate) period: usize,
     pub(crate) period_time: Duration,
     pub(crate) buffer: Frames,
@@ -48,6 +49,7 @@ pub(crate) fn open(device: &DeviceId, plan: &Plan) -> Result<PcmDevice, alsa::Er
     }
     Ok(PcmDevice {
         pcm,
+        frame: plan.frame_bytes(),
         period: usize::try_from(period).unwrap_or(1).max(1),
         period_time: Duration::from_secs_f64(period as f64 / f64::from(plan.rate.max(1))),
         buffer,

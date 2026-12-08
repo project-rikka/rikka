@@ -1,6 +1,8 @@
 mod device_id;
 mod dsd;
+mod follower;
 mod gain;
+mod monitor;
 mod pipeline;
 mod plan;
 mod quantize;

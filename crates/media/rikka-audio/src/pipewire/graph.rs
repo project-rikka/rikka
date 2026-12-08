@@ -29,6 +29,9 @@ pub(crate) struct Device {
 
 impl Device {
     pub(crate) fn read(props: &DictRef) -> Option<Device> {
+        if rikka_pipewire::is_exclusive_monitor(|key| props.get(key)) {
+            return None;
+        }
         let direction = match props.get("media.class") {
             Some(SOURCE_CLASS) => DeviceDirection::Input,
             Some(SINK_CLASS) => DeviceDirection::Output,
@@ -55,6 +58,7 @@ impl Device {
 #[derive(Debug, Default)]
 pub(crate) struct Graph {
     pub(crate) devices: Vec<Device>,
+    pub(crate) exclusive_monitors: bool,
     pub(crate) clock_rate: Option<u32>,
     default_sink: Option<String>,
     default_source: Option<String>,
@@ -91,7 +95,7 @@ impl Graph {
                     return;
                 };
                 match global.type_ {
-                    ObjectType::Node => listed.borrow_mut().devices.extend(Device::read(props)),
+                    ObjectType::Node => listed.borrow_mut().note_node(props),
                     ObjectType::Metadata if props.get("metadata.name") == Some(DEFAULTS) => {
                         let Ok(proxy) = registry.bind::<Metadata, _>(global) else {
                             return;
@@ -119,6 +123,11 @@ impl Graph {
             }
         }
         Ok(graph.take())
+    }
+
+    fn note_node(&mut self, props: &DictRef) {
+        self.exclusive_monitors |= rikka_pipewire::is_exclusive_monitor(|key| props.get(key));
+        self.devices.extend(Device::read(props));
     }
 
     fn note_default(&mut self, key: Option<&str>, value: Option<&str>) {

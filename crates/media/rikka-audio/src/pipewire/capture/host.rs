@@ -147,9 +147,10 @@ fn connect(
 
     let format = float_format(Some(plan.rate), Some(plan.channels));
     let format = Pod::from_bytes(&format).ok_or(pipewire::Error::CreationFailed)?;
-    let routing = match linker {
-        Some(_) => StreamFlags::empty(),
-        None => StreamFlags::AUTOCONNECT,
+    let routing = if plan.autoconnects() {
+        StreamFlags::AUTOCONNECT
+    } else {
+        StreamFlags::empty()
     };
     stream.connect(
         Direction::Input,
