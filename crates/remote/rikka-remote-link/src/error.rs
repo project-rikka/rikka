@@ -25,6 +25,8 @@ pub enum LinkError {
     Read(#[from] quinn::ReadExactError),
     #[error("a stream broke off: {0}")]
     ReadStream(#[from] quinn::ReadError),
+    #[error("a stream broke off: {0}")]
+    ReadToEnd(#[from] quinn::ReadToEndError),
     #[error("cannot write to a stream: {0}")]
     Write(#[from] quinn::WriteError),
     #[error("cannot send a datagram: {0}")]

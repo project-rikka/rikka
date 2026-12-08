@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -12,8 +13,8 @@ use windows::Win32::System::Ole::{
 use windows::core::HSTRING;
 
 use rikka_clipboard_core::{
-    COPIED_FILES, Error, Offer, PNG, Result, SECRET, SECRET_HINT, TEXT, TEXT_TYPES, URI_LIST, dib,
-    files_in, hdrop, text_mime, uri_list,
+    COPIED_FILES, Error, Lazy, Offer, PNG, Result, SECRET, SECRET_HINT, TEXT, TEXT_TYPES, URI_LIST,
+    dib, files_in, hdrop, text_mime, uri_list,
 };
 use rikka_png::{Decoder, Encoder, Layout, Level, Limits, Metadata, Pixels};
 
@@ -34,6 +35,44 @@ const PICTURE_LIMITS: Limits = Limits {
     max_height: 1 << 15,
     max_bytes: 1 << 30,
 };
+
+#[derive(Clone, Debug)]
+pub(super) enum Content {
+    Data(Offer),
+    Lazy(Lazy),
+}
+
+impl Content {
+    pub(super) fn is_empty(&self) -> bool {
+        match self {
+            Content::Data(offer) => offer.is_empty(),
+            Content::Lazy(lazy) => lazy.mime_types().is_empty(),
+        }
+    }
+
+    pub(super) fn mime_types(&self) -> Vec<String> {
+        match self {
+            Content::Data(offer) => offer.mime_types().map(str::to_owned).collect(),
+            Content::Lazy(lazy) => lazy.mime_types().to_vec(),
+        }
+    }
+
+    pub(super) fn data(&self, mime: &str) -> Option<Arc<[u8]>> {
+        match self {
+            Content::Data(offer) => offer.data(mime),
+            Content::Lazy(lazy) => lazy.render(mime),
+        }
+    }
+
+    fn offers_files(&self) -> bool {
+        match self {
+            Content::Data(offer) => offer.data(URI_LIST).is_some_and(|uris| {
+                hdrop::encode(&uri_list(&String::from_utf8_lossy(&uris))).is_some()
+            }),
+            Content::Lazy(lazy) => lazy.offers(URI_LIST),
+        }
+    }
+}
 
 pub(super) struct Opened;
 
@@ -105,15 +144,14 @@ fn is_text(mime: &str) -> bool {
     TEXT_TYPES.contains(&mime)
 }
 
-pub(super) fn publishable(offer: &Offer, registered: &Registered) -> Vec<u32> {
+pub(super) fn publishable(content: &Content, registered: &Registered) -> Vec<u32> {
     let mut formats = Vec::new();
-    let mimes: Vec<&str> = offer.mime_types().collect();
+    let mime_types = content.mime_types();
+    let mimes: Vec<&str> = mime_types.iter().map(String::as_str).collect();
     if mimes.iter().any(|mime| is_text(mime)) {
         formats.push(standard(CF_UNICODETEXT));
     }
-    if let Some(uris) = offer.data(URI_LIST)
-        && hdrop::encode(&uri_list(&String::from_utf8_lossy(&uris))).is_some()
-    {
+    if content.offers_files() {
         formats.push(standard(CF_HDROP));
         formats.push(registered.drop_effect);
     }
@@ -139,18 +177,18 @@ pub(super) fn publishable(offer: &Offer, registered: &Registered) -> Vec<u32> {
     unique
 }
 
-pub(super) fn render(offer: &Offer, format: u32, registered: &Registered) -> Option<Vec<u8>> {
-    let mimes: Vec<String> = offer.mime_types().map(str::to_owned).collect();
+pub(super) fn render(content: &Content, format: u32, registered: &Registered) -> Option<Vec<u8>> {
+    let mimes = content.mime_types();
     if format == standard(CF_UNICODETEXT) {
-        let text = offer.data(text_mime(&mimes)?)?;
+        let text = content.data(text_mime(&mimes)?)?;
         return Some(wide_bytes(&String::from_utf8_lossy(&text)));
     }
     if format == standard(CF_HDROP) {
-        let uris = offer.data(URI_LIST)?;
+        let uris = content.data(URI_LIST)?;
         return hdrop::encode(&uri_list(&String::from_utf8_lossy(&uris)));
     }
     if format == registered.drop_effect {
-        let files = files_in(&mimes, |mime| offer.data(mime).map(|data| data.to_vec()))?;
+        let files = files_in(&mimes, |mime| content.data(mime).map(|data| data.to_vec()))?;
         let effect = match files.cut {
             true => DROPEFFECT_MOVE,
             false => DROPEFFECT_COPY,
@@ -158,10 +196,10 @@ pub(super) fn render(offer: &Offer, format: u32, registered: &Registered) -> Opt
         return Some(effect.to_le_bytes().to_vec());
     }
     if format == registered.png {
-        return offer.data(PNG).map(|data| data.to_vec());
+        return content.data(PNG).map(|data| data.to_vec());
     }
     if format == standard(CF_DIBV5) {
-        let png = offer.data(PNG)?;
+        let png = content.data(PNG)?;
         let mut pixels = Vec::new();
         let (width, height) = Decoder::new()
             .rgba8(&png, &PICTURE_LIMITS, &mut pixels)
@@ -177,7 +215,7 @@ pub(super) fn render(offer: &Offer, format: u32, registered: &Registered) -> Opt
         return Some(0u32.to_le_bytes().to_vec());
     }
     let mime = format_name(format)?;
-    offer.data(&mime).map(|data| data.to_vec())
+    content.data(&mime).map(|data| data.to_vec())
 }
 
 pub(super) fn offered(registered: &Registered) -> Vec<String> {

@@ -5,6 +5,7 @@ mod sizing;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use remote_quality::{Coded, Kind, Plan, Planner, Refinement};
 use rikka_capture::{BufferPool, Captured, Frames, Screen, ScreenOutput, Source};
 use rikka_remote_link::VideoFrame;
 use rikka_remote_wire::FrameFlags;
@@ -23,8 +24,9 @@ pub(crate) use sizing::Size;
 
 const THREAD: &str = "rikka-remote-video";
 const SLOTS: usize = 3;
-const REFINE_AFTER: Duration = Duration::from_millis(150);
-const REFINE_QPS: [u8; 2] = [26, 20];
+const REFINE_AFTER: Duration = Duration::from_millis(120);
+const REFINE_SPACING: Duration = Duration::from_millis(33);
+const VIEWPORT_SETTLE: Duration = Duration::from_millis(250);
 const PACING_SLACK: Duration = Duration::from_millis(1);
 const MILLIHERTZ: f64 = 1000.0;
 const REFERENCES: u8 = 16;
@@ -33,7 +35,7 @@ const LEAST_BACKLOG: Duration = Duration::from_millis(8);
 const LOWEST_QP: u8 = 18;
 const HIGHEST_QP: u8 = 40;
 const VIRTUAL_BUFFER: Duration = Duration::from_millis(100);
-const INTRA_BURST: Duration = Duration::from_millis(300);
+const INTRA_BURST: Duration = Duration::from_millis(150);
 const PREDICTED_FRAMES: f64 = 3.0;
 const UNKNOWN_REFRESH_HZ: f64 = 60.0;
 
@@ -50,6 +52,7 @@ pub(crate) enum VideoCommand {
     Recover(Recover),
     Keyframe,
     Viewport(Viewport),
+    Decoding(Duration),
     PointerLock(bool),
     Display(Option<String>),
     Drained,
@@ -115,10 +118,19 @@ struct Watched {
 
 struct Coder {
     encoder: Encoder,
+    planner: Option<Planner>,
     size: Size,
-    frame_rate: u32,
     stream: u16,
     bitrate: u64,
+}
+
+impl Coder {
+    fn fresh(&mut self, request: Request, kind: Kind, interval: Duration) -> Request {
+        match &mut self.planner {
+            Some(planner) => bounded(request, planner.fresh(kind, interval, Instant::now())),
+            None => request,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -131,7 +143,34 @@ struct Sent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Purpose {
     Fresh,
-    Refine(u8),
+    Refine(Plan),
+}
+
+struct Choice {
+    request: Request,
+    kind: Kind,
+    abandons: Option<u32>,
+    supersedes: bool,
+}
+
+impl Choice {
+    fn intra() -> Choice {
+        Choice {
+            request: Request::intra(),
+            kind: Kind::Intra,
+            abandons: None,
+            supersedes: true,
+        }
+    }
+
+    fn predicted(reference: u32) -> Choice {
+        Choice {
+            request: Request::predicted(reference),
+            kind: Kind::Predicted,
+            abandons: None,
+            supersedes: false,
+        }
+    }
 }
 
 enum Flow {
@@ -153,11 +192,14 @@ struct Pipeline {
     coder: Option<Coder>,
     bitrate: u64,
     viewport: Viewport,
+    settling: Option<(Viewport, Instant)>,
+    decoding: Option<Duration>,
     largest: Size,
     pointer_locked: bool,
     last_ready: Option<Instant>,
     last: Option<Sent>,
-    refine: Option<(Instant, usize)>,
+    refine_at: Option<Instant>,
+    refine_drain: bool,
     keyframe_due: bool,
     recover: Option<Recover>,
     starved: bool,
@@ -189,11 +231,14 @@ impl Pipeline {
             coder: None,
             bitrate: setup.bitrate,
             viewport: setup.viewport,
+            settling: None,
+            decoding: None,
             largest: setup.largest,
             pointer_locked: false,
             last_ready: None,
             last: None,
-            refine: None,
+            refine_at: None,
+            refine_drain: false,
             keyframe_due: true,
             recover: None,
             starved: false,
@@ -248,13 +293,20 @@ impl Pipeline {
             VideoCommand::Bitrate(bitrate) => self.bitrate = bitrate,
             VideoCommand::Recover(recover) => self.recover = Some(recover),
             VideoCommand::Keyframe => self.keyframe_due = true,
-            VideoCommand::Viewport(viewport) => self.viewport = viewport,
+            VideoCommand::Viewport(viewport) => {
+                self.settling = (viewport != self.viewport)
+                    .then(|| (viewport, Instant::now() + VIEWPORT_SETTLE));
+            }
+            VideoCommand::Decoding(decoding) => self.decoding = Some(decoding),
             VideoCommand::PointerLock(locked) => self.pointer_locked = locked,
             VideoCommand::Display(display) => {
                 self.wanted = display;
                 self.seen_changes = None;
             }
-            VideoCommand::Drained => self.starved = false,
+            VideoCommand::Drained => {
+                self.starved = false;
+                self.refine_drain = false;
+            }
             VideoCommand::Stop => return Flow::Stop,
         }
         Flow::Continue
@@ -262,6 +314,8 @@ impl Pipeline {
 
     fn turn(&mut self) -> Result<(), MediaError> {
         self.follow_display()?;
+        let now = Instant::now();
+        self.settle_viewport(now);
         let Some(source) = &mut self.source else {
             return Ok(());
         };
@@ -269,8 +323,7 @@ impl Pipeline {
             cursor.pump(&mut self.screen);
         }
         let constraints = source.frames.constraints();
-        let pending = self.slots.as_ref().is_some_and(BufferPool::is_pending);
-        if constraints.is_empty() || pending {
+        if constraints.is_empty() {
             return Ok(());
         }
         let stale = self
@@ -278,6 +331,9 @@ impl Pipeline {
             .as_ref()
             .is_none_or(|slots| slots.generation() != constraints.generation);
         if stale {
+            if self.slots.as_ref().is_some_and(BufferPool::is_pending) {
+                return Ok(());
+            }
             self.coder = None;
             self.slots = None;
             self.slots = Some(
@@ -286,29 +342,34 @@ impl Pipeline {
             );
             self.show(constraints.width, constraints.height);
         }
-        self.prepare_coder(Size {
-            width: constraints.width,
-            height: constraints.height,
-        })?;
-        self.retune();
-        let now = Instant::now();
+        self.prepare_coder(
+            Size {
+                width: constraints.width,
+                height: constraints.height,
+            },
+            now,
+        )?;
+        self.retune(now);
         if let Some(latest) = self.slots.as_ref().and_then(BufferPool::latest) {
             if self.keyframe_due || self.recover.is_some() {
                 self.encode(latest, now, Purpose::Fresh)?;
-            } else if let Some((at, stage)) = self.refine
-                && now >= at
-                && self.backlog.queued().is_zero()
-            {
-                self.refine = REFINE_QPS
-                    .get(stage + 1)
-                    .map(|_| (now + REFINE_AFTER, stage + 1));
-                self.encode(latest, now, Purpose::Refine(REFINE_QPS[stage]))?;
+            } else if self.refine_at.is_some_and(|at| now >= at) {
+                self.refine(latest, now)?;
             }
         }
         if self.next_capture().is_none_or(|at| now >= at) {
             self.capture()?;
         }
         Ok(())
+    }
+
+    fn settle_viewport(&mut self, now: Instant) {
+        if let Some((viewport, at)) = self.settling
+            && now >= at
+        {
+            self.viewport = viewport;
+            self.settling = None;
+        }
     }
 
     fn follow_display(&mut self) -> Result<(), MediaError> {
@@ -385,21 +446,21 @@ impl Pipeline {
         self.emit(MediaEvent::Display(display));
     }
 
-    fn prepare_coder(&mut self, source: Size) -> Result<(), MediaError> {
+    fn frame_rate(&self) -> u32 {
         let refresh = self
             .shown
             .as_ref()
             .map_or(UNKNOWN_REFRESH_HZ, |display| display.refresh_hz);
+        sizing::decodable(sizing::frame_rate(refresh, self.viewport), self.decoding)
+    }
+
+    fn prepare_coder(&mut self, source: Size, now: Instant) -> Result<(), MediaError> {
         let size = sizing::encoded_size(source, self.viewport, self.largest);
-        let frame_rate = sizing::frame_rate(refresh, self.viewport);
-        if self
-            .coder
-            .as_ref()
-            .is_some_and(|coder| coder.size == size && coder.frame_rate == frame_rate)
-        {
+        if self.coder.as_ref().is_some_and(|coder| coder.size == size) {
             return Ok(());
         }
         self.coder = None;
+        let frame_rate = self.frame_rate();
         let encoder = Encoder::builder(self.gpu.device(), self.codec, size.width, size.height)
             .frame_rate(frame_rate)
             .references(REFERENCES)
@@ -419,47 +480,55 @@ impl Pipeline {
             frame_rate,
             encoder: encoder.name().to_owned(),
         }));
+        let planner = encoder
+            .constant_quality()
+            .then(|| Planner::new(width * height, self.bitrate, now));
         self.coder = Some(Coder {
             encoder,
+            planner,
             size,
-            frame_rate,
             stream,
             bitrate: self.bitrate,
         });
         self.last = None;
+        self.refine_at = None;
         self.keyframe_due = true;
         Ok(())
     }
 
-    fn retune(&mut self) {
+    fn retune(&mut self, now: Instant) {
+        let frame_rate = self.frame_rate();
         let Some(coder) = &mut self.coder else {
             return;
         };
-        if coder.bitrate != self.bitrate {
-            coder.encoder.set_rate(rate(self.bitrate, coder.frame_rate));
-            coder.bitrate = self.bitrate;
+        if coder.bitrate == self.bitrate && coder.encoder.frame_rate() == frame_rate {
+            return;
         }
+        coder.encoder.set_frame_rate(frame_rate);
+        coder.encoder.set_rate(rate(self.bitrate, frame_rate));
+        if let Some(planner) = &mut coder.planner {
+            planner.set_bitrate(self.bitrate, now);
+        }
+        coder.bitrate = self.bitrate;
     }
 
-    fn interval(&self) -> Option<Duration> {
-        let coder = self.coder.as_ref()?;
-        Some(Duration::from_secs_f64(1.0 / f64::from(coder.frame_rate)))
+    fn interval(&self) -> Duration {
+        Duration::from_secs_f64(1.0 / f64::from(self.frame_rate().max(1)))
     }
 
     fn next_capture(&self) -> Option<Instant> {
-        let interval = self.interval()?;
-        if self.starved {
+        if self.coder.is_none() || self.starved {
             return None;
         }
         self.last_ready
-            .map(|ready| ready + interval.saturating_sub(PACING_SLACK))
+            .map(|ready| ready + self.interval().saturating_sub(PACING_SLACK))
     }
 
     fn capture(&mut self) -> Result<(), MediaError> {
-        let Some(interval) = self.interval() else {
+        if self.coder.is_none() {
             return Ok(());
-        };
-        let allowed = interval.mul_f64(BACKLOG_FRAMES).max(LEAST_BACKLOG);
+        }
+        let allowed = self.interval().mul_f64(BACKLOG_FRAMES).max(LEAST_BACKLOG);
         if self.backlog.queued() > allowed {
             self.starved = true;
             self.backlog.ask_drain(allowed);
@@ -477,8 +546,14 @@ impl Pipeline {
     fn deadline(&self) -> Option<Instant> {
         let pending = self.slots.as_ref().is_some_and(BufferPool::is_pending);
         let capture = (!pending).then(|| self.next_capture()).flatten();
-        let refine = self.refine.map(|(at, _)| at);
-        [capture, refine].into_iter().flatten().min()
+        let refinable = self.source.is_some()
+            && self.coder.is_some()
+            && self.slots.as_ref().and_then(BufferPool::latest).is_some();
+        let refine = self
+            .refine_at
+            .filter(|_| refinable && !self.refine_drain && !self.starved);
+        let settle = self.settling.map(|(_, at)| at);
+        [capture, refine, settle].into_iter().flatten().min()
     }
 
     fn collect(&mut self) -> Result<(), MediaError> {
@@ -503,7 +578,6 @@ impl Pipeline {
                 Captured::Ready { index, .. } => {
                     let now = Instant::now();
                     self.last_ready = Some(now);
-                    self.refine = Some((now + REFINE_AFTER, 0));
                     self.encode(index, now, Purpose::Fresh)?;
                 }
                 Captured::Lost => {}
@@ -513,30 +587,80 @@ impl Pipeline {
         Ok(())
     }
 
-    fn request(&mut self, purpose: Purpose) -> (Request, Option<u32>) {
-        let Some(coder) = &self.coder else {
-            return (Request::intra(), None);
+    fn refine(&mut self, index: usize, now: Instant) -> Result<(), MediaError> {
+        if self.last.is_none() {
+            self.refine_at = None;
+            return Ok(());
+        }
+        if self.starved {
+            return Ok(());
+        }
+        if !self.backlog.queued().is_zero() {
+            self.refine_drain = true;
+            self.backlog.ask_drain(Duration::ZERO);
+            return Ok(());
+        }
+        let Some(planner) = self.coder.as_mut().and_then(|coder| coder.planner.as_mut()) else {
+            self.refine_at = None;
+            return Ok(());
         };
-        let request = match (self.keyframe_due, self.recover.take(), self.last) {
-            (true, _, _) | (_, _, None) => (Request::intra(), None),
-            (false, Some(Recover::From(good)), _) if coder.encoder.holds(good) => {
-                (Request::predicted(good), None)
+        match planner.refinement(now) {
+            Refinement::Now(plan) => {
+                self.refine_at = Some(now + REFINE_SPACING);
+                self.encode(index, now, Purpose::Refine(plan))
             }
-            (false, Some(_), _) => (Request::intra(), None),
+            Refinement::Later(at) => {
+                self.refine_at = Some(at);
+                Ok(())
+            }
+            Refinement::Done => {
+                self.refine_at = None;
+                Ok(())
+            }
+        }
+    }
+
+    fn choose(&mut self, purpose: Purpose, interval: Duration) -> Choice {
+        let Some(coder) = &mut self.coder else {
+            return Choice::intra();
+        };
+        let choice = match (self.keyframe_due, self.recover.take(), self.last) {
+            (true, _, _) | (_, _, None) => Choice::intra(),
+            (false, Some(Recover::From(good)), _) if coder.encoder.holds(good) => {
+                if let Some(planner) = &mut coder.planner {
+                    planner.rewind(Some(good));
+                }
+                Choice {
+                    supersedes: true,
+                    ..Choice::predicted(good)
+                }
+            }
+            (false, Some(_), _) => Choice::intra(),
             (false, None, Some(last))
                 if last.refinement
                     && purpose == Purpose::Fresh
                     && self.backlog.holds(last.frame)
                     && coder.encoder.holds(last.reference) =>
             {
-                (Request::predicted(last.reference), Some(last.frame))
+                if let Some(planner) = &mut coder.planner {
+                    planner.rewind(Some(last.reference));
+                }
+                Choice {
+                    abandons: Some(last.frame),
+                    ..Choice::predicted(last.reference)
+                }
             }
-            (false, None, Some(last)) => (Request::predicted(last.frame), None),
+            (false, None, Some(last)) => Choice::predicted(last.frame),
         };
-        match purpose {
-            Purpose::Fresh => request,
-            Purpose::Refine(qp) => (request.0.constant(qp), request.1),
-        }
+        let request = match purpose {
+            Purpose::Refine(plan) if choice.kind == Kind::Predicted => {
+                bounded(choice.request, plan)
+            }
+            Purpose::Refine(_) | Purpose::Fresh => {
+                coder.fresh(choice.request, choice.kind, interval)
+            }
+        };
+        Choice { request, ..choice }
     }
 
     fn encode(
@@ -545,23 +669,44 @@ impl Pipeline {
         captured: Instant,
         purpose: Purpose,
     ) -> Result<(), MediaError> {
-        let (request, abandons) = self.request(purpose);
+        let interval = self.interval();
+        let choice = self.choose(purpose, interval);
         let (Some(slots), Some(coder)) = (&self.slots, &mut self.coder) else {
             return Ok(());
         };
         let Some(source) = slots.imported(index) else {
             return Ok(());
         };
-        let encoded: Encoded = match coder.encoder.encode(source, request) {
+        let encoded: Encoded = match coder.encoder.encode(source, choice.request) {
             Ok(encoded) => encoded,
             Err(EncodeError::Evicted(frame)) => {
                 tracing::debug!(frame, "the reference left the ring; starting over");
-                coder.encoder.encode(source, Request::intra())?
+                let request = coder.fresh(Request::intra(), Kind::Intra, interval);
+                coder.encoder.encode(source, request)?
             }
             Err(error) => return Err(error.into()),
         };
+        let now = Instant::now();
         self.keyframe_due = false;
         let refinement = matches!(purpose, Purpose::Refine(_)) && !encoded.intra;
+        if let Some(planner) = &mut coder.planner {
+            planner.coded(
+                Coded {
+                    frame: encoded.frame,
+                    kind: match encoded.intra {
+                        true => Kind::Intra,
+                        false => Kind::Predicted,
+                    },
+                    refinement,
+                    qp: encoded.qp,
+                    bytes: encoded.data.len(),
+                },
+                now,
+            );
+            if !refinement {
+                self.refine_at = Some(now + REFINE_AFTER);
+            }
+        }
         self.last = Some(Sent {
             frame: encoded.frame,
             reference: encoded.reference,
@@ -581,12 +726,16 @@ impl Pipeline {
         };
         self.emit(MediaEvent::Frame(OutgoingFrame {
             frame,
-            abandons,
+            abandons: choice.abandons,
+            supersedes: choice.supersedes || encoded.intra,
             encode: encoded.took,
-            captured,
         }));
         Ok(())
     }
+}
+
+fn bounded(request: Request, plan: Plan) -> Request {
+    request.constant(plan.qp).at_most(plan.limit)
 }
 
 fn rate(bitrate: u64, frame_rate: u32) -> Rate {

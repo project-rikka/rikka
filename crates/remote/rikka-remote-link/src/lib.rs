@@ -14,7 +14,7 @@ pub use feedback::{FeedbackBuilder, FrameReport, acknowledgement};
 pub use packetize::{MOST_DATA_SHARDS, Packetizer, VideoFrame, parity_for};
 pub use quic::{
     IDLE_TIMEOUT, KEEP_ALIVE, Pin, SERVER_NAME, ServerIdentity, Trust, client_config,
-    client_endpoint, read_message, server_endpoint,
+    client_endpoint, open_clipboard_stream, read_clipboard_data, read_message, server_endpoint,
 };
 
 pub fn stamp(datagram: &mut [u8], seq: u32) {

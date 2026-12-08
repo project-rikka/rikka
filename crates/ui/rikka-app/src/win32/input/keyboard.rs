@@ -1,11 +1,13 @@
-use rikka_input::win32::{key_code, location, named_key};
-use rikka_types::{Key, KeyCode, KeyLocation};
+use rikka_input::win32::{
+    SCAN_LEFT_SHIFT, SCAN_RIGHT_SHIFT, key_code, location, named_key, releases_on_press,
+};
+use rikka_types::{Key, KeyCode, KeyLocation, Modifiers};
 use rikka_ui::Event;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyboardLayout, GetKeyboardState, MAPVK_VK_TO_VSC_EX, MapVirtualKeyW, ToUnicodeEx,
     VK_CONTROL, VK_F4, VK_LCONTROL, VK_LMENU, VK_MENU, VK_PACKET, VK_PROCESSKEY, VK_RCONTROL,
-    VK_RMENU, VK_SPACE,
+    VK_RMENU, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageTime, MSG, PM_NOREMOVE, PM_REMOVE, PeekMessageW, WM_CHAR, WM_DEADCHAR, WM_KEYDOWN,
@@ -25,6 +27,31 @@ pub(crate) struct Keyboard {
     fake_control: bool,
     altgr: bool,
     surrogate: Option<u16>,
+    shifts: HeldShifts,
+}
+
+#[derive(Debug, Default)]
+struct HeldShifts {
+    left: bool,
+    right: bool,
+}
+
+impl HeldShifts {
+    fn press(&mut self, scan: u16) {
+        match scan {
+            SCAN_RIGHT_SHIFT => self.right = true,
+            _ => self.left = true,
+        }
+    }
+
+    fn release(&mut self, scan: u16) -> impl Iterator<Item = u16> {
+        let (released, other, other_held) = match scan {
+            SCAN_RIGHT_SHIFT => (SCAN_RIGHT_SHIFT, SCAN_LEFT_SHIFT, self.left),
+            _ => (SCAN_LEFT_SHIFT, SCAN_RIGHT_SHIFT, self.right),
+        };
+        *self = HeldShifts::default();
+        std::iter::once(released).chain(other_held.then_some(other))
+    }
 }
 
 struct Stroke {
@@ -91,19 +118,28 @@ impl Keyboard {
         {
             return None;
         }
-        let event = match pressed {
-            true => {
-                let text = typed(window);
-                let key = named_key(stroke.virtual_key, stroke.scan, stroke.extended)
-                    .or_else(|| text.as_deref().and_then(single_character))
-                    .unwrap_or_else(|| self.layout_key(&stroke));
-                Event::KeyPressed {
-                    key,
-                    code: stroke.code(),
-                    location: stroke.location(),
-                    modifiers,
-                }
+        if releases_on_press(stroke.virtual_key) {
+            if pressed {
+                self.tap(id, window, &stroke, modifiers);
             }
+            return Some(LRESULT(0));
+        }
+        if stroke.virtual_key == VK_SHIFT.0 && !pressed {
+            for scan in self.shifts.release(stroke.scan) {
+                heard::input(id, shift_released(scan, modifiers));
+            }
+            return Some(LRESULT(0));
+        }
+        if stroke.virtual_key == VK_SHIFT.0 {
+            self.shifts.press(stroke.scan);
+        }
+        let event = match pressed {
+            true => Event::KeyPressed {
+                key: self.pressed_key(window, &stroke),
+                code: stroke.code(),
+                location: stroke.location(),
+                modifiers,
+            },
             false => Event::KeyReleased {
                 key: named_key(stroke.virtual_key, stroke.scan, stroke.extended)
                     .unwrap_or_else(|| self.layout_key(&stroke)),
@@ -114,6 +150,35 @@ impl Keyboard {
         };
         heard::input(id, event);
         Some(LRESULT(0))
+    }
+
+    fn pressed_key(&self, window: HWND, stroke: &Stroke) -> Key {
+        let text = typed(window);
+        named_key(stroke.virtual_key, stroke.scan, stroke.extended)
+            .or_else(|| text.as_deref().and_then(single_character))
+            .unwrap_or_else(|| self.layout_key(stroke))
+    }
+
+    fn tap(&self, id: WindowId, window: HWND, stroke: &Stroke, modifiers: Modifiers) {
+        let key = self.pressed_key(window, stroke);
+        heard::input(
+            id,
+            Event::KeyPressed {
+                key,
+                code: stroke.code(),
+                location: stroke.location(),
+                modifiers,
+            },
+        );
+        heard::input(
+            id,
+            Event::KeyReleased {
+                key,
+                code: stroke.code(),
+                location: stroke.location(),
+                modifiers,
+            },
+        );
     }
 
     pub(crate) fn character(&mut self, id: WindowId, wparam: WPARAM) -> LRESULT {
@@ -200,6 +265,15 @@ impl Keyboard {
             &buffer[..written.min(TEXT_LENGTH)],
         ))
         .unwrap_or(Key::Unidentified)
+    }
+}
+
+fn shift_released(scan: u16, modifiers: Modifiers) -> Event {
+    Event::KeyReleased {
+        key: named_key(VK_SHIFT.0, scan, false).unwrap_or(Key::Unidentified),
+        code: key_code(scan, false),
+        location: location(scan, false),
+        modifiers,
     }
 }
 

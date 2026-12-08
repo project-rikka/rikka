@@ -1,4 +1,6 @@
-use rikka_remote_wire::{Button, DecodeError, FileHeader, InputEvent, Parsed, Position};
+use rikka_remote_wire::{
+    Button, ClipboardHeader, DecodeError, FileHeader, InputEvent, Parsed, Position,
+};
 use rikka_test_property::{Source, check};
 
 fn event(source: &mut Source) -> InputEvent {
@@ -113,6 +115,22 @@ fn file_headers_parse_only_once_whole() {
                     consumed: length
                 })
             );
+        },
+    );
+}
+
+#[test]
+fn clipboard_headers_round_trip_in_their_fixed_size() {
+    check(
+        |source| ClipboardHeader {
+            request: source.int(..),
+            size: source.int(..),
+        },
+        |header| {
+            let mut bytes = Vec::new();
+            header.encode(&mut bytes);
+            let bytes: [u8; ClipboardHeader::BYTES] = bytes.try_into().unwrap();
+            assert_eq!(ClipboardHeader::decode(bytes), header);
         },
     );
 }

@@ -39,7 +39,7 @@ wire_enum!(EndReason as "end reason" {
     Disconnected = 4,
     Unsupported = 5,
 });
-wire_enum!(StreamKind as "stream kind" { Input = 1, File = 2 });
+wire_enum!(StreamKind as "stream kind" { Input = 1, File = 2, Clipboard = 3 });
 wire_enum!(Button as "button" { Primary = 0, Middle = 1, Secondary = 2, Back = 3, Forward = 4 });
 wire_enum!(PointerMode as "pointer mode" { Absolute = 0, Relative = 1 });
 

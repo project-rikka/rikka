@@ -7,7 +7,7 @@ use rikka_wayland::{Display, Host};
 use rikka_worker::StreamLimit;
 
 use rikka_clipboard_core::{
-    Error, Offer, Result, Selection, Session, URI_LIST, marks_secret, text_mime, uri_list,
+    Error, Lazy, Offer, Result, Selection, Session, URI_LIST, marks_secret, text_mime, uri_list,
 };
 
 use crate::error;
@@ -29,6 +29,8 @@ pub struct Clipboard {
 }
 
 impl Clipboard {
+    pub const KEEPS_CONTENT_AFTER_CLOSE: bool = false;
+
     pub fn for_host(host: &Host) -> Result<Clipboard> {
         Ok(Clipboard::from_worker(worker::start(
             host.clone(),
@@ -64,6 +66,14 @@ impl Clipboard {
     pub fn publish(&self, selection: Selection, offer: Offer) -> Result<()> {
         self.send(Request::Publish {
             content: Content::Data(offer),
+            selection,
+            by: self.publisher,
+        })
+    }
+
+    pub fn publish_lazy(&self, selection: Selection, lazy: Lazy) -> Result<()> {
+        self.send(Request::Publish {
+            content: Content::Lazy(lazy),
             selection,
             by: self.publisher,
         })

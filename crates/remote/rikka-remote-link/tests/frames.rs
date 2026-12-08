@@ -106,13 +106,17 @@ fn feedback_reports_every_sent_datagram() {
         FrameReport {
             stream: 2,
             good: Some(9),
+            decoding_us: 1500,
         },
         1100,
     );
     assert!(feedbacks.len() > 1);
     let mut results = Vec::new();
     for feedback in &feedbacks {
-        assert_eq!((feedback.stream, feedback.good), (2, Some(9)));
+        assert_eq!(
+            (feedback.stream, feedback.good, feedback.decoding_us),
+            (2, Some(9), 1500)
+        );
         assert_eq!(feedback.lost, vec![7]);
         results.extend(history.acknowledge(acknowledgement(feedback)));
     }

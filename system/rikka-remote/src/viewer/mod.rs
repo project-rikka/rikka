@@ -1,3 +1,4 @@
+mod bulk;
 mod codec;
 mod control;
 mod datagrams;
@@ -9,16 +10,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::StreamExt;
+use rikka_remote_clipboard::{ClipboardSync, Outgoing};
 use rikka_remote_link::LinkError;
 use rikka_remote_wire::{
-    CLIPBOARD_TEXT, Chroma, ClientMessage, Decoder, Display, EndReason, LONGEST_CLIPBOARD,
-    PointerMode, ServerMessage, SignIn, Stream, VERSION,
+    Chroma, ClientMessage, Decoder, Display, EndReason, PointerMode, ServerMessage, SignIn, Stream,
+    VERSION,
 };
 use rikka_session::pointer;
 use rikka_session::remote::{Encoding, Viewer};
 use rikka_vulkan_video::Codec;
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 use crate::access::Admission;
 use crate::media::{
@@ -28,8 +30,10 @@ use crate::media::{
 use crate::server::{Claim, Hub};
 use crate::status::StatusChange;
 
+use bulk::BulkLane;
 use control::{ControlFlush, ControlWriter};
 use sender::{Sender, Step};
+use streams::Receivers;
 
 const HANDSHAKE_PATIENCE: Duration = Duration::from_secs(15);
 const SIGN_IN_PATIENCE: Duration = Duration::from_secs(600);
@@ -301,16 +305,21 @@ async fn live(
         }
     };
     let input_handle = input.handle();
+    let clipboard = media.clipboard();
+    let bulk = Arc::new(BulkLane::default());
+    let mut clipboard_transfers = JoinSet::new();
+    let (deliveries, mut clipboard_deliveries) = mpsc::unbounded_channel();
     let mut sender = Sender::new(
         connection.clone(),
         current.max_bitrate,
         backlog,
         media.video(),
         writer.clone(),
+        Arc::clone(&bulk),
     );
     let (feedback, mut reports) = mpsc::unbounded_channel();
     let (mut messages, reading) = control::forward(recv);
-    let _tasks = Tasks(vec![
+    let tasks = Tasks(vec![
         reading,
         tokio::spawn(datagrams::read(
             connection.clone(),
@@ -319,9 +328,12 @@ async fn live(
         )),
         tokio::spawn(streams::accept(
             connection.clone(),
-            input_handle.clone(),
-            writer.clone(),
-            hub.notices.clone(),
+            Receivers {
+                input: input_handle.clone(),
+                writer: writer.clone(),
+                notices: hub.notices.clone(),
+                clipboard: deliveries,
+            },
         )),
     ]);
     let address = connection.remote_address().to_string();
@@ -350,6 +362,17 @@ async fn live(
                 Some(MediaEvent::Sound(packet)) => sender.sound(packet),
                 Some(MediaEvent::Pointer { x, y }) => sender.pointer(x, y),
                 Some(MediaEvent::Message(message)) => writer.send(message),
+                Some(MediaEvent::Clipboard(Outgoing::Message(message))) => {
+                    writer.send(ServerMessage::Clipboard(message));
+                }
+                Some(MediaEvent::Clipboard(Outgoing::Data { request, data })) => {
+                    clipboard_transfers.spawn(streams::send_clipboard_data(
+                        connection.clone(),
+                        Arc::clone(&bulk),
+                        request,
+                        data,
+                    ));
+                }
                 Some(MediaEvent::Display(display)) => {
                     input_handle.send(InputCommand::Show(display.clone()));
                     writer.send(ServerMessage::Display(Display {
@@ -389,12 +412,19 @@ async fn live(
             },
             message = messages.recv() => match message {
                 Some(message) => {
-                    if let Some(reason) = control(message, &mut media, &input_handle, &writer) {
+                    let reason = control(message, &media, clipboard.as_ref(), &input_handle, &writer);
+                    if let Some(reason) = reason {
                         break Some(reason);
                     }
                 }
                 None => break None,
             },
+            Some(_) = clipboard_transfers.join_next(), if !clipboard_transfers.is_empty() => {}
+            Some((request, data)) = clipboard_deliveries.recv() => {
+                if let Some(clipboard) = &clipboard {
+                    clipboard.delivered(request, data);
+                }
+            }
             Some(mode) = modes.next() => {
                 writer.send(ServerMessage::PointerMode(wire_pointer_mode(mode)));
             }
@@ -437,6 +467,9 @@ async fn live(
     }
     drop(writer);
     drop(sender);
+    clipboard_transfers.abort_all();
+    drop(tasks);
+    drop(clipboard);
     let stopping = (media, input);
     tokio::task::spawn_blocking(move || drop(stopping)).await?;
     flush.wait().await;
@@ -452,7 +485,8 @@ fn wire_pointer_mode(mode: pointer::PointerMode) -> PointerMode {
 
 fn control(
     message: ClientMessage,
-    media: &mut Media,
+    media: &Media,
+    clipboard: Option<&ClipboardSync>,
     input: &InputHandle,
     writer: &ControlWriter,
 ) -> Option<EndReason> {
@@ -465,14 +499,10 @@ fn control(
             input.send(InputCommand::PointerLock(locked));
             media.tell(VideoCommand::PointerLock(locked));
         }
-        ClientMessage::Clipboard { mime, data } => {
-            if mime == CLIPBOARD_TEXT && data.len() <= LONGEST_CLIPBOARD {
-                match String::from_utf8(data) {
-                    Ok(text) => media.set_clipboard(text),
-                    Err(_) => tracing::debug!("the viewer's clipboard text is not UTF-8"),
-                }
-            }
-        }
+        ClientMessage::Clipboard(message) => match clipboard {
+            Some(clipboard) => clipboard.receive(message),
+            None => tracing::debug!("ignored the viewer's clipboard without a clipboard"),
+        },
         ClientMessage::Ping(id) => writer.send(ServerMessage::Pong(id)),
         ClientMessage::SignOut => return Some(EndReason::SignedOut),
         ClientMessage::Hello { .. } | ClientMessage::SignIn(_) | ClientMessage::Start { .. } => {

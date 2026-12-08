@@ -14,7 +14,7 @@ use rikka_widgets::{column, row};
 use viewer_hosts::Host;
 
 use crate::screen::{Escape, Sprite, screen};
-use crate::session::{Command, Link, Refused, Report};
+use crate::session::{Command, Departure, Link, Refused, Report};
 use crate::viewer::Viewer;
 
 const FORM: f32 = 320.0;
@@ -90,6 +90,10 @@ impl Live {
 
     pub(crate) fn send(&self, command: Command) {
         self.link.send(command);
+    }
+
+    pub(crate) fn depart(&mut self) -> Option<Departure> {
+        self.link.depart()
     }
 
     pub(crate) fn toggle_stats(&mut self) {

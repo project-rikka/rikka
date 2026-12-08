@@ -1,0 +1,15 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "remote-quality",
+    visibility = [
+        "//system/rikka-remote:__subpackages__",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":remote-quality",
+    ],
+)

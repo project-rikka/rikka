@@ -5,7 +5,6 @@ rikka_application(
     product = "Remote Desktop",
     deps = [
         "//apps/general/remote/crates/viewer-hosts",
-        "//crates/desktop/rikka-clipboard",
         "//crates/desktop/rikka-open",
         "//crates/desktop/rikka-secrets",
         "//crates/foundation/rikka-dirs",
@@ -19,6 +18,7 @@ rikka_application(
         "//crates/media/rikka-opus",
         "//crates/media/rikka-playout",
         "//crates/media/rikka-video",
+        "//crates/remote/rikka-remote-clipboard",
         "//crates/remote/rikka-remote-link",
         "//crates/remote/rikka-remote-wire",
         "//crates/ui/rikka-app",

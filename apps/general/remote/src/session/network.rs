@@ -5,21 +5,22 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use rikka_remote_clipboard::{ClipboardSync, Outgoing};
 use rikka_remote_link::{
     Assembler, Chain, FeedbackBuilder, FrameReport, LinkError, SERVER_NAME, Trust, VideoFrame,
-    client_config, client_endpoint, read_message,
+    client_config, client_endpoint, open_clipboard_stream, read_clipboard_data, read_message,
 };
 use rikka_remote_wire::{
-    CLIPBOARD_TEXT, Chromas, ClientDatagram, ClientMessage, Codec, DecodeError, Decoder, Depths,
-    EndReason, FileHeader, InputEvent, Motion, Refusal, ServerDatagram, ServerMessage, SignIn,
-    StreamKind, VERSION, Viewport,
+    Chromas, ClientDatagram, ClientMessage, Codec, DecodeError, Decoder, Depths, EndReason,
+    FileHeader, InputEvent, Motion, Refusal, ServerDatagram, ServerMessage, SignIn, StreamKind,
+    VERSION, Viewport,
 };
 use rikka_ui::Feed;
 use tokio::io::AsyncReadExt;
 use tokio::runtime::Runtime;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{mpsc, watch};
+use tokio::task::JoinHandle;
 
-use crate::session::clipboard::ClipboardSync;
 use crate::session::sound::SoundWorker;
 use crate::session::video::{Undecoded, VideoError, VideoWorker};
 use crate::session::{Command, Refused, Report, Target};
@@ -31,6 +32,7 @@ const FEEDBACK_EVERY: Duration = Duration::from_millis(25);
 const FEEDBACK_MARGIN: usize = 64;
 const FALLBACK_DATAGRAM: usize = 1200;
 const UPLOAD_CHUNK: usize = 256 * 1024;
+const SETTLE_PATIENCE: Duration = Duration::from_secs(10);
 const LARGEST_SIDE: u16 = 8192;
 const WAITING_FRAMES: usize = 8;
 const DEFAULT_VIEWPORT: Viewport = Viewport {
@@ -58,22 +60,28 @@ enum SessionError {
 }
 
 type Reports = Arc<dyn Fn(Report) + Send + Sync>;
+type Messages = mpsc::UnboundedReceiver<Result<ServerMessage, LinkError>>;
 
 pub(super) fn run(
     runtime: Runtime,
     target: Target,
     feed: Feed,
-    commands: mpsc::UnboundedReceiver<Command>,
-    leave: Arc<Notify>,
+    mut commands: mpsc::UnboundedReceiver<Command>,
+    mut left: watch::Receiver<bool>,
     reports: impl Fn(Report) + Send + Sync + 'static,
 ) {
     let reports: Reports = Arc::new(reports);
     let result = runtime.block_on(async {
         let endpoint = client_endpoint()?;
-        let result = tokio::select! {
+        let opened = tokio::select! {
             biased;
-            result = session(&endpoint, target, feed, commands, Arc::clone(&reports)) => result,
-            () = leave.notified() => Ok(()),
+            () = departed(&mut left) => Ok(None),
+            opened = open(&endpoint, target, feed, &mut commands, Arc::clone(&reports)) => opened,
+        };
+        let result = match opened {
+            Ok(Some((live, messages))) => live.run(messages, commands, left).await,
+            Ok(None) => Ok(()),
+            Err(error) => Err(error),
         };
         endpoint.close(0_u32.into(), b"");
         if tokio::time::timeout(CLOSING_PATIENCE, endpoint.wait_idle())
@@ -94,13 +102,30 @@ pub(super) fn run(
     }
 }
 
-async fn session(
+async fn departed(left: &mut watch::Receiver<bool>) {
+    if left.wait_for(|left| *left).await.is_err() {
+        tracing::debug!("the viewer went away without saying goodbye");
+    }
+}
+
+async fn finished(settling: &mut Option<JoinHandle<()>>) {
+    match settling {
+        Some(task) => {
+            if let Err(error) = task.await {
+                tracing::warn!("keeping the desktop's clipboard failed: {error}");
+            }
+        }
+        None => std::future::pending().await,
+    }
+}
+
+async fn open(
     endpoint: &quinn::Endpoint,
     target: Target,
     feed: Feed,
-    mut commands: mpsc::UnboundedReceiver<Command>,
+    commands: &mut mpsc::UnboundedReceiver<Command>,
     reports: Reports,
-) -> Result<(), SessionError> {
+) -> Result<Option<(Live, Messages)>, SessionError> {
     let address = resolve(&target.address).await?;
     let trust = match target.pin {
         Some(pin) => Trust::pinned(pin),
@@ -114,7 +139,7 @@ async fn session(
         Ok(Err(error)) => {
             if let (true, Some(seen)) = (trust.mismatched(), trust.seen()) {
                 reports(Report::PinChanged { seen });
-                return Ok(());
+                return Ok(None);
             }
             return Err(LinkError::from(error).into());
         }
@@ -136,7 +161,7 @@ async fn session(
         }),
         ServerMessage::Ended(reason) => {
             reports(Report::Ended(reason));
-            return Ok(());
+            return Ok(None);
         }
         _ => return Err(SessionError::OutOfTurn),
     }
@@ -149,10 +174,10 @@ async fn session(
             None => {
                 reports(Report::Password(refused.take()));
                 let Some((password, remember)) =
-                    password(&mut commands, &mut viewport, &connection).await?
+                    password(commands, &mut viewport, &connection).await?
                 else {
                     connection.close(0_u32.into(), b"");
-                    return Ok(());
+                    return Ok(None);
                 };
                 writer.send(ClientMessage::SignIn(SignIn::Password {
                     password: password.to_string(),
@@ -184,7 +209,7 @@ async fn session(
             }
             ServerMessage::Ended(reason) => {
                 reports(Report::Ended(reason));
-                return Ok(());
+                return Ok(None);
             }
             _ => return Err(SessionError::OutOfTurn),
         }
@@ -195,9 +220,10 @@ async fn session(
         decoders,
         sound: true,
     });
-    Live::start(connection, writer, feed, reports)?
-        .run(messages, commands)
-        .await
+    Ok(Some((
+        Live::start(connection, writer, feed, reports)?,
+        messages,
+    )))
 }
 
 async fn resolve(address: &str) -> Result<SocketAddr, SessionError> {
@@ -296,9 +322,7 @@ impl Writer {
     }
 }
 
-fn forward(
-    mut recv: quinn::RecvStream,
-) -> mpsc::UnboundedReceiver<Result<ServerMessage, LinkError>> {
+fn forward(mut recv: quinn::RecvStream) -> Messages {
     let (messages, received) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         loop {
@@ -323,9 +347,7 @@ fn forward(
     received
 }
 
-async fn next(
-    messages: &mut mpsc::UnboundedReceiver<Result<ServerMessage, LinkError>>,
-) -> Result<ServerMessage, SessionError> {
+async fn next(messages: &mut Messages) -> Result<ServerMessage, SessionError> {
     match tokio::time::timeout(CONNECT_PATIENCE * 3, messages.recv()).await {
         Ok(Some(message)) => Ok(message?),
         Ok(None) => Err(SessionError::Closed),
@@ -345,7 +367,9 @@ struct Live {
     video: VideoWorker,
     sound: Option<SoundWorker>,
     clipboard: Option<ClipboardSync>,
-    clipboard_changes: mpsc::UnboundedReceiver<String>,
+    clipboard_outgoing: mpsc::UnboundedReceiver<Outgoing>,
+    clipboard_deliveries: mpsc::UnboundedReceiver<(u32, Vec<u8>)>,
+    _streams: Aborting,
     decode_failures: mpsc::UnboundedReceiver<Undecoded>,
     input: Option<mpsc::UnboundedSender<InputEvent>>,
     motion: u16,
@@ -364,10 +388,16 @@ impl Live {
         let sound = SoundWorker::start()
             .inspect_err(|error| tracing::warn!("no sound: {error}"))
             .ok();
-        let (changes, clipboard_changes) = mpsc::unbounded_channel();
-        let clipboard = ClipboardSync::start(changes)
-            .inspect_err(|error| tracing::warn!("no clipboard: {error}"))
-            .ok();
+        let (outgoing, clipboard_outgoing) = mpsc::unbounded_channel();
+        let clipboard = ClipboardSync::start(move |message| {
+            if outgoing.send(message).is_err() {
+                tracing::debug!("the clipboard spoke after the session ended");
+            }
+        })
+        .inspect_err(|error| tracing::warn!("no clipboard: {error}"))
+        .ok();
+        let (deliveries, clipboard_deliveries) = mpsc::unbounded_channel();
+        let streams = Aborting(tokio::spawn(accept_streams(connection.clone(), deliveries)));
         Ok(Live {
             connection,
             writer,
@@ -380,7 +410,9 @@ impl Live {
             video,
             sound,
             clipboard,
-            clipboard_changes,
+            clipboard_outgoing,
+            clipboard_deliveries,
+            _streams: streams,
             decode_failures,
             input: None,
             motion: 0,
@@ -390,11 +422,13 @@ impl Live {
 
     async fn run(
         mut self,
-        mut messages: mpsc::UnboundedReceiver<Result<ServerMessage, LinkError>>,
+        mut messages: Messages,
         mut commands: mpsc::UnboundedReceiver<Command>,
+        mut left: watch::Receiver<bool>,
     ) -> Result<(), SessionError> {
         let mut ticks = tokio::time::interval(FEEDBACK_EVERY);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut settling = None;
         loop {
             let expiry = self
                 .assembler
@@ -402,6 +436,19 @@ impl Live {
                 .map(tokio::time::Instant::from_std);
             tokio::select! {
                 biased;
+                () = departed(&mut left), if settling.is_none() => {
+                    match self.settle() {
+                        Some(task) => settling = Some(task),
+                        None => {
+                            self.connection.close(0_u32.into(), b"");
+                            return Ok(());
+                        }
+                    }
+                }
+                () = finished(&mut settling) => {
+                    self.connection.close(0_u32.into(), b"");
+                    return Ok(());
+                }
                 _ = async { tokio::time::sleep_until(expiry.unwrap_or_else(tokio::time::Instant::now)).await }, if expiry.is_some() => {
                     self.expire();
                 }
@@ -425,7 +472,7 @@ impl Live {
                         return Ok(());
                     }
                 },
-                command = commands.recv() => match command {
+                command = commands.recv(), if settling.is_none() => match command {
                     Some(command) => {
                         if self.command(command) {
                             let connection = self.connection.clone();
@@ -442,26 +489,41 @@ impl Live {
                 undecoded = self.decode_failures.recv() => {
                     if let Some(undecoded) = undecoded {
                         self.chain.retract(undecoded.stream, undecoded.frame);
-                        self.writer.send(ClientMessage::Keyframe);
+                        self.give_up(undecoded.stream, undecoded.frame);
                     }
                 }
-                changed = self.clipboard_changes.recv() => {
-                    if let Some(text) = changed {
-                        self.writer.send(ClientMessage::Clipboard {
-                            mime: CLIPBOARD_TEXT.to_owned(),
-                            data: text.into_bytes(),
-                        });
+                Some(outgoing) = self.clipboard_outgoing.recv() => self.send_clipboard(outgoing),
+                Some((request, data)) = self.clipboard_deliveries.recv() => {
+                    if let Some(clipboard) = &self.clipboard {
+                        clipboard.delivered(request, data);
                     }
                 }
             }
         }
     }
 
-    async fn closed(
-        &mut self,
-        messages: &mut mpsc::UnboundedReceiver<Result<ServerMessage, LinkError>>,
-        error: quinn::ConnectionError,
-    ) {
+    fn settle(&self) -> Option<JoinHandle<()>> {
+        let clipboard = self.clipboard.clone().filter(|_| ClipboardSync::SETTLES)?;
+        Some(tokio::task::spawn_blocking(move || {
+            clipboard.settle(SETTLE_PATIENCE);
+        }))
+    }
+
+    fn send_clipboard(&self, outgoing: Outgoing) {
+        match outgoing {
+            Outgoing::Message(message) => self.writer.send(ClientMessage::Clipboard(message)),
+            Outgoing::Data { request, data } => {
+                let connection = self.connection.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = send_clipboard_data(&connection, request, &data).await {
+                        tracing::debug!(request, "cannot send clipboard data: {error}");
+                    }
+                });
+            }
+        }
+    }
+
+    async fn closed(&mut self, messages: &mut Messages, error: quinn::ConnectionError) {
         while let Some(Ok(message)) = messages.recv().await {
             if self.message(message) {
                 return;
@@ -518,7 +580,7 @@ impl Live {
         }
         if !self.video.has_room() {
             tracing::debug!(frame = frame.frame, "the decoder fell behind");
-            self.writer.send(ClientMessage::Keyframe);
+            self.give_up(frame.stream, frame.frame);
             return;
         }
         self.chain.decoded(&frame);
@@ -538,6 +600,11 @@ impl Live {
         self.send_feedback();
     }
 
+    fn give_up(&mut self, stream: u16, frame: u32) {
+        self.feedback.lost_frame(stream, frame);
+        self.send_feedback();
+    }
+
     fn send_feedback(&mut self) {
         let budget = self
             .connection
@@ -547,6 +614,7 @@ impl Live {
         let report = FrameReport {
             stream: self.stream.unwrap_or_default(),
             good: self.chain.newest_good(),
+            decoding_us: self.video.decoding_us(),
         };
         for feedback in self.feedback.build(report, budget) {
             let mut bytes = Vec::with_capacity(budget);
@@ -574,11 +642,9 @@ impl Live {
             ServerMessage::CursorShape(shape) => (self.reports)(Report::CursorShape(shape)),
             ServerMessage::Cursor(serial) => (self.reports)(Report::Cursor(serial)),
             ServerMessage::PointerMode(mode) => (self.reports)(Report::PointerMode(mode)),
-            ServerMessage::Clipboard { mime, data } => {
-                if mime == CLIPBOARD_TEXT
-                    && let (Ok(text), Some(clipboard)) = (String::from_utf8(data), &self.clipboard)
-                {
-                    clipboard.set(text);
+            ServerMessage::Clipboard(message) => {
+                if let Some(clipboard) = &self.clipboard {
+                    clipboard.receive(message);
                 }
             }
             ServerMessage::Stats(stats) => (self.reports)(Report::Stats(stats)),
@@ -667,6 +733,72 @@ impl Live {
             }
         });
     }
+}
+
+struct Aborting(JoinHandle<()>);
+
+impl Drop for Aborting {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+async fn accept_streams(
+    connection: quinn::Connection,
+    deliveries: mpsc::UnboundedSender<(u32, Vec<u8>)>,
+) {
+    loop {
+        let stream = match connection.accept_uni().await {
+            Ok(stream) => stream,
+            Err(error) => {
+                tracing::debug!("no more streams from the desktop: {error}");
+                return;
+            }
+        };
+        tokio::spawn(receive_stream(stream, deliveries.clone()));
+    }
+}
+
+async fn receive_stream(
+    mut stream: quinn::RecvStream,
+    deliveries: mpsc::UnboundedSender<(u32, Vec<u8>)>,
+) {
+    let mut kind = [0_u8; 1];
+    if let Err(error) = stream.read_exact(&mut kind).await {
+        tracing::debug!("a stream closed before saying what it carries: {error}");
+        return;
+    }
+    let received = match StreamKind::from_wire(kind[0]) {
+        Ok(StreamKind::Clipboard) => read_clipboard_data(&mut stream).await,
+        Ok(other) => {
+            tracing::debug!(?other, "refused a stream the desktop may not open");
+            Err(LinkError::Closed)
+        }
+        Err(error) => Err(error.into()),
+    };
+    match received {
+        Ok(delivered) => {
+            if deliveries.send(delivered).is_err() {
+                tracing::debug!("clipboard data after the session ended");
+            }
+        }
+        Err(error) => {
+            tracing::debug!("refused a stream from the desktop: {error}");
+            if let Err(error) = stream.stop(0_u32.into()) {
+                tracing::debug!("cannot stop the stream: {error}");
+            }
+        }
+    }
+}
+
+async fn send_clipboard_data(
+    connection: &quinn::Connection,
+    request: u32,
+    data: &[u8],
+) -> Result<(), LinkError> {
+    let mut stream = open_clipboard_stream(connection, request, data.len()).await?;
+    stream.write_all(data).await?;
+    stream.finish().map_err(|_| LinkError::Closed)
 }
 
 async fn send_file(connection: &quinn::Connection, id: u32, path: &PathBuf) -> Result<(), String> {

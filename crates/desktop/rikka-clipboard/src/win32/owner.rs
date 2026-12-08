@@ -19,10 +19,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HRESULT, PCWSTR, w};
 
-use rikka_clipboard_core::{Error, Offer, Result, Selection};
+use rikka_clipboard_core::{Error, Result, Selection};
 
 use crate::watch::{Change, Watcher};
-use crate::win32::formats::{self, Opened, Registered};
+use crate::win32::formats::{self, Content, Opened, Registered};
 use crate::win32::global::{Global, io_error};
 
 const CLASS: PCWSTR = w!("RikkaClipboardOwner");
@@ -32,7 +32,7 @@ const STOP: u32 = WM_APP + 2;
 pub(super) enum Request {
     Publish {
         selection: Selection,
-        offer: Offer,
+        content: Content,
         by: u64,
     },
     Watch {
@@ -120,8 +120,9 @@ impl std::fmt::Debug for Owner {
     }
 }
 
+#[derive(Clone)]
 struct Published {
-    offer: Offer,
+    content: Content,
     by: u64,
 }
 
@@ -289,18 +290,18 @@ fn serve(request: Request) {
     match request {
         Request::Publish {
             selection: Selection::Clipboard,
-            offer,
+            content,
             by,
         } => {
-            if let Err(error) = publish(offer, by) {
+            if let Err(error) = publish(content, by) {
                 tracing::warn!("failed to publish clipboard: {error}");
             }
         }
         Request::Publish {
             selection: Selection::Primary,
-            offer,
+            content,
             by,
-        } => publish_primary(offer, by),
+        } => publish_primary(content, by),
         Request::Watch { by, watcher } => {
             with_state(|state| state.watchers.push((by, watcher)));
         }
@@ -316,18 +317,18 @@ fn serve(request: Request) {
     }
 }
 
-fn publish(offer: Offer, by: u64) -> Result<()> {
+fn publish(content: Content, by: u64) -> Result<()> {
     let Some((window, registered)) = with_state(|state| (state.window, state.registered)) else {
         return Err(Error::Unavailable("clipboard worker stopped"));
     };
-    let formats = formats::publishable(&offer, &registered);
+    let formats = formats::publishable(&content, &registered);
     let opened = Opened::new(window)?;
     unsafe { EmptyClipboard() }.map_err(io_error)?;
-    if offer.is_empty() {
+    if content.is_empty() {
         with_state(|state| state.published = None);
         return Ok(());
     }
-    with_state(|state| state.published = Some(Published { offer, by }));
+    with_state(|state| state.published = Some(Published { content, by }));
     for format in formats {
         unsafe { SetLastError(WIN32_ERROR(0)) };
         if let Err(error) = unsafe { SetClipboardData(format, None) }
@@ -340,10 +341,10 @@ fn publish(offer: Offer, by: u64) -> Result<()> {
     Ok(())
 }
 
-fn publish_primary(offer: Offer, by: u64) {
-    let mime_types: Vec<String> = offer.mime_types().map(str::to_owned).collect();
-    let owner = (!offer.is_empty()).then_some(by);
-    let primary = owner.map(|by| Published { offer, by });
+fn publish_primary(content: Content, by: u64) {
+    let mime_types = content.mime_types();
+    let owner = (!content.is_empty()).then_some(by);
+    let primary = owner.map(|by| Published { content, by });
     with_state(|state| {
         state.primary = primary;
         announce(state, Selection::Primary, owner, &mime_types);
@@ -355,27 +356,22 @@ fn owns_clipboard(window: HWND) -> bool {
 }
 
 fn own_offer() -> Option<Published> {
-    let (window, published) = with_state(|state| {
-        let published = state.published.as_ref().map(|published| Published {
-            offer: published.offer.clone(),
-            by: published.by,
-        });
-        (state.window, published)
-    })?;
+    let (window, published) = with_state(|state| (state.window, state.published.clone()))?;
     published.filter(|_| owns_clipboard(window))
 }
 
 fn mime_types(selection: Selection) -> Result<Vec<String>> {
     match selection {
         Selection::Primary => Ok(with_state(|state| {
-            state.primary.as_ref().map_or_else(Vec::new, |primary| {
-                primary.offer.mime_types().map(str::to_owned).collect()
-            })
+            state
+                .primary
+                .as_ref()
+                .map_or_else(Vec::new, |primary| primary.content.mime_types())
         })
         .unwrap_or_default()),
         Selection::Clipboard => {
             if let Some(own) = own_offer() {
-                return Ok(own.offer.mime_types().map(str::to_owned).collect());
+                return Ok(own.content.mime_types());
             }
             let (window, registered) = with_state(|state| (state.window, state.registered))
                 .ok_or(Error::Unavailable("clipboard worker stopped"))?;
@@ -388,14 +384,19 @@ fn mime_types(selection: Selection) -> Result<Vec<String>> {
 fn read(selection: Selection, mime: &str, limit: usize) -> Result<Vec<u8>> {
     let local = match selection {
         Selection::Primary => Some(
-            with_state(|state| state.primary.as_ref().map(|primary| primary.offer.clone()))
-                .flatten()
-                .ok_or(Error::Empty)?,
+            with_state(|state| {
+                state
+                    .primary
+                    .as_ref()
+                    .map(|primary| primary.content.clone())
+            })
+            .flatten()
+            .ok_or(Error::Empty)?,
         ),
-        Selection::Clipboard => own_offer().map(|own| own.offer),
+        Selection::Clipboard => own_offer().map(|own| own.content),
     };
-    if let Some(offer) = local {
-        let data = offer
+    if let Some(content) = local {
+        let data = content
             .data(mime)
             .ok_or_else(|| Error::NoSuchType(mime.to_owned()))?;
         if data.len() > limit {
@@ -429,14 +430,14 @@ fn announce(state: &State, selection: Selection, owner: Option<u64>, mime_types:
 }
 
 fn render(format: u32) {
-    let Some((offer, registered)) = with_state(|state| {
-        let offer = state.published.as_ref()?.offer.clone();
-        Some((offer, state.registered))
+    let Some((content, registered)) = with_state(|state| {
+        let content = state.published.as_ref()?.content.clone();
+        Some((content, state.registered))
     })
     .flatten() else {
         return;
     };
-    let Some(bytes) = formats::render(&offer, format, &registered) else {
+    let Some(bytes) = formats::render(&content, format, &registered) else {
         tracing::debug!("clipboard format {format} has nothing to render");
         return;
     };
@@ -455,9 +456,9 @@ fn render(format: u32) {
 }
 
 fn render_all() {
-    let Some((window, offer, registered)) = with_state(|state| {
-        let offer = state.published.as_ref()?.offer.clone();
-        Some((state.window, offer, state.registered))
+    let Some((window, content, registered)) = with_state(|state| {
+        let content = state.published.as_ref()?.content.clone();
+        Some((state.window, content, state.registered))
     })
     .flatten() else {
         return;
@@ -472,7 +473,7 @@ fn render_all() {
     if !owns_clipboard(window) {
         return;
     }
-    for format in formats::publishable(&offer, &registered) {
+    for format in formats::publishable(&content, &registered) {
         render(format);
     }
     drop(opened);

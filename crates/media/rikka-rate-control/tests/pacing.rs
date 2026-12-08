@@ -61,3 +61,18 @@ fn withdrawn_frames_leave_the_queue() {
     }
     assert_eq!(sent, vec![5, 6]);
 }
+
+#[test]
+fn superseded_video_leaves_while_urgent_datagrams_stay() {
+    let now = Instant::now();
+    let mut pacer = Pacer::new(1_000_000);
+    for frame in [4, 4, 5] {
+        pacer.push_video(frame, vec![frame as u8; 1000]);
+    }
+    pacer.push_urgent(vec![9; 100]);
+    assert_eq!(pacer.withdraw_video(), 3);
+    assert!(!pacer.has_video() && !pacer.holds_frame(4));
+    assert_eq!(pacer.queued_video(), Duration::ZERO);
+    assert_eq!(pacer.pop(now).map(|out| out.packet[0]), Some(9));
+    assert_eq!(pacer.pop(now + Duration::from_millis(50)), None);
+}

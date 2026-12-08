@@ -9,6 +9,7 @@ use rikka_remote_wire::{
 };
 
 use crate::media::{Backlog, OutgoingFrame, SoundPacket, VideoCommand, VideoControl};
+use crate::viewer::bulk::{BULK_SHARE, BulkLane};
 use crate::viewer::control::ControlWriter;
 use crate::viewer::recovery::Recovery;
 
@@ -26,6 +27,7 @@ const REDUNDANT_SOUND_LOSS: f64 = 0.005;
 const FALLBACK_DATAGRAM: usize = 1200;
 const STATS_EVERY: Duration = Duration::from_secs(1);
 const PROBE_EVERY: Duration = Duration::from_millis(100);
+const DECODING_MOVE: f64 = 0.15;
 
 #[derive(Debug, Default)]
 struct Tally {
@@ -48,9 +50,12 @@ pub(crate) struct Sender {
     backlog: Arc<Backlog>,
     video: VideoControl,
     writer: ControlWriter,
+    bulk: Arc<BulkLane>,
+    bulk_busy: bool,
     seq: u32,
     video_bitrate: u64,
     acked_bps: Option<u64>,
+    decoding_us: u16,
     protection: f64,
     previous_sound: Option<Vec<u8>>,
     tally: Tally,
@@ -66,10 +71,12 @@ impl Sender {
         backlog: Arc<Backlog>,
         video: VideoControl,
         writer: ControlWriter,
+        bulk: Arc<BulkLane>,
     ) -> Sender {
         let now = Instant::now();
         let congestion = Congestion::new(limits(highest_bps));
         let target = congestion.target_bps();
+        bulk.set_rate(bulk_share(target));
         Sender {
             connection,
             pacer: Pacer::new((target as f64 * PACING_FACTOR) as u64),
@@ -79,9 +86,12 @@ impl Sender {
             backlog,
             video,
             writer,
+            bulk,
+            bulk_busy: false,
             seq: 0,
             video_bitrate: Self::start_bitrate(highest_bps),
             acked_bps: None,
+            decoding_us: 0,
             protection: BASE_PROTECTION,
             previous_sound: None,
             tally: Tally::default(),
@@ -109,12 +119,21 @@ impl Sender {
     }
 
     pub(crate) fn frame(&mut self, outgoing: OutgoingFrame, now: Instant) {
+        let frame = &outgoing.frame;
         if let Some(abandoned) = outgoing.abandons {
             let withdrawn = self.pacer.withdraw(abandoned);
             tracing::trace!(frame = abandoned, withdrawn, "abandoned a refinement");
             self.recovery.abandoned(abandoned);
         }
-        let frame = &outgoing.frame;
+        if outgoing.supersedes {
+            let withdrawn = self.pacer.withdraw_video();
+            tracing::trace!(
+                frame = frame.frame,
+                withdrawn,
+                "a self-sufficient frame replaced the queue"
+            );
+            self.recovery.superseded(frame.frame);
+        }
         let protection = match frame.flags.intra {
             true => self.protection.max(INTRA_PROTECTION),
             false => self.protection,
@@ -137,7 +156,8 @@ impl Sender {
         if frame.flags.refinement {
             self.backlog.set_refinement(Some(frame.frame));
         }
-        self.recovery.sent(frame.frame, outgoing.captured.max(now));
+        self.recovery
+            .sent(frame.frame, now + self.pacer.queued_video());
         self.tally.frames += 1;
         self.tally.encoding += outgoing.encode;
     }
@@ -171,6 +191,7 @@ impl Sender {
             self.acked_bps = update.acked_bps;
         }
         self.retarget(false);
+        self.follow_decoding(feedback.decoding_us);
         if let Some(good) = self.recovery.feedback(feedback) {
             tracing::debug!(?good, lost = ?feedback.lost, "the viewer lost frames; recovering");
             self.video.send_or_log(VideoCommand::Recover(good));
@@ -178,6 +199,9 @@ impl Sender {
     }
 
     pub(crate) fn tick(&mut self, now: Instant) {
+        if self.bulk.is_busy() != self.bulk_busy {
+            self.retarget(false);
+        }
         if let Some(good) = self.recovery.stalled(now, self.connection.rtt()) {
             tracing::debug!(?good, "the viewer stopped confirming frames; recovering");
             self.video.send_or_log(VideoCommand::Recover(good));
@@ -254,13 +278,36 @@ impl Sender {
         self.pacer.set_rate((target as f64 * PACING_FACTOR) as u64);
         let loss = self.congestion.loss();
         self.protection = (BASE_PROTECTION + loss * LOSS_PROTECTION).min(MOST_PROTECTION);
-        let video = video_share(target, self.protection);
+        let bulk = bulk_share(target);
+        self.bulk.set_rate(bulk);
+        let busy = self.bulk.is_busy();
+        let media = match busy {
+            true => target.saturating_sub(bulk),
+            false => target,
+        };
+        let video = video_share(media, self.protection);
         let moved =
             (video as f64 - self.video_bitrate as f64).abs() / self.video_bitrate.max(1) as f64;
-        if force || moved >= RETARGET {
+        let lane_changed = std::mem::replace(&mut self.bulk_busy, busy) != busy;
+        if force || lane_changed || moved >= RETARGET {
             self.video_bitrate = video;
             self.video.send_or_log(VideoCommand::Bitrate(video));
         }
+    }
+
+    fn follow_decoding(&mut self, decoding_us: u16) {
+        if decoding_us == 0 {
+            return;
+        }
+        let known = f64::from(self.decoding_us.max(1));
+        if self.decoding_us != 0 && (f64::from(decoding_us) - known).abs() / known < DECODING_MOVE {
+            return;
+        }
+        self.decoding_us = decoding_us;
+        self.video
+            .send_or_log(VideoCommand::Decoding(Duration::from_micros(u64::from(
+                decoding_us,
+            ))));
     }
 
     fn send_stats(&mut self) {
@@ -285,6 +332,10 @@ fn limits(highest_bps: u64) -> Limits {
         start_bps: START_BPS.min(highest_bps),
         highest_bps,
     }
+}
+
+fn bulk_share(target: u64) -> u64 {
+    (target as f64 * BULK_SHARE) as u64
 }
 
 fn video_share(target: u64, protection: f64) -> u64 {

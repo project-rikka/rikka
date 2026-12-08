@@ -68,8 +68,11 @@ pub const VK_OEM_FINISH: u16 = 0xF1;
 pub const VK_OEM_COPY: u16 = 0xF2;
 pub const VK_OEM_AUTO: u16 = 0xF3;
 pub const VK_OEM_ENLW: u16 = 0xF4;
+pub const VK_OEM_BACKTAB: u16 = 0xF5;
+pub const VK_ATTN: u16 = 0xF6;
 
-const SCAN_RIGHT_SHIFT: u16 = 0x36;
+pub const SCAN_LEFT_SHIFT: u16 = 0x2A;
+pub const SCAN_RIGHT_SHIFT: u16 = 0x36;
 const SCAN_HANJA: [u16; 2] = [0x71, 0xF1];
 const SCAN_HANGUL: [u16; 2] = [0x72, 0xF2];
 
@@ -147,6 +150,11 @@ fn extended_code(scan: u16) -> Option<u32> {
         0x6D => 226,
         _ => return None,
     })
+}
+
+#[must_use]
+pub fn releases_on_press(virtual_key: u16) -> bool {
+    matches!(virtual_key, VK_OEM_ATTN..=VK_ATTN)
 }
 
 #[must_use]

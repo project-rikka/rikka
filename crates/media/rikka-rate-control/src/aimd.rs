@@ -10,6 +10,8 @@ const PACKET_BITS: f64 = 1200.0 * 8.0;
 const LEAST_ADDITIVE_BPS: f64 = 4000.0;
 const LINK_SMOOTHING: f64 = 0.05;
 const LINK_SPREAD: f64 = 3.0;
+const SHORTEST_REDUCTION_GAP: Duration = Duration::from_millis(10);
+const LONGEST_REDUCTION_GAP: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
@@ -59,6 +61,7 @@ pub(crate) struct Aimd {
     highest: f64,
     state: State,
     updated: Option<Instant>,
+    decreased: Option<Instant>,
     link: Option<Link>,
 }
 
@@ -70,6 +73,7 @@ impl Aimd {
             highest,
             state: State::Hold,
             updated: None,
+            decreased: None,
             link: None,
         }
     }
@@ -94,6 +98,7 @@ impl Aimd {
         &mut self,
         usage: Usage,
         acked: Option<f64>,
+        limited: bool,
         now: Instant,
         rtt: Duration,
     ) -> f64 {
@@ -125,6 +130,17 @@ impl Aimd {
                 };
                 self.rate = growth::within_acked(self.rate, increased, acked);
             }
+            State::Decrease if limited => {
+                let gap = rtt.clamp(SHORTEST_REDUCTION_GAP, LONGEST_REDUCTION_GAP);
+                if self
+                    .decreased
+                    .is_none_or(|at| now.saturating_duration_since(at) >= gap)
+                {
+                    self.rate *= DECREASE;
+                    self.decreased = Some(now);
+                }
+                self.state = State::Hold;
+            }
             State::Decrease => {
                 let base = acked.unwrap_or(self.rate);
                 let mut decreased = DECREASE * base;
@@ -137,6 +153,7 @@ impl Aimd {
                 if let Some(acked) = acked {
                     self.link = Some(Link::update(self.link, acked));
                 }
+                self.decreased = Some(now);
                 self.state = State::Hold;
             }
         }

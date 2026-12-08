@@ -4,10 +4,11 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use rikka_clipboard_core::{
-    Error, Offer, Result, Selection, Session, URI_LIST, marks_secret, text_mime, uri_list,
+    Error, Lazy, Offer, Result, Selection, Session, URI_LIST, marks_secret, text_mime, uri_list,
 };
 
 use crate::watch::Change;
+use crate::win32::formats::Content;
 use crate::win32::owner::{Owner, Request};
 
 const TRANSFER: Duration = Duration::from_secs(5);
@@ -22,6 +23,8 @@ pub struct Clipboard {
 }
 
 impl Clipboard {
+    pub const KEEPS_CONTENT_AFTER_CLOSE: bool = true;
+
     pub fn connect() -> Result<Clipboard> {
         Ok(Clipboard {
             owner: Arc::new(Owner::start()?),
@@ -44,7 +47,15 @@ impl Clipboard {
     pub fn publish(&self, selection: Selection, offer: Offer) -> Result<()> {
         self.owner.send(Request::Publish {
             selection,
-            offer,
+            content: Content::Data(offer),
+            by: self.publisher,
+        })
+    }
+
+    pub fn publish_lazy(&self, selection: Selection, lazy: Lazy) -> Result<()> {
+        self.owner.send(Request::Publish {
+            selection,
+            content: Content::Lazy(lazy),
             by: self.publisher,
         })
     }

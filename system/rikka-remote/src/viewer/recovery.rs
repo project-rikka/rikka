@@ -5,8 +5,8 @@ use rikka_remote_wire::Feedback;
 
 use crate::media::Recover;
 
-const SHORTEST_STALL: Duration = Duration::from_millis(300);
-const STALL_RTTS: u32 = 4;
+const SHORTEST_STALL: Duration = Duration::from_millis(150);
+const STALL_RTTS: u32 = 3;
 const REMEMBERED: usize = 1024;
 
 #[derive(Debug, Default)]
@@ -16,6 +16,7 @@ pub(crate) struct Recovery {
     abandoned: VecDeque<u32>,
     good: Option<u32>,
     handled_through: Option<u32>,
+    repaired_from: Option<Option<u32>>,
 }
 
 impl Recovery {
@@ -30,6 +31,16 @@ impl Recovery {
         self.unconfirmed.push_back((frame, at));
         if self.unconfirmed.len() > REMEMBERED {
             self.unconfirmed.pop_front();
+        }
+    }
+
+    pub(crate) fn superseded(&mut self, by: u32) {
+        self.unconfirmed.clear();
+        if let Some(before) = by.checked_sub(1) {
+            self.handled_through = Some(
+                self.handled_through
+                    .map_or(before, |handled| handled.max(before)),
+            );
         }
     }
 
@@ -83,6 +94,11 @@ impl Recovery {
             .back()
             .map(|(frame, _)| *frame)
             .or(self.handled_through);
-        self.good.map_or(Recover::Intra, Recover::From)
+        let repeated = self.repaired_from == Some(self.good);
+        self.repaired_from = Some(self.good);
+        match (repeated, self.good) {
+            (false, Some(good)) => Recover::From(good),
+            _ => Recover::Intra,
+        }
     }
 }

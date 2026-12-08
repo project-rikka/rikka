@@ -237,12 +237,22 @@ pub struct Feedback {
     pub stream: u16,
     pub good: Option<u32>,
     pub lost: Vec<u32>,
+    pub decoding_us: u16,
 }
 
 impl Feedback {
     #[must_use]
     pub fn bytes_for(count: usize, received: usize, lost: usize) -> usize {
-        1 + 4 + 2 + 4 + count.div_ceil(8) + 2 * received.saturating_sub(1) + 2 + 4 + 1 + 4 * lost
+        1 + 4
+            + 2
+            + 4
+            + count.div_ceil(8)
+            + 2 * received.saturating_sub(1)
+            + 2
+            + 4
+            + 1
+            + 4 * lost
+            + 2
     }
 
     pub fn encode(&self, out: &mut Vec<u8>) {
@@ -279,6 +289,7 @@ impl Feedback {
         for frame in lost {
             writer.u32(*frame);
         }
+        writer.u16(self.decoding_us);
     }
 }
 
@@ -357,5 +368,6 @@ fn read_feedback(reader: &mut Reader<'_>) -> Result<Feedback, DecodeError> {
         stream,
         good,
         lost,
+        decoding_us: reader.u16()?,
     })
 }
