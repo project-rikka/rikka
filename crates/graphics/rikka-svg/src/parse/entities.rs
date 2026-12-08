@@ -13,6 +13,17 @@ struct Entities<'a> {
     values: HashMap<&'a str, &'a str>,
 }
 
+struct Expansion {
+    text: String,
+    nesting: usize,
+}
+
+#[derive(Default)]
+struct Expansions<'a> {
+    known: HashMap<&'a str, Expansion>,
+    bytes: usize,
+}
+
 pub(crate) fn expanded(source: &str) -> Result<Cow<'_, str>> {
     let Some((entities, body)) = declared(source) else {
         return Ok(Cow::Borrowed(source));
@@ -20,6 +31,7 @@ pub(crate) fn expanded(source: &str) -> Result<Cow<'_, str>> {
     if entities.values.is_empty() || !source[body..].contains('&') {
         return Ok(Cow::Borrowed(source));
     }
+    let mut expansions = Expansions::default();
     let mut text = String::with_capacity(source.len());
     text.push_str(&source[..body]);
     let mut rest = &source[body..];
@@ -35,7 +47,7 @@ pub(crate) fn expanded(source: &str) -> Result<Cow<'_, str>> {
                 text.push_str(&rest[..length]);
                 length
             }
-            None => entities.reference(rest, 0, &mut text)?,
+            None => entities.reference(rest, &mut expansions, &mut text)?,
         };
         rest = &rest[taken..];
     }
@@ -43,36 +55,77 @@ pub(crate) fn expanded(source: &str) -> Result<Cow<'_, str>> {
     Ok(Cow::Owned(text))
 }
 
-impl Entities<'_> {
-    fn reference(&self, text: &str, depth: usize, out: &mut String) -> Result<usize> {
+impl<'a> Entities<'a> {
+    fn reference(
+        &self,
+        text: &str,
+        expansions: &mut Expansions<'a>,
+        out: &mut String,
+    ) -> Result<usize> {
         let Some((name, value)) = self.named(text) else {
             out.push_str(&text[..1]);
             return Ok(1);
         };
-        if depth >= MAX_NESTING {
-            return Err(Error::TooComplex);
-        }
-        let mut rest = value;
-        while let Some(at) = rest.find('&') {
-            out.push_str(&rest[..at]);
-            rest = &rest[at..];
-            let taken = self.reference(rest, depth + 1, out)?;
-            rest = &rest[taken..];
-        }
-        out.push_str(rest);
+        self.expand(name, value, 0, expansions)?;
+        out.push_str(&expansions.known[name].text);
         if out.len() > MAX_EXPANDED {
             return Err(Error::TooComplex);
         }
         Ok(name.len() + 2)
     }
 
-    fn named<'t>(&self, text: &'t str) -> Option<(&'t str, &str)> {
+    fn expand(
+        &self,
+        name: &'a str,
+        value: &'a str,
+        depth: usize,
+        expansions: &mut Expansions<'a>,
+    ) -> Result<usize> {
+        let known = expansions.known.get(name).map(|known| known.nesting);
+        if depth + known.unwrap_or(1) > MAX_NESTING {
+            return Err(Error::TooComplex);
+        }
+        if let Some(nesting) = known {
+            return Ok(nesting);
+        }
+        let mut text = String::new();
+        let mut nesting = 1;
+        let mut rest = value;
+        while let Some(at) = rest.find('&') {
+            text.push_str(&rest[..at]);
+            rest = &rest[at..];
+            let taken = match self.named(rest) {
+                Some((inner, inner_value)) => {
+                    let inner_nesting = self.expand(inner, inner_value, depth + 1, expansions)?;
+                    nesting = nesting.max(1 + inner_nesting);
+                    text.push_str(&expansions.known[inner].text);
+                    if text.len() > MAX_EXPANDED {
+                        return Err(Error::TooComplex);
+                    }
+                    inner.len() + 2
+                }
+                None => {
+                    text.push('&');
+                    1
+                }
+            };
+            rest = &rest[taken..];
+        }
+        text.push_str(rest);
+        expansions.bytes = expansions.bytes.saturating_add(text.len());
+        if expansions.bytes > MAX_EXPANDED {
+            return Err(Error::TooComplex);
+        }
+        expansions.known.insert(name, Expansion { text, nesting });
+        Ok(nesting)
+    }
+
+    fn named(&self, text: &str) -> Option<(&'a str, &'a str)> {
         let rest = text.strip_prefix('&')?;
         let end = rest.find(|character: char| {
             !(character.is_alphanumeric() || matches!(character, '_' | '-' | '.' | ':'))
         })?;
-        let name = &rest[..end];
-        let value = *self.values.get(name)?;
+        let (&name, &value) = self.values.get_key_value(&rest[..end])?;
         rest[end..].starts_with(';').then_some((name, value))
     }
 }

@@ -176,8 +176,19 @@ impl<'d> GifReader<'d> {
         if !(1..=MAX_MIN_BITS).contains(&min_bits) {
             return Err(malformed("invalid code size"));
         }
-        let bytes = limits.admit(width, height, ColorType::Rgba8)?;
-        let pixels = bytes / 4;
+        let pixels = limits.admit(width, height, ColorType::L8)?;
+        let columns = width as usize;
+        let shown_columns = width.min(self.width.saturating_sub(left)) as usize;
+        let shown_rows = match shown_columns {
+            0 => 0,
+            _ => height.min(self.height.saturating_sub(top)) as usize,
+        };
+        let interlaced = packed & INTERLACED != 0;
+        let wanted = match interlaced {
+            true => pixels,
+            false => shown_rows * columns,
+        };
+        let canvas = self.width as usize * self.height as usize;
         let control = std::mem::take(&mut self.control);
 
         let Self {
@@ -188,11 +199,11 @@ impl<'d> GifReader<'d> {
         } = self;
         lzw.start(min_bits);
         indices.clear();
-        indices.reserve(pixels);
+        indices.reserve(wanted.min(canvas));
         let mut progress = Progress::Hungry;
         sub_blocks(stream, |block| {
             if progress == Progress::Hungry {
-                progress = lzw.feed(block, indices, pixels);
+                progress = lzw.feed(block, indices, wanted);
             }
         })?;
         if progress == Progress::Malformed {
@@ -200,13 +211,15 @@ impl<'d> GifReader<'d> {
         }
 
         rgba.clear();
-        rgba.resize(bytes, 0);
+        rgba.resize(shown_columns * shown_rows * 4, 0);
         let colors = palette.as_chunks::<3>().0;
-        let columns = width as usize;
         let rows = height as usize;
         let mut lines = indices.chunks_exact(columns);
         let mut paint = |row: usize, line: &[u8]| {
-            let targets = rgba[row * columns * 4..(row + 1) * columns * 4]
+            if row >= shown_rows {
+                return;
+            }
+            let targets = rgba[row * shown_columns * 4..(row + 1) * shown_columns * 4]
                 .as_chunks_mut::<4>()
                 .0;
             for (target, &index) in targets.iter_mut().zip(line) {
@@ -218,7 +231,7 @@ impl<'d> GifReader<'d> {
                 }
             }
         };
-        if packed & INTERLACED != 0 {
+        if interlaced {
             for (first, step) in INTERLACE_PASSES {
                 for (row, line) in (first..rows).step_by(step).zip(lines.by_ref()) {
                     paint(row, line);
@@ -232,8 +245,8 @@ impl<'d> GifReader<'d> {
         Ok(FrameInfo {
             left,
             top,
-            width,
-            height,
+            width: shown_columns as u32,
+            height: shown_rows as u32,
             delay: control.delay,
             dispose: control.dispose,
         })

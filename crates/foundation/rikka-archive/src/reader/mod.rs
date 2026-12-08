@@ -19,6 +19,11 @@ use crate::password::Password;
 
 pub type EntrySink<'a> = dyn FnMut(usize, &mut dyn Read) -> Result<()> + 'a;
 
+pub(crate) const MAX_ENTRIES: usize = 1 << 23;
+
+const MOST_PREALLOCATED: usize = 1 << 20;
+const LONGEST_LINK_TARGET: u64 = 64 * 1024;
+
 pub(crate) trait ReaderBackend {
     fn entries(&self) -> &[Entry];
 
@@ -161,8 +166,8 @@ impl Archive {
     }
 
     pub fn read_entry(&mut self, index: usize) -> Result<Vec<u8>> {
-        let size = usize::try_from(self.entry(index)?.size).unwrap_or(0);
-        let mut data = Vec::with_capacity(size);
+        let declared = usize::try_from(self.entry(index)?.size).unwrap_or(usize::MAX);
+        let mut data = Vec::with_capacity(declared.min(MOST_PREALLOCATED));
         self.copy_entry(index, &mut data)?;
         Ok(data)
     }
@@ -215,8 +220,20 @@ impl Archive {
             )));
         }
 
-        let data = self.read_entry(index)?;
-        Ok(encoding::decode_name(&data))
+        let name = entry.name.clone();
+        let mut target = Vec::new();
+        self.read_entries(&[index], &mut |_, reader| {
+            reader
+                .take(LONGEST_LINK_TARGET + 1)
+                .read_to_end(&mut target)?;
+            Ok(())
+        })?;
+        if target.len() as u64 > LONGEST_LINK_TARGET {
+            return Err(Error::Damaged(format!(
+                "link \"{name}\" has an overlong target"
+            )));
+        }
+        Ok(encoding::decode_name(&target))
     }
 
     pub fn extract(&mut self, destination: impl AsRef<Path>) -> Result<ExtractSummary> {

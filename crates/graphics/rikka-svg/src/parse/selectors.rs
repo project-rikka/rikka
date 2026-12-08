@@ -1,6 +1,8 @@
 use std::cell::Cell;
 
 const MAX_STEPS: u64 = 1 << 27;
+const ATTRIBUTES_PER_STEP: usize = 16;
+const BYTES_PER_STEP: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Combinator {
@@ -57,6 +59,7 @@ pub(crate) trait Scope {
     fn previous(&self, node: Self::Node) -> Option<Self::Node>;
     fn tag(&self, node: Self::Node) -> &str;
     fn attribute(&self, node: Self::Node, name: &str) -> Option<&str>;
+    fn attribute_count(&self, node: Self::Node) -> usize;
     fn ordinal(&self, node: Self::Node) -> (usize, usize);
 }
 
@@ -71,9 +74,17 @@ impl Work {
     }
 
     fn step(&self) -> bool {
-        let steps = self.steps.get() + 1;
+        self.spend(1)
+    }
+
+    fn spend(&self, steps: usize) -> bool {
+        let steps = self.steps.get().saturating_add(steps as u64);
         self.steps.set(steps);
         steps <= MAX_STEPS
+    }
+
+    fn scan(&self, text: &str) -> bool {
+        self.spend(text.len() / BYTES_PER_STEP)
     }
 }
 
@@ -165,7 +176,8 @@ impl Compound {
     }
 
     fn fits<S: Scope>(&self, scope: &S, node: S::Node, work: &Work) -> bool {
-        if !work.step() {
+        let lookups = self.conditions.len() * (scope.attribute_count(node) / ATTRIBUTES_PER_STEP);
+        if !work.spend(1 + lookups) {
             return false;
         }
         if self
@@ -185,9 +197,9 @@ impl Condition {
     fn holds<S: Scope>(&self, scope: &S, node: S::Node, work: &Work) -> bool {
         match self {
             Condition::Id(id) => scope.attribute(node, "id") == Some(id.as_str()),
-            Condition::Class(class) => scope
-                .attribute(node, "class")
-                .is_some_and(|classes| classes.split_ascii_whitespace().any(|own| own == class)),
+            Condition::Class(class) => scope.attribute(node, "class").is_some_and(|classes| {
+                work.scan(classes) && classes.split_ascii_whitespace().any(|own| own == class)
+            }),
             Condition::Attribute { name, test } => {
                 let Some(value) = scope.attribute(node, name) else {
                     return false;
@@ -196,6 +208,9 @@ impl Condition {
                     return true;
                 };
                 let expected = expected.as_str();
+                if !work.scan(value) {
+                    return false;
+                }
                 match operator {
                     Operator::Equals => value == expected,
                     Operator::Includes => {

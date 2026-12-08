@@ -8,6 +8,7 @@ use crate::heif::still::Coding;
 
 const MOST_MOVIE_BYTES: u64 = 64 << 20;
 const VISUAL_ENTRY_BYTES: usize = 78;
+const MOST_SAMPLES: usize = 1 << 20;
 const PICTURES: [u8; 4] = *b"pict";
 const AUXILIARY: [u8; 4] = *b"auxv";
 const REPEATS: u32 = 1;
@@ -320,7 +321,7 @@ fn samples(format: Format, tables: &Tables<'_>, file: u64) -> Result<Vec<Sample>
     let (_, _, mut sizes) = tables.sizes.ok_or_else(missing)?.full(format)?;
     let uniform = sizes.u32_be()?;
     let count = sizes.u32_be()? as usize;
-    if count == 0 || count as u64 > file {
+    if count == 0 || count > MOST_SAMPLES || count as u64 > file {
         return Err(malformed("sample count"));
     }
     let mut samples = Vec::with_capacity(count);

@@ -21,6 +21,9 @@ pub(crate) fn linked_bytes(folder: &Path, href: &str) -> Option<Vec<u8>> {
     if !target.starts_with(folder) {
         return None;
     }
+    if !target.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
     let file = File::open(&target).ok()?;
     if !file.metadata().ok()?.is_file() {
         return None;

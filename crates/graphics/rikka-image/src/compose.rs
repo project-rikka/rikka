@@ -34,8 +34,8 @@ impl Overlap {
     fn of(bottom: (u32, u32), top: (u32, u32), x: i64, y: i64) -> Option<Overlap> {
         let left = x.max(0);
         let upper = y.max(0);
-        let right = (x + i64::from(top.0)).min(i64::from(bottom.0));
-        let lower = (y + i64::from(top.1)).min(i64::from(bottom.1));
+        let right = x.saturating_add(i64::from(top.0)).min(i64::from(bottom.0));
+        let lower = y.saturating_add(i64::from(top.1)).min(i64::from(bottom.1));
         (right > left && lower > upper).then(|| Overlap {
             bottom_x: left as usize,
             bottom_y: upper as usize,

@@ -142,6 +142,32 @@ fn animation_frames_count_against_alloc_limit() {
 }
 
 #[test]
+fn frames_larger_than_the_canvas_cost_only_the_canvas() {
+    const FRAMES: usize = 100;
+    let oversized = |_| Piece {
+        left: 0,
+        top: 0,
+        width: 200,
+        height: 200,
+        indices: vec![1; 200 * 200],
+        transparent: None,
+        dispose: DisposalMethod::Keep,
+    };
+    let bytes = pieces((2, 2), (0..FRAMES).map(oversized).collect());
+
+    let animation = read(&bytes)
+        .max_alloc(64 << 10)
+        .animation()
+        .expect("decodes");
+
+    assert_eq!(animation.dimensions(), (2, 2));
+    assert_eq!(animation.frame_count(), FRAMES);
+    for frame in animation.frames() {
+        assert_eq!(pixels(frame), vec![GREEN; 4]);
+    }
+}
+
+#[test]
 fn written_gif_keeps_delays_loops_and_colors_for_any_reader() {
     let red = Color::rgb(1.0, 0.0, 0.0);
     let blue = Color::rgb(0.0, 0.0, 1.0);

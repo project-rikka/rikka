@@ -31,6 +31,7 @@ rikka_test(
         ":rikka-archive",
         "@crates//:encoding_rs",
         "@crates//:flate2",
+        "@crates//:tar",
         "@crates//:tempfile",
         "@crates//:zip",
     ],

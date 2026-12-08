@@ -17,6 +17,7 @@ const SMALLEST: f32 = 1e-32;
 const MOST_EXPANSION: usize = 1024;
 const RUN_MARKER: [u8; 3] = [1, 1, 1];
 const LONGEST_RUN_SHIFT: u32 = 24;
+const EXPONENT_BIAS: i32 = 136;
 
 struct Header {
     width: u32,
@@ -83,12 +84,16 @@ pub(crate) fn probe(data: &[u8]) -> Result<Probe> {
     })
 }
 
+fn exponent_scales() -> [f32; 256] {
+    std::array::from_fn(|exponent| match exponent {
+        0 => 0.0,
+        _ => 2f32.powi(exponent as i32 - EXPONENT_BIAS),
+    })
+}
+
 #[inline]
-fn radiance(rgbe: [u8; 4]) -> [f32; 3] {
-    if rgbe[3] == 0 {
-        return [0.0; 3];
-    }
-    let scale = 2f32.powi(i32::from(rgbe[3]) - 136);
+fn radiance(rgbe: [u8; 4], scales: &[f32; 256]) -> [f32; 3] {
+    let scale = scales[usize::from(rgbe[3])];
     [
         f32::from(rgbe[0]) * scale,
         f32::from(rgbe[1]) * scale,
@@ -163,6 +168,7 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
     let columns = width as usize;
     let mut scanline = vec![[0u8; 4]; columns];
     let mut out = vec![0f32; columns * height as usize * 3];
+    let scales = exponent_scales();
     for row in 0..height as usize {
         let first: [u8; 4] = reader.array()?;
         let packed = RLE_WIDTHS.contains(&columns)
@@ -180,7 +186,7 @@ pub(crate) fn decode(data: &[u8], limits: &Limits) -> Result<Image> {
         };
         let target = &mut out[row * columns * 3..(row + 1) * columns * 3];
         for (target, &rgbe) in target.as_chunks_mut::<3>().0.iter_mut().zip(&scanline) {
-            *target = radiance(rgbe);
+            *target = radiance(rgbe, &scales);
         }
     }
     Ok(Image::from_pixels(

@@ -1,4 +1,4 @@
-use rikka_image::{ColorType, Error, Filter, Region};
+use rikka_image::{ColorType, Error, Filter, Image, Orientation, Region};
 use rikka_types::Color;
 
 use crate::support::{close, gradient, solid};
@@ -49,6 +49,111 @@ fn resize_modes_and_thumbnail_never_upscales() {
         small.resize_exact(0, 10, Filter::Bilinear),
         Err(Error::InvalidSize { .. })
     ));
+}
+
+#[test]
+fn every_layout_resizes_like_its_rgba_form() {
+    let source = gradient(64, 48);
+    let layouts = [
+        (ColorType::L8, ColorType::Rgba8),
+        (ColorType::La8, ColorType::Rgba8),
+        (ColorType::Rgb8, ColorType::Rgba8),
+        (ColorType::Rgba8, ColorType::Rgba8),
+        (ColorType::L16, ColorType::Rgba16),
+        (ColorType::Rgb16, ColorType::Rgba16),
+        (ColorType::Rgb32F, ColorType::Rgba32F),
+    ];
+    for (layout, wide) in layouts {
+        let stored = source.convert(layout);
+        let resized = stored
+            .resize_exact(20, 15, Filter::Lanczos3)
+            .expect("resizes");
+        let reference = stored
+            .convert(wide)
+            .resize_exact(20, 15, Filter::Lanczos3)
+            .expect("resizes")
+            .convert(layout);
+
+        assert_eq!(resized.color(), layout);
+        assert_eq!(resized.dimensions(), (20, 15));
+        for (x, y) in (0..20).flat_map(|x| (0..15).map(move |y| (x, y))) {
+            let (found, expected) = (resized.pixel(x, y), reference.pixel(x, y));
+            assert!(
+                close(found.expect("inside"), expected.expect("inside")),
+                "{layout:?} at {x},{y}: {found:?} != {expected:?}"
+            );
+        }
+    }
+}
+
+fn turned_source(
+    orientation: Orientation,
+    (x, y): (u32, u32),
+    (width, height): (u32, u32),
+) -> (u32, u32) {
+    match orientation {
+        Orientation::Upright => (x, y),
+        Orientation::Rotate90 => (y, height - 1 - x),
+        Orientation::Rotate180 => (width - 1 - x, height - 1 - y),
+        Orientation::Rotate270 => (width - 1 - y, x),
+        Orientation::FlipHorizontal => (width - 1 - x, y),
+        Orientation::FlipVertical => (x, height - 1 - y),
+        Orientation::Rotate90FlipHorizontal => (y, x),
+        Orientation::Rotate270FlipHorizontal => (width - 1 - y, height - 1 - x),
+    }
+}
+
+fn texels(image: &Image) -> Vec<&[u8]> {
+    let bytes = image.as_bytes();
+    bytes
+        .chunks_exact(bytes.len() / image.pixel_count() as usize)
+        .collect()
+}
+
+#[test]
+fn orientations_move_every_pixel_of_every_layout() {
+    let orientations = [
+        Orientation::Upright,
+        Orientation::Rotate90,
+        Orientation::Rotate180,
+        Orientation::Rotate270,
+        Orientation::FlipHorizontal,
+        Orientation::FlipVertical,
+        Orientation::Rotate90FlipHorizontal,
+        Orientation::Rotate270FlipHorizontal,
+    ];
+    let layouts = [
+        ColorType::L8,
+        ColorType::La8,
+        ColorType::Rgb8,
+        ColorType::Rgba8,
+        ColorType::Rgba16,
+        ColorType::Rgb32F,
+    ];
+    let size = (37, 21);
+    for layout in layouts {
+        let source = gradient(size.0, size.1).convert(layout);
+        let stored = texels(&source);
+        for orientation in orientations {
+            let mut turned = source.clone();
+            turned.apply_orientation(orientation);
+            let (width, height) = match orientation.swaps_axes() {
+                true => (size.1, size.0),
+                false => size,
+            };
+
+            assert_eq!(turned.dimensions(), (width, height), "{orientation:?}");
+            let found = texels(&turned);
+            for (x, y) in (0..width).flat_map(|x| (0..height).map(move |y| (x, y))) {
+                let (from_x, from_y) = turned_source(orientation, (x, y), size);
+                assert_eq!(
+                    found[(y * width + x) as usize],
+                    stored[(from_y * size.0 + from_x) as usize],
+                    "{layout:?} {orientation:?} at {x},{y}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

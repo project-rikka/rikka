@@ -141,15 +141,7 @@ impl Compositor {
         dispose: Dispose,
         delay: Duration,
     ) -> Result<()> {
-        let canvas_bytes = self.canvas.len() as u64;
-        self.allocated = self.allocated.saturating_add(canvas_bytes);
-        if let Some(budget) = self.budget
-            && self.allocated > budget
-        {
-            return Err(Error::LimitsExceeded(format!(
-                "animation frames exceed {budget} bytes"
-            )));
-        }
+        self.admit_frame()?;
         let columns = patch.width.min(self.width.saturating_sub(patch.left)) as usize;
         let rows = match columns {
             0 => 0,
@@ -180,12 +172,7 @@ impl Compositor {
             }
         }
         let image = Image::from_rgba8(self.width, self.height, self.canvas.clone())?;
-        let delay = if delay < MIN_DELAY {
-            DEFAULT_DELAY
-        } else {
-            delay
-        };
-        self.frames.push(Frame::new(image, delay));
+        self.frames.push(Frame::new(image, paced(delay)));
         match dispose {
             Dispose::Keep => {}
             Dispose::Background => {
@@ -202,6 +189,28 @@ impl Compositor {
         Ok(())
     }
 
+    pub(crate) fn push_canvas(&mut self, rgba: Vec<u8>, delay: Duration) -> Result<()> {
+        self.admit_frame()?;
+        let image = Image::from_rgba8(self.width, self.height, rgba)?;
+        self.frames.push(Frame::new(image, paced(delay)));
+        Ok(())
+    }
+
+    pub(crate) fn covers(&self, left: u32, top: u32, width: u32, height: u32) -> bool {
+        (left, top, width, height) == (0, 0, self.width, self.height)
+    }
+
+    fn admit_frame(&mut self) -> Result<()> {
+        let canvas_bytes = self.canvas.len() as u64;
+        self.allocated = self.allocated.saturating_add(canvas_bytes);
+        match self.budget {
+            Some(budget) if self.allocated > budget => Err(Error::LimitsExceeded(format!(
+                "animation frames exceed {budget} bytes"
+            ))),
+            _ => Ok(()),
+        }
+    }
+
     pub(crate) fn finish(self, loops: Loops) -> Result<AnimatedImage> {
         if self.frames.is_empty() {
             return Err(Error::Decoding("animation has no frames".to_owned()));
@@ -212,6 +221,13 @@ impl Compositor {
             height: self.height,
             loops,
         })
+    }
+}
+
+fn paced(delay: Duration) -> Duration {
+    match delay < MIN_DELAY {
+        true => DEFAULT_DELAY,
+        false => delay,
     }
 }
 

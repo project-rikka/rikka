@@ -109,13 +109,19 @@ impl PendingFile {
     }
 }
 
+struct PendingDirectory {
+    path: PathBuf,
+    mode: Option<u32>,
+    modified: Option<SystemTime>,
+}
+
 struct Extraction<'a, 'b> {
     archive: &'a mut Archive,
     destination: &'a Path,
     options: ExtractOptions<'b>,
     reporter: Reporter<'b>,
     summary: ExtractSummary,
-    pending_directories: Vec<(PathBuf, SystemTime)>,
+    pending_directories: Vec<PendingDirectory>,
     last_directory: Option<PathBuf>,
 }
 
@@ -220,19 +226,14 @@ impl Extraction<'_, '_> {
 
     fn write_directory(&mut self, entry: &Entry, path: &Path) -> Result<()> {
         self.ensure_directory(path)?;
-        if self.options.permissions
-            && let Some(mode) = entry.mode
-        {
-            self.summary.metadata.record(
-                path,
-                MetadataKind::Permissions,
-                fs::apply_mode(path, mode),
-            );
-        }
-        if self.options.timestamps
-            && let Some(modified) = entry.modified
-        {
-            self.pending_directories.push((path.to_owned(), modified));
+        let mode = entry.mode.filter(|_| self.options.permissions);
+        let modified = entry.modified.filter(|_| self.options.timestamps);
+        if mode.is_some() || modified.is_some() {
+            self.pending_directories.push(PendingDirectory {
+                path: path.to_owned(),
+                mode,
+                modified,
+            });
         }
         self.summary.directories += 1;
         Ok(())
@@ -273,6 +274,11 @@ impl Extraction<'_, '_> {
         let target_path = path::join(self.destination, target)?;
         if let Some(folder) = target_path.parent() {
             self.stay_on_real_folders(folder)?;
+        }
+        if !fs::is_regular_file(&target_path) {
+            tracing::warn!(link = %entry.name, "hard link target is not a regular file");
+            self.summary.skipped += 1;
+            return Ok(());
         }
 
         if !self.prepare_target(path)? {
@@ -323,12 +329,22 @@ impl Extraction<'_, '_> {
             summary,
             ..
         } = self;
-        for (path, modified) in pending_directories.iter().rev() {
-            summary.metadata.record(
-                path,
-                MetadataKind::Timestamp,
-                fs::apply_modified(path, *modified),
-            );
+        for directory in pending_directories.iter().rev() {
+            let path = &directory.path;
+            if let Some(modified) = directory.modified {
+                summary.metadata.record(
+                    path,
+                    MetadataKind::Timestamp,
+                    fs::apply_modified(path, modified),
+                );
+            }
+            if let Some(mode) = directory.mode {
+                summary.metadata.record(
+                    path,
+                    MetadataKind::Permissions,
+                    fs::apply_mode(path, mode),
+                );
+            }
         }
     }
 }

@@ -70,6 +70,19 @@ fn nested(depth: usize, open: &str, close: &str, inner: &str) -> String {
     format!("{}{inner}{}", open.repeat(depth), close.repeat(depth))
 }
 
+fn empty_entities() -> String {
+    let mut subset = String::from(r#"<!ENTITY e0 "">"#);
+    for level in 1..8 {
+        let references = format!("&e{};", level - 1).repeat(1000);
+        subset.push_str(&format!(r#"<!ENTITY e{level} "{references}">"#));
+    }
+    format!("<!DOCTYPE svg [{subset}]>{OPEN}&e7;<rect width=\"16\" height=\"16\"/>{CLOSE}")
+}
+
+fn custom_properties(count: usize) -> String {
+    (0..count).map(|index| format!("--p{index}: 1;")).collect()
+}
+
 fn hostile_documents() -> Vec<(&'static str, String)> {
     let square = r##"<rect width="16" height="16" fill="#3584e4"/>"##;
     let mut fan_out = String::from(r#"<defs><g id="u0"><rect width="1" height="1"/></g>"#);
@@ -401,6 +414,47 @@ fn hostile_documents() -> Vec<(&'static str, String)> {
             ),
         ),
         ("huge path data", document(&format!(r#"<path d="M0 0{segments}"/>"#))),
+        ("entities that expand to nothing", empty_entities()),
+        (
+            "custom properties cascaded onto every element",
+            document(&format!(
+                "<style>* {{ {} }}</style>{}",
+                custom_properties(1000),
+                square.repeat(2000)
+            )),
+        ),
+        (
+            "more custom properties than an element holds",
+            document(&format!(
+                "<style>* {{ {} }}</style>{square}",
+                custom_properties(5000)
+            )),
+        ),
+        (
+            "attribute flood",
+            document(&format!(
+                "<rect{}/>",
+                (0..50_000)
+                    .map(|index| format!(r#" a{index}="""#))
+                    .collect::<String>()
+            )),
+        ),
+        (
+            "long class lists against many rules",
+            document(&format!(
+                r#"<style>{}</style>{}"#,
+                ".absent { fill: red } ".repeat(4_000),
+                format!(r#"<rect class="{}"/>"#, "present ".repeat(6_250)).repeat(5)
+            )),
+        ),
+        (
+            "rules of a media query that never applies",
+            document(&format!(
+                r#"<style>@media (min-width: 99999px) {{ {} }}</style>{}"#,
+                "rect { fill: red } ".repeat(20_000),
+                r#"<rect width="1" height="1"/>"#.repeat(30_000)
+            )),
+        ),
     ]
 }
 
