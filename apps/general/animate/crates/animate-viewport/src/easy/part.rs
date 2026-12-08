@@ -11,7 +11,8 @@ pub enum Marker {
 }
 
 impl Marker {
-    pub(super) fn handle(self) -> Option<Handle> {
+    #[must_use]
+    pub fn handle(self) -> Option<Handle> {
         match self {
             Self::Handle(handle) => Some(handle),
             Self::Finger(_) | Self::Eyes | Self::Mouth => None,
@@ -37,7 +38,9 @@ impl Marker {
                 Handle::UpperArm(side) => Handle::Shoulder(side),
                 Handle::Forearm(side) => Handle::UpperArm(side),
                 Handle::Hand(side) => Handle::Forearm(side),
-                Handle::Foot(_) => Handle::LowerBody,
+                Handle::Thigh(_) => Handle::LowerBody,
+                Handle::Shin(side) => Handle::Thigh(side),
+                Handle::Foot(side) => Handle::Shin(side),
                 Handle::Toes(side) => Handle::Foot(side),
             },
         };

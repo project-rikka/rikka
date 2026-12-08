@@ -1,4 +1,5 @@
-use animate_body::{EYES, HumanPose};
+use animate_body::{Body, EYES, HumanPose, Limb};
+use animate_solve::Pin;
 
 use crate::curve::Curve;
 use crate::motion::HumanMotion;
@@ -36,6 +37,30 @@ impl PoseSample {
             pose: *rest,
             pins: [Pinned::default(); 4],
             gaze: Gaze::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn pins_for(&self, body: &Body) -> Vec<Pin> {
+        let scale = body.scale();
+        Limb::ALL
+            .into_iter()
+            .filter(|limb| self.pins[limb.index()].pin)
+            .map(|limb| {
+                let goal = self.pins[limb.index()].goal;
+                Pin {
+                    limb,
+                    position: goal.position * scale,
+                    rotation: goal.rotation,
+                }
+            })
+            .collect()
+    }
+
+    pub fn regoal(&mut self, body: &Body, limb: Limb) {
+        if self.pins[limb.index()].pin {
+            let goal = Goal::from_worlds(&body.fk(&self.pose), limb, body.scale());
+            self.pins[limb.index()] = Pinned::new(true, goal);
         }
     }
 

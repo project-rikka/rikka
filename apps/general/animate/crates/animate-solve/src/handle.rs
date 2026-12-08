@@ -1,4 +1,4 @@
-use animate_body::{Body, Dof, HumanBone, Limb, Side, Worlds};
+use animate_body::{Body, HumanBone, Limb, Side, Worlds};
 use rikka_model_core::glam::Vec3;
 
 const LOWER_BODY: f32 = 0.3;
@@ -21,6 +21,8 @@ pub enum Handle {
     UpperArm(Side),
     Forearm(Side),
     Hand(Side),
+    Thigh(Side),
+    Shin(Side),
     Foot(Side),
     Toes(Side),
 }
@@ -74,7 +76,7 @@ fn torso_top(body: &Body, worlds: &Worlds) -> Vec3 {
 }
 
 impl Handle {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 20] = [
         Self::Centre,
         Self::LowerBody,
         Self::UpperBody,
@@ -87,6 +89,10 @@ impl Handle {
         Self::Forearm(Side::Right),
         Self::Hand(Side::Left),
         Self::Hand(Side::Right),
+        Self::Thigh(Side::Left),
+        Self::Thigh(Side::Right),
+        Self::Shin(Side::Left),
+        Self::Shin(Side::Right),
         Self::Foot(Side::Left),
         Self::Foot(Side::Right),
         Self::Toes(Side::Left),
@@ -100,9 +106,26 @@ impl Handle {
             | Self::UpperArm(side)
             | Self::Forearm(side)
             | Self::Hand(side)
+            | Self::Thigh(side)
+            | Self::Shin(side)
             | Self::Foot(side)
             | Self::Toes(side) => Some(*side),
             Self::Centre | Self::LowerBody | Self::UpperBody | Self::Head => None,
+        }
+    }
+
+    #[must_use]
+    pub fn mirrored(&self) -> Self {
+        match *self {
+            Self::Shoulder(side) => Self::Shoulder(side.other()),
+            Self::UpperArm(side) => Self::UpperArm(side.other()),
+            Self::Forearm(side) => Self::Forearm(side.other()),
+            Self::Hand(side) => Self::Hand(side.other()),
+            Self::Thigh(side) => Self::Thigh(side.other()),
+            Self::Shin(side) => Self::Shin(side.other()),
+            Self::Foot(side) => Self::Foot(side.other()),
+            Self::Toes(side) => Self::Toes(side.other()),
+            central @ (Self::Centre | Self::LowerBody | Self::UpperBody | Self::Head) => central,
         }
     }
 
@@ -113,7 +136,9 @@ impl Handle {
             | Self::UpperArm(side)
             | Self::Forearm(side)
             | Self::Hand(side) => Some(side.arm()),
-            Self::Foot(side) | Self::Toes(side) => Some(side.leg()),
+            Self::Thigh(side) | Self::Shin(side) | Self::Foot(side) | Self::Toes(side) => {
+                Some(side.leg())
+            }
             Self::Centre | Self::LowerBody | Self::UpperBody | Self::Head => None,
         }
     }
@@ -135,7 +160,7 @@ impl Handle {
             Self::Head => body.has(HumanBone::Head),
             Self::Shoulder(side) => body.has(side.shoulder()),
             Self::UpperArm(side) | Self::Forearm(side) | Self::Hand(side) => chain(side.arm()),
-            Self::Foot(side) => chain(side.leg()),
+            Self::Thigh(side) | Self::Shin(side) | Self::Foot(side) => chain(side.leg()),
             Self::Toes(side) => {
                 body.has(side.foot())
                     && (body.has(side.toes()) || body.reach(side.foot()).is_some())
@@ -164,6 +189,14 @@ impl Handle {
                 lerp_position(worlds, lower, hand, SEGMENT)
             }
             Self::Hand(side) => tip(body, worlds, side.hand(), PALM),
+            Self::Thigh(side) => {
+                let [upper, lower, _] = side.leg().chain();
+                lerp_position(worlds, upper, lower, SEGMENT)
+            }
+            Self::Shin(side) => {
+                let [_, lower, foot] = side.leg().chain();
+                lerp_position(worlds, lower, foot, SEGMENT)
+            }
             Self::Foot(side) => worlds.position(side.foot()),
             Self::Toes(side) => toe_tip(body, worlds, side),
         }
@@ -178,7 +211,17 @@ impl Handle {
             Self::UpperArm(side) => side.arm().chain()[0],
             Self::Forearm(side) => side.arm().chain()[1],
             Self::Hand(side) => side.arm().chain()[2],
+            Self::Thigh(side) => side.leg().chain()[0],
+            Self::Shin(side) => side.leg().chain()[1],
             Self::Foot(side) | Self::Toes(side) => side.foot(),
+        }
+    }
+
+    #[must_use]
+    pub fn joint(&self, body: &Body) -> HumanBone {
+        match *self {
+            Self::Toes(side) if body.has(side.toes()) => side.toes(),
+            _ => self.pivot(body),
         }
     }
 
@@ -186,25 +229,7 @@ impl Handle {
         match *self {
             Self::UpperBody => present(body, &TORSO),
             Self::Head => present(body, &NECK),
-            _ => vec![self.pivot(body)],
-        }
-    }
-
-    pub(crate) fn twisted(&self, body: &Body) -> Vec<HumanBone> {
-        let twisting = |bones: &[HumanBone]| {
-            bones
-                .iter()
-                .copied()
-                .filter(|bone| body.axis(*bone, Dof::Twist).is_some())
-                .collect()
-        };
-        match *self {
-            Self::Centre | Self::LowerBody | Self::Shoulder(_) | Self::Toes(_) => Vec::new(),
-            Self::UpperBody => twisting(&TORSO),
-            Self::Head => twisting(&NECK),
-            Self::UpperArm(side) => twisting(&[side.arm().chain()[0]]),
-            Self::Forearm(side) | Self::Hand(side) => twisting(&[side.arm().chain()[1]]),
-            Self::Foot(side) => twisting(&[side.leg().chain()[0]]),
+            _ => vec![self.joint(body)],
         }
     }
 
@@ -214,15 +239,6 @@ impl Handle {
 
     pub(crate) fn keeps_torso(&self) -> bool {
         matches!(self, Self::LowerBody)
-    }
-
-    #[must_use]
-    pub fn twist_axis(&self, body: &Body, worlds: &Worlds) -> Option<Vec3> {
-        if self.turns_root() {
-            return Some(Vec3::Y);
-        }
-        let bone = *self.twisted(body).first()?;
-        Some(worlds.rotation(bone) * body.axis(bone, Dof::Twist)?)
     }
 
     pub(crate) fn carrier(&self) -> Option<HumanBone> {

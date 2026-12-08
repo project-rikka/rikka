@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use animate_body::{HumanBone, HumanPose, Side, muscles};
+use animate_body::{Dof, HumanBone, HumanPose, Side, muscle_of, muscles};
 use animate_solve::{DragScope, DragSession, Handle};
 use rikka_model_core::glam::Vec3;
 
@@ -60,6 +60,47 @@ fn hand_drag_keeps_elbow_outside_body() {
         assert!(
             !body.bulk().holds(&after, elbow, 0.0),
             "{name}: the elbow sinks into the body"
+        );
+    }
+}
+
+#[test]
+fn leg_markers_raise_the_thigh_and_bend_the_knee() {
+    const STEPS: usize = 10;
+    let body = Arc::clone(&BODY);
+    let pose = *body.rest_pose();
+    let scale = body.scale();
+    let other = body.fk(&pose).position(HumanBone::RightFoot);
+    for (handle, travel, bone) in [
+        (
+            Handle::Thigh(Side::Left),
+            Vec3::new(0.0, 0.1, 0.25),
+            HumanBone::LeftUpperLeg,
+        ),
+        (
+            Handle::Shin(Side::Left),
+            Vec3::new(0.0, 0.0, -0.2),
+            HumanBone::LeftLowerLeg,
+        ),
+    ] {
+        let mut session = DragSession::begin(Arc::clone(&body), pose, handle, &[], true);
+        let mut current = pose;
+        for step in 1..=STEPS {
+            current = session.update(
+                travel * scale * (step as f32 / STEPS as f32),
+                DragScope::Limb,
+            );
+        }
+        let bend = muscle_of(bone, Dof::Bend).expect("a leg bend");
+        let raised = current.muscles[bend] - pose.muscles[bend];
+        assert!(raised > 0.1, "{handle:?} bends {bone:?} by {raised}");
+        let slid = body
+            .fk(&current)
+            .position(HumanBone::RightFoot)
+            .distance(other);
+        assert!(
+            slid < 0.002 * scale,
+            "{handle:?}: the standing foot slid {slid}"
         );
     }
 }

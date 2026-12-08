@@ -7,16 +7,18 @@ use rikka_app::prelude::*;
 use rikka_model::glam::Vec3;
 use rikka_ui::motion;
 
+use crate::easy::dials::{Dial, Dials};
 use crate::easy::drag::EasyDragState;
 use crate::easy::grasp::Grasping;
 use crate::easy::part::{Marker, part_of};
 use crate::easy::paths::path;
 use crate::easy::scene::{Control, Scene, Sight};
 use crate::easy::style::{
-    BAND, CHOSEN_GAP, CONTROL_HALO, CONTROL_OUTLINE, CROSSHAIR, GAZE, HELD, LEFT, LINE, LINKS,
-    LIT_RING, MARKER, NAME, NAME_GAP, NAME_LINE, PATCH_DOT, PATH, PATH_DOT, PATH_KEY, PATH_STEP,
-    PIN_DOT, PIN_OUTLINE, PINNED, PUPIL, RIGHT, RING, RING_LINE, RING_LIT_LINE, RING_REACH,
-    SNAPPED, TARGET, radius, square, tint,
+    BAND, CHOSEN_GAP, CONTROL_HALO, CONTROL_OUTLINE, CROSSHAIR, CURSOR_GAP, DIAL_ASIDE,
+    DIAL_BEHIND, DIAL_BEYOND, DIAL_DOT, DIAL_IDLE, DIAL_LINE, DIAL_LIT_LINE, GAZE, HELD, LEFT,
+    LINE, LINKS, LIT_RING, MARKER, NAME, NAME_GAP, NAME_LINE, PATCH_DOT, PATH, PATH_DOT, PATH_KEY,
+    PATH_STEP, PIN_DOT, PIN_OUTLINE, PINNED, PUPIL, RIGHT, RING, RING_LINE, RING_LIT_LINE,
+    RING_REACH, SNAPPED, TARGET, dial_tint, radius, square, tint,
 };
 use crate::wording;
 
@@ -25,6 +27,8 @@ const RIM_KEY: &str = "animate.easy.rim";
 const LIT_KEY: &str = "animate.easy.lit";
 const CHOSEN_KEY: &str = "animate.easy.chosen";
 const NAMED_KEY: &str = "animate.easy.named";
+const DIALS_KEY: &str = "animate.easy.dials";
+const DIAL_KEY: &str = "animate.easy.dial";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Look {
@@ -147,6 +151,99 @@ fn caption(ctx: &mut PaintCtx<'_>, at: Point, size: f32, text: &str) {
     ctx.draw_text(Rect::new(at.x, at.y, width, NAME_LINE), run, Color::WHITE);
 }
 
+fn dial_shade(ring_dial: Dial, lit: Option<Dial>, dialling: bool) -> (f32, f32) {
+    match (lit == Some(ring_dial), dialling) {
+        (true, _) => (DIAL_LIT_LINE, 1.0),
+        (false, true) => (DIAL_LINE, DIAL_ASIDE),
+        (false, false) => (DIAL_LINE, DIAL_IDLE),
+    }
+}
+
+fn paint_dials(ctx: &mut PaintCtx<'_>, dials: &Dials, lit: Option<Dial>, dialling: bool) {
+    let halo = Color::BLACK.scale_alpha(0.35);
+    for ring in &dials.rings {
+        let key = (DIAL_KEY, dials.handle, ring.dial);
+        let (width, strength) = dial_shade(ring.dial, lit, dialling);
+        let strength = ctx.animate_curve((key, "strength"), strength, motion::HOVER);
+        let width = ctx.animate_curve((key, "width"), width, motion::HOVER);
+        let hue = dial_tint(ring.dial);
+        for pair in ring.spots.windows(2) {
+            let (Some(from), Some(to)) = (pair[0].at, pair[1].at) else {
+                continue;
+            };
+            let shade = match (
+                pair[0].front && pair[1].front,
+                pair[0].allowed && pair[1].allowed,
+            ) {
+                (true, true) => strength,
+                (true, false) => strength * DIAL_BEYOND,
+                (false, _) => strength * DIAL_BEHIND,
+            };
+            if pair[0].front && pair[1].front {
+                ctx.draw_segment(
+                    from,
+                    to,
+                    width + CONTROL_HALO * 2.0,
+                    halo.scale_alpha(shade),
+                );
+            }
+            ctx.draw_segment(from, to, width, hue.scale_alpha(shade));
+        }
+        if let Some(current) = ring.current {
+            ctx.draw_quad(
+                disc(current, DIAL_DOT)
+                    .fill(hue.scale_alpha(strength))
+                    .stroke(CONTROL_HALO, halo),
+            );
+        }
+    }
+}
+
+fn dials(ctx: &mut PaintCtx<'_>, scene: &Scene, sight: &Sight, drag: &EasyDragState) {
+    let lit = drag.lit_dial();
+    let dialling = drag.dialling();
+    for handle in Handle::ALL {
+        let chosen = scene.chosen == Some(handle);
+        let shown = ctx.progress((DIALS_KEY, handle), chosen, motion::POP, motion::POP_OUT);
+        if shown <= 0.0 {
+            continue;
+        }
+        let departing;
+        let (dials, lit, dialling) = match chosen {
+            true => (sight.dials.as_ref(), lit, dialling),
+            false => {
+                departing = Dials::of(scene, handle);
+                (departing.as_ref(), None, false)
+            }
+        };
+        if let Some(dials) = dials {
+            ctx.popped(shown, dials.at, |ctx| {
+                paint_dials(ctx, dials, lit, dialling)
+            });
+        }
+    }
+    let named = ctx.progress(
+        (DIAL_KEY, "caption"),
+        lit.is_some(),
+        motion::HOVER,
+        motion::HOVER,
+    );
+    let (Some(pointer), Some(dial), Some(dials)) = (drag.pointer(), drag.captioned(), &sight.dials)
+    else {
+        return;
+    };
+    if named <= 0.0 {
+        return;
+    }
+    let label = match drag.turning().filter(|_| lit.is_some()) {
+        Some(axis) => wording::turned(axis, axis.angle(&scene.body, &scene.pose_sample.pose)),
+        None => wording::dial(dials.handle, dial),
+    };
+    ctx.with_opacity(named, |ctx| {
+        caption(ctx, pointer, CURSOR_GAP, label.as_str())
+    });
+}
+
 fn rings(ctx: &mut PaintCtx<'_>, scene: &Scene, sight: &Sight, drag: &EasyDragState) {
     let highlighted = drag.lit_ring();
     for &(side, at) in &sight.rings {
@@ -174,6 +271,7 @@ pub(crate) fn paint(ctx: &mut PaintCtx<'_>, scene: &Scene, drag: &EasyDragState)
     ctx.clipped(lens.frame(), |ctx| {
         links(ctx, &sight);
         rings(ctx, scene, &sight, drag);
+        dials(ctx, scene, &sight, drag);
 
         if scene.paths()
             && let (Some(part), Some(motion_bake), Some(human)) = (

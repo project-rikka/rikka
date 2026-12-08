@@ -34,6 +34,7 @@ impl Animate {
                     take: Arc::clone(&figure.take),
                     playback: figure.playback.clone(),
                     paths: self.controls.paths,
+                    chosen: self.controls.joint,
                 })
             }),
             Some(Subject::Emitter(id)) => Aim::Emitter(id),

@@ -6,15 +6,12 @@ use rikka_model::glam::{EulerRot, Quat, Vec3};
 
 use crate::Gesture;
 use crate::prop::rig::{Part, Rig, Slide};
+use crate::ring_drag::RingDrag;
 
 #[derive(Clone, Copy, Debug)]
 enum Motion {
     Slide(Slide),
-    Turn {
-        centre: Point,
-        last: f32,
-        turned: f32,
-    },
+    Turn { axis: usize, ring: RingDrag },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -43,13 +40,19 @@ impl PropGizmo {
         let (Some(part), Some(centre)) = (rig.hit(at), rig.lens.project(rig.origin)) else {
             return false;
         };
-        let motion = match rig.slide(part, centre, at) {
-            Some(slide) => Motion::Slide(slide),
-            None => Motion::Turn {
-                centre,
-                last: angle_of(centre, at),
-                turned: 0.0,
+        let motion = match (rig.slide(part, centre, at), part) {
+            (Some(slide), _) => Motion::Slide(slide),
+            (None, Part::Ring(axis)) => Motion::Turn {
+                axis,
+                ring: RingDrag::new(
+                    &rig.lens,
+                    rig.origin,
+                    rig.axes[axis],
+                    rig.grip(axis, at),
+                    at,
+                ),
             },
+            (None, Part::Free | Part::Axis(_) | Part::Plane(_)) => return false,
         };
         self.drag = Some(Drag {
             role: frame.role,
@@ -75,24 +78,10 @@ impl PropGizmo {
                 levels.y = position.y;
                 levels.z = position.z;
             }
-            Motion::Turn {
-                centre,
-                last,
-                turned,
-            } => {
-                let Part::Ring(axis) = drag.part else {
-                    return;
-                };
-                let now = angle_of(*centre, at);
-                let step = wrapped(now - *last);
-                *last = now;
-                let toward_eye = rig.axes[axis].dot(rig.lens.ahead(rig.origin)) < 0.0;
-                *turned += match toward_eye {
-                    true => -step,
-                    false => step,
-                };
-                let unit = [Vec3::X, Vec3::Y, Vec3::Z][axis];
-                let rotation = Quat::from_axis_angle(unit, *turned) * drag.start.rotation();
+            Motion::Turn { axis, ring } => {
+                let turned = ring.advance(&rig.lens, at);
+                let unit = [Vec3::X, Vec3::Y, Vec3::Z][*axis];
+                let rotation = Quat::from_axis_angle(unit, turned) * drag.start.rotation();
                 let (yaw, pitch, roll) = rotation.to_euler(EulerRot::YXZ);
                 levels.yaw = nearest(yaw.to_degrees(), drag.start.yaw);
                 levels.pitch = nearest(pitch.to_degrees(), drag.start.pitch);
@@ -147,15 +136,6 @@ fn settings_of(part: Part) -> [PropSetting; 3] {
         Part::Ring(_) => PropSetting::ROTATION,
         Part::Free | Part::Axis(_) | Part::Plane(_) => PropSetting::POSITION,
     }
-}
-
-fn angle_of(centre: Point, at: Point) -> f32 {
-    (at.y - centre.y).atan2(at.x - centre.x)
-}
-
-fn wrapped(radians: f32) -> f32 {
-    use std::f32::consts::{PI, TAU};
-    (radians + PI).rem_euclid(TAU) - PI
 }
 
 fn nearest(degrees: f32, near: f32) -> f32 {

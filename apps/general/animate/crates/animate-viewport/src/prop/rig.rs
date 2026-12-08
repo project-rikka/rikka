@@ -3,7 +3,7 @@ use rikka_app::prelude::*;
 use rikka_model::glam::{Mat4, Quat, Vec3};
 
 use crate::easy::Follow;
-use crate::strokes::{RING_POINTS, basis};
+use crate::strokes::{RING_POINTS, basis, on_circle, to_segment};
 
 pub(crate) const ARM: f32 = 72.0;
 pub(crate) const RING: f32 = 96.0;
@@ -69,12 +69,23 @@ impl Rig {
     }
 
     pub(crate) fn ring(&self, axis: usize) -> impl Iterator<Item = Vec3> + '_ {
-        let (across, beside) = basis(self.axes[axis]);
+        let plane = basis(self.axes[axis]);
         let radius = RING * self.pixel;
         (0..=RING_POINTS).map(move |step| {
             let turn = std::f32::consts::TAU * step as f32 / RING_POINTS as f32;
-            self.origin + (across * turn.cos() + beside * turn.sin()) * radius
+            on_circle(self.origin, plane, radius, turn)
         })
+    }
+
+    pub(crate) fn grip(&self, axis: usize, at: Point) -> Vec3 {
+        let away = |point: &Vec3| {
+            self.lens
+                .project(*point)
+                .map_or(f32::INFINITY, |projected| projected.distance(at))
+        };
+        self.ring(axis)
+            .min_by(|one, two| away(one).total_cmp(&away(two)))
+            .unwrap_or(self.origin)
     }
 
     pub(crate) fn local(&self, world: Vec3) -> Vec3 {
@@ -167,14 +178,4 @@ impl Slide {
 
 pub(crate) fn others(axis: usize) -> (usize, usize) {
     ((axis + 1) % 3, (axis + 2) % 3)
-}
-
-fn to_segment(at: Point, from: Point, to: Point) -> f32 {
-    let along = to - from;
-    let length = along.x * along.x + along.y * along.y;
-    if length <= f32::EPSILON {
-        return at.distance(from);
-    }
-    let share = (((at.x - from.x) * along.x + (at.y - from.y) * along.y) / length).clamp(0.0, 1.0);
-    at.distance(from + along * share)
 }

@@ -31,6 +31,33 @@ little = "Little"
 left_hand = "Left hand"
 right_hand = "Right hand"
 
+[animate.marker]
+centre = "Centre"
+lower_body = "Lower body"
+upper_body = "Upper body"
+head = "Head"
+shoulder = "shoulder"
+upper_arm = "arm"
+elbow = "elbow"
+hand = "hand"
+thigh = "thigh"
+knee = "knee"
+foot = "foot"
+toes = "toes"
+sided = "{side} {part}"
+
+[animate.joint]
+turn = "Turn"
+lean = "Lean"
+tilt = "Tilt"
+twist = "Twist"
+bend = "Bend"
+up_down = "Raise"
+in_out = "In and out"
+open_close = "Spread"
+left_right = "Side to side"
+forward_back = "Forward and back"
+
 [animate.wind.setting]
 yaw = "Heading (°)"
 pitch = "Rise (°)"

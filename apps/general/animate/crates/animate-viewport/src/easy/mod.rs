@@ -1,4 +1,5 @@
 mod clearance;
+mod dials;
 mod drag;
 mod face;
 mod grasp;
@@ -11,8 +12,9 @@ mod scene;
 mod style;
 mod twist_drag;
 
+pub(super) use dials::Dial;
 pub(super) use drag::{CancelOutcome, DragUpdate, EasyDragState, PressOutcome};
 pub(super) use paint::paint;
 pub use part::Marker;
-pub(super) use pointing::Follow;
+pub(super) use pointing::{Follow, on_plane};
 pub(super) use scene::Scene;

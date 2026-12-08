@@ -31,6 +31,33 @@ little = "小指"
 left_hand = "左手"
 right_hand = "右手"
 
+[animate.marker]
+centre = "センター"
+lower_body = "下半身"
+upper_body = "上半身"
+head = "頭"
+shoulder = "肩"
+upper_arm = "腕"
+elbow = "ひじ"
+hand = "手"
+thigh = "もも"
+knee = "ひざ"
+foot = "足"
+toes = "つま先"
+sided = "{side}{part}"
+
+[animate.joint]
+turn = "向き"
+lean = "前後の傾き"
+tilt = "左右の傾き"
+twist = "ひねり"
+bend = "曲げ"
+up_down = "上げ下げ"
+in_out = "内外"
+open_close = "開閉"
+left_right = "左右"
+forward_back = "前後"
+
 [animate.wind.setting]
 yaw = "向き (°)"
 pitch = "上下 (°)"

@@ -7,7 +7,7 @@ mod swing;
 
 use std::sync::Arc;
 
-use animate_body::{Body, HumanPose, Side, Worlds};
+use animate_body::{Body, HumanPose, Limb, Worlds};
 use rikka_model_core::glam::Vec3;
 
 use crate::drag::bend::Bend;
@@ -46,8 +46,8 @@ enum Motion {
     Reach(Box<Reach>),
 }
 
-fn pinned_hand(pins: &[Pin], side: Side) -> Option<Pin> {
-    pins.iter().find(|pin| pin.limb == side.arm()).copied()
+fn pinned_end(pins: &[Pin], limb: Limb) -> Option<Pin> {
+    pins.iter().find(|pin| pin.limb == limb).copied()
 }
 
 impl Motion {
@@ -57,8 +57,14 @@ impl Motion {
             Handle::LowerBody => Self::Pelvis,
             Handle::UpperBody | Handle::Head => Self::Bend(Box::new(Bend::new(start))),
             Handle::Shoulder(_) | Handle::Toes(_) => Self::Swing,
-            Handle::UpperArm(side) => pinned_hand(pinned, side).map_or(Self::Swing, Self::Swivel),
-            Handle::Forearm(side) => pinned_hand(pinned, side).map_or(Self::Hinge, Self::Swivel),
+            Handle::UpperArm(side) => {
+                pinned_end(pinned, side.arm()).map_or(Self::Swing, Self::Swivel)
+            }
+            Handle::Thigh(side) => pinned_end(pinned, side.leg()).map_or(Self::Swing, Self::Swivel),
+            Handle::Forearm(side) => {
+                pinned_end(pinned, side.arm()).map_or(Self::Hinge, Self::Swivel)
+            }
+            Handle::Shin(side) => pinned_end(pinned, side.leg()).map_or(Self::Hinge, Self::Swivel),
             Handle::Hand(side) => Self::Reach(Box::new(Reach::new(start, side.arm(), pinned))),
             Handle::Foot(side) => Self::Reach(Box::new(Reach::new(start, side.leg(), pinned))),
         }

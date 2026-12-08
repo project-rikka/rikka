@@ -6,6 +6,7 @@ mod gesture;
 mod handles;
 mod overlay;
 mod prop;
+mod ring_drag;
 mod screen;
 mod speaker;
 mod strokes;

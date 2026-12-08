@@ -1,9 +1,11 @@
-use animate_body::Side;
+use animate_body::{Dof, Side};
 use animate_solve::Handle;
 use animate_ui::{LEFT_HAND_TINT, PIN_TINT, RIGHT_HAND_TINT};
 use rikka_app::prelude::Color;
 
+use crate::easy::dials::Dial;
 use crate::easy::part::Marker;
+use crate::strokes::{AXIS_TINTS, FREE_TINT};
 
 pub(super) const LINE: f32 = 1.4;
 pub(super) const CONTROL_REACH: f32 = 6.0;
@@ -37,6 +39,20 @@ pub(super) const TARGET: f32 = 7.0;
 pub(super) const NAME: f32 = 12.0;
 pub(super) const NAME_LINE: f32 = 16.0;
 pub(super) const NAME_GAP: f32 = 6.0;
+pub(super) const DIAL: f32 = 58.0;
+pub(super) const VIEW_DIAL: f32 = 72.0;
+pub(super) const DIAL_REACH: f32 = 6.0;
+pub(super) const BALL: f32 = DIAL - DIAL_REACH;
+pub(super) const DIAL_STEPS: usize = 96;
+pub(super) const DIAL_LINE: f32 = 2.0;
+pub(super) const DIAL_LIT_LINE: f32 = 3.2;
+pub(super) const DIAL_DOT: f32 = 3.5;
+pub(super) const DIAL_IDLE: f32 = 0.75;
+pub(super) const DIAL_ASIDE: f32 = 0.35;
+pub(super) const DIAL_BEHIND: f32 = 0.22;
+pub(super) const DIAL_BEYOND: f32 = 0.3;
+pub(super) const FRONT_SLACK: f32 = 0.15;
+pub(super) const CURSOR_GAP: f32 = 10.0;
 
 pub(super) const LINKS: Color = Color::rgb(0.3, 0.75, 1.0);
 pub(super) const MIDDLE: Color = Color::rgb(1.0, 0.78, 0.2);
@@ -58,8 +74,22 @@ pub(super) fn radius(marker: Marker) -> f32 {
             Handle::Centre => 11.0,
             Handle::LowerBody | Handle::UpperBody | Handle::Head => 10.0,
             Handle::Hand(_) | Handle::Foot(_) => 9.0,
-            Handle::Shoulder(_) | Handle::UpperArm(_) | Handle::Forearm(_) | Handle::Toes(_) => 8.0,
+            Handle::Shoulder(_)
+            | Handle::UpperArm(_)
+            | Handle::Forearm(_)
+            | Handle::Thigh(_)
+            | Handle::Shin(_)
+            | Handle::Toes(_) => 8.0,
         },
+    }
+}
+
+pub(super) fn dial_tint(dial: Dial) -> Color {
+    match dial {
+        Dial::Axis(Dof::Bend) => AXIS_TINTS[0],
+        Dial::Axis(Dof::Side) => AXIS_TINTS[1],
+        Dial::Axis(Dof::Twist) => AXIS_TINTS[2],
+        Dial::View | Dial::Ball => FREE_TINT,
     }
 }
 

@@ -4,11 +4,12 @@ use animate_body::{Body, Expression, Faces, Limb, MorphWeights, Side, Worlds};
 use animate_cast::FigureId;
 use animate_hold::{GripPoint, Holder};
 use animate_motion::{GazeMode, MotionBake, Part, PoseSample, Take};
-use animate_solve::{Finger, Handle, Pin};
+use animate_solve::{Finger, Handle};
 use animate_stage::{ClothSnapshot, Lens};
 use rikka_app::prelude::*;
 use rikka_model::glam::Vec3;
 
+use crate::easy::dials::{Dial, Dials};
 use crate::easy::face;
 use crate::easy::part::{Marker, holds_hand};
 use crate::easy::style::{CONTROL_REACH, RING, RING_REACH, radius};
@@ -24,6 +25,7 @@ pub(crate) struct Scene {
     pub frame: u32,
     pub pose_sample: PoseSample,
     pub part: Option<Part>,
+    pub chosen: Option<Handle>,
     pub paths: bool,
     pub cloth_snapshot: Option<Arc<ClothSnapshot>>,
     pub graspable: bool,
@@ -45,11 +47,13 @@ pub(super) struct Sight {
     pub(super) controls: Vec<Control>,
     pub(super) rings: Vec<(Side, Point)>,
     pub(super) gaze: Option<(Vec3, Point)>,
+    pub(super) dials: Option<Dials>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Pointed {
     Marker(Marker),
+    Dial(Dial),
     Ring(Side),
 }
 
@@ -88,11 +92,25 @@ impl Sight {
             .map(|(_, centre)| *centre)
     }
 
+    pub(super) fn dial_at(&self, at: Point) -> Option<(Dial, Vec3)> {
+        self.dials.as_ref()?.ring_at(at)
+    }
+
+    pub(super) fn in_ball(&self, at: Point) -> bool {
+        self.dials.as_ref().is_some_and(|dials| dials.holds(at))
+    }
+
     pub(super) fn pointed_at(&self, at: Point) -> Option<Pointed> {
-        match self.control_at(at) {
-            Some(control) => Some(Pointed::Marker(control.marker)),
-            None => self.ring_at(at).map(Pointed::Ring),
+        if let Some(control) = self.control_at(at) {
+            return Some(Pointed::Marker(control.marker));
         }
+        if let Some((dial, _)) = self.dial_at(at) {
+            return Some(Pointed::Dial(dial));
+        }
+        if let Some(side) = self.ring_at(at) {
+            return Some(Pointed::Ring(side));
+        }
+        self.in_ball(at).then_some(Pointed::Dial(Dial::Ball))
     }
 }
 
@@ -121,22 +139,6 @@ impl Scene {
 
     pub(super) fn pinned(&self, limb: Limb) -> bool {
         self.pose_sample.pins[limb.index()].pin
-    }
-
-    pub(super) fn pins(&self) -> Vec<Pin> {
-        let scale = self.body.scale();
-        Limb::ALL
-            .into_iter()
-            .filter(|limb| self.pinned(*limb))
-            .map(|limb| {
-                let goal = self.pose_sample.pins[limb.index()].goal;
-                Pin {
-                    limb,
-                    position: goal.position * scale,
-                    rotation: goal.rotation,
-                }
-            })
-            .collect()
     }
 
     pub(super) fn gaze_target(&self) -> Option<Vec3> {
@@ -190,10 +192,12 @@ impl Scene {
         let gaze = self
             .gaze_target()
             .and_then(|target| Some((target, self.lens.project(target)?)));
+        let dials = self.chosen.and_then(|handle| Dials::of(self, handle));
         Sight {
             controls,
             rings,
             gaze,
+            dials,
         }
     }
 }
