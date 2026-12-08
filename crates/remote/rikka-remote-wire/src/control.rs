@@ -1,4 +1,5 @@
 use crate::bytes::{Reader, Writer};
+use crate::clipboard::{ClipboardMessage, ClipboardTypes};
 use crate::error::DecodeError;
 use crate::types::{
     Chroma, Codec, CursorShape, Decoder, Display, EndReason, PointerMode, Refusal, Stats, Stream,
@@ -14,9 +15,13 @@ const START: u8 = 0x03;
 const VIEWPORT: u8 = 0x04;
 const KEYFRAME: u8 = 0x05;
 const POINTER_LOCK: u8 = 0x06;
-const CLIENT_CLIPBOARD: u8 = 0x07;
 const PING: u8 = 0x08;
 const SIGN_OUT: u8 = 0x09;
+const CLIENT_CLIPBOARD: ClipboardTypes = ClipboardTypes {
+    offer: 0x07,
+    request: 0x0A,
+    unavailable: 0x0B,
+};
 
 const WELCOME: u8 = 0x81;
 const SIGNED_IN: u8 = 0x82;
@@ -25,13 +30,17 @@ const DISPLAY: u8 = 0x84;
 const STREAM: u8 = 0x85;
 const CURSOR_SHAPE: u8 = 0x86;
 const CURSOR: u8 = 0x87;
-const SERVER_CLIPBOARD: u8 = 0x88;
 const STATS: u8 = 0x89;
 const PONG: u8 = 0x8A;
 const ENDED: u8 = 0x8B;
 const FILE_SAVED: u8 = 0x8C;
 const FILE_FAILED: u8 = 0x8D;
 const POINTER_MODE: u8 = 0x8E;
+const SERVER_CLIPBOARD: ClipboardTypes = ClipboardTypes {
+    offer: 0x88,
+    request: 0x8F,
+    unavailable: 0x90,
+};
 
 const PASSWORD: u8 = 0;
 const TOKEN: u8 = 1;
@@ -94,10 +103,7 @@ pub enum ClientMessage {
     Viewport(Viewport),
     Keyframe,
     PointerLock(bool),
-    Clipboard {
-        mime: String,
-        data: Vec<u8>,
-    },
+    Clipboard(ClipboardMessage),
     Ping(u64),
     SignOut,
 }
@@ -139,8 +145,8 @@ impl ClientMessage {
             ClientMessage::PointerLock(locked) => framed(POINTER_LOCK, |writer| {
                 writer.bool(*locked);
             }),
-            ClientMessage::Clipboard { mime, data } => framed(CLIENT_CLIPBOARD, |writer| {
-                writer.str(mime).bytes(data);
+            ClientMessage::Clipboard(message) => framed(message.kind(CLIENT_CLIPBOARD), |writer| {
+                message.write(writer)
             }),
             ClientMessage::Ping(id) => framed(PING, |writer| {
                 writer.u64(*id);
@@ -186,10 +192,9 @@ impl ClientMessage {
             VIEWPORT => ClientMessage::Viewport(Viewport::read(&mut reader)?),
             KEYFRAME => ClientMessage::Keyframe,
             POINTER_LOCK => ClientMessage::PointerLock(reader.bool()?),
-            CLIENT_CLIPBOARD => ClientMessage::Clipboard {
-                mime: reader.str()?.to_owned(),
-                data: reader.bytes()?.to_vec(),
-            },
+            kind if CLIENT_CLIPBOARD.contains(kind) => ClientMessage::Clipboard(
+                ClipboardMessage::read(kind, CLIENT_CLIPBOARD, &mut reader)?,
+            ),
             PING => ClientMessage::Ping(reader.u64()?),
             SIGN_OUT => ClientMessage::SignOut,
             other => return Err(DecodeError::UnknownType(other)),
@@ -218,10 +223,7 @@ pub enum ServerMessage {
     Stream(Stream),
     CursorShape(CursorShape),
     Cursor(u32),
-    Clipboard {
-        mime: String,
-        data: Vec<u8>,
-    },
+    Clipboard(ClipboardMessage),
     Stats(Stats),
     Pong(u64),
     Ended(EndReason),
@@ -287,8 +289,8 @@ impl ServerMessage {
             ServerMessage::Cursor(serial) => framed(CURSOR, |writer| {
                 writer.u32(*serial);
             }),
-            ServerMessage::Clipboard { mime, data } => framed(SERVER_CLIPBOARD, |writer| {
-                writer.str(mime).bytes(data);
+            ServerMessage::Clipboard(message) => framed(message.kind(SERVER_CLIPBOARD), |writer| {
+                message.write(writer)
             }),
             ServerMessage::Stats(stats) => framed(STATS, |writer| {
                 writer
@@ -373,10 +375,9 @@ impl ServerMessage {
                 })
             }
             CURSOR => ServerMessage::Cursor(reader.u32()?),
-            SERVER_CLIPBOARD => ServerMessage::Clipboard {
-                mime: reader.str()?.to_owned(),
-                data: reader.bytes()?.to_vec(),
-            },
+            kind if SERVER_CLIPBOARD.contains(kind) => ServerMessage::Clipboard(
+                ClipboardMessage::read(kind, SERVER_CLIPBOARD, &mut reader)?,
+            ),
             STATS => ServerMessage::Stats(Stats {
                 target_bps: reader.u64()?,
                 estimate_bps: reader.u64()?,

@@ -1,4 +1,7 @@
-use rikka_input::win32::{WHEEL_PAGE, key_code, wheel_offset};
+use rikka_input::win32::{
+    VK_ATTN, VK_OEM_ATTN, VK_OEM_AUTO, VK_OEM_BACKTAB, VK_OEM_COPY, VK_OEM_ENLW, VK_OEM_FINISH,
+    WHEEL_PAGE, key_code, releases_on_press, wheel_offset,
+};
 use rikka_types::{KeyCode, Point, SCROLL_LINE};
 
 #[test]
@@ -39,6 +42,33 @@ fn scan_codes_become_evdev_codes() {
         );
     }
     assert_eq!(key_code(0x2A, true), KeyCode::UNKNOWN);
+}
+
+#[test]
+fn japanese_mode_keys_release_with_their_press() {
+    for (virtual_key, releases) in [
+        (VK_OEM_AUTO, true),
+        (VK_OEM_ENLW, true),
+        (VK_OEM_ATTN, true),
+        (VK_OEM_FINISH, true),
+        (VK_OEM_COPY, true),
+        (VK_OEM_BACKTAB, true),
+        (VK_ATTN, true),
+        (0x10, false),
+        (0x14, false),
+        (0x15, false),
+        (0x19, false),
+        (0xC0, false),
+        (0xE5, false),
+        (0xEF, false),
+        (0xF7, false),
+    ] {
+        assert_eq!(
+            releases_on_press(virtual_key),
+            releases,
+            "virtual key {virtual_key:#x}"
+        );
+    }
 }
 
 #[test]

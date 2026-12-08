@@ -9,7 +9,9 @@ use std::time::Duration;
 use quinn::congestion::BbrConfig;
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use quinn::{Endpoint, EndpointConfig, IdleTimeout, TransportConfig, VarInt};
-use rikka_remote_wire::{ALPN, HEADER_BYTES, Header};
+use rikka_remote_wire::{
+    ALPN, ClipboardHeader, DecodeError, HEADER_BYTES, Header, LONGEST_CLIPBOARD_DATA, StreamKind,
+};
 use socket2::{Domain, Protocol, Socket, Type};
 
 use crate::error::LinkError;
@@ -29,6 +31,7 @@ const SOCKET_BUFFER: usize = 8 << 20;
 const MEDIA_CLASS: u32 = 0x88;
 const INITIAL_RTT: Duration = Duration::from_millis(30);
 const UPLOAD_STREAMS: u32 = 16;
+const CLIPBOARD_STREAMS: u32 = 4;
 
 pub fn server_endpoint(identity: &ServerIdentity, port: u16) -> Result<Endpoint, LinkError> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
@@ -83,7 +86,7 @@ pub fn client_config(trust: &Trust) -> Result<quinn::ClientConfig, LinkError> {
         .congestion_controller_factory(Arc::new(BbrConfig::default()))
         .keep_alive_interval(Some(KEEP_ALIVE))
         .max_concurrent_bidi_streams(VarInt::from_u32(0))
-        .max_concurrent_uni_streams(VarInt::from_u32(0));
+        .max_concurrent_uni_streams(VarInt::from_u32(CLIPBOARD_STREAMS));
     config.transport_config(Arc::new(transport));
     Ok(config)
 }
@@ -133,4 +136,36 @@ pub async fn read_message(
     let mut body = vec![0; header.body];
     recv.read_exact(&mut body).await?;
     Ok(Some((header.kind, body)))
+}
+
+pub async fn read_clipboard_data(
+    recv: &mut quinn::RecvStream,
+) -> Result<(u32, Vec<u8>), LinkError> {
+    let mut header = [0_u8; ClipboardHeader::BYTES];
+    recv.read_exact(&mut header).await?;
+    let ClipboardHeader { request, size } = ClipboardHeader::decode(header);
+    if size > LONGEST_CLIPBOARD_DATA {
+        return Err(DecodeError::TooLong(size).into());
+    }
+    let data = recv.read_to_end(size as usize).await?;
+    if data.len() as u64 != size {
+        return Err(DecodeError::Truncated(StreamKind::Clipboard.to_wire()).into());
+    }
+    Ok((request, data))
+}
+
+pub async fn open_clipboard_stream(
+    connection: &quinn::Connection,
+    request: u32,
+    size: usize,
+) -> Result<quinn::SendStream, LinkError> {
+    let mut stream = connection.open_uni().await?;
+    let mut header = vec![StreamKind::Clipboard.to_wire()];
+    ClipboardHeader {
+        request,
+        size: size as u64,
+    }
+    .encode(&mut header);
+    stream.write_all(&header).await?;
+    Ok(stream)
 }

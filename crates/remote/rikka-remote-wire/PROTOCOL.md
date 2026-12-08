@@ -1,4 +1,4 @@
-# Rikka Remote Protocol, version 3
+# Rikka Remote Protocol, version 4
 
 A client shows and drives one desktop session of a Rikka machine. This document is the
 whole wire contract; any client that follows it interoperates with `rikka-remote`.
@@ -24,6 +24,7 @@ whole wire contract; any client that follows it interoperates with `rikka-remote
 | first bidirectional | client | control messages, both ways |
 | unidirectional, first byte `0x01` | client | input events |
 | unidirectional, first byte `0x02` | client | one file upload |
+| unidirectional, first byte `0x03` | either | the data answering one clipboard request |
 
 ### Control messages
 
@@ -40,9 +41,11 @@ Client to server:
 | `0x04` | Viewport | `Viewport` |
 | `0x05` | Keyframe | — (the person asked for a fresh picture) |
 | `0x06` | PointerLock | `bool locked` |
-| `0x07` | Clipboard | `str mime`, `bytes data` |
+| `0x07` | ClipboardOffer | `ClipboardOffer` |
 | `0x08` | Ping | `u64 id` |
 | `0x09` | SignOut | — (the server forgets the token this connection signed in with) |
+| `0x0A` | ClipboardRequest | `ClipboardRequest` |
+| `0x0B` | ClipboardUnavailable | `u32 request` |
 
 Server to client:
 
@@ -55,13 +58,15 @@ Server to client:
 | `0x85` | Stream | `u16 stream`, `u8 codec`, `u8 chroma`, `u8 depth`, `u32 width`, `u32 height`, `u32 frame_rate_mhz`, `str encoder` |
 | `0x86` | CursorShape | `u32 serial`, `u16 width`, `u16 height`, `i16 hotspot_x`, `i16 hotspot_y`, then `width × height × 4` bytes of straight-alpha RGBA to the end |
 | `0x87` | Cursor | `u32 serial` (0 hides the cursor) |
-| `0x88` | Clipboard | `str mime`, `bytes data` |
+| `0x88` | ClipboardOffer | `ClipboardOffer` |
 | `0x89` | Stats | `u64 target_bps`, `u64 estimate_bps`, `u32 frame_rate_mhz`, `u32 encode_us`, `u16 protection_permille`, `u16 loss_permille`, `u32 rtt_us` |
 | `0x8A` | Pong | `u64 id` |
 | `0x8B` | Ended | `u8 reason` |
 | `0x8C` | FileSaved | `u32 id`, `str name` |
 | `0x8D` | FileFailed | `u32 id`, `str reason` |
 | `0x8E` | PointerMode | `u8 mode`: 0 absolute, 1 relative |
+| `0x8F` | ClipboardRequest | `ClipboardRequest` |
+| `0x90` | ClipboardUnavailable | `u32 request` |
 
 `Viewport` is `u32 width`, `u32 height` (physical pixels of the area showing the
 desktop) and `u32 refresh_mhz`. `Decoder` is `u8 codec`, `u8 chroma` (mask: bit 0
@@ -90,10 +95,38 @@ events and draws no cursor from Pointer datagrams, until the server sends absolu
 mode again. The person can release that lock; a click into the picture takes it again
 and is not forwarded.
 
-Clipboard text travels as `text/plain;charset=utf-8`, at most 1 MiB; either side
-ignores larger or non-UTF-8 text. In Stats, `estimate_bps` is the throughput the
-client acknowledged recently, 0 until it is known. The server encodes no larger
-than the `max_width` and `max_height` of the decoder it chose.
+In Stats, `estimate_bps` is the throughput the client acknowledged recently, 0 until
+it is known. The server encodes no larger than the `max_width` and `max_height` of the
+decoder it chose.
+
+### Clipboard
+
+Both sides share their clipboard the same way; "owner" is the side whose clipboard
+changed, "receiver" the other. The owner announces each change with a ClipboardOffer;
+the receiver puts its entries on its own clipboard and fetches deferred entries only
+when something there pastes them (delayed rendering).
+
+`ClipboardOffer` is `u32 serial`, `u8 count`, then `count` entries of `str mime`,
+`u8 form` and, for form 0 (inline), `bytes data`; form 1 (deferred) has no data.
+The owner numbers its offers with increasing serials; an offer replaces every earlier
+one. Text travels inline as `text/plain;charset=utf-8`, at most 1 MiB of UTF-8.
+Pictures travel deferred as `image/png`. A receiver ignores entries it cannot use:
+deferred text, inline data over 1 MiB, invalid text, a `mime` without `/`. The owner
+sends no offer for content marked secret (`x-kde-passwordManagerHint: secret`, or
+Windows' clipboard-monitor exclusion) and for content without a shareable entry.
+
+`ClipboardRequest` is `u32 serial`, `u32 request`, `str mime`: the receiver asks for a
+deferred entry of the offer `serial`, under an id `request` it has not used before in
+the connection. The owner answers once: with a clipboard data stream, or with
+ClipboardUnavailable when `serial` is not its latest offer, `mime` was not offered
+deferred, or the data cannot be read. A receiver waits at most 60 s for an answer and
+keeps data it received for later pastes of the same offer. A receiver about to close
+the connection may first fetch the deferred entries still on its clipboard and keep
+them as its own.
+
+A clipboard data stream starts with `0x03`, then `u32 request`, `u64 size` and exactly
+`size` bytes, at most 64 MiB. The server sends its clipboard data within the rate it
+sends media at, lowering the video bitrate while data is in flight.
 
 ### Session
 
@@ -134,7 +167,11 @@ including system chords (Super/Windows, Alt+Tab, Ctrl+Alt+arrows), while its win
 holds keyboard focus: Wayland clients through `zwp_keyboard_shortcuts_inhibit_manager_v1`,
 Windows clients through a `WH_KEYBOARD_LL` hook. A key that cannot be captured locally
 (Ctrl+Alt+Del on Windows) is offered as a menu action sending the same codes.
-A client sends ReleaseAll when it loses focus.
+A client sends ReleaseAll when it loses focus. Windows reports no reliable release for
+the Japanese mode keys (半角/全角, 英数, カタカナ, ひらがな, ローマ字: virtual keys
+`0xF0..=0xF6`), so a Windows client sends their release right after the press, and
+releases both Shift keys when either is released, since Windows reports no release for
+one Shift while the other is held.
 
 PC set 1 scan codes map to evdev as follows: a plain scan code `s` in `0x01..=0x58` is
 code `s`; extended (`E0`) codes map as

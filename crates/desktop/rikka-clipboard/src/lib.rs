@@ -11,8 +11,8 @@ mod worker;
 #[cfg(unix)]
 pub use clipboard::Clipboard;
 pub use rikka_clipboard_core::{
-    Error, Files, Offer, PNG, Result, Selection, Session, TEXT, URI_LIST, files_in, offers_files,
-    text_mime, uri_list,
+    Error, Files, Lazy, Offer, PNG, Result, Selection, Session, TEXT, TEXT_TYPES, URI_LIST,
+    files_in, offers_files, text_mime, uri_list,
 };
 pub use watch::Change;
 #[cfg(windows)]

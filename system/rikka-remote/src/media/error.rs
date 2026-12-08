@@ -39,9 +39,6 @@ pub(crate) enum MediaError {
     #[error("cannot send the desktop's sound: {0}")]
     Sound(rikka_audio::Error),
 
-    #[error("cannot reach the clipboard: {0}")]
-    Clipboard(rikka_clipboard::Error),
-
     #[error("cannot control the desktop: {0}")]
     Input(rikka_virtual_input::Error),
 

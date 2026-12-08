@@ -1,4 +1,3 @@
-mod clipboard;
 mod error;
 mod input;
 mod sound;
@@ -8,11 +7,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
+use rikka_remote_clipboard::{ClipboardSync, Outgoing};
 use rikka_remote_link::VideoFrame;
 use rikka_remote_wire::ServerMessage;
 use rikka_vulkan_video::Codec;
 
-use clipboard::ClipboardSync;
 use sound::SoundWorker;
 use video::VideoWorker;
 
@@ -80,6 +79,7 @@ pub(crate) enum MediaEvent {
     Display(DisplayInfo),
     Stream(StreamInfo),
     Message(ServerMessage),
+    Clipboard(Outgoing),
     Pointer { x: i32, y: i32 },
     Failed(MediaError),
 }
@@ -163,9 +163,17 @@ impl Media {
         backlog: Arc<Backlog>,
     ) -> Result<Media, MediaError> {
         let video = VideoWorker::start(setup.video, sink.clone(), backlog)?;
-        let clipboard = ClipboardSync::start(sink.clone())
-            .inspect_err(|error| tracing::warn!("{error}"))
-            .ok();
+        let clipboard_sink = sink.clone();
+        let clipboard = ClipboardSync::start(move |outgoing| {
+            if clipboard_sink
+                .send(MediaEvent::Clipboard(outgoing))
+                .is_err()
+            {
+                tracing::debug!("the clipboard spoke after the session ended");
+            }
+        })
+        .inspect_err(|error| tracing::warn!("no clipboard: {error}"))
+        .ok();
         let mut media = Media {
             video,
             sound: None,
@@ -196,9 +204,7 @@ impl Media {
         };
     }
 
-    pub(crate) fn set_clipboard(&self, text: String) {
-        if let Some(clipboard) = &self.clipboard {
-            clipboard.set(text);
-        }
+    pub(crate) fn clipboard(&self) -> Option<ClipboardSync> {
+        self.clipboard.clone()
     }
 }

@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 use crate::computer;
 use crate::live::{self, Live, Phase};
 use crate::screen::Escape;
-use crate::session::{self, Command, Link, Report};
+use crate::session::{self, Command, Departures, Link, Report};
 use crate::tokens;
 
 const FOLDER: &str = "remote-viewer";
@@ -34,6 +34,7 @@ pub(crate) struct Viewer {
     device: String,
     fullscreen: bool,
     leaving: Vec<String>,
+    departures: Departures,
 }
 
 impl Viewer {
@@ -63,6 +64,7 @@ impl Viewer {
             device,
             fullscreen: false,
             leaving: Vec::new(),
+            departures: Departures::default(),
         }
     }
 
@@ -117,8 +119,18 @@ impl Viewer {
             }
         };
         match Link::start(target, feed.clone(), reports) {
-            Ok(link) => self.live = Some(Live::new(link, feed, host)),
+            Ok(link) => {
+                if let Some(previous) = self.live.replace(Live::new(link, feed, host)) {
+                    self.retire(previous);
+                }
+            }
             Err(error) => self.problem = Some(error.to_string()),
+        }
+    }
+
+    fn retire(&mut self, mut live: Live) {
+        if let Some(departure) = live.depart() {
+            self.departures.add(departure);
         }
     }
 
@@ -185,7 +197,7 @@ impl Viewer {
             return;
         };
         let mut host = live.host.clone();
-        drop(live);
+        self.retire(live);
         if let Some(previous) = host.pin {
             spawn(tokens::forget(previous), |_: &mut Viewer, (): ()| {});
         }
@@ -202,13 +214,15 @@ impl Viewer {
                 .get(&live.host.address)
                 .cloned()
                 .unwrap_or(live.host.clone());
-            drop(live);
+            self.retire(live);
             self.open(host);
         }
     }
 
     pub(crate) fn leave(&mut self) {
-        self.live = None;
+        if let Some(live) = self.live.take() {
+            self.retire(live);
+        }
         if self.fullscreen {
             request_window(WindowRequest::Fullscreen(false));
         }

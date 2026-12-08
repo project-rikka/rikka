@@ -1,9 +1,9 @@
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 
-use rikka_clipboard_core::{Error, Offer, Result};
+use rikka_clipboard_core::{Error, Lazy, Offer, Result};
 
-use super::state::{pipe_with_data, write_transfer};
+use super::state::{pipe_with_data, render_transfer, write_transfer};
 
 pub(crate) type Delivery = Box<dyn Fn(&str, OwnedFd) + Send>;
 
@@ -13,6 +13,7 @@ pub(crate) enum Content {
         mime_types: Vec<String>,
         deliver: Delivery,
     },
+    Lazy(Lazy),
 }
 
 impl Default for Content {
@@ -26,6 +27,7 @@ impl Content {
         match self {
             Content::Data(offer) => offer.is_empty(),
             Content::Deferred { mime_types, .. } => mime_types.is_empty(),
+            Content::Lazy(lazy) => lazy.mime_types().is_empty(),
         }
     }
 
@@ -33,6 +35,7 @@ impl Content {
         match self {
             Content::Data(offer) => offer.mime_types().map(str::to_owned).collect(),
             Content::Deferred { mime_types, .. } => mime_types.clone(),
+            Content::Lazy(lazy) => lazy.mime_types().to_vec(),
         }
     }
 
@@ -40,6 +43,7 @@ impl Content {
         match self {
             Content::Data(offer) => offer.mime_types().any(|known| known == mime),
             Content::Deferred { mime_types, .. } => mime_types.iter().any(|known| known == mime),
+            Content::Lazy(lazy) => lazy.offers(mime),
         }
     }
 
@@ -55,6 +59,11 @@ impl Content {
                     deliver(mime, fd);
                 }
             }
+            Content::Lazy(lazy) => {
+                if lazy.offers(mime) {
+                    render_transfer(lazy.clone(), mime.to_owned(), fd);
+                }
+            }
         }
     }
 
@@ -64,6 +73,12 @@ impl Content {
             Content::Deferred { deliver, .. } => self.offers(mime).then(|| {
                 UnixStream::pair().map_err(Error::Io).map(|(ours, theirs)| {
                     deliver(mime, OwnedFd::from(theirs));
+                    ours
+                })
+            }),
+            Content::Lazy(lazy) => lazy.offers(mime).then(|| {
+                UnixStream::pair().map_err(Error::Io).map(|(ours, theirs)| {
+                    render_transfer(lazy.clone(), mime.to_owned(), OwnedFd::from(theirs));
                     ours
                 })
             }),

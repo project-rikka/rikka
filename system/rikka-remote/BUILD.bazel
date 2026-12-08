@@ -4,7 +4,6 @@ rikka_binary(
     name = "rikka-remote",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
-        "//crates/desktop/rikka-clipboard",
         "//crates/desktop/rikka-notify",
         "//crates/desktop/rikka-pam",
         "//crates/foundation/rikka-dirs",
@@ -20,6 +19,7 @@ rikka_binary(
         "//crates/media/rikka-opus",
         "//crates/media/rikka-rate-control",
         "//crates/media/rikka-vulkan-video",
+        "//crates/remote/rikka-remote-clipboard",
         "//crates/remote/rikka-remote-link",
         "//crates/remote/rikka-remote-wire",
         "//crates/session/rikka-capture",

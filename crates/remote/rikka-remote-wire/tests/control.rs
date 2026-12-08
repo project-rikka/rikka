@@ -1,7 +1,7 @@
 use rikka_remote_wire::{
-    Chroma, Chromas, ClientMessage, Codec, CursorShape, DecodeError, Decoder, Depths, Display,
-    EndReason, HEADER_BYTES, Header, LONGEST_MESSAGE, PointerMode, Refusal, ServerMessage, SignIn,
-    Stats, Stream, Viewport,
+    Chroma, Chromas, ClientMessage, ClipboardContent, ClipboardEntry, ClipboardMessage, Codec,
+    CursorShape, DecodeError, Decoder, Depths, Display, EndReason, HEADER_BYTES, Header,
+    LONGEST_MESSAGE, PointerMode, Refusal, ServerMessage, SignIn, Stats, Stream, Viewport,
 };
 use rikka_test_property::{Source, check};
 
@@ -31,6 +31,33 @@ fn decoder(source: &mut Source) -> Decoder {
     }
 }
 
+fn clipboard_entry(source: &mut Source) -> ClipboardEntry {
+    ClipboardEntry {
+        mime: text(source),
+        content: match source.bool() {
+            true => ClipboardContent::Inline(bytes(source)),
+            false => ClipboardContent::Deferred,
+        },
+    }
+}
+
+fn clipboard(source: &mut Source) -> ClipboardMessage {
+    match source.below(3) {
+        0 => ClipboardMessage::Offer {
+            serial: source.int(..),
+            entries: source.vec(0..=4, clipboard_entry),
+        },
+        1 => ClipboardMessage::Request {
+            serial: source.int(..),
+            request: source.int(..),
+            mime: text(source),
+        },
+        _ => ClipboardMessage::Unavailable {
+            request: source.int(..),
+        },
+    }
+}
+
 fn client_message(source: &mut Source) -> ClientMessage {
     match source.below(9) {
         0 => ClientMessage::Hello {
@@ -50,10 +77,7 @@ fn client_message(source: &mut Source) -> ClientMessage {
         },
         4 => ClientMessage::Viewport(viewport(source)),
         5 => ClientMessage::PointerLock(source.bool()),
-        6 => ClientMessage::Clipboard {
-            mime: text(source),
-            data: bytes(source),
-        },
+        6 => ClientMessage::Clipboard(clipboard(source)),
         7 => ClientMessage::Ping(source.int(..)),
         _ => source.pick(&[ClientMessage::Keyframe, ClientMessage::SignOut]),
     }
@@ -103,10 +127,7 @@ fn server_message(source: &mut Source) -> ServerMessage {
             })
         }
         6 => ServerMessage::Cursor(source.int(..)),
-        7 => ServerMessage::Clipboard {
-            mime: text(source),
-            data: bytes(source),
-        },
+        7 => ServerMessage::Clipboard(clipboard(source)),
         8 => ServerMessage::Stats(Stats {
             target_bps: source.int(..),
             estimate_bps: source.int(..),

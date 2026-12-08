@@ -9,6 +9,7 @@ use rikka_remote_wire::{
 };
 
 use crate::media::{Backlog, OutgoingFrame, SoundPacket, VideoCommand, VideoControl};
+use crate::viewer::bulk::{BULK_SHARE, BulkLane};
 use crate::viewer::control::ControlWriter;
 use crate::viewer::recovery::Recovery;
 
@@ -49,6 +50,8 @@ pub(crate) struct Sender {
     backlog: Arc<Backlog>,
     video: VideoControl,
     writer: ControlWriter,
+    bulk: Arc<BulkLane>,
+    bulk_busy: bool,
     seq: u32,
     video_bitrate: u64,
     acked_bps: Option<u64>,
@@ -68,10 +71,12 @@ impl Sender {
         backlog: Arc<Backlog>,
         video: VideoControl,
         writer: ControlWriter,
+        bulk: Arc<BulkLane>,
     ) -> Sender {
         let now = Instant::now();
         let congestion = Congestion::new(limits(highest_bps));
         let target = congestion.target_bps();
+        bulk.set_rate(bulk_share(target));
         Sender {
             connection,
             pacer: Pacer::new((target as f64 * PACING_FACTOR) as u64),
@@ -81,6 +86,8 @@ impl Sender {
             backlog,
             video,
             writer,
+            bulk,
+            bulk_busy: false,
             seq: 0,
             video_bitrate: Self::start_bitrate(highest_bps),
             acked_bps: None,
@@ -192,6 +199,9 @@ impl Sender {
     }
 
     pub(crate) fn tick(&mut self, now: Instant) {
+        if self.bulk.is_busy() != self.bulk_busy {
+            self.retarget(false);
+        }
         if let Some(good) = self.recovery.stalled(now, self.connection.rtt()) {
             tracing::debug!(?good, "the viewer stopped confirming frames; recovering");
             self.video.send_or_log(VideoCommand::Recover(good));
@@ -268,10 +278,18 @@ impl Sender {
         self.pacer.set_rate((target as f64 * PACING_FACTOR) as u64);
         let loss = self.congestion.loss();
         self.protection = (BASE_PROTECTION + loss * LOSS_PROTECTION).min(MOST_PROTECTION);
-        let video = video_share(target, self.protection);
+        let bulk = bulk_share(target);
+        self.bulk.set_rate(bulk);
+        let busy = self.bulk.is_busy();
+        let media = match busy {
+            true => target.saturating_sub(bulk),
+            false => target,
+        };
+        let video = video_share(media, self.protection);
         let moved =
             (video as f64 - self.video_bitrate as f64).abs() / self.video_bitrate.max(1) as f64;
-        if force || moved >= RETARGET {
+        let lane_changed = std::mem::replace(&mut self.bulk_busy, busy) != busy;
+        if force || lane_changed || moved >= RETARGET {
             self.video_bitrate = video;
             self.video.send_or_log(VideoCommand::Bitrate(video));
         }
@@ -314,6 +332,10 @@ fn limits(highest_bps: u64) -> Limits {
         start_bps: START_BPS.min(highest_bps),
         highest_bps,
     }
+}
+
+fn bulk_share(target: u64) -> u64 {
+    (target as f64 * BULK_SHARE) as u64
 }
 
 fn video_share(target: u64, protection: f64) -> u64 {
