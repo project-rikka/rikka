@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rikka_power::{Action, Power, PowerCapabilities, State as PowerState};
-use rikka_types::{Key, Modifiers, Size};
+use rikka_types::{Key, Modifiers};
 use rikka_ui::{ImageSource, State, after_keyed, skip_view, spawn_blocking, stream};
 use shell_kit::{KeyboardState, Need, Period, Placement, WallClock};
 use shell_wallpaper::{self as loader, Choice, Media};
@@ -105,11 +105,6 @@ impl Guard {
                 Err(error) => tracing::warn!("lock screen wallpaper unavailable: {error}"),
             },
         );
-    }
-
-    #[must_use]
-    pub(crate) fn screen_size(&self) -> Size {
-        self.screen.size
     }
 
     #[must_use]

@@ -40,8 +40,3 @@ pub fn from_linear_f64(linear: f64) -> f64 {
 pub fn luminance([r, g, b]: [f32; 3]) -> f32 {
     LUMINANCE[0] * r + LUMINANCE[1] * g + LUMINANCE[2] * b
 }
-
-#[must_use]
-pub fn contrast_ratio(first: f32, second: f32) -> f32 {
-    (first.max(second) + 0.05) / (first.min(second) + 0.05)
-}

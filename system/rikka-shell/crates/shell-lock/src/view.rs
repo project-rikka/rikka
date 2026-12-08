@@ -1,11 +1,10 @@
 use jiff::tz::TimeZone;
 use rikka_dirs::passwd::Entry;
 use rikka_power::Action;
-use rikka_theme::Ground;
-use rikka_types::{Color, CornerRadii, Rect, Size};
+use rikka_types::{Color, CornerRadii};
 use rikka_ui::{
     Align, Counting, Element, Family, Inset, Justify, Label, Length, MaterialSymbol, Motion, Space,
-    Spring, Styled, TextStyled, View, font, motion, text, theme, tr,
+    Spring, Styled, TextStyled, View, font, motion, text, tr,
 };
 use rikka_widgets::{
     ControlSize, ImageFit, button, column, column_of, container, icon, image, row, spacer, spinner,
@@ -17,7 +16,14 @@ use shell_kit::{Period, scrim};
 use crate::backdrop::Backdrop;
 use crate::gate::{Gate, Notice, PamQuestion};
 use crate::guard::Guard;
-use crate::inks::Inks;
+
+const INK: Color = Color::rgba(1.0, 1.0, 1.0, 0.88);
+const TYPED_INK: Color = Color::rgba(1.0, 1.0, 1.0, 1.0);
+const SOFT_INK: Color = Color::rgba(1.0, 1.0, 1.0, 0.72);
+const WARNING_INK: Color = Color::rgba(1.0, 0.78, 0.74, 1.0);
+const GLASS: Color = Color::rgba(1.0, 1.0, 1.0, 0.14);
+const GLASS_EDGE: Color = Color::rgba(1.0, 1.0, 1.0, 0.22);
+const RING: Color = Color::rgba(1.0, 1.0, 1.0, 0.32);
 
 const DAY: &str = "%A, %-d %B";
 
@@ -30,8 +36,6 @@ const TOP: f32 = 0.11;
 const CLOCK: f32 = 128.0;
 const CLOCK_LINE: f32 = 136.0;
 const DATE: f32 = 26.0;
-const DATE_LINE: f32 = 1.5;
-const CLOCK_SPAN: f32 = 560.0;
 const BETWEEN: f32 = 0.16;
 
 const FACE: f32 = 96.0;
@@ -41,99 +45,31 @@ const FIELD_HEIGHT: f32 = 46.0;
 const FIELD_TEXT: f32 = 15.0;
 const SUBMIT: f32 = 20.0;
 const NOTE: f32 = 14.0;
-const NOTES_SPAN: Size = Size::new(400.0, 72.0);
 
 const POWER_ICON: f32 = 20.0;
-const POWER_SPAN: Size = Size::new(88.0, 66.0);
 
 const SHAKE: f32 = 18.0;
 const SHAKING: Spring = Spring::new(0.16, 2600.0);
-
-struct Zones {
-    clock: Rect,
-    sign_in: Rect,
-    footer: Rect,
-}
-
-impl Zones {
-    fn of(screen: Size, actions: usize) -> Zones {
-        let edge = Space::LOOSE.px();
-        let room = (screen.height - 2.0 * edge).max(0.0);
-        let centred = |width: f32, top: f32, height: f32| {
-            Rect::new((screen.width - width) / 2.0, top, width, height)
-        };
-        let clock = centred(CLOCK_SPAN, edge + room * TOP, CLOCK_LINE + DATE * DATE_LINE);
-        let sign_in = centred(
-            NOTES_SPAN.width,
-            clock.max_y() + room * BETWEEN,
-            FACE + 2.0 * FACE_RING + 2.0 * Space::LOOSE.px() + FIELD_HEIGHT + NOTES_SPAN.height,
-        );
-        let width = (0..actions)
-            .map(|index| match index {
-                0 => POWER_SPAN.width,
-                _ => POWER_SPAN.width + Space::ROOMY.px(),
-            })
-            .sum::<f32>();
-        let footer = Rect::new(
-            screen.width - edge - width,
-            screen.height - edge - POWER_SPAN.height,
-            width,
-            POWER_SPAN.height,
-        );
-        Zones {
-            clock,
-            sign_in,
-            footer,
-        }
-    }
-}
-
-struct Looks {
-    clock: Inks,
-    sign_in: Inks,
-    footer: Inks,
-}
-
-impl Looks {
-    fn of(guard: &Guard) -> Looks {
-        let theme = theme();
-        let screen = guard.screen_size();
-        let luminance = guard.media().and_then(|media| media.luminance(&theme));
-        let unseen = Ground::of(theme.opaque_palette().background);
-        let over = |zone: Rect| {
-            let ground = luminance
-                .as_ref()
-                .map_or(unseen, |luminance| luminance.ground(zone, screen));
-            Inks::over(&theme, ground)
-        };
-        let zones = Zones::of(screen, offered(guard).count());
-        Looks {
-            clock: over(zones.clock),
-            sign_in: over(zones.sign_in),
-            footer: over(zones.footer),
-        }
-    }
-}
 
 pub(crate) fn view(guard: &Guard) -> Element {
     let backdrop = Backdrop {
         picture: guard.media().map(|media| media.picture()),
     };
-    let scene = column_of([backdrop.build(), content(guard, &Looks::of(guard))])
+    let scene = column_of([backdrop.build(), content(guard)])
         .width(Length::FILL)
         .height(Length::FILL);
     scrim(scene, Guard::pressed).build()
 }
 
-fn content(guard: &Guard, looks: &Looks) -> Element {
+fn content(guard: &Guard) -> Element {
     let gate = guard.gate();
     column! {
         spacer().height(Length::portion(TOP));
-        clock(guard, looks.clock);
+        clock(guard);
         spacer().height(Length::portion(BETWEEN));
-        sign_in(guard, gate, looks.sign_in);
+        sign_in(guard, gate);
         spacer().grow(1.0);
-        footer(guard, looks.footer);
+        footer(guard);
     }
     .align_items(Align::Center)
     .padding(Space::LOOSE)
@@ -143,7 +79,7 @@ fn content(guard: &Guard, looks: &Looks) -> Element {
     .build()
 }
 
-fn clock(guard: &Guard, inks: Inks) -> Element {
+fn clock(guard: &Guard) -> Element {
     let now = guard
         .wall()
         .now(Period::Minute)
@@ -156,7 +92,7 @@ fn clock(guard: &Guard, inks: Inks) -> Element {
             .text_size(CLOCK)
             .line_height(CLOCK_LINE)
             .bold()
-            .color(inks.display)
+            .color(INK)
             .no_wrap()
             .odometer(Counting::Up);
         motion::roll(
@@ -165,7 +101,7 @@ fn clock(guard: &Guard, inks: Inks) -> Element {
                 .family(Family::parse(font::INTER_DISPLAY))
                 .text_size(DATE)
                 .semibold()
-                .color(inks.display)
+                .color(INK)
                 .no_wrap(),
         );
     }
@@ -173,18 +109,18 @@ fn clock(guard: &Guard, inks: Inks) -> Element {
     .build()
 }
 
-fn sign_in(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
+fn sign_in(guard: &Guard, gate: &Gate) -> Element {
     column! {
-        face(guard, gate, inks);
-        field(guard, gate, inks);
-        notes(guard, gate, inks);
+        face(guard, gate);
+        field(guard, gate);
+        notes(guard, gate);
     }
     .gap(Space::LOOSE)
     .align_items(Align::Center)
     .build()
 }
 
-fn face(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
+fn face(guard: &Guard, gate: &Gate) -> Element {
     let round = CornerRadii::uniform(FACE / 2.0);
     let shown = match guard.face() {
         Some(source) => image(source.clone())
@@ -200,10 +136,10 @@ fn face(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
             .family(Family::parse(font::INTER_DISPLAY))
             .text_size(FACE * 0.42)
             .semibold()
-            .color(inks.glyph),
+            .color(INK),
         )
         .center()
-        .background(inks.glass)
+        .background(GLASS)
         .radius(round)
         .width(Length::px(FACE))
         .height(Length::px(FACE))
@@ -211,24 +147,24 @@ fn face(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
     };
     container(shown)
         .padding(Inset::all(FACE_RING))
-        .background(inks.ring)
+        .background(RING)
         .radius(CornerRadii::uniform(FACE / 2.0 + FACE_RING))
         .build()
 }
 
-fn field(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
+fn field(guard: &Guard, gate: &Gate) -> Element {
     let question = gate.question();
     let trailing = match gate.is_checking() {
         true => motion::mark(
             CHECKING,
-            spinner().extent(Length::px(SUBMIT)).color(inks.glyph),
+            spinner().extent(Length::px(SUBMIT)).color(SOFT_INK),
         ),
         false => motion::mark(
             SENDING,
             button(
                 icon(MaterialSymbol::ARROW_FORWARD)
                     .extent(Length::px(SUBMIT))
-                    .color(inks.glyph),
+                    .color(INK),
             )
             .icon_only()
             .ghost()
@@ -241,14 +177,12 @@ fn field(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
         .secret(!question.as_ref().is_some_and(|question| question.echo))
         .font_size(FIELD_TEXT)
         .placeholder(placeholder(question.as_ref()))
-        .placeholder_color(inks.hint)
-        .caret_color(inks.typed)
         .autofocus(true)
         .claims_focus(true)
         .on_submit(Guard::submit)
         .on_key(Guard::key)
         .grow(1.0)
-        .foreground(inks.typed)
+        .foreground(TYPED_INK)
         .keyed(("lock.field", guard.focus()));
     let shake = match guard.is_shaking() {
         true => SHAKE,
@@ -263,8 +197,8 @@ fn field(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
         .align_items(Align::Center)
         .fill(),
     )
-    .background(inks.glass)
-    .border(1.0, inks.glass_edge)
+    .background(GLASS)
+    .border(1.0, GLASS_EDGE)
     .radius(CornerRadii::uniform(FIELD_HEIGHT / 2.0))
     .padding(Inset::exact(0.0, Space::SNUG.px(), 0.0, Space::ROOMY.px()))
     .width(Length::px(FIELD_WIDTH))
@@ -283,22 +217,22 @@ fn placeholder(question: Option<&PamQuestion>) -> Label {
     }
 }
 
-fn notes(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
+fn notes(guard: &Guard, gate: &Gate) -> Element {
     let typing = guard.keyboard().typing();
     let layout = typing
         .has_multiple_layouts()
         .then(|| typing.layout.clone())
         .flatten();
     let notice = gate.notice().map(|notice| match notice {
-        Notice::Refused => (tr!("shell.lock.refused"), inks.warning),
+        Notice::Refused => (tr!("shell.lock.refused"), WARNING_INK),
         Notice::Said { error, text } => (
             Label::from(text),
             match error {
-                true => inks.warning,
-                false => inks.soft,
+                true => WARNING_INK,
+                false => SOFT_INK,
             },
         ),
-        Notice::Broken => (tr!("shell.lock.broken"), inks.warning),
+        Notice::Broken => (tr!("shell.lock.broken"), WARNING_INK),
     });
     column! {
         if let Some((label, ink)) = notice {
@@ -310,13 +244,13 @@ fn notes(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
         if typing.caps_lock {
             motion::unfold(
                 CAPS,
-                note(MaterialSymbol::KEYBOARD_CAPSLOCK, tr!("shell.lock.caps-lock"), inks.soft),
+                note(MaterialSymbol::KEYBOARD_CAPSLOCK, tr!("shell.lock.caps-lock")),
             );
         }
         if let Some(layout) = layout {
             motion::unfold(
                 (LAYOUT, layout.clone()),
-                note(MaterialSymbol::KEYBOARD, Label::from(layout), inks.soft),
+                note(MaterialSymbol::KEYBOARD, Label::from(layout)),
             );
         }
     }
@@ -325,26 +259,20 @@ fn notes(guard: &Guard, gate: &Gate, inks: Inks) -> Element {
     .build()
 }
 
-fn note(symbol: MaterialSymbol, label: Label, ink: Color) -> Element {
+fn note(symbol: MaterialSymbol, label: Label) -> Element {
     row! {
-        icon(symbol).extent(Length::px(NOTE + 2.0)).color(ink);
-        text(label).text_size(NOTE).color(ink).no_wrap();
+        icon(symbol).extent(Length::px(NOTE + 2.0)).color(SOFT_INK);
+        text(label).text_size(NOTE).color(SOFT_INK).no_wrap();
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center)
     .build()
 }
 
-fn offered(guard: &Guard) -> impl Iterator<Item = Action> + '_ {
-    Action::ALL
-        .into_iter()
-        .filter(|action| guard.offers(*action))
-}
-
-fn footer(guard: &Guard, inks: Inks) -> Element {
+fn footer(guard: &Guard) -> Element {
     row! {
-        for action in offered(guard) {
-            power(action, inks);
+        for action in Action::ALL.into_iter().filter(|action| guard.offers(*action)) {
+            power(action);
         }
     }
     .gap(Space::ROOMY)
@@ -354,7 +282,7 @@ fn footer(guard: &Guard, inks: Inks) -> Element {
     .build()
 }
 
-fn power(action: Action, inks: Inks) -> Element {
+fn power(action: Action) -> Element {
     let label = match action {
         Action::PowerOff => tr!("shell.lock.power-off"),
         Action::Reboot => tr!("shell.lock.reboot"),
@@ -362,16 +290,16 @@ fn power(action: Action, inks: Inks) -> Element {
     };
     column! {
         container(
-            button(icon(power_symbol(action)).extent(Length::px(POWER_ICON)).color(inks.glyph))
+            button(icon(power_symbol(action)).extent(Length::px(POWER_ICON)).color(INK))
                 .icon_only()
                 .ghost()
                 .control_size(ControlSize::Large)
                 .on_press(move |guard: &mut Guard| guard.ask(action)),
         )
-        .background(inks.glass)
-        .border(1.0, inks.glass_edge)
+        .background(GLASS)
+        .border(1.0, GLASS_EDGE)
         .radius(CornerRadii::uniform(ControlSize::Large.height() / 2.0));
-        text(label).caption().medium().color(inks.soft).no_wrap();
+        text(label).caption().medium().color(SOFT_INK).no_wrap();
     }
     .gap(Space::TIGHT)
     .align_items(Align::Center)

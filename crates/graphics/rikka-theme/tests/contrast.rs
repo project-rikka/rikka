@@ -1,6 +1,6 @@
 use rikka_theme::{Theme, builtin_themes};
 
-use crate::support::for_each_generated;
+use crate::support::{contrast_ratio, for_each_generated};
 
 fn assert_paired_roles_contrast(name: &str, theme: &Theme) {
     let palette = theme.opaque_palette();
@@ -11,7 +11,7 @@ fn assert_paired_roles_contrast(name: &str, theme: &Theme) {
         ("warning", palette.warning, palette.on_warning),
         ("success", palette.success, palette.on_success),
     ] {
-        let ratio = fill.contrast_ratio(on);
+        let ratio = contrast_ratio(fill, on);
         assert!(ratio >= 4.5, "`{name}` {role} contrast is {ratio:.2}");
     }
 }
@@ -27,7 +27,7 @@ fn builtin_themes_meet_contrast() {
             theme.palette().accent,
             theme.palette().danger,
         ] {
-            let ratio = fill.contrast_ratio(theme.foreground_on(fill));
+            let ratio = contrast_ratio(fill, theme.foreground_on(fill));
             assert!(ratio >= 4.5, "`{}` contrast is {ratio:.2}", spec.slug);
         }
     }
@@ -43,7 +43,7 @@ fn generated_themes_meet_contrast() {
             ("surface", colors.surface),
             ("overlay", colors.overlay),
         ] {
-            let ratio = fill.contrast_ratio(colors.text);
+            let ratio = contrast_ratio(fill, colors.text);
             assert!(
                 ratio >= 4.5,
                 "`{}` text on {layer} is {ratio:.2}",

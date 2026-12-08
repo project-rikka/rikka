@@ -349,7 +349,6 @@ impl Widget for TextEditor {
             top: PADDING,
             ink: self.color.unwrap_or(ctx.env().text_color),
             hint: palette.text_muted,
-            caret: palette.accent,
         };
         self.editing.paint(&mut state.editing, ctx, room, &template);
         self.draw_current_line(state, ctx, gutter, palette);

@@ -16,7 +16,6 @@ rikka_library(
         "//crates/graphics/rikka-image",
         "//crates/graphics/rikka-theme",
         "//crates/graphics/rikka-theme-seed",
-        "//crates/media/rikka-media",
         "//crates/media/rikka-media-format",
         "//crates/session/rikka-seam",
         "//crates/session/rikka-session",
@@ -36,7 +35,5 @@ rikka_test(
     deps = [
         ":shell-wallpaper",
         "//crates/foundation/rikka-dirs",
-        "//crates/foundation/rikka-types",
-        "//crates/graphics/rikka-theme",
     ],
 )

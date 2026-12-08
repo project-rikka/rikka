@@ -7,60 +7,30 @@ use rikka_theme_wallpaper::{Restyle, ThemeWallpaper};
 use rikka_types::Rect;
 use rikka_ui::{ImageSource, PaintCtx, Sprite, VideoController, VideoState};
 
-use crate::luminance::{self, FirstFrame, Luminance};
-
 #[derive(Clone, Debug)]
-pub struct Media(Shown);
-
-#[derive(Clone, Debug)]
-enum Shown {
-    Still(Arc<Still>),
-    Video(Arc<Video>),
+pub enum Media {
+    Still(Arc<Picture>),
+    Video(VideoController),
     Theme(ThemeWallpaper),
 }
 
-#[derive(Debug)]
-pub(crate) struct Still {
-    pub(crate) picture: Picture,
-    pub(crate) luminance: Option<Luminance>,
-}
-
-#[derive(Debug)]
-pub(crate) struct Video {
-    pub(crate) controller: VideoController,
-    pub(crate) first_frame: FirstFrame,
-}
-
 impl Media {
-    pub(crate) fn still(still: Arc<Still>) -> Media {
-        Media(Shown::Still(still))
-    }
-
-    pub(crate) fn video(video: Arc<Video>) -> Media {
-        Media(Shown::Video(video))
-    }
-
-    pub(crate) fn theme(wallpaper: ThemeWallpaper) -> Media {
-        Media(Shown::Theme(wallpaper))
-    }
-
     pub(crate) fn is_still(&self) -> bool {
-        matches!(self.0, Shown::Still(_) | Shown::Theme(_))
+        matches!(self, Media::Still(_) | Media::Theme(_))
     }
 
     pub fn is_ready(&self) -> bool {
-        match &self.0 {
-            Shown::Still(_) | Shown::Theme(_) => true,
-            Shown::Video(video) => video.controller.size().is_some(),
+        match self {
+            Media::Still(_) | Media::Theme(_) => true,
+            Media::Video(controller) => controller.size().is_some(),
         }
     }
 
     pub(crate) fn failure(&self) -> Option<String> {
-        match &self.0 {
-            Shown::Still(_) | Shown::Theme(_) => None,
-            Shown::Video(video) => (video.controller.state() == VideoState::Failed).then(|| {
-                video
-                    .controller
+        match self {
+            Media::Still(_) | Media::Theme(_) => None,
+            Media::Video(controller) => (controller.state() == VideoState::Failed).then(|| {
+                controller
                     .error()
                     .unwrap_or_else(|| "playback failed".into())
             }),
@@ -68,26 +38,17 @@ impl Media {
     }
 
     pub fn changes(&self) -> BoxStream<'static, ()> {
-        match &self.0 {
-            Shown::Still(_) | Shown::Theme(_) => futures_util::stream::empty().boxed(),
-            Shown::Video(video) => video.controller.changes().boxed(),
+        match self {
+            Media::Still(_) | Media::Theme(_) => futures_util::stream::empty().boxed(),
+            Media::Video(controller) => controller.changes().boxed(),
         }
     }
 
     pub fn picture(&self) -> Picture {
-        match &self.0 {
-            Shown::Still(still) => still.picture.clone(),
-            Shown::Video(video) => Picture::from(ImageSource::Video(video.controller.clone())),
-            Shown::Theme(wallpaper) => Picture(Drawn::Theme(*wallpaper)),
-        }
-    }
-
-    #[must_use]
-    pub fn luminance(&self, theme: &Theme) -> Option<Luminance> {
-        match &self.0 {
-            Shown::Still(still) => still.luminance.clone(),
-            Shown::Video(video) => luminance::of_first_frame(&video.first_frame),
-            Shown::Theme(wallpaper) => luminance::of_theme(*wallpaper, theme),
+        match self {
+            Media::Still(picture) => (**picture).clone(),
+            Media::Video(controller) => Picture::from(ImageSource::Video(controller.clone())),
+            Media::Theme(wallpaper) => Picture(Drawn::Theme(*wallpaper)),
         }
     }
 }

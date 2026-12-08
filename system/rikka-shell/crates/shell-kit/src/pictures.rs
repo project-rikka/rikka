@@ -28,11 +28,6 @@ impl Developed {
             pixels: Arc::clone(&self.pixels),
         }
     }
-
-    #[must_use]
-    pub fn pixels(&self) -> &[u8] {
-        &self.pixels
-    }
 }
 
 pub fn png(picture: &Image) -> Result<Vec<u8>, Error> {

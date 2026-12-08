@@ -345,7 +345,6 @@ impl Widget for NumberField {
             top: field::text_top(ctx, bounds, template.line_height),
             ink,
             hint,
-            caret: palette.accent,
         };
         let editing = self.editing(&state.document);
         editing.paint(&mut state.editing, ctx, room, &template);

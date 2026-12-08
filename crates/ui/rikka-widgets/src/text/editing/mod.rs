@@ -74,7 +74,6 @@ pub(crate) struct Room {
     pub(crate) top: f32,
     pub(crate) ink: Color,
     pub(crate) hint: Color,
-    pub(crate) caret: Color,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

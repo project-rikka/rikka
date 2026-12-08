@@ -1,7 +1,7 @@
 use rikka_symbols::MaterialSymbol;
 use rikka_text::IconSpec;
 use rikka_theme::Theme;
-use rikka_types::{Color, Key, Modifiers, Point, PointerButton, Rect, Size};
+use rikka_types::{Key, Modifiers, Point, PointerButton, Rect, Size};
 use rikka_ui::text::{Label, TextDocument, TextRun};
 use rikka_ui::{
     Action, Align, Behavior, Command, Element, Env, Event, EventCtx, Inset, IntoHandler, Justify,
@@ -25,8 +25,6 @@ pub struct TextField {
     plain: bool,
     searching: bool,
     font_size: Option<f32>,
-    placeholder_color: Option<Color>,
-    caret_color: Option<Color>,
     style: Style,
 }
 
@@ -44,8 +42,6 @@ pub fn text_field(document: &TextDocument) -> TextField {
         plain: false,
         searching: false,
         font_size: None,
-        placeholder_color: None,
-        caret_color: None,
         style: Style::default(),
     }
 }
@@ -129,16 +125,6 @@ impl TextField {
 
     pub fn font_size(mut self, size: f32) -> Self {
         self.font_size = Some(size);
-        self
-    }
-
-    pub fn placeholder_color(mut self, color: Color) -> Self {
-        self.placeholder_color = Some(color);
-        self
-    }
-
-    pub fn caret_color(mut self, color: Color) -> Self {
-        self.caret_color = Some(color);
         self
     }
 
@@ -361,9 +347,7 @@ impl Widget for TextField {
         let bounds = ctx.bounds();
 
         let radius = self.size.radius();
-        let hint = self
-            .placeholder_color
-            .unwrap_or_else(|| ctx.theme().disabled(palette.text_muted));
+        let hint = ctx.theme().disabled(palette.text_muted);
         if !self.plain {
             let mood = FieldMood {
                 enabled: self.enabled,
@@ -388,7 +372,6 @@ impl Widget for TextField {
             top: field::text_top(ctx, bounds, template.line_height),
             ink: ctx.env().text_color,
             hint,
-            caret: self.caret_color.unwrap_or(palette.accent),
         };
         self.editing.paint(&mut state.editing, ctx, room, &template);
     }
@@ -440,8 +423,6 @@ impl Widget for TextField {
             && self.plain == other.plain
             && self.searching == other.searching
             && self.font_size == other.font_size
-            && self.placeholder_color == other.placeholder_color
-            && self.caret_color == other.caret_color
             && self.style == other.style
     }
 }
