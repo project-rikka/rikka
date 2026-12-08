@@ -29,15 +29,6 @@ NixOS 模块 `rikka.nixosModules.default` 声明了以下选项。
 - **默认值：** `null`
 - **示例：** `"alice"`
 
-## `rikka.terminal.prompt.enable`
-
-为 Rikka 终端中的 bash、zsh 和 fish 启用 Rikka 的 starship 提示符。个人的
-`~/.config/starship.toml` 会取代预设；启用 `programs.starship` 则在所有地方交由该模块接管提示符。
-
-- **类型：** 布尔值
-- **默认值：** `true`
-- **示例：** `false`
-
 ## `rikka.configuration.flake`
 
 构建本系统的 flake。Rikka 的「设置」「软件包」和系统更新会编辑 `rikka.configuration.modules`

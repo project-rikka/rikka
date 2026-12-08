@@ -30,16 +30,6 @@ combined with another display manager.
 - **Default:** `null`
 - **Example:** `"alice"`
 
-## `rikka.terminal.prompt.enable`
-
-Gives bash, zsh and fish in Rikka's Terminal the Rikka starship prompt. A personal
-`~/.config/starship.toml` replaces the preset, and enabling `programs.starship`
-hands the prompt to that module everywhere.
-
-- **Type:** boolean
-- **Default:** `true`
-- **Example:** `false`
-
 ## `rikka.configuration.flake`
 
 The flake this system is built from. Rikka's Settings, Packages and system updates

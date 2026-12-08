@@ -30,16 +30,6 @@ Rikka デスクトップをインストールして有効にします。
 - **既定値:** `null`
 - **例:** `"alice"`
 
-## `rikka.terminal.prompt.enable`
-
-Rikka の Terminal で動く bash、zsh、fish に Rikka の starship プロンプトを使います。
-個人の `~/.config/starship.toml` があればプリセットの代わりにそれを使い、
-`programs.starship` を有効にするとプロンプトはどこでもそのモジュールに任されます。
-
-- **型:** 真偽値
-- **既定値:** `true`
-- **例:** `false`
-
 ## `rikka.configuration.flake`
 
 このシステムをビルドする flake。Rikka の設定アプリ、Packages アプリ、システムの更新は
