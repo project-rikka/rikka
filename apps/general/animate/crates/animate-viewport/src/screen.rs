@@ -38,12 +38,14 @@ pub struct FigureAim {
     pub take: Arc<Take>,
     pub playback: Option<Arc<TakePlayback>>,
     pub paths: bool,
+    pub chosen: Option<animate_solve::Handle>,
 }
 
 impl PartialEq for FigureAim {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
             && self.paths == other.paths
+            && self.chosen == other.chosen
             && Arc::ptr_eq(&self.skeleton, &other.skeleton)
             && Arc::ptr_eq(&self.take, &other.take)
             && Arc::ptr_eq(&self.faces, &other.faces)
@@ -253,6 +255,7 @@ impl Screen {
             frame: at,
             pose_sample,
             part,
+            chosen: figure_aim.chosen,
             paths: figure_aim.paths,
             cloth_snapshot,
             graspable,

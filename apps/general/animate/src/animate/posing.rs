@@ -1,12 +1,13 @@
 use animate_inspector::MorphEditing;
 use std::sync::Arc;
 
-use animate_body::{Body, HandPreset, Limb, Side};
+use animate_body::{Body, HandPreset, HumanPose, Limb, Side};
 use animate_cast::{FigureId, Grip, Subject, Tuning, grip_muscles, grip_of};
 use animate_edit::{Change, Key, KeyKind};
 use animate_inspector::PoseEditing;
 use animate_motion::{Automation, Goal, Part, PartKey, PartValues, Pinned, PoseSample, Tag};
 use animate_sheet::Lane;
+use animate_solve::{Handle, JointAxis, Pin, mirror_joint, reset_joint};
 use animate_stage::{Pending, Posture};
 
 use crate::animate::Animate;
@@ -27,6 +28,23 @@ impl Animate {
         };
         let body = self.cast.figure(id)?.body.clone()?;
         Some((id, body))
+    }
+
+    fn pose_joint(
+        &mut self,
+        joint: Handle,
+        solve: impl FnOnce(&Body, &HumanPose, &[Pin], bool) -> HumanPose,
+    ) {
+        let (Some(body), Some(mut pose_sample)) = (self.chosen_body().cloned(), self.sampled_now())
+        else {
+            return;
+        };
+        let pins = pose_sample.pins_for(&body);
+        pose_sample.pose = solve(&body, &pose_sample.pose, &pins, self.limits());
+        if let Some(limb) = joint.end() {
+            pose_sample.regoal(&body, limb);
+        }
+        self.preview(pose_sample);
     }
 
     fn registered(&self, id: FigureId, body: &Body, frame: u32) -> PoseSample {
@@ -234,6 +252,21 @@ impl PoseEditing for Animate {
     }
     fn limits(&self) -> bool {
         self.automation().is_none_or(|automation| automation.limits)
+    }
+    fn mirror_joint(&mut self, joint: Handle) {
+        self.pose_joint(joint.mirrored(), |body, pose, pins, limits| {
+            mirror_joint(body, pose, joint, pins, limits)
+        });
+    }
+    fn reset_joint(&mut self, joint: Handle) {
+        self.pose_joint(joint, |body, pose, pins, limits| {
+            reset_joint(body, pose, joint, pins, limits)
+        });
+    }
+    fn set_joint(&mut self, axis: JointAxis, angle: f32) {
+        self.pose_joint(axis.handle(), |body, pose, pins, limits| {
+            axis.set(body, pose, angle, pins, limits)
+        });
     }
     fn regrip(&mut self, side: Side, grip: Grip, value: f32) {
         let Some(mut pose_sample) = self.sampled_now() else {

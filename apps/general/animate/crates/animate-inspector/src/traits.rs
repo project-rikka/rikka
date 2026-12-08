@@ -33,6 +33,8 @@ use animate_motion::Part;
 use animate_motion::PoseSample;
 use animate_motion::Tag;
 use animate_solve::EyeDirection;
+use animate_solve::Handle;
+use animate_solve::JointAxis;
 use rikka_app::prelude::TextDocument;
 use rikka_model::mmd::VmdCurve;
 use rikka_physics_tailor::AnalyzedPiece;
@@ -84,6 +86,8 @@ pub trait CardFocus {
     fn aim_gaze(&mut self, mode: GazeMode);
     fn card(&self) -> Option<Card>;
     fn eye_direction(&mut self, eye: Option<Side>, eye_direction: EyeDirection);
+    fn focus_joint(&mut self, joint: Option<Handle>);
+    fn focused_joint(&self) -> Option<Handle>;
     fn open_card(&mut self, card: Option<Card>);
     fn shown_pose(&self, body: &Body, pose_sample: &PoseSample) -> HumanPose;
 }
@@ -133,10 +137,13 @@ pub trait PoseEditing {
     fn automation(&self) -> Option<Automation>;
     fn hand_preset(&mut self, side: Side, preset: HandPreset);
     fn limits(&self) -> bool;
+    fn mirror_joint(&mut self, joint: Handle);
     fn regrip(&mut self, side: Side, grip: Grip, value: f32);
+    fn reset_joint(&mut self, joint: Handle);
     fn reset_style(&mut self);
     fn retag(&mut self, tag: Tag);
     fn sampled_now(&self) -> Option<PoseSample>;
+    fn set_joint(&mut self, axis: JointAxis, angle: f32);
     fn shown_tag(&self) -> Tag;
     fn touch_with(&mut self, change: &mut dyn FnMut(&mut PoseSample));
     fn tuned(&self, tuning: Tuning) -> f32;

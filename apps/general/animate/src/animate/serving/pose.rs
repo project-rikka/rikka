@@ -5,7 +5,7 @@ use animate_body::{Body, Faces, Limb, Morph, MorphWeights, Side, muscle_of, musc
 use animate_cast::Subject;
 use animate_edit::{Change, Key};
 use animate_motion::{GazeMode, Goal, Part, PartKey, Pinned, PoseSample, Tag};
-use animate_solve::{DragScope, DragSession, Handle, Pin};
+use animate_solve::{DragScope, DragSession, Handle};
 use rikka_model::glam::{EulerRot, Quat};
 use rikka_tool::Reply;
 use serde_json::json;
@@ -200,18 +200,7 @@ fn pose(
     let mut reached: Vec<Limb> = Vec::new();
     for (reacher, target) in &key.reach {
         let limb = reacher.limb();
-        let pins: Vec<Pin> = Limb::ALL
-            .into_iter()
-            .filter(|other| *other != limb && pose_sample.pins[other.index()].pin)
-            .map(|other| {
-                let goal = pose_sample.pins[other.index()].goal;
-                Pin {
-                    limb: other,
-                    position: goal.position * scale,
-                    rotation: goal.rotation,
-                }
-            })
-            .collect();
+        let pins = pose_sample.pins_for(body);
         let handle = match reacher {
             Extremity::Hand(side) => Handle::Hand(*side),
             Extremity::Foot(side) => Handle::Foot(*side),

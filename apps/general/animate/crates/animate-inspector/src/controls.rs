@@ -4,6 +4,7 @@ use animate_cloth::{Brush, Field, Knob};
 use animate_fluid::{FluidSettings, Property};
 use animate_hold::HoldId;
 use animate_motion::Tag;
+use animate_solve::Handle;
 use rikka_physics_tailor::PieceKey;
 
 use crate::card::Card;
@@ -36,6 +37,7 @@ pub enum HoldDial {
 pub struct Controls {
     pub tag: Tag,
     pub card: Option<Card>,
+    pub joint: Option<Handle>,
     pub split_eyes: bool,
     pub morph_panel: Panel,
     pub mood: Option<Expression>,
@@ -58,6 +60,7 @@ impl Default for Controls {
         Self {
             tag: Tag::default(),
             card: None,
+            joint: None,
             split_eyes: false,
             morph_panel: Panel::Eyebrow,
             mood: None,
@@ -74,5 +77,12 @@ impl Default for Controls {
             cloth_draft: None,
             hold_draft: None,
         }
+    }
+}
+
+impl Controls {
+    pub fn unfocus(&mut self) {
+        self.card = None;
+        self.joint = None;
     }
 }

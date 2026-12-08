@@ -27,7 +27,7 @@ fn level(lens: &Lens, point: Vec3) -> Vec3 {
     }
 }
 
-fn on_plane(origin: Vec3, normal: Vec3, (from, heading): (Vec3, Vec3)) -> Option<Vec3> {
+pub(crate) fn on_plane(origin: Vec3, normal: Vec3, (from, heading): (Vec3, Vec3)) -> Option<Vec3> {
     let facing = heading.dot(normal);
     if facing.abs() < GRAZING {
         return None;

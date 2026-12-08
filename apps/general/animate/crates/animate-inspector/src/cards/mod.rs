@@ -3,12 +3,14 @@ mod eyes;
 mod face;
 mod hand;
 mod holds;
+mod joint;
 mod mouth;
 mod pad;
 
 use animate_body::Expression;
 use animate_hold::Holder;
 use animate_motion::PoseSample;
+use animate_ui::glyph;
 use rikka_app::prelude::*;
 use rikka_ui::{Anchor, AnchorEdge};
 use rikka_widgets::{column, row};
@@ -20,7 +22,6 @@ const STACK: &str = "animate.cards.stack";
 pub const CORNER: &str = "animate.cards.corner";
 const WIDTH: f32 = 288.0;
 const EDGE: f32 = 12.0;
-const GLYPH: f32 = 16.0;
 
 pub fn cards(desk: Desk<'_>) -> Option<Element> {
     if !desk.is_easy_mode() || desk.transport().is_playing() {
@@ -31,9 +32,14 @@ pub fn cards(desk: Desk<'_>) -> Option<Element> {
         .into_iter()
         .partition(|listed| matches!(listed.hold.holder, Holder::Pin { .. }));
     let mut stack = Vec::new();
-    if let (Some(card), Some(body), Some(pose_sample)) =
-        (desk.card(), desk.chosen_body().cloned(), desk.sampled_now())
-    {
+    let posed = desk.chosen_body().cloned().zip(desk.sampled_now());
+    if let (Some(handle), Some((body, pose_sample))) = (desk.focused_joint(), &posed) {
+        stack.push(motion::unfold(
+            "joint",
+            joint::joint(desk, body, pose_sample, handle),
+        ));
+    }
+    if let (Some(card), Some((body, pose_sample))) = (desk.card(), posed) {
         stack.push(match card {
             Card::Face(tab) => motion::unfold("face", face::face(desk, &body, &pose_sample, tab)),
             Card::Hand(side) => {
@@ -90,14 +96,19 @@ fn title(label: Label) -> Text {
 }
 
 fn card(reach: Reach, label: Label, body: impl View) -> impl View {
+    closable(
+        title(label),
+        reach.act(|studio| studio.open_card(None)),
+        body,
+    )
+}
+
+fn closable(heading: impl View, close: Handler<()>, body: impl View) -> impl View {
     let header = row! {
-        title(label).grow(1.0);
-        button(icon(MaterialSymbol::CLOSE).extent(Length::px(GLYPH)))
-            .icon_only()
-            .small()
+        container(heading).grow(1.0);
+        glyph(MaterialSymbol::CLOSE)
             .ghost()
-            .focusless()
-            .on_press(reach.act(move |studio| studio.open_card(None)))
+            .on_press(close)
             .tooltip(tr!("animate.tip.close"));
     }
     .gap(Space::TIGHT)

@@ -134,7 +134,7 @@ impl Animate {
         self.loading.queue.clear();
         self.loading.choices.clear();
         self.preparing.clear();
-        self.controls.card = None;
+        self.controls.unfocus();
         self.timeline.pick(FxHashSet::default());
         self.film(None);
         self.install_look(Arc::default());

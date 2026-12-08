@@ -1,6 +1,4 @@
-use animate_body::{
-    Body, Dof, HumanBone, HumanPose, Worlds, muscle_of, muscles, rotation_vector, twist_about,
-};
+use animate_body::{Body, HumanBone, HumanPose, Worlds, rotation_vector, twist_about};
 use rikka_model_core::glam::Quat;
 
 use crate::effector::Pin;
@@ -10,7 +8,7 @@ use crate::hold::{pinned, standing};
 use crate::placing::Placing;
 use crate::slack::Slack;
 
-fn finish(
+pub(crate) fn finish(
     body: &Body,
     pose: &HumanPose,
     moved: HumanPose,
@@ -34,56 +32,58 @@ pub fn rotate(
     pins: &[Pin],
     limits: bool,
 ) -> HumanPose {
-    let mut placing = Placing::new(body, *pose, pose, limits);
-    let start = placing.before().clone();
-    if let Some(carrier) = handle.carrier() {
-        let end = handle.pivot(body);
-        if let Some(axis) = (start.position(end) - start.position(carrier)).try_normalize() {
-            let roll = Quat::from_axis_angle(axis, twist_about(turn, axis));
-            placing.place(carrier, roll * start.rotation(carrier));
-        }
+    Spin {
+        handle,
+        bones: &handle.turned(body),
+        turn,
+        roll: CarrierRoll::Passed,
     }
-    let bones = handle.turned(body);
+    .apply(body, pose, pins, limits)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CarrierRoll {
+    Passed,
+    Kept,
+}
+
+pub(crate) struct Spin<'a> {
+    pub(crate) handle: Handle,
+    pub(crate) bones: &'a [HumanBone],
+    pub(crate) turn: Quat,
+    pub(crate) roll: CarrierRoll,
+}
+
+impl Spin<'_> {
+    pub(crate) fn apply(
+        &self,
+        body: &Body,
+        pose: &HumanPose,
+        pins: &[Pin],
+        limits: bool,
+    ) -> HumanPose {
+        let handle = self.handle;
+        let mut placing = Placing::new(body, *pose, pose, limits);
+        let start = placing.before().clone();
+        if let (CarrierRoll::Passed, Some(carrier)) = (self.roll, handle.carrier()) {
+            let end = handle.pivot(body);
+            if let Some(axis) = (start.position(end) - start.position(carrier)).try_normalize() {
+                let roll = Quat::from_axis_angle(axis, twist_about(self.turn, axis));
+                placing.place(carrier, roll * start.rotation(carrier));
+            }
+        }
+        spread(&mut placing, &start, self.bones, self.turn);
+        if handle.keeps_torso() {
+            placing.place(HumanBone::Spine, start.rotation(HumanBone::Spine));
+        }
+        finish(body, pose, placing.finish(), &start, handle, pins, limits)
+    }
+}
+
+fn spread(placing: &mut Placing<'_>, start: &Worlds, bones: &[HumanBone], turn: Quat) {
     let whole = rotation_vector(turn);
     for (at, bone) in bones.iter().enumerate() {
         let share = Quat::from_scaled_axis(whole * ((at + 1) as f32 / bones.len() as f32));
         placing.place(*bone, share * start.rotation(*bone));
     }
-    if handle.keeps_torso() {
-        placing.place(HumanBone::Spine, start.rotation(HumanBone::Spine));
-    }
-    let placed_pose = placing.finish();
-    finish(body, pose, placed_pose, &start, handle, pins, limits)
-}
-
-#[must_use]
-pub fn twist(
-    body: &Body,
-    pose: &HumanPose,
-    handle: Handle,
-    angle: f32,
-    pins: &[Pin],
-    limits: bool,
-) -> HumanPose {
-    let mut placing = Placing::new(body, *pose, pose, limits);
-    let start = placing.before().clone();
-    if handle.turns_root() {
-        let hips = start.rotation(HumanBone::Hips);
-        placing.place(HumanBone::Hips, Quat::from_rotation_y(angle) * hips);
-        if handle.keeps_torso() {
-            placing.place(HumanBone::Spine, start.rotation(HumanBone::Spine));
-        }
-    }
-    let mut twisted = placing.finish();
-    let bones = handle.twisted(body);
-    let share = angle / bones.len().max(1) as f32;
-    for index in bones
-        .into_iter()
-        .filter_map(|bone| muscle_of(bone, Dof::Twist))
-    {
-        let muscle = muscles()[index];
-        twisted.muscles[index] = muscle.value(muscle.angle(twisted.muscles[index]) + share);
-    }
-    body.clamp_around(&mut twisted, pose, limits);
-    finish(body, pose, twisted, &start, handle, pins, limits)
 }

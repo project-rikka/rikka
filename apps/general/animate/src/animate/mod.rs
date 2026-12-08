@@ -338,7 +338,7 @@ impl Animate {
             return;
         }
         self.mode = mode;
-        self.controls.card = None;
+        self.controls.unfocus();
         self.cast.resheet(mode);
         self.timeline.pick(Default::default());
         self.stage.lock().release();
@@ -776,7 +776,7 @@ impl Animate {
             }
             _ => {}
         }
-        self.controls.card = None;
+        self.controls.unfocus();
         self.refresh();
     }
 

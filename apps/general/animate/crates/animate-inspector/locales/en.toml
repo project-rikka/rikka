@@ -105,6 +105,7 @@ face = "Face"
 eyes = "Eyes"
 expression = "Expression"
 mouth = "Mouth"
+mirror = "Copy to the other side"
 
 [animate.easy]
 key = "Key"

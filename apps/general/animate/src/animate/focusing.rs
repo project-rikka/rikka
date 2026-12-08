@@ -13,7 +13,14 @@ use crate::animate::Animate;
 
 impl Animate {
     pub(crate) fn focus(&mut self, marker: Option<Marker>) {
-        self.open_card(marker.and_then(card_for));
+        let card = marker.and_then(card_for);
+        let joint = marker.and_then(Marker::handle);
+        if self.controls.card == card && self.controls.joint == joint {
+            skip_view();
+            return;
+        }
+        self.controls.card = card;
+        self.controls.joint = joint;
     }
 
     fn ahead_of_face(&self) -> Option<Vec3> {
@@ -65,6 +72,16 @@ impl CardFocus for Animate {
             }
             pose_sample.gaze.mode = GazeMode::Off;
         });
+    }
+    fn focus_joint(&mut self, joint: Option<Handle>) {
+        if self.controls.joint == joint {
+            skip_view();
+            return;
+        }
+        self.controls.joint = joint;
+    }
+    fn focused_joint(&self) -> Option<Handle> {
+        self.controls.joint
     }
     fn open_card(&mut self, card: Option<Card>) {
         if self.controls.card == card {

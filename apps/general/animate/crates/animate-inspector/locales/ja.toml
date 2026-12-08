@@ -105,6 +105,7 @@ face = "顔"
 eyes = "目"
 expression = "表情"
 mouth = "口"
+mirror = "反対側にもコピー"
 
 [animate.easy]
 key = "キー"

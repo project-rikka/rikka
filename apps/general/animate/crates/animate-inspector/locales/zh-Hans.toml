@@ -105,6 +105,7 @@ face = "脸"
 eyes = "眼睛"
 expression = "表情"
 mouth = "嘴"
+mirror = "复制到另一侧"
 
 [animate.easy]
 key = "关键帧"
