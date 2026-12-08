@@ -1,8 +1,13 @@
-use rikka_model_core::Model;
-use rikka_physics_tailor::{ClothAsset, PieceKind};
+use glam::Vec3;
+use rikka_humanoid::Anatomy;
+use rikka_model_core::{Model, NodeId};
+use rikka_physics_tailor::{ClothAnalysis, ClothAsset, ClothSettings, PieceKind, Role, VertexKey};
+use rikka_spatial::TriangleBvh;
 
 use crate::avatar::{avatar, avatar_asset};
 use crate::support::{build_asset, miku, miku_asset};
+
+const FOLLOWED: f32 = 0.007;
 
 fn samples() -> [(&'static str, &'static Model, &'static ClothAsset); 2] {
     [
@@ -70,6 +75,76 @@ fn free_particles_are_tethered_to_pins() {
             );
         }
     }
+}
+
+#[test]
+fn body_follows_the_drawn_skin() {
+    for (name, model, asset) in samples() {
+        let analysis = ClothAnalysis::new(model, &Anatomy::recognize(model), &ClothSettings::new())
+            .expect("sample analyses");
+        let skin = rest_skin(model, &analysis);
+        let body = TriangleBvh::new(
+            asset
+                .body
+                .vertices
+                .iter()
+                .map(|vertex| vertex.rest)
+                .collect(),
+            asset.body.triangles.clone(),
+        )
+        .expect("the collision body is a valid mesh");
+        let far = skin
+            .iter()
+            .filter(|point| body.closest_point(**point, FOLLOWED).is_none())
+            .count();
+        assert!(
+            far * 100 <= skin.len(),
+            "{name}: {far} of {} drawn skin vertices lie farther than {FOLLOWED} m from the collision body",
+            skin.len()
+        );
+    }
+}
+
+fn rest_skin(model: &Model, analysis: &ClothAnalysis) -> Vec<Vec3> {
+    let worlds = model.world_transforms();
+    let mut skin = Vec::new();
+    for (index, node) in model.nodes.iter().enumerate() {
+        let Some(mesh) = node.mesh else {
+            continue;
+        };
+        let id = NodeId(index as u32);
+        let vertices = &model.mesh(mesh).vertices;
+        for (vertex, position) in vertices.positions.iter().enumerate() {
+            if analysis.role(VertexKey::new(id, vertex as u32)) != Some(Role::Body) {
+                continue;
+            }
+            let skinned = node
+                .skin
+                .map(|skin_id| model.skin(skin_id))
+                .and_then(|binding| {
+                    let influences: Vec<(usize, f32)> = vertices
+                        .influences(vertex)?
+                        .into_iter()
+                        .map(|(joint, weight)| (usize::from(joint), weight))
+                        .filter(|(joint, weight)| *weight > 0.0 && *joint < binding.joints.len())
+                        .collect();
+                    let total: f32 = influences.iter().map(|(_, weight)| weight).sum();
+                    (total > 0.0).then(|| {
+                        influences
+                            .iter()
+                            .map(|(joint, weight)| {
+                                (worlds[binding.joints[*joint].index()]
+                                    * binding.inverse_bind[*joint])
+                                    .transform_point3(*position)
+                                    * (weight / total)
+                            })
+                            .sum()
+                    })
+                });
+            skin.push(skinned.unwrap_or_else(|| worlds[index].transform_point3(*position)));
+        }
+    }
+    skin
 }
 
 #[test]

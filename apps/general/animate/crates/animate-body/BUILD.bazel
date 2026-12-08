@@ -19,11 +19,13 @@ rikka_test(
     compile_data = [
         "//crates/model/rikka-mmd:assets/mmd/miku.pmx",
         "//crates/model/rikka-mmd:assets/mmd/motion.vmd",
+        "//crates/model/rikka-vrm:assets/avatar.vrm",
     ],
     deps = [
         ":animate-body",
         "//crates/model/rikka-humanoid",
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
+        "//crates/model/rikka-vrm",
     ],
 )

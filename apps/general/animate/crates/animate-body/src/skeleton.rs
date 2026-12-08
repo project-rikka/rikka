@@ -6,11 +6,13 @@ use crate::hierarchy::{HUMAN_BONES, aims, heading, parents};
 use crate::mapping::Mapping;
 use crate::muscle::{Dof, muscle_of, muscles};
 use crate::pose::HumanPose;
-use crate::turn::split;
+use crate::turn::{canonical, split, twist_about};
 use crate::worlds::{Joint, Worlds};
 
 const SHORT: f32 = 1e-6;
 const LONGEST_SWING: f32 = std::f32::consts::PI * 0.97;
+const PASSED_TWIST_ALIGNMENT: f32 = 0.85;
+const PASSED_TWIST_ROUNDS: usize = 4;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Frame {
@@ -23,6 +25,7 @@ pub(crate) struct Frame {
     pub(crate) reach: Option<Vec3>,
     pub(crate) axes: [Vec3; 3],
     pub(crate) muscles: [Option<usize>; 3],
+    pub(crate) twists_parent: bool,
 }
 
 impl Default for Frame {
@@ -37,6 +40,7 @@ impl Default for Frame {
             reach: None,
             axes: [Vec3::X, Vec3::Z, Vec3::Y],
             muscles: [None; 3],
+            twists_parent: false,
         }
     }
 }
@@ -142,6 +146,13 @@ impl Skeleton {
                 tpose * turned.inverse() * (place(node) - placed)
             });
             frame.axes = axes(bone, frame.direction, &frame.muscles);
+            frame.twists_parent = frame.muscles[2].is_none()
+                && parent.is_some_and(|parent| {
+                    let above = &frames[parent.index()];
+                    above.present
+                        && above.muscles[2].is_some()
+                        && above.axes[2].dot(frame.axes[2]).abs() > PASSED_TWIST_ALIGNMENT
+                });
             frames[bone.index()] = frame;
         }
         let scale = mapping
@@ -192,11 +203,11 @@ impl Skeleton {
             return pose.root_rot;
         }
         let frame = self.frame(bone);
-        let angle = |slot: usize| {
-            frame.muscles[slot].map_or(0.0, |index| muscles()[index].angle(pose.muscles[index]))
-        };
-        let swing = Quat::from_scaled_axis(frame.axes[0] * angle(0) + frame.axes[1] * angle(1));
-        let twist = Quat::from_axis_angle(frame.axes[2], angle(2));
+        let swing = Quat::from_scaled_axis(
+            frame.axes[0] * muscle_angle(frame, 0, pose)
+                + frame.axes[1] * muscle_angle(frame, 1, pose),
+        );
+        let twist = Quat::from_axis_angle(frame.axes[2], muscle_angle(frame, 2, pose));
         (swing * twist).normalize()
     }
 
@@ -211,6 +222,44 @@ impl Skeleton {
                 pose.muscles[index] = muscles()[index].value(angle);
             }
         }
+    }
+
+    pub(crate) fn own_twist(&self, bone: HumanBone, pose: &HumanPose, share: f32) -> Quat {
+        let frame = self.frame(bone);
+        Quat::from_axis_angle(frame.axes[2], muscle_angle(frame, 2, pose) * share)
+    }
+
+    pub(crate) fn read_joint(
+        &self,
+        bone: HumanBone,
+        normalized: Quat,
+        pose: &mut HumanPose,
+        normals: &mut [Quat; HUMAN_BONES],
+    ) {
+        let frame = self.frame(bone);
+        let Some(parent) = frame.parent.filter(|_| bone != HumanBone::Hips) else {
+            normals[bone.index()] = normalized;
+            pose.root_rot = canonical(normalized);
+            return;
+        };
+        if frame.twists_parent {
+            let own = frame.axes[2];
+            let carried = self.frame(parent).axes[2];
+            let carried = match carried.dot(own) < 0.0 {
+                true => -carried,
+                false => carried,
+            };
+            let local = normals[parent.index()].inverse() * normalized;
+            let mut angle = 0.0;
+            for _ in 0..PASSED_TWIST_ROUNDS {
+                angle += twist_about(Quat::from_axis_angle(carried, -angle) * local, own);
+            }
+            let turned = normals[parent.index()] * Quat::from_axis_angle(carried, angle);
+            self.read_joint(parent, turned, pose, normals);
+        }
+        let local = normals[parent.index()].inverse() * normalized;
+        self.set_local_rotation(bone, local, pose);
+        normals[bone.index()] = normals[parent.index()] * self.local_rotation(bone, pose);
     }
 
     pub(crate) fn fk(&self, pose: &HumanPose) -> Worlds {
@@ -255,6 +304,10 @@ impl Skeleton {
             },
         }
     }
+}
+
+fn muscle_angle(frame: &Frame, slot: usize, pose: &HumanPose) -> f32 {
+    frame.muscles[slot].map_or(0.0, |index| muscles()[index].angle(pose.muscles[index]))
 }
 
 fn angles(frame: &Frame, rotation: Quat) -> [f32; 3] {

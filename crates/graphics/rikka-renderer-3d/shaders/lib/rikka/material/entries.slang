@@ -62,6 +62,12 @@ RikkaScatter rikka_scattered<M : IShadingModel, S : ISurface<M.Data>>(
     return model.scattered(pixel, surface.evaluate(pixel, context), context);
 }
 
+void rikka_hull_cut(RikkaHullVaryings varyings) {
+    if (varyings.width <= 0.0) {
+        discard;
+    }
+}
+
 RikkaHullVaryings rikka_hull_vertex<M : IShadingModel, S : ISurface<M.Data>>(
     __constref S surface, __constref M model, RikkaContext context, uint instance_index, uint vertex_index, out float4 position)
     where optional S : IVertex
@@ -83,27 +89,28 @@ RikkaHullVaryings rikka_hull_vertex<M : IShadingModel, S : ISurface<M.Data>>(
     hull.uv = v.uv;
     hull.color = v.color;
     RikkaHull shape = surface.hull(hull, context, model.hull_scale(context));
-    float width = shape.width;
-    world.xyz += normalize(shape.direction) * width;
+    float width = max(shape.width, 0.0);
+    float reach = length(shape.direction);
+    if (width > 0.0 && reach > 0.0) {
+        world.xyz += shape.direction / reach * width;
+    }
     if (shape.depth_offset != 0.0) {
         world.xyz += normalize(world.xyz - view.camera_position) * shape.depth_offset;
     }
 
-    RikkaHullVaryings out;
-    out.world_position = world.xyz;
-    out.normal = v.normal;
-    out.tangent = v.tangent;
-    out.uv = v.uv;
-    out.color = v.color;
-    out.instance = instance_index;
-    out.surface_position = hull.world_position;
+    RikkaHullVaryings result;
+    result.world_position = world.xyz;
+    result.normal = v.normal;
+    result.tangent = v.tangent;
+    result.uv = v.uv;
+    result.color = v.color;
+    result.instance = instance_index;
+    result.surface_position = hull.world_position;
+    result.width = width;
 
     position = mul(view.view_projection, world);
     position.z -= 1e-6 * position.w;
-    if (width <= 0.0) {
-        position = float4(0.0);
-    }
-    return out;
+    return result;
 }
 
 void rikka_cut<M : IShadingModel, S : ISurface<M.Data>>(__constref S surface, RikkaContext context, float2 uv) {

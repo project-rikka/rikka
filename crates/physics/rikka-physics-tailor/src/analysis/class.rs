@@ -105,18 +105,22 @@ pub(crate) fn classify(figure: &Figure<'_>, carried: &[bool]) -> Vec<Class> {
     );
     let low = skull.min - FACE_MARGIN;
     let high = skull.max + FACE_MARGIN;
-    let detail = |vertices: &[u32]| {
-        let points = || {
+    let neck = anatomy
+        .node(HumanBone::Head)
+        .map(|head| skeleton.origins[head.index()].y);
+    let reaches_neck = |bounds: &Bounds| neck.is_some_and(|neck| bounds.min.y <= neck);
+    let detail = |vertices: &[u32], bounds: &Bounds| {
+        let inside = || {
             vertices
                 .iter()
                 .map(|vertex| figure.vertices[*vertex as usize].position)
+                .filter(|at| at.cmpge(low).all() && at.cmple(high).all())
+                .count()
         };
-        let inside = points()
-            .filter(|at| at.cmpge(low).all() && at.cmple(high).all())
-            .count();
         !skull.is_empty()
-            && Bounds::from_points(points()).longest() < DETAIL * skull.longest()
-            && inside as f32 >= ON_FACE * vertices.len() as f32
+            && !reaches_neck(bounds)
+            && bounds.longest() < DETAIL * skull.longest()
+            && inside() as f32 >= ON_FACE * vertices.len() as f32
     };
     let crown = figure
         .vertices
@@ -124,15 +128,7 @@ pub(crate) fn classify(figure: &Figure<'_>, carried: &[bool]) -> Vec<Class> {
         .filter(|vertex| skeleton.under_head[vertex.strongest().index()])
         .map(|vertex| vertex.position.y)
         .fold(f32::MIN, f32::max);
-    let neck = anatomy
-        .node(HumanBone::Head)
-        .map(|head| skeleton.origins[head.index()].y);
-    let hairlike = |vertices: &[u32]| {
-        let bounds = Bounds::from_points(
-            vertices
-                .iter()
-                .map(|vertex| figure.vertices[*vertex as usize].position),
-        );
+    let hairlike = |bounds: &Bounds| {
         neck.is_some_and(|neck| bounds.max.y >= crown - CROWN || bounds.min.y < neck - BELOW_NECK)
     };
     figure
@@ -144,6 +140,11 @@ pub(crate) fn classify(figure: &Figure<'_>, carried: &[bool]) -> Vec<Class> {
             let share = |count: usize| count as f32 / tally.vertices.max(1) as f32;
             let on_head = share(tally.head) >= ON_HEAD;
             let skin = tally.vertices >= SKIN_LEAST && share(tally.inner) >= SKIN;
+            let bounds = Bounds::from_points(
+                vertices
+                    .iter()
+                    .map(|vertex| figure.vertices[*vertex as usize].position),
+            );
             if is_hard(
                 surface
                     .names
@@ -158,12 +159,14 @@ pub(crate) fn classify(figure: &Figure<'_>, carried: &[bool]) -> Vec<Class> {
                 } else {
                     Class::Garment
                 }
-            } else if on_head && detail(vertices) {
+            } else if on_head && detail(vertices, &bounds) {
                 Class::Detail
             } else if skin {
                 Class::Skin
-            } else if on_head && hairlike(vertices) {
+            } else if on_head && hairlike(&bounds) {
                 Class::Hair
+            } else if on_head && tally.vertices >= SKIN_LEAST && reaches_neck(&bounds) {
+                Class::Skin
             } else {
                 Class::Unknown
             }

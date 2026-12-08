@@ -1,7 +1,9 @@
 use glam::Vec3;
 use rustc_hash::FxHashMap;
 
-use crate::geometry::{Shell, Union, area, is_proper};
+use crate::geometry::{
+    HoleLimit, Shell, Sides, Union, fill_holes, is_proper, quality, side_key, sides_of,
+};
 use crate::proxy::UNMAPPED;
 
 use super::cluster::Clustered;
@@ -29,8 +31,6 @@ pub(crate) struct Envelope {
     pub(crate) blended: Vec<(u32, [u32; 2])>,
 }
 
-type Sides = FxHashMap<(u32, u32), Vec<u32>>;
-
 impl Envelope {
     pub(crate) fn build(
         clustered: Clustered,
@@ -55,7 +55,14 @@ impl Envelope {
         orient(&positions, &mut triangles, body, &pins);
         let mut blended = unpinch(&mut positions, &mut pinned, &mut triangles);
         let pinches = blended.clone();
-        fill_holes(&positions, &mut triangles, radius * HOLE_REACH);
+        fill_holes(
+            &positions,
+            &mut triangles,
+            HoleLimit {
+                sides: HOLE_SIDES,
+                perimeter: radius * HOLE_REACH,
+            },
+        );
         improve(&positions, &mut triangles);
         remove_small_components(&mut triangles);
         let drawn = index.len();
@@ -116,7 +123,7 @@ fn manifold(positions: &[Vec3], candidates: Vec<[u32; 3]>) -> Vec<[u32; 3]> {
         let fits = (0..3).all(|side| {
             let (a, b) = (triangle[side], triangle[(side + 1) % 3]);
             let third = triangle[(side + 2) % 3];
-            match sides.get(&key(a, b)) {
+            match sides.get(&side_key(a, b)) {
                 None => true,
                 Some(others) if others.len() >= 2 => false,
                 Some(others) => others.iter().all(|other| {
@@ -136,7 +143,7 @@ fn manifold(positions: &[Vec3], candidates: Vec<[u32; 3]>) -> Vec<[u32; 3]> {
         let at = accepted.len() as u32;
         for side in 0..3 {
             sides
-                .entry(key(triangle[side], triangle[(side + 1) % 3]))
+                .entry(side_key(triangle[side], triangle[(side + 1) % 3]))
                 .or_default()
                 .push(at);
         }
@@ -225,108 +232,6 @@ fn part_pinches(positions: &mut [Vec3], triangles: &[[u32; 3]], pinches: &[(u32,
     }
 }
 
-fn sides_of(triangles: &[[u32; 3]]) -> Sides {
-    let mut sides: Sides = FxHashMap::default();
-    for (index, triangle) in triangles.iter().enumerate() {
-        for side in 0..3 {
-            sides
-                .entry(key(triangle[side], triangle[(side + 1) % 3]))
-                .or_default()
-                .push(index as u32);
-        }
-    }
-    sides
-}
-
-fn loops(triangles: &[[u32; 3]]) -> Vec<Vec<u32>> {
-    let sides = sides_of(triangles);
-    let mut next: FxHashMap<u32, u32> = FxHashMap::default();
-    let mut starts: Vec<u32> = Vec::new();
-    for triangle in triangles {
-        for side in 0..3 {
-            let (a, b) = (triangle[side], triangle[(side + 1) % 3]);
-            if sides[&key(a, b)].len() == 1 {
-                next.insert(a, b);
-                starts.push(a);
-            }
-        }
-    }
-    starts.sort_unstable();
-    let mut visited: FxHashMap<u32, bool> = FxHashMap::default();
-    let mut found = Vec::new();
-    for start in starts {
-        if visited.contains_key(&start) {
-            continue;
-        }
-        let mut walk = vec![start];
-        visited.insert(start, true);
-        let mut at = start;
-        let closed = loop {
-            let Some(&after) = next.get(&at) else {
-                break false;
-            };
-            if after == start {
-                break true;
-            }
-            if visited.insert(after, true).is_some() {
-                break false;
-            }
-            walk.push(after);
-            at = after;
-        };
-        if closed {
-            found.push(walk);
-        }
-    }
-    found
-}
-
-fn fill_holes(positions: &[Vec3], triangles: &mut Vec<[u32; 3]>, reach: f32) {
-    for hole in loops(triangles) {
-        let perimeter: f32 = (0..hole.len())
-            .map(|at| {
-                positions[hole[at] as usize]
-                    .distance(positions[hole[(at + 1) % hole.len()] as usize])
-            })
-            .sum();
-        if hole.len() > HOLE_SIDES || perimeter > reach {
-            continue;
-        }
-        let sides = sides_of(triangles);
-        let mut open = hole;
-        while open.len() >= 3 {
-            let count = open.len();
-            let ear = (0..count)
-                .filter(|at| {
-                    let before = open[(at + count - 1) % count];
-                    let after = open[(at + 1) % count];
-                    count == 3 || !sides.contains_key(&key(before, after))
-                })
-                .map(|at| {
-                    let corners = [
-                        open[(at + 1) % count],
-                        open[at],
-                        open[(at + count - 1) % count],
-                    ];
-                    (
-                        quality(corners.map(|corner| positions[corner as usize])),
-                        at,
-                        corners,
-                    )
-                })
-                .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
-            let Some((quality, at, corners)) = ear else {
-                break;
-            };
-            if quality <= 0.0 {
-                break;
-            }
-            triangles.push(corners);
-            open.remove(at);
-        }
-    }
-}
-
 fn improve(positions: &[Vec3], triangles: &mut [[u32; 3]]) {
     for _ in 0..FLIP_SWEEPS {
         let sides = sides_of(triangles);
@@ -348,7 +253,7 @@ fn improve(positions: &[Vec3], triangles: &mut [[u32; 3]]) {
             let Some(swapped) = flip(positions, triangles[first], triangles[second], [a, b]) else {
                 continue;
             };
-            let diagonal = key(swapped[0][0], swapped[0][2]);
+            let diagonal = side_key(swapped[0][0], swapped[0][2]);
             if sides.contains_key(&diagonal) || made.contains(&diagonal) {
                 continue;
             }
@@ -487,20 +392,4 @@ fn mean_edge(positions: &[Vec3], triangles: &[[u32; 3]]) -> f32 {
         .map(|(a, b)| positions[a as usize].distance(positions[b as usize]))
         .sum();
     total / (triangles.len() * 3).max(1) as f32
-}
-
-fn key(a: u32, b: u32) -> (u32, u32) {
-    (a.min(b), a.max(b))
-}
-
-pub(crate) fn quality(corners: [Vec3; 3]) -> f32 {
-    let longest = corners[0]
-        .distance_squared(corners[1])
-        .max(corners[1].distance_squared(corners[2]))
-        .max(corners[2].distance_squared(corners[0]));
-    if longest > 1e-14 {
-        area(corners) * 2.0 / longest / 0.866
-    } else {
-        0.0
-    }
 }
