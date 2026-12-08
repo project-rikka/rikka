@@ -104,6 +104,7 @@ pub(crate) struct Display {
     identity: Identity,
     modes: Vec<Mode>,
     hdr_capable: bool,
+    built_in: bool,
     auto: OutputConfig,
 }
 
@@ -139,6 +140,7 @@ impl Display {
             },
             modes,
             hdr_capable: head.hdr.is_some(),
+            built_in: head.built_in,
         })
     }
 
@@ -161,6 +163,10 @@ impl Display {
 
     pub(crate) fn id(&self) -> OutputId {
         self.id
+    }
+
+    pub(crate) fn is_built_in(&self) -> bool {
+        self.built_in
     }
 
     fn keys(&self) -> impl Iterator<Item = Key> {

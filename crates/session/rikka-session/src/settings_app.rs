@@ -15,6 +15,7 @@ pub enum Section {
     Replay,
     ColorPicker,
     Displays,
+    NightLight,
     Pointer,
     Keyboard,
     Audio,
@@ -45,7 +46,7 @@ pub enum Link {
 }
 
 impl Section {
-    pub const ALL: [Section; 23] = [
+    pub const ALL: [Section; 24] = [
         Section::Users,
         Section::Appearance,
         Section::Windows,
@@ -56,6 +57,7 @@ impl Section {
         Section::Replay,
         Section::ColorPicker,
         Section::Displays,
+        Section::NightLight,
         Section::Pointer,
         Section::Keyboard,
         Section::Audio,
@@ -84,6 +86,7 @@ impl Section {
             Section::Replay => "replay",
             Section::ColorPicker => "color-picker",
             Section::Displays => "displays",
+            Section::NightLight => "night-light",
             Section::Pointer => "pointer",
             Section::Keyboard => "keyboard",
             Section::Audio => "audio",

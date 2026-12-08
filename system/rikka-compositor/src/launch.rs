@@ -23,6 +23,7 @@ use crate::cursor::Cursor;
 use crate::error::{Error, Result};
 use crate::input::{Bindings, Input, PERSON_SEAT, PointerRules, compile_keymap};
 use crate::logging::Journal;
+use crate::night_light::NightLight;
 use crate::outputs::{FALLBACK_REFRESH, Outputs};
 use crate::policy::Policy;
 use crate::render::{FrameScheduler, Resting, Scenes, Throttle, TimelineWatch};
@@ -173,6 +174,7 @@ impl Launch {
         let mut session =
             Session::new(&reactor, profile, standing, desktop).map_err(Error::EventLoop)?;
         install_protocols(&display, profile);
+        let night_light = NightLight::new(&reactor, &mut session.seam, session.standing.is_login());
         let mut settings = SessionSettings::start(session.seam.seam(), profile, &session.standing);
         let policy = settings
             .as_mut()
@@ -250,6 +252,7 @@ impl Launch {
             policy,
             settings,
             session,
+            night_light,
             x11: X11::default(),
         };
         switcher_ctx!(compositor).seat_up();
@@ -257,6 +260,8 @@ impl Launch {
         reactor.each_turn(Compositor::each_turn);
         reactor.after_each(Compositor::settle);
         compositor.displays_detected();
+        compositor.follow_screen_keyboard();
+        compositor.start_night_light();
         let name = compositor.socket_name().to_owned();
         compositor
             .session

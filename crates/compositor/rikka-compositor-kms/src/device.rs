@@ -22,6 +22,7 @@ use crate::error::{Error, Result};
 use crate::event::KmsEvent;
 use crate::frame_commit::{FrameCommit, Modeset, PlaneScanout, PlaneUpdate};
 use crate::framebuffer::{Framebuffer, Origin};
+use crate::gamma::GammaRamp;
 use crate::gpu::Gpu;
 use crate::hdr::Signal;
 use crate::ids::CrtcId;
@@ -274,6 +275,29 @@ impl Device {
         self.committer.send(Command::Vrr {
             crtc: output.crtc,
             enabled,
+        })
+    }
+
+    pub fn set_gamma(&self, output: &Output, ramp: Option<&GammaRamp>) -> Result<()> {
+        let lut = match ramp {
+            None => None,
+            Some(ramp) => {
+                let expected = output
+                    .gamma_size
+                    .ok_or_else(|| Error::GammaUnsupported(output.name.clone()))?;
+                if ramp.len() != expected as usize {
+                    return Err(Error::GammaSize {
+                        output: output.name.clone(),
+                        expected,
+                        given: ramp.len(),
+                    });
+                }
+                Some(Blob::gamma(&self.fd, ramp).map_err(Error::Blob)?)
+            }
+        };
+        self.committer.send(Command::Gamma {
+            crtc: output.crtc,
+            lut,
         })
     }
 
@@ -649,6 +673,9 @@ impl Device {
                 .clone(),
             cursor_plane: assignment.planes.cursor.is_some(),
             async_flips: self.resources.caps.async_flips,
+            gamma_size: self.resources.crtc_props[assignment.crtc_index]
+                .gamma
+                .map(|lut| lut.size),
         })
     }
 }

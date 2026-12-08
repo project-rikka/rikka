@@ -47,6 +47,14 @@ pub enum Error {
     UnknownOutput(String),
     #[error("{0} cannot signal PQ HDR")]
     HdrUnsupported(String),
+    #[error("{0} has no gamma lookup table")]
+    GammaUnsupported(String),
+    #[error("{output} takes a gamma ramp of {expected} entries, not {given}")]
+    GammaSize {
+        output: String,
+        expected: u32,
+        given: usize,
+    },
     #[error("no format and modifier shared by display and renderer")]
     NoScanoutFormat,
     #[error("unknown fourcc {0:#010x}")]

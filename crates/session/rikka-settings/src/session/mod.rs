@@ -10,6 +10,7 @@ pub mod language;
 pub mod lock;
 pub mod media_keys;
 pub mod network;
+pub mod night_light;
 pub mod notifications;
 pub mod pointer;
 pub mod power;
@@ -34,6 +35,7 @@ pub fn catalog() -> Catalog {
         lock::schema(),
         media_keys::schema(),
         network::schema(),
+        night_light::schema(),
         notifications::schema(),
         pointer::schema(),
         power::schema(),

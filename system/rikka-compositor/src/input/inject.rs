@@ -1,7 +1,9 @@
 use rikka_compositor_geometry::Point;
+use rikka_compositor_input::Switch;
 use rikka_compositor_seat::InputDevice;
 use rikka_compositor_types::Press;
 
+use super::chassis::SwitchSource;
 use super::pending::{AbsoluteSource, PendingEvent, Spot, Touched};
 use crate::render::monotonic;
 use crate::state::Compositor;
@@ -16,6 +18,8 @@ pub enum Injected {
     TouchDown { slot: u32, x: f64, y: f64 },
     TouchUp { slot: u32 },
     TouchFrame,
+    Lid { closed: bool },
+    TabletMode { on: bool },
 }
 
 fn press(pressed: bool) -> Press {
@@ -62,6 +66,16 @@ impl Compositor {
             Injected::TouchFrame => PendingEvent::Touch {
                 touched: Touched::Frame,
                 time,
+            },
+            Injected::Lid { closed } => PendingEvent::Switch {
+                source: SwitchSource::Injected,
+                switch: Switch::Lid,
+                on: closed,
+            },
+            Injected::TabletMode { on } => PendingEvent::Switch {
+                source: SwitchSource::Injected,
+                switch: Switch::TabletMode,
+                on,
             },
         };
         self.input.pending.push(event);

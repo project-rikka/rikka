@@ -5,6 +5,7 @@ mod desktop;
 mod frames;
 mod hardware_keys;
 mod input;
+mod night_light;
 mod output_capture;
 mod sandbox;
 mod selection;

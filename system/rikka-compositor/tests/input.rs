@@ -5,13 +5,14 @@ use std::time::Duration;
 
 use rikka_compositor::{Extent, Injected};
 use rikka_seam::Request;
-use rikka_session::workspaces;
+use rikka_session::{screen_keyboard, workspaces};
 use rikka_wayland::{Host, Serial, SerialKind};
 use rikka_wayland_client::wl_surface::WlSurface;
 use rikka_wayland_client::zwlr_layer_shell_v1::Layer as Level;
 use rikka_wayland_client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity as Keys, ZwlrLayerSurfaceV1,
 };
+use rikka_wayland_client::zwp_text_input_manager_v3;
 use x11rb::connection::Connection as _;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
@@ -24,6 +25,7 @@ use rikka_test_property::{Property, Source, StateMachine};
 use crate::common::client::Client;
 use crate::common::input::{A, PRESSED, Q, RELEASED, SUPER};
 use crate::common::shell::{Devices, Toplevel};
+use crate::common::shortcuts::Announced;
 use crate::common::{BTN_LEFT, Harness, mapped, shows, tile};
 
 const EXTENT: Extent = Extent {
@@ -540,4 +542,60 @@ fn click_reaches_x11_menu_opened_during_press() {
     let press = next_x11_press(&x11);
     assert_eq!(press.event, menu);
     assert_eq!((press.root_x, press.root_y), inside);
+}
+
+#[test]
+fn screen_keyboard_is_wanted_for_text_fields_in_tablet_mode() {
+    let harness = Harness::headless(EXTENT);
+    let mut client = harness.client();
+    let devices = client.devices();
+    let field = mapped(&mut client, 1, (60, 60), GREEN);
+    let field_id = field.surface.id();
+    client.until("keyboard focus on the field", |recorded| {
+        recorded.shell.keyboard_on == Some(field_id)
+    });
+    let manager: zwp_text_input_manager_v3::ZwpTextInputManagerV3 = client.global(1);
+    let text_input = manager.get_text_input(&devices.seat);
+    client.roundtrip();
+
+    let (mut announced, wanted): (Announced, bool) =
+        Announced::subscribe(screen_keyboard::PROTOCOL.method(screen_keyboard::WANTED));
+    assert!(!wanted);
+    text_input.enable();
+    text_input.commit();
+    client.roundtrip();
+    harness.inject(&[Injected::TabletMode { on: true }]);
+    announced.until(
+        screen_keyboard::CAPABILITY,
+        screen_keyboard::CHANGED,
+        "the keyboard wanted for a field in tablet mode",
+        |wanted: &bool| *wanted,
+    );
+
+    text_input.disable();
+    text_input.commit();
+    client.roundtrip();
+    announced.until(
+        screen_keyboard::CAPABILITY,
+        screen_keyboard::CHANGED,
+        "the keyboard unwanted once the field lets go",
+        |wanted: &bool| !*wanted,
+    );
+
+    text_input.enable();
+    text_input.commit();
+    client.roundtrip();
+    announced.until(
+        screen_keyboard::CAPABILITY,
+        screen_keyboard::CHANGED,
+        "the keyboard wanted again",
+        |wanted: &bool| *wanted,
+    );
+    harness.inject(&[Injected::TabletMode { on: false }]);
+    announced.until(
+        screen_keyboard::CAPABILITY,
+        screen_keyboard::CHANGED,
+        "the keyboard unwanted out of tablet mode",
+        |wanted: &bool| !*wanted,
+    );
 }

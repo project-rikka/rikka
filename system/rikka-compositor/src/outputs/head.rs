@@ -35,4 +35,5 @@ pub(crate) struct Head {
     pub(crate) modes: Vec<Mode>,
     pub(crate) scale: f64,
     pub(crate) hdr: Option<HdrDisplay>,
+    pub(crate) built_in: bool,
 }

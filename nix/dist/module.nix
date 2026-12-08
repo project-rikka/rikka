@@ -239,6 +239,10 @@ in
             isAllowed = true;
             isSystem = true;
           };
+          appConfig.rikka-compositor = {
+            isAllowed = true;
+            isSystem = true;
+          };
         };
         networking.networkmanager.plugins = lib.mkIf config.networking.networkmanager.enable [
           pkgs.networkmanager-openvpn

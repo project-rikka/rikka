@@ -21,6 +21,9 @@ pub enum KmsEvent {
     CursorRejected {
         crtc: CrtcId,
     },
+    GammaRejected {
+        crtc: CrtcId,
+    },
     Lost {
         crtc: CrtcId,
     },

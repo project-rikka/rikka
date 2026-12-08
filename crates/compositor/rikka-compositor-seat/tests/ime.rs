@@ -114,17 +114,31 @@ fn text_input_exchanges_with_input_method() {
         ]
     ));
     server.expect("Caret { seat: SeatId");
-    let cleared = server.call(|state| {
-        matches!(
+    let (cleared, entries) = server.call(|state| {
+        let cleared = matches!(
             state
                 .events
                 .iter()
                 .rev()
                 .find(|event| matches!(event, SeatEvent::Caret { .. })),
             Some(SeatEvent::Caret { caret: None, .. })
-        )
+        );
+        let entries: Vec<bool> = state
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                SeatEvent::TextEntry { active, .. } => Some(*active),
+                _ => None,
+            })
+            .collect();
+        (cleared, entries)
     });
     assert!(cleared);
+    assert_eq!(
+        entries,
+        [true, false],
+        "a field is entered once and left once"
+    );
 }
 
 #[test]

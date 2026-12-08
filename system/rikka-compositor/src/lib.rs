@@ -12,6 +12,7 @@ mod glass;
 mod input;
 mod launch;
 mod logging;
+mod night_light;
 mod outputs;
 mod policy;
 mod programs;

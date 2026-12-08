@@ -21,6 +21,7 @@ pub struct Output {
     pub(crate) scanout_formats: FormatSet,
     pub(crate) cursor_plane: bool,
     pub(crate) async_flips: bool,
+    pub(crate) gamma_size: Option<u32>,
 }
 
 impl Output {
@@ -74,5 +75,9 @@ impl Output {
 
     pub fn async_flips(&self) -> bool {
         self.async_flips
+    }
+
+    pub fn gamma_size(&self) -> Option<u32> {
+        self.gamma_size
     }
 }

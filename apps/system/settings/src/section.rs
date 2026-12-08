@@ -59,6 +59,7 @@ const fn about(section: Section) -> About {
             MaterialSymbol::DESKTOP_WINDOWS,
             Needs::Nothing,
         ),
+        Section::NightLight => (Group::Devices, MaterialSymbol::NIGHTLIGHT, Needs::Nothing),
         Section::Pointer => (Group::Devices, MaterialSymbol::MOUSE, Needs::Nothing),
         Section::Keyboard => (Group::Devices, MaterialSymbol::KEYBOARD, Needs::Draft),
         Section::Audio => (Group::Devices, MaterialSymbol::VOLUME_UP, Needs::Nothing),

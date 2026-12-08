@@ -59,6 +59,48 @@ fn bradford_adapts_d65_to_d50() {
 }
 
 #[test]
+fn planckian_locus_matches_the_cie_tables() {
+    let table = [
+        (2856.0, 0.4476, 0.4074),
+        (4000.0, 0.3805, 0.3768),
+        (6500.0, 0.3135, 0.3237),
+        (10_000.0, 0.2807, 0.2884),
+    ];
+    for (kelvin, x, y) in table {
+        let white = Chromaticity::planckian(kelvin);
+        assert!(
+            (white.x - x).abs() <= 1.0e-3 && (white.y - y).abs() <= 1.0e-3,
+            "{kelvin} K is ({}, {}), not ({x}, {y})",
+            white.x,
+            white.y
+        );
+    }
+}
+
+#[test]
+fn white_gains_keep_the_own_white_and_warm_a_low_temperature() {
+    let own = Primaries::SRGB.white_gains(Chromaticity::D65).unwrap();
+    assert!(
+        own.iter().all(|gain| (gain - 1.0).abs() < 1.0e-9),
+        "{own:?}"
+    );
+
+    let [red, green, blue] = Primaries::SRGB
+        .white_gains(Chromaticity::planckian(2700.0))
+        .unwrap();
+    assert!((red - 1.0).abs() < 1.0e-9);
+    assert!(blue < green && green < red, "{red} {green} {blue}");
+
+    let deepest = Primaries::SRGB
+        .white_gains(Chromaticity::planckian(1000.0))
+        .unwrap();
+    assert!(
+        deepest.iter().all(|gain| (0.0..=1.0).contains(gain)),
+        "{deepest:?}"
+    );
+}
+
+#[test]
 fn degenerate_primaries_are_invalid() {
     let collinear = Primaries::new(
         Chromaticity::new(0.2, 0.2),

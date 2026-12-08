@@ -110,4 +110,14 @@ impl Primaries {
     pub fn luminance_coefficients(&self) -> Option<[f64; 3]> {
         Some(self.to_xyz()?.rows()[1])
     }
+
+    pub fn white_gains(&self, white: Chromaticity) -> Option<[f64; 3]> {
+        let rgb = self
+            .to_xyz()?
+            .inverse()?
+            .apply(white.to_xyz())
+            .map(|channel| channel.max(0.0));
+        let brightest = rgb.into_iter().fold(0.0, f64::max);
+        (brightest > 0.0).then(|| rgb.map(|channel| channel / brightest))
+    }
 }

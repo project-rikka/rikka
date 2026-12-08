@@ -59,6 +59,10 @@ pub enum SeatEvent {
         seat: SeatId,
         caret: Option<Caret>,
     },
+    TextEntry {
+        seat: SeatId,
+        active: bool,
+    },
     InputPanel {
         seat: SeatId,
         surface: SurfaceId,

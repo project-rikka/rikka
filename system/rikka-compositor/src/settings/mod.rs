@@ -4,6 +4,7 @@ mod displays;
 mod ime;
 mod keybindings;
 mod network;
+mod night_light;
 mod pointer;
 mod service;
 mod session;

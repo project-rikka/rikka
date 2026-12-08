@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use rikka_compositor_desktop::{Target, Under, WindowId};
 use rikka_compositor_geometry::{Logical, Point};
+use rikka_compositor_input::Switch;
 use rikka_compositor_protocols::zwlr_layer_surface_v1::KeyboardInteractivity;
 use rikka_compositor_seat::{
     Axis, Button, Focus, Key, KeySource, KeyboardGrab, Motion, RelativeMotion,
@@ -9,6 +10,7 @@ use rikka_compositor_seat::{
 use rikka_compositor_surface::SurfaceId;
 use rikka_compositor_types::Press;
 
+use super::chassis::Posture;
 use super::pending::{Moved, PendingEvent};
 use crate::context::{InputCtx, InputRef, input_ctx, input_ref, parts, person, windows_ref};
 use crate::context::{WindowsCtx, switcher_ctx, windows_ctx};
@@ -18,9 +20,20 @@ use crate::windows::around;
 impl Compositor {
     pub(crate) fn dispatch_pending_input(&mut self) {
         let pending = self.input.pending.take();
-        if !pending.is_empty() {
+        let closes_lid = |event: &PendingEvent| {
+            matches!(
+                event,
+                PendingEvent::Switch {
+                    switch: Switch::Lid,
+                    on: true,
+                    ..
+                }
+            )
+        };
+        if pending.iter().any(|event| !closes_lid(event)) {
             input_ctx!(self).person_active();
         }
+        let posture = self.input.chassis.posture();
         for event in pending {
             match event {
                 PendingEvent::Key {
@@ -71,10 +84,31 @@ impl Compositor {
                     time,
                 } => switcher_ctx!(self).handle_pad_input(device, input, (group, mode), time),
                 PendingEvent::Added(device) => switcher_ctx!(self).tablet_added(&device),
-                PendingEvent::Removed(device) => switcher_ctx!(self).tablet_removed(device),
+                PendingEvent::Removed(device) => {
+                    self.input.chassis.forget(device);
+                    switcher_ctx!(self).tablet_removed(device);
+                }
+                PendingEvent::Switch { source, switch, on } => {
+                    self.input.chassis.switched(source, switch, on);
+                }
             }
         }
+        self.follow_posture(posture);
         input_ctx!(self).show_lock_leds();
+    }
+
+    fn follow_posture(&mut self, before: Posture) {
+        let now = self.input.chassis.posture();
+        if now.tablet_mode != before.tablet_mode {
+            tracing::info!("tablet mode {}", if now.tablet_mode { "on" } else { "off" });
+            self.session
+                .screen_keyboard
+                .set_tablet_mode(now.tablet_mode);
+        }
+        if now.lid_closed != before.lid_closed {
+            tracing::info!("lid {}", if now.lid_closed { "closed" } else { "opened" });
+            self.displays_resized();
+        }
     }
 
     fn pointer_moved(

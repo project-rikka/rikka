@@ -20,6 +20,7 @@ use crate::keyring::{self, Keyring};
 use crate::language::{self, Language};
 use crate::lock::{self, Lock};
 use crate::network::{self, Network};
+use crate::night_light::{self, NightLight};
 use crate::notifications::{self, Notifications};
 use crate::page::Page;
 use crate::pending::{Pending, panel};
@@ -52,6 +53,7 @@ pub(crate) struct Settings {
     replay: Replay,
     color_picker: ColorPicker,
     displays: Displays,
+    night_light: NightLight,
     pointer: Pointer,
     #[state]
     keyboard: Keyboard,
@@ -97,6 +99,7 @@ impl Settings {
             replay: Replay::new(),
             color_picker: ColorPicker::new(),
             displays: Displays::new(),
+            night_light: NightLight::new(),
             pointer: Pointer::new(),
             keyboard: Keyboard::new(),
             audio: Audio::new(),
@@ -234,6 +237,7 @@ impl Settings {
             Section::Replay => &mut self.replay,
             Section::ColorPicker => &mut self.color_picker,
             Section::Displays => &mut self.displays,
+            Section::NightLight => &mut self.night_light,
             Section::Pointer => &mut self.pointer,
             Section::Keyboard => &mut self.keyboard,
             Section::Audio => &mut self.audio,
@@ -334,6 +338,7 @@ fn body(settings: &Settings) -> impl View {
                 Section::Replay => replay::view(&settings.replay),
                 Section::ColorPicker => color_picker::view(&settings.color_picker),
                 Section::Displays => displays::view(&settings.displays),
+                Section::NightLight => night_light::view(&settings.night_light),
                 Section::Pointer => pointer::view(&settings.pointer),
                 Section::Keyboard => keyboard::view(&settings.keyboard, pending),
                 Section::Audio => component(|settings: &Settings| &settings.audio, audio::view),

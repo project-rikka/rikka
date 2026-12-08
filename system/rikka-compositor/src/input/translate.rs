@@ -2,6 +2,7 @@ use rikka_compositor_input::{InputEvent, ScrollAxis};
 use rikka_compositor_seat::{Axis, AxisMotion};
 use rikka_compositor_types::AxisSource;
 
+use super::chassis::SwitchSource;
 use super::pending::{Pending, PendingEvent};
 use super::rules::PointerRules;
 use super::touch;
@@ -82,6 +83,13 @@ pub(crate) fn translate(
             pending.forget_device(*device);
             Some(PendingEvent::Removed(*device))
         }
+        InputEvent::Switch {
+            device, switch, on, ..
+        } => Some(PendingEvent::Switch {
+            source: SwitchSource::Device(*device),
+            switch: *switch,
+            on: *on,
+        }),
         event => touch::pending_event(event),
     }
 }

@@ -66,5 +66,11 @@ pub(crate) trait Backend: Any {
 
     fn wake_displays(&mut self, _parts: &mut Parts<'_>) {}
 
+    fn warm(&mut self, _kelvin: f64) {}
+
+    fn warms(&self, _output: OutputId) -> bool {
+        false
+    }
+
     fn interacted(&mut self) {}
 }

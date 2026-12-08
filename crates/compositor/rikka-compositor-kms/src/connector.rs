@@ -16,6 +16,7 @@ pub struct Connector {
     vrr_capable: bool,
     max_bpc: Option<(u64, u64)>,
     non_desktop: bool,
+    built_in: bool,
     pub(crate) current_crtc: Option<crtc::Handle>,
     pub(crate) reachable_crtcs: Vec<crtc::Handle>,
     pub(crate) props: ConnectorProps,
@@ -65,6 +66,12 @@ impl Connector {
             vrr_capable: properties.raw("vrr_capable") == Some(1),
             max_bpc: properties.range("max bpc"),
             non_desktop: properties.raw("non-desktop") == Some(1),
+            built_in: matches!(
+                info.interface(),
+                connector::Interface::EmbeddedDisplayPort
+                    | connector::Interface::LVDS
+                    | connector::Interface::DSI
+            ),
             current_crtc,
             reachable_crtcs,
             props,
@@ -121,6 +128,10 @@ impl Connector {
 
     pub fn non_desktop(&self) -> bool {
         self.non_desktop
+    }
+
+    pub fn is_built_in(&self) -> bool {
+        self.built_in
     }
 
     pub fn signals_pq(&self) -> bool {

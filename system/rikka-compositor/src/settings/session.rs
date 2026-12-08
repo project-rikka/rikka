@@ -6,10 +6,12 @@ use rikka_session::profile::Profile;
 use rikka_session::shortcuts;
 use rikka_settings::seam::{CAPABILITY, Changed, Settings, SettingsService, protocol};
 use rikka_settings::session::lock;
+use rikka_settings::session::night_light::{LOCATION, Place};
 use rikka_settings::{Layers, Schema};
 use rikka_theme::Palette;
 
 use crate::input::{KeyAction, PointerRules};
+use crate::night_light::Preferences;
 use crate::outputs::OutputConfig;
 use crate::policy::{CaptionLook, Glass, WindowRules};
 use crate::session::SessionKind;
@@ -18,7 +20,9 @@ use crate::state::Compositor;
 use super::appearance::GlassStyle;
 use super::displays::Display;
 use super::service::HostedSettings;
-use super::{animation, appearance, displays, ime, keybindings, network, pointer, windows};
+use super::{
+    animation, appearance, displays, ime, keybindings, network, night_light, pointer, windows,
+};
 
 pub(crate) struct SessionSettings {
     client: SeamClient,
@@ -32,6 +36,7 @@ pub(crate) struct SessionSettings {
     displays: Settings,
     network: Settings,
     ime: Settings,
+    night_light: Settings,
     appearance: Settings,
     glazier: GlassStyle,
 }
@@ -45,6 +50,7 @@ struct Domains {
     displays: Settings,
     network: Settings,
     ime: Settings,
+    night_light: Settings,
 }
 
 impl SessionSettings {
@@ -82,6 +88,7 @@ impl SessionSettings {
             displays: domains.displays,
             network: domains.network,
             ime: domains.ime,
+            night_light: domains.night_light,
             appearance,
             glazier: GlassStyle::default(),
         };
@@ -101,6 +108,22 @@ impl SessionSettings {
 
     pub(crate) fn keymap(&self) -> Keymap {
         ime::keymap(&self.ime)
+    }
+
+    pub(crate) fn screen_keyboard_in_tablet_mode(&self) -> bool {
+        ime::screen_keyboard_in_tablet_mode(&self.ime)
+    }
+
+    pub(crate) fn night_light(&self) -> Preferences {
+        night_light::preferences(&self.night_light)
+    }
+
+    pub(crate) fn remember_night_light_place(&self, place: Place) {
+        self.client.notify(protocol::set(
+            night_light::DOMAIN,
+            LOCATION,
+            place.to_string(),
+        ));
     }
 
     pub(crate) fn animations_enabled(&self) -> bool {
@@ -215,6 +238,7 @@ impl SessionSettings {
                 pointer::DOMAIN => rebuilt(&mut rebuild.pointer, &mut self.pointer),
                 displays::DOMAIN => rebuilt(&mut rebuild.displays, &mut self.displays),
                 ime::DOMAIN => rebuilt(&mut rebuild.policy, &mut self.ime),
+                night_light::DOMAIN => rebuilt(&mut rebuild.night_light, &mut self.night_light),
                 appearance::DOMAIN => rebuilt(&mut rebuild.policy, &mut self.appearance),
                 network::DOMAIN => &mut self.network,
                 _ => continue,
@@ -231,6 +255,7 @@ impl SessionSettings {
         rebuild.pointer |= reread(&mut self.pointer);
         rebuild.displays |= reread(&mut self.displays);
         rebuild.policy |= reread(&mut self.ime);
+        rebuild.night_light |= reread(&mut self.night_light);
         rebuild.policy |= reread(&mut self.appearance);
         reread(&mut self.network);
     }
@@ -243,7 +268,8 @@ fn domains(layers: &Layers) -> rikka_settings::Result<Domains> {
         .with_schema(windows::schema())?
         .with_schema(pointer::schema())?
         .with_schema(network::schema())?
-        .with_schema(ime::schema())?;
+        .with_schema(ime::schema())?
+        .with_schema(night_light::schema())?;
     Ok(Domains {
         service,
         input: Settings::local_with_layers(keybindings::schema(), layers.clone())?,
@@ -253,6 +279,7 @@ fn domains(layers: &Layers) -> rikka_settings::Result<Domains> {
         displays: Settings::local_with_layers(displays::schema(&[]), layers.clone())?,
         network: Settings::local_with_layers(network::schema(), layers.clone())?,
         ime: Settings::local_with_layers(ime::schema(), layers.clone())?,
+        night_light: Settings::local_with_layers(night_light::schema(), layers.clone())?,
     })
 }
 
@@ -275,6 +302,7 @@ pub(crate) struct Rebuild {
     pub(crate) policy: bool,
     pub(crate) pointer: bool,
     pub(crate) displays: bool,
+    pub(crate) night_light: bool,
 }
 
 impl std::fmt::Debug for SessionSettings {

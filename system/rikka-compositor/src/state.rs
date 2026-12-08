@@ -20,6 +20,7 @@ use crate::context::{
 use crate::cursor::Cursor;
 use crate::error::{Error, Result};
 use crate::input::Input;
+use crate::night_light::NightLight;
 use crate::outputs::Outputs;
 use crate::policy::Policy;
 use crate::render::{FrameScheduler, FrameTargets, Resting, Scenes, Snapshot, Throttle};
@@ -63,6 +64,7 @@ pub struct Compositor {
     pub(crate) switcher: Switcher,
     pub(crate) settings: Option<SessionSettings>,
     pub(crate) session: Session,
+    pub(crate) night_light: NightLight,
     pub(crate) x11: X11,
 }
 

@@ -4,6 +4,7 @@ mod activity;
 mod bindings;
 mod caption;
 mod caption_touch;
+mod chassis;
 mod deliver;
 mod gesture;
 mod grabs;
@@ -47,6 +48,7 @@ pub(crate) use seats::PERSON_SEAT;
 
 use crate::caret::Carets;
 use crate::settings::SessionSettings;
+use chassis::Chassis;
 pub(crate) use repeat::RepeatTiming;
 use repeat::ShortcutRepeat;
 use tablet::TabletDevices;
@@ -64,6 +66,7 @@ pub(crate) struct Input {
     repeat: Option<ShortcutRepeat>,
     pub(crate) caret: Carets,
     pub(crate) popups: InputPopups,
+    pub(crate) chassis: Chassis,
     leds: Leds,
     tablets: TabletDevices,
     detent: Detent,
@@ -83,11 +86,16 @@ impl Input {
             repeat: None,
             caret: Carets::default(),
             popups: InputPopups::default(),
+            chassis: Chassis::default(),
             leds: Leds::empty(),
             tablets: TabletDevices::default(),
             detent: Detent::default(),
             swiping: Swiping::default(),
         }
+    }
+
+    pub(crate) fn lid_closed(&self) -> bool {
+        self.chassis.posture().lid_closed
     }
 
     pub(crate) fn rules(&self) -> &PointerRules {
