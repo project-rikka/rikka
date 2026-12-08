@@ -157,8 +157,7 @@ impl Color {
 
     #[must_use]
     pub fn contrast_ratio(self, other: Self) -> f32 {
-        let (first, second) = (self.relative_luminance(), other.relative_luminance());
-        (first.max(second) + 0.05) / (first.min(second) + 0.05)
+        crate::srgb::contrast_ratio(self.relative_luminance(), other.relative_luminance())
     }
 }
 

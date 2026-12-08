@@ -3,8 +3,7 @@ use std::time::Duration;
 use rikka_picture::{ComputedImage, SharedGpu, WeakComputedImage};
 use rikka_sync::Mutex;
 
-use crate::painting;
-use crate::scheme::Scheme;
+use crate::painting::Painting;
 
 static PAINTED: Mutex<Painted> = Mutex::new(Painted {
     held: Vec::new(),
@@ -12,50 +11,40 @@ static PAINTED: Mutex<Painted> = Mutex::new(Painted {
 });
 
 struct Painted {
-    held: Vec<(Key, WeakComputedImage)>,
-    refused: Option<Key>,
+    held: Vec<(Painting, WeakComputedImage)>,
+    refused: Option<Painting>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Key {
-    scheme: Scheme,
-    extent: [u32; 2],
-}
-
-pub(crate) fn painted(scheme: Scheme, extent: [u32; 2]) -> Option<ComputedImage> {
-    let key = Key { scheme, extent };
+pub(crate) fn painted(painting: Painting) -> Option<ComputedImage> {
     let mut painted = PAINTED.lock();
     painted.held.retain(|(_, image)| !image.is_dropped());
     if let Some(image) = painted
         .held
         .iter()
-        .find(|(held, _)| *held == key)
+        .find(|(held, _)| *held == painting)
         .and_then(|(_, image)| image.upgrade())
     {
         return Some(image);
     }
-    if painted.refused == Some(key) {
+    if painted.refused == Some(painting) {
         return None;
     }
     let Some(compute) = SharedGpu::compute(Duration::ZERO) else {
         tracing::warn!("the theme wallpaper requires GPU compute");
-        painted.refused = Some(key);
+        painted.refused = Some(painting);
         return None;
     };
-    match painting::paint(&compute, &scheme, extent) {
+    match painting.paint(&compute) {
         Ok(frame) => {
             let image = ComputedImage::new();
             image.show(frame);
-            painted.held.push((key, image.downgrade()));
+            painted.held.push((painting, image.downgrade()));
             Some(image)
         }
         Err(error) => {
-            tracing::warn!(
-                "failed to paint the {}x{} theme wallpaper: {error}",
-                extent[0],
-                extent[1]
-            );
-            painted.refused = Some(key);
+            let [width, height] = painting.extent;
+            tracing::warn!("failed to paint the {width}x{height} theme wallpaper: {error}");
+            painted.refused = Some(painting);
             None
         }
     }

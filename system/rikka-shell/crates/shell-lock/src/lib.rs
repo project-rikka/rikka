@@ -2,6 +2,7 @@ mod backdrop;
 mod feature;
 mod gate;
 mod guard;
+mod inks;
 mod keyring;
 mod report;
 mod service;

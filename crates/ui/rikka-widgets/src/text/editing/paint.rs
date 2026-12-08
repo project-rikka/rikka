@@ -141,7 +141,10 @@ impl Editing {
             ..sheet
         };
         let caret = match ctx.focused() {
-            true => self.caret(state, ctx, &shown, template.size),
+            true => {
+                let color = ctx.animate_curve("caret_color", room.caret, motion::COLOR);
+                self.caret(state, ctx, &shown, template.size, color)
+            }
             false => {
                 state.blink.restart();
                 state.caret = None;
@@ -152,7 +155,8 @@ impl Editing {
         };
         let dropping = self.drop_caret(state, &shown, template.size);
         self.draw_sheet(state, ctx, &sheet, caret, dropping);
-        self.draw_placeholder(state, ctx, &shown, template, room.hint);
+        let hint = ctx.animate_curve("hint", room.hint, motion::COLOR);
+        self.draw_placeholder(state, ctx, &shown, template, hint);
         self.draw_bars(state, ctx, down, across);
         if self.assists() {
             self.draw_completion(state, ctx, &shown, template);
@@ -483,6 +487,7 @@ impl Editing {
         ctx: &mut PaintCtx<'_>,
         shown: &DisplayText<'_>,
         size: f32,
+        color: Color,
     ) -> Option<(Rect, Color)> {
         let at = shown.caret();
         let Some((x, y)) = state.block.caret(shown, &state.rows, at, shown.affinity()) else {
@@ -516,7 +521,7 @@ impl Editing {
             height,
         );
         let alpha = state.blink.alpha(ctx);
-        (alpha > 0.0).then(|| (bar, ctx.theme().palette().accent.scale_alpha(alpha)))
+        (alpha > 0.0).then(|| (bar, color.scale_alpha(alpha)))
     }
 
     fn drop_caret(&self, state: &EditingState, shown: &DisplayText<'_>, size: f32) -> Option<Rect> {
