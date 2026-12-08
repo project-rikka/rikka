@@ -78,6 +78,7 @@ impl Animate {
     }
 
     pub(super) fn install_look(&mut self, look: Arc<Look>) {
+        self.shader.forget_preview();
         self.cast.set_look(LookTrack::new(Arc::clone(&look)));
         self.stage.lock().set_look(look);
         self.sync_shaders();
@@ -106,11 +107,31 @@ impl Animate {
         }
     }
 
+    pub(crate) fn preview_look(&mut self, edit: Option<LookEdit>) {
+        let shown = match edit {
+            None => Arc::clone(self.look()),
+            Some(edit) => {
+                let mut previewed = Look::clone(self.look());
+                if let Err(error) = previewed.apply(self.workbench.library(), edit) {
+                    self.notice = Some(Label::from(error.to_string()));
+                    return;
+                }
+                Arc::new(previewed)
+            }
+        };
+        self.stage.lock().set_look(Arc::clone(&shown));
+        self.sync_shaders_with(&shown);
+    }
+
     pub(super) fn sync_shaders(&mut self) {
         let look = Arc::clone(self.look());
-        for synced in self.workbench.sync(&look) {
+        self.sync_shaders_with(&look);
+    }
+
+    fn sync_shaders_with(&mut self, look: &Arc<Look>) {
+        for synced in self.workbench.sync(look) {
             match synced {
-                Synced::Changed(GraphRef::Material(key)) => self.request_compile(&look, &key),
+                Synced::Changed(GraphRef::Material(key)) => self.request_compile(look, &key),
                 Synced::Renamed { from, to } => self.shaders.lock().rename(&from, &to),
                 Synced::Changed(GraphRef::World | GraphRef::Composite) | Synced::Removed(_) => {}
             }

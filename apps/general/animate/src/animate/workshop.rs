@@ -61,6 +61,10 @@ impl ShaderEditing for Animate {
         self.history.seal();
     }
 
+    fn preview_look(&mut self, edit: Option<LookEdit>) {
+        Animate::preview_look(self, edit);
+    }
+
     fn undo(&mut self) {
         Animate::undo(self);
     }

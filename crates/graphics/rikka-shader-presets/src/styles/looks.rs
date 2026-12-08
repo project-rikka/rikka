@@ -86,21 +86,20 @@ fn rotate(builder: &mut Builder<'_>, at: impl Into<Arg>, angle: impl Into<Arg>) 
     builder.out(node, "value")
 }
 
-fn define_halftone(builder: &mut Builder<'_>) {
+pub(super) fn define_halftone(builder: &mut Builder<'_>) {
     let doc = "A screen of round ink dots: cells size pixels wide on a grid turned by angle radians, each dot covering density of its cell (0 none, 1 touching neighbours), with an antialiased edge. ink is 1 inside a dot.";
-    builder.function(
+    builder.function_once(
         HALFTONE,
-        Function {
-            inputs: vec![
+        Function::new(
+            vec![
                 plane("screen"),
                 number("size").with_default(Constant::scalar(6.0)),
                 number("angle").with_default(Constant::scalar(PI / 4.0)),
                 number("density"),
             ],
-            outputs: vec![number("ink")],
-            doc: doc.to_owned(),
-            body: Default::default(),
-        },
+            vec![number("ink")],
+        )
+        .with_doc(doc),
         |b| {
             let screen = b.function_input("screen");
             let size = b.function_input("size");
@@ -128,21 +127,20 @@ fn define_halftone(builder: &mut Builder<'_>) {
     );
 }
 
-fn define_hatch(builder: &mut Builder<'_>) {
+pub(super) fn define_hatch(builder: &mut Builder<'_>) {
     let doc = "Parallel pen lines: coord turned by angle radians, one line per unit across, each width of the gap between lines thick (0 none, 1 solid) with an antialiased edge of blur units. ink is 1 on a line.";
-    builder.function(
+    builder.function_once(
         HATCH,
-        Function {
-            inputs: vec![
+        Function::new(
+            vec![
                 plane("coord"),
                 number("angle"),
                 number("width"),
                 number("blur").with_default(Constant::scalar(0.08)),
             ],
-            outputs: vec![number("ink")],
-            doc: doc.to_owned(),
-            body: Default::default(),
-        },
+            vec![number("ink")],
+        )
+        .with_doc(doc),
         |b| {
             let coord = b.function_input("coord");
             let angle = b.function_input("angle");
@@ -167,12 +165,18 @@ fn define_hatch(builder: &mut Builder<'_>) {
     );
 }
 
-fn halftone_dots<const N: usize>(builder: &mut Builder<'_>, inputs: [(&str, Arg); N]) -> Wire {
+pub(super) fn halftone_dots<const N: usize>(
+    builder: &mut Builder<'_>,
+    inputs: [(&str, Arg); N],
+) -> Wire {
     let node = builder.call(HALFTONE, inputs);
     builder.out(node, "ink")
 }
 
-fn hatch_lines<const N: usize>(builder: &mut Builder<'_>, inputs: [(&str, Arg); N]) -> Wire {
+pub(super) fn hatch_lines<const N: usize>(
+    builder: &mut Builder<'_>,
+    inputs: [(&str, Arg); N],
+) -> Wire {
     let node = builder.call(HATCH, inputs);
     builder.out(node, "ink")
 }

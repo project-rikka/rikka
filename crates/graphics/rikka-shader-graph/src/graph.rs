@@ -4,7 +4,7 @@ use std::fmt;
 use serde::de::{self, Unexpected, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::node::NodeKind;
+use crate::node::{Hint, NodeKind};
 use crate::parameter::ParameterDecl;
 use crate::types::{Constant, SocketValue, ValueType};
 
@@ -186,6 +186,8 @@ pub struct FunctionPort {
     pub ty: ValueType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<Constant>,
+    #[serde(default, skip_serializing_if = "Hint::is_none")]
+    pub hint: Hint,
 }
 
 impl FunctionPort {
@@ -194,11 +196,17 @@ impl FunctionPort {
             name: name.into(),
             ty,
             default: None,
+            hint: Hint::None,
         }
     }
 
     pub fn with_default(mut self, default: Constant) -> Self {
         self.default = Some(default);
+        self
+    }
+
+    pub fn with_hint(mut self, hint: Hint) -> Self {
+        self.hint = hint;
         self
     }
 }
@@ -211,8 +219,40 @@ pub struct Function {
     pub outputs: Vec<FunctionPort>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub doc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
     #[serde(default)]
     pub body: Body,
+}
+
+impl Function {
+    pub fn new(inputs: Vec<FunctionPort>, outputs: Vec<FunctionPort>) -> Self {
+        Self {
+            inputs,
+            outputs,
+            ..Self::default()
+        }
+    }
+
+    pub fn with_doc(mut self, doc: impl Into<String>) -> Self {
+        self.doc = doc.into();
+        self
+    }
+
+    pub fn with_origin(mut self, origin: impl Into<String>) -> Self {
+        self.origin = Some(origin.into());
+        self
+    }
+
+    pub fn calls(&self) -> impl Iterator<Item = &str> {
+        self.body
+            .nodes
+            .values()
+            .filter_map(|node| match &node.kind {
+                NodeKind::Call(name) => Some(name.as_str()),
+                _ => None,
+            })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

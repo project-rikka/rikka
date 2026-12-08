@@ -1,6 +1,8 @@
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use animate_effects::{Family, Recipe};
 use animate_look::{GraphRef, Look, Name};
 use animate_shader::{Diagnostic, Workbench};
 use rikka_app::prelude::*;
@@ -22,6 +24,24 @@ impl Tab {
     pub const ALL: [Self; 3] = [Self::World, Self::Composite, Self::Material];
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Easy,
+    Nodes,
+}
+
+impl Mode {
+    pub const ALL: [Self; 2] = [Self::Easy, Self::Nodes];
+}
+
+#[derive(Debug)]
+pub(crate) struct Adding {
+    pub(crate) family: Option<Family>,
+    pub(crate) query: TextDocument,
+    pub(crate) previewing: Option<&'static Recipe>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Renaming {
     Material(String),
@@ -40,6 +60,9 @@ struct Drawn {
 #[derive(Debug, Default)]
 pub struct ShaderEditor {
     pub(crate) tab: Tab,
+    pub(crate) mode: Mode,
+    pub(crate) adding: Option<Adding>,
+    pub(crate) unfolded: BTreeSet<(GraphRef, NodeId)>,
     pub(crate) material: Option<String>,
     pub(crate) path: Vec<String>,
     pub(crate) selection: Selection,
@@ -61,6 +84,10 @@ pub struct ShaderEditor {
 impl ShaderEditor {
     pub fn tab(&self) -> Tab {
         self.tab
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
     }
 
     pub fn graph(&self) -> Option<GraphRef> {
@@ -116,6 +143,12 @@ impl ShaderEditor {
         self.menu = None;
         self.problems_open = false;
         self.renaming = None;
+    }
+
+    pub fn forget_preview(&mut self) {
+        if let Some(adding) = self.adding.as_mut() {
+            adding.previewing = None;
+        }
     }
 
     pub(crate) fn field(&self, id: &str, current: &str) -> TextDocument {

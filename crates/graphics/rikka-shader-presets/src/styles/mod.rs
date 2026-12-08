@@ -2,6 +2,7 @@ mod blocks;
 mod endfield;
 mod hybrid;
 mod kit;
+pub mod layers;
 mod looks;
 mod realistic;
 mod toon;

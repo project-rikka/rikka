@@ -56,6 +56,11 @@ impl Slots {
             .flat_map(|slots| slots.iter().map(|(index, slot)| (*index, slot)))
     }
 
+    pub fn using<'a>(&'a self, key: &'a str) -> impl Iterator<Item = (Name, u32, &'a Slot)> {
+        self.iter()
+            .filter(move |(_, _, slot)| slot.material.as_deref() == Some(key))
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (Name, u32, &Slot)> {
         self.figures.iter().flat_map(|(figure, slots)| {
             slots

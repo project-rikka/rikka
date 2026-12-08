@@ -140,6 +140,31 @@ fn missing_scope(scope: &Scope) -> GraphError {
     fail(At::graph(), problem)
 }
 
+fn reachable<'s>(
+    source: &'s Graph,
+    name: &str,
+    open: &mut Vec<&'s str>,
+    order: &mut Vec<&'s str>,
+) -> Result<(), GraphError> {
+    let (known, function) = source
+        .functions
+        .get_key_value(name)
+        .ok_or_else(|| fail(At::graph(), Problem::UnknownFunction(name.to_owned())))?;
+    if order.contains(&known.as_str()) {
+        return Ok(());
+    }
+    if open.contains(&known.as_str()) {
+        return Err(fail(At::graph(), Problem::Recursion(name.to_owned())));
+    }
+    open.push(known);
+    for callee in function.calls() {
+        reachable(source, callee, open, order)?;
+    }
+    open.pop();
+    order.push(known);
+    Ok(())
+}
+
 fn swap<T>(slot: &mut T, value: T) -> T {
     std::mem::replace(slot, value)
 }
@@ -245,6 +270,75 @@ impl Graph {
             },
             (),
         )
+    }
+
+    pub fn absorb(
+        &mut self,
+        library: &Library,
+        source: &Graph,
+        root: &str,
+    ) -> Result<Change<String>, GraphError> {
+        if source.kind != self.kind {
+            return Err(fail(At::graph(), Problem::WrongGraph(source.kind)));
+        }
+        let mut order = Vec::new();
+        reachable(source, root, &mut Vec::new(), &mut order)?;
+        let mut names: BTreeMap<&str, String> = BTreeMap::new();
+        let mut edits = Vec::new();
+        let mut parameters = BTreeSet::new();
+        for name in &order {
+            let mut function = source.functions[*name].clone();
+            for node in function.body.nodes.values_mut() {
+                match &mut node.kind {
+                    NodeKind::Call(callee) => *callee = names[callee.as_str()].clone(),
+                    NodeKind::Parameter(parameter) => {
+                        parameters.insert(parameter.clone());
+                    }
+                    _ => {}
+                }
+            }
+            let chosen = match self.functions.get(*name) {
+                Some(held) if *held == function => (*name).to_owned(),
+                _ => {
+                    let fresh = (1..)
+                        .map(|number| match number {
+                            1 => (*name).to_owned(),
+                            _ => format!("{name} {number}"),
+                        })
+                        .find(|candidate| {
+                            !self.functions.contains_key(candidate)
+                                && !names.values().any(|taken| taken == candidate)
+                        })
+                        .expect("some numbered name is free");
+                    edits.push(Edit::InsertFunction {
+                        name: fresh.clone(),
+                        function,
+                    });
+                    fresh
+                }
+            };
+            names.insert(name, chosen);
+        }
+        for name in parameters {
+            let wanted = source
+                .parameter(&name)
+                .ok_or_else(|| fail(At::graph(), Problem::UnknownParameter(name.clone())))?;
+            match self.parameter(&name) {
+                Some(held) if held.ty() == wanted.ty() => {}
+                Some(_) => {
+                    return Err(fail(
+                        At::graph(),
+                        Problem::Taken(format!("parameter {name}")),
+                    ));
+                }
+                None => edits.push(Edit::InsertParameter {
+                    at: usize::MAX,
+                    parameter: wanted.clone(),
+                }),
+            }
+        }
+        let root = names[root].clone();
+        self.change(library, Edit::Batch(edits), root)
     }
 
     pub fn add_function(

@@ -4,6 +4,7 @@ mod error;
 mod file;
 mod graph_ref;
 mod keys;
+mod layers;
 mod look;
 mod material;
 mod name;
@@ -17,8 +18,11 @@ pub use asset::Asset;
 pub use defaults::{cinematic_composite, cinematic_world, default_composite, default_world};
 pub use error::{Error, Result, ValueError};
 pub use file::LookFile;
-pub use graph_ref::{GraphRef, MAX_MATERIAL_KEY, SocketKey, check_material_key, fresh_name};
+pub use graph_ref::{
+    GraphRef, MAX_MATERIAL_KEY, SocketKey, check_material_key, fresh_name, material_key_text,
+};
 pub use keys::{KeyEdit, Keys, LookGroup, LookKey, Sampled, SlotKey, Target};
+pub use layers::{FIGURE_CHANNEL, FIGURE_LAYER};
 pub use look::{Look, LookEdit};
 pub use material::MaterialValue;
 pub use name::Name;

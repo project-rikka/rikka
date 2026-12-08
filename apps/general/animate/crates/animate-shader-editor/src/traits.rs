@@ -31,6 +31,15 @@ pub struct SlotFigure {
     pub materials: Vec<SlotMaterial>,
 }
 
+impl SlotFigure {
+    pub fn indices(&self) -> Vec<u32> {
+        self.materials
+            .iter()
+            .map(|material| material.index)
+            .collect()
+    }
+}
+
 pub trait ShaderEditing {
     fn shader(&self) -> &ShaderEditor;
     fn shader_mut(&mut self) -> &mut ShaderEditor;
@@ -42,6 +51,7 @@ pub trait ShaderEditing {
         merge: Option<Merge>,
     ) -> Result<(), animate_look::Error>;
     fn seal_look(&mut self);
+    fn preview_look(&mut self, edit: Option<LookEdit>);
     fn undo(&mut self);
     fn redo(&mut self);
     fn can_undo(&self) -> bool;

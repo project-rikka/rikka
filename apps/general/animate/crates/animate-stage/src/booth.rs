@@ -117,6 +117,7 @@ impl Studio {
                 .map_err(StageError::Upload)?;
             let drawing = gpu
                 .drawing(sitting.instance)
+                .layers(crate::render::FIGURE_LAYERS)
                 .light_channels(DEFAULT_LIGHT_CHANNELS | SITTER_CHANNEL);
             match staged.figures.get(&sitting.figure) {
                 Some(figure) => drawing.figure(*figure).draw_into(&mut frame),

@@ -277,6 +277,18 @@ impl<'l> Builder<'l> {
         self.with(NodeKind::Call(function.to_owned()), inputs)
     }
 
+    pub fn function_once(
+        &mut self,
+        name: &str,
+        function: Function,
+        body: impl FnOnce(&mut Self),
+    ) -> &mut Self {
+        match self.graph.function(name) {
+            Some(_) => self,
+            None => self.function(name, function, body),
+        }
+    }
+
     pub fn function(
         &mut self,
         name: &str,

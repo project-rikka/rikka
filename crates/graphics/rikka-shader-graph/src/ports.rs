@@ -252,7 +252,7 @@ pub(crate) fn ports(
                             },
                             PortDefault::Value,
                         ),
-                        hint: Hint::None,
+                        hint: port.hint,
                         many: false,
                     })
                     .collect(),

@@ -44,13 +44,21 @@ impl fmt::Display for GraphRef {
     }
 }
 
+fn key_char(ch: char) -> bool {
+    ch.is_alphanumeric() || matches!(ch, ' ' | '_' | '-' | '.')
+}
+
+#[must_use]
+pub fn material_key_text(text: &str) -> String {
+    let kept: String = text.chars().filter(|ch| key_char(*ch)).collect();
+    kept.trim().to_owned()
+}
+
 pub fn check_material_key(key: &str) -> Result<(), Error> {
     let valid = !key.is_empty()
         && key.chars().count() <= MAX_MATERIAL_KEY
         && key.trim() == key
-        && key
-            .chars()
-            .all(|ch| ch.is_alphanumeric() || matches!(ch, ' ' | '_' | '-' | '.'));
+        && key.chars().all(key_char);
     match valid {
         true => Ok(()),
         false => Err(Error::InvalidKey(key.to_owned())),
