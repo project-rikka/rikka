@@ -1,5 +1,6 @@
 pub mod capture;
 pub mod certificates;
+pub mod devtools;
 pub mod downloads;
 pub mod dropdown;
 pub mod editing;

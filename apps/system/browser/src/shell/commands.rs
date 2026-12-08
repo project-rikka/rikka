@@ -81,6 +81,14 @@ impl Shell {
             Command::Translate => self.toggle_translation(),
             Command::Downloads => self.open_internal(Internal::Downloads),
             Command::Fullscreen => self.toggle_fullscreen(),
+            Command::DevTools
+            | Command::DevToolsPanel(_)
+            | Command::PickElement
+            | Command::ResponsiveDesign => {
+                if let Some(request) = command.devtools_request() {
+                    self.devtools_request(request);
+                }
+            }
         }
     }
 

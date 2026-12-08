@@ -38,6 +38,7 @@ impl Shell {
         self.forget_referrers();
         self.light(active);
         self.show(active, &partners);
+        self.sync_devtools();
         self.wire();
         self.prepare_page(active, &partners);
         self.follow_fullscreen(active);

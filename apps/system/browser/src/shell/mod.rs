@@ -82,6 +82,8 @@ pub(crate) struct Shell {
     pub(crate) overlays: crate::overlays::Overlays,
     #[state]
     pub(crate) claim: crate::default_browser::Claim,
+    #[state]
+    pub(crate) devtools: browser_devtools_ui::Dock,
 }
 
 #[derive(Debug)]
@@ -158,6 +160,7 @@ impl Shell {
             crate::little::mark(&mut browser.edit(), id);
         }
         browser.join(id, sender);
+        let devtools = browser_devtools_ui::Dock::new(browser.devtools().host());
         let mut shell = Shell {
             browser,
             id,
@@ -182,6 +185,7 @@ impl Shell {
             panes: crate::split::Panes::new(),
             overlays: crate::overlays::Overlays::new(),
             claim: crate::default_browser::Claim::new(),
+            devtools,
         };
         match content {
             WindowContent::Blank => shell.open_blank(),
@@ -389,6 +393,7 @@ impl Shell {
 
 impl Drop for Shell {
     fn drop(&mut self) {
+        self.release_devtools(self.wired.keys().copied());
         self.browser.leave(self.id);
     }
 }

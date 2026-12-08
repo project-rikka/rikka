@@ -216,6 +216,16 @@ view-source = "View Page Source"
 translate = "Translate Page"
 show-original = "Show Original"
 fullscreen = "Full Screen"
+devtools = "Toggle Developer Tools"
+pick-element = "Pick Element"
+web-console = "Web Console"
+network = "Network Monitor"
+responsive = "Responsive Design Mode"
+
+[browser.devtools]
+menu = "Web Developer Tools"
+title = "Developer Tools"
+window-title = "Developer Tools — {title}"
 
 [browser.search]
 title = "Search"
@@ -441,6 +451,7 @@ select-all = "Select All"
 delete = "Delete"
 no-suggestions = "No Spelling Suggestions"
 add-to-dictionary = "Add to Dictionary"
+inspect = "Inspect"
 
 [browser.downloads]
 title = "Downloads"

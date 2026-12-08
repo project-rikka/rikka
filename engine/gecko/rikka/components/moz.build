@@ -13,6 +13,7 @@ EXTRA_JS_MODULES += [
     "RikkaCaptureParent.sys.mjs",
     "RikkaCaptureProcessChild.sys.mjs",
     "RikkaCertificates.sys.mjs",
+    "RikkaDevTools.sys.mjs",
     "RikkaDownloads.sys.mjs",
     "RikkaEditing.sys.mjs",
     "RikkaEditingChild.sys.mjs",

@@ -20,7 +20,7 @@ use rikka_gecko_protocol::rikka::editing::{
 };
 use rikka_gecko_protocol::rikka::user_content::{CallFunction, Evaluate};
 use rikka_gecko_protocol::rikka::view::{
-    Download, PrintToPdf, SetZoom, Snapshot as WireSnapshot, SnapshotRegion,
+    BrowserId, Download, PrintToPdf, SetZoom, Snapshot as WireSnapshot, SnapshotRegion,
 };
 use serde_json::{Map, Value};
 
@@ -290,6 +290,10 @@ impl Session {
 
     pub async fn user_agent(&self) -> Result<String> {
         self.core.link.ask(self.core.target(), &GetUserAgent).await
+    }
+
+    pub async fn browser_id(&self) -> Result<u64> {
+        self.core.link.ask(self.core.target(), &BrowserId).await
     }
 
     pub async fn allow_certificate(

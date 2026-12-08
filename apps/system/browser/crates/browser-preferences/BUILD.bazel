@@ -8,6 +8,7 @@ rikka_library(
         "//apps/system/browser:__subpackages__",
     ],
     deps = [
+        "//apps/system/browser/crates/browser-devtools-ui",
         "//apps/system/browser/crates/browser-model",
         "//apps/system/browser/crates/browser-pages",
         "//apps/system/browser/crates/browser-reader",

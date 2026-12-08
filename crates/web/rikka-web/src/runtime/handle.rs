@@ -4,6 +4,7 @@ use futures_channel::mpsc::UnboundedReceiver;
 use rikka_gecko_protocol::Target;
 use rikka_gecko_protocol::rikka::network::Preconnect;
 
+use crate::devtools::DevTools;
 use crate::downloads::Downloads;
 use crate::error::Result;
 use crate::extensions::Extensions;
@@ -41,6 +42,11 @@ impl Runtime {
     #[must_use]
     pub fn storage(&self) -> Storage {
         Storage::new(&self.0.link)
+    }
+
+    #[must_use]
+    pub fn devtools(&self) -> DevTools {
+        DevTools::new(&self.0.link, &self.0.devtools)
     }
 
     #[must_use]

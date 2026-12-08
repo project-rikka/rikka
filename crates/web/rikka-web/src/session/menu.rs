@@ -1,5 +1,7 @@
 use rikka_gecko_protocol::geckoview::content::ContextMenu as WireMenu;
-use rikka_gecko_protocol::rikka::editing::{ContextMenu as RichMenu, Spelling as WireSpelling};
+use rikka_gecko_protocol::rikka::editing::{
+    ContextMenu as RichMenu, NodeReference, Spelling as WireSpelling,
+};
 use rikka_types::Point;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -43,6 +45,7 @@ pub struct ContextMenu {
     pub selection: Option<String>,
     pub editable: bool,
     pub spelling: Option<Spelling>,
+    pub node: Option<NodeReference>,
 }
 
 impl ContextMenu {
@@ -60,6 +63,7 @@ impl ContextMenu {
             selection: None,
             editable: false,
             spelling: None,
+            node: None,
         }
     }
 
@@ -67,6 +71,7 @@ impl ContextMenu {
         ContextMenu {
             selection: menu.selection,
             editable: menu.editable,
+            node: menu.node,
             spelling: menu.spelling.map(
                 |WireSpelling {
                      misspelling,

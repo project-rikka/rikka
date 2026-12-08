@@ -15,6 +15,7 @@ use rikka_gecko_protocol::geckoview::webextension::prompt::{
 };
 use rikka_gecko_protocol::geckoview::webextension::tab::{NewTab, OpenOptionsPage};
 use rikka_gecko_protocol::inbound::RuntimeEvent as Inbound;
+use rikka_gecko_protocol::rikka::devtools::{Closed as DevToolsClosed, Packet as DevToolsPacket};
 use rikka_gecko_protocol::rikka::downloads::{DownloadChanged, DownloadRemoved};
 use rikka_gecko_protocol::rikka::notifications::{CloseNotification, ShowNotification};
 use rikka_gecko_protocol::{CallbackId, EventMessage};
@@ -55,6 +56,8 @@ pub(crate) const LISTENED: &[&str] = &[
     DownloadRemoved::NAME,
     ShowNotification::NAME,
     CloseNotification::NAME,
+    DevToolsPacket::NAME,
+    DevToolsClosed::NAME,
 ];
 
 pub(crate) fn handle_message(core: &Arc<RuntimeCore>, message: &EventMessage) {
@@ -159,6 +162,8 @@ fn dispatch(core: &Arc<RuntimeCore>, event: Inbound, callback: Option<CallbackId
         Inbound::CloseNotification(closed) => {
             send(RuntimeEvent::NotificationWithdrawn(closed.name));
         }
+        Inbound::DevToolsPacket(packet) => core.devtools.deliver(packet.connection, packet.packet),
+        Inbound::DevToolsClosed(closed) => core.devtools.closed(closed.connection),
         _ => core.link.refuse(callback, "unhandled event"),
     }
 }

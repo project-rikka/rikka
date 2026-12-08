@@ -206,6 +206,7 @@ impl Shell {
     fn stopped(&mut self, tab: TabId) {
         self.probe_reader(tab);
         self.capture_state(tab);
+        self.deliver_profile(tab);
     }
 
     fn record(&self, profile: ProfileId, visited: Visited) {

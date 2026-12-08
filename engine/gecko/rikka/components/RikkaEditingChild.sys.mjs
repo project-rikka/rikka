@@ -5,6 +5,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  ContentDOMReference: "resource://gre/modules/ContentDOMReference.sys.mjs",
   InlineSpellChecker: "resource://gre/modules/InlineSpellChecker.sys.mjs",
   SelectionUtils: "resource://gre/modules/SelectionUtils.sys.mjs",
   SpellCheckHelper: "resource://gre/modules/InlineSpellChecker.sys.mjs",
@@ -110,6 +111,7 @@ export class RikkaEditingChild extends JSWindowActorChild {
       linkText: clipped(node.innerText),
       selection,
       editable,
+      node: lazy.ContentDOMReference.get(node),
       spelling: editable ? await this.#spellingAt(event, flags) : null,
     };
   }

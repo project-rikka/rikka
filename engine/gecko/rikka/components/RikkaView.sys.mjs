@@ -15,6 +15,7 @@ const EVENTS = [
   "Rikka:View:SavePdf",
   "Rikka:View:PermitUnload",
   "Rikka:View:Download",
+  "Rikka:View:BrowserId",
 ];
 
 const HTML = "http://www.w3.org/1999/xhtml";
@@ -111,6 +112,9 @@ export const RikkaView = {
               case "Rikka:View:Download":
                 await lazy.saveUri(window, browser, data?.uri);
                 callback?.onSuccess();
+                return;
+              case "Rikka:View:BrowserId":
+                callback?.onSuccess(browser.browserId);
                 return;
             }
           } catch (error) {
