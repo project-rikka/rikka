@@ -11,9 +11,9 @@ use rikka_widgets::node_canvas::{
 
 use crate::actions::{Starter, users};
 use crate::canvas_data::node_id;
-use crate::state::{Renaming, Tab};
+use crate::state::{Mode, Renaming, Tab};
 use crate::traits::{Desk, Workshop};
-use crate::views::{catalog, slots, wording};
+use crate::views::{catalog, slots, stack, wording};
 
 const CANVAS: &str = "animate-shader-canvas";
 const CONTEXT: &str = "animate-shader-context";
@@ -23,6 +23,48 @@ const NAMING: f32 = 160.0;
 const PROBLEMS_WIDTH: f32 = 360.0;
 
 pub fn node_editor(desk: Desk<'_>) -> impl View {
+    let shader = desk.shader();
+    let mode = shader.mode();
+    let body = match mode {
+        Mode::Easy => stack::easy(desk),
+        Mode::Nodes => nodes(desk).any(),
+    };
+    let page = Mode::ALL.iter().position(|each| *each == mode).unwrap_or(0);
+    let notice = shader.notice().map(|notice| {
+        container(
+            row_of([
+                text(notice.to_owned())
+                    .caption()
+                    .color(palette().danger)
+                    .grow(1.0)
+                    .any(),
+                glyph(MaterialSymbol::CLOSE)
+                    .ghost()
+                    .on_press(desk.act(|studio| studio.dismiss_notice()))
+                    .tooltip(tr!("animate.shader.dismiss")),
+            ])
+            .gap(Space::TIGHT)
+            .align_items(Align::Center)
+            .fill_width(),
+        )
+        .padding(Inset::xy(12.0, 4.0))
+        .fill_width()
+    });
+    let parts = vec![
+        header(desk).any(),
+        rule().any(),
+        container(page_stack(page, body).fill())
+            .grow(1.0)
+            .fill_width()
+            .any(),
+        collapsible(notice).fill_width().any(),
+    ];
+    container(column_of(parts).fill())
+        .background(palette().surface)
+        .fill()
+}
+
+fn nodes(desk: Desk<'_>) -> impl View {
     let shader = desk.shader();
     let graph = match shader.graph() {
         Some(_) => motion::swap("graph", canvas_area(desk)),
@@ -50,57 +92,57 @@ pub fn node_editor(desk: Desk<'_>) -> impl View {
         .any(),
         _ => graph,
     };
-    let notice = shader.notice().map(|notice| {
-        container(
-            row_of([
-                text(notice.to_owned())
-                    .caption()
-                    .color(palette().danger)
-                    .grow(1.0)
-                    .any(),
-                glyph(MaterialSymbol::CLOSE)
-                    .ghost()
-                    .on_press(desk.act(|studio| studio.dismiss_notice()))
-                    .tooltip(tr!("animate.shader.dismiss")),
-            ])
-            .gap(Space::TIGHT)
-            .align_items(Align::Center)
-            .fill_width(),
-        )
-        .padding(Inset::xy(12.0, 4.0))
-        .fill_width()
-    });
-    let parts = vec![
-        header(desk).any(),
-        rule().any(),
-        container(body).grow(1.0).fill_width().any(),
-        collapsible(notice).fill_width().any(),
-    ];
-    container(column_of(parts).fill())
-        .background(palette().surface)
-        .fill()
+    container(body).fill()
 }
 
 fn header(desk: Desk<'_>) -> impl View {
     let shader = desk.shader();
     let mut popups = Vec::new();
+    let easy = shader.mode() == Mode::Easy;
     let mut bar = toolbar()
         .padding(Inset::xy(12.0, 6.0))
-        .group(tab_tools(desk).priority(ToolPriority::High));
+        .group(mode_tools(desk).priority(ToolPriority::High).keyed("mode"))
+        .group(tab_tools(desk).priority(ToolPriority::High).keyed("tabs"));
     if shader.tab() == Tab::Material {
-        bar = bar.group(material_tools(desk).priority(ToolPriority::High));
+        bar = bar.group(
+            material_tools(desk)
+                .priority(ToolPriority::High)
+                .keyed("materials"),
+        );
     }
     if let Some(at) = shader.graph() {
         popups.extend(problems_list(desk, &at));
+        if !easy {
+            bar = bar.group(scope_tools(desk).keyed("scope"));
+        }
         bar = bar
-            .group(scope_tools(desk))
             .spacer()
-            .group(history_tools(desk).priority(ToolPriority::Low))
+            .group(history_tools(desk, easy).priority(ToolPriority::Low))
             .group(
                 tool_group([tool_item(problems_chip(desk, &at))]).priority(ToolPriority::Pinned),
             );
     }
     column_of(std::iter::once(bar.any()).chain(popups)).fill_width()
+}
+
+fn mode_tools(desk: Desk<'_>) -> ToolGroup {
+    let mode = desk.shader().mode();
+    let chosen = Mode::ALL.iter().position(|each| *each == mode);
+    let show = desk.act_with(|studio, index: usize| {
+        if let Some(mode) = Mode::ALL.get(index) {
+            studio.set_mode(*mode);
+        }
+    });
+    let modes = segmented(chosen.unwrap_or(0))
+        .segments(Mode::ALL.map(wording::mode))
+        .control_size(ControlSize::Small)
+        .focusless()
+        .on_select(show.clone());
+    tool_group([
+        tool_item(modes).overflow([menu_item(tr!("animate.shader.mode.title"))
+            .icon(MaterialSymbol::TUNE)
+            .choices(Mode::ALL.map(wording::mode), chosen, show)]),
+    ])
 }
 
 fn tab_tools(desk: Desk<'_>) -> ToolGroup {
@@ -300,17 +342,22 @@ fn scope_items(desk: Desk<'_>) -> Vec<MenuItem> {
     items
 }
 
-fn history_tools(desk: Desk<'_>) -> ToolGroup {
-    tool_group([
+fn history_tools(desk: Desk<'_>, easy: bool) -> ToolGroup {
+    let mut tools = vec![
         tool_button(MaterialSymbol::UNDO, tr!("animate.shader.undo"))
             .enabled(desk.can_undo())
             .on_press(desk.act(|studio| studio.travel(true))),
         tool_button(MaterialSymbol::REDO, tr!("animate.shader.redo"))
             .enabled(desk.can_redo())
             .on_press(desk.act(|studio| studio.travel(false))),
-        tool_button(MaterialSymbol::ACCOUNT_TREE, tr!("animate.shader.arrange"))
-            .on_press(desk.act(|studio| studio.arrange())),
-    ])
+    ];
+    if !easy {
+        tools.push(
+            tool_button(MaterialSymbol::ACCOUNT_TREE, tr!("animate.shader.arrange"))
+                .on_press(desk.act(|studio| studio.arrange())),
+        );
+    }
+    tool_group(tools)
 }
 
 fn problems_chip(desk: Desk<'_>, at: &GraphRef) -> Element {

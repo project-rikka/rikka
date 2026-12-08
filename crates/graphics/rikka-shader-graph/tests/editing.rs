@@ -1,5 +1,6 @@
 use rikka_shader_graph::{
-    Builder, Edit, Graph, GraphKind, Input, Layer, NodeKind, Op, PortRef, Problem, Scope,
+    Builder, Constant, Edit, Function, FunctionPort, Graph, GraphKind, Hint, Input, Layer,
+    NodeKind, Op, PortRef, Problem, Scope, ValueType,
 };
 
 use crate::support::library;
@@ -120,6 +121,114 @@ fn graphs_survive_a_json_round_trip() {
     .expect("it serializes");
     let Tagged::Held { graph: held } = serde_json::from_str(&text).expect("a tagged graph parses");
     assert_eq!(held, graph);
+}
+
+const MODES: &[&str] = &["soft", "hard"];
+
+fn grading(library: &rikka_shader_graph::Library, gain: f32) -> Graph {
+    let mut builder = Builder::new(GraphKind::Composite, library);
+    builder.function(
+        "Scale",
+        Function::new(
+            vec![
+                FunctionPort::new("image", ValueType::Image),
+                FunctionPort::new("gain", ValueType::Float).with_default(Constant::scalar(gain)),
+            ],
+            vec![FunctionPort::new("image", ValueType::Image)],
+        ),
+        |b| {
+            let image = b.function_input("image");
+            let gain = b.function_input("gain");
+            let scaled = b.multiply(image, gain);
+            b.function_output("image", scaled);
+        },
+    );
+    builder.function(
+        "Grade",
+        Function::new(
+            vec![
+                FunctionPort::new("image", ValueType::Image),
+                FunctionPort::new("mode", ValueType::Float)
+                    .with_default(Constant::scalar(1.0))
+                    .with_hint(Hint::Options(MODES)),
+            ],
+            vec![FunctionPort::new("image", ValueType::Image)],
+        )
+        .with_origin("grade"),
+        |b| {
+            let image = b.function_input("image");
+            let scaled = b.call("Scale", [("image", image.into())]);
+            let scaled = b.out(scaled, "image");
+            b.function_output("image", scaled);
+        },
+    );
+    let scene = builder.layer(Layer::Image);
+    let graded = builder.call("Grade", [("image", scene.into())]);
+    let graded = builder.out(graded, "image");
+    builder.output([("image", graded.into())]);
+    builder.finish().expect("a valid composite")
+}
+
+#[test]
+fn function_port_hints_and_origins_survive_a_json_round_trip() {
+    let library = library();
+    let graph = grading(&library, 2.0);
+    let text = serde_json::to_string(&graph).expect("it serializes");
+    let back: Graph = serde_json::from_str(&text).expect("it parses");
+    assert_eq!(back, graph);
+    let grade = back.function("Grade").expect("the function survives");
+    assert_eq!(grade.origin.as_deref(), Some("grade"));
+    assert_eq!(grade.inputs[1].hint, Hint::Options(MODES));
+    let call = back
+        .body()
+        .nodes()
+        .iter()
+        .find(|(_, node)| node.kind == NodeKind::Call("Grade".to_owned()))
+        .map(|(id, _)| *id)
+        .expect("the call survives");
+    let ports = back
+        .ports(&library, &Scope::Main, &NodeKind::Call("Grade".to_owned()))
+        .expect("the call has ports");
+    assert_eq!(
+        ports.input("mode").map(|port| port.hint),
+        Some(Hint::Options(MODES))
+    );
+    assert!(back.body().node(call).is_some());
+}
+
+#[test]
+fn absorbing_reuses_identical_helpers_and_renames_clashing_ones() {
+    let library = library();
+    let source = grading(&library, 2.0);
+
+    let mut same = grading(&library, 2.0);
+    let before = same.clone();
+    let change = same
+        .absorb(&library, &source, "Grade")
+        .expect("the function is absorbed");
+    assert_eq!(change.value, "Grade", "identical functions are shared");
+    assert_eq!(same, before);
+
+    let mut clashing = grading(&library, 3.0);
+    let change = clashing
+        .absorb(&library, &source, "Grade")
+        .expect("the function is absorbed");
+    let absorbed = clashing.function(&change.value).expect("it is present");
+    let helper = absorbed.calls().next().expect("it calls its helper");
+    assert_eq!(helper, "Scale 2");
+    assert_eq!(
+        clashing
+            .function(helper)
+            .and_then(|scale| scale.inputs[1].default),
+        Some(Constant::scalar(2.0))
+    );
+
+    let mut material = Graph::new(GraphKind::Material);
+    let refused = material.absorb(&library, &source, "Grade");
+    assert!(matches!(
+        refused.map(|change| change.value),
+        Err(error) if error.problem == Problem::WrongGraph(GraphKind::Composite)
+    ));
 }
 
 #[test]

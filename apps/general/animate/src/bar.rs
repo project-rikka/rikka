@@ -13,7 +13,7 @@ const PICKER_WIDTH: f32 = 200.0;
 const VOLUME_WIDTH: f32 = 96.0;
 const NOTICE_WIDTH: f32 = 320.0;
 const READOUT_HEIGHT: f32 = 28.0;
-const DOCK_TABS: [DockTab; 3] = [DockTab::Timeline, DockTab::Nodes, DockTab::Sound];
+const DOCK_TABS: [DockTab; 3] = [DockTab::Timeline, DockTab::Effects, DockTab::Sound];
 
 pub(crate) fn bar(animate: &Animate) -> impl View {
     let transport = animate.transport();
@@ -212,7 +212,7 @@ fn dock_tools(animate: &Animate) -> ToolGroup {
     let chosen = DOCK_TABS.iter().position(|tab| *tab == dock.tab);
     let labels = [
         tr!("animate.dock.timeline"),
-        tr!("animate.dock.nodes"),
+        tr!("animate.dock.effects"),
         tr!("animate.dock.sound"),
     ];
     let show = |animate: &mut Animate, index: usize| {
@@ -235,7 +235,7 @@ fn dock_tools(animate: &Animate) -> ToolGroup {
             .tool(
                 match dock.tab {
                     DockTab::Sound => MaterialSymbol::SPLITSCREEN,
-                    DockTab::Timeline | DockTab::Nodes => MaterialSymbol::VERTICAL_SPLIT,
+                    DockTab::Timeline | DockTab::Effects => MaterialSymbol::VERTICAL_SPLIT,
                 },
                 wording::split_dock(dock.tab),
                 animate,

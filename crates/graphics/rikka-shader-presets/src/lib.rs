@@ -3,6 +3,8 @@ mod games;
 pub mod import;
 mod styles;
 
+pub use styles::layers;
+
 use rikka_shader_graph::{Error, Graph, Library};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

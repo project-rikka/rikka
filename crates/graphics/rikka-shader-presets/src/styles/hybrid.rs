@@ -5,6 +5,7 @@ use rikka_slang::TextureKind;
 
 use super::blocks;
 use super::kit;
+use super::layers::{Bundle, Control, Source, Wires};
 use super::realistic::{self, Lobes};
 use crate::{Family, Preset};
 
@@ -18,6 +19,38 @@ pub(super) fn presets() -> Vec<Preset> {
     }]
 }
 
+pub const SHADING_CONTROLS: &[Control] = &[
+    Control::unit("stylization", "Stylization", 0.5)
+        .group("stylization")
+        .primary(),
+    Control::unit("stylize_diffuse", "Diffuse share", 1.0).group("stylization"),
+    Control::unit("stylize_specular", "Specular share", 1.0).group("stylization"),
+    Control::unit("stylize_ambient", "Ambient share", 1.0).group("stylization"),
+    Control::unit("band_edge", "Shadow edge", 0.5)
+        .group("cel")
+        .primary(),
+    Control::number("band_softness", "Edge softness", 0.04)
+        .soft(0.0, 0.5)
+        .group("cel")
+        .primary(),
+    Control::color("shade_tint", "Shade tint", [1.0, 1.0, 1.0])
+        .group("cel")
+        .primary(),
+    Control::unit("highlight_edge", "Highlight edge", 0.5).group("cel"),
+    Control::number("highlight_softness", "Highlight softness", 0.05)
+        .soft(0.0, 0.5)
+        .group("cel"),
+    Control::texture("ramp_texture", "Shadow ramp", TextureKind::Ramp).group("cel"),
+    Control::unit("ramp_strength", "Ramp share", 0.0).group("cel"),
+    Control::number("rim_width", "Width (pixels)", 3.0)
+        .soft(0.0, 12.0)
+        .group("rim"),
+    Control::color("rim_color", "Colour", [1.0, 1.0, 1.0]).group("rim"),
+    Control::number("rim_strength", "Strength", 0.0)
+        .soft(0.0, 4.0)
+        .group("rim"),
+];
+
 struct Shares {
     diffuse: Wire,
     specular: Wire,
@@ -25,24 +58,13 @@ struct Shares {
     blend: Wire,
 }
 
-fn shares(builder: &mut Builder<'_>) -> Shares {
+fn shares(builder: &mut Builder<'_>, controls: &Wires) -> Shares {
     builder.frame("Stylization", |b| {
-        let master = b.parameter(
-            kit::unit("stylization", 0.5)
-                .with_group("stylization")
-                .with_label("Stylization"),
-        );
-        let share = |b: &mut Builder<'_>, name: &str, label: &str| {
-            let weight = b.parameter(
-                kit::unit(name, 1.0)
-                    .with_group("stylization")
-                    .with_label(label),
-            );
-            b.multiply(&master, weight)
-        };
-        let diffuse = share(b, "stylize_diffuse", "Diffuse share");
-        let specular = share(b, "stylize_specular", "Specular share");
-        let ambient = share(b, "stylize_ambient", "Ambient share");
+        let master = controls.get("stylization");
+        let mut share = |name: &str| b.multiply(master, controls.get(name));
+        let diffuse = share("stylize_diffuse");
+        let specular = share("stylize_specular");
+        let ambient = share("stylize_ambient");
         let either = kit::maximum(b, &specular, &ambient);
         let blend = kit::maximum(b, &diffuse, either);
         Shares {
@@ -54,65 +76,33 @@ fn shares(builder: &mut Builder<'_>) -> Shares {
     })
 }
 
-struct Shape {
-    shade: Wire,
-    edge: Wire,
-    softness: Wire,
-    highlight_edge: Wire,
-    highlight_softness: Wire,
-    ramp: Wire,
-    ramp_share: Wire,
-}
-
-fn shape(builder: &mut Builder<'_>) -> Shape {
-    builder.frame("Cel shape", |b| Shape {
-        shade: b.parameter(super::shade_color([0.55, 0.55, 0.65])),
-        edge: b.parameter(
-            kit::unit("band_edge", 0.5)
-                .with_group("cel")
-                .with_label("Shadow edge"),
-        ),
-        softness: b.parameter(
-            kit::amount("band_softness", 0.04, 0.0, 0.5)
-                .with_group("cel")
-                .with_label("Edge softness"),
-        ),
-        highlight_edge: b.parameter(
-            kit::unit("highlight_edge", 0.5)
-                .with_group("cel")
-                .with_label("Highlight edge"),
-        ),
-        highlight_softness: b.parameter(
-            kit::amount("highlight_softness", 0.05, 0.0, 0.5)
-                .with_group("cel")
-                .with_label("Highlight softness"),
-        ),
-        ramp: b.parameter(
-            kit::texture("ramp_texture", TextureKind::Ramp)
-                .with_group("cel")
-                .with_label("Shadow ramp"),
-        ),
-        ramp_share: b.parameter(
-            kit::unit("ramp_strength", 0.0)
-                .with_group("cel")
-                .with_label("Ramp share"),
-        ),
-    })
-}
-
 fn hybrid(library: &Library) -> Result<Graph, Error> {
     let mut b = Builder::new(GraphKind::Material, library);
-    blocks::define_cel_band(&mut b);
-    blocks::define_light_rim(&mut b);
+    let controls = Wires::read(&mut b, Source::Parameters, SHADING_CONTROLS);
+    shading(&mut b, &controls).finish(&mut b);
+    b.finish()
+}
+
+pub fn shading(builder: &mut Builder<'_>, controls: &Wires) -> Bundle {
+    let b = builder;
+    blocks::define_cel_band(b);
+    blocks::define_light_rim(b);
     let lobes = Lobes {
         anisotropy: true,
         coat: true,
         fuzz: true,
         ..Lobes::NONE
     };
-    let physical = realistic::openpbr(&mut b, lobes, &realistic::PLAIN);
-    let shares = shares(&mut b);
-    let shape = shape(&mut b);
+    let physical = realistic::openpbr(b, lobes, &realistic::PLAIN);
+    let shares = shares(b, controls);
+    let shade = b.frame("Cel shape", |b| {
+        let imported = b.parameter(super::shade_color([0.55, 0.55, 0.65]));
+        b.multiply(imported, controls.get("shade_tint"))
+    });
+    let edge = controls.get("band_edge");
+    let softness = controls.get("band_softness");
+    let highlight_edge = controls.get("highlight_edge");
+    let highlight_softness = controls.get("highlight_softness");
     let (diffuse_albedo, f0) = b.frame("Diffuse and reflectance", |b| {
         let dielectric = kit::one_minus(b, &physical.metalness);
         let diffuse = b.multiply(&physical.albedo, dielectric);
@@ -134,15 +124,18 @@ fn hybrid(library: &Library) -> Result<Graph, Error> {
             b,
             "npr.ramp",
             "rgb",
-            [("texture", (&shape.ramp).into()), ("u", (&response).into())],
+            [
+                ("texture", controls.get("ramp_texture").into()),
+                ("u", (&response).into()),
+            ],
         );
-        let shade = b.lerp(&shape.shade, ramp, &shape.ramp_share);
+        let shade = b.lerp(&shade, ramp, controls.get("ramp_strength"));
         let tone = blocks::cel_tone(
             b,
             [
                 ("value", response.into()),
-                ("edge", (&shape.edge).into()),
-                ("softness", (&shape.softness).into()),
+                ("edge", edge.into()),
+                ("softness", softness.into()),
                 ("shade", shade.into()),
             ],
         );
@@ -184,18 +177,15 @@ fn hybrid(library: &Library) -> Result<Graph, Error> {
         let spread = b.multiply(alpha2, PI);
         let peak = b.op(Op::Reciprocal, [spread.clone().into()]);
         let normalized = b.multiply(lobe, spread);
-        let half = b.multiply(&shape.highlight_softness, 0.5);
-        let low = b.subtract(&shape.highlight_edge, &half);
-        let high = b.add(&shape.highlight_edge, half);
+        let half = b.multiply(highlight_softness, 0.5);
+        let low = b.subtract(highlight_edge, &half);
+        let high = b.add(highlight_edge, half);
         let crisp = b.smoothstep(low, high, normalized);
         let shadowed = kit::value(
             b,
             "npr.toon_step",
             "value",
-            [
-                ("value", visible.into()),
-                ("feather", (&shape.softness).into()),
-            ],
+            [("value", visible.into()), ("feather", softness.into())],
         );
         let cel_specular = b.multiply(&f0, crisp);
         let cel_specular = b.multiply(cel_specular, peak);
@@ -207,29 +197,14 @@ fn hybrid(library: &Library) -> Result<Graph, Error> {
         b.multiply(lit, radiance)
     });
     let rim = b.frame("Light-side depth rim", |b| {
-        let width = b.parameter(
-            kit::amount("rim_width", 3.0, 0.0, 12.0)
-                .with_group("rim")
-                .with_label("Width (pixels)"),
-        );
-        let color = b.parameter(
-            kit::color("rim_color", [1.0, 1.0, 1.0])
-                .with_group("rim")
-                .with_label("Colour"),
-        );
-        let strength = b.parameter(
-            kit::amount("rim_strength", 0.0, 0.0, 4.0)
-                .with_group("rim")
-                .with_label("Strength"),
-        );
-        let found = blocks::depth_rim(b, normal, width);
+        let found = blocks::depth_rim(b, normal, controls.get("rim_width"));
         blocks::light_rim(
             b,
             [
                 ("rim", found.into()),
                 ("normal", normal.into()),
-                ("color", color.into()),
-                ("strength", strength.into()),
+                ("color", controls.get("rim_color").into()),
+                ("strength", controls.get("rim_strength").into()),
             ],
         )
     });
@@ -259,17 +234,16 @@ fn hybrid(library: &Library) -> Result<Graph, Error> {
         let specular = b.multiply(reflection, &f0);
         b.add(diffuse, specular)
     });
-    let styled = kit::lighting(&mut b, &direct, &ambient);
-    let glow = kit::emission(&mut b, &physical.emission);
-    let styled = kit::add_shader(&mut b, &styled, &glow);
-    let surface = kit::mix_shader(&mut b, &physical.shader, &styled, &shares.blend);
-    let line = super::outline(&mut b, &physical.albedo, 0.0015, [0.2, 0.17, 0.2]);
-    let width = b.multiply(line.width, &shares.blend);
-    b.output([
-        ("surface", surface.into()),
-        ("alpha", physical.alpha.into()),
-        ("outline", line.shader.into()),
-        ("outline_width", width.into()),
-    ]);
-    b.finish()
+    let styled = kit::lighting(b, &direct, &ambient);
+    let glow = kit::emission(b, &physical.emission);
+    let styled = kit::add_shader(b, &styled, &glow);
+    let surface = kit::mix_shader(b, &physical.shader, &styled, &shares.blend);
+    let line = super::outline(b, &physical.albedo, 0.0015, [0.2, 0.17, 0.2]);
+    let outline_width = b.multiply(line.width, &shares.blend);
+    Bundle {
+        surface,
+        alpha: physical.alpha,
+        outline: line.shader,
+        outline_width,
+    }
 }

@@ -144,14 +144,14 @@ struct Pouring {
 pub(crate) enum DockTab {
     #[default]
     Timeline,
-    Nodes,
+    Effects,
     Sound,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DockLayout {
     Tab(DockTab),
-    TimelineBesideNodes,
+    TimelineBesideEffects,
     TimelineOverSound,
 }
 
@@ -168,14 +168,14 @@ impl Dock {
         match (self.split, self.tab) {
             (false, tab) => DockLayout::Tab(tab),
             (true, DockTab::Sound) => DockLayout::TimelineOverSound,
-            (true, DockTab::Timeline | DockTab::Nodes) => DockLayout::TimelineBesideNodes,
+            (true, DockTab::Timeline | DockTab::Effects) => DockLayout::TimelineBesideEffects,
         }
     }
 
-    pub(crate) fn shows_nodes(&self) -> bool {
+    pub(crate) fn shows_effects(&self) -> bool {
         matches!(
             self.layout(),
-            DockLayout::Tab(DockTab::Nodes) | DockLayout::TimelineBesideNodes
+            DockLayout::Tab(DockTab::Effects) | DockLayout::TimelineBesideEffects
         )
     }
 
@@ -940,12 +940,12 @@ impl Animate {
         &self.dock
     }
 
-    pub(crate) fn toggle_node_dock(&mut self) {
-        let shown = self.dock.shows_nodes();
+    pub(crate) fn toggle_effects_dock(&mut self) {
+        let shown = self.dock.shows_effects();
         self.dock.split = false;
         self.dock.tab = match shown {
             true => DockTab::Timeline,
-            false => DockTab::Nodes,
+            false => DockTab::Effects,
         };
         self.sync_speakers();
     }

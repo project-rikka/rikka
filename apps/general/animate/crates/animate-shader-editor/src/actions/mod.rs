@@ -1,5 +1,6 @@
 mod canvas;
 mod slots;
+pub(crate) mod stack;
 pub(crate) mod structure;
 
 pub(crate) use slots::users;
@@ -136,6 +137,7 @@ impl dyn Workshop + '_ {
         {
             return;
         }
+        self.close_adding();
         let shader = self.shader_mut();
         let depth = shader.path.len();
         shader.leave_to(depth);
@@ -143,6 +145,7 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn leave_to(&mut self, depth: usize) {
+        self.close_adding();
         self.shader_mut().leave_to(depth);
     }
 
@@ -176,6 +179,18 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn forget_missing(&mut self) {
+        let look = self.look();
+        let present: Vec<(GraphRef, NodeId)> = self
+            .shader()
+            .unfolded
+            .iter()
+            .filter(|(at, node)| {
+                look.graph(at)
+                    .is_some_and(|graph| graph.body().node(*node).is_some())
+            })
+            .cloned()
+            .collect();
+        self.shader_mut().unfolded = present.into_iter().collect();
         let Some((_, graph)) = self.shown() else {
             return;
         };

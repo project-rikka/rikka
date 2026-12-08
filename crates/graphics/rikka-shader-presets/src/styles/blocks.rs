@@ -25,17 +25,12 @@ fn space(name: &str) -> FunctionPort {
 }
 
 fn function(inputs: Vec<FunctionPort>, outputs: Vec<FunctionPort>, doc: &str) -> Function {
-    Function {
-        inputs,
-        outputs,
-        doc: doc.to_owned(),
-        body: Default::default(),
-    }
+    Function::new(inputs, outputs).with_doc(doc)
 }
 
 pub(super) fn define_cel_band(builder: &mut Builder<'_>) {
     let doc = "Two tones from a light response. value is the response (half Lambert times occlusion and cast shadow, plus any jitter); band is 1 above edge and 0 below, eased over a window softness wide. tone is white on the lit band and shade in shadow, pulled towards terminator within terminator_width of the edge by terminator_strength, so the shadow edge carries a coloured fringe.";
-    builder.function(
+    builder.function_once(
         CEL_BAND,
         function(
             vec![
@@ -93,7 +88,7 @@ pub(super) fn cel_tone<const N: usize>(
 
 pub(super) fn define_brush(builder: &mut Builder<'_>) {
     let doc = "Painterly stroke noise for shading edges: fractal noise read at uv × scale, stretched stretch times along the strokes and turned with the direction of light on screen, so the strokes swing as the light or the camera moves. jitter is (noise - 0.5) × amount, to add to a light response before it is banded.";
-    builder.function(
+    builder.function_once(
         BRUSH,
         function(
             vec![
@@ -152,7 +147,7 @@ pub(super) fn brush<const N: usize>(builder: &mut Builder<'_>, inputs: [(&str, A
 
 pub(super) fn define_lit(builder: &mut Builder<'_>) {
     let doc = "Lights a tone with the light being added: albedo × tone × the light's radiance and falloff ÷ π, the scale of a physically based diffuse surface, so cel parts sit next to physically based ones under one exposure. For Lighting's light input.";
-    builder.function(
+    builder.function_once(
         LIT,
         function(
             vec![space("albedo"), space("tone")],
@@ -181,7 +176,7 @@ pub(super) fn lit(builder: &mut Builder<'_>, albedo: impl Into<Arg>, tone: impl 
 
 pub(super) fn define_light_rim(builder: &mut Builder<'_>) {
     let doc = "A rim that only shows on the side facing the light being added: rim × smoothstep(0, 0.5, N·L) × color × strength × the light's radiance and falloff ÷ π. rim is a mask such as a depth rim.";
-    builder.function(
+    builder.function_once(
         LIGHT_RIM,
         function(
             vec![
@@ -234,7 +229,7 @@ pub(super) fn light_rim<const N: usize>(
 
 pub(super) fn define_ambient(builder: &mut Builder<'_>) {
     let doc = "Ambient light on albedo: the scene's indirect diffuse at normal (along the bent normal, occluded, traced when the frame traces light) blended by flatten towards the even average of the sky above and below times occlusion, the flat ambient of cel looks.";
-    builder.function(
+    builder.function_once(
         AMBIENT,
         function(
             vec![

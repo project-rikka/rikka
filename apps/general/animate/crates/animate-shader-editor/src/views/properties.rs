@@ -84,7 +84,8 @@ fn node_section(
         parts.push(heading(tr!("animate.shader.inputs")));
     }
     for row in rows {
-        parts.push(socket(desk, at, scope, id, row));
+        let label = Label::from(row.port.clone());
+        parts.push(socket(desk, at, scope, id, row, label));
     }
     parts.push(rule().any());
     let removed = scope.clone();
@@ -104,8 +105,14 @@ fn node_section(
     column_of(parts).gap(Space::SNUG).fill_width().any()
 }
 
-fn socket(desk: Desk<'_>, at: &GraphRef, scope: &Scope, id: NodeId, row: SocketRow) -> Element {
-    let label = Label::from(row.port.clone());
+pub(crate) fn socket(
+    desk: Desk<'_>,
+    at: &GraphRef,
+    scope: &Scope,
+    id: NodeId,
+    row: SocketRow,
+    label: Label,
+) -> Element {
     match &row.state {
         SocketState::Linked(sources) => {
             let lines = sources.iter().map(|source| {

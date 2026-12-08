@@ -4,10 +4,12 @@ mod functions;
 mod instances;
 pub(crate) mod parameters;
 mod payload;
+mod picker;
 mod properties;
 mod ramp;
 mod rows;
 mod slots;
+mod stack;
 mod wording;
 
 pub use editor::node_editor;

@@ -2,7 +2,7 @@ use rikka_slang::TextureKind;
 use serde::{Deserialize, Serialize};
 
 use crate::ops::{Category, Op};
-use crate::types::{Constant, PortType, ValueType};
+use crate::types::{Constant, PortType, ValueType, intern_list};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -402,6 +402,46 @@ pub enum Hint {
     Texture(TextureKind),
     File(&'static [&'static str]),
     Text,
+}
+
+impl Hint {
+    pub fn is_none(&self) -> bool {
+        *self == Self::None
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum HintData {
+    None,
+    Color,
+    Angle,
+    Toggle,
+    Integer,
+    Range(f32, f32),
+    Soft(f32, f32),
+    Options(Vec<String>),
+    Texture(TextureKind),
+    File(Vec<String>),
+    Text,
+}
+
+impl<'de> Deserialize<'de> for Hint {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match HintData::deserialize(deserializer)? {
+            HintData::None => Self::None,
+            HintData::Color => Self::Color,
+            HintData::Angle => Self::Angle,
+            HintData::Toggle => Self::Toggle,
+            HintData::Integer => Self::Integer,
+            HintData::Range(low, high) => Self::Range(low, high),
+            HintData::Soft(low, high) => Self::Soft(low, high),
+            HintData::Options(options) => Self::Options(intern_list(&options)),
+            HintData::Texture(kind) => Self::Texture(kind),
+            HintData::File(extensions) => Self::File(intern_list(&extensions)),
+            HintData::Text => Self::Text,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

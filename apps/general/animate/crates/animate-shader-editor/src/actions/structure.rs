@@ -12,6 +12,7 @@ use crate::traits::Workshop;
 
 impl dyn Workshop + '_ {
     pub(crate) fn show_tab(&mut self, tab: Tab) {
+        self.close_adding();
         match tab {
             Tab::World => self.shader_mut().show(GraphRef::World),
             Tab::Composite => self.shader_mut().show(GraphRef::Composite),
@@ -27,6 +28,7 @@ impl dyn Workshop + '_ {
     }
 
     pub(crate) fn show_material(&mut self, key: String) {
+        self.close_adding();
         self.shader_mut().show(GraphRef::Material(key));
     }
 

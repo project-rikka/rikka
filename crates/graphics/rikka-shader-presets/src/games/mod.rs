@@ -210,8 +210,8 @@ pub(super) fn group(
     outputs: &[(&str, ValueType)],
     body: impl FnOnce(&mut Builder<'_>),
 ) {
-    let function = Function {
-        inputs: inputs
+    let function = Function::new(
+        inputs
             .iter()
             .map(|(port, ty, default)| {
                 let port = FunctionPort::new(*port, *ty);
@@ -221,13 +221,12 @@ pub(super) fn group(
                 }
             })
             .collect(),
-        outputs: outputs
+        outputs
             .iter()
             .map(|(port, ty)| FunctionPort::new(*port, *ty))
             .collect(),
-        doc: doc.to_owned(),
-        ..Function::default()
-    };
+    )
+    .with_doc(doc);
     b.function(name, function, |b| body(b));
 }
 

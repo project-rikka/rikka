@@ -1,7 +1,7 @@
 use rikka_renderer_3d::{Hint as SchemaHint, Literal, ParameterKind, TextureKind};
 use rikka_shader_graph::{
     Constant, Graph, Hint, Input, Library, NodeId, NodeKind, Port, PortDefault, PortRef, PortType,
-    Scope, SocketValue, ValueType,
+    Report, Scope, SocketValue, ValueType,
 };
 
 use crate::canvas_data::ports_of;
@@ -122,14 +122,23 @@ pub fn socket_rows(
     scope: &Scope,
     node: NodeId,
 ) -> Vec<SocketRow> {
+    socket_rows_checked(graph, library, &graph.validate(library), scope, node)
+}
+
+pub(crate) fn socket_rows_checked(
+    graph: &Graph,
+    library: &Library,
+    report: &Report,
+    scope: &Scope,
+    node: NodeId,
+) -> Vec<SocketRow> {
     let Some(body) = graph.scope(scope) else {
         return Vec::new();
     };
     let Some(held) = body.node(node) else {
         return Vec::new();
     };
-    let report = graph.validate(library);
-    let ports = ports_of(graph, library, &report, scope, node);
+    let ports = ports_of(graph, library, report, scope, node);
     ports
         .inputs
         .iter()

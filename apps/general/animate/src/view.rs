@@ -140,11 +140,11 @@ fn dock(animate: &Animate) -> impl View {
     let dock = animate.dock();
     let layout = dock.layout();
     let content = match layout {
-        DockLayout::TimelineBesideNodes => halves(
+        DockLayout::TimelineBesideEffects => halves(
             Axis::Horizontal,
             &dock.ratio,
             timeline(animate),
-            nodes(animate),
+            effects(animate),
         ),
         DockLayout::TimelineOverSound => halves(
             Axis::Vertical,
@@ -153,7 +153,7 @@ fn dock(animate: &Animate) -> impl View {
             sound(animate),
         ),
         DockLayout::Tab(DockTab::Timeline) => timeline(animate).any(),
-        DockLayout::Tab(DockTab::Nodes) => nodes(animate).any(),
+        DockLayout::Tab(DockTab::Effects) => effects(animate).any(),
         DockLayout::Tab(DockTab::Sound) => sound(animate).any(),
     };
     let content = motion::swap(layout, content);
@@ -183,7 +183,7 @@ fn sound(animate: &Animate) -> impl View {
     animate_sound_editor::sound_editor(sound_desk(animate))
 }
 
-fn nodes(animate: &Animate) -> impl View {
+fn effects(animate: &Animate) -> impl View {
     animate_shader_editor::node_editor(animate_shader_editor::Desk::new(
         animate,
         animate_shader_editor::Reach::new(workshop),

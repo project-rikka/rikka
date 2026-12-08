@@ -9,6 +9,22 @@ pub struct Symbol(&'static str);
 
 static SYMBOLS: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
 
+static LISTS: Mutex<BTreeSet<&'static [&'static str]>> = Mutex::new(BTreeSet::new());
+
+pub(crate) fn intern_list(items: &[String]) -> &'static [&'static str] {
+    let items: Vec<&'static str> = items
+        .iter()
+        .map(|item| Symbol::new(item).as_str())
+        .collect();
+    let mut known = LISTS.lock().unwrap_or_else(|poison| poison.into_inner());
+    if let Some(found) = known.get(items.as_slice()) {
+        return found;
+    }
+    let leaked: &'static [&'static str] = Box::leak(items.into_boxed_slice());
+    known.insert(leaked);
+    leaked
+}
+
 impl Symbol {
     pub const fn fixed(name: &'static str) -> Self {
         Self(name)

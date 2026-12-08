@@ -162,11 +162,24 @@ impl Workbench {
         at: &GraphRef,
         edit: impl FnOnce(&mut Graph, &Library) -> Result<Change<T>, GraphError>,
     ) -> Result<(T, LookEdit)> {
+        self.replace(look, at, |graph, library| {
+            edit(graph, library)
+                .map(|change| change.value)
+                .map_err(Error::from)
+        })
+    }
+
+    pub fn replace<T, E: From<animate_look::Error>>(
+        &self,
+        look: &Look,
+        at: &GraphRef,
+        edit: impl FnOnce(&mut Graph, &Library) -> Result<T, E>,
+    ) -> Result<(T, LookEdit), E> {
         let held = look
             .graph(at)
             .ok_or_else(|| animate_look::Error::Missing(at.clone()))?;
         let mut graph = Graph::clone(held);
-        let Change { value, .. } = edit(&mut graph, &self.library)?;
+        let value = edit(&mut graph, &self.library)?;
         Ok((
             value,
             LookEdit::Replace {

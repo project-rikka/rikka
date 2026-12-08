@@ -3,7 +3,12 @@ use animate_look::{Look, LookEdit, Name, Slot, SlotEdit};
 use crate::actions::structure::Starter;
 use crate::traits::{SlotFigure, Workshop};
 
-fn assigning(look: &Look, figure: Name, materials: &[u32], key: Option<&str>) -> SlotEdit {
+pub(crate) fn assigning(
+    look: &Look,
+    figure: Name,
+    materials: &[u32],
+    key: Option<&str>,
+) -> SlotEdit {
     SlotEdit::Batch(
         materials
             .iter()
@@ -25,10 +30,7 @@ fn assigning(look: &Look, figure: Name, materials: &[u32], key: Option<&str>) ->
 }
 
 pub(crate) fn users(look: &Look, key: &str) -> usize {
-    look.slots
-        .iter()
-        .filter(|(_, _, slot)| slot.material.as_deref() == Some(key))
-        .count()
+    look.slots.using(key).count()
 }
 
 impl dyn Workshop + '_ {

@@ -8,7 +8,7 @@ use animate_wind::WindMotion;
 use rikka_model_gpu::{GpuModel, Prepared, UploadOptions};
 use rikka_physics::{Bake, FigureKey, Playback, ProgressCallback, SceneFrame, SceneSource};
 use rikka_renderer::{Renderer, Uploads};
-use rikka_renderer_3d::{Camera, DEFAULT_LIGHT_CHANNELS, Frame, Outline};
+use rikka_renderer_3d::{Camera, DEFAULT_LAYERS, DEFAULT_LIGHT_CHANNELS, Frame, Outline};
 use rikka_types::PixelSize;
 use rikka_viewport::SceneCtx;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -25,6 +25,7 @@ use crate::{Drafts, EmitterMarks, Hearing, Input, Outputs, Published, StageError
 
 const LONGEST_STEP: f32 = 0.25;
 const FIGURE_CHANNELS: usize = 31;
+pub(crate) const FIGURE_LAYERS: u32 = DEFAULT_LAYERS | animate_look::FIGURE_LAYER;
 
 fn figure_channel(at: usize) -> u32 {
     1 << (1 + at % FIGURE_CHANNELS)
@@ -582,6 +583,7 @@ impl Render {
             let drapes = baked.unwrap_or_else(|| self.simulation.drapes(&mut frame, player.id));
             let drawing = gpu
                 .drawing(player.instance)
+                .layers(FIGURE_LAYERS)
                 .light_channels(DEFAULT_LIGHT_CHANNELS | player.channel);
             let drawing = match figure {
                 Some(figure) => drawing.figure(figure),

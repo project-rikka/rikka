@@ -935,8 +935,8 @@ fn iris_function(builder: &mut Builder<'_>) {
     let float = |name: &str| FunctionPort::new(name, ValueType::Float);
     let plane = |name: &str| FunctionPort::new(name, ValueType::Float2);
     let space = |name: &str| FunctionPort::new(name, ValueType::Float3);
-    let function = Function {
-        inputs: vec![
+    let function = Function::new(
+        vec![
             plane("uv"),
             plane("center"),
             plane("radius"),
@@ -948,16 +948,15 @@ fn iris_function(builder: &mut Builder<'_>) {
             space("normal"),
             space("view"),
         ],
-        outputs: vec![
+        vec![
             plane("iris_uv"),
             float("radial"),
             float("mask"),
             space("forward"),
             space("cornea"),
         ],
-        doc: "Where the view ray, bent by the cornea, meets an iris sunk depth behind the eye's surface. uv, center and radius place the iris disc in uv space (softness feathers its edge); cornea is the normal-mapped eye surface, bulged by bulge over the iris; ior is the cornea's index. Outputs: iris_uv to read the iris texture at, radial the distance from the iris centre in iris radii (1 at the limbus), mask 1 over the iris, forward the direction the iris faces, cornea the bulged cornea normal.".to_owned(),
-        body: Default::default(),
-    };
+    )
+    .with_doc("Where the view ray, bent by the cornea, meets an iris sunk depth behind the eye's surface. uv, center and radius place the iris disc in uv space (softness feathers its edge); cornea is the normal-mapped eye surface, bulged by bulge over the iris; ior is the cornea's index. Outputs: iris_uv to read the iris texture at, radial the distance from the iris centre in iris radii (1 at the limbus), mask 1 over the iris, forward the direction the iris faces, cornea the bulged cornea normal.");
     builder.function(IRIS, function, |b| {
         let at = b.function_input("uv");
         let center = b.function_input("center");

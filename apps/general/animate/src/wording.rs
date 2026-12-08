@@ -179,7 +179,7 @@ pub(crate) fn fresh_track_name(tracks: usize) -> String {
 pub(crate) fn split_dock(tab: DockTab) -> Label {
     match tab {
         DockTab::Sound => tr!("animate.command.stack_dock"),
-        DockTab::Timeline | DockTab::Nodes => tr!("animate.command.split_dock"),
+        DockTab::Timeline | DockTab::Effects => tr!("animate.command.split_dock"),
     }
 }
 
