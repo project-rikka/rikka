@@ -6,7 +6,7 @@ use rikka_app::prelude::{Event as Input, *};
 use rikka_ui::{Command, DRAG_SLOP, Element, motion};
 
 use crate::browser::layout::{Column, ROW, TILE, TILE_ART, TILE_LINE, TILE_LINES};
-use crate::browser::{Browser, GUTTER, Rename, faded_tint, tint};
+use crate::browser::{Browser, GUTTER, Rename, Row, faded_tint, tint};
 
 const FIELD: ControlSize = ControlSize::Small;
 const CHOSEN: &str = "chosen";
@@ -14,6 +14,8 @@ const HOVERED: &str = "hovered";
 const STRIPED: &str = "striped";
 const PICTURED: &str = "pictured";
 const AIMED: &str = "aimed";
+const CUT: &str = "cut";
+const CUT_FADE: f32 = 0.5;
 
 pub(crate) struct Cell {
     pub(crate) browser: Rc<Browser>,
@@ -97,12 +99,13 @@ impl Cell {
         }
     }
 
-    fn settle(&self, state: &mut CellState, ctx: &mut PaintCtx<'_>, selected: bool) {
+    fn settle(&self, state: &mut CellState, ctx: &mut PaintCtx<'_>, selected: bool, cut: bool) {
         if state.painted {
             return;
         }
         state.painted = true;
         ctx.jump(CHOSEN, f32::from(u8::from(selected)));
+        ctx.jump(CUT, f32::from(u8::from(cut)));
         ctx.jump(HOVERED, 0.0);
         ctx.jump(STRIPED, f32::from(u8::from(self.index % 2 == 1)));
         ctx.jump(AIMED, 0.0);
@@ -117,6 +120,19 @@ impl Cell {
             .is_some_and(Option::is_some)
     }
 
+    fn art_opacity(
+        &self,
+        row: &Row,
+        selected: bool,
+        state: &mut CellState,
+        ctx: &mut PaintCtx<'_>,
+    ) -> f32 {
+        let held = self.browser.cut.holds(&row.at);
+        self.settle(state, ctx, selected, held);
+        let cut = ctx.progress(CUT, held, motion::COLOR, motion::COLOR);
+        1.0 - CUT_FADE * cut
+    }
+
     fn paint_row(&self, state: &mut CellState, ctx: &mut PaintCtx<'_>) {
         let Some(row) = self.browser.rows.get(self.index) else {
             return;
@@ -126,7 +142,7 @@ impl Cell {
         let widths = &self.browser.widths;
         let metrics = TextRun::new("", 13.0).no_wrap();
         let selected = self.browser.chosen.contains(&self.index);
-        self.settle(state, ctx, selected);
+        let art_opacity = self.art_opacity(row, selected, state, ctx);
 
         let striped = ctx.progress(STRIPED, self.index % 2 == 1, motion::COLOR, motion::COLOR);
         let chosen = ctx.progress(CHOSEN, selected, motion::COLOR, motion::COLOR);
@@ -165,11 +181,13 @@ impl Cell {
             20.0,
             20.0,
         );
-        ctx.draw_icon(
-            icon,
-            IconGlyph::from(row.symbol()).spec(18.0),
-            tint(row, &palette),
-        );
+        ctx.with_opacity(art_opacity, |ctx| {
+            ctx.draw_icon(
+                icon,
+                IconGlyph::from(row.symbol()).spec(18.0),
+                tint(row, &palette),
+            );
+        });
 
         for (column, which) in Column::ALL.into_iter().enumerate() {
             let text = row.cell(which);
@@ -208,7 +226,7 @@ impl Cell {
         let palette = palette();
         let tile = ctx.bounds();
         let selected = self.browser.chosen.contains(&self.index);
-        self.settle(state, ctx, selected);
+        let art_opacity = self.art_opacity(row, selected, state, ctx);
 
         let hover = ctx.progress(
             HOVERED,
@@ -241,36 +259,7 @@ impl Cell {
         }
 
         let art = Rect::new(tile.origin.x, tile.origin.y + 6.0, TILE, TILE_ART);
-        let pictured = ctx.progress(PICTURED, self.pictured(), motion::ARRIVAL, motion::ARRIVAL);
-        if pictured < 1.0 {
-            ctx.with_opacity(1.0 - pictured, |ctx| {
-                ctx.draw_icon(
-                    art,
-                    IconGlyph::from(row.symbol()).spec(52.0),
-                    faded_tint(row, &palette),
-                );
-            });
-        }
-        if pictured > 0.0 {
-            let thumbnails = self.browser.thumbnails.borrow();
-            if let Some(thumbnail) = thumbnails.get(self.index).and_then(Option::as_ref) {
-                ctx.with_opacity(pictured, |ctx| {
-                    ctx.draw_image(
-                        ImageFit::ScaleDown.place(art.inflate(-6.0), thumbnail.pixels()),
-                        thumbnail.shown(),
-                    );
-                });
-            }
-        }
-        if row.linked {
-            let badge = Rect::new(art.min_x() + 8.0, art.max_y() - 20.0, 18.0, 18.0);
-            ctx.draw_quad(Quad::new(badge).fill(palette.surface).radius(Corner::Item));
-            ctx.draw_icon(
-                badge,
-                IconGlyph::from(MaterialSymbol::LINK).spec(13.0),
-                palette.text_muted,
-            );
-        }
+        ctx.with_opacity(art_opacity, |ctx| self.paint_art(row, art, &palette, ctx));
 
         if self.editing() {
             return;
@@ -293,6 +282,39 @@ impl Cell {
                 TILE_LINE,
             );
             ctx.draw_text(at, TextRun::new(fitted.text.as_str(), 12.0), colour);
+        }
+    }
+
+    fn paint_art(&self, row: &Row, art: Rect, palette: &Palette, ctx: &mut PaintCtx<'_>) {
+        let pictured = ctx.progress(PICTURED, self.pictured(), motion::ARRIVAL, motion::ARRIVAL);
+        if pictured < 1.0 {
+            ctx.with_opacity(1.0 - pictured, |ctx| {
+                ctx.draw_icon(
+                    art,
+                    IconGlyph::from(row.symbol()).spec(52.0),
+                    faded_tint(row, palette),
+                );
+            });
+        }
+        if pictured > 0.0 {
+            let thumbnails = self.browser.thumbnails.borrow();
+            if let Some(thumbnail) = thumbnails.get(self.index).and_then(Option::as_ref) {
+                ctx.with_opacity(pictured, |ctx| {
+                    ctx.draw_image(
+                        ImageFit::ScaleDown.place(art.inflate(-6.0), thumbnail.pixels()),
+                        thumbnail.shown(),
+                    );
+                });
+            }
+        }
+        if row.linked {
+            let badge = Rect::new(art.min_x() + 8.0, art.max_y() - 20.0, 18.0, 18.0);
+            ctx.draw_quad(Quad::new(badge).fill(palette.surface).radius(Corner::Item));
+            ctx.draw_icon(
+                badge,
+                IconGlyph::from(MaterialSymbol::LINK).spec(13.0),
+                palette.text_muted,
+            );
         }
     }
 

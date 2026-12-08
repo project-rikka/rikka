@@ -9,7 +9,7 @@ pub trait Session: Send + Sync {
 
     fn publish(&self, selection: Selection, offer: Offer) -> Result<()>;
 
-    fn watch(&self, changed: Box<dyn Fn() + Send>) -> Result<()>;
+    fn watch(&self, changed: Box<dyn Fn(Selection) + Send>) -> Result<()>;
 
     fn close(&self);
 }

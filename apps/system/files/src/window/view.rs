@@ -11,15 +11,14 @@ use rikka_ui::{DragAction, DragOffer, Element, View};
 use rikka_widgets::column;
 
 use crate::browser::accept_files;
+use crate::clipboard;
 use crate::frame;
 use crate::places::Places;
 use crate::tab::Tab;
 use crate::tabs::Tabs;
 use crate::window::jobs::{self, Jobs};
 use crate::window::menus::{Menu, Menus, Shown};
-use crate::window::{
-    Asking, Compressing, Converting, Dialog, TABS, VideoCompression, WindowState, clipboard,
-};
+use crate::window::{Asking, Compressing, Converting, Dialog, TABS, VideoCompression, WindowState};
 use crate::wording;
 
 const MENU_KEY: &str = "files-menu";
@@ -204,7 +203,7 @@ fn listing(window: &WindowState) -> impl View {
     let tab = window.tabs.active();
     let takes_files = tab.folder_allows().create;
     let browser = tab
-        .browser()
+        .browser(&window.services.cut)
         .on_open(|window: &mut WindowState, index| window.open(index))
         .on_open_tab(|window: &mut WindowState, index| window.open_beside(index))
         .on_select(

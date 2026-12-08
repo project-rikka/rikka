@@ -191,8 +191,8 @@ impl Session for Clipboard {
         Clipboard::publish(self, selection, offer)
     }
 
-    fn watch(&self, changed: Box<dyn Fn() + Send>) -> Result<()> {
-        Clipboard::watch(self, move |_| changed())
+    fn watch(&self, changed: Box<dyn Fn(Selection) + Send>) -> Result<()> {
+        Clipboard::watch(self, move |change| changed(change.selection()))
     }
 
     fn close(&self) {

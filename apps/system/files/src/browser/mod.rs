@@ -20,6 +20,8 @@ use rikka_widgets::{Surface, column};
 
 use lifted::{Art, lifted};
 
+use crate::clipboard::CutFiles;
+
 pub(crate) use row::Row;
 
 use layout::{Column, ROW, TILE, TILE_LINES, tile_height};
@@ -44,6 +46,7 @@ pub(crate) struct Band {
 pub(crate) struct Browser {
     rows: Rc<Vec<Row>>,
     thumbnails: Rc<RefCell<Vec<Option<Thumbnail>>>>,
+    cut: Arc<CutFiles>,
     pub(crate) drawing: Watchers,
     scroll: Place,
     widths: ColumnWidths,
@@ -69,6 +72,7 @@ impl Browser {
     pub(crate) fn new(
         rows: Rc<Vec<Row>>,
         thumbnails: Rc<RefCell<Vec<Option<Thumbnail>>>>,
+        cut: Arc<CutFiles>,
         drawing: Watchers,
         scroll: Place,
         widths: ColumnWidths,
@@ -77,6 +81,7 @@ impl Browser {
         Self {
             rows,
             thumbnails,
+            cut,
             drawing,
             scroll,
             widths,
