@@ -1,13 +1,14 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use files_vfs::{Conflict, Operation, Outcome, Snapshot};
+use files_vfs::{Operation, Outcome, Question, Snapshot};
 use files_wallpaper::Library;
 use rikka_app::prelude::*;
 use rikka_file_operations::Resolution;
 use rikka_widgets::Flex;
 
 use crate::window::Asking;
+use crate::window::commands::Elevating;
 use crate::window::undo::Journal;
 use crate::wording;
 
@@ -18,7 +19,7 @@ const UNMEASURED: &str = "files-job-unmeasured";
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Showing {
     pub(crate) measured: bool,
-    pub(crate) question: Option<Conflict>,
+    pub(crate) question: Option<Question>,
 }
 
 impl Showing {
@@ -35,13 +36,13 @@ pub(crate) enum After {
     #[default]
     Nothing,
     Retry(Asking),
-    Journal(Journal),
+    Journal(Journal, Elevating),
     ShowWallpaper(Library),
 }
 
 impl After {
     fn outlives_replacement(&self) -> bool {
-        matches!(self, After::Journal(_) | After::ShowWallpaper(_))
+        matches!(self, After::Journal(..) | After::ShowWallpaper(_))
     }
 }
 

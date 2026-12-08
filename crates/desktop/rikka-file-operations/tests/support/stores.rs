@@ -1,9 +1,10 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use rikka_file_operations::{Entry, Local, Result, Sink, Store};
+use rikka_file_operations::{Entry, Error, Landed, Local, Result, Sink, Store};
 
 pub(crate) struct Gate {
     reading: Sender<()>,
@@ -123,3 +124,116 @@ through_local!(
     },
     |from, to| Local.can_rename_across(from, to)
 );
+
+pub(crate) struct Guarded {
+    protected: PathBuf,
+    grants: bool,
+    elevated: AtomicBool,
+}
+
+impl Guarded {
+    pub(crate) fn new(protected: PathBuf, grants: bool) -> Self {
+        Self {
+            protected,
+            grants,
+            elevated: AtomicBool::new(false),
+        }
+    }
+
+    fn check(&self, at: &Path) -> Result<(), PathBuf> {
+        if at.starts_with(&self.protected) && !self.elevated.load(Ordering::Relaxed) {
+            return Err(Error::Denied {
+                at: at.to_path_buf(),
+            });
+        }
+        Ok(())
+    }
+}
+
+impl Store for Guarded {
+    type Location = PathBuf;
+    type Item = Entry;
+
+    fn stat(&self, at: &PathBuf) -> Result<Entry, PathBuf> {
+        Local.stat(at)
+    }
+
+    fn walk(&self, at: &PathBuf) -> Result<Vec<Entry>, PathBuf> {
+        Local.walk(at)
+    }
+
+    fn create_directory(&self, at: &PathBuf) -> Result<(), PathBuf> {
+        self.check(at)?;
+        Local.create_directory(at)
+    }
+
+    fn delete(&self, at: &PathBuf) -> Result<(), PathBuf> {
+        self.check(at)?;
+        Local.delete(at)
+    }
+
+    fn trash(&self, at: &PathBuf) -> Result<PathBuf, PathBuf> {
+        if at.starts_with(&self.protected) {
+            return Err(Error::Denied { at: at.clone() });
+        }
+        Local.trash(at)
+    }
+
+    fn restore(&self, at: &PathBuf) -> Result<PathBuf, PathBuf> {
+        Local.restore(at)
+    }
+
+    fn read(&self, at: &PathBuf) -> Result<Box<dyn Read + Send>, PathBuf> {
+        self.check(at)?;
+        Local.read(at)
+    }
+
+    fn write(&self, at: &PathBuf) -> Result<Box<dyn Sink>, PathBuf> {
+        self.check(at)?;
+        Local.write(at)
+    }
+
+    fn copy_contents(
+        &self,
+        from: &PathBuf,
+        to: &PathBuf,
+        landed: &mut Landed<'_>,
+    ) -> Option<Result<Box<dyn Sink>, PathBuf>> {
+        if let Err(error) = self.check(from).and_then(|()| self.check(to)) {
+            return Some(Err(error));
+        }
+        Local.copy_contents(from, to, landed)
+    }
+
+    fn link(&self, target: &Path, at: &PathBuf) -> Result<(), PathBuf> {
+        self.check(at)?;
+        Local.link(target, at)
+    }
+
+    fn copy_metadata(&self, from: &Entry, to: &PathBuf) -> Result<(), PathBuf> {
+        self.check(to)?;
+        Local.copy_metadata(from, to)
+    }
+
+    fn can_rename_across(&self, from: &PathBuf, to: &PathBuf) -> bool {
+        Local.can_rename_across(from, to)
+    }
+
+    fn rename_across(&self, from: &PathBuf, to: &PathBuf) -> Result<(), PathBuf> {
+        self.check(from)?;
+        self.check(to)?;
+        Local.rename_across(from, to)
+    }
+
+    fn can_elevate(&self) -> bool {
+        !self.elevated.load(Ordering::Relaxed)
+    }
+
+    fn elevate(&self, at: &PathBuf) -> Result<(), PathBuf> {
+        if !self.grants {
+            return Err(Error::Denied { at: at.clone() });
+        }
+        self.elevated.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+}

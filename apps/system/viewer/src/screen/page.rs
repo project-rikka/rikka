@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rikka_app::prelude::*;
+use rikka_file_admin::{Access, Admin};
 use rikka_markdown::{markdown, markdown_text};
 use rikka_syntax::Language;
 use rikka_text_file::{Format, TextFile};
@@ -29,6 +30,7 @@ struct Meta {
 enum Saved {
     Kept,
     Converted,
+    Denied,
     Failed(String),
 }
 
@@ -46,6 +48,7 @@ pub(crate) struct Page {
     plain: RefCell<Option<(u64, Arc<str>)>>,
     search: Search,
     hits: Hits,
+    access: Access,
 }
 
 impl Page {
@@ -63,10 +66,21 @@ impl Page {
             plain: RefCell::new(None),
             search: Search::new(),
             hits: Hits::default(),
+            access: Access::User,
         }
     }
 
+    pub(crate) fn elevated(path: &Path, markdown: bool, file: TextFile) -> Self {
+        let mut page = Self::open(path, markdown);
+        page.access = Access::Admin;
+        page.read(Ok(file));
+        page
+    }
+
     pub(crate) fn start(&self) {
+        if self.read.is_some() {
+            return;
+        }
         let path = self.path.clone();
         spawn_blocking(
             move || TextFile::read(&path),
@@ -93,6 +107,14 @@ impl Page {
     }
 
     pub(crate) fn save(&mut self) {
+        self.save_as(self.access);
+    }
+
+    fn save_as_admin(&mut self) {
+        self.save_as(Access::Admin);
+    }
+
+    fn save_as(&mut self, access: Access) {
         let Some(read) = self.read.filter(|_| self.savable()) else {
             return;
         };
@@ -104,10 +126,10 @@ impl Page {
             .join(&self.document.text())
             .into_owned();
         spawn_blocking(
-            move || write(&path, &text, read.format),
-            |screen: &mut Screen, written| {
+            move || write(&path, &text, read.format, access),
+            move |screen: &mut Screen, written| {
                 if let Some(page) = screen.page() {
-                    page.saved(written);
+                    page.saved(written, access);
                 }
             },
         );
@@ -117,11 +139,12 @@ impl Page {
         self.read.is_some_and(|read| !read.truncated) && !self.saving && self.document.is_modified()
     }
 
-    fn saved(&mut self, written: Result<Format, String>) {
+    fn saved(&mut self, written: rikka_text_file::Result<Format>, access: Access) {
         self.saving = false;
         self.saved = Some(match (written, self.read.as_mut()) {
             (Ok(format), Some(read)) => {
                 self.document.mark_saved();
+                self.access = access;
                 let converted = format != read.format;
                 read.format = format;
                 match converted {
@@ -130,7 +153,8 @@ impl Page {
                 }
             }
             (Ok(_), None) => Saved::Kept,
-            (Err(reason), _) => Saved::Failed(reason),
+            (Err(rikka_text_file::Error::Io(error)), _) if Admin::can_lift(&error) => Saved::Denied,
+            (Err(error), _) => Saved::Failed(error.to_string()),
         });
     }
 
@@ -269,6 +293,12 @@ impl Page {
         let palette = palette();
         Some(
             row! {
+                if self.access == Access::Admin {
+                    motion::mark(
+                        "admin",
+                        bar::detail(tr!("viewer.text.admin"), palette.warning),
+                    );
+                }
                 bar::detail(read.format.encoding.name(), palette.text_muted);
                 bar::detail(
                     tr!("viewer.text.lines", count = self.document.line_count()),
@@ -314,6 +344,32 @@ impl Page {
                 bar::detail(tr!("viewer.text.saving"), palette.text_muted),
             ));
         }
+        match &self.saved {
+            Some(Saved::Denied) => {
+                return Some(motion::swap(
+                    "denied",
+                    row! {
+                        bar::detail(tr!("viewer.text.denied"), palette.warning);
+                        button(text(tr!("viewer.text.save-as-admin")).caption())
+                            .ghost()
+                            .small()
+                            .on_press(|page: &mut Page| page.save_as_admin());
+                    }
+                    .gap(Space::TIGHT)
+                    .align_items(Align::Center),
+                ));
+            }
+            Some(Saved::Failed(reason)) => {
+                return Some(motion::swap(
+                    "unsaved",
+                    bar::detail(
+                        tr!("viewer.text.unsaved", reason = reason.as_str()),
+                        palette.danger,
+                    ),
+                ));
+            }
+            _ => {}
+        }
         if self.document.is_modified() {
             return Some(motion::swap(
                 "modified",
@@ -321,13 +377,7 @@ impl Page {
             ));
         }
         match self.saved.as_ref()? {
-            Saved::Failed(reason) => Some(motion::swap(
-                "unsaved",
-                bar::detail(
-                    tr!("viewer.text.unsaved", reason = reason.as_str()),
-                    palette.danger,
-                ),
-            )),
+            Saved::Denied | Saved::Failed(_) => None,
             Saved::Converted => Some(motion::swap(
                 "converted",
                 bar::detail(
@@ -343,15 +393,18 @@ impl Page {
     }
 }
 
-fn write(path: &Path, text: &str, format: Format) -> Result<Format, String> {
-    match TextFile::write(path, text, format) {
+fn write(
+    path: &Path,
+    text: &str,
+    format: Format,
+    access: Access,
+) -> rikka_text_file::Result<Format> {
+    match access.write_text(path, text, format) {
         Ok(_) => Ok(format),
         Err(rikka_text_file::Error::Unencodable(_)) => {
             let fallback = Format::default();
-            TextFile::write(path, text, fallback)
-                .map(|_| fallback)
-                .map_err(|error| error.to_string())
+            access.write_text(path, text, fallback).map(|_| fallback)
         }
-        Err(error) => Err(error.to_string()),
+        Err(error) => Err(error),
     }
 }

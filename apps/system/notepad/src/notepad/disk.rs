@@ -69,7 +69,7 @@ impl Notepad {
             }
             Ok(stamp) if stamp == note.stamp() => skip_view(),
             Ok(None) => note.vanished(),
-            Ok(Some(_)) if !note.is_modified() => {
+            Ok(Some(_)) if !note.is_modified() && !note.is_elevated() => {
                 let reload = note.reload();
                 self.load(id, reload);
             }

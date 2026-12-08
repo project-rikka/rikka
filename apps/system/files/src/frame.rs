@@ -29,15 +29,16 @@ pub(crate) fn places(list: Places) -> impl View {
     }
 }
 
-pub(crate) fn listing(tab: &Tab, at: usize, browser: Browser) -> impl View {
-    page_stack(
-        (at, tab.history().at()),
-        browser.build().keyed((tab.id(), tab.mode())),
-    )
-    .named((tab.id(), tab.history().at()))
-    .grow(1.0)
-    .fill_width()
-    .fill_height()
+pub(crate) fn listing(tab: &Tab, at: usize, content: Element) -> impl View {
+    page_stack((at, tab.history().at()), content)
+        .named((tab.id(), tab.history().at()))
+        .grow(1.0)
+        .fill_width()
+        .fill_height()
+}
+
+pub(crate) fn browsing(tab: &Tab, browser: Browser) -> Element {
+    browser.build().keyed((tab.id(), tab.mode()))
 }
 
 pub(crate) fn sheet<M>(

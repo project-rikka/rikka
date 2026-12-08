@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use ade_files::Job;
 use rikka_app::prelude::*;
-use rikka_file_operations::{Conflict, Entry, Item, Resolution, Snapshot};
+use rikka_file_operations::{Conflict, Entry, Item, Question, Resolution, Snapshot};
 use rikka_widgets::{column, row};
 
 use crate::labels;
@@ -37,7 +37,7 @@ impl Running {
             ))),
             filled: Rc::new(Cell::new(snapshot.progress.fraction().unwrap_or_default())),
             measured: snapshot.progress.fraction().is_some(),
-            question: snapshot.question,
+            question: conflict(snapshot.question),
             counting: Watchers::new(),
             filling: Watchers::new(),
             job,
@@ -64,10 +64,18 @@ impl Running {
             self.filling.repaint();
         }
         let measured = fraction.is_some();
-        let reshaped = measured != self.measured || snapshot.question != self.question;
+        let question = conflict(snapshot.question);
+        let reshaped = measured != self.measured || question != self.question;
         self.measured = measured;
-        self.question = snapshot.question;
+        self.question = question;
         reshaped
+    }
+}
+
+fn conflict(question: Option<Question<Entry>>) -> Option<Conflict<Entry>> {
+    match question? {
+        Question::Conflict(conflict) => Some(conflict),
+        Question::Denied(_) => None,
     }
 }
 

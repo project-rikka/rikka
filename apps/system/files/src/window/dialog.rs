@@ -14,7 +14,9 @@ pub(crate) enum Dialog {
     },
     ConfirmDelete {
         items: Vec<Location>,
+        admin: bool,
     },
+    Elevate(Elevation),
     ConfirmRun {
         program: Location,
     },
@@ -108,6 +110,12 @@ impl Formatting {
             erase: !self.quick,
         })
     }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Elevation {
+    Create { at: Location, folder: bool },
+    Rename { at: Location, name: String },
 }
 
 #[derive(Clone, Debug)]

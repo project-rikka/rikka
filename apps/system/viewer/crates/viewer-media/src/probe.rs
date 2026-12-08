@@ -25,7 +25,10 @@ impl Media {
 }
 
 pub fn probe(path: &Path) -> io::Result<Option<Media>> {
-    let file = File::open(path)?;
+    probe_file(path, File::open(path)?)
+}
+
+pub fn probe_file(path: &Path, file: File) -> io::Result<Option<Media>> {
     let metadata = file.metadata()?;
     if metadata.is_dir() {
         return Err(io::Error::from(io::ErrorKind::IsADirectory));

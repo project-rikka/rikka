@@ -92,7 +92,7 @@ impl WindowState {
 
     pub(super) fn packable(&self) -> bool {
         let tab = self.tabs.active();
-        tab.folder_allows().create && tab.chosen_count() > 0 && tab.at().is_local()
+        tab.folder_allows().unprivileged().create && tab.chosen_count() > 0 && tab.at().is_local()
     }
 
     pub(super) fn show_compress(&mut self) {

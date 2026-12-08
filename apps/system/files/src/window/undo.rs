@@ -68,13 +68,17 @@ impl WindowState {
         let Some(reversal) = self.services.history.borrow_mut().begin(direction) else {
             return;
         };
-        let operation = rikka_file_operations::run(Arc::clone(&self.services.vfs), reversal.task());
+        let store = self.store();
+        let operation = rikka_file_operations::run(Arc::clone(&store), reversal.task());
         let reversing = Reversing {
             shared: self.services.shared(),
             reversal: Some(reversal),
         };
-        self.jobs
-            .run(operation, After::Journal(Journal::Reverse(reversing)));
+        let elevating = self.elevating(store);
+        self.jobs.run(
+            operation,
+            After::Journal(Journal::Reverse(reversing), elevating),
+        );
     }
 
     pub(super) fn record(&self, step: Step) {

@@ -12,8 +12,9 @@ use crate::wording;
 impl WindowState {
     pub(super) fn convertible_entries(&self) -> Option<Vec<&Entry>> {
         let tab = self.tabs.active();
-        let allowed =
-            tab.at().is_local() && tab.folder_allows().create && !tab.any_folder_selected();
+        let allowed = tab.at().is_local()
+            && tab.folder_allows().unprivileged().create
+            && !tab.any_folder_selected();
         allowed.then(|| tab.selected_entries())
     }
 

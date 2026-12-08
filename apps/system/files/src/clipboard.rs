@@ -7,6 +7,8 @@ use rikka_clipboard::Offer;
 use rikka_sync::Mutex;
 use rikka_ui::{Selection, Watchers};
 
+use crate::listing;
+
 const READER: &str = "rikka-files-clipboard";
 
 struct CopiedFiles {
@@ -111,14 +113,7 @@ fn clipboard_files() -> Option<CopiedFiles> {
 }
 
 fn offer(items: &[Location], cut: bool) -> Offer {
-    let uris: Vec<&str> = items.iter().map(Location::as_str).collect();
-    let written = items
-        .iter()
-        .map(|at| {
-            at.to_path()
-                .map_or_else(|| at.as_str().to_owned(), |path| path.display().to_string())
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    Offer::files(&uris, cut).with_text(written)
+    let transferred = listing::transferred(items);
+    let uris: Vec<&str> = transferred.uris.iter().map(String::as_str).collect();
+    Offer::files(&uris, cut).with_text(transferred.text)
 }

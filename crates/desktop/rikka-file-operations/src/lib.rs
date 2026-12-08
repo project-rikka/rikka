@@ -19,8 +19,8 @@ pub use item::{EntryKind, Item, Link};
 pub use job::{Reporter, spawn};
 pub use local::Local;
 pub use operation::{
-    Conflict, Failure, Operation, Outcome, Phase, Placement, Progress, Resolution, Snapshot, Task,
-    TaskKind,
+    Conflict, Denial, Failure, Operation, Outcome, Phase, Placement, Progress, Question,
+    Resolution, Snapshot, Task, TaskKind,
 };
 pub use plan::Plan;
 pub use runner::run;

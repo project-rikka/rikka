@@ -1,11 +1,11 @@
 mod stores;
 
-pub(crate) use stores::Gate;
+pub(crate) use stores::{Gate, Guarded};
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use rikka_file_operations::{Conflict, Entry, Local, Operation, Outcome, Task};
+use rikka_file_operations::{Conflict, Denial, Entry, Local, Operation, Outcome, Question, Task};
 
 pub(crate) struct Sandbox(tempfile::TempDir);
 
@@ -63,10 +63,24 @@ pub(crate) fn finish(task: Task<PathBuf>) -> Outcome<PathBuf> {
 }
 
 pub(crate) fn wait_for_conflict(operation: &Operation<Entry>) -> Conflict<Entry> {
+    match wait_for_question(operation) {
+        Question::Conflict(conflict) => conflict,
+        Question::Denied(denial) => panic!("expected a conflict, asked {denial:?}"),
+    }
+}
+
+pub(crate) fn wait_for_denial(operation: &Operation<Entry>) -> Denial<PathBuf> {
+    match wait_for_question(operation) {
+        Question::Denied(denial) => denial,
+        Question::Conflict(conflict) => panic!("expected a denial, asked {conflict:?}"),
+    }
+}
+
+fn wait_for_question(operation: &Operation<Entry>) -> Question<Entry> {
     operation
         .wait_until(|snapshot| snapshot.question.is_some())
         .question
-        .expect("operation finished without a conflict")
+        .expect("operation finished without a question")
 }
 
 pub(crate) fn read(path: &Path) -> Vec<u8> {

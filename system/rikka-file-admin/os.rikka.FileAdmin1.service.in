@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=os.rikka.FileAdmin1
+Exec=@BINDIR@/rikka-file-admin
+User=root
+SystemdService=rikka-file-admin.service

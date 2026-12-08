@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::io::Read;
 use std::ops::ControlFlow;
 use std::sync::Arc;
@@ -7,7 +8,8 @@ use crate::error::{Error, Result};
 use crate::item::Item;
 use crate::job;
 use crate::operation::{
-    Conflict, Failure, Inner, Operation, Outcome, Phase, Placement, Resolution, Shared, Task,
+    Conflict, Denial, Failure, Inner, Operation, Outcome, Phase, Placement, Question, Resolution,
+    Shared, Task, Topic,
 };
 use crate::plan::Plan;
 use crate::store::{Sink, Store};
@@ -21,6 +23,8 @@ pub fn run<S: Store>(store: Arc<S>, task: Task<S::Location>) -> Operation<S::Ite
         Runner {
             store,
             shared: Arc::clone(reporter.shared()),
+            elevated: Cell::new(false),
+            erasing: Cell::new(false),
         }
         .run(&task)
     })
@@ -29,6 +33,8 @@ pub fn run<S: Store>(store: Arc<S>, task: Task<S::Location>) -> Operation<S::Ite
 struct Runner<S: Store> {
     store: Arc<S>,
     shared: Arc<Shared<S::Item>>,
+    elevated: Cell<bool>,
+    erasing: Cell<bool>,
 }
 
 type Located<S> = <S as Store>::Location;
@@ -69,7 +75,7 @@ impl<S: Store> Runner<S> {
                     target,
                     moving,
                 } => self.transfer(source, target, moving, &mut batch, &mut outcome),
-                Work::Trash(at) => self.run_single(at, S::trash, &mut outcome),
+                Work::Trash(at) => self.trash(at, &mut outcome),
                 Work::Delete(at) => self.remove(at),
                 Work::Restore(at) => self.run_single(at, S::restore, &mut outcome),
             }
@@ -104,7 +110,7 @@ impl<S: Store> Runner<S> {
     }
 
     fn measure(&self, at: &S::Location, deep: bool) -> Result<Plan, Located<S>> {
-        let entry = self.store.stat(at)?;
+        let entry = self.privileged(|store| store.stat(at))?;
         self.measure_entry(&entry, deep)
     }
 
@@ -114,7 +120,7 @@ impl<S: Store> Runner<S> {
             bytes: entry.size(),
         };
         if deep && entry.is_directory() && entry.link().is_none() {
-            for child in self.store.walk(entry.location())? {
+            for child in self.privileged(|store| store.walk(entry.location()))? {
                 if self.stopped() {
                     break;
                 }
@@ -138,7 +144,7 @@ impl<S: Store> Runner<S> {
         if source.contains(bound) {
             return Err(Error::IntoItself { at: source.clone() });
         }
-        let entry = self.store.stat(source)?;
+        let entry = self.privileged(|store| store.stat(source))?;
         let destination = match target {
             Target::Into(into) => into.child(entry.name()),
             Target::At(at) => {
@@ -157,10 +163,10 @@ impl<S: Store> Runner<S> {
         let Some(parent) = at.parent() else {
             return Ok(());
         };
-        match self.store.stat(&parent) {
+        match self.privileged(|store| store.stat(&parent)) {
             Err(Error::NotFound { .. }) => {
                 self.ensure_parent(&parent)?;
-                self.store.create_directory(&parent)
+                self.privileged(|store| store.create_directory(&parent))
             }
             found => found.map(drop),
         }
@@ -184,7 +190,7 @@ impl<S: Store> Runner<S> {
         };
         let source = entry.location();
         if placing.moving && !merging && self.store.can_rename_across(source, &destination) {
-            self.store.rename_across(source, &destination)?;
+            self.privileged(|store| store.rename_across(source, &destination))?;
             if placing.recorded {
                 outcome
                     .placed
@@ -195,7 +201,7 @@ impl<S: Store> Runner<S> {
         }
 
         if let Some(target) = entry.link_target() {
-            self.store.link(target, &destination)?;
+            self.privileged(|store| store.link(target, &destination))?;
             if placing.recorded {
                 outcome
                     .placed
@@ -203,7 +209,7 @@ impl<S: Store> Runner<S> {
             }
             self.advance(entry);
             if placing.moving {
-                self.store.delete(source)?;
+                self.privileged(|store| store.delete(source))?;
             }
             return Ok(());
         }
@@ -230,7 +236,7 @@ impl<S: Store> Runner<S> {
         outcome: &mut Outcome<S::Location>,
     ) -> Result<(), Located<S>> {
         if !merging {
-            self.store.create_directory(destination)?;
+            self.privileged(|store| store.create_directory(destination))?;
             if placing.recorded {
                 outcome.placed.push(Placement::new(
                     entry.location().clone(),
@@ -240,7 +246,7 @@ impl<S: Store> Runner<S> {
         }
         self.advance(entry);
 
-        let children = self.store.walk(entry.location())?;
+        let children = self.privileged(|store| store.walk(entry.location()))?;
         let inside = Placing {
             moving: placing.moving,
             recorded: placing.recorded && merging,
@@ -264,7 +270,7 @@ impl<S: Store> Runner<S> {
 
         self.copy_metadata(entry, destination)?;
         if placing.moving {
-            match self.store.delete(entry.location()) {
+            match self.privileged(|store| store.delete(entry.location())) {
                 Err(Error::NotEmpty { .. }) => {}
                 deleted => deleted?,
             }
@@ -287,11 +293,7 @@ impl<S: Store> Runner<S> {
                 stopped = Some(Error::Cancelled);
                 break;
             }
-            let Some(filled) = self.store.copy_contents(
-                pending.entry.location(),
-                &pending.destination,
-                &mut |bytes| self.landed(bytes),
-            ) else {
+            let Some(filled) = self.copy_contents(&pending) else {
                 streamed.push(pending);
                 continue;
             };
@@ -336,7 +338,12 @@ impl<S: Store> Runner<S> {
                 return Ok(());
             };
             served[position] = true;
-            match source.and_then(|source| self.copy_file(pending, source, placed)) {
+            let copied = match source {
+                Ok(source) => self.copy_file(pending, source, placed),
+                Err(Error::Denied { at }) => self.reread(at, pending, placed),
+                Err(error) => Err(error),
+            };
+            match copied {
                 Err(Error::Cancelled) => Err(Error::Cancelled),
                 Err(error) => {
                     failures.push(Failure::new(pending.entry.location().clone(), error));
@@ -369,7 +376,7 @@ impl<S: Store> Runner<S> {
         source: &mut dyn Read,
         placed: &mut Vec<Placement<S::Location>>,
     ) -> Result<(), Located<S>> {
-        let mut sink = self.store.write(&pending.destination)?;
+        let mut sink = self.privileged(|store| store.write(&pending.destination))?;
         transfer::pump(source, &mut sink, &mut |bytes| self.landed(bytes))
             .map_err(|stop| stop.located(pending.entry.location(), &pending.destination))?;
         self.land(pending, sink, placed)
@@ -398,27 +405,52 @@ impl<S: Store> Runner<S> {
         self.copy_metadata(entry, destination)?;
         self.update(|inner| inner.progress.items_done += 1);
         if placing.moving {
-            self.store.delete(entry.location())?;
+            self.privileged(|store| store.delete(entry.location()))?;
         }
         Ok(())
     }
 
     fn remove(&self, at: &S::Location) -> Result<(), Located<S>> {
-        let entry = self.store.stat(at)?;
-        self.remove_entry(&entry)
+        let entry = self.privileged(|store| store.stat(at))?;
+        self.remove_entry(&entry, true)
     }
 
-    fn remove_entry(&self, entry: &S::Item) -> Result<(), Located<S>> {
+    fn remove_entry(&self, entry: &S::Item, counted: bool) -> Result<(), Located<S>> {
         if entry.is_directory() && entry.link().is_none() {
-            for child in self.store.walk(entry.location())? {
+            for child in self.privileged(|store| store.walk(entry.location()))? {
                 if self.stopped() {
                     return Err(Error::Cancelled);
                 }
-                self.remove_entry(&child)?;
+                self.remove_entry(&child, counted)?;
             }
         }
-        self.store.delete(entry.location())?;
-        self.advance(entry);
+        self.privileged(|store| store.delete(entry.location()))?;
+        if counted {
+            self.advance(entry);
+        }
+        Ok(())
+    }
+
+    fn trash(
+        &self,
+        at: &S::Location,
+        outcome: &mut Outcome<S::Location>,
+    ) -> Result<(), Located<S>> {
+        let entry = self.privileged(|store| store.stat(at))?;
+        match self.store.trash(at) {
+            Ok(landed) => outcome.placed.push(Placement::new(at.clone(), landed)),
+            Err(Error::Denied { at }) => {
+                let erasing =
+                    self.erasing.get() || (self.store.can_elevate() && self.consent(&at, true)?);
+                if !erasing {
+                    return Err(Error::Denied { at });
+                }
+                self.erasing.set(true);
+                self.remove_entry(&entry, false)?;
+            }
+            Err(error) => return Err(error),
+        }
+        self.advance(&entry);
         Ok(())
     }
 
@@ -428,7 +460,7 @@ impl<S: Store> Runner<S> {
         action: impl Fn(&S, &S::Location) -> Result<S::Location, Located<S>>,
         outcome: &mut Outcome<S::Location>,
     ) -> Result<(), Located<S>> {
-        let entry = self.store.stat(at)?;
+        let entry = self.privileged(|store| store.stat(at))?;
         let landed = action(&self.store, at)?;
         outcome.placed.push(Placement::new(at.clone(), landed));
         self.advance(&entry);
@@ -441,8 +473,10 @@ impl<S: Store> Runner<S> {
         destination: &S::Location,
         placing: Placing,
     ) -> Result<Option<Destination<S::Location>>, Located<S>> {
-        let Ok(existing) = self.store.stat(destination) else {
-            return Ok(Some(Destination::fresh(destination.clone())));
+        let existing = match self.privileged(|store| store.stat(destination)) {
+            Ok(existing) => existing,
+            Err(Error::Denied { at }) => return Err(Error::Denied { at }),
+            Err(_) => return Ok(Some(Destination::fresh(destination.clone()))),
         };
         if existing.location() == entry.location() {
             return Ok((!placing.moving).then(|| self.beside(entry, destination)));
@@ -458,9 +492,9 @@ impl<S: Store> Runner<S> {
             existing,
             destination: destination.clone(),
         };
-        match self.ask(conflict) {
+        match self.shared.ask(Question::Conflict(conflict)) {
             Resolution::Replace => Ok(Some(Destination::fresh(destination.clone()))),
-            Resolution::Skip => Ok(None),
+            Resolution::Skip | Resolution::Elevate => Ok(None),
             Resolution::Cancel => Err(Error::Cancelled),
             Resolution::Keep => Ok(Some(self.beside(entry, destination))),
         }
@@ -474,21 +508,79 @@ impl<S: Store> Runner<S> {
         Destination::fresh(parent.child(&free))
     }
 
-    fn ask(&self, conflict: Conflict<S::Item>) -> Resolution {
-        if let Some(standing) = self.shared.lock().standing {
-            return standing;
+    fn privileged<T>(
+        &self,
+        mut work: impl FnMut(&S) -> Result<T, Located<S>>,
+    ) -> Result<T, Located<S>> {
+        match work(&self.store) {
+            Err(Error::Denied { at }) if self.store.can_elevate() => {
+                if self.consent(&at, false)? {
+                    work(&self.store)
+                } else {
+                    Err(Error::Denied { at })
+                }
+            }
+            result => result,
         }
-        self.shared.update(|inner| {
-            inner.progress.phase = Phase::Asking;
-            inner.question = Some(conflict);
-            inner.answer = None;
-        });
-        let answer = self.shared.wait_for_answer();
-        self.shared.update(|inner| {
-            inner.question = None;
-            inner.progress.phase = Phase::Working;
-        });
-        answer
+    }
+
+    fn consent(&self, at: &S::Location, permanent: bool) -> Result<bool, Located<S>> {
+        let denial = Denial {
+            at: at.clone(),
+            permanent,
+        };
+        match self.shared.ask(Question::Denied(denial)) {
+            Resolution::Elevate => match self.store.elevate(at) {
+                Ok(()) => {
+                    self.elevated.set(true);
+                    Ok(true)
+                }
+                Err(error) => {
+                    self.shared.stand(Topic::Denial, Resolution::Skip);
+                    Err(error)
+                }
+            },
+            Resolution::Cancel => Err(Error::Cancelled),
+            Resolution::Replace | Resolution::Keep | Resolution::Skip => Ok(false),
+        }
+    }
+
+    fn copy_contents(
+        &self,
+        pending: &Pending<S::Item>,
+    ) -> Option<Result<Box<dyn Sink>, Located<S>>> {
+        let copy = || {
+            self.store.copy_contents(
+                pending.entry.location(),
+                &pending.destination,
+                &mut |bytes| self.landed(bytes),
+            )
+        };
+        match copy() {
+            Some(Err(Error::Denied { at })) if self.store.can_elevate() => {
+                match self.consent(&at, false) {
+                    Ok(true) => copy(),
+                    Ok(false) => Some(Err(Error::Denied { at })),
+                    Err(error) => Some(Err(error)),
+                }
+            }
+            copied => copied,
+        }
+    }
+
+    fn reread(
+        &self,
+        at: S::Location,
+        pending: &Pending<S::Item>,
+        placed: &mut Vec<Placement<S::Location>>,
+    ) -> Result<(), Located<S>> {
+        let permitted =
+            self.elevated.get() || (self.store.can_elevate() && self.consent(&at, false)?);
+        if !permitted {
+            return Err(Error::Denied { at });
+        }
+        let mut source = self.store.read(pending.entry.location())?;
+        self.copy_file(pending, &mut source, placed)
     }
 
     fn copy_metadata(&self, entry: &S::Item, destination: &S::Location) -> Result<(), Located<S>> {

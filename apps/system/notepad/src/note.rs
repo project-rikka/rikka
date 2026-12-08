@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rikka_app::prelude::*;
 use rikka_encoding::{Encoding, Unencodable};
+use rikka_file_admin::{Access, Admin};
 use rikka_text_file::{Format, Stamp, TextFile};
 use rikka_ui::LineEnding;
 use rikka_ui::search::Search;
@@ -38,6 +39,7 @@ impl From<&TextFile> for Form {
 pub(crate) enum Phase {
     Loading,
     Ready,
+    Denied,
     Failed(Label),
 }
 
@@ -46,7 +48,14 @@ pub(crate) enum Notice {
     ChangedOnDisk,
     RemovedFromDisk,
     Unencodable(Unencodable),
+    SaveDenied(PathBuf),
     SaveFailed(String),
+}
+
+pub(crate) struct Source {
+    pub(crate) path: PathBuf,
+    pub(crate) declared: Option<&'static Encoding>,
+    pub(crate) access: Access,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +77,7 @@ pub(crate) struct Written {
     pub(crate) path: PathBuf,
     pub(crate) form: Form,
     pub(crate) revision: u64,
+    pub(crate) access: Access,
 }
 
 pub(crate) struct Note {
@@ -85,6 +95,7 @@ pub(crate) struct Note {
     saving: Saving,
     recheck: bool,
     notice: Option<Notice>,
+    access: Access,
 }
 
 impl Note {
@@ -112,6 +123,7 @@ impl Note {
             saving: Saving::Idle,
             recheck: false,
             notice: None,
+            access: Access::User,
         }
     }
 
@@ -145,6 +157,10 @@ impl Note {
 
     pub(crate) fn notice(&self) -> Option<&Notice> {
         self.notice.as_ref()
+    }
+
+    pub(crate) fn is_elevated(&self) -> bool {
+        self.access == Access::Admin
     }
 
     pub(crate) fn is_ready(&self) -> bool {
@@ -214,8 +230,12 @@ impl Note {
         }
     }
 
-    pub(crate) fn reading(&self) -> Option<(PathBuf, Option<&'static Encoding>)> {
-        Some((self.path.clone()?, self.declared))
+    pub(crate) fn source(&self, access: Option<Access>) -> Option<Source> {
+        Some(Source {
+            path: self.path.clone()?,
+            declared: self.declared,
+            access: access.unwrap_or(self.access),
+        })
     }
 
     pub(crate) fn reopen(&mut self, encoding: &'static Encoding) {
@@ -223,7 +243,11 @@ impl Note {
         self.phase = Phase::Loading;
     }
 
-    pub(crate) fn read(&mut self, read: io::Result<TextFile>, reading: Reading) {
+    pub(crate) fn begin_loading(&mut self) {
+        self.phase = Phase::Loading;
+    }
+
+    pub(crate) fn read(&mut self, read: io::Result<TextFile>, reading: Reading, access: Access) {
         match (read, reading) {
             (_, Reading::Reload { .. }) if self.is_writing() => self.recheck = true,
             (Ok(file), Reading::Reload { revision }) if self.document.revision() != revision => {
@@ -231,7 +255,7 @@ impl Note {
             }
             (Ok(file), Reading::Open | Reading::Reopen) => {
                 self.document.reset(&file.text);
-                self.adopt(&file);
+                self.adopt(&file, access);
             }
             (Ok(file), Reading::Reload { .. }) => {
                 let caret = self.document.caret();
@@ -239,12 +263,15 @@ impl Note {
                 self.document
                     .place_caret(caret.min(self.document.len()), false);
                 self.document.mark_saved();
-                self.adopt(&file);
+                self.adopt(&file, access);
             }
             (Err(error), Reading::Open | Reading::Reopen)
                 if error.kind() == ErrorKind::NotFound =>
             {
                 self.phase = Phase::Ready;
+            }
+            (Err(error), Reading::Open | Reading::Reopen) if Admin::can_lift(&error) => {
+                self.phase = Phase::Denied;
             }
             (Err(error), Reading::Open | Reading::Reopen) => {
                 self.phase = Phase::Failed(tr!("notepad.unreadable", reason = &error.to_string()));
@@ -258,7 +285,8 @@ impl Note {
         }
     }
 
-    fn adopt(&mut self, file: &TextFile) {
+    fn adopt(&mut self, file: &TextFile, access: Access) {
+        self.access = access;
         let form = Form::from(file);
         self.form = form;
         self.saved = form;
@@ -271,7 +299,7 @@ impl Note {
 
     pub(crate) fn writing(&mut self) -> Option<(Written, String)> {
         let path = self.path.clone()?;
-        Some(self.writing_to(path))
+        Some(self.writing_to(path, None))
     }
 
     pub(crate) fn choose_path(&mut self) {
@@ -284,7 +312,11 @@ impl Note {
         }
     }
 
-    pub(crate) fn writing_to(&mut self, path: PathBuf) -> (Written, String) {
+    pub(crate) fn writing_to(
+        &mut self,
+        path: PathBuf,
+        access: Option<Access>,
+    ) -> (Written, String) {
         self.saving = Saving::Writing;
         self.notice = None;
         let text = self
@@ -292,10 +324,15 @@ impl Note {
             .line_ending
             .join(&self.document.text())
             .into_owned();
+        let access = access.unwrap_or(match self.path.as_ref() == Some(&path) {
+            true => self.access,
+            false => Access::User,
+        });
         let written = Written {
             path,
             form: self.form,
             revision: self.document.revision(),
+            access,
         };
         (written, text)
     }
@@ -313,12 +350,17 @@ impl Note {
                 }
                 self.path = Some(written.path);
                 self.saved = written.form;
+                self.access = written.access;
                 self.stamp = Some(stamp);
                 self.missing = false;
                 true
             }
             Err(rikka_text_file::Error::Unencodable(unencodable)) => {
                 self.notice = Some(Notice::Unencodable(unencodable));
+                false
+            }
+            Err(rikka_text_file::Error::Io(error)) if Admin::can_lift(&error) => {
+                self.notice = Some(Notice::SaveDenied(written.path));
                 false
             }
             Err(rikka_text_file::Error::Io(error)) => {

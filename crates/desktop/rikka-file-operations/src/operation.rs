@@ -103,18 +103,31 @@ pub struct Conflict<I: Item> {
     pub destination: I::Location,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Denial<L: Address> {
+    pub at: L,
+    pub permanent: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Question<I: Item> {
+    Conflict(Conflict<I>),
+    Denied(Denial<I::Location>),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resolution {
     Replace,
     Keep,
     Skip,
+    Elevate,
     Cancel,
 }
 
 #[derive(Clone, Debug)]
 pub struct Snapshot<I: Item> {
     pub progress: Progress,
-    pub question: Option<Conflict<I>>,
+    pub question: Option<Question<I>>,
     pub outcome: Option<Outcome<I::Location>>,
 }
 
@@ -185,14 +198,34 @@ impl<I: Item> Shared<I> {
         }
     }
 
-    pub(crate) fn wait_for_answer(&self) -> Resolution {
-        let mut inner = self.lock();
-        loop {
-            if let Some(answer) = inner.answer.take() {
-                return answer;
-            }
-            inner = self.answered.wait(inner);
+    pub(crate) fn ask(&self, question: Question<I>) -> Resolution {
+        let topic = Topic::of(&question);
+        if let Some(standing) = self.lock().standing(topic) {
+            return standing;
         }
+        self.update(|inner| {
+            inner.progress.phase = Phase::Asking;
+            inner.question = Some(question);
+            inner.answer = None;
+        });
+        let answer = {
+            let mut inner = self.lock();
+            loop {
+                if let Some(answer) = inner.answer.take() {
+                    break answer;
+                }
+                inner = self.answered.wait(inner);
+            }
+        };
+        self.update(|inner| {
+            inner.question = None;
+            inner.progress.phase = Phase::Working;
+        });
+        answer
+    }
+
+    pub(crate) fn stand(&self, topic: Topic, resolution: Resolution) {
+        self.lock().stand(topic, resolution);
     }
 
     pub(crate) fn is_cancelled(&self) -> bool {
@@ -216,12 +249,28 @@ impl<I: Item> std::fmt::Debug for Shared<I> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Topic {
+    Conflict,
+    Denial,
+}
+
+impl Topic {
+    fn of<I: Item>(question: &Question<I>) -> Self {
+        match question {
+            Question::Conflict(_) => Self::Conflict,
+            Question::Denied(_) => Self::Denial,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Inner<I: Item> {
     pub(crate) progress: Progress,
-    pub(crate) question: Option<Conflict<I>>,
+    pub(crate) question: Option<Question<I>>,
     pub(crate) answer: Option<Resolution>,
-    pub(crate) standing: Option<Resolution>,
+    standing_conflict: Option<Resolution>,
+    standing_denial: Option<Resolution>,
     pub(crate) outcome: Option<Outcome<I::Location>>,
 }
 
@@ -231,13 +280,43 @@ impl<I: Item> Default for Inner<I> {
             progress: Progress::default(),
             question: None,
             answer: None,
-            standing: None,
+            standing_conflict: None,
+            standing_denial: None,
             outcome: None,
         }
     }
 }
 
 impl<I: Item> Inner<I> {
+    fn standing(&self, topic: Topic) -> Option<Resolution> {
+        match topic {
+            Topic::Conflict => self.standing_conflict,
+            Topic::Denial => self.standing_denial,
+        }
+    }
+
+    fn stand(&mut self, topic: Topic, resolution: Resolution) {
+        match topic {
+            Topic::Conflict => self.standing_conflict = Some(resolution),
+            Topic::Denial => self.standing_denial = Some(resolution),
+        }
+    }
+
+    fn remember(&mut self, resolution: Resolution) {
+        match resolution {
+            Resolution::Replace | Resolution::Keep => self.stand(Topic::Conflict, resolution),
+            Resolution::Elevate => self.stand(Topic::Denial, resolution),
+            Resolution::Skip => {
+                let topic = self.question.as_ref().map_or(Topic::Conflict, Topic::of);
+                self.stand(topic, resolution);
+            }
+            Resolution::Cancel => {
+                self.stand(Topic::Conflict, resolution);
+                self.stand(Topic::Denial, resolution);
+            }
+        }
+    }
+
     fn snapshot(&self) -> Snapshot<I> {
         Snapshot {
             progress: self.progress.clone(),
@@ -320,7 +399,7 @@ impl<I: Item> Operation<I> {
             let mut inner = self.shared.lock();
             inner.answer = Some(resolution);
             if remember {
-                inner.standing = Some(resolution);
+                inner.remember(resolution);
             }
         }
         self.shared.answered.notify_all();

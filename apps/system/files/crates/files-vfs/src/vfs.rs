@@ -4,9 +4,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use files_core::{Entry, Location};
+use rikka_file_admin::Admin;
 use rikka_file_operations::{Landed, Sink, Store};
 use rikka_mime::Database;
 
+use crate::admin::AdminBackend;
 use crate::backend::{Backend, Capabilities, ListOptions};
 use crate::error::{Error, Result};
 use crate::local::LocalBackend;
@@ -17,17 +19,29 @@ use crate::watch::{Watch, WatchSink};
 #[derive(Debug)]
 pub struct Vfs {
     backends: HashMap<String, Arc<dyn Backend>>,
+    admin: Arc<AdminBackend>,
 }
 
 impl Vfs {
     #[must_use]
     pub fn new(mime: Arc<Database>) -> Self {
+        let admin = Arc::new(AdminBackend::new(Arc::clone(&mime)));
         let mut vfs = Self {
             backends: HashMap::new(),
+            admin: Arc::clone(&admin),
         };
         vfs.register(Arc::new(LocalBackend::new(Arc::clone(&mime))));
         vfs.register(Arc::new(TrashBackend::new(mime)));
+        vfs.register(admin);
         vfs
+    }
+
+    pub fn grant_admin(&self) -> std::result::Result<Arc<Admin>, rikka_file_admin::Error> {
+        self.admin.grant()
+    }
+
+    pub(crate) fn admin(&self) -> &AdminBackend {
+        &self.admin
     }
 
     pub fn register(&mut self, backend: Arc<dyn Backend>) {

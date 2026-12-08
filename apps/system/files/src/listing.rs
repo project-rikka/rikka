@@ -43,15 +43,19 @@ pub(crate) fn read<M>(
 
     spawn_blocking(
         move || {
-            let (entries, failure) = match vfs.list(&at, options) {
-                Ok(entries) => (entries, None),
-                Err(error) => (Vec::new(), Some(wording::failure(&error))),
+            let (entries, failure, denied) = match vfs.list(&at, options) {
+                Ok(entries) => (entries, None, false),
+                Err(error) => {
+                    let denied = matches!(error, files_vfs::Error::Denied { .. });
+                    (Vec::new(), Some(wording::failure(&error)), denied)
+                }
             };
             let kind = named.unwrap_or_else(|| FolderKind::detect(&entries));
             Listed {
                 at,
                 entries,
                 failure,
+                denied,
                 kind,
             }
         },
@@ -105,4 +109,25 @@ fn watch<S: State>(
 
 pub(crate) fn describe(services: &Services, entry: &Entry) -> String {
     wording::kind(services.mime.describe(&entry.mime), entry.extension())
+}
+
+pub(crate) struct Transferred {
+    pub(crate) uris: Vec<String>,
+    pub(crate) text: String,
+}
+
+pub(crate) fn transferred<'a>(items: impl IntoIterator<Item = &'a Location>) -> Transferred {
+    let shared: Vec<Location> = items.into_iter().map(Location::unprivileged).collect();
+    let text = shared
+        .iter()
+        .map(|at| {
+            at.to_path()
+                .map_or_else(|| at.as_str().to_owned(), |path| path.display().to_string())
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Transferred {
+        uris: shared.iter().map(|at| at.as_str().to_owned()).collect(),
+        text,
+    }
 }

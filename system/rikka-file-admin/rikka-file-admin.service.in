@@ -1,0 +1,8 @@
+[Unit]
+Description=Administrator file access for Rikka applications
+
+[Service]
+Type=dbus
+BusName=os.rikka.FileAdmin1
+ExecStart=@BINDIR@/rikka-file-admin
+UMask=0022

@@ -1,6 +1,7 @@
 use rikka_sync::{Mutex, MutexGuard};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use futures_channel::mpsc::UnboundedSender;
 use nixctl_task::{Directory, Site};
@@ -13,10 +14,13 @@ use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, DBusError, interface};
 
-use crate::polkit;
 use crate::run_guard::RunGuard;
 
 const MODULE_BYTES: usize = 1024 * 1024;
+
+const ACTION: &str = "os.rikka.nix.apply";
+
+const AUTHORIZATION_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Debug, DBusError)]
 #[zbus(prefix = "os.rikka.Nix1")]
@@ -189,10 +193,14 @@ impl Nix {
     }
 
     async fn authorize(&self, header: &Header<'_>, connection: &Connection) -> Result<(), Error> {
-        let Some(caller) = header.sender() else {
-            return Err(Error::Denied("caller has no unique bus name".to_owned()));
-        };
-        match polkit::is_authorized(connection, caller).await {
+        match rikka_bus::polkit::authorize(
+            connection,
+            header.sender(),
+            ACTION,
+            AUTHORIZATION_TIMEOUT,
+        )
+        .await
+        {
             Ok(true) => Ok(()),
             Ok(false) => Err(Error::Denied("authorization denied".to_owned())),
             Err(reason) => Err(Error::Denied(reason.to_string())),

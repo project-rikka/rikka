@@ -67,27 +67,35 @@ pub(crate) fn entry(
     name: String,
     hidden: bool,
 ) -> Result<Entry> {
+    let local = rikka_file_operations::Entry::read(path)
+        .map_err(|error| error.map(|_| Location::from_scheme_and_path(reading.scheme, path)))?;
+    Ok(adopted(reading, local, name, hidden))
+}
+
+pub(crate) fn adopted(
+    reading: &Reading<'_>,
+    local: rikka_file_operations::Entry,
+    name: String,
+    hidden: bool,
+) -> Entry {
     let Reading {
         mime,
         scheme,
         detail,
     } = *reading;
-    let at = Location::from_scheme_and_path(scheme, path);
-    let local =
-        rikka_file_operations::Entry::read(path).map_err(|error| error.map(|_| at.clone()))?;
     let broken = local.link.as_ref().is_some_and(|link| link.broken);
-    Ok(Entry {
+    Entry {
         name,
         kind: local.kind,
-        mime: type_of(mime, detail, local.kind, path, broken),
+        mime: type_of(mime, detail, local.kind, &local.path, broken),
         size: local.size,
         modified: local.modified,
         created: local.created,
         mode: local.mode,
         hidden,
         link: local.link,
-        location: at,
-    })
+        location: Location::from_scheme_and_path(scheme, &local.path),
+    }
 }
 
 fn type_of(

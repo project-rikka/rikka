@@ -25,6 +25,7 @@ rikka_library(
         "//apps/system/files/crates/files-wallpaper",
         "//crates/desktop/rikka-clipboard",
         "//crates/desktop/rikka-dialog",
+        "//crates/desktop/rikka-file-admin",
         "//crates/desktop/rikka-file-operations",
         "//crates/desktop/rikka-mime",
         "//crates/desktop/rikka-notify",

@@ -5,6 +5,7 @@ use rikka_file_operations::Address;
 pub const SCHEME_FILE: &str = "file";
 pub const SCHEME_TRASH: &str = "trash";
 pub const SCHEME_ARCHIVE: &str = "archive";
+pub const SCHEME_ADMIN: &str = "admin";
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Location {
     uri: String,
@@ -83,6 +84,29 @@ impl Location {
     #[must_use]
     pub fn to_path(&self) -> Option<PathBuf> {
         self.is_local().then(|| self.path())
+    }
+
+    #[must_use]
+    pub fn is_privileged(&self) -> bool {
+        self.scheme() == SCHEME_ADMIN
+    }
+
+    #[must_use]
+    pub fn privileged(&self) -> Option<Self> {
+        match self.scheme() {
+            SCHEME_FILE | SCHEME_ADMIN => {
+                Some(Self::from_scheme_and_path(SCHEME_ADMIN, self.path()))
+            }
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn unprivileged(&self) -> Self {
+        match self.is_privileged() {
+            true => Self::from_scheme_and_path(SCHEME_FILE, self.path()),
+            false => self.clone(),
+        }
     }
 
     #[must_use]

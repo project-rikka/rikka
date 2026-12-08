@@ -61,7 +61,7 @@ impl Dialog {
             picks,
             ask,
             services,
-            tab: Tab::new(0, start),
+            tab: Tab::new(0, start).unprivileged(),
             devices,
             sender,
             reply,
@@ -247,9 +247,13 @@ impl Dialog {
     }
 
     pub(crate) fn rename_to(&mut self, typed: &str) {
-        match self.tab.commit_rename(&self.services.vfs, typed) {
+        let vfs = &self.services.vfs;
+        match self
+            .tab
+            .commit_rename(typed, |at, name| vfs.rename(at, name))
+        {
             RenameOutcome::Renamed { .. } => self.refresh(),
-            RenameOutcome::Refused(error) => self.fail(wording::failure(&error)),
+            RenameOutcome::Refused { error, .. } => self.fail(wording::failure(&error)),
             RenameOutcome::Nothing => {}
         }
     }
@@ -258,8 +262,12 @@ impl Dialog {
         if self.ask.kind == Kind::Open || !self.tab.folder_allows().create {
             return;
         }
-        match self.tab.make(&self.services.vfs, true) {
-            Ok(_) => self.refresh(),
+        let at = self.tab.fresh_child(&self.services.vfs, true);
+        match self.services.vfs.create_directory(&at) {
+            Ok(()) => {
+                self.tab.begin_naming(&at, true);
+                self.refresh();
+            }
             Err(error) => self.fail(wording::failure(&error)),
         }
     }

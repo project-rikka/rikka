@@ -18,7 +18,6 @@ rikka_binary(
         "@crates//:libc",
         "@crates//:thiserror",
         "@crates//:zbus",
-        "@crates//:zvariant",
     ],
 )
 

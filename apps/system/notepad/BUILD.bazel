@@ -6,6 +6,7 @@ rikka_binary(
     deps = [
         "//apps/system/notepad/crates/notepad-preferences",
         "//crates/desktop/rikka-dialog",
+        "//crates/desktop/rikka-file-admin",
         "//crates/desktop/rikka-open",
         "//crates/desktop/rikka-xdg",
         "//crates/foundation/rikka-encoding",

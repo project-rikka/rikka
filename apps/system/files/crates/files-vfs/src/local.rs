@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use files_core::{Entry, Location, SCHEME_FILE, SCHEME_TRASH};
+use rikka_file_admin::Admin;
 use rikka_file_operations::{Action, Landed, Local, Sink, Store};
 use rikka_mime::Database;
 
@@ -145,15 +146,18 @@ impl Backend for LocalBackend {
             path.parent().unwrap_or(&path).to_path_buf()
         };
         let writable = Local.is_writable(&directory);
+        let admin = !writable && Admin::is_available();
+        let allowed = writable || admin;
         Capabilities {
-            create: writable,
-            rename: writable,
-            delete: writable,
+            create: allowed,
+            rename: allowed,
+            delete: allowed,
             trash: writable && rikka_trash::can_trash(&path),
             restore: false,
             empty: false,
             watch: true,
-            write: writable,
+            write: allowed,
+            admin,
         }
     }
 

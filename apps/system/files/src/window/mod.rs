@@ -38,7 +38,7 @@ use crate::{frame, listing, wording};
 use jobs::Jobs;
 use menus::Menus;
 
-pub(crate) use dialog::{Asking, Compressing, Converting, Dialog, VideoCompression};
+pub(crate) use dialog::{Asking, Compressing, Converting, Dialog, Elevation, VideoCompression};
 pub(crate) use view::{strip, view};
 
 pub(crate) const TABS: &str = "rikka.files.tab";
@@ -301,15 +301,19 @@ impl WindowState {
             self.browse(at, None);
             return;
         }
-        if files_open::is_program(entry) {
-            let program = entry.location.clone();
+        let entry = Entry {
+            location: entry.location.unprivileged(),
+            ..entry.clone()
+        };
+        if files_open::is_program(&entry) {
+            let program = entry.location;
             self.dialog.show(Dialog::ConfirmRun { program });
             return;
         }
         if let Err(error) = self
             .services
             .applications()
-            .open(entry, &self.services.mime)
+            .open(&entry, &self.services.mime)
         {
             self.fail(wording::launch(&error));
         }
