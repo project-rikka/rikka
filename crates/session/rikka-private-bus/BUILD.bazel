@@ -1,0 +1,28 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "rikka-private-bus",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//visibility:public",
+    ],
+    deps = [
+        "//crates/desktop/rikka-open",
+        "//crates/desktop/rikka-secrets-protocol",
+        "//crates/foundation/rikka-dirs",
+        "//crates/session/rikka-activation",
+        "//crates/session/rikka-session",
+        "@crates//:rustix",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":rikka-private-bus",
+        "@crates//:tempfile",
+        "@crates//:zbus",
+    ],
+)

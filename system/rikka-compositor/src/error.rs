@@ -18,8 +18,10 @@ pub enum Error {
     Host(#[source] rikka_wayland::Error),
     #[error("cannot present to the host compositor: {0}")]
     Present(#[source] rikka_present::Error),
+    #[error("XDG_RUNTIME_DIR is not set")]
+    NoRuntimeDir,
     #[error("cannot start private session bus: {0}")]
-    Bus(#[source] io::Error),
+    Bus(#[source] rikka_private_bus::Error),
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

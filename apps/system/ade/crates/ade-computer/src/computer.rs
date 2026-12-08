@@ -12,6 +12,7 @@ use rikka_sync::{Condvar, Mutex, MutexGuard};
 use rikka_tool::Function;
 use rikka_types::{Modifiers, PointerButton};
 
+use crate::bus::MachineBus;
 use crate::computer_tool;
 use crate::display::Display;
 use crate::environment::Environment;
@@ -50,6 +51,7 @@ struct State {
 #[derive(Debug)]
 struct Armed {
     environment: Environment,
+    bus: Arc<MachineBus>,
     steward: Steward,
 }
 
@@ -93,6 +95,19 @@ impl State {
         if let Some(armed) = &self.armed {
             armed.steward.wake();
         }
+    }
+
+    fn reset_bus(&self) -> Option<Arc<MachineBus>> {
+        let armed = self.armed.as_ref()?;
+        armed.bus.reset();
+        Some(Arc::clone(&armed.bus))
+    }
+}
+
+fn stop(ended: Power, resetting: Option<Arc<MachineBus>>) {
+    drop(ended);
+    if let Some(bus) = resetting {
+        bus.wait_for_resets();
     }
 }
 
@@ -143,9 +158,10 @@ impl Computer {
         let closed = matches!(ended, Power::On(_) | Power::Starting(_));
         self.inner.settled.notify_all();
         self.inner.watcher.notify(Event::Status(state.status()));
+        let resetting = closed.then(|| state.reset_bus()).flatten();
         state.wake();
         drop(state);
-        drop(ended);
+        stop(ended, resetting);
         closed
     }
 
@@ -245,14 +261,17 @@ impl Computer {
     fn armed(&self) -> Result<Armed> {
         let sockets = Arc::new(Sockets::claim()?);
         let environment = sockets.environment();
+        let bus = Arc::new(MachineBus::start(Arc::clone(&sockets))?);
         let steward = Steward::start(
             sockets,
+            Arc::clone(&bus),
             Stewardship {
                 inner: Arc::downgrade(&self.inner),
             },
         )?;
         Ok(Armed {
             environment,
+            bus,
             steward,
         })
     }
@@ -411,8 +430,9 @@ impl Stewarded for Stewardship {
         }
         let ended = std::mem::take(&mut state.power);
         inner.watcher.notify(Event::Status(state.status()));
+        let resetting = state.reset_bus();
         drop(state);
-        drop(ended);
+        stop(ended, resetting);
     }
 
     fn retire(&self, reason: String) {

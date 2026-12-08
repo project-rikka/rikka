@@ -23,6 +23,12 @@ pub enum Error {
     #[error("failed to reserve the machine's sockets: {0}")]
     Sockets(#[from] rikka_activation::Error),
 
+    #[error("failed to reserve the machine's bus: {0}")]
+    BusSocket(#[from] rikka_private_bus::Error),
+
+    #[error("the machine's bus failed to start: {0}")]
+    Bus(String),
+
     #[error("screen capture failed: {0}")]
     Capture(String),
 

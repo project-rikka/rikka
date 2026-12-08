@@ -6,6 +6,7 @@ use rikka_worker::{EventFd, EventNotifier, event_fd};
 use rustix::event::{PollFd, PollFlags, poll};
 use rustix::io::Errno;
 
+use crate::bus::MachineBus;
 use crate::display::Display;
 use crate::error::{Error, Result, capture};
 use crate::session::Session;
@@ -37,11 +38,15 @@ pub(crate) struct Steward {
 }
 
 impl Steward {
-    pub(crate) fn start(sockets: Arc<Sockets>, stewarded: impl Stewarded) -> Result<Steward> {
+    pub(crate) fn start(
+        sockets: Arc<Sockets>,
+        bus: Arc<MachineBus>,
+        stewarded: impl Stewarded,
+    ) -> Result<Steward> {
         let (alarm, wake) = event_fd()?;
         std::thread::Builder::new()
             .name("rikka-computer".into())
-            .spawn(move || run(&sockets, &wake, &stewarded))
+            .spawn(move || run(&sockets, &bus, &wake, &stewarded))
             .map_err(Error::Spawn)?;
         Ok(Steward { alarm })
     }
@@ -64,7 +69,7 @@ struct Watched {
     screen: Screen,
 }
 
-fn run(sockets: &Sockets, wake: &EventFd, stewarded: &impl Stewarded) {
+fn run(sockets: &Sockets, bus: &MachineBus, wake: &EventFd, stewarded: &impl Stewarded) {
     let mut watched: Option<Watched> = None;
     while let Some(duty) = stewarded.duty() {
         match duty {
@@ -82,7 +87,7 @@ fn run(sockets: &Sockets, wake: &EventFd, stewarded: &impl Stewarded) {
             }
             Duty::Boot { display, boot } => {
                 watched = None;
-                let started = Session::start(display, sockets);
+                let started = Session::start(display, sockets, bus);
                 if started.is_err() {
                     sockets.refuse_waiting();
                 }

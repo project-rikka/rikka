@@ -2,13 +2,13 @@ use std::ffi::OsString;
 use std::io;
 use std::ops::RangeInclusive;
 use std::os::fd::{AsFd, BorrowedFd};
-use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rikka_activation::{Handover, Role, WaylandSocket, XDisplay};
+use rikka_private_bus::BusSocket;
 use rikka_seam::net::SOCKET_ENV;
 use rikka_session::environment::BUS_ADDRESS_ENV;
 use rikka_session::profile::{PROFILE_ENV, Profile};
@@ -36,7 +36,7 @@ pub(crate) struct Sockets {
     wayland: WaylandSocket,
     x11: Option<XDisplay>,
     seam: Bound,
-    bus: Bound,
+    bus: BusSocket,
     folder: Folder,
 }
 
@@ -49,7 +49,8 @@ impl Sockets {
         let wayland = WaylandSocket::bind(&name)?;
         nonblocking(wayland.listener().as_fd())?;
         let seam = Bound::bind(seam)?;
-        let bus = Bound::bind(folder.path.join(BUS_SOCKET))?;
+        let bus = BusSocket::bind(folder.path.join(BUS_SOCKET))?;
+        nonblocking(bus.listener().as_fd())?;
         let x11 = match XDisplay::claim_in(MACHINE_DISPLAYS) {
             Ok(display) => {
                 for socket in display.sockets() {
@@ -79,6 +80,10 @@ impl Sockets {
         &self.folder.path
     }
 
+    pub(crate) fn bus(&self) -> &BusSocket {
+        &self.bus
+    }
+
     pub(crate) fn environment_file(&self) -> PathBuf {
         self.folder.path.join(ENVIRONMENT_FILE)
     }
@@ -87,7 +92,7 @@ impl Sockets {
         let mut variables: Vec<(OsString, OsString)> = vec![
             ("WAYLAND_DISPLAY".into(), self.wayland.name().into()),
             (SOCKET_ENV.into(), self.seam.path.clone().into()),
-            (BUS_ADDRESS_ENV.into(), bus_address(&self.bus.path).into()),
+            (BUS_ADDRESS_ENV.into(), self.bus.address().into()),
             (PROFILE_ENV.into(), Profile::Simple.name().into()),
         ];
         if let Some(x11) = &self.x11 {
@@ -103,8 +108,7 @@ impl Sockets {
     pub(crate) fn handover(&self) -> io::Result<Handover> {
         let mut handover = Handover::new()
             .socket(Role::Wayland, self.wayland.listener().as_fd())?
-            .socket(Role::Seam, self.seam.listener.as_fd())?
-            .socket(Role::Bus, self.bus.listener.as_fd())?;
+            .socket(Role::Seam, self.seam.listener.as_fd())?;
         for socket in self.x11.iter().flat_map(XDisplay::sockets) {
             handover = handover.socket(Role::X11, socket.as_fd())?;
         }
@@ -112,27 +116,27 @@ impl Sockets {
     }
 
     pub(crate) fn listening(&self) -> Vec<BorrowedFd<'_>> {
-        let mut listening = vec![
-            self.wayland.listener().as_fd(),
-            self.seam.listener.as_fd(),
-            self.bus.listener.as_fd(),
-        ];
+        let mut listening = vec![self.wayland.listener().as_fd(), self.seam.listener.as_fd()];
         listening.extend(self.x11.iter().flat_map(XDisplay::sockets).map(AsFd::as_fd));
         listening
     }
 
     pub(crate) fn refuse_waiting(&self) {
         for socket in self.listening() {
-            loop {
-                match rustix::net::accept_with(socket, SocketFlags::CLOEXEC) {
-                    Ok(refused) => drop(refused),
-                    Err(Errno::INTR) => {}
-                    Err(Errno::AGAIN) => break,
-                    Err(error) => {
-                        tracing::warn!(%error, "failed to refuse a waiting connection");
-                        break;
-                    }
-                }
+            refuse_waiting(socket);
+        }
+    }
+}
+
+pub(crate) fn refuse_waiting(socket: BorrowedFd<'_>) {
+    loop {
+        match rustix::net::accept_with(socket, SocketFlags::CLOEXEC) {
+            Ok(refused) => drop(refused),
+            Err(Errno::INTR) => {}
+            Err(Errno::AGAIN) => break,
+            Err(error) => {
+                tracing::warn!(%error, "failed to refuse a waiting connection");
+                break;
             }
         }
     }
@@ -194,17 +198,4 @@ fn nonblocking(socket: BorrowedFd<'_>) -> io::Result<()> {
     let flags = fcntl_getfl(socket)?;
     fcntl_setfl(socket, flags | OFlags::NONBLOCK)?;
     Ok(())
-}
-
-fn bus_address(path: &Path) -> String {
-    let mut address = String::from("unix:path=");
-    for byte in path.as_os_str().as_bytes() {
-        match byte {
-            b'-' | b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' | b'_' | b'/' | b'.' | b'\\' | b'*' => {
-                address.push(char::from(*byte));
-            }
-            other => address.push_str(&format!("%{other:02x}")),
-        }
-    }
-    address
 }

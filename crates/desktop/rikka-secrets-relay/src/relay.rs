@@ -25,6 +25,7 @@ const CLOSE: &str = "Close";
 #[derive(Debug)]
 pub struct SecretsRelay {
     relay: Arc<Relay>,
+    ended: oneshot::Receiver<()>,
     _calls: Task<()>,
     _answers: Task<()>,
 }
@@ -37,6 +38,7 @@ struct Relay {
     pending: Mutex<Option<Pending>>,
     owner: Mutex<Option<OwnedUniqueName>>,
     sessions: Mutex<HashMap<OwnedUniqueName, Vec<OwnedObjectPath>>>,
+    ended: Mutex<Option<oneshot::Sender<()>>>,
 }
 
 impl SecretsRelay {
@@ -64,16 +66,19 @@ impl SecretsRelay {
             return Err(Error::Taken);
         }
 
+        let (end, ended) = oneshot::channel();
         let relay = Arc::new(Relay {
             keyring,
             relayed,
             pending: Mutex::new(Some(Pending::new())),
             owner: Mutex::new(owner),
             sessions: Mutex::default(),
+            ended: Mutex::new(Some(end)),
         });
         let executor = relay.relayed.executor();
         Ok(SecretsRelay {
             relay: Arc::clone(&relay),
+            ended,
             _calls: executor.spawn(
                 Arc::clone(&relay).serve_calls(calls),
                 "rikka-secrets-relay-calls",
@@ -83,6 +88,12 @@ impl SecretsRelay {
                 "rikka-secrets-relay-answers",
             ),
         })
+    }
+
+    pub async fn closed(&mut self) {
+        if (&mut self.ended).await.is_err() {
+            tracing::debug!("the relay ended without saying so");
+        }
     }
 }
 
@@ -101,6 +112,14 @@ impl std::fmt::Debug for Relay {
 impl Relay {
     fn close(&self) {
         *self.pending.lock() = None;
+    }
+
+    fn end(&self) {
+        if let Some(end) = self.ended.lock().take()
+            && end.send(()).is_err()
+        {
+            tracing::trace!("nobody waits for the relay to end");
+        }
     }
 
     async fn serve_calls(self: Arc<Self>, mut calls: MessageStream) {
@@ -127,6 +146,7 @@ impl Relay {
                 Type::MethodReturn | Type::Error => {}
             }
         }
+        self.end();
     }
 
     async fn serve_answers(self: Arc<Self>, mut answers: MessageStream) {
@@ -153,6 +173,7 @@ impl Relay {
             }
         }
         self.close();
+        self.end();
     }
 
     async fn answer(&self, call: Message) {

@@ -9,14 +9,14 @@ use rikka_watch::{Reach, Watches};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Pid, PidfdFlags, Signal, kill_process_group, pidfd_open};
 
+use crate::bus::MachineBus;
 use crate::display::Display;
 use crate::environment::Environment;
 use crate::error::{Error, Result, capture};
 use crate::input::InputDriver;
 use crate::launcher::Launcher;
+use crate::programs;
 use crate::sockets::Sockets;
-
-const COMPOSITOR: &str = "rikka-compositor";
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -42,7 +42,8 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    pub(crate) fn start(display: Display, sockets: &Sockets) -> Result<Session> {
+    pub(crate) fn start(display: Display, sockets: &Sockets, bus: &MachineBus) -> Result<Session> {
+        bus.ensure()?;
         let ready = sockets.environment_file();
         if let Err(error) = std::fs::remove_file(&ready)
             && error.kind() != std::io::ErrorKind::NotFound
@@ -102,13 +103,15 @@ struct Compositor {
 
 impl Compositor {
     fn spawn(display: Display, sockets: &Sockets) -> Result<Compositor> {
-        let mut command = Command::new(compositor_program());
+        let mut command = Command::new(programs::compositor());
         command
             .arg(format!(
                 "--headless={}x{}",
                 display.width(),
                 display.height()
             ))
+            .arg("--session-bus")
+            .arg(sockets.bus().address())
             .stdin(Stdio::null())
             .process_group(0);
         for variable in INHERITED_SESSION_VARIABLES {
@@ -208,12 +211,4 @@ fn exited_within(pidfd: &OwnedFd, timeout: Duration) -> bool {
 
 fn timespec(timeout: Duration) -> Timespec {
     Timespec::try_from(timeout).expect("timeout should fit in a timespec")
-}
-
-fn compositor_program() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join(COMPOSITOR)))
-        .filter(|path| path.is_file())
-        .unwrap_or_else(|| PathBuf::from(COMPOSITOR))
 }

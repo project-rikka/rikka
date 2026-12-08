@@ -1,12 +1,17 @@
+use rikka_private_bus::PrivateBus;
 use rikka_settings::Layers;
-
-use super::bus::PrivateBus;
 
 #[derive(Debug)]
 pub(crate) enum SessionKind {
     Login,
     Nested(PrivateBus),
-    Headless(Option<PrivateBus>),
+    Headless(Option<SessionBus>),
+}
+
+#[derive(Debug)]
+pub(crate) enum SessionBus {
+    Private(PrivateBus),
+    Joined(String),
 }
 
 impl SessionKind {
@@ -14,9 +19,12 @@ impl SessionKind {
         matches!(self, SessionKind::Login)
     }
 
-    pub(crate) fn private_bus(&self) -> Option<&PrivateBus> {
+    pub(crate) fn bus_address(&self) -> Option<&str> {
         match self {
-            SessionKind::Nested(bus) | SessionKind::Headless(Some(bus)) => Some(bus),
+            SessionKind::Nested(bus) | SessionKind::Headless(Some(SessionBus::Private(bus))) => {
+                Some(bus.address())
+            }
+            SessionKind::Headless(Some(SessionBus::Joined(address))) => Some(address),
             SessionKind::Login | SessionKind::Headless(None) => None,
         }
     }
