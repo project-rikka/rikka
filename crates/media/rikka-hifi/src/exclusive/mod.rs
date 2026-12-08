@@ -2,6 +2,7 @@ pub(crate) mod cards;
 mod descriptors;
 mod formats;
 mod mixer;
+mod monitor;
 mod pcm;
 pub(crate) mod probe;
 mod realtime;
@@ -11,13 +12,15 @@ mod writer;
 
 use std::sync::Arc;
 
-use rikka_hifi_core::{Carriage, ExclusivePath, Plan};
+use rikka_hifi_core::{Carriage, ExclusivePath, Framing, Monitor, Plan};
 use rikka_worker::Worker;
 
 use crate::device::Device;
 use crate::event::Refusal;
+use crate::identity::Identity;
 use crate::notice::Notifier;
 use crate::ring::{self, RingWriter};
+use monitor::MonitorNode;
 use reserve::Reservation;
 use writer::Control;
 
@@ -58,12 +61,14 @@ pub(crate) struct ExclusiveOutput {
     plan: Plan,
     ring: RingWriter,
     writer: Worker<Arc<Control>>,
+    monitor: Option<MonitorNode>,
 }
 
 impl ExclusiveOutput {
     pub(crate) fn open(
         device: Device,
         plan: Plan,
+        identity: &Identity,
         notifier: &Notifier,
     ) -> Result<ExclusiveOutput, Refusal> {
         let pcm_device = pcm::open(&device.id, &plan).map_err(|error| match error.errno() {
@@ -72,16 +77,28 @@ impl ExclusiveOutput {
             libc::EINVAL => Refusal::Unsupported,
             _ => Refusal::Open(error.to_string()),
         })?;
+        let (monitor, feed) = MonitorNode::publish(identity, &device, Monitor::new(&plan))
+            .inspect_err(|error| tracing::warn!("{error}"))
+            .ok()
+            .unzip();
+        let framing = framing_for(monitor.as_ref());
         let frames = (plan.rate as usize / BUFFERED_SECONDS_DIVISOR).max(pcm_device.period * 2);
-        let opened = ring::open(frames, plan.frame_bytes(), notifier.wake().clone())
+        let opened = ring::open(frames, framing.frame_bytes(&plan), notifier.wake().clone())
             .map_err(|error| Refusal::Open(error.to_string()))?;
-        let writer = writer::spawn(pcm_device, opened.reader, opened.filled, notifier.clone())
-            .map_err(Refusal::Open)?;
+        let writer = writer::spawn(
+            pcm_device,
+            opened.reader,
+            opened.filled,
+            feed,
+            notifier.clone(),
+        )
+        .map_err(Refusal::Open)?;
         Ok(ExclusiveOutput {
             device,
             plan,
             ring: opened.writer,
             writer,
+            monitor,
         })
     }
 
@@ -91,6 +108,10 @@ impl ExclusiveOutput {
 
     pub(crate) fn plan(&self) -> Plan {
         self.plan
+    }
+
+    pub(crate) fn framing(&self) -> Framing {
+        framing_for(self.monitor.as_ref())
     }
 
     pub(crate) fn ring(&self) -> &RingWriter {
@@ -103,6 +124,9 @@ impl ExclusiveOutput {
 
     pub(crate) fn set_paused(&self, paused: bool) {
         self.writer.handle().set_paused(paused);
+        if let Some(monitor) = &self.monitor {
+            monitor.set_active(!paused);
+        }
     }
 
     pub(crate) fn path(&self) -> ExclusivePath {
@@ -114,6 +138,13 @@ impl ExclusiveOutput {
             format: self.plan.format,
             dop: self.plan.carriage == Carriage::Dop,
         }
+    }
+}
+
+fn framing_for(monitor: Option<&MonitorNode>) -> Framing {
+    match monitor {
+        Some(_) => Framing::Monitored,
+        None => Framing::Plain,
     }
 }
 

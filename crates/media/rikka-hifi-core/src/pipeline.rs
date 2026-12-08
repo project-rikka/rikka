@@ -4,6 +4,7 @@ use crate::dop::DopPacker;
 use crate::dsd_packer::DsdPacker;
 use crate::dsd_pcm::DsdToPcm;
 use crate::gain::amplitude;
+use crate::monitor::{Framing, Monitor};
 use crate::path::{Processor, Stage, VolumeControl};
 use crate::plan::{Carriage, Plan};
 use crate::quantize::Quantizer;
@@ -29,15 +30,22 @@ pub struct Pipeline {
     quantizer: Option<Quantizer>,
     dop: Option<DopPacker>,
     native: Option<DsdPacker>,
+    monitor: Option<MonitorTap>,
     decoded: Vec<f32>,
     resampled: Vec<f32>,
     remixed: Vec<f32>,
     gained: Vec<f32>,
 }
 
+#[derive(Default)]
+struct MonitorTap {
+    heard: Vec<f32>,
+    quantized: Vec<u8>,
+}
+
 impl Pipeline {
     #[must_use]
-    pub fn new(source: &SourceFormat, plan: Plan) -> Pipeline {
+    pub fn new(source: &SourceFormat, plan: Plan, framing: Framing) -> Pipeline {
         let (decimator, pcm_rate) = match (plan.carriage, source.resolution) {
             (Carriage::DsdToPcm, Resolution::Dsd { rate }) => {
                 let decimator = DsdToPcm::new(rate, source.channels);
@@ -68,6 +76,8 @@ impl Pipeline {
                 .then(|| DopPacker::new(plan.channels, plan.format)),
             native: (plan.carriage == Carriage::NativeDsd)
                 .then(|| DsdPacker::new(plan.channels, plan.format)),
+            monitor: (framing == Framing::Monitored && Monitor::new(&plan).slot_bytes() > 0)
+                .then(MonitorTap::default),
             decoded: Vec::new(),
             resampled: Vec::new(),
             remixed: Vec::new(),
@@ -226,11 +236,15 @@ impl Pipeline {
     }
 
     fn shape(&mut self, samples: &[f32], last: bool, out: &mut Vec<u8>) {
-        let gain = self.gain();
+        let replay_gain = amplitude(self.replay_gain_db);
+        let gain = replay_gain * self.volume.unwrap_or(1.0);
+        let frame = self.plan.frame_bytes();
+        let channels = usize::from(self.plan.channels);
         let Pipeline {
             resampling,
             remix,
             quantizer,
+            monitor,
             resampled,
             remixed,
             gained,
@@ -253,13 +267,42 @@ impl Pipeline {
             remix.apply(current, remixed);
             current = remixed;
         }
-        if gain != 1.0 {
-            gained.clear();
-            gained.extend(current.iter().map(|sample| sample * gain));
-            current = gained;
+        let Some(MonitorTap {
+            heard: unattenuated,
+            quantized,
+        }) = monitor
+        else {
+            quantizer.write(scaled(current, gain, gained), out);
+            return;
+        };
+        let heard = scaled(current, replay_gain, unattenuated);
+        let output = if gain == replay_gain {
+            heard
+        } else {
+            scaled(current, gain, gained)
+        };
+        quantized.clear();
+        quantizer.write(output, quantized);
+        out.reserve(quantized.len() + size_of_val(heard));
+        for (output, heard) in quantized
+            .chunks_exact(frame)
+            .zip(heard.chunks_exact(channels))
+        {
+            out.extend_from_slice(output);
+            for sample in heard {
+                out.extend_from_slice(&sample.to_le_bytes());
+            }
         }
-        quantizer.write(current, out);
     }
+}
+
+fn scaled<'a>(samples: &'a [f32], gain: f32, into: &'a mut Vec<f32>) -> &'a [f32] {
+    if gain == 1.0 {
+        return samples;
+    }
+    into.clear();
+    into.extend(samples.iter().map(|sample| sample * gain));
+    into
 }
 
 impl std::fmt::Debug for Pipeline {

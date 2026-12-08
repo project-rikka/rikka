@@ -84,7 +84,8 @@ impl Engine {
         let capabilities = probe::capabilities(device.card, device.id.device)
             .ok_or_else(|| Refusal::Open(format!("{id} could not be probed")))?;
         let plan = Plan::exclusive(format, &capabilities).ok_or(Refusal::Unsupported)?;
-        let output = ExclusiveOutput::open(device, plan, &self.next_output())?;
+        let notifier = self.next_output();
+        let output = ExclusiveOutput::open(device, plan, &self.identity, &notifier)?;
         claim.set_volume(self.volume);
         Ok(Backend::Exclusive {
             output: Box::new(output),
@@ -140,10 +141,9 @@ impl Engine {
         let Some(backend) = &self.backend else {
             return;
         };
-        let volume = backend.software_volume(self.volume);
         let cursor = self.cursor(backend.ring());
         backend.set_running(self.state == State::Playing);
-        playing.set_plan(plan, volume, &self.replay_gain);
+        playing.set_backend(backend, self.volume, &self.replay_gain);
         if playing.stream.is_seekable() {
             playing.stream.seek(at);
         }

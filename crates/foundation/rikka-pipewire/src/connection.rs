@@ -77,6 +77,16 @@ impl Connection {
         self.run_with(stopping, |()| ControlFlow::Break(()));
     }
 
+    pub fn serve<C: 'static>(
+        &self,
+        stopping: Receiver<()>,
+        commands: Receiver<C>,
+        act: impl Fn(C) + 'static,
+    ) {
+        let _commands = commands.attach(self.main_loop.loop_(), act);
+        self.run_until_stopped(stopping);
+    }
+
     pub fn settle(&self, timeout: Duration) -> Result<bool, pipewire::Error> {
         let pending = self.core.sync(0)?;
         let settled = Rc::new(Cell::new(false));

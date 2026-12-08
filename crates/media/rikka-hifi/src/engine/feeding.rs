@@ -114,11 +114,10 @@ impl Engine {
         let Some(backend) = &self.backend else {
             return false;
         };
-        let volume = backend.software_volume(self.volume);
         let cursor = self.cursor(backend.ring());
         self.timeline
             .begin(next.id, cursor, Duration::ZERO, plan.rate);
-        let playing = Playing::new(next, plan, volume, &self.replay_gain);
+        let playing = Playing::new(next, backend, self.volume, &self.replay_gain);
         self.previous = self.decoding.replace(playing);
         true
     }
@@ -163,12 +162,11 @@ impl Engine {
         let Some(backend) = &self.backend else {
             return;
         };
-        let volume = backend.software_volume(self.volume);
         let cursor = self.cursor(backend.ring());
         backend.set_running(self.state == State::Playing);
         self.timeline
             .restart(next.id, cursor, Duration::ZERO, plan.rate);
-        self.decoding = Some(Playing::new(next, plan, volume, &self.replay_gain));
+        self.decoding = Some(Playing::new(next, backend, self.volume, &self.replay_gain));
         self.report_path();
     }
 }

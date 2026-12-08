@@ -1,5 +1,5 @@
 use rikka_hifi_core::{
-    Capabilities, OutputPath, Plan, SharedPath, SourceFormat, Stage, VolumeControl,
+    Capabilities, Framing, OutputPath, Plan, SharedPath, SourceFormat, Stage, VolumeControl,
 };
 
 use crate::event::OutputState;
@@ -26,6 +26,13 @@ impl Backend {
         match self {
             Backend::Shared { output, .. } => output.plan(),
             Backend::Exclusive { output, .. } => output.plan(),
+        }
+    }
+
+    pub(crate) fn framing(&self) -> Framing {
+        match self {
+            Backend::Shared { .. } => Framing::Plain,
+            Backend::Exclusive { output, .. } => output.framing(),
         }
     }
 

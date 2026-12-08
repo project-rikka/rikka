@@ -22,6 +22,13 @@ pub use rates::{OfferedRates, RATES, rates_within};
 pub use sample::{RawFormat, Sample};
 pub use worker::{LoopStop, LoopWorker, spawn};
 
+pub const EXCLUSIVE_MONITOR: &str = "rikka.exclusive-monitor";
+
+#[must_use]
+pub fn is_exclusive_monitor<'a>(property: impl FnOnce(&str) -> Option<&'a str>) -> bool {
+    property(EXCLUSIVE_MONITOR) == Some("true")
+}
+
 #[must_use]
 pub fn object(kind: SpaTypes, id: ParamType, properties: Vec<Property>) -> Vec<u8> {
     let value = Value::Object(Object {

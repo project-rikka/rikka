@@ -21,6 +21,7 @@ rikka_library(
         "@crates//:libc",
         "@crates//:libspa",
         "@crates//:pipewire",
+        "@crates//:rustix",
         "@crates//:thiserror",
         "@crates//:tracing",
         "@crates//:zbus",
