@@ -24,17 +24,6 @@ impl Tab {
     pub const ALL: [Self; 3] = [Self::World, Self::Composite, Self::Material];
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Mode {
-    #[default]
-    Easy,
-    Nodes,
-}
-
-impl Mode {
-    pub const ALL: [Self; 2] = [Self::Easy, Self::Nodes];
-}
-
 #[derive(Debug)]
 pub(crate) struct Adding {
     pub(crate) family: Option<Family>,
@@ -44,8 +33,14 @@ pub(crate) struct Adding {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Renaming {
-    Material(String),
+    Material { key: String, at: Place },
     Function(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    Dock,
+    Sidebar,
 }
 
 #[derive(Debug)]
@@ -60,12 +55,13 @@ struct Drawn {
 #[derive(Debug, Default)]
 pub struct ShaderEditor {
     pub(crate) tab: Tab,
-    pub(crate) mode: Mode,
     pub(crate) adding: Option<Adding>,
+    pub(crate) details: bool,
     pub(crate) unfolded: BTreeSet<(GraphRef, NodeId)>,
     pub(crate) material: Option<String>,
     pub(crate) path: Vec<String>,
     pub(crate) selection: Selection,
+    pub(crate) revealed: bool,
     pub(crate) clipboard: Option<Fragment>,
     pub(crate) menu: Option<CanvasMenu>,
     pub(crate) query: TextDocument,
@@ -84,10 +80,6 @@ pub struct ShaderEditor {
 impl ShaderEditor {
     pub fn tab(&self) -> Tab {
         self.tab
-    }
-
-    pub fn mode(&self) -> Mode {
-        self.mode
     }
 
     pub fn graph(&self) -> Option<GraphRef> {
@@ -140,6 +132,7 @@ impl ShaderEditor {
     pub(crate) fn leave_to(&mut self, depth: usize) {
         self.path.truncate(depth);
         self.selection = Selection::default();
+        self.revealed = false;
         self.menu = None;
         self.problems_open = false;
         self.renaming = None;

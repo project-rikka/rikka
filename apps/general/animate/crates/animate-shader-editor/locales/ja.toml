@@ -12,6 +12,8 @@ reset_slots = "インポート時に戻す"
 assigned_material = "{name}（{count}）"
 slot_values = "{slot} の値"
 no_materials = "マテリアルグラフはまだありません"
+back_to_effects = "エフェクト一覧"
+details = "詳細設定"
 new_material = "新規マテリアル"
 empty_material = "空"
 duplicate_material = "複製"
@@ -198,11 +200,6 @@ lash = "まつげ"
 blush = "頬染め"
 stocking = "ストッキング"
 other = "その他"
-
-[animate.shader.mode]
-easy = "かんたん"
-nodes = "ノード"
-title = "編集方法"
 
 [animate.shader.section]
 scene = "光と色"

@@ -58,7 +58,7 @@ pub(crate) enum Command {
     SwitchMode,
     Pin,
     ReleaseHold,
-    EffectsDock,
+    NodeDock,
     SoundDock,
     SplitDock,
     AddTrack,
@@ -114,7 +114,7 @@ const BINDINGS: [(Modifiers, Key, Command); 42] = [
     (Modifiers::CONTROL, Key::Char('e'), Command::SwitchMode),
     (Modifiers::NONE, Key::Char('p'), Command::Pin),
     (Modifiers::NONE, Key::Char('g'), Command::ReleaseHold),
-    (SHIFT_CONTROL, Key::Char('g'), Command::EffectsDock),
+    (SHIFT_CONTROL, Key::Char('g'), Command::NodeDock),
     (SHIFT_CONTROL, Key::Char('u'), Command::SoundDock),
 ];
 
@@ -208,7 +208,7 @@ impl Command {
             Self::SwitchMode => animate.switch_mode(),
             Self::Pin => animate.pin_chosen(),
             Self::ReleaseHold => animate.release_holds(),
-            Self::EffectsDock => animate.toggle_effects_dock(),
+            Self::NodeDock => animate.toggle_node_dock(),
             Self::SoundDock => animate.toggle_sound_dock(),
             Self::SplitDock => animate.split_dock(),
             Self::AddTrack => animate.add_track(),
@@ -272,7 +272,7 @@ impl Command {
             | Self::Inspector
             | Self::Library
             | Self::SwitchMode
-            | Self::EffectsDock
+            | Self::NodeDock
             | Self::SoundDock
             | Self::SplitDock
             | Self::AddTrack

@@ -11,9 +11,9 @@ use rikka_widgets::node_canvas::{
 
 use crate::actions::{Starter, users};
 use crate::canvas_data::node_id;
-use crate::state::{Mode, Renaming, Tab};
+use crate::state::{Place, Renaming, Tab};
 use crate::traits::{Desk, Workshop};
-use crate::views::{catalog, slots, stack, wording};
+use crate::views::{catalog, slots, wording};
 
 const CANVAS: &str = "animate-shader-canvas";
 const CONTEXT: &str = "animate-shader-context";
@@ -23,14 +23,7 @@ const NAMING: f32 = 160.0;
 const PROBLEMS_WIDTH: f32 = 360.0;
 
 pub fn node_editor(desk: Desk<'_>) -> impl View {
-    let shader = desk.shader();
-    let mode = shader.mode();
-    let body = match mode {
-        Mode::Easy => stack::easy(desk),
-        Mode::Nodes => nodes(desk).any(),
-    };
-    let page = Mode::ALL.iter().position(|each| *each == mode).unwrap_or(0);
-    let notice = shader.notice().map(|notice| {
+    let notice = desk.shader().notice().map(|notice| {
         container(
             row_of([
                 text(notice.to_owned())
@@ -51,10 +44,7 @@ pub fn node_editor(desk: Desk<'_>) -> impl View {
         .fill_width()
     });
     let parts = vec![
-        container(page_stack(page, body).fill())
-            .grow(1.0)
-            .fill_width()
-            .any(),
+        container(nodes(desk)).grow(1.0).fill_width().any(),
         collapsible(notice).fill_width().any(),
     ];
     container(column_of(parts).fill())
@@ -102,11 +92,7 @@ pub struct HeaderTools {
 
 pub fn header_tools(desk: Desk<'_>) -> HeaderTools {
     let shader = desk.shader();
-    let easy = shader.mode() == Mode::Easy;
-    let mut leading = vec![
-        mode_tools(desk).priority(ToolPriority::High).keyed("mode"),
-        tab_tools(desk).priority(ToolPriority::High).keyed("tabs"),
-    ];
+    let mut leading = vec![tab_tools(desk).priority(ToolPriority::High).keyed("tabs")];
     if shader.tab() == Tab::Material {
         leading.push(
             material_tools(desk)
@@ -121,13 +107,11 @@ pub fn header_tools(desk: Desk<'_>) -> HeaderTools {
             popup: None,
         };
     };
-    if !easy {
-        leading.push(scope_tools(desk).keyed("scope"));
-    }
+    leading.push(scope_tools(desk).keyed("scope"));
     HeaderTools {
         leading,
         trailing: vec![
-            history_tools(desk, easy)
+            history_tools(desk)
                 .priority(ToolPriority::Low)
                 .keyed("history"),
             tool_group([tool_item(problems_chip(desk, &at))])
@@ -138,27 +122,7 @@ pub fn header_tools(desk: Desk<'_>) -> HeaderTools {
     }
 }
 
-fn mode_tools(desk: Desk<'_>) -> ToolGroup {
-    let mode = desk.shader().mode();
-    let chosen = Mode::ALL.iter().position(|each| *each == mode);
-    let show = desk.act_with(|studio, index: usize| {
-        if let Some(mode) = Mode::ALL.get(index) {
-            studio.set_mode(*mode);
-        }
-    });
-    let modes = segmented(chosen.unwrap_or(0))
-        .segments(Mode::ALL.map(wording::mode))
-        .control_size(ControlSize::Small)
-        .focusless()
-        .on_select(show.clone());
-    tool_group([
-        tool_item(modes).overflow([menu_item(tr!("animate.shader.mode.title"))
-            .icon(MaterialSymbol::TUNE)
-            .choices(Mode::ALL.map(wording::mode), chosen, show)]),
-    ])
-}
-
-fn tab_tools(desk: Desk<'_>) -> ToolGroup {
+fn tab_choice(desk: Desk<'_>) -> (Option<usize>, Handler<(usize,), ()>) {
     let tab = desk.shader().tab();
     let chosen = Tab::ALL.iter().position(|each| *each == tab);
     let show = desk.act_with(|studio, index: usize| {
@@ -166,54 +130,91 @@ fn tab_tools(desk: Desk<'_>) -> ToolGroup {
             studio.show_tab(*tab);
         }
     });
-    let tabs = segmented(chosen.unwrap_or(0))
+    (chosen, show)
+}
+
+pub(crate) fn tab_switch(desk: Desk<'_>) -> Segmented {
+    let (chosen, show) = tab_choice(desk);
+    tab_segments(chosen, show)
+}
+
+fn tab_segments(chosen: Option<usize>, show: Handler<(usize,), ()>) -> Segmented {
+    segmented(chosen.unwrap_or(0))
         .segments(Tab::ALL.map(wording::tab))
         .control_size(ControlSize::Small)
         .focusless()
-        .on_select(show.clone());
+        .on_select(show)
+}
+
+fn tab_tools(desk: Desk<'_>) -> ToolGroup {
+    let (chosen, show) = tab_choice(desk);
     tool_group([
-        tool_item(tabs).overflow([menu_item(tr!("animate.shader.tab.graph"))
-            .icon(MaterialSymbol::SHAPES)
-            .choices(Tab::ALL.map(wording::tab), chosen, show)]),
+        tool_item(tab_segments(chosen, show.clone())).overflow([menu_item(tr!(
+            "animate.shader.tab.graph"
+        ))
+        .icon(MaterialSymbol::SHAPES)
+        .choices(Tab::ALL.map(wording::tab), chosen, show)]),
     ])
 }
 
-fn naming_field(desk: Desk<'_>) -> Element {
+pub(crate) fn naming_field(desk: Desk<'_>) -> TextField {
     text_field(&desk.shader().naming)
         .control_size(ControlSize::Small)
-        .autofocus(true)
+        .claims_focus(true)
         .on_submit(desk.act(|studio| studio.finish_renaming()))
         .on_blur(desk.act(|studio| studio.finish_renaming()))
-        .width(NAMING)
-        .any()
+}
+
+pub(crate) struct MaterialChoice {
+    keys: Vec<String>,
+    at: Option<usize>,
+    show: Handler<(usize,), ()>,
+}
+
+impl MaterialChoice {
+    pub(crate) fn of(desk: Desk<'_>) -> Option<Self> {
+        let chosen = desk.shader().material.clone()?;
+        let keys: Vec<String> = desk.look().materials.keys().cloned().collect();
+        let at = keys.iter().position(|key| *key == chosen);
+        let shown = keys.clone();
+        let show = desk.act_with(move |studio, index: usize| {
+            if let Some(key) = shown.get(index) {
+                studio.show_material(key.clone());
+            }
+        });
+        Some(Self { keys, at, show })
+    }
+
+    pub(crate) fn combo(&self) -> Combo {
+        combo(self.at)
+            .options(self.keys.clone())
+            .on_select(self.show.clone())
+            .focusless()
+            .control_size(ControlSize::Small)
+    }
+
+    fn menu(self) -> MenuItem {
+        menu_item(tr!("animate.shader.tab.material"))
+            .icon(MaterialSymbol::PALETTE)
+            .choices(self.keys, self.at, self.show)
+    }
 }
 
 fn material_tools(desk: Desk<'_>) -> ToolGroup {
     let shader = desk.shader();
-    let keys: Vec<String> = desk.look().materials.keys().cloned().collect();
     let chosen = shader.material.clone();
     let mut tools = Vec::new();
-    match (&shader.renaming, &chosen) {
-        (Some(Renaming::Material(_)), _) => tools.push(tool_item(naming_field(desk))),
-        (_, Some(_)) => {
-            let at = keys.iter().position(|key| Some(key) == chosen.as_ref());
-            let shown = keys.clone();
-            let show = desk.act_with(move |studio, index: usize| {
-                if let Some(key) = shown.get(index) {
-                    studio.show_material(key.clone());
-                }
-            });
-            let picker = combo(at)
-                .options(keys.clone())
-                .on_select(show.clone())
-                .focusless()
-                .control_size(ControlSize::Small)
-                .width(COMBO);
-            tools.push(
-                tool_item(picker).overflow([menu_item(tr!("animate.shader.tab.material"))
-                    .icon(MaterialSymbol::PALETTE)
-                    .choices(keys, at, show)]),
-            );
+    match (&shader.renaming, MaterialChoice::of(desk)) {
+        (
+            Some(Renaming::Material {
+                at: Place::Dock, ..
+            }),
+            _,
+        ) => {
+            tools.push(tool_item(naming_field(desk).width(NAMING)));
+        }
+        (_, Some(choice)) => {
+            tools.push(tool_item(choice.combo().width(COMBO)).overflow([choice.menu()]));
         }
         (_, None) => {}
     }
@@ -228,7 +229,7 @@ fn material_tools(desk: Desk<'_>) -> ToolGroup {
             .no_wrap(),
         ));
     }
-    let items = material_items(desk, chosen);
+    let items = material_items(desk, chosen, Place::Dock);
     tools.push(
         tool_menu(
             MaterialSymbol::MORE_VERT,
@@ -240,7 +241,7 @@ fn material_tools(desk: Desk<'_>) -> ToolGroup {
     tool_group(tools)
 }
 
-fn material_items(desk: Desk<'_>, chosen: Option<String>) -> Vec<MenuItem> {
+pub(crate) fn material_items(desk: Desk<'_>, chosen: Option<String>, at: Place) -> Vec<MenuItem> {
     let mut starters = vec![
         menu_item(tr!("animate.shader.empty_material")).on_press(desk.act(|studio| {
             studio.add_material(Starter::Empty);
@@ -264,9 +265,12 @@ fn material_items(desk: Desk<'_>, chosen: Option<String>) -> Vec<MenuItem> {
             .on_press(desk.act(|studio| studio.duplicate_material())),
         menu_item(tr!("animate.shader.rename"))
             .enabled(has)
-            .on_press(
-                desk.act(move |studio| studio.start_renaming(Renaming::Material(renamed.clone()))),
-            ),
+            .on_press(desk.act(move |studio| {
+                studio.start_renaming(Renaming::Material {
+                    key: renamed.clone(),
+                    at,
+                })
+            })),
         menu_item(tr!("animate.shader.remove_material"))
             .enabled(has)
             .on_press(desk.act(|studio| studio.remove_material())),
@@ -288,7 +292,7 @@ fn scope_tools(desk: Desk<'_>) -> ToolGroup {
         ));
         let last = depth + 1 == path.len();
         tools.push(tool_item(match (&shader.renaming, last) {
-            (Some(Renaming::Function(_)), true) => naming_field(desk),
+            (Some(Renaming::Function(_)), true) => naming_field(desk).width(NAMING).any(),
             _ => crumb(desk, Label::from(step.clone()), depth + 1, last),
         }));
     }
@@ -352,22 +356,17 @@ fn scope_items(desk: Desk<'_>) -> Vec<MenuItem> {
     items
 }
 
-fn history_tools(desk: Desk<'_>, easy: bool) -> ToolGroup {
-    let mut tools = vec![
+fn history_tools(desk: Desk<'_>) -> ToolGroup {
+    tool_group([
         tool_button(MaterialSymbol::UNDO, tr!("animate.shader.undo"))
             .enabled(desk.can_undo())
             .on_press(desk.act(|studio| studio.travel(true))),
         tool_button(MaterialSymbol::REDO, tr!("animate.shader.redo"))
             .enabled(desk.can_redo())
             .on_press(desk.act(|studio| studio.travel(false))),
-    ];
-    if !easy {
-        tools.push(
-            tool_button(MaterialSymbol::ACCOUNT_TREE, tr!("animate.shader.arrange"))
-                .on_press(desk.act(|studio| studio.arrange())),
-        );
-    }
-    tool_group(tools)
+        tool_button(MaterialSymbol::ACCOUNT_TREE, tr!("animate.shader.arrange"))
+            .on_press(desk.act(|studio| studio.arrange())),
+    ])
 }
 
 fn problems_chip(desk: Desk<'_>, at: &GraphRef) -> Element {

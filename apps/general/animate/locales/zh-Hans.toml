@@ -21,8 +21,8 @@ save_scene = "保存场景"
 save_scene_as = "场景另存为…"
 collect_scene = "收集文件并保存…"
 export_motion = "导出动作…"
-effects_dock = "效果编辑器"
-split_dock = "时间轴与效果并排"
+node_dock = "节点编辑器"
+split_dock = "时间轴与节点并排"
 sound_dock = "声音编辑器"
 stack_dock = "时间轴下方显示声音"
 add_track = "添加音轨"
@@ -201,7 +201,7 @@ copy = "{name} 副本"
 
 [animate.dock]
 timeline = "时间轴"
-effects = "效果"
+nodes = "节点"
 sound = "声音"
 
 [animate.look]

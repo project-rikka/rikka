@@ -124,8 +124,8 @@ fn menus(animate: &Animate) -> MenuBar {
                     .selected(animate.is_library_open()),
                 entry(Command::Inspector, tr!("animate.command.inspector"))
                     .selected(animate.is_inspector_open()),
-                entry(Command::EffectsDock, tr!("animate.command.effects_dock"))
-                    .selected(animate.dock().shows_effects()),
+                entry(Command::NodeDock, tr!("animate.command.node_dock"))
+                    .selected(animate.dock().shows_nodes()),
                 entry(Command::SoundDock, tr!("animate.command.sound_dock"))
                     .selected(animate.dock().shows_sound()),
                 entry(Command::SplitDock, wording::split_dock(animate.dock().tab))

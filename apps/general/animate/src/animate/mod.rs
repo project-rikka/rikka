@@ -63,7 +63,7 @@ use animate_document::{Motion, Scene};
 use animate_edit::{Channel, History, Position};
 use animate_export::Job;
 use animate_fluid::{EmitterId, FluidSettings};
-use animate_inspector::{Controls, Pane, Studio, StudioCore};
+use animate_inspector::{Controls, Studio, StudioCore};
 use animate_look::world::Sampling;
 use animate_look::{Plans, shared_library};
 use animate_motion::{Incoming, Take};
@@ -144,14 +144,14 @@ struct Pouring {
 pub(crate) enum DockTab {
     #[default]
     Timeline,
-    Effects,
+    Nodes,
     Sound,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DockLayout {
     Tab(DockTab),
-    TimelineBesideEffects,
+    TimelineBesideNodes,
     TimelineOverSound,
 }
 
@@ -168,14 +168,14 @@ impl Dock {
         match (self.split, self.tab) {
             (false, tab) => DockLayout::Tab(tab),
             (true, DockTab::Sound) => DockLayout::TimelineOverSound,
-            (true, DockTab::Timeline | DockTab::Effects) => DockLayout::TimelineBesideEffects,
+            (true, DockTab::Timeline | DockTab::Nodes) => DockLayout::TimelineBesideNodes,
         }
     }
 
-    pub(crate) fn shows_effects(&self) -> bool {
+    pub(crate) fn shows_nodes(&self) -> bool {
         matches!(
             self.layout(),
-            DockLayout::Tab(DockTab::Effects) | DockLayout::TimelineBesideEffects
+            DockLayout::Tab(DockTab::Nodes) | DockLayout::TimelineBesideNodes
         )
     }
 
@@ -187,7 +187,7 @@ impl Dock {
     }
 
     pub(crate) fn shows_time_axis(&self) -> bool {
-        self.layout() != DockLayout::Tab(DockTab::Effects)
+        self.layout() != DockLayout::Tab(DockTab::Nodes)
     }
 }
 
@@ -944,14 +944,14 @@ impl Animate {
         &self.dock
     }
 
-    pub(crate) fn toggle_effects_dock(&mut self) {
-        let shown = self.dock.shows_effects();
+    pub(crate) fn toggle_node_dock(&mut self) {
+        let shown = self.dock.shows_nodes();
         self.dock.split = false;
         self.dock.tab = match shown {
             true => DockTab::Timeline,
-            false => DockTab::Effects,
+            false => DockTab::Nodes,
         };
-        self.redocked();
+        self.sync_speakers();
     }
 
     pub(crate) fn toggle_sound_dock(&mut self) {
@@ -961,23 +961,16 @@ impl Animate {
             true => DockTab::Timeline,
             false => DockTab::Sound,
         };
-        self.redocked();
+        self.sync_speakers();
     }
 
     pub(crate) fn show_dock(&mut self, tab: DockTab) {
         self.dock.tab = tab;
-        self.redocked();
+        self.sync_speakers();
     }
 
     pub(crate) fn split_dock(&mut self) {
         self.dock.split = !self.dock.split;
-        self.redocked();
-    }
-
-    fn redocked(&mut self) {
-        if !self.dock.shows_effects() && self.controls.pane == Pane::Node {
-            self.controls.pane = Pane::Motion;
-        }
         self.sync_speakers();
     }
 }

@@ -24,7 +24,7 @@ impl Animate {
             }
             DockLayout::Tab(_)
             | DockLayout::TimelineOverSound
-            | DockLayout::TimelineBesideEffects => Picking::Keys,
+            | DockLayout::TimelineBesideNodes => Picking::Keys,
         }
     }
 

@@ -39,9 +39,7 @@ pub(crate) fn view(animate: &Animate) -> impl View {
                 rule_upright();
                 inspector(
                     Desk::new(animate, Reach::new(studio)),
-                    animate.dock().shows_effects().then_some(|| {
-                        animate_shader_editor::node_properties(shader_desk(animate)).any()
-                    }),
+                    || animate_shader_editor::effects_panel(shader_desk(animate)).any(),
                     || animate_sound_editor::placement(sound_desk(animate)),
                 );
             }

@@ -10,20 +10,20 @@ use crate::bar;
 use crate::command::Command;
 use crate::wording;
 
-const TABS: [DockTab; 3] = [DockTab::Timeline, DockTab::Effects, DockTab::Sound];
+const TABS: [DockTab; 3] = [DockTab::Timeline, DockTab::Nodes, DockTab::Sound];
 
 pub(crate) fn dock(animate: &Animate) -> impl View {
     let dock = animate.dock();
     let layout = dock.layout();
-    let effects_tools = dock
-        .shows_effects()
+    let node_tools = dock
+        .shows_nodes()
         .then(|| animate_shader_editor::header_tools(shader_desk(animate)));
     let content = match layout {
-        DockLayout::TimelineBesideEffects => halves(
+        DockLayout::TimelineBesideNodes => halves(
             Axis::Horizontal,
             &dock.ratio,
             timeline(animate),
-            effects(animate),
+            nodes(animate),
         ),
         DockLayout::TimelineOverSound => halves(
             Axis::Vertical,
@@ -32,10 +32,10 @@ pub(crate) fn dock(animate: &Animate) -> impl View {
             sound(animate),
         ),
         DockLayout::Tab(DockTab::Timeline) => timeline(animate).any(),
-        DockLayout::Tab(DockTab::Effects) => effects(animate).any(),
+        DockLayout::Tab(DockTab::Nodes) => nodes(animate).any(),
         DockLayout::Tab(DockTab::Sound) => sound(animate).any(),
     };
-    let (header, popup) = header(animate, effects_tools);
+    let (header, popup) = header(animate, node_tools);
     let mut parts = vec![bar::bar(animate).any(), rule().any(), header.any()];
     parts.extend(popup);
     parts.push(rule().any());
@@ -48,7 +48,7 @@ pub(crate) fn dock(animate: &Animate) -> impl View {
     column_of(parts).fill()
 }
 
-fn header(animate: &Animate, effects_tools: Option<HeaderTools>) -> (Toolbar, Option<Element>) {
+fn header(animate: &Animate, node_tools: Option<HeaderTools>) -> (Toolbar, Option<Element>) {
     let mut header = toolbar()
         .divided()
         .gap(Space::TIGHT)
@@ -65,7 +65,7 @@ fn header(animate: &Animate, effects_tools: Option<HeaderTools>) -> (Toolbar, Op
                 .keyed("zoom"),
         );
     }
-    let Some(tools) = effects_tools else {
+    let Some(tools) = node_tools else {
         return (header, None);
     };
     for group in tools.leading {
@@ -99,7 +99,7 @@ fn panel_tools(animate: &Animate) -> ToolGroup {
             .tool(
                 match dock.tab {
                     DockTab::Sound => MaterialSymbol::SPLITSCREEN,
-                    DockTab::Timeline | DockTab::Effects => MaterialSymbol::VERTICAL_SPLIT,
+                    DockTab::Timeline | DockTab::Nodes => MaterialSymbol::VERTICAL_SPLIT,
                 },
                 wording::split_dock(dock.tab),
                 animate,
@@ -112,7 +112,7 @@ fn panel_tools(animate: &Animate) -> ToolGroup {
 fn glyph(tab: DockTab) -> MaterialSymbol {
     match tab {
         DockTab::Timeline => MaterialSymbol::VIEW_TIMELINE,
-        DockTab::Effects => MaterialSymbol::AUTO_AWESOME,
+        DockTab::Nodes => MaterialSymbol::SCHEMA,
         DockTab::Sound => MaterialSymbol::GRAPHIC_EQ,
     }
 }
@@ -160,7 +160,7 @@ fn sound(animate: &Animate) -> impl View {
     animate_sound_editor::sound_editor(sound_desk(animate))
 }
 
-fn effects(animate: &Animate) -> impl View {
+fn nodes(animate: &Animate) -> impl View {
     animate_shader_editor::node_editor(shader_desk(animate))
 }
 

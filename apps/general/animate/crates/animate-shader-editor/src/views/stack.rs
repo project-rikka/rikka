@@ -5,7 +5,7 @@ use animate_effects::{
     option_key,
 };
 use animate_look::{GraphRef, SocketKey, Target};
-use animate_ui::{fold, glyph_menu, heading};
+use animate_ui::{fold, folding, glyph_menu, heading};
 use rikka_app::prelude::*;
 use rikka_shader_graph::{Graph, NodeId, Report, Scope, SocketRef};
 use rikka_widgets::node_canvas::Item;
@@ -14,7 +14,7 @@ use crate::canvas_data::node_key;
 use crate::sockets::{Field, SocketRow, socket_rows_checked};
 use crate::traits::Desk;
 use crate::views::picker::{ADD, picker};
-use crate::views::properties::socket;
+use crate::views::properties::{graph_section, socket};
 use crate::views::wording;
 
 const PADDING: f32 = 12.0;
@@ -44,7 +44,7 @@ pub(crate) fn family_icon(family: Option<Family>) -> MaterialSymbol {
     }
 }
 
-pub(crate) fn easy(desk: Desk<'_>) -> Element {
+pub(crate) fn stack(desk: Desk<'_>) -> Element {
     let Some((at, graph)) = desk.shown() else {
         return start_page(desk);
     };
@@ -56,6 +56,7 @@ pub(crate) fn easy(desk: Desk<'_>) -> Element {
     }
     parts.extend(sections(desk, &at, graph, &report, &stack));
     parts.push(add_button(desk, &at));
+    parts.push(details(desk, &at, graph));
     let mut layers = vec![motion::swap(
         ("animate-shader-stack", format!("{at:?}")),
         scrollable(
@@ -68,6 +69,23 @@ pub(crate) fn easy(desk: Desk<'_>) -> Element {
     )];
     layers.extend(picker(desk, &at));
     column_of(layers).fill().any()
+}
+
+fn details(desk: Desk<'_>, at: &GraphRef, graph: &Graph) -> Element {
+    let open = desk.shader().details;
+    let toggle = desk.act(move |studio| {
+        motion::reshape();
+        studio.show_details(!open);
+    });
+    let title = row_of([
+        fold(open).ghost().on_press(toggle).any(),
+        heading(tr!("animate.shader.details")),
+    ])
+    .gap(Space::TIGHT)
+    .align_items(Align::Center)
+    .fill_width()
+    .any();
+    folding(title, open.then(|| graph_section(desk, at, graph)))
 }
 
 fn start_page(desk: Desk<'_>) -> Element {
@@ -205,11 +223,9 @@ fn card_view(
     neighbours: Neighbours,
 ) -> Element {
     let node = card.node;
-    let chosen = desk
-        .shader()
-        .selection()
-        .contains(Item::Node(node_key(node)));
-    let unfolded = desk.shader().unfolded.contains(&(at.clone(), node));
+    let shader = desk.shader();
+    let chosen = shader.path.is_empty() && shader.selection().contains(Item::Node(node_key(node)));
+    let unfolded = shader.unfolded.contains(&(at.clone(), node));
     let palette = palette();
     let mut body = Vec::new();
     if card.on {
@@ -277,7 +293,7 @@ fn header(desk: Desk<'_>, graph: &Graph, card: &Card, neighbours: Neighbours) ->
             .align_items(Align::Center)
             .fill_width(),
     )
-    .on_press(desk.act(move |studio| studio.select_node(node)))
+    .on_press(desk.act(move |studio| studio.point_at(node)))
     .focusless()
     .fill_width()
     .any()
@@ -324,10 +340,7 @@ fn card_menu(desk: Desk<'_>, card: &Card, neighbours: Neighbours) -> Vec<MenuIte
     items.push(
         menu_item(tr!("animate.shader.card.show_nodes"))
             .icon(MaterialSymbol::ACCOUNT_TREE)
-            .on_press(desk.act(move |studio| {
-                studio.set_mode(crate::state::Mode::Nodes);
-                studio.select_node(node);
-            })),
+            .on_press(desk.act(move |studio| studio.show_in_nodes(node))),
     );
     if card.section != Section::Base {
         items.push(menu_separator());

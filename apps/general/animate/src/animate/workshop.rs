@@ -1,6 +1,6 @@
 use animate_cast::Subject;
 use animate_edit::KeyKind;
-use animate_inspector::Pane;
+use animate_inspector::{ClothEditing, Pane};
 use animate_look::{Look, LookEdit, Name, Target};
 use animate_shader::{Merge, SharedShaders, Workbench};
 use animate_shader_editor::{
@@ -13,7 +13,7 @@ use rikka_model::Model;
 use rikka_renderer_3d::TextureKind;
 use rikka_shader_graph::SocketValue;
 
-use crate::animate::Animate;
+use crate::animate::{Animate, DockTab};
 
 const LOOKUPS: [&str; 2] = ["*.cube", "*.3dl"];
 
@@ -83,7 +83,13 @@ impl ShaderEditing for Animate {
 
     fn reveal_properties(&mut self) {
         self.inspecting = true;
-        self.controls.pane = Pane::Node;
+        self.show_pane(Pane::Effects);
+    }
+
+    fn reveal_canvas(&mut self) {
+        if !self.dock.shows_nodes() {
+            self.show_dock(DockTab::Nodes);
+        }
     }
 }
 

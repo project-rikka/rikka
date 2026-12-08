@@ -12,12 +12,12 @@ use crate::card::Card;
 pub enum Pane {
     #[default]
     Motion,
-    Node,
+    Effects,
     Physics,
 }
 
 impl Pane {
-    pub const ALL: [Pane; 3] = [Self::Motion, Self::Node, Self::Physics];
+    pub const ALL: [Pane; 3] = [Self::Motion, Self::Effects, Self::Physics];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
