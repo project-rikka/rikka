@@ -1,0 +1,21 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+load("//bazel/settings:defs.bzl", "rikka_settings_catalog")
+
+rikka_library(
+    name = "notepad-preferences",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = [
+        "//apps/system/notepad:__subpackages__",
+    ],
+    deps = [
+        "//crates/foundation/rikka-types",
+        "//crates/session/rikka-settings",
+        "@crates//:futures-util",
+    ],
+)
+
+rikka_settings_catalog(
+    name = "settings_catalog",
+    catalog = "notepad_preferences::Preferences::schema",
+    deps = [":notepad-preferences"],
+)

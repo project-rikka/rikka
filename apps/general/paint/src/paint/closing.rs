@@ -3,29 +3,7 @@ use rikka_app::prelude::*;
 use super::Paint;
 use crate::tab::Tab;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PendingAction {
-    CloseTab,
-    CloseWindow,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct UnsavedPrompt {
-    tab: u64,
-    waiting: Vec<u64>,
-    action: PendingAction,
-    saving: bool,
-}
-
-impl UnsavedPrompt {
-    pub(crate) fn tab(&self) -> u64 {
-        self.tab
-    }
-
-    pub(crate) fn is_saving(&self) -> bool {
-        self.saving
-    }
-}
+pub(crate) type UnsavedPrompt = UnsavedQueue<u64>;
 
 impl Paint {
     pub(crate) fn unsaved_prompt(&self) -> Option<&UnsavedPrompt> {
@@ -34,7 +12,9 @@ impl Paint {
 
     pub(crate) fn prompted_tab(&self) -> Option<&Tab> {
         let unsaved_prompt = self.unsaved_prompt.as_ref()?;
-        self.tabs.iter().find(|tab| tab.id() == unsaved_prompt.tab)
+        self.tabs
+            .iter()
+            .find(|tab| tab.id() == unsaved_prompt.asking())
     }
 
     pub(crate) fn close(&mut self, index: usize) {
@@ -45,10 +25,7 @@ impl Paint {
             return;
         };
         match tab.is_modified() {
-            true => {
-                let id = tab.id();
-                self.ask(id, Vec::new(), PendingAction::CloseTab);
-            }
+            true => self.ask(UnsavedQueue::new([tab.id()], Closing::Tab)),
             false => drop(self.lift(index)),
         }
     }
@@ -67,40 +44,36 @@ impl Paint {
         if self.unsaved_prompt.is_some() {
             return;
         }
-        let mut modified: Vec<u64> = self
+        let modified = self
             .tabs
             .iter()
             .filter(|tab| tab.is_modified())
-            .map(Tab::id)
-            .collect();
-        if modified.is_empty() {
-            request_window(WindowRequest::Close);
-            return;
+            .map(Tab::id);
+        match UnsavedQueue::new(modified, Closing::Window) {
+            Some(queue) => self.ask(Some(queue)),
+            None => request_window(WindowRequest::Close),
         }
-        let first = modified.remove(0);
-        self.ask(first, modified, PendingAction::CloseWindow);
     }
 
-    fn ask(&mut self, tab: u64, waiting: Vec<u64>, action: PendingAction) {
-        if let Some(index) = self.tabs.iter().position(|candidate| candidate.id() == tab) {
+    fn ask(&mut self, queue: Option<UnsavedPrompt>) {
+        if let Some(index) = queue.as_ref().and_then(|queue| {
+            self.tabs
+                .iter()
+                .position(|candidate| candidate.id() == queue.asking())
+        }) {
             self.active = index;
         }
-        self.unsaved_prompt = Some(UnsavedPrompt {
-            tab,
-            waiting,
-            action,
-            saving: false,
-        });
+        self.unsaved_prompt = queue;
     }
 
     pub(crate) fn answer(&mut self, answer: Unsaved) {
         let Some(unsaved_prompt) = &mut self.unsaved_prompt else {
             return;
         };
-        if unsaved_prompt.saving {
+        if unsaved_prompt.is_saving() {
             return;
         }
-        let tab = unsaved_prompt.tab;
+        let tab = unsaved_prompt.asking();
         match answer {
             Unsaved::Cancel => self.unsaved_prompt = None,
             Unsaved::Discard => {
@@ -108,17 +81,18 @@ impl Paint {
                 self.ask_next();
             }
             Unsaved::Save => {
-                unsaved_prompt.saving = true;
+                unsaved_prompt.begin_saving();
                 self.save_tab(tab);
             }
         }
     }
 
     pub(super) fn resolve_unsaved_prompt(&mut self, tab: u64, saved: bool) {
-        let Some(unsaved_prompt) = &self.unsaved_prompt else {
-            return;
-        };
-        if unsaved_prompt.tab != tab || !unsaved_prompt.saving {
+        if !self
+            .unsaved_prompt
+            .as_ref()
+            .is_some_and(|unsaved_prompt| unsaved_prompt.awaits_save_of(tab))
+        {
             return;
         }
         match saved {
@@ -134,7 +108,7 @@ impl Paint {
         if self
             .unsaved_prompt
             .as_ref()
-            .is_some_and(|unsaved_prompt| unsaved_prompt.tab == tab)
+            .is_some_and(|unsaved_prompt| unsaved_prompt.asking() == tab)
         {
             self.unsaved_prompt = None;
         }
@@ -147,22 +121,18 @@ impl Paint {
     }
 
     fn ask_next(&mut self) {
-        let Some(mut unsaved_prompt) = self.unsaved_prompt.take() else {
+        let Some(unsaved_prompt) = self.unsaved_prompt.take() else {
             return;
         };
-        while !unsaved_prompt.waiting.is_empty() {
-            let next = unsaved_prompt.waiting.remove(0);
-            if self
-                .tabs
+        let modified = |id: u64| {
+            self.tabs
                 .iter()
-                .any(|tab| tab.id() == next && tab.is_modified())
-            {
-                self.ask(next, unsaved_prompt.waiting, unsaved_prompt.action);
-                return;
-            }
-        }
-        if unsaved_prompt.action == PendingAction::CloseWindow {
-            request_window(WindowRequest::Close);
+                .any(|tab| tab.id() == id && tab.is_modified())
+        };
+        match unsaved_prompt.advance(modified) {
+            Ok(next) => self.ask(Some(next)),
+            Err(Closing::Window) => request_window(WindowRequest::Close),
+            Err(Closing::Tab) => {}
         }
     }
 }

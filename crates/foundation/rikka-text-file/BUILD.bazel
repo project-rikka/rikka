@@ -1,21 +1,22 @@
 load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
-    name = "viewer-text",
+    name = "rikka-text-file",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = [
-        "//apps/system/viewer:__subpackages__",
+        "//visibility:public",
     ],
     deps = [
         "//crates/foundation/rikka-encoding",
         "//crates/foundation/rikka-fs",
+        "@crates//:thiserror",
     ],
 )
 
 rikka_test(
     name = "main",
     deps = [
-        ":viewer-text",
-        "@crates//:encoding_rs",
+        ":rikka-text-file",
+        "//crates/foundation/rikka-encoding",
     ],
 )

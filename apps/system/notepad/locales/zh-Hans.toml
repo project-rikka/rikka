@@ -1,0 +1,121 @@
+[i18n]
+locale = "zh-Hans"
+name = "简体中文"
+
+[notepad]
+title = "记事本"
+window-title = "{name} – 记事本"
+untitled = "无标题"
+unreadable = "无法读取此文件：{reason}"
+
+[notepad.menu]
+file = "文件"
+edit = "编辑"
+view = "查看"
+
+[notepad.command]
+new-tab = "新建标签页"
+new-window = "新建窗口"
+open = "打开…"
+recent = "最近打开"
+save = "保存"
+save-as = "另存为…"
+save-all = "全部保存"
+close-tab = "关闭标签页"
+close-window = "关闭窗口"
+undo = "撤销"
+redo = "重做"
+cut = "剪切"
+copy = "复制"
+paste = "粘贴"
+delete = "删除"
+find = "查找…"
+find-next = "查找下一个"
+find-previous = "查找上一个"
+replace = "替换…"
+go-to-line = "转到行…"
+select-all = "全选"
+time-date = "时间和日期"
+zoom = "缩放"
+zoom-in = "放大"
+zoom-out = "缩小"
+reset-zoom = "重置缩放"
+word-wrap = "自动换行"
+line-numbers = "行号"
+font = "字体"
+next-tab = "下一个标签页"
+previous-tab = "上一个标签页"
+
+[notepad.font]
+monospace = "等宽"
+proportional = "比例"
+
+[notepad.open]
+title = "打开"
+accept = "打开"
+unasked = "无法打开文件选择器：{reason}"
+
+[notepad.save]
+title = "另存为"
+accept = "保存"
+unasked = "无法打开文件选择器：{reason}"
+open-elsewhere = "“{name}”已在另一个标签页中打开且有未保存的更改。"
+
+[notepad.filter]
+text = "文本文档"
+everything = "所有文件"
+
+[notepad.go-to]
+title = "转到行"
+range = "第 1–{last} 行"
+cancel = "取消"
+accept = "转到"
+
+[notepad.status]
+line = "第 {line} 行"
+column = "第 {column} 列"
+selected = "已选择 {count} 个字符"
+characters = "{count} 个字符"
+zoom = "{percent}%"
+line-ending = "换行符"
+encoding = "编码"
+saving = "正在保存…"
+truncated = "只读：仅显示前 32 MiB"
+
+[notepad.line-ending]
+lf = "Unix (LF)"
+crlf = "Windows (CRLF)"
+cr = "经典 Mac (CR)"
+
+[notepad.encoding]
+save-with = "使用编码保存"
+reopen-with = "使用编码重新打开"
+utf-8-bom = "UTF-8（带 BOM）"
+described = "{script}（{name}）"
+
+[notepad.encoding.script]
+unicode = "Unicode"
+japanese = "日语"
+simplified-chinese = "简体中文"
+traditional-chinese = "繁体中文"
+korean = "韩语"
+western = "西欧"
+central-european = "中欧"
+cyrillic = "西里尔文"
+
+[notepad.notice]
+dismiss = "关闭"
+changed = "此文件已在磁盘上被更改。"
+reload = "重新加载"
+keep = "保留我的版本"
+removed = "此文件已从磁盘删除。保存即可保留。"
+save-utf-8 = "保存为 UTF-8"
+save-failed = "无法保存：{reason}"
+unencodable-character = "“{character}”无法以 {encoding} 保存。"
+unencodable-encoding = "无法以 {encoding} 保存。"
+
+[ui.find]
+pattern = "查找"
+replacement = "替换"
+nothing = "无结果"
+broken = "模式无效"

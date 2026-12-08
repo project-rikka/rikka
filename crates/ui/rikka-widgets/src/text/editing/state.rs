@@ -37,6 +37,7 @@ pub(crate) struct EditingState {
     pub(crate) dropped_on_self: bool,
     pub(crate) drop_at: Option<usize>,
     pub(crate) follow: bool,
+    pub(crate) revealed: u64,
     pub(crate) pasted: Rc<Cell<bool>>,
     pub(crate) caret_position: Option<CaretPosition>,
     pub(crate) goal: Option<f32>,

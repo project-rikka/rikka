@@ -6,12 +6,12 @@ rikka_binary(
     deps = [
         "//apps/system/viewer/crates/viewer-media",
         "//apps/system/viewer/crates/viewer-psd",
-        "//apps/system/viewer/crates/viewer-text",
         "//crates/desktop/rikka-dialog",
         "//crates/desktop/rikka-open",
         "//crates/foundation/rikka-format",
         "//crates/foundation/rikka-i18n",
         "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-text-file",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-image",
         "//crates/graphics/rikka-renderer",

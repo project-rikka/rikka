@@ -1,0 +1,121 @@
+[i18n]
+locale = "ja"
+name = "日本語"
+
+[notepad]
+title = "メモ帳"
+window-title = "{name} – メモ帳"
+untitled = "無題"
+unreadable = "このファイルを読み込めませんでした: {reason}"
+
+[notepad.menu]
+file = "ファイル"
+edit = "編集"
+view = "表示"
+
+[notepad.command]
+new-tab = "新しいタブ"
+new-window = "新しいウィンドウ"
+open = "開く…"
+recent = "最近使ったファイル"
+save = "保存"
+save-as = "名前を付けて保存…"
+save-all = "すべて保存"
+close-tab = "タブを閉じる"
+close-window = "ウィンドウを閉じる"
+undo = "元に戻す"
+redo = "やり直し"
+cut = "切り取り"
+copy = "コピー"
+paste = "貼り付け"
+delete = "削除"
+find = "検索…"
+find-next = "次を検索"
+find-previous = "前を検索"
+replace = "置換…"
+go-to-line = "行へ移動…"
+select-all = "すべて選択"
+time-date = "日付と時刻"
+zoom = "ズーム"
+zoom-in = "拡大"
+zoom-out = "縮小"
+reset-zoom = "ズームをリセット"
+word-wrap = "右端で折り返す"
+line-numbers = "行番号"
+font = "フォント"
+next-tab = "次のタブ"
+previous-tab = "前のタブ"
+
+[notepad.font]
+monospace = "等幅"
+proportional = "プロポーショナル"
+
+[notepad.open]
+title = "開く"
+accept = "開く"
+unasked = "ファイル選択を開けませんでした: {reason}"
+
+[notepad.save]
+title = "名前を付けて保存"
+accept = "保存"
+unasked = "ファイル選択を開けませんでした: {reason}"
+open-elsewhere = "「{name}」は別のタブで未保存の変更があるため保存できません。"
+
+[notepad.filter]
+text = "テキスト文書"
+everything = "すべてのファイル"
+
+[notepad.go-to]
+title = "行へ移動"
+range = "1–{last} 行"
+cancel = "キャンセル"
+accept = "移動"
+
+[notepad.status]
+line = "{line} 行"
+column = "{column} 列"
+selected = "{count} 文字を選択"
+characters = "{count} 文字"
+zoom = "{percent}%"
+line-ending = "改行コード"
+encoding = "文字コード"
+saving = "保存中…"
+truncated = "読み取り専用: 先頭 32 MiB のみ表示"
+
+[notepad.line-ending]
+lf = "Unix (LF)"
+crlf = "Windows (CRLF)"
+cr = "旧 Mac (CR)"
+
+[notepad.encoding]
+save-with = "文字コードを指定して保存"
+reopen-with = "文字コードを指定して開き直す"
+utf-8-bom = "UTF-8 (BOM 付き)"
+described = "{script} ({name})"
+
+[notepad.encoding.script]
+unicode = "Unicode"
+japanese = "日本語"
+simplified-chinese = "簡体字中国語"
+traditional-chinese = "繁体字中国語"
+korean = "韓国語"
+western = "西ヨーロッパ言語"
+central-european = "中央ヨーロッパ言語"
+cyrillic = "キリル文字"
+
+[notepad.notice]
+dismiss = "閉じる"
+changed = "このファイルは他のアプリで変更されました。"
+reload = "再読み込み"
+keep = "こちらを残す"
+removed = "このファイルはディスクから削除されました。残すには保存してください。"
+save-utf-8 = "UTF-8 で保存"
+save-failed = "保存できませんでした: {reason}"
+unencodable-character = "「{character}」は {encoding} で保存できません。"
+unencodable-encoding = "{encoding} では保存できません。"
+
+[ui.find]
+pattern = "検索"
+replacement = "置換"
+nothing = "一致なし"
+broken = "パターンが不正です"

@@ -30,6 +30,68 @@ pub enum Unsaved {
     Cancel,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Closing {
+    Tab,
+    Window,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnsavedQueue<Id> {
+    asking: Id,
+    waiting: Vec<Id>,
+    closing: Closing,
+    saving: bool,
+}
+
+impl<Id: Copy + PartialEq> UnsavedQueue<Id> {
+    #[must_use]
+    pub fn new(modified: impl IntoIterator<Item = Id>, closing: Closing) -> Option<Self> {
+        let mut modified = modified.into_iter();
+        Some(Self {
+            asking: modified.next()?,
+            waiting: modified.collect(),
+            closing,
+            saving: false,
+        })
+    }
+
+    #[must_use]
+    pub fn asking(&self) -> Id {
+        self.asking
+    }
+
+    #[must_use]
+    pub fn is_saving(&self) -> bool {
+        self.saving
+    }
+
+    #[must_use]
+    pub fn awaits_save_of(&self, id: Id) -> bool {
+        self.saving && self.asking == id
+    }
+
+    pub fn begin_saving(&mut self) {
+        self.saving = true;
+    }
+
+    pub fn advance(self, still_modified: impl Fn(Id) -> bool) -> Result<Self, Closing> {
+        let Self {
+            waiting, closing, ..
+        } = self;
+        let mut rest = waiting.into_iter().skip_while(|id| !still_modified(*id));
+        match rest.next() {
+            Some(asking) => Ok(Self {
+                asking,
+                waiting: rest.collect(),
+                closing,
+                saving: false,
+            }),
+            None => Err(closing),
+        }
+    }
+}
+
 #[must_use]
 pub struct Sheet {
     panel: Container,

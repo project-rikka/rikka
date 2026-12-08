@@ -48,7 +48,7 @@ pub use point::Point;
 pub use rect::{Rect, RectParts};
 pub use resize_edge::ResizeEdge;
 pub use rounded_rect::RoundedRect;
-pub use scroll_delta::ScrollDelta;
+pub use scroll_delta::{ScrollDelta, ZoomTravel};
 pub use size::Size;
 pub use source::{Bytes, Source};
 pub use stylus::{Stylus, StylusSample, Tilt, Tool, ToolCapabilities, ToolKind};

@@ -1,1 +1,2 @@
 mod decoding;
+mod encoding;

@@ -54,6 +54,9 @@ impl Editing {
 
         state.down.adopt(self.place.as_ref(), None);
         state.follow |= state.pasted.take();
+        let reveals = self.document.caret_reveals();
+        state.follow |= state.revealed != reveals;
+        state.revealed = reveals;
         if state.follow || (self.options.single_line && self.stirred(state)) {
             self.follow_caret(state, template, wrap_width);
         }

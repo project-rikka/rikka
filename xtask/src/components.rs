@@ -61,6 +61,19 @@ pub(crate) const COMPONENTS: &[Component] = &[
         &[icon("rikka-calculator", "calculate")],
     ),
     application(
+        "notepad",
+        Offer::Selected,
+        &[named(
+            "//apps/system/notepad:rikka-notepad",
+            "rikka-notepad",
+        )],
+        &[data_file(
+            "apps/system/notepad/rikka-notepad.desktop",
+            APPLICATIONS_DIRECTORY,
+        )],
+        &[icon("rikka-notepad", "edit_note")],
+    ),
+    application(
         "task-manager",
         Offer::Selected,
         &[named(
