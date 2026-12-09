@@ -661,7 +661,7 @@
         },
         {
           "name": "page-theme",
-          "default": true,
+          "default": false,
           "summary": "Recolour web pages to follow the system theme"
         },
         {
