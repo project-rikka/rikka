@@ -10,6 +10,13 @@ use crate::latch::Latch;
 const HOVER: f32 = 0.08;
 const DOWN: f32 = 0.32;
 const LATCHED: f32 = 0.28;
+const CONTROL: f32 = 0.10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tone {
+    Typing,
+    Control,
+}
 
 const FILL: Curve = Curve::Spring(Spring::FAST_EFFECTS);
 
@@ -17,6 +24,7 @@ pub(crate) struct Keycap {
     child: Element,
     width: f32,
     height: f32,
+    tone: Tone,
     latch: Latch,
     on_press: Handler,
     on_release: Handler,
@@ -38,6 +46,7 @@ pub(super) fn keycap<Pressed, Released>(
         child: child.build(),
         width,
         height,
+        tone: Tone::Typing,
         latch: Latch::Off,
         on_press: on_press.into_handler(),
         on_release: on_release.into_handler(),
@@ -45,6 +54,11 @@ pub(super) fn keycap<Pressed, Released>(
 }
 
 impl Keycap {
+    pub(super) fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
     pub(super) fn latch(mut self, latch: Latch) -> Self {
         self.latch = latch;
         self
@@ -55,9 +69,13 @@ impl Keycap {
         if self.latch == Latch::Locked {
             return palette.accent;
         }
+        let face = match self.tone {
+            Tone::Typing => palette.surface_variant,
+            Tone::Control => palette.surface_variant.mix(palette.text, CONTROL),
+        };
         let resting = match self.latch {
-            Latch::Once => palette.surface_variant.mix(palette.accent, LATCHED),
-            _ => palette.surface_variant,
+            Latch::Once => face.mix(palette.accent, LATCHED),
+            _ => face,
         };
         match (down, hovered) {
             (true, _) => resting.mix(palette.accent, DOWN),
@@ -142,6 +160,7 @@ impl std::fmt::Debug for Keycap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Keycap")
             .field("width", &self.width)
+            .field("tone", &self.tone)
             .field("latch", &self.latch)
             .finish_non_exhaustive()
     }

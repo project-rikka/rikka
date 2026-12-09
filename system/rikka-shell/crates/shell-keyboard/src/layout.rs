@@ -31,6 +31,15 @@ pub(crate) struct Slot {
     pub(super) units: f32,
 }
 
+impl Slot {
+    pub(crate) fn is_typing(self) -> bool {
+        matches!(
+            self.press,
+            Press::Types(Cap::Levels(..) | Cap::Named(Key::Space))
+        )
+    }
+}
+
 const fn slot(press: Press, face: Face, units: f32) -> Slot {
     Slot {
         press,
@@ -40,10 +49,14 @@ const fn slot(press: Press, face: Face, units: f32) -> Slot {
 }
 
 const fn character(plain: char, shifted: char) -> Slot {
+    wide_character(plain, shifted, 1.0)
+}
+
+const fn wide_character(plain: char, shifted: char, units: f32) -> Slot {
     Slot {
         press: Press::Types(Cap::Levels(plain, shifted)),
         face: None,
-        units: 1.0,
+        units,
     }
 }
 
@@ -51,29 +64,40 @@ const fn named(key: Key, face: Face, units: f32) -> Slot {
     slot(Press::Types(Cap::Named(key)), face, units)
 }
 
+const fn word(key: Key, word: &'static str) -> Slot {
+    named(key, Face::Word(word), 1.0)
+}
+
+const fn symbol(key: Key, symbol: MaterialSymbol) -> Slot {
+    named(key, Face::Symbol(symbol), 1.0)
+}
+
 const fn modifier_key(modifier: Modifier, word: &'static str, units: f32) -> Slot {
     slot(Press::Holds(modifier), Face::Word(word), units)
 }
 
-pub(crate) const UNITS: f32 = 15.0;
-
 pub(crate) const ROWS: &[&[Slot]] = &[
     &[
-        named(Key::Escape, Face::Word("Esc"), 1.0),
-        named(Key::F(1), Face::Word("F1"), 1.0),
-        named(Key::F(2), Face::Word("F2"), 1.0),
-        named(Key::F(3), Face::Word("F3"), 1.0),
-        named(Key::F(4), Face::Word("F4"), 1.0),
-        named(Key::F(5), Face::Word("F5"), 1.0),
-        named(Key::F(6), Face::Word("F6"), 1.0),
-        named(Key::F(7), Face::Word("F7"), 1.0),
-        named(Key::F(8), Face::Word("F8"), 1.0),
-        named(Key::F(9), Face::Word("F9"), 1.0),
-        named(Key::F(10), Face::Word("F10"), 1.0),
-        named(Key::F(11), Face::Word("F11"), 1.0),
-        named(Key::F(12), Face::Word("F12"), 1.0),
-        named(Key::PrintScreen, Face::Word("PrtSc"), 1.0),
-        named(Key::Delete, Face::Word("Del"), 1.0),
+        word(Key::Escape, "Esc"),
+        word(Key::F(1), "F1"),
+        word(Key::F(2), "F2"),
+        word(Key::F(3), "F3"),
+        word(Key::F(4), "F4"),
+        word(Key::F(5), "F5"),
+        word(Key::F(6), "F6"),
+        word(Key::F(7), "F7"),
+        word(Key::F(8), "F8"),
+        word(Key::F(9), "F9"),
+        word(Key::F(10), "F10"),
+        word(Key::F(11), "F11"),
+        word(Key::F(12), "F12"),
+        word(Key::PrintScreen, "PrtSc"),
+        word(Key::Delete, "Del"),
+        slot(
+            Press::Hides,
+            Face::Symbol(MaterialSymbol::KEYBOARD_HIDE),
+            1.0,
+        ),
     ],
     &[
         character('`', '~'),
@@ -90,6 +114,7 @@ pub(crate) const ROWS: &[&[Slot]] = &[
         character('-', '_'),
         character('=', '+'),
         named(Key::Backspace, Face::Symbol(MaterialSymbol::BACKSPACE), 2.0),
+        word(Key::Home, "Home"),
     ],
     &[
         named(Key::Tab, Face::Symbol(MaterialSymbol::KEYBOARD_TAB), 1.5),
@@ -105,11 +130,8 @@ pub(crate) const ROWS: &[&[Slot]] = &[
         character('p', 'P'),
         character('[', '{'),
         character(']', '}'),
-        Slot {
-            press: Press::Types(Cap::Levels('\\', '|')),
-            face: None,
-            units: 1.5,
-        },
+        wide_character('\\', '|', 1.5),
+        word(Key::PageUp, "PgUp"),
     ],
     &[
         slot(
@@ -133,6 +155,7 @@ pub(crate) const ROWS: &[&[Slot]] = &[
             Face::Symbol(MaterialSymbol::KEYBOARD_RETURN),
             2.25,
         ),
+        word(Key::PageDown, "PgDn"),
     ],
     &[
         modifier_key(Modifier::Shift, "Shift", 2.25),
@@ -147,41 +170,47 @@ pub(crate) const ROWS: &[&[Slot]] = &[
         character('.', '>'),
         character('/', '?'),
         modifier_key(Modifier::Shift, "Shift", 1.75),
-        named(
-            Key::ArrowUp,
-            Face::Symbol(MaterialSymbol::ARROW_UPWARD),
-            1.0,
-        ),
+        symbol(Key::ArrowUp, MaterialSymbol::ARROW_UPWARD),
+        word(Key::End, "End"),
     ],
     &[
         modifier_key(Modifier::Control, "Ctrl", 1.25),
         modifier_key(Modifier::Logo, "Super", 1.25),
         modifier_key(Modifier::Alt, "Alt", 1.25),
-        named(Key::Space, Face::Word("Space"), 5.0),
-        modifier_key(Modifier::Alt, "Alt", 1.25),
-        named(Key::Menu, Face::Symbol(MaterialSymbol::MENU), 1.0),
-        named(
-            Key::ArrowLeft,
-            Face::Symbol(MaterialSymbol::ARROW_BACK),
-            1.0,
-        ),
-        named(
-            Key::ArrowDown,
-            Face::Symbol(MaterialSymbol::ARROW_DOWNWARD),
-            1.0,
-        ),
-        named(
-            Key::ArrowRight,
-            Face::Symbol(MaterialSymbol::ARROW_FORWARD),
-            1.0,
-        ),
-        slot(
-            Press::Hides,
-            Face::Symbol(MaterialSymbol::KEYBOARD_HIDE),
-            1.0,
-        ),
+        named(Key::Space, Face::Word("Space"), 6.25),
+        modifier_key(Modifier::Alt, "Alt", 1.0),
+        symbol(Key::Menu, MaterialSymbol::MENU),
+        modifier_key(Modifier::Control, "Ctrl", 1.0),
+        symbol(Key::ArrowLeft, MaterialSymbol::ARROW_BACK),
+        symbol(Key::ArrowDown, MaterialSymbol::ARROW_DOWNWARD),
+        symbol(Key::ArrowRight, MaterialSymbol::ARROW_FORWARD),
     ],
 ];
+
+pub(crate) const UNITS: f32 = span(ROWS[0]);
+
+const _: () = assert!(is_rectangular(ROWS), "every keyboard row must span UNITS");
+
+const fn span(row: &[Slot]) -> f32 {
+    let mut total = 0.0;
+    let mut index = 0;
+    while index < row.len() {
+        total += row[index].units;
+        index += 1;
+    }
+    total
+}
+
+const fn is_rectangular(rows: &[&[Slot]]) -> bool {
+    let mut index = 0;
+    while index < rows.len() {
+        if span(rows[index]) != span(rows[0]) {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
 
 pub(crate) fn caps() -> impl Iterator<Item = Cap> {
     ROWS.iter().flat_map(|row| row.iter()).filter_map(|slot| {
