@@ -4,6 +4,7 @@ use std::os::windows::io::{
 };
 use std::time::Duration;
 
+use rikka_win32_identity::OwnerOnly;
 use rikka_worker::EventFd;
 use windows::Win32::Foundation::{
     ERROR_IO_PENDING, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE, HANDLE,
@@ -23,8 +24,6 @@ use windows::Win32::System::Pipes::{
 use windows::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
 use windows::core::HSTRING;
 
-use super::identity::Descriptor;
-
 const BUFFER: u32 = 64 * 1024;
 
 const CONNECT_ATTEMPTS: usize = 3;
@@ -42,7 +41,7 @@ pub(super) struct Server {
 }
 
 impl Server {
-    pub(super) fn create(name: &HSTRING, descriptor: &Descriptor) -> io::Result<Creation> {
+    pub(super) fn create(name: &HSTRING, descriptor: &OwnerOnly) -> io::Result<Creation> {
         let attributes = descriptor.attributes();
         let handle = unsafe {
             CreateNamedPipeW(

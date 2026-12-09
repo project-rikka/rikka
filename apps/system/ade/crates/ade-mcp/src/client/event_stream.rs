@@ -1,11 +1,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use rikka_mcp::Arrival;
+use rikka_mcp::protocol::{Message, RequestId};
 use rikka_net::{EventDecoder, Response};
 
-use crate::client::http_link::{Shared, is_event_stream};
-use crate::client::link::{Arrival, LinkError};
-use crate::protocol::{Message, RequestId};
+use crate::client::http_link::{HttpError, Shared, is_event_stream};
 
 const MESSAGE: &str = "message";
 
@@ -27,40 +27,62 @@ enum Ended {
     Gone,
 }
 
-pub(super) async fn answer(shared: Arc<Shared>, mut response: Response, awaited: RequestId) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Resumption {
+    None,
+    LastEventId,
+}
+
+pub(super) async fn answer(
+    shared: Arc<Shared>,
+    response: Response,
+    awaited: RequestId,
+    resumption: Resumption,
+) {
+    let lost = answered(&shared, response, &awaited, resumption).await;
+    shared.forget_stream(&awaited);
+    if let Some(reason) = lost {
+        shared
+            .arrive(Arrival::Lost {
+                request: awaited,
+                reason: reason.to_owned(),
+            })
+            .await;
+    }
+}
+
+async fn answered(
+    shared: &Shared,
+    mut response: Response,
+    awaited: &RequestId,
+    resumption: Resumption,
+) -> Option<&'static str> {
     let mut reader = Reader::default();
-    let reason = loop {
-        match reader.read(&shared, response, Some(&awaited)).await {
-            Ended::Answered | Ended::Gone => return,
+    loop {
+        match reader.read(shared, response, Some(awaited)).await {
+            Ended::Answered | Ended::Gone => return None,
             Ended::Closed => {}
         }
-        if reader.last_event_id.is_none() {
-            break "the event stream ended before the answer";
+        if resumption == Resumption::None || reader.last_event_id.is_none() {
+            return Some("the event stream ended before the answer");
         }
         if reader.fruitless == FRUITLESS_RESUMPTIONS {
-            break "the event stream kept ending before the answer";
+            return Some("the event stream kept ending before the answer");
         }
 
         reader.fruitless += 1;
         if !shared.paused(reader.pause()).await {
-            return;
+            return None;
         }
         response = match shared.stream(reader.last_event_id.as_deref()).await {
             Ok(resumed) => resumed,
-            Err(LinkError::Http(error)) if error.is_cancelled() => return,
+            Err(HttpError::Http(error)) if error.is_cancelled() => return None,
             Err(error) => {
                 tracing::debug!("failed to resume an event stream: {error}");
-                break "the event stream could not be resumed";
+                return Some("the event stream could not be resumed");
             }
         };
-    };
-
-    shared
-        .arrive(Arrival::Lost {
-            request: awaited,
-            reason: reason.to_owned(),
-        })
-        .await;
+    }
 }
 
 pub(super) async fn listen(shared: Arc<Shared>, listener: u64) {
@@ -72,7 +94,7 @@ pub(super) async fn listen(shared: Arc<Shared>, listener: u64) {
                     return;
                 }
             }
-            Err(LinkError::Http(error)) if error.is_transient() => {
+            Err(HttpError::Http(error)) if error.is_transient() => {
                 tracing::debug!("failed to listen to an MCP server: {error}");
             }
             Err(error) => {
@@ -88,7 +110,7 @@ pub(super) async fn listen(shared: Arc<Shared>, listener: u64) {
     }
 }
 
-pub(super) async fn first_message(mut response: Response) -> Result<(), LinkError> {
+pub(super) async fn first_message(mut response: Response) -> Result<(), HttpError> {
     if !is_event_stream(&response) {
         response.bytes().await?;
         return Ok(());

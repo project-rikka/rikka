@@ -1,0 +1,25 @@
+[i18n]
+locale = "en"
+name = "English"
+
+[assist-connect]
+menu = "Connect to AI Apps…"
+title = "Connect {app} to AI apps"
+summary = "Lets other AI apps use {app}'s tools. When one of them needs {app} and it is closed, {app} opens."
+hosts = "AI apps"
+connect = "Connect"
+absent = "Not installed"
+working = "Connecting…"
+configured = "Added. Restart {host} to use it."
+added = "Added. New {host} sessions can use {app}."
+handed = "Confirm the addition in {host}."
+manual = "Other apps"
+manual-summary = "Add this server to any app that runs MCP servers over standard input and output."
+copy = "Copy"
+copied = "Copied"
+unfound = "This program's location could not be found: {reason}"
+
+[assist-connect.ready]
+config = "Adds the server to its configuration file"
+command = "Adds the server for this user with the claude command"
+link = "Opens {host} to review and add the server"

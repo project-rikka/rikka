@@ -42,6 +42,8 @@ fn menus(paint: &Paint) -> MenuBar {
                 entry(Command::Save, tr!("paint.command.save")),
                 entry(Command::SaveAs, tr!("paint.command.save_as")),
                 menu_separator(),
+                entry(Command::ConnectAssistants, rikka_assist_connect::label()),
+                menu_separator(),
                 entry(Command::CloseTab, tr!("paint.command.close_tab")),
                 entry(Command::Quit, tr!("paint.command.quit")),
             ],

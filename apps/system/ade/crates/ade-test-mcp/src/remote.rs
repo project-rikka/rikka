@@ -13,9 +13,16 @@ use crate::reply::{Reply, event};
 const ENDPOINT: &str = "/mcp";
 const SESSION_ID: &str = "mcp-session-id";
 const LAST_EVENT_ID: &str = "last-event-id";
-const REVISION: &str = "2025-11-25";
+const PROTOCOL_VERSION: &str = "mcp-protocol-version";
+const MCP_METHOD: &str = "mcp-method";
+const MCP_NAME: &str = "mcp-name";
+const LEGACY_REVISION: &str = "2025-11-25";
+const MODERN_REVISION: &str = "2026-07-28";
+const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
+const SUBSCRIPTION_KEY: &str = "io.modelcontextprotocol/subscriptionId";
 const RECONNECTION_MILLISECONDS: u32 = 10;
 const METHOD_NOT_FOUND: i64 = -32601;
+const HEADER_MISMATCH: i64 = -32020;
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +30,12 @@ pub enum Answering {
     Json,
     Stream,
     Interrupted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Era {
+    Legacy,
+    Modern,
 }
 
 #[derive(Clone)]
@@ -34,8 +47,14 @@ pub struct Remote {
 struct Shared {
     base: String,
     answering: Answering,
+    era: Era,
     state: Mutex<State>,
     arrived: Condvar,
+}
+
+struct Listener {
+    subscription: Option<Value>,
+    events: mpsc::Sender<String>,
 }
 
 #[derive(Default)]
@@ -45,7 +64,7 @@ struct State {
     session: Option<String>,
     sessions: u32,
     tools: Vec<String>,
-    listeners: Vec<mpsc::Sender<String>>,
+    listeners: Vec<Listener>,
     unheard: Vec<String>,
     held: HashMap<String, String>,
     events: u32,
@@ -54,15 +73,20 @@ struct State {
 impl Remote {
     #[must_use]
     pub fn start(answering: Answering) -> Remote {
-        Remote::serving(answering, None)
+        Remote::serving(answering, Era::Legacy, None)
+    }
+
+    #[must_use]
+    pub fn modern() -> Remote {
+        Remote::serving(Answering::Json, Era::Modern, None)
     }
 
     #[must_use]
     pub fn guarded() -> Remote {
-        Remote::serving(Answering::Json, Some(Guard::default()))
+        Remote::serving(Answering::Json, Era::Legacy, Some(Guard::default()))
     }
 
-    fn serving(answering: Answering, guard: Option<Guard>) -> Remote {
+    fn serving(answering: Answering, era: Era, guard: Option<Guard>) -> Remote {
         let listener =
             TcpListener::bind("127.0.0.1:0").expect("test server should bind a free port");
         let base = format!(
@@ -74,6 +98,7 @@ impl Remote {
         let shared = Arc::new(Shared {
             base: base.clone(),
             answering,
+            era,
             state: Mutex::new(State {
                 guard,
                 tools: vec![String::from("say")],
@@ -124,14 +149,27 @@ impl Remote {
     pub fn offer(&self, tool: &str) {
         let mut state = self.shared.state();
         state.tools.push(tool.to_owned());
-        let changed = state.event(&json!({
-            "jsonrpc": "2.0",
-            "method": "notifications/tools/list_changed",
-        }));
-        state
-            .listeners
-            .retain(|listener| listener.send(changed.clone()).is_ok());
-        if state.listeners.is_empty() {
+        let mut heard = false;
+        let listeners = std::mem::take(&mut state.listeners);
+        for listener in listeners {
+            let mut changed = json!({
+                "jsonrpc": "2.0",
+                "method": "notifications/tools/list_changed",
+            });
+            if let Some(subscription) = &listener.subscription {
+                changed["params"] = json!({ "_meta": { SUBSCRIPTION_KEY: subscription } });
+            }
+            let changed = state.event(&changed);
+            if listener.events.send(changed).is_ok() {
+                heard = true;
+                state.listeners.push(listener);
+            }
+        }
+        if !heard && self.shared.era == Era::Legacy {
+            let changed = state.event(&json!({
+                "jsonrpc": "2.0",
+                "method": "notifications/tools/list_changed",
+            }));
             state.unheard.push(changed);
         }
     }
@@ -170,16 +208,18 @@ impl Shared {
             return Guard::challenge(&self.base);
         }
 
-        match asked.method() {
-            "POST" => self.posted(&mut state, asked),
-            "GET" if state.is_attached(asked) => state.listened(asked),
-            "DELETE" if state.is_attached(asked) => {
+        match (self.era, asked.method()) {
+            (Era::Modern, "POST") => state.modern(asked),
+            (Era::Modern, _) => Reply::status("405 Method Not Allowed"),
+            (Era::Legacy, "POST") => self.posted(&mut state, asked),
+            (Era::Legacy, "GET") if state.is_attached(asked) => state.listened(asked),
+            (Era::Legacy, "DELETE") if state.is_attached(asked) => {
                 state.session = None;
                 state.listeners.clear();
                 Reply::status("200 OK")
             }
-            "GET" | "DELETE" => Reply::status("404 Not Found"),
-            _ => Reply::status("405 Method Not Allowed"),
+            (Era::Legacy, "GET" | "DELETE") => Reply::status("404 Not Found"),
+            (Era::Legacy, _) => Reply::status("405 Method Not Allowed"),
         }
     }
 
@@ -197,7 +237,7 @@ impl Shared {
             let greeting = answer(
                 id,
                 Ok(json!({
-                    "protocolVersion": REVISION,
+                    "protocolVersion": LEGACY_REVISION,
                     "capabilities": { "tools": { "listChanged": true } },
                     "serverInfo": { "name": "remote", "title": "Remote", "version": "1.0" },
                 })),
@@ -253,8 +293,96 @@ impl State {
         for unheard in self.unheard.drain(..) {
             let _ = listener.send(unheard);
         }
-        self.listeners.push(listener);
+        self.listeners.push(Listener {
+            subscription: None,
+            events: listener,
+        });
         Reply::Listening(events)
+    }
+
+    fn modern(&mut self, asked: &Asked) -> Reply {
+        let Some(message) = asked.json() else {
+            return Reply::status("400 Bad Request");
+        };
+        let id = message.get("id").cloned();
+        let method = message
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let declared = message["params"]["_meta"][VERSION_KEY].as_str();
+        let named = message["params"]["name"].as_str();
+
+        let mismatch = if asked.header(PROTOCOL_VERSION) != declared {
+            Some("MCP-Protocol-Version differs from the body")
+        } else if declared != Some(MODERN_REVISION) {
+            Some("the request names no supported protocol version")
+        } else if asked.header(MCP_METHOD) != Some(method) {
+            Some("Mcp-Method differs from the body")
+        } else if method == "tools/call" && asked.header(MCP_NAME) != named {
+            Some("Mcp-Name differs from the body")
+        } else {
+            None
+        };
+        if let Some(mismatch) = mismatch {
+            let refused = answer(
+                id.as_ref(),
+                Err(json!({ "code": HEADER_MISMATCH, "message": mismatch })),
+            );
+            return Reply::json("400 Bad Request", refused);
+        }
+
+        let complete = |mut result: Value| {
+            result["resultType"] = json!("complete");
+            result["_meta"] = json!({
+                "io.modelcontextprotocol/serverInfo": { "name": "remote", "title": "Remote", "version": "1.0" },
+            });
+            result
+        };
+        match method {
+            "server/discover" => Reply::json(
+                "200 OK",
+                answer(
+                    id.as_ref(),
+                    Ok(complete(json!({
+                        "supportedVersions": [MODERN_REVISION],
+                        "capabilities": { "tools": { "listChanged": true } },
+                        "ttlMs": 0,
+                        "cacheScope": "public",
+                    }))),
+                ),
+            ),
+            "subscriptions/listen" => {
+                let (listener, events) = mpsc::channel();
+                let acknowledged = self.event(&json!({
+                    "jsonrpc": "2.0",
+                    "method": "notifications/subscriptions/acknowledged",
+                    "params": {
+                        "_meta": { SUBSCRIPTION_KEY: id },
+                        "notifications": { "toolsListChanged": true },
+                    },
+                }));
+                let _ = listener.send(acknowledged);
+                self.listeners.push(Listener {
+                    subscription: id,
+                    events: listener,
+                });
+                Reply::Listening(events)
+            }
+            "tools/list" | "tools/call" => match self.result(method, &message) {
+                Ok(result) => Reply::json("200 OK", answer(id.as_ref(), Ok(complete(result)))),
+                Err(error) => Reply::json("404 Not Found", answer(id.as_ref(), Err(error))),
+            },
+            unknown => Reply::json(
+                "404 Not Found",
+                answer(
+                    id.as_ref(),
+                    Err(json!({
+                        "code": METHOD_NOT_FOUND,
+                        "message": format!("method not found: {unknown}"),
+                    })),
+                ),
+            ),
+        }
     }
 
     fn result(&self, method: &str, message: &Value) -> Result<Value, Value> {

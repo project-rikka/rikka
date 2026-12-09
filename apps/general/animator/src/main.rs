@@ -25,6 +25,9 @@ const SPIRV_VALIDATION: (&str, &str) = ("SLANG_RUN_SPIRV_VALIDATION", "1");
 rikka_app::mimalloc!();
 
 fn main() -> rikka_app::Result<()> {
+    if rikka_assist::relaying() {
+        return assistant::serve_relay();
+    }
     unsafe { std::env::set_var(SPIRV_VALIDATION.0, SPIRV_VALIDATION.1) };
     App::new("rikka-animator")
         .draws_3d()
@@ -41,7 +44,8 @@ fn main() -> rikka_app::Result<()> {
                 .embedded(animator_sound_editor::CATALOGS)
                 .embedded(animator_library_browser::CATALOGS)
                 .embedded(animator_export::CATALOGS)
-                .embedded(animator_transport::CATALOGS),
+                .embedded(animator_transport::CATALOGS)
+                .embedded(rikka_assist_connect::CATALOGS),
         )
         .windows(windows)
         .run()

@@ -8,13 +8,12 @@ use crate::tool::TOOLS;
 use crate::tool_host::ToolHost;
 use crate::tools;
 
-pub static KIT: Kit = Kit::new(
-    "Paint",
-    "Edits the open pictures: view and measure, adjust tone and colour, apply effects, paint, draw paths and text, select, arrange layers, transform, undo and save.",
-    SYSTEM,
-    &TOOLS,
-    facts,
-);
+pub static KIT: Kit = Kit::new("Paint")
+    .about("Edits the open pictures: view and measure, adjust tone and colour, apply effects, paint, draw paths and text, select, arrange layers, transform, undo and save.")
+    .instructions(SYSTEM)
+    .tools(&TOOLS)
+    .facts(facts)
+    .declarations(tools::declarations);
 
 pub fn offering(title: impl Into<String>) -> Result<Offering> {
     KIT.offering(title)

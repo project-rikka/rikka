@@ -43,11 +43,15 @@ const SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 rikka_app::mimalloc!();
 
 fn main() -> rikka_app::Result<()> {
+    if rikka_assist::relaying() {
+        return assistant::serve_relay();
+    }
     let ran = App::new("rikka-paint")
         .i18n(
             rikka_i18n::embedded!()
                 .embedded(rikka_effects::CATALOGS)
-                .embedded(rikka_figure_editing::CATALOGS),
+                .embedded(rikka_figure_editing::CATALOGS)
+                .embedded(rikka_assist_connect::CATALOGS),
         )
         .computes_in_background()
         .windows(|open: LaunchRequest| window::opening(open.paths()))

@@ -1,13 +1,20 @@
+mod catalog;
+mod effect;
+mod endpoint;
 mod error;
+mod hosts;
 mod kit;
 mod offering;
-mod protocol;
 mod reaching;
+mod relay;
 mod serving;
 
-pub use error::{Error, Result};
+pub use catalog::exposed;
+pub use effect::Effect;
+pub use error::{Error, RegisterError, Result};
+pub use hosts::{McpHost, Registered, Registration};
 pub use kit::{Kit, KitTool, Prepared};
-pub use offering::{Offering, is_kit};
-pub use protocol::exposed;
+pub use offering::Offering;
 pub use reaching::{App, Apps, Connection, UsedTool};
+pub use relay::relaying;
 pub use serving::ToolRegistration;

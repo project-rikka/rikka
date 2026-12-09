@@ -595,6 +595,7 @@ crate.spec(
 crate.spec(
     features = [
         "fs",
+        "io-std",
         "io-util",
         "macros",
         "net",

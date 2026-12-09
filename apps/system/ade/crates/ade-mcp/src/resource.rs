@@ -1,5 +1,6 @@
+use rikka_mcp::protocol::{Resource as Offered, ResourceTemplate as OfferedTemplate};
+
 use crate::prompt::worded;
-use crate::protocol::{Resource as Offered, ResourceTemplate as OfferedTemplate};
 
 const BETWEEN: char = ':';
 

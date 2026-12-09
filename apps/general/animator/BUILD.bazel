@@ -68,6 +68,7 @@ rikka_application(
         "//apps/general/animator/crates/animator-viewport",
         "//apps/general/animator/crates/animator-wind",
         "//crates/ai/rikka-assist",
+        "//crates/ai/rikka-assist-connect",
         "//crates/ai/rikka-tool",
         "//crates/desktop/rikka-dialog",
         "//crates/desktop/rikka-open",

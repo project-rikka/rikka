@@ -1,20 +1,16 @@
 mod frame;
-mod identity;
 mod pipe;
 
 use std::convert::Infallible;
-use std::os::windows::io::AsRawHandle as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use rikka_win32_identity::{Identity, OwnerOnly, owner_of, server_process_id};
 use rikka_worker::{EventFd, EventNotifier, Stop, Worker};
-use windows::Win32::Foundation::HANDLE;
-use windows::Win32::System::Pipes::GetNamedPipeServerProcessId;
 use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 use windows::core::HSTRING;
 
-use self::identity::{Descriptor, Identity};
 use self::pipe::{Client, Creation, Server};
 use super::Startup;
 use crate::error::{Error, Result};
@@ -57,17 +53,13 @@ pub struct Peer {
 impl Peer {
     pub fn forward(&self, request: &LaunchRequest) -> Result<()> {
         let client = Client::connect(&self.pipe).map_err(call_error)?;
-        let owner = identity::owner_of(client.handle()).map_err(call_error)?;
+        let owner = owner_of(client.handle()).map_err(call_error)?;
         if owner != self.sid {
             return Err(Error::Call(format!(
                 "instance pipe is owned by {owner}, not the current user"
             )));
         }
-        let mut server = 0u32;
-        unsafe {
-            GetNamedPipeServerProcessId(HANDLE(client.handle().as_raw_handle()), &mut server)
-        }
-        .map_err(|error| call_error(error.into()))?;
+        let server = server_process_id(client.handle()).map_err(call_error)?;
         if let Err(error) = unsafe { AllowSetForegroundWindow(server) } {
             tracing::debug!(%error, server, "failed to let the running instance take the foreground");
         }
@@ -102,7 +94,7 @@ pub fn claim(id: &str, sink: Sink) -> Startup {
         identity.sid,
         identity.session
     ));
-    let descriptor = match Descriptor::owner_only(&identity.sid) {
+    let descriptor = match OwnerOnly::new(&identity.sid) {
         Ok(descriptor) => descriptor,
         Err(error) => {
             tracing::warn!(%error, "failed to secure the instance pipe");

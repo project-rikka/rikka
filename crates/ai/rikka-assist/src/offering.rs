@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
 
+use rikka_mcp::protocol::Implementation;
+
+use crate::effect::Effect;
 use crate::error::{Error, Result};
 
 const LONGEST: usize = 24;
@@ -11,10 +14,10 @@ pub struct Offering {
     about: String,
     instructions: String,
     gists: BTreeMap<String, Vec<String>>,
+    effects: BTreeMap<String, Effect>,
 }
 
-#[must_use]
-pub fn is_kit(name: &str) -> bool {
+fn is_kit(name: &str) -> bool {
     name.chars()
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic())
@@ -34,6 +37,7 @@ impl Offering {
             about: String::new(),
             instructions: String::new(),
             gists: BTreeMap::new(),
+            effects: BTreeMap::new(),
         })
     }
 
@@ -67,23 +71,34 @@ impl Offering {
     }
 
     #[must_use]
+    pub fn effect(mut self, tool: impl Into<String>, effect: Effect) -> Offering {
+        self.effects.insert(tool.into(), effect);
+        self
+    }
+
+    #[must_use]
     pub fn kit(&self) -> &str {
         &self.kit
-    }
-
-    pub(crate) fn title(&self) -> &str {
-        &self.title
-    }
-
-    pub(crate) fn about(&self) -> &str {
-        &self.about
     }
 
     pub(crate) fn instructions(&self) -> &str {
         &self.instructions
     }
 
-    pub(crate) fn gist_of(&self, tool: &str) -> Vec<String> {
-        self.gists.get(tool).cloned().unwrap_or_default()
+    pub(crate) fn gist_of(&self, tool: &str) -> &[String] {
+        self.gists.get(tool).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn effect_of(&self, tool: &str) -> Option<Effect> {
+        self.effects.get(tool).copied()
+    }
+
+    pub(crate) fn implementation(&self) -> Implementation {
+        let implementation =
+            Implementation::new(&self.kit, env!("CARGO_PKG_VERSION")).with_title(&self.title);
+        match self.about.is_empty() {
+            true => implementation,
+            false => implementation.with_description(&self.about),
+        }
     }
 }

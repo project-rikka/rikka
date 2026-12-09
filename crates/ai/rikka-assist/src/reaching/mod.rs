@@ -8,12 +8,14 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
-use rikka_seam::SeamClient;
+use rikka_mcp::Client;
+use rikka_mcp::protocol::Tool;
 use rikka_tool::ToolKit;
 use rikka_watch::Watcher;
 use serde_json::Value;
+use tokio::runtime::Runtime;
 
-use crate::protocol::{Described, exposed};
+use crate::catalog::gist_paths;
 
 pub use connection::Connection;
 
@@ -36,10 +38,11 @@ pub struct UsedTool {
     gist: Vec<String>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Catalogue {
     state: Mutex<CatalogueState>,
     watcher: Mutex<Option<Watcher>>,
+    runtime: Mutex<Option<Runtime>>,
 }
 
 #[derive(Debug, Default)]
@@ -50,10 +53,16 @@ struct CatalogueState {
     connections: Vec<Weak<connection::Wanted>>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct Described {
+    app: App,
+    instructions: String,
+    tools: Vec<Tool>,
+}
+
 #[derive(Debug)]
 struct Running {
     path: PathBuf,
-    app: App,
     kit: ToolKit,
     described: Described,
 }
@@ -67,19 +76,12 @@ impl Apps {
     }
 
     #[must_use]
-    pub fn watch_dir(folder: &Path) -> Apps {
-        let apps = Apps::default();
-        watch::start_in(&apps.catalogue, folder.to_path_buf());
-        apps
-    }
-
-    #[must_use]
     pub fn running(&self) -> Vec<App> {
         self.catalogue
             .state()
             .running_apps()
             .into_iter()
-            .map(|running| running.app.clone())
+            .map(|running| running.described.app.clone())
             .collect()
     }
 
@@ -168,26 +170,25 @@ impl Catalogue {
         !known && state.reaching.insert(path.to_path_buf())
     }
 
-    fn arrived(&self, path: &Path, described: Described, client: &SeamClient) {
+    fn arrived(&self, path: &Path, described: Described, client: &Client) {
         let mut state = self.state();
         state.reaching.remove(path);
         let known = state.running.iter().position(|known| known.path == path);
         if known.is_some_and(|at| state.running[at].described == described) {
             return;
         }
-        for declared in &described.tools {
+        for tool in &described.tools {
             state.used_tools.insert(
-                exposed(&described.kit, &declared.name),
+                tool.name.clone(),
                 UsedTool {
-                    app: described.title.clone(),
-                    tool: declared.name.clone(),
-                    gist: declared.gist.clone(),
+                    app: described.app.title.clone(),
+                    tool: tool.title.clone().unwrap_or_else(|| tool.name.clone()),
+                    gist: gist_paths(tool),
                 },
             );
         }
         let running = Running {
             path: path.to_path_buf(),
-            app: App::new(&described.kit, &described.title, &described.about),
             kit: calling::kit(&described, client),
             described,
         };
@@ -203,6 +204,23 @@ impl Catalogue {
         state.reaching.remove(path);
         state.running.retain(|running| running.path != path);
         state.restock();
+    }
+}
+
+impl Drop for Catalogue {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.runtime.lock().take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
+impl std::fmt::Debug for Catalogue {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Catalogue")
+            .field("state", &*self.state.lock())
+            .finish_non_exhaustive()
     }
 }
 

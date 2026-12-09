@@ -1,5 +1,5 @@
 {
-  "checksum": "e3b60067409c5948867558d3ed2856836f1c1a09ef5c17082eb2f7e6184cb84e",
+  "checksum": "bf2b70e79c2804afc69782cebc872f4344b8d448df9ff752bef1d758723a53df",
   "conditions": {
     "aarch64-linux-android": [],
     "aarch64-pc-windows-gnullvm": [],
@@ -34239,6 +34239,7 @@
             "bytes",
             "default",
             "fs",
+            "io-std",
             "io-util",
             "libc",
             "macros",

@@ -6,23 +6,22 @@ use std::time::Duration;
 
 use rikka_agent::{Function, Reply};
 use rikka_llm::Value;
+use rikka_mcp::protocol::{
+    Capability, CompleteParams, CompleteResult, GetPromptParams, GetPromptResult, Implementation,
+    NotificationFilter, ReadResourceParams, ReadResourceResult, method,
+};
+use rikka_mcp::{Client, Contents, Failure, Greeting};
 use rikka_net::{HeaderMap, HeaderName, HeaderValue, header};
 use serde_json::Map;
 use tokio::io::AsyncBufReadExt;
 use tokio::process::{ChildStderr, Command};
 
-use crate::client::{Connection, Failure, Link, LinkError};
-use crate::contents::Contents;
+use crate::client::{HttpError, HttpLink, StdioLink};
 use crate::credentials::{Signing, SigningError};
 use crate::declaration::Declared;
 use crate::http::Http;
 use crate::listing::{Listed, Lister, Listing};
-use crate::outcome;
 use crate::prompted::Prompted;
-use crate::protocol::{
-    CallToolParams, CallToolResult, CompleteParams, CompleteResult, GetPromptParams,
-    GetPromptResult, InitializeResult, ReadResourceParams, ReadResourceResult, method,
-};
 use crate::server::Server;
 use crate::server_status::{Condition, Peer};
 use crate::stdio::Stdio;
@@ -31,7 +30,11 @@ use crate::vault::Vault;
 use crate::watch::Watch;
 use crate::watcher::Watcher;
 
+const CLIENT_NAME: &str = "Rikka";
+
 const OPENING: Duration = Duration::from_secs(60);
+
+const PROBING: Duration = Duration::from_secs(10);
 
 const CALLING: Duration = Duration::from_secs(300);
 
@@ -44,7 +47,7 @@ const OVERHEARD_WIDTH: usize = 300;
 
 pub(crate) struct Session {
     lister: Lister,
-    connection: Connection,
+    client: Client,
     peer: Peer,
     completes: bool,
     reads: bool,
@@ -62,42 +65,49 @@ impl Session {
         ground: &Ground<'_>,
         watch: &Watch,
     ) -> Result<Session, Condition> {
-        let lister = Lister::new(server.name(), label);
         let overheard = Overheard::new();
 
-        let (link, arrivals) = match server.transport() {
+        let (lister, client, notes) = match server.transport() {
             Transport::Stdio(stdio) => {
-                let (link, arrivals, stderr) =
-                    Link::stdio(command(stdio, ground.folder)).map_err(|error| {
+                let (link, arrivals, stderr) = StdioLink::spawn(command(stdio, ground.folder))
+                    .map_err(|error| {
                         failed(format!("{} could not be started: {error}", stdio.command()))
                     })?;
                 if let Some(stderr) = stderr {
                     overheard.listen(label.to_owned(), stderr);
                 }
-                (link, arrivals)
+                let (client, notes) = Client::open(link, arrivals, identity());
+                (Lister::new(server.name(), label, None), client, notes)
             }
             Transport::Http(http) => {
                 let signing = match ground.vault {
                     Some(vault) => Signing::stored(vault, http.url()).await,
                     None => None,
                 };
-                Link::http(http.url(), headers(http), signing).map_err(|error| {
-                    failed(format!(
-                        "{} is not an address to reach: {error}",
-                        http.url()
-                    ))
-                })?
+                let (link, arrivals) =
+                    HttpLink::open(http.url(), headers(http), signing).map_err(|error| {
+                        failed(format!(
+                            "{} is not an address to reach: {error}",
+                            http.url()
+                        ))
+                    })?;
+                let mirrored = link.param_headers();
+                let (client, notes) = Client::open(link, arrivals, identity());
+                (
+                    Lister::new(server.name(), label, Some(mirrored)),
+                    client,
+                    notes,
+                )
             }
         };
 
-        let (connection, notes) = Connection::open(link, arrivals);
-        tokio::spawn(Watcher::new(lister.clone(), watch).follow(connection.downgrade(), notes));
+        tokio::spawn(Watcher::new(lister.clone(), watch).follow(client.downgrade(), notes));
 
-        let greeted = match tokio::time::timeout(OPENING, connection.initialize()).await {
+        let greeted = match tokio::time::timeout(OPENING, client.negotiate(PROBING)).await {
             Ok(Ok(greeted)) => greeted,
             Ok(Err(failure)) if is_locked(&failure) => {
                 return Err(Condition::Locked {
-                    challenge: challenge(failure),
+                    challenge: challenge(&failure),
                 });
             }
             Ok(Err(failure)) => return Err(failed(overheard.blamed(&chained(&failure)))),
@@ -110,14 +120,15 @@ impl Session {
 
         let peer = described(&greeted);
         lister
-            .everything(&connection, &greeted.capabilities)
+            .everything(&client, &greeted.capabilities)
             .await
             .map_err(failed)?;
+        client.follow(followed(&greeted));
 
         let session = Session {
             completes: greeted.capabilities.offers_completions(),
             reads: greeted.capabilities.offers_resources(),
-            connection,
+            client,
             lister,
             peer,
         };
@@ -149,12 +160,12 @@ impl Session {
         self.declared()
             .iter()
             .map(|declared| {
-                let connection = self.connection.clone();
+                let client = self.client.clone();
                 let called = declared.called().to_owned();
                 Function::new(declared.tool().clone(), move |input: Value| {
-                    let connection = connection.clone();
+                    let client = client.clone();
                     let called = called.clone();
-                    async move { call(&connection, called, input).await }
+                    async move { call(&client, called, input).await }
                 })
             })
             .collect()
@@ -169,11 +180,8 @@ impl Session {
             name: prompt.to_owned(),
             arguments: (!arguments.is_empty()).then_some(arguments),
         };
-        let result: GetPromptResult = asked(
-            FETCHING,
-            self.connection.request(method::PROMPTS_GET, params),
-        )
-        .await?;
+        let result: GetPromptResult =
+            asked(FETCHING, self.client.request(method::PROMPTS_GET, params)).await?;
         Ok(Prompted::from_result(result))
     }
 
@@ -183,7 +191,7 @@ impl Session {
         };
         let result: ReadResourceResult = asked(
             FETCHING,
-            self.connection.request(method::RESOURCES_READ, params),
+            self.client.request(method::RESOURCES_READ, params),
         )
         .await?;
         result
@@ -206,7 +214,7 @@ impl Session {
         let params = CompleteParams::prompt_argument(prompt, argument, typed, given);
         let result: CompleteResult = asked(
             COMPLETING,
-            self.connection.request(method::COMPLETION_COMPLETE, params),
+            self.client.request(method::COMPLETION_COMPLETE, params),
         )
         .await?;
         Ok(result.completion.values)
@@ -221,7 +229,22 @@ fn failed(trouble: String) -> Condition {
     Condition::Unreached { trouble }
 }
 
-fn described(greeted: &InitializeResult) -> Peer {
+fn identity() -> Implementation {
+    Implementation::new(CLIENT_NAME, env!("CARGO_PKG_VERSION"))
+}
+
+fn followed(greeted: &Greeting) -> NotificationFilter {
+    let changes =
+        |capability: Option<Capability>| capability.is_some_and(Capability::announces_changes);
+    NotificationFilter {
+        tools_list_changed: changes(greeted.capabilities.tools),
+        prompts_list_changed: changes(greeted.capabilities.prompts),
+        resources_list_changed: changes(greeted.capabilities.resources),
+        resource_subscriptions: Vec::new(),
+    }
+}
+
+fn described(greeted: &Greeting) -> Peer {
     Peer {
         title: greeted.server_info.as_ref().map(|implementation| {
             let named = implementation
@@ -244,16 +267,23 @@ fn described(greeted: &InitializeResult) -> Peer {
     }
 }
 
+fn http_error(failure: &Failure) -> Option<&HttpError> {
+    match failure {
+        Failure::Link(error) => error.downcast_ref::<HttpError>(),
+        _ => None,
+    }
+}
+
 fn is_locked(failure: &Failure) -> bool {
     matches!(
-        failure,
-        Failure::Link(LinkError::Unauthorized { .. } | LinkError::Signing(SigningError::SignedOut))
+        http_error(failure),
+        Some(HttpError::Unauthorized { .. } | HttpError::Signing(SigningError::SignedOut))
     )
 }
 
-fn challenge(failure: Failure) -> Option<String> {
-    match failure {
-        Failure::Link(LinkError::Unauthorized { challenge }) => challenge,
+fn challenge(failure: &Failure) -> Option<String> {
+    match http_error(failure) {
+        Some(HttpError::Unauthorized { challenge }) => challenge.clone(),
         _ => None,
     }
 }
@@ -278,6 +308,7 @@ async fn asked<T>(
             "the server wants the person to sign in again before it answers",
         )),
         Ok(Err(Failure::Refused(error))) => Err(format!("the server refused: {}", error.message)),
+        Ok(Err(failure @ Failure::NotAnObject(_))) => Err(failure.to_string()),
         Ok(Err(failure)) => Err(format!(
             "the server could not be asked: {}",
             chained(&failure)
@@ -286,20 +317,10 @@ async fn asked<T>(
     }
 }
 
-async fn call(connection: &Connection, tool: String, input: Value) -> Result<Reply, String> {
-    let arguments = match input {
-        Value::Object(arguments) => Some(arguments),
-        Value::Null => None,
-        other => return Err(format!("the call is not an object: {other}")),
-    };
-
-    let params = CallToolParams {
-        name: tool,
-        arguments,
-    };
-    let result: CallToolResult =
-        asked(CALLING, connection.request(method::TOOLS_CALL, params)).await?;
-    outcome::replied(result)
+async fn call(client: &Client, tool: String, input: Value) -> Result<Reply, String> {
+    asked(CALLING, client.call_tool(tool, input))
+        .await?
+        .into_reply()
 }
 
 fn command(stdio: &Stdio, project: Option<&Path>) -> Command {

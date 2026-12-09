@@ -1,8 +1,7 @@
-use tokio::sync::mpsc;
+use rikka_mcp::protocol::{NotificationFilter, method};
+use rikka_mcp::{Notes, WeakClient};
 
-use crate::client::{Notification, WeakConnection};
 use crate::listing::Lister;
-use crate::protocol::method;
 use crate::watch::Watch;
 
 pub(crate) struct Watcher {
@@ -18,13 +17,9 @@ impl Watcher {
         }
     }
 
-    pub(crate) async fn follow(
-        self,
-        connection: WeakConnection,
-        mut notes: mpsc::UnboundedReceiver<Notification>,
-    ) {
+    pub(crate) async fn follow(self, client: WeakClient, mut notes: Notes) {
         while let Some(note) = notes.recv().await {
-            let Some(connection) = connection.upgrade() else {
+            let Some(connection) = client.upgrade() else {
                 return;
             };
             match note.method.as_str() {
@@ -36,6 +31,24 @@ impl Watcher {
                 }
                 method::RESOURCES_LIST_CHANGED => {
                     self.relisted("resource(s)", self.lister.resources(&connection).await);
+                }
+                method::SUBSCRIPTIONS_ACKNOWLEDGED => {
+                    let followed = note
+                        .params
+                        .and_then(|params| params.get("notifications").cloned())
+                        .and_then(|filter| {
+                            serde_json::from_value::<NotificationFilter>(filter).ok()
+                        })
+                        .unwrap_or_default();
+                    if followed.tools_list_changed {
+                        self.relisted("tool(s)", self.lister.tools(&connection).await);
+                    }
+                    if followed.prompts_list_changed {
+                        self.relisted("prompt(s)", self.lister.prompts(&connection).await);
+                    }
+                    if followed.resources_list_changed {
+                        self.relisted("resource(s)", self.lister.resources(&connection).await);
+                    }
                 }
                 method::PROGRESS | method::MESSAGE => {
                     tracing::debug!(

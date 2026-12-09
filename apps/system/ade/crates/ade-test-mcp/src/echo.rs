@@ -27,6 +27,10 @@ while IFS= read -r line; do
       printf '{"jsonrpc":"2.0","id":%s,"result":{"contents":[{"uri":"note://hello","mimeType":"text/plain","text":"hello there"}]}}\n' "$id" ;;
     *'"method":"ping"'*)
       printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
+    *)
+      if [ -n "$id" ]; then
+        printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32601,"message":"Method not found"}}\n' "$id"
+      fi ;;
   esac
 done
 "#;

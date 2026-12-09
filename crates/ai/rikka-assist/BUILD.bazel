@@ -6,25 +6,39 @@ rikka_library(
         "//visibility:public",
     ],
     deps = [
+        "//crates/ai/rikka-mcp",
         "//crates/ai/rikka-prompt",
         "//crates/ai/rikka-tool",
+        "//crates/desktop/rikka-open",
+        "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-log",
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-watch",
-        "//crates/session/rikka-seam",
         "@crates//:base64",
-        "@crates//:serde",
+        "@crates//:percent-encoding",
         "@crates//:serde_json",
         "@crates//:thiserror",
         "@crates//:tokio",
         "@crates//:tracing",
-    ],
+    ] + select({
+        "@platforms//os:linux": [
+            "//crates/session/rikka-seam",
+        ],
+        "@platforms//os:windows": [
+            "//crates/win32/rikka-win32-identity",
+            "@crates//:windows",
+        ],
+    }),
 )
 
 rikka_test(
     name = "main",
     deps = [
         ":rikka-assist",
+        "//crates/ai/rikka-mcp",
         "//crates/ai/rikka-tool",
+        "@crates//:serde_json",
         "@crates//:tempfile",
         "@crates//:tokio",
     ],

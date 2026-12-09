@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
 use rikka_llm::Value;
+use rikka_mcp::protocol::Prompt as Offered;
 use serde_json::Map;
 
 use crate::error::{Error, Result};
 use crate::naming;
-use crate::protocol::Prompt as Offered;
 
 const BETWEEN: &str = ":";
 

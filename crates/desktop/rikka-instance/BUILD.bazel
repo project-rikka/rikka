@@ -15,6 +15,7 @@ rikka_library(
         "@platforms//os:linux": ["@crates//:zbus"],
         "@platforms//os:windows": [
             "//crates/foundation/rikka-worker",
+            "//crates/win32/rikka-win32-identity",
             "@crates//:windows",
         ],
     }),

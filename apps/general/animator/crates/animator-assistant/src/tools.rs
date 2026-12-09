@@ -93,10 +93,33 @@ fn point() -> Schema {
     Schema::array(Schema::number())
 }
 
-pub(crate) fn declare(prepared: &Prepared, tool_host: &Arc<dyn ToolHost>) -> Result<Vec<Function>> {
+pub(crate) fn declarations(prepared: &Prepared) -> Result<Vec<rikka_tool::Tool>> {
     let facts = prepared.facts();
-    let render = prepared.tool(Tool::Render as usize);
     let camera = prepared.tool(Tool::Camera as usize);
+    Tool::ALL
+        .into_iter()
+        .map(|tool| {
+            let prompt = prepared.tool(tool as usize);
+            schema(
+                tool,
+                rikka_tool::Tool::new(prompt.name()).description(prompt.body(facts)?),
+                &ParamDocs { prompt, facts },
+                &ParamDocs {
+                    prompt: camera,
+                    facts,
+                },
+            )?
+            .build()
+            .map_err(|source| Error::Declaration {
+                name: prompt.name().to_owned(),
+                source,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn declare(prepared: &Prepared, tool_host: &Arc<dyn ToolHost>) -> Result<Vec<Function>> {
+    let render = prepared.tool(Tool::Render as usize);
     let most_frames = usize::try_from(render.limit("most_frames")?).unwrap_or(usize::MAX);
     let widest = u32::try_from(render.limit("widest")?).unwrap_or(u32::MAX);
     let reading = |tool: Tool| -> RequestParser {
@@ -125,27 +148,11 @@ pub(crate) fn declare(prepared: &Prepared, tool_host: &Arc<dyn ToolHost>) -> Res
             Tool::ExportMotion => Arc::new(parse::export_motion),
         }
     };
-    Tool::ALL
+    Ok(declarations(prepared)?
         .into_iter()
-        .map(|tool| {
-            let prompt = prepared.tool(tool as usize);
-            let declared = schema(
-                tool,
-                rikka_tool::Tool::new(prompt.name()).description(prompt.body(facts)?),
-                &ParamDocs { prompt, facts },
-                &ParamDocs {
-                    prompt: camera,
-                    facts,
-                },
-            )?
-            .build()
-            .map_err(|source| Error::Declaration {
-                name: prompt.name().to_owned(),
-                source,
-            })?;
-            Ok(function(declared, reading(tool), Arc::clone(tool_host)))
-        })
-        .collect()
+        .zip(Tool::ALL)
+        .map(|(declared, tool)| function(declared, reading(tool), Arc::clone(tool_host)))
+        .collect())
 }
 
 fn function(

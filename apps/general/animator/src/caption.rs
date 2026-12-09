@@ -76,6 +76,8 @@ fn menus(animator: &Animator) -> MenuBar {
                 entry(Command::ExportMotion, tr!("animator.command.export_motion")),
                 entry(Command::ExportVideo, tr!("animator.command.export_video")),
                 menu_separator(),
+                entry(Command::ConnectAssistants, rikka_assist_connect::label()),
+                menu_separator(),
                 entry(Command::Close, tr!("animator.command.close")),
             ],
         )

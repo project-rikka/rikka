@@ -13,6 +13,7 @@ rikka_library(
     deps = [
         "//crates/ai/rikka-agent",
         "//crates/ai/rikka-llm",
+        "//crates/ai/rikka-mcp",
         "//crates/ai/rikka-prompt",
         "//apps/system/ade/crates/ade-tools",
         "//crates/desktop/rikka-open",
@@ -24,7 +25,6 @@ rikka_library(
         "//crates/foundation/rikka-sync",
         "//crates/foundation/rikka-types",
         "//crates/foundation/rikka-watch",
-        "@crates//:base64",
         "@crates//:futures-util",
         "@crates//:serde",
         "@crates//:serde_json",
@@ -44,6 +44,7 @@ rikka_test(
         "//apps/system/ade/crates/ade-test-mcp",
         "//crates/desktop/rikka-test-keyring",
         "//crates/foundation/rikka-net",
+        "@crates//:futures-util",
         "@crates//:tempfile",
         "@crates//:tokio",
     ],

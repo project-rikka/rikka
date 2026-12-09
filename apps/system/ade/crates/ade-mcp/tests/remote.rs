@@ -1,8 +1,10 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use ade_mcp::{Catalog, Http, Hub, Place, Server, Vault};
 use ade_test_mcp::{Answering, Asked, Remote};
+use futures_util::StreamExt;
 use rikka_llm::json;
 use rikka_test_keyring::TestKeyring;
 use tempfile::TempDir;
@@ -72,6 +74,40 @@ async fn event_stream_carries_answer_and_server_request() {
         pong.json(),
         Some(json!({ "jsonrpc": "2.0", "id": "are-you-there", "result": {} }))
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn modern_server_is_called_statelessly() {
+    let remote = Remote::modern();
+    let (_folder, hub) = connected(&remote).await;
+
+    assert_eq!(say(&hub).await.as_deref(), Ok("say done"));
+    let call = calls(&remote).pop().expect("the tool should be called");
+    assert_eq!(call.header("mcp-protocol-version"), Some("2026-07-28"));
+    assert_eq!(call.header("mcp-method"), Some("tools/call"));
+    assert_eq!(call.header("mcp-name"), Some("say"));
+    assert_eq!(call.header("mcp-session-id"), None);
+    assert!(
+        remote
+            .asked()
+            .iter()
+            .all(|asked| asked.rpc_method().as_deref() != Some("initialize")),
+        "a modern server is never initialized"
+    );
+
+    let waiting = remote.clone();
+    tokio::task::spawn_blocking(move || {
+        waiting.expect(|asked| asked.rpc_method().as_deref() == Some("subscriptions/listen"))
+    })
+    .await
+    .expect("the client should listen for changes");
+    let mut changes = std::pin::pin!(hub.changes());
+    remote.offer("sing");
+    while hub.status("remote").map(|status| status.tool_count()) != Some(2) {
+        tokio::time::timeout(Duration::from_secs(10), changes.next())
+            .await
+            .expect("the new tool should be listed");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

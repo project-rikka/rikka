@@ -8,13 +8,12 @@ use crate::tool::TOOLS;
 use crate::tool_host::ToolHost;
 use crate::tools;
 
-pub static KIT: Kit = Kit::new(
-    "Animator",
-    "Physics-driven character animation of PMX, VRM, FBX and glTF figures: the open scene's figures, poses and motion keys, cloth and hair, wind, camera, look, sound tracks, timeline and renders.",
-    SYSTEM,
-    &TOOLS,
-    facts,
-);
+pub static KIT: Kit = Kit::new("Animator")
+    .about("Physics-driven character animation of PMX, VRM, FBX and glTF figures: the open scene's figures, poses and motion keys, cloth and hair, wind, camera, look, sound tracks, timeline and renders.")
+    .instructions(SYSTEM)
+    .tools(&TOOLS)
+    .facts(facts)
+    .declarations(tools::declarations);
 
 pub fn offering(title: impl Into<String>) -> Result<Offering> {
     KIT.offering(title)
