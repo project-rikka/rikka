@@ -23,7 +23,7 @@ rikka_library(
 windows_runtime(
     name = "windows_runtime",
     libraries = [
-        "SPIRV-Tools-shared.dll",
+        "SPIRV-Tools-opt.dll",
         "slang.dll",
         "slang-compiler.dll",
         "slang-glsl-module.dll",

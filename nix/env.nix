@@ -6,6 +6,7 @@
   rust-bin,
   stdenv,
   symlinkJoin,
+  writeText,
   mold-unwrapped,
   pkg-config,
   wayland-scanner,
@@ -51,8 +52,30 @@ rec {
 
   windows = callPackage ./packages/llvm-mingw.nix { };
 
+  windowsSpirvToolsOptimizer =
+    let
+      exports = writeText "SPIRV-Tools-opt.def" ''
+        EXPORTS
+        spvBinaryDestroy
+        spvOptimizerCreate
+        spvOptimizerDestroy
+        spvOptimizerOptionsCreate
+        spvOptimizerOptionsDestroy
+        spvOptimizerOptionsSetRunValidator
+        spvOptimizerRegisterPassesFromFlags
+        spvOptimizerRun
+      '';
+      archives = "${windowsPkgs.spirv-tools.lib}/lib";
+    in
+    windowsPkgs.runCommandCC "SPIRV-Tools-opt" { } ''
+      mkdir -p $out/bin
+      $CXX -shared -static -s -o $out/bin/SPIRV-Tools-opt.dll ${exports} \
+        ${archives}/libSPIRV-Tools-opt.a ${archives}/libSPIRV-Tools.a
+    '';
+
   windowsRuntime = callPackage ./dist/windows-runtime.nix {
     inherit (windowsPkgs) spirv-tools;
+    spirv-tools-optimizer = windowsSpirvToolsOptimizer;
   };
 
   windowsOpus = windowsPkgs.libopus.overrideAttrs (previous: {

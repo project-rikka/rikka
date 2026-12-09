@@ -6,6 +6,7 @@
   inter,
   jetbrains-mono,
   spirv-tools,
+  spirv-tools-optimizer,
 }:
 
 let
@@ -52,7 +53,7 @@ runCommand "rikka-windows-runtime"
     done
     cp "$TMPDIR/slang/LICENSE" $out/share/licenses/slang/LICENSE
 
-    cp ${spirv-tools}/bin/libSPIRV-Tools-shared.dll $out/bin/SPIRV-Tools-shared.dll
+    cp ${spirv-tools-optimizer}/bin/SPIRV-Tools-opt.dll $out/bin/
     mkdir -p $out/share/licenses/spirv-tools
     cp ${spirv-tools.src}/LICENSE $out/share/licenses/spirv-tools/LICENSE
 
