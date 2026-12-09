@@ -1,17 +1,28 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use browser_devtools::{
-    ActorEvent, Connection, Console, Evaluation, EvaluationResult, Grip, LongString, TargetForm,
-    TargetKind, Tools, connect_tab,
+    ActorEvent, Connection, Console, DisconnectedNode, Evaluation, EvaluationResult, Grip,
+    Inspector, LongString, TargetForm, TargetKind, Tools, connect_tab,
 };
 use futures_util::StreamExt;
 use rikka_picture::SharedGpu;
+use rikka_renderer::Scene;
 use rikka_test_renderer::TestRenderer;
-use rikka_web::{Event, Load, Runtime, RuntimeEvent, Session, SessionSettings};
+use rikka_theme::Theme;
+use rikka_types::{Modifiers, Point, PointerButton, Size};
+use rikka_ui::{Element, Event as UiEvent, Rendering, State, Styled, TypedUi};
+use rikka_web::{
+    Event, Load, Preferences, Runtime, RuntimeEvent, Session, SessionSettings, web_view,
+};
 
 const PATIENCE: Duration = Duration::from_secs(30);
 const STARTUP: Duration = Duration::from_secs(45);
-const PAGE: &str = "<!doctype html><title>Inspected</title><p id=\"greeting\">hello</p>";
+const PAGE: &str = "<!doctype html><title>Inspected</title>\
+    <body style=\"margin:0\">\
+    <p id=\"greeting\" style=\"margin:0;width:200px;height:40px\">hello</p>\
+    <p id=\"farewell\" style=\"margin:0;width:200px;height:40px\">bye</p>";
+const GREETING_AT: Point = Point::new(20.0, 20.0);
+const FAREWELL_AT: Point = Point::new(20.0, 60.0);
 
 fn gpu() -> TestRenderer {
     let renderer =
@@ -20,9 +31,16 @@ fn gpu() -> TestRenderer {
     renderer
 }
 
-fn inspect<T>(check: impl AsyncFnOnce(&mut Connection, TargetForm) -> T) -> T {
+fn inspect<T>(check: impl AsyncFnOnce(&mut Connection, TargetForm, &Session) -> T) -> T {
     let _gpu = gpu();
-    let engine = Runtime::builder().start().expect("start installed engine");
+    let engine = Runtime::builder()
+        .preferences(
+            Preferences::new()
+                .set("dom.input_events.security.minNumTicks", 0)
+                .set("dom.input_events.security.minTimeElapsedInMS", 0),
+        )
+        .start()
+        .expect("start installed engine");
     let mut started = engine.events().expect("events not yet taken");
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
@@ -60,7 +78,7 @@ fn inspect<T>(check: impl AsyncFnOnce(&mut Connection, TargetForm) -> T) -> T {
             .get("target")
             .and_then(TargetForm::from_value)
             .expect("a frame target form");
-        check(&mut connection, target).await
+        check(&mut connection, target, &view).await
     });
     drop(started);
     drop(engine);
@@ -102,9 +120,64 @@ async fn next_event(
     .expect("event arrived in time")
 }
 
+#[derive(State)]
+struct Shown {
+    view: Session,
+}
+
+fn shown(shown: &Shown) -> Element {
+    Element::new(web_view(&shown.view).fill())
+}
+
+fn mounted(view: &Session) -> TypedUi<Shown> {
+    view.set_visible(true);
+    let mut ui = TypedUi::new(Shown { view: view.clone() }, shown, Theme::dark());
+    ui.set_viewport(Size::new(640.0, 480.0), 1.0);
+    rendered(&mut ui);
+    ui
+}
+
+fn rendered(ui: &mut TypedUi<Shown>) {
+    ui.render(Rendering::new(&mut Scene::new()).with_time(Instant::now()));
+}
+
+fn hover(ui: &mut TypedUi<Shown>, at: Point) {
+    ui.handle_event(UiEvent::PointerMoved(at));
+    rendered(ui);
+}
+
+fn click(ui: &mut TypedUi<Shown>, at: Point) {
+    let (button, modifiers, position) = (PointerButton::Primary, Modifiers::NONE, at);
+    ui.handle_event(UiEvent::PointerMoved(at));
+    ui.handle_event(UiEvent::PointerPressed {
+        position,
+        button,
+        modifiers,
+    });
+    ui.handle_event(UiEvent::PointerReleased {
+        position,
+        button,
+        modifiers,
+    });
+    rendered(ui);
+}
+
+fn element_id(packet: &serde_json::Value) -> String {
+    let found: DisconnectedNode =
+        serde_json::from_value(packet.get("node").cloned().expect("a node"))
+            .unwrap_or_else(|error| panic!("{error}: {packet}"));
+    found
+        .node
+        .attrs
+        .iter()
+        .find(|attribute| attribute.name == "id")
+        .map(|attribute| attribute.value.clone())
+        .unwrap_or_default()
+}
+
 #[test]
 fn page_target_describes_the_inspected_document() {
-    let target = inspect(async |_, target| target);
+    let target = inspect(async |_, target, _| target);
     assert!(target.is_top_level);
     assert_eq!(target.title, "Inspected");
     assert!(target.scoped("consoleActor").is_some());
@@ -114,7 +187,7 @@ fn page_target_describes_the_inspected_document() {
 
 #[test]
 fn console_evaluates_in_the_page() {
-    let result = inspect(async |connection, target| {
+    let result = inspect(async |connection, target, _| {
         let console = Console::new(
             &connection.client,
             target.scoped("consoleActor").expect("console actor"),
@@ -143,7 +216,7 @@ fn console_evaluates_in_the_page() {
 
 #[test]
 fn rikka_tools_pretty_print_sources() {
-    let pretty = inspect(async |connection, _| {
+    let pretty = inspect(async |connection, _, _| {
         let tools = Tools::new(
             &connection.client,
             connection
@@ -159,4 +232,24 @@ fn rikka_tools_pretty_print_sources() {
     });
     assert!(pretty.code.lines().count() >= 3, "{}", pretty.code);
     assert!(pretty.code.contains("\n  return 1"), "{}", pretty.code);
+}
+
+#[test]
+fn picker_reports_hovered_and_clicked_elements() {
+    let (hovered, picked) = inspect(async |connection, target, view| {
+        let inspector = Inspector::new(
+            &connection.client,
+            target.scoped("inspectorActor").expect("inspector actor"),
+        );
+        let (walker, _) = inspector.walker().await.expect("get the walker");
+        walker.pick().await.expect("start picking");
+        let mut ui = mounted(view);
+        hover(&mut ui, GREETING_AT);
+        let hovered = next_event(connection, |event| event.kind == "pickerNodeHovered").await;
+        click(&mut ui, FAREWELL_AT);
+        let picked = next_event(connection, |event| event.kind == "pickerNodePicked").await;
+        (element_id(&hovered), element_id(&picked))
+    });
+    assert_eq!(hovered, "greeting");
+    assert_eq!(picked, "farewell");
 }

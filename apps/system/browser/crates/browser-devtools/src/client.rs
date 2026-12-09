@@ -112,6 +112,15 @@ pub struct ActorEvent {
     pub packet: Value,
 }
 
+impl ActorEvent {
+    pub fn field<T: DeserializeOwned>(&self, name: &str) -> Result<T> {
+        let value = self.packet.get(name).cloned().unwrap_or(Value::Null);
+        serde_json::from_value(value).map_err(|error| {
+            Error::malformed(&self.actor, format!("{} {name}: {error}", self.kind))
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Greeting {
     pub application_type: String,

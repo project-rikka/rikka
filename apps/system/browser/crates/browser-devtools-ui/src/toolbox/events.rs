@@ -5,7 +5,7 @@ use browser_devtools::{
 };
 use serde_json::Value;
 
-use crate::inspector::PickOutcome;
+use crate::live::Live;
 use crate::toolbox::{Frame, Status, Toolbox};
 
 impl Toolbox {
@@ -93,7 +93,7 @@ impl Toolbox {
             | ResourceKind::PlatformMessage
             | ResourceKind::CssMessage => self.console.resources(change, persist),
             ResourceKind::DocumentEvent => {
-                self.document_event(change);
+                self.document_event(&live, change);
                 self.console.resources(change, persist);
                 self.network.resources(change, persist);
             }
@@ -125,7 +125,7 @@ impl Toolbox {
         }
     }
 
-    fn document_event(&mut self, change: &ResourceChange) {
+    fn document_event(&mut self, live: &Live, change: &ResourceChange) {
         let ResourceChange::Available(_, events) = change else {
             return;
         };
@@ -135,8 +135,7 @@ impl Toolbox {
                 .and_then(Value::as_bool)
                 .is_none_or(|switching| !switching);
             if event.get("name").and_then(Value::as_str) == Some("will-navigate") && top_level {
-                self.picking.set(false);
-                self.inspector.will_navigate();
+                self.inspector.will_navigate(live);
             }
         }
     }
@@ -151,10 +150,9 @@ impl Toolbox {
         let Some(live) = self.live.clone() else {
             return;
         };
-        if let Some(outcome) = self.inspector.event(&live, event) {
-            match outcome {
-                PickOutcome::Picked | PickOutcome::Canceled => self.picking_finished(),
-                PickOutcome::Handled => {}
+        if let Some(handled) = self.inspector.event(&live, event) {
+            if let Err(error) = handled {
+                self.report(error);
             }
             return;
         }

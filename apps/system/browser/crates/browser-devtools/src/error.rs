@@ -10,7 +10,7 @@ pub enum Error {
         error: String,
         message: String,
     },
-    #[error("malformed reply from {actor}: {reason}")]
+    #[error("malformed packet from {actor}: {reason}")]
     Malformed { actor: ActorId, reason: String },
     #[error("the devtools engine is unavailable: {0}")]
     Engine(String),

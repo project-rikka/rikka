@@ -38,11 +38,12 @@ pub(crate) enum Sidebar {
     Animations,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PickOutcome {
-    Picked,
-    Canceled,
-    Handled,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Picker {
+    #[default]
+    Idle,
+    AwaitingWalker,
+    Active,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +155,7 @@ pub(crate) struct InspectorPanel {
     markup: Tracked<Arc<Markup>>,
     selected: Tracked<Option<ActorId>>,
     hovered: Tracked<Option<ActorId>>,
+    picker: Tracked<Picker>,
     results: Tracked<Arc<Vec<ActorId>>>,
     result_at: Tracked<usize>,
     sidebar: Tracked<Sidebar>,
@@ -195,6 +197,7 @@ impl InspectorPanel {
             markup: Tracked::new(Arc::new(Markup::default())),
             selected: Tracked::new(None),
             hovered: Tracked::new(None),
+            picker: Tracked::new(Picker::Idle),
             results: Tracked::new(Arc::new(Vec::new())),
             result_at: Tracked::new(0),
             sidebar: Tracked::new(Sidebar::Rules),
@@ -292,6 +295,9 @@ impl InspectorPanel {
         self.highlighter = highlighter;
         self.layout_front = layout;
         self.root_available(live, root);
+        if *self.picker == Picker::AwaitingWalker {
+            self.start_picking(live);
+        }
     }
 
     fn root_available(&mut self, live: &Live, root: NodeForm) {
@@ -338,9 +344,11 @@ impl InspectorPanel {
         self.walkers.clear();
         self.frames.clear();
         self.page_style = None;
+        self.picker.set(Picker::Idle);
     }
 
-    pub(crate) fn will_navigate(&mut self) {
+    pub(crate) fn will_navigate(&mut self, live: &Live) {
+        self.stop_picking(live);
         self.hovered.set(None);
         self.listeners.set(None);
         self.edit.set(None);
@@ -489,6 +497,11 @@ impl InspectorPanel {
     }
 
     pub(crate) fn reveal(&mut self, live: &Live, found: DisconnectedNode) {
+        let actor = self.show(live, found);
+        self.select_actor(live, &actor, false);
+    }
+
+    fn show(&mut self, live: &Live, found: DisconnectedNode) -> ActorId {
         let actor = found.node.actor.clone();
         let markup = Arc::make_mut(&mut self.markup);
         markup.adopt_parents(found.new_parents);
@@ -508,7 +521,7 @@ impl InspectorPanel {
         {
             self.load_children(live, parent, Some(actor.clone()));
         }
-        self.select_actor(live, &actor, false);
+        actor
     }
 
     pub(crate) fn reveal_actor(&mut self, live: &Live, actor: &ActorId) {
@@ -568,16 +581,38 @@ impl InspectorPanel {
         );
     }
 
-    pub(crate) fn pick(&mut self, live: &Live) {
-        if let Some(walker) = self.walker.clone() {
-            live.run(walker.pick(), |_, ()| {});
+    pub(crate) fn is_picking(&self) -> bool {
+        *self.picker != Picker::Idle
+    }
+
+    pub(crate) fn toggle_picking(&mut self, live: &Live) {
+        match *self.picker {
+            Picker::Idle => self.start_picking(live),
+            Picker::AwaitingWalker | Picker::Active => self.stop_picking(live),
         }
     }
 
-    pub(crate) fn cancel_pick(&mut self, live: &Live) {
-        if let Some(walker) = self.walker.clone() {
+    fn start_picking(&mut self, live: &Live) {
+        let Some(walker) = self.walker.clone() else {
+            self.picker.set(Picker::AwaitingWalker);
+            return;
+        };
+        self.picker.set(Picker::Active);
+        live.run(walker.pick(), |_, ()| {});
+    }
+
+    fn stop_picking(&mut self, live: &Live) {
+        if *self.picker == Picker::Active
+            && let Some(walker) = self.walker.clone()
+        {
             live.run(walker.cancel_pick(), |_, ()| {});
         }
+        self.picking_ended(live);
+    }
+
+    fn picking_ended(&mut self, live: &Live) {
+        self.picker.set(Picker::Idle);
+        self.highlight(live, None);
     }
 
     pub(crate) fn highlight(&mut self, live: &Live, actor: Option<&ActorId>) {
@@ -670,7 +705,11 @@ impl InspectorPanel {
         self.result_at.set(0);
     }
 
-    pub(crate) fn event(&mut self, live: &Live, event: &ActorEvent) -> Option<PickOutcome> {
+    pub(crate) fn event(
+        &mut self,
+        live: &Live,
+        event: &ActorEvent,
+    ) -> Option<browser_devtools::Result<()>> {
         let walker = self
             .walkers
             .iter()
@@ -684,7 +723,7 @@ impl InspectorPanel {
             && event.kind == "mutations"
         {
             self.animation_changes(AnimationChange::from_event(&event.packet));
-            return Some(PickOutcome::Handled);
+            return Some(Ok(()));
         }
         if (event.kind == "styleSheetUpdated" || event.kind == "ruleUpdated")
             && self
@@ -693,12 +732,17 @@ impl InspectorPanel {
                 .is_some_and(|style| *style.actor() == event.actor)
         {
             self.refresh_sidebar(live);
-            return Some(PickOutcome::Handled);
+            return Some(Ok(()));
         }
         None
     }
 
-    fn walker_event(&mut self, live: &Live, walker: &Walker, event: &ActorEvent) -> PickOutcome {
+    fn walker_event(
+        &mut self,
+        live: &Live,
+        walker: &Walker,
+        event: &ActorEvent,
+    ) -> browser_devtools::Result<()> {
         match event.kind.as_str() {
             "newMutations" => {
                 let walker = walker.clone();
@@ -711,37 +755,27 @@ impl InspectorPanel {
                         toolbox.inspector.mutated(&live, mutations);
                     },
                 );
-                PickOutcome::Handled
             }
-            "root-available" => {
-                if self.walker.as_ref() == Some(walker)
-                    && let Some(root) = event
-                        .packet
-                        .get("node")
-                        .and_then(|node| serde_json::from_value::<NodeForm>(node.clone()).ok())
-                    && root.parent.is_none()
-                {
+            "root-available" if self.walker.as_ref() == Some(walker) => {
+                let root: NodeForm = event.field("node")?;
+                if root.parent.is_none() {
                     self.selected.set(None);
                     self.root_available(live, root);
                 }
-                PickOutcome::Handled
             }
-            "root-destroyed" => PickOutcome::Handled,
-            "pickerNodeHovered" | "pickerNodePreviewed" => {
-                if let Some(found) = picked(&event.packet) {
-                    self.reveal(live, found);
-                }
-                PickOutcome::Handled
+            "pickerNodeHovered" => {
+                let actor = self.show(live, event.field("node")?);
+                self.highlight(live, Some(&actor));
             }
+            "pickerNodePreviewed" => self.reveal(live, event.field("node")?),
             "pickerNodePicked" => {
-                if let Some(found) = picked(&event.packet) {
-                    self.reveal(live, found);
-                }
-                PickOutcome::Picked
+                self.picking_ended(live);
+                self.reveal(live, event.field("node")?);
             }
-            "pickerNodeCanceled" => PickOutcome::Canceled,
-            _ => PickOutcome::Handled,
+            "pickerNodeCanceled" => self.picking_ended(live),
+            _ => {}
         }
+        Ok(())
     }
 
     fn mutated(&mut self, live: &Live, mutations: Vec<browser_devtools::Mutation>) {
@@ -1327,10 +1361,6 @@ pub(crate) enum Copy {
     Selector,
     CssPath,
     XPath,
-}
-
-fn picked(packet: &Value) -> Option<DisconnectedNode> {
-    serde_json::from_value(packet.get("node")?.clone()).ok()
 }
 
 fn sort_property(name: &str) -> (bool, String) {

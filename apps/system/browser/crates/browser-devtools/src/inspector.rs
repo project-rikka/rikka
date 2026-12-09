@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, json};
 
 use crate::actor::ActorId;
@@ -49,11 +49,11 @@ pub struct NodeForm {
     pub inline_text_child: Option<Box<NodeForm>>,
     #[serde(default)]
     pub display_type: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub is_scrollable: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub is_top_level_document: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub causes_overflow: bool,
     #[serde(default)]
     pub container_type: Option<String>,
@@ -67,29 +67,29 @@ pub struct NodeForm {
     pub attrs: Vec<Attribute>,
     #[serde(default)]
     pub custom_element_location: Option<Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub is_pseudo_element: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub is_native_anonymous: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub is_shadow_root: bool,
     #[serde(default)]
     pub shadow_root_mode: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub is_shadow_host: bool,
-    #[serde(default)]
-    pub is_direct_shadow_host_child: Option<bool>,
+    #[serde(default, deserialize_with = "flag")]
+    pub is_direct_shadow_host_child: bool,
     #[serde(default)]
     pub pseudo_class_locks: Vec<String>,
     #[serde(default = "displayed")]
     pub is_displayed: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub is_in_html_document: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub has_event_listeners: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub is_document_element: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flag")]
     pub use_child_target_to_fetch_children: bool,
     #[serde(default, rename = "browsingContextID")]
     pub browsing_context_id: Option<u64>,
@@ -97,6 +97,10 @@ pub struct NodeForm {
 
 fn displayed() -> bool {
     true
+}
+
+fn flag<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    Ok(Option::<bool>::deserialize(deserializer)?.unwrap_or(false))
 }
 
 impl NodeForm {
@@ -475,7 +479,8 @@ impl Walker {
             "querySelector",
             json!({ "node": node, "selector": selector }),
         );
-        async move { Ok(disconnected(reply.await?)) }
+        let owner = self.0.actor().clone();
+        async move { disconnected(&owner, reply.await?) }
     }
 
     pub fn search(
@@ -658,7 +663,8 @@ impl Walker {
             json!({ "contentDomReference": reference }),
             "nodeFront",
         );
-        async move { Ok(disconnected(reply.await?)) }
+        let owner = self.0.actor().clone();
+        async move { disconnected(&owner, reply.await?) }
     }
 
     pub fn node_from_actor(
@@ -671,7 +677,8 @@ impl Walker {
             json!({ "actorID": actor, "path": path }),
             "node",
         );
-        async move { Ok(disconnected(reply.await?)) }
+        let owner = self.0.actor().clone();
+        async move { disconnected(&owner, reply.await?) }
     }
 
     pub fn style_sheet_owner(
@@ -683,7 +690,8 @@ impl Walker {
             json!({ "styleSheetActorID": style_sheet }),
             "ownerNode",
         );
-        async move { Ok(disconnected(reply.await?)) }
+        let owner = self.0.actor().clone();
+        async move { disconnected(&owner, reply.await?) }
     }
 
     pub fn pick(&self) -> impl Future<Output = Result<()>> + Send + 'static + use<> {
@@ -745,11 +753,13 @@ pub struct MutationBreakpoints {
     pub attribute: bool,
 }
 
-fn disconnected(value: Value) -> Option<DisconnectedNode> {
-    match value {
-        Value::Null => None,
-        value => serde_json::from_value(value).ok(),
+fn disconnected(owner: &ActorId, value: Value) -> Result<Option<DisconnectedNode>> {
+    if value.get("node").is_none_or(Value::is_null) {
+        return Ok(None);
     }
+    serde_json::from_value(value)
+        .map(Some)
+        .map_err(|error| Error::malformed(owner, error))
 }
 
 #[derive(Clone, Debug, PartialEq)]
