@@ -74,9 +74,10 @@ let
             inherit (release.components.installer) version;
             installer = components.installer;
             lock = installLock;
-            sources = lib.optionals (installLock != null) (
-              [ self.outPath ] ++ lib.mapAttrsToList (_: input: input.outPath) self.inputs
-            );
+            sources = lib.optionals (installLock != null) [
+              self.outPath
+              nixpkgs.outPath
+            ];
           })
         ];
       }).config.system.build.isoImage;

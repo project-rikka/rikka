@@ -20,6 +20,34 @@ let
 
   overImageMedia = lib.mkOverride 50;
 
+  foreignFirmware = [
+    "dpaa2"
+    "mellanox"
+    "mrvl/prestera"
+  ];
+
+  pcFirmware =
+    final: prev:
+    let
+      compressed = final.compressFirmwareZstd prev.linux-firmware;
+    in
+    {
+      linux-firmware =
+        final.runCommand compressed.name
+          {
+            inherit (compressed) meta;
+            passthru.compressFirmware = false;
+          }
+          ''
+            cp -a ${compressed} $out
+            chmod -R u+w $out
+            cd $out/lib/firmware
+            rm -r ${lib.escapeShellArgs foreignFirmware}
+            find qcom -mindepth 1 -maxdepth 1 ! -name 'sdx*' -exec rm -r {} +
+            find . -xtype l -delete
+          '';
+    };
+
   unsupported = pkgs.writeShellApplication {
     name = "rikka-live-unsupported";
     runtimeInputs = [
@@ -44,11 +72,17 @@ let
 in
 {
   imports = [ "${modulesPath}/installer/cd-dvd/installation-cd-base.nix" ];
+  disabledModules = [ "${modulesPath}/profiles/base.nix" ];
 
   nixpkgs.hostPlatform = "x86_64-linux";
+  nixpkgs.overlays = [ pcFirmware ];
 
   boot.kernelPackages = pkgs.linuxPackages_latest;
-  boot.supportedFilesystems.zfs = lib.mkForce false;
+  boot.supportedFilesystems = {
+    btrfs = true;
+    ext4 = true;
+    vfat = true;
+  };
   boot.kernelParams = [
     "quiet"
     "loglevel=3"
@@ -72,6 +106,8 @@ in
 
   documentation.enable = overImageMedia false;
   documentation.nixos.enable = overImageMedia false;
+  system.installer.channel.enable = false;
+  fonts.enableDefaultPackages = false;
   services.openssh.enable = lib.mkForce false;
   services.speechd.enable = false;
   networking.networkmanager.plugins = lib.mkForce [ ];
@@ -89,6 +125,8 @@ in
   environment.systemPackages = [
     installer
     unsupported
+    pkgs.cryptsetup
+    pkgs.gptfdisk
   ];
 
   environment.etc."rikka/live/flake.lock" = lib.mkIf (lock != null) { text = lock; };
