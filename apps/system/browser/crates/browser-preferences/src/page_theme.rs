@@ -33,6 +33,6 @@ impl Preferences {
 
 pub(super) fn keys(schema: Schema) -> Schema {
     schema
-        .key(Key::bool(PAGE_THEME, true).summary("Recolour web pages to follow the system theme"))
+        .key(Key::bool(PAGE_THEME, false).summary("Recolour web pages to follow the system theme"))
         .key(Key::list(PAGE_THEME_EXCEPTIONS, []).summary("Sites kept in their own colours"))
 }
