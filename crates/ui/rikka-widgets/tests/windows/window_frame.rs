@@ -1,6 +1,6 @@
 use rikka_renderer::Scene;
 use rikka_theme::Theme;
-use rikka_types::{CursorShape, Modifiers, Point, PointerButton, ResizeEdge, Size};
+use rikka_types::{CursorShape, Modifiers, Point, PointerButton, Size};
 use rikka_ui::*;
 use rikka_widgets::{column, *};
 
@@ -72,24 +72,20 @@ fn caption_buttons_send_window_requests() {
 }
 
 #[test]
-fn border_sets_resize_cursor_and_starts_resize() {
-    let (mut ui, ..) = frame(WindowChrome::new("設定"));
+fn content_reaches_the_window_edges() {
+    let (mut ui, mut scene) = frame(WindowChrome::new("設定"));
+    let edges = [
+        Point::new(0.5, 150.0),
+        Point::new(VIEW.width - 0.5, 150.0),
+        Point::new(200.0, VIEW.height - 0.5),
+    ];
 
-    ui.handle_event(Event::PointerMoved(Point::new(2.0, 150.0)));
-    assert_eq!(ui.cursor(), CursorShape::Resize(ResizeEdge::Left));
+    for at in edges {
+        click(&mut ui, at);
+        assert_eq!(ui.cursor(), CursorShape::Default, "cursor at {at:?}");
+    }
 
-    ui.handle_event(Event::PointerPressed {
-        position: Point::new(2.0, 150.0),
-        button: PointerButton::Primary,
-        modifiers: Modifiers::NONE,
-    });
-    assert_eq!(
-        ui.take_window_requests(),
-        [WindowRequest::Resize(ResizeEdge::Left)]
-    );
-
-    ui.handle_event(Event::PointerMoved(Point::new(200.0, 150.0)));
-    assert_eq!(ui.cursor(), CursorShape::Default);
-    ui.handle_event(Event::PointerLeft);
-    assert_eq!(ui.cursor(), CursorShape::Default);
+    ui.render(&mut scene);
+    assert!(ui.take_window_requests().is_empty());
+    assert_eq!(ui.state().pressed, edges.len());
 }

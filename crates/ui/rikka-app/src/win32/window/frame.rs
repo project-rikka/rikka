@@ -1,4 +1,4 @@
-use rikka_types::{Point, ResizeEdge, Size};
+use rikka_types::{Point, Size};
 use rikka_ui::WindowPart;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -10,9 +10,9 @@ use windows::Win32::UI::Shell::{
     APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetWindowRect, HTBORDER, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION,
-    HTCLIENT, HTCLOSE, HTLEFT, HTMAXBUTTON, HTMINBUTTON, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT,
-    IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, SM_CXFRAME, SM_CXPADDEDBORDER, SM_CYFRAME,
+    GetClientRect, GetWindowRect, HTBORDER, HTCAPTION, HTCLIENT, HTCLOSE, HTMAXBUTTON, HTMINBUTTON,
+    HTTOP, HTTOPLEFT, HTTOPRIGHT, IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, SM_CXFRAME,
+    SM_CXPADDEDBORDER, SM_CYFRAME,
 };
 
 use crate::win32::active::with_runner;
@@ -155,23 +155,9 @@ pub(crate) fn hit_test(shared: &Shared, window: HWND, lparam: LPARAM) -> Option<
         Some(WindowPart::Minimize) => HTMINBUTTON,
         Some(WindowPart::Maximize) => HTMAXBUTTON,
         Some(WindowPart::Close) => HTCLOSE,
-        Some(WindowPart::Resize(edge)) if floating && frame.resizable => edge_code(edge),
-        Some(WindowPart::Resize(_)) | None => HTCLIENT,
+        None => HTCLIENT,
     };
     Some(LRESULT(code as isize))
-}
-
-pub(crate) fn edge_code(edge: ResizeEdge) -> u32 {
-    match edge {
-        ResizeEdge::Top => HTTOP,
-        ResizeEdge::Bottom => HTBOTTOM,
-        ResizeEdge::Left => HTLEFT,
-        ResizeEdge::Right => HTRIGHT,
-        ResizeEdge::TopLeft => HTTOPLEFT,
-        ResizeEdge::TopRight => HTTOPRIGHT,
-        ResizeEdge::BottomLeft => HTBOTTOMLEFT,
-        ResizeEdge::BottomRight => HTBOTTOMRIGHT,
-    }
 }
 
 pub(crate) fn is_caption_button(code: WPARAM) -> bool {

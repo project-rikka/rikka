@@ -10,6 +10,7 @@ use rikka_wayland_client::zxdg_importer_v2::ZxdgImporterV2;
 use rikka_wayland_client::zxdg_output_manager_v1::ZxdgOutputManagerV1;
 
 use crate::error::Result;
+use crate::wayland::border::BorderKit;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Globals {
@@ -22,12 +23,17 @@ pub(crate) struct Globals {
     pub(crate) exporter: Option<ZxdgExporterV2>,
     pub(crate) importer: Option<ZxdgImporterV2>,
     pub(crate) dialogs: Option<XdgWmDialogV1>,
+    pub(crate) border: Option<BorderKit>,
 }
 
 impl Globals {
     pub(crate) fn bind(display: &Display, route: &Route) -> Result<Globals> {
+        let compositor = display.bind_on(route, 3..=6)?;
+        let border = BorderKit::bind(display, route, &compositor)
+            .inspect_err(|error| tracing::warn!("failed to give windows a resize border: {error}"))
+            .ok();
         Ok(Globals {
-            compositor: display.bind_on(route, 3..=6)?,
+            compositor,
             wm_base: display.bind_on(route, 1..=6)?,
             decorations: display.bind_optional_on(route, 1..=1),
             fractional_scale: FractionalScaleManager::bind(display, route),
@@ -36,6 +42,7 @@ impl Globals {
             exporter: display.bind_optional_on(route, 1..=1),
             importer: display.bind_optional_on(route, 1..=1),
             dialogs: display.bind_optional_on(route, 1..=1),
+            border,
         })
     }
 }

@@ -206,7 +206,11 @@ impl Layout {
         at: Point<f64, Logical>,
         reach: f64,
     ) -> Option<(WindowId, Edges)> {
-        self.tiles(frame)
+        let tiles = self.tiles(frame);
+        if tiles.iter().any(|(_, tile)| tile.to_f64().contains(at)) {
+            return None;
+        }
+        tiles
             .into_iter()
             .map(|(window, tile)| (window, Edges::near(tile, at, reach)))
             .find(|(_, edges)| !edges.is_empty())

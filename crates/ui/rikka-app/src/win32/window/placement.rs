@@ -1,4 +1,4 @@
-use rikka_types::{Point, ResizeEdge};
+use rikka_types::Point;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
@@ -88,20 +88,6 @@ pub(crate) fn leave_fullscreen(window: HWND, restore: &Restore) {
 
 pub(crate) fn start_move(window: HWND) {
     system_drag(window, SC_MOVE as usize | DRAGGED_BY_CAPTION);
-}
-
-pub(crate) fn start_resize(window: HWND, edge: ResizeEdge) {
-    let side = match edge {
-        ResizeEdge::Left => 1,
-        ResizeEdge::Right => 2,
-        ResizeEdge::Top => 3,
-        ResizeEdge::TopLeft => 4,
-        ResizeEdge::TopRight => 5,
-        ResizeEdge::Bottom => 6,
-        ResizeEdge::BottomLeft => 7,
-        ResizeEdge::BottomRight => 8,
-    };
-    system_drag(window, SC_SIZE as usize | side);
 }
 
 fn system_drag(window: HWND, command: usize) {

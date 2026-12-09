@@ -16,6 +16,24 @@ pub(crate) struct Snapped {
     pub(crate) area: Rect<i32, Logical>,
 }
 
+impl Snapped {
+    fn touching(self) -> ToplevelStates {
+        let (zone, area) = (self.zone, self.area);
+        let mut touching = ToplevelStates::empty();
+        touching.set(ToplevelStates::TILED_LEFT, zone.loc.x <= area.loc.x);
+        touching.set(ToplevelStates::TILED_TOP, zone.loc.y <= area.loc.y);
+        touching.set(
+            ToplevelStates::TILED_RIGHT,
+            zone.loc.x + zone.size.w >= area.loc.x + area.size.w,
+        );
+        touching.set(
+            ToplevelStates::TILED_BOTTOM,
+            zone.loc.y + zone.size.h >= area.loc.y + area.size.h,
+        );
+        touching
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Enlarged {
     pub(crate) restore: Rect<i32, Logical>,
@@ -150,7 +168,7 @@ impl Mode {
 
     pub(crate) fn states(self, tiled: bool) -> ToplevelStates {
         let placement = self.placement(tiled);
-        states(placement, self.enlargements(), self.snapped().is_some())
+        states(placement, self.enlargements(), self.snapped())
     }
 }
 
@@ -166,12 +184,11 @@ pub(crate) fn placement(enlarged: Enlargements, tiled: bool) -> Placement {
 pub(crate) fn states(
     placement: Placement,
     enlarged: Enlargements,
-    snapped: bool,
+    snapped: Option<Snapped>,
 ) -> ToplevelStates {
     match placement {
         Placement::Tiled => TILED,
         Placement::Maximized | Placement::Fullscreen => enlarged.states(),
-        Placement::Floating if snapped => TILED,
-        Placement::Floating => ToplevelStates::empty(),
+        Placement::Floating => snapped.map_or_else(ToplevelStates::empty, Snapped::touching),
     }
 }

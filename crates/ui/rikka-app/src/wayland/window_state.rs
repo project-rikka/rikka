@@ -8,6 +8,7 @@ use rikka_wayland_client::wl_output::WlOutput;
 
 use crate::sender::WindowAlive;
 use crate::tasks::WindowId;
+use crate::wayland::border::Ring;
 use crate::wayland::client::Client;
 use crate::wayland::configure::{Configured, Configuring, States};
 use crate::wayland::feedback::FeedbackTracker;
@@ -158,7 +159,7 @@ impl WindowState {
     pub(crate) fn configure(&mut self, configured: Configured) -> bool {
         let was_resizing = self.states.resizing;
         self.states = configured.states;
-        let floating = !self.states.maximized && !self.states.fullscreen;
+        let floating = self.states.is_floating();
         let chosen = match configured.size {
             Some(size) if self.requested.resizable || !floating => size,
             _ => self
@@ -175,7 +176,21 @@ impl WindowState {
         self.configures.push(configured.serial, resolved);
         let changed = self.size != Some(resolved);
         self.size = Some(resolved);
+        self.sync_border();
         changed || was_resizing != self.states.resizing
+    }
+
+    fn sync_border(&mut self) {
+        let tiled = self.states.tiled;
+        let bordered = self.client_side
+            && self.requested.resizable
+            && self.states.is_floating()
+            && !tiled.is_whole();
+        let ring = self
+            .size
+            .filter(|_| bordered)
+            .map(|around| Ring { around, tiled });
+        self.toplevel.surround(ring);
     }
 
     pub(crate) fn is_resizing(&self) -> bool {
@@ -257,6 +272,7 @@ impl WindowState {
         self.client_side = client_side;
         set_client_side(ui, client_side);
         self.sync_background(ui);
+        self.sync_border();
     }
 
     pub(crate) fn transparent(&self) -> bool {
@@ -412,11 +428,10 @@ impl WindowState {
         let grab = client.seats.grab();
         let grabbed = |act: &dyn Fn(&rikka_seat::Grab)| match grab {
             Some(grab) => act(grab),
-            None => tracing::debug!("no button press serial for move or resize"),
+            None => tracing::debug!("no button press serial for a window grab"),
         };
         self.closing.serve(ui, |request| match request {
             WindowRequest::Move => grabbed(&|grab| toplevel.start_move(grab)),
-            WindowRequest::Resize(edge) => grabbed(&|grab| toplevel.start_resize(grab, edge)),
             WindowRequest::Minimize => toplevel.minimize(),
             WindowRequest::ToggleMaximize => toplevel.set_maximized(!states.maximized),
             WindowRequest::ShowMenu(position) => {

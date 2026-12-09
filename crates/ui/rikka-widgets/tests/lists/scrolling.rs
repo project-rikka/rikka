@@ -166,6 +166,7 @@ struct Laned {
     virtualized: bool,
     padding: f32,
     at: Watch,
+    place: Place,
     pressed: bool,
 }
 
@@ -211,6 +212,7 @@ fn laned(laned: &Laned) -> impl View {
             .padding(Inset::all(laned.padding))
             .fill_width(),
     )
+    .place(&laned.place)
     .fill()
     .build()
 }
@@ -234,6 +236,7 @@ impl Lane {
                 virtualized,
                 padding,
                 at: Watch::default(),
+                place: Place::new(),
                 pressed: false,
             },
             laned,
@@ -266,6 +269,26 @@ impl Lane {
         }
         self.now = settle(&mut self.ui, self.now, &mut self.scene);
         self.ui.state().pressed
+    }
+
+    fn drag(&mut self, from: Point, to: Point) {
+        for event in [
+            Event::PointerMoved(from),
+            Event::PointerPressed {
+                position: from,
+                button: PointerButton::Primary,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerMoved(to),
+            Event::PointerReleased {
+                position: to,
+                button: PointerButton::Primary,
+                modifiers: Modifiers::NONE,
+            },
+        ] {
+            self.ui.handle_event(event);
+        }
+        self.now = settle(&mut self.ui, self.now, &mut self.scene);
     }
 }
 
@@ -546,4 +569,20 @@ fn scrollbar_press_does_not_reach_row() {
     let mut again = Lane::showing(40, false);
     let over_bar = Point::new(VIEW.width - 1.0, row.center().y);
     assert!(!again.press(over_bar), "scrollbar overlaps row: {row:?}");
+}
+
+#[test]
+fn scrollbar_grabs_across_its_whole_lane() {
+    for inset in [0.5, 5.0, scroll::bar::LANE - 0.5] {
+        let mut lane = Lane::showing(40, false);
+        let x = VIEW.width - inset;
+
+        lane.drag(Point::new(x, 12.0), Point::new(x, 150.0));
+
+        assert!(
+            lane.ui.state().place.get().offset > 0.0,
+            "thumb not grabbed {inset} px from the edge"
+        );
+        assert!(!lane.ui.state().pressed, "row took the thumb drag");
+    }
 }
