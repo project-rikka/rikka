@@ -10,11 +10,11 @@ export FONTCONFIG_FILE="{fontconfig_file}"
 export NODE_OPTIONS="--preserve-symlinks --preserve-symlinks-main"
 tool() {{
     local target
-    target="$(readlink "node_modules/.bin/$1")" || {{
+    target="$(readlink "$modules/.bin/$1")" || {{
         echo "node_modules/.bin/$1 is not a link" >&2
         return 1
     }}
-    printf 'node_modules/.bin/%s' "$target"
+    printf '%s/.bin/%s' "$modules" "$target"
 }}
 """.format(
     path = NIX["language_path"],
@@ -39,7 +39,8 @@ trap 'rm -rf "$scratch"' EXIT
 {stage}
 stage "$root" "$scratch/tree" "$root/{manifest}"
 export HOME="$scratch/home"
-cd "$scratch/tree/{package}"
+modules="$scratch/tree/{package}/node_modules"
+cd "$scratch/tree/{directory}"
 entry="$(tool astro)"
 "{node}" "$entry" build --outDir "$scratch/dist"
 cp -R "$scratch/dist/." "$root/{output}/"
@@ -50,7 +51,8 @@ set -eu
 {environment}
 {stage}
 stage "$PWD" "$TMPDIR/tree" "$PWD/{manifest}"
-cd "$TMPDIR/tree/{package}"
+modules="$TMPDIR/tree/{package}/node_modules"
+cd "$TMPDIR/tree/{directory}"
 entry="$(tool {tool})"
 exec "{node}" "$entry" {arguments} "$@"
 """
@@ -64,7 +66,8 @@ if [ -e "$package/node_modules" ] && [ ! -L "$package/node_modules" ]; then
     exit 1
 fi
 ln -sfn "{modules}" "$package/node_modules"
-cd "$package"
+modules="$package/node_modules"
+cd "$BUILD_WORKSPACE_DIRECTORY/{directory}"
 entry="$(tool {tool})"
 exec "{node}" "$entry" {arguments} "$@"
 """
@@ -84,6 +87,12 @@ def _stage(ctx):
         package = ctx.label.package,
     )
 
+def _directory(ctx):
+    root = ctx.attr.root
+    if root.startswith("/") or ".." in root.split("/"):
+        fail("root {} must be a directory inside the package".format(root))
+    return ctx.label.package if root == "." else ctx.label.package + "/" + root
+
 def _quote(arguments):
     return " ".join(["'{}'".format(argument.replace("'", "'\\''")) for argument in arguments])
 
@@ -99,6 +108,7 @@ def _site_impl(ctx):
             stage = _stage(ctx),
             manifest = manifest.path,
             package = ctx.label.package,
+            directory = _directory(ctx),
             node = NIX["node"],
             output = output.path,
         )],
@@ -108,20 +118,24 @@ def _site_impl(ctx):
     )
     return [DefaultInfo(files = depset([output]))]
 
-_SOURCE_ATTRS = {
-    "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "The site's own files: config, sources, public assets, package.json."),
+_ROOT_ATTRS = {
+    "root": attr.string(default = ".", doc = "The Astro project the tool runs in, a directory inside the package, which holds the shared `node_modules`."),
+}
+
+_SOURCE_ATTRS = _ROOT_ATTRS | {
+    "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "The site's own files: config, sources, public assets, the package's package.json and the files it shares with other sites."),
     "data": attr.label_list(allow_files = True, doc = "Files elsewhere in the workspace the site reads, staged at their workspace paths."),
 }
 
 rikka_astro_site = rule(
     implementation = _site_impl,
     exec_compatible_with = LANGUAGES,
-    doc = """A static Astro site built from this package into a directory.
+    doc = """A static Astro site built from its `root` in this package into a directory.
 
     The sources and data are staged at their workspace paths with the Nix `node_modules` linked into
     the package, so the site reads workspace files by relative path exactly as `rikka_astro_run` does.
-    Node runs with `--preserve-symlinks`, so the modules keep their linked paths inside the package,
-    where Astro expects every `.astro` component to live.
+    Node runs with `--preserve-symlinks`, so the modules keep their linked paths inside the package
+    instead of resolving into the Nix store.
     """,
     attrs = _SOURCE_ATTRS,
 )
@@ -137,6 +151,7 @@ def _test_program_impl(ctx):
             stage = _stage(ctx),
             manifest = manifest.short_path,
             package = ctx.label.package,
+            directory = _directory(ctx),
             node = NIX["node"],
             tool = ctx.attr.tool,
             arguments = _quote(ctx.attr.arguments),
@@ -157,7 +172,7 @@ _rikka_astro_test_program = rule(
     attrs = _SOURCE_ATTRS | _TOOL_ATTRS,
 )
 
-def rikka_astro_test(name, srcs, tool, arguments = [], data = [], tags = [], timeout = "short"):
+def rikka_astro_test(name, srcs, tool, root = ".", arguments = [], data = [], tags = [], timeout = "short"):
     """Runs a `node_modules/.bin` tool over a staged copy of an Astro site, hermetically.
 
     `<name>` is the hermetic launcher of the `<name>_bin` program.
@@ -166,6 +181,7 @@ def rikka_astro_test(name, srcs, tool, arguments = [], data = [], tags = [], tim
         name: target name.
         srcs: the site's own files.
         tool: the command of `node_modules/.bin` to run.
+        root: the directory inside the package it runs in.
         arguments: its arguments.
         data: workspace files the site reads.
         tags: tags of both targets.
@@ -176,6 +192,7 @@ def rikka_astro_test(name, srcs, tool, arguments = [], data = [], tags = [], tim
         srcs = srcs,
         data = data,
         tool = tool,
+        root = root,
         arguments = arguments,
         tags = tags,
         testonly = True,
@@ -196,6 +213,7 @@ def _run_impl(ctx):
             bash = NIX["bash"],
             environment = _ENVIRONMENT,
             package = ctx.label.package,
+            directory = _directory(ctx),
             modules = NIX["website_modules"],
             node = NIX["node"],
             tool = ctx.attr.tool,
@@ -209,10 +227,10 @@ rikka_astro_run = rule(
     implementation = _run_impl,
     exec_compatible_with = LANGUAGES,
     executable = True,
-    doc = """Runs a `node_modules/.bin` tool in this package of the workspace itself.
+    doc = """Runs a `node_modules/.bin` tool in its `root` in this package of the workspace itself.
 
     It links the Nix `node_modules` into the package first, so editors and the tool see the same
     modules the build stages.
     """,
-    attrs = _TOOL_ATTRS,
+    attrs = _ROOT_ATTRS | _TOOL_ATTRS,
 )

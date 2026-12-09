@@ -1,0 +1,41 @@
+---
+title: Rikka ドキュメント
+description: Rikka とは何か、どのように届くのか、インストールをどこから始めるか。
+sidebar:
+  label: 概要
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Rikka は x86_64 マシン向けの NixOS 用デスクトップ環境で、独自の Wayland
+コンポジターを中心に作られています。NixOS モジュールを flake
+`github:project-rikka/rikka` で配布し、そのパッケージはバイナリキャッシュ
+`https://rikka.cachix.org` からビルド済みで届くため、NixOS の設定に組み込んで
+インストールします。
+
+## インストール方法を選ぶ
+
+<CardGrid>
+  <LinkCard
+    title="RikkaOS をインストール"
+    description="RikkaOS の USB イメージから始めます。インストーラーがパーティション分割から初期設定まで自動で行います。"
+    href="/ja/installation/new-system/"
+  />
+  <LinkCard
+    title="既存の NixOS に Rikka を追加"
+    description="現在の設定を残したまま、その flake に Rikka を加えます。"
+    href="/ja/installation/existing-nixos/"
+  />
+</CardGrid>
+
+どちらの場合も、先にマシンが[動作要件](/ja/requirements/)を満たしているか確認します。
+
+## Rikka と NixOS の関係
+
+- flake の input に `github:project-rikka/rikka` を加え、その NixOS モジュールと、
+  モジュールを収めた `rikka/` ディレクトリを import します。
+- Rikka の「設定」アプリと「パッケージ」アプリが選択内容をこのディレクトリに書き込み、
+  システムをリビルドします。
+- 更新は flake の更新そのものです。「パッケージ」アプリからでもターミナルからでも行えます。
+
+それ以外の設定はすべて、これまでどおりあなたのものです。

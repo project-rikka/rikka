@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - website/**
+      - crates/graphics/rikka-theme/themes/ayu-dark.toml
+      - crates/graphics/rikka-theme/themes/gruvbox-light.toml
+      - crates/graphics/rikka-theme/themes/nord.toml
       - crates/graphics/rikka-theme/themes/rikka.toml
       - crates/graphics/rikka-theme/themes/rikka-light.toml
       - sdk/examples/**
@@ -13,20 +16,21 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
-  build:
+  deploy:
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [home, docs]
+    concurrency:
+      group: website-${{ matrix.site }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: website
+        working-directory: website/${{ matrix.site }}
     env:
       ASTRO_TELEMETRY_DISABLED: 1
     steps:
@@ -44,21 +48,11 @@ jobs:
           sudo apt-get install --yes --no-install-recommends fonts-inter
 
       - run: npm ci
+        working-directory: website
 
-      - run: npx astro build
+      - run: ../node_modules/.bin/astro build
 
-      - uses: actions/configure-pages@v5
-
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: website/dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      - run: npx --yes wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

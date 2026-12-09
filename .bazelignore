@@ -8,5 +8,7 @@ minecraft/run
 minecraft/mcsrc
 benchmarks/minecraft/run
 website/node_modules
-website/.astro
-website/dist
+website/home/.astro
+website/home/dist
+website/docs/.astro
+website/docs/dist

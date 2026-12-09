@@ -1,0 +1,18 @@
+---
+import Desktop from "../components/Desktop.astro";
+import Features from "../components/Features.astro";
+import Hero from "../components/Hero.astro";
+import Sdk from "../components/Sdk.astro";
+import Base from "../layouts/Base.astro";
+import { project } from "@kit/project";
+---
+
+<Base
+  title={`${project.name} · Wayland compositor for NixOS`}
+  description={project.description}
+>
+  <Hero />
+  <Desktop />
+  <Features />
+  <Sdk />
+</Base>

@@ -1,63 +1,91 @@
 load("//bazel/astro:defs.bzl", "rikka_astro_run", "rikka_astro_site", "rikka_astro_test")
 
-SOURCES = glob([
-    "plugins/**",
-    "public/**",
-    "src/**",
-]) + [
-    ".prettierignore",
-    ".prettierrc.json",
-    "astro.config.ts",
+GENERATED = [
+    "*/.astro/**",
+    "*/dist/**",
+]
+
+SHARED = glob(["kit/**"]) + [
     "package.json",
-    "tsconfig.json",
 ]
 
-DATA = [
-    "//crates/graphics/rikka-theme:themes/ayu-dark.toml",
-    "//crates/graphics/rikka-theme:themes/gruvbox-light.toml",
-    "//crates/graphics/rikka-theme:themes/nord.toml",
-    "//crates/graphics/rikka-theme:themes/rikka.toml",
-    "//crates/graphics/rikka-theme:themes/rikka-light.toml",
-    "//sdk/examples/c:counter.c",
-    "//sdk/examples/cpp:counter.cpp",
-    "//sdk/examples/csharp:Counter.cs",
-    "//sdk/examples/go:counter/main.go",
-    "//sdk/examples/java:Counter.java",
-    "//sdk/examples/python:counter.py",
-]
+THEMES = "//crates/graphics/rikka-theme:themes/"
 
-rikka_astro_site(
-    name = "website",
-    srcs = SOURCES,
-    data = DATA,
-)
-
-rikka_astro_test(
-    name = "types",
-    srcs = SOURCES,
-    arguments = [
-        "check",
-        "--minimumFailingSeverity",
-        "warning",
+SITES = {
+    "home": [
+        THEMES + "ayu-dark.toml",
+        THEMES + "gruvbox-light.toml",
+        THEMES + "nord.toml",
+        THEMES + "rikka.toml",
+        THEMES + "rikka-light.toml",
+        "//sdk/examples/c:counter.c",
+        "//sdk/examples/cpp:counter.cpp",
+        "//sdk/examples/csharp:Counter.cs",
+        "//sdk/examples/go:counter/main.go",
+        "//sdk/examples/java:Counter.java",
+        "//sdk/examples/python:counter.py",
     ],
-    data = DATA,
-    tool = "astro",
-)
+    "docs": [
+        THEMES + "rikka.toml",
+        THEMES + "rikka-light.toml",
+    ],
+}
+
+SOURCES = {
+    site: glob(
+        [site + "/**"],
+        exclude = GENERATED,
+    ) + SHARED
+    for site in SITES
+}
+
+[
+    rikka_astro_site(
+        name = site,
+        srcs = SOURCES[site],
+        data = data,
+        root = site,
+    )
+    for site, data in SITES.items()
+]
+
+[
+    rikka_astro_test(
+        name = site + "_types",
+        srcs = SOURCES[site],
+        arguments = [
+            "check",
+            "--minimumFailingSeverity",
+            "warning",
+        ],
+        data = data,
+        root = site,
+        tool = "astro",
+    )
+    for site, data in SITES.items()
+]
+
+[
+    rikka_astro_run(
+        name = site + "_dev",
+        arguments = ["dev"],
+        root = site,
+        tool = "astro",
+    )
+    for site in SITES
+]
 
 rikka_astro_test(
     name = "format",
-    srcs = SOURCES,
+    srcs = glob(
+        ["**"],
+        exclude = GENERATED + ["BUILD.bazel"],
+    ),
     arguments = [
         "--check",
         ".",
     ],
     tool = "prettier",
-)
-
-rikka_astro_run(
-    name = "dev",
-    arguments = ["dev"],
-    tool = "astro",
 )
 
 rikka_astro_run(

@@ -1,0 +1,6 @@
+/docs https://docs.rikka.sh/ 301
+/docs/* https://docs.rikka.sh/:splat 301
+/ja/docs https://docs.rikka.sh/ja/ 301
+/ja/docs/* https://docs.rikka.sh/ja/:splat 301
+/zh-cn/docs https://docs.rikka.sh/zh-cn/ 301
+/zh-cn/docs/* https://docs.rikka.sh/zh-cn/:splat 301
