@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, PI};
 
+use animator_cast::Shot;
 use animator_look::world::{Backdrop, LightLook, PanoramaLook};
 use animator_look::{Plans, shared_library};
 use rikka_model::glam::{Mat3, Quat, Vec3};
@@ -77,8 +78,14 @@ impl Lit {
                 .camera
                 .as_ref()
                 .filter(|camera| !camera.is_empty())
-                .and_then(|camera| camera.pose_at(time))
-                .map_or(look.eye, |pose| pose.eye());
+                .and_then(|camera| {
+                    let shot = Shot::from(camera.pose_at(time)?);
+                    let mount = camera
+                        .follow_at(time)
+                        .and_then(|anchor| company.frame_of(&anchor.figure, &anchor.bone, frame));
+                    Some(shot.eye(mount))
+                })
+                .unwrap_or(look.eye);
             let focus = company.focus(frame).unwrap_or(Vec3::ZERO);
             let mut shining: Vec<(String, String, Shine)> = Vec::new();
             if let Some(Backdrop::Sky(sky)) = &world.backdrop {

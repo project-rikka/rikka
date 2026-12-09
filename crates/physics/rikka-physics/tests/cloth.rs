@@ -59,10 +59,12 @@ impl SceneSource for Sway {
         &self.emitters
     }
 
-    fn pose(&self, _: usize, time: f32, instance: &mut Instance) -> FigureMotion {
+    fn pose(&self, time: f32, figures: &mut [Instance], _: &mut [FigureMotion]) {
         let sway = 0.08 * (TAU * time).sin();
-        instance.set_transform(Mat4::from_translation(Vec3::new(sway, 0.0, 0.0)));
-        FigureMotion::Moving
+        for instance in figures {
+            instance.set_transform(Mat4::from_translation(Vec3::new(sway, 0.0, 0.0)));
+            instance.refresh();
+        }
     }
 
     fn emitter_states(&self, step: u32, _: &[Instance]) -> Vec<EmitterState> {

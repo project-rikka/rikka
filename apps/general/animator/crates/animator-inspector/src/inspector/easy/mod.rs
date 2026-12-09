@@ -5,9 +5,9 @@ use rikka_app::prelude::*;
 use rikka_widgets::column;
 
 use crate::Desk;
-use crate::inspector::detail;
 use crate::inspector::morphs::morphs;
 use crate::inspector::style::style;
+use crate::inspector::{detail, parented};
 
 pub(super) fn easy(desk: Desk<'_>) -> impl View {
     let keying = match desk.chosen_morph() {
@@ -27,6 +27,9 @@ pub(super) fn easy(desk: Desk<'_>) -> impl View {
                 .gap(Space::SNUG)
                 .fill_width(),
             );
+        }
+        if let Some(parented) = parented(desk) {
+            parented;
         }
         automation::automation(desk);
         rule();

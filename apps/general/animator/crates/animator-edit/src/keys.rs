@@ -1,6 +1,6 @@
 use animator_fluid::EmitterKey;
 use animator_look::LookKey;
-use animator_motion::{MorphKey, PartKey};
+use animator_motion::{FollowKey, MorphKey, OutsideParentKey, PartKey};
 use animator_prop::{AnchorKey, PropKey};
 use animator_sheet::Lane;
 use animator_sound::SoundKey;
@@ -35,6 +35,8 @@ pub enum KeyKind {
     Prop,
     Anchor,
     Sound,
+    OutsideParent,
+    Follow,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +51,8 @@ pub enum Key {
     Prop(PropKey),
     Anchor(AnchorKey),
     Sound(SoundKey),
+    OutsideParent(OutsideParentKey),
+    Follow(FollowKey),
 }
 
 macro_rules! each_key {
@@ -64,6 +68,8 @@ macro_rules! each_key {
             $crate::keys::Key::Prop($bound) => $body,
             $crate::keys::Key::Anchor($bound) => $body,
             $crate::keys::Key::Sound($bound) => $body,
+            $crate::keys::Key::OutsideParent($bound) => $body,
+            $crate::keys::Key::Follow($bound) => $body,
         }
     };
 }
@@ -81,6 +87,8 @@ macro_rules! map_key {
             $crate::keys::Key::Prop($bound) => $crate::keys::Key::Prop($body),
             $crate::keys::Key::Anchor($bound) => $crate::keys::Key::Anchor($body),
             $crate::keys::Key::Sound($bound) => $crate::keys::Key::Sound($body),
+            $crate::keys::Key::OutsideParent($bound) => $crate::keys::Key::OutsideParent($body),
+            $crate::keys::Key::Follow($bound) => $crate::keys::Key::Follow($body),
         }
     };
 }
@@ -134,6 +142,7 @@ laned! {
     WindKey => Wind;
     PropKey => Prop;
     SoundKey => Sound;
+    OutsideParentKey => OutsideParent;
 }
 
 impl Laned for VmdCameraFrame {
@@ -178,6 +187,27 @@ impl Laned for AnchorKey {
     }
 }
 
+impl Laned for FollowKey {
+    fn id_in(lane: &Lane) -> Option<&()> {
+        matches!(lane, Lane::Follow).then_some(&())
+    }
+
+    fn lane((): &()) -> Lane {
+        Lane::Follow
+    }
+
+    fn into_key(self) -> Key {
+        Key::Follow(self)
+    }
+
+    fn from_key(key: &Key) -> Option<&Self> {
+        match key {
+            Key::Follow(key) => Some(key),
+            _ => None,
+        }
+    }
+}
+
 fn lane_of<K: Laned>(key: &K) -> Lane {
     K::lane(key.id())
 }
@@ -211,6 +241,8 @@ impl Key {
             Self::Prop(_) => KeyKind::Prop,
             Self::Anchor(_) => KeyKind::Anchor,
             Self::Sound(_) => KeyKind::Sound,
+            Self::OutsideParent(_) => KeyKind::OutsideParent,
+            Self::Follow(_) => KeyKind::Follow,
         }
     }
 }

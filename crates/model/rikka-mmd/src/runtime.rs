@@ -1,6 +1,8 @@
 use rikka_model_core::glam::{EulerRot, Mat3, Mat4, Quat, Vec3};
 
-use rikka_model_core::{MaterialId, Model, NodeId, Phase, PoseState, Rig, Tints, Transform};
+use rikka_model_core::{
+    MaterialId, Model, NodeId, ParentWorlds, Phase, PoseState, Rig, Tints, Transform,
+};
 
 use super::pmx::surface::Surface;
 use super::pmx::{Pmx, PmxBoneFlags, PmxIk, PmxOffsets};
@@ -130,6 +132,7 @@ fn evaluate(model: &Model, pmx: &Pmx, rig: &mut Puppet, state: PoseState<'_>, ph
     let PoseState {
         order,
         locals,
+        parents,
         world,
         weights,
     } = state;
@@ -145,7 +148,7 @@ fn evaluate(model: &Model, pmx: &Pmx, rig: &mut Puppet, state: PoseState<'_>, ph
                     local.rotation = (local.rotation * offset.rotation).normalize();
                 }
             }
-            model.place_all(order, locals, world);
+            parents.place_all(model, order, locals, world);
             (0..rig.after, 0..rig.reaching_after)
         }
         Phase::AfterPhysics if rig.after == rig.order.len() => return,
@@ -160,7 +163,7 @@ fn evaluate(model: &Model, pmx: &Pmx, rig: &mut Puppet, state: PoseState<'_>, ph
         let bone = rig.order[index];
         let layer = pmx.bones[bone].layer;
         append(pmx, bone, locals, &rig.rest);
-        model.place(pmx.bones[bone].node, locals, world);
+        parents.place(model, pmx.bones[bone].node, locals, world);
 
         let last = index + 1 == bones.end || pmx.bones[rig.order[index + 1]].layer != layer;
         while last && reaching < iks.end {
@@ -169,12 +172,12 @@ fn evaluate(model: &Model, pmx: &Pmx, rig: &mut Puppet, state: PoseState<'_>, ph
                 break;
             }
             if !rig.resting[ik_bone] {
-                reach(model, pmx, rig, ik_bone, locals, world);
+                reach(model, pmx, rig, ik_bone, parents, locals, world);
             }
             reaching += 1;
         }
     }
-    model.place_all(order, locals, world);
+    parents.place_all(model, order, locals, world);
 }
 
 fn resolve_weights(pmx: &Pmx, rig: &mut Puppet, weights: &mut [Vec<f32>]) {
@@ -323,6 +326,7 @@ fn reach(
     pmx: &Pmx,
     rig: &mut Puppet,
     bone: usize,
+    parents: ParentWorlds<'_>,
     locals: &mut [Transform],
     world: &mut [Mat4],
 ) {
@@ -365,7 +369,7 @@ fn reach(
                 break;
             }
 
-            let parent = Mat3::from_mat4(model.parent_world(node, world));
+            let parent = Mat3::from_mat4(parents.above(model, node, world));
             let axis = to_effector.cross(to_goal);
             let mut turned = (parent.transpose() * axis).normalize_or_zero();
             let mut factor = 1.0;
@@ -396,7 +400,7 @@ fn reach(
             locals[node.index()].rotation = turns[link.bone];
 
             for node in chain.iter() {
-                model.place(*node, locals, world);
+                parents.place(model, *node, locals, world);
             }
         }
         if reached {

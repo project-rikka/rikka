@@ -113,6 +113,7 @@ fn figure() -> Take {
         }]
         .into_iter()
         .collect(),
+        outside_parents: Default::default(),
         morphs: [
             MorphKey {
                 morph: "あ".into(),

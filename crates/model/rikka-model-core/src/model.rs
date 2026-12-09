@@ -11,6 +11,7 @@ use crate::mesh::{Mesh, MeshId};
 use crate::metadata::Metadata;
 use crate::node::{Node, NodeId};
 use crate::property::PropertyChannel;
+use crate::rig::ParentWorlds;
 use crate::rig_facts::RigFacts;
 use crate::skin::{Skin, SkinId};
 use crate::texture::{Image, ImageId, Texture, TextureId};
@@ -151,7 +152,7 @@ impl Model {
     pub fn world_transforms(&self) -> Vec<Mat4> {
         let locals: Vec<Transform> = self.nodes.iter().map(|node| node.transform).collect();
         let mut world = vec![Mat4::IDENTITY; self.nodes.len()];
-        self.place_all(&self.order(), &locals, &mut world);
+        ParentWorlds::default().place_all(self, &self.order(), &locals, &mut world);
         world
     }
 
@@ -160,16 +161,6 @@ impl Model {
         self.node(node)
             .parent
             .map_or(Mat4::IDENTITY, |parent| world[parent.index()])
-    }
-
-    pub fn place(&self, node: NodeId, locals: &[Transform], world: &mut [Mat4]) {
-        world[node.index()] = self.parent_world(node, world) * locals[node.index()].to_matrix();
-    }
-
-    pub fn place_all(&self, order: &[NodeId], locals: &[Transform], world: &mut [Mat4]) {
-        for &node in order {
-            self.place(node, locals, world);
-        }
     }
 
     #[must_use]

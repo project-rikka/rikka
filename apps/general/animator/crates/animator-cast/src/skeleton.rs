@@ -20,6 +20,8 @@ pub struct Bone {
     pub shown: bool,
     pub driven: bool,
     pub fixed_axis: Option<Vec3>,
+    pub outside_parented: bool,
+    pub parents_others: bool,
 }
 
 impl Bone {
@@ -33,6 +35,9 @@ pub struct Skeleton {
     bones: Vec<Bone>,
     driven: FxHashSet<String>,
     display: BoneDisplay,
+    rest_worlds: Vec<Mat4>,
+    parents: Vec<Option<NodeId>>,
+    roots: Vec<NodeId>,
 }
 
 impl Skeleton {
@@ -61,6 +66,12 @@ impl Skeleton {
             bones,
             driven,
             display,
+            rest_worlds: model.world_transforms(),
+            parents: model.nodes.iter().map(|node| node.parent).collect(),
+            roots: (0..model.nodes.len() as u32)
+                .map(NodeId)
+                .filter(|node| model.node(*node).parent.is_none())
+                .collect(),
         }
     }
 
@@ -76,9 +87,68 @@ impl Skeleton {
         self.bones.iter().position(|bone| bone.name == name)
     }
 
+    pub fn named(&self, name: &str) -> Option<&Bone> {
+        self.bone(self.find(name)?)
+    }
+
     pub fn world_of(&self, instance: &Instance, bone: &str) -> Option<Mat4> {
-        let node = self.bone(self.find(bone)?)?.node;
-        Some(instance.world(node))
+        Some(instance.world(self.named(bone)?.node))
+    }
+
+    pub fn frame_of(&self, instance: &Instance, bone: &str) -> Option<Mat4> {
+        let node = self.named(bone)?.node;
+        Some(self.frame_from(node, instance.world(node)))
+    }
+
+    pub fn frame_from(&self, node: NodeId, world: Mat4) -> Mat4 {
+        let (_, turned, at) = world.to_scale_rotation_translation();
+        let (_, rest, _) = self.rest_world(node).to_scale_rotation_translation();
+        Mat4::from_rotation_translation((turned * rest.inverse()).normalize(), at)
+    }
+
+    pub fn rest_frame_of(&self, bone: &str) -> Option<Mat4> {
+        let node = self.named(bone)?.node;
+        Some(Mat4::from_translation(
+            self.rest_world(node).w_axis.truncate(),
+        ))
+    }
+
+    pub fn rest_world(&self, node: NodeId) -> Mat4 {
+        self.rest_worlds
+            .get(node.index())
+            .copied()
+            .unwrap_or(Mat4::IDENTITY)
+    }
+
+    pub fn rest_parent_world(&self, node: NodeId) -> Mat4 {
+        self.parents
+            .get(node.index())
+            .copied()
+            .flatten()
+            .map_or(Mat4::IDENTITY, |parent| self.rest_world(parent))
+    }
+
+    pub fn roots(&self) -> &[NodeId] {
+        &self.roots
+    }
+
+    pub fn holds_below(&self, ancestor: NodeId, node: NodeId) -> bool {
+        let mut cursor = Some(node);
+        while let Some(current) = cursor {
+            if current == ancestor {
+                return true;
+            }
+            cursor = self.parents.get(current.index()).copied().flatten();
+        }
+        false
+    }
+
+    pub fn outside_parented(&self) -> impl Iterator<Item = &Bone> {
+        self.bones.iter().filter(|bone| bone.outside_parented)
+    }
+
+    pub fn parenting(&self) -> impl Iterator<Item = &Bone> {
+        self.bones.iter().filter(|bone| bone.parents_others)
     }
 
     pub fn is_driven(&self, name: &str) -> bool {
@@ -90,10 +160,50 @@ impl Skeleton {
     }
 }
 
-fn pmx_bones(model: &Model, pmx: &Pmx, driven_by: &dyn Fn(NodeId) -> bool) -> Vec<Bone> {
-    pmx.bones
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Turning,
+    Moving,
+    Reaching,
+    Hidden,
+    Reached,
+    Fixed,
+}
+
+fn mmd_kinds(pmx: &Pmx) -> Vec<Kind> {
+    let mut kinds: Vec<Kind> = pmx
+        .bones
         .iter()
         .map(|bone| {
+            let has = |flag| bone.flags.has(flag);
+            if !has(PmxBoneFlags::VISIBLE) {
+                Kind::Hidden
+            } else if has(PmxBoneFlags::FIXED_AXIS) {
+                Kind::Fixed
+            } else if has(PmxBoneFlags::TRANSLATABLE) {
+                Kind::Moving
+            } else {
+                Kind::Turning
+            }
+        })
+        .collect();
+    for (index, bone) in pmx.bones.iter().enumerate() {
+        if let Some(ik) = &bone.ik {
+            kinds[index] = Kind::Reaching;
+            if let Some(target) = kinds.get_mut(ik.target) {
+                *target = Kind::Reached;
+            }
+        }
+    }
+    kinds
+}
+
+fn pmx_bones(model: &Model, pmx: &Pmx, driven_by: &dyn Fn(NodeId) -> bool) -> Vec<Bone> {
+    let kinds = mmd_kinds(pmx);
+    pmx.bones
+        .iter()
+        .zip(kinds)
+        .map(|(bone, kind)| {
             let has = |flag| bone.flags.has(flag);
             Bone {
                 name: bone.name.clone(),
@@ -110,6 +220,8 @@ fn pmx_bones(model: &Model, pmx: &Pmx, driven_by: &dyn Fn(NodeId) -> bool) -> Ve
                 shown: has(PmxBoneFlags::VISIBLE) && has(PmxBoneFlags::OPERABLE),
                 driven: driven_by(bone.node),
                 fixed_axis: bone.fixed_axis.filter(|_| has(PmxBoneFlags::FIXED_AXIS)),
+                outside_parented: matches!(kind, Kind::Moving | Kind::Reaching),
+                parents_others: kind != Kind::Hidden,
             }
         })
         .collect()
@@ -152,6 +264,8 @@ fn joint_bones(model: &Model, driven_by: &dyn Fn(NodeId) -> bool) -> Vec<Bone> {
                 shown: true,
                 driven: driven_by(*node),
                 fixed_axis: None,
+                outside_parented: parent.is_none(),
+                parents_others: true,
             }
         })
         .collect()

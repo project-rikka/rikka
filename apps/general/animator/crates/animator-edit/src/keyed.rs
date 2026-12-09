@@ -64,11 +64,33 @@ macro_rules! keyed_tracks {
 }
 
 keyed_tracks! {
-    CameraMotion;
     Look;
     Emitter;
     WindMotion;
     SoundAutomation;
+}
+
+impl Keyed for CameraMotion {
+    fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
+        let mut keys = Vec::new();
+        gather(self.tracks(), ids, &mut keys);
+        gather(self.follows(), ids, &mut keys);
+        keys
+    }
+
+    fn remove_keys(&mut self, ids: &FxHashSet<KeyId>) {
+        remove(self.tracks_mut(), ids);
+        remove(self.follows_mut(), ids);
+    }
+
+    fn insert_keys(&mut self, keys: &[Key]) {
+        for key in laid(keys) {
+            self.tracks_mut().insert(key);
+        }
+        for key in laid(keys) {
+            self.follows_mut().insert(key);
+        }
+    }
 }
 
 impl Keyed for PropMotion {
@@ -112,6 +134,7 @@ impl Keyed for Take {
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
         let mut keys = Vec::new();
         gather(&self.bones, ids, &mut keys);
+        gather(&self.outside_parents, ids, &mut keys);
         gather(&self.morphs, ids, &mut keys);
         if let Some(human) = &self.human {
             gather(human.parts(), ids, &mut keys);
@@ -121,6 +144,7 @@ impl Keyed for Take {
 
     fn remove_keys(&mut self, ids: &FxHashSet<KeyId>) {
         remove(&mut self.bones, ids);
+        remove(&mut self.outside_parents, ids);
         remove(&mut self.morphs, ids);
         if let Some(human) = &mut self.human {
             for id in ids {
@@ -134,6 +158,9 @@ impl Keyed for Take {
     fn insert_keys(&mut self, keys: &[Key]) {
         for key in laid(keys) {
             self.bones.insert(key);
+        }
+        for key in laid(keys) {
+            self.outside_parents.insert(key);
         }
         for key in laid(keys) {
             self.morphs.insert(key);

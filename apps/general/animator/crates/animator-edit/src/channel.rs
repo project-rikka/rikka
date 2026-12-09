@@ -1,6 +1,6 @@
 use animator_fluid::EmitterKey;
 use animator_look::LookKey;
-use animator_motion::{MorphKey, PartKey};
+use animator_motion::{FollowKey, MorphKey, OutsideParentKey, PartKey};
 use animator_prop::{AnchorKey, PropKey};
 use animator_sound::SoundKey;
 use animator_wind::WindKey;
@@ -36,7 +36,7 @@ impl Channel {
         match kind {
             KeyKind::Bone => &Self::OF_BONES,
             KeyKind::Camera => &Self::OF_CAMERAS,
-            KeyKind::Part | KeyKind::Anchor => &[],
+            KeyKind::Part | KeyKind::Anchor | KeyKind::OutsideParent | KeyKind::Follow => &[],
             KeyKind::Morph
             | KeyKind::Look
             | KeyKind::Fluid
@@ -145,7 +145,7 @@ macro_rules! uneased {
     };
 }
 
-uneased!(PartKey, AnchorKey);
+uneased!(PartKey, AnchorKey, OutsideParentKey, FollowKey);
 
 macro_rules! eased {
     ($($key:ty),+) => {

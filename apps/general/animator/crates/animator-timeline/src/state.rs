@@ -325,7 +325,9 @@ impl Timeline {
             | Lane::Wind(_)
             | Lane::Prop(_)
             | Lane::Anchor
-            | Lane::Sound(_) => None,
+            | Lane::Sound(_)
+            | Lane::OutsideParent(_)
+            | Lane::Follow => None,
         }
     }
 

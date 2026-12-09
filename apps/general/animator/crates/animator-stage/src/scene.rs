@@ -4,6 +4,7 @@ use animator_cast::{FigureId, PropId, PropRole, Shot, frame_of};
 use animator_fluid::{Emitter, EmitterId, EmitterState};
 use animator_look::Look;
 use animator_motion::CameraMotion;
+use animator_prop::Anchor;
 use animator_sound::SoundTrack;
 use animator_sound::Source;
 use animator_wind::{Wind, WindLevels, WindMotion};
@@ -27,6 +28,7 @@ pub(super) struct Scene {
     pub(super) camera: Option<Arc<CameraMotion>>,
     pub(super) follows_camera: bool,
     pub(super) free: Shot,
+    pub(super) free_follow: Option<Anchor>,
     pub(super) physics: bool,
     pub(super) restarts: u64,
     pub(super) quality: Quality,
@@ -57,6 +59,7 @@ impl Scene {
             camera: None,
             follows_camera: false,
             free: Shot::default(),
+            free_follow: None,
             physics,
             restarts: 0,
             quality,
@@ -86,6 +89,27 @@ impl Scene {
             .filter(|_| self.follows_camera && running)
             .and_then(|camera| camera.pose_at(time))
             .map_or(self.free, Shot::from)
+    }
+
+    pub(super) fn follow_at(&self, time: f32, running: bool) -> Option<&Anchor> {
+        if !self.follows_camera {
+            return None;
+        }
+        match self.camera.as_ref().filter(|_| running) {
+            Some(camera) => camera.follow_at(time),
+            None => self.free_follow.as_ref(),
+        }
+    }
+
+    pub(super) fn filmed_follow_at(&self, time: f32) -> Option<&Anchor> {
+        self.camera.as_ref()?.follow_at(time)
+    }
+
+    pub(super) fn can_mount(&self, anchor: &Anchor) -> bool {
+        self.members
+            .iter()
+            .find(|member| member.name == anchor.figure)
+            .is_some_and(|member| member.skeleton.find(&anchor.bone).is_some())
     }
 
     pub(super) fn wind_levels_at(&self, time: f32) -> WindLevels {

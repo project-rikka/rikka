@@ -6,7 +6,7 @@ use crate::scene_source::{FigureMotion, SceneSource};
 
 pub(crate) struct Figures {
     instances: Vec<Instance>,
-    resting: Vec<bool>,
+    motions: Vec<FigureMotion>,
 }
 
 impl Figures {
@@ -18,7 +18,7 @@ impl Figures {
             .map(|figure| Instance::new(Arc::clone(&figure.model)))
             .collect();
         Figures {
-            resting: vec![false; instances.len()],
+            motions: vec![FigureMotion::Moving; instances.len()],
             instances,
         }
     }
@@ -28,16 +28,10 @@ impl Figures {
     }
 
     pub(crate) fn wake_figures(&mut self) {
-        self.resting.fill(false);
+        self.motions.fill(FigureMotion::Moving);
     }
 
     pub(crate) fn pose(&mut self, source: &dyn SceneSource, time: f32) {
-        for (index, instance) in self.instances.iter_mut().enumerate() {
-            if self.resting[index] {
-                continue;
-            }
-            self.resting[index] = source.pose(index, time, instance) == FigureMotion::Resting;
-            instance.refresh();
-        }
+        source.pose(time, &mut self.instances, &mut self.motions);
     }
 }

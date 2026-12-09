@@ -232,6 +232,7 @@ impl Screen {
             .filter(|projection| projection.figure == figure_aim.id)?;
         let human = projection.human.clone()?;
         let view_projection = projection.view_projection;
+        let carry = projection.carry;
         let grips = projection.grips.clone();
         let pending = stage.pending_at(figure_aim.id, at);
         let morphs = pending.map_or_else(MorphWeights::default, |pending| pending.morphs.clone());
@@ -250,7 +251,8 @@ impl Screen {
                 .as_ref()
                 .and_then(|playback| playback.motion_bake().cloned()),
             take: Arc::clone(&figure_aim.take),
-            lens: Lens::new(view_projection, frame),
+            lens: Lens::new(view_projection * carry, frame),
+            world: Lens::new(view_projection, frame),
             shown: human,
             frame: at,
             pose_sample,
@@ -454,11 +456,13 @@ impl Screen {
         match (handle, &self.aim) {
             (Handle::Turn(axis), Aim::Camera) => {
                 let radians = handles::camera_turn(rise, modifiers);
-                self.stage().reframe(|shot| shot.turn_about(axis, radians));
+                self.stage()
+                    .reframe(|shot, _| shot.turn_about(axis, radians));
             }
             (Handle::Slide(axis), Aim::Camera) => {
                 let units = handles::camera_slide(rise, modifiers);
-                self.stage().reframe(|shot| shot.slide_along(axis, units));
+                self.stage()
+                    .reframe(|shot, mounted| shot.slide_along(axis, units, mounted));
             }
             (Handle::Turn(axis), Aim::Figure(figure_aim)) => {
                 let nudge = Nudge::Turn(axis, handles::bone_turn(rise, modifiers));
@@ -497,7 +501,7 @@ impl Screen {
         let parent = stage
             .projection()
             .filter(|projection| projection.figure == figure_aim.id)
-            .map(|projection| projection.turn_of(bone.parent))
+            .map(|projection| projection.turn_above(index))
             .unwrap_or_default();
         let moved = nudged(base, nudge, space, parent, bone);
         stage.hold(figure_aim.id, frame, index, moved);

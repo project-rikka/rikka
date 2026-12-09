@@ -2,6 +2,7 @@ mod curve;
 mod easy;
 mod liquid;
 mod morphs;
+mod outside;
 mod physics;
 mod presets;
 mod prop;
@@ -102,6 +103,19 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
             .any(),
         );
     }
+    if desk.subject() == Some(Subject::Camera) {
+        return (
+            "camera",
+            column! {
+                outside::follow(desk);
+                rule();
+                detail(desk);
+            }
+            .gap(Space::SNUG)
+            .fill_width()
+            .any(),
+        );
+    }
     if desk.subject() == Some(Subject::Wind) {
         return (
             "wind",
@@ -153,6 +167,7 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
             .fill_width(),
         )
     });
+    let parented = parented(desk);
     (
         "detail",
         column! {
@@ -162,12 +177,31 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
             if let Some(listed) = listed {
                 listed;
             }
+            if let Some(parented) = parented {
+                parented;
+            }
             detail(desk);
         }
         .gap(Space::SNUG)
         .fill_width()
         .any(),
     )
+}
+
+fn parented(desk: Desk<'_>) -> Option<Element> {
+    let Some(Subject::Figure(id)) = desk.subject() else {
+        return None;
+    };
+    let parents = outside::outside_parents(desk, id)?;
+    Some(motion::unfold(
+        "outside",
+        column! {
+            parents;
+            rule();
+        }
+        .gap(Space::SNUG)
+        .fill_width(),
+    ))
 }
 
 fn detail(desk: Desk<'_>) -> impl View {

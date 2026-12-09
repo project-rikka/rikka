@@ -68,6 +68,11 @@ gust = "阵风 (Hz)"
 [animator.prop]
 anchor = "附着于"
 
+[animator.outside]
+parent = "外部父级"
+root = "根"
+follow = "跟随骨骼"
+
 [animator.sound.setting]
 volume = "音量 (dB)"
 pan = "声像"

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use animator_body::{Body, HumanPose};
+use animator_track::Tracks;
 use rikka_mmd::{Pmx, Puppet, Vmd, VmdCurve, VmdPropertyFrame};
 use rikka_model_core::{Instance, NodeId};
 
@@ -72,6 +73,7 @@ pub(crate) fn details(target: Target<'_>, vmd: &Vmd) -> Take {
                 ..frame.clone()
             })
             .collect(),
+        outside_parents: Tracks::default(),
         morphs,
         holds: animator_hold::Holds::default(),
     }

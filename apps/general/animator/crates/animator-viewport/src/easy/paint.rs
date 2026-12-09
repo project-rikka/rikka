@@ -361,7 +361,7 @@ fn holding(ctx: &mut PaintCtx<'_>, scene: &Scene) {
 }
 
 fn reaching(ctx: &mut PaintCtx<'_>, scene: &Scene, sight: &Sight, grasping: &Grasping) {
-    let lens = &scene.lens;
+    let lens = &scene.world;
     let Some(ring) = sight.ring(grasping.side()) else {
         return;
     };

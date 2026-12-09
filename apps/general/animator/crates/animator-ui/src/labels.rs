@@ -120,6 +120,18 @@ pub fn anchor_label() -> Label {
     tr!("animator.prop.anchor")
 }
 
+pub fn outside_parent_label() -> Label {
+    tr!("animator.outside.parent")
+}
+
+pub fn root_label() -> Label {
+    tr!("animator.outside.root")
+}
+
+pub fn follow_label() -> Label {
+    tr!("animator.outside.follow")
+}
+
 pub fn holding_hand_label(side: Side) -> Label {
     match side {
         Side::Left => tr!("animator.hold.left_hand"),

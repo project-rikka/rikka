@@ -52,7 +52,7 @@ impl Grasping {
         self.spot = scene
             .cloth_snapshot
             .as_ref()
-            .and_then(|cloth_snapshot| cloth_snapshot.spot_at(&scene.lens, at));
+            .and_then(|cloth_snapshot| cloth_snapshot.spot_at(&scene.world, at));
     }
 
     pub(super) fn widen(&mut self, notches: f32) {

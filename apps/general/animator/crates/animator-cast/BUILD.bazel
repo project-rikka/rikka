@@ -32,8 +32,12 @@ rikka_library(
 
 rikka_test(
     name = "main",
+    compile_data = [
+        "//crates/model/rikka-mmd:assets/mmd/miku.pmx",
+    ],
     deps = [
         ":animator-cast",
+        "//apps/general/animator/crates/animator-motion",
         "//apps/general/animator/crates/animator-prop",
         "//crates/model/rikka-model",
     ],

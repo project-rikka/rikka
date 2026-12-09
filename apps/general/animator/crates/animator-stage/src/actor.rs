@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
 use animator_body::{Body, Faces, HumanPose, MorphWeights, Worlds};
-use animator_cast::{FigureId, Skeleton, TakePlayback, close_hands, gaze, release, rest_pose};
+use animator_cast::{
+    FigureId, Poser, Skeleton, TakePlayback, close_hands, gaze, release, rest_pose,
+};
 use animator_hold::Holds;
 use animator_look::Name;
 use animator_motion::MotionBake;
 use rikka_model::glam::{Mat4, Quat, Vec3};
 use rikka_model::mmd::Puppet;
-use rikka_model::{Instance, NodeId, Transform};
+use rikka_model::{HumanBone, Instance, NodeId, Transform};
 use rikka_model_gpu::HeadRest;
 use rikka_physics::FigureMotion;
 
@@ -19,18 +21,19 @@ use crate::pour::CastMember;
 pub struct Projection {
     pub figure: FigureId,
     pub view_projection: Mat4,
+    pub carry: Mat4,
     pub worlds: Vec<Mat4>,
+    pub above: Vec<Mat4>,
     pub human: Option<Worlds>,
     pub grips: Vec<GripPoint>,
 }
 
 impl Projection {
-    pub fn turn_of(&self, bone: Option<usize>) -> Quat {
-        bone.and_then(|bone| self.worlds.get(bone))
-            .map_or(Quat::IDENTITY, |world| {
-                let (_, rotation, _) = world.to_scale_rotation_translation();
-                rotation
-            })
+    pub fn turn_above(&self, bone: usize) -> Quat {
+        self.above.get(bone).map_or(Quat::IDENTITY, |above| {
+            let (_, rotation, _) = above.to_scale_rotation_translation();
+            rotation
+        })
     }
 }
 
@@ -196,15 +199,72 @@ impl Actor {
         self.skeleton.world_of(&self.instance, bone)
     }
 
+    pub(super) fn bone_frame(&self, bone: &str) -> Option<Mat4> {
+        self.skeleton.frame_of(&self.instance, bone)
+    }
+
+    fn above(&self, node: NodeId) -> Mat4 {
+        self.instance.pose().parent_worlds().above(
+            self.instance.model(),
+            node,
+            self.instance.worlds(),
+        )
+    }
+
+    fn carry(&self) -> Mat4 {
+        let Some(hips) = self
+            .body
+            .as_ref()
+            .and_then(|body| body.mapping().node(HumanBone::Hips))
+        else {
+            return Mat4::IDENTITY;
+        };
+        let model = self.instance.model();
+        let pose = self.instance.pose();
+        let mut chain = Vec::new();
+        let mut cursor = Some(hips);
+        while let Some(node) = cursor {
+            chain.push(node);
+            cursor = model.node(node).parent;
+        }
+        if chain.iter().all(|node| pose.parent_world(*node).is_none()) {
+            return Mat4::IDENTITY;
+        }
+        let unparented = chain.iter().rev().fold(Mat4::IDENTITY, |carried, node| {
+            carried * self.above(*node).inverse() * self.instance.world(*node)
+        });
+        self.instance.world(hips) * unparented.inverse()
+    }
+
+    pub(super) fn poser(&mut self, moved: bool) -> Poser<'_> {
+        Poser {
+            name: &self.name,
+            skeleton: &self.skeleton,
+            take: self
+                .playback
+                .as_deref()
+                .map(|playback| playback.take().as_ref()),
+            instance: &mut self.instance,
+            moved,
+        }
+    }
+
     pub(super) fn projection(&self, view_projection: Mat4) -> Projection {
         Projection {
             figure: self.id,
             view_projection,
+            carry: self.carry(),
             worlds: self
                 .skeleton
                 .bones()
                 .iter()
                 .map(|bone| self.instance.world(bone.node))
+                .collect(),
+            above: self
+                .skeleton
+                .bones()
+                .iter()
+                .map(|bone| self.above(bone.node))
                 .collect(),
             human: self
                 .body

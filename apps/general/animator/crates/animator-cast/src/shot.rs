@@ -7,6 +7,7 @@ use crate::mmd_axis::MmdAxis;
 
 const RESTING_HEIGHT: f32 = 10.0 * MMD_UNIT_SCALE;
 const RESTING_DISTANCE: f32 = 45.0 * MMD_UNIT_SCALE;
+const DISMOUNTED_DISTANCE: f32 = 20.0 * MMD_UNIT_SCALE;
 const RESTING_FOV_DEGREES: f32 = 30.0;
 const NEAREST: f32 = 0.02;
 const FARTHEST: f32 = 500.0;
@@ -100,22 +101,106 @@ impl Shot {
         }
     }
 
+    pub fn mounted(&self) -> Self {
+        Self {
+            target: Vec3::ZERO,
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            ..*self
+        }
+    }
+
+    pub fn dismounted(&self, at: Vec3) -> Self {
+        Self {
+            target: at,
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            distance: DISMOUNTED_DISTANCE,
+            ..*self
+        }
+    }
+
+    pub fn unmounted(&self, mount: Mat4) -> Self {
+        let (_, rotation, eye) = self.placement(Some(mount)).to_scale_rotation_translation();
+        let (yaw, pitch, roll) = rotation.to_euler(EulerRot::YXZ);
+        let distance = self.target.z;
+        Self {
+            target: eye - rotation * Vec3::new(0.0, 0.0, distance),
+            yaw,
+            pitch,
+            roll,
+            distance,
+            ..*self
+        }
+    }
+
+    pub fn angles(&self) -> Vec3 {
+        Vec3::new(self.pitch, self.yaw, self.roll)
+    }
+
+    pub fn with_angles(self, angles: Vec3) -> Self {
+        Self {
+            pitch: angles.x,
+            yaw: angles.y,
+            roll: angles.z,
+            ..self
+        }
+    }
+
+    pub fn fov(&self) -> f32 {
+        self.fov
+    }
+
+    pub fn is_perspective(&self) -> bool {
+        self.perspective
+    }
+
     fn rotation(&self) -> Quat {
         Quat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, self.roll)
     }
 
-    pub fn eye(&self) -> Vec3 {
-        self.target + self.rotation() * Vec3::new(0.0, 0.0, self.distance)
+    pub fn placement(&self, mount: Option<Mat4>) -> Mat4 {
+        let rotation = self.rotation();
+        match mount {
+            None => Mat4::from_rotation_translation(
+                rotation,
+                self.target + rotation * Vec3::new(0.0, 0.0, self.distance),
+            ),
+            Some(mount) => mount * Mat4::from_quat(rotation) * Mat4::from_translation(self.target),
+        }
     }
 
-    pub fn camera(&self, aspect: f32) -> Camera {
-        let rotation = self.rotation();
-        let placed = Mat4::from_rotation_translation(rotation, self.eye());
-        let camera = Camera::default().view(placed.inverse());
+    pub fn eye(&self, mount: Option<Mat4>) -> Vec3 {
+        self.placement(mount).w_axis.truncate()
+    }
+
+    pub fn focus(&self, mount: Option<Mat4>) -> Vec3 {
+        match mount {
+            None => self.target,
+            Some(mount) => (mount * Mat4::from_quat(self.rotation())).transform_point3(Vec3::new(
+                self.target.x,
+                self.target.y,
+                0.0,
+            )),
+        }
+    }
+
+    fn reach(&self, mounted: bool) -> f32 {
+        match mounted {
+            false => self.distance.abs(),
+            true => self.target.z.abs(),
+        }
+        .max(CLOSEST)
+    }
+
+    pub fn camera(&self, aspect: f32, mount: Option<Mat4>) -> Camera {
+        let camera = Camera::default().view(self.placement(mount).inverse());
         if self.perspective {
             return camera.projection(perspective_reversed_infinite(self.fov, aspect, NEAREST));
         }
-        let half_height = self.distance.abs().max(CLOSEST) * (self.fov * 0.5).tan();
+        let half_height = self.reach(mount.is_some()) * (self.fov * 0.5).tan();
         let half_width = half_height * aspect;
         camera.projection(orthographic_reversed(
             -half_width,
@@ -132,16 +217,24 @@ impl Shot {
         self.pitch -= y * TURN_PER_PIXEL;
     }
 
-    pub fn pan(&mut self, x: f32, y: f32, height: f32) {
-        let across =
-            2.0 * self.distance.abs().max(CLOSEST) * (self.fov * 0.5).tan() / height.max(1.0);
-        let rotation = self.rotation();
-        self.target += (rotation * Vec3::X * -x + rotation * Vec3::Y * y) * across;
+    pub fn pan(&mut self, x: f32, y: f32, height: f32, mounted: bool) {
+        let across = 2.0 * self.reach(mounted) * (self.fov * 0.5).tan() / height.max(1.0);
+        let shift = Vec3::new(-x, y, 0.0) * across;
+        self.target += match mounted {
+            true => shift,
+            false => self.rotation() * shift,
+        };
     }
 
-    pub fn dolly(&mut self, notches: f32) {
-        let reach = (self.distance.abs() * DOLLY_PER_NOTCH.powf(-notches)).max(CLOSEST);
-        self.distance = reach.copysign(self.distance);
+    pub fn dolly(&mut self, notches: f32, mounted: bool) {
+        let scale = DOLLY_PER_NOTCH.powf(-notches);
+        match mounted {
+            true => self.target.z *= scale,
+            false => {
+                let reach = (self.distance.abs() * scale).max(CLOSEST);
+                self.distance = reach.copysign(self.distance);
+            }
+        }
     }
 }
 
@@ -166,7 +259,11 @@ impl Shot {
         }
     }
 
-    pub fn slide_along(&mut self, axis: MmdAxis, units: f32) {
-        self.target += self.rotation() * axis.slide(units);
+    pub fn slide_along(&mut self, axis: MmdAxis, units: f32, mounted: bool) {
+        let slide = axis.slide(units);
+        self.target += match mounted {
+            true => slide,
+            false => self.rotation() * slide,
+        };
     }
 }

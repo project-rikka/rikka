@@ -19,7 +19,7 @@ use rikka_renderer::Uploads;
 
 use crate::cloth::Cloth;
 use crate::mode::Mode;
-use crate::playback::{Performer, TakePlayback};
+use crate::playback::{Eye, Performer, TakePlayback};
 use crate::prop::{Prop, PropId, PropTrack};
 use crate::skeleton::Skeleton;
 use crate::sound::Score;
@@ -395,6 +395,22 @@ impl Cast {
 
     pub fn camera(&self) -> Option<&CameraTrack> {
         self.camera.as_ref()
+    }
+
+    pub fn skeletons(&self) -> Vec<(String, Arc<Skeleton>)> {
+        self.figures
+            .iter()
+            .map(|figure| (figure.name.clone(), Arc::clone(&figure.skeleton)))
+            .collect()
+    }
+
+    pub fn eye(&self) -> Eye {
+        Eye::new(
+            self.camera
+                .as_ref()
+                .map(|camera| Arc::clone(&camera.motion)),
+            self.skeletons(),
+        )
     }
 
     pub fn add_figure(&mut self, figure: Figure) {

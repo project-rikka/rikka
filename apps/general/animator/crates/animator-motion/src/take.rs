@@ -5,6 +5,7 @@ use rikka_mmd::{VmdBoneFrame, VmdPropertyFrame};
 
 use crate::morphs::Morphs;
 use crate::motion::HumanMotion;
+use crate::outside::{self, OutsideParent, OutsideParentKey, ParentSubject};
 use crate::part::Part;
 use crate::sample::PoseSample;
 
@@ -13,6 +14,7 @@ pub struct Take {
     pub human: Option<HumanMotion>,
     pub bones: Tracks<VmdBoneFrame>,
     pub switches: Tracks<VmdPropertyFrame>,
+    pub outside_parents: Tracks<OutsideParentKey>,
     pub morphs: Morphs,
     pub holds: Holds,
 }
@@ -24,6 +26,7 @@ impl Take {
         [
             self.bones.last_frame(),
             self.switches.last_frame(),
+            self.outside_parents.last_frame(),
             self.morphs.last_frame(),
         ]
         .into_iter()
@@ -36,8 +39,24 @@ impl Take {
         self.human.as_ref().is_none_or(HumanMotion::is_empty)
             && self.bones.is_empty()
             && self.switches.is_empty()
+            && self.outside_parents.is_empty()
             && self.morphs.is_empty()
             && self.holds.is_empty()
+    }
+
+    #[must_use]
+    pub fn outside_parent_at(&self, subject: &ParentSubject, frame: f32) -> &OutsideParent {
+        outside::held_at(&self.outside_parents, subject, frame)
+    }
+
+    pub fn outside_parents_at(
+        &self,
+        frame: f32,
+    ) -> impl Iterator<Item = (&ParentSubject, &OutsideParent)> {
+        self.outside_parents
+            .keyed()
+            .map(move |subject| (subject, self.outside_parent_at(subject, frame)))
+            .filter(|(_, parent)| parent.is_set())
     }
 
     #[must_use]
@@ -64,6 +83,7 @@ impl Take {
     pub fn merge(&mut self, other: Take) {
         self.bones.merge(other.bones);
         self.switches.merge(other.switches);
+        self.outside_parents.merge(other.outside_parents);
         self.morphs.merge(other.morphs);
         for hold in other.holds.iter() {
             self.holds.lay(hold.clone());

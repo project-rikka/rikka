@@ -40,6 +40,13 @@ impl Render {
         else {
             return;
         };
-        projection.grips = grip_points(time, &self.simulation.performers(&self.actors), holder);
+        let uncarry = projection.carry.inverse();
+        projection.grips = grip_points(time, &self.simulation.performers(&self.actors), holder)
+            .into_iter()
+            .map(|mut grip| {
+                grip.point = uncarry.transform_point3(grip.point);
+                grip
+            })
+            .collect();
     }
 }

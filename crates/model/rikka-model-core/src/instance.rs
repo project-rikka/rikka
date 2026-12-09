@@ -144,6 +144,7 @@ impl Instance {
                 PoseState {
                     order: &self.order,
                     locals: &mut self.locals,
+                    parents: self.pose.parent_worlds(),
                     world: &mut self.world,
                     weights: &mut self.weights,
                 },
@@ -243,5 +244,7 @@ fn evaluate_phase(
     if phase == Phase::AfterPhysics {
         return;
     }
-    model.place_all(state.order, state.locals, state.world);
+    state
+        .parents
+        .place_all(model, state.order, state.locals, state.world);
 }

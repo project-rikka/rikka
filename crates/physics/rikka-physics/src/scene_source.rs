@@ -10,7 +10,7 @@ pub trait SceneSource: Send + Sync + 'static {
 
     fn emitters(&self) -> &[LiquidEmitter];
 
-    fn pose(&self, figure: usize, time: f32, instance: &mut Instance) -> FigureMotion;
+    fn pose(&self, time: f32, figures: &mut [Instance], motions: &mut [FigureMotion]);
 
     fn emitter_states(&self, step: u32, figures: &[Instance]) -> Vec<EmitterState>;
 

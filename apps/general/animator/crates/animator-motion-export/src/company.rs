@@ -31,21 +31,26 @@ impl<'a> Company<'a> {
         needed: impl Fn(&FigureSource) -> bool,
         focused: Option<usize>,
     ) -> Self {
-        let members = figures
+        let wanted: Vec<bool> = figures
             .iter()
             .enumerate()
-            .map(|(at, figure)| {
-                let focused = focused == Some(at);
-                let performance = (needed(figure) || focused).then(|| {
-                    let actor = Actor::figure(figure);
-                    let actor = match focused {
-                        true => actor.focused(),
-                        false => actor,
-                    };
-                    Performance::of(&actor, frames)
-                });
-                (figure, performance)
+            .map(|(at, figure)| needed(figure) || focused == Some(at))
+            .collect();
+        let wanted = carriers_of(figures, wanted);
+        let actors: Vec<Actor<'_>> = figures
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| wanted[*at])
+            .map(|(at, figure)| match focused == Some(at) {
+                true => Actor::figure(figure).focused(),
+                false => Actor::figure(figure),
             })
+            .collect();
+        let mut performed = Performance::together(&actors, frames).into_iter();
+        let members = figures
+            .iter()
+            .zip(wanted)
+            .map(|(figure, wanted)| (figure, wanted.then(|| performed.next()).flatten()))
             .collect();
         Self { members }
     }
@@ -61,6 +66,18 @@ impl<'a> Company<'a> {
         Some(performance.as_ref()?.world(frame, source.bone(bone)?))
     }
 
+    pub(crate) fn frame_of(&self, figure: &str, bone: &str, frame: usize) -> Option<Mat4> {
+        let (source, performance) = self.members.iter().find(|(held, _)| held.name == figure)?;
+        let node = source.bone(bone)?;
+        let world = performance.as_ref()?.world(frame, node);
+        Some(source.skeleton.frame_from(node, world))
+    }
+
+    pub(crate) fn performance_of(&self, figure: &str) -> Option<&Performance> {
+        self.members()
+            .find_map(|(held, performance)| (held.name == figure).then_some(performance))
+    }
+
     pub(crate) fn focus(&self, frame: usize) -> Option<Vec3> {
         self.members
             .iter()
@@ -72,11 +89,46 @@ impl<'a> Company<'a> {
     }
 }
 
+fn carriers_of(figures: &[FigureSource], mut wanted: Vec<bool>) -> Vec<bool> {
+    let mut grown = true;
+    while grown {
+        grown = false;
+        for at in 0..figures.len() {
+            if !wanted[at] {
+                continue;
+            }
+            for key in figures[at].take.outside_parents.all_keys() {
+                let Some(anchor) = key.parent.anchor() else {
+                    continue;
+                };
+                if let Some(carrier) = figures
+                    .iter()
+                    .position(|figure| figure.name == anchor.figure)
+                    && !wanted[carrier]
+                {
+                    wanted[carrier] = true;
+                    grown = true;
+                }
+            }
+        }
+    }
+    wanted
+}
+
+pub(crate) fn last_carried_frame(figures: &[FigureSource], name: &str) -> u32 {
+    last_anchored_frame(figures, &[name.to_owned()])
+}
+
 pub(crate) fn last_anchored_frame(figures: &[FigureSource], anchored: &[String]) -> u32 {
+    let wanted = figures
+        .iter()
+        .map(|figure| anchored.contains(&figure.name))
+        .collect();
     figures
         .iter()
-        .filter(|figure| anchored.contains(&figure.name))
-        .map(|figure| figure.take.last_frame())
+        .zip(carriers_of(figures, wanted))
+        .filter(|(_, wanted)| *wanted)
+        .map(|(figure, _)| figure.take.last_frame())
         .max()
         .unwrap_or(0)
 }

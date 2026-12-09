@@ -32,6 +32,8 @@ use animator_cast::{
 };
 use animator_look::Look;
 use animator_motion::CameraMotion;
+use animator_prop::Anchor;
+use rikka_model::glam::{Mat4, Vec3};
 use rikka_model::{Bounds, MaterialId};
 use rikka_model_gpu::Prepared;
 use rikka_physics::Progress;
@@ -88,6 +90,7 @@ struct Outputs {
     bounds: FxHashMap<FigureId, Bounds>,
     prop_bounds: Vec<Bounds>,
     prop_frame: Option<PropFrame>,
+    mount: Option<Mat4>,
     speaker_frames: Vec<SpeakerFrame>,
     progress: Option<Progress>,
 }
@@ -116,6 +119,7 @@ pub struct Stage {
     clock: SharedClock,
     scene: Scene,
     revision: u64,
+    view_changes: u64,
     seated_at: Option<f32>,
     prepared: FxHashMap<FigureId, Prepared>,
     prop_prepared: FxHashMap<PropId, Prepared>,
@@ -128,6 +132,7 @@ pub struct Stage {
     error: Option<StageError>,
     watchers: Watchers,
     uploads: Option<Uploads>,
+    holding: Option<locator::Holding>,
 }
 
 impl Stage {
@@ -136,6 +141,7 @@ impl Stage {
             clock,
             scene: Scene::new(physics, quality),
             revision: 1,
+            view_changes: 0,
             seated_at: None,
             prepared: FxHashMap::default(),
             prop_prepared: FxHashMap::default(),
@@ -148,12 +154,22 @@ impl Stage {
             error: None,
             watchers: Watchers::new(),
             uploads: None,
+            holding: None,
         }
     }
 
     fn change(&mut self) -> &mut Scene {
         self.revision += 1;
         &mut self.scene
+    }
+
+    fn change_view(&mut self) -> &mut Scene {
+        self.view_changes += 1;
+        self.change()
+    }
+
+    fn posing_revision(&self) -> u64 {
+        self.revision - self.view_changes
     }
 
     fn resource(&mut self, since: Option<u32>) {
@@ -381,15 +397,50 @@ impl Stage {
     }
 
     pub fn pan(&mut self, x: f32, y: f32, height: f32) {
-        self.view_mut().pan(x, y, height);
+        let mounted = self.is_mounted();
+        self.view_mut().pan(x, y, height, mounted);
     }
 
     pub fn dolly(&mut self, notches: f32) {
-        self.view_mut().dolly(notches);
+        let mounted = self.is_mounted();
+        self.view_mut().dolly(notches, mounted);
     }
 
-    pub fn reframe(&mut self, change: impl FnOnce(&mut Shot)) {
-        change(self.view_mut());
+    pub fn reframe(&mut self, change: impl FnOnce(&mut Shot, bool)) {
+        let mounted = self.is_mounted();
+        change(self.view_mut(), mounted);
+    }
+
+    pub fn is_mounted(&self) -> bool {
+        let (time, running) = self.input_time();
+        self.scene
+            .follow_at(time, running)
+            .is_some_and(|follow| self.scene.can_mount(follow))
+    }
+
+    pub fn current_follow(&mut self) -> Option<Anchor> {
+        let (time, running) = self.input_time();
+        self.seat(time, running);
+        self.scene.follow_at(time, running).cloned()
+    }
+
+    pub fn set_follow(&mut self, follow: Option<Anchor>) {
+        let (time, running) = self.input_time();
+        self.seat(time, running);
+        self.change_view().free_follow = follow;
+    }
+
+    pub fn mount(&self) -> Option<Mat4> {
+        self.outputs.mount
+    }
+
+    fn live_mount(&self) -> Option<Mat4> {
+        self.is_mounted().then_some(self.outputs.mount).flatten()
+    }
+
+    pub fn current_eye(&mut self) -> Vec3 {
+        let mount = self.live_mount();
+        self.current_shot().eye(mount)
     }
 
     pub fn current_shot(&mut self) -> Shot {
@@ -455,7 +506,7 @@ impl Stage {
     fn view_mut(&mut self) -> &mut Shot {
         let (time, running) = self.input_time();
         self.seat(time, running);
-        &mut self.change().free
+        &mut self.change_view().free
     }
 
     fn input_time(&self) -> (f32, bool) {
@@ -474,16 +525,26 @@ impl Stage {
         if self.seated_at == Some(time) {
             return;
         }
-        if let Some(pose) = self
+        let Some(camera) = self
             .scene
             .camera
             .as_ref()
             .filter(|_| self.scene.follows_camera)
-            .and_then(|camera| camera.pose_at(time))
-        {
-            self.change().free = Shot::from(pose);
-            self.seated_at = Some(time);
+        else {
+            return;
+        };
+        let pose = camera.pose_at(time);
+        let keyed_follow = !camera.follows().is_empty();
+        let follow = camera.follow_at(time).cloned();
+        if pose.is_none() && !keyed_follow {
+            return;
         }
+        let scene = self.change_view();
+        if let Some(pose) = pose {
+            scene.free = Shot::from(pose);
+        }
+        scene.free_follow = follow;
+        self.seated_at = Some(time);
     }
 
     fn take_input(&mut self, now: Instant) -> Input {

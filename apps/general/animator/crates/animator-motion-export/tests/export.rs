@@ -61,7 +61,10 @@ fn vmd_of_a_pmx_figure_replays_on_the_figure() {
 
 #[test]
 fn refusals_name_what_is_missing() {
-    let camera = Piece::Camera(Arc::new(CameraMotion::default()));
+    let camera = Piece::Camera {
+        camera: Arc::new(CameraMotion::default()),
+        figures: Vec::new(),
+    };
     assert!(matches!(
         bake(&camera, MotionFormat::Bvh, Options::default()),
         Err(Error::Unsupported {
@@ -104,7 +107,10 @@ fn camera_glb_follows_the_camera_motion() {
         .into_iter()
         .collect();
     let folder = tempfile::tempdir().unwrap();
-    let piece = Piece::Camera(Arc::new(motion.clone()));
+    let piece = Piece::Camera {
+        camera: Arc::new(motion.clone()),
+        figures: Vec::new(),
+    };
     let vmd = export(
         &piece,
         MotionFormat::Vmd,

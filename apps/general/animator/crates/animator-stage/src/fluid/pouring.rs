@@ -40,7 +40,7 @@ impl Stage {
 
     pub fn placing(&self, figure: Option<(FigureId, Bounds)>) -> Placing {
         let Some((id, rest)) = figure else {
-            return Placing::for_view(&self.scene.free);
+            return Placing::for_view(&self.scene.free, self.live_mount());
         };
         Placing::for_figure(self.bounds_of(id).unwrap_or(rest))
     }

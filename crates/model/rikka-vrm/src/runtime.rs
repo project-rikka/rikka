@@ -1,7 +1,8 @@
 use rikka_model_core::glam::{EulerRot, Mat4, Quat, Vec3};
 
 use rikka_model_core::{
-    HumanBone, Material, Model, NodeId, Phase, PoseState, Rig, Shading, Tints, Transform,
+    HumanBone, Material, Model, NodeId, ParentWorlds, Phase, PoseState, Rig, Shading, Tints,
+    Transform,
 };
 
 use super::animation::Gaze;
@@ -110,15 +111,11 @@ impl Rig for Avatar {
         let Some(vrm) = model.extensions.get::<Vrm>() else {
             return;
         };
-        let PoseState {
-            locals,
-            world,
-            weights,
-            ..
-        } = state;
         match phase {
-            Phase::BeforePhysics => walk(model, self, vrm, locals, world),
-            Phase::AfterPhysics => express(model, vrm, self, transform, locals, world, weights),
+            Phase::BeforePhysics => {
+                walk(model, self, vrm, state.parents, state.locals, state.world)
+            }
+            Phase::AfterPhysics => express(model, vrm, self, transform, state),
         }
     }
 
@@ -131,18 +128,17 @@ impl Rig for Avatar {
     }
 }
 
-fn express(
-    model: &Model,
-    vrm: &Vrm,
-    avatar: &mut Avatar,
-    transform: Mat4,
-    locals: &mut [Transform],
-    world: &mut [Mat4],
-    weights: &mut [Vec<f32>],
-) {
+fn express(model: &Model, vrm: &Vrm, avatar: &mut Avatar, transform: Mat4, state: PoseState<'_>) {
+    let PoseState {
+        locals,
+        parents,
+        world,
+        weights,
+        ..
+    } = state;
     let gaze = gaze(model, avatar, vrm, transform, locals, world);
     if gaze.is_some() && vrm.look_at.kind == LookAtKind::Bone {
-        walk(model, avatar, vrm, locals, world);
+        walk(model, avatar, vrm, parents, locals, world);
     }
 
     resolve(
@@ -193,11 +189,18 @@ fn order(model: &Model, vrm: &Vrm, constrained: &[Option<usize>]) -> Vec<NodeId>
     }
     order
 }
-fn walk(model: &Model, avatar: &Avatar, vrm: &Vrm, locals: &mut [Transform], world: &mut [Mat4]) {
+fn walk(
+    model: &Model,
+    avatar: &Avatar,
+    vrm: &Vrm,
+    parents: ParentWorlds<'_>,
+    locals: &mut [Transform],
+    world: &mut [Mat4],
+) {
     for (node, constrained) in &avatar.order {
         if let Some(constraint) = constrained.map(|index| &vrm.constraints[index].constraint) {
             let index = node.index();
-            let above = model.parent_world(*node, world);
+            let above = parents.above(model, *node, world);
             let source = constraint.source();
             let state = ConstraintState {
                 source: locals[source.index()].rotation,
@@ -209,7 +212,7 @@ fn walk(model: &Model, avatar: &Avatar, vrm: &Vrm, locals: &mut [Transform], wor
             };
             locals[index].rotation = constraint.resolve(&state);
         }
-        model.place(*node, locals, world);
+        parents.place(model, *node, locals, world);
     }
 }
 

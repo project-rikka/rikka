@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use animator_body::{Body, Faces};
 use animator_cast::{
-    Eye, Figure, FigureId, LoadedFigure, LoadedProp, Performer, Prop, PropRole, TakePlayback,
+    Eye, Figure, FigureId, LoadedFigure, LoadedProp, Performer, Prop, PropRole, Skeleton,
+    TakePlayback,
 };
 use animator_document::{Motion, PropRecord};
 use animator_fit::Physique;
@@ -165,6 +166,7 @@ pub(crate) struct LoadRequest {
     pub(crate) placement: Placement,
     pub(crate) target: LoadTarget,
     pub(crate) camera: Option<Arc<CameraMotion>>,
+    pub(crate) skeletons: Vec<(String, Arc<Skeleton>)>,
     pub(crate) emitter: Option<EmitterId>,
     pub(crate) uploads: Option<Uploads>,
 }
@@ -323,7 +325,7 @@ pub(crate) fn load(order: LoadRequest) -> Vec<Arrival> {
     for (sort, path) in sorted {
         loader.arrive(sort, path);
     }
-    loader.finish(order.camera)
+    loader.finish(order.camera, order.skeletons)
 }
 
 impl Loader {
@@ -513,7 +515,11 @@ impl Loader {
         }
     }
 
-    fn finish(mut self, camera: Option<Arc<CameraMotion>>) -> Vec<Arrival> {
+    fn finish(
+        mut self,
+        camera: Option<Arc<CameraMotion>>,
+        skeletons: Vec<(String, Arc<Skeleton>)>,
+    ) -> Vec<Arrival> {
         let filmed = self.filmed.take().map(|incoming| {
             let motion = Arc::new(incoming.onto(&camera.as_deref().cloned().unwrap_or_default()));
             (incoming, motion)
@@ -524,6 +530,7 @@ impl Loader {
                 .map(|(_, motion)| motion)
                 .or(camera.as_ref())
                 .cloned(),
+            skeletons,
         );
         if let Some(incoming) = self.posed.take() {
             match self.target {

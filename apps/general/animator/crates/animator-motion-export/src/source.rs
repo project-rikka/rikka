@@ -45,8 +45,7 @@ impl FigureSource {
     }
 
     pub(crate) fn bone(&self, name: &str) -> Option<NodeId> {
-        let bone = self.skeleton.find(name)?;
-        Some(self.skeleton.bone(bone)?.node)
+        Some(self.skeleton.named(name)?.node)
     }
 }
 
@@ -109,8 +108,14 @@ pub struct SceneSource {
 
 #[derive(Clone, Debug)]
 pub enum Piece {
-    Figure(Box<FigureSource>),
-    Camera(Arc<CameraMotion>),
+    Figure {
+        figure: Box<FigureSource>,
+        figures: Vec<FigureSource>,
+    },
+    Camera {
+        camera: Arc<CameraMotion>,
+        figures: Vec<FigureSource>,
+    },
     Prop {
         prop: Box<PropSource>,
         figures: Vec<FigureSource>,
@@ -131,7 +136,7 @@ impl Piece {
     #[must_use]
     pub fn kind(&self) -> PieceKind {
         match self {
-            Self::Figure(figure) => PieceKind::Figure {
+            Self::Figure { figure, .. } => PieceKind::Figure {
                 humanoid: figure.body.is_some(),
                 pmx: figure.model.extensions.contains::<Pmx>(),
             },
@@ -139,7 +144,7 @@ impl Piece {
                 humanoid: is_humanoid(&prop.model),
                 pmx: prop.model.extensions.contains::<Pmx>(),
             },
-            Self::Camera(_) => PieceKind::Camera,
+            Self::Camera { .. } => PieceKind::Camera,
             Self::Look { .. } => PieceKind::Look,
             Self::Emitter { .. } => PieceKind::Emitter,
             Self::Wind(_) => PieceKind::Wind,

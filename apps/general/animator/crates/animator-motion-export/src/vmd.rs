@@ -7,7 +7,9 @@ use rikka_model::mmd::{
 };
 use rikka_model::{Model, Node, NodeId, Transform, Warning};
 
+use crate::camera;
 use crate::channels::{moves, reduced};
+use crate::company::Company;
 use crate::error::{Error, Result};
 use crate::figure::Baked;
 use crate::format::{MotionFormat, Reason};
@@ -64,18 +66,19 @@ pub(crate) fn prop(puppet_of: &Puppet<'_>) -> Baked {
     }
 }
 
-pub(crate) fn camera(motion: &CameraMotion) -> Result<Baked> {
+pub(crate) fn camera(motion: &CameraMotion, company: &Company<'_>, frames: usize) -> Result<Baked> {
     if motion.is_empty() {
         return Err(Error::NoMotion);
     }
+    let (cameras, warnings) = camera::vmd_keys(motion, company, frames);
     let motion = Vmd {
         model: CAMERA_MOTION.to_owned(),
-        cameras: motion.keys().to_vec(),
+        cameras,
         ..Vmd::default()
     };
     Ok(Baked {
         model: holding(motion),
-        warnings: Vec::new(),
+        warnings,
     })
 }
 

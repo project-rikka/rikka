@@ -21,6 +21,7 @@ pub(crate) struct Scene {
     pub take: Arc<Take>,
     pub motion_bake: Option<Arc<MotionBake>>,
     pub lens: Lens,
+    pub world: Lens,
     pub shown: Worlds,
     pub frame: u32,
     pub pose_sample: PoseSample,

@@ -81,6 +81,9 @@ impl Names {
                 .map(animator_ui::prop_setting_label)
                 .collect(),
             anchor: animator_ui::anchor_label(),
+            outside_parents: animator_ui::outside_parent_label(),
+            root: animator_ui::root_label(),
+            follow: animator_ui::follow_label(),
             automation: tr!("animator.track.automation"),
             sounds: animator_sound::SoundSetting::ALL
                 .iter()

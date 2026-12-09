@@ -3,7 +3,7 @@ use std::sync::Arc;
 use animator_body::Panel;
 use animator_fluid::{EmitterSection, EmitterSetting, Pour};
 use animator_look::{LookGroup, Target};
-use animator_motion::{Part, Tag};
+use animator_motion::{FollowKey, ParentSubject, Part, Tag};
 
 use crate::holding::HoldRow;
 use crate::keys::{self, Tally};
@@ -20,6 +20,8 @@ pub enum Lane {
     Prop(animator_prop::PropSetting),
     Anchor,
     Sound(animator_sound::SoundSetting),
+    OutsideParent(ParentSubject),
+    Follow,
 }
 
 impl Lane {
@@ -27,6 +29,8 @@ impl Lane {
     pub fn name(&self) -> &str {
         match self {
             Self::Bone(name) | Self::Morph(name) => name,
+            Self::OutsideParent(subject) => subject.name(),
+            Self::Follow => FollowKey::TRACK,
             Self::Camera => "",
             Self::Part(part) => part.name(),
             Self::Look(target) => target.parameter(),
@@ -57,6 +61,8 @@ pub enum GroupKind {
     Wind,
     Prop,
     Sound,
+    OutsideParents,
+    Follow,
 }
 
 impl GroupKind {
@@ -64,7 +70,12 @@ impl GroupKind {
     pub fn stays_open(&self) -> bool {
         matches!(
             self,
-            Self::Parts | Self::Fluid(_) | Self::Wind | Self::Prop | Self::Sound
+            Self::Parts
+                | Self::Fluid(_)
+                | Self::Wind
+                | Self::Prop
+                | Self::Sound
+                | Self::OutsideParents
         )
     }
 }
