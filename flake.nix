@@ -11,6 +11,8 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    nixpkgs-gecko.url = "github:NixOS/nixpkgs/nixos-unstable";
+
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -21,6 +23,7 @@
     {
       self,
       nixpkgs,
+      nixpkgs-gecko,
       rust-overlay,
     }:
     let
@@ -31,7 +34,10 @@
         overlays = [ self.overlays.default ];
       };
 
-      bazel = pkgs.callPackage ./nix/bazel.nix { env = pkgs.callPackage ./nix/env.nix { }; };
+      bazel = pkgs.callPackage ./nix/bazel.nix {
+        env = pkgs.callPackage ./nix/env.nix { };
+        geckoPkgs = import nixpkgs-gecko { inherit system; };
+      };
 
       distribution = import ./nix/dist { inherit nixpkgs system self; };
     in

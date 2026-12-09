@@ -2,7 +2,6 @@
   callPackage,
   lib,
   stdenv,
-  glibc,
   buildEnv,
   dockerTools,
   writeText,
@@ -23,7 +22,9 @@
   rikka-fonts-conf,
   shared-mime-info,
   cacert,
+  patchelfUnstable,
   env,
+  geckoPkgs,
 }:
 
 let
@@ -64,7 +65,7 @@ let
 
   geckoTools = buildEnv {
     name = "rikka-bazel-gecko-tools";
-    paths = [
+    paths = with geckoPkgs; [
       bashNonInteractive
       coreutils
       stdenv.cc.cc.lib
@@ -184,12 +185,15 @@ let
 
   minecraft = writeText "rikka-bazel-minecraft.json" (builtins.toJSON minecraftDescription);
 
-  gecko = callPackage ./gecko-toolchain.nix { };
+  gecko = geckoPkgs.callPackage ./gecko-toolchain.nix { };
+
+  geckoRuntime = callPackage ./gecko-runtime.nix { };
 
   graphicsDescription = {
     inherit (env.shipped) mesa;
     lavapipe = "${env.shipped.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
-    gecko_runtime = "${gecko.runtime}";
+    gecko_runtime = "${geckoRuntime.json}";
+    patchelf = lib.getExe patchelfUnstable;
   };
 
   graphics = writeText "rikka-bazel-graphics.json" (builtins.toJSON graphicsDescription);
@@ -251,7 +255,7 @@ let
     environment = [ "RIKKA_BAZEL_GECKO=${gecko}" ];
     root = ''
       mkdir -p lib64
-      ln -s ${glibc}/lib/ld-linux-x86-64.so.2 lib64/ld-linux-x86-64.so.2
+      ln -s ${geckoPkgs.glibc}/lib/ld-linux-x86-64.so.2 lib64/ld-linux-x86-64.so.2
     '';
   };
   reference = image: "${registry}:${image.imageTag}";
@@ -278,7 +282,10 @@ in
       rust_analyzer = "${env.analyzerToolchain}";
       inherit (env.shipped) hrtf;
       gecko_toolchain = "${gecko}";
-      gecko_runtime_environment = gecko.runtimeEnvironment;
+      gecko_python = gecko.python;
+      gecko_interpreter = geckoRuntime.description.interpreter;
+      gecko_runpath = geckoRuntime.description.runpath;
+      gecko_runtime_environment = geckoRuntime.description.environment;
       image = reference image;
       cross_image = reference crossImage;
       languages_image = reference languagesImage;
@@ -304,5 +311,5 @@ in
     analyzer = env.analyzerToolchain;
   };
 
-  shipped = lib.mapAttrs pointer (env.shipped // { gecko-runtime = gecko.runtime; });
+  shipped = lib.mapAttrs pointer (env.shipped // { gecko-runtime = geckoRuntime.json; });
 }

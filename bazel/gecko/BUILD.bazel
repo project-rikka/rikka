@@ -1,1 +1,5 @@
-exports_files(["defs.bzl"])
+exports_files([
+    "build.py",
+    "defs.bzl",
+    "session.sh",
+])

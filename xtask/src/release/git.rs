@@ -31,7 +31,7 @@ impl<'a> Git<'a> {
         if !self.output(&["status", "--porcelain"])?.trim().is_empty() {
             bail!("the checkout has uncommitted changes; commit and push them before releasing");
         }
-        self.run(&["fetch", "--quiet", REMOTE])?;
+        self.run(&["fetch", "--quiet", REMOTE, BRANCH])?;
         let head = self.output(&["rev-parse", "HEAD"])?;
         let upstream = self.output(&["rev-parse", &format!("{REMOTE}/{BRANCH}")])?;
         if head.trim() != upstream.trim() {
@@ -83,6 +83,26 @@ impl<'a> Git<'a> {
             tag,
             commit,
         ])
+    }
+
+    /// Writes the tag and the commit it names into a bundle that needs only the current HEAD.
+    pub(super) fn bundle(&self, tag: &str, bundle: &Path) -> Result<()> {
+        host::create_parent(bundle)?;
+        host::run(
+            self.command()?
+                .args(["bundle", "create", "--quiet"])
+                .arg(bundle)
+                .args([&format!("refs/tags/{tag}"), "^HEAD"]),
+        )
+    }
+
+    pub(super) fn import(&self, bundle: &Path) -> Result<()> {
+        host::run(
+            self.command()?
+                .args(["fetch", "--quiet"])
+                .arg(bundle)
+                .arg("refs/tags/*:refs/tags/*"),
+        )
     }
 
     pub(super) fn push_release(&self, commit: &str, tag: &str) -> Result<()> {

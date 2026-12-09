@@ -4,7 +4,7 @@ use anyhow::Result;
 use clap::{ArgGroup, Args, Parser, Subcommand};
 
 use crate::bazel::Profile;
-use crate::release::{Bump, Version};
+use crate::release::{Bump, Stage, Version};
 
 mod bazel;
 mod committed;
@@ -47,12 +47,30 @@ enum Task {
     )]
     Dist(DistTask),
     #[command(
-        about = "release a new version: push its packages to the rikka Cachix cache, commit and \
-                 tag it on main and publish its Windows ZIPs and Rikka Client as a GitHub \
-                 release (needs CACHIX_AUTH_TOKEN in .env and write access to \
-                 project-rikka/rikka)"
+        about = "release a new version of the tip of main on GitHub Actions: push its packages \
+                 to the rikka Cachix cache, commit and tag it on main and publish its Windows \
+                 ZIPs, Rikka Client and the RikkaOS ISO as a GitHub release (needs gh signed in \
+                 with write access to project-rikka/rikka)"
     )]
-    Release(BumpArgs),
+    Release {
+        #[command(flatten)]
+        bump: BumpArgs,
+        #[arg(
+            long,
+            help = "build and check everything, but push, pin and publish nothing"
+        )]
+        dry_run: bool,
+    },
+    #[command(hide = true, about = "run one stage of the release workflow")]
+    ReleaseStage {
+        stage: Stage,
+        #[arg(long, help = "patch, minor, major or MAJOR.MINOR.PATCH")]
+        bump: Option<Bump>,
+        #[arg(long, help = "folder the stages hand their files over in")]
+        work: PathBuf,
+        #[arg(long, help = "push, pin and publish nothing")]
+        dry_run: bool,
+    },
     #[command(
         about = "edit the Gecko engine's patches in a Firefox tree and follow Firefox releases"
     )]
@@ -260,7 +278,19 @@ fn main() -> Result<()> {
             &bazel::invoked_at(&out)?,
         )
         .map(drop),
-        Task::Release(bump) => release::release(&workspace, &bump.bump()?),
+        Task::Release { bump, dry_run } => release::release(&workspace, &bump.bump()?, dry_run),
+        Task::ReleaseStage {
+            stage,
+            bump,
+            work,
+            dry_run,
+        } => release::stage(
+            &workspace,
+            stage,
+            bump.as_ref(),
+            &bazel::invoked_at(&work)?,
+            dry_run,
+        ),
         Task::Gecko(GeckoArgs { work, task }) => {
             let work = work.map(|work| bazel::invoked_at(&work)).transpose()?;
             let engine = gecko::Engine::new(&workspace, work);

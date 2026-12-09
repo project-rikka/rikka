@@ -61,13 +61,13 @@ jobs:
           fi
 
           git switch -c "$BRANCH"
-          git add -A engine/gecko
+          git add -A engine/gecko flake.lock
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "Follow Firefox $VERSION"
           git push -q origin "$BRANCH"
 
           body="$RUNNER_TEMP/body.md"
-          echo "Moves the Gecko engine onto Firefox $VERSION, carrying \`engine/gecko/patches\` over with a three-way merge; only patches whose change no longer applies as written are rewritten. Check it with \`bazel build //engine/gecko\` before merging." > "$body"
+          echo "Moves the Gecko engine onto Firefox $VERSION, carrying \`engine/gecko/patches\` over with a three-way merge; only patches whose change no longer applies as written are rewritten. The Gecko toolchain's \`nixpkgs-gecko\` moves to the session's nixpkgs with it. Check it with \`bazel build //engine/gecko\` before merging." > "$body"
           if (( UNRESOLVED )); then
             {
               echo

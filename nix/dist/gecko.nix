@@ -1,52 +1,18 @@
 {
   lib,
   stdenv,
-  addDriverRunpath,
+  callPackage,
   autoPatchelfHook,
   patchelfUnstable,
   wrapGAppsHook3,
   adwaita-icon-theme,
-  alsa-lib,
-  atk,
-  cairo,
-  dbus,
-  callPackage,
-  fontconfig,
-  freetype,
-  gdk-pixbuf,
-  glib,
-  gtk3,
-  harfbuzz,
-  libdrm,
-  libgbm,
-  libglvnd,
-  libice,
-  libkrb5,
-  libpulseaudio,
-  libsecret,
-  libsm,
-  libva,
-  libx11,
-  libxcb,
-  libxcomposite,
-  libxcursor,
-  libxdamage,
-  libxext,
-  libxfixes,
-  libxi,
-  libxrandr,
-  libxrender,
-  libxscrnsaver,
-  onnxruntime,
-  pango,
-  pipewire,
-  systemdLibs,
-  vulkan-loader,
-  zlib,
   id,
   src,
 }:
 
+let
+  runtime = callPackage ../gecko-runtime.nix { };
+in
 stdenv.mkDerivation {
   pname = "rikka-${id}";
   version = "0";
@@ -58,53 +24,12 @@ stdenv.mkDerivation {
     wrapGAppsHook3
   ];
 
-  buildInputs = [
-    adwaita-icon-theme
-    alsa-lib
-    atk
-    cairo
-    dbus
-    fontconfig
-    freetype
-    gdk-pixbuf
-    glib
-    gtk3
-    harfbuzz
-    libx11
-    libxcb
-    libxcomposite
-    libxcursor
-    libxdamage
-    libxext
-    libxfixes
-    libxi
-    libxrandr
-    libxrender
-    onnxruntime.protobuf
-    pango
-    stdenv.cc.cc.lib
-    zlib
-  ];
+  buildInputs = [ adwaita-icon-theme ] ++ runtime.linked;
 
   appendRunpaths = [
-    "${addDriverRunpath.driverLink}/lib"
+    runtime.driverLibraries
   ]
-  ++ map (package: "${lib.getLib package}/lib") [
-    (callPackage ../packages/ffmpeg.nix { })
-    libdrm
-    libgbm
-    libglvnd
-    libice
-    libkrb5
-    libpulseaudio
-    libsecret
-    libsm
-    libva
-    libxscrnsaver
-    pipewire
-    systemdLibs
-    vulkan-loader
-  ];
+  ++ map (package: "${lib.getLib package}/lib") runtime.dlopened;
 
   patchelfFlags = [ "--no-clobber-old-sections" ];
 

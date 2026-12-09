@@ -5,7 +5,6 @@
   pkgsCross,
   overrideCC,
   runCommand,
-  addDriverRunpath,
   jq,
   rustc,
   cargo,
@@ -48,26 +47,7 @@
   pango,
   xorgproto,
   zlib,
-  callPackage,
-  libgbm,
-  libglvnd,
-  libice,
-  libsecret,
-  libsm,
-  libva,
-  libxscrnsaver,
-  pipewire,
-  systemdLibs,
-  vulkan-loader,
-  adwaita-icon-theme,
-  dconf,
-  gdk-pixbuf,
-  gsettings-desktop-schemas,
-  hicolor-icon-theme,
-  librsvg,
-  shared-mime-info,
   gccForLibs,
-  writeText,
 }:
 
 let
@@ -96,25 +76,6 @@ let
       ln -s "$library" "$out/lib/wasm32-wasip1"
     done
   '';
-
-  dlopened = [
-    (callPackage ./packages/ffmpeg.nix { })
-    libdrm
-    libgbm
-    libglvnd
-    libice
-    libkrb5
-    libpulseaudio
-    libsecret
-    libsm
-    libva
-    libxscrnsaver
-    pipewire
-    systemdLibs
-    vulkan-loader
-  ];
-
-  schemas = package: "${package}/share/gsettings-schemas/${package.name}";
 
   interpreter = "/lib64/ld-linux-x86-64.so.2";
 
@@ -146,44 +107,17 @@ let
     zlib
   ];
 
-  runtimeEnvironment = {
-    prefix = {
-      XDG_DATA_DIRS = lib.concatStringsSep ":" [
-        (schemas gsettings-desktop-schemas)
-        (schemas gtk3)
-        "${adwaita-icon-theme}/share"
-        "${hicolor-icon-theme}/share"
-        "${shared-mime-info}/share"
-      ];
-      GIO_EXTRA_MODULES = "${dconf.lib}/lib/gio/modules";
-    };
-    set = {
-      GDK_PIXBUF_MODULE_FILE = "${librsvg}/${gdk-pixbuf.binaryDir}/loaders.cache";
-    };
-  };
-
   description = {
     libclang = "${lib.getLib llvmPackagesBuildBuild.libclang}/lib";
     wasi_sysroot = "${wasiSysroot}";
-    linkage = {
-      session = {
-        LDFLAGS = "-Wl,-rpath,${
-          lib.concatStringsSep ":" [
-            (lib.makeLibraryPath dlopened)
-            "${addDriverRunpath.driverLink}/lib"
-          ]
-        }";
-      };
-      portable = {
-        LDFLAGS = "-Wl,--dynamic-linker=${interpreter}";
-        "NIX_DONT_SET_RPATH_${stdenv.cc.suffixSalt}" = "1";
-        LD_LIBRARY_PATH = lib.makeLibraryPath [
-          gccForLibs.lib
-          gccForLibs.libgcc
-        ];
-      };
+    linking = {
+      LDFLAGS = "-Wl,--dynamic-linker=${interpreter}";
+      "NIX_DONT_SET_RPATH_${stdenv.cc.suffixSalt}" = "1";
+      LD_LIBRARY_PATH = lib.makeLibraryPath [
+        gccForLibs.lib
+        gccForLibs.libgcc
+      ];
     };
-    runtime_environment = runtimeEnvironment;
   };
 
   captured = lib.concatStringsSep "|" [
@@ -242,21 +176,7 @@ stdenv.mkDerivation {
 
   buildInputs = linked;
 
-  passthru.runtimeEnvironment = runtimeEnvironment;
-
-  passthru.runtime = writeText "rikka-gecko-runtime.json" (
-    builtins.toJSON {
-      library_path = lib.makeLibraryPath (
-        map lib.getLib linked
-        ++ lib.remove pipewire dlopened
-        ++ [
-          gccForLibs.lib
-          gccForLibs.libgcc
-        ]
-      );
-      environment = runtimeEnvironment;
-    }
-  );
+  passthru.python = lib.getExe python3;
 
   hardeningDisable = [ "format" ];
 
@@ -280,17 +200,20 @@ stdenv.mkDerivation {
     ${lib.getExe jq} -n \
       --slurpfile description "$descriptionPath" \
       --arg captured '^(${captured})$' \
-      '$description[0] + {
-        environment: (
-          env
-          | with_entries(select(.key | test($captured)))
-          | with_entries(
-              if (.key | startswith("NIX_CFLAGS_COMPILE"))
-              then .value |= (split(" ") | map(select(startswith("-frandom-seed=") | not)) | join(" "))
-              else .
-              end
-            )
-        )
-      }' > "$out"
+      '$description[0] as $toolchain
+      | $toolchain + {
+          environment: (
+            env
+            | with_entries(select(.key | test($captured)))
+            | with_entries(
+                if (.key | startswith("NIX_CFLAGS_COMPILE"))
+                then .value |= (split(" ") | map(select(startswith("-frandom-seed=") | not)) | join(" "))
+                else .
+                end
+              )
+            | . + $toolchain.linking
+          )
+        }
+      | del(.linking)' > "$out"
   '';
 }
