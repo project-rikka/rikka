@@ -7,11 +7,11 @@ use std::time::Duration;
 use ade_tools::ToolboxBuilder;
 use futures_util::Stream;
 use rikka_agent::{Function, ToolKitSet};
+use rikka_mcp::Contents;
 use rikka_watch::{Event, Reach};
 use tokio::sync::{mpsc, watch};
 
 use crate::catalog::Catalog;
-use crate::contents::Contents;
 use crate::error::{Error, Result};
 use crate::mcp::Mcp;
 use crate::place::Place;

@@ -2,12 +2,11 @@ use std::fmt::Write as _;
 
 use rikka_agent::{Function, Reply};
 use rikka_llm::{Tool, Value};
+use rikka_mcp::{Body, Contents, contents_reply};
 use serde::Deserialize;
 
-use crate::contents::{Body, Contents};
 use crate::docs::docs;
 use crate::hub::Hub;
-use crate::said::Said;
 use crate::server_status::ServerStatus;
 
 const ACTIONS: [&str; 2] = ["list", "read"];
@@ -185,9 +184,8 @@ fn read(contents: Vec<Contents>, most: usize) -> Reply {
     if contents.is_empty() {
         return Reply::new("the resource is empty");
     }
-    let mut said = Said::default();
     let mut room = most;
-    for contents in contents {
+    contents_reply(contents.into_iter().map(|contents| {
         let shortened = match contents.body() {
             Body::Text(text) => {
                 let (kept, cut) = bounded(text, room);
@@ -196,12 +194,11 @@ fn read(contents: Vec<Contents>, most: usize) -> Reply {
             }
             Body::Bytes(_) => None,
         };
-        said.add_contents(match shortened {
+        match shortened {
             Some(text) => contents.with_text(text),
             None => contents,
-        });
-    }
-    said.into_reply()
+        }
+    }))
 }
 
 fn bounded(text: &str, room: usize) -> (&str, usize) {

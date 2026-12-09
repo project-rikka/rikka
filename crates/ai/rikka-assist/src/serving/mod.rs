@@ -1,16 +1,16 @@
 mod host;
 mod seats;
-mod service;
+mod tools;
 
 use rikka_sync::{Mutex, MutexGuard};
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, Weak};
 
-use rikka_seam::Publisher;
 use rikka_tool::Function;
+use tokio::sync::watch;
 
+use crate::catalog::unwindowed;
 use crate::error::{Error, Result};
 use crate::offering::Offering;
-use crate::protocol::CHANGED;
 use host::Host;
 use seats::Seats;
 
@@ -26,7 +26,7 @@ struct Registration {
 pub(crate) struct Shared {
     offering: Offering,
     seats: Mutex<Seats>,
-    publisher: OnceLock<Publisher>,
+    changes: watch::Sender<()>,
 }
 
 #[must_use = "a window is offered only while its seat is held"]
@@ -43,7 +43,7 @@ impl ToolRegistration {
         functions: Vec<Function>,
     ) -> Result<ToolRegistration> {
         for function in &functions {
-            service::unwindowed(function)?;
+            unwindowed(function)?;
         }
         let registration = Registration::register(offering)?;
         let title = title.into();
@@ -89,7 +89,7 @@ impl Registration {
         let shared = Arc::new(Shared {
             offering,
             seats: Mutex::new(Seats::default()),
-            publisher: OnceLock::new(),
+            changes: watch::channel(()).0,
         });
         let registry = Arc::new(Registration {
             _host: Host::start(Arc::clone(&shared))?,
@@ -109,8 +109,8 @@ impl Shared {
         self.seats.lock()
     }
 
-    pub(crate) fn publish_with(&self, publisher: Publisher) {
-        let _ = self.publisher.set(publisher);
+    pub(crate) fn changes(&self) -> watch::Receiver<()> {
+        self.changes.subscribe()
     }
 
     fn reseat<T>(&self, change: impl FnOnce(&mut Seats) -> T) -> T {
@@ -118,13 +118,10 @@ impl Shared {
             let mut seats = self.seats();
             let before = seats.fronted();
             let changed = change(&mut seats);
-            (changed, !seats.fronts(&before))
+            (changed, !seats.fronts(before.as_ref()))
         };
-        if moved
-            && let Some(publisher) = self.publisher.get()
-            && let Err(error) = publisher.emit(CHANGED, &())
-        {
-            tracing::debug!("failed to announce tool changes: {error}");
+        if moved {
+            self.changes.send_replace(());
         }
         changed
     }

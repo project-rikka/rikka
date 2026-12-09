@@ -16,6 +16,7 @@ pub(crate) enum Command {
     SaveSceneAs,
     CollectScene,
     ExportMotion,
+    ConnectAssistants,
     Add,
     AddStage,
     AddAccessory,
@@ -166,6 +167,9 @@ impl Command {
             Self::SaveSceneAs => animator.save_scene_as(),
             Self::CollectScene => animator.collect_scene(),
             Self::ExportMotion => animator.open_motion_export(),
+            Self::ConnectAssistants => {
+                rikka_assist_connect::open(animator_assistant::KIT.name(), tr!("animator.title"))
+            }
             Self::Add => animator.add(),
             Self::AddStage => animator.choose_stage(),
             Self::AddAccessory => animator.choose_accessories(),
@@ -256,6 +260,7 @@ impl Command {
             | Self::AddAccessory
             | Self::AddLiquid
             | Self::Close
+            | Self::ConnectAssistants
             | Self::Repeat
             | Self::ZoomIn
             | Self::ZoomOut

@@ -1,4 +1,4 @@
-use rikka_assist::KitTool;
+use rikka_assist::{Effect, KitTool};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Tool {
@@ -29,111 +29,133 @@ pub(crate) enum Tool {
 pub(crate) static TOOLS: [KitTool; 22] = [
     KitTool {
         stem: "scene",
+        effect: Effect::ReadOnly,
         document: include_str!("../../../prompts/tools/scene.md"),
         gist: &[],
     },
     KitTool {
         stem: "figure",
+        effect: Effect::ReadOnly,
         document: include_str!("../../../prompts/tools/figure.md"),
         gist: &["figure"],
     },
     KitTool {
         stem: "pose",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/pose.md"),
         gist: &["figure"],
     },
     KitTool {
         stem: "look",
+        effect: Effect::ReadOnly,
         document: include_str!("../../../prompts/tools/look.md"),
         gist: &["graph", "figure"],
     },
     KitTool {
         stem: "nodes",
+        effect: Effect::ReadOnly,
         document: include_str!("../../../prompts/tools/nodes.md"),
         gist: &["graph", "search"],
     },
     KitTool {
         stem: "edit_graph",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/edit_graph.md"),
         gist: &["graph", "edits[]"],
     },
     KitTool {
         stem: "materials",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/materials.md"),
         gist: &["add[].name", "assign[].figure"],
     },
     KitTool {
         stem: "look_keys",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/look_keys.md"),
         gist: &["set[].frame", "remove[]"],
     },
     KitTool {
         stem: "reset_look",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/reset_look.md"),
         gist: &["world", "composite"],
     },
     KitTool {
         stem: "camera",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/camera.md"),
         gist: &["keys[].frame"],
     },
     KitTool {
         stem: "keys",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/keys.md"),
         gist: &["action", "subject"],
     },
     KitTool {
         stem: "timeline",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/timeline.md"),
         gist: &["frame"],
     },
     KitTool {
         stem: "render",
+        effect: Effect::ReadOnly,
         document: include_str!("../../../prompts/tools/render.md"),
         gist: &["frames[]"],
     },
     KitTool {
         stem: "cloth",
+        effect: Effect::ReadOnly,
         document: include_str!("../../../prompts/tools/cloth.md"),
         gist: &["figure"],
     },
     KitTool {
         stem: "set_cloth",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/set_cloth.md"),
         gist: &["figure", "pieces[].piece"],
     },
     KitTool {
         stem: "wind",
+        effect: Effect::ReadOnly,
         document: include_str!("../../../prompts/tools/wind.md"),
         gist: &[],
     },
     KitTool {
         stem: "set_wind",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/set_wind.md"),
         gist: &["keys[].frame"],
     },
     KitTool {
         stem: "sound",
+        effect: Effect::ReadOnly,
         document: include_str!("../../../prompts/tools/sound.md"),
         gist: &[],
     },
     KitTool {
         stem: "set_sound",
+        effect: Effect::Additive,
         document: include_str!("../../../prompts/tools/set_sound.md"),
         gist: &["edits[].op"],
     },
     KitTool {
         stem: "save_scene",
+        effect: Effect::Destructive,
         document: include_str!("../../../prompts/tools/save_scene.md"),
         gist: &["path"],
     },
     KitTool {
         stem: "open_scene",
+        effect: Effect::Destructive,
         document: include_str!("../../../prompts/tools/open_scene.md"),
         gist: &["path"],
     },
     KitTool {
         stem: "export_motion",
+        effect: Effect::Destructive,
         document: include_str!("../../../prompts/tools/export_motion.md"),
         gist: &["subject", "format"],
     },

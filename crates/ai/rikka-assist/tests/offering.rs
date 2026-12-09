@@ -1,12 +1,49 @@
 use std::path::Path;
+use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use rikka_assist::{Apps, Offering, ToolRegistration};
+use rikka_assist::{Apps, Effect, Kit, KitTool, Offering, Prepared, ToolRegistration};
+use rikka_mcp::protocol::{Implementation, Tool as Offered};
+use rikka_mcp::{Client, StreamLink};
 use rikka_tool::{Function, Tool, ToolKit, ToolKitSet, Value, json};
+use tokio::process::Command;
 
 const PATIENCE: Duration = Duration::from_secs(10);
+
+const RELAY_CHILD: &str = "RIKKA_ASSIST_RELAY_CHILD";
+
+const RELAY_CHILD_TEST: &str = "offering::relay_child_serves_stdio";
+
+const TITLE: &str = "アニメート";
+
+const POSE: &str =
+    "+++\nname = \"Pose\"\n\n[params]\nfigure = \"Whom to pose\"\n+++\n\nKeys a pose.";
+
+static TOOLS: [KitTool; 1] = [KitTool {
+    stem: "pose",
+    document: POSE,
+    gist: &["figure"],
+    effect: Effect::Additive,
+}];
+
+static KIT: Kit = Kit::new("Animate")
+    .about("Character animation")
+    .instructions("Read the scene first.")
+    .tools(&TOOLS)
+    .declarations(declarations);
+
+fn declarations(prepared: &Prepared) -> rikka_assist::Result<Vec<Tool>> {
+    let pose = prepared.tool(0);
+    let facts = prepared.facts();
+    let declared = Tool::new(pose.name())
+        .description(pose.body(facts)?)
+        .string("figure", pose.param("figure", facts)?)
+        .build()
+        .expect("tool should be valid");
+    Ok(vec![declared])
+}
 
 fn posing(window: &'static str) -> Function {
     let tool = Tool::new("Pose")
@@ -96,25 +133,22 @@ fn session(folder: &Path) {
     }
 }
 
+fn animate() -> Offering {
+    KIT.offering(TITLE).expect("the kit should prepare")
+}
+
 #[test]
 fn app_tools_target_last_used_window() {
     let folder = tempfile::tempdir().expect("session dir should be created");
     session(folder.path());
     let working = tokio::runtime::Runtime::new().expect("tokio runtime should build");
 
-    let apps = Apps::watch_dir(&folder.path().join("assist"));
+    let apps = Apps::watch();
     let connection = apps.connection();
     connection.set_kits(["animate"]);
     let shelf = connection.shelf().clone();
     let unconnected = apps.connection();
-    let offering = || {
-        Offering::new("Animate")
-            .expect("kit name should be valid")
-            .with_title("アニメート")
-            .with_description("Character animation")
-            .with_instructions("Read the scene first.")
-            .gist("Pose", ["figure"])
-    };
+    let offering = animate;
     let stopped = Arc::new(AtomicBool::new(false));
 
     let dance = ToolRegistration::register(
@@ -178,10 +212,13 @@ fn app_tools_target_last_used_window() {
         ),
         "- Dance\n- Walk"
     );
-    let elsewhere = working
-        .block_on(pose.call(json!({ "figure": "Rin", "window": "Sing" })))
-        .expect("call should succeed");
-    assert!(elsewhere.is_failed());
+    let elsewhere = working.block_on(pose.call(json!({ "figure": "Rin", "window": "Sing" })));
+    assert!(
+        elsewhere
+            .as_ref()
+            .is_err_and(|reason| reason.contains("no window \"Sing\"")),
+        "{elsewhere:?}"
+    );
 
     let running = apps.running();
     assert_eq!(running.len(), 1);
@@ -240,4 +277,84 @@ fn app_tools_target_last_used_window() {
         .flatten()
         .count();
     assert_eq!(left, 0, "the app's socket goes with its last window");
+}
+
+#[test]
+fn relay_child_serves_stdio() {
+    if std::env::var_os(RELAY_CHILD).is_some() {
+        KIT.relay(TITLE).expect("the relay should serve");
+    }
+}
+
+#[test]
+fn relay_lists_declarations_and_forwards_calls() {
+    let folder = tempfile::tempdir().expect("session dir should be created");
+    session(folder.path());
+    let working = tokio::runtime::Runtime::new().expect("tokio runtime should build");
+
+    let program = std::env::current_exe().expect("the test binary should be found");
+    let (client, _child) = working.block_on(async {
+        let mut child = Command::new(program)
+            .args([RELAY_CHILD_TEST, "--exact", "--quiet", "--nocapture"])
+            .env(RELAY_CHILD, "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("the relay should start");
+        let input = child.stdin.take().expect("the relay should take input");
+        let output = child.stdout.take().expect("the relay should give output");
+        let (link, arrivals) = StreamLink::new(output, input);
+        let (client, _notes) = Client::open(link, arrivals, Implementation::new("tester", "1.0"));
+        (client, child)
+    });
+
+    let tools: Vec<Offered> = working.block_on(async {
+        let greeting = client
+            .negotiate(PATIENCE)
+            .await
+            .expect("the relay should be discovered");
+        assert_eq!(
+            greeting.server_info.map(|info| info.named().to_owned()),
+            Some(String::from("アニメート"))
+        );
+        assert_eq!(
+            greeting.instructions.as_deref(),
+            Some("Read the scene first.")
+        );
+        client.list_all().await.expect("tools should be listed")
+    });
+    let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
+    assert_eq!(names, ["Animate_Pose", "Animate_Windows"]);
+    let pose = &tools[0];
+    assert_eq!(pose.title.as_deref(), Some("Pose"));
+    assert!(pose.input_schema["properties"]["window"].is_object());
+    let hints = pose
+        .annotations
+        .clone()
+        .expect("the effect should be declared");
+    assert_eq!(
+        (
+            hints.read_only_hint,
+            hints.destructive_hint,
+            hints.open_world_hint
+        ),
+        (Some(false), Some(false), Some(false))
+    );
+    assert_eq!(
+        pose.meta.as_ref().map(|meta| meta["sh.rikka/gist"].clone()),
+        Some(json!(["figure"]))
+    );
+
+    let _dance = ToolRegistration::register(animate(), "Dance", vec![posing("dance")])
+        .expect("tools should be offered");
+    let posed = working.block_on(async {
+        client
+            .call_tool("Animate_Pose", json!({ "figure": "Miku" }))
+            .await
+            .expect("the call should reach the app")
+            .into_reply()
+            .expect("the call should succeed")
+    });
+    assert_eq!(posed.text(), "dance posed Miku, window given: false");
 }

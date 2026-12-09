@@ -1,8 +1,8 @@
-mod connection;
 mod event_stream;
 mod http_link;
-mod link;
+mod param_headers;
 mod stdio_link;
 
-pub(crate) use connection::{Connection, Failure, Notification, WeakConnection};
-pub(crate) use link::{Link, LinkError};
+pub(crate) use http_link::{HttpError, HttpLink};
+pub(crate) use param_headers::ParamHeaders;
+pub(crate) use stdio_link::StdioLink;

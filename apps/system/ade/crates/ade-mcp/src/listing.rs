@@ -2,10 +2,12 @@ use rikka_sync::Mutex;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::client::{Connection, Failure};
+use rikka_mcp::protocol::{self, ServerCapabilities};
+use rikka_mcp::{Client, Failure};
+
+use crate::client::ParamHeaders;
 use crate::declaration::{Declared, declared};
 use crate::prompt::{self, Prompt};
-use crate::protocol::{self, ServerCapabilities};
 use crate::resource::{self, Resource, ResourceTemplate};
 
 const LISTING: Duration = Duration::from_secs(60);
@@ -27,14 +29,16 @@ pub(crate) struct Lister {
     server: String,
     label: String,
     listed: Listed,
+    headers: Option<ParamHeaders>,
 }
 
 impl Lister {
-    pub(crate) fn new(server: &str, label: &str) -> Lister {
+    pub(crate) fn new(server: &str, label: &str, headers: Option<ParamHeaders>) -> Lister {
         Lister {
             server: server.to_owned(),
             label: label.to_owned(),
             listed: Listed::default(),
+            headers,
         }
     }
 
@@ -52,27 +56,27 @@ impl Lister {
 
     pub(crate) async fn everything(
         &self,
-        connection: &Connection,
+        client: &Client,
         offers: &ServerCapabilities,
     ) -> Result<(), String> {
         let (tools, prompts, resources) = tokio::join!(
             async {
                 if offers.offers_tools() {
-                    self.tools(connection).await
+                    self.tools(client).await
                 } else {
                     Ok(0)
                 }
             },
             async {
                 if offers.offers_prompts() {
-                    self.prompts(connection).await
+                    self.prompts(client).await
                 } else {
                     Ok(0)
                 }
             },
             async {
                 if offers.offers_resources() {
-                    self.resources(connection).await
+                    self.resources(client).await
                 } else {
                     Ok(0)
                 }
@@ -91,28 +95,32 @@ impl Lister {
         Ok(())
     }
 
-    pub(crate) async fn tools(&self, connection: &Connection) -> Result<usize, String> {
-        let tools = bounded("tools", connection.list_all::<protocol::Tool>()).await?;
+    pub(crate) async fn tools(&self, client: &Client) -> Result<usize, String> {
+        let tools = bounded("tools", client.list_all::<protocol::Tool>()).await?;
+        let tools = match &self.headers {
+            Some(headers) => headers.declare(&self.label, tools),
+            None => tools,
+        };
         let tools = declared(&self.label, tools);
         let count = tools.len();
         self.listed.lock().tools = Arc::from(tools);
         Ok(count)
     }
 
-    pub(crate) async fn prompts(&self, connection: &Connection) -> Result<usize, String> {
-        let prompts = bounded("prompts", connection.list_all::<protocol::Prompt>()).await?;
+    pub(crate) async fn prompts(&self, client: &Client) -> Result<usize, String> {
+        let prompts = bounded("prompts", client.list_all::<protocol::Prompt>()).await?;
         let prompts = prompt::listed(&self.server, &self.label, prompts);
         let count = prompts.len();
         self.listed.lock().prompts = Arc::from(prompts);
         Ok(count)
     }
 
-    pub(crate) async fn resources(&self, connection: &Connection) -> Result<usize, String> {
+    pub(crate) async fn resources(&self, client: &Client) -> Result<usize, String> {
         let (resources, templates) = tokio::join!(
-            bounded("resources", capped(connection, &self.label)),
+            bounded("resources", capped(client, &self.label)),
             bounded(
                 "resource templates",
-                connection.list_all::<protocol::ResourceTemplate>()
+                client.list_all::<protocol::ResourceTemplate>()
             ),
         );
         let resources = resource::listed(&self.server, &self.label, resources?);
@@ -134,13 +142,11 @@ impl Lister {
     }
 }
 
-async fn capped(connection: &Connection, label: &str) -> Result<Vec<protocol::Resource>, Failure> {
+async fn capped(client: &Client, label: &str) -> Result<Vec<protocol::Resource>, Failure> {
     let mut resources = Vec::new();
     let mut cursor = None;
     loop {
-        let page = connection
-            .page::<protocol::Resource>(cursor.as_deref())
-            .await?;
+        let page = client.page::<protocol::Resource>(cursor.as_deref()).await?;
         resources.extend(page.items);
         cursor = page.next_cursor;
         if resources.len() >= RESOURCES_KEPT {

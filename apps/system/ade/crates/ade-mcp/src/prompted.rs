@@ -1,6 +1,7 @@
-use crate::part::Part;
+use rikka_mcp::Part;
+use rikka_mcp::protocol::GetPromptResult;
+
 use crate::prompt::worded;
-use crate::protocol::GetPromptResult;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prompted {

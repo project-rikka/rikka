@@ -1,4 +1,6 @@
-use rikka_tool::{Function, Tool};
+use std::sync::Arc;
+
+use rikka_tool::Function;
 
 #[derive(Debug, Default)]
 pub(crate) struct Seats {
@@ -10,7 +12,7 @@ pub(crate) struct Seats {
 pub(crate) struct SeatEntry {
     id: u64,
     title: String,
-    functions: Vec<Function>,
+    functions: Arc<[Function]>,
 }
 
 impl SeatEntry {
@@ -36,7 +38,7 @@ impl Seats {
             SeatEntry {
                 id,
                 title,
-                functions,
+                functions: Arc::from(functions),
             },
         );
         id
@@ -63,18 +65,22 @@ impl Seats {
         self.seats.first()
     }
 
-    pub(crate) fn fronted(&self) -> Vec<Tool> {
-        self.first().map_or_else(Vec::new, |seat| {
-            seat.functions
-                .iter()
-                .map(|function| function.tool().clone())
-                .collect()
-        })
+    pub(crate) fn fronted(&self) -> Option<Arc<[Function]>> {
+        self.first().map(|seat| Arc::clone(&seat.functions))
     }
 
-    pub(crate) fn fronts(&self, tools: &[Tool]) -> bool {
-        let fronted = self.first().map_or(&[][..], |seat| &seat.functions[..]);
-        fronted.iter().map(Function::tool).eq(tools.iter())
+    pub(crate) fn fronts(&self, before: Option<&Arc<[Function]>>) -> bool {
+        match (self.first().map(|seat| &seat.functions), before) {
+            (None, None) => true,
+            (Some(now), Some(before)) => {
+                Arc::ptr_eq(now, before)
+                    || now
+                        .iter()
+                        .map(Function::tool)
+                        .eq(before.iter().map(Function::tool))
+            }
+            _ => false,
+        }
     }
 
     pub(crate) fn select(&self, name: Option<&str>) -> Result<&SeatEntry, String> {

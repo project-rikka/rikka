@@ -147,13 +147,13 @@ pub fn order(tool: &str, input: Value) -> std::result::Result<Order, String> {
     reading(known)(input)
 }
 
-pub(crate) fn declare(prepared: &Prepared, host: &Arc<dyn ToolHost>) -> Result<Vec<Function>> {
+pub(crate) fn declarations(prepared: &Prepared) -> Result<Vec<rikka_tool::Tool>> {
     let facts = prepared.facts();
     Tool::ALL
         .into_iter()
         .map(|tool| {
             let prompt = prepared.tool(tool as usize);
-            let declared = schema(
+            schema(
                 tool,
                 rikka_tool::Tool::new(prompt.name()).description(prompt.body(facts)?),
                 &ToolDescriber { prompt, facts },
@@ -162,10 +162,17 @@ pub(crate) fn declare(prepared: &Prepared, host: &Arc<dyn ToolHost>) -> Result<V
             .map_err(|source| Error::Declaration {
                 name: prompt.name().to_owned(),
                 source,
-            })?;
-            Ok(function(declared, reading(tool), Arc::clone(host)))
+            })
         })
         .collect()
+}
+
+pub(crate) fn declare(prepared: &Prepared, host: &Arc<dyn ToolHost>) -> Result<Vec<Function>> {
+    Ok(declarations(prepared)?
+        .into_iter()
+        .zip(Tool::ALL)
+        .map(|(declared, tool)| function(declared, reading(tool), Arc::clone(host)))
+        .collect())
 }
 
 fn function(tool: rikka_tool::Tool, reading: Reading, host: Arc<dyn ToolHost>) -> Function {

@@ -8,6 +8,7 @@ rikka_library(
     deps = [
         "//crates/ai/rikka-llm",
         "//crates/ai/rikka-llm-accounts",
+        "//crates/ai/rikka-mcp",
         "//apps/system/ade/crates/ade-mcp",
         "//apps/system/ade/crates/ade-thread",
         "//apps/system/ade/crates/ade-tools",

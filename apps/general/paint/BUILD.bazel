@@ -27,6 +27,7 @@ rikka_application(
         "//apps/general/paint/crates/paint-assistant",
         "//apps/general/paint/crates/paint-document",
         "//crates/ai/rikka-assist",
+        "//crates/ai/rikka-assist-connect",
         "//crates/ai/rikka-tool",
         "//crates/desktop/rikka-dialog",
         "//crates/desktop/rikka-open",

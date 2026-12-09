@@ -1,0 +1,25 @@
+[i18n]
+locale = "ja"
+name = "日本語"
+
+[assist-connect]
+menu = "AI アプリに接続…"
+title = "{app} を AI アプリに接続"
+summary = "ほかの AI アプリから {app} のツールを使えるようにします。{app} が閉じていても、必要になったときに開きます。"
+hosts = "AI アプリ"
+connect = "接続"
+absent = "インストールされていません"
+working = "接続しています…"
+configured = "追加しました。{host} を再起動すると使えます。"
+added = "追加しました。{host} の新しいセッションから {app} を使えます。"
+handed = "{host} で内容を確認して追加してください。"
+manual = "そのほかのアプリ"
+manual-summary = "標準入出力で MCP サーバーを起動できるアプリなら、この設定で追加できます。"
+copy = "コピー"
+copied = "コピーしました"
+unfound = "このプログラムの場所がわかりません: {reason}"
+
+[assist-connect.ready]
+config = "設定ファイルにサーバーを追加します"
+command = "claude コマンドで、このユーザーにサーバーを追加します"
+link = "{host} を開いて、内容を確認してから追加します"

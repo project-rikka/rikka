@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
 use rikka_llm::{Tool, Value, json};
+use rikka_mcp::protocol::Tool as Offered;
 
 use crate::naming;
 use crate::offer::Offer;
-use crate::protocol::Tool as Offered;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Declared {

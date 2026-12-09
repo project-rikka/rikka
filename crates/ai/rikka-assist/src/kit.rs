@@ -1,18 +1,26 @@
 use std::sync::OnceLock;
 
 use rikka_prompt::{Facts, Prompt};
+use rikka_tool::Tool;
 
+use crate::catalog::exposed;
+use crate::effect::Effect;
 use crate::error::{Error, Result};
 use crate::offering::Offering;
-use crate::protocol::exposed;
+use crate::relay::Relay;
+
+const RELAY_LOG: &str = "warn";
 
 type FactsOf = fn(&mut Facts) -> rikka_prompt::Result<()>;
+
+type DeclarationsOf = fn(&Prepared) -> Result<Vec<Tool>>;
 
 #[derive(Clone, Copy, Debug)]
 pub struct KitTool {
     pub stem: &'static str,
     pub document: &'static str,
     pub gist: &'static [&'static str],
+    pub effect: Effect,
 }
 
 pub struct Kit {
@@ -21,6 +29,7 @@ pub struct Kit {
     system: &'static str,
     tools: &'static [KitTool],
     facts: FactsOf,
+    declarations: DeclarationsOf,
     prepared: OnceLock<std::result::Result<Prepared, String>>,
 }
 
@@ -33,21 +42,46 @@ pub struct Prepared {
 
 impl Kit {
     #[must_use]
-    pub const fn new(
-        name: &'static str,
-        about: &'static str,
-        system: &'static str,
-        tools: &'static [KitTool],
-        facts: FactsOf,
-    ) -> Kit {
+    pub const fn new(name: &'static str) -> Kit {
         Kit {
             name,
-            about,
-            system,
-            tools,
-            facts,
+            about: "",
+            system: "",
+            tools: &[],
+            facts: no_facts,
+            declarations: undeclared,
             prepared: OnceLock::new(),
         }
+    }
+
+    #[must_use]
+    pub const fn about(mut self, about: &'static str) -> Kit {
+        self.about = about;
+        self
+    }
+
+    #[must_use]
+    pub const fn instructions(mut self, system: &'static str) -> Kit {
+        self.system = system;
+        self
+    }
+
+    #[must_use]
+    pub const fn tools(mut self, tools: &'static [KitTool]) -> Kit {
+        self.tools = tools;
+        self
+    }
+
+    #[must_use]
+    pub const fn facts(mut self, facts: FactsOf) -> Kit {
+        self.facts = facts;
+        self
+    }
+
+    #[must_use]
+    pub const fn declarations(mut self, declarations: DeclarationsOf) -> Kit {
+        self.declarations = declarations;
+        self
     }
 
     #[must_use]
@@ -73,8 +107,19 @@ impl Kit {
             .iter()
             .zip(&prepared.tools)
             .fold(offering, |offering, (tool, prompt)| {
-                offering.gist(prompt.name(), tool.gist.iter().copied())
+                offering
+                    .gist(prompt.name(), tool.gist.iter().copied())
+                    .effect(prompt.name(), tool.effect)
             }))
+    }
+
+    pub fn declared(&self) -> Result<Vec<Tool>> {
+        (self.declarations)(self.prepared()?)
+    }
+
+    pub fn relay(&self, title: impl Into<String>) -> Result<()> {
+        rikka_log::install(RELAY_LOG);
+        Relay::new(self.offering(title)?, self.declared()?)?.serve_stdio()
     }
 
     fn prepare(&self) -> rikka_prompt::Result<Prepared> {
@@ -119,4 +164,12 @@ impl Prepared {
     pub fn facts(&self) -> &Facts {
         &self.facts
     }
+}
+
+fn no_facts(_: &mut Facts) -> rikka_prompt::Result<()> {
+    Ok(())
+}
+
+fn undeclared(_: &Prepared) -> Result<Vec<Tool>> {
+    Ok(Vec::new())
 }

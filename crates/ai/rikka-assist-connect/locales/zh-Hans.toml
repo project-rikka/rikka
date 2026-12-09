@@ -1,0 +1,25 @@
+[i18n]
+locale = "zh-Hans"
+name = "简体中文"
+
+[assist-connect]
+menu = "连接到 AI 应用…"
+title = "将 {app} 连接到 AI 应用"
+summary = "让其他 AI 应用使用 {app} 的工具。{app} 关闭时，需要它的应用会自动打开它。"
+hosts = "AI 应用"
+connect = "连接"
+absent = "未安装"
+working = "正在连接…"
+configured = "已添加。重新启动 {host} 后即可使用。"
+added = "已添加。{host} 的新会话可以使用 {app}。"
+handed = "请在 {host} 中确认并添加。"
+manual = "其他应用"
+manual-summary = "任何通过标准输入输出运行 MCP 服务器的应用，都可以用此配置添加。"
+copy = "复制"
+copied = "已复制"
+unfound = "找不到此程序的位置：{reason}"
+
+[assist-connect.ready]
+config = "将服务器添加到其配置文件"
+command = "使用 claude 命令为此用户添加服务器"
+link = "打开 {host}，确认后添加服务器"

@@ -1,0 +1,12 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+
+rikka_library(
+    name = "rikka-win32-identity",
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = [
+        "//crates:__subpackages__",
+    ],
+    deps = [
+        "@crates//:windows",
+    ],
+)
