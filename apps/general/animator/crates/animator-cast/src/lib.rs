@@ -19,7 +19,7 @@ mod tuning;
 
 pub use cast::{
     CameraTrack, Cast, EmitterTrack, Figure, FigureId, LoadedFigure, LookTrack, MotionSheet,
-    Sheets, Subject, WindTrack,
+    Sheets, Subject, WindTrack, read_model,
 };
 pub use clock::{Clock, SharedClock, frame_of, time_of, with_clock};
 pub use cloth::{AnalysisResult, Cloth, Garment, SaveError, analyze};

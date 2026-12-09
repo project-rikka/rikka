@@ -99,7 +99,16 @@ pub(crate) fn strands(
             by_clump[first as usize].push(*corners);
         }
     }
+    let rooted: Vec<bool> = clumps
+        .iter()
+        .map(|clump| is_rooted(figure, clump, roles))
+        .collect();
+    let rides = |index: usize| !rooted[index] && rooted.contains(&true);
     for (index, (clump, triangles)) in clumps.iter().zip(&by_clump).enumerate() {
+        if rides(index) {
+            vertex_map.extend(clump.iter().map(|member| (*member, UNMAPPED, Vec::new())));
+            continue;
+        }
         let built = ribbon(
             figure,
             head,
@@ -139,14 +148,33 @@ pub(crate) fn strands(
             .map(|guide| (*guide, proxy.positions[*guide as usize])),
         0.03,
     );
+    let nearest = |member: u32| {
+        let position = figure.vertices[member as usize].position;
+        fallback
+            .nearest(position, |guide| proxy.positions[guide as usize])
+            .map(|guide| (proxy.positions[guide as usize].distance(position), guide))
+    };
+    let carriers: Vec<Option<u32>> = clumps
+        .iter()
+        .enumerate()
+        .map(|(index, clump)| {
+            rides(index)
+                .then(|| {
+                    clump
+                        .iter()
+                        .filter_map(|member| nearest(*member))
+                        .min_by(|left, right| left.0.total_cmp(&right.0).then(left.1.cmp(&right.1)))
+                })
+                .flatten()
+                .map(|(_, guide)| guide)
+        })
+        .collect();
     (proxy.vertex_map, proxy.node_weights) = vertex_map
         .into_iter()
         .map(|(member, target, node_weights)| match target {
             UNMAPPED => {
-                let guide = fallback
-                    .nearest(figure.vertices[member as usize].position, |guide| {
-                        proxy.positions[guide as usize]
-                    })
+                let guide = carriers[owner[member as usize] as usize]
+                    .or_else(|| nearest(member).map(|(_, guide)| guide))
                     .unwrap_or(0);
                 ((member, guide), vec![(guide / 2, 1.0)])
             }
@@ -165,6 +193,14 @@ pub(crate) fn strands(
         proxy.spread[offset] = proxy.spread[guide];
     }
     Some(proxy)
+}
+
+fn is_rooted(figure: &Figure<'_>, clump: &[u32], roles: &[Role]) -> bool {
+    clump.iter().any(|vertex| {
+        let bone = figure.vertices[*vertex as usize].strongest();
+        roles[*vertex as usize] == Role::Pinned
+            || figure.hung(bone).is_none_or(|swing| swing.root() == bone)
+    })
 }
 
 fn clumps(figure: &Figure<'_>, members: &[u32], local: &[[u32; 3]]) -> Vec<Vec<u32>> {

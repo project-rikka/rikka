@@ -1,9 +1,10 @@
 use rikka_model_core::glam::{Vec2, Vec4};
-use rikka_model_core::{Filter, Sampler, Wrap};
+use rikka_model_core::{Filter, HumanBone, Sampler, Wrap};
 
 use crate::yaml::{self, Value};
 
 const MATERIAL_TYPE: &str = "UnityEngine:Material";
+const THUMB: &str = "Thumb";
 const UNITY_WRAP_CLAMP: i64 = 1;
 const UNITY_FILTER_POINT: i64 = 0;
 
@@ -39,11 +40,18 @@ pub(crate) struct Reference {
 }
 
 impl Reference {
-    fn read(value: &Value) -> Option<Self> {
+    pub(crate) fn read(value: &Value) -> Option<Self> {
         let file_id = value.get("fileID")?.integer()?;
         let guid = Guid::parse(value.get("guid")?.text()?)?;
         (file_id != 0).then_some(Self { file_id, guid })
     }
+}
+
+pub(crate) fn local_id(value: &Value) -> Option<i64> {
+    value
+        .get("fileID")?
+        .integer()
+        .filter(|file_id| *file_id != 0)
 }
 
 pub(crate) fn meta_guid(meta: &str) -> Option<Guid> {
@@ -79,6 +87,47 @@ impl Meta {
             .collect()
     }
 
+    pub(crate) fn human_bones(&self) -> Vec<(HumanBone, &str)> {
+        let Some(described) = self
+            .0
+            .get("ModelImporter")
+            .and_then(|importer| importer.get("humanDescription"))
+            .and_then(|description| description.get("human"))
+        else {
+            return Vec::new();
+        };
+        described
+            .items()
+            .iter()
+            .filter_map(|entry| {
+                let bone = human_bone(entry.get("humanName")?.text()?)?;
+                Some((bone, entry.get("boneName")?.text()?))
+            })
+            .collect()
+    }
+
+    pub(crate) fn named_objects(&self) -> Vec<(i64, &str)> {
+        let Some(importer) = self.0.get("ModelImporter") else {
+            return Vec::new();
+        };
+        let recycled = importer
+            .get("fileIDToRecycleName")
+            .map(Value::entries)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|(id, name)| Some((id.parse().ok()?, name.text()?)));
+        let tabled = importer
+            .get("internalIDToNameTable")
+            .map(Value::items)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|entry| {
+                let (_, id) = entry.get("first")?.entries().first()?;
+                Some((id.integer()?, entry.get("second")?.text()?))
+            });
+        recycled.chain(tabled).collect()
+    }
+
     pub(crate) fn sampler(&self) -> Sampler {
         let settings = self
             .0
@@ -102,6 +151,19 @@ impl Meta {
             },
         )
     }
+}
+
+fn human_bone(unity: &str) -> Option<HumanBone> {
+    let joined: String = unity.split_whitespace().collect();
+    let mut letters = joined.chars();
+    let first = letters.next()?.to_ascii_lowercase();
+    let name = format!("{first}{}", letters.as_str());
+    let name = match name.split_once(THUMB) {
+        Some((side, "Proximal")) => format!("{side}{THUMB}Metacarpal"),
+        Some((side, "Intermediate")) => format!("{side}{THUMB}Proximal"),
+        _ => name,
+    };
+    HumanBone::from_name(&name)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

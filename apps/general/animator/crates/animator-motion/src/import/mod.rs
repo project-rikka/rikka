@@ -78,7 +78,12 @@ struct Recording {
 fn human_motion(source: Source<'_>, target: &Body, recording: &Recording) -> Option<HumanMotion> {
     let seeds = Seeds::new(source.model, source.body, &recording.keyed);
     let mut human = HumanMotion::default();
-    add_body(&mut human, target, &recording.poses, &seeds);
+    let poses: Vec<HumanPose> = PARALLEL
+        .grain(FRAMES_PER_WORKER)
+        .collect(recording.poses.len(), |frame| {
+            target.adopt(&recording.poses[frame], source.body)
+        });
+    add_body(&mut human, target, &poses, &seeds);
     (!human.is_empty()).then_some(human)
 }
 

@@ -9,10 +9,10 @@ use rikka_model_core::{
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::asset::{Guid, UnityMaterial};
+use crate::avatar::{MODEL_EXTENSIONS, equip};
 use crate::look::{self, Look, RenderOrders};
 use crate::source::{Place, Source};
 
-pub(crate) const MODEL_EXTENSIONS: &[&str] = &["fbx", "obj", "dae", "blend"];
 const MATERIAL_EXTENSIONS: &[&str] = &["mat"];
 const BLENDER_SUFFIX_DIGITS: usize = 3;
 
@@ -32,14 +32,14 @@ impl Companion for UnityCompanion {
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             return Ok(());
         };
-        if !has_extension(name, MODEL_EXTENSIONS) || bare_materials(model).is_empty() {
+        if !has_extension(name, MODEL_EXTENSIONS) {
             return Ok(());
         }
         for place in Place::around(&path) {
-            let dressed = place
+            let fitted = place
                 .open(&path, input.bytes(), ctx)
-                .and_then(|source| dress_from(&source, model, name, ctx));
-            match dressed {
+                .and_then(|source| fit(&source, model, name, None, ctx));
+            match fitted {
                 Ok(true) => return Ok(()),
                 Ok(false) => {}
                 Err(Error::Io(error)) => ctx.warn(Warning::MissingResource {
@@ -53,10 +53,57 @@ impl Companion for UnityCompanion {
     }
 }
 
-pub(crate) fn dress_from(
+pub(crate) fn fit(
     source: &Source,
     model: &mut Model,
     file_name: &str,
+    top: Option<Guid>,
+    ctx: &mut ImportCtx<'_>,
+) -> Result<bool> {
+    let asset = identify(source, model, file_name);
+    let dressed = dress_from(source, model, asset, ctx)?;
+    match asset {
+        Some(asset) => {
+            equip(source, model, asset, top);
+            Ok(true)
+        }
+        None => Ok(dressed),
+    }
+}
+
+fn identify(source: &Source, model: &Model, file_name: &str) -> Option<Guid> {
+    let paths = source.paths();
+    let mut models = paths
+        .iter()
+        .filter(|(_, asset)| has_extension(asset, MODEL_EXTENSIONS));
+    let rigged_alike = |guid: Guid| {
+        source.meta(guid).is_some_and(|meta| {
+            let bones = meta.human_bones();
+            !bones.is_empty()
+                && bones
+                    .iter()
+                    .all(|(_, name)| model.find_node(name).is_some())
+        })
+    };
+    source
+        .identical()
+        .or_else(|| {
+            models
+                .clone()
+                .find(|(_, asset)| self::file_name(asset).eq_ignore_ascii_case(file_name))
+                .map(|(guid, _)| *guid)
+        })
+        .or_else(|| {
+            models
+                .find(|(guid, _)| rigged_alike(*guid))
+                .map(|(guid, _)| *guid)
+        })
+}
+
+fn dress_from(
+    source: &Source,
+    model: &mut Model,
+    asset: Option<Guid>,
     ctx: &mut ImportCtx<'_>,
 ) -> Result<bool> {
     let bare = bare_materials(model);
@@ -64,7 +111,7 @@ pub(crate) fn dress_from(
         return Ok(false);
     }
     let paths = source.paths();
-    match assign(source, &paths, model, &bare, file_name) {
+    match assign(source, &paths, model, &bare, asset) {
         Some(assignments) => dress(model, source, &paths, &assignments, ctx).map(|()| true),
         None => Ok(false),
     }
@@ -85,7 +132,7 @@ fn assign(
     paths: &[(Guid, &str)],
     model: &Model,
     bare: &[MaterialId],
-    model_name: &str,
+    asset: Option<Guid>,
 ) -> Option<Vec<(MaterialId, Guid)>> {
     let names: Vec<&str> = bare
         .iter()
@@ -103,25 +150,16 @@ fn assign(
             .unwrap_or_default()
     };
 
-    let identified = source
-        .identical()
-        .or_else(|| {
-            models
-                .iter()
-                .find(|(_, asset)| file_name(asset).eq_ignore_ascii_case(model_name))
-                .map(|(guid, _)| *guid)
-        })
-        .map(|guid| (guid, remaps(guid)))
-        .or_else(|| {
-            models
-                .iter()
-                .map(|(guid, _)| (*guid, remaps(*guid)))
-                .find(|(_, remapped)| {
-                    names
-                        .iter()
-                        .all(|name| resolve(name, |name| remapped_to(remapped, name)).is_some())
-                })
-        });
+    let identified = asset.map(|guid| (guid, remaps(guid))).or_else(|| {
+        models
+            .iter()
+            .map(|(guid, _)| (*guid, remaps(*guid)))
+            .find(|(_, remapped)| {
+                names
+                    .iter()
+                    .all(|name| resolve(name, |name| remapped_to(remapped, name)).is_some())
+            })
+    });
     let anchor = identified.as_ref().and_then(|(guid, _)| {
         paths
             .iter()

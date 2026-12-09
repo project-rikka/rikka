@@ -9,9 +9,9 @@ use animator_motion::{CameraMotion, GazeMode, Part, PartValues, Take};
 use animator_sheet::{Listing, Sheet};
 use animator_sound::{Arrangement, SoundTrack, TrackId};
 use animator_wind::WindMotion;
-use rikka_model::humanoid::Anatomy;
+use rikka_model::humanoid::{Anatomy, face_forward};
 use rikka_model::mmd::Pmx;
-use rikka_model::{Model, ModelFile};
+use rikka_model::{Import, Model, ModelFile, registry};
 use rikka_model_gpu::{HeadRest, Prepared, UploadOptions};
 use rikka_physics_tailor::ClothSettings;
 use rikka_renderer::Uploads;
@@ -22,6 +22,12 @@ use crate::playback::{Eye, Performer, TakePlayback};
 use crate::prop::{Prop, PropId, PropTrack};
 use crate::skeleton::Skeleton;
 use crate::sound::Score;
+
+pub fn read_model(file: &ModelFile) -> rikka_model::Result<Model> {
+    let mut model = Import::file(file, registry()).run()?;
+    face_forward(&mut model);
+    Ok(model)
+}
 
 fn everything(_: &str) -> bool {
     true

@@ -4,10 +4,12 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use rikka_model_core::path::has_extension;
 use rikka_model_core::{ImportCtx, Limit, Result, Warning};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::asset::{Guid, Meta, UnityMaterial, meta_guid};
+use crate::package::PREFAB_EXTENSIONS;
 use crate::source::TEXT_LIMIT;
 
 const ASSETS: &str = "Assets";
@@ -90,6 +92,17 @@ impl Project {
         UnityMaterial::parse(&text(&self.file(guid)?)?)
     }
 
+    pub(crate) fn prefabs(&self, model: Guid) -> Vec<(Guid, &str, String)> {
+        let Some(shared) = self.paths.get(&model).map(|path| family(path)) else {
+            return Vec::new();
+        };
+        self.paths
+            .iter()
+            .filter(|(_, path)| has_extension(path, PREFAB_EXTENSIONS) && family(path) == shared)
+            .filter_map(|(guid, path)| Some((*guid, path.as_str(), text(&self.root.join(path))?)))
+            .collect()
+    }
+
     pub(crate) fn contents(
         &self,
         wanted: &FxHashSet<Guid>,
@@ -142,6 +155,14 @@ impl Project {
 
     fn file(&self, guid: Guid) -> Option<PathBuf> {
         Some(self.root.join(self.paths.get(&guid)?))
+    }
+}
+
+fn family(path: &str) -> &str {
+    let mut folders = path.match_indices('/').map(|(at, _)| at);
+    match (folders.next(), folders.next()) {
+        (Some(_), Some(end)) => &path[..end],
+        _ => "",
     }
 }
 

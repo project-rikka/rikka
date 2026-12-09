@@ -16,6 +16,18 @@ use crate::skeleton::Skeleton;
 use crate::sole::Sole;
 use crate::worlds::Worlds;
 
+const ADOPTED: [(HumanBone, bool); 9] = [
+    (HumanBone::Spine, true),
+    (HumanBone::Chest, true),
+    (HumanBone::UpperChest, true),
+    (HumanBone::Neck, true),
+    (HumanBone::Head, true),
+    (HumanBone::LeftShoulder, true),
+    (HumanBone::RightShoulder, true),
+    (HumanBone::LeftUpperArm, false),
+    (HumanBone::RightUpperArm, false),
+];
+
 #[derive(Clone, Debug)]
 pub struct Body {
     mapping: Mapping,
@@ -166,6 +178,43 @@ impl Body {
     pub fn read(&self, instance: &Instance) -> HumanPose {
         self.binding
             .read(&self.skeleton, |node| instance.world(node))
+    }
+
+    #[must_use]
+    pub fn adopt(&self, pose: &HumanPose, source: &Body) -> HumanPose {
+        if std::ptr::eq(self, source) {
+            return *pose;
+        }
+        let posed = source.fk(pose);
+        let source_rest = source.fk(source.rest_pose());
+        let own_rest = self.fk(self.rest_pose());
+        let mut adopted = *pose;
+        let mut worlds = self.fk(&adopted);
+        for (bone, carries) in ADOPTED {
+            if !self.has(bone) {
+                continue;
+            }
+            let wanted = match (carries, source.has(bone)) {
+                (true, true) => {
+                    posed.rotation(bone)
+                        * source_rest.rotation(bone).inverse()
+                        * own_rest.rotation(bone)
+                }
+                (true, false) => {
+                    let above = self.parent(bone).map_or(Quat::IDENTITY, |parent| {
+                        worlds.rotation(parent) * own_rest.rotation(parent).inverse()
+                    });
+                    above * own_rest.rotation(bone)
+                }
+                (false, _) => posed.rotation(bone),
+            };
+            let above = self
+                .parent(bone)
+                .map_or(Quat::IDENTITY, |parent| worlds.rotation(parent));
+            self.set_local_rotation(bone, (above.inverse() * wanted).normalize(), &mut adopted);
+            worlds = self.fk_below(&worlds, &adopted, &[bone]);
+        }
+        adopted
     }
 
     pub fn clamp(&self, pose: &mut HumanPose, limits: bool) {

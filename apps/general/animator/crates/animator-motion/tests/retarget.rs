@@ -67,6 +67,8 @@ const COMPARED: [HumanBone; 9] = [
     HumanBone::RightLowerLeg,
 ];
 
+const RESTING: [HumanBone; 2] = [HumanBone::Spine, HumanBone::Head];
+
 #[test]
 fn vmd_on_vrm_follows_vmd_on_pmx() {
     let motion = dance();
@@ -81,13 +83,20 @@ fn vmd_on_vrm_follows_vmd_on_pmx() {
     let frames = || (0..=motion.last_frame()).step_by(7);
     let vrm_poses = evaluated(&avatar.body, &on_vrm, frames());
     let pmx_poses = evaluated(&BODY, &on_pmx, frames());
+    let turn = |body: &Body, pose: &HumanPose, bone: HumanBone| {
+        let turned = body.fk(pose).joint(bone).rotation;
+        match RESTING.contains(&bone) {
+            true => turned * body.fk(body.rest_pose()).joint(bone).rotation.inverse(),
+            false => turned,
+        }
+    };
     for bone in COMPARED {
         let apart: Vec<f32> = vrm_poses
             .iter()
             .zip(&pmx_poses)
             .map(|(vrm, pmx)| {
-                let one = avatar.body.fk(vrm).joint(bone).rotation;
-                let two = BODY.fk(pmx).joint(bone).rotation;
+                let one = turn(&avatar.body, vrm, bone);
+                let two = turn(&BODY, pmx, bone);
                 one.angle_between(two).to_degrees()
             })
             .collect();

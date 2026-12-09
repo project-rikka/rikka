@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
-use rikka_model::{Import, Model, registry};
+use animator_cast::read_model;
+use rikka_model::Model;
 use rikka_model_gpu::{Prepared, UploadOptions};
 use rikka_renderer::Uploads;
 use rikka_types::PixelSize;
@@ -53,7 +54,7 @@ pub(crate) enum Message {
 fn model_of(source: Source) -> Result<Arc<Model>, rikka_model::Error> {
     match source {
         Source::Model(model) => Ok(model),
-        Source::File(stamp) => Ok(Arc::new(Import::file(stamp.file(), registry()).run()?)),
+        Source::File(stamp) => Ok(Arc::new(read_model(stamp.file())?)),
     }
 }
 

@@ -43,12 +43,38 @@ impl Value {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Tag {
+    pub(crate) class: u32,
+    pub(crate) id: i64,
+    pub(crate) stripped: bool,
+}
+
+impl Tag {
+    fn parse(header: &str) -> Option<Self> {
+        let mut words = header.split_whitespace();
+        let class = words.next()?.strip_prefix("!u!")?.parse().ok()?;
+        let id = words.next()?.strip_prefix('&')?.parse().ok()?;
+        Some(Self {
+            class,
+            id,
+            stripped: words.next() == Some("stripped"),
+        })
+    }
+}
+
 pub(crate) fn documents(source: &str) -> Vec<Value> {
+    tagged(source).into_iter().map(|(_, value)| value).collect()
+}
+
+pub(crate) fn tagged(source: &str) -> Vec<(Option<Tag>, Value)> {
     let mut documents = Vec::new();
     let mut lines = Vec::new();
-    for raw in source.lines() {
-        if raw.starts_with("---") {
-            finish(&mut lines, &mut documents);
+    let mut tag = None;
+    for raw in source.trim_start_matches('\u{feff}').lines() {
+        if let Some(header) = raw.strip_prefix("---") {
+            finish(&mut lines, tag, &mut documents);
+            tag = Tag::parse(header);
             continue;
         }
         let text = raw.trim_end();
@@ -61,11 +87,15 @@ pub(crate) fn documents(source: &str) -> Vec<Value> {
             text: content,
         });
     }
-    finish(&mut lines, &mut documents);
+    finish(&mut lines, tag, &mut documents);
     documents
 }
 
-fn finish<'a>(lines: &mut Vec<Line<'a>>, documents: &mut Vec<Value>) {
+fn finish<'a>(
+    lines: &mut Vec<Line<'a>>,
+    tag: Option<Tag>,
+    documents: &mut Vec<(Option<Tag>, Value)>,
+) {
     if lines.is_empty() {
         return;
     }
@@ -73,7 +103,7 @@ fn finish<'a>(lines: &mut Vec<Line<'a>>, documents: &mut Vec<Value>) {
         lines: std::mem::take(lines),
         at: 0,
     };
-    documents.push(parser.block());
+    documents.push((tag, parser.block()));
 }
 
 #[derive(Clone, Copy)]
@@ -146,6 +176,13 @@ impl Parser<'_> {
             } else {
                 self.at += 1;
                 items.push(inline(rest));
+                while self
+                    .lines
+                    .get(self.at)
+                    .is_some_and(|wrapped| wrapped.indent > indent)
+                {
+                    self.at += 1;
+                }
             }
         }
         Value::List(items)
@@ -168,7 +205,10 @@ fn split_key(text: &str) -> Option<(&str, &str)> {
 }
 
 fn inline(text: &str) -> Value {
-    Flow { text, at: 0 }.value()
+    match starts_inline(text) {
+        true => Flow { text, at: 0 }.value(),
+        false => Value::Scalar(text.to_owned()),
+    }
 }
 
 struct Flow<'a> {
