@@ -3,15 +3,15 @@ use std::process::Stdio;
 
 use anyhow::Result;
 
-use crate::dist::{Release, SYSTEM};
+use crate::dist::SYSTEM;
 use crate::host;
 use crate::nix;
+use crate::release::flake_at;
 
-pub(super) fn verify(workspace: &Path, commit: &str, release: &Release) -> Result<Vec<PathBuf>> {
-    let flake = format!("git+file://{}?rev={commit}", workspace.display());
-    let packages: Vec<String> = release
-        .components
-        .keys()
+pub(super) fn verify(workspace: &Path, commit: &str, packages: &[String]) -> Result<Vec<PathBuf>> {
+    let flake = flake_at(workspace, commit);
+    let packages: Vec<String> = packages
+        .iter()
         .map(|package| format!("{flake}#{package}"))
         .collect();
     println!("building every package of {commit}");

@@ -23,13 +23,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: cachix/install-nix-action@v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
+      - uses: ./.github/actions/nix
 
-      - name: Update the flake inputs
-        run: nix flake update 2>&1 | tee "$RUNNER_TEMP/update.log"
+      - name: Update the flake inputs but the Gecko toolchain's nixpkgs, which gecko-follow moves
+        run: nix flake update nixpkgs rust-overlay 2>&1 | tee "$RUNNER_TEMP/update.log"
 
       - name: Follow nixpkgs' Bazel
         run: nix eval --raw --inputs-from . nixpkgs#bazel_9.version > .bazelversion && echo >> .bazelversion

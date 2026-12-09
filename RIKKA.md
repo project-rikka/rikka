@@ -48,7 +48,7 @@ A Linux-only operating system built around its own Wayland compositor. This file
 | Run an app | `bazel run //xtask -- app <program>` |
 | Regenerate the SDK bindings | `bazel run //xtask -- sdk` |
 | Benchmarks | `bazel test //benchmarks:parity`, `bazel run --config=bench //benchmarks/<suite>:<program>` |
-| Release (the only way to make a version) | `bazel run //xtask -- release (--patch \| --minor \| --major \| --version <x.y.z>)` |
+| Release on GitHub Actions (the only way to make a version) | `bazel run //xtask -- release (--patch \| --minor \| --major \| --version <x.y.z>) [--dry-run]` |
 
 - While editing, run only the narrowest command: `bazel build` of the crate you change, `bazel test <target> --test_arg=<test>` for the behaviour at hand.
 - When done, format the edited Rust files and run `bazel test --config=check //...` once, plus `--config=full` over touched packages with `large` tests. After changing a public crate's API, also build `//<crate>:<name>_doc`.

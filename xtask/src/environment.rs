@@ -6,7 +6,11 @@ use crate::host;
 
 const FILE: &str = ".env";
 
+/// Reads a secret from the environment, as CI passes it, or else from the main checkout's `.env`.
 pub(crate) fn secret(workspace: &Path, name: &str) -> Result<String> {
+    if let Some(value) = std::env::var(name).ok().filter(|value| !value.is_empty()) {
+        return Ok(value);
+    }
     let file = file(workspace)?;
     let text = host::read(&file)?;
     let value = text

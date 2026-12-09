@@ -185,7 +185,7 @@ platform(
         "container-image": "docker://" + NIX["gecko_image"],
         "default-timeout": "3h",
         "network": "off",
-        "recycle-runner": "false",
+        "recycle-runner": "true",
         "workload-isolation-type": "firecracker",
     },
     parents = [":linux"],

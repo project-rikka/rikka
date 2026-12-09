@@ -10,10 +10,12 @@ use anyhow::{Context, Result, bail};
 use self::patches::Patches;
 use self::tree::Tree;
 use self::upstream::Upstream;
-use crate::host;
 use crate::mirror::{copy_changed, mirror};
+use crate::{host, nix};
 
 const ENGINE: &str = "engine/gecko";
+
+const TOOLCHAIN_NIXPKGS: &str = "nixpkgs-gecko";
 
 const WORK: &str = ".bazel/gecko";
 
@@ -33,6 +35,7 @@ const VERSION_FILES: [&str; 2] = [
 ];
 
 pub(crate) struct Engine {
+    workspace: PathBuf,
     source: PathBuf,
     work: PathBuf,
     tree: Tree,
@@ -46,6 +49,7 @@ impl Engine {
         Engine {
             tree: Tree::new(work.join(FIREFOX)),
             patches: Patches::new(source.join(PATCHES)),
+            workspace: workspace.to_owned(),
             source,
             work,
         }
@@ -110,6 +114,7 @@ impl Engine {
         let held: BTreeSet<String> = conflicted.iter().cloned().collect();
         self.patches.export(&self.tree, PROJECT, &held)?;
         latest.write(&self.source)?;
+        nix::lock_at_nixpkgs(&self.workspace, TOOLCHAIN_NIXPKGS)?;
         self.write_stamp(&self.patches.stamp(&latest.commit)?)?;
         for file in conflicted {
             println!("{file}.patch");

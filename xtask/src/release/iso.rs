@@ -6,6 +6,7 @@ use std::process::Stdio;
 use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha256};
 
+use crate::release::flake_at;
 use crate::{host, nix};
 
 const PACKAGE: &str = "iso";
@@ -19,7 +20,7 @@ const GITHUB_ASSET_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 const CHUNK: usize = 1 << 20;
 
 pub(super) fn build(workspace: &Path, commit: &str, into: &Path) -> Result<[PathBuf; 2]> {
-    let flake = format!("git+file://{}?rev={commit}", workspace.display());
+    let flake = flake_at(workspace, commit);
     println!("building the live medium of {commit}");
     let built = host::output(
         nix::command()?

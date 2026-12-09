@@ -23,13 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/lib/android /usr/local/.ghcup /opt/ghc /opt/hostedtoolcache/CodeQL
-
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
+      - uses: ./.github/actions/nix
 
       - name: Carry the patches
         id: follow
@@ -61,13 +55,13 @@ jobs:
           fi
 
           git switch -c "$BRANCH"
-          git add -A engine/gecko
+          git add -A engine/gecko flake.lock
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "Follow Firefox $VERSION"
           git push -q origin "$BRANCH"
 
           body="$RUNNER_TEMP/body.md"
-          echo "Moves the Gecko engine onto Firefox $VERSION, carrying \`engine/gecko/patches\` over with a three-way merge; only patches whose change no longer applies as written are rewritten. Check it with \`bazel build //engine/gecko\` before merging." > "$body"
+          echo "Moves the Gecko engine onto Firefox $VERSION, carrying \`engine/gecko/patches\` over with a three-way merge; only patches whose change no longer applies as written are rewritten. The Gecko toolchain's \`nixpkgs-gecko\` moves to the session's nixpkgs with it. Check it with \`bazel build //engine/gecko\` before merging." > "$body"
           if (( UNRESOLVED )); then
             {
               echo

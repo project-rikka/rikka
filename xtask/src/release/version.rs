@@ -1,6 +1,13 @@
 use std::fmt;
+use std::str::FromStr;
 
 use anyhow::{Context, Result, bail};
+
+const PATCH: &str = "patch";
+
+const MINOR: &str = "minor";
+
+const MAJOR: &str = "major";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Bump {
@@ -42,6 +49,32 @@ impl Version {
 impl fmt::Display for Version {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}.{}.{}", self.major, self.minor, self.patch)
+    }
+}
+
+impl FromStr for Bump {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> Result<Bump> {
+        Ok(match text {
+            PATCH => Bump::Patch,
+            MINOR => Bump::Minor,
+            MAJOR => Bump::Major,
+            exact => Bump::Exact(Version::parse(exact).with_context(|| {
+                format!("`{text}` is neither {PATCH}, {MINOR}, {MAJOR} nor MAJOR.MINOR.PATCH")
+            })?),
+        })
+    }
+}
+
+impl fmt::Display for Bump {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Bump::Patch => formatter.write_str(PATCH),
+            Bump::Minor => formatter.write_str(MINOR),
+            Bump::Major => formatter.write_str(MAJOR),
+            Bump::Exact(version) => version.fmt(formatter),
+        }
     }
 }
 
