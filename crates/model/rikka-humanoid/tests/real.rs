@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use rikka_fbx::FbxImporter;
-use rikka_humanoid::Anatomy;
-use rikka_model_core::{HumanBone, Import, Registry};
+use rikka_humanoid::{Anatomy, face_forward};
+use rikka_model_core::{Axis, CoordinateSystem, HumanBone, Import, Registry, convert_coordinates};
 use rikka_vrm::{Vrm, VrmImporter};
 
 const KNIGHT: &[u8] = include_bytes!("../../rikka-fbx/assets/knight.fbx");
@@ -57,4 +57,29 @@ fn avatar_keeps_declared_humanoid() {
             .iter()
             .any(|swing| swing.bone() == Some(HumanBone::Head))
     );
+}
+
+#[test]
+fn turned_humanoid_is_faced_forward() {
+    let mut model = Import::named_bytes(
+        "knight.fbx",
+        KNIGHT.to_vec(),
+        Arc::new(Registry::new().with_importer(FbxImporter)),
+    )
+    .run()
+    .expect("the knight reads");
+    assert!(!face_forward(&mut model));
+    model.metadata.coordinates = CoordinateSystem {
+        right: Axis::NegX,
+        up: Axis::Y,
+        forward: Axis::Z,
+    };
+    convert_coordinates(&mut model, CoordinateSystem::CANONICAL, 1.0);
+    assert!(Anatomy::recognize(&model).forward().z < -0.9);
+
+    assert!(face_forward(&mut model));
+
+    let anatomy = Anatomy::recognize(&model);
+    assert!(anatomy.forward().z > 0.9, "{:?}", anatomy.forward());
+    assert_eq!(anatomy.humanoid().missing().count(), 0);
 }

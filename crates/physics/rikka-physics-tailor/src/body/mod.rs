@@ -18,7 +18,8 @@ use pose::Pose;
 use solid::Solid;
 
 const WELD: f32 = 1e-4;
-const TARGET_TRIANGLES: usize = 8_000;
+const TARGET_TRIANGLES: usize = 3_000;
+const WORN_TRIANGLES: usize = 2_500;
 const DEVIATION: f32 = 0.003;
 const CLOSED_HOLES: HoleLimit = HoleLimit {
     sides: usize::MAX,
@@ -50,7 +51,18 @@ pub(crate) fn skin_body(figure: &Figure<'_>, roles: &[Role]) -> Body {
     let members: Vec<u32> = (0..roles.len() as u32)
         .filter(|vertex| roles[*vertex as usize] == Role::Body)
         .collect();
-    let (labels, count) = figure.weld(&members, WELD);
+    surface(figure, &members, Some(CLOSED_HOLES), TARGET_TRIANGLES)
+}
+
+pub(crate) fn worn_body(figure: &Figure<'_>, solid: &[bool], roles: &[Role]) -> Body {
+    let members: Vec<u32> = (0..roles.len() as u32)
+        .filter(|vertex| solid[*vertex as usize] && roles[*vertex as usize] != Role::Body)
+        .collect();
+    surface(figure, &members, None, WORN_TRIANGLES)
+}
+
+fn surface(figure: &Figure<'_>, members: &[u32], holes: Option<HoleLimit>, target: usize) -> Body {
+    let (labels, count) = figure.weld(members, WELD);
     let mut source = vec![u32::MAX; count];
     for (vertex, label) in members.iter().zip(&labels) {
         if source[*label as usize] == u32::MAX {
@@ -83,9 +95,11 @@ pub(crate) fn skin_body(figure: &Figure<'_>, roles: &[Role]) -> Body {
     let mut indices: Vec<usize> = unique.into_iter().map(|(_, index)| index).collect();
     indices.sort_unstable();
     let mut triangles: Vec<[u32; 3]> = indices.into_iter().map(|index| triangles[index]).collect();
-    fill_holes(&positions, &mut triangles, CLOSED_HOLES);
-    let (positions, triangles, source) = if triangles.len() > TARGET_TRIANGLES {
-        decimated(positions, triangles, source)
+    if let Some(limit) = holes {
+        fill_holes(&positions, &mut triangles, limit);
+    }
+    let (positions, triangles, source) = if triangles.len() > target {
+        decimated(positions, triangles, source, target)
     } else {
         (positions, triangles, source)
     };
@@ -104,6 +118,7 @@ pub(crate) fn skin_body(figure: &Figure<'_>, roles: &[Role]) -> Body {
     Body {
         vertices,
         triangles,
+        worn: Vec::new(),
         colliders: Vec::new(),
     }
 }
@@ -112,9 +127,10 @@ fn decimated(
     positions: Vec<Vec3>,
     triangles: Vec<[u32; 3]>,
     source: Vec<u32>,
+    wanted: usize,
 ) -> (Vec<Vec3>, Vec<[u32; 3]>, Vec<u32>) {
     let count = positions.len();
-    let target = count * TARGET_TRIANGLES / triangles.len().max(1);
+    let target = count * wanted / triangles.len().max(1);
     let shortest = triangles
         .iter()
         .flat_map(|triangle| (0..3).map(move |side| (triangle[side], triangle[(side + 1) % 3])))
@@ -135,22 +151,20 @@ fn decimated(
 
 pub(crate) fn colliders(
     figure: &Figure<'_>,
-    roles: &[Role],
+    solid: &[bool],
     samples: &[(Vec3, f32)],
 ) -> Vec<BodyCollider> {
     let skeleton = &figure.skeleton;
     let mut counts = vec![0usize; skeleton.parents.len()];
-    for (vertex, role) in figure.vertices.iter().zip(roles) {
-        if *role == Role::Body {
+    for (vertex, solid) in figure.vertices.iter().zip(solid) {
+        if *solid {
             counts[vertex.strongest().index()] += 1;
         }
     }
     let owners = owners(skeleton, counts);
     let mut points: Vec<Vec<Vec3>> = vec![Vec::new(); skeleton.parents.len()];
-    for (vertex, role) in figure.vertices.iter().zip(roles) {
-        if *role == Role::Body
-            && let Some(owner) = owners[vertex.strongest().index()]
-        {
+    for (vertex, solid) in figure.vertices.iter().zip(solid) {
+        if *solid && let Some(owner) = owners[vertex.strongest().index()] {
             points[owner.index()].push(vertex.position);
         }
     }

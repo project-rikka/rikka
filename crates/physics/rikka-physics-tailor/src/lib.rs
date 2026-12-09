@@ -13,6 +13,7 @@ mod geometry;
 mod grab;
 mod key;
 mod layers;
+mod outside;
 mod pick;
 mod preset;
 mod proxy;
@@ -20,6 +21,7 @@ mod relief;
 mod sheet;
 mod strands;
 mod style;
+mod support;
 mod tuning;
 mod wearer;
 mod wind;
@@ -29,8 +31,8 @@ const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-
 pub use analysis::{AnalyzedPiece, ClothAnalysis};
 pub use asset::{
     Anchor, Bend, BindTarget, Body, BodyCollider, BodyShape, BodyVertex, ClothAsset, Edge,
-    EdgeKind, Influence, MAX_INFLUENCES, MAX_STRAND_NODES, Particle, Piece, PieceKey, PieceKind,
-    StrandBinding, StrandNode, StrandWeight, Tether, VertexBinding,
+    EdgeKind, Influence, Limb, MAX_INFLUENCES, MAX_STRAND_NODES, Particle, Piece, PieceKey,
+    PieceKind, StrandBinding, StrandNode, StrandWeight, Tether, VertexBinding,
 };
 pub use budget::{Budget, Quality};
 pub use cloth_settings::{ClothSettings, Paint, PieceSettings, Role};

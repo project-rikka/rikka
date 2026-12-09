@@ -21,6 +21,14 @@ pub(crate) fn positions(cloth: &mut Cloth, figure: FigureId) -> Vec<Vec3> {
         .collect()
 }
 
+pub(crate) fn fastest(before: &[Vec3], after: &[Vec3], rate: f32) -> f32 {
+    before
+        .iter()
+        .zip(after)
+        .map(|(then, now)| then.distance(*now) * rate)
+        .fold(0.0, f32::max)
+}
+
 pub(crate) fn bits(cloth: &mut Cloth, figure: FigureId) -> Vec<u32> {
     cloth
         .read_particles(figure)

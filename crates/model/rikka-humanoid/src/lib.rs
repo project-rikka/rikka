@@ -8,4 +8,5 @@ mod recognize;
 mod swing;
 
 pub use anatomy::Anatomy;
+pub use facing::face_forward;
 pub use swing::Swing;

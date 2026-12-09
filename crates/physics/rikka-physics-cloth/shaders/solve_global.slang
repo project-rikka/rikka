@@ -1,5 +1,4 @@
 import cloth.solve;
-import cloth.solve.positions;
 
 export struct Positions : IPositions = GlobalPositions;
 

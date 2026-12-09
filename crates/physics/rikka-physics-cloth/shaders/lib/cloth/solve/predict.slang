@@ -1,5 +1,6 @@
-import cloth.solve.positions;
+implementing solve;
 
+[ForceInline]
 float3 triangle_force(float3 air, float3 doubled_normal, float drag, float lift) {
     float doubled_area = length(doubled_normal);
     float speed_squared = dot(air, air);
@@ -20,46 +21,49 @@ float3 triangle_force(float3 air, float3 doubled_normal, float drag, float lift)
     return flow * (pressure * drag) + lift_direction * (pressure * lift * sine);
 }
 
+[ForceInline]
 void predict(uint substep, float alpha, float h, float time) {
     float total = float(job.steps.z);
     float3 wind = job.wind.xyz;
     float gusting = job.wind.w * length(wind);
+    bool settling = job.figure.w != 0u;
     for (uint i = first + lane; i < first + count; i += THREADS) {
         Trait trait = job.traits[i];
         float3 x = position(i);
         if (trait.a.x == 0.0) {
             job.starts[i] = float4(x, 0.0);
-            float3 pinned = target(i, alpha);
+            float3 pinned = (uint(trait.f.w) & FOLLOWER) != 0u ? x : target(i, alpha);
+            job.aims[AIM_VECS * i] = float4(pinned, 0.0);
+            job.aims[AIM_VECS * i + AIM_CARRY] = float4(0.0);
             job.preds[i] = float4(pinned, 0.0);
             place(i, pinned);
             continue;
         }
         Piece piece = job.pieces[trait.d.x];
         float carry = trait.c.x;
-        float moved = lerp(piece.scaled.w, 1.0, carry);
         float turned = lerp(piece.centre.w, 1.0, carry);
-        float3 motion = piece.scaled.xyz + piece.fixed_shift.xyz;
+        float3 motion = piece.felt.xyz + piece.carried.xyz;
         float3 centre = piece.centre.xyz + motion * (float(substep) / total);
-        float3 shift = (piece.scaled.xyz * moved + piece.fixed_shift.xyz) / total;
+        float3 shift = (piece.carried.xyz + piece.felt.xyz * carry) / total;
         float angle = piece.turn.w * turned / total;
-        float4 stored = job.velocities[i];
-        float3 v = stored.xyz;
-        x = centre + rotate_about(x - centre, piece.turn.xyz, angle) + shift;
+        float4 moving = job.velocities[i];
+        float3 v = moving.xyz;
+        float3 carried = centre + rotate_about(x - centre, piece.turn.xyz, angle) + shift;
+        job.aims[AIM_VECS * i + AIM_CARRY] = float4(carried - x, 0.0);
+        x = carried;
         v = rotate_about(v, piece.turn.xyz, angle);
         job.starts[i] = float4(x, 0.0);
         v *= damped(trait.a.y, h);
-        if (piece.settling.x > 0.0) {
-            float substep_time = total * h;
-            float3 frame_velocity = piece.scaled.xyz * ((1.0 - moved) / substep_time)
-                + cross(piece.turn.xyz, x - centre) * (piece.turn.w * (1.0 - turned) / substep_time);
-            v = frame_velocity + (v - frame_velocity) * damped(piece.settling.x, h);
+        if (settling) {
+            v *= SETTLING_DAMP;
         }
-        float3 acceleration = job.gravity.xyz * piece.fixed_shift.w;
+        float3 acceleration = job.gravity.xyz * piece.carried.w;
         float3 normal = job.normals[i].xyz;
-        if (trait.b.x > 0.0 && (piece.response.z > 0.0 || piece.response.w > 0.0)) {
+        if (trait.b.x > 0.0 && (piece.response.y > 0.0 || piece.response.z > 0.0)) {
             float3 air = gusting > 0.0 ? wind + gusting * vector_noise(x * WIND_SCALE + float3(time * WIND_DRIFT)) : wind;
-            float3 force = triangle_force(air - v, normal * trait.b.x, piece.response.z, piece.response.w);
-            acceleration += force * trait.c.w;
+            float3 against = air - v;
+            float3 blown = triangle_force(against, normal * trait.b.x, piece.response.y, piece.response.z) * trait.c.w;
+            acceleration += clamp_length(blown, length(against) / h);
         }
         float3 spin = piece.spin.xyz;
         float spin_squared = dot(spin, spin);
@@ -73,10 +77,11 @@ void predict(uint substep, float alpha, float h, float time) {
             float phase = 2.0 * PI * (piece.flutter.y * time - trait.c.y / piece.flutter.z);
             acceleration += piece.flutter.x * breeze * asfloat(trait.d.w) * sin(phase) * normal;
         }
-        float3 coasting = x + v * h;
-        v += acceleration * h;
+        float3 pulled = acceleration * (h * h);
         x += v * h;
-        job.preds[i] = float4(coasting, stored.w);
-        place(i, x);
+        job.aims[AIM_VECS * i] = float4(target(i, alpha), trait.a.x);
+        job.aims[AIM_VECS * i + AIM_PULLED] = float4(pulled, 0.0);
+        job.preds[i] = float4(x + pulled, 0.0);
+        place(i, x + pulled * moving.w);
     }
 }

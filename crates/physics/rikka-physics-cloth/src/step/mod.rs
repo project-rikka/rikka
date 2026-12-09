@@ -14,7 +14,7 @@ use crate::drape::{Outputs, handedness};
 use crate::error::{Error, Result};
 use crate::figure::{Figure, FigureId};
 use crate::grab;
-use crate::inertia::{InertiaContext, jumped};
+use crate::inertia::{InertiaContext, jumped, travel};
 use crate::inputs::{Inputs, Joint, Posture};
 use crate::layout::{ColliderRecord, FigureRecord, JobRecord, PieceRecord};
 use crate::readback::{Movement, STATS_WORDS};
@@ -24,8 +24,9 @@ use crate::wind::blowing;
 pub(crate) use rest::Rest;
 pub(crate) use round::Environment;
 
-const WARM_BLEND: u32 = 5;
-const WARM_SETTLE: u32 = 45;
+const WARM_TRAVEL: f32 = 0.03;
+const WARM_BLEND: (u32, u32) = (5, 60);
+const WARM_SETTLE: u32 = 30;
 const TIME_PERIOD: f64 = 4096.0;
 pub(crate) const JOB_BYTES: u64 = size_of::<JobRecord>() as u64;
 pub(crate) const TABLE_BYTES: u64 = size_of::<FigureRecord>() as u64;
@@ -40,10 +41,7 @@ pub(crate) struct StepPlan {
     pub(crate) planes: Vec<[f32; 4]>,
     pub(crate) grabs: Vec<[f32; 4]>,
     pub(crate) grabbed: u32,
-    pub(crate) still_damping: f32,
-    pub(crate) activity: f32,
-    pub(crate) stiffening: f32,
-    pub(crate) freeze: f32,
+    pub(crate) settling: bool,
 }
 
 impl Cloth {
@@ -101,11 +99,7 @@ impl Cloth {
         let stats = batch.download_range(&self.stats, 0, stats_bytes);
         self.traced = self.tracer.as_ref().map(|tracer| tracer.finish(batch));
         self.timing = self.profiling.then(|| batch.timing());
-        let measured = shown
-            .iter()
-            .map(|id| (*id, self.figures[id].count()))
-            .collect();
-        self.stats_readback.push(self.steps, stats, measured);
+        self.stats_readback.push(self.steps, stats, shown.len());
         self.substeps = last
             .iter()
             .map(|step_plan| step_plan.substeps)
@@ -177,8 +171,7 @@ impl Cloth {
         batch: &mut Batch,
         inputs: &Inputs,
     ) -> Result<(Vec<Vec<StepPlan>>, Vec<StepPlan>)> {
-        let warm = (WARM_BLEND + WARM_SETTLE) as usize;
-        let mut rounds: Vec<Vec<StepPlan>> = (0..warm).map(|_| Vec::new()).collect();
+        let mut rounds: Vec<Vec<StepPlan>> = Vec::new();
         let mut last = Vec::new();
         let mut still = inputs.wind.speed <= 0.0;
         let gravity = self.settings.gravity;
@@ -251,10 +244,7 @@ impl Cloth {
                         planes,
                         grabs: grips.slots(epochs, warming),
                         grabbed: grips.entries.len() as u32,
-                        still_damping: 0.0,
-                        activity: 1.0,
-                        stiffening: 0.0,
-                        freeze: 0.0,
+                        settling: warming.is_some(),
                     }
                 };
             if figure
@@ -270,8 +260,18 @@ impl Cloth {
                 still = false;
                 start(batch, figure, transform);
                 let bind = vec![Joint::from_matrix(transform); current.len()];
-                for (step, round) in rounds.iter_mut().enumerate() {
-                    let share = |at: usize| (at as f32 / WARM_BLEND as f32).min(1.0);
+                let apart = travel(&figure.topology, &bind, &current);
+                let blended = if apart.is_finite() {
+                    ((apart / WARM_TRAVEL).ceil() as u32).clamp(WARM_BLEND.0, WARM_BLEND.1)
+                } else {
+                    WARM_BLEND.1
+                };
+                let warm = (blended + WARM_SETTLE) as usize;
+                if rounds.len() < warm {
+                    rounds.resize_with(warm, Vec::new);
+                }
+                for (step, round) in rounds.iter_mut().enumerate().take(warm) {
+                    let share = |at: usize| (at as f32 / blended as f32).min(1.0);
                     let from: Vec<Joint> = blend(&bind, &current, share(step));
                     let to: Vec<Joint> = blend(&bind, &current, share(step + 1));
                     let warming = [share(step), share(step + 1)];
@@ -293,16 +293,6 @@ impl Cloth {
         self.rest.observe(still, movement);
         if self.rest.asleep() {
             last.clear();
-        }
-        let still_damping = self.rest.damping(movement.speed);
-        let activity = self.rest.activity();
-        let stiffening = self.rest.stiffening();
-        let freeze = self.rest.freeze();
-        for step_plan in &mut last {
-            step_plan.still_damping = still_damping;
-            step_plan.activity = activity;
-            step_plan.stiffening = stiffening;
-            step_plan.freeze = freeze;
         }
         Ok((rounds, last))
     }
@@ -388,7 +378,7 @@ fn start(batch: &mut Batch, figure: &Figure, transform: Mat4) {
     batch.fill_range(
         &figure.state,
         figure.velocities(),
-        2 * figure.velocities(),
+        figure.state_layout.size - figure.velocities(),
         0,
     );
     batch.fill(&figure.normals, 0);

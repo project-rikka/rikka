@@ -11,8 +11,30 @@ pub const MAX_STRAND_NODES: usize = 16;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClothAsset {
     pub rest_worlds: Vec<Mat4>,
+    pub limbs: Vec<Option<Limb>>,
     pub pieces: Vec<Piece>,
     pub body: Body,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Limb {
+    Torso,
+    Head,
+    LeftArm,
+    RightArm,
+    LeftLeg,
+    RightLeg,
+}
+
+impl Limb {
+    pub const ALL: [Limb; 6] = [
+        Limb::Torso,
+        Limb::Head,
+        Limb::LeftArm,
+        Limb::RightArm,
+        Limb::LeftLeg,
+        Limb::RightLeg,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -35,6 +57,7 @@ pub struct Piece {
     pub preset: Preset,
     pub style: Style,
     pub layer: u8,
+    pub outside: Vec<Limb>,
     pub particles: Vec<Particle>,
     pub edges: Vec<Edge>,
     pub bends: Vec<Bend>,
@@ -58,6 +81,7 @@ pub struct Particle {
     pub relief_height: f32,
     pub relief_depth: f32,
     pub spread: f32,
+    pub support: Vec3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -151,7 +175,14 @@ pub struct StrandWeight {
 pub struct Body {
     pub vertices: Vec<BodyVertex>,
     pub triangles: Vec<[u32; 3]>,
+    pub worn: Vec<[u32; 3]>,
     pub colliders: Vec<BodyCollider>,
+}
+
+impl Body {
+    pub fn surfaces(&self) -> impl Iterator<Item = [u32; 3]> + '_ {
+        self.triangles.iter().chain(&self.worn).copied()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

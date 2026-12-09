@@ -9,6 +9,7 @@ use crate::geometry::{PointGrid, Union, groups};
 
 const RIGID_WEIGHT: f32 = 0.9;
 const RIGID_SHARE: f32 = 0.9;
+const RIGID_BONES: usize = 2;
 const WELD_GRAIN: usize = 4096;
 
 #[derive(Clone, Debug)]
@@ -116,7 +117,13 @@ fn rigid(features: &MeshFeatures<'_, '_>, members: &[u32], strands: bool) -> boo
     );
     let single_bone = share(&|vertex| carried(vertex) && Some(vertex.strongest()) == one);
     let segments = share(&|vertex| carried(vertex) && vertex.weights[0] >= RIGID_WEIGHT);
-    single_bone || (segments && !strands)
+    let mut bones: Vec<_> = members
+        .iter()
+        .map(|vertex| vertices[*vertex as usize].strongest())
+        .collect();
+    bones.sort_unstable();
+    bones.dedup();
+    single_bone || (segments && !strands && bones.len() <= RIGID_BONES)
 }
 
 pub(crate) fn majority<T: Copy + Ord>(items: impl Iterator<Item = T>) -> Option<T> {

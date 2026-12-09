@@ -52,6 +52,45 @@ impl<'a> ParentWorlds<'a> {
     }
 }
 
+#[must_use]
+pub fn dependency_order(model: &Model, source: impl Fn(NodeId) -> Option<NodeId>) -> Vec<NodeId> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Mark {
+        Open,
+        Walking,
+        Done,
+    }
+
+    let mut marks = vec![Mark::Open; model.nodes.len()];
+    let mut order = Vec::with_capacity(model.nodes.len());
+    let mut stack: Vec<(NodeId, bool)> = (0..model.nodes.len())
+        .map(|index| (NodeId(index as u32), false))
+        .rev()
+        .collect();
+
+    while let Some((node, revisited)) = stack.pop() {
+        match (marks[node.index()], revisited) {
+            (Mark::Done, _) => continue,
+            (Mark::Walking, false) => continue,
+            (_, true) => {
+                marks[node.index()] = Mark::Done;
+                order.push(node);
+                continue;
+            }
+            (Mark::Open, false) => marks[node.index()] = Mark::Walking,
+        }
+
+        stack.push((node, true));
+        let before = model.node(node).parent.into_iter().chain(source(node));
+        for dependency in before {
+            if marks[dependency.index()] == Mark::Open {
+                stack.push((dependency, false));
+            }
+        }
+    }
+    order
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Phase {
     BeforePhysics,

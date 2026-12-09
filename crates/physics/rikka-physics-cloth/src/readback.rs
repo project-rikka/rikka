@@ -11,7 +11,7 @@ use crate::figure::FigureId;
 
 pub const READBACK_LAG: u32 = 4;
 const LAG: u64 = READBACK_LAG as u64;
-pub(crate) const STATS_WORDS: u64 = 3;
+pub(crate) const STATS_WORDS: u64 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Particle {
@@ -22,24 +22,20 @@ pub struct Particle {
 struct PendingStats {
     step: u64,
     stats: Download,
-    figures: Vec<(FigureId, u32)>,
+    figures: usize,
 }
 
 impl PendingStats {
     fn movement(self) -> Result<Movement> {
         let words: Vec<u32> = words(
             self.stats,
-            self.figures.len() as u64 * STATS_WORDS * 4,
+            self.figures as u64 * STATS_WORDS * 4,
             Error::ShortReadback,
         )?;
-        Ok(self
-            .figures
-            .iter()
-            .zip(words.as_chunks::<{ STATS_WORDS as usize }>().0)
-            .map(|(&(_, particles), &[speed, jitter, moving])| Movement {
+        Ok(words
+            .into_iter()
+            .map(|speed| Movement {
                 speed: f32::from_bits(speed),
-                jitter: f32::from_bits(jitter),
-                moving: moving as f32 / particles.max(1) as f32,
             })
             .fold(Movement::default(), Movement::max))
     }
@@ -48,16 +44,12 @@ impl PendingStats {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Movement {
     pub(crate) speed: f32,
-    pub(crate) jitter: f32,
-    pub(crate) moving: f32,
 }
 
 impl Movement {
     fn max(self, other: Movement) -> Movement {
         Movement {
             speed: self.speed.max(other.speed),
-            jitter: self.jitter.max(other.jitter),
-            moving: self.moving.max(other.moving),
         }
     }
 }
@@ -148,7 +140,7 @@ impl StatsReadback {
         self.queue.get_mut()
     }
 
-    pub(crate) fn push(&mut self, step: u64, stats: Download, figures: Vec<(FigureId, u32)>) {
+    pub(crate) fn push(&mut self, step: u64, stats: Download, figures: usize) {
         self.queue().frames.push_back(PendingStats {
             step,
             stats,

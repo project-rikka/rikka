@@ -24,6 +24,7 @@ use crate::figure::Figure;
 use crate::key::VertexKey;
 use crate::preset::Preset;
 use crate::style::Style;
+use class::Class;
 use decide::decide;
 use group::group;
 
@@ -58,6 +59,7 @@ impl AnalyzedPiece {
 pub struct ClothAnalysis {
     parts: Vec<(NodeId, u32, u32)>,
     roles: Vec<Role>,
+    details: Vec<bool>,
     spreads: Vec<f32>,
     pieces: Vec<AnalyzedPiece>,
     head: Option<Head>,
@@ -159,6 +161,11 @@ impl ClothAnalysis {
                 .map(|part| (part.node, part.first, part.len))
                 .collect(),
             roles,
+            details: features
+                .class
+                .iter()
+                .map(|class| *class == Class::Detail)
+                .collect(),
             spreads: spreads(figure, cloth_settings),
             pieces,
             head: features.head,
@@ -189,6 +196,10 @@ impl ClothAnalysis {
 
     pub(crate) fn roles(&self) -> &[Role] {
         &self.roles
+    }
+
+    pub(crate) fn details(&self) -> &[bool] {
+        &self.details
     }
 
     pub(crate) fn spreads(&self) -> &[f32] {

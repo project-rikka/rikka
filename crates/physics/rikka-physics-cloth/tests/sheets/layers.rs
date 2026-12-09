@@ -78,6 +78,7 @@ fn layered() -> Layered {
     let model = Arc::new(builder.finish().expect("a layered model"));
     let asset = ClothAsset {
         rest_worlds: model.world_transforms(),
+        limbs: Vec::new(),
         pieces: vec![inner, outer],
         body: sheet.asset.body.clone(),
     };

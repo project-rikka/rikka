@@ -2,12 +2,15 @@ use std::collections::BTreeMap;
 
 use glam::Vec3;
 use rikka_model_core::NodeId;
-use rikka_physics_tailor::{Anchor, BindTarget, ClothAsset, EdgeKind, Piece, PieceKind};
+use rikka_physics_tailor::{Anchor, BindTarget, ClothAsset, Piece, PieceKind};
 
+use crate::layout::chain::{ABSENT, Chain};
 use crate::layout::colouring::colour;
 use crate::layout::records::NONE;
 
 const GROUP_PARTICLES: usize = 768;
+pub(crate) const BEND_CORNERS: u32 = 4;
+const COLOUR_CHUNK: u32 = 256;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Span {
@@ -22,10 +25,9 @@ pub(crate) struct Group {
     pub(crate) particles: Span,
     pub(crate) triangles: Span,
     pub(crate) plan: u32,
-    pub(crate) structural_colours: u32,
-    pub(crate) stretch_colours: u32,
+    pub(crate) colours: u32,
     pub(crate) bends: Span,
-    pub(crate) shapes: Span,
+    pub(crate) followers: Span,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,38 +36,35 @@ pub(crate) struct Frame {
     pub(crate) centre: Vec3,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SlotBases {
-    pub(crate) bends: u32,
-    pub(crate) shapes: u32,
-    pub(crate) wraps: u32,
-    pub(crate) total: u32,
-}
-
 #[derive(Clone, Debug)]
 pub(crate) struct Topology {
     pub(crate) order: Vec<(usize, usize)>,
     pub(crate) gpu: Vec<Vec<u32>>,
+    pub(crate) chains: Vec<Chain>,
+    pub(crate) followers: Vec<[u32; 4]>,
     pub(crate) groups: Vec<Group>,
     pub(crate) triangles: Vec<[u32; 4]>,
     pub(crate) triangle_base: Vec<u32>,
     pub(crate) incident_starts: Vec<u32>,
     pub(crate) incident: Vec<u32>,
     pub(crate) edges: Vec<(usize, usize)>,
+    pub(crate) edge_starts: Vec<u32>,
+    pub(crate) edge_items: Vec<u32>,
+    pub(crate) edge_owners: Vec<u32>,
     pub(crate) bends: Vec<(usize, usize)>,
-    pub(crate) shapes: Vec<(usize, usize)>,
+    pub(crate) bend_starts: Vec<u32>,
+    pub(crate) bend_slots: Vec<[u32; 4]>,
+    pub(crate) child_starts: Vec<u32>,
+    pub(crate) child_items: Vec<u32>,
     pub(crate) tether_starts: Vec<u32>,
     pub(crate) tethers: Vec<(usize, usize)>,
     pub(crate) plan: Vec<u32>,
-    pub(crate) bases: SlotBases,
-    pub(crate) gather_starts: Vec<u32>,
-    pub(crate) dests: Vec<u32>,
-    pub(crate) shares: Vec<Shares>,
     pub(crate) components: Vec<u32>,
     pub(crate) root_distance: Vec<f32>,
     pub(crate) rest_normals: Vec<Vec3>,
     pub(crate) aero_areas: Vec<f32>,
     pub(crate) inverse_mass: Vec<f32>,
+    pub(crate) mean_mass: Vec<f32>,
     pub(crate) slots: Vec<NodeId>,
     pub(crate) slot_of: BTreeMap<NodeId, u32>,
     pub(crate) reach: Vec<f32>,
@@ -74,16 +73,8 @@ pub(crate) struct Topology {
     pub(crate) binds: Vec<(usize, usize)>,
     pub(crate) absorb_starts: Vec<u32>,
     pub(crate) absorb: Vec<[u32; 4]>,
-    pub(crate) layers: Vec<u8>,
     pub(crate) layer_triangles: Vec<[u32; 4]>,
     pub(crate) sheets: Vec<bool>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Shares {
-    pub(crate) bends: f32,
-    pub(crate) shapes: f32,
-    pub(crate) wraps: f32,
 }
 
 impl Topology {
@@ -100,26 +91,38 @@ impl Topology {
                 .iter()
                 .map(|piece| vec![NONE; piece.particles.len()])
                 .collect(),
+            chains: asset.pieces.iter().map(Chain::of).collect(),
+            followers: Vec::new(),
             groups: Vec::new(),
             triangles: Vec::new(),
             triangle_base: vec![0; asset.pieces.len()],
             incident_starts: Vec::new(),
             incident: Vec::new(),
             edges: Vec::new(),
+            edge_starts: Vec::new(),
+            edge_items: Vec::new(),
+            edge_owners: Vec::new(),
             bends: Vec::new(),
-            shapes: Vec::new(),
+            bend_starts: Vec::new(),
+            bend_slots: Vec::new(),
+            child_starts: Vec::new(),
+            child_items: Vec::new(),
             tether_starts: Vec::new(),
             tethers: Vec::new(),
             plan: Vec::new(),
-            bases: SlotBases::default(),
-            gather_starts: Vec::new(),
-            dests: Vec::new(),
-            shares: Vec::new(),
             components: Vec::new(),
             root_distance: Vec::new(),
             rest_normals: Vec::new(),
             aero_areas: Vec::new(),
             inverse_mass: Vec::new(),
+            mean_mass: asset
+                .pieces
+                .iter()
+                .map(|piece| {
+                    let total: f32 = piece.particles.iter().map(|particle| particle.mass).sum();
+                    total / piece.particles.len().max(1) as f32
+                })
+                .collect(),
             reach: reach(asset, &slot_of),
             frames: asset
                 .pieces
@@ -130,7 +133,6 @@ impl Topology {
             binds: Vec::new(),
             absorb_starts: Vec::new(),
             absorb: Vec::new(),
-            layers: asset.pieces.iter().map(|piece| piece.layer).collect(),
             layer_triangles: Vec::new(),
             sheets: asset
                 .pieces
@@ -149,7 +151,18 @@ impl Topology {
             }
             ranges.insert(layer, [first, topology.triangles.len() as u32, 0, 0]);
         }
-        topology.layer_triangles = topology.layers.iter().map(|layer| ranges[layer]).collect();
+        topology.layer_triangles = asset
+            .pieces
+            .iter()
+            .map(|piece| {
+                let [first, end, ..] = ranges[&piece.layer];
+                let outside = piece
+                    .outside
+                    .iter()
+                    .fold(0, |limbs, limb| limbs | 1 << *limb as u32);
+                [first, end, outside, 0]
+            })
+            .collect();
         topology.finish(asset);
         topology
     }
@@ -160,18 +173,75 @@ impl Topology {
 
     fn add_group(&mut self, asset: &ClothAsset, layer: u8, inner_end: u32, pieces: &[usize]) {
         let first = self.order.len() as u32;
-        let mut members: Vec<(u32, usize, usize)> = Vec::new();
+        let members: Vec<(usize, usize)> = pieces
+            .iter()
+            .flat_map(|&piece| (0..asset.pieces[piece].particles.len()).map(move |at| (piece, at)))
+            .collect();
+        let local: BTreeMap<(usize, usize), usize> = members
+            .iter()
+            .enumerate()
+            .map(|(at, member)| (*member, at))
+            .collect();
+        let chains = &self.chains;
+        let movable =
+            |piece: usize, particle: u32| chains[piece].movable(&asset.pieces[piece], particle);
+        let mut touching: Vec<Vec<u32>> = vec![Vec::new(); members.len()];
+        let mut elements = 0u32;
+        let mut touch = |piece: usize, ids: &[u32]| {
+            for &id in ids {
+                touching[local[&(piece, id as usize)]].push(elements);
+            }
+            elements += 1;
+        };
+        let mut edges = Vec::new();
+        let mut bends = Vec::new();
         for &piece in pieces {
-            let levels = levels(&asset.pieces[piece]);
-            members.extend(
-                levels
-                    .iter()
-                    .enumerate()
-                    .map(|(particle, &level)| (level, piece, particle)),
-            );
+            let described = &asset.pieces[piece];
+            for (index, edge) in described.edges.iter().enumerate() {
+                if edge.ends.iter().any(|&end| movable(piece, end))
+                    && !edge.ends.iter().any(|&end| chains[piece].follows(end))
+                {
+                    edges.push((piece, index));
+                    touch(piece, &edge.ends);
+                }
+            }
+            for (index, kink) in chains[piece].kinks.iter().enumerate() {
+                if kink.iter().any(|&id| id != ABSENT && movable(piece, id)) {
+                    bends.push((piece, index));
+                }
+            }
+            for child in 0..described.particles.len() {
+                if let Some(parent) = chains[piece].parent(child) {
+                    touch(piece, &[child as u32, parent]);
+                }
+            }
         }
-        members.sort_unstable();
-        for (at, &(_, piece, particle)) in members.iter().enumerate() {
+        let free: Vec<usize> = (0..members.len())
+            .filter(|&at| movable(members[at].0, members[at].1 as u32))
+            .collect();
+        let lists: Vec<Vec<u32>> = free.iter().map(|&at| touching[at].clone()).collect();
+        let colours = colour(&lists, elements as usize);
+        let count = colours.iter().map(|&colour| colour + 1).max().unwrap_or(0);
+        let mut ranked: Vec<(u32, usize)> = vec![(u32::MAX, 0); members.len()];
+        for (at, rank) in ranked.iter_mut().enumerate() {
+            rank.1 = at;
+        }
+        for (&at, &colour) in free.iter().zip(&colours) {
+            ranked[at].0 = colour;
+        }
+        ranked.sort_unstable();
+        let plan = self.plan.len() as u32;
+        for colour in 0..count {
+            let from = ranked.partition_point(|(rank, _)| *rank < colour) as u32;
+            let to = ranked.partition_point(|(rank, _)| *rank <= colour) as u32;
+            for chunk in (from..to).step_by(COLOUR_CHUNK as usize) {
+                let end = (chunk + COLOUR_CHUNK).min(to);
+                self.plan.extend_from_slice(&[first + chunk, first + end]);
+            }
+        }
+        let count = (self.plan.len() as u32 - plan) / 2;
+        for (at, &(_, member)) in ranked.iter().enumerate() {
+            let (piece, particle) = members[member];
             self.gpu[piece][particle] = first + at as u32;
             self.order.push((piece, particle));
         }
@@ -189,84 +259,36 @@ impl Topology {
                     ]
                 }));
         }
-        let (plan, structural_colours) =
-            self.coloured_edges(asset, pieces, |kind| kind == EdgeKind::Structural);
-        let (_, stretch_colours) = self.coloured_edges(asset, pieces, |_| true);
-        let bends = self.bends.len() as u32;
-        let shapes = self.shapes.len() as u32;
-        for &piece in pieces {
-            let described_piece = &asset.pieces[piece];
-            let movable = |particle: u32| !described_piece.particles[particle as usize].pinned;
-            for (index, bend) in described_piece.bends.iter().enumerate() {
-                let ids = [bend.hinge[0], bend.hinge[1], bend.wings[0], bend.wings[1]];
-                if ids.iter().any(|&id| movable(id)) {
-                    self.bends.push((piece, index));
-                }
-            }
-            for child in 0..described_piece.particles.len() as u32 {
-                if ancestor_chain(described_piece, child)
-                    .iter()
-                    .any(|&id| movable(id))
-                {
-                    self.shapes.push((piece, child as usize));
-                }
-            }
-        }
-        let span = |from: u32, to: usize| Span {
-            first: from,
-            count: to as u32 - from,
+        let span = |from: usize, to: usize| Span {
+            first: from as u32,
+            count: (to - from) as u32,
         };
+        let bend_base = self.bends.len();
+        self.edges.extend(edges);
+        self.bends.extend(bends);
+        let follower_base = self.followers.len();
+        for &piece in pieces {
+            let map = &self.gpu[piece];
+            self.followers
+                .extend(self.chains[piece].followers.iter().map(|follower| {
+                    [
+                        map[follower.side as usize],
+                        map[follower.origin as usize],
+                        map[follower.along[0] as usize],
+                        map[follower.along[1] as usize],
+                    ]
+                }));
+        }
         self.groups.push(Group {
             layer,
             inner_end,
-            particles: span(first, self.order.len()),
-            triangles: span(triangles, self.triangles.len()),
+            particles: span(first as usize, self.order.len()),
+            triangles: span(triangles as usize, self.triangles.len()),
             plan,
-            structural_colours,
-            stretch_colours,
-            bends: span(bends, self.bends.len()),
-            shapes: span(shapes, self.shapes.len()),
+            colours: count,
+            bends: span(bend_base, self.bends.len()),
+            followers: span(follower_base, self.followers.len()),
         });
-    }
-
-    fn coloured_edges(
-        &mut self,
-        asset: &ClothAsset,
-        pieces: &[usize],
-        include: impl Fn(EdgeKind) -> bool,
-    ) -> (u32, u32) {
-        let mut items: Vec<(usize, usize)> = Vec::new();
-        let mut ends: Vec<Vec<u32>> = Vec::new();
-        for &piece in pieces {
-            let described_piece = &asset.pieces[piece];
-            let map = &self.gpu[piece];
-            for (index, edge) in described_piece.edges.iter().enumerate() {
-                let movable: Vec<u32> = edge
-                    .ends
-                    .iter()
-                    .filter(|&&end| !described_piece.particles[end as usize].pinned)
-                    .map(|&end| map[end as usize])
-                    .collect();
-                if include(edge.kind) && !movable.is_empty() {
-                    items.push((piece, index));
-                    ends.push(movable);
-                }
-            }
-        }
-        let colours = colour(&ends, self.order.len());
-        let count = colours.iter().map(|&c| c + 1).max().unwrap_or(0);
-        let mut ranked: Vec<(u32, usize)> = colours.iter().copied().zip(0..).collect();
-        ranked.sort_unstable();
-        let at = self.plan.len() as u32;
-        let mut start = self.edges.len() as u32;
-        for colour in 0..count {
-            let members = ranked.iter().filter(|(c, _)| *c == colour);
-            self.edges.extend(members.map(|&(_, item)| items[item]));
-            let end = self.edges.len() as u32;
-            self.plan.extend_from_slice(&[start, end]);
-            start = end;
-        }
-        (at, count)
     }
 
     fn finish(&mut self, asset: &ClothAsset) {
@@ -278,39 +300,82 @@ impl Topology {
             }
         }
         self.incident_starts = csr(&incident, &mut self.incident);
-        let mut tethers: Vec<Vec<(usize, usize)>> = vec![Vec::new(); count];
-        for (piece, described_piece) in asset.pieces.iter().enumerate() {
-            for (index, tether) in described_piece.tethers.iter().enumerate() {
-                tethers[self.gpu[piece][tether.particle as usize] as usize].push((piece, index));
+        let mut edges: Vec<Vec<u32>> = vec![Vec::new(); count];
+        for (item, &(piece, index)) in self.edges.iter().enumerate() {
+            for end in asset.pieces[piece].edges[index].ends {
+                edges[self.gpu[piece][end as usize] as usize].push(item as u32);
             }
         }
+        self.edge_starts = csr(&edges, &mut self.edge_items);
+        self.edge_owners = edges
+            .iter()
+            .enumerate()
+            .flat_map(|(particle, list)| std::iter::repeat_n(particle as u32, list.len()))
+            .collect();
+        let mut bends: Vec<Vec<u32>> = vec![Vec::new(); count];
+        for (item, &(piece, index)) in self.bends.iter().enumerate() {
+            for (corner, id) in self.chains[piece].kinks[index].into_iter().enumerate() {
+                if id != ABSENT {
+                    bends[self.gpu[piece][id as usize] as usize]
+                        .push(item as u32 * BEND_CORNERS + corner as u32);
+                }
+            }
+        }
+        let mut bend_items = Vec::new();
+        self.bend_starts = csr(&bends, &mut bend_items);
+        self.bend_slots = vec![[NONE; 4]; self.bends.len()];
+        for (slot, item) in bend_items.into_iter().enumerate() {
+            self.bend_slots[(item / BEND_CORNERS) as usize][(item % BEND_CORNERS) as usize] =
+                slot as u32;
+        }
+        let mut children: Vec<Vec<u32>> = vec![Vec::new(); count];
+        let mut tethers: Vec<Vec<(usize, usize)>> = vec![Vec::new(); count];
+        for (piece, described_piece) in asset.pieces.iter().enumerate() {
+            for child in 0..described_piece.particles.len() {
+                if let Some(parent) = self.chains[piece].parent(child) {
+                    children[self.gpu[piece][parent as usize] as usize]
+                        .push(self.gpu[piece][child]);
+                }
+            }
+            for (index, tether) in described_piece.tethers.iter().enumerate() {
+                if !self.chains[piece].follows(tether.particle) {
+                    tethers[self.gpu[piece][tether.particle as usize] as usize]
+                        .push((piece, index));
+                }
+            }
+        }
+        self.child_starts = csr(&children, &mut self.child_items);
         self.tether_starts = vec![0];
         for list in tethers {
             self.tethers.extend(list);
             self.tether_starts.push(self.tethers.len() as u32);
         }
-        let mean_masses: Vec<f32> = asset
+        let normals: Vec<Vec<Vec3>> = asset.pieces.iter().map(rest_normals).collect();
+        let areas: Vec<Vec<f32>> = asset
             .pieces
             .iter()
-            .map(|piece| {
-                let total: f32 = piece.particles.iter().map(|particle| particle.mass).sum();
-                total / piece.particles.len() as f32
+            .zip(&self.chains)
+            .map(|(piece, chain)| {
+                let mut areas = aero_areas(piece);
+                for follower in &chain.followers {
+                    areas[follower.origin as usize] += areas[follower.side as usize];
+                }
+                areas
             })
             .collect();
-        let normals: Vec<Vec<Vec3>> = asset.pieces.iter().map(rest_normals).collect();
-        let areas: Vec<Vec<f32>> = asset.pieces.iter().map(aero_areas).collect();
         for &(piece, particle) in &self.order {
             let described_piece = &asset.pieces[piece];
-            let described = &described_piece.particles[particle];
+            let chain = &self.chains[piece];
             self.root_distance
-                .push(root_distance(described_piece, particle));
+                .push(root_distance(described_piece, chain, particle));
             self.rest_normals.push(normals[piece][particle]);
             self.aero_areas.push(areas[piece][particle]);
-            self.inverse_mass.push(if described.pinned {
-                0.0
-            } else {
-                mean_masses[piece] / described.mass
-            });
+            self.inverse_mass
+                .push(if chain.movable(described_piece, particle as u32) {
+                    self.mean_mass[piece] / chain.mass(described_piece, particle)
+                } else {
+                    0.0
+                });
         }
         for (piece, described_piece) in asset.pieces.iter().enumerate() {
             self.binds
@@ -324,7 +389,7 @@ impl Topology {
         let mut next = 0u32;
         for (piece, described_piece) in asset.pieces.iter().enumerate() {
             let labels = sheets(described_piece);
-            let mut renamed = std::collections::BTreeMap::new();
+            let mut renamed = BTreeMap::new();
             for (particle, label) in labels.iter().enumerate() {
                 let id = *renamed.entry(*label).or_insert_with(|| {
                     next += 1;
@@ -333,83 +398,7 @@ impl Topology {
                 self.components[self.gpu[piece][particle] as usize] = id;
             }
         }
-        self.gathers(asset);
         self.absorbing(asset);
-    }
-
-    fn gathers(&mut self, asset: &ClothAsset) {
-        let count = self.order.len();
-        let mut bases = SlotBases::default();
-        let mut next = 0u32;
-        let mut take = |items: usize, per: u32| {
-            let at = next;
-            next += items as u32 * per;
-            at
-        };
-        bases.bends = take(self.bends.len(), 4);
-        bases.shapes = take(self.shapes.len(), 3);
-        bases.wraps = take(self.triangles.len(), 3);
-        bases.total = next;
-        self.bases = bases;
-        let mut lists: Vec<[Vec<u32>; 3]> = vec![Default::default(); count];
-        for (item, &(piece, index)) in self.bends.iter().enumerate() {
-            let bend = asset.pieces[piece].bends[index];
-            let ids = [bend.hinge[0], bend.hinge[1], bend.wings[0], bend.wings[1]];
-            for (k, id) in ids.iter().enumerate() {
-                let particle = self.gpu[piece][*id as usize] as usize;
-                lists[particle][0].push(bases.bends + 4 * item as u32 + k as u32);
-            }
-        }
-        for (item, &(piece, child)) in self.shapes.iter().enumerate() {
-            let chain = ancestor_chain(&asset.pieces[piece], child as u32);
-            for (k, id) in chain.iter().enumerate() {
-                let particle = self.gpu[piece][*id as usize] as usize;
-                lists[particle][1].push(bases.shapes + 3 * item as u32 + k as u32);
-            }
-        }
-        for (item, corners) in self.triangles.iter().enumerate() {
-            for (k, corner) in corners[..3].iter().enumerate() {
-                lists[*corner as usize][2].push(bases.wraps + 3 * item as u32 + k as u32);
-            }
-        }
-        let share = |n: usize| 1.0 / n.max(1) as f32;
-        self.shares = lists
-            .iter()
-            .map(|families| Shares {
-                bends: share(families[0].len()),
-                shapes: share(families[1].len()),
-                wraps: share(families[2].len()),
-            })
-            .collect();
-        let flat: Vec<Vec<u32>> = lists
-            .into_iter()
-            .map(|families| families.concat())
-            .collect();
-        let mut gathered = Vec::new();
-        self.gather_starts = csr(&flat, &mut gathered);
-        self.dests = vec![NONE; bases.total as usize];
-        for (at, slot) in gathered.iter().enumerate() {
-            self.dests[*slot as usize] = at as u32;
-        }
-    }
-
-    pub(crate) fn dest(&self, slot: u32) -> u32 {
-        self.dests[slot as usize]
-    }
-
-    pub(crate) fn bend_share(&self, ids: &[u32]) -> f32 {
-        self.shared(ids, |shares| shares.bends)
-    }
-
-    pub(crate) fn shape_share(&self, ids: &[u32]) -> f32 {
-        self.shared(ids, |shares| shares.shapes)
-    }
-
-    fn shared(&self, ids: &[u32], family: impl Fn(&Shares) -> f32) -> f32 {
-        ids.iter()
-            .filter(|&&id| id != NONE && self.inverse_mass[id as usize] > 0.0)
-            .map(|&id| family(&self.shares[id as usize]))
-            .fold(1.0, f32::min)
     }
 
     fn absorbing(&mut self, asset: &ClothAsset) {
@@ -466,24 +455,6 @@ fn shares(piece: &Piece, hold: &BindTarget) -> Vec<(u32, f32)> {
                 })
                 .collect()
         }
-    }
-}
-
-pub(crate) fn ancestor_chain(piece: &Piece, child: u32) -> Vec<u32> {
-    let mut chain = vec![child];
-    let mut at = child;
-    while chain.len() < 3 {
-        match piece.particles[at as usize].parent {
-            Some(parent) => {
-                chain.push(parent);
-                at = parent;
-            }
-            None => break,
-        }
-    }
-    match chain.len() {
-        1 => Vec::new(),
-        _ => chain,
     }
 }
 
@@ -549,33 +520,10 @@ fn packs(asset: &ClothAsset, layer: u8) -> Vec<Vec<usize>> {
     packs
 }
 
-fn levels(piece: &Piece) -> Vec<u32> {
-    let mut levels = vec![u32::MAX; piece.particles.len()];
-    for start in 0..piece.particles.len() {
-        let mut chain = Vec::new();
-        let mut at = start;
-        while levels[at] == u32::MAX {
-            chain.push(at);
-            match piece.particles[at].parent {
-                Some(parent) => at = parent as usize,
-                None => break,
-            }
-        }
-        let base = match levels[at] {
-            u32::MAX => 0,
-            live_counts => live_counts + 1,
-        };
-        for (level, &member) in (base..).zip(chain.iter().rev()) {
-            levels[member] = level;
-        }
-    }
-    levels
-}
-
-fn root_distance(piece: &Piece, particle: usize) -> f32 {
+fn root_distance(piece: &Piece, chain: &Chain, particle: usize) -> f32 {
     let mut distance = 0.0;
     let mut at = particle;
-    while let Some(parent) = piece.particles[at].parent {
+    while let Some(parent) = chain.parent(at) {
         distance += piece.particles[at]
             .rest
             .distance(piece.particles[parent as usize].rest);

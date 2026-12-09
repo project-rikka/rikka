@@ -6,6 +6,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::SystemTime;
 
 use flate2::read::GzDecoder;
+use rikka_model_core::path::has_extension;
 use rikka_model_core::{Error, ImportCtx, Limit, Result, Warning};
 use rikka_sync::Mutex;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -13,8 +14,11 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::asset::{Guid, Meta, UnityMaterial};
 use crate::source::TEXT_LIMIT;
 
-const MATERIAL_HEADER: &[u8] = b"--- !u!21 ";
+const YAML_HEADER: &[u8] = b"%YAML";
+const BYTE_ORDER_MARK: &[u8] = b"\xEF\xBB\xBF";
 const HEADER_REACH: u64 = 256;
+const MATERIAL_EXTENSIONS: &[&str] = &["mat"];
+pub(crate) const PREFAB_EXTENSIONS: &[&str] = &["prefab"];
 const KEPT_INDEXES: usize = 4;
 
 static INDEXES: LazyLock<Mutex<VecDeque<Indexed>>> = LazyLock::new(|| Mutex::new(VecDeque::new()));
@@ -42,7 +46,7 @@ struct Stamp {
 struct Packed {
     path: Option<String>,
     meta: Option<String>,
-    material: Option<String>,
+    text: Option<String>,
     size: u64,
     digest: u32,
 }
@@ -126,7 +130,14 @@ impl Package {
     }
 
     pub(crate) fn material(&self, guid: Guid) -> Option<UnityMaterial> {
-        UnityMaterial::parse(self.index.assets.get(&guid)?.material.as_deref()?)
+        UnityMaterial::parse(self.index.assets.get(&guid)?.text.as_deref()?)
+    }
+
+    pub(crate) fn prefabs(&self) -> impl Iterator<Item = (Guid, &str, &str)> {
+        self.index.assets.iter().filter_map(|(guid, packed)| {
+            let path = packed.path.as_deref()?;
+            has_extension(path, PREFAB_EXTENSIONS).then_some((*guid, path, packed.text.as_deref()?))
+        })
     }
 
     pub(crate) fn model(&self, guid: Guid, ctx: &mut ImportCtx<'_>) -> Result<Vec<u8>> {
@@ -238,8 +249,7 @@ impl Index {
                     (&mut entry).take(HEADER_REACH).read_to_end(&mut head)?;
                     let mut hasher = crc32fast::Hasher::new();
                     hasher.update(&head);
-                    let mut kept =
-                        (packed.size <= TEXT_LIMIT && is_material(&head)).then_some(head);
+                    let mut kept = (packed.size <= TEXT_LIMIT && is_yaml(&head)).then_some(head);
                     loop {
                         let count = entry.read(&mut chunk)?;
                         if count == 0 {
@@ -251,8 +261,16 @@ impl Index {
                         }
                     }
                     packed.digest = hasher.finalize();
-                    packed.material = kept.and_then(|bytes| String::from_utf8(bytes).ok());
+                    packed.text = kept.and_then(|bytes| String::from_utf8(bytes).ok());
                 }
+            }
+        }
+        for packed in index.assets.values_mut() {
+            let read_as_text = packed.path.as_deref().is_some_and(|path| {
+                has_extension(path, MATERIAL_EXTENSIONS) || has_extension(path, PREFAB_EXTENSIONS)
+            });
+            if !read_as_text {
+                packed.text = None;
             }
         }
         Ok(index)
@@ -293,7 +311,8 @@ fn text(entry: &mut impl Read) -> Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn is_material(head: &[u8]) -> bool {
-    head.windows(MATERIAL_HEADER.len())
-        .any(|window| window == MATERIAL_HEADER)
+fn is_yaml(head: &[u8]) -> bool {
+    head.strip_prefix(BYTE_ORDER_MARK)
+        .unwrap_or(head)
+        .starts_with(YAML_HEADER)
 }

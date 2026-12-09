@@ -3,7 +3,6 @@ __exported import physics.matrix;
 __exported import physics.octahedral;
 
 typealias Exchanged4s = Exchanged<float4, 16>;
-typealias ExchangedUvec4s = Exchanged<uint4, 16>;
 typealias ExchangedUints = Exchanged<uint, 4>;
 
 void sync() {
@@ -13,36 +12,25 @@ static const uint NONE = 0xffffffffu;
 static const float PI = 3.14159265358979;
 static const float FRAME_RATE = 60.0;
 static const uint SURFACE = 1u;
+static const uint TARGET_VECS = 2u;
+static const uint TRAIT_VECS = 6u;
 
+[ForceInline]
 float3 quat_rotate(float4 q, float3 v) {
     float3 t = 2.0 * cross(q.xyz, v);
     return v + q.w * t + cross(q.xyz, t);
 }
 
-float4 quat_between(float3 from, float3 to) {
-    float d = dot(from, to);
-    if (d < -0.999999) {
-        float3 axis = cross(float3(1.0, 0.0, 0.0), from);
-        if (dot(axis, axis) < 1.0e-6) {
-            axis = cross(float3(0.0, 1.0, 0.0), from);
-        }
-        return float4(normalize(axis), 0.0);
-    }
-    return normalize(float4(cross(from, to), 1.0 + d));
-}
-
+[ForceInline]
 float3 rotate_about(float3 v, float3 axis, float angle) {
     float c = cos(angle);
     float s = sin(angle);
     return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
 }
 
+[ForceInline]
 float damped(float per_frame, float h) {
     return pow(max(1.0 - per_frame, 0.0), h * FRAME_RATE);
-}
-
-float per_substep(float per_frame, float h) {
-    return 1.0 - damped(clamp(per_frame, 0.0, 1.0), h);
 }
 
 uint hash(uint3 cell, uint seed) {
@@ -98,6 +86,7 @@ float3x3 triangle_frame(float3 a, float3 b, float3 c, float3 normal) {
     return float3x3(tangent, cross(normal, tangent), normal);
 }
 
+[ForceInline]
 float3 clamp_length(float3 v, float cap) {
     float l = length(v);
     return l > cap && l > 1.0e-9 ? v * (cap / l) : v;

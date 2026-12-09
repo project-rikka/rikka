@@ -5,7 +5,7 @@ use rikka_model_core::{Model, NodeId};
 use crate::analysis::{AnalyzedPiece, ClothAnalysis};
 use crate::asset::{Body, PieceKey, PieceKind};
 use crate::cloth_settings::Role;
-use crate::constraints::pin_loose_parts;
+use crate::constraints::pin_seams;
 use crate::error::Result;
 use crate::figure::Figure;
 use crate::geometry::Graph;
@@ -83,7 +83,13 @@ fn garment(
     triangles: Vec<[u32; 3]>,
 ) -> Garment {
     let reaches = match piece.enabled {
-        true => reaches(figure, analysis.roles(), &piece.vertices, &triangles),
+        true => reaches(
+            figure,
+            analysis.roles(),
+            &piece.vertices,
+            &triangles,
+            piece.kind,
+        ),
         false => vec![0.0; piece.vertices.len()],
     };
     let deepest = reaches.iter().copied().fold(0.0f32, f32::max);
@@ -123,6 +129,7 @@ fn reaches(
     roles: &[Role],
     members: &[u32],
     triangles: &[[u32; 3]],
+    kind: PieceKind,
 ) -> Vec<f32> {
     let (labels, count) = figure.weld(members, figure.same_distance());
     let mut positions = vec![Vec3::ZERO; count];
@@ -147,7 +154,7 @@ fn reaches(
             })
         }),
     );
-    pin_loose_parts(&graph, &positions, &mut pinned);
+    pin_seams(&graph, &positions, &mut pinned, kind);
     let reached = graph.reach(
         (0..count as u32).filter(|label| pinned[*label as usize]),
         f32::INFINITY,

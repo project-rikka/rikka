@@ -6,8 +6,8 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use rikka_model::glam::{Vec2, Vec3};
 use rikka_model::{
-    Export, Material, MaterialId, Mesh, Model, ModelBuilder, Node, Submesh, TextureId, Vertices,
-    registry,
+    CoordinateSystem, Export, ExportOptions, Material, MaterialId, Mesh, Model, ModelBuilder,
+    MorphTarget, Node, Submesh, TextureId, Transform, Vertices, registry,
 };
 
 pub(crate) const LILTOON: &str = "df12117ecd77c31469c224178886498e";
@@ -185,4 +185,178 @@ pub(crate) fn material<'a>(model: &'a Model, name: &str) -> &'a Material {
         .position(|material| material.name == name)
         .expect("the material exists");
     model.material(MaterialId(index as u32))
+}
+
+const HUMAN: &[(&str, &str)] = &[
+    ("Hips", "Hips"),
+    ("Spine", "Spine"),
+    ("Head", "Head"),
+    ("LeftUpperArm", "LeftUpperArm"),
+    ("LeftLowerArm", "LeftLowerArm"),
+    ("LeftHand", "LeftHand"),
+    ("RightUpperArm", "RightUpperArm"),
+    ("RightLowerArm", "RightLowerArm"),
+    ("RightHand", "RightHand"),
+    ("LeftUpperLeg", "LeftUpperLeg"),
+    ("LeftLowerLeg", "LeftLowerLeg"),
+    ("LeftFoot", "LeftFoot"),
+    ("RightUpperLeg", "RightUpperLeg"),
+    ("RightLowerLeg", "RightLowerLeg"),
+    ("RightFoot", "RightFoot"),
+    ("Thumb", "Left Thumb Proximal"),
+];
+
+const SKELETON: &[(&str, &str, [f32; 3])] = &[
+    ("Hips", "", [0.0, 1.0, 0.0]),
+    ("Spine", "Hips", [0.0, 0.2, 0.0]),
+    ("Head", "Spine", [0.0, 0.5, 0.0]),
+    ("Nose", "Head", [0.0, 0.0, 0.1]),
+    ("Hair", "Head", [0.0, 0.1, -0.1]),
+    ("Lock", "Hair", [0.05, -0.1, 0.0]),
+    ("LockEnd", "Lock", [0.0, -0.1, 0.0]),
+    ("Bow", "Hair", [-0.05, 0.05, 0.0]),
+    ("LeftUpperArm", "Spine", [0.2, 0.4, 0.0]),
+    ("LeftLowerArm", "LeftUpperArm", [0.25, 0.0, 0.0]),
+    ("LeftHand", "LeftLowerArm", [0.25, 0.0, 0.0]),
+    ("Thumb", "LeftHand", [0.03, 0.0, 0.03]),
+    ("LeftTwist", "LeftLowerArm", [0.2, 0.0, 0.0]),
+    ("RightUpperArm", "Spine", [-0.2, 0.4, 0.0]),
+    ("RightLowerArm", "RightUpperArm", [-0.25, 0.0, 0.0]),
+    ("RightHand", "RightLowerArm", [-0.25, 0.0, 0.0]),
+    ("LeftUpperLeg", "Hips", [0.1, -0.1, 0.0]),
+    ("LeftLowerLeg", "LeftUpperLeg", [0.0, -0.4, 0.0]),
+    ("LeftFoot", "LeftLowerLeg", [0.0, -0.4, 0.0]),
+    ("RightUpperLeg", "Hips", [-0.1, -0.1, 0.0]),
+    ("RightLowerLeg", "RightUpperLeg", [0.0, -0.4, 0.0]),
+    ("RightFoot", "RightLowerLeg", [0.0, -0.4, 0.0]),
+    ("Skirt", "Hips", [0.0, 0.0, 0.1]),
+    ("SkirtEnd", "Skirt", [0.0, -0.3, 0.0]),
+];
+
+pub(crate) const JACKET_OBJECT: i64 = -9_048_794_901_157_447_202;
+pub(crate) const BODY_RENDERER: i64 = 1_630_794_972_795_428_178;
+pub(crate) const SKIRT_OBJECT: i64 = 5_162_983_022_551_646_361;
+pub(crate) const HAIR_OBJECT: i64 = -6_535_597_447_652_711_541;
+pub(crate) const BOW_TRANSFORM: i64 = 5_868_351_134_191_405_178;
+pub(crate) const TWIST_OBJECT: i64 = -4_435_729_955_307_064_712;
+pub(crate) const HAND_TRANSFORM: i64 = -7_230_248_943_743_112_755;
+
+pub(crate) fn humanoid(coordinates: CoordinateSystem) -> Vec<u8> {
+    let mut builder = ModelBuilder::new();
+    for (name, parent, offset) in SKELETON {
+        let node = builder.add_node(
+            Node::new(*name).transform(Transform::from_translation(Vec3::from_array(*offset))),
+        );
+        if let Some(parent) = builder.model_mut().find_node(parent) {
+            builder.attach(parent, node);
+        }
+    }
+    for (name, shapes) in [("Body", &["Shrink"][..]), ("Jacket", &[])] {
+        let material = builder.add_material(Material::new(name));
+        let mut vertices = Vertices::default();
+        vertices.positions.extend([Vec3::ZERO, Vec3::X, Vec3::Y]);
+        vertices.normals.extend([Vec3::Z; 3]);
+        vertices.uvs.extend([Vec2::ZERO, Vec2::X, Vec2::Y]);
+        let mesh = builder.add_mesh(Mesh {
+            vertices,
+            indices: vec![0, 1, 2],
+            submeshes: vec![Submesh {
+                first_index: 0,
+                index_count: 3,
+                material: Some(material),
+                ..Submesh::default()
+            }],
+            morph_targets: shapes
+                .iter()
+                .map(|shape| {
+                    let mut target = MorphTarget::new(*shape);
+                    target.push(0, Vec3::NEG_Z, None);
+                    target
+                })
+                .collect(),
+            ..Mesh::new(name)
+        });
+        builder.add_node(Node::new(name).mesh(mesh));
+    }
+    let model = builder.finish().expect("the humanoid is valid");
+    Export::new(&model, registry())
+        .options(ExportOptions::new().coordinates(coordinates))
+        .to_bytes("humanoid.fbx")
+        .expect("the humanoid is written")
+        .bytes
+}
+
+pub(crate) fn humanoid_meta(guid: &str) -> String {
+    let mut meta = format!(
+        "fileFormatVersion: 2\nguid: {guid}\nModelImporter:\n  serializedVersion: 22200\n  externalObjects: {{}}\n  humanDescription:\n    serializedVersion: 3\n    human:\n"
+    );
+    for (bone, human) in HUMAN {
+        write!(
+            meta,
+            "    - boneName: {bone}\n      humanName: {human}\n      limit:\n        modified: 0\n"
+        )
+        .expect("bone is written");
+    }
+    meta.push_str("    skeleton: []\n    armTwist: 0.5\n  animationType: 3\n");
+    meta
+}
+
+pub(crate) struct Outfit<'a> {
+    pub(crate) model: &'a str,
+    pub(crate) hidden: &'a [i64],
+    pub(crate) shapes: &'a [(i64, usize, f32)],
+}
+
+pub(crate) fn prefab(outfit: &Outfit<'_>) -> Vec<u8> {
+    let model = outfit.model;
+    let mut text = String::from(
+        "\u{feff}%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!1001 &100\nPrefabInstance:\n  m_ObjectHideFlags: 0\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n",
+    );
+    let mut change = |target: i64, property: &str, value: f32| {
+        write!(
+            text,
+            "    - target: {{fileID: {target}, guid: {model},\n        type: 3}}\n      propertyPath: {property}\n      value: {value}\n      objectReference: {{fileID: 0}}\n"
+        )
+        .expect("change is written");
+    };
+    change(919_132_149_155_446_097, "m_Name", 0.0);
+    for hidden in outfit.hidden {
+        change(*hidden, "m_IsActive", 0.0);
+    }
+    for (renderer, index, weight) in outfit.shapes {
+        change(
+            *renderer,
+            &format!("m_BlendShapeWeights.Array.data[{index}]"),
+            *weight,
+        );
+    }
+    write!(
+        text,
+        "    m_RemovedComponents: []\n    m_RemovedGameObjects: []\n  m_SourcePrefab: {{fileID: 100100000, guid: {model}, type: 3}}\n"
+    )
+    .expect("instance is written");
+    for (id, class, name, origin) in [
+        (201, 1, "GameObject", HAIR_OBJECT),
+        (202, 4, "Transform", BOW_TRANSFORM),
+        (203, 1, "GameObject", SKIRT_OBJECT),
+        (204, 1, "GameObject", TWIST_OBJECT),
+        (205, 4, "Transform", HAND_TRANSFORM),
+    ] {
+        write!(
+            text,
+            "--- !u!{class} &{id} stripped\n{name}:\n  m_CorrespondingSourceObject: {{fileID: {origin}, guid: {model},\n    type: 3}}\n  m_PrefabInstance: {{fileID: 100}}\n"
+        )
+        .expect("object is written");
+    }
+    for (id, owner, ignored) in [(301, 201, "\n  - {fileID: 202}"), (302, 203, " []")] {
+        write!(
+            text,
+            "--- !u!114 &{id}\nMonoBehaviour:\n  m_GameObject: {{fileID: {owner}}}\n  m_Enabled: 1\n  m_Script: {{fileID: 1661641543, guid: 2a2c05204084d904aa4945ccff20d8e5, type: 3}}\n  rootTransform: {{fileID: 0}}\n  ignoreTransforms:{ignored}\n  multiChildType: 0\n  pull: 0.2\n  spring: 0.2\n"
+        )
+        .expect("bone is written");
+    }
+    text.push_str(
+        "--- !u!114 &303\nMonoBehaviour:\n  m_GameObject: {fileID: 204}\n  m_Enabled: 1\n  m_Script: {fileID: 1788371120, guid: 58e2f01a24261a14cb82e6d3399e8b16, type: 3}\n  IsActive: 1\n  GlobalWeight: 0.5\n  TargetTransform: {fileID: 0}\n  AffectsRotationX: 1\n  AffectsRotationY: 0\n  AffectsRotationZ: 0\n  Sources:\n    source0:\n      SourceTransform: {fileID: 205}\n      Weight: 1\n    source1:\n      SourceTransform: {fileID: 0}\n      Weight: 0\n",
+    );
+    text.into_bytes()
 }

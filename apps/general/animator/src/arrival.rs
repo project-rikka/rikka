@@ -4,7 +4,7 @@ use std::sync::Arc;
 use animator_body::{Body, Faces};
 use animator_cast::{
     Eye, Figure, FigureId, LoadedFigure, LoadedProp, Performer, Prop, PropRole, Skeleton,
-    TakePlayback,
+    TakePlayback, read_model,
 };
 use animator_document::{Motion, PropRecord};
 use animator_fit::Physique;
@@ -17,7 +17,7 @@ use animator_sound::SoundTrack;
 use animator_wind::WindMotion;
 use rikka_model::mmd::{Pmx, Vmd};
 use rikka_model::vrm::Vrm;
-use rikka_model::{Import, ImportOptions, Model, ModelFile, registry};
+use rikka_model::{ImportOptions, Model, ModelFile, registry};
 use rikka_model_gpu::Prepared;
 use rikka_physics_tailor::ClothSettings;
 use rikka_renderer::Uploads;
@@ -405,7 +405,7 @@ impl Loader {
 
     fn model(&mut self, sort: FileKind, file: ModelFile) {
         let model = match sort {
-            FileKind::Figure | FileKind::Scene => read_model(&file),
+            FileKind::Figure | FileKind::Scene => read_model(&file).map_err(ReadError::from),
             _ => return self.reject_model(&file, Rejection::Unsupported),
         };
         let model = match model {
@@ -665,10 +665,6 @@ fn gather<M: Merge>(gathered: &mut Option<Incoming<M>>, next: Incoming<M>) {
         Some(incoming) => incoming.then(next),
         None => *gathered = Some(next),
     }
-}
-
-fn read_model(file: &ModelFile) -> Result<Model, ReadError> {
-    Ok(Import::file(file, registry()).run()?)
 }
 
 fn model_name(model: &Model, file: &ModelFile) -> String {

@@ -38,6 +38,43 @@ fn written(body: &Body, model: &Arc<Model>, pose: &HumanPose) -> Instance {
 }
 
 #[test]
+fn adopted_pose_turns_the_trunk_from_its_own_rest() {
+    let human =
+        |model: &Model| Body::from_anatomy(model, &Anatomy::recognize(model)).expect("a human");
+    let (source, target) = (human(&miku()), human(&avatar()));
+    let apart = |one: Quat, other: Quat| one.angle_between(other).to_degrees();
+
+    let adopted = target.adopt(source.rest_pose(), &source);
+
+    let (now, rest) = (target.fk(&adopted), target.fk(target.rest_pose()));
+    let posed = source.fk(source.rest_pose());
+    for bone in [
+        HumanBone::Spine,
+        HumanBone::Chest,
+        HumanBone::Neck,
+        HumanBone::Head,
+        HumanBone::LeftShoulder,
+        HumanBone::RightShoulder,
+    ] {
+        let turned = apart(now.rotation(bone), rest.rotation(bone));
+        assert!(turned < MOST_DEGREES, "{bone} leaves its rest by {turned}°");
+    }
+    for bone in [
+        HumanBone::Hips,
+        HumanBone::LeftUpperArm,
+        HumanBone::RightLowerArm,
+        HumanBone::LeftUpperLeg,
+    ] {
+        let turned = apart(now.rotation(bone), posed.rotation(bone));
+        assert!(
+            turned < MOST_DEGREES,
+            "{bone} strays from the source by {turned}°"
+        );
+    }
+    assert_eq!(source.adopt(&adopted, &source), adopted);
+}
+
+#[test]
 fn mmd_motion_survives_reading_and_writing() {
     let model = Arc::new(miku());
     let body = Body::from_anatomy(&model, &Anatomy::recognize(&model)).expect("miku is human");

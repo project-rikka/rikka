@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use animator_cast::{Figure, LoadedFigure, LoadedProp, Prop};
+use animator_cast::{Figure, LoadedFigure, LoadedProp, Prop, read_model};
 use animator_document::{PlacedProp, Scene};
 use animator_motion::Take;
 use animator_prop::PropKind;
-use rikka_model::{Import, Model, ModelFile, registry};
+use rikka_model::ModelFile;
 use rikka_model_gpu::Prepared;
 use rikka_renderer::Uploads;
 
@@ -45,7 +45,7 @@ pub(crate) fn stage(scene: &Scene, uploads: Option<&Uploads>) -> Staged {
             .map(|record| {
                 scope.spawn(move || {
                     let file = record.model_file();
-                    let model = read(&file)?;
+                    let model = read_model(&file).map_err(ReadError::from)?;
                     let LoadedFigure {
                         figure, prepared, ..
                     } = Figure::load(
@@ -117,14 +117,10 @@ fn staged_prop(
     uploads: Option<&Uploads>,
 ) -> Result<StagedProp, ReadError> {
     let file = placed.model_file();
-    let model = read(&file)?;
+    let model = read_model(&file)?;
     let LoadedProp { mut prop, prepared } =
         Prop::load(kind, placed.name.clone(), model, Some(file), uploads);
     prop.motion = placed.record.motion.clone();
     prop.take = Arc::new(placed.record.take.clone());
     Ok(StagedProp { prop, prepared })
-}
-
-fn read(file: &ModelFile) -> Result<Model, ReadError> {
-    Ok(Import::file(file, registry()).run()?)
 }

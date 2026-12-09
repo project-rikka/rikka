@@ -2,13 +2,13 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
 use animator_body::{Body, Dof, Faces, HandPreset, HumanBone, HumanPose, Side, muscle_of, muscles};
-use animator_cast::Shot;
+use animator_cast::{Shot, read_model};
 use animator_document::Motion;
 use animator_motion::{CameraMotion, Clip, Recipient, Retarget};
 use rikka_model::glam::Vec3;
 use rikka_model::humanoid::Anatomy;
 use rikka_model::mmd::{FRAMES_PER_SECOND, Vmd};
-use rikka_model::{Import, ImportOptions, Instance, Limit, Model, ModelFile, registry};
+use rikka_model::{ImportOptions, Instance, Limit, Model, ModelFile};
 use rikka_sync::Mutex;
 
 use crate::error::BoothError;
@@ -166,7 +166,7 @@ impl Loader {
         if let Some(setup) = self.acts.get(&act) {
             return Ok(setup);
         }
-        let model = Arc::new(Import::file(file, registry()).run()?);
+        let model = Arc::new(read_model(file)?);
         let facts = Arc::new(Facts::new(&model));
         let performance = rested(&facts);
         let view = frame(&model, &performance, stand.aim(&facts), 0.0, 0.0);
@@ -343,7 +343,7 @@ fn retarget(stamp: &Stamp, recipient: Recipient) -> Result<Retarget, BoothError>
             }
         }
         Format::Scene => {
-            let model = Import::open(path, registry()).run()?;
+            let model = read_model(&ModelFile::new(path))?;
             let clip = Clip::new(Arc::new(model), 0).ok_or(BoothError::NoMotion)?;
             Ok(Retarget::from_clip(recipient, &clip))
         }

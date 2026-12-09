@@ -8,6 +8,7 @@ use crate::avatar::{avatar, avatar_asset};
 use crate::support::{build_asset, miku, miku_asset};
 
 const FOLLOWED: f32 = 0.007;
+const SEAM: usize = 2;
 
 fn samples() -> [(&'static str, &'static Model, &'static ClothAsset); 2] {
     [
@@ -73,6 +74,43 @@ fn free_particles_are_tethered_to_pins() {
                 "{name} {}",
                 piece.name
             );
+        }
+    }
+}
+
+#[test]
+fn sheets_hang_from_seams_rather_than_single_points() {
+    for (name, _, asset) in samples() {
+        for piece in &asset.pieces {
+            if piece.kind != PieceKind::Sheet {
+                continue;
+            }
+            let mut parts: Vec<usize> = (0..piece.particles.len()).collect();
+            let mut joined = true;
+            while joined {
+                joined = false;
+                for edge in &piece.edges {
+                    let [a, b] = edge.ends.map(|end| parts[end as usize]);
+                    if a != b {
+                        parts[edge.ends[0] as usize] = a.min(b);
+                        parts[edge.ends[1] as usize] = a.min(b);
+                        joined = true;
+                    }
+                }
+            }
+            let mut members = vec![0usize; piece.particles.len()];
+            let mut pins = vec![0usize; piece.particles.len()];
+            for (particle, part) in piece.particles.iter().zip(&parts) {
+                members[*part] += 1;
+                pins[*part] += usize::from(particle.pinned);
+            }
+            for (members, pinned) in members.into_iter().zip(pins) {
+                assert!(
+                    members <= SEAM || pinned >= SEAM,
+                    "{name} {}: {members} particles hang from {pinned} pins",
+                    piece.name
+                );
+            }
         }
     }
 }

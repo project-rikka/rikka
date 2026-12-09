@@ -102,6 +102,23 @@ impl Source {
         }
     }
 
+    pub(crate) fn prefabs(&self, model: Option<Guid>) -> Vec<(Guid, String, String)> {
+        let mut prefabs: Vec<(Guid, String, String)> = match self {
+            Self::Project(project) => model
+                .map(|model| project.prefabs(model))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(guid, path, text)| (guid, path.to_owned(), text))
+                .collect(),
+            Self::Package(package) => package
+                .prefabs()
+                .map(|(guid, path, text)| (guid, path.to_owned(), text.to_owned()))
+                .collect(),
+        };
+        prefabs.sort_unstable_by(|left, right| left.1.cmp(&right.1).then(left.0.cmp(&right.0)));
+        prefabs
+    }
+
     pub(crate) fn companions(&self, used: &[Guid]) -> Vec<PathBuf> {
         match self {
             Self::Project(project) => project.companions(used),

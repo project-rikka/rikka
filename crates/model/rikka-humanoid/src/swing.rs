@@ -6,9 +6,16 @@ use crate::frame::Frame;
 
 const MIRRORED: f32 = 0.02;
 const APART: f32 = 0.01;
-const COMPACT: f32 = 0.08;
+const COMPACT: f32 = 0.1;
 const HANGING: f32 = 0.5;
-const TORSO: [HumanBone; 3] = [HumanBone::Spine, HumanBone::Chest, HumanBone::UpperChest];
+const FLESHY: [HumanBone; 6] = [
+    HumanBone::Hips,
+    HumanBone::Spine,
+    HumanBone::Chest,
+    HumanBone::UpperChest,
+    HumanBone::LeftUpperLeg,
+    HumanBone::RightUpperLeg,
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swing {
@@ -92,17 +99,17 @@ pub(crate) fn swings(
         .map(|index| {
             let swing = &swings[index];
             let root = roots[index];
-            swing.bone.is_some_and(|bone| TORSO.contains(&bone))
+            swing.bone.is_some_and(|bone| FLESHY.contains(&bone))
                 && root.x.abs() >= APART * frame.span
                 && (0..swings.len()).any(|other| {
                     let mirror = roots[other];
                     other != index
-                        && swings[other].bone == swing.bone
+                        && swings[other].bone.map(HumanBone::mirrored) == swing.bone
                         && (root.x + mirror.x).abs() <= near
                         && (root.y - mirror.y).abs() <= near
                         && (root.z - mirror.z).abs() <= near
                 })
-                && bulging(frame, swing, facing.forward)
+                && bulging(frame, swing)
         })
         .collect();
     for (swing, flesh) in swings.iter_mut().zip(fleshy) {
@@ -111,11 +118,8 @@ pub(crate) fn swings(
     (swings, hung)
 }
 
-fn bulging(frame: &Frame, swing: &Swing, forward: Vec3) -> bool {
+fn bulging(frame: &Frame, swing: &Swing) -> bool {
     let root = frame.origin(swing.root);
-    let Some(anchor) = swing.anchor.map(|anchor| frame.origin(anchor)) else {
-        return false;
-    };
     let tip = swing
         .nodes
         .iter()
@@ -125,5 +129,5 @@ fn bulging(frame: &Frame, swing: &Swing, forward: Vec3) -> bool {
     let along = tip - root;
     let compact = along.length() <= COMPACT * frame.span;
     let hanging = -along.y > HANGING * along.length();
-    (root - anchor).dot(forward) > 0.0 && compact && !hanging
+    compact && !hanging
 }

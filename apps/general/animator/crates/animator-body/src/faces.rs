@@ -104,6 +104,7 @@ enum Driver {
 pub struct Faces {
     targets: Vec<(NodeId, usize)>,
     morphs: Vec<Morph>,
+    resting: Vec<f32>,
     presets: [Vec<Share>; EXPRESSION_COUNT],
     exact: HashMap<String, usize>,
     loose: HashMap<String, usize>,
@@ -140,12 +141,29 @@ impl Expression {
 impl Faces {
     #[must_use]
     pub fn from_model(model: &Model) -> Self {
-        let faces = if let Some(vrm) = model.extensions.get::<Vrm>() {
+        let mut faces = if let Some(vrm) = model.extensions.get::<Vrm>() {
             Self::from_vrm(model, vrm)
         } else if let Some(pmx) = model.extensions.get::<Pmx>() {
             Self::from_pmx(pmx)
         } else {
             Self::from_meshes(model)
+        };
+        faces.resting = match faces.driver {
+            Driver::Avatar => vec![0.0; faces.morphs.len()],
+            Driver::Pose => faces
+                .morphs
+                .iter()
+                .map(|morph| {
+                    morph
+                        .terms
+                        .iter()
+                        .filter_map(|term| {
+                            let (node, _) = faces.targets[term.target];
+                            model.node(node).morph_weights.get(term.morph)
+                        })
+                        .fold(0.0f32, |most, weight| most.max(*weight))
+                })
+                .collect(),
         };
         faces.indexed()
     }
@@ -342,7 +360,7 @@ impl Faces {
 
     #[must_use]
     pub fn amounts(&self) -> MorphAmounts {
-        MorphAmounts(vec![0.0; self.morphs.len()])
+        MorphAmounts(self.resting.clone())
     }
 
     #[must_use]

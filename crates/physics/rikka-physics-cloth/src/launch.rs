@@ -25,7 +25,6 @@ impl Extent {
             ("targets", self.boundaries * self.particles, WIDTH),
             ("skin_body", self.boundaries * self.body_vertices, WIDTH),
             ("obstacles", self.body_triangles + self.triangles, WIDTH),
-            ("wraps", self.triangles, NARROW_WIDTH),
             ("drape", self.binds, WIDTH),
         ];
         for (kernel, threads, width) in launches {

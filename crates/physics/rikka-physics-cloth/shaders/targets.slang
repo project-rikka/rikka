@@ -4,12 +4,14 @@ struct Anchor : INonWritable {
     uint4 ids;
     float4 weights;
     float4 extra;
+    float4 support;
 
     static Anchor load_from<let ALIGN : int>(Anchor* address) {
         return {
             load_non_writable<16>(__getAddress(address->ids)),
             load_non_writable<16>(__getAddress(address->weights)),
             load_non_writable<16>(__getAddress(address->extra)),
+            load_non_writable<16>(__getAddress(address->support)),
         };
     }
 };
@@ -43,6 +45,7 @@ void main(uint3 thread : SV_DispatchThreadID) {
     Anchor anchor = pc.anchors[particle];
     float3 position;
     float3 normal;
+    float3 support = float3(0.0);
     if (uint(anchor.extra.w) == SURFACE) {
         uint4 corners = pc.body_triangles[anchor.ids.x];
         uint base = boundary * pc.body_vertices;
@@ -66,6 +69,10 @@ void main(uint3 thread : SV_DispatchThreadID) {
         float3 turned = mul(anchor.extra.xyz, float3x3(blended));
         float length_squared = dot(turned, turned);
         normal = length_squared > 1.0e-30 ? turned * rsqrt(length_squared) : float3(0.0);
+        float3 held = mul(anchor.support.xyz, float3x3(blended));
+        float held_squared = dot(held, held);
+        support = held_squared > 1.0e-30 ? held * (length(anchor.support.xyz) * rsqrt(held_squared)) : float3(0.0);
     }
-    pc.targets[at] = uint4(asuint(position), pack_direction(normal));
+    pc.targets[TARGET_VECS * at] = uint4(asuint(position), pack_direction(normal));
+    pc.targets[TARGET_VECS * at + 1u] = uint4(asuint(support), 0u);
 }

@@ -11,6 +11,7 @@ pub(crate) const MAX_RATE: f32 = 480.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Effort {
     pub(crate) substeps: (u32, u32),
+    pub(crate) iterations: u32,
     pub(crate) epochs: u32,
 }
 
@@ -18,15 +19,18 @@ impl From<Quality> for Effort {
     fn from(quality: Quality) -> Effort {
         match quality {
             Quality::Low => Effort {
-                substeps: (3, 6),
+                substeps: (2, 3),
+                iterations: 3,
                 epochs: 1,
             },
             Quality::Medium => Effort {
-                substeps: (6, 10),
+                substeps: (3, 4),
+                iterations: 4,
                 epochs: 1,
             },
             Quality::High => Effort {
-                substeps: (12, 24),
+                substeps: (4, 6),
+                iterations: 6,
                 epochs: 2,
             },
         }

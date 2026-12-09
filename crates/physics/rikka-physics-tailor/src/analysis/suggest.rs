@@ -1,8 +1,9 @@
+use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 
 use glam::Vec3;
 use rikka_humanoid::Swing;
-use rikka_model_core::{Bounds, HumanBone};
+use rikka_model_core::{Bounds, HumanBone, NodeId};
 
 use super::features::MeshFeatures;
 use crate::cloth_settings::Role;
@@ -123,7 +124,7 @@ pub(crate) fn stands(features: &MeshFeatures<'_, '_>, members: &[u32], roles: &[
     matches!((height(Role::Free), height(Role::Pinned)), (Some(free), Some(pinned)) if free > pinned + STANDING)
 }
 
-fn tail(features: &MeshFeatures<'_, '_>, free: &[Vec3], members: &[u32], roles: &[Role]) -> bool {
+fn tail(features: &MeshFeatures<'_, '_>, members: &[u32], roles: &[Role]) -> bool {
     if hung_share(features, members, roles, |bone| BACK.contains(&bone)) < TAIL_SHARE {
         return false;
     }
@@ -140,10 +141,70 @@ fn tail(features: &MeshFeatures<'_, '_>, free: &[Vec3], members: &[u32], roles: 
         let offset = first - figure.skeleton.origins[hips.index()];
         offset.dot(anatomy.forward()) < -BEHIND
     });
-    let round = Principal::compute(free).is_some_and(|shape| {
-        shape.half[2] >= ROUND * shape.half[1] && shape.half[0] >= ELONGATED * shape.half[1]
-    });
-    behind && round && roots.iter().all(|root| root.distance(first) <= ONE_ROOT)
+    behind
+        && roots.iter().all(|root| root.distance(first) <= ONE_ROOT)
+        && tubular(features, members, roles)
+}
+
+#[derive(Clone, Copy, Default)]
+struct Section {
+    count: f32,
+    sum: [f32; 2],
+    spread: [f32; 3],
+    length: f32,
+}
+
+fn tubular(features: &MeshFeatures<'_, '_>, members: &[u32], roles: &[Role]) -> bool {
+    let figure = features.figure;
+    let origins = &figure.skeleton.origins;
+    let mut sections: BTreeMap<NodeId, Section> = BTreeMap::new();
+    for vertex in free_vertices(members, roles) {
+        let bone = figure.vertices[vertex as usize].strongest();
+        let Some(swing) = figure.hung(bone) else {
+            continue;
+        };
+        let origin = origins[bone.index()];
+        let below = figure
+            .model
+            .node(bone)
+            .children
+            .iter()
+            .find(|child| swing.nodes().contains(child))
+            .map(|child| origins[child.index()] - origin);
+        let above =
+            figure.skeleton.parents[bone.index()].map(|parent| origin - origins[parent.index()]);
+        let Some(along) = below.or(above).and_then(Vec3::try_normalize) else {
+            continue;
+        };
+        let (across, other) = along.any_orthonormal_pair();
+        let offset = features.position(vertex) - origin;
+        let (a, b) = (offset.dot(across), offset.dot(other));
+        let section = sections.entry(bone).or_default();
+        section.count += 1.0;
+        section.sum = [section.sum[0] + a, section.sum[1] + b];
+        section.spread = [
+            section.spread[0] + a * a,
+            section.spread[1] + a * b,
+            section.spread[2] + b * b,
+        ];
+        section.length = below.map_or(0.0, Vec3::length);
+    }
+    let (mut wide, mut thin, mut length) = (0.0f32, 0.0f32, 0.0f32);
+    for section in sections.values() {
+        let mean = [
+            section.sum[0] / section.count,
+            section.sum[1] / section.count,
+        ];
+        let aa = section.spread[0] / section.count - mean[0] * mean[0];
+        let ab = section.spread[1] / section.count - mean[0] * mean[1];
+        let bb = section.spread[2] / section.count - mean[1] * mean[1];
+        let middle = 0.5 * (aa + bb);
+        let apart = (0.25 * (aa - bb) * (aa - bb) + ab * ab).sqrt();
+        wide += (middle + apart).max(0.0).sqrt() * section.length;
+        thin += (middle - apart).max(0.0).sqrt() * section.length;
+        length += section.length;
+    }
+    length > 0.0 && thin >= ROUND * wide && length * length >= ELONGATED * 2.0 * (wide + thin)
 }
 
 fn hung_share(
@@ -181,7 +242,7 @@ pub(crate) fn suggest_sheet(
     roles: &[Role],
 ) -> Preset {
     let (free, root) = free_and_root(features, members, roles);
-    if tail(features, &free, members, roles) {
+    if tail(features, members, roles) {
         return Preset::Tail;
     }
     let bounds = Bounds::from_points(free.iter().copied());
