@@ -56,6 +56,8 @@
         bazel-toolchain = bazel.toolchain;
       };
 
+      legacyPackages.${system}.bazel = { inherit (bazel) description bundles shipped; };
+
       inherit (distribution) catalog nixosModules templates;
 
       checks.${system} = distribution.checks;

@@ -55,8 +55,10 @@ installer. See the [requirements](/requirements/).
 ## Try the installer without installing
 
 From a checkout of the repository, run the installer as the USB drive shows it,
-on a made-up machine that nothing is written to:
+on a made-up machine that nothing is written to. The first line makes Bazel build
+on this computer instead of the project's build servers:
 
 ```sh
-bazel run //xtask -- installer
+echo 'common --config=local' >> user.bazelrc
+nix develop --command bazel run //xtask -- installer
 ```

@@ -103,15 +103,13 @@ impl Row {
             id: RowId::Conversation(conversation.id.clone()),
             subject: conversation.subject.to_owned(),
             people,
-            time: label.map_or_else(|| conversation.context_time, |label| label.time),
+            time: label.map_or(conversation.context_time, |label| label.time),
             unread: label.map_or_else(|| conversation.is_unread(), |label| label.unread > 0),
             starred: conversation.label(&SystemLabel::Starred.id()).is_some(),
             attachments: conversation.attachments > 0,
             draft: drafts,
-            count: usize::try_from(
-                label.map_or_else(|| conversation.messages, |label| label.messages),
-            )
-            .unwrap_or(1),
+            count: usize::try_from(label.map_or(conversation.messages, |label| label.messages))
+                .unwrap_or(1),
             size: conversation.size,
             labels: conversation
                 .labels

@@ -1,6 +1,7 @@
 """Builds the Gecko engine from the pinned Firefox source and wraps it for development runs."""
 
 load("@nix//:paths.bzl", "NIX")
+load("//bazel/nix:defs.bzl", "REALISED", "realising")
 load("//bazel/platforms:defs.bzl", "GECKO")
 
 PROGRAM = "rikka-gecko"
@@ -36,7 +37,7 @@ gecko_build = rule(
     carry the dev shell's RUNPATH; portable builds (the `linux_portable` platform) carry none and the standard
     interpreter, like `//bazel/config:linkage.bzl`.""",
     exec_compatible_with = GECKO,
-    attrs = {
+    attrs = realising(REALISED.gecko) | {
         "mozconfig": attr.label(allow_single_file = True, mandatory = True),
         "patches": attr.label_list(allow_files = [".patch"]),
         "project": attr.label_list(allow_files = True, mandatory = True),
@@ -80,7 +81,7 @@ gecko_launcher = rule(
     implementation = _gecko_launcher_impl,
     doc = """`<name>/rikka-gecko`, which runs `engine` with the GTK environment the development shell's
     libraries need; development runs and tests name its folder `<name>` in `RIKKA_GECKO_PATH`.""",
-    attrs = {
+    attrs = realising(REALISED.graphics) | {
         "engine": attr.label(allow_single_file = True, mandatory = True),
     },
 )

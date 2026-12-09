@@ -2,6 +2,7 @@
 
 load("@nix//:paths.bzl", "NIX")
 load("@rules_rust//rust:defs.bzl", "rust_clippy_aspect", "rustfmt_aspect")
+load("//bazel/nix:defs.bzl", "REALISED")
 load("//bazel/platforms:defs.bzl", "GRAPHICS", "LANGUAGES")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 
@@ -78,6 +79,7 @@ _hermetic_test = rule(
         "jobs": attr.int(default = 1, doc = "Tests that run at once."),
         "languages": attr.bool(doc = "Whether the program needs the language toolchains on `PATH`."),
         "limit": attr.int(default = 60, doc = "Seconds each test may take."),
+        "realised": attr.label_list(doc = "The Nix bundles the program runs on, from `REALISED`."),
         "runner": attr.string(default = PROGRAM, values = [LIBTEST, PROGRAM]),
         "_launcher": attr.label(default = ":hermetic.sh.tpl", allow_single_file = True),
     },
@@ -103,6 +105,7 @@ def hermetic_test(name, languages = False, graphics = False, large = False, jobs
         **kwargs: passed to the launcher rule.
     """
     platform = GRAPHICS if graphics else LANGUAGES if languages else []
+    realised = [REALISED.graphics] if graphics else [REALISED.languages] if languages else []
     cpus = jobs * (_RASTERIZER_THREADS if graphics else 1)
     resources = {}
     if cpus > 1:
@@ -116,6 +119,7 @@ def hermetic_test(name, languages = False, graphics = False, large = False, jobs
         graphics = graphics,
         jobs = jobs,
         languages = languages,
+        realised = realised,
         size = "large" if large else "medium",
         tags = tags,
         exec_compatible_with = platform,

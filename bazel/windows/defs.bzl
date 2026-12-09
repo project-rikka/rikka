@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@nix//:paths.bzl", "NIX")
+load("//bazel/nix:defs.bzl", "REALISED", "realising")
 load("//bazel/notices:defs.bzl", "NoticesInfo")
 load("//bazel/platforms:defs.bzl", "CROSS")
 load("//bazel/rust:defs.bzl", "rikka_binary", "rikka_shared_library")
@@ -92,7 +93,7 @@ windows_resource = rule(
     implementation = _windows_resource_impl,
     exec_compatible_with = CROSS,
     doc = "A COFF object holding an executable's manifest and version information, or a library's version.",
-    attrs = VERSION_ATTRS | {
+    attrs = VERSION_ATTRS | realising(REALISED.cross) | {
         "file_name": attr.string(mandatory = True, doc = "the built file's name, such as `rikka-paint.exe`"),
         "library": attr.bool(doc = "the file is a DLL, which carries no application manifest"),
         "product": attr.string(mandatory = True, doc = "the product's name after `Rikka`"),
@@ -346,7 +347,7 @@ windows_zip = rule(
     them, and the licences in `licenses/`; fonts are compiled into the binaries. Packing fails when a
     binary imports a library that neither Windows nor its folder provides.
     """,
-    attrs = {
+    attrs = realising(REALISED.cross) | {
         "files": attr.label_keyed_string_dict(allow_files = True, doc = "more files and their entries"),
         "import_libraries": attr.label_keyed_string_dict(
             doc = "shared libraries whose COFF import library is placed at the entry",

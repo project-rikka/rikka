@@ -203,7 +203,7 @@ impl Job {
 
     pub fn pace(&self) -> Option<f64> {
         let elapsed = self.started?.elapsed().as_secs_f64();
-        (self.frames > 0 && elapsed > 0.0).then(|| self.frames as f64 / elapsed)
+        (self.frames > 0 && elapsed > 0.0).then_some(self.frames as f64 / elapsed)
     }
 
     pub fn remaining(&self) -> Option<Duration> {

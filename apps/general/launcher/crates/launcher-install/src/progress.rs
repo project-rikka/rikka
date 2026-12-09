@@ -33,6 +33,6 @@ impl Progress {
         if self.total_bytes > 0 {
             return Some((self.bytes as f64 / self.total_bytes as f64) as f32);
         }
-        (self.total_files > 0).then(|| self.files as f32 / self.total_files as f32)
+        (self.total_files > 0).then_some(self.files as f32 / self.total_files as f32)
     }
 }

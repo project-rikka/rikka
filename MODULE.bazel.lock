@@ -206,27 +206,6 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
-    "//bazel/nix:extension.bzl%nix": {
-      "general": {
-        "bzlTransitiveDigest": "+zZk4BrY066UzP2pPRKjJEl7bPkb71uU53lAK036muo=",
-        "usagesDigest": "QgFxQ2v/wdmZgMnP62C9elvCFfe3xMMAksf8icGE060=",
-        "recordedInputs": [],
-        "generatedRepoSpecs": {
-          "nix": {
-            "repoRuleId": "@@//bazel/nix:extension.bzl%nix_repository",
-            "attributes": {}
-          }
-        },
-        "moduleExtensionMetadata": {
-          "explicitRootModuleDirectDeps": [
-            "nix"
-          ],
-          "explicitRootModuleDirectDevDeps": [],
-          "useAllRepos": "NO",
-          "reproducible": false
-        }
-      }
-    },
     "@@pybind11_bazel+//:internal_configure.bzl%internal_configure_extension": {
       "general": {
         "bzlTransitiveDigest": "BsgERqYptkJeeC8wFaLj251IoTZTSy/58WA6kVp0q8I=",

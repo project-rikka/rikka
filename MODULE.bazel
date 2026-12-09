@@ -7,7 +7,18 @@ bazel_dep(name = "rules_shell", version = "0.8.0")
 bazel_dep(name = "rules_rust", version = "0.75.0")
 
 nix = use_extension("//bazel/nix:extension.bzl", "nix")
-use_repo(nix, "nix")
+use_repo(
+    nix,
+    "nix",
+    "nix_analyzer",
+    "nix_core",
+    "nix_cross",
+    "nix_gecko",
+    "nix_graphics",
+    "nix_hrtf",
+    "nix_languages",
+    "nix_minecraft",
+)
 
 register_toolchains("@nix//:all")
 

@@ -1,6 +1,7 @@
 """Rikka's Python rules: packages and tests run by the development shell's Python."""
 
 load("@nix//:paths.bzl", "NIX")
+load("//bazel/nix:defs.bzl", "REALISED", "realising")
 load("//bazel/platforms:defs.bzl", "LANGUAGES")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 load("//bazel/test:defs.bzl", "hermetic_test")
@@ -36,7 +37,7 @@ rikka_py_library = rule(
     implementation = _library_impl,
     exec_compatible_with = LANGUAGES,
     doc = "A pure-Python package importable from `root` within this package.",
-    attrs = {
+    attrs = realising(REALISED.languages) | {
         "srcs": attr.label_list(allow_files = [".py", ".typed"]),
         "root": attr.string(doc = "The import root, relative to this package."),
         "deps": attr.label_list(providers = [RikkaPyInfo]),
@@ -96,7 +97,7 @@ rikka_py_binary = rule(
     exec_compatible_with = LANGUAGES,
     executable = True,
     doc = "A Python script run by the shell's Python from the runfiles root.",
-    attrs = {
+    attrs = realising(REALISED.languages) | {
         "main": attr.label(allow_single_file = [".py"], mandatory = True, doc = "The script that runs."),
         "deps": attr.label_list(providers = [RikkaPyInfo]),
         "env": attr.string_dict(),
@@ -107,7 +108,7 @@ _rikka_py_test_program = rule(
     implementation = _test_impl,
     exec_compatible_with = LANGUAGES,
     executable = True,
-    attrs = {
+    attrs = realising(REALISED.languages) | {
         "srcs": attr.label_list(allow_files = [".py"]),
         "deps": attr.label_list(providers = [RikkaPyInfo]),
         "typecheck": attr.bool(),

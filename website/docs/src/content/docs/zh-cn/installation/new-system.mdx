@@ -49,8 +49,9 @@ U 盘只能在以 UEFI 方式启动的电脑上启动。如果电脑无法运行
 
 ## 不安装，先试用
 
-在仓库的检出目录中，可以在一台不会被写入任何内容的虚构机器上运行与 U 盘相同的安装程序：
+在仓库的检出目录中，可以在一台不会被写入任何内容的虚构机器上运行与 U 盘相同的安装程序。第一行让 Bazel 在这台电脑上构建，而不是使用项目的构建服务器：
 
 ```sh
-bazel run //xtask -- installer
+echo 'common --config=local' >> user.bazelrc
+nix develop --command bazel run //xtask -- installer
 ```

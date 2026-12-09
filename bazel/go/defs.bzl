@@ -1,6 +1,7 @@
 """Rikka's Go rules: cgo packages built by the development shell's Go through pkg-config."""
 
 load("@nix//:paths.bzl", "NIX")
+load("//bazel/nix:defs.bzl", "REALISED", "realising")
 load("//bazel/platforms:defs.bzl", "LANGUAGES")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 load("//bazel/test:defs.bzl", "hermetic_test")
@@ -33,7 +34,7 @@ rikka_go_library = rule(
     implementation = _library_impl,
     exec_compatible_with = LANGUAGES,
     doc = "A Go module whose root is this package, linking a C library through pkg-config.",
-    attrs = {
+    attrs = realising(REALISED.languages) | {
         "srcs": attr.label_list(allow_files = [".go", ".mod"], mandatory = True),
         "headers": attr.label_list(allow_files = [".h"], doc = "Headers of the linked library."),
         "include": attr.string(mandatory = True, doc = "Workspace-relative include directory."),
@@ -133,7 +134,7 @@ def _test_impl(ctx):
         arguments = "-test.v -test.count=1 ",
     ))
 
-_PROGRAM_ATTRS = {
+_PROGRAM_ATTRS = realising(REALISED.languages) | {
     "library": attr.label(providers = [RikkaGoInfo], mandatory = True),
     "env": attr.string_dict(),
 }
