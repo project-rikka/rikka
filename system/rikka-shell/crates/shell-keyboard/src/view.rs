@@ -6,18 +6,18 @@ use rikka_ui::{
 use rikka_virtual_input::Cap;
 use rikka_widgets::{column, column_of, container, icon, row_of, spacer};
 
-use crate::keycap::keycap;
+use crate::keycap::{Tone, keycap};
 use crate::keypad::Keypad;
 use crate::latch::{Latch, Latches};
 use crate::layout::{self, Face, Press, Slot};
 
 const UNIT: f32 = 46.0;
 
-const GAP: f32 = 6.0;
+const GAP: Space = Space::TIGHT;
 
 const FUNCTION: f32 = 34.0;
 
-const PADDING: f32 = 12.0;
+const PADDING: Space = Space::NORMAL;
 
 const SYMBOL: f32 = 20.0;
 
@@ -27,13 +27,10 @@ const ARRIVING: Curve = Motion::enter(DurationToken::Medium4).curve(Property::Sp
 
 pub(crate) const EXIT_DURATION: DurationToken = DurationToken::Short4;
 
-pub(crate) const WIDTH: f32 = layout::UNITS * UNIT + (layout::UNITS - 1.0) * GAP + PADDING * 2.0;
+pub(crate) const WIDTH: f32 = width(layout::UNITS) + PADDING.px() * 2.0;
 
-pub(crate) const HEIGHT: f32 = FUNCTION
-    + (layout::ROWS.len() - 1) as f32 * UNIT
-    + layout::ROWS.len() as f32 * GAP
-    + PADDING * 2.0
-    - GAP;
+pub(crate) const HEIGHT: f32 =
+    FUNCTION + (layout::ROWS.len() - 1) as f32 * (UNIT + GAP.px()) + PADDING.px() * 2.0;
 
 pub(crate) fn view(keypad: &Keypad) -> impl View {
     column! {
@@ -54,13 +51,13 @@ fn board(latches: &Latches) -> impl View {
             .enumerate()
             .map(|(number, keys)| rank(number, keys, latches)),
     )
-    .gap(Space::TIGHT);
+    .gap(GAP);
 
     container(rows)
         .background(palette().background)
         .radius(Corner::Window)
         .glass()
-        .padding(Space::NORMAL)
+        .padding(PADDING)
 }
 
 fn height(row: usize) -> f32 {
@@ -80,9 +77,17 @@ fn rank(number: usize, keys: &[Slot], latches: &Latches) -> impl View {
             move |keypad: &mut Keypad| keypad.pressed(number, place),
             move |keypad: &mut Keypad| keypad.released(number, place),
         )
+        .tone(tone(*slot))
         .latch(key_latch(*slot, latches))
     }))
-    .gap(Space::TIGHT)
+    .gap(GAP)
+}
+
+fn tone(slot: Slot) -> Tone {
+    match slot.is_typing() {
+        true => Tone::Typing,
+        false => Tone::Control,
+    }
 }
 
 fn key_latch(slot: Slot, latches: &Latches) -> Latch {
@@ -93,8 +98,8 @@ fn key_latch(slot: Slot, latches: &Latches) -> Latch {
     }
 }
 
-fn width(units: f32) -> f32 {
-    units * UNIT + (units - 1.0) * GAP
+const fn width(units: f32) -> f32 {
+    units * UNIT + (units - 1.0) * GAP.px()
 }
 
 fn face(slot: Slot, latches: &Latches) -> Element {
