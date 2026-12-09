@@ -26,6 +26,9 @@ impl SessionRef<'_> {
                 let Some(mut command) = terminal.launch().command() else {
                     return tracing::warn!("{} has no command to run", terminal.entry().id);
                 };
+                if let Some(home) = rikka_dirs::home() {
+                    command.current_dir(home);
+                }
                 for (name, value) in environment {
                     match value {
                         Some(value) => command.env(name, value),

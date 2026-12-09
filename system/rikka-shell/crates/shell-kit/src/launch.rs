@@ -68,7 +68,7 @@ impl LaunchService {
 
         let mut command = Command::new(program);
         command.args(arguments);
-        if let Some(cwd) = &request.cwd {
+        if let Some(cwd) = request.cwd.as_deref().or_else(|| rikka_dirs::home()) {
             command.current_dir(cwd);
         }
         for (name, value) in &request.env {
@@ -91,7 +91,7 @@ impl Service<Host> for LaunchService {
             .summary("Launches programs in the session")
             .method(
                 MethodInfo::new(SPAWN)
-                    .summary("Spawns `argv` detached from the shell and returns its pid"),
+                    .summary("Spawns `argv` detached from the shell in `cwd`, else the home directory, and returns its pid"),
             )
     }
 
