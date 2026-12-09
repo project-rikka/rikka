@@ -15,6 +15,8 @@ const WORKING_DIRECTORY: &str = "BUILD_WORKING_DIRECTORY";
 
 const REALISE: &str = "--config=realise";
 
+const DOWNLOAD: &str = "--remote_download_toplevel";
+
 const VERSION_SETTING: &str = "--//bazel/version:version";
 
 const OUTPUTS: &str = "--starlark:expr=json.encode({\
@@ -148,6 +150,7 @@ pub(crate) fn build_with<'t>(
         bazel(workspace, "build")?
             .args(profile.flags())
             .args(settings)
+            .arg(DOWNLOAD)
             .args(&targets),
     )?;
 

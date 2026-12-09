@@ -32,8 +32,7 @@ common:remote --experimental_remote_downloader=grpcs://remote.buildbuddy.io
 common:remote --experimental_remote_downloader_local_fallback
 common:remote --extra_execution_platforms=//bazel/platforms:rbe,//bazel/platforms:rbe_languages,//bazel/platforms:rbe_graphics,//bazel/platforms:rbe_gecko,//bazel/platforms:rbe_cross
 common:remote --remote_exec_header=x-buildbuddy-platform.runner-recycling-max-wait=3s
-common:remote --remote_download_outputs=toplevel
-test:remote --remote_download_outputs=minimal
+common:remote --remote_download_outputs=minimal
 common:remote --remote_cache_compression
 common:remote --experimental_remote_cache_chunking
 common:remote --remote_timeout=10m
