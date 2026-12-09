@@ -1,6 +1,12 @@
 name: nix
 description: Frees the runner's disk and installs Nix with the rikka Cachix cache as a substituter.
 
+inputs:
+  cachix-token:
+    description: a Cachix token, to push everything the job builds to the rikka cache
+    required: false
+    default: ""
+
 runs:
   using: composite
   steps:
@@ -16,4 +22,5 @@ runs:
     - uses: cachix/cachix-action@v17
       with:
         name: rikka
-        skipPush: true
+        authToken: ${{ inputs.cachix-token }}
+        skipPush: ${{ inputs.cachix-token == '' }}
