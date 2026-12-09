@@ -5,3 +5,4 @@ pub(crate) mod list;
 pub(crate) mod list_item;
 pub(crate) mod nav_list;
 pub(crate) mod twistie;
+pub(crate) mod typeahead;

@@ -254,6 +254,7 @@ impl View for Browser {
         let browser = Rc::new(self);
         let (drawn, handled) = (Rc::clone(&browser), Rc::clone(&browser));
         let named = Rc::clone(&browser.rows);
+        let labelled = Rc::clone(&browser.rows);
 
         let height = match mode {
             ViewMode::Details => ROW,
@@ -268,6 +269,7 @@ impl View for Browser {
         })
         .uniform(height)
         .named(move |at| named[at].id)
+        .typeahead(move |at, typed| typed.matches(&labelled[at].name))
         .orders_by(browser.ordering)
         .focus(focus)
         .autofocus(true)

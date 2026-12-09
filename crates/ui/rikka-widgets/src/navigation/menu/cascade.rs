@@ -5,9 +5,9 @@ use rikka_types::{Key, Modifiers, Point, Rect, Size};
 use rikka_ui::{Event, EventCtx, PaintCtx, side_panel};
 
 use crate::lists::collection::KeyboardWalk;
+use crate::lists::typeahead::Typeahead;
 use crate::navigation::menu::MenuItem;
 use crate::navigation::menu::panel::{Listing, PADDING, Panel};
-use crate::navigation::menu::typeahead::Typeahead;
 
 const OVERLAP: f32 = -4.0;
 
@@ -166,7 +166,6 @@ impl Cascade {
 
     pub(crate) fn key(&mut self, laid: &Laid<'_>, key: Key, modifiers: Modifiers) -> Keyed {
         let now = Instant::now();
-        let typing = self.typeahead.is_typing(now);
         if let Some((level, row)) = self.chosen()
             && let Some(value) = laid[level]
                 .0
@@ -176,6 +175,9 @@ impl Cascade {
                 .and_then(|slider| slider.keyed(key))
         {
             return Keyed::Slid { level, row, value };
+        }
+        if let Some(letter) = self.typeahead.letter(key, modifiers, now) {
+            return Keyed::changed(self.typed(laid, letter, now));
         }
         match key {
             Key::ArrowUp | Key::ArrowDown => {
@@ -189,7 +191,6 @@ impl Cascade {
             Key::ArrowRight => Keyed::Aside { forward: true },
             Key::ArrowLeft if self.close_active() => Keyed::Changed,
             Key::ArrowLeft => Keyed::Aside { forward: false },
-            Key::Space if typing => Keyed::changed(self.typed(laid, ' ', now)),
             Key::Enter | Key::Space if self.enter(laid) => Keyed::Changed,
             Key::Enter | Key::Space => match self.chosen() {
                 Some((level, row)) => Keyed::Choose { level, row },
@@ -197,9 +198,6 @@ impl Cascade {
             },
             Key::Escape if self.close_deepest() => Keyed::Changed,
             Key::Escape => Keyed::Close,
-            Key::Char(letter) if !(modifiers.control || modifiers.alt || modifiers.logo) => {
-                Keyed::changed(self.typed(laid, letter, now))
-            }
             _ => Keyed::Ignored,
         }
     }
@@ -339,7 +337,11 @@ impl Cascade {
         self.typeahead.push(letter, now);
         let level = self.active();
         let from = self.levels[level].listing.highlighted();
-        let Some(row) = self.typeahead.find(laid[level].0.items, from) else {
+        let items = laid[level].0.items;
+        let Some(row) = self.typeahead.find(items.len(), from, |row, typed| {
+            let item = &items[row];
+            item.is_command() && typed.matches(item.label.as_str().trim_start())
+        }) else {
             return false;
         };
         self.land(laid, level, row);

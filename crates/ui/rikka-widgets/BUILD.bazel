@@ -17,6 +17,7 @@ rikka_library(
         "//crates/graphics/rikka-symbols",
         "//crates/graphics/rikka-text",
         "//crates/graphics/rikka-theme",
+        "//crates/text/rikka-text-unicode",
         "//crates/ui/rikka-animation",
         "//crates/ui/rikka-syntax",
         "//crates/ui/rikka-ui",
