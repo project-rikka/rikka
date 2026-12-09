@@ -141,7 +141,7 @@ impl WindowsCtx<'_> {
         let placement = placement(enlarged, tile.is_some());
         let configure = ToplevelConfigure {
             size: shaped.or(tile).map(|rect| rect.size),
-            states: states(placement, enlarged, false),
+            states: states(placement, enlarged, None),
             bounds: Some(area.size),
             capabilities: None,
             decoration: None,

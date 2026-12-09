@@ -144,12 +144,22 @@ pub fn follow(offset: f32, start: f32, extent: f32, room: f32, furthest: f32) ->
     reveal(offset, start, extent, room).clamp(0.0, furthest)
 }
 
+fn reach(axis: Axis, bounds: Rect) -> Rect {
+    match axis {
+        Axis::Vertical => Rect::new(bounds.max_x() - LANE, bounds.y(), LANE, bounds.height()),
+        Axis::Horizontal => Rect::new(bounds.x(), bounds.max_y() - LANE, bounds.width(), LANE),
+    }
+}
+
 pub fn grab(axis: Axis, bounds: Rect, content: f32, offset: f32, at: Point) -> Option<f32> {
-    let (track, thumb) = bar(axis, bounds, content, offset)?;
-    match (thumb.contains(at), track.contains(at)) {
-        (true, _) => Some(axis.coord(at) - axis.coord(thumb.origin)),
-        (false, true) => Some(axis.room(thumb) / 2.0),
-        (false, false) => None,
+    let (_, thumb) = bar(axis, bounds, content, offset)?;
+    if !reach(axis, bounds).contains(at) {
+        return None;
+    }
+    let along = axis.coord(at) - axis.coord(thumb.origin);
+    match (0.0..=axis.room(thumb)).contains(&along) {
+        true => Some(along),
+        false => Some(axis.room(thumb) / 2.0),
     }
 }
 

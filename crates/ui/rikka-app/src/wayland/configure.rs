@@ -6,6 +6,27 @@ pub(crate) struct States {
     pub(crate) maximized: bool,
     pub(crate) fullscreen: bool,
     pub(crate) resizing: bool,
+    pub(crate) tiled: Tiled,
+}
+
+impl States {
+    pub(crate) fn is_floating(self) -> bool {
+        !self.maximized && !self.fullscreen
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Tiled {
+    pub(crate) left: bool,
+    pub(crate) right: bool,
+    pub(crate) top: bool,
+    pub(crate) bottom: bool,
+}
+
+impl Tiled {
+    pub(crate) fn is_whole(self) -> bool {
+        self.left && self.right && self.top && self.bottom
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +59,10 @@ impl Configuring {
                 Ok(State::Maximized) => self.states.maximized = true,
                 Ok(State::Fullscreen) => self.states.fullscreen = true,
                 Ok(State::Resizing) => self.states.resizing = true,
+                Ok(State::TiledLeft) => self.states.tiled.left = true,
+                Ok(State::TiledRight) => self.states.tiled.right = true,
+                Ok(State::TiledTop) => self.states.tiled.top = true,
+                Ok(State::TiledBottom) => self.states.tiled.bottom = true,
                 _ => {}
             }
         }

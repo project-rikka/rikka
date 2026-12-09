@@ -32,7 +32,6 @@ use crate::window::{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Modal {
     Move,
-    Resize(rikka_types::ResizeEdge),
     Menu(rikka_types::Point),
 }
 
@@ -48,7 +47,6 @@ impl ModalCall {
     pub(crate) fn run(self) {
         match self.modal {
             Modal::Move => placement::start_move(self.window),
-            Modal::Resize(edge) => placement::start_resize(self.window, edge),
             Modal::Menu(at) => {
                 placement::show_menu(self.window, at, self.maximized, self.resizable);
             }
@@ -409,13 +407,9 @@ impl WindowState {
 
     fn apply(&mut self, request: WindowRequest) {
         let window = self.hwnd();
-        let floating = !self.maximized && self.fullscreen.is_none();
         match request {
             WindowRequest::Move if self.fullscreen.is_none() => self.modals.push(Modal::Move),
-            WindowRequest::Resize(edge) if floating && self.requested.resizable => {
-                self.modals.push(Modal::Resize(edge));
-            }
-            WindowRequest::Move | WindowRequest::Resize(_) => {}
+            WindowRequest::Move => {}
             WindowRequest::Minimize => {
                 placement::show(window, SW_MINIMIZE);
             }

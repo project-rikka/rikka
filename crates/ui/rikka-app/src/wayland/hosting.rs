@@ -29,6 +29,23 @@ pub(crate) fn window_of(hosting: &Hosting, surface: &WlSurface) -> Option<Window
         .map(|(id, _)| *id)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reached {
+    Window,
+    Border,
+}
+
+pub(crate) fn reached_by(hosting: &Hosting, surface: &WlSurface) -> Option<(WindowId, Reached)> {
+    hosting.iter().find_map(|(id, hosted)| {
+        let toplevel = &hosted.state.toplevel;
+        match () {
+            _ if toplevel.surface() == surface => Some((*id, Reached::Window)),
+            _ if toplevel.is_bordered_by(surface) => Some((*id, Reached::Border)),
+            _ => None,
+        }
+    })
+}
+
 pub(crate) struct Windows<'a> {
     pub(crate) hosting: &'a mut Hosting,
     pub(crate) session: &'a Session,

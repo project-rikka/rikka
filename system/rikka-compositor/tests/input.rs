@@ -296,6 +296,34 @@ fn hovered_tile_takes_keyboard_focus() {
 }
 
 #[test]
+fn press_just_inside_a_tile_edge_reaches_the_tile() {
+    const GAP: f64 = 8.0;
+    const INSIDE: f64 = 3.0;
+    let harness = Harness::full(EXTENT, &TILING);
+    let mut client = harness.client();
+    let _devices = client.devices();
+    let left = tile(&mut client, 1, GREEN).surface.id();
+    let _right = tile(&mut client, 2, BLUE);
+    client.until("tiles side by side", |recorded| {
+        recorded
+            .shell
+            .last_configure(1)
+            .is_some_and(|configure| configure.width < EXTENT.width as i32 / 2)
+    });
+    let width = client
+        .received
+        .shell
+        .last_configure(1)
+        .map_or(0, |configure| configure.width);
+
+    harness.click(GAP + f64::from(width) - INSIDE, 120.0);
+
+    client.until("the tile takes the press at its edge", |recorded| {
+        recorded.shell.pointer_on == Some(left) && !recorded.shell.pressed.is_empty()
+    });
+}
+
+#[test]
 fn closing_focused_tile_focuses_hovered_tile() {
     let harness = Harness::full(EXTENT, &TILING);
     let mut client = harness.client();

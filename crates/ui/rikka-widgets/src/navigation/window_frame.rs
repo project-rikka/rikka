@@ -3,12 +3,10 @@ use rikka_ui::{
 };
 
 use crate::blocks::container::container;
-use crate::blocks::resize_edges::resize_edges;
 use crate::navigation::title_bar::{CaptionBar, title_bar};
 
 const TITLE_BAR_KEY: &str = "rikka:window-frame:title-bar";
 const CONTENT_KEY: &str = "rikka:window-frame:content";
-const RESIZE_EDGES_KEY: &str = "rikka:window-frame:resize-edges";
 
 #[must_use]
 pub struct WindowFrame {
@@ -41,10 +39,6 @@ impl WindowFrame {
     pub fn title_bar(mut self, shown: bool) -> Self {
         self.title_bar = shown;
         self
-    }
-
-    fn floating(&self) -> bool {
-        !self.chrome.maximized && !self.chrome.fullscreen
     }
 }
 
@@ -79,7 +73,7 @@ impl View for WindowFrame {
     fn build(mut self) -> Element {
         let content = self.content.take().expect("content already taken");
         let caption = self.caption.take();
-        let mut children = Vec::with_capacity(3);
+        let mut children = Vec::with_capacity(2);
         if self.title_bar && !self.chrome.fullscreen {
             children.push(
                 title_bar(&self.chrome, caption)
@@ -88,8 +82,6 @@ impl View for WindowFrame {
             );
         }
         children.push(container(content).grow(1.0).build().keyed(CONTENT_KEY));
-        let resizable = self.chrome.resizable && self.floating();
-        children.push(resize_edges(resizable).build().keyed(RESIZE_EDGES_KEY));
 
         Element::with_children(self, children)
     }

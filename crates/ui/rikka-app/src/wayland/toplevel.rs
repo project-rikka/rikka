@@ -10,8 +10,9 @@ use rikka_wayland_client::zxdg_imported_v2::ZxdgImportedV2;
 use rikka_wayland_client::zxdg_toplevel_decoration_v1::{Mode, ZxdgToplevelDecorationV1};
 
 use crate::tasks::WindowId;
+use crate::wayland::border::{Border, Ring};
 use crate::wayland::globals::Globals;
-use crate::wayland::scale::SurfaceSize;
+use crate::wayland::scale::{SurfaceSize, signed};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ParentToplevel<'a> {
@@ -39,6 +40,7 @@ pub(crate) struct Toplevel {
     dialog: Option<XdgDialogV1>,
     imported: Option<ZxdgImportedV2>,
     exported: Option<ZxdgExportedV2>,
+    border: Option<Border>,
     scaling: Scaling,
     placed: Option<(u32, u32)>,
 }
@@ -91,6 +93,10 @@ impl Toplevel {
             .exporter
             .as_ref()
             .map(|exporter| exporter.export_toplevel(&surface).with_key(id));
+        let border = globals
+            .border
+            .as_ref()
+            .map(|kit| Border::open(kit, &surface));
         let mut scaling = Scaling::new(globals.fractional_scale.as_ref(), &surface, id);
         if let Some(expected) = config.expected_scale {
             scaling.set_initial_factor(expected);
@@ -104,6 +110,7 @@ impl Toplevel {
             dialog,
             imported,
             exported,
+            border,
             scaling,
             placed: None,
         }
@@ -111,6 +118,33 @@ impl Toplevel {
 
     pub(crate) fn surface(&self) -> &WlSurface {
         &self.surface
+    }
+
+    pub(crate) fn is_bordered_by(&self, surface: &WlSurface) -> bool {
+        self.border
+            .as_ref()
+            .is_some_and(|border| border.surface() == surface)
+    }
+
+    pub(crate) fn border_hovered(&self) -> Option<(&WlSurface, ResizeEdge)> {
+        let border = self.border.as_ref()?;
+        Some((border.surface(), border.hovered()?))
+    }
+
+    pub(crate) fn surround(&mut self, ring: Option<Ring>) {
+        if let Some(border) = &mut self.border {
+            border.surround(ring);
+        }
+    }
+
+    pub(crate) fn border_heard(&mut self, event: &rikka_ui::Event, grab: Option<&Grab>) {
+        let Some(edge) = self.border.as_mut().and_then(|border| border.heard(event)) else {
+            return;
+        };
+        match grab {
+            Some(grab) => self.start_resize(grab, edge),
+            None => tracing::debug!("no button press serial for resize"),
+        }
     }
 
     pub(crate) fn xdg_toplevel(&self) -> &XdgToplevel {
@@ -196,6 +230,7 @@ impl Toplevel {
 impl Drop for Toplevel {
     fn drop(&mut self) {
         drop(std::mem::take(&mut self.scaling));
+        drop(self.border.take());
         if let Some(decoration) = self.decoration.take() {
             decoration.destroy();
         }
@@ -237,10 +272,6 @@ fn import_parent(
 
 fn whole(logical: f32) -> i32 {
     logical.round().max(0.0) as i32
-}
-
-fn signed(value: u32) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
 }
 
 fn resize_edge(edge: ResizeEdge) -> xdg_toplevel::ResizeEdge {

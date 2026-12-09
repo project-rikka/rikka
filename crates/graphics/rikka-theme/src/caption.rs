@@ -12,6 +12,8 @@ pub const GLYPH: f32 = 16.0;
 
 pub const TITLE_INSET: f32 = 12.0;
 
+pub const RESIZE_REACH: f32 = 8.0;
+
 pub const RESIZE_BORDER: f32 = 5.0;
 
 pub const RESIZE_CORNER: f32 = 16.0;

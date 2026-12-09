@@ -12,6 +12,7 @@ rikka_library(
     deps = [
         "//crates/compositor/rikka-compositor-geometry",
         "//crates/compositor/rikka-compositor-tiling",
+        "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-theme",
     ],
 )

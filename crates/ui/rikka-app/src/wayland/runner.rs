@@ -6,7 +6,7 @@ use rikka_present::Presenter;
 use rikka_renderer::SurfaceConfig;
 use rikka_seat::{PadEvent, SeatEvent, SeatHost, Seats};
 use rikka_theme::Theme;
-use rikka_types::{Key, PixelSize, Size, Stylus, WindowIdentifier};
+use rikka_types::{CursorShape, Key, PixelSize, Size, Stylus, WindowIdentifier};
 use rikka_ui::{Event, PadInput};
 use rikka_ui_host::VideoPlayback;
 use rikka_wayland_client::Queue;
@@ -17,7 +17,7 @@ use crate::instance::Policy;
 use crate::tasks::{LoopEvent, LoopProxy, LoopSink, WindowId};
 use crate::wayland::client::Client;
 use crate::wayland::drag::Dragging;
-use crate::wayland::hosting::{self, Hosting, Windows};
+use crate::wayland::hosting::{self, Hosting, Reached, Windows};
 use crate::wayland::open;
 use crate::wayland::session::Session;
 use crate::wayland::window_state::WindowState;
@@ -514,12 +514,16 @@ impl Runner {
         } = self;
         let mut locked = false;
         for (_, hosted) in hosting.iter() {
-            let surface = hosted.state.toplevel.surface();
-            client.seats.show_cursor(
-                surface,
-                hosted.ui.cursor(),
-                hosted.state.scale().cursor_scale(),
-            );
+            let toplevel = &hosted.state.toplevel;
+            let scale = hosted.state.scale().cursor_scale();
+            client
+                .seats
+                .show_cursor(toplevel.surface(), hosted.ui.cursor(), scale);
+            if let Some((border, edge)) = toplevel.border_hovered() {
+                client
+                    .seats
+                    .show_cursor(border, CursorShape::Resize(edge), scale);
+            }
             locked |= hosted.state.is_locked();
         }
         client.seats.update_text_input_rects(|surface| {
@@ -555,12 +559,19 @@ impl Runner {
             }
             return;
         }
-        let Some(id) = hosting::window_of(&self.hosting, surface) else {
+        let Some((id, reached)) = hosting::reached_by(&self.hosting, surface) else {
             return;
         };
         let Some(hosted) = self.hosting.get_mut(&id) else {
             return;
         };
+        if reached == Reached::Border {
+            hosted
+                .state
+                .toplevel
+                .border_heard(&event, self.client.seats.grab());
+            return;
+        }
         if matches!(event, Event::PointerTravelled(_)) && !hosted.state.is_locked() {
             return;
         }

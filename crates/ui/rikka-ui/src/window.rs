@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rikka_types::{Point, ResizeEdge, WindowIdentifier};
+use rikka_types::{Point, WindowIdentifier};
 
 use crate::text::Label;
 
@@ -30,7 +30,6 @@ impl Drop for Identified {
 #[derive(Clone, Debug, PartialEq)]
 pub enum WindowRequest {
     Move,
-    Resize(ResizeEdge),
     Minimize,
     ToggleMaximize,
     AskToClose,
@@ -48,7 +47,6 @@ pub enum WindowPart {
     Minimize,
     Maximize,
     Close,
-    Resize(ResizeEdge),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

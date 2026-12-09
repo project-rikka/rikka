@@ -1,6 +1,7 @@
 use rikka_compositor_geometry::{Logical, Point, Rect, Size};
 use rikka_compositor_tiling::Edges;
 use rikka_theme::caption;
+use rikka_types::ResizeEdge;
 
 use crate::button::Button;
 use crate::part::Part;
@@ -16,7 +17,7 @@ pub struct Caption {
 impl Caption {
     pub const BAR: i32 = caption::BAR as i32;
 
-    pub const REACH: i32 = 8;
+    pub const REACH: i32 = caption::RESIZE_REACH as i32;
 
     #[must_use]
     pub fn new(size: Size<i32, Logical>) -> Self {
@@ -124,33 +125,19 @@ impl Caption {
         if self.reach <= 0.0 {
             return None;
         }
-        let left = at.x + self.reach;
-        let right = self.size.w + self.reach - at.x;
-        let top = at.y + self.reach;
-        let bottom = self.size.h + self.reach - at.y;
-        if left < 0.0 || right < 0.0 || top < 0.0 || bottom < 0.0 {
-            return None;
-        }
-        let border = self.reach + f64::from(caption::RESIZE_BORDER);
-        let corner = self.reach + f64::from(caption::RESIZE_CORNER);
-        let horizontal = near(left, right, border, Edges::LEFT, Edges::RIGHT);
-        let vertical = near(top, bottom, border, Edges::TOP, Edges::BOTTOM);
-        if horizontal.is_none() && vertical.is_none() {
-            return None;
-        }
-        let horizontal =
-            horizontal.or_else(|| near(left, right, corner, Edges::LEFT, Edges::RIGHT));
-        let vertical = vertical.or_else(|| near(top, bottom, corner, Edges::TOP, Edges::BOTTOM));
-        Some(horizontal.unwrap_or_else(Edges::empty) | vertical.unwrap_or_else(Edges::empty))
-    }
-}
-
-fn near(low: f64, high: f64, reach: f64, toward_low: Edges, toward_high: Edges) -> Option<Edges> {
-    if low <= reach {
-        Some(toward_low)
-    } else if high <= reach {
-        Some(toward_high)
-    } else {
-        None
+        let reach = self.reach as f32;
+        let reached = rikka_types::Rect::new(
+            -reach,
+            -reach,
+            self.size.w as f32 + reach * 2.0,
+            self.size.h as f32 + reach * 2.0,
+        );
+        ResizeEdge::near(
+            reached,
+            rikka_types::Point::new(at.x as f32, at.y as f32),
+            reach + caption::RESIZE_BORDER,
+            reach + caption::RESIZE_CORNER,
+        )
+        .map(Edges::from)
     }
 }

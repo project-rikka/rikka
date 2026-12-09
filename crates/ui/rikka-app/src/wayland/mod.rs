@@ -1,4 +1,5 @@
 pub(crate) mod activation;
+mod border;
 pub(crate) mod client;
 pub(crate) mod configure;
 pub(crate) mod data_device;
