@@ -149,6 +149,12 @@ fn matched(
     pairs
 }
 
+fn steady_ends(pairs: &[Pair]) -> Option<(Pair, Pair)> {
+    let first = pairs.iter().find(|pair| pair.steady)?;
+    let last = pairs.iter().rev().find(|pair| pair.steady)?;
+    Some((*first, *last))
+}
+
 fn steady(pairs: &mut [Pair]) {
     let mut tails: Vec<usize> = Vec::new();
     let mut before: Vec<Option<usize>> = vec![None; pairs.len()];
@@ -203,29 +209,33 @@ impl CollectionState {
         }
 
         shuffle.pairs = matched(&window, &self.names, count, bands, name);
-        self.remap(&shuffle.pairs, &window, count, bands);
+        let ends = steady_ends(&shuffle.pairs);
+        self.remap(&shuffle.pairs, ends, &window, count, bands);
         shuffle.anchor = self.anchor_shuffled(&shuffle, follow);
-        let first = shuffle.pairs.iter().find(|pair| pair.steady);
-        let last = shuffle.pairs.iter().rev().find(|pair| pair.steady);
-        self.window = match (first, last) {
-            (Some(first), Some(last)) => first.now..last.now + 1,
-            _ => 0..0,
+        self.window = match ends {
+            Some((first, last)) => first.now..last.now + 1,
+            None => 0..0,
         };
         self.generation += 1;
         shuffle.generation = self.generation;
         Some(shuffle)
     }
 
-    fn remap(&mut self, pairs: &[Pair], window: &Range<usize>, count: usize, bands: usize) {
+    fn remap(
+        &mut self,
+        pairs: &[Pair],
+        ends: Option<(Pair, Pair)>,
+        window: &Range<usize>,
+        count: usize,
+        bands: usize,
+    ) {
         let by_now: FxHashMap<usize, usize> =
             pairs.iter().map(|pair| (pair.now, pair.was)).collect();
-        let first = pairs.iter().find(|pair| pair.steady).copied();
-        let last = pairs.iter().rev().find(|pair| pair.steady).copied();
         self.spans.remap(bands, |now| {
             if let Some(was) = by_now.get(&now) {
                 return Some(*was);
             }
-            let (first, last) = (first?, last?);
+            let (first, last) = ends?;
             if now < first.now {
                 return (now + first.was)
                     .checked_sub(first.now)
@@ -249,14 +259,12 @@ impl CollectionState {
             let (at, extent) = shuffle.previous_span(pair.was);
             visible_extent(at, extent, room)
         };
-        let mut steady = shuffle.pairs.iter().filter(|pair| pair.steady);
-        let anchor = match (follow, offset <= NUDGE) {
-            (false, true) => Anchor::Top,
-            (true, _) => steady
-                .rev()
-                .find(shown)
-                .map_or(Anchor::Loose, |pair| Anchor::Row(*pair)),
-            (false, false) => steady
+        let anchor = match offset <= NUDGE {
+            true => Anchor::Top,
+            false => shuffle
+                .pairs
+                .iter()
+                .filter(|pair| pair.steady)
                 .find(shown)
                 .map_or(Anchor::Loose, |pair| Anchor::Row(*pair)),
         };

@@ -1,4 +1,6 @@
-use ade_thread::{Answer, Assistant, Desk, Replies, Reply, Thread};
+use std::sync::Arc;
+
+use ade_thread::{Answer, Assistant, CallResult, Desk, Replies, Reply, Thread};
 use ade_tools::{ASK, BASH, Toolbox, facts};
 use futures_util::StreamExt;
 use rikka_agent::CompactionPrompts;
@@ -149,6 +151,39 @@ async fn turn_reads_file_and_answers() {
     assert_eq!(rounds[0].calls()[0].tool(), tool(BASH));
 
     drop(folder);
+}
+
+#[test]
+fn finished_answer_keeps_the_live_round_numbers() {
+    let mut answer = Answer::new("scripted");
+    for reply in [
+        Reply::Delta("looking".to_owned()),
+        Reply::TurnFinished(Usage::default()),
+        Reply::Started {
+            id: Arc::from("1"),
+            tool: Arc::from(BASH),
+            input: Arc::new(json!({ "command": "ls" })),
+        },
+        Reply::Finished {
+            id: Arc::from("1"),
+            result: CallResult::default(),
+        },
+        Reply::TurnFinished(Usage::default()),
+        Reply::Delta("done".to_owned()),
+    ] {
+        answer.apply(&reply);
+    }
+
+    let live: Vec<usize> = answer
+        .rounds()
+        .iter()
+        .map(|round| round.calls().len())
+        .collect();
+    let (text, rounds) = answer.finish();
+    let settled: Vec<usize> = rounds.iter().map(|round| round.calls().len()).collect();
+
+    assert_eq!(text.text(), "done");
+    assert_eq!(live, [settled, vec![0]].concat());
 }
 
 #[tokio::test]
