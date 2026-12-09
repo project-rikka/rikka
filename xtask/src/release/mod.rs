@@ -21,8 +21,8 @@ use self::github::{GithubRelease, State};
 use self::handoff::{Plan, Shipment};
 use crate::components::COMPONENTS;
 use crate::dist::{self, RELEASE, Release};
-use crate::host;
 use crate::shipped::Component;
+use crate::{host, nix};
 
 const PRODUCT: &str = "Rikka";
 
@@ -227,6 +227,7 @@ fn publish(workspace: &Path, work: &Work, dry_run: bool) -> Result<()> {
         State::Published => bail!("{github} is already released"),
     }
     let cachix = Cachix::new(workspace)?;
+    nix::realise(plan.sources.values().map(PathBuf::as_path))?;
     for (pin, path) in &plan.sources {
         cachix.pin(pin, path)?;
     }

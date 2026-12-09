@@ -42,6 +42,11 @@ pub(crate) fn command() -> Result<Command> {
     Ok(command)
 }
 
+/// Substitutes or builds store paths, for commands that read them from this machine's store.
+pub(crate) fn realise<'p>(paths: impl IntoIterator<Item = &'p Path>) -> Result<()> {
+    host::run(command()?.args(["build", "--no-link"]).args(paths))
+}
+
 /// Locks the flake's `input` at the revision its `nixpkgs` input is locked at, so that input moves
 /// only when this is called again.
 pub(crate) fn lock_at_nixpkgs(workspace: &Path, input: &str) -> Result<()> {
