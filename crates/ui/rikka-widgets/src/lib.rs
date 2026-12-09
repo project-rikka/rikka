@@ -76,6 +76,7 @@ pub use lists::list::{List, list, list_of};
 pub use lists::list_item::{ListItem, list_header, list_item};
 pub use lists::nav_list::{NavItem, NavList, nav_header, nav_item, nav_list};
 pub use lists::twistie::{Twistie, paint_twistie, twistie};
+pub use lists::typeahead::Typed;
 
 pub use media::avatar::{Avatar, avatar};
 pub use media::fit::ImageFit;

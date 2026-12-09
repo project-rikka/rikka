@@ -4,7 +4,6 @@ mod context;
 mod panel;
 mod pick;
 mod slider;
-mod typeahead;
 
 use std::ops::RangeInclusive;
 

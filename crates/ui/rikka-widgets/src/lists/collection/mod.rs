@@ -21,6 +21,7 @@ use std::time::Instant;
 use rikka_types::{Key, Modifiers, Point, PointerButton, Rect, Size};
 
 use crate::blocks::animated_position::AnimatedPosition;
+use crate::lists::typeahead::{Typeahead, Typed};
 use ahead::{Ahead, Heading};
 use cells::{Cells, Keys};
 use ride::{DriftState, Ride, Riders};
@@ -64,6 +65,7 @@ type Memo = Rc<dyn Fn(usize) -> Option<Version>>;
 type Reaches = Rc<dyn Fn(usize) -> bool>;
 type PointerFn = Rc<dyn Fn(&Event, &mut EventCtx<'_>, &Surface<'_>) -> bool>;
 type DragFn = Rc<dyn Fn(usize, &Theme) -> Option<DragStart>>;
+type TypedFn = Rc<dyn Fn(usize, &Typed<'_>) -> bool>;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Slot {
@@ -100,6 +102,7 @@ pub(crate) struct Props {
     pub(crate) press: Action<(PointerButton, Modifiers)>,
     pub(crate) on_pointer: Option<PointerFn>,
     pub(crate) drags: Option<DragFn>,
+    pub(crate) typeahead: Option<TypedFn>,
     pub(crate) on_visible: Action<(Range<usize>,)>,
     pub(crate) activates_on_press: bool,
     pub(crate) focusable: bool,
@@ -133,6 +136,7 @@ impl Default for Props {
             press: Action::default(),
             on_pointer: None,
             drags: None,
+            typeahead: None,
             on_visible: Action::default(),
             activates_on_press: false,
             focusable: false,
@@ -159,6 +163,7 @@ impl Clone for Props {
             press: self.press.clone(),
             on_pointer: self.on_pointer.clone(),
             drags: self.drags.clone(),
+            typeahead: self.typeahead.clone(),
             on_visible: self.on_visible.clone(),
             ..*self
         }
@@ -474,6 +479,9 @@ impl Collection {
             ctx.set_handled();
             return;
         }
+        if self.typed_ahead(state, key, modifiers, ctx) {
+            return;
+        }
         let walked = self.walked(state, state.room);
         let Some(Some(index)) = walked.to(key, self.selected_index(), |index| self.reaches(index))
         else {
@@ -485,6 +493,43 @@ impl Collection {
             }
             return;
         };
+        self.land(state, index, modifiers, ctx);
+    }
+
+    fn typed_ahead(
+        &self,
+        state: &mut CollectionState,
+        key: Key,
+        modifiers: Modifiers,
+        ctx: &mut EventCtx<'_>,
+    ) -> bool {
+        let Some(matches) = &self.props.typeahead else {
+            return false;
+        };
+        let now = Instant::now();
+        let Some(letter) = state.typeahead.letter(key, modifiers, now) else {
+            return false;
+        };
+        ctx.set_handled();
+        state.typeahead.push(letter, now);
+        let found = state
+            .typeahead
+            .find(self.count, self.selected_index(), |index, typed| {
+                self.reaches(index) && matches(index, typed)
+            });
+        if let Some(index) = found {
+            self.land(state, index, Modifiers::NONE, ctx);
+        }
+        true
+    }
+
+    fn land(
+        &self,
+        state: &mut CollectionState,
+        index: usize,
+        modifiers: Modifiers,
+        ctx: &mut EventCtx<'_>,
+    ) {
         ctx.set_handled();
         self.aim_at_band(state, index / self.across(state).max(1), state.room);
         state.revealed = Some(self.seat_at(index));
@@ -533,6 +578,7 @@ pub struct CollectionState {
     pending_anchor: Option<AnchorPoint>,
     retries: u8,
     frame: Option<Instant>,
+    typeahead: Typeahead,
     placing: bool,
     steady: bool,
     revealed: Option<Seat>,
@@ -1388,6 +1434,15 @@ macro_rules! collection_methods {
             + 'static,
         ) -> Self {
             self.props.on_pointer = Some(::std::rc::Rc::new(on_pointer));
+            self
+        }
+
+        pub fn typeahead(
+            mut self,
+            matches: impl Fn(usize, &$crate::Typed<'_>) -> bool + 'static,
+        ) -> Self {
+            self.props.typeahead = Some(::std::rc::Rc::new(matches));
+            self.props.focusable = true;
             self
         }
 

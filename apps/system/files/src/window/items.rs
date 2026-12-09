@@ -273,7 +273,7 @@ impl WindowState {
         if self.services.is_pinned(tab.at()) {
             rows.command(
                 tr!("files.menu.unpin"),
-                MaterialSymbol::DELETE,
+                MaterialSymbol::KEEP_OFF,
                 WindowState::unpin_here,
             );
         } else {
@@ -382,7 +382,7 @@ impl WindowState {
         if pinned {
             rows.command(
                 tr!("files.menu.unpin"),
-                MaterialSymbol::DELETE,
+                MaterialSymbol::KEEP_OFF,
                 move |window: &mut WindowState| window.unpin(&at),
             );
         } else if at.is_local() {
