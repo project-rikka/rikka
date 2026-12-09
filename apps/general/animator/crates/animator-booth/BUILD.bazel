@@ -52,5 +52,6 @@ rikka_test(
     deps = [
         ":animator-booth",
         "//crates/foundation/rikka-types",
+        "//crates/model/rikka-model",
     ],
 )

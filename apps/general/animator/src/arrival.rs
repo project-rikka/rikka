@@ -17,10 +17,11 @@ use animator_sound::SoundTrack;
 use animator_wind::WindMotion;
 use rikka_model::mmd::{Pmx, Vmd};
 use rikka_model::vrm::Vrm;
-use rikka_model::{Import, ImportOptions, Model, registry};
+use rikka_model::{Import, ImportOptions, Model, ModelFile, registry};
 use rikka_model_gpu::Prepared;
 use rikka_physics_tailor::ClothSettings;
 use rikka_renderer::Uploads;
+use rikka_types::CancelToken;
 
 use crate::wording::file_name;
 
@@ -28,6 +29,7 @@ use crate::wording::file_name;
 enum FileKind {
     Figure,
     Scene,
+    Package,
     Motion,
     RikkaMotion,
     Sound,
@@ -35,6 +37,9 @@ enum FileKind {
 }
 
 fn classify(path: &Path) -> FileKind {
+    if registry().container_for(path).is_some() {
+        return FileKind::Package;
+    }
     match Format::from_path(path) {
         Some(Format::Pmx | Format::Vrm) => FileKind::Figure,
         Some(
@@ -154,15 +159,31 @@ pub(crate) enum Usage {
 
 #[derive(Debug)]
 pub(crate) struct Settled {
-    pub(crate) path: PathBuf,
+    pub(crate) file: ModelFile,
     pub(crate) model: Arc<Model>,
     pub(crate) usage: Usage,
 }
 
 #[derive(Debug)]
+pub(crate) enum Arriving {
+    Files(Vec<PathBuf>),
+    Models(Vec<ModelFile>),
+    Settled(Settled),
+}
+
+impl Arriving {
+    pub(crate) fn is_empty(&self) -> bool {
+        match self {
+            Self::Files(paths) => paths.is_empty(),
+            Self::Models(files) => files.is_empty(),
+            Self::Settled(_) => false,
+        }
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct LoadRequest {
-    pub(crate) paths: Vec<PathBuf>,
-    pub(crate) settled: Option<Settled>,
+    pub(crate) arriving: Arriving,
     pub(crate) placement: Placement,
     pub(crate) target: LoadTarget,
     pub(crate) camera: Option<Arc<CameraMotion>>,
@@ -179,14 +200,14 @@ pub(crate) struct ClipSummary {
 
 #[derive(Debug)]
 pub(crate) struct Choice {
-    pub(crate) path: PathBuf,
+    pub(crate) file: ModelFile,
     pub(crate) model: Arc<Model>,
     pub(crate) clips: Vec<ClipSummary>,
     pub(crate) figure: bool,
 }
 
 impl Choice {
-    fn new(path: PathBuf, model: Model) -> Self {
+    fn new(file: ModelFile, model: Model) -> Self {
         let clips = model
             .animations
             .iter()
@@ -196,16 +217,23 @@ impl Choice {
             })
             .collect();
         Self {
-            path,
+            file,
             figure: !model.meshes.is_empty(),
             model: Arc::new(model),
             clips,
         }
     }
 
-    pub(crate) fn file(&self) -> String {
-        file_name(&self.path)
+    pub(crate) fn file_name(&self) -> String {
+        self.file.file_name()
     }
+}
+
+#[derive(Debug)]
+pub(crate) struct Package {
+    pub(crate) path: PathBuf,
+    pub(crate) members: Vec<String>,
+    pub(crate) placement: Placement,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -284,6 +312,7 @@ pub(crate) enum Arrival {
         record: Box<PropRecord>,
     },
     Choose(Box<Choice>),
+    Pick(Package),
     Rejected {
         file: String,
         rejection: Rejection,
@@ -302,13 +331,6 @@ struct Loader {
 }
 
 pub(crate) fn load(order: LoadRequest) -> Vec<Arrival> {
-    let mut sorted: Vec<(FileKind, PathBuf)> = order
-        .paths
-        .into_iter()
-        .map(|path| (classify(&path), path))
-        .collect();
-    sorted.sort_by_key(|(sort, _)| *sort as u8);
-
     let mut loader = Loader {
         arrivals: Vec::new(),
         placement: order.placement,
@@ -319,98 +341,141 @@ pub(crate) fn load(order: LoadRequest) -> Vec<Arrival> {
         sounds: Vec::new(),
         uploads: order.uploads,
     };
-    if let Some(settled) = order.settled {
-        loader.settle(settled);
-    }
-    for (sort, path) in sorted {
-        loader.arrive(sort, path);
+    match order.arriving {
+        Arriving::Files(paths) => {
+            let mut sorted: Vec<(FileKind, PathBuf)> = paths
+                .into_iter()
+                .map(|path| (classify(&path), path))
+                .collect();
+            sorted.sort_by_key(|(sort, _)| *sort as u8);
+            for (sort, path) in sorted {
+                loader.arrive(sort, path);
+            }
+        }
+        Arriving::Models(files) => {
+            for file in files {
+                let sort = classify(file.member().map_or(file.path(), Path::new));
+                loader.model(sort, file);
+            }
+        }
+        Arriving::Settled(settled) => loader.settle(settled),
     }
     loader.finish(order.camera, order.skeletons)
 }
 
 impl Loader {
     fn reject(&mut self, path: &Path, rejection: Rejection) {
-        self.arrivals.push(Arrival::Rejected {
-            file: file_name(path),
-            rejection,
-        });
+        self.reject_file(file_name(path), rejection);
+    }
+
+    fn reject_model(&mut self, file: &ModelFile, rejection: Rejection) {
+        self.reject_file(file.file_name(), rejection);
+    }
+
+    fn reject_file(&mut self, file: String, rejection: Rejection) {
+        self.arrivals.push(Arrival::Rejected { file, rejection });
     }
 
     fn settle(&mut self, settled: Settled) {
         match settled.usage {
             Usage::Figure { clip } => {
                 let model = Arc::unwrap_or_clone(settled.model);
-                self.figure(&settled.path, model, clip);
+                self.figure(&settled.file, model, clip);
             }
-            Usage::Motion { clip } => self.clip(&settled.path, settled.model, clip),
+            Usage::Motion { clip } => self.clip(&settled.file, settled.model, clip),
         }
     }
 
     fn arrive(&mut self, sort: FileKind, path: PathBuf) {
-        match (sort, self.placement.kind()) {
-            (FileKind::Figure | FileKind::Scene, Some(kind)) => match read_model(&path) {
-                Ok(model) => self.prop(&path, model, kind),
-                Err(error) => self.reject(&path, Rejection::Unreadable(error)),
-            },
-            (FileKind::Figure, None) => match read_model(&path) {
-                Ok(model) => self.figure(&path, model, None),
-                Err(error) => self.reject(&path, Rejection::Unreadable(error)),
-            },
-            (FileKind::Scene, None) => match read_model(&path) {
-                Ok(model) => self.scene(path, model),
-                Err(error) => self.reject(&path, Rejection::Unreadable(error)),
-            },
-            (FileKind::Motion, _) => match read_motion(&path) {
+        match sort {
+            FileKind::Figure | FileKind::Scene => self.model(sort, ModelFile::new(path)),
+            FileKind::Package => self.package(path),
+            FileKind::Motion => match read_motion(&path) {
                 Ok(motion) => self.vmd(&path, motion),
                 Err(rejection) => self.reject(&path, rejection),
             },
-            (FileKind::RikkaMotion, _) => match read_rikka_motion(&path) {
+            FileKind::RikkaMotion => match read_rikka_motion(&path) {
                 Ok(motion) => self.rikka_motion(&path, motion),
                 Err(rejection) => self.reject(&path, rejection),
             },
-            (FileKind::Sound, _) => self.sounds.push(path),
-            (FileKind::Unknown, _) => self.reject(&path, Rejection::Unsupported),
+            FileKind::Sound => self.sounds.push(path),
+            FileKind::Unknown => self.reject(&path, Rejection::Unsupported),
         }
     }
 
-    fn scene(&mut self, path: PathBuf, model: Model) {
+    fn model(&mut self, sort: FileKind, file: ModelFile) {
+        let model = match sort {
+            FileKind::Figure | FileKind::Scene => read_model(&file),
+            _ => return self.reject_model(&file, Rejection::Unsupported),
+        };
+        let model = match model {
+            Ok(model) => model,
+            Err(error) => return self.reject_model(&file, Rejection::Unreadable(error)),
+        };
+        match (sort, self.placement.kind()) {
+            (_, Some(kind)) => self.prop(&file, model, kind),
+            (FileKind::Figure, None) => self.figure(&file, model, None),
+            (_, None) => self.scene(file, model),
+        }
+    }
+
+    fn package(&mut self, path: PathBuf) {
+        let members = registry()
+            .container_for(&path)
+            .map(|container| container.members(&path, &CancelToken::new()));
+        match members {
+            Some(Ok(mut members)) => match members.len() {
+                0 => self.reject(&path, Rejection::NoModel),
+                1 => {
+                    let member = members.remove(0);
+                    let sort = classify(Path::new(&member));
+                    self.model(sort, ModelFile::new(path).with_member(member));
+                }
+                _ => self.arrivals.push(Arrival::Pick(Package {
+                    path,
+                    members,
+                    placement: self.placement,
+                })),
+            },
+            Some(Err(error)) => self.reject(&path, Rejection::Unreadable(error.into())),
+            None => self.reject(&path, Rejection::Unsupported),
+        }
+    }
+
+    fn scene(&mut self, file: ModelFile, model: Model) {
         match (model.meshes.is_empty(), model.animations.len()) {
-            (false, 0) => self.figure(&path, model, None),
-            (true, 0) => self.reject(&path, Rejection::NoMotion),
-            (true, 1) => self.clip(&path, Arc::new(model), 0),
+            (false, 0) => self.figure(&file, model, None),
+            (true, 0) => self.reject_model(&file, Rejection::NoMotion),
+            (true, 1) => self.clip(&file, Arc::new(model), 0),
             _ => self
                 .arrivals
-                .push(Arrival::Choose(Box::new(Choice::new(path, model)))),
+                .push(Arrival::Choose(Box::new(Choice::new(file, model)))),
         }
     }
 
-    fn prop(&mut self, path: &Path, model: Model, kind: PropKind) {
+    fn prop(&mut self, file: &ModelFile, model: Model, kind: PropKind) {
         if model.meshes.is_empty() {
-            return self.reject(path, Rejection::NoModel);
+            return self.reject_model(file, Rejection::NoModel);
         }
-        let name = model_name(&model, path);
-        let LoadedProp { prop, prepared } = Prop::load(
-            kind,
-            name,
-            model,
-            Some(path.to_path_buf()),
-            self.uploads.as_ref(),
-        );
+        let name = model_name(&model, file);
+        let LoadedProp { prop, prepared } =
+            Prop::load(kind, name, model, Some(file.clone()), self.uploads.as_ref());
         self.target = LoadTarget::Prop(PropTarget::from_prop(&prop));
         self.posed = None;
         self.arrivals.push(Arrival::Prop { prop, prepared });
     }
 
-    fn figure(&mut self, path: &Path, model: Model, clip: Option<usize>) {
-        let name = model_name(&model, path);
-        let (cloth_settings, sidecar_error) = match ClothSettings::load_for_model(path) {
+    fn figure(&mut self, file: &ModelFile, model: Model, clip: Option<usize>) {
+        let name = model_name(&model, file);
+        let sibling = file.sibling_path();
+        let (cloth_settings, sidecar_error) = match ClothSettings::load_for_model(&sibling) {
             Ok(cloth_settings) => (cloth_settings, None),
             Err(error) => (ClothSettings::new(), Some(ReadError::from(error))),
         };
         let loaded: LoadedFigure = Figure::load(
             name,
             model,
-            Some(path.to_path_buf()),
+            Some(file.clone()),
             cloth_settings,
             self.uploads.as_ref(),
         );
@@ -421,34 +486,36 @@ impl Loader {
             prepared: loaded.prepared,
         });
         if loaded.mapping_error.is_some() {
-            self.reject(path, Rejection::NoSkeleton);
+            self.reject_model(file, Rejection::NoSkeleton);
         }
         if let Some(error) = sidecar_error {
             self.reject(
-                &ClothSettings::sidecar_path(path),
+                &ClothSettings::sidecar_path(&sibling),
                 Rejection::Unreadable(error),
             );
         }
         if let (Some(clip), LoadTarget::Figure(target)) = (clip, &self.target) {
             let model = Arc::clone(&target.model);
-            self.clip(path, model, clip);
+            self.clip(file, model, clip);
         }
     }
 
-    fn clip(&mut self, path: &Path, model: Arc<Model>, index: usize) {
+    fn clip(&mut self, file: &ModelFile, model: Arc<Model>, index: usize) {
         let clip = match &self.target {
-            LoadTarget::Camera => return self.reject(path, Rejection::NeedsFigure),
+            LoadTarget::Camera => {
+                return self.reject_model(file, Rejection::NeedsFigure);
+            }
             LoadTarget::Figure(target) if Arc::ptr_eq(&model, &target.model) => {
                 Clip::with_body(model, index, target.body.clone())
             }
             LoadTarget::Figure(_) | LoadTarget::Prop(_) => Clip::new(model, index),
         };
         let (Some(clip), Some(target)) = (clip, self.target.motion_target()) else {
-            return self.reject(path, Rejection::NoMotion);
+            return self.reject_model(file, Rejection::NoMotion);
         };
         let arriving = Take::from_clip(target, &clip);
         match arriving.is_still() {
-            true => self.reject(path, Rejection::Unmatched),
+            true => self.reject_model(file, Rejection::Unmatched),
             false => gather(&mut self.posed, Incoming::merging(arriving)),
         }
     }
@@ -600,11 +667,11 @@ fn gather<M: Merge>(gathered: &mut Option<Incoming<M>>, next: Incoming<M>) {
     }
 }
 
-fn read_model(path: &Path) -> Result<Model, ReadError> {
-    Ok(Import::open(path, registry()).run()?)
+fn read_model(file: &ModelFile) -> Result<Model, ReadError> {
+    Ok(Import::file(file, registry()).run()?)
 }
 
-fn model_name(model: &Model, path: &Path) -> String {
+fn model_name(model: &Model, file: &ModelFile) -> String {
     let declared = model
         .extensions
         .get::<Pmx>()
@@ -619,9 +686,7 @@ fn model_name(model: &Model, path: &Path) -> String {
         .filter(|name| !name.is_empty());
     match declared {
         Some(name) => name.to_owned(),
-        None => path
-            .file_stem()
-            .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned()),
+        None => file.stem(),
     }
 }
 

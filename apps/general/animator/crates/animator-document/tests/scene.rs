@@ -35,6 +35,7 @@ fn scene(folder: &Path) -> Scene {
     scene.figures.push(FigureRecord {
         name: "Miku".to_owned(),
         model: folder.join("models/miku/miku.pmx"),
+        member: Some("Assets/Miku/Miku.fbx".to_owned()),
         take: Take {
             morphs: [MorphKey {
                 morph: "あ".into(),
@@ -70,11 +71,13 @@ fn scene(folder: &Path) -> Scene {
     scene.stage = Some(PlacedProp {
         name: "Hall".to_owned(),
         model: folder.join("props/hall.pmx"),
+        member: None,
         record: stage,
     });
     scene.accessories.push(PlacedProp {
         name: "Fan".to_owned(),
         model: Path::new("/elsewhere/fan.pmx").to_path_buf(),
+        member: None,
         record: PropRecord::default(),
     });
     scene.sound.set_rendering(Rendering::Headphones);

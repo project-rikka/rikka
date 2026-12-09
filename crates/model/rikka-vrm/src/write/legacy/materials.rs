@@ -190,13 +190,8 @@ fn mtoon(material: &Material, toon: &Toon, ctx: &mut ExportCtx<'_>) -> raw::Mate
         ("_OutlineWidthTexture", textures.outline_width),
         ("_UvAnimMaskTexture", textures.uv_animation_mask),
     ];
-    let transform = material.uv_transform;
-    let placement = vec![
-        transform.offset.x,
-        1.0 - transform.scale.y - transform.offset.y,
-        transform.scale.x,
-        transform.scale.y,
-    ];
+    let (offset, scale) = material.uv_transform.to_unity();
+    let placement = vec![offset.x, offset.y, scale.x, scale.y];
 
     let mut vectors: BTreeMap<String, Vec<f32>> = [
         ("_Color", gamma_color(material.base_color)),

@@ -11,16 +11,16 @@ use animator_sheet::Lane;
 use animator_stage::{Drafts, Unkeyed};
 use animator_track::Tracks;
 use rikka_app::prelude::*;
-use rikka_dialog::{Chooser, ChooserResponse, Filter};
+use rikka_dialog::{Chooser, ChooserResponse};
 use rikka_model::Model;
 use rikka_model::mmd::VmdCurve;
 use rikka_model_gpu::{Prepared, UploadOptions};
 use rustc_hash::FxHashSet;
 
-use super::{Animator, Batch, FIGURES, SCENES};
+use super::{Animator, Batch, model_filter};
 use crate::animator::settings::SettingSubject;
 use crate::animator::subject_motion::SubjectMotion;
-use crate::arrival::{Placement, Rejection};
+use crate::arrival::{Arriving, Placement, Rejection};
 use crate::wording;
 
 impl SettingSubject for PropRole {
@@ -82,11 +82,11 @@ impl SettingSubject for PropRole {
 
 impl Animator {
     pub(crate) fn place_stage(&mut self, path: PathBuf) {
-        self.load_as(vec![path], Placement::Stage);
+        self.queue(Arriving::Files(vec![path]), Placement::Stage);
     }
 
     pub(crate) fn add_accessory(&mut self, path: PathBuf) {
-        self.load_as(vec![path], Placement::Accessory);
+        self.queue(Arriving::Files(vec![path]), Placement::Accessory);
     }
 
     pub(crate) fn choose_stage(&self) {
@@ -102,10 +102,7 @@ impl Animator {
             PropKind::Stage => (tr!("animator.add.stage_title"), false),
             PropKind::Accessory => (tr!("animator.add.accessory_title"), true),
         };
-        let models = FIGURES.into_iter().chain(SCENES).fold(
-            Filter::named(tr!("animator.add.figure_files").to_string()),
-            Filter::mime_type,
-        );
+        let models = model_filter();
         let chooser = Chooser::open(title.to_string())
             .parent(window_identifier())
             .accept_label(tr!("animator.add.accept").to_string())
@@ -138,13 +135,12 @@ impl Animator {
         );
     }
 
-    pub(super) fn load_as(&mut self, paths: Vec<PathBuf>, placement: Placement) {
-        if paths.is_empty() {
+    pub(super) fn queue(&mut self, arriving: Arriving, placement: Placement) {
+        if arriving.is_empty() {
             return;
         }
         self.loading.queue.push_back(Batch {
-            paths,
-            settled: None,
+            arriving,
             placement,
         });
         self.next_load();

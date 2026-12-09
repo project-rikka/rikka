@@ -7,6 +7,7 @@ use rikka_fbx::{FbxExporter, FbxImporter};
 use rikka_gltf::{GltfExporter, GltfImporter};
 use rikka_mmd::{PmxExporter, PmxImporter, VmdExporter, VmdImporter};
 use rikka_stl::{StlExporter, StlImporter};
+use rikka_unity::{UnityCompanion, UnityPackages};
 use rikka_vrm::{VrmAnimationExporter, VrmAnimationImporter, VrmExporter, VrmImporter};
 
 pub use rikka_humanoid as humanoid;
@@ -26,6 +27,8 @@ static SHIPPED: LazyLock<Arc<Registry>> = LazyLock::new(|| {
             .with_importer(StlImporter)
             .with_importer(BlendImporter)
             .with_importer(BvhImporter)
+            .with_companion(UnityCompanion)
+            .with_container(UnityPackages)
             .with_exporter(GltfExporter::text())
             .with_exporter(GltfExporter::binary())
             .with_exporter(VrmExporter)

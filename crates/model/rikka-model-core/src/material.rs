@@ -243,6 +243,23 @@ impl UvTransform {
     pub fn is_identity(&self) -> bool {
         self.offset == Vec2::ZERO && self.scale == Vec2::ONE && self.rotation == 0.0
     }
+
+    #[must_use]
+    pub fn from_unity(offset: Vec2, scale: Vec2) -> Self {
+        Self {
+            offset: Vec2::new(offset.x, 1.0 - scale.y - offset.y),
+            scale,
+            rotation: 0.0,
+        }
+    }
+
+    #[must_use]
+    pub fn to_unity(&self) -> (Vec2, Vec2) {
+        (
+            Vec2::new(self.offset.x, 1.0 - self.scale.y - self.offset.y),
+            self.scale,
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

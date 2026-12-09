@@ -4,6 +4,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
+use rikka_model::ModelFile;
+use rikka_types::CancelToken;
 use rikka_watch::{ChangeKind, Event, Reach, Watcher};
 use rikka_worker::{Stop, Worker};
 
@@ -15,7 +17,7 @@ use crate::error::{Error, Result};
 use crate::fit::Fit;
 use crate::location::{Location, Locations};
 use crate::pool::{Job, Pool, Probe};
-use crate::scan::{Found, scan};
+use crate::scan::{Found, Packages, scan};
 
 const NAME: &str = "rikka-animator-library";
 const SETTLE: Duration = Duration::from_millis(250);
@@ -35,11 +37,15 @@ enum Message {
     Stop,
 }
 
-struct Halt(Sender<Message>);
+struct Halt {
+    commands: Sender<Message>,
+    cancel: CancelToken,
+}
 
 impl Stop for Halt {
     fn stop(&self) {
-        if self.0.send(Message::Stop).is_err() {
+        self.cancel.cancel();
+        if self.commands.send(Message::Stop).is_err() {
             tracing::debug!("library worker already stopped");
         }
     }
@@ -52,8 +58,13 @@ impl Library {
     ) -> Result<Library> {
         let (sender, receiver) = mpsc::channel();
         let worker_sender = sender.clone();
-        let worker = Worker::spawn(NAME, Halt(sender.clone()), move || {
-            let coordinator = Coordinator::new(locations, Box::new(sink), worker_sender)?;
+        let cancel = CancelToken::new();
+        let halt = Halt {
+            commands: sender.clone(),
+            cancel: cancel.clone(),
+        };
+        let worker = Worker::spawn(NAME, halt, move || {
+            let coordinator = Coordinator::new(locations, Box::new(sink), worker_sender, cancel)?;
             Ok::<_, Error>(move || coordinator.run(&receiver))
         })?;
         Ok(Library {
@@ -103,6 +114,7 @@ struct Coordinator {
     watched: Vec<PathBuf>,
     pool: Pool,
     details: DetailsCache,
+    packages: Packages,
     unsaved: bool,
     sink: Box<dyn Fn(Arc<Catalog>) + Send + Sync>,
     stale: BTreeSet<usize>,
@@ -116,6 +128,7 @@ impl Coordinator {
         locations: Locations,
         sink: Box<dyn Fn(Arc<Catalog>) + Send + Sync>,
         sender: Sender<Message>,
+        cancel: CancelToken,
     ) -> Result<Coordinator> {
         let watch_sender = sender.clone();
         let watcher = Watcher::spawn(move |event| {
@@ -137,6 +150,7 @@ impl Coordinator {
             watched: Vec::new(),
             pool,
             details: DetailsCache::standard(),
+            packages: Packages::new(cancel),
             unsaved: false,
             sink,
             stale: BTreeSet::new(),
@@ -272,7 +286,7 @@ impl Coordinator {
             let Some(location) = self.locations.get(index) else {
                 continue;
             };
-            match scan(location) {
+            match scan(location, &mut self.packages) {
                 Ok(found) => {
                     self.unavailable[index] = None;
                     for found in found {
@@ -290,11 +304,15 @@ impl Coordinator {
                 self.pool.forget(*id);
             }
         }
+        let locations = &self.locations;
+        self.packages.retain(|path| {
+            path.is_file() && locations.iter().any(|location| location.contains(path))
+        });
         self.dirty = true;
     }
 
     fn admit(&mut self, origin: usize, found: Found, previous: &HashMap<EntryId, Held>) {
-        let id = EntryId::from_path(&found.path);
+        let id = EntryId::from_file(&found.path, found.member.as_deref());
         if self.entries.contains_key(&id) {
             return;
         }
@@ -317,15 +335,17 @@ impl Coordinator {
             ),
             None => {
                 let path: Arc<std::path::Path> = Arc::from(found.path);
-                let name = path
-                    .file_stem()
-                    .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-                let details = match self.details.details(&path, found.stamp) {
+                let name = ModelFile::from_parts(path.as_ref(), found.member.as_deref()).stem();
+                let remembered = self
+                    .details
+                    .details(&path, found.member.as_deref(), found.stamp);
+                let details = match remembered {
                     Some(remembered) => remembered.clone(),
                     None => {
                         self.pool.want(Job {
                             id,
                             path: Arc::clone(&path),
+                            member: found.member.clone(),
                             format: found.format,
                             stamp: found.stamp,
                             depth: found
@@ -340,6 +360,7 @@ impl Coordinator {
                 let entry = Arc::new(Entry {
                     id,
                     path,
+                    member: found.member,
                     shelf: found.shelf,
                     folder: found.folder,
                     name: Arc::from(name),
@@ -383,6 +404,7 @@ impl Coordinator {
                 .filter(|held| held.lasting && !held.entry.details.is_pending())
                 .map(|held| Remembered {
                     path: &held.entry.path,
+                    member: held.entry.member.as_deref(),
                     stamp: held.entry.stamp,
                     details: &held.entry.details,
                 }),

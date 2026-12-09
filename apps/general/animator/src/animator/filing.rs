@@ -614,19 +614,22 @@ impl Animator {
             .cast
             .figures()
             .iter()
-            .filter_map(|figure| Some((figure.cloth.path()?.to_path_buf(), &figure.model)));
+            .filter_map(|figure| Some((figure.cloth.model_file()?, &figure.model)));
         let props = self
             .cast
             .props()
-            .filter_map(|track| Some((track.prop.path.clone()?, &track.prop.model)));
+            .filter_map(|track| Some((track.prop.model_file.as_ref()?, &track.prop.model)));
         figures
             .chain(props)
-            .map(|(path, model)| {
+            .filter(|(file, _)| file.member().is_none())
+            .map(|(file, model)| {
+                let path = file.path().to_path_buf();
                 let beside = model
                     .images
                     .iter()
                     .map(|image| PathBuf::from(&image.name))
                     .filter(|name| name.is_relative())
+                    .chain(model.metadata.companions.iter().cloned())
                     .collect();
                 (path, beside)
             })

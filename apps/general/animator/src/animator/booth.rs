@@ -73,9 +73,9 @@ impl BoothPainter {
     fn sitter(&self, entry: &Entry, variant: Variant) -> Option<Sitter> {
         let path = entry.path().to_path_buf();
         Some(match entry.shelf() {
-            Shelf::Models => Sitter::Model(path),
-            Shelf::Stages => Sitter::Stage(path),
-            Shelf::Accessories => Sitter::Accessory(path),
+            Shelf::Models => Sitter::Model(entry.model_file()),
+            Shelf::Stages => Sitter::Stage(entry.model_file()),
+            Shelf::Accessories => Sitter::Accessory(entry.model_file()),
             Shelf::Cameras => Sitter::Camera(path),
             Shelf::Motions => {
                 let performer = match variant {

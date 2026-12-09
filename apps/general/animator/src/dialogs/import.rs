@@ -32,7 +32,7 @@ pub(super) fn sheet(choosing: &Choosing, subject: Option<&str>, ready: bool) -> 
         Usage::Motion { .. } => tr!("animator.import.apply"),
     };
     dialog(
-        tr!("animator.import.title", file = choice.file().as_str()),
+        tr!("animator.import.title", file = choice.file_name().as_str()),
         column_of(rows).gap(Space::ROOMY).fill_width(),
     )
     .summary(summary)
@@ -42,7 +42,7 @@ pub(super) fn sheet(choosing: &Choosing, subject: Option<&str>, ready: bool) -> 
     .accept(accept, |animator: &mut Animator| animator.settle_choice())
     .ready(ready)
     .width(WIDTH)
-    .keyed(("animator-import-sheet", choice.file()))
+    .keyed(("animator-import-sheet", choice.file_name()))
     .centered_on(STAGE)
     .build()
 }

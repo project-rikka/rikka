@@ -40,7 +40,7 @@ use animator_shader_editor::{ShaderEditor, Workshop};
 use curves::Curves;
 use edit::{Edit, Pair};
 use filing::Filing;
-pub(crate) use importing::Choosing;
+pub(crate) use importing::{Choosing, MemberChoice};
 use library::Shelves;
 use subject_motion::SubjectMotion;
 
@@ -78,6 +78,7 @@ use animator_transport::{PlaybackState, Transport};
 use rikka_app::prelude::*;
 use rikka_assist::ToolRegistration;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
+use rikka_model::registry;
 use rikka_renderer_3d::ViewportConfig;
 use rikka_sync::Mutex;
 use rikka_ui::{DragOffer, StateAccess};
@@ -85,7 +86,7 @@ use rikka_viewport::Viewport3d;
 use rustc_hash::FxHashSet;
 
 use crate::arrival::{
-    self, Arrival, FigureTarget, LoadRequest, LoadTarget, Placement, PropTarget, Settled,
+    self, Arrival, Arriving, FigureTarget, LoadRequest, LoadTarget, Placement, PropTarget,
 };
 use crate::output::Output;
 use crate::{assistant, wording};
@@ -114,15 +115,31 @@ const SCENES: [&str; 3] = ["model/x.fbx", "model/gltf-binary", "model/gltf+json"
 struct Loading {
     queue: VecDeque<Batch>,
     choices: VecDeque<Choosing>,
+    members: VecDeque<MemberChoice>,
     busy: bool,
     opening: Vec<PathBuf>,
 }
 
 #[derive(Debug)]
 struct Batch {
-    paths: Vec<PathBuf>,
-    settled: Option<Settled>,
+    arriving: Arriving,
     placement: Placement,
+}
+
+fn model_filter() -> Filter {
+    with_packages(FIGURES.into_iter().chain(SCENES).fold(
+        Filter::named(tr!("animator.add.figure_files").to_string()),
+        Filter::mime_type,
+    ))
+}
+
+fn with_packages(filter: Filter) -> Filter {
+    registry()
+        .container_extensions()
+        .into_iter()
+        .fold(filter, |filter, extension| {
+            filter.pattern(format!("*.{extension}"))
+        })
 }
 
 #[derive(Debug, Default)]
@@ -501,7 +518,7 @@ impl Animator {
             paths.into_iter().partition(|path| is_scene(path));
         match scenes.into_iter().next() {
             Some(scene) => self.ask_to_open_scene_file(scene, files),
-            None => self.load_as(files, Placement::Figure),
+            None => self.queue(Arriving::Files(files), Placement::Figure),
         }
     }
 
@@ -523,20 +540,19 @@ impl Animator {
             Filter::named(tr!("animator.add.sound_files").to_string()),
             Filter::mime_type,
         );
-        let everything = SOUNDS
-            .into_iter()
-            .chain(FIGURES)
-            .chain(SCENES)
-            .chain(MOTIONS)
-            .chain([Motion::MIME, Scene::MIME])
-            .fold(
-                Filter::named(tr!("animator.add.everything").to_string()),
-                Filter::mime_type,
-            );
-        let figures = FIGURES.into_iter().chain(SCENES).fold(
-            Filter::named(tr!("animator.add.figure_files").to_string()),
-            Filter::mime_type,
+        let everything = with_packages(
+            SOUNDS
+                .into_iter()
+                .chain(FIGURES)
+                .chain(SCENES)
+                .chain(MOTIONS)
+                .chain([Motion::MIME, Scene::MIME])
+                .fold(
+                    Filter::named(tr!("animator.add.everything").to_string()),
+                    Filter::mime_type,
+                ),
         );
+        let figures = model_filter();
         let motions = MOTIONS.into_iter().chain(SCENES).fold(
             Filter::named(tr!("animator.add.motion_files").to_string()),
             Filter::mime_type,
@@ -583,8 +599,7 @@ impl Animator {
         };
         self.loading.busy = true;
         let order = LoadRequest {
-            paths: batch.paths,
-            settled: batch.settled,
+            arriving: batch.arriving,
             placement: batch.placement,
             target: self.load_target(),
             camera: self.camera_motion(),
@@ -673,6 +688,7 @@ impl Animator {
             Arrival::Wind(wind) => self.replace(Subject::Wind, Some(SubjectMotion::Wind(wind))),
             Arrival::Placed { file, kind, record } => self.land_placement(&file, kind, *record),
             Arrival::Choose(choice) => self.choose(*choice),
+            Arrival::Pick(package) => self.pick(package),
             Arrival::Rejected { file, rejection } => {
                 self.notice = Some(wording::rejection(&file, &rejection));
             }

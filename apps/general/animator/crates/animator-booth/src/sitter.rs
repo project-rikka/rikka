@@ -3,16 +3,16 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use animator_body::{Body, Faces};
-use rikka_model::Model;
+use rikka_model::{Model, ModelFile};
 use rikka_types::PixelSize;
 
 use crate::error::BoothError;
 
 #[derive(Clone, Debug)]
 pub enum Sitter {
-    Model(PathBuf),
-    Stage(PathBuf),
-    Accessory(PathBuf),
+    Model(ModelFile),
+    Stage(ModelFile),
+    Accessory(ModelFile),
     Motion {
         motion: PathBuf,
         performer: Performer,
@@ -52,23 +52,31 @@ pub struct Order {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Stamp {
-    path: PathBuf,
+    file: ModelFile,
     size: u64,
     modified: Option<SystemTime>,
 }
 
 impl Stamp {
     pub(crate) fn of(path: &Path) -> Result<Self, BoothError> {
-        let metadata = std::fs::metadata(path).map_err(BoothError::Read)?;
+        Self::of_file(&ModelFile::new(path))
+    }
+
+    pub(crate) fn of_file(file: &ModelFile) -> Result<Self, BoothError> {
+        let metadata = std::fs::metadata(file.path()).map_err(BoothError::Read)?;
         Ok(Self {
-            path: path.to_path_buf(),
+            file: file.clone(),
             size: metadata.len(),
             modified: metadata.modified().ok(),
         })
     }
 
     pub(crate) fn path(&self) -> &Path {
-        &self.path
+        self.file.path()
+    }
+
+    pub(crate) fn file(&self) -> &ModelFile {
+        &self.file
     }
 
     pub(crate) fn size(&self) -> u64 {

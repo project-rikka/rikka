@@ -87,9 +87,11 @@ impl Animator {
                 .figures()
                 .iter()
                 .filter_map(|figure| {
+                    let file = figure.cloth.model_file()?;
                     Some(FigureRecord {
                         name: figure.name.clone(),
-                        model: figure.cloth.path()?.to_path_buf(),
+                        model: file.path().to_path_buf(),
+                        member: file.member().map(str::to_owned),
                         take: (*figure.take).clone(),
                         cloth: (**figure.cloth.cloth_settings()).clone(),
                     })
@@ -133,6 +135,7 @@ impl Animator {
         self.subject = None;
         self.loading.queue.clear();
         self.loading.choices.clear();
+        self.loading.members.clear();
         self.preparing.clear();
         self.controls.unfocus();
         self.timeline.pick(FxHashSet::default());
@@ -215,9 +218,11 @@ impl Animator {
 }
 
 fn placed(prop: &animator_cast::Prop) -> Option<PlacedProp> {
+    let file = prop.model_file.as_ref()?;
     Some(PlacedProp {
         name: prop.name.clone(),
-        model: prop.path.clone()?,
+        model: file.path().to_path_buf(),
+        member: file.member().map(str::to_owned),
         record: PropRecord {
             motion: prop.motion.clone(),
             take: (*prop.take).clone(),

@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use animator_library::{Details, Fit, Locations, Shelf};
 
-use crate::support::{AVATAR, DANCE, MIKU, Opened, WALK, names, put, stl, vmd, wav};
+use crate::support::{AVATAR, DANCE, MIKU, Opened, WALK, names, put, stl, unity_package, vmd, wav};
 
 #[test]
 fn unchanged_files_keep_their_details_across_starts() {
@@ -48,6 +48,53 @@ fn unchanged_files_keep_their_details_across_starts() {
         set_modified(&figure, time);
         assert_eq!(started() == probed, remembered, "{case}");
     }
+}
+
+#[test]
+fn unity_packages_list_each_model() {
+    let root = tempfile::tempdir().expect("temporary folder");
+    let package = unity_package(&[
+        (
+            "073d8599573ed9a48a3982060c287675",
+            "Assets/Avatar/FBX/Avatar.fbx",
+            MIKU,
+        ),
+        (
+            "44d29e90cb1708f47a51a2b9c0cfa696",
+            "Assets/Avatar/FBX/Avatar_Quest.fbx",
+            MIKU,
+        ),
+        (
+            "70bc2168e695d9b4d9238bba09a32bd5",
+            "Assets/Avatar/Body.png",
+            b"png",
+        ),
+    ]);
+    put(root.path(), "Models/Avatar.unitypackage", &package);
+
+    let catalog = Opened::new(Locations::new(root.path())).probed();
+
+    assert_eq!(names(&catalog, Shelf::Models), ["Avatar", "Avatar_Quest"]);
+    let members: Vec<Option<String>> = catalog
+        .shelf(Shelf::Models)
+        .entries()
+        .iter()
+        .map(|entry| entry.model_file().member().map(str::to_owned))
+        .collect();
+    assert_eq!(
+        members,
+        [
+            Some("Assets/Avatar/FBX/Avatar.fbx".to_owned()),
+            Some("Assets/Avatar/FBX/Avatar_Quest.fbx".to_owned()),
+        ]
+    );
+    assert!(
+        catalog
+            .shelf(Shelf::Models)
+            .entries()
+            .iter()
+            .all(|entry| entry.fit() == Fit::Fits)
+    );
 }
 
 fn set_modified(path: &Path, time: SystemTime) {

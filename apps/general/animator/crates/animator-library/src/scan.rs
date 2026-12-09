@@ -4,6 +4,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use rikka_model::registry;
+use rikka_types::CancelToken;
+
 use crate::entry::Stamp;
 use crate::format::Format;
 use crate::location::{Layout, Location};
@@ -16,6 +19,7 @@ const FOLDER_PICTURES: [&str; 2] = ["preview.png", "thumbnail.png"];
 
 pub(crate) struct Found {
     pub(crate) path: PathBuf,
+    pub(crate) member: Option<Arc<str>>,
     pub(crate) shelf: Shelf,
     pub(crate) folder: Arc<str>,
     pub(crate) format: Format,
@@ -23,8 +27,64 @@ pub(crate) struct Found {
     pub(crate) sidecar: Option<PathBuf>,
 }
 
-pub(crate) fn scan(location: &Location) -> io::Result<Vec<Found>> {
-    let mut walk = Walk::default();
+pub(crate) struct Packages {
+    listed: HashMap<PathBuf, Listed>,
+    cancel: CancelToken,
+}
+
+struct Listed {
+    stamp: Stamp,
+    members: Arc<[Arc<str>]>,
+}
+
+impl Packages {
+    pub(crate) fn new(cancel: CancelToken) -> Self {
+        Self {
+            listed: HashMap::new(),
+            cancel,
+        }
+    }
+
+    pub(crate) fn retain(&mut self, keep: impl Fn(&Path) -> bool) {
+        self.listed.retain(|path, _| keep(path));
+    }
+
+    fn members(&mut self, path: &Path, stamp: Stamp) -> Arc<[Arc<str>]> {
+        if let Some(listed) = self.listed.get(path)
+            && listed.stamp == stamp
+        {
+            return Arc::clone(&listed.members);
+        }
+        let listed = registry()
+            .container_for(path)
+            .map(|container| container.members(path, &self.cancel));
+        let members: Arc<[Arc<str>]> = match listed {
+            Some(Ok(members)) => members.into_iter().map(Arc::from).collect(),
+            Some(Err(error)) => {
+                tracing::debug!(path = %path.display(), %error, "failed to list package models");
+                Arc::from([])
+            }
+            None => Arc::from([]),
+        };
+        self.listed.insert(
+            path.to_path_buf(),
+            Listed {
+                stamp,
+                members: Arc::clone(&members),
+            },
+        );
+        members
+    }
+}
+
+pub(crate) fn scan(location: &Location, packages: &mut Packages) -> io::Result<Vec<Found>> {
+    let mut walk = Walk {
+        found: Vec::new(),
+        visited: HashSet::new(),
+        folders: HashMap::new(),
+        files: 0,
+        packages,
+    };
     match location.layout {
         Layout::Shelf(shelf) => walk.folder(&location.root, shelf, "", 0)?,
         Layout::Library => {
@@ -42,15 +102,15 @@ pub(crate) fn scan(location: &Location) -> io::Result<Vec<Found>> {
     Ok(walk.found)
 }
 
-#[derive(Default)]
-struct Walk {
+struct Walk<'a> {
     found: Vec<Found>,
     visited: HashSet<PathBuf>,
     folders: HashMap<String, Arc<str>>,
     files: usize,
+    packages: &'a mut Packages,
 }
 
-impl Walk {
+impl Walk<'_> {
     fn folder(&mut self, dir: &Path, shelf: Shelf, relative: &str, depth: usize) -> io::Result<()> {
         let canonical = std::fs::canonicalize(dir)?;
         if !self.visited.insert(canonical) {
@@ -75,12 +135,41 @@ impl Walk {
             .filter(|(_, _, format)| format.is_model())
             .count();
         let folder = self.intern(relative);
-        for (path, metadata, format) in files {
-            self.files += 1;
-            if self.files > MOST_FILES {
-                if self.files == MOST_FILES + 1 {
-                    tracing::warn!(path = %dir.display(), "library holds too many files, rest skipped");
+        let packages: Vec<(&PathBuf, &Metadata)> = match shelf.holds_models() {
+            true => children
+                .iter()
+                .filter(|(path, metadata)| {
+                    metadata.is_file() && registry().container_for(path).is_some()
+                })
+                .map(|(path, metadata)| (path, metadata))
+                .collect(),
+            false => Vec::new(),
+        };
+        for (path, metadata) in packages {
+            let stamp = Stamp {
+                size: metadata.len(),
+                modified: metadata.modified()?,
+            };
+            for member in self.packages.members(path, stamp).iter() {
+                let Some(format) = Format::from_path(Path::new(member.as_ref())) else {
+                    continue;
+                };
+                if !format.is_model() || !self.count(dir) {
+                    continue;
                 }
+                self.found.push(Found {
+                    path: path.clone(),
+                    member: Some(Arc::clone(member)),
+                    shelf,
+                    folder: Arc::clone(&folder),
+                    format,
+                    stamp,
+                    sidecar: None,
+                });
+            }
+        }
+        for (path, metadata, format) in files {
+            if !self.count(dir) {
                 return Ok(());
             }
             let lone_model = shelf.holds_models() && format.is_model() && models == 1;
@@ -90,6 +179,7 @@ impl Walk {
             });
             self.found.push(Found {
                 path: path.clone(),
+                member: None,
                 shelf,
                 folder: Arc::clone(&folder),
                 format,
@@ -119,6 +209,14 @@ impl Walk {
             }
         }
         Ok(())
+    }
+
+    fn count(&mut self, dir: &Path) -> bool {
+        self.files += 1;
+        if self.files == MOST_FILES + 1 {
+            tracing::warn!(path = %dir.display(), "library holds too many files, rest skipped");
+        }
+        self.files <= MOST_FILES
     }
 
     fn intern(&mut self, relative: &str) -> Arc<str> {

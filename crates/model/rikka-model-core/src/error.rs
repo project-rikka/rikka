@@ -46,6 +46,12 @@ pub enum Error {
     #[error("failed to write \"{uri}\": {reason}")]
     Write { uri: String, reason: String },
 
+    #[error("the file holds no model")]
+    NoMember,
+
+    #[error("the file holds {members} models")]
+    AmbiguousMember { members: usize },
+
     #[error("cancelled")]
     Cancelled,
 }

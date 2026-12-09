@@ -25,6 +25,8 @@ pub(super) struct FileEntry {
 struct FigureBody {
     name: String,
     model: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    member: Option<String>,
     take: TakeFile,
     cloth: ClothSettings,
 }
@@ -34,6 +36,8 @@ struct FigureBody {
 struct PropEntry {
     name: String,
     model: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    member: Option<String>,
     record: PropBody,
 }
 
@@ -86,6 +90,7 @@ impl SceneBody {
                 .map(|figure| FigureBody {
                     name: figure.name.clone(),
                     model: figure.model.clone(),
+                    member: figure.member.clone(),
                     take: TakeFile::from_take(&figure.take),
                     cloth: figure.cloth.clone(),
                 })
@@ -115,6 +120,7 @@ impl SceneBody {
                         take: figure.take.take()?,
                         name: figure.name,
                         model: figure.model,
+                        member: figure.member,
                         cloth: figure.cloth,
                     })
                 })
@@ -145,6 +151,7 @@ impl PropEntry {
         Self {
             name: prop.name.clone(),
             model: prop.model.clone(),
+            member: prop.member.clone(),
             record: PropBody::from_record(&prop.record),
         }
     }
@@ -153,6 +160,7 @@ impl PropEntry {
         Ok(PlacedProp {
             name: self.name,
             model: self.model,
+            member: self.member,
             record: self.record.record()?,
         })
     }

@@ -1,0 +1,31 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "rikka-unity",
+    visibility = [
+        "//benchmarks:__subpackages__",
+        "//crates:__subpackages__",
+        "//xtask:__subpackages__",
+    ],
+    deps = [
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-colorimetry",
+        "//crates/model/rikka-model-core",
+        "@crates//:crc32fast",
+        "@crates//:flate2",
+        "@crates//:rustc-hash",
+        "@crates//:tar",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        "//crates/foundation/rikka-types",
+        "//crates/model/rikka-model",
+        "@crates//:flate2",
+        "@crates//:tar",
+        "@crates//:tempfile",
+    ],
+)

@@ -53,7 +53,7 @@ pub(crate) enum Message {
 fn model_of(source: Source) -> Result<Arc<Model>, rikka_model::Error> {
     match source {
         Source::Model(model) => Ok(model),
-        Source::File(stamp) => Ok(Arc::new(Import::open(stamp.path(), registry()).run()?)),
+        Source::File(stamp) => Ok(Arc::new(Import::file(stamp.file(), registry()).run()?)),
     }
 }
 

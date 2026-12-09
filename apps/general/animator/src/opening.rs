@@ -1,16 +1,14 @@
-use std::path::Path;
 use std::sync::Arc;
 
 use animator_cast::{Figure, LoadedFigure, LoadedProp, Prop};
 use animator_document::{PlacedProp, Scene};
 use animator_motion::Take;
 use animator_prop::PropKind;
-use rikka_model::{Import, Model, registry};
+use rikka_model::{Import, Model, ModelFile, registry};
 use rikka_model_gpu::Prepared;
 use rikka_renderer::Uploads;
 
 use crate::arrival::{ReadError, Rejection};
-use crate::wording;
 
 #[derive(Debug)]
 pub(crate) struct StagedFigure {
@@ -46,13 +44,14 @@ pub(crate) fn stage(scene: &Scene, uploads: Option<&Uploads>) -> Staged {
             .iter()
             .map(|record| {
                 scope.spawn(move || {
-                    let model = read(&record.model)?;
+                    let file = record.model_file();
+                    let model = read(&file)?;
                     let LoadedFigure {
                         figure, prepared, ..
                     } = Figure::load(
                         record.name.clone(),
                         model,
-                        Some(record.model.clone()),
+                        Some(file),
                         record.cloth.clone(),
                         uploads,
                     );
@@ -78,19 +77,19 @@ pub(crate) fn stage(scene: &Scene, uploads: Option<&Uploads>) -> Staged {
         for (record, handle) in scene.figures.iter().zip(figures) {
             match joined(handle) {
                 Ok(figure) => staged.figures.push(figure),
-                Err(error) => staged.refuse(&record.model, error),
+                Err(error) => staged.refuse(&record.model_file(), error),
             }
         }
         if let (Some(placed), Some(handle)) = (&scene.stage, stage) {
             match joined(handle) {
                 Ok(prop) => staged.stage = Some(prop),
-                Err(error) => staged.refuse(&placed.model, error),
+                Err(error) => staged.refuse(&placed.model_file(), error),
             }
         }
         for (placed, handle) in scene.accessories.iter().zip(accessories) {
             match joined(handle) {
                 Ok(prop) => staged.accessories.push(prop),
-                Err(error) => staged.refuse(&placed.model, error),
+                Err(error) => staged.refuse(&placed.model_file(), error),
             }
         }
         staged
@@ -104,9 +103,9 @@ fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
 }
 
 impl Staged {
-    fn refuse(&mut self, path: &Path, error: ReadError) {
+    fn refuse(&mut self, file: &ModelFile, error: ReadError) {
         self.refused.push(Refused {
-            file: wording::file_name(path),
+            file: file.file_name(),
             rejection: Rejection::Unreadable(error),
         });
     }
@@ -117,19 +116,15 @@ fn staged_prop(
     kind: PropKind,
     uploads: Option<&Uploads>,
 ) -> Result<StagedProp, ReadError> {
-    let model = read(&placed.model)?;
-    let LoadedProp { mut prop, prepared } = Prop::load(
-        kind,
-        placed.name.clone(),
-        model,
-        Some(placed.model.clone()),
-        uploads,
-    );
+    let file = placed.model_file();
+    let model = read(&file)?;
+    let LoadedProp { mut prop, prepared } =
+        Prop::load(kind, placed.name.clone(), model, Some(file), uploads);
     prop.motion = placed.record.motion.clone();
     prop.take = Arc::new(placed.record.take.clone());
     Ok(StagedProp { prop, prepared })
 }
 
-fn read(path: &Path) -> Result<Model, ReadError> {
-    Ok(Import::open(path, registry()).run()?)
+fn read(file: &ModelFile) -> Result<Model, ReadError> {
+    Ok(Import::file(file, registry()).run()?)
 }

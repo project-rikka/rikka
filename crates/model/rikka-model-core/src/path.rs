@@ -4,6 +4,26 @@ use std::path::{Path, PathBuf};
 pub fn file_name(uri: &str) -> &str {
     uri.rsplit(['/', '\\']).next().unwrap_or(uri)
 }
+
+pub fn stem(uri: &str) -> &str {
+    let name = file_name(uri);
+    match name.rsplit_once('.') {
+        Some((stem, _)) if !stem.is_empty() => stem,
+        _ => name,
+    }
+}
+
+pub fn has_extension(uri: &str, extensions: &[&str]) -> bool {
+    file_name(uri)
+        .rsplit_once('.')
+        .is_some_and(|(stem, extension)| {
+            !stem.is_empty()
+                && extensions
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(extension))
+        })
+}
+
 pub(crate) fn key(uri: &str) -> String {
     relative_parts(uri)
         .unwrap_or_default()
