@@ -6,6 +6,7 @@ mod liquid_cache;
 mod material;
 mod mmd_axis;
 mod mode;
+mod outside;
 mod physique;
 mod playback;
 mod prop;
@@ -24,8 +25,9 @@ pub use clock::{Clock, SharedClock, frame_of, time_of, with_clock};
 pub use cloth::{AnalysisResult, Cloth, Garment, SaveError, analyze};
 pub use grip::{Grip, grip_muscles, grip_of};
 pub use liquid_cache::LiquidCache;
-pub use mmd_axis::MmdAxis;
+pub use mmd_axis::{MmdAxis, MmdPlace};
 pub use mode::Mode;
+pub use outside::{Poser, carried_world, frame_in, settle};
 pub use physique::{BodyFit, BodyFitError, fit_physique};
 pub use playback::{
     Eye, Performer, Posed, TakePlayback, close_hands, gaze, release, rest as rest_pose,

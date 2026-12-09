@@ -1,3 +1,5 @@
+use animator_cast::{Poser, settle};
+use rikka_model::mmd::FRAMES_PER_SECOND;
 use rikka_physics::{LiveInputs, LivePose};
 use rikka_physics_tailor::Wind;
 
@@ -41,11 +43,13 @@ impl LivePose for Posing<'_> {
 }
 
 pub(crate) fn animate_actors(actors: &mut [Actor], time: f32) {
-    for actor in actors {
-        if actor.animate(time) {
-            actor.instance.refresh();
-        }
-    }
+    let moved: Vec<bool> = actors.iter_mut().map(|actor| actor.animate(time)).collect();
+    let mut posers: Vec<Poser<'_>> = actors
+        .iter_mut()
+        .zip(moved)
+        .map(|(actor, moved)| actor.poser(moved))
+        .collect();
+    settle(&mut posers, time * FRAMES_PER_SECOND);
 }
 
 pub(super) fn performers<'a>(

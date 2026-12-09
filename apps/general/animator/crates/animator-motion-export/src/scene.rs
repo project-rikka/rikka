@@ -46,7 +46,7 @@ pub(crate) fn scene(source: &SceneSource, format: MotionFormat, options: Options
     }
 
     if let Some(motion) = source.camera.as_ref().filter(|motion| !motion.is_empty()) {
-        let baked = camera::animated(motion)?;
+        let baked = camera::animated(motion, &company, frames)?;
         warnings.extend(baked.warnings);
         model.adopt(baked.model, None, ANIMATION);
     }

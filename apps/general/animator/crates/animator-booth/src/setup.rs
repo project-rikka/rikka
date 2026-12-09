@@ -78,7 +78,9 @@ impl Performance {
                 }
             }
             Posture::Retarget(retarget) => {
-                retarget.lock().write(time, Shot::default().eye(), instance);
+                retarget
+                    .lock()
+                    .write(time, Shot::default().eye(None), instance);
                 instance.refresh();
             }
         }

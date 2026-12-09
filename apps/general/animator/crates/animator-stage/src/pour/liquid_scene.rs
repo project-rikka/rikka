@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use animator_body::{Body, Faces, MorphWeights};
-use animator_cast::{FigureId, Skeleton, TakePlayback};
+use animator_cast::{FigureId, Poser, Skeleton, TakePlayback, settle};
 use animator_fluid::{Emitter, Shape};
 use animator_wind::{Wind, WindMotion};
 use rikka_model::humanoid::Anatomy;
@@ -170,20 +170,39 @@ impl rikka_physics::SceneSource for LiquidScene {
         self.wind.sample(time * FRAMES_PER_SECOND)
     }
 
-    fn pose(&self, figure: usize, time: f32, instance: &mut Instance) -> FigureMotion {
-        let Some(member) = self.figures.get(figure) else {
-            return FigureMotion::Resting;
-        };
-        member.wait_for_bake();
+    fn pose(&self, time: f32, figures: &mut [Instance], motions: &mut [FigureMotion]) {
         let unregistered = MorphWeights::default();
-        perform(
-            member.playback.as_deref(),
-            member.body.as_deref(),
-            &unregistered,
-            instance,
-            time,
-        )
-        .motion
+        let mut posers: Vec<Poser<'_>> = self
+            .figures
+            .iter()
+            .zip(figures.iter_mut())
+            .zip(motions.iter_mut())
+            .map(|((member, instance), motion)| {
+                let moved = *motion == FigureMotion::Moving;
+                if moved {
+                    member.wait_for_bake();
+                    *motion = perform(
+                        member.playback.as_deref(),
+                        member.body.as_deref(),
+                        &unregistered,
+                        instance,
+                        time,
+                    )
+                    .motion;
+                }
+                Poser {
+                    name: &member.name,
+                    skeleton: &member.skeleton,
+                    take: member
+                        .playback
+                        .as_deref()
+                        .map(|playback| playback.take().as_ref()),
+                    instance,
+                    moved,
+                }
+            })
+            .collect();
+        settle(&mut posers, time * FRAMES_PER_SECOND);
     }
 
     fn emitter_states(&self, step: u32, figures: &[Instance]) -> Vec<EmitterState> {

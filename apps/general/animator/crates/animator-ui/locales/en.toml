@@ -68,6 +68,11 @@ gust = "Gusts (Hz)"
 [animator.prop]
 anchor = "Attached to"
 
+[animator.outside]
+parent = "Outside parent"
+root = "Root"
+follow = "Follow bone"
+
 [animator.sound.setting]
 volume = "Volume (dB)"
 pan = "Pan"

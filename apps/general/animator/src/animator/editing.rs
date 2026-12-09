@@ -7,6 +7,7 @@ use animator_cast::{CameraTrack, FigureId, PropRole, Shot, Subject};
 use animator_edit::{Change, Channel, Clip, Key, KeyId, KeyKind, Keyed};
 use animator_inspector::CurveEditing;
 use animator_motion::{CameraMotion, Take};
+use animator_sheet::Lane;
 use animator_stage::{Blowing, Local};
 use animator_viewport::{Aim, ClothAim, FigureAim};
 use rikka_model::mmd::{VmdBoneFrame, VmdCurve};
@@ -244,6 +245,7 @@ impl Animator {
                 let frame = self.transport.frame();
                 self.chosen_bone().is_some()
                     || self.chosen_morph().is_some()
+                    || matches!(self.timeline.chosen_lane(), Some(Lane::OutsideParent(_)))
                     || self.stage.lock().pending_at(id, frame).is_some()
             }
             Some(Subject::Sound(id)) => self.cast.sound_track(id).is_some(),
@@ -259,27 +261,40 @@ impl Animator {
             self.transport.pause();
         }
         let frame = self.transport.frame();
-        match self.subject {
-            Some(Subject::Figure(_)) if self.is_easy_mode() => self.register_parts(),
-            Some(Subject::Figure(id)) => self.register_bones(id, frame),
-            Some(Subject::Camera) => {
-                let shot = self.stage.lock().current_shot();
-                let motion = self.camera_motion().unwrap_or_default();
-                let curves = motion
-                    .tracks()
-                    .key(&(), frame)
-                    .map_or(self.curves.camera(), |frame| frame.interpolation);
-                let key = Key::Camera(shot.keyed(frame, curves));
-                self.lay(Subject::Camera, vec![key]);
+        let lane = self.timeline.chosen_lane();
+        self.in_undo_group(|animator| {
+            match animator.subject {
+                Some(Subject::Figure(_)) if animator.is_easy_mode() => animator.register_parts(),
+                Some(Subject::Figure(id)) => animator.register_bones(id, frame),
+                Some(Subject::Camera) => animator.register_camera(frame),
+                Some(Subject::Look) => animator.register_look(),
+                Some(Subject::Emitter(id)) => animator.register_settings(id, frame),
+                Some(Subject::Wind) => animator.register_settings(Blowing, frame),
+                Some(Subject::Stage) => animator.register_prop(PropRole::Stage, frame),
+                Some(Subject::Accessory(id)) => {
+                    animator.register_prop(PropRole::Accessory(id), frame);
+                }
+                Some(Subject::Sound(id)) => animator.register_settings(id, frame),
+                None => {}
             }
-            Some(Subject::Look) => self.register_look(),
-            Some(Subject::Emitter(id)) => self.register_settings(id, frame),
-            Some(Subject::Wind) => self.register_settings(Blowing, frame),
-            Some(Subject::Stage) => self.register_prop(PropRole::Stage, frame),
-            Some(Subject::Accessory(id)) => self.register_prop(PropRole::Accessory(id), frame),
-            Some(Subject::Sound(id)) => self.register_settings(id, frame),
-            None => {}
-        }
+            if let (Some(Subject::Figure(id)), Some(Lane::OutsideParent(subject))) =
+                (animator.subject, lane)
+            {
+                animator.key_outside_parent(id, subject);
+            }
+        });
+    }
+
+    fn register_camera(&mut self, frame: u32) {
+        let shot = self.stage.lock().current_shot();
+        let motion = self.camera_motion().unwrap_or_default();
+        let curves = motion
+            .tracks()
+            .key(&(), frame)
+            .map_or(self.curves.camera(), |frame| frame.interpolation);
+        let mut keys = vec![Key::Camera(shot.keyed(frame, curves))];
+        keys.extend(self.follow_key(frame));
+        self.lay(Subject::Camera, keys);
     }
 
     fn register_bones(&mut self, id: FigureId, frame: u32) {
@@ -365,7 +380,7 @@ impl Animator {
                 self.stage.lock().hold(id, frame, bone, Local::default());
             }
             Some(Subject::Camera) => {
-                self.stage.lock().reframe(|shot| *shot = Shot::default());
+                self.stage.lock().reframe(|shot, _| *shot = Shot::default());
             }
             Some(Subject::Emitter(_)) => {
                 self.stage.lock().drafts_mut().pour.discard();

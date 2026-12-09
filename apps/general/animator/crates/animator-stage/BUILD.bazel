@@ -1,4 +1,4 @@
-load("//bazel/rust:defs.bzl", "rikka_library")
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 
 rikka_library(
     name = "animator-stage",
@@ -37,5 +37,17 @@ rikka_library(
         "@crates//:thiserror",
         "@crates//:tokio",
         "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":animator-stage",
+        "//apps/general/animator/crates/animator-cast",
+        "//apps/general/animator/crates/animator-motion",
+        "//apps/general/animator/crates/animator-prop",
+        "//crates/foundation/rikka-sync",
+        "//crates/physics/rikka-physics-tailor",
     ],
 )

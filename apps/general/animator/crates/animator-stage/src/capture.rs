@@ -123,16 +123,19 @@ impl Render {
         renders: usize,
     ) -> Result<f32, StageError> {
         let shown = self.pose_at(renderer, scene, time);
-        let shot = match view {
-            CaptureView::CameraMotion => scene
-                .camera
-                .as_ref()
-                .and_then(|camera| camera.pose_at(time))
-                .map_or(scene.free, Shot::from),
-            CaptureView::Free => scene.free,
-            CaptureView::Shot(shot) => shot,
+        let (shot, follow) = match view {
+            CaptureView::CameraMotion => (
+                scene
+                    .camera
+                    .as_ref()
+                    .and_then(|camera| camera.pose_at(time))
+                    .map_or(scene.free, Shot::from),
+                scene.filmed_follow_at(time),
+            ),
+            CaptureView::Free => (scene.free, scene.follow_at(time, false)),
+            CaptureView::Shot(shot) => (shot, None),
         };
-        let camera = shot.camera(offscreen.aspect());
+        let camera = shot.camera(offscreen.aspect(), self.mount(follow));
         for _ in 0..renders {
             let composed = self.compose(renderer, scene, camera, time);
             renderer

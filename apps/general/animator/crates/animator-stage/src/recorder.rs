@@ -111,7 +111,8 @@ impl Recorder {
     }
 
     pub fn poses(&mut self, time: f32, anchors: &[Source]) -> Poses {
-        if !anchors.is_empty() && self.posed_at != Some(time) {
+        let follow = self.scene.filmed_follow_at(time).is_some();
+        if (follow || !anchors.is_empty()) && self.posed_at != Some(time) {
             animate_actors(&mut self.render.actors, time);
             self.render.place_props(&self.scene, time);
             self.posed_at = Some(time);
@@ -122,7 +123,9 @@ impl Recorder {
             .as_ref()
             .and_then(|camera| camera.pose_at(time))
             .map_or(self.scene.free, Shot::from);
-        self.render.poses(anchors, shot.camera(1.0).view, time)
+        let mount = self.render.mount(self.scene.filmed_follow_at(time));
+        self.render
+            .poses(anchors, shot.camera(1.0, mount).view, time)
     }
 
     pub fn read_back(&mut self, readback: &mut Readback) -> Result<(), StageError> {

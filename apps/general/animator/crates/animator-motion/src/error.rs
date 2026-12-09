@@ -20,6 +20,8 @@ pub enum Error {
     OutOfRange(&'static str),
     #[error("duplicate {track} key at frame {frame}")]
     Repeated { track: String, frame: u32 },
+    #[error("{track} key at frame {frame} names no figure or bone")]
+    Unnamed { track: String, frame: u32 },
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

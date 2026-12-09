@@ -56,8 +56,8 @@ impl SceneSource for Hose {
         &self.emitters
     }
 
-    fn pose(&self, _: usize, _: f32, _: &mut Instance) -> FigureMotion {
-        FigureMotion::Resting
+    fn pose(&self, _: f32, _: &mut [Instance], motions: &mut [FigureMotion]) {
+        motions.fill(FigureMotion::Resting);
     }
 
     fn emitter_states(&self, step: u32, _: &[Instance]) -> Vec<EmitterState> {

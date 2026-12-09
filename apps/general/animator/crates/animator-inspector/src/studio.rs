@@ -7,6 +7,7 @@ use animator_transport::Transport;
 use animator_wind::{WindMotion, WindSetting};
 
 use crate::controls::Controls;
+use crate::outside_editing::OutsideEditing;
 use crate::prop_editing::PropEditing;
 use crate::traits::{
     CardFocus, ClothEditing, CurveEditing, EmitterNaming, EmitterShaping, HoldEditing,
@@ -58,6 +59,7 @@ pub trait Studio:
     + HoldEditing
     + LiquidSettings
     + MorphEditing
+    + OutsideEditing
     + PoseEditing
     + PourTiming
     + PropEditing
@@ -75,6 +77,7 @@ impl<T> Studio for T where
         + HoldEditing
         + LiquidSettings
         + MorphEditing
+        + OutsideEditing
         + PoseEditing
         + PourTiming
         + PropEditing

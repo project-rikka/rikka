@@ -54,6 +54,11 @@ impl DetailPlayback {
         }
     }
 
+    #[must_use]
+    pub fn take(&self) -> &Arc<Take> {
+        &self.take
+    }
+
     pub fn write(&self, seconds: f32, pose: &mut Pose) {
         let frame = seconds * FRAMES_PER_SECOND;
         for (bone, placed) in self.take.bones.keyed().zip(self.placed.iter()) {

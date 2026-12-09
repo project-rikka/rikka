@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use animator_body::{Expression, HandPreset, Limb, Side, muscle_of, muscles};
-use animator_motion::{GazeMode, Part, Tag};
+use animator_motion::{FollowKey, GazeMode, Part, Tag};
 use animator_sheet::Lane;
 use animator_solve::EyeDirection;
 use rikka_mmd::VmdCurve;
@@ -672,6 +672,9 @@ pub(crate) fn keys(input: Json) -> Parsed<ToolRequest> {
         .map(|lane| match (&subject, lane) {
             (KeysSubject::Figure(_), Json::String(name)) => part(name).map(Lane::Part),
             (KeysSubject::Look, lane) => look_lane(lane).map(Lane::Look),
+            (KeysSubject::Camera, Json::String(name)) if name == FollowKey::TRACK => {
+                Ok(Lane::Follow)
+            }
             (KeysSubject::Camera, _) => Ok(Lane::Camera),
             (KeysSubject::Figure(_), other) => Err(wrong_type("lane", "a part name", other)),
         })

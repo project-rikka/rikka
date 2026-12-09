@@ -9,6 +9,7 @@ use std::borrow::Cow;
 
 use animator_body::Side;
 use animator_hold::HoldLane;
+use animator_motion::ParentSubject;
 use animator_sheet::{Group, GroupKind, Lane, Track};
 use rikka_app::prelude::*;
 
@@ -34,6 +35,9 @@ pub struct Names {
     pub placement: Label,
     pub props: Vec<Label>,
     pub anchor: Label,
+    pub outside_parents: Label,
+    pub root: Label,
+    pub follow: Label,
     pub automation: Label,
     pub sounds: Vec<Label>,
     pub hands: [Label; 2],
@@ -67,6 +71,8 @@ impl Names {
             GroupKind::Wind => self.wind.as_str(),
             GroupKind::Prop => self.placement.as_str(),
             GroupKind::Sound => self.automation.as_str(),
+            GroupKind::OutsideParents => self.outside_parents.as_str(),
+            GroupKind::Follow => self.follow.as_str(),
         })
     }
 
@@ -79,6 +85,8 @@ impl Names {
             Lane::Prop(setting) => label(&self.props, *setting as usize),
             Lane::Anchor => self.anchor.as_str(),
             Lane::Sound(setting) => label(&self.sounds, *setting as usize),
+            Lane::OutsideParent(ParentSubject::Root) => self.root.as_str(),
+            Lane::Follow => self.follow.as_str(),
             _ => track.name(),
         }
     }

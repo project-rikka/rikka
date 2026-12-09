@@ -12,6 +12,7 @@ impl Take {
             human,
             self.bones.changed_from(&before.bones),
             self.switches.changed_from(&before.switches),
+            self.outside_parents.changed_from(&before.outside_parents),
             self.morphs.changed_from(&before.morphs),
             self.holds.changed_since(&before.holds),
         ]

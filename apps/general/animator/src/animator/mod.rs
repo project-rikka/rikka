@@ -15,6 +15,7 @@ mod liquids;
 mod look;
 mod morphing;
 mod motion_export;
+mod parenting;
 mod placing;
 mod posing;
 mod pouring;
@@ -372,7 +373,7 @@ impl Animator {
     }
 
     fn eye(&self) -> Eye {
-        Eye::new(self.camera_motion())
+        self.cast.eye()
     }
 
     pub(crate) fn set_take(&mut self, id: FigureId, take: Arc<Take>) {
@@ -587,6 +588,7 @@ impl Animator {
             placement: batch.placement,
             target: self.load_target(),
             camera: self.camera_motion(),
+            skeletons: self.cast.skeletons(),
             emitter: self.chosen_emitter().map(|emitter| emitter.id),
             uploads: self.stage.lock().uploads(),
         };

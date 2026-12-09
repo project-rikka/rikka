@@ -1,6 +1,6 @@
 use animator_cast::Shot;
 use rikka_model::Bounds;
-use rikka_model::glam::Vec3;
+use rikka_model::glam::{Mat4, Vec3};
 
 const CHEST: f32 = 0.6;
 const BEFORE: f32 = 0.1;
@@ -24,9 +24,9 @@ impl Placing {
         }
     }
 
-    pub fn for_view(shot: &Shot) -> Self {
-        let looked = shot.target();
-        let ahead = looked - shot.eye();
+    pub fn for_view(shot: &Shot, mount: Option<Mat4>) -> Self {
+        let looked = shot.focus(mount);
+        let ahead = looked - shot.eye(mount);
         let ahead = Vec3::new(ahead.x, 0.0, ahead.z).normalize_or(Vec3::NEG_Z);
         let launch = Vec3::new(looked.x, looked.y.max(LOWEST_LAUNCH), looked.z);
         Self {

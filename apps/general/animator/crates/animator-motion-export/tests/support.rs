@@ -62,7 +62,10 @@ pub(crate) fn figure(human: bool) -> Figure {
 }
 
 pub(crate) fn piece(figure: &Figure) -> Piece {
-    Piece::Figure(Box::new(FigureSource::of(figure)))
+    Piece::Figure {
+        figure: Box::new(FigureSource::of(figure)),
+        figures: Vec::new(),
+    }
 }
 
 pub(crate) fn hat_model() -> Model {

@@ -86,7 +86,7 @@ impl Studio {
         shot: Shot,
         sitting: Sitting<'_>,
     ) -> Result<(), StageError> {
-        let camera = shot.camera(offscreen.aspect());
+        let camera = shot.camera(offscreen.aspect(), None);
         let mut frame = Frame::new(camera);
         frame.outline(Outline {
             enabled: false,

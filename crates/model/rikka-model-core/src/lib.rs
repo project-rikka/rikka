@@ -88,7 +88,7 @@ pub use property::{Property, PropertyChannel, PropertyTrack, PropertyValue, Swit
 pub use registry::Registry;
 pub use requirement::Requirement;
 pub use resolver::{DirectoryResolver, MemoryResolver, NoResolver, Resolver};
-pub use rig::{Phase, PoseState, Rig};
+pub use rig::{ParentWorlds, Phase, PoseState, Rig};
 pub use rig_facts::{Follow, Reach, RigFacts};
 pub use sink::{DirectorySink, MemorySink, NoSink, Sink};
 pub use skin::{Skin, SkinId};

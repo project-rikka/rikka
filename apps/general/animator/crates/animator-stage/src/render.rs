@@ -4,7 +4,9 @@ use std::time::Instant;
 
 use animator_cast::{FigureId, PropId};
 use animator_fluid::Wetness;
+use animator_prop::Anchor;
 use animator_wind::WindMotion;
+use rikka_model::glam::Mat4;
 use rikka_model_gpu::{GpuModel, Prepared, UploadOptions};
 use rikka_physics::{Bake, FigureKey, Playback, ProgressCallback, SceneFrame, SceneSource};
 use rikka_renderer::{Renderer, Uploads};
@@ -347,6 +349,7 @@ impl Render {
                 bounds: outputs.bounds.clone(),
                 prop_bounds: outputs.prop_bounds.clone(),
                 prop_frame: outputs.prop_frame,
+                mount: outputs.mount,
                 speaker_frames: outputs.speaker_frames.clone(),
                 progress: outputs.progress.clone(),
             },
@@ -391,7 +394,9 @@ impl Render {
         }
 
         let shot = scene.shot(time, running);
-        let camera = shot.camera(aspect);
+        let mount = self.mount(scene.follow_at(time, running));
+        self.outputs.mount = mount;
+        let camera = shot.camera(aspect, mount);
         let mut projection = scene
             .focus
             .and_then(|focus| self.actors.iter().find(|actor| actor.id == focus))
@@ -401,7 +406,8 @@ impl Render {
         }
         self.outputs.projection = projection;
         self.outputs.aiming = self.aim_emitter(scene, camera.view_projection(), time, running);
-        self.outputs.vane = self.project_wind(scene, camera.view_projection(), shot.target(), time);
+        self.outputs.vane =
+            self.project_wind(scene, camera.view_projection(), shot.focus(mount), time);
         self.outputs.paint_surface =
             self.paint_surface_at(scene, camera.view_projection(), camera.position());
         let view_projection = camera.view_projection();
@@ -424,6 +430,14 @@ impl Render {
         }
         self.drawn_at = Some(time);
         Some(frame)
+    }
+
+    pub(super) fn mount(&self, follow: Option<&Anchor>) -> Option<Mat4> {
+        let follow = follow?;
+        self.actors
+            .iter()
+            .find(|actor| actor.name == follow.figure)?
+            .bone_frame(&follow.bone)
     }
 
     pub(super) fn pose_at(&mut self, renderer: &Renderer, scene: &Scene, time: f32) -> f32 {

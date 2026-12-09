@@ -3,7 +3,8 @@ use std::sync::Arc;
 use animator_assistant::{KeysAction, KeysRequest, KeysSubject};
 use animator_cast::Subject;
 use animator_edit::{Change, Channel, Key, KeyId};
-use animator_motion::Part;
+use animator_motion::{FollowKey, OutsideParent, Part};
+use animator_prop::Anchor;
 use rikka_tool::Reply;
 use rustc_hash::FxHashSet;
 use serde_json::{Value as Json, json};
@@ -76,7 +77,13 @@ impl Animator {
             }
             KeysSubject::Camera => {
                 let film = self.camera_motion().unwrap_or_default();
-                let keys = film.keys().iter().copied().map(Key::Camera).collect();
+                let keys = film
+                    .keys()
+                    .iter()
+                    .copied()
+                    .map(Key::Camera)
+                    .chain(film.follows().all_keys().cloned().map(Key::Follow))
+                    .collect();
                 (Subject::Camera, SubjectMotion::Camera(film), keys)
             }
             KeysSubject::Look => {
@@ -106,6 +113,21 @@ fn key_entry(look: &Animator, key: &Key) -> Json {
             "lane": "camera",
             "frame": key.frame,
             "curve": curve_of(key.interpolation.rotation),
+        }),
+        Key::Follow(key) => json!({
+            "lane": FollowKey::TRACK,
+            "frame": key.frame,
+            "bone": key.anchor.as_ref().map(anchor_json),
+        }),
+        Key::OutsideParent(key) => json!({
+            "lane": "outsideParent",
+            "subject": key.subject.name(),
+            "frame": key.frame,
+            "parent": match &key.parent {
+                OutsideParent::Unset => Json::Null,
+                OutsideParent::Ground => json!("ground"),
+                OutsideParent::Bone(anchor) => anchor_json(anchor),
+            },
         }),
         Key::Look(key) => json!({
             "lane": target_json(&key.target),
@@ -139,12 +161,13 @@ fn key_entry(look: &Animator, key: &Key) -> Json {
         Key::Anchor(key) => json!({
             "lane": "anchor",
             "frame": key.frame,
-            "attachedTo": key.anchor.as_ref().map(|anchor| json!({
-                "figure": anchor.figure,
-                "bone": anchor.bone,
-            })),
+            "attachedTo": key.anchor.as_ref().map(anchor_json),
         }),
         Key::Bone(frame) => json!({ "lane": frame.bone, "frame": frame.frame }),
         Key::Morph(frame) => json!({ "lane": frame.morph, "frame": frame.frame }),
     }
+}
+
+fn anchor_json(anchor: &Anchor) -> Json {
+    json!({ "figure": anchor.figure, "bone": anchor.bone })
 }

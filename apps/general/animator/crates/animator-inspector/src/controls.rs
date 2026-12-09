@@ -1,13 +1,15 @@
 use animator_body::{Expression, Panel};
+use animator_cast::FigureId;
 use animator_cast::Tuning;
 use animator_cloth::{Brush, Field, Knob};
 use animator_fluid::{FluidSettings, Property};
 use animator_hold::HoldId;
-use animator_motion::Tag;
+use animator_motion::{OutsideParent, ParentSubject, Tag};
 use animator_solve::Handle;
 use rikka_physics_tailor::PieceKey;
 
 use crate::card::Card;
+use crate::outside_editing::{OutsideDraft, OutsidePick};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Pane {
@@ -53,6 +55,8 @@ pub struct Controls {
     pub piece: Option<PieceKey>,
     pub cloth_draft: Option<(Dial, f32)>,
     pub hold_draft: Option<(HoldId, HoldDial, f32)>,
+    pub(crate) outside_pick: Option<OutsidePick>,
+    pub(crate) outside_draft: Option<OutsideDraft>,
 }
 
 impl Default for Controls {
@@ -76,6 +80,8 @@ impl Default for Controls {
             piece: None,
             cloth_draft: None,
             hold_draft: None,
+            outside_pick: None,
+            outside_draft: None,
         }
     }
 }
@@ -84,5 +90,27 @@ impl Controls {
     pub fn unfocus(&mut self) {
         self.card = None;
         self.joint = None;
+    }
+
+    pub fn outside_draft(&self, figure: FigureId, frame: u32) -> Option<&OutsideDraft> {
+        self.outside_draft
+            .as_ref()
+            .filter(|draft| draft.is_for(figure, frame))
+    }
+
+    pub fn take_outside_draft(&mut self, figure: FigureId, frame: u32) -> Option<OutsideDraft> {
+        self.outside_draft
+            .take()
+            .filter(|draft| draft.is_for(figure, frame))
+    }
+
+    pub(crate) fn draft_outside_parent(
+        &mut self,
+        figure: FigureId,
+        frame: u32,
+        subject: ParentSubject,
+        parent: OutsideParent,
+    ) {
+        OutsideDraft::draft(&mut self.outside_draft, figure, frame, subject, parent);
     }
 }

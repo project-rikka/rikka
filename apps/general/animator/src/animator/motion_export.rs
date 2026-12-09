@@ -413,8 +413,14 @@ impl Animator {
             Target::Subject(subject) => subject,
         };
         Some(match subject {
-            Subject::Figure(id) => Piece::Figure(Box::new(FigureSource::of(self.cast.figure(id)?))),
-            Subject::Camera => Piece::Camera(self.camera_motion()?),
+            Subject::Figure(id) => Piece::Figure {
+                figure: Box::new(FigureSource::of(self.cast.figure(id)?)),
+                figures: self.figure_sources(),
+            },
+            Subject::Camera => Piece::Camera {
+                camera: self.camera_motion()?,
+                figures: self.figure_sources(),
+            },
             Subject::Stage | Subject::Accessory(_) => Piece::Prop {
                 prop: Box::new(PropSource::of(self.cast.prop(subject)?)),
                 figures: self.figure_sources(),
@@ -447,7 +453,7 @@ impl Animator {
         LookSource {
             look: Arc::clone(self.look()),
             camera: self.camera_motion(),
-            eye: self.stage.lock().current_shot().eye(),
+            eye: self.stage.lock().current_eye(),
             focus,
         }
     }

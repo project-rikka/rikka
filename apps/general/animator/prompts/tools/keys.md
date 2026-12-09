@@ -4,7 +4,7 @@ name = "Keys"
 [params]
 subject = "A figure's name, `camera` or `look`."
 action = "`list`, `delete`, `shift` in time, set a `curve` (camera, look) or a `tag` (figures)."
-lanes = "Rows: parts for a figure ({{parts}}); look targets as `{{look_keys_tool}}` names them ({\"graph\": graph, \"node\": id, \"port\": input} or {\"figure\": name, \"slot\": index, \"parameter\": name}). All rows when omitted."
+lanes = "Rows: parts for a figure ({{parts}}); `camera` or `follow` (the bone the camera rides) for the camera; look targets as `{{look_keys_tool}}` names them ({\"graph\": graph, \"node\": id, \"port\": input} or {\"figure\": name, \"slot\": index, \"parameter\": name}). All rows when omitted."
 from = "First frame included; the start when omitted."
 to = "Last frame included; the end when omitted."
 by = "Frames to shift; negative is earlier."

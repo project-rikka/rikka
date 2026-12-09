@@ -1,11 +1,15 @@
+use glam::Mat4;
+
 use crate::model::Model;
 use crate::node::NodeId;
+use crate::rig::ParentWorlds;
 use crate::transform::Transform;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pose {
     locals: Vec<Transform>,
     weights: Vec<Vec<f32>>,
+    parents: Vec<Option<Mat4>>,
 }
 
 impl Pose {
@@ -18,10 +22,13 @@ impl Pose {
                 .iter()
                 .map(|node| node.morph_weights.clone())
                 .collect(),
+            parents: vec![None; model.nodes.len()],
         }
     }
 
     pub fn reset(&mut self, model: &Model) {
+        self.parents.clear();
+        self.parents.resize(model.nodes.len(), None);
         for (slot, node) in self.locals.iter_mut().zip(&model.nodes) {
             *slot = node.transform;
         }
@@ -57,6 +64,30 @@ impl Pose {
 
     pub fn local_mut(&mut self, node: NodeId) -> Option<&mut Transform> {
         self.locals.get_mut(node.index())
+    }
+
+    #[must_use]
+    pub fn parent_world(&self, node: NodeId) -> Option<Mat4> {
+        self.parents.get(node.index()).copied().flatten()
+    }
+
+    pub fn set_parent_world(&mut self, node: NodeId, world: Option<Mat4>) {
+        if node.index() >= self.parents.len() {
+            if world.is_none() {
+                return;
+            }
+            self.parents.resize(node.index() + 1, None);
+        }
+        self.parents[node.index()] = world;
+    }
+
+    pub fn clear_parent_worlds(&mut self) {
+        self.parents.fill(None);
+    }
+
+    #[must_use]
+    pub fn parent_worlds(&self) -> ParentWorlds<'_> {
+        ParentWorlds::new(&self.parents)
     }
 
     #[must_use]

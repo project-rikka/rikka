@@ -249,7 +249,7 @@ fn motion_setup(stamp: &Stamp, cast: Cast) -> Result<Setup, BoothError> {
     };
     let mut retarget = retarget(stamp, recipient)?;
     let last = retarget.frames().saturating_sub(1);
-    let eye = Shot::default().eye();
+    let eye = Shot::default().eye(None);
     let still = match &cast.body {
         Some(body) => expressive_frame(last, body.rest_pose(), |frame| {
             retarget.pose_at(frame as f32, eye)

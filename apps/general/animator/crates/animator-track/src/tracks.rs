@@ -77,6 +77,16 @@ impl<K: Keyframe> Tracks<K> {
         self.tracks.get(id)?.held_at(frame)
     }
 
+    #[must_use]
+    pub fn at_or_before<Q>(&self, id: &Q, frame: u32) -> Option<&K>
+    where
+        K::Id: Borrow<Q>,
+        Q: Ord + ?Sized,
+    {
+        let track = self.tracks.get(id)?;
+        track.key(frame).or_else(|| track.previous(frame))
+    }
+
     pub fn insert(&mut self, key: K) -> Option<K> {
         match self.tracks.get_mut(key.id()) {
             Some(track) => Arc::make_mut(track).insert(key),

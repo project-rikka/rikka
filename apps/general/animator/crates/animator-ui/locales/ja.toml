@@ -68,6 +68,11 @@ gust = "突風 (Hz)"
 [animator.prop]
 anchor = "取り付け先"
 
+[animator.outside]
+parent = "外部親"
+root = "ルート"
+follow = "ボーン追従"
+
 [animator.sound.setting]
 volume = "音量 (dB)"
 pan = "パン"

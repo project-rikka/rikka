@@ -10,22 +10,41 @@ use rikka_model::vrm::{Avatar, Expressive, Gaze, LookAtKind, Vrm};
 use rikka_model::{Instance, Model};
 
 use crate::shot::Shot;
+use crate::skeleton::Skeleton;
 
 #[derive(Clone, Debug, Default)]
 pub struct Eye {
     camera: Option<Arc<CameraMotion>>,
+    skeletons: Arc<[(String, Arc<Skeleton>)]>,
 }
 
 impl Eye {
-    pub fn new(camera: Option<Arc<CameraMotion>>) -> Self {
-        Self { camera }
+    pub fn new(
+        camera: Option<Arc<CameraMotion>>,
+        skeletons: impl IntoIterator<Item = (String, Arc<Skeleton>)>,
+    ) -> Self {
+        Self {
+            camera,
+            skeletons: skeletons.into_iter().collect(),
+        }
     }
 
     pub fn at(&self, frame: u32) -> Vec3 {
-        self.camera
-            .as_ref()
-            .and_then(|camera| camera.pose_at(frame as f32 / FRAMES_PER_SECOND))
-            .map_or_else(|| Shot::default().eye(), |pose| pose.eye())
+        let time = frame as f32 / FRAMES_PER_SECOND;
+        let Some(camera) = &self.camera else {
+            return Shot::default().eye(None);
+        };
+        let mount = camera.follow_at(time).and_then(|anchor| {
+            self.skeletons
+                .iter()
+                .find(|(figure, _)| *figure == anchor.figure)?
+                .1
+                .rest_frame_of(&anchor.bone)
+        });
+        camera
+            .pose_at(time)
+            .map_or_else(Shot::default, Shot::from)
+            .eye(mount)
     }
 }
 
@@ -102,6 +121,10 @@ impl TakePlayback {
 
     pub fn detail(&self) -> &DetailPlayback {
         &self.detail
+    }
+
+    pub fn take(&self) -> &Arc<Take> {
+        self.detail.take()
     }
 
     pub fn motion_bake(&self) -> Option<&Arc<MotionBake>> {

@@ -49,29 +49,45 @@ pub fn bake(piece: &Piece, format: MotionFormat, options: Options) -> Result<Bak
             reason,
         })?;
     match piece {
-        Piece::Camera(motion) => match format {
-            MotionFormat::Vmd => vmd::camera(motion),
-            _ => camera::animated(motion),
-        },
-        Piece::Figure(figure) => {
+        Piece::Camera { camera, figures } => {
+            let frames = camera::frames(camera, figures);
+            let followed = camera::followed(camera);
+            let company = Company::of(figures, frames, |figure| followed.contains(&figure.name));
+            match format {
+                MotionFormat::Vmd => vmd::camera(camera, &company, frames),
+                _ => camera::animated(camera, &company, frames),
+            }
+        }
+        Piece::Figure { figure, figures } => {
             if figure.take.is_still() || figure.playback.is_none() {
                 return Err(Error::NoMotion);
             }
-            let frames = figure.take.last_frame() as usize + 1;
-            let performance = Performance::of(&Actor::figure(figure), frames);
+            let cast: Vec<FigureSource> = std::iter::once(FigureSource::clone(figure))
+                .chain(
+                    figures
+                        .iter()
+                        .filter(|other| other.name != figure.name)
+                        .cloned(),
+                )
+                .collect();
+            let frames = company::last_carried_frame(&cast, &figure.name) as usize + 1;
+            let company = Company::of(&cast, frames, |member| member.name == figure.name);
+            let performance = company
+                .performance_of(&figure.name)
+                .ok_or(Error::NoMotion)?;
             match format {
-                MotionFormat::Vmd => vmd::figure(figure, &performance),
-                MotionFormat::Vrma => vrma::figure(figure, &performance),
+                MotionFormat::Vmd => vmd::figure(figure, performance),
+                MotionFormat::Vrma => vrma::figure(figure, performance),
                 MotionFormat::Bvh => Ok(figure::posed(
                     &figure.name,
                     &figure.model,
-                    &performance,
+                    performance,
                     false,
                 )),
                 MotionFormat::Gltf | MotionFormat::Glb | MotionFormat::Fbx => Ok(figure::posed(
                     &figure.name,
                     &figure.model,
-                    &performance,
+                    performance,
                     options.meshes,
                 )),
             }
@@ -79,7 +95,17 @@ pub fn bake(piece: &Piece, format: MotionFormat, options: Options) -> Result<Bak
         Piece::Prop { prop, figures } => baked_prop(prop, figures, format, options),
         Piece::Look { look, figures } => {
             let frames = light::frames(look, figures);
-            let company = Company::focusing(figures, frames, |_| false, look.focus.as_deref());
+            let followed = look
+                .camera
+                .as_deref()
+                .map(camera::followed)
+                .unwrap_or_default();
+            let company = Company::focusing(
+                figures,
+                frames,
+                |figure| followed.contains(&figure.name),
+                look.focus.as_deref(),
+            );
             let lit = Lit::of(look, &company, frames)?;
             match format {
                 MotionFormat::Vmd => vmd::light(&lit.leading(), lit.warnings),

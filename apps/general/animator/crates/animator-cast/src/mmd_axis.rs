@@ -1,6 +1,7 @@
+use std::f32::consts::PI;
 use std::sync::LazyLock;
 
-use rikka_model::glam::{Quat, Vec3};
+use rikka_model::glam::{Mat3, Quat, Vec3};
 use rikka_model::mmd::MMD_UNIT_SCALE;
 use rikka_model::{Conversion, CoordinateSystem};
 
@@ -11,6 +12,51 @@ static INTO: LazyLock<Conversion> = LazyLock::new(|| {
         MMD_UNIT_SCALE,
     )
 });
+
+static OUT: LazyLock<Conversion> = LazyLock::new(|| {
+    Conversion::new(
+        CoordinateSystem::CANONICAL,
+        CoordinateSystem::LEFT_HANDED_Y_UP,
+        MMD_UNIT_SCALE.recip(),
+    )
+});
+
+const GIMBAL: f32 = 1e-6;
+const FLUSH_DEGREES: f32 = 1e-7;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MmdPlace {
+    pub position: Vec3,
+    pub angles: Vec3,
+}
+
+impl MmdPlace {
+    pub fn of(translation: Vec3, rotation: Quat) -> Self {
+        let turn = Mat3::from_quat(OUT.rotation(rotation));
+        let (m12, m22) = (turn.x_axis.y, turn.y_axis.y);
+        let (m31, m32, m33) = (turn.z_axis.x, turn.z_axis.y, turn.z_axis.z);
+        let pitch = (-m32).clamp(-1.0, 1.0).asin();
+        let mut yaw = m31.atan2(m33);
+        let mut roll = m12.atan2(m22);
+        if pitch.cos().abs() < GIMBAL {
+            roll += if m12 <= 0.0 { -PI } else { PI };
+            yaw += if m31 <= 0.0 { -PI } else { PI };
+        }
+        let degrees = |radians: f32| {
+            let radians = if radians.abs() < GIMBAL { 0.0 } else { radians };
+            let degrees = radians.to_degrees();
+            if degrees.abs() < FLUSH_DEGREES {
+                0.0
+            } else {
+                degrees
+            }
+        };
+        Self {
+            position: OUT.point(translation),
+            angles: Vec3::new(degrees(pitch), -degrees(yaw), -degrees(roll)),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MmdAxis {
