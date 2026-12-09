@@ -1,8 +1,9 @@
 """Builds rikka-gecko from the pinned Firefox source tarball, the engine's patches and its project.
 
-The work tree lives in `.rikka-gecko/` under the working directory. A recycled executor keeps it
-between actions, so a later build only re-applies the patches that changed, mirrors the project and
-lets mach rebuild what those edits reach; a fresh executor starts from the tarball.
+The work tree lives in `rikka-gecko/` under the temporary folder, which executors size for the
+build (their workspace disk only fits the inputs). A recycled executor keeps it between actions,
+so a later build only re-applies the patches that changed, mirrors the project and lets mach
+rebuild what those edits reach; a fresh executor starts from the tarball.
 """
 
 import argparse
@@ -12,9 +13,10 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-STATE = Path(".rikka-gecko")
+STATE = "rikka-gecko"
 
 STATE_FORMAT = "1"
 
@@ -220,7 +222,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     arguments = parser.parse_args()
 
-    work = Work(STATE.resolve())
+    work = Work(Path(tempfile.gettempdir()).resolve() / STATE)
     key = "\n".join([STATE_FORMAT, str(arguments.toolchain), digest(arguments.source), ""])
     try:
         work.claim(key)

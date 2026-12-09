@@ -185,7 +185,6 @@ platform(
         "container-image": "docker://" + NIX["gecko_image"],
         "default-timeout": "3h",
         "network": "off",
-        "preserve-workspace": "true",
         "recycle-runner": "true",
         "workload-isolation-type": "firecracker",
     },
