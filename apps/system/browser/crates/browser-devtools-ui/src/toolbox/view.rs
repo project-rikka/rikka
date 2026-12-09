@@ -164,7 +164,7 @@ fn toolbar(toolbox: &Toolbox) -> Element {
     let frames = Arc::clone(toolbox.frames());
     let row = row_of([
         toggle(MaterialSymbol::ARROW_SELECTOR_TOOL, picking)
-            .on_press(|toolbox: &mut Toolbox| toolbox.start_picking())
+            .on_press(|toolbox: &mut Toolbox| toolbox.toggle_picking())
             .tooltip(
                 Tooltip::new(tr!("devtools.toolbox.pick"))
                     .shortcut(crate::widgets::chord("Ctrl+Shift+C")),

@@ -176,7 +176,7 @@ impl Toolbox {
             self.inspector.inspect_reference(&live, reference);
         }
         if std::mem::take(&mut self.pending_pick) {
-            self.start_picking();
+            self.toggle_picking();
         }
         self.panel_shown();
     }

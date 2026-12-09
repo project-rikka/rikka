@@ -88,7 +88,6 @@ pub struct Toolbox {
     previous: Tracked<Panel>,
     split_console: Tracked<bool>,
     split_ratio: Tracked<f32>,
-    picking: Tracked<bool>,
     notice: Tracked<Option<String>>,
     frames: Tracked<Arc<Vec<Frame>>>,
     selected_frame: Tracked<Option<String>>,
@@ -154,7 +153,6 @@ impl Toolbox {
             previous: Tracked::new(Panel::Console),
             split_console: Tracked::new(preferences.split_console),
             split_ratio: Tracked::new(0.65),
-            picking: Tracked::new(false),
             notice: Tracked::new(None),
             frames: Tracked::new(Arc::new(Vec::new())),
             selected_frame: Tracked::new(None),
@@ -241,7 +239,7 @@ impl Toolbox {
     }
 
     pub(crate) fn is_picking(&self) -> bool {
-        *self.picking
+        self.inspector.is_picking()
     }
 
     pub(crate) fn split_console(&self) -> bool {
@@ -397,23 +395,15 @@ impl Toolbox {
         }
     }
 
-    pub(crate) fn start_picking(&mut self) {
+    pub(crate) fn toggle_picking(&mut self) {
         let Some(live) = self.live.clone() else {
-            self.pending_pick = true;
+            self.pending_pick = !self.pending_pick;
             return;
         };
-        if *self.picking {
-            self.inspector.cancel_pick(&live);
-            self.picking.set(false);
-            return;
+        if !self.inspector.is_picking() {
+            self.select(Panel::Inspector);
         }
-        self.select(Panel::Inspector);
-        self.picking.set(true);
-        self.inspector.pick(&live);
-    }
-
-    pub(crate) fn picking_finished(&mut self) {
-        self.picking.set(false);
+        self.inspector.toggle_picking(&live);
     }
 
     pub(crate) fn select_frame(&mut self, actor: Option<String>) {

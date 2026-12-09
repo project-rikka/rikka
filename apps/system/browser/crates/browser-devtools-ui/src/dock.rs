@@ -120,7 +120,7 @@ impl Dock {
             Request::Pick => {
                 self.open(key, page, Some(Panel::Inspector));
                 if let Some(toolbox) = self.toolboxes.get_mut(&key) {
-                    toolbox.start_picking();
+                    toolbox.toggle_picking();
                 }
             }
             Request::Responsive => {
