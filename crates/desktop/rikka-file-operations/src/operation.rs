@@ -92,7 +92,7 @@ impl Progress {
         if self.bytes_total > 0 {
             return Some(self.bytes_done as f32 / self.bytes_total as f32);
         }
-        (self.items_total > 0).then(|| self.items_done as f32 / self.items_total as f32)
+        (self.items_total > 0).then_some(self.items_done as f32 / self.items_total as f32)
     }
 }
 

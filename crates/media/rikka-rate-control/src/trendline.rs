@@ -130,5 +130,5 @@ fn slope(points: &VecDeque<(f64, f64)>) -> Option<f64> {
             bottom + (x - mean_x) * (x - mean_x),
         )
     });
-    (denominator != 0.0).then(|| numerator / denominator)
+    (denominator != 0.0).then_some(numerator / denominator)
 }

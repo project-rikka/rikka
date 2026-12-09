@@ -191,7 +191,7 @@ impl Arc {
             .into_iter()
             .find_map(|[x, y]| {
                 let length = x.hypot(y);
-                (length > NOWHERE).then(|| [x / length, y / length])
+                (length > NOWHERE).then_some([x / length, y / length])
             })
             .unwrap_or([0.0, 0.0])
     }

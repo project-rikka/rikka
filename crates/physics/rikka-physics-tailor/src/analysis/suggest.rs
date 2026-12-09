@@ -118,7 +118,7 @@ pub(crate) fn stands(features: &MeshFeatures<'_, '_>, members: &[u32], roles: &[
             .fold((0.0f32, 0usize), |(sum, count), vertex| {
                 (sum + features.position(*vertex).y, count + 1)
             });
-        (count > 0).then(|| sum / count as f32)
+        (count > 0).then_some(sum / count as f32)
     };
     matches!((height(Role::Free), height(Role::Pinned)), (Some(free), Some(pinned)) if free > pinned + STANDING)
 }

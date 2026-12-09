@@ -70,7 +70,7 @@ impl Rapl {
                 measured = true;
             }
         }
-        (measured && seconds > 0.0).then(|| (joules / seconds) as f32)
+        (measured && seconds > 0.0).then_some((joules / seconds) as f32)
     }
 }
 
