@@ -35,7 +35,7 @@ jobs:
         run: nix eval --raw --inputs-from . nixpkgs#bazel_9.version > .bazelversion && echo >> .bazelversion
 
       - name: Refresh MODULE.bazel.lock for that Bazel
-        run: nix develop --command bazel mod deps --lockfile_mode=update
+        run: nix develop --command bazel mod deps --config=local --lockfile_mode=update
 
       - name: Evaluate the flake
         run: nix flake check --no-build
