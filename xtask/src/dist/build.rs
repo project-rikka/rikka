@@ -9,10 +9,9 @@ use crate::components::COMPONENTS;
 use crate::dist::about;
 use crate::dist::release::{Asset, Entry, Fragment, Link, write_json};
 use crate::dist::store::{self, Stored};
-use crate::host;
 use crate::release::Version;
 use crate::shipped::{Component, Contents, PORTALS, Provision, SHARED, Shared};
-use crate::tree;
+use crate::{host, nix, tree};
 
 const PREFIX: &str = "@out@";
 
@@ -119,10 +118,8 @@ impl Builder<'_> {
         let mut links = BTreeMap::new();
         for shared in used(self.workspace, component)? {
             let link = match shared.provision {
-                Provision::Flake { .. } => Link::Flake(shared.name.to_owned()),
-                Provision::Asset { variable } => {
-                    self.asset(shared, |builder| builder.supplied(shared, variable))?
-                }
+                Provision::Flake => Link::Flake(shared.name.to_owned()),
+                Provision::Asset => self.asset(shared, |builder| builder.supplied(shared))?,
                 Provision::Built { package, .. } => {
                     self.asset(shared, |builder| builder.packaged(package))?
                 }
@@ -190,9 +187,13 @@ impl Builder<'_> {
         }))
     }
 
-    fn supplied(&self, shared: &Shared, variable: &str) -> Result<PathBuf> {
+    fn supplied(&self, shared: &Shared) -> Result<PathBuf> {
         let folder = self.stage.join(shared.name);
-        for source in tree::listed(&tree::supplied(variable)?)? {
+        let trees = nix::shipped(self.workspace, &[shared.name])?;
+        let tree = trees
+            .get(shared.name)
+            .context("the supplied tree was realised")?;
+        for source in tree::listed(tree)? {
             let name = source.file_name().context("listed files have names")?;
             host::copy(&source, &folder.join(name))?;
         }

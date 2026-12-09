@@ -11,7 +11,6 @@
 
 let
   env = callPackage ./env.nix { };
-  bazel = callPackage ./bazel.nix { inherit env; };
 in
 mkShell {
   packages = [
@@ -19,20 +18,14 @@ mkShell {
     bazel_9
     bazel-buildtools
     cachix
-    (callPackage ./packages/buildbuddy-cli.nix { })
   ]
   ++ env.runtimeTools
-  ++ env.bindingTools
   ++ env.websiteTools;
 
-  env =
-    env.shipped
-    // bazel.environment
-    // {
-      FONTCONFIG_FILE = "${rikka-fonts-conf}";
-      BAZEL_WRAPPER = "bazel/buildbuddy/wrapper";
-      BAZEL_SH = lib.getExe bashNonInteractive;
-    };
+  env = {
+    FONTCONFIG_FILE = "${rikka-fonts-conf}";
+    BAZEL_SH = lib.getExe bashNonInteractive;
+  };
 
   shellHook = ''
     rikka_scratch="/tmp/rikka-dev-$(id -u)"

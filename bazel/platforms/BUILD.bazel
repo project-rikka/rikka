@@ -1,23 +1,6 @@
 load("@nix//:paths.bzl", "NIX")
 
 constraint_setting(
-    name = "libc",
-    default_constraint_value = ":gnu",
-)
-
-constraint_value(
-    name = "gnu",
-    constraint_setting = ":libc",
-    visibility = ["//visibility:public"],
-)
-
-constraint_value(
-    name = "musl",
-    constraint_setting = ":libc",
-    visibility = ["//visibility:public"],
-)
-
-constraint_setting(
     name = "linkage",
     default_constraint_value = ":session",
 )
@@ -107,15 +90,7 @@ platform(
     constraint_values = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
-        ":gnu",
     ],
-    visibility = ["//visibility:public"],
-)
-
-platform(
-    name = "linux_musl",
-    constraint_values = [":musl"],
-    parents = [":linux"],
     visibility = ["//visibility:public"],
 )
 

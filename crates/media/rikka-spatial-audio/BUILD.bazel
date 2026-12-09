@@ -24,14 +24,14 @@ rikka_library(
 
 windows_runtime(
     name = "windows_runtime",
-    assets = {"@nix//:hrtf": "hrtf"},
+    assets = {"@nix_hrtf//:hrtf": "hrtf"},
     target_compatible_with = ["@platforms//os:windows"],
 )
 
 rikka_test(
     name = "main",
-    data = glob(["tests/data/**"]) + ["@nix//:hrtf/sadie-ii-d1.rhrtf"],
-    env = {"RIKKA_SHIPPED_HRTF": "$(rootpath @nix//:hrtf/sadie-ii-d1.rhrtf)"},
+    data = glob(["tests/data/**"]) + ["@nix_hrtf//:hrtf/sadie-ii-d1.rhrtf"],
+    env = {"RIKKA_SHIPPED_HRTF": "$(rootpath @nix_hrtf//:hrtf/sadie-ii-d1.rhrtf)"},
     deps = [
         ":rikka-spatial-audio",
         "//crates/media/rikka-pan",

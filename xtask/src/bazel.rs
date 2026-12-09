@@ -13,7 +13,7 @@ const WORKSPACE: &str = "BUILD_WORKSPACE_DIRECTORY";
 
 const WORKING_DIRECTORY: &str = "BUILD_WORKING_DIRECTORY";
 
-const DOWNLOAD: &str = "--remote_download_toplevel";
+const REALISE: &str = "--config=realise";
 
 const VERSION_SETTING: &str = "--//bazel/version:version";
 
@@ -145,18 +145,15 @@ pub(crate) fn build_with<'t>(
     let targets: Vec<&str> = targets.into_iter().collect();
 
     host::run(
-        bazel(workspace)?
-            .arg("build")
+        bazel(workspace, "build")?
             .args(profile.flags())
             .args(settings)
-            .arg(DOWNLOAD)
             .args(&targets),
     )?;
 
     let root = PathBuf::from(
         host::output(
-            bazel(workspace)?
-                .arg("info")
+            bazel(workspace, "info")?
                 .args(profile.flags())
                 .args(settings)
                 .arg("execution_root"),
@@ -164,8 +161,7 @@ pub(crate) fn build_with<'t>(
         .trim(),
     );
     let printed = host::output(
-        bazel(workspace)?
-            .arg("cquery")
+        bazel(workspace, "cquery")?
             .args(profile.flags())
             .args(settings)
             .args(["--output=starlark", OUTPUTS])
@@ -200,16 +196,15 @@ pub(crate) fn depends_on<'t>(
         return Ok(false);
     }
     let printed = host::output(
-        bazel(workspace)?
-            .arg("query")
+        bazel(workspace, "query")?
             .arg("--output=label")
             .arg(format!("somepath(set({}), {library})", targets.join(" "))),
     )?;
     Ok(printed.lines().any(|line| !line.trim().is_empty()))
 }
 
-fn bazel(workspace: &Path) -> Result<Command> {
+fn bazel(workspace: &Path, subcommand: &str) -> Result<Command> {
     let mut command = Command::new(host::require("bazel")?);
-    command.current_dir(workspace);
+    command.current_dir(workspace).args([subcommand, REALISE]);
     Ok(command)
 }

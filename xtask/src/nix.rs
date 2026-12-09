@@ -1,11 +1,51 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::host;
+
+const SHIPPED: &str = "bazel.shipped";
+
+const SHIPPED_PREFIX: &str = "-rikka-shipped-";
 
 pub(crate) fn command() -> Result<Command> {
     let mut command = host::clean_command(&host::require("nix")?);
     command.args(["--extra-experimental-features", "nix-command flakes"]);
     Ok(command)
+}
+
+/// Builds or substitutes the named `bazel.shipped` trees of the workspace's flake and returns
+/// the folder each names.
+pub(crate) fn shipped<'n>(
+    workspace: &Path,
+    names: &[&'n str],
+) -> Result<BTreeMap<&'n str, PathBuf>> {
+    if names.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let printed = host::output(
+        command()?
+            .args(["build", "--no-link", "--print-out-paths"])
+            .args(
+                names
+                    .iter()
+                    .map(|name| format!("{}#{SHIPPED}.{name}", workspace.display())),
+            ),
+    )?;
+    let built: Vec<&str> = printed.lines().map(str::trim).collect();
+    names
+        .iter()
+        .map(|&name| {
+            let suffix = format!("{SHIPPED_PREFIX}{name}");
+            let pointer = built
+                .iter()
+                .find(|path| path.ends_with(&suffix))
+                .with_context(|| format!("nix built no shipped tree `{name}`"))?;
+            let folder = std::fs::canonicalize(pointer)
+                .with_context(|| format!("failed to resolve {pointer}"))?;
+            Ok((name, folder))
+        })
+        .collect()
 }

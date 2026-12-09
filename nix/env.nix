@@ -27,8 +27,6 @@
 }:
 
 let
-  muslPkgs = pkgsCross.musl64;
-
   windowsPkgs = pkgsCross.mingw-ucrt-x86_64;
 
   runtime = callPackage ./dist/runtime.nix { };
@@ -43,10 +41,6 @@ rec {
   ];
 
   mold = mold-unwrapped;
-
-  muslTarget = muslPkgs.stdenv.hostPlatform.rust.rustcTarget;
-
-  musl = muslPkgs.stdenv.cc;
 
   windowsTarget = "x86_64-pc-windows-gnullvm";
 
@@ -98,10 +92,7 @@ rec {
     name = "rikka-rust-cross-${toolchain.version}";
     paths = [
       toolchain
-    ]
-    ++ map (target: rustRelease._components.${target}.rust-std) [
-      muslTarget
-      windowsTarget
+      rustRelease._components.${windowsTarget}.rust-std
     ];
   };
 
@@ -132,12 +123,12 @@ rec {
   minecraftRuntime = callPackage ./dist/minecraft-runtime.nix { };
 
   shipped = {
-    RIKKA_ICON_FONTS = "${iconFonts}/share/rikka/fonts";
-    RIKKA_ICON_LISTINGS = "${iconFonts}/share/rikka/listings";
-    RIKKA_GRAMMARS = "${grammars}/lib/rikka/grammars";
-    RIKKA_HRTF = "${hrtf}/share/rikka/hrtf";
-    RIKKA_MESA = "${mesa}";
-    RIKKA_MINECRAFT = "${minecraftRuntime}/lib/rikka-minecraft";
+    icon-fonts = "${iconFonts}/share/rikka/fonts";
+    icon-listings = "${iconFonts}/share/rikka/listings";
+    grammars = "${grammars}/lib/rikka/grammars";
+    hrtf = "${hrtf}/share/rikka/hrtf";
+    mesa = "${mesa}";
+    minecraft = "${minecraftRuntime}/lib/rikka-minecraft";
   };
 
   runtimeTools = [

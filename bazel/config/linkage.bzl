@@ -1,6 +1,6 @@
 """How linked programs find their libraries.
 
-Development builds carry the dev shell's RUNPATH. Portable builds (`--config=dist`, the `linux_portable` platform) carry no
+Development builds carry the flake's session RUNPATH. Portable builds (`--config=dist`, the `linux_portable` platform) carry no
 RUNPATH and the standard interpreter, so the distribution's package relinks them against nixpkgs.
 """
 
@@ -20,7 +20,6 @@ def linkage(executable, prefix = ""):
     """
     portable = ["-Wl,--dynamic-linker=" + _INTERPRETER] if executable else []
     return select({
-        Label("//bazel/platforms:musl"): [],
         Label("//bazel/platforms:portable"): [prefix + flag for flag in portable],
         Label("@platforms//os:windows"): [],
         "//conditions:default": [prefix + "-Wl,-rpath," + NIX["runpath"]],

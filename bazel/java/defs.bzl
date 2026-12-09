@@ -1,6 +1,7 @@
 """Rikka's Java rules: jars compiled by the development shell's JDK and run by its JVM."""
 
 load("@nix//:paths.bzl", "NIX")
+load("//bazel/nix:defs.bzl", "REALISED", "realising")
 load("//bazel/platforms:defs.bzl", "LANGUAGES")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 load("//bazel/test:defs.bzl", "hermetic_test")
@@ -57,7 +58,7 @@ def _library_impl(ctx):
         ),
     ]
 
-_ATTRS = {
+_ATTRS = realising(REALISED.languages) | {
     "srcs": attr.label_list(allow_files = [".java"], mandatory = True),
     "deps": attr.label_list(providers = [RikkaJavaInfo]),
     "release": attr.string(default = "22", doc = "The Java SE release compiled against."),

@@ -1,6 +1,7 @@
 """Rikka's Astro rules: sites built, checked and served by the development shell's Node."""
 
 load("@nix//:paths.bzl", "NIX")
+load("//bazel/nix:defs.bzl", "REALISED", "realising")
 load("//bazel/platforms:defs.bzl", "LANGUAGES")
 load("//bazel/test:defs.bzl", "hermetic_test")
 
@@ -118,7 +119,7 @@ def _site_impl(ctx):
     )
     return [DefaultInfo(files = depset([output]))]
 
-_ROOT_ATTRS = {
+_ROOT_ATTRS = realising(REALISED.languages) | {
     "root": attr.string(default = ".", doc = "The Astro project the tool runs in, a directory inside the package, which holds the shared `node_modules`."),
 }
 

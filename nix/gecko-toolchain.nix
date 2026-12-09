@@ -242,6 +242,8 @@ stdenv.mkDerivation {
 
   buildInputs = linked;
 
+  passthru.runtimeEnvironment = runtimeEnvironment;
+
   passthru.runtime = writeText "rikka-gecko-runtime.json" (
     builtins.toJSON {
       library_path = lib.makeLibraryPath (

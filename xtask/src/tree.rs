@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 
 use crate::bazel::BuildOutput;
-use crate::host;
 use crate::shipped::{
     Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SYMBOLIC_ICON_DIRECTORY, Shared, Supplied,
 };
+use crate::{host, nix};
 
 pub(crate) const BIN: &str = "bin";
 
@@ -59,25 +59,47 @@ pub(crate) fn targets(parts: &[Contents]) -> impl Iterator<Item = &'static str> 
 
 pub(crate) fn development_targets(shared: &Shared) -> Vec<&'static str> {
     match shared.provision {
-        Provision::Flake { .. } | Provision::Asset { .. } => Vec::new(),
+        Provision::Flake | Provision::Asset => Vec::new(),
         Provision::Built {
             development,
             package,
+            ..
         } => vec![development, package],
     }
 }
 
-pub(crate) fn development_path(shared: &Shared, built: &BuildOutput) -> Result<PathBuf> {
-    match shared.provision {
-        Provision::Flake { variable } | Provision::Asset { variable } => supplied(variable),
-        Provision::Built { development, .. } => {
-            let launcher = built.only(development)?;
-            launcher
-                .parent()
-                .map(Path::to_owned)
-                .with_context(|| format!("{} has no folder", launcher.display()))
-        }
-    }
+/// The folder each used shared tree has in development runs: the flake's shipped tree, or the
+/// folder of the built development target, whose runtime closure the flake realises beside it.
+pub(crate) fn development_paths<'s>(
+    workspace: &Path,
+    built: &BuildOutput,
+    used: &[&'s Shared],
+) -> Result<Vec<(&'s Shared, PathBuf)>> {
+    let realised: Vec<&str> = used
+        .iter()
+        .map(|shared| match shared.provision {
+            Provision::Flake | Provision::Asset => shared.name,
+            Provision::Built { runtime, .. } => runtime,
+        })
+        .collect();
+    let mut trees = nix::shipped(workspace, &realised)?;
+    used.iter()
+        .map(|&shared| {
+            let path = match shared.provision {
+                Provision::Flake | Provision::Asset => trees
+                    .remove(shared.name)
+                    .context("every supplied tree was realised")?,
+                Provision::Built { development, .. } => {
+                    let launcher = built.only(development)?;
+                    launcher
+                        .parent()
+                        .map(Path::to_owned)
+                        .with_context(|| format!("{} has no folder", launcher.display()))?
+                }
+            };
+            Ok((shared, path))
+        })
+        .collect()
 }
 
 pub(crate) fn lay(
@@ -88,31 +110,53 @@ pub(crate) fn lay(
     root: &Path,
 ) -> Result<Laid> {
     let mut laid = Laid::default();
+    let symbols = if parts.iter().any(|part| !part.icons.is_empty()) {
+        Some(Symbols::realise(workspace)?)
+    } else {
+        None
+    };
     for part in parts {
         laid.programs.extend(programs_of(part, built, root)?);
         laid.data.extend(libraries_of(part, built, root)?);
         laid.data.extend(data_of(part, workspace, root)?);
         laid.templates
             .extend(templates_of(part, workspace, prefix, root)?);
-        laid.data.extend(icons_of(part, root)?);
+        if let Some(symbols) = &symbols {
+            laid.data.extend(icons_of(part, symbols, root)?);
+        }
         laid.data.extend(completions_of(part, built, root)?);
         laid.data.extend(packages_of(part, built, root)?);
     }
     Ok(laid)
 }
 
-pub(crate) fn link_shared(root: &Path, built: &BuildOutput, used: &[&Shared]) -> Result<()> {
-    for shared in used {
-        host::symlink(&development_path(shared, built)?, &root.join(shared.into))?;
+pub(crate) fn link_shared(root: &Path, trees: &[(&Shared, PathBuf)]) -> Result<()> {
+    for (shared, path) in trees {
+        host::symlink(path, &root.join(shared.into))?;
     }
     Ok(())
 }
 
-pub(crate) fn supplied(variable: &str) -> Result<PathBuf> {
-    std::env::var_os(variable)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .with_context(|| format!("{variable} is not set; run inside `nix develop`"))
+#[derive(Debug)]
+struct Symbols {
+    listing: PathBuf,
+    font: PathBuf,
+}
+
+impl Symbols {
+    fn realise(workspace: &Path) -> Result<Self> {
+        let trees = nix::shipped(workspace, &[MATERIAL_LISTING.tree, MATERIAL_FONT.tree])?;
+        let file = |supplied: Supplied| {
+            trees
+                .get(supplied.tree)
+                .map(|tree| tree.join(supplied.file))
+                .context("every symbol tree was realised")
+        };
+        Ok(Self {
+            listing: file(MATERIAL_LISTING)?,
+            font: file(MATERIAL_FONT)?,
+        })
+    }
 }
 
 fn programs_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<Vec<PathBuf>> {
@@ -181,16 +225,14 @@ fn templates_of(
     Ok(laid)
 }
 
-fn icons_of(part: &Contents, root: &Path) -> Result<Vec<PathBuf>> {
-    if part.icons.is_empty() {
-        return Ok(Vec::new());
-    }
-    let listing = supplied_file(MATERIAL_LISTING)?;
-    let font = supplied_file(MATERIAL_FONT)?;
+fn icons_of(part: &Contents, symbols: &Symbols, root: &Path) -> Result<Vec<PathBuf>> {
     let mut laid = Vec::new();
     for icon in part.icons {
-        let drawn = rikka_symbols_scanner::symbolic_icon(&listing, &font, icon.symbol)
-            .with_context(|| format!("failed to render symbolic icon of {}", icon.application))?;
+        let drawn =
+            rikka_symbols_scanner::symbolic_icon(&symbols.listing, &symbols.font, icon.symbol)
+                .with_context(|| {
+                    format!("failed to render symbolic icon of {}", icon.application)
+                })?;
         let install = root
             .join(SYMBOLIC_ICON_DIRECTORY)
             .join(format!("{}{SYMBOLIC_SUFFIX}", icon.application));
@@ -211,10 +253,6 @@ fn completions_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<V
         laid.push(install);
     }
     Ok(laid)
-}
-
-fn supplied_file(supplied_by: Supplied) -> Result<PathBuf> {
-    Ok(supplied(supplied_by.variable)?.join(supplied_by.file))
 }
 
 fn packages_of(part: &Contents, built: &BuildOutput, root: &Path) -> Result<Vec<PathBuf>> {

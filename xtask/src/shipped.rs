@@ -14,7 +14,7 @@ pub(crate) struct DataFile {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Supplied {
-    pub(crate) variable: &'static str,
+    pub(crate) tree: &'static str,
     pub(crate) file: &'static str,
 }
 
@@ -111,15 +111,12 @@ impl Component {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Provision {
-    Flake {
-        variable: &'static str,
-    },
-    Asset {
-        variable: &'static str,
-    },
+    Flake,
+    Asset,
     Built {
         development: &'static str,
         package: &'static str,
+        runtime: &'static str,
     },
 }
 
@@ -139,6 +136,7 @@ pub(crate) const SHARED: &[Shared] = &[
         provision: Provision::Built {
             development: "//engine/gecko:launcher",
             package: "//engine/gecko:gecko",
+            runtime: "gecko-runtime",
         },
         found_by: "RIKKA_GECKO_PATH",
         into: "lib/rikka-gecko",
@@ -146,45 +144,35 @@ pub(crate) const SHARED: &[Shared] = &[
     Shared {
         name: "grammars",
         library: "//crates/foundation/rikka-grammars",
-        provision: Provision::Asset {
-            variable: "RIKKA_GRAMMARS",
-        },
+        provision: Provision::Asset,
         found_by: "RIKKA_GRAMMAR_PATH",
         into: "lib/rikka/grammars",
     },
     Shared {
         name: "hrtf",
         library: "//crates/media/rikka-spatial-audio",
-        provision: Provision::Asset {
-            variable: "RIKKA_HRTF",
-        },
+        provision: Provision::Asset,
         found_by: "RIKKA_HRTF_PATH",
         into: "share/rikka/hrtf",
     },
     Shared {
         name: "icon-fonts",
         library: "//crates/graphics/rikka-text",
-        provision: Provision::Flake {
-            variable: ICON_FONTS,
-        },
+        provision: Provision::Flake,
         found_by: "RIKKA_ICON_FONT_PATH",
         into: "share/rikka/fonts",
     },
     Shared {
         name: "mesa",
         library: "//crates/graphics/rikka-gpu-drivers",
-        provision: Provision::Flake {
-            variable: "RIKKA_MESA",
-        },
+        provision: Provision::Flake,
         found_by: "RIKKA_MESA_PATH",
         into: "lib/rikka-mesa",
     },
     Shared {
         name: "minecraft",
         library: "//apps/general/launcher/crates/launcher-install",
-        provision: Provision::Flake {
-            variable: "RIKKA_MINECRAFT",
-        },
+        provision: Provision::Flake,
         found_by: "RIKKA_MINECRAFT_PATH",
         into: "lib/rikka-minecraft",
     },
@@ -206,12 +194,12 @@ pub(crate) const DOWNLOADED: &[Downloaded] = &[Downloaded {
 }];
 
 pub(crate) const MATERIAL_LISTING: Supplied = Supplied {
-    variable: "RIKKA_ICON_LISTINGS",
+    tree: "icon-listings",
     file: "MaterialSymbolsRounded.codepoints",
 };
 
 pub(crate) const MATERIAL_FONT: Supplied = Supplied {
-    variable: ICON_FONTS,
+    tree: "icon-fonts",
     file: "MaterialSymbolsRounded.ttf",
 };
 
@@ -220,8 +208,6 @@ pub(crate) const SYMBOLIC_ICON_DIRECTORY: &str = "share/icons/hicolor/symbolic/a
 pub(crate) const APPLICATIONS_DIRECTORY: &str = "share/applications";
 
 pub(crate) const PORTALS: &str = "share/xdg-desktop-portal/portals";
-
-const ICON_FONTS: &str = "RIKKA_ICON_FONTS";
 
 pub(crate) const fn named(target: &'static str, installed: &'static str) -> Program {
     Program { target, installed }

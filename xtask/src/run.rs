@@ -6,9 +6,7 @@ use rikka_instance::TAG_ENV;
 
 use crate::bazel::{self, Profile};
 use crate::components::COMPONENTS;
-use crate::shipped::{
-    Component, Contents, DOWNLOADED, Downloaded, Program, Provision, SHARED, Shared,
-};
+use crate::shipped::{Component, Contents, DOWNLOADED, Downloaded, Program, SHARED, Shared};
 use crate::{host, tree};
 
 const TAG: &str = "dev";
@@ -102,7 +100,7 @@ fn nest(
         .flat_map(|shared| tree::development_targets(shared));
     let built = bazel::build(workspace, profile, tree::targets(session).chain(shared))?;
     let laid = tree::lay(workspace, &built, session, &tree, &staged)?;
-    tree::link_shared(&staged, &built, used)?;
+    tree::link_shared(&staged, &tree::development_paths(workspace, &built, used)?)?;
     host::remove(&tree)?;
     std::fs::rename(&staged, &tree)
         .with_context(|| format!("failed to move {} to {}", staged.display(), tree.display()))?;
@@ -130,13 +128,7 @@ fn nest(
 fn shared_reached(workspace: &Path, targets: &[&str]) -> Result<Vec<&'static Shared>> {
     let mut used = Vec::new();
     for shared in SHARED {
-        let needed = match shared.provision {
-            Provision::Built { .. } => {
-                bazel::depends_on(workspace, targets.iter().copied(), shared.library)?
-            }
-            Provision::Flake { .. } | Provision::Asset { .. } => true,
-        };
-        if needed {
+        if bazel::depends_on(workspace, targets.iter().copied(), shared.library)? {
             used.push(shared);
         }
     }
@@ -217,8 +209,8 @@ pub(crate) fn app(
 
     let mut command = host::clean_command(program);
     command.args(arguments).env(TAG_ENV, TAG);
-    for shared in used {
-        command.env(shared.found_by, tree::development_path(shared, &built)?);
+    for (shared, path) in tree::development_paths(workspace, &built, &used)? {
+        command.env(shared.found_by, path);
     }
     for stand_in in downloaded {
         command.env(stand_in.found_by, downloaded_folder(stand_in, &built)?);

@@ -3,6 +3,7 @@
 load("@minecraft//:versions.bzl", "FABRIC_LOADER", "MINECRAFT")
 load("@nix//:paths.bzl", "NIX")
 load("//bazel/java:defs.bzl", "RikkaJavaInfo")
+load("//bazel/nix:defs.bzl", "REALISED", "realising")
 load("//bazel/platforms:defs.bzl", "LANGUAGES")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 load("//bazel/version:defs.bzl", "VERSION_ATTRS", "release_version")
@@ -88,7 +89,7 @@ Fabric-Mixin-Version: {mixin_version}
 """
 
 def _game_attrs():
-    return {
+    return realising(REALISED.languages) | {
         "_client": attr.label(default = "@minecraft//:client", allow_files = True),
         "_libraries": attr.label(default = "@minecraft//:libraries", allow_files = True),
         "_fabric_loader": attr.label(default = "@minecraft//:fabric_loader", allow_files = True),
@@ -290,7 +291,7 @@ minecraft_client = rule(
     exec_compatible_with = LANGUAGES,
     executable = True,
     doc = "Starts the pinned Minecraft client under Fabric Loader with the given mods, in `<package>/run` or in `$RIKKA_MINECRAFT_RUN`.",
-    attrs = _game_attrs() | {
+    attrs = _game_attrs() | realising(REALISED.languages, REALISED.minecraft) | {
         "mods": attr.label_list(providers = [FabricModInfo]),
         "run_scope": attr.string(
             default = _RUN_SCOPE_WORKTREE,
@@ -355,7 +356,7 @@ minecraft_sources = rule(
     exec_compatible_with = LANGUAGES,
     executable = True,
     doc = "The pinned Minecraft client decompiled by Vineflower; running it unpacks the sources into a cache shared by every checkout, keyed by their digest, and links `<package>/mcsrc` to them.",
-    attrs = {
+    attrs = realising(REALISED.languages) | {
         "_client": attr.label(default = "@minecraft//:client", allow_single_file = True),
         "_libraries": attr.label(default = "@minecraft//:libraries", allow_files = True),
         "_vineflower": attr.label(default = "@minecraft//:vineflower", allow_single_file = True),

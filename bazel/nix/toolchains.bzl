@@ -1,7 +1,9 @@
-"""Toolchains over the Nix store paths of the development shell.
+"""Toolchains over the flake's Nix store paths.
 
 Every tool runs from its absolute `/nix/store` path, which the remote executors'
-image carries too, so no toolchain file is ever an action input.
+image carries too, so no toolchain file is ever an action input. Each toolchain's
+file attributes name its bundle's empty `realised` filegroup, so a local build
+realises only the bundles of the toolchains it selects.
 """
 
 load("@rules_cc//cc/private/toolchain:unix_cc_toolchain_config.bzl", "cc_toolchain_config")
@@ -9,17 +11,13 @@ load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
 load("@rules_rust//cargo:cargo_toolchain.bzl", "cargo_toolchain")
 load("@rules_rust//rust:toolchain.bzl", "rust_analyzer_toolchain", "rust_stdlib_filegroup", "rust_toolchain", "rustfmt_toolchain")
 load("@rules_shell//shell/toolchains:sh_toolchain.bzl", "sh_toolchain")
+load("//bazel/nix:defs.bzl", "REALISED")
 
 _LINUX = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
 
 _CROSS_EXECUTION = _LINUX + [Label("//bazel/platforms:with_cross")]
 
 _WINDOWS = ["@platforms//os:windows", "@platforms//cpu:x86_64"]
-
-_LIBC = {
-    "gnu": Label("//bazel/platforms:gnu"),
-    "musl": Label("//bazel/platforms:musl"),
-}
 
 _LINKING = [
     "-Clinker-features=-lld",
@@ -66,7 +64,7 @@ def _rust(name, triple, target_compatible_with, env, extra_rustc_flags, stdlib_l
         rust_doc = tools + "rustdoc",
         rust_std = ":rust_std",
         rustc = tools + "rustc",
-        rustc_lib = ":empty",
+        rustc_lib = REALISED.cross if cross else REALISED.core,
         staticlib_ext = ".a",
         stdlib_linkflags = stdlib_linkflags,
         strip_level = {"dbg": "none", "fastbuild": "none", "opt": "symbols"},
@@ -103,16 +101,17 @@ def _tool_paths(tools):
     }
 
 def _cc_toolchain(name, target_compatible_with, cross):
+    files = REALISED.cross if cross else REALISED.core
     cc_toolchain(
         name = "cc_{}_toolchain".format(name),
-        all_files = ":empty",
-        ar_files = ":empty",
-        as_files = ":empty",
-        compiler_files = ":empty",
-        dwp_files = ":empty",
-        linker_files = ":empty",
-        objcopy_files = ":empty",
-        strip_files = ":empty",
+        all_files = files,
+        ar_files = files,
+        as_files = files,
+        compiler_files = files,
+        dwp_files = files,
+        linker_files = files,
+        objcopy_files = files,
+        strip_files = files,
         supports_param_files = True,
         toolchain_config = ":cc_{}_config".format(name),
     )
@@ -124,11 +123,11 @@ def _cc_toolchain(name, target_compatible_with, cross):
         toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
     )
 
-def _cc(nix, libc):
+def _cc_gnu(nix):
     cc_toolchain_config(
-        name = "cc_{}_config".format(libc),
-        abi_libc_version = libc,
-        abi_version = libc,
+        name = "cc_gnu_config",
+        abi_libc_version = "gnu",
+        abi_version = "gnu",
         compile_flags = ["-fno-omit-frame-pointer"],
         compiler = "gcc",
         cpu = "k8",
@@ -146,13 +145,13 @@ def _cc(nix, libc):
         opt_compile_flags = ["-O2", "-DNDEBUG", "-ffunction-sections", "-fdata-sections"],
         opt_link_flags = ["-Wl,--gc-sections"],
         supports_start_end_lib = True,
-        target_libc = libc,
-        target_system_name = "x86_64-unknown-linux-" + libc,
-        tool_paths = _tool_paths(nix[libc]),
-        toolchain_identifier = "nix-gcc-" + libc,
+        target_libc = "gnu",
+        target_system_name = "x86_64-unknown-linux-gnu",
+        tool_paths = _tool_paths(nix["gnu"]),
+        toolchain_identifier = "nix-gcc-gnu",
         unfiltered_compile_flags = _REPRODUCIBLE + ["-fno-canonical-system-headers"],
     )
-    _cc_toolchain(libc, _LINUX + [_LIBC[libc]], cross = libc != "gnu")
+    _cc_toolchain("gnu", _LINUX, cross = False)
 
 def _cc_windows(nix):
     cc_toolchain_config(
@@ -185,25 +184,15 @@ def nix_toolchains(nix):
     Args:
         nix: the decoded toolchain description written by `nix/bazel.nix`.
     """
-    native.filegroup(name = "empty")
     rust_stdlib_filegroup(name = "rust_std", srcs = [])
 
     _rust(
         name = "gnu",
         triple = "x86_64-unknown-linux-gnu",
-        target_compatible_with = _LINUX + [_LIBC["gnu"]],
+        target_compatible_with = _LINUX,
         env = _rust_environment(nix),
         extra_rustc_flags = _LINKING,
         stdlib_linkflags = ["-lpthread", "-ldl"],
-    )
-    _rust(
-        name = "musl",
-        triple = nix["musl"]["target"],
-        target_compatible_with = _LINUX + [_LIBC["musl"]],
-        env = _rust_environment(nix),
-        extra_rustc_flags = [],
-        stdlib_linkflags = ["-lpthread", "-ldl"],
-        cross = True,
     )
     _rust(
         name = "windows",
@@ -216,8 +205,7 @@ def nix_toolchains(nix):
         dylib_ext = ".dll",
         cross = True,
     )
-    _cc(nix, "gnu")
-    _cc(nix, "musl")
+    _cc_gnu(nix)
     _cc_windows(nix)
 
     cargo_toolchain(
@@ -235,7 +223,7 @@ def nix_toolchains(nix):
     rustfmt_toolchain(
         name = "rustfmt_toolchain",
         rustc = "rust/bin/rustc",
-        rustc_lib = ":empty",
+        rustc_lib = REALISED.core,
         rustfmt = "rust/bin/rustfmt",
     )
     native.toolchain(
@@ -245,7 +233,7 @@ def nix_toolchains(nix):
         toolchain_type = "@rules_rust//rust/rustfmt:toolchain_type",
     )
 
-    native.filegroup(name = "rust_src", srcs = ["rust/src"])
+    native.filegroup(name = "rust_src", srcs = ["rust/src", REALISED.analyzer])
     rust_analyzer_toolchain(
         name = "rust_analyzer_toolchain",
         proc_macro_srv = "rust/bin/rust-analyzer-proc-macro-srv",

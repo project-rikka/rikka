@@ -1,6 +1,7 @@
 """Rikka's C# rules: assemblies compiled by the development shell's .NET SDK and run by its runtime."""
 
 load("@nix//:paths.bzl", "NIX")
+load("//bazel/nix:defs.bzl", "REALISED", "realising")
 load("//bazel/platforms:defs.bzl", "LANGUAGES")
 load("//bazel/shipped:defs.bzl", "SHIPPED_ENV")
 load("//bazel/test:defs.bzl", "hermetic_test")
@@ -75,7 +76,7 @@ def _library_impl(ctx):
         ),
     ]
 
-_ATTRS = {
+_ATTRS = realising(REALISED.languages) | {
     "srcs": attr.label_list(allow_files = [".cs"], mandatory = True),
     "deps": attr.label_list(providers = [RikkaCSharpInfo]),
     "language": attr.string(default = "12", doc = "The C# language version."),

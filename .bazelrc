@@ -16,7 +16,10 @@ common --@rules_rust//rust/settings:toolchain_generated_sysroot=false
 common --@rules_rust//rust/settings:pipelined_compilation=true
 common --@rules_rust//rust/settings:clippy_flag=-Dwarnings
 
-try-import %workspace%/.bazel/execution.bazelrc
+common --config=remote
+run --config=realise
+
+common:realise --repo_env=RIKKA_NIX_REALISE=1
 
 common:remote --credential_helper=*.buildbuddy.io=%workspace%/bazel/buildbuddy/credential-helper
 common:remote --bes_backend=grpcs://remote.buildbuddy.io
@@ -29,16 +32,18 @@ common:remote --experimental_remote_downloader=grpcs://remote.buildbuddy.io
 common:remote --experimental_remote_downloader_local_fallback
 common:remote --extra_execution_platforms=//bazel/platforms:rbe,//bazel/platforms:rbe_languages,//bazel/platforms:rbe_graphics,//bazel/platforms:rbe_gecko,//bazel/platforms:rbe_cross
 common:remote --remote_exec_header=x-buildbuddy-platform.runner-recycling-max-wait=3s
-common:remote --remote_download_outputs=minimal
+common:remote --remote_download_outputs=toplevel
+test:remote --remote_download_outputs=minimal
+common:remote --rewind_lost_inputs
 common:remote --remote_cache_compression
 common:remote --experimental_remote_cache_chunking
 common:remote --remote_timeout=10m
 common:remote --jobs=240
 
-common:cache --config=remote
 common:cache --remote_executor=
 common:cache --extra_execution_platforms=
 common:cache --jobs=auto
+common:cache --config=realise
 
 common:local --remote_executor=
 common:local --remote_cache=
@@ -46,6 +51,7 @@ common:local --bes_backend=
 common:local --experimental_remote_downloader=
 common:local --extra_execution_platforms=
 common:local --jobs=auto
+common:local --config=realise
 
 test --test_output=errors
 test --test_tag_filters=-wrapped
@@ -55,6 +61,7 @@ test --test_env=RIKKA_PROPERTY_REPLAY
 
 test:full --test_size_filters=small,medium,large,enormous
 
+test:gpu --config=realise
 test:gpu --test_tag_filters=gpu
 test:gpu --test_size_filters=small,medium,large,enormous
 test:gpu --strategy=TestRunner=sandboxed
@@ -77,6 +84,7 @@ common:dist --@rules_rust//rust/settings:extra_rustc_flag=-Ztranslate-remapped-p
 common:windows --platforms=//bazel/platforms:windows
 common:windows --experimental_platform_in_output_dir
 
+common:bench --config=realise
 common:bench -c opt
 common:bench --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=line-tables-only
 common:bench --@rules_rust//rust/settings:extra_rustc_flag=-Cstrip=none
