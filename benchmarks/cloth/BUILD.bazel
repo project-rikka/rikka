@@ -1,0 +1,17 @@
+load("//benchmarks:defs.bzl", "bench_binary")
+
+bench_binary(
+    name = "lab",
+    srcs = glob(["benches/**/*.rs"]),
+    crate_root = "benches/lab.rs",
+    deps = [
+        "//crates/graphics/rikka-gpu",
+        "//crates/graphics/rikka-png",
+        "//crates/model/rikka-humanoid",
+        "//crates/model/rikka-mmd",
+        "//crates/model/rikka-model-core",
+        "//crates/physics/rikka-physics-cloth",
+        "//crates/physics/rikka-physics-tailor",
+        "@crates//:glam",
+    ],
+)

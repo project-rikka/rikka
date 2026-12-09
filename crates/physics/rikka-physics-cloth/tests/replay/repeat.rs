@@ -10,8 +10,6 @@ fn windy() -> Style {
         drag: 1.0,
         lift: 0.4,
         restore: Curve::linear(0.2, 0.02),
-        limit: Curve::linear(0.3, 1.2),
-        limit_stiffness: 0.5,
         pull: Curve::flat(0.01),
         flutter: Flutter {
             amplitude: 0.005,

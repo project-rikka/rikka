@@ -1,4 +1,4 @@
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 use std::ops::RangeInclusive;
 
 use rikka_physics_tailor::{Curve, Style};
@@ -122,25 +122,23 @@ macro_rules! fields {
 
 fields! {
     Gravity: "gravity", Motion, Number, Plain, 0.0, 2.0, gravity;
-    GravityFalloff: "gravity_falloff", Motion, Number, Plain, 0.0, 1.0, gravity_falloff;
+    Support: "support", Motion, Number, Plain, 0.0, 1.0, support;
     Damping: "damping", Motion, Curve, Plain, 0.0, 0.95, damping;
-    Settling: "settling", Motion, Number, Plain, 0.0, 0.95, settling;
     Drag: "drag", Motion, Number, Plain, 0.0, 1.0, drag;
     Lift: "lift", Motion, Number, Plain, 0.0, 1.0, lift;
     MaxSpeed: "max_speed", Motion, Number, Plain, 0.5, 12.0, max_speed;
-    Attenuation: "attenuation", Motion, Number, Plain, 0.05, 0.95, attenuation;
     Stretch: "stretch", Shape, Number, Plain, 0.0, 1.0, stretch;
     Compression: "compression", Shape, Number, Plain, 0.0, 1.0, compression;
     Bend: "bend", Shape, Number, Plain, 0.0, 1.0, bend;
-    Buckling: "buckling", Shape, Number, Plain, 0.0, 1.0, buckling;
+    Viscosity: "viscosity", Shape, Number, Plain, 0.0, 1.0, viscosity;
     Tether: "tether", Shape, Number, Plain, 1.0, 1.1, tether;
     Restore: "restore", Return, Curve, Plain, 0.0, 0.3, restore;
-    Limit: "limit", Return, Curve, Radians, 0.0, PI, limit;
-    LimitStiffness: "limit_stiffness", Return, Number, Plain, 0.0, 1.0, limit_stiffness;
     Pull: "pull", Return, Curve, Plain, 0.0, 0.1, pull;
+    Give: "give", Return, Number, Plain, 0.005, 0.3, give;
     MaxDistance: "max_distance", Return, Curve, Plain, 0.0, 3.0, max_distance;
     Backstop: "backstop", Return, Optional, Plain, 0.0, 0.05, backstop;
     Carried: "carried", Inertia, Number, Plain, -1.0, 1.0, inertia.carried;
+    CarriedRise: "carried_rise", Inertia, Number, Plain, -1.0, 1.0, inertia.carried_rise;
     CarriedTurn: "carried_turn", Inertia, Number, Plain, -1.0, 1.0, inertia.carried_turn;
     DepthCarried: "depth_carried", Inertia, Number, Plain, 0.0, 1.0, inertia.depth_carried;
     Centrifugal: "centrifugal", Inertia, Number, Plain, 0.0, 2.0, inertia.centrifugal;

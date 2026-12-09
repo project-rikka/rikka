@@ -35,11 +35,11 @@ void main(uint3 thread : SV_DispatchThreadID) {
     if (i >= pc.count) {
         return;
     }
-    float4 trait_a = pc.traits[4u * i];
+    float4 trait_a = pc.traits[TRAIT_VECS * i];
     if (trait_a.x == 0.0) {
         return;
     }
-    float inverse_mass = pc.traits[4u * i + 2u].w;
+    float inverse_mass = pc.traits[TRAIT_VECS * i + 2u].w;
     float3 momentum = float3(0.0);
     uint to = pc.starts[i + 1u];
     for (uint at = pc.starts[i]; at < to; ++at) {

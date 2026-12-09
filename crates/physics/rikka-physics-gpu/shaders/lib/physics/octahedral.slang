@@ -1,7 +1,9 @@
+[ForceInline]
 float2 oct_wrap(float2 v) {
     return (1.0 - abs(v.yx)) * float2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0);
 }
 
+[ForceInline]
 float2 octahedral(float3 n) {
     float sum = abs(n.x) + abs(n.y) + abs(n.z);
     if (!(sum > 1.0e-20)) {
@@ -11,10 +13,12 @@ float2 octahedral(float3 n) {
     return p.z >= 0.0 ? p.xy : oct_wrap(p.xy);
 }
 
+[ForceInline]
 uint pack_direction(float3 n) {
     return packSnorm2x16(octahedral(n));
 }
 
+[ForceInline]
 float3 unpack_direction(uint packed) {
     float2 e = unpackSnorm2x16ToFloat(packed);
     float3 n = float3(e, 1.0 - abs(e.x) - abs(e.y));

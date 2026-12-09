@@ -1,7 +1,6 @@
 import cloth.solve;
-import cloth.solve.positions;
 
-export struct Positions : IPositions = CachedPositions<2560>;
+export struct Positions : IPositions = CachedPositions<1024>;
 
 [shader("compute")]
 [numthreads(256, 1, 1)]

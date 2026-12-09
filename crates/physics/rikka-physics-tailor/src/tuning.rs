@@ -1,5 +1,3 @@
-use std::f32::consts::PI;
-
 use serde::{Deserialize, Serialize};
 
 use crate::style::{Curve, Style};
@@ -8,18 +6,13 @@ const SWAY_FREEDOM: f32 = 3.0;
 const SWAY_REACH: f32 = 1.6;
 const SWAY_SPEED: f32 = 1.5;
 const MAX_DAMPING: f32 = 0.95;
-const MAX_SETTLING: f32 = 0.3;
-const MIN_ATTENUATION_SCALE: f32 = 0.5;
+const CALM_VISCOSITY: f32 = 1.0;
+const LIVELY_VISCOSITY_SCALE: f32 = 0.5;
 const MAX_INERTIA_SCALE: f32 = 2.0;
 const EXAGGERATED_SPIN: f32 = 1.0;
 const RESPONSE_LIMITS: f32 = 4.0;
 const MIN_SMOOTHING: f32 = 0.8;
 const WEIGHT_RANGE: f32 = 2.0;
-const MAX_BUCKLING: f32 = 0.95;
-const STIFF_BUCKLING_SCALE: f32 = 0.4;
-const LOOSE_EXTENT_SCALE: f32 = 0.8;
-const MIN_EXTENT: f32 = 0.5;
-const STIFF_EXTENT: f32 = 0.85;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClothTuning {
@@ -85,38 +78,24 @@ fn sway(style: &mut Style, amount: f32) {
     let reach = SWAY_REACH.powf(amount);
     style.restore = scaled(&style.restore, 1.0 / freedom, 0.0, 1.0);
     style.pull = scaled(&style.pull, 1.0 / freedom, 0.0, 1.0);
-    style.limit_stiffness = (style.limit_stiffness / reach).clamp(0.0, 1.0);
     style.max_distance = scaled(&style.max_distance, reach, 0.0, f32::MAX);
-    style.limit = scaled(&style.limit, reach, 0.0, PI);
+    style.give *= freedom;
     style.max_speed *= SWAY_SPEED.powf(amount);
     style.bend = (style.bend / reach).clamp(0.0, 1.0);
     style.compression = (style.compression / freedom).clamp(0.0, 1.0);
     if amount > 0.0 {
-        style.buckling = lerp(style.buckling, style.buckling.max(MAX_BUCKLING), amount);
-        if style.extent > 0.0 {
-            style.extent = lerp(
-                style.extent,
-                (style.extent * LOOSE_EXTENT_SCALE).max(MIN_EXTENT),
-                amount,
-            );
-        }
         style.damping = scaled(&style.damping, 1.0 / freedom, 0.0, MAX_DAMPING);
-        style.attenuation = lerp(
-            style.attenuation,
-            style.attenuation * MIN_ATTENUATION_SCALE,
+        style.viscosity = lerp(
+            style.viscosity,
+            style.viscosity * LIVELY_VISCOSITY_SCALE,
             amount,
         );
-        style.settling = lerp(style.settling, 0.0, amount);
     } else {
-        style.buckling = lerp(
-            style.buckling,
-            style.buckling * STIFF_BUCKLING_SCALE,
+        style.viscosity = lerp(
+            style.viscosity,
+            style.viscosity.max(CALM_VISCOSITY),
             -amount,
         );
-        if style.extent > 0.0 {
-            style.extent = lerp(style.extent, style.extent.max(STIFF_EXTENT), -amount);
-        }
-        style.settling = lerp(style.settling, style.settling.max(MAX_SETTLING), -amount);
     }
 }
 
@@ -124,6 +103,7 @@ fn respond(style: &mut Style, amount: f32) {
     let limits = RESPONSE_LIMITS.powf(amount);
     let inertia = &mut style.inertia;
     inertia.carried = 1.0 - scaled_share(1.0 - inertia.carried.clamp(-1.0, 1.0), amount);
+    inertia.carried_rise = 1.0 - scaled_share(1.0 - inertia.carried_rise.clamp(-1.0, 1.0), amount);
     inertia.carried_turn = 1.0 - scaled_share(1.0 - inertia.carried_turn.clamp(-1.0, 1.0), amount);
     inertia.depth_carried = lerp_signed(inertia.depth_carried, amount, 1.0, 0.0);
     inertia.centrifugal = lerp_signed(

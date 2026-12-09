@@ -165,7 +165,8 @@ impl Cloth {
             for figure in figures {
                 pass = pass
                     .reads_through(&figure.posed)
-                    .reads_through(&figure.statics);
+                    .reads_through(&figure.statics)
+                    .reads_through(&figure.frame);
             }
             pass.run(batch);
         }
@@ -196,21 +197,6 @@ impl Cloth {
             pass.run(batch);
         }
         self.tap(batch, "probe", Some(epoch), figures);
-        for (index, figure) in figures.iter().enumerate() {
-            Pass::direct(
-                &self.kernels.wraps,
-                figure.topology.triangles.len() as u32,
-                NARROW_WIDTH,
-            )
-            .read_at(&self.jobs, base)
-            .uint(plan.probes + index as u32)
-            .reads_through(&figure.contacts)
-            .reads_through(&figure.statics)
-            .reads_through(&figure.posed)
-            .writes_through(&figure.scratch)
-            .run(batch);
-        }
-        self.tap(batch, "wraps", Some(epoch), figures);
     }
 
     fn solve(

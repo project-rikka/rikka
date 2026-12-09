@@ -117,6 +117,7 @@ pub(crate) fn curtain(columns: u32, rows: u32, spacing: f32, top: f32) -> Curtai
                 relief_height: 0.0,
                 relief_depth: 0.0,
                 spread: 1.0,
+                support: Vec3::ZERO,
             })
         })
         .collect();
@@ -143,6 +144,7 @@ pub(crate) fn curtain(columns: u32, rows: u32, spacing: f32, top: f32) -> Curtai
         preset: Preset::Skirt,
         style: Preset::Skirt.style(),
         layer: 0,
+        outside: Vec::new(),
         particles,
         edges,
         bends: hinges(&triangles, &rest),
@@ -166,6 +168,7 @@ pub(crate) fn curtain(columns: u32, rows: u32, spacing: f32, top: f32) -> Curtai
     let model = Arc::new(builder.finish().expect("a curtain"));
     let asset = ClothAsset {
         rest_worlds: model.world_transforms(),
+        limbs: Vec::new(),
         pieces: vec![piece],
         body: Body::default(),
     };

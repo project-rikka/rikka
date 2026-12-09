@@ -34,7 +34,7 @@ pub(crate) fn asset(asset: &ClothAsset) -> Result<(), ClothAssetError> {
         return Err(ClothAssetError::ColliderNode);
     }
     let body_vertices = asset.body.vertices.len();
-    if let Some(at) = asset.body.triangles.iter().position(|corners| {
+    if let Some(at) = asset.body.surfaces().position(|corners| {
         corners
             .iter()
             .any(|&corner| corner as usize >= body_vertices)
@@ -225,18 +225,17 @@ fn weights(joints: &[NodeId; 4], weights: &[f32; 4], node: impl Fn(NodeId) -> bo
 pub(crate) fn style(style: &Style) -> Result<()> {
     let scalars = [
         style.gravity,
-        style.gravity_falloff,
-        style.settling,
+        style.support,
+        style.give,
+        style.viscosity,
         style.drag,
         style.lift,
         style.stretch,
         style.compression,
         style.bend,
-        style.buckling,
-        style.limit_stiffness,
         style.tether,
-        style.extent,
         style.inertia.carried,
+        style.inertia.carried_rise,
         style.inertia.carried_turn,
         style.inertia.depth_carried,
         style.inertia.centrifugal,
@@ -244,7 +243,6 @@ pub(crate) fn style(style: &Style) -> Result<()> {
         style.inertia.turn_limit,
         style.inertia.smoothing,
         style.max_speed,
-        style.attenuation,
         style.friction,
         style.thickness,
         style.flutter.amplitude,
@@ -254,7 +252,6 @@ pub(crate) fn style(style: &Style) -> Result<()> {
     let curves = [
         &style.damping,
         &style.restore,
-        &style.limit,
         &style.pull,
         &style.max_distance,
     ];

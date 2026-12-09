@@ -15,8 +15,8 @@ use crate::grab::{GrabState, MAX_GRABBED};
 use crate::inputs::{Joint, Posture};
 use crate::launch::Extent;
 use crate::layout::{
-    CONTACT_WORDS, ColliderRecord, GEOMETRY_VECS, NEAREST_WORDS, PieceRecord, Sections, Topology,
-    WRAP_WORDS, bake,
+    AIM_VECS, BEND_CORNERS, CONTACT_WORDS, ColliderRecord, GEOMETRY_VECS, GOAL_VECS, NEAREST_WORDS,
+    PLANE_VECS, PieceRecord, Sections, TARGET_VECS, Topology, bake,
 };
 
 pub(crate) const VEC4: u64 = 16;
@@ -33,10 +33,17 @@ pub(crate) struct Scratch {
     pub(crate) preds: u64,
     pub(crate) geometry: u64,
     pub(crate) targets: u64,
-    pub(crate) slots: u64,
-    pub(crate) selfs: u64,
-    pub(crate) wraps: u64,
+    pub(crate) planes: u64,
+    pub(crate) goals: u64,
+    pub(crate) aims: u64,
     pub(crate) nearest: u64,
+    pub(crate) size: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct State {
+    pub(crate) velocities: u64,
+    pub(crate) turns: u64,
     pub(crate) size: u64,
 }
 
@@ -77,6 +84,7 @@ pub(crate) struct Figure {
     pub(crate) sections: Sections,
     pub(crate) statics: ComputeBuffer,
     pub(crate) state: ComputeBuffer,
+    pub(crate) state_layout: State,
     pub(crate) contacts: ComputeBuffer,
     pub(crate) normals: ComputeBuffer,
     pub(crate) scratch: ComputeBuffer,
@@ -113,22 +121,18 @@ impl Figure {
             particles: count,
             triangles: topology.triangles.len() as u64,
             body_vertices: body,
-            body_triangles: asset.body.triangles.len() as u64,
+            body_triangles: asset.body.surfaces().count() as u64,
             binds: topology.binds.len() as u64,
             boundaries: u64::from(boundaries),
         }
         .launchable(compute.widest_launch())?;
         let (bytes, sections) = bake(&topology, &asset, &styles);
         let statics = compute.buffer(bytes.len() as u64)?;
-        let state = compute.buffer(3 * count * VEC4)?;
+        let state_layout = state(count, topology.bends.len() as u64);
+        let state = compute.buffer(state_layout.size)?;
         let contacts = compute.buffer((count * CONTACT_WORDS * WORD).max(VEC4))?;
         let normals = compute.buffer(count * VEC4)?;
-        let scratch_layout = scratch(
-            count,
-            topology.triangles.len() as u64,
-            u64::from(topology.bases.total),
-            u64::from(boundaries),
-        );
+        let scratch_layout = scratch(count, topology.bends.len() as u64, u64::from(boundaries));
         let scratch = compute.buffer(scratch_layout.size)?;
         let posed_layout = posed(count, body, u64::from(boundaries));
         let posed = compute.buffer(posed_layout.size)?;
@@ -174,6 +178,7 @@ impl Figure {
             sections,
             statics,
             state,
+            state_layout,
             contacts,
             normals,
             scratch,
@@ -214,11 +219,7 @@ impl Figure {
     }
 
     pub(crate) fn velocities(&self) -> u64 {
-        u64::from(self.count()) * VEC4
-    }
-
-    pub(crate) fn drift(&self) -> u64 {
-        2 * u64::from(self.count()) * VEC4
+        self.state_layout.velocities
     }
 
     pub(crate) fn body_vertices(&self) -> u32 {
@@ -226,7 +227,7 @@ impl Figure {
     }
 
     pub(crate) fn body_triangles(&self) -> u32 {
-        self.asset.body.triangles.len() as u32
+        self.asset.body.surfaces().count() as u32
     }
 
     pub(crate) fn body_at(&self, boundary: u32) -> u64 {
@@ -240,7 +241,7 @@ impl Figure {
     pub(crate) fn targets_at(&self, boundary: u32) -> u64 {
         self.scratch.address()
             + self.scratch_layout.targets
-            + u64::from(boundary) * u64::from(self.count()) * VEC4
+            + u64::from(boundary) * u64::from(self.count()) * TARGET_VECS * VEC4
     }
 
     pub(crate) fn colliders_offset(&self, boundary: u32) -> u64 {
@@ -296,16 +297,26 @@ impl BufferCarver {
     }
 }
 
-fn scratch(count: u64, triangles: u64, slots: u64, boundaries: u64) -> Scratch {
+fn state(count: u64, bends: u64) -> State {
+    let velocities = count * VEC4;
+    let turns = 2 * count * VEC4;
+    State {
+        velocities,
+        turns,
+        size: (turns + bends * VEC4).max(VEC4),
+    }
+}
+
+fn scratch(count: u64, bends: u64, boundaries: u64) -> Scratch {
     let mut carver = BufferCarver::default();
     Scratch {
         starts: carver.take(count * VEC4),
         preds: carver.take(count * VEC4),
         geometry: carver.take(count * GEOMETRY_VECS * VEC4),
-        targets: carver.take(boundaries * count * VEC4),
-        slots: carver.take(slots * VEC4),
-        selfs: carver.take(count * VEC4),
-        wraps: carver.take(triangles * WRAP_WORDS * WORD),
+        targets: carver.take(boundaries * count * TARGET_VECS * VEC4),
+        planes: carver.take(count * PLANE_VECS * VEC4),
+        goals: carver.take(u64::from(BEND_CORNERS) * bends * GOAL_VECS * VEC4),
+        aims: carver.take(count * AIM_VECS * VEC4),
         nearest: carver.take(count * NEAREST_WORDS * WORD),
         size: carver.size,
     }

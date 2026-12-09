@@ -42,6 +42,7 @@ impl Cloth {
     fn base_job(&self, figure: &Figure, step_plan: &StepPlan, context: &Context<'_>) -> JobRecord {
         let sections = figure.sections;
         let scratch = figure.scratch_layout;
+        let state = figure.state_layout;
         let posed = figure.posed_layout;
         let epoch = context.epoch;
         let epochs = self.settings.effort.epochs;
@@ -51,19 +52,23 @@ impl Cloth {
         let environment = context.environment;
         JobRecord {
             positions: figure.state.address(),
-            velocities: figure.state.address() + figure.velocities(),
-            drift: figure.state.address() + figure.drift(),
+            velocities: figure.state.address() + state.velocities,
+            turns: figure.state.address() + state.turns,
             starts: figure.scratch_at(scratch.starts),
             preds: figure.scratch_at(scratch.preds),
+            planes: figure.scratch_at(scratch.planes),
+            goals: figure.scratch_at(scratch.goals),
+            aims: figure.scratch_at(scratch.aims),
             epoch_start: figure.posed_at(posed.epoch_start),
             targets_from: figure.targets_at(epoch),
             targets_to: figure.targets_at(epoch + 1),
             rest: figure.statics_at(sections.rest),
             traits: figure.statics_at(sections.traits),
-            edges: figure.statics_at(sections.edges),
+            trait_vecs: figure.statics_at(sections.traits),
+            offsets: figure.statics_at(sections.offsets),
+            links: figure.statics_at(sections.links),
             bends: figure.statics_at(sections.bends),
-            shapes: figure.statics_at(sections.shapes),
-            tether_starts: figure.statics_at(sections.tether_starts),
+            child_items: figure.statics_at(sections.child_items),
             tethers: figure.statics_at(sections.tethers),
             plan: figure.statics_at(sections.plan),
             triangles: figure.statics_at(sections.triangles),
@@ -71,18 +76,15 @@ impl Cloth {
             incident: figure.statics_at(sections.incident),
             normals: figure.normals.address(),
             pieces: figure.frame.address() + figure.frame_layout.pieces,
+            piece_vecs: figure.frame.address() + figure.frame_layout.pieces,
             stats: self.stats.address(),
-            slots: figure.scratch_at(scratch.slots),
-            gather_starts: figure.statics_at(sections.gather_starts),
-            wrap_dests: figure.statics_at(sections.wrap_dests),
             geometry: figure.scratch_at(scratch.geometry),
             contacts: figure.contacts.address(),
-            wraps: figure.scratch_at(scratch.wraps),
-            selfs: figure.scratch_at(scratch.selfs),
             figures: context.table,
             body_from: figure.body_at(epoch),
             body_to: figure.body_at(epoch + 1),
             body_triangles: figure.statics_at(sections.body_triangles),
+            body_rest: figure.statics_at(sections.body_rest),
             colliders_from: figure.colliders_at(epoch),
             colliders_to: figure.colliders_at(epoch + 1),
             planes_from: figure.planes_at(epoch),
@@ -96,10 +98,16 @@ impl Cloth {
             grabbed: figure.grabbed(),
             grabs_from: figure.grabs_at(epoch),
             grabs_to: figure.grabs_at(epoch + 1),
+            followers: figure.statics_at(sections.followers),
             range: [0, figure.count(), 0, figure.topology.triangles.len() as u32],
             colours: [0; 4],
-            items_range: [0; 4],
-            shapes_figure: [0, 0, context.index, figure.colliders.len() as u32],
+            bends_range: [0; 4],
+            figure: [
+                context.index,
+                figure.colliders.len() as u32,
+                self.settings.effort.iterations,
+                u32::from(step_plan.settling),
+            ],
             steps: [
                 epoch * per_epoch,
                 per_epoch,
@@ -124,12 +132,6 @@ impl Cloth {
             ],
             gravity: self.settings.gravity.extend(0.0).to_array(),
             wind: environment.wind.extend(environment.turbulence).to_array(),
-            rest_terms: [
-                step_plan.still_damping,
-                step_plan.activity,
-                step_plan.stiffening,
-                step_plan.freeze,
-            ],
         }
     }
 
@@ -156,18 +158,12 @@ impl Cloth {
                 group.triangles.first,
                 group.triangles.count,
             ],
-            colours: [
-                group.plan,
-                group.structural_colours,
-                group.stretch_colours,
-                group.inner_end,
-            ],
-            items_range: [group.bends.first, group.bends.count, 0, 0],
-            shapes_figure: [
-                group.shapes.first,
-                group.shapes.count,
-                context.index,
-                figure.colliders.len() as u32,
+            colours: [group.plan, group.colours, group.inner_end, 0],
+            bends_range: [
+                group.bends.first,
+                group.bends.count,
+                group.followers.first,
+                group.followers.count,
             ],
             ..self.base_job(figure, step_plan, context)
         }

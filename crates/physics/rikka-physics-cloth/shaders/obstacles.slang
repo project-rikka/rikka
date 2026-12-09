@@ -86,6 +86,9 @@ void main(uint3 thread : SV_DispatchThreadID) {
     }
     uint t = at - body_triangles;
     uint4 corners = f.triangles[t];
+    if (f.pieces[PIECE_VECS * corners.w + PIECE_CONTACT].x < 0.5) {
+        return;
+    }
     float3 a0 = f.epoch_start[corners.x].xyz;
     float3 b0 = f.epoch_start[corners.y].xyz;
     float3 c0 = f.epoch_start[corners.z].xyz;

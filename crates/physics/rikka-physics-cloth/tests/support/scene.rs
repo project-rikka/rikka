@@ -11,25 +11,23 @@ use rikka_physics_tailor::{
 pub(crate) fn style() -> Style {
     Style {
         gravity: 1.0,
-        gravity_falloff: 0.0,
+        support: 0.0,
+        give: 0.05,
         damping: Curve::flat(0.02),
-        settling: 0.0,
         drag: 0.0,
         lift: 0.0,
         stretch: 1.0,
         compression: 0.6,
         bend: 0.4,
-        buckling: 0.5,
+        viscosity: 0.5,
         restore: Curve::flat(0.0),
-        limit: Curve::flat(0.0),
-        limit_stiffness: 0.0,
         pull: Curve::flat(0.0),
         max_distance: Curve::flat(1.0),
         backstop: None,
         tether: 1.0,
-        extent: 0.0,
         inertia: Inertia {
             carried: 0.0,
+            carried_rise: 0.0,
             carried_turn: 0.0,
             depth_carried: 0.0,
             centrifugal: 0.0,
@@ -38,7 +36,6 @@ pub(crate) fn style() -> Style {
             smoothing: 0.0,
         },
         max_speed: 20.0,
-        attenuation: 0.3,
         friction: 0.0,
         thickness: 0.002,
         self_collision: false,
@@ -136,6 +133,7 @@ pub(crate) fn sheet_asset(
                 relief_height: 0.0,
                 relief_depth: 0.0,
                 spread: 1.0,
+                support: Vec3::ZERO,
             })
         })
         .collect();
@@ -165,6 +163,7 @@ pub(crate) fn sheet_asset(
         },
         style: style(),
         layer: 0,
+        outside: Vec::new(),
         particles,
         edges,
         bends,
@@ -184,6 +183,7 @@ pub(crate) fn sheet_asset(
     let model = Arc::new(builder.finish().expect("a sheet model"));
     let asset = ClothAsset {
         rest_worlds: model.world_transforms(),
+        limbs: Vec::new(),
         pieces: vec![piece],
         body: Body::default(),
     };

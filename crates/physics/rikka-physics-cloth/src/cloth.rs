@@ -171,6 +171,11 @@ impl Cloth {
         self.settings.rate
     }
 
+    pub fn set_profiling(&mut self, profiling: bool) {
+        self.profiling = profiling;
+        self.timing = None;
+    }
+
     pub fn profile(&mut self) -> Result<Vec<Span>> {
         match self.timing.take() {
             Some(timing) => Ok(timing.wait()?),

@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use glam::Vec3;
-use rikka_model_core::{INFLUENCES, NodeId};
+use rikka_model_core::{Bounds, INFLUENCES, NodeId};
 use rustc_hash::FxHashMap;
 
 use crate::asset::{Anchor, Bend, BindTarget, Edge, EdgeKind, Particle, Piece, PieceKind, Tether};
@@ -17,6 +17,7 @@ use crate::style::Style;
 const DENSITY: f32 = 0.25;
 const LIGHTEST: f32 = 1e-5;
 const TOP_RING: f32 = 0.01;
+const SEAM_SHARE: f32 = 0.1;
 const ISLANDS: usize = 4;
 const FAR: f32 = 1.0;
 const SEAM_REACH: f32 = 0.02;
@@ -52,7 +53,7 @@ pub(crate) fn build_constraints(
         edges.sort_unstable_by_key(|edge| edge.ends);
         graph = structure(&proxy, &edges);
     }
-    pin_loose_parts(&graph, &proxy.positions, &mut proxy.pinned);
+    pin_seams(&graph, &proxy.positions, &mut proxy.pinned, piece.kind);
     let reached = graph.reach(
         (0..proxy.len() as u32).filter(|particle| proxy.pinned[*particle as usize]),
         f32::INFINITY,
@@ -139,6 +140,7 @@ pub(crate) fn build_constraints(
                 relief_height: drawn.relief_height[index],
                 relief_depth: drawn.relief_depth[index],
                 spread: proxy.spread[index],
+                support: Vec3::ZERO,
             }
         })
         .collect();
@@ -326,17 +328,55 @@ fn seams(proxy: &Proxy, graph: &Graph) -> Vec<Edge> {
     }
 }
 
-pub(crate) fn pin_loose_parts(graph: &Graph, positions: &[Vec3], pinned: &mut [bool]) {
+pub(crate) fn pin_seams(graph: &Graph, positions: &[Vec3], pinned: &mut [bool], kind: PieceKind) {
     let (labels, count) = graph.components();
     let anchored = pinned_components(pinned, &labels, count);
     let mut top = vec![f32::MIN; count];
     for (label, position) in labels.iter().zip(positions) {
         top[*label as usize] = top[*label as usize].max(position.y);
     }
-    for ((label, position), pinned) in labels.iter().zip(positions).zip(pinned) {
+    for ((label, position), pinned) in labels.iter().zip(positions).zip(pinned.iter_mut()) {
         if !anchored[*label as usize] && position.y >= top[*label as usize] - TOP_RING {
             *pinned = true;
         }
+    }
+    if kind == PieceKind::Sheet {
+        widen_seams(graph, positions, pinned, &labels, count);
+    }
+}
+
+fn widen_seams(
+    graph: &Graph,
+    positions: &[Vec3],
+    pinned: &mut [bool],
+    labels: &[u32],
+    count: usize,
+) {
+    let sewn: Vec<u32> = (0..positions.len() as u32)
+        .filter(|particle| pinned[*particle as usize])
+        .collect();
+    let mut seams = vec![Bounds::EMPTY; count];
+    for particle in &sewn {
+        seams[labels[*particle as usize] as usize].grow(positions[*particle as usize]);
+    }
+    let reached = graph.reach(sewn.iter().copied(), f32::INFINITY);
+    let mut deepest = vec![0.0f32; count];
+    for (label, distance) in labels.iter().zip(&reached.distance) {
+        if distance.is_finite() {
+            deepest[*label as usize] = deepest[*label as usize].max(*distance);
+        }
+    }
+    let seam = |label: u32| SEAM_SHARE * deepest[label as usize];
+    let narrow = |label: u32| seams[label as usize].longest() < seam(label);
+    for particle in &sewn {
+        if narrow(labels[*particle as usize]) {
+            for (beside, _) in graph.neighbours(*particle) {
+                pinned[beside as usize] = true;
+            }
+        }
+    }
+    for ((label, distance), pinned) in labels.iter().zip(&reached.distance).zip(pinned) {
+        *pinned |= narrow(*label) && *distance <= seam(*label);
     }
 }
 

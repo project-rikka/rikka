@@ -2,7 +2,9 @@ use glam::Mat4;
 use rikka_physics_tailor::{BodyShape, ClothAsset};
 
 use crate::inputs::Joint;
-use crate::layout::{ColliderRecord, Topology};
+use crate::layout::{ColliderRecord, Topology, limb_code};
+
+const LIMB_SHIFT: u32 = 8;
 
 const OPPOSED: f32 = -0.95;
 
@@ -12,6 +14,7 @@ pub(crate) struct Fitted {
     rest: Mat4,
     shape: BodyShape,
     inradius: f32,
+    limb: u32,
 }
 
 impl Fitted {
@@ -25,6 +28,7 @@ impl Fitted {
                 rest: asset.rest_worlds[collider.node.index()],
                 inradius: inradius(&collider.shape),
                 shape: collider.shape.clone(),
+                limb: limb_code(asset.limbs.get(collider.node.index()).copied().flatten()),
             })
             .collect()
     }
@@ -67,17 +71,23 @@ fn place_with(
     let mut offset = 0u32;
     for collider in fitted {
         let world = matrix_of(collider.slot) * collider.rest;
+        let (_, rotation, translation) = world.to_scale_rotation_translation();
         match collider.shape.placed(world) {
             BodyShape::Tapered { ends, radii } => colliders.push(ColliderRecord {
                 start: ends[0].extend(radii[0]).to_array(),
                 end: ends[1].extend(radii[1]).to_array(),
-                shape: [0, 0, 0, 0],
+                shape: [collider.limb << LIMB_SHIFT, 0, 0, 0],
             }),
             BodyShape::Hull { planes: placed } => {
                 colliders.push(ColliderRecord {
-                    start: [0.0; 4],
-                    end: [0.0; 4],
-                    shape: [1, offset, placed.len() as u32, collider.inradius.to_bits()],
+                    start: translation.extend(0.0).to_array(),
+                    end: rotation.normalize().to_array(),
+                    shape: [
+                        1 | collider.limb << LIMB_SHIFT,
+                        offset,
+                        placed.len() as u32,
+                        collider.inradius.to_bits(),
+                    ],
                 });
                 offset += placed.len() as u32;
                 planes.extend(
