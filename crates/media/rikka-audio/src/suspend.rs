@@ -2,20 +2,22 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use rikka_audio_mix::Silence;
+
 use crate::backend::{Output, Resume};
 
 const SUSPEND_AFTER: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Default)]
 pub(crate) struct Activity {
-    silent: AtomicBool,
+    silence: Silence,
     resume_requested: AtomicBool,
     suspended: AtomicBool,
 }
 
 impl Activity {
-    pub(crate) fn set_silent(&self, silent: bool) {
-        self.silent.store(silent, Ordering::Relaxed);
+    pub(crate) fn silence(&self) -> Silence {
+        self.silence.clone()
     }
 }
 
@@ -85,7 +87,7 @@ impl Suspender {
             return;
         }
         let requested = self.activity.resume_requested.swap(false, Ordering::SeqCst);
-        if requested || !self.activity.silent.load(Ordering::Relaxed) {
+        if requested || !self.activity.silence.is_silent() {
             self.silent_since = None;
             return;
         }

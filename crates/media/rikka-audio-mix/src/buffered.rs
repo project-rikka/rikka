@@ -1,7 +1,10 @@
 use crate::frame::{Frame, interpolate};
+use crate::play_params::PlayParams;
+use crate::time::duration_to_frames;
 use rikka_audio_decode::Sound;
 
-pub(crate) struct BufferedSource {
+#[derive(Debug)]
+pub struct BufferedSource {
     sound: Sound,
     position: f64,
     channels: usize,
@@ -9,8 +12,13 @@ pub(crate) struct BufferedSource {
 }
 
 impl BufferedSource {
-    pub(crate) fn new(sound: Sound, start_frame: u64) -> Self {
+    #[must_use]
+    pub fn new(sound: Sound, params: &PlayParams) -> Self {
         let frames = sound.frames();
+        let rate = sound.sample_rate().max(1);
+        let start_frame = params
+            .start_at
+            .map_or(0, |start| duration_to_frames(start, rate));
         BufferedSource {
             channels: usize::from(sound.channels().max(1)),
             sound,

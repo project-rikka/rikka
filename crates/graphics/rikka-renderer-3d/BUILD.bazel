@@ -35,6 +35,7 @@ rikka_test(
     gpu = True,
     deps = [
         ":rikka-renderer-3d",
+        "//crates/foundation/rikka-test-alloc",
         "//crates/foundation/rikka-types",
         "//crates/graphics/rikka-gpu",
         "//crates/graphics/rikka-renderer",

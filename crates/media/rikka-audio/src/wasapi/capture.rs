@@ -407,21 +407,24 @@ impl DeviceTap {
         let stream = client::open(|| endpoint.client(), device, mode, period, &event)?;
         let capture = unsafe { stream.client.GetService::<IAudioCaptureClient>()? };
         unsafe { stream.client.Start()? };
+        let packet = stream.buffer_frames as usize;
+        let channels = usize::from(device.channels);
         Ok(DeviceTap {
             id: endpoint.id.clone(),
             client: stream.client,
             capture,
             event,
-            channels: usize::from(device.channels),
+            channels,
             convert: FromDevice::new(
                 Layout {
                     rate: device.rate,
                     channels: device.channels,
                 },
                 tuning.target,
+                packet,
             ),
-            silence: Vec::new(),
-            scratch: Vec::new(),
+            silence: Vec::with_capacity(packet * channels),
+            scratch: Vec::with_capacity(packet * channels),
             keep_alive,
             _registration: registration,
         })

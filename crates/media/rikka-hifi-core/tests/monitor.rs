@@ -109,10 +109,10 @@ fn dsd_monitor_decodes_exactly_what_the_output_carries() {
         let monitor = Monitor::new(&plan);
         assert_eq!(Framing::Monitored.frame_bytes(&plan), plan.frame_bytes());
         assert_eq!(monitor.rate(), DsdToPcm::pcm_rate(DSD64), "{format}");
-        let mut decoder = monitor.decoder();
+        let mut decoder = monitor.decoder(2);
         let mut decoded = Vec::new();
         for units in carried.chunks(monitor.unit_bytes() * 3) {
-            decoder.decode(units, &mut decoded);
+            decoder.decode(units, |samples| decoded.extend_from_slice(samples));
         }
         assert_eq!(decoded, reference, "{carriage:?} in {format}");
         let output_frames = carried.len() / plan.frame_bytes();

@@ -11,9 +11,9 @@ use crate::config::EngineConfig;
 use crate::error::{Error, Result};
 use crate::host::{Chores, Shared, THREAD};
 use crate::lost::DeviceLost;
-use crate::mixer::{Mixer, Retired};
 use crate::output::OutputPlan;
 use crate::spawn;
+use rikka_audio_mix::{Mixer, Retired};
 
 use super::graph::Graph;
 use super::output::{self, Output};

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
-pub(crate) fn frames_to_duration(frames: u64, rate: u32) -> Duration {
+#[must_use]
+pub fn frames_to_duration(frames: u64, rate: u32) -> Duration {
     if rate == 0 {
         return Duration::ZERO;
     }

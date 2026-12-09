@@ -6,10 +6,10 @@ use crate::backend::{self, Output, OutputHost};
 use crate::config::EngineConfig;
 use crate::error::Result;
 use crate::lost::DeviceLost;
-use crate::mixer::{Mixer, Retired};
 use crate::output::OutputPlan;
 use crate::suspend::{Activity, OutputWaker, Suspender};
 use crate::watch::Watched;
+use rikka_audio_mix::{Mixer, Retired};
 
 pub(crate) const THREAD: &str = "rikka-audio";
 const RETIRED_SWEEP_INTERVAL: Duration = Duration::from_millis(50);

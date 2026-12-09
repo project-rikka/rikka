@@ -14,5 +14,6 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-resample",
+        "//crates/foundation/rikka-test-alloc",
     ],
 )

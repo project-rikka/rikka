@@ -88,6 +88,25 @@ impl Resampler {
         self.flushed = false;
     }
 
+    pub fn reserve(&mut self, input_frames: usize) {
+        if self.passthrough {
+            return;
+        }
+        let lookahead = self.kernel.lookahead();
+        let settled = COMPACT_THRESHOLD + self.kernel.lookbehind() + lookahead;
+        let pass = input_frames.min(PASS_FRAMES);
+        self.planes.reserve(settled + pass.max(lookahead + 1));
+    }
+
+    #[must_use]
+    pub fn max_output_frames(&self, input_frames: usize) -> usize {
+        if self.passthrough {
+            input_frames
+        } else {
+            self.cursor.advances_across(input_frames)
+        }
+    }
+
     pub fn process(&mut self, input: &[f32], output: &mut Vec<f32>) {
         debug_assert_eq!(input.len() % self.channels, 0);
         debug_assert!(!self.flushed, "input after a flush needs a reset first");

@@ -3,10 +3,9 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize,
 use std::time::Duration;
 
 use crate::atomic::AtomicF64;
-use crate::error::{Result, Role};
-use crate::frame::{Frame, MAX_CHANNELS, check_channels, interpolate};
+use crate::error::{Error, Result};
+use crate::frame::{Frame, MAX_CHANNELS, interpolate};
 use crate::play_params::PlayParams;
-use crate::spawn;
 use crate::voice::VoiceShared;
 use rikka_audio_decode::Decoder;
 use rikka_resample::{ResampleQuality, Resampler};
@@ -23,7 +22,7 @@ const STREAM_FLUSHING: u8 = 2;
 const DECODER_THREAD: &str = "rikka-audio-stream";
 
 #[derive(Debug)]
-pub(crate) struct StreamShared {
+pub struct StreamShared {
     state: AtomicU8,
     seek_seconds: AtomicF64,
     seeks: AtomicU64,
@@ -41,7 +40,7 @@ pub(crate) struct StreamShared {
 }
 
 impl StreamShared {
-    pub(crate) fn new(output_rate: u32, duration: Option<Duration>) -> std::io::Result<Self> {
+    pub fn new(output_rate: u32, duration: Option<Duration>) -> std::io::Result<Self> {
         let (producer_bell, producer) = event_fd()?;
         Ok(StreamShared {
             state: AtomicU8::new(STREAM_NORMAL),
@@ -61,13 +60,13 @@ impl StreamShared {
         })
     }
 
-    pub(crate) fn notify_producer(&self) {
+    pub fn notify_producer(&self) {
         if let Err(error) = self.producer_bell.notify() {
             tracing::warn!("failed to wake the audio producer: {error}");
         }
     }
 
-    pub(crate) fn wait_for_producer(&self, timeout: Option<Duration>) {
+    pub fn wait_for_producer(&self, timeout: Option<Duration>) {
         let waited = match timeout {
             Some(timeout) => self.producer.wait_timeout(timeout),
             None => self.producer.wait(),
@@ -78,12 +77,7 @@ impl StreamShared {
         self.producer.drain();
     }
 
-    pub(crate) fn wait_for_room(
-        &self,
-        ring: &Producer<f32>,
-        needed: usize,
-        timeout: Option<Duration>,
-    ) {
+    pub fn wait_for_room(&self, ring: &Producer<f32>, needed: usize, timeout: Option<Duration>) {
         self.room_wanted.store(needed, Ordering::SeqCst);
         fence(Ordering::SeqCst);
         if ring.free() < needed {
@@ -92,7 +86,7 @@ impl StreamShared {
         self.room_wanted.store(0, Ordering::SeqCst);
     }
 
-    pub(crate) fn arm_room(&self, ring: &Producer<f32>, needed: usize) {
+    pub fn arm_room(&self, ring: &Producer<f32>, needed: usize) {
         self.producer.drain();
         self.room_wanted.store(needed, Ordering::SeqCst);
         fence(Ordering::SeqCst);
@@ -101,7 +95,8 @@ impl StreamShared {
         }
     }
 
-    pub(crate) fn producer(&self) -> &EventFd {
+    #[must_use]
+    pub fn producer(&self) -> &EventFd {
         &self.producer
     }
 
@@ -119,21 +114,21 @@ impl StreamShared {
         }
     }
 
-    pub(crate) fn request_seek(&self, seconds: f64) {
+    pub fn request_seek(&self, seconds: f64) {
         self.seek_seconds.set(seconds.max(0.0));
         self.seeks.fetch_add(1, Ordering::AcqRel);
         self.state.store(STREAM_SEEK_REQUESTED, Ordering::Release);
         self.notify_producer();
     }
 
-    pub(crate) fn request_flush(&self) {
+    pub fn request_flush(&self) {
         self.base_seconds.set(self.position().as_secs_f64());
         self.flushes.fetch_add(1, Ordering::AcqRel);
         self.state.store(STREAM_FLUSHING, Ordering::Release);
         self.notify_producer();
     }
 
-    pub(crate) fn end(&self) {
+    pub fn end(&self) {
         self.ended.store(true, Ordering::Release);
     }
 
@@ -146,14 +141,17 @@ impl StreamShared {
         self.closed.load(Ordering::Acquire)
     }
 
-    pub(crate) fn flushes(&self) -> u64 {
+    #[must_use]
+    pub fn flushes(&self) -> u64 {
         self.flushes.load(Ordering::Acquire)
     }
 
-    pub(crate) fn is_flushing(&self) -> bool {
+    #[must_use]
+    pub fn is_flushing(&self) -> bool {
         self.state.load(Ordering::Acquire) == STREAM_FLUSHING
     }
-    pub(crate) fn position(&self) -> Duration {
+    #[must_use]
+    pub fn position(&self) -> Duration {
         if self.output_rate == 0 {
             return Duration::ZERO;
         }
@@ -168,11 +166,13 @@ impl StreamShared {
         Duration::from_secs_f64(seconds.max(0.0))
     }
 
-    pub(crate) fn underruns(&self) -> u32 {
+    #[must_use]
+    pub fn underruns(&self) -> u32 {
         self.underruns.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn duration(&self) -> Option<Duration> {
+    #[must_use]
+    pub fn duration(&self) -> Option<Duration> {
         self.duration
     }
 }
@@ -185,7 +185,7 @@ impl Stop for Closing {
     }
 }
 
-pub(crate) struct StreamSource {
+pub struct StreamSource {
     _decoding: Option<Worker<Closing>>,
     ring: Consumer<f32>,
     shared: Arc<StreamShared>,
@@ -198,7 +198,7 @@ pub(crate) struct StreamSource {
 }
 
 impl StreamSource {
-    pub(crate) fn open(
+    pub fn open(
         mut decoder: Decoder,
         params: &PlayParams,
         voice: Arc<VoiceShared>,
@@ -206,7 +206,6 @@ impl StreamSource {
         resampler: ResampleQuality,
     ) -> Result<StreamSource> {
         let info = *decoder.info();
-        check_channels(info.channels, Role::Source)?;
 
         let initial_seconds = match params.start_at {
             Some(position) if !position.is_zero() => decoder.seek(position)?.as_secs_f64(),
@@ -224,7 +223,7 @@ impl StreamSource {
         let source_rate = info.sample_rate;
         let worker_shared = shared.clone();
         let decoding = Worker::spawn(DECODER_THREAD, Closing(shared.clone()), move || {
-            Ok(move || {
+            Ok::<_, std::convert::Infallible>(move || {
                 DecoderWorker {
                     resampler: Resampler::with_quality(
                         resampler,
@@ -243,18 +242,18 @@ impl StreamSource {
                 .run();
             })
         })
-        .map_err(spawn::failed(DECODER_THREAD))?;
+        .map_err(|source| Error::Thread {
+            name: DECODER_THREAD,
+            source,
+        })?;
 
         let mut source = StreamSource::fed(consumer, shared, channels as usize);
         source._decoding = Some(decoding);
         Ok(source)
     }
 
-    pub(crate) fn fed(
-        ring: Consumer<f32>,
-        shared: Arc<StreamShared>,
-        channels: usize,
-    ) -> StreamSource {
+    #[must_use]
+    pub fn fed(ring: Consumer<f32>, shared: Arc<StreamShared>, channels: usize) -> StreamSource {
         StreamSource {
             _decoding: None,
             ring,
@@ -267,7 +266,8 @@ impl StreamSource {
             popped_this_block: 0,
         }
     }
-    pub(crate) fn shared(&self) -> &Arc<StreamShared> {
+    #[must_use]
+    pub fn shared(&self) -> &Arc<StreamShared> {
         &self.shared
     }
 
@@ -378,6 +378,15 @@ impl Drop for StreamSource {
     }
 }
 
+impl std::fmt::Debug for StreamSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StreamSource")
+            .field("channels", &self.channels)
+            .field("queued", &self.ring.len())
+            .finish_non_exhaustive()
+    }
+}
+
 struct DecoderWorker {
     decoder: Decoder,
     resampler: Resampler,
@@ -404,13 +413,11 @@ impl DecoderWorker {
     }
 
     fn voice_gone(&self) -> bool {
-        self.shared.is_closed()
-            || self.voice.finished.load(Ordering::Relaxed)
-            || self.voice.stop.load(Ordering::Relaxed)
+        self.shared.is_closed() || self.voice.is_finished() || self.voice.is_stopping()
     }
 
     fn wait_for_drain(&self) {
-        if self.voice.paused.load(Ordering::Relaxed) {
+        if self.voice.is_paused() {
             self.shared.wait_for_producer(None);
             return;
         }
@@ -459,7 +466,7 @@ impl DecoderWorker {
         self.outbox_read = 0;
 
         if self.shared.ended.load(Ordering::Relaxed) {
-            if self.voice.looping.load(Ordering::Relaxed) {
+            if self.voice.is_looping() {
                 self.shared.request_seek(0.0);
             } else {
                 self.shared.wait_for_producer(None);
@@ -472,7 +479,7 @@ impl DecoderWorker {
             Ok(true) => {
                 self.resampler.process(&self.decode_buf, &mut self.outbox);
             }
-            Ok(false) if self.voice.looping.load(Ordering::Relaxed) => {
+            Ok(false) if self.voice.is_looping() => {
                 if let Err(err) = self.decoder.seek(Duration::ZERO) {
                     tracing::warn!("stream loop seek failed: {err}");
                     self.finish_tail();

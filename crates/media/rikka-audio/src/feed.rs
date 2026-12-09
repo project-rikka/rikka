@@ -3,13 +3,11 @@ use std::os::fd::{AsFd, BorrowedFd};
 #[cfg(windows)]
 use std::os::windows::io::{AsHandle, BorrowedHandle};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use crate::error::{Error, Result, Role};
 use crate::frame::check_channels;
-use crate::stream::{StreamShared, StreamSource};
-use crate::voice::VoiceShared;
+use rikka_audio_mix::{StreamShared, StreamSource, VoiceShared};
 use rikka_resample::{ResampleQuality, Resampler};
 use rikka_ring::Producer;
 
@@ -88,7 +86,7 @@ impl AudioFeed {
                 self.catch_up();
                 return Ok(());
             }
-            let paused = self.voice.paused.load(Ordering::Relaxed);
+            let paused = self.voice.is_paused();
             if !self.shared.is_flushing() {
                 let pushed = self.ring.push_slice(&self.outbox[written..]);
                 if pushed > 0 || paused {
@@ -172,7 +170,7 @@ impl AudioFeed {
     }
 
     fn closed(&self) -> bool {
-        self.voice.stop.load(Ordering::Relaxed) || self.voice.finished.load(Ordering::Relaxed)
+        self.voice.is_stopping() || self.voice.is_finished()
     }
 }
 

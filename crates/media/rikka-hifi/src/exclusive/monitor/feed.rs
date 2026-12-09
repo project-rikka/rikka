@@ -31,21 +31,18 @@ impl Shared {
             .store(sequence.wrapping_add(2), Ordering::Release);
     }
 
-    fn playhead(&self) -> Option<Playhead> {
-        loop {
-            let before = self.sequence.load(Ordering::Acquire);
-            if before % 2 == 1 {
-                std::hint::spin_loop();
-                continue;
-            }
-            let playhead = self.running.load(Ordering::Relaxed).then(|| Playhead {
-                position: self.position.load(Ordering::Relaxed),
-                at: self.at.load(Ordering::Relaxed),
-            });
-            fence(Ordering::Acquire);
-            if self.sequence.load(Ordering::Relaxed) == before {
-                return playhead;
-            }
+    fn refresh(&self, playhead: &mut Option<Playhead>) {
+        let before = self.sequence.load(Ordering::Acquire);
+        if before % 2 == 1 {
+            return;
+        }
+        let read = self.running.load(Ordering::Relaxed).then(|| Playhead {
+            position: self.position.load(Ordering::Relaxed),
+            at: self.at.load(Ordering::Relaxed),
+        });
+        fence(Ordering::Acquire);
+        if self.sequence.load(Ordering::Relaxed) == before {
+            *playhead = read;
         }
     }
 }
@@ -61,6 +58,7 @@ pub(super) struct Intake {
     queue: Consumer<u8>,
     unit: usize,
     chunk: Option<Chunk>,
+    playhead: Option<Playhead>,
 }
 
 pub(super) struct Listening(Arc<Shared>);
@@ -105,6 +103,7 @@ pub(super) fn open(unit: usize, frames: usize) -> (Feed, Intake) {
             queue: consumer,
             unit,
             chunk: None,
+            playhead: None,
         },
     )
 }
@@ -136,8 +135,9 @@ impl Feed {
 }
 
 impl Intake {
-    pub(super) fn playhead(&self) -> Option<Playhead> {
-        self.shared.playhead()
+    pub(super) fn playhead(&mut self) -> Option<Playhead> {
+        self.shared.refresh(&mut self.playhead);
+        self.playhead
     }
 
     pub(super) fn listening(&self) -> Listening {

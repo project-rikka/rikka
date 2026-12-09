@@ -1,16 +1,30 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::config::MAX_VOICES;
 use crate::param::Param;
 use crate::ramp::Ramp;
-use crate::suspend::Activity;
 use crate::voice::{Voice, VoiceStatus};
 
+const MAX_VOICES: usize = 64;
 const MAX_BLOCK_FRAMES: usize = 1024;
 
-pub(crate) type Retired = Box<Voice>;
+pub type Retired = Box<Voice>;
 
-pub(crate) struct Mixer {
+#[derive(Clone, Debug, Default)]
+pub struct Silence(Arc<AtomicBool>);
+
+impl Silence {
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    fn set(&self, silent: bool) {
+        self.0.store(silent, Ordering::Relaxed);
+    }
+}
+
+pub struct Mixer {
     voices: Vec<Option<Box<Voice>>>,
     commands: rikka_ring::Consumer<Box<Voice>>,
     retired: rikka_ring::Producer<Retired>,
@@ -19,17 +33,18 @@ pub(crate) struct Mixer {
     channels: usize,
     mix: Vec<f32>,
     sample_rate: u32,
-    activity: Arc<Activity>,
+    silence: Silence,
 }
 
 impl Mixer {
-    pub(crate) fn new(
+    #[must_use]
+    pub fn new(
         sample_rate: u32,
         channels: u16,
         commands: rikka_ring::Consumer<Box<Voice>>,
         retired: rikka_ring::Producer<Retired>,
         master_volume: Param,
-        activity: Arc<Activity>,
+        silence: Silence,
     ) -> Self {
         let block = MAX_BLOCK_FRAMES * channels as usize;
         Mixer {
@@ -41,22 +56,22 @@ impl Mixer {
             channels: usize::from(channels),
             mix: vec![0.0; block],
             sample_rate,
-            activity,
+            silence,
         }
     }
 
-    #[cfg(unix)]
-    pub(crate) fn max_block_samples(&self) -> usize {
+    #[must_use]
+    pub fn max_block_samples(&self) -> usize {
         self.mix.len()
     }
 
-    pub(crate) fn render(&mut self, output: &mut [f32]) {
+    pub fn render(&mut self, output: &mut [f32]) {
         self.drain_commands();
         let chunk_len = MAX_BLOCK_FRAMES * self.channels;
         for chunk in output.chunks_mut(chunk_len) {
             self.render_chunk(chunk);
         }
-        self.activity.set_silent(self.is_silent());
+        self.silence.set(self.is_silent());
     }
 
     fn is_silent(&self) -> bool {
@@ -102,6 +117,15 @@ impl Mixer {
             };
             start_voice(&mut self.voices, voice, reservation);
         }
+    }
+}
+
+impl std::fmt::Debug for Mixer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Mixer")
+            .field("sample_rate", &self.sample_rate)
+            .field("channels", &self.channels)
+            .finish_non_exhaustive()
     }
 }
 

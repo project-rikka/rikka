@@ -91,7 +91,6 @@ struct Following {
     expected: Option<u64>,
     heard: u64,
     units: Vec<u8>,
-    decoded: Vec<f32>,
     samples: Vec<f32>,
     unmatched: bool,
 }
@@ -99,12 +98,10 @@ struct Following {
 impl Following {
     fn new(intake: Intake, monitor: Monitor) -> Following {
         let channels = usize::from(monitor.channels());
-        let mut decoder = monitor.decoder();
-        decoder.reserve(SCRATCH_FRAMES);
         Following {
             intake,
             monitor,
-            decoder,
+            decoder: monitor.decoder(SCRATCH_FRAMES),
             follower: Follower::new(
                 monitor.channels(),
                 monitor.rate(),
@@ -113,7 +110,6 @@ impl Following {
             expected: None,
             heard: 0,
             units: vec![0; SCRATCH_FRAMES * monitor.unit_bytes()],
-            decoded: Vec::with_capacity(SCRATCH_FRAMES * channels),
             samples: vec![0.0; SCRATCH_FRAMES * channels],
             unmatched: false,
         }
@@ -138,9 +134,9 @@ impl Following {
                 } else {
                     requested.min(fitting)
                 };
-                let correction = self.render(due, &mut bytes[..frames * frame]);
+                let (filled, correction) = self.render(due, &mut bytes[..frames * frame]);
                 self.match_rate(stream, correction);
-                frames * frame
+                filled
             }
             None => 0,
         };
@@ -150,21 +146,19 @@ impl Following {
         *chunk.size_mut() = u32::try_from(filled).unwrap_or(u32::MAX);
     }
 
-    fn render(&mut self, due: Option<f64>, area: &mut [u8]) -> f64 {
+    fn render(&mut self, due: Option<f64>, area: &mut [u8]) -> (usize, f64) {
+        let bytes = area.len();
         let (unaligned, samples, _) = unsafe { area.align_to_mut::<f32>() };
         if unaligned.is_empty() {
-            return self.follower.fill(due, samples);
+            return (bytes, self.follower.fill(due, samples));
         }
-        let wanted = area.len() / SAMPLE;
-        if self.samples.len() < wanted {
-            self.samples.resize(wanted, 0.0);
-        }
-        let samples = &mut self.samples[..wanted];
+        let fitting = (area.len() / SAMPLE).min(self.samples.len());
+        let samples = &mut self.samples[..fitting];
         let correction = self.follower.fill(due, samples);
         for (out, sample) in area.as_chunks_mut::<SAMPLE>().0.iter_mut().zip(&*samples) {
             *out = sample.to_ne_bytes();
         }
-        correction
+        (fitting * SAMPLE, correction)
     }
 
     fn receive(&mut self) {
@@ -178,7 +172,6 @@ impl Following {
             expected,
             heard,
             units,
-            decoded,
             ..
         } = self;
         intake.receive(units, |first, bytes| {
@@ -186,15 +179,15 @@ impl Following {
                 decoder.reset();
                 *heard = first.div_ceil(per_frame);
             }
-            decoded.clear();
-            decoder.decode(bytes, decoded);
-            follower.hear(*heard, decoded);
-            *heard += (decoded.len() / channels) as u64;
+            decoder.decode(bytes, |decoded| {
+                follower.hear(*heard, decoded);
+                *heard += (decoded.len() / channels) as u64;
+            });
             *expected = Some(first + (bytes.len() / unit) as u64);
         });
     }
 
-    fn due(&self, stream: &Stream) -> Option<f64> {
+    fn due(&mut self, stream: &Stream) -> Option<f64> {
         let time = stream.time().ok()?;
         let now = u64::try_from(time.now()).ok().filter(|now| *now > 0)?;
         let ahead = time.buffered() * NANOS_PER_SECOND / u64::from(self.monitor.rate().max(1));

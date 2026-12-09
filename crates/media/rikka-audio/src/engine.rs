@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::buffered::BufferedSource;
 use crate::config::{EngineConfig, RESAMPLE_QUALITY};
 use crate::error::{Error, Result, Role};
 use crate::feed::AudioFeed;
@@ -12,15 +11,13 @@ use crate::frame::check_channels;
 use crate::handle::PlaybackHandle;
 use crate::host::{Shared, StreamHost};
 use crate::lost::DeviceLost;
-use crate::mixer::{Mixer, Retired};
 use crate::output::{OutputDevice, OutputPlan};
-use crate::param::Param;
-use crate::play_params::PlayParams;
-use crate::stream::StreamSource;
 use crate::suspend::Activity;
-use crate::time::{duration_to_frames, frames_to_duration};
-use crate::voice::{Voice, VoiceShared, VoiceSource};
 use rikka_audio_decode::{Decoder, Sound};
+use rikka_audio_mix::{
+    BufferedSource, Mixer, Param, PlayParams, Retired, StreamSource, Voice, VoiceShared,
+    VoiceSource, frames_to_duration,
+};
 
 const COMMAND_QUEUE_CAPACITY: usize = 1024;
 const RETIRED_QUEUE_CAPACITY: usize = 4096;
@@ -48,7 +45,7 @@ impl AudioEngine {
         let latency = Arc::new(AtomicU64::new(0));
 
         let volume = master_volume.clone();
-        let heard = Arc::clone(&activity);
+        let silence = activity.silence();
         let mix = move |plan: &OutputPlan| {
             Mixer::new(
                 plan.rate,
@@ -56,7 +53,7 @@ impl AudioEngine {
                 command_rx,
                 retired_tx,
                 volume,
-                heard,
+                silence,
             )
         };
         let (host, plan) = StreamHost::start(
@@ -103,16 +100,8 @@ impl AudioEngine {
     pub fn play_with(&self, sound: &Sound, params: PlayParams) -> Result<PlaybackHandle> {
         check_channels(sound.channels(), Role::Source)?;
         let source_rate = sound.sample_rate().max(1);
-        let to_frame = |duration| duration_to_frames(duration, source_rate);
-        let frames = sound.frames();
-        let start = params.start_at.map_or(0, to_frame);
-
         let shared = Arc::new(VoiceShared::from(&params));
-        shared
-            .position_frames
-            .store(start.min(frames), Ordering::Relaxed);
-
-        let source = BufferedSource::new(sound.clone(), start);
+        let source = BufferedSource::new(sound.clone(), &params);
         self.start_voice(shared.clone(), VoiceSource::Buffered(source), source_rate)?;
 
         Ok(PlaybackHandle {
@@ -139,6 +128,7 @@ impl AudioEngine {
     }
 
     fn stream_decoder(&self, decoder: Decoder, params: PlayParams) -> Result<PlaybackHandle> {
+        check_channels(decoder.info().channels, Role::Source)?;
         let shared = Arc::new(VoiceShared::from(&params));
         let source = StreamSource::open(
             decoder,

@@ -1,8 +1,7 @@
+use rikka_audio_mix::{Mixer, Pan};
 use rikka_resample::Resampler;
 
 use crate::config::RESAMPLE_QUALITY;
-use crate::mixer::Mixer;
-use crate::pan::Pan;
 
 const BLOCK_FRAMES: usize = 256;
 const UNITY: std::ops::Range<f32> = 1.0..1.0;
@@ -29,9 +28,18 @@ impl ToDevice {
         let source_channels = usize::from(source.channels);
         let device_channels = usize::from(device.channels);
         let resampler = (source.rate != device.rate).then(|| {
-            Resampler::with_quality(RESAMPLE_QUALITY, source.rate, device.rate, source.channels)
+            let mut resampler = Resampler::with_quality(
+                RESAMPLE_QUALITY,
+                source.rate,
+                device.rate,
+                source.channels,
+            );
+            resampler.reserve(BLOCK_FRAMES);
+            resampler
         });
-        let stretch = device.rate.div_ceil(source.rate.max(1)) as usize + 1;
+        let produced = resampler
+            .as_ref()
+            .map_or(0, |resampler| resampler.max_output_frames(BLOCK_FRAMES));
         ToDevice {
             resampler,
             pan: (source.channels != device.channels)
@@ -39,7 +47,7 @@ impl ToDevice {
             source_channels,
             device_channels,
             block: vec![0.0; BLOCK_FRAMES * source_channels],
-            pending: Vec::with_capacity((device_frames + BLOCK_FRAMES * stretch) * source_channels),
+            pending: Vec::with_capacity((device_frames + produced) * source_channels),
             taken: 0,
             scratch: vec![0.0; device_frames * device_channels],
         }
@@ -82,14 +90,13 @@ impl ToDevice {
     }
 
     pub(super) fn render_unaligned(&mut self, mixer: &mut Mixer, out: &mut [u8]) {
-        let samples = out.len() / size_of::<f32>();
         let mut scratch = std::mem::take(&mut self.scratch);
-        if scratch.len() < samples {
-            scratch.resize(samples, 0.0);
-        }
-        self.render(mixer, &mut scratch[..samples]);
-        for (bytes, sample) in out.as_chunks_mut::<4>().0.iter_mut().zip(&scratch) {
-            *bytes = sample.to_ne_bytes();
+        for chunk in out.chunks_mut(scratch.len() * size_of::<f32>()) {
+            let block = &mut scratch[..chunk.len() / size_of::<f32>()];
+            self.render(mixer, block);
+            for (bytes, sample) in chunk.as_chunks_mut::<4>().0.iter_mut().zip(&*block) {
+                *bytes = sample.to_ne_bytes();
+            }
         }
         self.scratch = scratch;
     }
@@ -104,16 +111,28 @@ pub(super) struct FromDevice {
 }
 
 impl FromDevice {
-    pub(super) fn new(device: Layout, target: Layout) -> FromDevice {
+    pub(super) fn new(device: Layout, target: Layout, device_frames: usize) -> FromDevice {
+        let target_channels = usize::from(target.channels);
+        let resampler = (device.rate != target.rate).then(|| {
+            let mut resampler = Resampler::with_quality(
+                RESAMPLE_QUALITY,
+                device.rate,
+                target.rate,
+                target.channels,
+            );
+            resampler.reserve(device_frames);
+            resampler
+        });
+        let resampled = resampler
+            .as_ref()
+            .map_or(0, |resampler| resampler.max_output_frames(device_frames));
         FromDevice {
-            resampler: (device.rate != target.rate).then(|| {
-                Resampler::with_quality(RESAMPLE_QUALITY, device.rate, target.rate, target.channels)
-            }),
+            resampler,
             pan: (device.channels != target.channels)
                 .then(|| Pan::new(0.0, device.channels, target.channels)),
-            target_channels: usize::from(target.channels),
-            mapped: Vec::new(),
-            resampled: Vec::new(),
+            target_channels,
+            mapped: Vec::with_capacity(device_frames * target_channels),
+            resampled: Vec::with_capacity(resampled * target_channels),
         }
     }
 

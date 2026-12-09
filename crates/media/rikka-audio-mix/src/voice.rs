@@ -1,31 +1,109 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 
 use crate::atomic::AtomicF32;
 use crate::buffered::BufferedSource;
 use crate::frame::{Frame, MAX_CHANNELS};
 use crate::gains::{BlockGains, Fold};
+use crate::listeners::Listeners;
 use crate::play_params::PlayParams;
 use crate::stream::StreamSource;
-use crate::watch::Listeners;
+use crate::time::{duration_to_frames, frames_to_duration};
 
-pub(crate) const NO_SEEK: u64 = u64::MAX;
+const NO_SEEK: u64 = u64::MAX;
 
-pub(crate) const MIN_SPEED: f32 = 0.01;
-pub(crate) const MAX_SPEED: f32 = 64.0;
+const MIN_SPEED: f32 = 0.01;
+const MAX_SPEED: f32 = 64.0;
 
 #[derive(Debug)]
-pub(crate) struct VoiceShared {
-    pub(crate) volume: AtomicF32,
-    pub(crate) speed: AtomicF32,
-    pub(crate) pan: AtomicF32,
-    pub(crate) looping: AtomicBool,
-    pub(crate) paused: AtomicBool,
-    pub(crate) stop: AtomicBool,
-    pub(crate) finished: AtomicBool,
-    pub(crate) position_frames: AtomicU64,
-    pub(crate) seek_frame: AtomicU64,
-    pub(crate) listeners: Listeners,
+pub struct VoiceShared {
+    volume: AtomicF32,
+    speed: AtomicF32,
+    pan: AtomicF32,
+    looping: AtomicBool,
+    paused: AtomicBool,
+    stop: AtomicBool,
+    finished: AtomicBool,
+    position_frames: AtomicU64,
+    seek_frame: AtomicU64,
+    listeners: Listeners,
+}
+
+impl VoiceShared {
+    pub fn set_volume(&self, volume: f32) {
+        self.volume.set(volume.max(0.0));
+    }
+
+    #[must_use]
+    pub fn volume(&self) -> f32 {
+        self.volume.get()
+    }
+
+    #[must_use]
+    pub fn speed(&self) -> f32 {
+        self.speed.get()
+    }
+
+    pub fn set_pan(&self, pan: f32) {
+        self.pan.set(pan.clamp(-1.0, 1.0));
+    }
+
+    #[must_use]
+    pub fn pan(&self) -> f32 {
+        self.pan.get()
+    }
+
+    pub fn set_looping(&self, looping: bool) {
+        self.looping.store(looping, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn is_looping(&self) -> bool {
+        self.looping.load(Ordering::Relaxed)
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::Relaxed)
+    }
+
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn is_stopping(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.finished.load(Ordering::Relaxed)
+    }
+
+    fn finish(&self) {
+        self.finished.store(true, Ordering::Release);
+    }
+
+    pub fn seek_to(&self, position: Duration, rate: u32) {
+        self.seek_frame
+            .store(duration_to_frames(position, rate), Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn position(&self, rate: u32) -> Duration {
+        frames_to_duration(self.position_frames.load(Ordering::Relaxed), rate)
+    }
+
+    #[must_use]
+    pub fn listeners(&self) -> &Listeners {
+        &self.listeners
+    }
 }
 
 impl From<&PlayParams> for VoiceShared {
@@ -45,7 +123,8 @@ impl From<&PlayParams> for VoiceShared {
     }
 }
 
-pub(crate) enum VoiceSource {
+#[derive(Debug)]
+pub enum VoiceSource {
     Buffered(BufferedSource),
     Stream(Box<StreamSource>),
 }
@@ -59,8 +138,8 @@ impl VoiceSource {
     }
 }
 
-pub(crate) struct Voice {
-    pub(crate) shared: Arc<VoiceShared>,
+pub struct Voice {
+    shared: Arc<VoiceShared>,
     source: VoiceSource,
     source_rate: u32,
     pub(crate) sequence: u64,
@@ -75,13 +154,14 @@ pub(crate) enum VoiceStatus {
 }
 
 impl Voice {
-    pub(crate) fn new(
+    #[must_use]
+    pub fn new(
         shared: Arc<VoiceShared>,
         source: VoiceSource,
         source_rate: u32,
         sequence: u64,
     ) -> Self {
-        Voice {
+        let mut voice = Voice {
             shared,
             source,
             source_rate,
@@ -89,7 +169,9 @@ impl Voice {
             gains: BlockGains::ZERO,
             gains_primed: false,
             idle: false,
-        }
+        };
+        voice.publish_position();
+        voice
     }
 
     pub(crate) fn is_idle(&self) -> bool {
@@ -97,12 +179,11 @@ impl Voice {
     }
 
     pub(crate) fn is_stealable(&self) -> bool {
-        matches!(self.source, VoiceSource::Buffered(_))
-            && !self.shared.looping.load(Ordering::Relaxed)
+        matches!(self.source, VoiceSource::Buffered(_)) && !self.shared.is_looping()
     }
 
     pub(crate) fn mark_finished(&self) {
-        self.shared.finished.store(true, Ordering::Release);
+        self.shared.finish();
     }
 
     pub(crate) fn render(
@@ -113,12 +194,12 @@ impl Voice {
     ) -> VoiceStatus {
         let frames = mix.len() / out_channels;
 
-        let stopping = self.shared.stop.load(Ordering::Relaxed);
-        let paused = self.shared.paused.load(Ordering::Relaxed);
-        let looping = self.shared.looping.load(Ordering::Relaxed);
-        let volume = self.shared.volume.get();
-        let speed = f64::from(self.shared.speed.get());
-        let pan = self.shared.pan.get();
+        let stopping = self.shared.is_stopping();
+        let paused = self.shared.is_paused();
+        let looping = self.shared.is_looping();
+        let volume = self.shared.volume();
+        let speed = f64::from(self.shared.speed());
+        let pan = self.shared.pan();
         let source_channels = self.source.channels();
 
         self.apply_seek();
@@ -216,6 +297,16 @@ impl Voice {
             }
             VoiceSource::Stream(stream) => stream.publish_position(),
         }
+    }
+}
+
+impl std::fmt::Debug for Voice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Voice")
+            .field("source", &self.source)
+            .field("source_rate", &self.source_rate)
+            .field("sequence", &self.sequence)
+            .finish_non_exhaustive()
     }
 }
 
