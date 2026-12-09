@@ -34,6 +34,8 @@ THINLTO_CACHE_POLICY = "cache_size_bytes=24g"
 
 CHUNK = 1 << 20
 
+OWNER_WRITE = 0o200
+
 
 class BuildError(Exception):
     pass
@@ -156,8 +158,9 @@ def mirror_project(work: Work, project: Path) -> None:
         if name.split("/", 1)[0] != PROJECT_CONFIG and name not in wanted:
             path.unlink()
     for name, source in wanted.items():
-        write_changed(installed / name, source.read_bytes())
-        shutil.copymode(source, installed / name)
+        target = installed / name
+        write_changed(target, source.read_bytes())
+        os.chmod(target, source.stat().st_mode | OWNER_WRITE)
     for file in VERSION_FILES:
         source = work.firefox / file
         write_changed(installed / PROJECT_CONFIG / source.name, source.read_bytes())
