@@ -52,7 +52,7 @@ impl Answer {
 
             Reply::TurnFinished(_) => {
                 if self.phase == Phase::Running {
-                    self.rounds.push(Arc::default());
+                    self.fresh_round();
                 }
                 self.phase = Phase::Running;
             }
@@ -149,8 +149,14 @@ impl Answer {
     }
 
     fn begin(&mut self) {
-        self.rounds.push(Arc::default());
+        self.fresh_round();
         self.phase = Phase::Streaming;
+    }
+
+    fn fresh_round(&mut self) {
+        if self.rounds.last().is_some_and(|round| !round.is_empty()) {
+            self.rounds.push(Arc::default());
+        }
     }
 
     fn open(&mut self) -> &mut Round {
