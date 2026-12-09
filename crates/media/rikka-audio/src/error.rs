@@ -69,6 +69,20 @@ pub enum Error {
     FeedStalled,
 }
 
+impl From<rikka_audio_mix::Error> for Error {
+    fn from(error: rikka_audio_mix::Error) -> Error {
+        match error {
+            rikka_audio_mix::Error::Decode(error) => Error::Decode(error),
+            rikka_audio_mix::Error::Io(error) => Error::Io(error),
+            rikka_audio_mix::Error::Thread { name, source } => match source {
+                rikka_worker::Error::Spawn(source) => Error::NoThread { name, source },
+                rikka_worker::Error::Exited => Error::ThreadDied { name },
+                rikka_worker::Error::Startup(never) => match never {},
+            },
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
     Output,

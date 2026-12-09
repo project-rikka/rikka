@@ -18,5 +18,6 @@ rikka_test(
     name = "main",
     deps = [
         ":rikka-hifi-core",
+        "//crates/foundation/rikka-test-alloc",
     ],
 )

@@ -7,8 +7,8 @@ use rikka_worker::{EventFd, EventNotifier, event_fd};
 use windows::Win32::Media::Audio::{IAudioClient, IAudioRenderClient, eRender};
 
 use crate::error::{Error, Result, Role};
-use crate::mixer::Mixer;
 use crate::output::{OutputDevice, OutputPlan};
+use rikka_audio_mix::Mixer;
 
 use super::client::{self, Mode, Stream};
 use super::com::{Apartment, Mta};

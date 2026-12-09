@@ -2,7 +2,7 @@ use rikka_sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 
-use crate::stream::StreamShared;
+use rikka_audio_mix::StreamShared;
 
 #[derive(Debug, Default)]
 pub(crate) struct DeviceLost {

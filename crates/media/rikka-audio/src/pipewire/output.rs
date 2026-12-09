@@ -12,8 +12,8 @@ use rikka_pipewire::{Connection, float_format};
 use crate::config::EngineConfig;
 use crate::error::{Error, Result};
 use crate::lost::DeviceLost;
-use crate::mixer::Mixer;
 use crate::output::{OutputDevice, OutputPlan};
+use rikka_audio_mix::Mixer;
 
 use super::graph::Graph;
 

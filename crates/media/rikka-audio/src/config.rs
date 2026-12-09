@@ -1,7 +1,6 @@
 use rikka_resample::ResampleQuality;
 
 pub(crate) const RESAMPLE_QUALITY: ResampleQuality = ResampleQuality::Balanced;
-pub(crate) const MAX_VOICES: usize = 64;
 const BUFFER_FRAMES: u32 = 512;
 
 #[derive(Debug, Clone, Default)]

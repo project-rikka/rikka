@@ -24,6 +24,12 @@ impl Planes {
         }
     }
 
+    pub(crate) fn reserve(&mut self, frames: usize) {
+        for plane in &mut self.planes {
+            plane.reserve(frames.saturating_sub(plane.len()));
+        }
+    }
+
     pub(crate) fn push_interleaved(&mut self, samples: &[f32]) {
         let channels = self.planes.len();
         for (channel, plane) in self.planes.iter_mut().enumerate() {

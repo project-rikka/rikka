@@ -124,27 +124,37 @@ impl Monitor {
     }
 
     #[must_use]
-    pub fn decoder(&self) -> MonitorDecoder {
+    pub fn decoder(&self, most_units: usize) -> MonitorDecoder {
         let channels = usize::from(self.channels);
-        let decoding = match self.carried {
-            Carried::Pcm => Decoding::Pcm,
+        let most_units = most_units.max(1);
+        let (decoding, decoded) = match self.carried {
+            Carried::Pcm => (Decoding::Pcm, most_units * channels),
             Carried::Dsd {
                 packing,
                 format,
                 dsd_rate,
-            } => Decoding::Dsd {
-                unpacking: match packing {
+            } => {
+                let unpacking = match packing {
                     Packing::Dop => Unpacking::dop(format),
                     Packing::Native => Unpacking::native(format),
-                },
-                converter: DsdToPcm::new(dsd_rate, self.channels),
-                dsd: Vec::new(),
-            },
+                };
+                let converter = DsdToPcm::new(dsd_rate, self.channels);
+                let steps = most_units * unpacking.steps();
+                let decoded = converter.most_samples(steps);
+                let decoding = Decoding::Dsd {
+                    unpacking,
+                    converter,
+                    dsd: Vec::with_capacity(steps * channels),
+                };
+                (decoding, decoded)
+            }
         };
         MonitorDecoder {
             channels,
             unit: self.unit_bytes(),
+            most_units,
             decoding,
+            decoded: Vec::with_capacity(decoded),
         }
     }
 }
@@ -153,7 +163,9 @@ impl Monitor {
 pub struct MonitorDecoder {
     channels: usize,
     unit: usize,
+    most_units: usize,
     decoding: Decoding,
+    decoded: Vec<f32>,
 }
 
 #[derive(Debug, Clone)]
@@ -202,6 +214,13 @@ impl Unpacking {
         }
     }
 
+    fn steps(self) -> usize {
+        match self {
+            Unpacking::Dop { .. } => 2,
+            Unpacking::Native { width, .. } => width,
+        }
+    }
+
     fn unpack(self, frame: &[u8], channels: usize, dsd: &mut Vec<u8>) {
         let base = dsd.len();
         match self {
@@ -231,31 +250,33 @@ impl Unpacking {
 }
 
 impl MonitorDecoder {
-    pub fn reserve(&mut self, units: usize) {
-        if let Decoding::Dsd { dsd, .. } = &mut self.decoding {
-            dsd.reserve(units * self.unit);
-        }
-    }
-
-    pub fn decode(&mut self, units: &[u8], out: &mut Vec<f32>) {
-        match &mut self.decoding {
-            Decoding::Pcm => out.extend(
-                units
-                    .as_chunks::<SAMPLE>()
-                    .0
-                    .iter()
-                    .map(|bytes| f32::from_le_bytes(*bytes)),
-            ),
-            Decoding::Dsd {
-                unpacking,
-                converter,
-                dsd,
-            } => {
-                dsd.clear();
-                for frame in units.chunks_exact(self.unit) {
-                    unpacking.unpack(frame, self.channels, dsd);
+    pub fn decode(&mut self, units: &[u8], mut heard: impl FnMut(&[f32])) {
+        let whole = units.len() / self.unit * self.unit;
+        for chunk in units[..whole].chunks(self.most_units * self.unit) {
+            let decoded = &mut self.decoded;
+            decoded.clear();
+            match &mut self.decoding {
+                Decoding::Pcm => decoded.extend(
+                    chunk
+                        .as_chunks::<SAMPLE>()
+                        .0
+                        .iter()
+                        .map(|bytes| f32::from_le_bytes(*bytes)),
+                ),
+                Decoding::Dsd {
+                    unpacking,
+                    converter,
+                    dsd,
+                } => {
+                    dsd.clear();
+                    for frame in chunk.chunks_exact(self.unit) {
+                        unpacking.unpack(frame, self.channels, dsd);
+                    }
+                    converter.process(dsd, decoded);
                 }
-                converter.process(dsd, out);
+            }
+            if !decoded.is_empty() {
+                heard(decoded);
             }
         }
     }

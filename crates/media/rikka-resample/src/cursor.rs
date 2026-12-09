@@ -38,6 +38,11 @@ impl Cursor {
         self.numerator as f64 / self.denominator as f64
     }
 
+    pub(crate) fn advances_across(&self, frames: usize) -> usize {
+        let span = frames as u64 * self.denominator;
+        usize::try_from(span.div_ceil(self.step)).unwrap_or(usize::MAX)
+    }
+
     pub(crate) fn advance(&mut self) {
         self.numerator += self.step;
         self.index += (self.numerator / self.denominator) as usize;

@@ -49,6 +49,10 @@ impl DsdToPcm {
         self.rate
     }
 
+    pub(crate) fn most_samples(&self, steps: usize) -> usize {
+        (steps / self.stride + 1) * self.channels
+    }
+
     pub fn process(&mut self, dsd: &[u8], out: &mut Vec<f32>) {
         let depth = self.tables.len();
         for step in dsd.chunks_exact(self.channels) {

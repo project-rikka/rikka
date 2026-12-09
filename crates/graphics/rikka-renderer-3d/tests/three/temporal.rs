@@ -10,7 +10,7 @@ use rikka_renderer_3d::{
 use rikka_test_renderer::TestRenderer;
 use rikka_types::{Color, Rect};
 
-use crate::allocations::allocations;
+use rikka_test_alloc::measure;
 
 const SIZE: u32 = 64;
 const SUPERSAMPLE: u32 = 4;
@@ -302,7 +302,8 @@ fn steps_keep_the_history(renderer: &mut Renderer, tier: Tier) {
     let mut shown = Vec::new();
     for index in 0..FRAMES {
         let scale = view.render_scale();
-        let ((), allocated) = allocations(|| render(renderer, &mut view, &frame));
+        let ((), usage) = measure(|| render(renderer, &mut view, &frame));
+        let allocated = usage.allocations;
         let image = show(renderer, &view);
         if view.render_scale() != scale {
             steps.push(Step {

@@ -6,9 +6,8 @@ use crate::config::EngineConfig;
 use crate::engine::AudioEngine;
 use crate::error::Result;
 use crate::handle::PlaybackHandle;
-use crate::play_params::PlayParams;
-use crate::watch::{PlaybackEvent, PlaybackWatch};
 use rikka_audio_decode::Sound;
+use rikka_audio_mix::{PlayParams, PlaybackEvent, PlaybackWatch};
 
 #[derive(Debug)]
 enum Origin {
