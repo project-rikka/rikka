@@ -36,6 +36,8 @@ rikka_test(
     ],
     deps = [
         ":animator-library",
+        "@crates//:flate2",
+        "@crates//:tar",
         "@crates//:tempfile",
     ],
 )

@@ -92,7 +92,7 @@ volume = "Volume"
 [animator.add]
 title = "Add"
 everything = "Models, motions and music"
-figure_files = "Models (PMX, VRM, FBX, glTF)"
+figure_files = "Models (PMX, VRM, FBX, glTF, Unity packages)"
 motion_files = "Motions (VMD, VRMA, BVH, FBX, glTF)"
 rikka_motion_files = "Rikka motions"
 sound_files = "Music"
@@ -113,6 +113,12 @@ unnamed = "Motion {number}"
 clip = "{name} · {seconds} s"
 add_figure = "Add Model"
 apply = "Apply Motion"
+skip = "Skip"
+
+[animator.package]
+title = "Add from {file}"
+summary = "This package holds {count, plural, one {# model} other {# models}}. Choose the one to add."
+accept = "Add"
 skip = "Skip"
 
 [animator.subject]

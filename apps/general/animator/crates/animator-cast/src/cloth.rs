@@ -1,9 +1,8 @@
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use animator_cloth::{Mirror, Surface};
-use rikka_model::Model;
 use rikka_model::humanoid::Anatomy;
+use rikka_model::{Model, ModelFile};
 use rikka_physics_tailor::{
     self, AnalyzedPiece, ClothAnalysis, ClothSettings, ClothTuning, PieceKey, Preset, Style,
 };
@@ -50,7 +49,7 @@ impl Garment {
 
 #[derive(Debug)]
 pub struct Cloth {
-    path: Option<PathBuf>,
+    model_file: Option<ModelFile>,
     cloth_settings: Arc<ClothSettings>,
     saved: Arc<ClothSettings>,
     analysis: Option<AnalysisResult>,
@@ -60,10 +59,14 @@ pub struct Cloth {
 }
 
 impl Cloth {
-    pub fn new(model: &Model, path: Option<PathBuf>, cloth_settings: ClothSettings) -> Self {
+    pub fn new(
+        model: &Model,
+        model_file: Option<ModelFile>,
+        cloth_settings: ClothSettings,
+    ) -> Self {
         let cloth_settings = Arc::new(cloth_settings);
         Self {
-            path,
+            model_file,
             analysis: None,
             saved: Arc::clone(&cloth_settings),
             cloth_settings,
@@ -73,8 +76,8 @@ impl Cloth {
         }
     }
 
-    pub fn path(&self) -> Option<&Path> {
-        self.path.as_deref()
+    pub fn model_file(&self) -> Option<&ModelFile> {
+        self.model_file.as_ref()
     }
 
     pub fn cloth_settings(&self) -> &Arc<ClothSettings> {
@@ -137,14 +140,14 @@ impl Cloth {
     }
 
     pub fn save(&mut self) -> Result<(), SaveError> {
-        let Some(path) = &self.path else {
+        let Some(path) = self.model_file.as_ref().map(ModelFile::sibling_path) else {
             return Err(SaveError::NoSourceFile);
         };
         let mut saved = (*self.cloth_settings).clone();
         if let Some(analysis) = self.analysis().filter(|_| !self.is_analyzing()) {
             saved.sync_pieces(analysis.pieces());
         }
-        saved.save_for_model(path).map_err(SaveError::Write)?;
+        saved.save_for_model(&path).map_err(SaveError::Write)?;
         self.saved = Arc::clone(&self.cloth_settings);
         Ok(())
     }

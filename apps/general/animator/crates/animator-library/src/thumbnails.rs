@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rikka_image::{Image, Png};
+use rikka_model::ModelFile;
 use rikka_sync::Mutex;
 use rikka_types::Choice;
 
@@ -28,10 +29,10 @@ const PERFORMED: u64 = 2;
 pub struct FigureKey(u64);
 
 impl FigureKey {
-    pub fn from_file(path: &Path) -> io::Result<FigureKey> {
-        let metadata = std::fs::metadata(path)?;
+    pub fn from_file(file: &ModelFile) -> io::Result<FigureKey> {
+        let metadata = std::fs::metadata(file.path())?;
         Ok(FigureKey(
-            stamped(Fnv::new().path(path), &metadata)?.finish(),
+            stamped(Fnv::new().file(file.path(), file.member()), &metadata)?.finish(),
         ))
     }
 
@@ -196,7 +197,7 @@ impl Thumbnails {
     fn path(&self, entry: &Entry, kind: u64, figure: u64) -> Option<PathBuf> {
         let modified = entry.modified().duration_since(UNIX_EPOCH).ok()?;
         let key = Fnv::new()
-            .path(entry.path())
+            .file(entry.path(), entry.member())
             .u64(entry.size())
             .u64(modified.as_secs())
             .u64(u64::from(modified.subsec_nanos()))

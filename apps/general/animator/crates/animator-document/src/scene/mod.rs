@@ -11,6 +11,7 @@ use animator_motion::{CameraMotion, Take};
 use animator_sound::Arrangement;
 use animator_wind::WindMotion;
 use rikka_file_format::JsonFormat;
+use rikka_model_core::ModelFile;
 use rikka_physics_tailor::ClothSettings;
 
 use crate::error::{Error, Result};
@@ -30,6 +31,7 @@ const FORMAT: JsonFormat = JsonFormat::new("rikka-animate");
 pub struct FigureRecord {
     pub name: String,
     pub model: PathBuf,
+    pub member: Option<String>,
     pub take: Take,
     pub cloth: ClothSettings,
 }
@@ -38,7 +40,22 @@ pub struct FigureRecord {
 pub struct PlacedProp {
     pub name: String,
     pub model: PathBuf,
+    pub member: Option<String>,
     pub record: PropRecord,
+}
+
+impl FigureRecord {
+    #[must_use]
+    pub fn model_file(&self) -> ModelFile {
+        ModelFile::from_parts(&self.model, self.member.as_deref())
+    }
+}
+
+impl PlacedProp {
+    #[must_use]
+    pub fn model_file(&self) -> ModelFile {
+        ModelFile::from_parts(&self.model, self.member.as_deref())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

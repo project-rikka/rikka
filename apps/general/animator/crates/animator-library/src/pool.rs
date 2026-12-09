@@ -20,9 +20,19 @@ const MOST_THREADS: usize = 4;
 pub(crate) struct Job {
     pub(crate) id: EntryId,
     pub(crate) path: Arc<Path>,
+    pub(crate) member: Option<Arc<str>>,
     pub(crate) format: Format,
     pub(crate) stamp: Stamp,
     pub(crate) depth: usize,
+}
+
+impl Job {
+    fn cost(&self) -> Cost {
+        match self.member {
+            Some(_) => Cost::Import,
+            None => self.format.cost(),
+        }
+    }
 }
 
 pub(crate) struct Probe {
@@ -121,7 +131,7 @@ impl Pool {
 
     pub(crate) fn want(&self, job: Job) {
         let rank = Rank {
-            cost: job.format.cost(),
+            cost: job.cost(),
             depth: job.depth,
             size: job.stamp.size,
             id: job.id,
@@ -176,8 +186,8 @@ fn work(shared: &Shared, deliver: &(dyn Fn(Probe) + Send + Sync)) {
                 }
             }
         };
-        let read = probe::read(&job.path, job.format, &shared.cancel);
-        if job.format.cost() == Cost::Import {
+        let read = probe::read(&job.path, job.member.as_deref(), job.format, &shared.cancel);
+        if job.cost() == Cost::Import {
             shared.queue.lock().importing = false;
             shared.ready.notify_all();
         }

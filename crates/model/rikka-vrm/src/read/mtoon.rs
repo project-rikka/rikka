@@ -3,7 +3,7 @@ use rikka_model_core::glam::{Vec2, Vec3};
 use rikka_gltf::TextureMap;
 use rikka_model_core::ImportCtx;
 use rikka_model_core::Warning;
-use rikka_model_core::{Material, Outline, OutlineWidth, Shading, Toon, ToonSurface, UvTransform};
+use rikka_model_core::{Material, Outline, OutlineWidth, Shading, Toon, ToonSurface};
 
 use super::super::document as raw;
 
@@ -86,12 +86,4 @@ pub(super) fn apply(
         surface: ToonSurface::classify(&material.name, None),
         ..Toon::default()
     });
-}
-
-pub(super) fn legacy_uv_transform(offset: [f32; 2], scale: [f32; 2]) -> UvTransform {
-    UvTransform {
-        offset: Vec2::new(offset[0], 1.0 - scale[1] - offset[1]),
-        scale: Vec2::from_array(scale),
-        rotation: 0.0,
-    }
 }

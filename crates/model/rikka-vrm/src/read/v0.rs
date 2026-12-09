@@ -8,7 +8,9 @@ use rikka_model_core::HumanBone;
 use rikka_model_core::ImportCtx;
 use rikka_model_core::Model;
 use rikka_model_core::Warning;
-use rikka_model_core::{Alpha, Material, Outline, OutlineWidth, Shading, Toon, ToonSurface};
+use rikka_model_core::{
+    Alpha, Material, Outline, OutlineWidth, Shading, Toon, ToonSurface, UvTransform,
+};
 
 use super::super::avatar::{Vrm, VrmVersion};
 use super::super::expression::{
@@ -27,7 +29,6 @@ use super::super::spring::{
     Collider, ColliderGroup, ColliderShape, Spring, SpringBone, SpringJoint,
 };
 use super::super::vrm_legacy::VrmLegacy;
-use super::mtoon;
 use super::resolve::Resolved;
 
 pub(super) fn described(document: &SourceDocument, ctx: &mut ImportCtx<'_>) -> Option<raw::Vrm> {
@@ -652,7 +653,8 @@ fn surface(
         material.emissive = Vec3::new(color[0], color[1], color[2]);
     }
     if let Some((offset, scale)) = properties.texture_transform("_MainTex") {
-        material.uv_transform = mtoon::legacy_uv_transform(offset, scale);
+        material.uv_transform =
+            UvTransform::from_unity(Vec2::from_array(offset), Vec2::from_array(scale));
     }
 
     let textures = &mut material.textures;

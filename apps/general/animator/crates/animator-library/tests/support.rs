@@ -4,6 +4,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use animator_library::{Catalog, Library, Locations, Shelf};
+use flate2::Compression;
+use flate2::write::GzEncoder;
 
 pub(crate) const MIKU: &[u8] =
     include_bytes!("../../../../../../crates/model/rikka-mmd/assets/mmd/miku.pmx");
@@ -78,6 +80,26 @@ pub(crate) fn names(catalog: &Catalog, shelf: Shelf) -> Vec<String> {
         .iter()
         .map(|entry| entry.name().to_string())
         .collect()
+}
+
+pub(crate) fn unity_package(assets: &[(&str, &str, &[u8])]) -> Vec<u8> {
+    let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+    for (guid, path, bytes) in assets {
+        for (part, contents) in [("asset", *bytes), ("pathname", path.as_bytes())] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(contents.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, format!("{guid}/{part}"), contents)
+                .expect("entry packed");
+        }
+    }
+    builder
+        .into_inner()
+        .expect("package finished")
+        .finish()
+        .expect("package compressed")
 }
 
 pub(crate) fn put(root: &Path, relative: &str, bytes: &[u8]) {

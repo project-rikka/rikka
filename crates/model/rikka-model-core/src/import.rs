@@ -5,10 +5,12 @@ use std::sync::Arc;
 
 use rikka_types::CancelToken;
 
+use crate::container::Container;
 use crate::error::{Error, Result};
 use crate::importer::{ImportCtx, Input};
 use crate::journal::{Journal, Report};
 use crate::model::Model;
+use crate::model_file::ModelFile;
 use crate::options::{ImportOptions, Limit};
 use crate::postprocess;
 use crate::progress::{Progress, Stage};
@@ -18,6 +20,7 @@ use crate::resolver::{DirectoryResolver, NoResolver, Resolver};
 #[derive(Debug)]
 enum Source {
     Path(PathBuf),
+    Member(PathBuf, String),
     Bytes(Arc<[u8]>, Option<PathBuf>),
 }
 
@@ -34,6 +37,15 @@ pub struct Import {
 impl Import {
     pub fn open(path: impl Into<PathBuf>, registry: Arc<Registry>) -> Self {
         Self::with_source(Source::Path(path.into()), registry)
+    }
+
+    pub fn file(file: &ModelFile, registry: Arc<Registry>) -> Self {
+        let path = file.path().to_path_buf();
+        let source = match file.member() {
+            Some(member) => Source::Member(path, member.to_owned()),
+            None => Source::Path(path),
+        };
+        Self::with_source(source, registry)
     }
 
     pub fn bytes(bytes: impl Into<Arc<[u8]>>, registry: Arc<Registry>) -> Self {
@@ -94,10 +106,23 @@ impl Import {
         let read_bytes;
         let given_bytes;
         let (bytes, path): (&[u8], Option<PathBuf>) = match source {
-            Source::Path(path) => {
-                read_bytes = read(&path, options.limits.max_file_bytes)?;
-                (&read_bytes[..], Some(path))
+            Source::Member(path, member) => {
+                let container = registry
+                    .container_for(&path)
+                    .ok_or_else(|| unreadable(&Some(path.clone())))?;
+                return Contained::new(container, &registry, &options).read(path, &member, journal);
             }
+            Source::Path(path) => match registry.container_for(&path) {
+                Some(container) => {
+                    let member = sole_member(container.members(&path, &cancel)?)?;
+                    return Contained::new(container, &registry, &options)
+                        .read(path, &member, journal);
+                }
+                None => {
+                    read_bytes = read(&path, options.limits.max_file_bytes)?;
+                    (&read_bytes[..], Some(path))
+                }
+            },
             Source::Bytes(bytes, name) => {
                 given_bytes = bytes;
                 (&given_bytes[..], name)
@@ -115,20 +140,69 @@ impl Import {
         let mut ctx = ImportCtx::new(&options, resolver.as_ref(), journal);
         ctx.report(Stage::Parsing, 0.0);
         let mut model = importer.read(&input, &mut ctx)?;
-        model.warnings.extend(ctx.take_warnings());
-
+        for companion in registry.companions() {
+            companion.complete(&mut model, &input, &mut ctx)?;
+        }
         if model.metadata.importer.is_empty() {
             model.metadata.importer = importer.info().name;
         }
-        if model.metadata.source.is_none() {
-            model.metadata.source = path;
-        }
-
-        ctx.report(Stage::Finishing, 0.0);
-        postprocess::finish(&mut model, &options)?;
-        ctx.report(Stage::Finishing, 1.0);
-        Ok(model)
+        conclude(model, path, ctx, &options)
     }
+}
+
+struct Contained<'a> {
+    container: &'a dyn Container,
+    registry: &'a Registry,
+    options: &'a ImportOptions,
+}
+
+impl<'a> Contained<'a> {
+    fn new(
+        container: &'a dyn Container,
+        registry: &'a Registry,
+        options: &'a ImportOptions,
+    ) -> Self {
+        Self {
+            container,
+            registry,
+            options,
+        }
+    }
+
+    fn read(self, path: PathBuf, member: &str, journal: Journal<'_>) -> Result<Model> {
+        let mut ctx = ImportCtx::new(self.options, &NoResolver, journal);
+        let mut model = self
+            .container
+            .read(&path, member, self.registry, &mut ctx)?;
+        if model.metadata.importer.is_empty() {
+            model.metadata.importer = self.container.info().name;
+        }
+        conclude(model, Some(path), ctx, self.options)
+    }
+}
+
+fn sole_member(mut members: Vec<String>) -> Result<String> {
+    match members.len() {
+        0 => Err(Error::NoMember),
+        1 => Ok(members.remove(0)),
+        count => Err(Error::AmbiguousMember { members: count }),
+    }
+}
+
+fn conclude(
+    mut model: Model,
+    path: Option<PathBuf>,
+    mut ctx: ImportCtx<'_>,
+    options: &ImportOptions,
+) -> Result<Model> {
+    model.warnings.extend(ctx.take_warnings());
+    if model.metadata.source.is_none() {
+        model.metadata.source = path;
+    }
+    ctx.report(Stage::Finishing, 0.0);
+    postprocess::finish(&mut model, options)?;
+    ctx.report(Stage::Finishing, 1.0);
+    Ok(model)
 }
 
 impl std::fmt::Debug for Import {

@@ -8,7 +8,7 @@ use animator_motion::{CameraMotion, Clip, Recipient, Retarget};
 use rikka_model::glam::Vec3;
 use rikka_model::humanoid::Anatomy;
 use rikka_model::mmd::{FRAMES_PER_SECOND, Vmd};
-use rikka_model::{Import, ImportOptions, Instance, Limit, Model, registry};
+use rikka_model::{Import, ImportOptions, Instance, Limit, Model, ModelFile, registry};
 use rikka_sync::Mutex;
 
 use crate::error::BoothError;
@@ -140,9 +140,9 @@ impl Loader {
 
     pub(crate) fn setup(&self, sitter: &Sitter) -> Result<Arc<Setup>, BoothError> {
         match sitter {
-            Sitter::Model(path) => self.still(path, Stand::Model),
-            Sitter::Stage(path) => self.still(path, Stand::Stage),
-            Sitter::Accessory(path) => self.still(path, Stand::Accessory),
+            Sitter::Model(file) => self.still(file, Stand::Model),
+            Sitter::Stage(file) => self.still(file, Stand::Stage),
+            Sitter::Accessory(file) => self.still(file, Stand::Accessory),
             Sitter::Motion { motion, performer } => {
                 let stamp = Stamp::of(motion)?;
                 let cast = self.cast(performer);
@@ -160,13 +160,13 @@ impl Loader {
         }
     }
 
-    fn still(&self, path: &Path, stand: Stand) -> Result<Arc<Setup>, BoothError> {
-        let stamp = Stamp::of(path)?;
+    fn still(&self, file: &ModelFile, stand: Stand) -> Result<Arc<Setup>, BoothError> {
+        let stamp = Stamp::of_file(file)?;
         let act = ActKey::Still(stamp.clone(), stand);
         if let Some(setup) = self.acts.get(&act) {
             return Ok(setup);
         }
-        let model = Arc::new(Import::open(path, registry()).run()?);
+        let model = Arc::new(Import::file(file, registry()).run()?);
         let facts = Arc::new(Facts::new(&model));
         let performance = rested(&facts);
         let view = frame(&model, &performance, stand.aim(&facts), 0.0, 0.0);

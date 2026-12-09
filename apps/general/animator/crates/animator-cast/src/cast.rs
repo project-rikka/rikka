@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -10,9 +9,9 @@ use animator_motion::{CameraMotion, GazeMode, Part, PartValues, Take};
 use animator_sheet::{Listing, Sheet};
 use animator_sound::{Arrangement, SoundTrack, TrackId};
 use animator_wind::WindMotion;
-use rikka_model::Model;
 use rikka_model::humanoid::Anatomy;
 use rikka_model::mmd::Pmx;
+use rikka_model::{Model, ModelFile};
 use rikka_model_gpu::{HeadRest, Prepared, UploadOptions};
 use rikka_physics_tailor::ClothSettings;
 use rikka_renderer::Uploads;
@@ -93,7 +92,7 @@ impl Figure {
     pub fn load(
         name: String,
         model: Model,
-        path: Option<PathBuf>,
+        model_file: Option<ModelFile>,
         cloth_settings: ClothSettings,
         uploads: Option<&Uploads>,
     ) -> LoadedFigure {
@@ -103,7 +102,7 @@ impl Figure {
                 Prepared::with_uploads(Arc::clone(&model), &UploadOptions::default(), uploads)
             });
             let faces = scope.spawn(|| Faces::from_model(&model));
-            let cloth = scope.spawn(|| Cloth::new(&model, path, cloth_settings));
+            let cloth = scope.spawn(|| Cloth::new(&model, model_file, cloth_settings));
             let anatomy = Arc::new(Anatomy::recognize(&model));
             let pmx = model.extensions.contains::<Pmx>();
             let (body, mapping_error) = match Body::from_anatomy(&model, &anatomy) {

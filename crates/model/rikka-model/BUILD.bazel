@@ -14,6 +14,7 @@ rikka_library(
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
         "//crates/model/rikka-stl",
+        "//crates/model/rikka-unity",
         "//crates/model/rikka-vrm",
     ],
 )

@@ -204,7 +204,7 @@ impl Animator {
 impl ClothEditing for Animator {
     fn can_save_cloth(&self) -> bool {
         self.chosen_figure()
-            .is_some_and(|figure| figure.cloth.path().is_some() && figure.cloth.is_dirty())
+            .is_some_and(|figure| figure.cloth.model_file().is_some() && figure.cloth.is_dirty())
     }
     fn choose_piece(&mut self, key: PieceKey) {
         self.controls.piece = Some(key);

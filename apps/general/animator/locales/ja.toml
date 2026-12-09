@@ -92,7 +92,7 @@ volume = "音量"
 [animator.add]
 title = "追加"
 everything = "モデル・モーション・音楽"
-figure_files = "モデル（PMX・VRM・FBX・glTF）"
+figure_files = "モデル（PMX・VRM・FBX・glTF・Unity パッケージ）"
 motion_files = "モーション（VMD・VRMA・BVH・FBX・glTF）"
 rikka_motion_files = "Rikka モーション"
 sound_files = "音楽"
@@ -113,6 +113,12 @@ unnamed = "モーション {number}"
 clip = "{name} · {seconds} 秒"
 add_figure = "モデルを追加"
 apply = "モーションを適用"
+skip = "スキップ"
+
+[animator.package]
+title = "{file} から追加"
+summary = "このパッケージには {count} 体のモデルがあります。追加するモデルを選んでください。"
+accept = "追加"
 skip = "スキップ"
 
 [animator.subject]

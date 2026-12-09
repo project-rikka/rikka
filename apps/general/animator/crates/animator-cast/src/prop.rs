@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -7,8 +6,8 @@ use animator_edit::{Key, KeyId, Keyed};
 use animator_motion::Take;
 use animator_prop::{PropKind, PropMotion};
 use animator_sheet::{BoneDisplay, Sheet};
-use rikka_model::Model;
 use rikka_model::mmd::Pmx;
+use rikka_model::{Model, ModelFile};
 use rikka_model_gpu::{Prepared, UploadOptions};
 use rikka_renderer::Uploads;
 use rustc_hash::FxHashSet;
@@ -55,7 +54,7 @@ pub struct Prop {
     pub id: PropId,
     pub kind: PropKind,
     pub name: String,
-    pub path: Option<PathBuf>,
+    pub model_file: Option<ModelFile>,
     pub model: Arc<Model>,
     pub faces: Arc<Faces>,
     pub display: Arc<BoneDisplay>,
@@ -74,7 +73,7 @@ impl Prop {
         kind: PropKind,
         name: String,
         model: Model,
-        path: Option<PathBuf>,
+        model_file: Option<ModelFile>,
         uploads: Option<&Uploads>,
     ) -> LoadedProp {
         let model = Arc::new(model);
@@ -87,7 +86,7 @@ impl Prop {
             id: PropId::fresh(),
             kind,
             name,
-            path,
+            model_file,
             faces: Arc::new(Faces::from_model(&model)),
             display: Arc::new(display),
             model: Arc::clone(&model),
@@ -133,7 +132,7 @@ impl PartialEq for Prop {
         self.id == other.id
             && self.kind == other.kind
             && self.name == other.name
-            && self.path == other.path
+            && self.model_file == other.model_file
             && Arc::ptr_eq(&self.model, &other.model)
             && self.motion == other.motion
             && self.take == other.take

@@ -1,7 +1,8 @@
 use animator_cast::Subject;
+use rikka_model::ModelFile;
 
-use super::{Animator, Batch};
-use crate::arrival::{Choice, Placement, Settled, Usage};
+use super::Animator;
+use crate::arrival::{Arriving, Choice, Package, Placement, Settled, Usage};
 
 #[derive(Debug)]
 pub(crate) struct Choosing {
@@ -19,7 +20,58 @@ impl Choosing {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct MemberChoice {
+    package: Package,
+    chosen: usize,
+}
+
+impl MemberChoice {
+    pub(crate) fn package(&self) -> &Package {
+        &self.package
+    }
+
+    pub(crate) fn chosen(&self) -> usize {
+        self.chosen
+    }
+}
+
 impl Animator {
+    pub(super) fn pick(&mut self, package: Package) {
+        self.loading
+            .members
+            .push_back(MemberChoice { package, chosen: 0 });
+    }
+
+    pub(crate) fn member_choice(&self) -> Option<&MemberChoice> {
+        self.loading.members.front()
+    }
+
+    pub(crate) fn choose_member(&mut self, chosen: usize) {
+        if let Some(choice) = self.loading.members.front_mut()
+            && chosen < choice.package.members.len()
+        {
+            choice.chosen = chosen;
+        }
+    }
+
+    pub(crate) fn settle_member(&mut self) {
+        let Some(MemberChoice { package, chosen }) = self.loading.members.pop_front() else {
+            return;
+        };
+        let Some(member) = package.members.into_iter().nth(chosen) else {
+            return;
+        };
+        self.queue(
+            Arriving::Models(vec![ModelFile::new(package.path).with_member(member)]),
+            package.placement,
+        );
+    }
+
+    pub(crate) fn skip_member(&mut self) {
+        self.loading.members.pop_front();
+    }
+
     pub(super) fn choose(&mut self, choice: Choice) {
         let usage = match choice.figure && self.subject_figure().is_none() {
             true => Usage::Figure { clip: None },
@@ -76,16 +128,14 @@ impl Animator {
         let Some(choosing) = self.loading.choices.pop_front() else {
             return;
         };
-        self.loading.queue.push_back(Batch {
-            paths: Vec::new(),
-            settled: Some(Settled {
-                path: choosing.choice.path,
+        self.queue(
+            Arriving::Settled(Settled {
+                file: choosing.choice.file,
                 model: choosing.choice.model,
                 usage: choosing.usage,
             }),
-            placement: Placement::Figure,
-        });
-        self.next_load();
+            Placement::Figure,
+        );
     }
 
     pub(crate) fn skip_choice(&mut self) {

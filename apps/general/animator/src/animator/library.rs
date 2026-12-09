@@ -14,7 +14,7 @@ use rikka_ui::DragOffer;
 
 use super::Animator;
 use super::booth::{BoothPainter, Previewing};
-use crate::arrival::Placement;
+use crate::arrival::{Arriving, Placement};
 
 #[derive(Debug)]
 pub(crate) struct Shelves {
@@ -157,8 +157,8 @@ impl Animator {
         let figure = self.cast.figure(id)?;
         let key = figure
             .cloth
-            .path()
-            .and_then(|path| FigureKey::from_file(path).ok());
+            .model_file()
+            .and_then(|file| FigureKey::from_file(file).ok());
         if let (Some(key), Some(painter)) = (key, &self.shelves.painter) {
             painter.perform(key, figure);
         }
@@ -263,14 +263,24 @@ impl Shelving for Animator {
         }
         let path = entry.path().to_path_buf();
         match entry.shelf() {
-            Shelf::Models => self.load_as(vec![path], Placement::Figure),
+            Shelf::Models => self.queue(
+                Arriving::Models(vec![entry.model_file()]),
+                Placement::Figure,
+            ),
             Shelf::Motions => self.perform(path),
             Shelf::Cameras => {
                 self.aim_at(Subject::Camera);
                 self.load(vec![path]);
             }
-            Shelf::Stages => self.place_stage(path),
-            Shelf::Accessories => self.add_accessory(path),
+            Shelf::Stages => {
+                self.queue(Arriving::Models(vec![entry.model_file()]), Placement::Stage)
+            }
+            Shelf::Accessories => {
+                self.queue(
+                    Arriving::Models(vec![entry.model_file()]),
+                    Placement::Accessory,
+                );
+            }
             Shelf::Music => self.load(vec![path]),
         }
     }

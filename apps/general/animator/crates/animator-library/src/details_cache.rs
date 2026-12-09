@@ -12,6 +12,7 @@ const FILE: &str = "animate/details.bin";
 const FORMAT: BinaryFormat = BinaryFormat::new("rikka-animator-details", *b"RKANIDET");
 const LEAST_RECORD_BYTES: usize = 4 + 8 + 8 + 4 + 1;
 const NANOS_PER_SECOND: u32 = 1_000_000_000;
+const MEMBER_SEPARATOR: u8 = 0;
 
 pub(crate) struct DetailsCache {
     file: Option<PathBuf>,
@@ -25,6 +26,7 @@ struct Record {
 
 pub(crate) struct Remembered<'a> {
     pub(crate) path: &'a Path,
+    pub(crate) member: Option<&'a str>,
     pub(crate) stamp: Stamp,
     pub(crate) details: &'a Details,
 }
@@ -61,9 +63,14 @@ impl DetailsCache {
         }
     }
 
-    pub(crate) fn details(&self, path: &Path, stamp: Stamp) -> Option<&Details> {
+    pub(crate) fn details(
+        &self,
+        path: &Path,
+        member: Option<&str>,
+        stamp: Stamp,
+    ) -> Option<&Details> {
         self.records
-            .get(path.as_os_str().as_encoded_bytes())
+            .get(key(path, member).as_slice())
             .filter(|record| record.stamp == stamp)
             .map(|record| &record.details)
     }
@@ -87,7 +94,7 @@ impl DetailsCache {
         FORMAT.write_header(&mut out);
         out.count64(dated.len());
         for (remembered, since) in &dated {
-            out.bytes(remembered.path.as_os_str().as_encoded_bytes());
+            out.bytes(&key(remembered.path, remembered.member));
             out.put(&remembered.stamp.size);
             out.put(&since.as_secs());
             out.put(&since.subsec_nanos());
@@ -97,6 +104,15 @@ impl DetailsCache {
             tracing::warn!(%error, path = %file.display(), "failed to write the details cache");
         }
     }
+}
+
+fn key(path: &Path, member: Option<&str>) -> Vec<u8> {
+    let mut key = path.as_os_str().as_encoded_bytes().to_vec();
+    if let Some(member) = member {
+        key.push(MEMBER_SEPARATOR);
+        key.extend_from_slice(member.as_bytes());
+    }
+    key
 }
 
 fn decode(bytes: &[u8]) -> Result<HashMap<Box<[u8]>, Record>, DecodeError> {

@@ -2,6 +2,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use animator_booth::{Booth, Order, Performer, Picture, Sitter};
+use rikka_model::ModelFile;
 use rikka_types::PixelSize;
 
 const FIGURE: &str = "crates/model/rikka-mmd/assets/mmd/miku.pmx";
@@ -35,7 +36,7 @@ fn booth_renders_portrait_and_mannequin_motion() {
     let size = PixelSize::new(160, 200);
     let (sender, receiver) = mpsc::channel();
     let sitters = [
-        Sitter::Model(FIGURE.into()),
+        Sitter::Model(ModelFile::new(FIGURE)),
         Sitter::Motion {
             motion: MOTION.into(),
             performer: Performer::Mannequin,

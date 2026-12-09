@@ -1,6 +1,4 @@
-use std::path::Path;
-
-use rikka_model::{Import, registry};
+use rikka_model::{Import, ModelFile, registry};
 use rikka_types::CancelToken;
 
 use crate::details::{Clip, Details, ModelDetails};
@@ -9,11 +7,11 @@ use super::fault::{Fault, Probed, clean};
 
 const LARGEST: u64 = 1 << 30;
 
-pub(super) fn read(path: &Path, cancel: &CancelToken) -> Probed<Details> {
-    if std::fs::metadata(path)?.len() > LARGEST {
+pub(super) fn read(file: &ModelFile, cancel: &CancelToken) -> Probed<Details> {
+    if file.member().is_none() && std::fs::metadata(file.path())?.len() > LARGEST {
         return Err(Fault::TooLarge);
     }
-    let model = Import::open(path, registry())
+    let model = Import::file(file, registry())
         .cancel(cancel.child())
         .run()
         .map_err(|error| match (cancel.is_cancelled(), error) {

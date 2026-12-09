@@ -92,7 +92,7 @@ volume = "音量"
 [animator.add]
 title = "添加"
 everything = "模型、动作和音乐"
-figure_files = "模型（PMX、VRM、FBX、glTF）"
+figure_files = "模型（PMX、VRM、FBX、glTF、Unity 包）"
 motion_files = "动作（VMD、VRMA、BVH、FBX、glTF）"
 rikka_motion_files = "Rikka 动作"
 sound_files = "音乐"
@@ -113,6 +113,12 @@ unnamed = "动作 {number}"
 clip = "{name} · {seconds} 秒"
 add_figure = "添加模型"
 apply = "应用动作"
+skip = "跳过"
+
+[animator.package]
+title = "从 {file} 添加"
+summary = "此包包含 {count} 个模型。请选择要添加的模型。"
+accept = "添加"
 skip = "跳过"
 
 [animator.subject]

@@ -1,6 +1,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::companion::Companion;
+use crate::container::Container;
 use crate::exporter::Exporter;
 use crate::importer::{Confidence, Importer, Input};
 
@@ -8,6 +10,8 @@ use crate::importer::{Confidence, Importer, Input};
 pub struct Registry {
     importers: Vec<Arc<dyn Importer>>,
     exporters: Vec<Arc<dyn Exporter>>,
+    companions: Vec<Arc<dyn Companion>>,
+    containers: Vec<Arc<dyn Container>>,
 }
 
 impl Registry {
@@ -26,6 +30,40 @@ impl Registry {
     pub fn with_exporter(mut self, exporter: impl Exporter) -> Self {
         self.exporters.push(Arc::new(exporter));
         self
+    }
+
+    #[must_use]
+    pub fn with_companion(mut self, companion: impl Companion) -> Self {
+        self.companions.push(Arc::new(companion));
+        self
+    }
+
+    pub fn companions(&self) -> impl ExactSizeIterator<Item = &dyn Companion> {
+        self.companions.iter().map(AsRef::as_ref)
+    }
+
+    #[must_use]
+    pub fn with_container(mut self, container: impl Container) -> Self {
+        self.containers.push(Arc::new(container));
+        self
+    }
+
+    #[must_use]
+    pub fn container_for(&self, path: &Path) -> Option<&dyn Container> {
+        let extension = path.extension()?.to_str()?;
+        self.containers
+            .iter()
+            .map(AsRef::as_ref)
+            .find(|container| container.info().holds_extension(extension))
+    }
+
+    #[must_use]
+    pub fn container_extensions(&self) -> Vec<&'static str> {
+        sorted(
+            self.containers
+                .iter()
+                .flat_map(|container| container.info().extensions.iter().copied()),
+        )
     }
 
     pub fn importers(&self) -> impl ExactSizeIterator<Item = &dyn Importer> {

@@ -1,6 +1,7 @@
 mod export;
 mod import;
 mod motion;
+mod package;
 mod progress;
 mod recovery;
 mod relink;
@@ -19,6 +20,7 @@ pub(crate) fn is_open(animator: &Animator) -> bool {
     animator.output().sheet().is_some()
         || animator.job().is_some()
         || animator.choosing().is_some()
+        || animator.member_choice().is_some()
         || animator.motion_exporting().is_some()
         || animator.relinking().is_some()
         || animator.recovering().is_some()
@@ -65,11 +67,14 @@ fn sheets(animator: &Animator) -> Vec<Element> {
             if let Some(stale) = animator.recovering() {
                 return recovery::sheet(stale);
             }
-            match animator.choosing() {
-                Some(choosing) => vec![
+            if let Some(choosing) = animator.choosing() {
+                return vec![
                     outside(None),
                     import::sheet(choosing, animator.subject_figure(), animator.can_settle()),
-                ],
+                ];
+            }
+            match animator.member_choice() {
+                Some(choice) => vec![outside(None), package::sheet(choice)],
                 None => Vec::new(),
             }
         }
