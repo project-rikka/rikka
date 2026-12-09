@@ -1,0 +1,32 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-fit",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-body",
+        "//apps/general/animator/crates/animator-solve",
+        "//crates/foundation/rikka-parallel",
+        "//crates/model/rikka-model-core",
+        "//crates/physics/rikka-physics-tailor",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    compile_data = [
+        "//crates/model/rikka-mmd:assets/mmd/miku.pmx",
+    ],
+    deps = [
+        ":animator-fit",
+        "//apps/general/animator/crates/animator-body",
+        "//apps/general/animator/crates/animator-solve",
+        "//crates/foundation/rikka-test-property",
+        "//crates/model/rikka-humanoid",
+        "//crates/model/rikka-mmd",
+        "//crates/model/rikka-model-core",
+        "//crates/physics/rikka-physics-tailor",
+    ],
+)

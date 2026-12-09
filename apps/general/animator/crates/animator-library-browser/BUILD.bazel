@@ -1,0 +1,20 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+
+rikka_library(
+    name = "animator-library-browser",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-library",
+        "//apps/general/animator/crates/animator-ui",
+        "//crates/desktop/rikka-open",
+        "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-i18n",
+        "//crates/graphics/rikka-picture",
+        "//crates/ui/rikka-app",
+        "//crates/ui/rikka-ui",
+        "//crates/ui/rikka-widgets",
+        "@crates//:tokio",
+    ],
+)

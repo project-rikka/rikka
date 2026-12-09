@@ -1,0 +1,35 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-viewport",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-body",
+        "//apps/general/animator/crates/animator-cast",
+        "//apps/general/animator/crates/animator-cloth",
+        "//apps/general/animator/crates/animator-fluid",
+        "//apps/general/animator/crates/animator-hold",
+        "//apps/general/animator/crates/animator-motion",
+        "//apps/general/animator/crates/animator-prop",
+        "//apps/general/animator/crates/animator-sheet",
+        "//apps/general/animator/crates/animator-solve",
+        "//apps/general/animator/crates/animator-sound",
+        "//apps/general/animator/crates/animator-stage",
+        "//apps/general/animator/crates/animator-timeline",
+        "//apps/general/animator/crates/animator-transport",
+        "//apps/general/animator/crates/animator-ui",
+        "//apps/general/animator/crates/animator-wind",
+        "//crates/foundation/rikka-i18n",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-renderer-3d",
+        "//crates/graphics/rikka-shader-graph",
+        "//crates/model/rikka-model",
+        "//crates/physics/rikka-physics-tailor",
+        "//crates/ui/rikka-app",
+        "//crates/ui/rikka-ui",
+        "//crates/ui/rikka-viewport",
+        "@crates//:rustc-hash",
+    ],
+)

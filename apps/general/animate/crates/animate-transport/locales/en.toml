@@ -1,8 +1,0 @@
-[i18n]
-locale = "en"
-name = "English"
-
-[animate.transport]
-undecodable = "Cannot play {file}: {reason}"
-binaural_unavailable = "Binaural sound is not installed, so headphone tracks play as speaker tracks."
-output_failed = "Sound output stopped: {reason}"

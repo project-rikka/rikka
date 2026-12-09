@@ -1,0 +1,22 @@
+[i18n]
+locale = "zh-Hans"
+name = "简体中文"
+
+[animator.handles]
+global = "全局"
+local = "局部"
+turn = "绕{axis}轴旋转"
+slide = "沿{axis}轴移动"
+space = "全局或局部坐标轴"
+
+[animator.hold]
+grasp = "用{hand}抓取"
+
+[animator.marker]
+eyes = "眼睛"
+mouth = "嘴"
+
+[animator.dial]
+view = "沿屏幕旋转"
+free = "自由旋转"
+turned = "{axis} {angle}"

@@ -1,8 +1,0 @@
-[i18n]
-locale = "zh-Hans"
-name = "简体中文"
-
-[animate.transport]
-undecodable = "无法播放 {file}：{reason}"
-binaural_unavailable = "未安装双耳声音，耳机轨道将按扬声器轨道播放。"
-output_failed = "声音输出已停止：{reason}"

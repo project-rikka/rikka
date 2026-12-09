@@ -13,8 +13,19 @@
       ]
     },
     {
-      "domain": "rikka.animate",
-      "summary": "Animate",
+      "domain": "rikka.animation",
+      "summary": "Window animations",
+      "keys": [
+        {
+          "name": "enabled",
+          "default": true,
+          "summary": "Animate window open, close and resize"
+        }
+      ]
+    },
+    {
+      "domain": "rikka.animator",
+      "summary": "Animator",
       "keys": [
         {
           "name": "output-width",
@@ -291,17 +302,6 @@
               "large"
             ]
           }
-        }
-      ]
-    },
-    {
-      "domain": "rikka.animation",
-      "summary": "Window animations",
-      "keys": [
-        {
-          "name": "enabled",
-          "default": true,
-          "summary": "Animate window open, close and resize"
         }
       ]
     },
@@ -1128,265 +1128,6 @@
             }
           ],
           "summary": "The colour formats the editor shows, in order: each a table of `name`, `format` (with `%Re`, `%Gr`, `%Bl` and the other parameters) and `shown`"
-        }
-      ]
-    },
-    {
-      "domain": "rikka.cut",
-      "summary": "Cut",
-      "keys": [
-        {
-          "name": "export-target",
-          "default": "video",
-          "summary": "What File → Export makes",
-          "constraint": {
-            "choices": [
-              "video",
-              "audio",
-              "still"
-            ]
-          }
-        },
-        {
-          "name": "export-folder",
-          "default": "",
-          "summary": "Folder of the last export",
-          "role": "state"
-        },
-        {
-          "name": "video-container",
-          "default": "mp4",
-          "summary": "File format of videos",
-          "constraint": {
-            "choices": [
-              "mp4",
-              "mov",
-              "mkv"
-            ]
-          }
-        },
-        {
-          "name": "video-codec",
-          "default": "h264",
-          "summary": "Video codec",
-          "constraint": {
-            "choices": [
-              "h264",
-              "hevc",
-              "av1"
-            ]
-          }
-        },
-        {
-          "name": "video-encoder",
-          "default": "auto",
-          "summary": "Encoder used for videos",
-          "constraint": {
-            "choices": [
-              "auto",
-              "nvenc",
-              "amf",
-              "qsv",
-              "vaapi",
-              "software"
-            ]
-          }
-        },
-        {
-          "name": "video-speed",
-          "default": "balanced",
-          "summary": "Encoding speed of videos",
-          "constraint": {
-            "choices": [
-              "fastest",
-              "fast",
-              "balanced",
-              "slow"
-            ]
-          }
-        },
-        {
-          "name": "video-compression",
-          "default": "quality",
-          "summary": "Whether videos hold a quality or a bitrate",
-          "constraint": {
-            "choices": [
-              "quality",
-              "bitrate"
-            ]
-          }
-        },
-        {
-          "name": "video-quality",
-          "default": 75,
-          "summary": "Constant quality of videos, 1 to 100",
-          "constraint": {
-            "range": {
-              "min": 1,
-              "max": 100
-            }
-          }
-        },
-        {
-          "name": "video-bitrate",
-          "default": 20,
-          "summary": "Video bitrate in Mbit/s",
-          "constraint": {
-            "range": {
-              "min": 1,
-              "max": 500
-            }
-          }
-        },
-        {
-          "name": "video-resolution",
-          "default": "project",
-          "summary": "Picture size of videos: project or the short side in pixels",
-          "constraint": {
-            "choices": [
-              "project",
-              "2160",
-              "1440",
-              "1080",
-              "720",
-              "480",
-              "360"
-            ]
-          }
-        },
-        {
-          "name": "video-frame-rate",
-          "default": "project",
-          "summary": "Frames per second of videos: project or a rate",
-          "constraint": {
-            "choices": [
-              "project",
-              "24000/1001",
-              "24/1",
-              "25/1",
-              "30000/1001",
-              "30/1",
-              "50/1",
-              "60000/1001",
-              "60/1"
-            ]
-          }
-        },
-        {
-          "name": "video-sound",
-          "default": true,
-          "summary": "Whether videos carry the sound"
-        },
-        {
-          "name": "video-sound-bitrate",
-          "default": 256,
-          "summary": "AAC bitrate of videos in kbit/s",
-          "constraint": {
-            "choices": [
-              128,
-              192,
-              256,
-              320
-            ]
-          }
-        },
-        {
-          "name": "audio-codec",
-          "default": "wav",
-          "summary": "File format of sound exports",
-          "constraint": {
-            "choices": [
-              "wav",
-              "aac"
-            ]
-          }
-        },
-        {
-          "name": "audio-depth",
-          "default": "24",
-          "summary": "Bit depth of WAV exports",
-          "constraint": {
-            "choices": [
-              "16",
-              "24"
-            ]
-          }
-        },
-        {
-          "name": "audio-sample-rate",
-          "default": 48000,
-          "summary": "Sample rate of sound exports in Hz",
-          "constraint": {
-            "choices": [
-              44100,
-              48000,
-              96000
-            ]
-          }
-        },
-        {
-          "name": "audio-bitrate",
-          "default": 256,
-          "summary": "AAC bitrate of sound exports in kbit/s",
-          "constraint": {
-            "choices": [
-              128,
-              192,
-              256,
-              320
-            ]
-          }
-        },
-        {
-          "name": "still-format",
-          "default": "png",
-          "summary": "File format of frame exports",
-          "constraint": {
-            "choices": [
-              "png",
-              "jpeg"
-            ]
-          }
-        },
-        {
-          "name": "still-resolution",
-          "default": "project",
-          "summary": "Picture size of frame exports",
-          "constraint": {
-            "choices": [
-              "project",
-              "2160",
-              "1440",
-              "1080",
-              "720",
-              "480",
-              "360"
-            ]
-          }
-        },
-        {
-          "name": "timeline-thumbnails",
-          "default": "continuous",
-          "summary": "How video clips on the timeline show their frames",
-          "constraint": {
-            "choices": [
-              "continuous",
-              "head",
-              "head-and-tail",
-              "off"
-            ]
-          }
-        },
-        {
-          "name": "timeline-waveform",
-          "default": "logarithmic",
-          "summary": "Whether timeline waveforms are drawn in decibels or linearly",
-          "constraint": {
-            "choices": [
-              "logarithmic",
-              "linear"
-            ]
-          }
         }
       ]
     },
@@ -3228,6 +2969,265 @@
               "high",
               "xhigh",
               "max"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "domain": "rikka.video-editor",
+      "summary": "Video Editor",
+      "keys": [
+        {
+          "name": "export-target",
+          "default": "video",
+          "summary": "What File → Export makes",
+          "constraint": {
+            "choices": [
+              "video",
+              "audio",
+              "still"
+            ]
+          }
+        },
+        {
+          "name": "export-folder",
+          "default": "",
+          "summary": "Folder of the last export",
+          "role": "state"
+        },
+        {
+          "name": "video-container",
+          "default": "mp4",
+          "summary": "File format of videos",
+          "constraint": {
+            "choices": [
+              "mp4",
+              "mov",
+              "mkv"
+            ]
+          }
+        },
+        {
+          "name": "video-codec",
+          "default": "h264",
+          "summary": "Video codec",
+          "constraint": {
+            "choices": [
+              "h264",
+              "hevc",
+              "av1"
+            ]
+          }
+        },
+        {
+          "name": "video-encoder",
+          "default": "auto",
+          "summary": "Encoder used for videos",
+          "constraint": {
+            "choices": [
+              "auto",
+              "nvenc",
+              "amf",
+              "qsv",
+              "vaapi",
+              "software"
+            ]
+          }
+        },
+        {
+          "name": "video-speed",
+          "default": "balanced",
+          "summary": "Encoding speed of videos",
+          "constraint": {
+            "choices": [
+              "fastest",
+              "fast",
+              "balanced",
+              "slow"
+            ]
+          }
+        },
+        {
+          "name": "video-compression",
+          "default": "quality",
+          "summary": "Whether videos hold a quality or a bitrate",
+          "constraint": {
+            "choices": [
+              "quality",
+              "bitrate"
+            ]
+          }
+        },
+        {
+          "name": "video-quality",
+          "default": 75,
+          "summary": "Constant quality of videos, 1 to 100",
+          "constraint": {
+            "range": {
+              "min": 1,
+              "max": 100
+            }
+          }
+        },
+        {
+          "name": "video-bitrate",
+          "default": 20,
+          "summary": "Video bitrate in Mbit/s",
+          "constraint": {
+            "range": {
+              "min": 1,
+              "max": 500
+            }
+          }
+        },
+        {
+          "name": "video-resolution",
+          "default": "project",
+          "summary": "Picture size of videos: project or the short side in pixels",
+          "constraint": {
+            "choices": [
+              "project",
+              "2160",
+              "1440",
+              "1080",
+              "720",
+              "480",
+              "360"
+            ]
+          }
+        },
+        {
+          "name": "video-frame-rate",
+          "default": "project",
+          "summary": "Frames per second of videos: project or a rate",
+          "constraint": {
+            "choices": [
+              "project",
+              "24000/1001",
+              "24/1",
+              "25/1",
+              "30000/1001",
+              "30/1",
+              "50/1",
+              "60000/1001",
+              "60/1"
+            ]
+          }
+        },
+        {
+          "name": "video-sound",
+          "default": true,
+          "summary": "Whether videos carry the sound"
+        },
+        {
+          "name": "video-sound-bitrate",
+          "default": 256,
+          "summary": "AAC bitrate of videos in kbit/s",
+          "constraint": {
+            "choices": [
+              128,
+              192,
+              256,
+              320
+            ]
+          }
+        },
+        {
+          "name": "audio-codec",
+          "default": "wav",
+          "summary": "File format of sound exports",
+          "constraint": {
+            "choices": [
+              "wav",
+              "aac"
+            ]
+          }
+        },
+        {
+          "name": "audio-depth",
+          "default": "24",
+          "summary": "Bit depth of WAV exports",
+          "constraint": {
+            "choices": [
+              "16",
+              "24"
+            ]
+          }
+        },
+        {
+          "name": "audio-sample-rate",
+          "default": 48000,
+          "summary": "Sample rate of sound exports in Hz",
+          "constraint": {
+            "choices": [
+              44100,
+              48000,
+              96000
+            ]
+          }
+        },
+        {
+          "name": "audio-bitrate",
+          "default": 256,
+          "summary": "AAC bitrate of sound exports in kbit/s",
+          "constraint": {
+            "choices": [
+              128,
+              192,
+              256,
+              320
+            ]
+          }
+        },
+        {
+          "name": "still-format",
+          "default": "png",
+          "summary": "File format of frame exports",
+          "constraint": {
+            "choices": [
+              "png",
+              "jpeg"
+            ]
+          }
+        },
+        {
+          "name": "still-resolution",
+          "default": "project",
+          "summary": "Picture size of frame exports",
+          "constraint": {
+            "choices": [
+              "project",
+              "2160",
+              "1440",
+              "1080",
+              "720",
+              "480",
+              "360"
+            ]
+          }
+        },
+        {
+          "name": "timeline-thumbnails",
+          "default": "continuous",
+          "summary": "How video clips on the timeline show their frames",
+          "constraint": {
+            "choices": [
+              "continuous",
+              "head",
+              "head-and-tail",
+              "off"
+            ]
+          }
+        },
+        {
+          "name": "timeline-waveform",
+          "default": "logarithmic",
+          "summary": "Whether timeline waveforms are drawn in decibels or linearly",
+          "constraint": {
+            "choices": [
+              "logarithmic",
+              "linear"
             ]
           }
         }

@@ -1,0 +1,38 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "video-editor-export",
+    visibility = [
+        "//apps/general/video-editor:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/video-editor/crates/video-editor-project",
+        "//apps/general/video-editor/crates/video-editor-render",
+        "//crates/foundation/rikka-format",
+        "//crates/foundation/rikka-fs",
+        "//crates/foundation/rikka-types",
+        "//crates/foundation/rikka-worker",
+        "//crates/graphics/rikka-gpu",
+        "//crates/graphics/rikka-image-edit",
+        "//crates/media/rikka-audio",
+        "//crates/media/rikka-audio-decode",
+        "//crates/media/rikka-resample",
+        "//crates/media/rikka-video",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    gpu = True,
+    deps = [
+        ":video-editor-export",
+        "//apps/general/video-editor/crates/video-editor-project",
+        "//crates/foundation/rikka-sync",
+        "//crates/graphics/rikka-image-edit",
+        "//crates/media/rikka-audio-decode",
+        "//crates/media/rikka-video",
+        "@crates//:tempfile",
+    ],
+)

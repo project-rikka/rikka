@@ -1,0 +1,26 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-shader",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-look",
+        "//crates/foundation/rikka-sync",
+        "//crates/graphics/rikka-renderer-3d",
+        "//crates/graphics/rikka-shader-compile",
+        "//crates/graphics/rikka-shader-graph",
+        "//crates/graphics/rikka-slang",
+        "@crates//:thiserror",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":animator-shader",
+        "//apps/general/animator/crates/animator-look",
+        "//crates/graphics/rikka-shader-graph",
+    ],
+)

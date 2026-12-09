@@ -1,0 +1,97 @@
+[i18n]
+locale = "ja"
+name = "日本語"
+
+[animator.tip]
+clear_keys = "キーをすべて削除"
+add_key = "キーを打つ"
+
+[animator.part]
+root = "位置"
+torso = "体幹"
+head = "頭"
+left_arm = "左腕"
+right_arm = "右腕"
+left_fingers = "左手指"
+right_fingers = "右手指"
+left_leg = "左脚"
+right_leg = "右脚"
+gaze = "視線"
+
+[animator.hand]
+left = "左"
+right = "右"
+thumb = "親指"
+index = "人差し指"
+middle = "中指"
+ring = "薬指"
+little = "小指"
+
+[animator.hold]
+left_hand = "左手"
+right_hand = "右手"
+
+[animator.marker]
+centre = "センター"
+lower_body = "下半身"
+upper_body = "上半身"
+head = "頭"
+shoulder = "肩"
+upper_arm = "腕"
+elbow = "ひじ"
+hand = "手"
+thigh = "もも"
+knee = "ひざ"
+foot = "足"
+toes = "つま先"
+sided = "{side}{part}"
+
+[animator.joint]
+turn = "向き"
+lean = "前後の傾き"
+tilt = "左右の傾き"
+twist = "ひねり"
+bend = "曲げ"
+up_down = "上げ下げ"
+in_out = "内外"
+open_close = "開閉"
+left_right = "左右"
+forward_back = "前後"
+
+[animator.wind.setting]
+yaw = "向き (°)"
+pitch = "上下 (°)"
+speed = "風速 (m/s)"
+turbulence = "乱れ"
+gust = "突風 (Hz)"
+
+[animator.prop]
+anchor = "取り付け先"
+
+[animator.sound.setting]
+volume = "音量 (dB)"
+pan = "パン"
+distance = "距離 (m)"
+x = "位置 X (m)"
+y = "位置 Y (m)"
+z = "位置 Z (m)"
+
+[animator.prop.setting]
+x = "位置 X (m)"
+y = "位置 Y (m)"
+z = "位置 Z (m)"
+pitch = "回転 X (°)"
+yaw = "回転 Y (°)"
+roll = "回転 Z (°)"
+scale = "拡大率"
+visible = "表示"
+
+[animator.liquid.setting]
+rate = "流量 (L/s)"
+volume = "量 (L)"
+launch = "出る位置"
+target = "落ちる位置"
+speed = "速さ (m/s)"
+arc = "弧の高さ (m)"
+width = "太さ (m)"
+spread = "広がり (°)"

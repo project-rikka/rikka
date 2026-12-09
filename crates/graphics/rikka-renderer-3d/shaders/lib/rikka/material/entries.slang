@@ -113,7 +113,7 @@ RikkaHullVaryings rikka_hull_vertex<M : IShadingModel, S : ISurface<M.Data>>(
     return result;
 }
 
-void rikka_cut<M : IShadingModel, S : ISurface<M.Data>>(__constref S surface, RikkaContext context, float2 uv) {
+void rikka_video_editor<M : IShadingModel, S : ISurface<M.Data>>(__constref S surface, RikkaContext context, float2 uv) {
     RikkaCoverage coverage;
     coverage.uv = uv;
     if (surface.coverage(coverage, context) < context.material.alpha_cutoff) {
@@ -131,7 +131,7 @@ uint4 rikka_surfaces<M : IShadingModel, S : ISurface<M.Data>>(
         rikka_clip(context.frame, world.xyz / world.w);
     }
     if (RIKKA_CUTOUT) {
-        rikka_cut<M, S>(surface, context, varyings.uv);
+        rikka_video_editor<M, S>(surface, context, varyings.uv);
     }
     RikkaGBuffer g = model.gbuffer(context);
 

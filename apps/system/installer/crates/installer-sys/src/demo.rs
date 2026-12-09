@@ -201,12 +201,12 @@ const CATALOG: &str = r#"{"components": {
   "base": {"name":"Rikka desktop","summary":"The compositor, shell, keyring, screen sharing and system services","offer":"required","version":"0.4.8","installed":true},
   "browser": {"name":"Browser","summary":"Browse the web","offer":"selected","version":"0.4.8","installed":false},
   "calculator": {"name":"Calculator","summary":"Do arithmetic","offer":"selected","version":"0.4.8","installed":false},
-  "cut": {"name":"Cut","summary":"Edit videos on a timeline","offer":"selected","version":"0.4.8","installed":false},
   "files": {"name":"Files","summary":"Browse the files on this computer","offer":"required","version":"0.4.8","installed":true},
   "music": {"name":"Music","summary":"Play music from your library and streaming services","offer":"selected","version":"0.4.8","installed":false},
   "paint": {"name":"Paint","summary":"Draw and edit pictures","offer":"selected","version":"0.4.8","installed":false},
   "remote": {"name":"Remote desktop server","summary":"Serves this session to Rikka Remote Viewer over QUIC","offer":"offered","version":"0.4.8","installed":false},
-  "settings": {"name":"Settings","summary":"Change how this computer looks and works","offer":"required","version":"0.4.8","installed":true}
+  "settings": {"name":"Settings","summary":"Change how this computer looks and works","offer":"required","version":"0.4.8","installed":true},
+  "video-editor": {"name":"Video Editor","summary":"Edit videos on a timeline","offer":"selected","version":"0.4.8","installed":false}
 }}"#;
 
 const FLAKE_LOCK: &str = r#"warning: creating lock file "/mnt/etc/nixos/flake.lock":

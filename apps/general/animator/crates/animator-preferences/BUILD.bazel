@@ -1,0 +1,26 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+load("//bazel/settings:defs.bzl", "rikka_settings_catalog")
+
+rikka_library(
+    name = "animator-preferences",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-cast",
+        "//apps/general/animator/crates/animator-export",
+        "//apps/general/animator/crates/animator-fluid",
+        "//apps/general/animator/crates/animator-library",
+        "//crates/model/rikka-model",
+        "//crates/physics/rikka-physics-tailor",
+        "//crates/session/rikka-settings",
+        "@crates//:serde",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_settings_catalog(
+    name = "settings_catalog",
+    catalog = "animator_preferences::Preferences::schema",
+    deps = [":animator-preferences"],
+)

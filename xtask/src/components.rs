@@ -100,16 +100,19 @@ pub(crate) const COMPONENTS: &[Component] = &[
         &[icon("rikka-packages", "package_2")],
     ),
     application(
-        "cut",
+        "video-editor",
         Offer::Selected,
-        &[named("//apps/general/cut:rikka-cut", "rikka-cut")],
+        &[named(
+            "//apps/general/video-editor:rikka-video-editor",
+            "rikka-video-editor",
+        )],
         &[data_file(
-            "apps/general/cut/rikka-cut.desktop",
+            "apps/general/video-editor/rikka-video-editor.desktop",
             APPLICATIONS_DIRECTORY,
         )],
-        &[icon("rikka-cut", "movie_edit")],
+        &[icon("rikka-video-editor", "movie_edit")],
     )
-    .on_windows("//apps/general/cut:rikka-cut_windows_zip"),
+    .on_windows("//apps/general/video-editor:rikka-video-editor_windows_zip"),
     application(
         "music",
         Offer::Selected,
@@ -142,22 +145,22 @@ pub(crate) const COMPONENTS: &[Component] = &[
         &[icon("rikka-ade", "code")],
     ),
     application(
-        "animate",
+        "animator",
         Offer::Offered,
         &[named(
-            "//apps/general/animate:rikka-animate",
-            "rikka-animate",
+            "//apps/general/animator:rikka-animator",
+            "rikka-animator",
         )],
         &[
             data_file(
-                "apps/general/animate/rikka-animate.desktop",
+                "apps/general/animator/rikka-animator.desktop",
                 APPLICATIONS_DIRECTORY,
             ),
-            data_file("apps/general/animate/rikka-animate.xml", MIME_PACKAGES),
+            data_file("apps/general/animator/rikka-animator.xml", MIME_PACKAGES),
         ],
-        &[icon("rikka-animate", "sprint")],
+        &[icon("rikka-animator", "sprint")],
     )
-    .on_windows("//apps/general/animate:rikka-animate_windows_zip"),
+    .on_windows("//apps/general/animator:rikka-animator_windows_zip"),
     application(
         "discord",
         Offer::Offered,

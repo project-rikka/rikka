@@ -1,0 +1,34 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-edit",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-fluid",
+        "//apps/general/animator/crates/animator-look",
+        "//apps/general/animator/crates/animator-motion",
+        "//apps/general/animator/crates/animator-prop",
+        "//apps/general/animator/crates/animator-sheet",
+        "//apps/general/animator/crates/animator-sound",
+        "//apps/general/animator/crates/animator-track",
+        "//apps/general/animator/crates/animator-wind",
+        "//crates/foundation/rikka-keyframe",
+        "//crates/model/rikka-mmd",
+        "@crates//:rustc-hash",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    gpu = True,
+    deps = [
+        ":animator-edit",
+        "//apps/general/animator/crates/animator-motion",
+        "//apps/general/animator/crates/animator-sheet",
+        "//crates/model/rikka-mmd",
+        "//crates/model/rikka-model-core",
+        "@crates//:rustc-hash",
+    ],
+)

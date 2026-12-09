@@ -66,7 +66,7 @@ float4 rikka_entry_hull_traced(RikkaHullVaryings varyings, float4 frag_coord: SV
 uint rikka_entry_depth(RikkaDepthVaryings varyings) : SV_Target {
     RikkaContext context = rikka_context(varyings.instance);
     RikkaMaterialBlock* block = rikka_block<RikkaMaterialBlock>(context);
-    rikka_cut<Model, Surface>(block->surface, context, varyings.uv);
+    rikka_video_editor<Model, Surface>(block->surface, context, varyings.uv);
     return rikka_identity(context.instance);
 }
 
@@ -74,7 +74,7 @@ uint rikka_entry_depth(RikkaDepthVaryings varyings) : SV_Target {
 void rikka_entry_cutout(RikkaDepthVaryings varyings) {
     RikkaContext context = rikka_context(varyings.instance);
     RikkaMaterialBlock* block = rikka_block<RikkaMaterialBlock>(context);
-    rikka_cut<Model, Surface>(block->surface, context, varyings.uv);
+    rikka_video_editor<Model, Surface>(block->surface, context, varyings.uv);
 }
 
 [shader("fragment")]
@@ -139,7 +139,7 @@ float4 rikka_entry_probe(RikkaVaryings varyings, float4 frag_coord: SV_Position,
     surface.instance = varyings.instance;
     surface.wet = 0.0;
     uint4 written = rikka_surfaces<Model, Surface>(block->surface, block->model, context, surface, front_facing);
-    rikka_cut<Model, Surface>(block->surface, context, varyings.uv);
+    rikka_video_editor<Model, Surface>(block->surface, context, varyings.uv);
     RikkaCoverage coverage;
     coverage.uv = varyings.uv;
     color.rgb += block->surface.transmittance(coverage, context);

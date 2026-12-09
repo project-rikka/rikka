@@ -1,0 +1,20 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-mannequin",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//crates/model/rikka-model-core",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":animator-mannequin",
+        "//crates/model/rikka-humanoid",
+        "//crates/model/rikka-model-core",
+    ],
+)

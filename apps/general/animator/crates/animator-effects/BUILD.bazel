@@ -1,0 +1,28 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-effects",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-look",
+        "//crates/foundation/rikka-i18n",
+        "//crates/graphics/rikka-shader-compile",
+        "//crates/graphics/rikka-shader-graph",
+        "//crates/graphics/rikka-shader-presets",
+        "//crates/graphics/rikka-slang",
+        "@crates//:thiserror",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":animator-effects",
+        "//apps/general/animator/crates/animator-look",
+        "//crates/foundation/rikka-i18n",
+        "//crates/graphics/rikka-shader-graph",
+        "//crates/graphics/rikka-shader-presets",
+    ],
+)

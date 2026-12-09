@@ -1,0 +1,22 @@
+[i18n]
+locale = "ja"
+name = "日本語"
+
+[animator.handles]
+global = "グローバル"
+local = "ローカル"
+turn = "{axis}軸回転"
+slide = "{axis}軸移動"
+space = "グローバル/ローカル軸"
+
+[animator.hold]
+grasp = "{hand}でつかむ"
+
+[animator.marker]
+eyes = "目"
+mouth = "口"
+
+[animator.dial]
+view = "画面に沿って回す"
+free = "自由に回す"
+turned = "{axis} {angle}"

@@ -1,0 +1,36 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-export",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-cast",
+        "//apps/general/animator/crates/animator-sound",
+        "//apps/general/animator/crates/animator-stage",
+        "//apps/general/animator/crates/animator-transport",
+        "//crates/foundation/rikka-i18n",
+        "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-gpu",
+        "//crates/graphics/rikka-renderer",
+        "//crates/media/rikka-audio-decode",
+        "//crates/media/rikka-video",
+        "//crates/model/rikka-model",
+        "//crates/ui/rikka-ui",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":animator-export",
+        "//apps/general/animator/crates/animator-cast",
+        "//apps/general/animator/crates/animator-sound",
+        "//apps/general/animator/crates/animator-transport",
+        "//crates/media/rikka-audio-decode",
+        "@crates//:tempfile",
+    ],
+)

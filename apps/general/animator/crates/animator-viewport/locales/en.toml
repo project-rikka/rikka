@@ -1,0 +1,22 @@
+[i18n]
+locale = "en"
+name = "English"
+
+[animator.handles]
+global = "Global"
+local = "Local"
+turn = "Rotate {axis}"
+slide = "Move {axis}"
+space = "Global or Local Axes"
+
+[animator.hold]
+grasp = "{hand} grab"
+
+[animator.marker]
+eyes = "Eyes"
+mouth = "Mouth"
+
+[animator.dial]
+view = "Turn in view"
+free = "Turn freely"
+turned = "{axis} {angle}"

@@ -2,8 +2,8 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:run_binary.bzl", "run_binary")
 
 SETTINGS_CATALOG_PARTS = [
-    "//apps/general/animate/crates/animate-preferences:settings_catalog",
-    "//apps/general/cut/crates/cut-preferences:settings_catalog",
+    "//apps/general/animator/crates/animator-preferences:settings_catalog",
+    "//apps/general/video-editor/crates/video-editor-preferences:settings_catalog",
     "//apps/system/ade/crates/ade-config:settings_catalog",
     "//apps/system/browser/crates/browser-preferences:settings_catalog",
     "//apps/system/discord/crates/discord-preferences:settings_catalog",

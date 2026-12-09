@@ -1,0 +1,22 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-track",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//crates/foundation/rikka-keyframe",
+        "//crates/model/rikka-mmd",
+        "//crates/model/rikka-model-core",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":animator-track",
+        "//crates/foundation/rikka-keyframe",
+        "//crates/model/rikka-mmd",
+    ],
+)

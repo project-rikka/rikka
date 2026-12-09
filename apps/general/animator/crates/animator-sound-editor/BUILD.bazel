@@ -1,0 +1,35 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-sound-editor",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-cast",
+        "//apps/general/animator/crates/animator-prop",
+        "//apps/general/animator/crates/animator-sound",
+        "//apps/general/animator/crates/animator-timeline",
+        "//apps/general/animator/crates/animator-transport",
+        "//apps/general/animator/crates/animator-ui",
+        "//crates/foundation/rikka-i18n",
+        "//crates/foundation/rikka-types",
+        "//crates/model/rikka-model",
+        "//crates/ui/rikka-app",
+        "//crates/ui/rikka-timeline",
+        "//crates/ui/rikka-ui",
+        "//crates/ui/rikka-widgets",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":animator-sound-editor",
+        "//apps/general/animator/crates/animator-sound",
+        "//apps/general/animator/crates/animator-timeline",
+        "//crates/foundation/rikka-types",
+        "//crates/model/rikka-model",
+        "//crates/ui/rikka-timeline",
+    ],
+)
