@@ -327,6 +327,7 @@ impl Page {
                     segmented(self.at())
                         .segments([tr!("viewer.text.preview"), tr!("viewer.text.source")])
                         .control_size(ControlSize::Small)
+                        .width(Length::HUG)
                         .on_select(|page: &mut Page, view| page.show(view));
                 }
             }
