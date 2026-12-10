@@ -28,5 +28,8 @@ rikka_binary(
 rikka_test(
     name = "main",
     rustc_env = {"SLANGC": NIX["slangc"]},
-    deps = [":rikka-shader-build"],
+    deps = [
+        ":rikka-shader-build",
+        "//crates/graphics/rikka-spirv",
+    ],
 )

@@ -12,7 +12,7 @@ mod wet;
 
 use ash::vk;
 
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 use crate::pipeline::{PassFormats, Raster, Recipe};
 use crate::recipes;
@@ -38,7 +38,7 @@ pub(crate) use wet::wet_address;
 
 use targets::{FRONT_FORMAT, THICKNESS_FORMAT};
 
-pub(crate) const KERNELS: [Shader; 2] =
+pub(crate) const KERNELS: [PackedShader; 2] =
     [shaders_3d::FLUID_SMOOTH_COMP, shaders_3d::FLUID_BLUR_COMP];
 
 pub(crate) struct FluidState {
@@ -57,16 +57,16 @@ pub(crate) struct FluidState {
 impl FluidState {
     pub(crate) fn new() -> Self {
         Self {
-            splat: MaterialShader::builtin(shaders_3d::FLUID_SPLAT_VERT),
-            depth: MaterialShader::builtin(shaders_3d::FLUID_DEPTH_FRAG),
-            seed: MaterialShader::builtin(shaders_3d::FLUID_SEED_FRAG),
-            thickness: MaterialShader::builtin(shaders_3d::FLUID_THICKNESS_FRAG),
-            shadow: MaterialShader::builtin(shaders_3d::FLUID_SHADOW_FRAG),
-            composite: MaterialShader::builtin(shaders_3d::FLUID_COMPOSITE_FRAG),
-            styled_composite: MaterialShader::builtin(shaders_3d::FLUID_COMPOSITE_STYLED_FRAG),
-            stamp: MaterialShader::builtin(shaders_3d::FLUID_STAMP_FRAG),
-            spray_vert: MaterialShader::builtin(shaders_3d::FLUID_SPRAY_VERT),
-            spray_frag: MaterialShader::builtin(shaders_3d::FLUID_SPRAY_FRAG),
+            splat: MaterialShader::from_packed(shaders_3d::FLUID_SPLAT_VERT),
+            depth: MaterialShader::from_packed(shaders_3d::FLUID_DEPTH_FRAG),
+            seed: MaterialShader::from_packed(shaders_3d::FLUID_SEED_FRAG),
+            thickness: MaterialShader::from_packed(shaders_3d::FLUID_THICKNESS_FRAG),
+            shadow: MaterialShader::from_packed(shaders_3d::FLUID_SHADOW_FRAG),
+            composite: MaterialShader::from_packed(shaders_3d::FLUID_COMPOSITE_FRAG),
+            styled_composite: MaterialShader::from_packed(shaders_3d::FLUID_COMPOSITE_STYLED_FRAG),
+            stamp: MaterialShader::from_packed(shaders_3d::FLUID_STAMP_FRAG),
+            spray_vert: MaterialShader::from_packed(shaders_3d::FLUID_SPRAY_VERT),
+            spray_frag: MaterialShader::from_packed(shaders_3d::FLUID_SPRAY_FRAG),
         }
     }
 

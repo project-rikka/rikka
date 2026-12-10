@@ -39,9 +39,9 @@ use rikka_gpu::core::runtime::BindPoint;
 use rikka_gpu::reclaim::Reclaimer;
 use rikka_gpu::texture::TextureId;
 use rikka_shader_programs::Variant;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
-const EFFECT_KERNELS: [Shader; 2] = [
+const EFFECT_KERNELS: [PackedShader; 2] = [
     shaders_3d::EFFECT_SURFACE_COMP,
     shaders_3d::EFFECT_DEPTH_COMP,
 ];
@@ -131,40 +131,40 @@ impl Renderer3dState {
                 None => None,
             },
             builtin: Builtin {
-                mesh_vert: MaterialShader::builtin(shaders_3d::MESH_VERT),
-                depth_vert: MaterialShader::builtin(shaders_3d::DEPTH_VERT),
-                depth_frag: MaterialShader::builtin(shaders_3d::DEPTH_FRAG),
-                fullscreen_vert: MaterialShader::builtin(shaders_gpu::FULLSCREEN_VERT),
-                sky_frag: MaterialShader::builtin(shaders_3d::SKY_FRAG),
-                clip_bounds_frag: MaterialShader::builtin(shaders_3d::CLIP_BOUNDS_FRAG),
-                grid_frag: MaterialShader::builtin(shaders_3d::GRID_FRAG),
-                outline_frag: MaterialShader::builtin(shaders_3d::OUTLINE_FRAG),
-                clip_frag: MaterialShader::builtin(shaders_3d::CLIP_FRAG),
-                outline_id_frag: MaterialShader::builtin(shaders_3d::OUTLINE_ID_FRAG),
+                mesh_vert: MaterialShader::from_packed(shaders_3d::MESH_VERT),
+                depth_vert: MaterialShader::from_packed(shaders_3d::DEPTH_VERT),
+                depth_frag: MaterialShader::from_packed(shaders_3d::DEPTH_FRAG),
+                fullscreen_vert: MaterialShader::from_shader(shaders_gpu::FULLSCREEN_VERT),
+                sky_frag: MaterialShader::from_packed(shaders_3d::SKY_FRAG),
+                clip_bounds_frag: MaterialShader::from_packed(shaders_3d::CLIP_BOUNDS_FRAG),
+                grid_frag: MaterialShader::from_packed(shaders_3d::GRID_FRAG),
+                outline_frag: MaterialShader::from_packed(shaders_3d::OUTLINE_FRAG),
+                clip_frag: MaterialShader::from_packed(shaders_3d::CLIP_FRAG),
+                outline_id_frag: MaterialShader::from_packed(shaders_3d::OUTLINE_ID_FRAG),
                 outline_edges: [
-                    MaterialShader::builtin(shaders_3d::OUTLINE_EDGES_VERT),
-                    MaterialShader::builtin(shaders_3d::OUTLINE_EDGES_FRAG),
+                    MaterialShader::from_packed(shaders_3d::OUTLINE_EDGES_VERT),
+                    MaterialShader::from_packed(shaders_3d::OUTLINE_EDGES_FRAG),
                 ],
-                outline_detect_frag: MaterialShader::builtin(shaders_3d::OUTLINE_DETECT_FRAG),
-                outline_resolve_frag: MaterialShader::builtin(shaders_3d::OUTLINE_RESOLVE_FRAG),
-                tonemap_frag: MaterialShader::builtin(shaders_3d::TONEMAP_FRAG),
-                copy_frag: MaterialShader::builtin(shaders_3d::SCENE_COPY_FRAG),
+                outline_detect_frag: MaterialShader::from_packed(shaders_3d::OUTLINE_DETECT_FRAG),
+                outline_resolve_frag: MaterialShader::from_packed(shaders_3d::OUTLINE_RESOLVE_FRAG),
+                tonemap_frag: MaterialShader::from_packed(shaders_3d::TONEMAP_FRAG),
+                copy_frag: MaterialShader::from_packed(shaders_3d::SCENE_COPY_FRAG),
                 overlay_lines: [
-                    MaterialShader::builtin(shaders_3d::OVERLAY_LINES_VERT),
-                    MaterialShader::builtin(shaders_3d::OVERLAY_LINES_FRAG),
+                    MaterialShader::from_packed(shaders_3d::OVERLAY_LINES_VERT),
+                    MaterialShader::from_packed(shaders_3d::OVERLAY_LINES_FRAG),
                 ],
                 overlay_points: [
-                    MaterialShader::builtin(shaders_3d::OVERLAY_POINTS_VERT),
-                    MaterialShader::builtin(shaders_3d::OVERLAY_POINTS_FRAG),
+                    MaterialShader::from_packed(shaders_3d::OVERLAY_POINTS_VERT),
+                    MaterialShader::from_packed(shaders_3d::OVERLAY_POINTS_FRAG),
                 ],
                 overlay_triangles: [
-                    MaterialShader::builtin(shaders_3d::OVERLAY_TRIANGLES_VERT),
-                    MaterialShader::builtin(shaders_3d::OVERLAY_TRIANGLES_FRAG),
+                    MaterialShader::from_packed(shaders_3d::OVERLAY_TRIANGLES_VERT),
+                    MaterialShader::from_packed(shaders_3d::OVERLAY_TRIANGLES_FRAG),
                 ],
-                workbench_frag: MaterialShader::builtin(shaders_3d::WORKBENCH_EFFECTS_FRAG),
+                workbench_frag: MaterialShader::from_packed(shaders_3d::WORKBENCH_EFFECTS_FRAG),
                 editor_grid: [
-                    MaterialShader::builtin(shaders_3d::EDITOR_GRID_VERT),
-                    MaterialShader::builtin(shaders_3d::EDITOR_GRID_FRAG),
+                    MaterialShader::from_packed(shaders_3d::EDITOR_GRID_VERT),
+                    MaterialShader::from_packed(shaders_3d::EDITOR_GRID_FRAG),
                 ],
             },
             device,
@@ -202,7 +202,7 @@ impl Renderer3dState {
                     self.precompile_view(view);
                 }
             }
-            let kernels: Vec<Shader> = sky::KERNELS
+            let kernels: Vec<PackedShader> = sky::KERNELS
                 .into_iter()
                 .chain(space::KERNELS)
                 .chain(post::KERNELS)

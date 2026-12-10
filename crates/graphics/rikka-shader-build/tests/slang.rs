@@ -140,6 +140,52 @@ fn entry_points_become_constants_and_library_is_bundled() {
 }
 
 #[test]
+fn packed_objects_declare_the_same_shaders() {
+    let package = Package::new("packed");
+    package
+        .file("lib/demo.slang", UMBRELLA)
+        .file("lib/demo/common.slang", COMMON)
+        .file("paint.slang", PROGRAM);
+    let source = package.path("paint.slang");
+    let raw = package
+        .compiler()
+        .object(&source, &package.path("out/raw"))
+        .expect("compiles");
+    let packed = package
+        .compiler()
+        .packed()
+        .object(&source, &package.path("out/packed"))
+        .expect("compiles packed");
+    assert_eq!(packed.objects.len(), raw.objects.len());
+    for (raw, packed) in raw.objects.iter().zip(&packed.objects) {
+        assert!(
+            packed.to_string_lossy().ends_with(".spv.zst"),
+            "{}",
+            packed.display()
+        );
+        let unpacked = rikka_spirv::unpack(&std::fs::read(packed).expect("packed object exists"))
+            .expect("unpacks");
+        assert_eq!(unpacked, std::fs::read(raw).expect("raw object exists"));
+    }
+
+    let declare = |directory: &str| {
+        declarations(
+            &[Objects {
+                directory: package.path(directory),
+                included: "spv/paint".to_owned(),
+            }],
+            &[],
+        )
+        .expect("declares")
+    };
+    let expected = declare("out/raw")
+        .replace("rikka_spirv::Shader", "rikka_spirv::PackedShader")
+        .replace("spirv: ", "packed: ")
+        .replace(".spv\")", ".spv.zst\")");
+    assert_eq!(declare("out/packed"), expected);
+}
+
+#[test]
 fn vertex_position_is_invariant() {
     let package = Package::new("invariant");
     package.file(

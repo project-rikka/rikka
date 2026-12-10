@@ -142,7 +142,7 @@ impl EffectCode {
         let layout = artifact.layout();
         Self {
             stage: stage_of(layout.stage),
-            shader: MaterialShader::builtin(artifact.spirv),
+            shader: MaterialShader::from_packed(artifact.shader),
             workgroup: layout.workgroup,
             push: layout.push,
             parameters: layout.parameters,

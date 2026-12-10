@@ -1,3 +1,4 @@
+mod artifact;
 mod builtin;
 mod effect;
 mod entries;
@@ -6,6 +7,9 @@ mod probe;
 mod template;
 mod variant;
 
+pub use crate::artifact::{
+    ArtifactError, effect_declarations, template_declaration, write_effect, write_template,
+};
 pub use crate::builtin::{BuiltinTemplate, EffectArtifact, TemplateArtifact, TemplateManifest};
 pub use crate::effect::{EffectLayout, EffectProgram, PARAMETERS, effect_program, effect_programs};
 pub use crate::entries::{builtin_source, source};

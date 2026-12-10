@@ -7,7 +7,7 @@ use rikka_shader_build::{
 
 const USAGE: &str = "usage:
   compile object --slangc PATH [-I DIRECTORY]... [--vulkan-memory-model] [--precise-floating-point]
-                 --output DIRECTORY [--unused-inputs FILE] SOURCE
+                 [--packed] --output DIRECTORY [--unused-inputs FILE] SOURCE
   compile declarations --output FILE [--objects DIRECTORY=INCLUDED]...
                        [--module NAME=PATH=INCLUDED]...";
 
@@ -36,13 +36,14 @@ fn pair<'a>(argument: &'a str, shape: &str) -> Result<(&'a str, &'a str)> {
 fn object(mut arguments: Arguments) -> Result<()> {
     let (mut slangc, mut output, mut unused, mut source) = (None, None, None, None);
     let mut includes = Vec::new();
-    let (mut vulkan_memory_model, mut precise_floating_point) = (false, false);
+    let (mut vulkan_memory_model, mut precise_floating_point, mut packed) = (false, false, false);
     while let Some(argument) = arguments.rest.next() {
         match argument.as_str() {
             "--slangc" => slangc = Some(PathBuf::from(arguments.value("--slangc")?)),
             "-I" => includes.push(PathBuf::from(arguments.value("-I")?)),
             "--vulkan-memory-model" => vulkan_memory_model = true,
             "--precise-floating-point" => precise_floating_point = true,
+            "--packed" => packed = true,
             "--output" => output = Some(PathBuf::from(arguments.value("--output")?)),
             "--unused-inputs" => unused = Some(PathBuf::from(arguments.value("--unused-inputs")?)),
             _ => source = Some(PathBuf::from(argument)),
@@ -57,6 +58,9 @@ fn object(mut arguments: Arguments) -> Result<()> {
     }
     if precise_floating_point {
         compiler = compiler.precise_floating_point();
+    }
+    if packed {
+        compiler = compiler.packed();
     }
     let compiled = compiler.object(&required(source, "SOURCE")?, &required(output, "--output")?)?;
     let Some(unused) = unused else {

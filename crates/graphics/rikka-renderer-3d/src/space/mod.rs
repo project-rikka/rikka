@@ -22,7 +22,7 @@ use crate::viewport::COLOR_FORMAT;
 use emitters::EmitterShaders;
 use rikka_gpu::core::frame_ctx::GpuFrameCtx;
 use rikka_gpu::core::pipeline::Blend;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 pub(crate) struct SpaceState {
     reflect: MaterialShader,
@@ -35,10 +35,10 @@ pub(crate) struct SpaceState {
 impl SpaceState {
     pub(crate) fn new() -> Self {
         Self {
-            reflect: MaterialShader::builtin(shaders_3d::SPACE_REFLECT_FRAG),
-            lines: MaterialShader::builtin(shaders_3d::SPACE_LINES_FRAG),
-            particles_vert: MaterialShader::builtin(shaders_3d::PARTICLES_VERT),
-            particles_frag: MaterialShader::builtin(shaders_3d::PARTICLES_FRAG),
+            reflect: MaterialShader::from_packed(shaders_3d::SPACE_REFLECT_FRAG),
+            lines: MaterialShader::from_packed(shaders_3d::SPACE_LINES_FRAG),
+            particles_vert: MaterialShader::from_packed(shaders_3d::PARTICLES_VERT),
+            particles_frag: MaterialShader::from_packed(shaders_3d::PARTICLES_FRAG),
             emitters: EmitterShaders::new(),
         }
     }
@@ -142,7 +142,7 @@ impl Record<'_> {
     }
 }
 
-pub(crate) const KERNELS: [Shader; 5] = [
+pub(crate) const KERNELS: [PackedShader; 5] = [
     shaders_3d::SPACE_OCCLUSION_COMP,
     shaders_3d::SPACE_DENOISE_COMP,
     shaders_3d::SPACE_TRACE_COMP,

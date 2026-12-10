@@ -3,19 +3,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use rikka_shader_graph::Library;
-use rikka_shader_programs::{TemplateManifest, Variant, compile_template, source};
+use rikka_shader_programs::{compile_template, source, template_declaration, write_template};
 use rikka_slang::{Compiler, Optimization};
-use rikka_spirv::Facts;
 
 type Failure = Box<dyn std::error::Error>;
 
 const USAGE: &str = "usage:
   presets template --key KEY --output DIRECTORY [--module NAME=PATH]...
   presets listing --output FILE [--preset KEY=INCLUDED=DIRECTORY]...";
-
-const MANIFEST: &str = "manifest.json";
-
-const SPIRV_EXTENSION: &str = "spv";
 
 #[derive(Default)]
 struct Arguments {
@@ -95,28 +90,7 @@ fn template(arguments: Arguments) -> Result<(), Failure> {
         &source(&material.source),
     )
     .map_err(|error| format!("{key}: {error}\n{}", material.source))?;
-    std::fs::create_dir_all(&output)?;
-    for (variant, words) in Variant::ALL.iter().zip(&compiled.variants) {
-        write(
-            &output.join(format!("{}.{SPIRV_EXTENSION}", variant.entry())),
-            rikka_spirv::bytes(words),
-        )?;
-    }
-    let manifest = TemplateManifest {
-        schema: compiled.schema,
-        deforms: compiled.deforms,
-        scatters: compiled.scatters,
-    };
-    write(&output.join(MANIFEST), serde_json::to_string(&manifest)?)
-}
-
-fn shader(directory: &Path, included: &str, entry: &str) -> Result<String, Failure> {
-    let file = format!("{entry}.{SPIRV_EXTENSION}");
-    let path = directory.join(&file);
-    let spirv = std::fs::read(&path)
-        .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
-    let facts = Facts::of(&spirv).map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(facts.declaration(&format!("{included}/{file}")))
+    Ok(write_template(&output, compiled)?)
 }
 
 fn listing(arguments: Arguments) -> Result<(), Failure> {
@@ -127,14 +101,10 @@ fn listing(arguments: Arguments) -> Result<(), Failure> {
     let mut presets = arguments.presets;
     presets.sort();
     for (key, included, directory) in &presets {
-        let variants = Variant::ALL
-            .iter()
-            .map(|variant| shader(directory, included, variant.entry()))
-            .collect::<Result<Vec<_>, Failure>>()?
-            .join(", ");
         writeln!(
             text,
-            "    ({key:?}, rikka_shader_programs::TemplateArtifact {{ manifest: include_str!(\"{included}/{MANIFEST}\"), variants: [{variants}] }}),"
+            "    ({key:?}, {}),",
+            template_declaration(directory, included)?
         )?;
     }
     text.push_str("];\n");

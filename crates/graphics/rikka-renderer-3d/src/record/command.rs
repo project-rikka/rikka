@@ -12,7 +12,7 @@ use crate::shader::MaterialShader;
 use crate::shadow::{self, ShadowView};
 use rikka_gpu::core::frame_ctx::GpuFrameCtx;
 use rikka_gpu::core::pipeline::Blend;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 #[derive(Default)]
 pub(super) struct BindState {
@@ -151,7 +151,7 @@ impl Record<'_> {
     pub(crate) fn dispatch_kernel<P: Pod>(
         &mut self,
         ctx: &GpuFrameCtx<'_>,
-        kernel: Shader,
+        kernel: PackedShader,
         push: &P,
         (x, y): (u32, u32),
     ) -> Result<()> {

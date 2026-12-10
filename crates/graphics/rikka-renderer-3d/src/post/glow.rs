@@ -13,7 +13,7 @@ use crate::post::optics::sun_on_screen;
 use crate::post::{Exposed, Pass};
 use crate::record::{SceneImages, Stage};
 use crate::viewport::COLOR_FORMAT;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 const DOWN: &str = "rikka.three.post.bloom_down";
 const UP: &str = "rikka.three.post.bloom_up";
@@ -297,7 +297,7 @@ fn bloom_up(graph: &mut FrameGraph<'_>, downs: &[Level], radius: f32) -> Levels 
 fn declare_up(
     graph: &mut FrameGraph<'_>,
     name: &'static str,
-    kernel: Shader,
+    kernel: PackedShader,
     lower: Level,
     current: Level,
     target: Level,

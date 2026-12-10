@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use rikka_shader_programs::{
-    BuiltinTemplate, TemplateManifest, Variant, builtin_source, compile_template, effect_programs,
+    BuiltinTemplate, builtin_source, compile_template, effect_declarations, effect_programs,
+    template_declaration, write_effect, write_template,
 };
 use rikka_slang::{Compiler, Optimization};
-use rikka_spirv::Facts;
 
 type Failure = Box<dyn std::error::Error>;
 
@@ -14,12 +14,6 @@ const USAGE: &str = "usage:
   programs template --id ID --output DIRECTORY [--module NAME=PATH]...
   programs effect --output DIRECTORY [--module NAME=PATH]... SOURCE
   programs listing --output FILE [--template ID=INCLUDED=DIRECTORY]... [--effect INCLUDED=DIRECTORY]...";
-
-const MANIFEST: &str = "manifest.json";
-
-const SPIRV_EXTENSION: &str = "spv";
-
-const LAYOUT_EXTENSION: &str = "json";
 
 #[derive(Default)]
 struct Arguments {
@@ -103,19 +97,7 @@ fn template(arguments: Arguments) -> Result<(), Failure> {
         &builtin_source(builtin.module()),
     )
     .map_err(|error| format!("{id}: {error}"))?;
-    std::fs::create_dir_all(&output)?;
-    for (variant, words) in Variant::ALL.iter().zip(&compiled.variants) {
-        write(
-            &output.join(format!("{}.{SPIRV_EXTENSION}", variant.entry())),
-            rikka_spirv::bytes(words),
-        )?;
-    }
-    let manifest = TemplateManifest {
-        schema: compiled.schema,
-        deforms: compiled.deforms,
-        scatters: compiled.scatters,
-    };
-    write(&output.join(MANIFEST), serde_json::to_string(&manifest)?)
+    Ok(write_template(&output, compiled)?)
 }
 
 fn effect(arguments: Arguments) -> Result<(), Failure> {
@@ -135,43 +117,7 @@ fn effect(arguments: Arguments) -> Result<(), Failure> {
     if programs.is_empty() {
         return Err(format!("{} declares no entry point", source.display()).into());
     }
-    std::fs::create_dir_all(&output)?;
-    for program in programs {
-        write(
-            &output.join(format!("{}.{SPIRV_EXTENSION}", program.entry)),
-            rikka_spirv::bytes(&program.spirv),
-        )?;
-        write(
-            &output.join(format!("{}.{LAYOUT_EXTENSION}", program.entry)),
-            serde_json::to_string(&program.layout)?,
-        )?;
-    }
-    Ok(())
-}
-
-fn entries(directory: &Path) -> Result<Vec<String>, Failure> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(directory)
-        .map_err(|error| format!("failed to read {}: {error}", directory.display()))?
-    {
-        let path = entry?.path();
-        if path.extension().is_some_and(|kind| kind == SPIRV_EXTENSION)
-            && let Some(stem) = path.file_stem()
-        {
-            found.push(stem.to_string_lossy().into_owned());
-        }
-    }
-    found.sort();
-    Ok(found)
-}
-
-fn shader(directory: &Path, included: &str, entry: &str) -> Result<String, Failure> {
-    let file = format!("{entry}.{SPIRV_EXTENSION}");
-    let path = directory.join(&file);
-    let spirv = std::fs::read(&path)
-        .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
-    let facts = Facts::of(&spirv).map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(facts.declaration(&format!("{included}/{file}")))
+    Ok(write_effect(&output, &programs)?)
 }
 
 fn listing(arguments: Arguments) -> Result<(), Failure> {
@@ -185,15 +131,7 @@ fn listing(arguments: Arguments) -> Result<(), Failure> {
             .iter()
             .find(|(id, _, _)| id == builtin.id())
             .ok_or_else(|| format!("template {} is not built", builtin.id()))?;
-        let variants = Variant::ALL
-            .iter()
-            .map(|variant| shader(directory, included, variant.entry()))
-            .collect::<Result<Vec<_>, Failure>>()?
-            .join(", ");
-        writeln!(
-            text,
-            "    rikka_shader_programs::TemplateArtifact {{ manifest: include_str!(\"{included}/{MANIFEST}\"), variants: [{variants}] }},"
-        )?;
+        writeln!(text, "    {},", template_declaration(directory, included)?)?;
     }
     if let Some((id, _, _)) = arguments
         .templates
@@ -210,12 +148,8 @@ fn listing(arguments: Arguments) -> Result<(), Failure> {
             .file_name()
             .ok_or("--effect names no folder")?
             .to_string_lossy();
-        for entry in entries(directory)? {
-            let spirv = shader(directory, included, &entry)?;
-            writeln!(
-                text,
-                "    rikka_shader_programs::EffectArtifact {{ program: {program:?}, entry: {entry:?}, spirv: {spirv}, layout: include_str!(\"{included}/{entry}.{LAYOUT_EXTENSION}\") }},"
-            )?;
+        for declaration in effect_declarations(&program, directory, included)? {
+            writeln!(text, "    {declaration},")?;
         }
     }
     text.push_str("];\n");

@@ -58,6 +58,8 @@ def _compiler_args(ctx, modules):
         args.add("--vulkan-memory-model")
     if ctx.attr.precise_floating_point:
         args.add("--precise-floating-point")
+    if ctx.attr.packed:
+        args.add("--packed")
     return args
 
 def _compile(ctx, compiler, imported, source, output, unused):
@@ -127,6 +129,7 @@ slang_shaders = rule(
             mandatory = True,
             providers = [SlangModulesInfo],
         ),
+        "packed": attr.bool(doc = "Embed zstd-packed SPIR-V as `rikka_spirv::PackedShader` statics."),
         "precise_floating_point": attr.bool(),
         "slangc": attr.string(mandatory = True),
         "srcs": attr.label_list(
@@ -148,8 +151,9 @@ def rikka_shaders(
         imports = [],
         vulkan_memory_model = False,
         precise_floating_point = False,
+        packed = False,
         **kwargs):
-    """A crate of `rikka_spirv::Shader` statics compiled from this package's Slang shaders.
+    """A crate of `rikka_spirv::Shader` (or, `packed`, `PackedShader`) statics compiled from this package's Slang shaders.
 
     `lib/**/*.slang` are importable modules and every other `.slang` file declares
     entry points. `src/lib.rs` includes `shaders.rs`.
@@ -160,6 +164,8 @@ def rikka_shaders(
         imports: `slang_modules` of other packages.
         vulkan_memory_model: compile under the Vulkan memory model.
         precise_floating_point: forbid floating-point contraction.
+        packed: embed each shader zstd-packed as a `rikka_spirv::PackedShader`, unpacked when a
+            pipeline is built; for large shader sets, whose savings outweigh the decoder.
         **kwargs: passed to `rikka_library`.
     """
     library = native.glob(["lib/**/*.slang"], allow_empty = True)
@@ -173,6 +179,7 @@ def rikka_shaders(
         srcs = native.glob(["**/*.slang"], exclude = ["lib/**"] + exclude),
         imports = imports,
         library = ":lib",
+        packed = packed,
         precise_floating_point = precise_floating_point,
         slangc = NIX["slangc"],
         vulkan_memory_model = vulkan_memory_model,

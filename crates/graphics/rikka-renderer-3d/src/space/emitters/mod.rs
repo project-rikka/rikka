@@ -28,11 +28,11 @@ pub(crate) struct EmitterShaders {
 impl EmitterShaders {
     pub(crate) fn new() -> Self {
         Self {
-            vertex: MaterialShader::builtin(shaders_3d::EMITTERS_VERT),
-            shade: MaterialShader::builtin(shaders_3d::EMITTERS_FRAG),
-            emissive: MaterialShader::builtin(shaders_3d::EMITTERS_EMISSIVE_FRAG),
-            motion: MaterialShader::builtin(shaders_3d::EMITTER_MOTION_FRAG),
-            layers: MaterialShader::builtin(shaders_3d::EMITTER_LAYERS_FRAG),
+            vertex: MaterialShader::from_packed(shaders_3d::EMITTERS_VERT),
+            shade: MaterialShader::from_packed(shaders_3d::EMITTERS_FRAG),
+            emissive: MaterialShader::from_packed(shaders_3d::EMITTERS_EMISSIVE_FRAG),
+            motion: MaterialShader::from_packed(shaders_3d::EMITTER_MOTION_FRAG),
+            layers: MaterialShader::from_packed(shaders_3d::EMITTER_LAYERS_FRAG),
         }
     }
 

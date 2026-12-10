@@ -1,3 +1,4 @@
+use crate::encoding::{Encoding, unpack};
 use crate::error::Result;
 use crate::reflect::reflect;
 use crate::words::words;
@@ -13,6 +14,21 @@ pub struct Shader {
     pub hash: u64,
     pub uses_storage_images: bool,
     pub push_bytes: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PackedShader {
+    pub packed: &'static [u8],
+    pub hash: u64,
+    pub uses_storage_images: bool,
+    pub push_bytes: u32,
+}
+
+impl PackedShader {
+    #[must_use]
+    pub fn spirv(&self) -> Vec<u8> {
+        unpack(self.packed).expect("built-in SPIR-V is packed at build time")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,11 +49,15 @@ impl Facts {
     }
 
     #[must_use]
-    pub fn declaration(&self, included: &str) -> String {
+    pub fn declaration(&self, encoding: Encoding, included: &str) -> String {
         format!(
-            "rikka_spirv::Shader {{ spirv: include_bytes!({included:?}), hash: {:#018x}, \
+            "{} {{ {}: include_bytes!({included:?}), hash: {:#018x}, \
              uses_storage_images: {}, push_bytes: {} }}",
-            self.hash, self.uses_storage_images, self.push_bytes
+            encoding.shader_type(),
+            encoding.bytes_field(),
+            self.hash,
+            self.uses_storage_images,
+            self.push_bytes
         )
     }
 }

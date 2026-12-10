@@ -19,7 +19,7 @@ use crate::state::Builtin;
 use crate::viewport::COLOR_FORMAT;
 use rikka_gpu::core::pipeline::Blend;
 use rikka_gpu::texture::TextureId;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 #[derive(Clone, Copy, PartialEq)]
 struct SkyInputs {
@@ -58,8 +58,8 @@ pub(crate) struct SkyState {
 impl SkyState {
     pub(crate) fn new() -> Self {
         Self {
-            fog_apply: MaterialShader::builtin(shaders_3d::FOG_APPLY_FRAG),
-            panorama: MaterialShader::builtin(shaders_3d::SKY_PANORAMA_FRAG),
+            fog_apply: MaterialShader::from_packed(shaders_3d::FOG_APPLY_FRAG),
+            panorama: MaterialShader::from_packed(shaders_3d::SKY_PANORAMA_FRAG),
             lit: None,
             tabulated: None,
             captured: None,
@@ -208,7 +208,7 @@ impl Record<'_> {
     }
 }
 
-pub(crate) const KERNELS: [Shader; 13] = [
+pub(crate) const KERNELS: [PackedShader; 13] = [
     shaders_3d::SKY_TRANSMITTANCE_COMP,
     shaders_3d::SKY_MULTISCATTER_COMP,
     shaders_3d::SKY_VIEW_COMP,

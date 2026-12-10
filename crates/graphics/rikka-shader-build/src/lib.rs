@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
+use rikka_spirv::Encoding;
+
 pub use crate::declarations::{Bundled, Module, Objects, declarations, write_declarations};
 pub use crate::dependencies::unused_modules;
 pub use crate::error::{Error, Result};
@@ -29,8 +31,6 @@ const SLANG_FLAGS: [&str; 11] = [
 ];
 
 const VALIDATION: (&str, &str) = ("SLANG_RUN_SPIRV_VALIDATION", "1");
-
-const SPIRV_EXTENSION: &str = "spv";
 
 const DEPENDENCIES_EXTENSION: &str = "d";
 
@@ -79,6 +79,7 @@ pub struct Compiler {
     includes: Vec<PathBuf>,
     memory_model: MemoryModel,
     floating_point: FloatingPoint,
+    encoding: Encoding,
 }
 
 struct Running {
@@ -95,6 +96,7 @@ impl Compiler {
             includes: Vec::new(),
             memory_model: MemoryModel::default(),
             floating_point: FloatingPoint::default(),
+            encoding: Encoding::default(),
         }
     }
 
@@ -110,6 +112,11 @@ impl Compiler {
 
     pub fn precise_floating_point(mut self) -> Self {
         self.floating_point = FloatingPoint::Precise;
+        self
+    }
+
+    pub fn packed(mut self) -> Self {
+        self.encoding = Encoding::Packed;
         self
     }
 
@@ -131,8 +138,10 @@ impl Compiler {
                 let named = |extension: &str| {
                     output.join(format!("{stem}.{}.{extension}", entry.stage.extension()))
                 };
-                let (object, dependencies) =
-                    (named(SPIRV_EXTENSION), named(DEPENDENCIES_EXTENSION));
+                let (object, dependencies) = (
+                    named(Encoding::Raw.extension()),
+                    named(DEPENDENCIES_EXTENSION),
+                );
                 let child = self.start(source, &entry, &object, &dependencies)?;
                 Ok(Running {
                     entry,
@@ -154,15 +163,45 @@ impl Compiler {
                     report: String::from_utf8_lossy(&ran.stderr).trim().to_owned(),
                 });
             }
-            if run.entry.stage == Stage::Vertex {
-                invariant_position(source, &run.object)?;
-            }
             compiled
                 .sources
                 .extend(dependencies::taken(&run.dependencies)?);
-            compiled.objects.push(run.object);
+            compiled
+                .objects
+                .push(self.finish(source, run.entry.stage, run.object)?);
         }
         Ok(compiled)
+    }
+
+    fn finish(&self, shader: &Path, stage: Stage, object: PathBuf) -> Result<PathBuf> {
+        let vertex = stage == Stage::Vertex;
+        if !vertex && self.encoding == Encoding::Raw {
+            return Ok(object);
+        }
+        let spirv_error = |source| Error::Spirv {
+            path: object.clone(),
+            source,
+        };
+        let mut spirv = std::fs::read(&object).map_err(|source| Error::Read {
+            path: object.clone(),
+            source,
+        })?;
+        if vertex {
+            let mut words = rikka_spirv::words(&spirv).map_err(spirv_error)?;
+            if !rikka_spirv::invariant_position(&mut words) {
+                return Err(Error::MissingPosition(shader.to_owned()));
+            }
+            spirv = rikka_spirv::bytes(&words);
+        }
+        let finished = object.with_extension(self.encoding.extension());
+        write(&finished, self.encoding.encode(spirv).map_err(spirv_error)?)?;
+        if finished != object {
+            std::fs::remove_file(&object).map_err(|source| Error::Write {
+                path: object.clone(),
+                source,
+            })?;
+        }
+        Ok(finished)
     }
 
     fn start(
@@ -254,19 +293,4 @@ fn file_stem(path: &Path) -> String {
     path.file_stem()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
-}
-
-fn invariant_position(shader: &Path, object: &Path) -> Result<()> {
-    let spirv = std::fs::read(object).map_err(|source| Error::Read {
-        path: object.to_owned(),
-        source,
-    })?;
-    let mut words = rikka_spirv::words(&spirv).map_err(|source| Error::Spirv {
-        path: object.to_owned(),
-        source,
-    })?;
-    if !rikka_spirv::invariant_position(&mut words) {
-        return Err(Error::MissingPosition(shader.to_owned()));
-    }
-    write(object, rikka_spirv::bytes(&words))
 }
