@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use animator_cloth::{FigurePhysics, PhysicsMode};
 use animator_document::{
     Collect, Error, FigureRecord, FileKind, OutputSize, PlacedProp, PropRecord, Reference, Scene,
     SceneSettings,
@@ -48,6 +49,10 @@ fn scene(folder: &Path) -> Scene {
             ..Take::default()
         },
         cloth: ClothSettings::new(),
+        physics: FigurePhysics {
+            mode: PhysicsMode::Bones,
+            gravity: 0.4,
+        },
     });
     scene.camera = Some(
         [VmdCameraFrame {

@@ -44,6 +44,17 @@ impl Take {
             && self.holds.is_empty()
     }
 
+    pub fn physics_off_at(&self, frame: u32) -> impl Iterator<Item = &str> {
+        self.bones
+            .keyed()
+            .filter(move |bone| {
+                self.bones
+                    .at_or_before(bone.as_str(), frame)
+                    .is_some_and(|key| key.physics_off)
+            })
+            .map(String::as_str)
+    }
+
     #[must_use]
     pub fn outside_parent_at(&self, subject: &ParentSubject, frame: f32) -> &OutsideParent {
         outside::held_at(&self.outside_parents, subject, frame)

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use crate::look::{GraphEdits, LookKeys, LookQuery, LookReset, MaterialEdits, NodesQuery};
 use crate::sound::SoundEdits;
 use animator_body::{Dof, Expression, HandPreset, HumanBone, Limb, Side};
-use animator_cloth::Knob;
+use animator_cloth::{Knob, PhysicsMode};
 use animator_motion::{GazeMode, Part, Tag};
 use animator_sheet::Lane;
 use animator_solve::EyeDirection;
@@ -43,6 +43,8 @@ pub enum ToolRequest {
     },
     SetCloth {
         figure: String,
+        physics: Option<PhysicsMode>,
+        gravity: Option<f32>,
         feel: Vec<(Knob, f32)>,
         pieces: Vec<PieceRequest>,
     },

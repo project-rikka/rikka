@@ -30,6 +30,7 @@ use animator_body::MorphWeights;
 use animator_cast::{
     Figure, FigureId, LiquidCache, PropId, SharedClock, Shot, TakePlayback, frame_of, with_clock,
 };
+use animator_cloth::FigurePhysics;
 use animator_look::Look;
 use animator_motion::CameraMotion;
 use animator_prop::Anchor;
@@ -193,8 +194,31 @@ impl Stage {
             faces: Arc::clone(&figure.faces),
             head: figure.head,
             playback: None,
+            rig: Arc::clone(&figure.rig),
+            physics: figure.physics,
         });
         self.prepared.insert(figure.id, prepared);
+        self.resource(None);
+    }
+
+    pub fn set_figure_physics(&mut self, id: FigureId, physics: FigurePhysics) {
+        let unchanged = self
+            .scene
+            .members
+            .iter()
+            .find(|member| member.id == id)
+            .is_none_or(|member| member.physics == physics);
+        if unchanged {
+            return;
+        }
+        if let Some(member) = self
+            .change()
+            .members
+            .iter_mut()
+            .find(|member| member.id == id)
+        {
+            member.physics = physics;
+        }
         self.resource(None);
     }
 

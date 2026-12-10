@@ -10,7 +10,7 @@ use crate::model::Model;
 use crate::node::NodeId;
 use crate::player::AnimationPlayer;
 use crate::pose::Pose;
-use crate::rig::{Phase, PoseState, Rig};
+use crate::rig::{ParentWorlds, Phase, PoseState, Rig};
 use crate::skin::SkinId;
 use crate::tints::Tints;
 use crate::transform::Transform;
@@ -24,6 +24,8 @@ pub struct Instance {
     order: Vec<NodeId>,
     locals: Vec<Transform>,
     world: Vec<Mat4>,
+    animated: Vec<Mat4>,
+    driven: Vec<Option<Mat4>>,
     weights: Vec<Vec<f32>>,
     joints: Vec<Vec<Mat4>>,
     rig: Option<Box<dyn Rig>>,
@@ -39,6 +41,8 @@ impl Clone for Instance {
             order: self.order.clone(),
             locals: self.locals.clone(),
             world: self.world.clone(),
+            animated: self.animated.clone(),
+            driven: self.driven.clone(),
             weights: self.weights.clone(),
             joints: self.joints.clone(),
             rig: self.rig.as_ref().map(|rig| rig.duplicate()),
@@ -56,6 +60,8 @@ impl Instance {
             order: model.order(),
             locals: model.nodes.iter().map(|node| node.transform).collect(),
             world: vec![Mat4::IDENTITY; model.nodes.len()],
+            animated: vec![Mat4::IDENTITY; model.nodes.len()],
+            driven: vec![None; model.nodes.len()],
             weights: model
                 .nodes
                 .iter()
@@ -132,11 +138,43 @@ impl Instance {
         self.refresh();
     }
 
+    pub fn set_driven(&mut self, node: NodeId, world: Option<Mat4>) {
+        if let Some(slot) = self.driven.get_mut(node.index()) {
+            *slot = world;
+        }
+    }
+
+    pub fn clear_driven(&mut self) {
+        self.driven.fill(None);
+    }
+
+    #[must_use]
+    pub fn is_driven(&self) -> bool {
+        self.driven.iter().any(Option::is_some)
+    }
+
+    #[must_use]
+    pub fn animated_worlds(&self) -> &[Mat4] {
+        &self.animated
+    }
+
     pub fn refresh(&mut self) {
         let model = Arc::clone(&self.model);
         gather(&model, &self.pose, &mut self.locals, &mut self.weights);
         self.world.resize(model.nodes.len(), Mat4::IDENTITY);
+        self.driven.resize(model.nodes.len(), None);
         for phase in [Phase::BeforePhysics, Phase::AfterPhysics] {
+            if phase == Phase::AfterPhysics {
+                self.animated.clone_from(&self.world);
+                drive(
+                    &model,
+                    &self.order,
+                    self.pose.parent_worlds(),
+                    &self.driven,
+                    &mut self.locals,
+                    &mut self.world,
+                );
+            }
             evaluate_phase(
                 &model,
                 self.transform,
@@ -227,6 +265,29 @@ fn gather(model: &Model, pose: &Pose, locals: &mut Vec<Transform>, weights: &mut
             .mesh
             .map_or(0, |mesh| model.mesh(mesh).morph_targets.len());
         node_weights.resize(targets.max(node_weights.len()), 0.0);
+    }
+}
+
+fn drive(
+    model: &Model,
+    order: &[NodeId],
+    parents: ParentWorlds<'_>,
+    driven: &[Option<Mat4>],
+    locals: &mut [Transform],
+    world: &mut [Mat4],
+) {
+    if driven.iter().all(Option::is_none) {
+        return;
+    }
+    for &node in order {
+        let above = parents.above(model, node, world);
+        match driven[node.index()] {
+            Some(target) => {
+                locals[node.index()] = Transform::from_matrix(above.inverse() * target);
+                world[node.index()] = target;
+            }
+            None => world[node.index()] = above * locals[node.index()].to_matrix(),
+        }
     }
 }
 

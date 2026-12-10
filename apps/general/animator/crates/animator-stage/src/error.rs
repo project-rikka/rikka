@@ -1,4 +1,4 @@
-use crate::physics::ClothError;
+use crate::physics::PhysicsError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StageError {
@@ -10,8 +10,8 @@ pub enum StageError {
     Readback,
     #[error("cannot compute liquids")]
     Liquid(#[source] rikka_physics::Error),
-    #[error("cannot run the cloth simulation")]
-    Cloth(#[source] ClothError),
+    #[error("cannot run the physics simulation")]
+    Physics(#[source] PhysicsError),
     #[error("cannot apply the look: {0}")]
     Look(String),
 }

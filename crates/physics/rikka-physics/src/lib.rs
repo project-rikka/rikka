@@ -19,6 +19,7 @@ mod scene_source;
 mod snapshot;
 mod solvers;
 mod step_rate;
+mod ticker;
 
 pub use bake::{Bake, BakeBuilder, BakeView, Progress, ProgressCallback};
 pub use emitter::{EmitterShape, EmitterState, Launch};
@@ -35,3 +36,4 @@ pub use scene::Scene;
 pub use scene_frame::SceneFrame;
 pub use scene_source::{FigureMotion, LiquidEmitter, Region, SceneSource};
 pub use step_rate::StepRate;
+pub use ticker::{MOST_TICKS, Tick, Ticker, Ticks};

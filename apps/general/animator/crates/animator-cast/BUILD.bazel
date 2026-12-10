@@ -24,6 +24,7 @@ rikka_library(
         "//crates/graphics/rikka-renderer-3d",
         "//crates/model/rikka-model",
         "//crates/model/rikka-model-gpu",
+        "//crates/physics/rikka-physics-bones",
         "//crates/physics/rikka-physics-tailor",
         "@crates//:rustc-hash",
         "@crates//:thiserror",

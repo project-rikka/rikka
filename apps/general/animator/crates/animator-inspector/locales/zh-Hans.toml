@@ -206,6 +206,17 @@ reset = "重置"
 whole = "整个模型"
 painting = "部件绘制"
 
+[animator.physics.mode]
+title = "模拟方式"
+mesh = "网格"
+bones = "骨骼"
+
+[animator.physics.bones]
+empty = "没有设置摆动骨骼"
+gravity = "重力"
+gravity_least = "轻飘"
+gravity_most = "沉重"
+
 [animator.cloth]
 save = "保存"
 redetect = "重新检测"

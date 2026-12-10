@@ -1,10 +1,11 @@
+mod bones;
 mod depth;
 mod garment;
 mod pieces;
 mod tuning;
 
 use animator_cast::Figure;
-use animator_cloth::{Brush, Tool};
+use animator_cloth::{Brush, PhysicsMode, Tool};
 use animator_ui::{fold, folding, framed, labelled};
 use rikka_app::prelude::*;
 use rikka_physics_tailor::Quality;
@@ -18,10 +19,15 @@ pub(super) fn physics(desk: Desk<'_>) -> Element {
     let mut parts = vec![simulation(desk)];
     if let Some(figure) = desk.chosen_figure() {
         parts.push(motion::unfold("header", header(desk, figure)));
-        parts.extend(tuning::figure(desk).map(|tuning| motion::unfold("tuning", tuning)));
-        parts.push(motion::unfold("pieces", pieces::pieces(desk, figure)));
-        parts.extend(garment::garment(desk));
-        parts.push(motion::unfold("painting", painting(desk)));
+        match figure.physics.mode {
+            PhysicsMode::Mesh => {
+                parts.extend(tuning::figure(desk).map(|tuning| motion::unfold("tuning", tuning)));
+                parts.push(motion::unfold("pieces", pieces::pieces(desk, figure)));
+                parts.extend(garment::garment(desk));
+                parts.push(motion::unfold("painting", painting(desk)));
+            }
+            PhysicsMode::Bones => parts.push(motion::unfold("bones", bones::bones(desk, figure))),
+        }
     }
     column_of(parts).gap(Space::SNUG).fill_width().any()
 }
@@ -51,16 +57,39 @@ fn simulation(desk: Desk<'_>) -> Element {
 }
 
 fn header(desk: Desk<'_>, figure: &Figure) -> Element {
-    let save = action(MaterialSymbol::SAVE, tr!("animator.cloth.save"))
-        .enabled(desk.can_save_cloth())
-        .on_press(desk.act(move |studio| studio.save_cloth()));
-    row_of([
+    let mut title = vec![
         text(figure.name.clone()).bold().no_wrap().any(),
         spacer().grow(1.0).any(),
-        save.any(),
+    ];
+    if figure.physics.mode == PhysicsMode::Mesh {
+        let save = action(MaterialSymbol::SAVE, tr!("animator.cloth.save"))
+            .enabled(desk.can_save_cloth())
+            .on_press(desk.act(move |studio| studio.save_cloth()));
+        title.push(motion::swap("save", save));
+    }
+    let chosen = PhysicsMode::ALL
+        .iter()
+        .position(|mode| *mode == figure.physics.mode);
+    let modes = segmented(chosen.unwrap_or(0))
+        .segments(PhysicsMode::ALL.map(wording::physics_mode))
+        .control_size(ControlSize::Small)
+        .focusless()
+        .on_select(desk.act_with(move |studio, index: usize| {
+            if let Some(mode) = PhysicsMode::ALL.get(index) {
+                motion::reshape();
+                studio.set_physics_mode(*mode);
+            }
+        }))
+        .fill_width();
+    column_of([
+        row_of(title)
+            .gap(Space::TIGHT)
+            .align_items(Align::Center)
+            .fill_width()
+            .any(),
+        labelled(tr!("animator.physics.mode.title"), modes, None),
     ])
     .gap(Space::TIGHT)
-    .align_items(Align::Center)
     .fill_width()
     .any()
 }

@@ -28,6 +28,7 @@ pub enum Dial {
     Figure(Knob),
     Piece(Knob),
     Field(Field),
+    Gravity,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

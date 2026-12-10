@@ -30,6 +30,7 @@ rikka_library(
         "//crates/model/rikka-model",
         "//crates/model/rikka-model-gpu",
         "//crates/physics/rikka-physics",
+        "//crates/physics/rikka-physics-bones",
         "//crates/physics/rikka-physics-tailor",
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-viewport",

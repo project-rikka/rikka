@@ -3,6 +3,7 @@ use serde_json::json;
 use std::path::PathBuf;
 
 use animator_assistant::{ExportRequest, ToolRequest};
+use animator_cloth::PhysicsMode;
 
 use crate::support::ordered;
 
@@ -49,6 +50,35 @@ async fn rejects_invalid_pose_with_choices() {
         )
         .await
         .is_err()
+    );
+}
+
+#[tokio::test]
+async fn set_cloth_switches_the_physics_mode_alone() {
+    assert_eq!(
+        ordered(
+            "SetCloth",
+            json!({ "figure": "miku", "physics": "bones", "gravity": 0.4 })
+        )
+        .await
+        .expect("a mode switch reads"),
+        ToolRequest::SetCloth {
+            figure: "miku".into(),
+            physics: Some(PhysicsMode::Bones),
+            gravity: Some(0.4),
+            feel: Vec::new(),
+            pieces: Vec::new(),
+        }
+    );
+    let error = ordered("SetCloth", json!({ "figure": "miku", "physics": "rigid" }))
+        .await
+        .expect_err("rigid is no mode");
+    assert!(error.contains("`mesh`, `bones`"), "{error}");
+    assert!(
+        ordered("SetCloth", json!({ "figure": "miku", "gravity": 3.0 }))
+            .await
+            .is_err(),
+        "gravity stays within its range"
     );
 }
 

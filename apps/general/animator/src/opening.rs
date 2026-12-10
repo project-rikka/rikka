@@ -47,7 +47,9 @@ pub(crate) fn stage(scene: &Scene, uploads: Option<&Uploads>) -> Staged {
                     let file = record.model_file();
                     let model = read_model(&file).map_err(ReadError::from)?;
                     let LoadedFigure {
-                        figure, prepared, ..
+                        mut figure,
+                        prepared,
+                        ..
                     } = Figure::load(
                         record.name.clone(),
                         model,
@@ -55,6 +57,7 @@ pub(crate) fn stage(scene: &Scene, uploads: Option<&Uploads>) -> Staged {
                         record.cloth.clone(),
                         uploads,
                     );
+                    figure.physics = record.physics;
                     Ok(StagedFigure {
                         figure,
                         prepared,

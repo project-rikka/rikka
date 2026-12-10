@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use animator_body::{Body, Faces, HumanPose, MorphWeights, Worlds};
 use animator_cast::{
-    FigureId, Poser, Skeleton, TakePlayback, close_hands, gaze, release, rest_pose,
+    FigureId, Poser, Skeleton, TakePlayback, close_hands, frame_of, gaze, release, rest_pose,
 };
+use animator_cloth::{FigurePhysics, PhysicsMode};
 use animator_hold::Holds;
 use animator_look::Name;
 use animator_motion::MotionBake;
@@ -12,6 +13,7 @@ use rikka_model::mmd::Puppet;
 use rikka_model::{HumanBone, Instance, NodeId, Transform};
 use rikka_model_gpu::HeadRest;
 use rikka_physics::FigureMotion;
+use rikka_physics_bones::BoneRig;
 
 use crate::holding::{GripPoint, Pinches};
 use crate::pending::{Pending, PendingPose};
@@ -62,6 +64,8 @@ pub(super) struct Actor {
     faces: Arc<Faces>,
     pub(super) pinches: Pinches,
     pub(super) playback: Option<Arc<TakePlayback>>,
+    pub(super) rig: Arc<BoneRig>,
+    pub(super) physics: FigurePhysics,
     pub(super) visible: bool,
     pub(super) rested: bool,
     holding: Holding,
@@ -83,6 +87,8 @@ impl Actor {
             faces: member.faces,
             pinches: member.pinches,
             playback: member.playback,
+            rig: member.rig,
+            physics: member.physics,
             visible: true,
             rested: false,
             holding: Holding::Nothing,
@@ -90,6 +96,25 @@ impl Actor {
             human: None,
             estimated: false,
         }
+    }
+
+    pub(super) fn simulates_bones(&self) -> bool {
+        self.physics.mode == PhysicsMode::Bones && !self.rig.is_empty()
+    }
+
+    pub(super) fn physics_off_at(&self, time: f32, held: &mut Vec<NodeId>) {
+        held.clear();
+        let Some(playback) = &self.playback else {
+            return;
+        };
+        held.extend(
+            playback
+                .take()
+                .physics_off_at(frame_of(time))
+                .filter_map(|name| self.skeleton.named(name))
+                .map(|bone| bone.node)
+                .filter(|node| self.rig.drives(*node)),
+        );
     }
 
     pub(super) fn holds(&self) -> Option<&Holds> {

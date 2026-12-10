@@ -2,7 +2,7 @@ use rikka_physics_collision::{Filter, Material};
 use rikka_physics_geometry::Shape;
 use rikka_physics_math::{Transform, Vec3};
 use rikka_physics_rigid::{
-    Body, BodyId, BodyKind, ContactData, JointDef, JointEvent, JointId, ShapeDef, ShapeId,
+    Axis, Body, BodyId, BodyKind, ContactData, D6, JointDef, JointEvent, JointId, ShapeDef, ShapeId,
 };
 
 use super::World;
@@ -208,6 +208,27 @@ impl World {
         self.gravity = gravity;
         self.rigid.set_gravity(gravity);
         self.log(Scope::Structure, || Call::Gravity(gravity));
+        Ok(())
+    }
+
+    pub fn set_joint_motor(
+        &mut self,
+        id: JointId,
+        axis: Axis,
+        velocity: f32,
+        max_effort: f32,
+    ) -> Result<()> {
+        if !velocity.is_finite() || !max_effort.is_finite() {
+            return Err(Error::NotFinite {
+                what: "joint motor",
+            });
+        }
+        self.rigid
+            .joint_mut::<D6>(id)?
+            .set_motor(axis, velocity, max_effort);
+        self.log(Scope::Input, || {
+            Call::JointMotor(id, axis, velocity, max_effort)
+        });
         Ok(())
     }
 

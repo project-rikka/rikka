@@ -137,6 +137,11 @@ impl Animator {
                     self.set_cloth_settings(id, Arc::clone(pair.toward(forward)));
                 }
             }
+            Edit::Physics(pair) => {
+                if let Subject::Figure(id) = subject {
+                    self.apply_figure_physics(id, *pair.toward(forward));
+                }
+            }
             Edit::Sound(pair) => self.restore_sound(Arc::clone(pair.toward(forward))),
         }
     }

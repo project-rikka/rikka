@@ -1,8 +1,10 @@
 use animator_cast::{Poser, settle};
 use rikka_model::mmd::FRAMES_PER_SECOND;
-use rikka_physics::{LiveInputs, LivePose};
+use rikka_physics::{LiveInputs, LivePose, Tick};
 use rikka_physics_tailor::Wind;
 
+use super::PhysicsError;
+use super::bones::Bones;
 use super::cloth_assets::ClothAssets;
 use crate::actor::Actor;
 use crate::holding::{self, Performer};
@@ -10,8 +12,11 @@ use crate::holding::{self, Performer};
 pub(super) struct Posing<'a> {
     pub(super) actors: &'a mut [Actor],
     pub(super) assets: &'a ClothAssets,
+    pub(super) bones: &'a mut Bones,
     pub(super) wind: Wind,
     pub(super) posed: f32,
+    pub(super) seeking: bool,
+    pub(super) failure: Option<PhysicsError>,
 }
 
 impl Posing<'_> {
@@ -21,13 +26,24 @@ impl Posing<'_> {
             self.posed = time;
         }
     }
+
+    pub(super) fn advance(&mut self, tick: Tick) {
+        self.animate_to(tick.time);
+        let seeking = std::mem::take(&mut self.seeking);
+        if self.failure.is_some() {
+            return;
+        }
+        if let Err(error) = self.bones.advance(self.actors, tick, seeking, self.wind) {
+            self.failure = Some(error);
+        }
+    }
 }
 
 impl LivePose for Posing<'_> {
-    fn pose(&mut self, time: f32) -> LiveInputs<'_> {
-        self.animate_to(time);
+    fn pose(&mut self, tick: Tick) -> LiveInputs<'_> {
+        self.advance(tick);
         let grabs: Vec<_> =
-            holding::active_grabs(time, &performers(self.actors, self.assets, true))
+            holding::active_grabs(tick.time, &performers(self.actors, self.assets, true))
                 .into_iter()
                 .map(|active| (self.actors[active.owner].id.slot(), active.grab))
                 .collect();

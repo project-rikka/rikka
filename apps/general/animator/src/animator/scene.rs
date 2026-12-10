@@ -94,6 +94,7 @@ impl Animator {
                         member: file.member().map(str::to_owned),
                         take: (*figure.take).clone(),
                         cloth: (**figure.cloth.cloth_settings()).clone(),
+                        physics: figure.physics,
                     })
                 })
                 .collect(),

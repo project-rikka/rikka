@@ -174,6 +174,10 @@ impl Render {
             if actor.hold(scene.pending.as_ref()) {
                 self.posed_at = None;
             }
+            if actor.physics != member.physics {
+                actor.physics = member.physics;
+                self.posed_at = None;
+            }
         }
         let mut resource = input.resourced;
         if self.seen.physics != Some(scene.physics) {
@@ -443,7 +447,7 @@ impl Render {
     pub(super) fn pose_at(&mut self, renderer: &Renderer, scene: &Scene, time: f32) -> f32 {
         self.request_cloth_assets(scene);
         let mut shown = time;
-        for lead_time in self.simulation.lead_in(time) {
+        for lead_time in self.simulation.lead_in(time, &self.actors) {
             shown = self.step_physics(renderer, scene, lead_time, true, Instant::now());
         }
         self.posed_at = None;
@@ -475,7 +479,7 @@ impl Render {
                 analysis: figure_cloth.current_analysis(),
                 revision: figure_cloth.revision,
             }) {
-                self.fail(StageError::Cloth(error));
+                self.fail(StageError::Physics(error));
             }
         }
         if cloth_assets_dropped {
@@ -502,7 +506,7 @@ impl Render {
             .simulation
             .step(&mut self.actors, renderer.gpu().compute(), input);
         if let Some(error) = output.error {
-            self.fail(StageError::Cloth(error));
+            self.fail(StageError::Physics(error));
         }
         if output.cloth_changed {
             self.update_liquid_scene(scene, None);

@@ -65,33 +65,44 @@ pub(super) fn knobs<'a>(
 fn knob_row(desk: Desk<'_>, tuned: Tuned, tuning: &ClothTuning, knob: Knob) -> Element {
     let dial = tuned.dial(knob);
     let value = desk.cloth_draft(dial).unwrap_or_else(|| knob.get(tuning));
-    let (least, most) = wording::knob_ends(knob);
     labelled(
         wording::knob(knob),
-        column_of([
-            slider(value.clamp(0.0, 1.0))
-                .range(0.0..=1.0)
-                .ticks(MARKS)
-                .control_size(ControlSize::Small)
-                .on_change(desk.act_with(move |studio, value: f32| {
-                    studio.draft_cloth(dial, value);
-                }))
-                .on_commit(desk.act_with(move |studio, value: f32| {
-                    tuned.settle(studio, knob, value);
-                }))
-                .fill_width()
-                .any(),
-            row_of([
-                text(least).caption().muted().no_wrap().any(),
-                spacer().grow(1.0).any(),
-                text(most).caption().muted().no_wrap().any(),
-            ])
-            .fill_width()
-            .any(),
-        ])
-        .gap(Space::NONE)
-        .fill_width()
-        .any(),
+        dial_slider(
+            desk,
+            dial,
+            slider(value.clamp(0.0, 1.0)).ticks(MARKS),
+            wording::knob_ends(knob),
+            move |studio, value| tuned.settle(studio, knob, value),
+        ),
         None,
     )
+}
+
+pub(super) fn dial_slider(
+    desk: Desk<'_>,
+    dial: Dial,
+    slider: Slider,
+    (least, most): (Label, Label),
+    commit: impl Fn(&mut dyn Studio, f32) + 'static,
+) -> Element {
+    column_of([
+        slider
+            .control_size(ControlSize::Small)
+            .on_change(desk.act_with(move |studio, value: f32| {
+                studio.draft_cloth(dial, value);
+            }))
+            .on_commit(desk.act_with(move |studio, value: f32| commit(studio, value)))
+            .fill_width()
+            .any(),
+        row_of([
+            text(least).caption().muted().no_wrap().any(),
+            spacer().grow(1.0).any(),
+            text(most).caption().muted().no_wrap().any(),
+        ])
+        .fill_width()
+        .any(),
+    ])
+    .gap(Space::NONE)
+    .fill_width()
+    .any()
 }

@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use animator_assistant::PieceRequest;
 use animator_cast::{FigureId, Garment};
-use animator_cloth::{Knob, kind_id, preset_id};
+use animator_cloth::{FigurePhysics, Knob, PhysicsMode, kind_id, preset_id};
+use rikka_physics_bones::RigSource;
 use rikka_physics_tailor::{AnalyzedPiece, ClothAnalysis, ClothTuning, Quality};
 use rikka_tool::Reply;
 use serde_json::{Map, Value as Json, json};
@@ -56,8 +57,24 @@ impl Animator {
             Quality::Medium => "medium",
             Quality::High => "high",
         };
+        let counts = cast_figure.rig.counts();
+        let source = match cast_figure.rig.source() {
+            RigSource::Empty => "none",
+            RigSource::PmxBodies => "pmx_bodies",
+            RigSource::VrmSprings => "vrm_springs",
+            RigSource::Swings => "swings",
+        };
         Ok(Reply::json(&json!({
             "figure": figure,
+            "physics": cast_figure.physics.mode.id(),
+            "bones": {
+                "source": source,
+                "bodies": counts.bodies,
+                "joints": counts.joints,
+                "chains": counts.chains,
+                "bones": counts.bones,
+                "gravity": round(cast_figure.physics.gravity),
+            },
             "quality": quality,
             "feel": described(&cloth_settings.tuning()),
             "pieces": pieces,
@@ -67,12 +84,38 @@ impl Animator {
     pub(super) fn set_cloth(
         &mut self,
         figure: &str,
+        physics: Option<PhysicsMode>,
+        gravity: Option<f32>,
         whole: &[(Knob, f32)],
         orders: &[PieceRequest],
     ) -> ToolResult {
         let id = self.figure_called(figure)?;
+        let restyles = !whole.is_empty() || !orders.is_empty();
+        let chosen = match restyles {
+            true => self.chosen_pieces(id, figure, orders)?,
+            false => Vec::new(),
+        };
+        self.edit_figure_physics(id, |current| {
+            let current = FigurePhysics {
+                mode: physics.unwrap_or(current.mode),
+                ..current
+            };
+            current.with_gravity(gravity.unwrap_or(current.gravity))
+        });
+        if restyles {
+            self.restyle(id, whole, chosen);
+        }
+        self.read_cloth(figure)
+    }
+
+    fn chosen_pieces(
+        &mut self,
+        id: FigureId,
+        figure: &str,
+        orders: &[PieceRequest],
+    ) -> Result<Vec<(AnalyzedPiece, PieceRequest)>, ServeError> {
         let analysis = self.analyzed_cloth(id, figure)?;
-        let chosen = orders
+        orders
             .iter()
             .map(|request| {
                 analysis
@@ -83,9 +126,7 @@ impl Animator {
                     .map(|piece| (piece, request.clone()))
                     .ok_or_else(|| unknown(figure, &request.piece, analysis.pieces()))
             })
-            .collect::<Result<Vec<(AnalyzedPiece, PieceRequest)>, ServeError>>()?;
-        self.restyle(id, whole, chosen);
-        self.read_cloth(figure)
+            .collect()
     }
 
     fn restyle(

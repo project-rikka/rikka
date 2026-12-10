@@ -46,9 +46,11 @@ impl Animator {
                 ToolRequest::Cloth { figure } => animator.read_cloth(&figure),
                 ToolRequest::SetCloth {
                     figure,
+                    physics,
+                    gravity,
                     feel,
                     pieces,
-                } => animator.set_cloth(&figure, &feel, &pieces),
+                } => animator.set_cloth(&figure, physics, gravity, &feel, &pieces),
                 ToolRequest::Wind { frame } => Ok(animator.read_wind(frame)),
                 ToolRequest::SetWind(edit) => Ok(animator.set_wind(&edit)),
                 ToolRequest::Sound { frame } => Ok(animator.read_sound(frame)),

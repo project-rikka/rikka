@@ -1,5 +1,6 @@
+mod bones;
 mod cloth_assets;
-mod cloth_error;
+mod physics_error;
 mod posing;
 mod stillness;
 
@@ -11,21 +12,23 @@ use rikka_gpu::Compute;
 use rikka_model::NodeId;
 use rikka_model::glam::Vec3;
 use rikka_model::mmd::FRAMES_PER_SECOND;
-use rikka_physics::{ClothBuilder, LiveCloth, Pace, Step};
+use rikka_physics::{ClothBuilder, LiveCloth, Pace, Step, Ticker};
 use rikka_physics_tailor::{Budget, ClothAsset, Quality, Wind};
 use rikka_renderer_3d::{Drape, Frame};
 
 use super::actor::Actor;
 use super::holding::{ClothSnapshot, FigureParticles, Performer};
+use bones::Bones;
 pub(crate) use cloth_assets::Wanted;
 use cloth_assets::{ClothAssets, Fit};
-pub(crate) use cloth_error::ClothError;
+pub(crate) use physics_error::PhysicsError;
 pub(crate) use posing::animate_actors;
 use posing::{Posing, performers};
 use stillness::Stillness;
 
-const GRAVITY: f32 = 7.84;
+const GRAVITY: Vec3 = Vec3::new(0.0, -rikka_physics_bones::REFERENCE_GRAVITY, 0.0);
 const FLOOR: f32 = 0.0;
+const RATE: f32 = 60.0;
 const LEAP: f32 = 1.0;
 const LEAD_IN: f32 = 2.0;
 const LEAD_STEP: f32 = 1.0 / FRAMES_PER_SECOND;
@@ -59,7 +62,7 @@ impl ClothScene {
 
 #[derive(Debug)]
 pub(super) struct StepOutput {
-    pub(super) error: Option<ClothError>,
+    pub(super) error: Option<PhysicsError>,
     pub(super) cloth_changed: bool,
     pub(super) shown: f32,
 }
@@ -71,8 +74,10 @@ pub(super) struct Simulation {
     live: Option<LiveCloth>,
     broken: bool,
     assets: ClothAssets,
+    bones: Bones,
+    bones_broken: bool,
+    ticker: Ticker,
     stillness: Stillness,
-    followed: Option<f32>,
     fabric_step: Option<u64>,
 }
 
@@ -85,8 +90,10 @@ impl Simulation {
             live: None,
             broken: false,
             assets: ClothAssets::default(),
+            bones: Bones::default(),
+            bones_broken: false,
+            ticker: Ticker::new(RATE),
             stillness: Stillness::default(),
-            followed: None,
             fabric_step: None,
         }
     }
@@ -113,6 +120,7 @@ impl Simulation {
         }
         self.enabled = enabled;
         self.stale = true;
+        self.bones_broken = false;
         self.drop_live_cloth();
         true
     }
@@ -132,28 +140,27 @@ impl Simulation {
 
     fn cloth(&self) -> ClothBuilder {
         ClothBuilder::default()
-            .gravity(Vec3::new(0.0, -GRAVITY, 0.0))
+            .gravity(GRAVITY)
             .floor(FLOOR)
+            .rate(RATE)
             .quality(self.quality)
     }
 
     fn drop_live_cloth(&mut self) {
         self.live = None;
         self.broken = false;
-        self.followed = None;
         self.stillness.wake();
     }
 
     pub(super) fn recast(&mut self) {
         self.stale = true;
+        self.bones_broken = false;
     }
 
     pub(super) fn restart(&mut self) {
-        if let Some(live) = &mut self.live {
-            live.restart();
-        }
+        self.ticker.restart();
         self.broken = false;
-        self.followed = None;
+        self.bones_broken = false;
         self.stillness.wake();
     }
 
@@ -162,13 +169,12 @@ impl Simulation {
     }
 
     pub(super) fn is_restless(&self) -> bool {
-        self.enabled
-            && (self.assets.is_busy()
-                || self.live.as_ref().is_some_and(|live| !live.is_empty())
-                    && !self.stillness.is_settled())
+        let moving =
+            self.live.as_ref().is_some_and(|live| !live.is_empty()) || !self.bones.is_empty();
+        self.enabled && (self.assets.is_busy() || moving && !self.stillness.is_settled())
     }
 
-    pub(super) fn want(&mut self, wanted: Wanted<'_>) -> Result<(), ClothError> {
+    pub(super) fn want(&mut self, wanted: Wanted<'_>) -> Result<(), PhysicsError> {
         if !self.enabled {
             return Ok(());
         }
@@ -209,12 +215,14 @@ impl Simulation {
         })
     }
 
-    pub(super) fn lead_in(&self, time: f32) -> Vec<f32> {
+    pub(super) fn lead_in(&self, time: f32, actors: &[Actor]) -> Vec<f32> {
         let continues = self
-            .followed
+            .ticker
+            .followed()
             .is_some_and(|followed| (0.0..=LEAP).contains(&(time - followed)));
-        let has_assets = self.enabled && self.assets.all().next().is_some();
-        if continues || !has_assets {
+        let simulates = self.enabled
+            && (self.assets.all().next().is_some() || actors.iter().any(Actor::simulates_bones));
+        if continues || !simulates {
             return vec![time];
         }
         let start = (time - LEAD_IN).max(0.0);
@@ -252,6 +260,7 @@ impl Simulation {
         animate_actors(actors, time);
         let idle = self.stillness.elapsed(now);
         if !self.enabled {
+            self.bones.release(actors);
             return output;
         }
         for (figure, fitted) in self.assets.collect() {
@@ -267,45 +276,85 @@ impl Simulation {
                 output.error = Some(error);
             }
         }
-        if !stepping {
+        self.sync_bones(actors, &mut output);
+        let cloth = stepping
+            && match self.build_live_cloth(compute) {
+                Ok(()) => true,
+                Err(error) => {
+                    output.error = Some(error);
+                    self.broken = true;
+                    false
+                }
+            };
+        let live = self.live.as_mut().filter(|live| cloth && !live.is_empty());
+        if live.is_none() && self.bones.is_empty() {
             return output;
         }
-        if let Err(error) = self.build_live_cloth(compute) {
-            output.error = Some(error);
-            self.broken = true;
-            return output;
-        }
-        let Some(live) = self.live.as_mut().filter(|live| !live.is_empty()) else {
-            return output;
-        };
         let pace = match running {
             true => Pace::Playing,
             false => Pace::Stopped { idle },
         };
+        let ticks = self.ticker.follow(time, pace);
         let mut posing = Posing {
             actors,
             assets: &self.assets,
+            bones: &mut self.bones,
             wind,
             posed: time,
+            seeking: ticks.is_seek(),
+            failure: None,
         };
-        let followed = live.follow(time, pace, &mut posing);
-        let shown = match followed {
-            Ok(_) => live.posed().unwrap_or(time),
+        let ran = match live {
+            Some(live) => live.run(&ticks, &mut posing).map(|()| live.motion()),
+            None => {
+                for tick in ticks.ticks() {
+                    posing.advance(*tick);
+                }
+                Ok(0.0)
+            }
+        };
+        let shown = match ran {
+            Ok(_) => self.ticker.posed().unwrap_or(time),
             Err(_) => time,
         };
         posing.animate_to(shown);
+        let failure = posing.failure.take();
         output.shown = shown;
-        match followed {
-            Ok(Step::Advance(_)) if !running => self.stillness.watch(live.motion(), idle),
-            Ok(_) => self.stillness.wake(),
-            Err(failure) => {
-                output.error = Some(failure.into());
+        match ran {
+            Ok(cloth_motion) => match ticks.step() {
+                Step::Advance(_) if !running => self
+                    .stillness
+                    .watch(cloth_motion.max(self.bones.motion()), idle),
+                _ => self.stillness.wake(),
+            },
+            Err(error) => {
+                output.error = Some(error.into());
                 self.live = None;
                 self.broken = true;
             }
         }
-        self.followed = Some(time);
+        if let Some(error) = failure {
+            output.error = Some(error);
+            self.bones_broken = true;
+            self.bones.release(actors);
+        }
         output
+    }
+
+    fn sync_bones(&mut self, actors: &mut [Actor], output: &mut StepOutput) {
+        if self.bones_broken {
+            self.bones.release(actors);
+            return;
+        }
+        match self.bones.sync(actors, RATE) {
+            Ok(true) => self.stillness.wake(),
+            Ok(false) => {}
+            Err(error) => {
+                output.error = Some(error);
+                self.bones_broken = true;
+                self.bones.release(actors);
+            }
+        }
     }
 
     pub(super) fn performers<'a>(&'a self, actors: &'a [Actor]) -> Vec<Performer<'a>> {
@@ -315,7 +364,7 @@ impl Simulation {
     pub(super) fn cloth_snapshot(
         &mut self,
         actors: &[Actor],
-    ) -> Result<Option<ClothSnapshot>, ClothError> {
+    ) -> Result<Option<ClothSnapshot>, PhysicsError> {
         let Some(live) = self.live.as_ref().filter(|_| self.enabled) else {
             return Ok(None);
         };
@@ -348,7 +397,7 @@ impl Simulation {
         Ok(Some(ClothSnapshot { figures }))
     }
 
-    fn apply_fit(&mut self, figure: FigureId, fit: Fit) -> Result<(), ClothError> {
+    fn apply_fit(&mut self, figure: FigureId, fit: Fit) -> Result<(), PhysicsError> {
         let (Some(live), Some(asset)) = (&mut self.live, self.assets.current(figure)) else {
             return Ok(());
         };
@@ -367,17 +416,16 @@ impl Simulation {
     fn build_live_cloth(
         &mut self,
         compute: rikka_renderer::Result<Compute>,
-    ) -> Result<(), ClothError> {
+    ) -> Result<(), PhysicsError> {
         if self.live.is_some() || self.broken || self.assets.all().next().is_none() {
             return Ok(());
         }
-        let compute = compute.map_err(ClothError::Compute)?;
+        let compute = compute.map_err(PhysicsError::Compute)?;
         let mut live = LiveCloth::new(&compute, self.cloth())?;
         for (figure, asset) in self.assets.all() {
             live.add_figure(figure.slot(), Arc::clone(&asset.cloth_asset))?;
         }
         self.live = Some(live);
-        self.followed = None;
         Ok(())
     }
 
