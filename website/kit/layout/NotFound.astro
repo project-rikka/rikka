@@ -1,0 +1,35 @@
+---
+interface Props {
+  siteName: string;
+}
+
+const { siteName } = Astro.props;
+---
+
+<section class="container missing">
+  <p class="code">404</p>
+  <h1>This page does not exist.</h1>
+  <a class="button" href="/">
+    Back to {siteName}
+  </a>
+</section>
+
+<style>
+  .missing {
+    display: grid;
+    justify-items: start;
+    gap: 20px;
+    padding-block: clamp(96px, 16vw, 200px);
+  }
+
+  .code {
+    color: var(--muted);
+    font-family: var(--font-mono);
+  }
+
+  h1 {
+    font-size: clamp(32px, 5vw, 48px);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+</style>

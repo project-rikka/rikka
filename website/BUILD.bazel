@@ -29,6 +29,12 @@ SITES = {
         THEMES + "rikka.toml",
         THEMES + "rikka-light.toml",
     ],
+    "minecraft": [
+        "//:nix/dist/release.json",
+        "//crates/graphics/rikka-theme:themes",
+        "//minecraft:minecraft.lock.json",
+        "//minecraft:src/main/resources/assets/rikka/lang/en_us.json",
+    ],
 }
 
 SOURCES = {

@@ -97,6 +97,13 @@ a:hover {
   text-underline-offset: 3px;
 }
 
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 img {
   display: block;
   max-width: 100%;

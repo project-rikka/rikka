@@ -12,3 +12,5 @@ website/home/.astro
 website/home/dist
 website/docs/.astro
 website/docs/dist
+website/minecraft/.astro
+website/minecraft/dist

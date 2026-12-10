@@ -1,0 +1,28 @@
+---
+import { iconId } from "../data/icons";
+
+interface Props {
+  name: string;
+  size?: number;
+  class?: string;
+}
+
+const { name, size = 20, class: className } = Astro.props;
+---
+
+<svg
+  class:list={["icon", className]}
+  width={size}
+  height={size}
+  aria-hidden="true"
+  focusable="false"
+>
+  <use href={`#${iconId(name)}`}></use>
+</svg>
+
+<style>
+  .icon {
+    flex: none;
+    fill: currentColor;
+  }
+</style>

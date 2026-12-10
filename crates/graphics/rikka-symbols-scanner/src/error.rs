@@ -4,7 +4,7 @@ use std::path::PathBuf;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(
-        "{0}\nusage: rikka-symbols-scanner <material|brands> <listing> <font> <output.rs>\n       rikka-symbols-scanner symbolic <listing> <font> <icon> <output.svg>\n  material lists a Material Symbols .codepoints file, brands a Font Awesome icons.json;\n  symbolic draws one listed Material Symbol, filled, as a symbolic SVG icon"
+        "{0}\nusage: rikka-symbols-scanner <material|brands> <listing> <font> <output.rs>\n       rikka-symbols-scanner <symbolic|outlined> <listing> <font> <icon> <output.svg>\n  material lists a Material Symbols .codepoints file, brands a Font Awesome icons.json;\n  symbolic draws one listed Material Symbol filled as an SVG icon, outlined draws it unfilled"
     )]
     Usage(String),
     #[error("failed to read {path}: {source}")]

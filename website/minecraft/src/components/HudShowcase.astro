@@ -1,0 +1,270 @@
+---
+import { Picture } from "astro:assets";
+import scene from "../assets/hud-scene.webp";
+import AccentSwatches from "./AccentSwatches.astro";
+import HudPill from "./HudPill.astro";
+import { DEFAULT_TEMPLATE, samples, templates } from "../data/hud";
+import { product } from "../data/product";
+
+const KEY_ROWS = [["KeyW"], ["KeyA", "KeyS", "KeyD"]] as const;
+const KEY_LABEL = (code: string) => code.slice("Key".length);
+---
+
+<section class="section" id="hud" aria-labelledby="hud-title">
+  <div class="container layout" data-hud-region>
+    <div class="text">
+      <div class="section-head">
+        <h2 id="hud-title">{product.templateCount} looks for your HUD</h2>
+        <p>
+          Frosted glass, gradients, outlines, or the plain black boxes everyone
+          had in 2014. Pick one and every element follows it.
+        </p>
+        <p>
+          Then drag things where you want them. The hotbar, chat and boss bar
+          move too, not only the mods.
+        </p>
+      </div>
+      <fieldset class="templates">
+        <legend class="visually-hidden">HUD look</legend>
+        {templates.map((template) => (
+          <label class="chip">
+            <input
+              class="visually-hidden"
+              type="radio"
+              name="showcase-hud-template"
+              value={template.id}
+              checked={template.id === DEFAULT_TEMPLATE}
+              data-hud-template
+            />
+            {template.name}
+          </label>
+        ))}
+      </fieldset>
+      <AccentSwatches name="showcase-hud-accent" legend="Accent color" />
+    </div>
+    <figure class="demo">
+      <div
+        class="hud-stage stage"
+        tabindex="0"
+        aria-label="HUD preview. Press W, A, S, D or space, or click, to try the keystrokes."
+        data-hud-worn
+        data-keystrokes
+      >
+        <Picture
+          pictureAttributes={{ class: "backdrop" }}
+          src={scene}
+          alt="A savanna coast in Minecraft."
+          widths={[640, 960, 1280, scene.width]}
+          sizes="(min-width: 1200px) 720px, (min-width: 900px) 62vw, 92vw"
+          formats={["avif", "webp"]}
+          fallbackFormat="webp"
+          loading="lazy"
+          decoding="async"
+        />
+        <div class="column left">
+          <HudPill icon="monitor" text={samples.fps} />
+          <HudPill icon="signal_cellular_alt" text={samples.ping} />
+          <HudPill icon="mouse" text="0 CPS" data-cps />
+          <HudPill icon="explore" text="128, 72, -340" />
+        </div>
+        <div class="column right">
+          <HudPill icon="schedule" text={samples.clock} data-clock />
+          <HudPill icon="today" text="Day 42" />
+        </div>
+        <div class="keys" aria-hidden="true">
+          {KEY_ROWS.map((row) => (
+            <div class="key-row">
+              {row.map((code) => (
+                <span class="hud-panel key" data-key={code}>
+                  <span class="hud-ink">{KEY_LABEL(code)}</span>
+                </span>
+              ))}
+            </div>
+          ))}
+          <div class="key-row">
+            <span class="hud-panel key wide" data-button="0">
+              <span class="hud-ink">LMB</span>
+            </span>
+            <span class="hud-panel key wide" data-button="2">
+              <span class="hud-ink">RMB</span>
+            </span>
+          </div>
+          <span class="hud-panel key space" data-key="Space">
+            <span class="bar"></span>
+          </span>
+        </div>
+      </div>
+      <figcaption>Hover the picture and press W A S D, or click.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<script>
+  import "../scripts/showcase";
+</script>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    align-items: start;
+    gap: clamp(32px, 5vw, 64px);
+  }
+
+  .text {
+    display: grid;
+    gap: 16px;
+  }
+
+  .section-head {
+    margin-bottom: 0;
+  }
+
+  .templates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0 4px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding-inline: 12px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--subtext);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background-color var(--quick) var(--ease),
+      color var(--quick) var(--ease),
+      border-color var(--quick) var(--ease);
+  }
+
+  .chip:hover {
+    color: var(--text);
+  }
+
+  .chip:has(:checked) {
+    border-color: transparent;
+    background: var(--text);
+    color: var(--base);
+  }
+
+  .chip:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .demo {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+  }
+
+  figcaption {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .stage {
+    aspect-ratio: 4 / 3;
+    border: 1px solid var(--border);
+    border-radius: var(--corner-panel);
+    user-select: none;
+  }
+
+  .stage:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .column {
+    position: absolute;
+    top: 14px;
+    display: grid;
+    gap: 6px;
+  }
+
+  .left {
+    left: 14px;
+    justify-items: start;
+  }
+
+  .right {
+    right: 14px;
+    justify-items: end;
+  }
+
+  .keys {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    display: grid;
+    gap: 4px;
+    width: 116px;
+  }
+
+  .key-row {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .key {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    height: 36px;
+    max-width: 36px;
+    font-size: 13px;
+    font-weight: 600;
+    transition:
+      background var(--quick) var(--ease),
+      scale var(--quick) var(--ease);
+  }
+
+  .key.wide,
+  .space {
+    max-width: none;
+  }
+
+  .space {
+    height: 22px;
+  }
+
+  .bar {
+    width: 40%;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+
+  .key[data-pressed] {
+    background: rgb(255 255 255 / 0.85);
+    color: #16181d;
+    scale: 0.94;
+  }
+
+  .key[data-pressed] .hud-ink {
+    background: none;
+    color: #16181d;
+    text-shadow: none;
+  }
+
+  @media (max-width: 899px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 559px) {
+    .stage {
+      aspect-ratio: 4 / 5;
+    }
+  }
+</style>

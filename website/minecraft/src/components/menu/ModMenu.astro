@@ -1,0 +1,248 @@
+---
+import Icon from "../Icon.astro";
+import HudPage from "./HudPage.astro";
+import ModsPage from "./ModsPage.astro";
+import Sidebar from "./Sidebar.astro";
+import ThemesPage from "./ThemesPage.astro";
+import { labels, pages } from "../../data/menu";
+---
+
+<div
+  class="menu"
+  id="client-menu"
+  role="region"
+  aria-label={labels.title}
+  data-menu
+  data-client-theme
+  data-hud-region
+>
+  <Sidebar />
+  <div class="content">
+    <header class="top-bar">
+      {pages.map((page) => (
+        <span class="title" data-for={page.id}>
+          <Icon name={page.icon} size={20} />
+          <span>{page.title}</span>
+        </span>
+      ))}
+      <input
+        class="search"
+        type="search"
+        placeholder={labels.search}
+        aria-label={labels.search}
+        data-for="mods"
+        data-mod-search
+        hidden
+      />
+      <button
+        class="close"
+        type="button"
+        aria-label={labels.close}
+        title={labels.close}
+        data-menu-close
+      >
+        <Icon name="close" size={20} />
+      </button>
+    </header>
+    <div class="pages">
+      <ModsPage />
+      <ThemesPage />
+      <HudPage />
+    </div>
+  </div>
+</div>
+
+<style>
+  .menu {
+    --client-opacity: 1;
+    --client-blur: 0px;
+
+    container: menu / inline-size;
+    position: relative;
+    display: flex;
+    width: 100%;
+    max-width: 1120px;
+    height: 100%;
+    max-height: 720px;
+    overflow: clip;
+    border-radius: 16px;
+    background: color-mix(
+      in srgb,
+      var(--client-background) calc(var(--client-opacity) * 100%),
+      transparent
+    );
+    backdrop-filter: blur(var(--client-blur)) saturate(1.2);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--client-outline) 40%, transparent),
+      0 24px 64px -16px rgb(0 0 0 / 0.45);
+    color: var(--client-text);
+    font-size: 15px;
+    line-height: 1.4;
+    transition:
+      opacity var(--slow) var(--ease),
+      scale var(--slow) var(--ease),
+      visibility 0s linear;
+  }
+
+  .menu:has([name="menu-background"][value="glass"]:checked) {
+    --client-opacity: 0.74;
+    --client-blur: 32px;
+  }
+
+  .menu:has([name="menu-background"][value="liquid"]:checked) {
+    --client-opacity: 0.46;
+    --client-blur: 10px;
+
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      inset 0 0 0 1px rgb(255 255 255 / 0.14),
+      0 24px 64px -16px rgb(0 0 0 / 0.45);
+  }
+
+  .menu[data-closed] {
+    visibility: hidden;
+    opacity: 0;
+    scale: 0.94;
+    transition:
+      opacity var(--slow) var(--ease),
+      scale var(--slow) var(--ease),
+      visibility 0s linear var(--slow);
+  }
+
+  .content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    border-left: 1px solid
+      color-mix(in srgb, var(--client-outline) 50%, transparent);
+  }
+
+  .top-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 60px;
+    padding-inline: 16px;
+    border-bottom: 1px solid
+      color-mix(in srgb, var(--client-outline) 50%, transparent);
+  }
+
+  .title {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 17.25px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .title :global(.icon) {
+    color: var(--client-muted);
+  }
+
+  .search {
+    width: min(240px, 40%);
+    height: 36px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: var(--corner-item);
+    background: var(--client-surface);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--client-outline) 60%, transparent);
+    color: var(--client-text);
+    font: inherit;
+    font-size: 14px;
+  }
+
+  .search::placeholder {
+    color: var(--client-muted);
+  }
+
+  .search:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--client-accent);
+  }
+
+  .search[hidden] {
+    display: none;
+  }
+
+  .close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--corner-control);
+    background: transparent;
+    color: var(--client-text);
+    cursor: pointer;
+    transition: background-color var(--quick) var(--ease);
+  }
+
+  .close:hover {
+    background: color-mix(in srgb, var(--client-text) 8%, transparent);
+  }
+
+  .close:focus-visible {
+    outline: 2px solid var(--client-accent);
+    outline-offset: -2px;
+  }
+
+  .pages {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: color-mix(in srgb, var(--client-muted) 45%, transparent)
+      transparent;
+    scrollbar-width: thin;
+  }
+
+  .pages :global(.page) {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    padding: 24px;
+    animation: page-in var(--slow) var(--ease);
+  }
+
+  .pages :global(.choices) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+    gap: 12px;
+  }
+
+  .pages :global(.heading) {
+    margin: 8px 0 0 4px;
+    font-size: 17.25px;
+    font-weight: 500;
+  }
+
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      translate: 0 12px;
+    }
+  }
+
+  @container menu (max-width: 719px) {
+    .top-bar {
+      padding-inline: 12px;
+    }
+
+    .title span {
+      display: none;
+    }
+
+    .pages :global(.page) {
+      padding: 16px;
+    }
+  }
+</style>

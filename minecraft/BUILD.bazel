@@ -3,6 +3,7 @@ load("//bazel/windows:defs.bzl", "windows_zip")
 
 exports_files([
     "minecraft.lock.json",
+    "src/main/resources/assets/rikka/lang/en_us.json",
     "src/main/resources/assets/rikka/textures/gui/project-rikka.jpg",
 ])
 

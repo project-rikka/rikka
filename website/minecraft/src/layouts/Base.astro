@@ -1,0 +1,47 @@
+---
+import Document from "@kit/layout/Document.astro";
+import Footer from "@kit/layout/Footer.astro";
+import { project, sites } from "@kit/project";
+import { product } from "../data/product";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+
+const links = [
+  { label: project.name, href: `${sites.home}/` },
+  { label: "Docs", href: project.docs },
+  { label: "GitHub", href: project.repository },
+  { label: "Discord", href: project.discord },
+];
+---
+
+<Document siteName={product.name} title={title} description={description}>
+  <slot name="head" slot="head" />
+  <slot name="body-start" slot="body-start" />
+  <slot />
+  <Footer slot="footer" brand={product.name} links={links}>
+    <p>{product.disclaimer}</p>
+  </Footer>
+</Document>
+
+<style is:global>
+  :root {
+    --section: clamp(56px, 7vw, 88px);
+  }
+
+  .backdrop {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+  }
+
+  .backdrop img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+</style>

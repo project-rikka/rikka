@@ -1,10 +1,10 @@
 import type { APIRoute } from "astro";
 import sharp from "sharp";
+import text from "virtual:rikka-card";
 import { light } from "virtual:rikka-theme";
 import { CARD } from "../card";
 import { MARK_EXTENT, markPath } from "../mark";
 import { illustration } from "../mascot";
-import { project } from "../../project";
 
 const MARGIN = 80;
 
@@ -16,17 +16,19 @@ const FROST = { radius: 0.9, opacity: 0.22 };
 
 const FLAKE = { y: 0.42, size: 672, opacity: 0.22 };
 
-const TITLE = { inset: 6, baseline: 316, size: 128, tracking: -5 };
+const TITLE = { inset: 6, baseline: 316, tracking: -5 / 128 };
 
-const TAGLINE = {
-  lines: [
-    "Wayland compositor and desktop on NixOS,",
-    "built for clean UI and usability.",
-  ],
-  baseline: 394,
-  leading: 42,
-  size: 30,
+const TAGLINE = { baseline: 394, leading: 42, size: 30 };
+
+const ESCAPES: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
 };
+
+function escaped(line: string): string {
+  return line.replace(/[&<>]/g, (character) => ESCAPES[character]!);
+}
 
 async function portrait() {
   const scaled = await illustration()
@@ -48,10 +50,10 @@ function backdrop(): string {
   const { colors } = light;
   const { width, height } = CARD;
   const flakeScale = FLAKE.size / MARK_EXTENT;
-  const tagline = TAGLINE.lines
+  const tagline = text.tagline
     .map(
       (line, index) =>
-        `<text x="${MARGIN}" y="${TAGLINE.baseline + index * TAGLINE.leading}" font-family="Inter" font-size="${TAGLINE.size}" fill="${colors.subtext}">${line}</text>`,
+        `<text x="${MARGIN}" y="${TAGLINE.baseline + index * TAGLINE.leading}" font-family="Inter" font-size="${TAGLINE.size}" fill="${colors.subtext}">${escaped(line)}</text>`,
     )
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
@@ -69,7 +71,7 @@ function backdrop(): string {
     <circle cx="0" cy="0" r="${height * FROST.radius}" fill="url(#frost)"/>
     <circle cx="${FIGURE.center}" cy="${height * GLOW.y}" r="${height * GLOW.radius}" fill="url(#glow)"/>
     <path d="${markPath}" transform="translate(${FIGURE.center} ${height * FLAKE.y}) scale(${flakeScale})" fill="none" stroke="${colors.accent}" stroke-opacity="${FLAKE.opacity}" stroke-width="${1 / flakeScale}" stroke-linecap="round"/>
-    <text x="${MARGIN - TITLE.inset}" y="${TITLE.baseline}" font-family="Inter" font-size="${TITLE.size}" font-weight="600" letter-spacing="${TITLE.tracking}" fill="${colors.text}">${project.name}</text>
+    <text x="${MARGIN - TITLE.inset}" y="${TITLE.baseline}" font-family="Inter" font-size="${text.titleSize}" font-weight="600" letter-spacing="${TITLE.tracking * text.titleSize}" fill="${colors.text}">${escaped(text.title)}</text>
     ${tagline}
   </svg>`;
 }

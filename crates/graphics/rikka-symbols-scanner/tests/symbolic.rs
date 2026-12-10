@@ -6,13 +6,13 @@ const SCANNER: &str = env!("CARGO_BIN_EXE_rikka-symbols-scanner");
 
 const FONT: &str = "InterVariable.ttf";
 
-fn symbolic(name: &str) -> (Output, Option<String>) {
+fn symbolic(mode: &str, name: &str) -> (Output, Option<String>) {
     let directory = tempfile::tempdir().unwrap();
     let listing = directory.path().join("listing");
     let output = directory.path().join("icon-symbolic.svg");
     std::fs::write(&listing, "a 61\nspace 20\n").unwrap();
     let result = Command::new(SCANNER)
-        .arg("symbolic")
+        .arg(mode)
         .arg(&listing)
         .arg(font_path(FONT))
         .arg(name)
@@ -34,10 +34,16 @@ fn attribute<'a>(document: &'a str, name: &str) -> &'a str {
 
 #[test]
 fn listed_icon_becomes_symbolic_svg() {
-    let (result, document) = symbolic("a");
+    for mode in ["symbolic", "outlined"] {
+        listed_icon_becomes_svg(mode);
+    }
+}
+
+fn listed_icon_becomes_svg(mode: &str) {
+    let (result, document) = symbolic(mode, "a");
     assert!(
         result.status.success(),
-        "{}",
+        "{mode}: {}",
         String::from_utf8_lossy(&result.stderr)
     );
 

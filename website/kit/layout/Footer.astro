@@ -1,0 +1,71 @@
+---
+import ThemeToggle from "../theme/ThemeToggle.astro";
+
+export interface FooterLink {
+  readonly label: string;
+  readonly href: string;
+}
+
+interface Props {
+  brand: string;
+  links: readonly FooterLink[];
+}
+
+const { brand, links } = Astro.props;
+---
+
+<footer class="footer">
+  <div class="container bar">
+    <span class="brand" translate="no">
+      {brand}
+    </span>
+    <nav aria-label="Links" translate="no">
+      {links.map((link) => (
+        <a href={link.href}>{link.label}</a>
+      ))}
+    </nav>
+    <div class="notes">
+      <p>Character © Project Rikka</p>
+      <slot />
+    </div>
+    <ThemeToggle />
+  </div>
+</footer>
+
+<style>
+  .footer {
+    border-top: 1px solid var(--hairline);
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 28px;
+    padding-block: 28px;
+  }
+
+  .brand {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+  }
+
+  nav a {
+    color: var(--subtext);
+  }
+
+  .notes {
+    display: grid;
+    gap: 4px;
+    margin-left: auto;
+    text-align: end;
+  }
+</style>

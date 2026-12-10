@@ -1,0 +1,117 @@
+---
+export interface Segment {
+  readonly value: string;
+  readonly label: string;
+}
+
+interface Props {
+  name: string;
+  legend: string;
+  segments: readonly Segment[];
+  checked: string;
+}
+
+const { name, legend, segments, checked } = Astro.props;
+---
+
+<fieldset class="segmented" style={`--count: ${segments.length}`}>
+  <legend class="visually-hidden">{legend}</legend>
+  <div class="track">
+    {segments.map((segment) => (
+      <label class="segment">
+        <input
+          class="visually-hidden"
+          type="radio"
+          name={name}
+          value={segment.value}
+          checked={segment.value === checked}
+        />
+        {segment.label}
+      </label>
+    ))}
+  </div>
+</fieldset>
+
+<style>
+  .segmented {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .track {
+    --pad: 3px;
+    --index: 0;
+
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--count), minmax(84px, 104px));
+    width: fit-content;
+    padding: var(--pad);
+    border-radius: calc(var(--corner-control) + var(--pad));
+    background: var(--client-surface);
+  }
+
+  .track::before {
+    content: "";
+    position: absolute;
+    top: var(--pad);
+    bottom: var(--pad);
+    left: var(--pad);
+    width: calc((100% - 2 * var(--pad)) / var(--count));
+    border-radius: var(--corner-control);
+    background: var(--client-selection);
+    translate: calc(var(--index) * 100%) 0;
+    transition: translate var(--slow) var(--ease);
+  }
+
+  .track:has(.segment:nth-child(2) :checked) {
+    --index: 1;
+  }
+
+  .track:has(.segment:nth-child(3) :checked) {
+    --index: 2;
+  }
+
+  .track:has(.segment:nth-child(4) :checked) {
+    --index: 3;
+  }
+
+  .track:has(.segment:nth-child(5) :checked) {
+    --index: 4;
+  }
+
+  .track:has(.segment:nth-child(6) :checked) {
+    --index: 5;
+  }
+
+  .segment {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    height: 34px;
+    padding-inline: 8px;
+    border-radius: var(--corner-control);
+    color: var(--client-muted);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: color var(--quick) var(--ease);
+  }
+
+  .segment:hover {
+    color: var(--client-text);
+  }
+
+  .segment:has(:checked) {
+    color: var(--client-on-selection);
+  }
+
+  .segment:has(:focus-visible) {
+    outline: 2px solid var(--client-accent);
+    outline-offset: -2px;
+  }
+</style>

@@ -1,0 +1,23 @@
+---
+import { markPath, markViewBox } from "./mark";
+---
+
+<svg class="flake" viewBox={markViewBox} aria-hidden="true">
+  <path d={markPath}></path>
+</svg>
+
+<style>
+  .flake {
+    position: absolute;
+    z-index: -1;
+    fill: none;
+    stroke: color-mix(in oklab, var(--accent) 20%, transparent);
+    stroke-width: 1px;
+    stroke-linecap: round;
+    mask-image: radial-gradient(closest-side, black 45%, transparent);
+  }
+
+  .flake path {
+    vector-effect: non-scaling-stroke;
+  }
+</style>

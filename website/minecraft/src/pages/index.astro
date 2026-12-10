@@ -1,0 +1,18 @@
+---
+import ClientStyles from "../components/ClientStyles.astro";
+import Hero from "../components/Hero.astro";
+import HudShowcase from "../components/HudShowcase.astro";
+import IconSprite from "../components/IconSprite.astro";
+import Base from "../layouts/Base.astro";
+import { lead, product } from "../data/product";
+---
+
+<Base
+  title={`${product.name} · Minecraft with ${product.modCount} mods built in`}
+  description={lead}
+>
+  <ClientStyles slot="head" />
+  <IconSprite slot="body-start" />
+  <Hero />
+  <HudShowcase />
+</Base>

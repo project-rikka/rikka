@@ -43,7 +43,24 @@ pub fn constants(kind: Kind, listing: &Path, font: &Path) -> Result<String> {
     emit::constants(kind.type_name(), &icons)
 }
 
-pub fn symbolic_icon(listing: &Path, font: &Path, name: &str) -> Result<String> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fill {
+    Filled,
+    Outlined,
+}
+
+impl Fill {
+    #[must_use]
+    pub fn named(mode: &str) -> Option<Self> {
+        match mode {
+            "symbolic" => Some(Self::Filled),
+            "outlined" => Some(Self::Outlined),
+            _ => None,
+        }
+    }
+}
+
+pub fn symbolic_icon(listing: &Path, font: &Path, name: &str, fill: Fill) -> Result<String> {
     let text = read(listing, |path| std::fs::read_to_string(path))?;
     let icons = listing::material(listing, &text)?;
     let bytes = read(font, |path| std::fs::read(path))?;
@@ -54,7 +71,7 @@ pub fn symbolic_icon(listing: &Path, font: &Path, name: &str) -> Result<String> 
             name: name.to_owned(),
             listing: listing.to_owned(),
         })?;
-    symbolic::document(font, &bytes, icon)
+    symbolic::document(font, &bytes, icon, fill)
 }
 
 fn read<T>(path: &Path, read_file: impl FnOnce(&Path) -> std::io::Result<T>) -> Result<T> {

@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use rikka_symbols_scanner::{Error, Kind, Result};
+use rikka_symbols_scanner::{Error, Fill, Kind, Result};
 
 enum Mode {
     Table(Kind),
-    Symbolic(String),
+    Symbolic { name: String, fill: Fill },
 }
 
 struct Task {
@@ -29,8 +29,8 @@ fn run() -> Result<()> {
     let task = task(std::env::args().skip(1))?;
     let output_text = match task.job {
         Mode::Table(kind) => rikka_symbols_scanner::constants(kind, &task.listing, &task.font)?,
-        Mode::Symbolic(name) => {
-            rikka_symbols_scanner::symbolic_icon(&task.listing, &task.font, &name)?
+        Mode::Symbolic { name, fill } => {
+            rikka_symbols_scanner::symbolic_icon(&task.listing, &task.font, &name, fill)?
         }
     };
     std::fs::write(&task.output, output_text).map_err(|source| Error::Write {
@@ -41,17 +41,19 @@ fn run() -> Result<()> {
 
 fn task(args: impl Iterator<Item = String>) -> Result<Task> {
     let args: Vec<String> = args.collect();
-    let (job, listing, font, output) = match args.as_slice() {
-        [mode, listing, font, name, output] if mode == "symbolic" => {
-            (Mode::Symbolic(name.clone()), listing, font, output)
+    let fill = args.first().and_then(|mode| Fill::named(mode));
+    let (job, listing, font, output) = match (fill, args.as_slice()) {
+        (Some(fill), [_, listing, font, name, output]) => {
+            let name = name.clone();
+            (Mode::Symbolic { name, fill }, listing, font, output)
         }
-        [mode, rest @ ..] if mode == "symbolic" => {
+        (Some(_), [mode, rest @ ..]) => {
             return Err(Error::Usage(format!(
-                "symbolic expects 4 arguments, got {}",
+                "{mode} expects 4 arguments, got {}",
                 rest.len()
             )));
         }
-        [kind, listing, font, output] => {
+        (None, [kind, listing, font, output]) => {
             let kind =
                 Kind::named(kind).ok_or_else(|| Error::Usage(format!("unknown kind {kind:?}")))?;
             (Mode::Table(kind), listing, font, output)

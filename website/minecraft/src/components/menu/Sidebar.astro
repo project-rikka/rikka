@@ -1,0 +1,218 @@
+---
+import Icon from "../Icon.astro";
+import { DEFAULT_PAGE, labels, navigation } from "../../data/menu";
+---
+
+<aside class="sidebar">
+  <div class="brand">
+    <img src="/face.png" width="38" height="38" alt="" />
+    <div class="brand-text">
+      <strong translate="no">{labels.title}</strong>
+      <span>{labels.version}</span>
+    </div>
+  </div>
+  <fieldset class="nav" data-nav>
+    <legend class="visually-hidden">Menu pages</legend>
+    <span class="nav-pill" aria-hidden="true"></span>
+    {navigation.map((group) => (
+      <Fragment>
+        <span class="nav-header" aria-hidden="true">
+          {group.header}
+        </span>
+        {group.pages.map((page) => (
+          <label class="nav-item">
+            <input
+              class="visually-hidden"
+              type="radio"
+              name="menu-page"
+              value={page.id}
+              checked={page.id === DEFAULT_PAGE}
+              aria-label={page.title}
+            />
+            <Icon name={page.icon} size={18} />
+            <span class="nav-label">{page.title}</span>
+          </label>
+        ))}
+      </Fragment>
+    ))}
+  </fieldset>
+  <a class="edit-hud" href="#hud" aria-label={labels.editHud}>
+    <Icon name="dashboard_customize" size={20} />
+    <span class="nav-label">{labels.editHud}</span>
+  </a>
+</aside>
+
+<style>
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 236px;
+    flex: none;
+    padding: 16px;
+    background: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--client-background), var(--client-surface))
+        calc(var(--client-opacity) * 100%),
+      transparent
+    );
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 8px 16px;
+  }
+
+  .brand img {
+    width: 38px;
+    height: 38px;
+    border-radius: var(--corner-control);
+    object-fit: cover;
+  }
+
+  .brand-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .brand strong {
+    font-size: 15.75px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .brand span {
+    color: var(--client-muted);
+    font-size: 12.75px;
+    line-height: 1.2;
+  }
+
+  .nav {
+    --pill-top: 0px;
+    --pill-height: 0px;
+
+    position: relative;
+    display: grid;
+    gap: 2px;
+  }
+
+  .nav-header {
+    padding: 10px 8px 2px;
+    color: var(--client-muted);
+    font-size: 12.75px;
+    font-weight: 500;
+  }
+
+  .nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding-inline: 10px;
+    border-radius: var(--corner-control);
+    color: var(--client-muted);
+    font-size: 15px;
+    cursor: pointer;
+    transition:
+      color var(--quick) var(--ease),
+      background-color var(--quick) var(--ease);
+  }
+
+  .nav-item:hover {
+    background: color-mix(in srgb, var(--client-text) 6%, transparent);
+    color: var(--client-text);
+  }
+
+  .nav-item:has(:checked) {
+    background: var(--client-selection);
+    color: var(--client-on-selection);
+  }
+
+  .nav-item:has(:focus-visible) {
+    outline: 2px solid var(--client-accent);
+    outline-offset: -2px;
+  }
+
+  .nav-pill {
+    display: none;
+  }
+
+  .nav[data-pill] .nav-item:has(:checked) {
+    background: transparent;
+  }
+
+  .nav[data-pill] .nav-pill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: block;
+    height: var(--pill-height);
+    border-radius: var(--corner-control);
+    background: var(--client-selection);
+    translate: 0 var(--pill-top);
+    transition: translate var(--slow) var(--ease);
+  }
+
+  .edit-hud {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 36px;
+    margin-top: auto;
+    border-radius: var(--corner-control);
+    background: var(--client-accent);
+    color: var(--client-on-accent);
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+    transition: background-color var(--quick) var(--ease);
+  }
+
+  .edit-hud:hover {
+    background: color-mix(
+      in srgb,
+      var(--client-accent),
+      var(--client-on-accent) 10%
+    );
+    text-decoration: none;
+  }
+
+  @container menu (max-width: 719px) {
+    .sidebar {
+      width: 64px;
+      padding: 12px 8px;
+    }
+
+    .brand {
+      justify-content: center;
+      padding: 4px 0 12px;
+    }
+
+    .brand-text,
+    .nav-header,
+    .nav-label {
+      display: none;
+    }
+
+    .nav-item,
+    .edit-hud {
+      justify-content: center;
+      padding-inline: 0;
+    }
+
+    .nav-item + .nav-header {
+      display: block;
+      height: 8px;
+      padding: 0;
+      overflow: hidden;
+      visibility: hidden;
+    }
+  }
+</style>

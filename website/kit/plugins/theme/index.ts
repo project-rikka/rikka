@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { readPalette, ROLES, type Palette } from "./palette";
@@ -6,8 +6,10 @@ import { readPalette, ROLES, type Palette } from "./palette";
 const MODULE = "virtual:rikka-theme";
 const STYLESHEET = "virtual:rikka-theme.css";
 const NAMED = "virtual:rikka-palette/";
+const CATALOG = "virtual:rikka-catalog";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const THEME_FILE = ".toml";
 
 export interface ThemeSources {
   readonly directory: string;
@@ -42,11 +44,23 @@ export function readPalettes(sources: ThemeSources): Palettes {
   return { light, dark };
 }
 
+function catalogSlugs(sources: ThemeSources): string[] {
+  const installed = readdirSync(sources.directory)
+    .filter((file) => file.endsWith(THEME_FILE))
+    .map((file) => file.slice(0, -THEME_FILE.length))
+    .filter((slug) => slug !== sources.dark && slug !== sources.light)
+    .sort();
+  return [sources.dark, sources.light, ...installed];
+}
+
 export function rikkaTheme(sources: ThemeSources): Plugin {
   return {
     name: "rikka-theme",
     resolveId(id) {
-      return id === MODULE || id === STYLESHEET || id.startsWith(NAMED)
+      return id === MODULE ||
+        id === STYLESHEET ||
+        id === CATALOG ||
+        id.startsWith(NAMED)
         ? `\0${id}`
         : undefined;
     },
@@ -55,6 +69,14 @@ export function rikkaTheme(sources: ThemeSources): Plugin {
         return undefined;
       }
       const module = id.slice(1);
+      if (module === CATALOG) {
+        this.addWatchFile(sources.directory);
+        const palettes = catalogSlugs(sources).map((slug) => {
+          this.addWatchFile(themePath(sources.directory, slug));
+          return readTheme(sources.directory, slug);
+        });
+        return `export const palettes = ${JSON.stringify(palettes)};\n`;
+      }
       if (module.startsWith(NAMED)) {
         const slug = module.slice(NAMED.length);
         this.addWatchFile(themePath(sources.directory, slug));

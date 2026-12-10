@@ -5,11 +5,10 @@ on:
     branches: [main]
     paths:
       - website/**
-      - crates/graphics/rikka-theme/themes/ayu-dark.toml
-      - crates/graphics/rikka-theme/themes/gruvbox-light.toml
-      - crates/graphics/rikka-theme/themes/nord.toml
-      - crates/graphics/rikka-theme/themes/rikka.toml
-      - crates/graphics/rikka-theme/themes/rikka-light.toml
+      - crates/graphics/rikka-theme/themes/**
+      - minecraft/minecraft.lock.json
+      - minecraft/src/main/resources/assets/rikka/lang/en_us.json
+      - nix/dist/release.json
       - sdk/examples/**
       - .github/workflows/website.yml
   workflow_dispatch:
@@ -22,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        site: [home, docs]
+        site: [home, docs, minecraft]
     concurrency:
       group: website-${{ matrix.site }}
       cancel-in-progress: false

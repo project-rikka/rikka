@@ -8,6 +8,12 @@ exports_files(
     visibility = ["//website:__pkg__"],
 )
 
+filegroup(
+    name = "themes",
+    srcs = _THEMES,
+    visibility = ["//website:__pkg__"],
+)
+
 rikka_library(
     name = "rikka-theme",
     srcs = glob(["src/**/*.rs"]) + [":builtin_sources"],

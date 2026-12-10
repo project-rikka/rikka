@@ -1,0 +1,55 @@
+---
+import AccentSwatches from "../AccentSwatches.astro";
+import HudPill from "../HudPill.astro";
+import ChoiceCard from "./ChoiceCard.astro";
+import { labels } from "../../data/menu";
+import { DEFAULT_TEMPLATE, samples, templates } from "../../data/hud";
+---
+
+<section class="page" data-for="hud" aria-label="HUD">
+  <h3 class="heading">{labels.preview}</h3>
+  <div class="hud-stage preview" data-hud-worn>
+    <HudPill icon="speed" text={samples.fps} />
+    <HudPill icon="wifi" text={samples.ping} />
+    <HudPill icon="schedule" text={samples.clock} />
+  </div>
+  <h3 class="heading">{labels.templates}</h3>
+  <fieldset class="choices">
+    <legend class="visually-hidden">{labels.templates}</legend>
+    {templates.map((template) => (
+      <ChoiceCard
+        name="menu-hud-template"
+        value={template.id}
+        label={template.name}
+        checked={template.id === DEFAULT_TEMPLATE}
+        data-hud-template
+      >
+        <span class="hud-stage sample" data-hud-look={template.id}>
+          <HudPill icon="bolt" text={samples.fps} />
+        </span>
+      </ChoiceCard>
+    ))}
+  </fieldset>
+  <h3 class="heading">{labels.accent}</h3>
+  <AccentSwatches name="menu-hud-accent" legend={labels.accent} />
+</section>
+
+<style>
+  .preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 132px;
+    padding: 12px;
+    border-radius: var(--corner-item);
+  }
+
+  .sample {
+    display: grid;
+    place-items: center;
+    height: 72px;
+    border-radius: var(--corner-item);
+  }
+</style>

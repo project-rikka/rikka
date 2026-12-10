@@ -1,34 +1,9 @@
 ---
+import NotFound from "@kit/layout/NotFound.astro";
 import Base from "../layouts/Base.astro";
 import { project } from "@kit/project";
 ---
 
 <Base title={`Not found · ${project.name}`} description={project.description}>
-  <section class="container missing">
-    <p class="code">404</p>
-    <h1>This page does not exist.</h1>
-    <a class="button" href="/">
-      Back to {project.name}
-    </a>
-  </section>
+  <NotFound siteName={project.name} />
 </Base>
-
-<style>
-  .missing {
-    display: grid;
-    justify-items: start;
-    gap: 20px;
-    padding-block: clamp(96px, 16vw, 200px);
-  }
-
-  .code {
-    color: var(--muted);
-    font-family: var(--font-mono);
-  }
-
-  h1 {
-    font-size: clamp(32px, 5vw, 48px);
-    line-height: 1.1;
-    letter-spacing: -0.03em;
-  }
-</style>

@@ -1,0 +1,116 @@
+---
+import Icon from "../Icon.astro";
+import ChoiceCard from "./ChoiceCard.astro";
+import Segmented from "./Segmented.astro";
+import { backgrounds, labels } from "../../data/menu";
+import {
+  DESKTOP_THEME,
+  desktopThemeName,
+  menuThemes,
+  themeDeclarations,
+} from "../../data/themes";
+---
+
+<section class="page" data-for="themes" aria-label="Themes">
+  <h3 class="heading">{labels.background}</h3>
+  <Segmented
+    name="menu-background"
+    legend={labels.background}
+    segments={backgrounds}
+    checked="solid"
+  />
+  <h3 class="heading">{labels.theme}</h3>
+  <fieldset class="choices">
+    <legend class="visually-hidden">{labels.theme}</legend>
+    <ChoiceCard
+      name="menu-theme"
+      value={DESKTOP_THEME}
+      label={desktopThemeName}
+      checked
+    >
+      <span class="preview desktop">
+        <Icon name="desktop_windows" size={36} />
+      </span>
+    </ChoiceCard>
+    {menuThemes.map((theme) => (
+      <ChoiceCard
+        name="menu-theme"
+        value={theme.slug}
+        label={theme.name}
+        checked={false}
+      >
+        <span class="preview" style={themeDeclarations(theme)}>
+          <span class="window">
+            <span class="line title"></span>
+            <span class="line body"></span>
+            <span class="pills">
+              <span class="accent"></span>
+              <span class="variant"></span>
+            </span>
+          </span>
+        </span>
+      </ChoiceCard>
+    ))}
+  </fieldset>
+</section>
+
+<style>
+  .preview {
+    display: grid;
+    place-items: center;
+    height: 92px;
+    border-radius: var(--corner-item);
+    background: var(--client-background);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--client-outline) 35%, transparent);
+  }
+
+  .preview.desktop {
+    background: var(--client-variant);
+    box-shadow: none;
+    color: var(--client-muted);
+  }
+
+  .window {
+    display: grid;
+    gap: 4px;
+    width: 112px;
+    padding: 8px;
+    border-radius: var(--corner-item);
+    background: var(--client-surface);
+  }
+
+  .line {
+    height: 6px;
+    border-radius: 3px;
+  }
+
+  .title {
+    width: 64px;
+    background: var(--client-text);
+  }
+
+  .body {
+    width: 44px;
+    background: var(--client-muted);
+  }
+
+  .pills {
+    display: flex;
+    gap: 4px;
+  }
+
+  .pills span {
+    width: 34px;
+    height: 12px;
+    border-radius: 6px;
+  }
+
+  .accent {
+    background: var(--client-accent);
+  }
+
+  .variant {
+    background: var(--client-variant);
+  }
+</style>

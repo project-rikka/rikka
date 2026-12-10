@@ -1,0 +1,77 @@
+---
+import { THEME_ACCENT, accents, themeAccentName } from "../data/hud";
+
+interface Props {
+  name: string;
+  legend: string;
+}
+
+const { name, legend } = Astro.props;
+
+const swatches = [
+  { id: THEME_ACCENT, name: themeAccentName, style: undefined },
+  ...accents.map((accent) => ({
+    id: accent.id,
+    name: accent.name,
+    style: `--swatch-start: ${accent.start}; --swatch-end: ${accent.end}`,
+  })),
+];
+---
+
+<fieldset class="swatches">
+  <legend class="visually-hidden">{legend}</legend>
+  {swatches.map((swatch) => (
+    <label class="swatch" title={swatch.name} style={swatch.style}>
+      <input
+        class="visually-hidden"
+        type="radio"
+        name={name}
+        value={swatch.id}
+        checked={swatch.id === THEME_ACCENT}
+        data-hud-accent
+      />
+      <span class="visually-hidden">{swatch.name}</span>
+    </label>
+  ))}
+</fieldset>
+
+<style>
+  .swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .swatch {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: linear-gradient(
+      135deg,
+      var(--swatch-start, var(--client-accent)),
+      var(--swatch-end, var(--client-accent-end))
+    );
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--client-outline) 35%, transparent);
+    cursor: pointer;
+    transition:
+      box-shadow var(--quick) var(--ease),
+      scale var(--quick) var(--ease);
+  }
+
+  .swatch:hover {
+    scale: 1.08;
+  }
+
+  .swatch:has(:checked) {
+    box-shadow:
+      inset 0 0 0 2px var(--client-text),
+      inset 0 0 0 4px
+        color-mix(in srgb, var(--client-background) 70%, transparent);
+  }
+
+  .swatch:has(:focus-visible) {
+    outline: 2px solid var(--client-accent);
+    outline-offset: 2px;
+  }
+</style>

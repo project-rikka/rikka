@@ -1,4 +1,5 @@
 import { parse } from "smol-toml";
+import { relativeLuminance } from "./color";
 import { isVariant, type Variant } from "./variant";
 
 export const ROLES = [
@@ -76,7 +77,7 @@ export function readPalette(source: string, slug: string): Palette {
   };
 }
 
-function contrastingText(fill: string, a: string, b: string): string {
+export function contrastingText(fill: string, a: string, b: string): string {
   const ratioA = contrastRatio(fill, a);
   const ratioB = contrastRatio(fill, b);
   const [best, bestRatio] = ratioA >= ratioB ? [a, ratioA] : [b, ratioB];
@@ -89,16 +90,8 @@ function contrastingText(fill: string, a: string, b: string): string {
 }
 
 function contrastRatio(a: string, b: string): number {
-  const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const [lighter, darker] = [relativeLuminance(a), relativeLuminance(b)].sort(
+    (x, y) => y - x,
+  );
   return (lighter! + 0.05) / (darker! + 0.05);
-}
-
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((offset) => {
-    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
-    return channel <= 0.04045
-      ? channel / 12.92
-      : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }

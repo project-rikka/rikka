@@ -228,11 +228,13 @@ fn templates_of(
 fn icons_of(part: &Contents, symbols: &Symbols, root: &Path) -> Result<Vec<PathBuf>> {
     let mut laid = Vec::new();
     for icon in part.icons {
-        let drawn =
-            rikka_symbols_scanner::symbolic_icon(&symbols.listing, &symbols.font, icon.symbol)
-                .with_context(|| {
-                    format!("failed to render symbolic icon of {}", icon.application)
-                })?;
+        let drawn = rikka_symbols_scanner::symbolic_icon(
+            &symbols.listing,
+            &symbols.font,
+            icon.symbol,
+            rikka_symbols_scanner::Fill::Filled,
+        )
+        .with_context(|| format!("failed to render symbolic icon of {}", icon.application))?;
         let install = root
             .join(SYMBOLIC_ICON_DIRECTORY)
             .join(format!("{}{SYMBOLIC_SUFFIX}", icon.application));

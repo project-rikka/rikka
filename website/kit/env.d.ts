@@ -13,3 +13,13 @@ declare module "virtual:rikka-palette/*" {
 }
 
 declare module "virtual:rikka-theme.css";
+
+declare module "virtual:rikka-catalog" {
+  import type { Palette } from "./plugins/theme/palette";
+  export const palettes: readonly Palette[];
+}
+
+declare module "virtual:rikka-card" {
+  const text: import("./brand/card").CardText;
+  export default text;
+}

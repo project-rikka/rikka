@@ -1,0 +1,9 @@
+---
+import NotFound from "@kit/layout/NotFound.astro";
+import Base from "../layouts/Base.astro";
+import { lead, product } from "../data/product";
+---
+
+<Base title={`Not found · ${product.name}`} description={lead}>
+  <NotFound siteName={product.name} />
+</Base>

@@ -58,6 +58,11 @@ exports_files(
 )
 
 exports_files(
+    ["nix/dist/release.json"],
+    visibility = ["//website:__pkg__"],
+)
+
+exports_files(
     [
         "nix/dist/branding/rikka-icon.png",
         "nix/dist/branding/rikka-standing.png",
