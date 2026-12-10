@@ -58,20 +58,51 @@ pub(super) fn bone_at(
         .map(|(index, _)| index)
 }
 
+pub(super) fn bones_within(
+    projection: &Projection,
+    skeleton: &Skeleton,
+    frame: Rect,
+    area: Rect,
+) -> Vec<usize> {
+    spots(projection, skeleton, frame)
+        .filter(|(_, spot)| area.contains(*spot))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+pub(super) fn paint_box(ctx: &mut PaintCtx<'_>, area: Rect, frame: Rect) {
+    let accent = palette().accent;
+    ctx.clipped(frame, |ctx| {
+        ctx.draw_quad(
+            Quad::new(area)
+                .fill(accent.scale_alpha(0.12))
+                .stroke(1.0, accent),
+        );
+    });
+}
+
 pub(super) fn paint_bones(
     ctx: &mut PaintCtx<'_>,
     projection: &Projection,
     skeleton: &Skeleton,
     frame: Rect,
-    chosen: Option<usize>,
+    chosen: &[usize],
 ) {
     let spots: Vec<(usize, Point)> = spots(projection, skeleton, frame).collect();
-    let place = |index: usize| {
-        spots
-            .iter()
-            .find(|(candidate, _)| *candidate == index)
-            .map(|(_, at)| *at)
-    };
+    let count = skeleton.bones().len();
+    let mut places = vec![None; count];
+    for (index, at) in &spots {
+        if let Some(place) = places.get_mut(*index) {
+            *place = Some(*at);
+        }
+    }
+    let mut picks = vec![false; count];
+    for index in chosen {
+        if let Some(pick) = picks.get_mut(*index) {
+            *pick = true;
+        }
+    }
+    let place = |index: usize| places.get(index).copied().flatten();
     ctx.clipped(frame, |ctx| {
         for (index, at) in &spots {
             let Some(parent) = skeleton.bone(*index).and_then(|bone| bone.parent) else {
@@ -85,7 +116,8 @@ pub(super) fn paint_bones(
             let Some(bone) = skeleton.bone(*index) else {
                 continue;
             };
-            let tint = match (chosen == Some(*index), bone.reaches) {
+            let picked = picks.get(*index).copied().unwrap_or(false);
+            let tint = match (picked, bone.reaches) {
                 (true, _) => CHOSEN,
                 (false, true) => IK,
                 (false, false) => MOVABLE,
@@ -95,7 +127,7 @@ pub(super) fn paint_bones(
                 true => 1.0,
                 false => MARKER / 2.0,
             };
-            let fill = match chosen == Some(*index) {
+            let fill = match picked {
                 true => tint,
                 false => tint.scale_alpha(0.25),
             };

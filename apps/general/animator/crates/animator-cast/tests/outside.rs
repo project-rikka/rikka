@@ -214,6 +214,39 @@ fn a_mounted_shot_rides_its_bone_with_a_camera_space_offset() {
 }
 
 #[test]
+fn places_typed_in_mmd_units_come_back_unchanged() {
+    let places = [
+        MmdPlace {
+            position: Vec3::new(1.5, -2.0, 3.25),
+            angles: Vec3::new(30.0, -45.0, 10.0),
+        },
+        MmdPlace {
+            position: Vec3::ZERO,
+            angles: Vec3::new(-80.0, 120.0, -170.0),
+        },
+    ];
+    for place in places {
+        let (translation, rotation) = place.local();
+        let read = MmdPlace::of(translation, rotation);
+        assert!(
+            read.position.abs_diff_eq(place.position, 1e-4),
+            "{place:?}: {read:?}"
+        );
+        let (_, again) = read.local();
+        assert!(
+            again.abs_diff_eq(rotation, 1e-4) || again.abs_diff_eq(-rotation, 1e-4),
+            "{place:?}: {read:?}"
+        );
+    }
+    let (_, turned) = MmdPlace {
+        position: Vec3::ZERO,
+        angles: Vec3::new(0.0, -30.0, 0.0),
+    }
+    .local();
+    assert!(turned.abs_diff_eq(MmdAxis::Y.turn(30f32.to_radians()), 1e-5));
+}
+
+#[test]
 fn relative_places_read_in_the_outside_parent_dialog_units() {
     let cases = [
         (MmdAxis::X, Vec3::new(30.0, 0.0, 0.0)),

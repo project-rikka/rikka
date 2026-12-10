@@ -22,12 +22,19 @@ pub fn time_of(frame: u32) -> f32 {
     frame as f32 / FRAMES_PER_SECOND
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Span {
+    pub start: Option<f32>,
+    pub stop: Option<f32>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Clock {
     at: f32,
     since: Option<Instant>,
     length: f32,
     repeat: bool,
+    span: Span,
 }
 
 impl Default for Clock {
@@ -37,6 +44,7 @@ impl Default for Clock {
             since: None,
             length: 0.0,
             repeat: false,
+            span: Span::default(),
         }
     }
 }
@@ -47,10 +55,32 @@ impl Clock {
             return self.at;
         };
         let running = self.at + now.saturating_duration_since(since).as_secs_f32();
-        match running < self.length {
+        let (start, end) = self.lap();
+        match running < end {
             true => running,
-            false if self.repeat && self.length > 0.0 => running.rem_euclid(self.length),
-            false => self.length,
+            false if self.repeat && end > start => {
+                start + (running - start).rem_euclid(end - start)
+            }
+            false => end,
+        }
+    }
+
+    pub fn lap(&self) -> (f32, f32) {
+        let end = self.span.stop.unwrap_or(self.length);
+        let start = self.span.start.unwrap_or(0.0).min(end);
+        (start, end)
+    }
+
+    pub fn span(&self) -> Span {
+        self.span
+    }
+
+    pub fn set_span(&mut self, span: Span, now: Instant) {
+        let time = self.time(now);
+        self.span = span;
+        self.at = time;
+        if self.since.is_some() {
+            self.since = Some(now);
         }
     }
 
@@ -59,7 +89,7 @@ impl Clock {
     }
 
     pub fn has_ended(&self, now: Instant) -> bool {
-        self.is_running() && !self.repeat && self.time(now) >= self.length
+        self.is_running() && !self.repeat && self.time(now) >= self.lap().1
     }
 
     pub fn length(&self) -> f32 {
@@ -71,11 +101,12 @@ impl Clock {
     }
 
     pub fn run(&mut self, now: Instant) {
-        if self.length <= 0.0 {
+        let (start, end) = self.lap();
+        if end <= 0.0 {
             return;
         }
-        if self.at >= self.length {
-            self.at = 0.0;
+        if self.span.start.is_some() || self.at >= end {
+            self.at = start;
         }
         self.since = Some(now);
     }
@@ -89,7 +120,7 @@ impl Clock {
         self.at = match self.since {
             Some(_) => {
                 self.since = Some(now);
-                time.clamp(0.0, self.length)
+                time.clamp(0.0, self.lap().1)
             }
             None => time.max(0.0),
         };

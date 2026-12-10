@@ -60,6 +60,7 @@ const OPENED: &str = "animator.dope.opened";
 const TWISTED: &str = "animator.dope.twisted";
 const CHOSEN_AT: &str = "animator.dope.chosen.at";
 const CHOSEN_SHOWN: &str = "animator.dope.chosen.shown";
+const MARKED: &str = "animator.dope.marked";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Moving {
@@ -294,6 +295,16 @@ fn rows(
             }
             if band.min_y() > area.max_y() {
                 break;
+            }
+            let marked = ctx.progress(
+                (MARKED, *row),
+                board.marked.contains(row),
+                motion::COLOR,
+                motion::COLOR,
+            );
+            if marked > 0.0 {
+                let fill = palette.selection.scale_alpha(SELECTION * marked);
+                ctx.draw_quad(Quad::new(band).fill(fill));
             }
 
             if let Row::Group(index) = *row {

@@ -16,6 +16,7 @@ rikka_library(
         "//apps/general/animator/crates/animator-wind",
         "//crates/foundation/rikka-keyframe",
         "//crates/model/rikka-mmd",
+        "//crates/model/rikka-model-core",
         "@crates//:rustc-hash",
     ],
 )

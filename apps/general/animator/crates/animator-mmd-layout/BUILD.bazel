@@ -1,0 +1,22 @@
+load("//bazel/rust:defs.bzl", "rikka_library")
+
+rikka_library(
+    name = "animator-mmd-layout",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-body",
+        "//apps/general/animator/crates/animator-cast",
+        "//apps/general/animator/crates/animator-edit",
+        "//apps/general/animator/crates/animator-inspector",
+        "//apps/general/animator/crates/animator-prop",
+        "//apps/general/animator/crates/animator-ui",
+        "//crates/foundation/rikka-i18n",
+        "//crates/foundation/rikka-input",
+        "//crates/foundation/rikka-types",
+        "//crates/model/rikka-model",
+        "//crates/ui/rikka-app",
+        "//crates/ui/rikka-widgets",
+    ],
+)

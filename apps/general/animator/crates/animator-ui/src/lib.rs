@@ -1,8 +1,10 @@
+mod curve_editor;
 mod desk;
 mod drawing;
 mod labels;
 mod rows;
 
+pub use curve_editor::CurveEditor;
 pub use desk::{Desk, Reach};
 pub use drawing::{
     LEFT_HAND_TINT, PIN_TINT, RIGHT_HAND_TINT, centred, disc, dotted, stroke, track_tint,

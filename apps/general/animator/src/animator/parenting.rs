@@ -42,7 +42,9 @@ impl Animator {
             frame,
             translation: local.translation,
             rotation: local.rotation,
-            interpolation: standing.map_or(self.curves.bone(), |standing| standing.interpolation),
+            interpolation: standing.map_or(self.fresh_curves().bone(), |standing| {
+                standing.interpolation
+            }),
             physics_off: standing.is_some_and(|standing| standing.physics_off),
         })
     }

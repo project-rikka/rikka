@@ -1,7 +1,8 @@
-use animator_ui::{centred, dotted};
 use rikka_app::prelude::*;
 use rikka_model::mmd::VmdCurve;
 use rikka_timeline::CurvePlot;
+
+use crate::drawing::{centred, dotted};
 
 const GRID: f32 = 0.25;
 const LINE: f32 = 1.0;
@@ -31,18 +32,18 @@ fn knobs(curve: VmdCurve) -> [Point; 2] {
     [place(curve.first), place(curve.second)]
 }
 
-pub(crate) struct CurveEditor {
+pub struct CurveEditor {
     curve: VmdCurve,
     on_bend: Handler<(VmdCurve,)>,
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Bending {
+pub struct Bending {
     grab: Option<(usize, VmdCurve)>,
 }
 
 impl CurveEditor {
-    pub(crate) fn new<Marker>(
+    pub fn new<Marker>(
         curve: VmdCurve,
         on_bend: impl IntoHandler<(VmdCurve,), (), Marker>,
     ) -> Self {

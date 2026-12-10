@@ -11,7 +11,7 @@ use animator_sheet::Lane;
 use animator_stage::{Drafts, Unkeyed};
 use animator_track::Tracks;
 use rikka_app::prelude::*;
-use rikka_dialog::{Chooser, ChooserResponse};
+use rikka_dialog::Chooser;
 use rikka_model::Model;
 use rikka_model::mmd::VmdCurve;
 use rikka_model_gpu::{Prepared, UploadOptions};
@@ -108,31 +108,14 @@ impl Animator {
             .accept_label(tr!("animator.add.accept").to_string())
             .multiple(multiple)
             .filter(models);
-        let chooser = match &self.folder {
-            Some(folder) => chooser.current_folder(folder),
-            None => chooser,
-        };
-        spawn_blocking(
-            move || chooser.run(),
-            move |animator: &mut Animator, chosen: rikka_dialog::Result<ChooserResponse>| {
-                match chosen {
-                    Ok(ChooserResponse::Files(paths)) => {
-                        animator.folder = paths
-                            .first()
-                            .and_then(|path| path.parent())
-                            .map(PathBuf::from);
-                        for path in paths {
-                            match kind {
-                                PropKind::Stage => animator.place_stage(path),
-                                PropKind::Accessory => animator.add_accessory(path),
-                            }
-                        }
-                    }
-                    Ok(ChooserResponse::Cancelled) => skip_view(),
-                    Err(error) => animator.notice = Some(Label::from(error.to_string())),
+        self.run_chooser(chooser, move |animator, paths| {
+            for path in paths {
+                match kind {
+                    PropKind::Stage => animator.place_stage(path),
+                    PropKind::Accessory => animator.add_accessory(path),
                 }
-            },
-        );
+            }
+        });
     }
 
     pub(super) fn queue(&mut self, arriving: Arriving, placement: Placement) {

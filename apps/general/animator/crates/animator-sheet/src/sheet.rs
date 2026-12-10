@@ -22,6 +22,7 @@ pub enum Lane {
     Sound(animator_sound::SoundSetting),
     OutsideParent(ParentSubject),
     Follow,
+    Switches,
 }
 
 impl Lane {
@@ -38,6 +39,7 @@ impl Lane {
             Self::Wind(setting) => setting.id(),
             Self::Prop(setting) => setting.id(),
             Self::Anchor => "anchor",
+            Self::Switches => "switches",
             Self::Sound(setting) => setting.id(),
         }
     }
@@ -220,6 +222,10 @@ impl Sheet {
     #[must_use]
     pub fn groups(&self) -> &[Arc<Group>] {
         &self.groups
+    }
+
+    pub fn lanes(&self) -> impl Iterator<Item = &Lane> {
+        self.groups.iter().flat_map(|group| group.lanes())
     }
 
     #[must_use]

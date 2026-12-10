@@ -302,6 +302,18 @@
               "large"
             ]
           }
+        },
+        {
+          "name": "layout",
+          "default": "studio",
+          "summary": "Window layout: Animator's own studio or the MikuMikuDance-compatible one",
+          "constraint": {
+            "choices": [
+              "studio",
+              "mmd"
+            ]
+          },
+          "role": "state"
         }
       ]
     },

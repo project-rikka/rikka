@@ -32,7 +32,13 @@ pub(crate) enum Command {
     Play(u64),
     Pause,
     Seek(u64),
-    Loop(Option<u64>),
+    Loop(Option<Lap>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Lap {
+    pub(crate) start: u64,
+    pub(crate) end: u64,
 }
 
 #[derive(Clone)]
@@ -110,7 +116,7 @@ impl Live {
                     notices,
                     playing: false,
                     position: 0,
-                    loop_end: None,
+                    lap: None,
                     chunk: vec![0.0; 2 * (CHUNK_QUANTA * GRID) as usize],
                 }
                 .run();
@@ -128,15 +134,15 @@ impl Live {
         self.handle.set_volume(volume);
     }
 
-    pub(crate) fn audible_time(&self, loop_end: Option<u64>) -> Option<f64> {
+    pub(crate) fn audible_time(&self, lap: Option<Lap>) -> Option<f64> {
         let (end, consumed_at, queued_at) = self.heard.load()?;
         let consumed = self.handle.position().as_secs_f64() - consumed_at;
         let lag = (queued_at - consumed).max(0.0) + self.engine.output_latency().as_secs_f64();
         let mut heard = time_of_sample(end) - lag;
-        if heard < 0.0
-            && let Some(loop_end) = loop_end
+        if let Some(lap) = lap
+            && heard < time_of_sample(lap.start)
         {
-            heard += time_of_sample(loop_end);
+            heard += time_of_sample(lap.end - lap.start);
         }
         Some(heard.max(0.0))
     }
@@ -169,7 +175,7 @@ struct Desk {
     notices: Notices,
     playing: bool,
     position: u64,
-    loop_end: Option<u64>,
+    lap: Option<Lap>,
     chunk: Vec<f32>,
 }
 
@@ -227,7 +233,7 @@ impl Desk {
                     self.heard.invalidate();
                 }
             }
-            Command::Loop(end) => self.loop_end = end,
+            Command::Loop(lap) => self.lap = lap,
         }
     }
 
@@ -240,14 +246,14 @@ impl Desk {
     }
 
     fn render_chunk(&mut self) -> rikka_audio::Result<()> {
-        if let Some(loop_end) = self.loop_end
-            && self.position >= loop_end
+        if let Some(lap) = self.lap
+            && self.position >= lap.end
         {
-            self.position = 0;
+            self.position = lap.start;
         }
         let mut end = (self.position / GRID + CHUNK_QUANTA) * GRID;
-        if let Some(loop_end) = self.loop_end {
-            end = end.min(loop_end);
+        if let Some(lap) = self.lap {
+            end = end.min(lap.end);
         }
         let frames = (end - self.position) as usize;
         let Self {
@@ -263,9 +269,9 @@ impl Desk {
         mixer.render(*position, poses, out);
         feed.write(out)?;
         meters.publish(mixer, frames);
-        *position = match self.loop_end == Some(end) {
-            true => 0,
-            false => end,
+        *position = match self.lap {
+            Some(lap) if lap.end == end => lap.start,
+            _ => end,
         };
         self.heard.store(
             self.position,

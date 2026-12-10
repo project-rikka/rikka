@@ -126,8 +126,15 @@ impl Dope {
         self.transport.seek_frame(frame);
     }
 
-    fn pressed_name(&self, board: &Board, row: usize) {
+    fn pressed_name(&self, board: &Board, row: usize, modifiers: Modifiers) {
         let row = board.rows[row];
+        if (modifiers.control || modifiers.shift)
+            && let Row::Track(group, track) = row
+            && let Some(track) = board.sheet.groups()[group].tracks.get(track)
+        {
+            self.timeline.toggle_lane(track.lane.clone());
+            return;
+        }
         if let Row::Group(group) = row
             && board.sheet.groups()[group].opens()
             && !board.sheet.groups()[group].kind.stays_open()
@@ -342,7 +349,7 @@ impl Widget for Dope {
                     (PointerButton::Primary, None) if position.x < bounds.x() + NAMES_WIDTH => {
                         let board = self.timeline.board();
                         if let Some(row) = geometry.row_at(&board.rows, position.y) {
-                            self.pressed_name(&board, row);
+                            self.pressed_name(&board, row, modifiers);
                         }
                         None
                     }

@@ -43,6 +43,7 @@ rikka_test(
     deps = [
         ":rikka-mmd",
         "//crates/model/rikka-model-core",
+        "@crates//:encoding_rs",
     ],
 )
 

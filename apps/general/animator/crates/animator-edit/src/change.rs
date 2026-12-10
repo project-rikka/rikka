@@ -1,6 +1,6 @@
 use animator_motion::Tag;
 use rikka_mmd::VmdCurve;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::channel::Channel;
 use crate::keyed::Keyed;
@@ -56,6 +56,28 @@ impl Change {
         covered.retain(|id| !ids.contains(id));
         let mut removed = moving;
         removed.extend(motion.gather_keys(&covered));
+        Self { removed, added }
+    }
+
+    #[must_use]
+    pub fn replacing(motion: &impl Keyed, ids: &FxHashSet<KeyId>, added: Vec<Key>) -> Self {
+        let mut covered = keys::ids(&added);
+        covered.extend(ids.iter().cloned());
+        let mut removed = motion.gather_keys(&covered);
+        let kept: FxHashSet<KeyId> = {
+            let standing: FxHashMap<KeyId, &Key> =
+                removed.iter().map(|key| (key.id(), key)).collect();
+            added
+                .iter()
+                .filter(|key| standing.get(&key.id()) == Some(key))
+                .map(Key::id)
+                .collect()
+        };
+        removed.retain(|key| !kept.contains(&key.id()));
+        let added = added
+            .into_iter()
+            .filter(|key| !kept.contains(&key.id()))
+            .collect();
         Self { removed, added }
     }
 

@@ -106,7 +106,7 @@ impl Animator {
     }
 
     fn look_curve(&self) -> VmdCurve {
-        self.curves.value(KeyKind::Look)
+        self.fresh_curves().value(KeyKind::Look)
     }
 
     pub(super) fn edit_graph(&mut self, edits: &GraphEdits) -> ToolResult {

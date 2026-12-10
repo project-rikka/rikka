@@ -107,14 +107,7 @@ impl Animator {
         if self.cast.sound_track(track).is_none() || self.subject == Some(Subject::Sound(track)) {
             return;
         }
-        if let Some(index) = self
-            .cast
-            .subjects()
-            .iter()
-            .position(|subject| *subject == Subject::Sound(track))
-        {
-            self.choose_subject(index);
-        }
+        self.choose_subject(Subject::Sound(track));
     }
 
     pub(super) fn put_sound_track(&mut self, id: TrackId, track: Option<Arc<SoundTrack>>) {
@@ -393,7 +386,7 @@ impl Animator {
     }
 
     pub(crate) fn edit_volume(&mut self, id: TrackId, edit: &VolumeEdit) {
-        let curve = self.curves.value(KeyKind::Sound);
+        let curve = self.fresh_curves().value(KeyKind::Sound);
         let Some(track) = self.cast.sound_track(id) else {
             return;
         };

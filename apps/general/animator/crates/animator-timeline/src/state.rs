@@ -45,6 +45,7 @@ struct TimelineState {
     chosen: Option<Row>,
     hold: Option<HoldId>,
     lane: Option<Lane>,
+    marked: FxHashSet<Lane>,
     picked: FxHashSet<KeyId>,
 }
 
@@ -61,6 +62,7 @@ impl Default for TimelineState {
             chosen: None,
             hold: None,
             lane: None,
+            marked: FxHashSet::default(),
             picked: FxHashSet::default(),
         }
     }
@@ -91,6 +93,7 @@ pub struct Board {
     pub chosen: Option<Row>,
     pub hold: Option<HoldId>,
     pub open: FxHashSet<usize>,
+    pub marked: FxHashSet<Row>,
     pub picked: FxHashSet<KeyId>,
 }
 
@@ -111,6 +114,7 @@ impl Timeline {
             state.chosen = None;
             state.hold = None;
             state.lane = None;
+            state.marked.clear();
             state.picked.clear();
         }
         state.sheet = sheet;
@@ -181,6 +185,7 @@ impl Timeline {
             liquid: state.liquid.clone(),
             chosen: state.chosen,
             hold: state.hold,
+            marked: rows_of(&state.sheet, &state.marked),
             open,
             picked: state.picked.clone(),
         }
@@ -267,13 +272,14 @@ impl Timeline {
     pub fn choose(&self, row: Option<Row>) {
         let mut state = self.0.state.borrow_mut();
         let unheld = !matches!(row, Some(Row::Hold(_))) && state.hold.take().is_some();
-        if state.chosen == row && !unheld {
+        if state.chosen == row && !unheld && state.marked.is_empty() {
             return;
         }
         state.chosen = row;
         let lane = row.and_then(|row| lane_of(&state.sheet, row));
-        let relaned = state.lane != lane;
+        let relaned = state.lane != lane || !state.marked.is_empty();
         state.lane = lane;
+        state.marked.clear();
         drop(state);
         self.changed();
         if relaned || unheld {
@@ -283,10 +289,14 @@ impl Timeline {
 
     pub fn choose_lane(&self, lane: Lane) {
         let mut state = self.0.state.borrow_mut();
-        if state.lane.as_ref() == Some(&lane) && state.chosen == row_of(&state.sheet, &lane) {
+        if state.lane.as_ref() == Some(&lane)
+            && state.chosen == row_of(&state.sheet, &lane)
+            && state.marked.is_empty()
+        {
             return;
         }
         state.lane = Some(lane);
+        state.marked.clear();
         state.sync_chosen();
         drop(state);
         self.reveal_chosen();
@@ -314,6 +324,58 @@ impl Timeline {
         self.clamp_top();
     }
 
+    pub fn mark_lanes(&self, lanes: Vec<Lane>) {
+        let mut state = self.0.state.borrow_mut();
+        let mut lanes = lanes.into_iter();
+        state.lane = lanes.next();
+        state.marked = lanes.collect();
+        state.sync_chosen();
+        drop(state);
+        self.changed();
+        self.0.selection.changed();
+    }
+
+    pub fn toggle_lane(&self, lane: Lane) {
+        let mut state = self.0.state.borrow_mut();
+        if state.lane.as_ref() == Some(&lane) {
+            let next = state.marked.iter().next().cloned();
+            if let Some(next) = &next {
+                state.marked.remove(next);
+            }
+            state.lane = next;
+        } else if !state.marked.remove(&lane) {
+            if let Some(held) = state.lane.take() {
+                state.marked.insert(held);
+            }
+            state.lane = Some(lane);
+        }
+        state.chosen = None;
+        state.sync_chosen();
+        drop(state);
+        self.changed();
+        self.0.selection.changed();
+    }
+
+    pub fn chosen_lanes(&self) -> Vec<Lane> {
+        self.0.selection.read();
+        let state = self.0.state.borrow();
+        let mut lanes: Vec<Lane> = state.lane.iter().cloned().collect();
+        let mut marked: Vec<Lane> = state.marked.iter().cloned().collect();
+        marked.sort();
+        lanes.extend(marked);
+        lanes
+    }
+
+    pub fn chosen_bones(&self, skeleton: &Skeleton) -> Vec<usize> {
+        self.chosen_lanes()
+            .iter()
+            .filter_map(|lane| match lane {
+                Lane::Bone(name) => skeleton.find(name),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn chosen_bone(&self, skeleton: &Skeleton) -> Option<usize> {
         match self.chosen_lane()? {
             Lane::Bone(name) => skeleton.find(&name),
@@ -327,7 +389,8 @@ impl Timeline {
             | Lane::Anchor
             | Lane::Sound(_)
             | Lane::OutsideParent(_)
-            | Lane::Follow => None,
+            | Lane::Follow
+            | Lane::Switches => None,
         }
     }
 
@@ -459,6 +522,31 @@ fn row_of(sheet: &Sheet, lane: &Lane) -> Option<Row> {
                 .position(|track| &track.lane == lane)
                 .map(|track| Row::Track(index, track)),
         })
+}
+
+fn rows_of(sheet: &Sheet, lanes: &FxHashSet<Lane>) -> FxHashSet<Row> {
+    if lanes.is_empty() {
+        return FxHashSet::default();
+    }
+    sheet
+        .groups()
+        .iter()
+        .enumerate()
+        .flat_map(|(index, group)| {
+            let own = group
+                .lane
+                .as_ref()
+                .filter(|lane| lanes.contains(*lane))
+                .map(|_| Row::Group(index));
+            let tracks = group
+                .tracks
+                .iter()
+                .enumerate()
+                .filter(|(_, track)| lanes.contains(&track.lane))
+                .map(move |(track, _)| Row::Track(index, track));
+            own.into_iter().chain(tracks)
+        })
+        .collect()
 }
 
 fn lane_of(sheet: &Sheet, row: Row) -> Option<Lane> {

@@ -1,4 +1,5 @@
 mod cloth;
+mod layout;
 mod library;
 mod liquid;
 mod morphs;
@@ -8,6 +9,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use rikka_settings::Schema;
+
+pub use layout::Layout;
 
 const DOMAIN: &str = "rikka.animator";
 
@@ -28,8 +31,8 @@ impl Preferences {
     #[must_use]
     pub fn schema() -> Schema {
         let schema = Schema::new(DOMAIN).summary("Animator");
-        library::keys(morphs::keys(cloth::keys(liquid::keys(output::keys(
-            schema,
+        layout::keys(library::keys(morphs::keys(cloth::keys(liquid::keys(
+            output::keys(schema),
         )))))
     }
 

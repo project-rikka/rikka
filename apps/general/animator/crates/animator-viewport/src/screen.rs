@@ -2,13 +2,13 @@ use std::sync::{Arc, MutexGuard};
 use std::time::Instant;
 
 use animator_body::{Body, Faces, MorphWeights};
-use animator_cast::{FigureId, PropRole, Resolution, Skeleton, TakePlayback};
+use animator_cast::{BoneTool, FigureId, PropRole, Resolution, Skeleton, TakePlayback};
 use animator_cloth::Brush;
 use animator_fluid::EmitterId;
 use animator_motion::Take;
 use animator_sheet::Lane;
 use animator_sound::TrackId;
-use animator_stage::{Aiming, Lens, Local, Nudge, Pending, SharedStage, Space, Stage, nudged};
+use animator_stage::{Aiming, Lens, Nudge, Pending, SharedStage, Space, Stage, nudged};
 use animator_timeline::Timeline;
 use animator_transport::Transport;
 use rikka_app::prelude::*;
@@ -19,6 +19,7 @@ use rikka_ui::DRAG_SLOP;
 use rikka_viewport::Viewport3d;
 
 use crate::Gesture;
+use crate::bone_gizmo::{self, BoneGizmo, Bones};
 use crate::cloth::{self, ClothOverlay, Stroke};
 use crate::easy::{self, CancelOutcome, DragUpdate, PressOutcome, Scene};
 use crate::emitter::EmitterGizmo;
@@ -39,12 +40,14 @@ pub struct FigureAim {
     pub playback: Option<Arc<TakePlayback>>,
     pub paths: bool,
     pub chosen: Option<animator_solve::Handle>,
+    pub tool: Option<BoneTool>,
 }
 
 impl PartialEq for FigureAim {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
             && self.paths == other.paths
+            && self.tool == other.tool
             && self.chosen == other.chosen
             && Arc::ptr_eq(&self.skeleton, &other.skeleton)
             && Arc::ptr_eq(&self.take, &other.take)
@@ -113,6 +116,27 @@ pub struct ScreenState {
     stroke: Option<Stroke>,
     pointer: Option<Point>,
     clicked: Option<Point>,
+    bones: BoneGizmo,
+    boxing: Option<Boxing>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Boxing {
+    from: Point,
+    to: Point,
+    adding: bool,
+}
+
+impl Boxing {
+    fn area(&self) -> Rect {
+        let (left, top) = (self.from.x.min(self.to.x), self.from.y.min(self.to.y));
+        Rect::new(
+            left,
+            top,
+            (self.from.x - self.to.x).abs(),
+            (self.from.y - self.to.y).abs(),
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,6 +150,8 @@ enum Grab {
     Speaker,
     Vane,
     Paint,
+    Bones,
+    Boxing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -432,6 +458,9 @@ impl Screen {
             }
             return Some(Grab::Handle(handle, modifiers));
         }
+        if self.press_bones(state, frame, position) {
+            return Some(Grab::Bones);
+        }
         if let Aim::Figure(figure_aim) = &self.aim
             && !self.transport.is_playing()
         {
@@ -444,11 +473,100 @@ impl Screen {
                 });
             drop(stage);
             if let Some(bone) = picked.and_then(|bone| figure_aim.skeleton.bone(bone)) {
-                self.timeline.choose_lane(Lane::Bone(bone.name.clone()));
+                let lane = Lane::Bone(bone.name.clone());
+                match modifiers.shift || modifiers.control {
+                    true => self.timeline.toggle_lane(lane),
+                    false => self.timeline.choose_lane(lane),
+                }
                 return None;
+            }
+            if figure_aim.tool == Some(BoneTool::Box) {
+                state.boxing = Some(Boxing {
+                    from: position,
+                    to: position,
+                    adding: modifiers.shift || modifiers.control,
+                });
+                return Some(Grab::Boxing);
             }
         }
         viewing
+    }
+
+    fn bones_of<'a>(
+        &self,
+        stage: &'a Stage,
+        figure_aim: &'a FigureAim,
+        space: Space,
+    ) -> Option<Bones<'a>> {
+        self.bones_with(stage, figure_aim, space, || {
+            self.timeline.chosen_bones(&figure_aim.skeleton)
+        })
+    }
+
+    fn bones_with<'a>(
+        &self,
+        stage: &'a Stage,
+        figure_aim: &'a FigureAim,
+        space: Space,
+        chosen: impl FnOnce() -> Vec<usize>,
+    ) -> Option<Bones<'a>> {
+        let tool = figure_aim
+            .tool
+            .filter(|tool| bone_gizmo::has_handles(*tool))?;
+        if figure_aim.body.is_some() || self.transport.is_playing() {
+            return None;
+        }
+        let projection = stage
+            .projection()
+            .filter(|projection| projection.figure == figure_aim.id)?;
+        Some(Bones {
+            figure: figure_aim.id,
+            projection,
+            skeleton: &figure_aim.skeleton,
+            take: &figure_aim.take,
+            chosen: chosen(),
+            tool,
+            space,
+            frame: self.transport.frame(),
+        })
+    }
+
+    fn press_bones(&self, state: &mut ScreenState, frame: Rect, position: Point) -> bool {
+        let Aim::Figure(figure_aim) = &self.aim else {
+            return false;
+        };
+        let stage = self.stage();
+        self.bones_of(&stage, figure_aim, state.space)
+            .is_some_and(|bones| state.bones.press(&bones, &stage, frame, position))
+    }
+
+    fn box_bones(&self, boxing: Boxing, frame: Rect) {
+        let Aim::Figure(figure_aim) = &self.aim else {
+            return;
+        };
+        let stage = self.stage();
+        let Some(projection) = stage
+            .projection()
+            .filter(|projection| projection.figure == figure_aim.id)
+        else {
+            return;
+        };
+        let mut lanes = match boxing.adding {
+            true => self.timeline.chosen_lanes(),
+            false => Vec::new(),
+        };
+        for index in overlay::bones_within(projection, &figure_aim.skeleton, frame, boxing.area()) {
+            if let Some(bone) = figure_aim.skeleton.bone(index) {
+                let lane = Lane::Bone(bone.name.clone());
+                if !lanes.contains(&lane) {
+                    lanes.push(lane);
+                }
+            }
+        }
+        drop(stage);
+        if !lanes.is_empty() || !boxing.adding {
+            self.timeline.mark_lanes(lanes);
+        }
     }
 
     fn drag_handle(&self, handle: Handle, travel: Point, modifiers: Modifiers, space: Space) {
@@ -486,25 +604,38 @@ impl Screen {
     }
 
     fn nudge(&self, figure_aim: &FigureAim, nudge: Nudge, space: Space) {
-        let Some(index) = self.timeline.chosen_bone(&figure_aim.skeleton) else {
-            return;
-        };
-        let Some(bone) = figure_aim.skeleton.bone(index) else {
-            return;
-        };
         let frame = self.transport.frame();
         let mut stage = self.stage();
-        let base = stage
-            .pending_at(figure_aim.id, frame)
-            .and_then(|pending| pending.bones()?.get(&index).copied())
-            .unwrap_or_else(|| Local::playback(&figure_aim.take, &bone.name, frame));
-        let parent = stage
-            .projection()
-            .filter(|projection| projection.figure == figure_aim.id)
-            .map(|projection| projection.turn_above(index))
-            .unwrap_or_default();
-        let moved = nudged(base, nudge, space, parent, bone);
-        stage.hold(figure_aim.id, frame, index, moved);
+        let parents: Vec<_> = {
+            let projection = stage
+                .projection()
+                .filter(|projection| projection.figure == figure_aim.id);
+            self.timeline
+                .chosen_bones(&figure_aim.skeleton)
+                .into_iter()
+                .map(|index| {
+                    let parent = projection
+                        .map(|projection| projection.turn_above(index))
+                        .unwrap_or_default();
+                    (index, parent)
+                })
+                .collect()
+        };
+        for (index, parent) in parents {
+            let Some(bone) = figure_aim.skeleton.bone(index) else {
+                continue;
+            };
+            let fits = match nudge {
+                Nudge::Turn(..) => bone.turns,
+                Nudge::Slide(..) => bone.moves,
+            };
+            if !fits {
+                continue;
+            }
+            let base = stage.local_at(figure_aim.id, frame, &figure_aim.take, index, &bone.name);
+            let moved = nudged(base, nudge, space, parent, bone);
+            stage.hold(figure_aim.id, frame, index, moved);
+        }
     }
 
     fn light(
@@ -560,6 +691,16 @@ impl Screen {
         }
         if self.aim == Aim::Wind && state.grip.hover(self.stage().vane(), frame, position) {
             ctx.request_paint();
+        }
+        if let Aim::Figure(figure_aim) = &self.aim {
+            let lit = {
+                let stage = self.stage();
+                let bones = self.bones_of(&stage, figure_aim, state.space);
+                state.bones.hover(bones.as_ref(), frame, position)
+            };
+            if lit {
+                ctx.request_paint();
+            }
         }
         let highlighted =
             position.and_then(|position| Layout::new(frame).hit(position, self.offer()));
@@ -682,6 +823,10 @@ impl Screen {
         if state.stroke.take().is_some()
             || state.emitter.cancel()
             || state.prop.cancel(&mut self.stage())
+            || state
+                .bones
+                .cancel(&mut self.stage(), self.transport.frame())
+            || state.boxing.take().is_some()
         {
             return;
         }
@@ -763,8 +908,11 @@ impl Widget for Screen {
                 .projection()
                 .filter(|projection| projection.figure == figure_aim.id)
         {
-            let chosen = self.timeline.chosen_bone(&figure_aim.skeleton);
-            overlay::paint_bones(ctx, projection, &figure_aim.skeleton, frame, chosen);
+            let chosen = self.timeline.chosen_bones(&figure_aim.skeleton);
+            overlay::paint_bones(ctx, projection, &figure_aim.skeleton, frame, &chosen);
+            if let Some(bones) = self.bones_with(&stage, figure_aim, state.space, || chosen) {
+                state.bones.paint(ctx, &bones, frame);
+            }
         }
         if let Aim::Cloth(clothed) = self.aim
             && let Some(paint_surface) = stage
@@ -819,6 +967,9 @@ impl Widget for Screen {
             highlighted,
             &self.lettering,
         );
+        if let Some(boxing) = state.boxing {
+            overlay::paint_box(ctx, boxing.area(), frame);
+        }
     }
 
     fn event(&self, state: &mut ScreenState, event: &Event, ctx: &mut EventCtx<'_>) {
@@ -839,6 +990,8 @@ impl Widget for Screen {
                             | Grab::Speaker
                             | Grab::Vane
                             | Grab::Paint
+                            | Grab::Bones
+                            | Grab::Boxing
                     )
                 ) {
                     self.cancel(state, frame, ctx);
@@ -865,7 +1018,9 @@ impl Widget for Screen {
                     | Grab::Prop
                     | Grab::Speaker
                     | Grab::Vane
-                    | Grab::Paint => {
+                    | Grab::Paint
+                    | Grab::Bones
+                    | Grab::Boxing => {
                         ctx.capture_pointer();
                     }
                 }
@@ -905,6 +1060,21 @@ impl Widget for Screen {
                 }
                 Some(Grab::Vane) => self.blow(state, frame, position, ctx),
                 Some(Grab::Paint) => self.paint_cloth(state, frame, position, ctx),
+                Some(Grab::Bones) => {
+                    if let Aim::Figure(figure_aim) = &self.aim {
+                        let at = self.transport.frame();
+                        state
+                            .bones
+                            .travel(&mut self.stage(), &figure_aim.skeleton, at, position);
+                    }
+                    ctx.request_paint();
+                }
+                Some(Grab::Boxing) => {
+                    if let Some(boxing) = &mut state.boxing {
+                        boxing.to = position;
+                    }
+                    ctx.request_paint();
+                }
                 Some(Grab::Handle(..)) => {}
                 None => self.light(state, frame, Some(position), ctx),
             },
@@ -936,6 +1106,12 @@ impl Widget for Screen {
                         }
                     }
                     Some(Grab::Paint) => self.end_stroke(state, ctx),
+                    Some(Grab::Bones) => state.bones.release(),
+                    Some(Grab::Boxing) => {
+                        if let Some(boxing) = state.boxing.take() {
+                            self.box_bones(boxing, frame);
+                        }
+                    }
                     _ => {}
                 }
                 if state.grab.take().is_some() {

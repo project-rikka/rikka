@@ -19,7 +19,10 @@ const LOOKUPS: [&str; 2] = ["*.cube", "*.3dl"];
 
 impl Animator {
     fn frame_curve(&self) -> (u32, rikka_model::mmd::VmdCurve) {
-        (self.transport.frame(), self.curves.value(KeyKind::Look))
+        (
+            self.transport.frame(),
+            self.fresh_curves().value(KeyKind::Look),
+        )
     }
 
     fn look_failed(&mut self, error: animator_look::Error) {

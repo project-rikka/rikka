@@ -1,5 +1,6 @@
 mod export;
 mod import;
+mod mmd;
 mod motion;
 mod package;
 mod progress;
@@ -25,6 +26,7 @@ pub(crate) fn is_open(animator: &Animator) -> bool {
         || animator.relinking().is_some()
         || animator.recovering().is_some()
         || animator.unsaved_prompt().is_some()
+        || animator.mmd_dialog().is_some()
 }
 
 pub(crate) fn view(animator: &Animator) -> Vec<Element> {
@@ -73,8 +75,16 @@ fn sheets(animator: &Animator) -> Vec<Element> {
                     import::sheet(choosing, animator.subject_figure(), animator.can_settle()),
                 ];
             }
-            match animator.member_choice() {
-                Some(choice) => vec![outside(None), package::sheet(choice)],
+            if let Some(choice) = animator.member_choice() {
+                return vec![outside(None), package::sheet(choice)];
+            }
+            match animator.mmd_dialog() {
+                Some(dialog) => vec![
+                    outside(Some(
+                        (|animator: &mut Animator| animator.close_mmd_dialog()).into_handler(),
+                    )),
+                    mmd::sheet(animator, dialog),
+                ],
                 None => Vec::new(),
             }
         }

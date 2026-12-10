@@ -13,6 +13,7 @@ mod importing;
 mod library;
 mod liquids;
 mod look;
+mod mmd;
 mod morphing;
 mod motion_export;
 mod parenting;
@@ -47,6 +48,9 @@ use subject_motion::SubjectMotion;
 pub(crate) use clipboard::Picking;
 pub(crate) use filing::is_scene;
 pub(crate) use look::{LookPart, Starter};
+pub(crate) use mmd::{
+    Affine, Column, Correction, Kind, MmdDialog, Numeric, Reach, Scaling, console,
+};
 pub(crate) use motion_export::{Exported, MotionExporting, Offer, Target};
 pub(crate) use recovery::Stale;
 pub(crate) use relinking::{Busy as RelinkBusy, Relinking};
@@ -68,7 +72,7 @@ use animator_inspector::{Controls, Studio, StudioCore};
 use animator_look::world::Sampling;
 use animator_look::{Plans, shared_library};
 use animator_motion::{Incoming, Take};
-use animator_preferences::Preferences;
+use animator_preferences::{Layout, Preferences};
 use animator_shader::{SharedCompiler, SharedShaders, Workbench};
 use animator_sound::SoundEdit;
 use animator_sound_editor::SoundBoard;
@@ -252,6 +256,8 @@ pub(crate) struct Animator {
     shelves: Shelves,
     filing: Filing,
     motion_export: Option<MotionExporting>,
+    layout: Layout,
+    mmd: mmd::Mmd,
 }
 
 impl Animator {
@@ -315,7 +321,7 @@ impl Animator {
             held_at: None,
             curves: Curves::default(),
             channel: Channel::X,
-            inspecting: true,
+            inspecting: preferences.layout() == Layout::Studio,
             mode: Mode::default(),
             controls: Controls::default(),
             output: Output::new(preferences.clone()),
@@ -329,6 +335,8 @@ impl Animator {
                 naming: TextDocument::default(),
                 named: None,
             },
+            layout: preferences.layout(),
+            mmd: mmd::Mmd::default(),
             preferences,
             morphing: Morphing::default(),
             workbench: Workbench::new(Arc::new(shared_library().clone())),
@@ -570,22 +578,32 @@ impl Animator {
             )
             .filter(Filter::named(tr!("animator.scene.files").to_string()).mime_type(Scene::MIME))
             .filter(sounds);
+        self.run_chooser(chooser, Animator::load);
+    }
+
+    pub(crate) fn run_chooser(
+        &self,
+        chooser: Chooser,
+        chosen: impl Fn(&mut Animator, Vec<PathBuf>) + 'static,
+    ) {
         let chooser = match &self.folder {
             Some(folder) => chooser.current_folder(folder),
             None => chooser,
         };
         spawn_blocking(
             move || chooser.run(),
-            |animator: &mut Animator, chosen: rikka_dialog::Result<ChooserResponse>| match chosen {
-                Ok(ChooserResponse::Files(paths)) => {
-                    animator.folder = paths
-                        .first()
-                        .and_then(|path| path.parent())
-                        .map(PathBuf::from);
-                    animator.load(paths);
+            move |animator: &mut Animator, response: rikka_dialog::Result<ChooserResponse>| {
+                match response {
+                    Ok(ChooserResponse::Files(paths)) => {
+                        animator.folder = paths
+                            .first()
+                            .and_then(|path| path.parent())
+                            .map(PathBuf::from);
+                        chosen(animator, paths);
+                    }
+                    Ok(ChooserResponse::Cancelled) => skip_view(),
+                    Err(error) => animator.notice = Some(Label::from(error.to_string())),
                 }
-                Ok(ChooserResponse::Cancelled) => skip_view(),
-                Err(error) => animator.notice = Some(Label::from(error.to_string())),
             },
         );
     }
@@ -785,7 +803,18 @@ impl Animator {
         self.notice = None;
     }
 
-    pub(crate) fn choose_subject(&mut self, index: usize) {
+    pub(crate) fn choose_subject(&mut self, subject: Subject) {
+        if let Some(index) = self
+            .cast
+            .subjects()
+            .iter()
+            .position(|held| *held == subject)
+        {
+            self.choose_subject_at(index);
+        }
+    }
+
+    pub(crate) fn choose_subject_at(&mut self, index: usize) {
         let Some(subject) = self.cast.subjects().get(index).copied() else {
             return;
         };
@@ -861,6 +890,7 @@ impl Animator {
     }
 
     pub(crate) fn play_pause(&mut self) {
+        self.drop_world_drafts();
         self.transport.toggle();
         if self.transport.is_playing() {
             every_keyed(TICKING, TICK, |animator: &mut Animator| animator.on_tick());
@@ -872,16 +902,32 @@ impl Animator {
             PlaybackState::Running => self.timeline.follow(self.transport.frame()),
             PlaybackState::Ended => cancel(TICKING),
         }
+        self.track_view();
     }
 
     pub(crate) fn step(&mut self, frames: i64) {
+        self.drop_world_drafts();
         self.transport.step(frames);
         self.timeline.follow(self.transport.frame());
+        self.track_view();
     }
 
     pub(crate) fn go_to(&mut self, frame: u32) {
+        self.drop_world_drafts();
         self.transport.seek_frame(frame);
         self.timeline.follow(self.transport.frame());
+        self.track_view();
+    }
+
+    pub(crate) fn choose_models(&self) {
+        let chooser = Chooser::open(tr!("animator.add.figure_title").to_string())
+            .parent(window_identifier())
+            .accept_label(tr!("animator.add.accept").to_string())
+            .multiple(true)
+            .filter(model_filter());
+        self.run_chooser(chooser, |animator, paths| {
+            animator.queue(Arriving::Files(paths), Placement::Figure);
+        });
     }
 
     pub(crate) fn go_to_end(&mut self) {

@@ -157,6 +157,32 @@ impl Shot {
         self.perspective
     }
 
+    pub fn with_fov(self, radians: f32) -> Self {
+        Self {
+            fov: radians,
+            ..self
+        }
+    }
+
+    pub fn with_perspective(self, perspective: bool) -> Self {
+        Self {
+            perspective,
+            ..self
+        }
+    }
+
+    pub fn with_target(self, target: Vec3) -> Self {
+        Self { target, ..self }
+    }
+
+    pub fn distance(&self) -> f32 {
+        self.distance
+    }
+
+    pub fn with_distance(self, distance: f32) -> Self {
+        Self { distance, ..self }
+    }
+
     fn rotation(&self) -> Quat {
         Quat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, self.roll)
     }

@@ -1,3 +1,4 @@
+mod bone_gizmo;
 mod cloth;
 mod easy;
 mod emitter;

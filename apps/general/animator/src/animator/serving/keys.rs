@@ -163,6 +163,16 @@ fn key_entry(look: &Animator, key: &Key) -> Json {
             "frame": key.frame,
             "attachedTo": key.anchor.as_ref().map(anchor_json),
         }),
+        Key::Switch(frame) => json!({
+            "lane": "switches",
+            "frame": frame.frame,
+            "visible": frame.visible,
+            "ik": frame
+                .ik
+                .iter()
+                .map(|(bone, on)| json!({ "bone": bone, "on": on }))
+                .collect::<Vec<Json>>(),
+        }),
         Key::Bone(frame) => json!({ "lane": frame.bone, "frame": frame.frame }),
         Key::Morph(frame) => json!({ "lane": frame.morph, "frame": frame.frame }),
     }

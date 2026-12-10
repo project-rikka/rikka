@@ -12,7 +12,7 @@ pub(crate) const POUR_ROW_HEIGHT: f32 = 28.0;
 pub(crate) const LEADING_INSET: f32 = 12.0;
 pub const SCROLLBAR_SIZE: f32 = 12.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Row {
     Pour,
     Hold(usize),

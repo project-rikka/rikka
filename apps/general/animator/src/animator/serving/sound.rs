@@ -91,7 +91,7 @@ impl Animator {
         if let Some(rendering) = edits.rendering {
             after.set_rendering(rendering);
         }
-        let curve = self.curves.value(KeyKind::Sound);
+        let curve = self.fresh_curves().value(KeyKind::Sound);
         let mut touched = None;
         for op in &edits.ops {
             touched = apply_op(&mut after, op, lengths, curve)?.or(touched);

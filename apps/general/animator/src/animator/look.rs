@@ -213,7 +213,7 @@ impl Animator {
                     curve: held
                         .iter()
                         .find(|key| key.frame == frame)
-                        .map_or(self.curves.value(KeyKind::Look), |key| key.curve),
+                        .map_or(self.fresh_curves().value(KeyKind::Look), |key| key.curve),
                 }))
             })
             .collect();

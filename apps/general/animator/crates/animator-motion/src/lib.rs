@@ -24,6 +24,7 @@ mod tuning;
 
 const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-motion");
 
+pub use blink::blink_keys;
 pub use camera::CameraMotion;
 pub use detail_playback::DetailPlayback;
 pub use error::{Error, Result};

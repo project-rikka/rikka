@@ -16,7 +16,10 @@ pub(crate) fn bar(animator: &Animator) -> Option<CaptionBar> {
             icon(MaterialSymbol::ANIMATION)
                 .extent(Length::px(GLYPH))
                 .color(palette().accent);
-            menus(animator);
+            match animator.is_mmd() {
+                true => crate::mmd::menus(animator),
+                false => menus(animator),
+            };
             scene_title(animator);
             if animator.is_loading() {
                 spinner().extent(Length::px(SPINNER));
@@ -138,6 +141,8 @@ fn menus(animator: &Animator) -> MenuBar {
                 entry(Command::ZoomIn, tr!("animator.command.zoom_in")),
                 entry(Command::ZoomOut, tr!("animator.command.zoom_out")),
                 entry(Command::ZoomToFit, tr!("animator.command.zoom_to_fit")),
+                menu_separator(),
+                entry(Command::SwitchLayout, tr!("animator.command.mmd_layout")),
             ],
         )
         .menu(

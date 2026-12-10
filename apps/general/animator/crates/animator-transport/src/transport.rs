@@ -7,14 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use animator_cast::{Clock, SharedClock, frame_of, time_of, with_clock};
+use animator_cast::{Clock, SharedClock, Span, frame_of, time_of, with_clock};
 use animator_sound::{Arrangement, Poses, TrackId};
 use rikka_sync::Mutex;
 use rikka_ui::{Observers, Watchers};
 use rikka_waveform::{Waveform, Waveforms};
 use rikka_worker::EventFd;
 
-use crate::live::{Command, Line, Live, Opening};
+use crate::live::{Command, Lap, Line, Live, Opening};
 use crate::media::{Decoded, MediaCache};
 use crate::meter::{Meter, MeterBank};
 use crate::mixer::sample_of;
@@ -293,7 +293,7 @@ impl Transport {
         let Some(time) = started else {
             return;
         };
-        self.send(Command::Loop(self.loop_end()));
+        self.send(Command::Loop(self.lap()));
         self.send(Command::Play(sample_of(f64::from(time))));
         self.mark_seek(time);
         self.0.state.changed();
@@ -352,7 +352,7 @@ impl Transport {
             true
         });
         if changed {
-            self.send(Command::Loop(self.loop_end()));
+            self.send(Command::Loop(self.lap()));
             self.0.state.changed();
             self.0.position.changed();
         }
@@ -367,7 +367,7 @@ impl Transport {
             true
         });
         if changed {
-            self.send(Command::Loop(self.loop_end()));
+            self.send(Command::Loop(self.lap()));
             self.0.state.changed();
         }
     }
@@ -406,7 +406,7 @@ impl Transport {
             .live
             .borrow()
             .as_ref()
-            .and_then(|live| live.audible_time(self.loop_end()));
+            .and_then(|live| live.audible_time(self.lap()));
         if let Some(audible) = audible
             && (audible - f64::from(time)).abs() > DRIFT
         {
@@ -415,13 +415,34 @@ impl Transport {
         PlaybackState::Running
     }
 
-    fn loop_end(&self) -> Option<u64> {
+    fn lap(&self) -> Option<Lap> {
         self.with_clock(|clock| {
-            clock
-                .repeats()
-                .then(|| sample_of(f64::from(clock.length())))
-                .filter(|end| *end > 0)
+            let (start, end) = clock.lap();
+            let lap = Lap {
+                start: sample_of(f64::from(start)),
+                end: sample_of(f64::from(end)),
+            };
+            (clock.repeats() && lap.end > lap.start).then_some(lap)
         })
+    }
+
+    pub fn span(&self) -> Span {
+        self.0.state.read();
+        self.with_clock(|clock| clock.span())
+    }
+
+    pub fn set_span(&self, span: Span) {
+        let changed = self.with_clock(|clock| {
+            if clock.span() == span {
+                return false;
+            }
+            clock.set_span(span, Instant::now());
+            true
+        });
+        if changed {
+            self.send(Command::Loop(self.lap()));
+            self.0.state.changed();
+        }
     }
 
     fn send(&self, command: Command) {
@@ -454,7 +475,7 @@ impl Transport {
             Ok(live) => {
                 *self.0.live.borrow_mut() = Some(live);
                 line.open.store(true, Ordering::Release);
-                self.send(Command::Loop(self.loop_end()));
+                self.send(Command::Loop(self.lap()));
                 let now = Instant::now();
                 let running = self.with_clock(|clock| clock.is_running().then(|| clock.time(now)));
                 if let Some(time) = running {

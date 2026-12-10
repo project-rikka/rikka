@@ -16,6 +16,7 @@ rikka_library(
         "//crates/foundation/rikka-i18n",
         "//crates/model/rikka-model",
         "//crates/ui/rikka-app",
+        "//crates/ui/rikka-timeline",
         "//crates/ui/rikka-ui",
     ],
 )
