@@ -1,5 +1,6 @@
 use animator_inspector::HoldEditing;
 use animator_inspector::{CARDS_CORNER, Desk, Reach, cards, inspector};
+use animator_preferences::Layout;
 use animator_stage::Blowing;
 use animator_viewport::{Gesture, Screen};
 use rikka_app::prelude::*;
@@ -15,18 +16,29 @@ const URI_LIST: &str = "text/uri-list";
 const INSPECTOR: &str = "animator.inspector";
 
 pub(crate) fn view(animator: &Animator) -> impl View {
-    let ratio = animator.split().clone();
-    let workspace = split(
-        Axis::Vertical,
-        animator.split().first(),
-        stage(animator),
-        dock(animator),
-    )
-    .on_resize(move |share: f32| {
-        ratio.set(share);
-        skip_view();
-    })
-    .fill();
+    let workspace = match animator.is_mmd() {
+        true => crate::mmd::workspace(animator, stage(animator).any()).any(),
+        false => {
+            let ratio = animator.split().clone();
+            split(
+                Axis::Vertical,
+                animator.split().first(),
+                stage(animator),
+                dock(animator),
+            )
+            .on_resize(move |share: f32| {
+                ratio.set(share);
+                skip_view();
+            })
+            .fill()
+            .any()
+        }
+    };
+    let page = match animator.layout() {
+        Layout::Studio => 0,
+        Layout::Mmd => 1,
+    };
+    let workspace = page_stack(page, workspace).grow(1.0).fill_height();
     let body = row! {
         animator_library_browser::library(animator_library_browser::Desk::new(
             animator,
@@ -50,7 +62,8 @@ pub(crate) fn view(animator: &Animator) -> impl View {
     }
     .fill();
 
-    let shortcuts = shortcuts(body, Command::pressed, Command::enabled, Command::run)
+    let pressed = Command::resolver(animator.layout());
+    let shortcuts = shortcuts(body, pressed, Command::enabled, Command::run)
         .standard(Command::from_standard)
         .paused(dialogs::is_open(animator));
     let whole = container(shortcuts).fill();

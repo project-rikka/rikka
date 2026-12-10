@@ -68,7 +68,9 @@ impl Animator {
             curve: take
                 .morphs
                 .key(morph, frame)
-                .map_or(self.curves.value(KeyKind::Morph), |standing| standing.curve),
+                .map_or(self.fresh_curves().value(KeyKind::Morph), |standing| {
+                    standing.curve
+                }),
         })
     }
 }

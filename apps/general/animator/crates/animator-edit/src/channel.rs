@@ -4,7 +4,10 @@ use animator_motion::{FollowKey, MorphKey, OutsideParentKey, PartKey};
 use animator_prop::{AnchorKey, PropKey};
 use animator_sound::SoundKey;
 use animator_wind::WindKey;
-use rikka_mmd::{VmdBoneFrame, VmdCameraFrame, VmdCameraInterpolation, VmdCurve, VmdInterpolation};
+use rikka_mmd::{
+    VmdBoneFrame, VmdCameraFrame, VmdCameraInterpolation, VmdCurve, VmdInterpolation,
+    VmdPropertyFrame,
+};
 
 use crate::keys::{Key, KeyKind, each_key, map_key};
 
@@ -36,7 +39,11 @@ impl Channel {
         match kind {
             KeyKind::Bone => &Self::OF_BONES,
             KeyKind::Camera => &Self::OF_CAMERAS,
-            KeyKind::Part | KeyKind::Anchor | KeyKind::OutsideParent | KeyKind::Follow => &[],
+            KeyKind::Part
+            | KeyKind::Anchor
+            | KeyKind::OutsideParent
+            | KeyKind::Follow
+            | KeyKind::Switch => &[],
             KeyKind::Morph
             | KeyKind::Look
             | KeyKind::Fluid
@@ -145,7 +152,13 @@ macro_rules! uneased {
     };
 }
 
-uneased!(PartKey, AnchorKey, OutsideParentKey, FollowKey);
+uneased!(
+    PartKey,
+    AnchorKey,
+    OutsideParentKey,
+    FollowKey,
+    VmdPropertyFrame
+);
 
 macro_rules! eased {
     ($($key:ty),+) => {

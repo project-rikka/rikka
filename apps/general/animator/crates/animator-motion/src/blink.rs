@@ -38,6 +38,18 @@ impl Blinking {
     }
 }
 
+pub fn blink_keys(seed: u64, from: u32, to: u32) -> Vec<(u32, f32)> {
+    let closed = BLINK_CLOSING_FRAMES as u32;
+    let opened = closed + BLINK_OPENING_FRAMES as u32;
+    Blinking::new(seed, to.saturating_sub(from))
+        .starts
+        .into_iter()
+        .map(|start| from + start)
+        .take_while(|start| start + opened <= to)
+        .flat_map(|start| [(start, 0.0), (start + closed, 1.0), (start + opened, 0.0)])
+        .collect()
+}
+
 struct Dice(u64);
 
 impl Dice {

@@ -310,6 +310,19 @@ impl Stage {
             .filter(|pending| pending.figure == figure && pending.frame == frame)
     }
 
+    pub fn local_at(
+        &self,
+        figure: FigureId,
+        frame: u32,
+        take: &animator_motion::Take,
+        bone: usize,
+        name: &str,
+    ) -> Local {
+        self.pending_at(figure, frame)
+            .and_then(|pending| pending.bones()?.get(&bone).copied())
+            .unwrap_or_else(|| Local::playback(take, name, frame))
+    }
+
     pub fn take_pending(&mut self, figure: FigureId, frame: u32) -> Option<Pending> {
         let pending = self.change().pending.take()?;
         (pending.figure == figure && pending.frame == frame).then_some(pending)

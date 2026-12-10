@@ -36,9 +36,11 @@ impl Curves {
             KeyKind::Wind => self.wind,
             KeyKind::Prop => self.prop,
             KeyKind::Sound => self.sound,
-            KeyKind::Part | KeyKind::Anchor | KeyKind::OutsideParent | KeyKind::Follow => {
-                VmdCurve::default()
-            }
+            KeyKind::Part
+            | KeyKind::Anchor
+            | KeyKind::OutsideParent
+            | KeyKind::Follow
+            | KeyKind::Switch => VmdCurve::default(),
         }
     }
 
@@ -52,7 +54,11 @@ impl Curves {
             KeyKind::Wind => self.wind = curve,
             KeyKind::Prop => self.prop = curve,
             KeyKind::Sound => self.sound = curve,
-            KeyKind::Part | KeyKind::Anchor | KeyKind::OutsideParent | KeyKind::Follow => {}
+            KeyKind::Part
+            | KeyKind::Anchor
+            | KeyKind::OutsideParent
+            | KeyKind::Follow
+            | KeyKind::Switch => {}
         }
     }
 }

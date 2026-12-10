@@ -170,14 +170,7 @@ impl Animator {
         if self.subject == Some(subject) {
             return;
         }
-        if let Some(index) = self
-            .cast
-            .subjects()
-            .iter()
-            .position(|candidate| *candidate == subject)
-        {
-            self.choose_subject(index);
-        }
+        self.choose_subject(subject);
     }
 
     fn perform(&mut self, path: PathBuf) {

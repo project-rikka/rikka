@@ -36,6 +36,7 @@ impl Animator {
                     playback: figure.playback.clone(),
                     paths: self.controls.paths,
                     chosen: self.controls.joint,
+                    tool: self.bone_tool(),
                 })
             }),
             Some(Subject::Emitter(id)) => Aim::Emitter(id),
@@ -177,6 +178,10 @@ impl Animator {
     }
 
     pub(crate) fn paste_keys(&mut self) {
+        self.paste_keys_with(|keys| keys);
+    }
+
+    pub(super) fn paste_keys_with(&mut self, reshape: impl FnOnce(Vec<Key>) -> Vec<Key>) {
         if !self.can_paste_keys() {
             return;
         }
@@ -185,7 +190,7 @@ impl Animator {
         else {
             return;
         };
-        let keys = clip.laid_at(self.transport.frame());
+        let keys = reshape(clip.laid_at(self.transport.frame()));
         let added_ids: FxHashSet<KeyId> = keys.iter().map(Key::id).collect();
         self.commit(subject, Change::laying(&subject_motion, keys));
         self.timeline.pick(added_ids);
@@ -285,13 +290,13 @@ impl Animator {
         });
     }
 
-    fn register_camera(&mut self, frame: u32) {
+    pub(super) fn register_camera(&mut self, frame: u32) {
         let shot = self.stage.lock().current_shot();
         let motion = self.camera_motion().unwrap_or_default();
         let curves = motion
             .tracks()
             .key(&(), frame)
-            .map_or(self.curves.camera(), |frame| frame.interpolation);
+            .map_or(self.fresh_curves().camera(), |frame| frame.interpolation);
         let mut keys = vec![Key::Camera(shot.keyed(frame, curves))];
         keys.extend(self.follow_key(frame));
         self.lay(Subject::Camera, keys);
@@ -311,12 +316,14 @@ impl Animator {
             .and_then(|pending| pending.bones().cloned())
             .unwrap_or_default();
         let mut bones: Vec<usize> = pending.keys().copied().collect();
-        if let Some(chosen) = self.chosen_bone()
-            && !bones.contains(&chosen)
-        {
-            bones.push(chosen);
+        for chosen in self.timeline.chosen_bones(&skeleton) {
+            if !bones.contains(&chosen) {
+                bones.push(chosen);
+            }
         }
         bones.sort_unstable();
+        let curves = self.fresh_curves().bone();
+        let physics_off = self.registers_physics_off();
         let mut keys: Vec<Key> = bones
             .into_iter()
             .filter_map(|index| {
@@ -336,9 +343,8 @@ impl Animator {
                     frame,
                     translation: local.translation,
                     rotation: local.rotation,
-                    interpolation: standing
-                        .map_or(self.curves.bone(), |standing| standing.interpolation),
-                    physics_off: standing.is_some_and(|standing| standing.physics_off),
+                    interpolation: standing.map_or(curves, |standing| standing.interpolation),
+                    physics_off: standing.map_or(physics_off, |standing| standing.physics_off),
                 }))
             })
             .collect();

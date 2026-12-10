@@ -134,6 +134,7 @@ impl Keyed for Take {
     fn gather_keys(&self, ids: &FxHashSet<KeyId>) -> Vec<Key> {
         let mut keys = Vec::new();
         gather(&self.bones, ids, &mut keys);
+        gather(&self.switches, ids, &mut keys);
         gather(&self.outside_parents, ids, &mut keys);
         gather(&self.morphs, ids, &mut keys);
         if let Some(human) = &self.human {
@@ -144,6 +145,7 @@ impl Keyed for Take {
 
     fn remove_keys(&mut self, ids: &FxHashSet<KeyId>) {
         remove(&mut self.bones, ids);
+        remove(&mut self.switches, ids);
         remove(&mut self.outside_parents, ids);
         remove(&mut self.morphs, ids);
         if let Some(human) = &mut self.human {
@@ -158,6 +160,9 @@ impl Keyed for Take {
     fn insert_keys(&mut self, keys: &[Key]) {
         for key in laid(keys) {
             self.bones.insert(key);
+        }
+        for key in laid(keys) {
+            self.switches.insert(key);
         }
         for key in laid(keys) {
             self.outside_parents.insert(key);

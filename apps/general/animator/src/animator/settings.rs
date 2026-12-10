@@ -290,7 +290,7 @@ impl Animator {
         let frame = self.transport.frame();
         let curve = S::tracks(motion)
             .key(&setting, frame)
-            .map_or(self.curves.value(S::KIND), S::curve_of);
+            .map_or(self.fresh_curves().value(S::KIND), S::curve_of);
         S::key(setting, frame, value, curve)
     }
 }

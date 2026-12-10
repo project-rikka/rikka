@@ -7,7 +7,7 @@ use animator_sound::SoundKey;
 use animator_track::Keyframe;
 use animator_wind::WindKey;
 use rikka_keyframe::Framed;
-use rikka_mmd::{VmdBoneFrame, VmdCameraFrame};
+use rikka_mmd::{VmdBoneFrame, VmdCameraFrame, VmdPropertyFrame};
 use rustc_hash::FxHashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -37,6 +37,7 @@ pub enum KeyKind {
     Sound,
     OutsideParent,
     Follow,
+    Switch,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +54,7 @@ pub enum Key {
     Sound(SoundKey),
     OutsideParent(OutsideParentKey),
     Follow(FollowKey),
+    Switch(VmdPropertyFrame),
 }
 
 macro_rules! each_key {
@@ -70,6 +72,7 @@ macro_rules! each_key {
             $crate::keys::Key::Sound($bound) => $body,
             $crate::keys::Key::OutsideParent($bound) => $body,
             $crate::keys::Key::Follow($bound) => $body,
+            $crate::keys::Key::Switch($bound) => $body,
         }
     };
 }
@@ -89,6 +92,7 @@ macro_rules! map_key {
             $crate::keys::Key::Sound($bound) => $crate::keys::Key::Sound($body),
             $crate::keys::Key::OutsideParent($bound) => $crate::keys::Key::OutsideParent($body),
             $crate::keys::Key::Follow($bound) => $crate::keys::Key::Follow($body),
+            $crate::keys::Key::Switch($bound) => $crate::keys::Key::Switch($body),
         }
     };
 }
@@ -187,6 +191,27 @@ impl Laned for AnchorKey {
     }
 }
 
+impl Laned for VmdPropertyFrame {
+    fn id_in(lane: &Lane) -> Option<&()> {
+        matches!(lane, Lane::Switches).then_some(&())
+    }
+
+    fn lane((): &()) -> Lane {
+        Lane::Switches
+    }
+
+    fn into_key(self) -> Key {
+        Key::Switch(self)
+    }
+
+    fn from_key(key: &Key) -> Option<&Self> {
+        match key {
+            Key::Switch(key) => Some(key),
+            _ => None,
+        }
+    }
+}
+
 impl Laned for FollowKey {
     fn id_in(lane: &Lane) -> Option<&()> {
         matches!(lane, Lane::Follow).then_some(&())
@@ -243,6 +268,7 @@ impl Key {
             Self::Sound(_) => KeyKind::Sound,
             Self::OutsideParent(_) => KeyKind::OutsideParent,
             Self::Follow(_) => KeyKind::Follow,
+            Self::Switch(_) => KeyKind::Switch,
         }
     }
 }

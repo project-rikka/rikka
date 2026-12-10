@@ -12,7 +12,7 @@ mod wording;
 pub use card::{Card, FaceTab};
 pub use cards::{CORNER as CARDS_CORNER, cards};
 pub use controls::{Controls, Dial, HoldDial, Pane};
-pub use inspector::inspector;
+pub use inspector::{inspector, outside_parents};
 pub use listed::Listed;
 pub use outside_editing::{OutsideDraft, OutsideEditing};
 pub use prop_editing::PropEditing;

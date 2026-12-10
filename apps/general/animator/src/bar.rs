@@ -2,7 +2,7 @@ use animator_cast::Subject;
 use animator_library_browser::Shelving;
 use animator_timeline::{READOUT_WIDTH, Readout};
 use rikka_app::prelude::*;
-use rikka_widgets::row;
+use rikka_widgets::{Flex, row};
 
 use crate::animator::Animator;
 use crate::command::Command;
@@ -192,27 +192,9 @@ fn subject_picker(animator: &Animator) -> ToolItem {
         .and_then(|subject| subjects.iter().position(|candidate| *candidate == subject));
     let labels: Vec<Label> = subjects
         .iter()
-        .map(|subject| match subject {
-            Subject::Figure(id) => cast
-                .figure(*id)
-                .map_or_else(Label::default, |figure| Label::from(figure.name.as_str())),
-            Subject::Emitter(id) => cast
-                .emitter(*id)
-                .map_or_else(Label::default, |emitter| Label::from(emitter.name.as_str())),
-            Subject::Camera => tr!("animator.subject.camera"),
-            Subject::Look => tr!("animator.subject.look"),
-            Subject::Wind => tr!("animator.subject.wind"),
-            Subject::Sound(id) => cast
-                .sound_track(*id)
-                .map_or_else(Label::default, |track| Label::from(track.name())),
-            Subject::Stage | Subject::Accessory(_) => {
-                cast.prop(*subject).map_or_else(Label::default, |track| {
-                    wording::prop_subject(track.prop.kind, &track.prop.name)
-                })
-            }
-        })
+        .map(|subject| wording::subject(cast, *subject))
         .collect();
-    let choose = |animator: &mut Animator, chosen: usize| animator.choose_subject(chosen);
+    let choose = |animator: &mut Animator, chosen: usize| animator.choose_subject_at(chosen);
     let picker = combo(chosen)
         .options(labels.clone())
         .placeholder(tr!("animator.subject.none"))
@@ -225,26 +207,41 @@ fn subject_picker(animator: &Animator) -> ToolItem {
         .choices(labels, chosen, choose)])
 }
 
-fn notice_tool(notice: Label) -> ToolItem {
+fn notice_line(notice: &Label, spread: bool) -> Flex {
     let danger = palette().danger;
-    let dismiss = |animator: &mut Animator| animator.dismiss_notice();
-    let view = row! {
+    let mut parts = vec![
         icon(MaterialSymbol::WARNING)
             .extent(Length::px(GLYPH))
-            .color(danger);
+            .color(danger)
+            .any(),
         motion::swap(
             notice.to_string(),
             text(notice.clone()).caption().color(danger).no_wrap(),
         )
-        .shrink(1.0);
-        tool_button(MaterialSymbol::CLOSE, tr!("animator.tip.dismiss")).on_press(dismiss);
+        .shrink(1.0)
+        .any(),
+    ];
+    if spread {
+        parts.push(spacer().grow(1.0).any());
     }
-    .gap(Space::TIGHT)
-    .align_items(Align::Center)
-    .max_width(NOTICE_WIDTH);
-    tool_item(view).overflow([menu_item(notice)
+    parts.push(
+        tool_button(MaterialSymbol::CLOSE, tr!("animator.tip.dismiss"))
+            .on_press(|animator: &mut Animator| animator.dismiss_notice())
+            .any(),
+    );
+    row_of(parts).gap(Space::TIGHT).align_items(Align::Center)
+}
+
+pub(crate) fn notice_row(notice: Label) -> impl View {
+    notice_line(&notice, true)
+        .padding(Inset::xy(8.0, 2.0))
+        .fill_width()
+}
+
+fn notice_tool(notice: Label) -> ToolItem {
+    tool_item(notice_line(&notice, false).max_width(NOTICE_WIDTH)).overflow([menu_item(notice)
         .icon(MaterialSymbol::WARNING)
-        .on_press(dismiss)])
+        .on_press(|animator: &mut Animator| animator.dismiss_notice())])
 }
 
 fn monitor_tools(volume: f32) -> ToolGroup {

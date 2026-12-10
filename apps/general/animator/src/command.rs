@@ -1,12 +1,17 @@
 use animator_inspector::ClothEditing;
 use animator_library_browser::Shelving;
+use animator_mmd_layout::{Shortcut, Viewpoint};
 use std::sync::LazyLock;
 
 use rikka_app::prelude::*;
 use rikka_input::{ActionMap, Chord};
 use rikka_ui::Command as Standard;
 
-use crate::animator::{Animator, LookPart, Starter};
+use animator_cast::BoneTool;
+use animator_preferences::Layout;
+
+use crate::animator::{Animator, Column, LookPart, Starter};
+use crate::mmd::MmdAction;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -66,6 +71,8 @@ pub(crate) enum Command {
     SplitClips,
     Snapping,
     ResetLook(LookPart, Starter),
+    SwitchLayout,
+    Mmd(MmdAction),
 }
 
 const SHIFT_CONTROL: Modifiers = Modifiers {
@@ -74,7 +81,7 @@ const SHIFT_CONTROL: Modifiers = Modifiers {
     ..Modifiers::NONE
 };
 
-const BINDINGS: [(Modifiers, Key, Command); 42] = [
+const BINDINGS: [(Modifiers, Key, Command); 43] = [
     (Modifiers::CONTROL, Key::Char('n'), Command::NewScene),
     (Modifiers::CONTROL, Key::Char('o'), Command::OpenScene),
     (Modifiers::CONTROL, Key::Char('s'), Command::SaveScene),
@@ -117,19 +124,175 @@ const BINDINGS: [(Modifiers, Key, Command); 42] = [
     (Modifiers::NONE, Key::Char('g'), Command::ReleaseHold),
     (SHIFT_CONTROL, Key::Char('g'), Command::NodeDock),
     (SHIFT_CONTROL, Key::Char('u'), Command::SoundDock),
+    (SHIFT_CONTROL, Key::Char('l'), Command::SwitchLayout),
 ];
 
-static KEYMAP: LazyLock<ActionMap<Command>> = LazyLock::new(|| {
-    BINDINGS
-        .into_iter()
+const MMD_BINDINGS: [(Modifiers, Key, Command); 45] = [
+    (Modifiers::CONTROL, Key::Char('n'), Command::NewScene),
+    (Modifiers::CONTROL, Key::Char('o'), Command::OpenScene),
+    (Modifiers::CONTROL, Key::Char('s'), Command::SaveScene),
+    (SHIFT_CONTROL, Key::Char('s'), Command::SaveSceneAs),
+    (Modifiers::NONE, Key::Enter, Command::Register),
+    (Modifiers::CONTROL, Key::Char('z'), Command::Undo),
+    (Modifiers::CONTROL, Key::Char('x'), Command::Redo),
+    (Modifiers::CONTROL, Key::Char('c'), Command::Copy),
+    (Modifiers::CONTROL, Key::Char('v'), Command::Paste),
+    (Modifiers::NONE, Key::Delete, Command::DeleteKeys),
+    (Modifiers::NONE, Key::ArrowLeft, Command::StepBack),
+    (Modifiers::NONE, Key::ArrowRight, Command::StepForward),
+    (Modifiers::CONTROL, Key::ArrowLeft, Command::PreviousKey),
+    (Modifiers::CONTROL, Key::ArrowRight, Command::NextKey),
+    (
+        Modifiers::NONE,
+        Key::ArrowUp,
+        Command::Mmd(MmdAction::NextBone(false)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::ArrowDown,
+        Command::Mmd(MmdAction::NextBone(true)),
+    ),
+    (Modifiers::NONE, Key::Home, Command::GoToStart),
+    (Modifiers::NONE, Key::End, Command::GoToEnd),
+    (Modifiers::NONE, Key::Char('p'), Command::PlayPause),
+    (
+        Modifiers::NONE,
+        Key::Char('c'),
+        Command::Mmd(MmdAction::Tool(BoneTool::Select)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('x'),
+        Command::Mmd(MmdAction::Tool(BoneTool::Rotate)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('z'),
+        Command::Mmd(MmdAction::Tool(BoneTool::Move)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('a'),
+        Command::Mmd(MmdAction::AllBones),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('s'),
+        Command::Mmd(MmdAction::UnregisteredBones),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('i'),
+        Command::Mmd(MmdAction::OpenColumn(Column::Bones)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('k'),
+        Command::Mmd(MmdAction::CloseColumn(Column::Bones)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('u'),
+        Command::Mmd(MmdAction::OpenColumn(Column::Morphs)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('j'),
+        Command::Mmd(MmdAction::CloseColumn(Column::Morphs)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('f'),
+        Command::Mmd(MmdAction::PasteElsewhere),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('r'),
+        Command::Mmd(MmdAction::Correct),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('h'),
+        Command::Mmd(MmdAction::RegisterMorphs),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char(']'),
+        Command::Mmd(MmdAction::AutoCurve),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('2'),
+        Command::Mmd(MmdAction::View(Viewpoint::Front)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('8'),
+        Command::Mmd(MmdAction::View(Viewpoint::Back)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('4'),
+        Command::Mmd(MmdAction::View(Viewpoint::Left)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('6'),
+        Command::Mmd(MmdAction::View(Viewpoint::Right)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('5'),
+        Command::Mmd(MmdAction::View(Viewpoint::Top)),
+    ),
+    (
+        Modifiers::NONE,
+        Key::Char('0'),
+        Command::Mmd(MmdAction::View(Viewpoint::Bottom)),
+    ),
+    (SHIFT_CONTROL, Key::Char('m'), Command::ExportMotion),
+    (SHIFT_CONTROL, Key::Char('e'), Command::ExportVideo),
+    (SHIFT_CONTROL, Key::Char('a'), Command::Add),
+    (Modifiers::CONTROL, Key::Char('i'), Command::Inspector),
+    (Modifiers::CONTROL, Key::Char('l'), Command::Library),
+    (Modifiers::CONTROL, Key::Char('e'), Command::SwitchMode),
+    (SHIFT_CONTROL, Key::Char('l'), Command::SwitchLayout),
+];
+
+fn keymap(bindings: &[(Modifiers, Key, Command)]) -> ActionMap<Command> {
+    bindings
+        .iter()
         .fold(ActionMap::new(), |map, (modifiers, key, command)| {
-            map.bind(Chord::new(modifiers, key), command)
+            map.bind(Chord::new(*modifiers, *key), *command)
         })
-});
+}
+
+static KEYMAP: LazyLock<ActionMap<Command>> = LazyLock::new(|| keymap(&BINDINGS));
+
+static MMD_KEYMAP: LazyLock<ActionMap<Command>> = LazyLock::new(|| keymap(&MMD_BINDINGS));
+
+fn map_of(layout: Layout) -> &'static ActionMap<Command> {
+    match layout {
+        Layout::Studio => &KEYMAP,
+        Layout::Mmd => &MMD_KEYMAP,
+    }
+}
 
 impl Command {
-    pub(crate) fn pressed(modifiers: Modifiers, key: Key) -> Option<Self> {
-        KEYMAP.resolve(modifiers, key).copied()
+    pub(crate) fn resolver(layout: Layout) -> impl Fn(Modifiers, Key) -> Option<Self> {
+        let map = map_of(layout);
+        move |modifiers, key| map.resolve(modifiers, key).copied()
+    }
+
+    pub(crate) fn mmd_chord(shortcut: Shortcut) -> Option<Chord> {
+        let command = match shortcut {
+            Shortcut::Tool(tool) => Self::Mmd(MmdAction::Tool(tool)),
+            Shortcut::AllBones => Self::Mmd(MmdAction::AllBones),
+            Shortcut::UnregisteredBones => Self::Mmd(MmdAction::UnregisteredBones),
+            Shortcut::Register => Self::Register,
+            Shortcut::PlayPause => Self::PlayPause,
+        };
+        command.chord(Layout::Mmd)
     }
 
     pub(crate) fn from_standard(standard: Standard) -> Option<Command> {
@@ -143,8 +306,8 @@ impl Command {
         })
     }
 
-    fn chord(self) -> Option<Chord> {
-        KEYMAP.chord_for(&self)
+    fn chord(self, layout: Layout) -> Option<Chord> {
+        map_of(layout).chord_for(&self)
     }
 
     pub(crate) fn tool(
@@ -154,7 +317,7 @@ impl Command {
         animator: &Animator,
     ) -> ToolButton {
         tool_button(symbol, label)
-            .shortcut(self.chord())
+            .shortcut(self.chord(animator.layout()))
             .enabled(self.enabled(animator))
             .on_press(move |animator: &mut Animator| self.run(animator))
     }
@@ -219,6 +382,8 @@ impl Command {
             Self::SplitClips => animator.split_sound(),
             Self::Snapping => animator.toggle_snapping(),
             Self::ResetLook(part, starter) => animator.reset_look(part, starter),
+            Self::SwitchLayout => animator.toggle_layout(),
+            Self::Mmd(action) => action.run(animator),
         }
     }
 
@@ -281,7 +446,9 @@ impl Command {
             | Self::SoundDock
             | Self::SplitDock
             | Self::AddTrack
+            | Self::SwitchLayout
             | Self::ResetLook(..) => true,
+            Self::Mmd(action) => action.enabled(animator),
         }
     }
 
@@ -289,7 +456,7 @@ impl Command {
         let item = menu_item(label)
             .enabled(self.enabled(animator))
             .on_press(move |animator: &mut Animator| self.run(animator));
-        match self.chord() {
+        match self.chord(animator.layout()) {
             Some(chord) => item.shortcut(chord.to_string()),
             None => item,
         }

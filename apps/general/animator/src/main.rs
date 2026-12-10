@@ -8,6 +8,7 @@ mod caption;
 mod command;
 mod dialogs;
 mod dock;
+mod mmd;
 mod opening;
 mod output;
 mod view;
@@ -39,6 +40,7 @@ fn main() -> rikka_app::Result<()> {
                 .embedded(animator_timeline::CATALOGS)
                 .embedded(animator_viewport::CATALOGS)
                 .embedded(animator_inspector::CATALOGS)
+                .embedded(animator_mmd_layout::CATALOGS)
                 .embedded(animator_shader_editor::CATALOGS)
                 .embedded(animator_effects::CATALOGS)
                 .embedded(animator_sound_editor::CATALOGS)

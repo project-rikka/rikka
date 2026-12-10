@@ -1,7 +1,7 @@
 use std::f32::consts::PI;
 use std::sync::LazyLock;
 
-use rikka_model::glam::{Mat3, Quat, Vec3};
+use rikka_model::glam::{EulerRot, Mat3, Quat, Vec3};
 use rikka_model::mmd::MMD_UNIT_SCALE;
 use rikka_model::{Conversion, CoordinateSystem};
 
@@ -55,6 +55,25 @@ impl MmdPlace {
             position: OUT.point(translation),
             angles: Vec3::new(degrees(pitch), -degrees(yaw), -degrees(roll)),
         }
+    }
+
+    pub fn point(position: Vec3) -> Vec3 {
+        INTO.point(position)
+    }
+
+    pub fn turn(angles: Vec3) -> Quat {
+        let radians = |degrees: f32| degrees.to_radians();
+        let mmd = Quat::from_euler(
+            EulerRot::YXZ,
+            -radians(angles.y),
+            radians(angles.x),
+            -radians(angles.z),
+        );
+        INTO.rotation(mmd).normalize()
+    }
+
+    pub fn local(&self) -> (Vec3, Quat) {
+        (Self::point(self.position), Self::turn(self.angles))
     }
 }
 

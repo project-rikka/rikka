@@ -192,7 +192,7 @@ fn bones(display: &BoneDisplay, take: &Take, shown: &dyn Fn(&str) -> bool) -> Ve
     if display.has_switches() {
         groups.push(Group::keyed(
             GroupKind::Switches,
-            None,
+            Some(Lane::Switches),
             keys::sorted(take.switches.all_keys().map(|key| key.frame)),
         ));
     }

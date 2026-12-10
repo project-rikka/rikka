@@ -164,7 +164,35 @@ fn nodes(animator: &Animator) -> impl View {
     animator_shader_editor::node_editor(shader_desk(animator))
 }
 
-fn timeline(animator: &Animator) -> impl View {
+pub(crate) fn extra(animator: &Animator) -> Option<Element> {
+    match animator.dock().layout() {
+        DockLayout::Tab(DockTab::Nodes) | DockLayout::TimelineBesideNodes => {
+            let tools = animator_shader_editor::header_tools(shader_desk(animator));
+            let mut bar = toolbar()
+                .divided()
+                .gap(Space::TIGHT)
+                .padding(Inset::xy(8.0, 4.0));
+            for group in tools.leading {
+                bar = bar.group(group);
+            }
+            bar = bar.spacer();
+            for group in tools.trailing {
+                bar = bar.group(group);
+            }
+            let mut parts = vec![bar.any()];
+            parts.extend(tools.popup);
+            parts.push(rule().any());
+            parts.push(container(nodes(animator)).grow(1.0).fill_width().any());
+            Some(column_of(parts).fill().any())
+        }
+        DockLayout::Tab(DockTab::Sound) | DockLayout::TimelineOverSound => {
+            Some(sound(animator).any())
+        }
+        DockLayout::Tab(DockTab::Timeline) => None,
+    }
+}
+
+pub(crate) fn timeline(animator: &Animator) -> impl View {
     column! {
             Element::new(Dope::new(
                 animator.timeline(),

@@ -13,19 +13,51 @@ const CENTRE: f32 = 5.0;
 const OUTLINE: f32 = 1.5;
 const HALO: f32 = 1.5;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Handles {
+    All,
+    Rings,
+    Arrows,
+}
+
+impl Handles {
+    fn rings(self) -> bool {
+        matches!(self, Self::All | Self::Rings)
+    }
+
+    fn arrows(self) -> bool {
+        matches!(self, Self::All | Self::Arrows)
+    }
+}
+
 pub(crate) fn paint(ctx: &mut PaintCtx<'_>, frame: &PropFrame, rect: Rect, gizmo: &PropGizmo) {
-    let rig = Rig::new(frame, rect);
-    let lit = gizmo.lit();
+    paint_rig(ctx, &Rig::new(frame, rect), rect, gizmo.lit(), Handles::All);
+}
+
+pub(crate) fn paint_rig(
+    ctx: &mut PaintCtx<'_>,
+    rig: &Rig,
+    rect: Rect,
+    lit: Option<Part>,
+    handles: Handles,
+) {
     let tint = |part: Part, base: Color| match lit == Some(part) {
         true => base,
         false => base.scale_alpha(IDLE),
     };
     ctx.clipped(rect, |ctx| {
         for (axis, base) in AXIS_TINTS.into_iter().enumerate() {
-            polyline(ctx, &rig.lens, rig.ring(axis), tint(Part::Ring(axis), base));
-            let corners = rig.plane_corners(axis);
-            let points = corners.iter().chain(corners.first()).copied();
-            polyline(ctx, &rig.lens, points, tint(Part::Plane(axis), base));
+            if handles.rings() {
+                polyline(ctx, &rig.lens, rig.ring(axis), tint(Part::Ring(axis), base));
+            }
+            if handles.arrows() {
+                let corners = rig.plane_corners(axis);
+                let points = corners.iter().chain(corners.first()).copied();
+                polyline(ctx, &rig.lens, points, tint(Part::Plane(axis), base));
+            }
+        }
+        if !handles.arrows() {
+            return;
         }
         let Some(centre) = rig.lens.project(rig.origin) else {
             return;

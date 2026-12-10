@@ -41,6 +41,18 @@ impl Rig {
         )
     }
 
+    pub(crate) fn with_axes(lens: Lens, origin: Vec3, axes: [Vec3; 3]) -> Self {
+        let (_, _, pixel) = lens.sideways(origin);
+        Self {
+            lens,
+            origin,
+            axes,
+            turn: Quat::IDENTITY,
+            stretch: Vec3::ONE,
+            pixel,
+        }
+    }
+
     pub(crate) fn at(view_projection: Mat4, parent: Mat4, position: Vec3, rect: Rect) -> Self {
         let lens = Lens::new(view_projection, rect);
         let (stretch, turn, _) = parent.to_scale_rotation_translation();
@@ -167,12 +179,15 @@ pub(crate) struct Slide {
 
 impl Slide {
     pub(crate) fn shift(&mut self, rig: &Rig, at: Point) -> Vec3 {
+        rig.local(self.reach(rig, at))
+    }
+
+    pub(crate) fn reach(&mut self, rig: &Rig, at: Point) -> Vec3 {
         let reached = self.follow.advance(&rig.lens, at) - rig.origin;
-        let along = match self.axis {
+        match self.axis {
             Some(axis) => axis * reached.dot(axis),
             None => reached,
-        };
-        rig.local(along)
+        }
     }
 }
 

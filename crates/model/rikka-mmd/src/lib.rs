@@ -3,6 +3,7 @@ pub(crate) mod pmx;
 mod runtime;
 mod text;
 pub(crate) mod vmd;
+mod vpd;
 
 use std::borrow::Cow;
 
@@ -28,6 +29,7 @@ pub use vmd::{
 };
 
 pub use runtime::Puppet;
+pub use vpd::{Vpd, VpdBone, VpdMorph};
 
 pub(crate) const MAGIC: &[u8] = b"PMX ";
 

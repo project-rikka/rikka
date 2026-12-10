@@ -1,4 +1,3 @@
-mod curve;
 mod easy;
 mod liquid;
 mod morphs;
@@ -14,8 +13,10 @@ use rikka_app::prelude::*;
 use rikka_model::mmd::VmdCurve;
 use rikka_widgets::{column, row};
 
+pub use outside::outside_parents;
+
 use crate::{Desk, Pane, wording};
-use curve::CurveEditor;
+use animator_ui::CurveEditor;
 
 pub(crate) const WIDTH: f32 = 340.0;
 const EDITOR: f32 = 240.0;

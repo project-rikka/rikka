@@ -21,12 +21,12 @@ pub use cast::{
     CameraTrack, Cast, EmitterTrack, Figure, FigureId, LoadedFigure, LookTrack, MotionSheet,
     Sheets, Subject, WindTrack, read_model,
 };
-pub use clock::{Clock, SharedClock, frame_of, time_of, with_clock};
+pub use clock::{Clock, SharedClock, Span, frame_of, time_of, with_clock};
 pub use cloth::{AnalysisResult, Cloth, Garment, SaveError, analyze};
 pub use grip::{Grip, grip_muscles, grip_of};
 pub use liquid_cache::LiquidCache;
 pub use mmd_axis::{MmdAxis, MmdPlace};
-pub use mode::Mode;
+pub use mode::{BoneTool, Mode};
 pub use outside::{Poser, carried_world, frame_in, settle};
 pub use physique::{BodyFit, BodyFitError, fit_physique};
 pub use playback::{

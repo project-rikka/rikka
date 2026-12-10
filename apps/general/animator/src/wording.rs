@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::path::Path;
 
+use animator_cast::{Cast, Subject};
 use animator_document::FileKind;
 use animator_fluid::EmitterId;
 use animator_prop::PropKind;
@@ -144,6 +145,56 @@ pub(crate) fn delete(picking: Picking) -> Label {
 
 pub(crate) fn liquid_name(id: EmitterId) -> String {
     tr!("animator.liquid.named", number = id.0 + 1).to_string()
+}
+
+pub(crate) fn subject(cast: &Cast, subject: Subject) -> Label {
+    match subject {
+        Subject::Figure(id) => cast
+            .figure(id)
+            .map_or_else(Label::default, |figure| Label::from(figure.name.as_str())),
+        Subject::Emitter(id) => cast
+            .emitter(id)
+            .map_or_else(Label::default, |emitter| Label::from(emitter.name.as_str())),
+        Subject::Camera => tr!("animator.subject.camera"),
+        Subject::Look => tr!("animator.subject.look"),
+        Subject::Wind => tr!("animator.subject.wind"),
+        Subject::Sound(id) => cast
+            .sound_track(id)
+            .map_or_else(Label::default, |track| Label::from(track.name())),
+        Subject::Stage | Subject::Accessory(_) => {
+            cast.prop(subject).map_or_else(Label::default, |track| {
+                prop_subject(track.prop.kind, &track.prop.name)
+            })
+        }
+    }
+}
+
+pub(crate) fn unused_dropped(count: usize) -> Label {
+    tr!("animator.mmd.notice.unused_dropped", count = count as i64)
+}
+
+pub(crate) fn blinks_added(count: usize) -> Label {
+    tr!("animator.mmd.notice.blinks_added", count = count as i64)
+}
+
+pub(crate) fn pose_unreadable(path: &Path, reason: &str) -> Label {
+    tr!(
+        "animator.mmd.pose.unreadable",
+        file = file_name(path).as_str(),
+        reason = reason
+    )
+}
+
+pub(crate) fn pose_unwritable(path: &Path, reason: &str) -> Label {
+    tr!(
+        "animator.mmd.pose.unwritable",
+        file = file_name(path).as_str(),
+        reason = reason
+    )
+}
+
+pub(crate) fn no_blink() -> Label {
+    tr!("animator.mmd.notice.no_blink")
 }
 
 pub(crate) fn prop_subject(kind: PropKind, name: &str) -> Label {

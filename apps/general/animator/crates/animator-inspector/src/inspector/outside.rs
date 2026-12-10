@@ -13,7 +13,7 @@ const UNSHOWN: &str = "------";
 const POSITION_DECIMALS: usize = 2;
 const ANGLE_DECIMALS: usize = 1;
 
-pub(super) fn outside_parents(desk: Desk<'_>, id: FigureId) -> Option<Element> {
+pub fn outside_parents(desk: Desk<'_>, id: FigureId) -> Option<Element> {
     let figure = desk.cast().figure(id)?;
     let frame = desk.transport().frame();
     let subjects = subjects_of(&figure.skeleton);
