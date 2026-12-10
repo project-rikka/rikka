@@ -2,16 +2,16 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
 <!--
-  One action for the whole of a change. Changing a NixOS setting is not one command: it
-  is write the generated modules, run a rebuild that takes minutes, and — where the
-  rebuild fails — write them back. `auth_admin_keep` is what makes one answer stand for
-  all of it, so nobody is asked again at the end of a rebuild they walked away from.
+  One action for the whole of a change. Changing a NixOS setting takes several steps:
+  write the generated modules, run a rebuild that takes minutes, and write them back if
+  the rebuild fails. `auth_admin_keep` lets one answer cover all of it, so nobody is asked
+  again at the end of a rebuild they walked away from.
 
   There is deliberately no `org.freedesktop.policykit.exec.path` annotation. polkit
   executes nothing here: rikka-nixctl is a system service the bus starts, and it asks
-  `CheckAuthorization` about the connection that called it. That is what this looks like
-  on a machine with no setuid program anywhere: NixOS builds the pkexec wrapper only
-  where it is asked to, and this asks nowhere.
+  `CheckAuthorization` about the connection that called it. That suits a machine with no
+  setuid program anywhere: NixOS builds the pkexec wrapper only where asked, and nothing
+  here asks.
 -->
 <policyconfig>
   <vendor>Rikka</vendor>

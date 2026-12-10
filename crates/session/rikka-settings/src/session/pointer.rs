@@ -81,7 +81,7 @@ pub fn schema() -> Schema {
         .summary("How the session's pointers behave, and what its cursor looks like")
         .key(
             Key::bool(MOUSE_ENABLED, ENABLED_DEFAULT)
-                .summary("Whether a mouse or trackball reports at all"),
+                .summary("Whether a mouse or trackball is used at all"),
         )
         .key(
             Key::float(MOUSE_SPEED, SPEED_DEFAULT)
@@ -131,7 +131,7 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::string(TOUCHPAD_USED, TOUCHPAD_USED_DEFAULT)
-                .summary("When the touchpad reports: always, never, or only with no mouse plugged in")
+                .summary("When the touchpad is used: always, never, or only with no mouse plugged in")
                 .choices(TOUCHPAD_USES),
         )
         .key(

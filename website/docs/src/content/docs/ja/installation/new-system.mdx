@@ -20,7 +20,7 @@ RikkaOS は Rikka を組み込んだ NixOS で、専用の USB イメージか�
    ```
 
 2. 4 GB 以上の USB メモリにイメージを書き込みます。USB メモリの内容はすべて
-   消去されます。Linux では `/dev/sdX` を USB メモリ (`lsblk` で確認) に置き換えます。
+   消去されます。Linux では `/dev/sdX` を USB メモリ（`lsblk` で確認）に置き換えます。
 
    ```sh
    sudo dd if=rikkaos-<バージョン>-x86_64.iso of=/dev/sdX bs=4M conv=fsync status=progress
@@ -29,11 +29,11 @@ RikkaOS は Rikka を組み込んだ NixOS で、専用の USB イメージか�
    Windows や macOS では [Fedora Media Writer](https://fedoraproject.org/workstation/download)
    か、DD モードの [Rufus](https://rufus.ie/) を使います。
 
-3. コンピュータを UEFI モードで USB メモリから起動します。ファームウェアの起動メニューは、
+3. コンピューターを UEFI モードで USB メモリから起動します。ファームウェアの起動メニューは、
    たいてい F12、F11、F8、Esc のどれかで開きます。**RikkaOS Installer** を選びます。
 
 4. インストーラーの案内に従います。言語、ネットワーク、キーボードとタイムゾーン、
-   インストール先 (ディスクを消去、Windows の横の空き領域を使う、手動で分割)、
+   インストール先（ディスクを消去、Windows の横の空き領域を使う、手動で分割）、
    アカウント、アプリ、ドライバを順に選びます。**インストール** を確定するまで、
    どのディスクにも何も書き込まれません。
 
@@ -45,7 +45,7 @@ RikkaOS は Rikka を組み込んだ NixOS で、専用の USB イメージか�
 ないものは、インストール中にダウンロードします。
 
 :::note
-USB メモリは UEFI で起動するコンピュータでのみ起動します。グラフィックスが Vulkan 1.3 に
+USB メモリは UEFI で起動するコンピューターでのみ起動します。グラフィックスが Vulkan 1.3 に
 対応していない、仮想マシンであるなどの理由で Rikka のデスクトップを動かせない場合は、
 インストーラーの代わりにテキスト画面で理由を表示します。
 [動作要件](/ja/requirements/)も確認してください。

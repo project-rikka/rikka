@@ -59,7 +59,7 @@ public final class ServerVersion {
 			return;
 		}
 		current = version;
-		RikkaClient.LOGGER.info("Server version {} -> {}", previous.getName(), version.getName());
+		RikkaClient.LOGGER.info("server version {} -> {}", previous.getName(), version.getName());
 		Minecraft.getInstance().execute(() -> RikkaClient.events().post(new ServerVersionEvent(previous, version)));
 	}
 }

@@ -45,7 +45,7 @@ pub(crate) fn form(draft: &Draft, checked: &Result<Server, Fault>) -> impl View 
                     FOLDER,
                     labelled(
                         tr!("chat.servers.folder"),
-                        entry(draft.folder(), tr!("chat.servers.folder-hint"))
+                        field(draft.folder())
                             .trailing(glyph(MaterialSymbol::FOLDER_OPEN).on_press(Servers::browse)),
                     ),
                 );
@@ -104,8 +104,11 @@ fn labelled(label: Label, control: impl View) -> Flex {
 }
 
 fn entry(document: &TextDocument, hint: Label) -> TextField {
+    field(document).placeholder(hint)
+}
+
+fn field(document: &TextDocument) -> TextField {
     text_field(document)
-        .placeholder(hint)
         .control_size(ControlSize::Small)
         .on_change(Servers::edited)
         .on_submit(Servers::keep)

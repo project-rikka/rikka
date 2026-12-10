@@ -18,9 +18,9 @@ Every entry whose `offer` is not `required` is optional.
 
 Choose one of these ways for each app:
 
-- **In the Packages app**, under **Rikka apps**. It writes your choices to
+- In the **Packages** app, under **Rikka apps**. It writes your choices to
   `rikka/apps.nix` and rebuilds.
-- **In your own configuration**, for example:
+- In your own configuration, for example:
 
   ```nix title="configuration.nix"
   rikka.apps.music.enable = true;

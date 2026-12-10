@@ -219,7 +219,7 @@ pub fn schema() -> Schema {
         .summary("What the desktop looks like")
         .key(Key::string(THEME, UNSET).summary("The theme's slug, or nothing for the built-in one"))
         .key(Key::string(WALLPAPER, UNSET).summary(
-            "The name of a wallpaper of the session's library, or nothing for the theme wallpaper",
+            "The name of a wallpaper in the session's library, or nothing for the theme wallpaper",
         ))
         .key(
             Key::bool(TASKBAR, TASKBAR_DEFAULT)
@@ -245,12 +245,12 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::string(MATERIAL_STYLE, MATERIAL_STYLE_DEFAULT)
-                .summary("Which Material You scheme a dynamic theme is spread into"),
+                .summary("The Material You scheme a dynamic theme uses"),
         )
         .key(
             Key::float(MATERIAL_CONTRAST, MATERIAL_CONTRAST_DEFAULT)
                 .range(-1.0..=1.0)
-                .summary("How far a dynamic theme is pushed from the specified contrast"),
+                .summary("Contrast of a dynamic theme: -1 lowest, 0 standard, 1 highest"),
         )
         .key(
             Key::string(ICON_THEME, ICON_THEME_DEFAULT)
@@ -264,7 +264,7 @@ pub fn schema() -> Schema {
         .key(
             Key::float(OPACITY, OPACITY_DEFAULT)
                 .range(0.0..=1.0)
-                .summary("How much of what is behind a surface stays behind it"),
+                .summary("Opacity of a surface's background, from 0 to 1"),
         )
         .key(
             Key::bool(BLUR, BLUR_DEFAULT)

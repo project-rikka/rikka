@@ -33,7 +33,7 @@ const STOPPED: &str = "the run was stopped while this call was running";
 const NEVER_RUN: &str = "the run was stopped before this call was made";
 
 const CARRY_ON: &str = "That answer was cut short by the output limit. Carry straight on from \
-     where it stopped — no apology, no recap — and take what is left in smaller pieces.";
+     where it stopped, without apology or recap, and take what is left in smaller pieces.";
 
 pub(crate) struct Inner {
     pub(crate) model: Model,

@@ -1,6 +1,6 @@
 ---
 title: グラフィックドライバ
-description: Rikka のために Intel、AMD、NVIDIA のグラフィックスを設定します。
+description: Intel、AMD、NVIDIA の GPU を Rikka 向けに設定します。
 ---
 
 ## Intel と AMD
@@ -22,4 +22,4 @@ hardware.nvidia = {
 nixpkgs.config.allowUnfree = true;
 ```
 
-Turing 世代 (GTX 16xx / RTX 20xx) 以降の NVIDIA カードに対応しています。
+Turing 世代（GTX 16xx / RTX 20xx）以降の NVIDIA カードに対応しています。

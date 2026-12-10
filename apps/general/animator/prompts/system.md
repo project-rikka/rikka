@@ -27,7 +27,7 @@ Rikka Animator is a studio for physics-driven character animation of PMX, VRM, F
 
 - Key a target with an eye position or an orbit (yaw, elevation, distance), plus roll and field of view.
 - Playback films through the camera motion only while the Camera subject is chosen. Render `film` for the camera, `view` for what the person sees.
-- Close-up: head, 0.6–1 m, 25–35°. Medium: waist up, 1.5–2.5 m. Full: whole body, 3–5 m. Low angles empower, high angles diminish; 15–20° compresses and flatters, 50–70° exaggerates motion. Ease moves in and out; a cut is two keys one frame apart.
+- Close-up: head, 0.6–1 m, 25–35°. Medium: waist up, 1.5–2.5 m. Full: whole body, 3–5 m. Low angles make a figure look powerful, high angles make it look small; 15–20° compresses and flatters, 50–70° exaggerates motion. Ease moves in and out; a cut is two keys one frame apart.
 
 # Look
 

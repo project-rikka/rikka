@@ -32,8 +32,8 @@ Rikka デスクトップをインストールして有効にします。
 
 ## `rikka.autologin.kiosk`
 
-デスクトップの代わりに、シンプルなセッション (壁紙とワークスペース 1 つだけで、
-タスクバーやロック画面はありません) でこのプログラムだけを引数付きで起動します。
+デスクトップの代わりに、シンプルなセッション（壁紙とワークスペース 1 つだけで、
+タスクバーやロック画面はありません）でこのプログラムだけを引数付きで起動します。
 プログラムが終了するとセッションも終わります。`rikka.autologin.user` が必要です。
 RikkaOS の USB イメージはこの方法でインストーラーを動かしています。
 
@@ -50,12 +50,12 @@ RikkaOS と Rikka の絵を表示する fastfetch をインストールします
 - **既定値:** `true`
 - **例:** `false`
 
-このモジュールはシステムの名前を RikkaOS にします (`/etc/os-release` と起動メニューの
-`system.nixos.distroName` と `distroId`)。変えるにはそれらのオプションを設定します。
+このモジュールはシステムの名前を RikkaOS にします（`/etc/os-release` と起動メニューの
+`system.nixos.distroName` と `distroId`）。変えるにはそれらのオプションを設定します。
 
 ## `rikka.configuration.flake`
 
-このシステムをビルドする flake。Rikka の設定アプリ、Packages アプリ、システムの更新は
+このシステムをビルドする flake。Rikka の「設定」アプリ、「パッケージ」アプリ、システムの更新は
 `rikka.configuration.modules` 内のモジュールを編集し、この flake を root 権限で
 リビルドします。`null` にするとこれらの機能を無効にします。
 

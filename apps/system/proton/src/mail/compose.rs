@@ -305,7 +305,6 @@ fn fields(compose: &Compose, named: Vec<Label>) -> impl View {
         row! {
             text(tr!("proton.mail.subject")).caption().muted().width(56.0);
             text_field(&compose.subject)
-                .placeholder(tr!("proton.mail.subject-hint"))
                 .control_size(ControlSize::Small)
                 .grow(1.0);
         }

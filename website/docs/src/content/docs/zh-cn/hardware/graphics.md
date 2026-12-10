@@ -5,8 +5,8 @@ description: 为 Rikka 配置 Intel、AMD 和 NVIDIA 显卡。
 
 ## Intel 和 AMD
 
-使用 NixOS 的默认设置即可开箱即用。Rikka 会自动启用 `hardware.graphics.enable`，并使用自带的
-Mesa 进行绘制，请参阅[选择 nixpkgs](/zh-cn/configuration/nixpkgs/)。
+这些显卡在 NixOS 默认设置下即可直接使用。Rikka 会自动启用 `hardware.graphics.enable`，并用自带的
+Mesa 绘制，请参阅[选择 nixpkgs](/zh-cn/configuration/nixpkgs/)。
 
 ## NVIDIA
 

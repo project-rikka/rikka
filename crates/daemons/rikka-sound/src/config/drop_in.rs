@@ -4,9 +4,8 @@ use crate::error::{Error, Result};
 
 const FILE: &str = "99-rikka.conf";
 
-pub(crate) const PREAMBLE: &str = "# Written by the Rikka settings. Anything else in here is lost the\n\
-     # next time they are changed -- put your own settings in another file\n\
-     # of this directory instead.\n";
+pub(crate) const PREAMBLE: &str = "# Written by the Rikka settings, which replace this file whenever they\n\
+     # change. Put your own settings in another file in this directory.\n";
 
 #[derive(Debug)]
 pub(crate) struct DropIn {

@@ -329,7 +329,7 @@
         {
           "name": "wallpaper",
           "default": "",
-          "summary": "The name of a wallpaper of the session's library, or nothing for the theme wallpaper"
+          "summary": "The name of a wallpaper in the session's library, or nothing for the theme wallpaper"
         },
         {
           "name": "taskbar",
@@ -365,12 +365,12 @@
         {
           "name": "material-style",
           "default": "tonal-spot",
-          "summary": "Which Material You scheme a dynamic theme is spread into"
+          "summary": "The Material You scheme a dynamic theme uses"
         },
         {
           "name": "material-contrast",
           "default": 0.0,
-          "summary": "How far a dynamic theme is pushed from the specified contrast",
+          "summary": "Contrast of a dynamic theme: -1 lowest, 0 standard, 1 highest",
           "constraint": {
             "range": {
               "min": -1.0,
@@ -398,7 +398,7 @@
         {
           "name": "opacity",
           "default": 1.0,
-          "summary": "How much of what is behind a surface stays behind it",
+          "summary": "Opacity of a surface's background, from 0 to 1",
           "constraint": {
             "range": {
               "min": 0.0,
@@ -822,7 +822,7 @@
     },
     {
       "domain": "rikka.capture",
-      "summary": "What the desktop does with a picture of the screen, and with a recording of it",
+      "summary": "How the desktop saves screenshots and screen recordings",
       "keys": [
         {
           "name": "picture-format",
@@ -840,7 +840,7 @@
         {
           "name": "picture-quality",
           "default": 92,
-          "summary": "How good a screenshot looks where the format is a lossy one",
+          "summary": "How good a screenshot looks in a lossy format",
           "constraint": {
             "range": {
               "min": 1,
@@ -895,7 +895,7 @@
         {
           "name": "video-encoder",
           "default": "auto",
-          "summary": "Which encoder does it; automatic is the GPU's own where there is one",
+          "summary": "The encoder; automatic uses the GPU's own where there is one",
           "constraint": {
             "choices": [
               "auto",
@@ -911,7 +911,7 @@
         {
           "name": "video-quality",
           "default": 70,
-          "summary": "How good a recording looks — a constant quality, so a still screen costs almost nothing",
+          "summary": "How good a recording looks; the quality is constant, so a still screen costs almost nothing",
           "constraint": {
             "range": {
               "min": 1,
@@ -946,7 +946,7 @@
         {
           "name": "video-audio",
           "default": "none",
-          "summary": "What a recording records the sound of",
+          "summary": "Which sound a recording captures",
           "constraint": {
             "choices": [
               "none",
@@ -958,7 +958,7 @@
         {
           "name": "video-audio-device",
           "default": "",
-          "summary": "The capture device to record the sound of; empty for the usual one"
+          "summary": "The device to record sound from; empty for the default one"
         },
         {
           "name": "video-cursor",
@@ -1428,7 +1428,7 @@
     },
     {
       "domain": "rikka.emoji",
-      "summary": "How the desktop's emoji picker puts an emoji where it is wanted",
+      "summary": "How the desktop's emoji picker inserts an emoji",
       "keys": [
         {
           "name": "type",
@@ -1438,7 +1438,7 @@
         {
           "name": "skin-tone",
           "default": "plain",
-          "summary": "The skin tone the emoji that have one are shown and inserted with",
+          "summary": "The skin tone used to show and insert emoji that have one",
           "constraint": {
             "choices": [
               "plain",
@@ -1532,12 +1532,12 @@
         {
           "name": "keyboard-model",
           "default": "pc105",
-          "summary": "The xkb model the keyboard is"
+          "summary": "The keyboard's xkb model"
         },
         {
           "name": "keyboard-options",
           "default": "",
-          "summary": "xkb options, comma separated — `caps:escape` and the like"
+          "summary": "Comma-separated xkb options, such as `caps:escape`"
         },
         {
           "name": "screen-keyboard-in-tablet-mode",
@@ -1558,7 +1558,7 @@
         {
           "name": "stop-desktop",
           "default": "Ctrl+Alt+R",
-          "summary": "Stops the desktop — the wallpaper, the taskbar and the launcher — and leaves every window where it is"
+          "summary": "Stops the desktop (the wallpaper, taskbar and launcher) and leaves every window where it is"
         },
         {
           "name": "spawn-terminal",
@@ -1573,12 +1573,12 @@
         {
           "name": "toggle-fullscreen",
           "default": "Super+F",
-          "summary": "Puts the focused window full screen, or takes it back"
+          "summary": "Makes the focused window full screen, or restores it"
         },
         {
           "name": "toggle-maximize",
           "default": "Super+M",
-          "summary": "Maximizes the focused window, or takes it back"
+          "summary": "Maximizes the focused window, or restores it"
         },
         {
           "name": "toggle-floating",
@@ -1638,22 +1638,22 @@
         {
           "name": "resize-wider",
           "default": "Super+Shift+Right",
-          "summary": "Makes the focused tile or column wider, again and again while held"
+          "summary": "Makes the focused tile or column wider, repeating while held"
         },
         {
           "name": "resize-narrower",
           "default": "Super+Shift+Left",
-          "summary": "Makes the focused tile or column narrower, again and again while held"
+          "summary": "Makes the focused tile or column narrower, repeating while held"
         },
         {
           "name": "resize-taller",
           "default": "Super+Shift+Down",
-          "summary": "Makes the focused tile taller, again and again while held"
+          "summary": "Makes the focused tile taller, repeating while held"
         },
         {
           "name": "resize-shorter",
           "default": "Super+Shift+Up",
-          "summary": "Makes the focused tile shorter, again and again while held"
+          "summary": "Makes the focused tile shorter, repeating while held"
         },
         {
           "name": "toggle-split",
@@ -1668,22 +1668,22 @@
         {
           "name": "preselect-left",
           "default": "Super+Alt+Left",
-          "summary": "Opens the next window to the left of the focused tile; pressed again, forgets it"
+          "summary": "Opens the next window to the left of the focused tile; press again to cancel"
         },
         {
           "name": "preselect-right",
           "default": "Super+Alt+Right",
-          "summary": "Opens the next window to the right of the focused tile; pressed again, forgets it"
+          "summary": "Opens the next window to the right of the focused tile; press again to cancel"
         },
         {
           "name": "preselect-up",
           "default": "Super+Alt+Up",
-          "summary": "Opens the next window above the focused tile; pressed again, forgets it"
+          "summary": "Opens the next window above the focused tile; press again to cancel"
         },
         {
           "name": "preselect-down",
           "default": "Super+Alt+Down",
-          "summary": "Opens the next window below the focused tile; pressed again, forgets it"
+          "summary": "Opens the next window below the focused tile; press again to cancel"
         },
         {
           "name": "move-to-root",
@@ -1713,32 +1713,32 @@
         {
           "name": "toggle-overview",
           "default": "Super+Tab",
-          "summary": "Shows every window and workspace at once, or takes it back"
+          "summary": "Shows or hides every window and workspace at once"
         },
         {
           "name": "edit-desk",
           "default": "Super+W",
-          "summary": "Shows the desktop's widgets and wallpapers to arrange, or takes them back"
+          "summary": "Shows or hides the editor for the desktop's widgets and wallpapers"
         },
         {
           "name": "toggle-launcher",
           "default": "Super+P",
-          "summary": "Shows the desktop's launcher, or takes it back"
+          "summary": "Shows or hides the launcher"
         },
         {
           "name": "toggle-keyboard",
           "default": "Super+K",
-          "summary": "Shows the desktop's on-screen keyboard, or takes it back"
+          "summary": "Shows or hides the on-screen keyboard"
         },
         {
           "name": "clipboard-history",
           "default": "Super+V",
-          "summary": "Shows what has been on the clipboard, to put one of them back"
+          "summary": "Shows the clipboard history to paste an earlier copy"
         },
         {
           "name": "emoji-picker",
           "default": "Super+.",
-          "summary": "Shows the desktop's emoji picker, to put one where the typing is"
+          "summary": "Shows the emoji picker to type an emoji at the caret"
         },
         {
           "name": "screenshot-screen",
@@ -1763,17 +1763,17 @@
         {
           "name": "save-replay",
           "default": "Super+Alt+G",
-          "summary": "Saves what the instant replay kept of what is in front: the focused window or the display it is on"
+          "summary": "Saves the instant replay of what is in front: the focused window or the display it is on"
         },
         {
           "name": "choose-replay",
           "default": "Super+G",
-          "summary": "Shows what the instant replay kept, to cut a part of it and save it"
+          "summary": "Shows what the instant replay kept, to cut and save a part"
         },
         {
           "name": "toggle-translate",
           "default": "Super+T",
-          "summary": "Shows the desktop's translation window, or takes it back"
+          "summary": "Shows or hides the translation window"
         },
         {
           "name": "translate-region",
@@ -1853,12 +1853,12 @@
         {
           "name": "seek-forward",
           "default": "FastForward",
-          "summary": "Skips ahead in what the media player in use is playing"
+          "summary": "Seeks forward in the media player in use"
         },
         {
           "name": "seek-backward",
           "default": "Rewind",
-          "summary": "Skips back in what the media player in use is playing"
+          "summary": "Seeks back in the media player in use"
         },
         {
           "name": "raise-brightness",
@@ -1999,7 +1999,7 @@
     },
     {
       "domain": "rikka.language",
-      "summary": "What language the desktop speaks",
+      "summary": "The desktop's display language",
       "keys": [
         {
           "name": "language",
@@ -2319,7 +2319,7 @@
         {
           "name": "location",
           "default": "",
-          "summary": "Where the sun was last seen setting from (`latitude,longitude`)",
+          "summary": "The last known location, for sunset and sunrise times (`latitude,longitude`)",
           "role": "state"
         }
       ]
@@ -2353,7 +2353,7 @@
     },
     {
       "domain": "rikka.notifications",
-      "summary": "What the desktop does with what applications tell it",
+      "summary": "How the desktop shows notifications",
       "keys": [
         {
           "name": "do-not-disturb",
@@ -2363,7 +2363,7 @@
         {
           "name": "timeout",
           "default": 5,
-          "summary": "Seconds a notification stands for when the application named no time",
+          "summary": "Seconds a notification stays when the application sets no timeout",
           "constraint": {
             "range": {
               "min": 1,
@@ -2391,7 +2391,7 @@
         {
           "name": "mouse-enabled",
           "default": true,
-          "summary": "Whether a mouse or trackball reports at all"
+          "summary": "Whether a mouse or trackball is used at all"
         },
         {
           "name": "mouse-speed",
@@ -2487,7 +2487,7 @@
         {
           "name": "touchpad-used",
           "default": "always",
-          "summary": "When the touchpad reports: always, never, or only with no mouse plugged in",
+          "summary": "When the touchpad is used: always, never, or only with no mouse plugged in",
           "constraint": {
             "choices": [
               "always",
@@ -2784,7 +2784,7 @@
         {
           "name": "apps",
           "default": [],
-          "summary": "The application ids whose windows are kept when only chosen applications are"
+          "summary": "The application ids whose windows are kept when the subject is `apps`"
         },
         {
           "name": "length",
@@ -2822,7 +2822,7 @@
         {
           "name": "quality",
           "default": 70,
-          "summary": "How good the replay looks — a constant quality",
+          "summary": "How good the replay looks, at a constant quality",
           "constraint": {
             "range": {
               "min": 1,
@@ -3329,7 +3329,7 @@
         {
           "name": "distance-unit",
           "default": "auto",
-          "summary": "How far one can see is given",
+          "summary": "How visibility is given",
           "constraint": {
             "choices": [
               "auto",

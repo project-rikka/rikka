@@ -13,9 +13,9 @@ GPU では Rikka は自前の Mesa で描画し、システム側のものを使
 
 <Tabs>
   <TabItem label="NixOS unstable">
-    Rikka の nixpkgs に追従します。システムも Rikka のビルドに使われたものとまったく
-    同じライブラリを使うようになり、Mesa を 1 つで共有し、無駄な再ビルドなしに
-    両方が同時に更新されます。
+    Rikka の nixpkgs に追従します。システムも Rikka のビルドに使ったものと同じ
+    ライブラリを使うので、Mesa は 1 つで済み、余計な再ビルドなしに両方が一緒に
+    更新されます。
 
     ```nix title="flake.nix" {3}
     inputs = {
@@ -26,8 +26,8 @@ GPU では Rikka は自前の Mesa で描画し、システム側のものを使
 
   </TabItem>
   <TabItem label="安定版">
-    独自の nixpkgs をそのまま使います。Rikka は自前のライブラリと Mesa を使い続け、
-    システムのほかの部分には指定したリリースのグラフィックドライバが使われます。
+    自分の nixpkgs をそのまま使います。Rikka は自前のライブラリと Mesa を使い続け、
+    システムのほかの部分はそのリリースのグラフィックドライバを使います。
 
     ```nix title="flake.nix" {2}
     inputs = {
@@ -40,6 +40,6 @@ GPU では Rikka は自前の Mesa で描画し、システム側のものを使
 </Tabs>
 
 :::danger[Rikka をシステムの nixpkgs に追従させない]
-`rikka.inputs.nixpkgs.follows = "nixpkgs";` は絶対に設定しません。Rikka のビルド済み
+`rikka.inputs.nixpkgs.follows = "nixpkgs";` は設定しないでください。Rikka のビルド済み
 バイナリが別のライブラリにリンクし直され、動作しなくなる恐れがあります。
 :::

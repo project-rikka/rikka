@@ -73,7 +73,7 @@ public final class RenderableGlyphs {
 		for (Map.Entry<String, Tag> entry : tag) {
 			ProtocolVersion version = ProtocolVersion.getClosest(entry.getKey());
 			if (version == null) {
-				RikkaClient.LOGGER.warn("Unknown protocol version {} in {}", entry.getKey(), RESOURCE);
+				RikkaClient.LOGGER.warn("unknown protocol version {} in {}", entry.getKey(), RESOURCE);
 				continue;
 			}
 

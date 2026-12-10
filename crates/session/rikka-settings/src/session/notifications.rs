@@ -19,13 +19,13 @@ pub const VISIBLES: RangeInclusive<i64> = 1..=6;
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("What the desktop does with what applications tell it")
+        .summary("How the desktop shows notifications")
         .key(Key::bool(DO_NOT_DISTURB, DO_NOT_DISTURB_DEFAULT).summary(
             "Whether notifications are kept off the screen; urgent ones come through anyway",
         ))
         .key(
             Key::int(TIMEOUT, TIMEOUT_DEFAULT)
-                .summary("Seconds a notification stands for when the application named no time")
+                .summary("Seconds a notification stays when the application sets no timeout")
                 .range(TIMEOUTS),
         )
         .key(

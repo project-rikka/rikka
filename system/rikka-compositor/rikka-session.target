@@ -1,18 +1,17 @@
-# This session, as `systemd --user` knows it.
+# This session as `systemd --user` sees it.
 #
-# `graphical-session.target` refuses to be started by hand: what a desktop is meant to
-# bring is a target of its own bound to it, which is this one. Until something does,
-# nothing keyed to a graphical session runs -- the desktop portal is
-# `Requisite=graphical-session.target` and fails outright, and `xdg-user-dirs.service`
-# wants `graphical-session-pre.target`, which is where a person's Downloads folder
-# comes from.
+# `graphical-session.target` cannot be started by hand; a desktop brings its own target
+# bound to it, and this is that target. Until one runs, nothing tied to a graphical
+# session starts: the desktop portal is `Requisite=graphical-session.target` and fails
+# outright, and `xdg-user-dirs.service`, which creates the person's Downloads folder,
+# wants `graphical-session-pre.target`.
 #
-# rikka-compositor starts this where it publishes the session's environment, and on the
-# way out starts rikka-session-shutdown.target, which is what ends it -- stopping this
-# one would not, and that file says why. What is `PartOf=graphical-session.target` --
-# the portal and its backends, most of all -- then comes down with the session that
-# started it rather than outliving it and answering the next one about a screen that is
-# gone.
+# rikka-compositor starts this target when it publishes the session's environment. On the
+# way out it starts rikka-session-shutdown.target, which ends the session; stopping this
+# target would not, and that file explains why. Units that are
+# `PartOf=graphical-session.target`, chiefly the portal and its backends, then stop with
+# the session that started them instead of outliving it and answering the next session
+# about a screen that is gone.
 
 [Unit]
 Description=Rikka session

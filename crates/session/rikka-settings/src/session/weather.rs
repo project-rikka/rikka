@@ -82,7 +82,7 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::string(DISTANCE_UNIT, AUTOMATIC)
-                .summary("How far one can see is given")
+                .summary("How visibility is given")
                 .choices(DISTANCE_UNITS),
         )
 }

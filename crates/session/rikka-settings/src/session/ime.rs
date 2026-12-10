@@ -44,10 +44,10 @@ pub fn schema() -> Schema {
             Key::list(SOURCES, default_sources())
                 .summary("The keyboard layouts the seat types in, and their input methods"),
         )
-        .key(Key::string(MODEL, MODEL_DEFAULT).summary("The xkb model the keyboard is"))
+        .key(Key::string(MODEL, MODEL_DEFAULT).summary("The keyboard's xkb model"))
         .key(
             Key::string(OPTIONS, UNSET)
-                .summary("xkb options, comma separated — `caps:escape` and the like"),
+                .summary("Comma-separated xkb options, such as `caps:escape`"),
         )
         .key(
             Key::bool(

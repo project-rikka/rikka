@@ -1,7 +1,6 @@
-# The file chooser backend, as a unit rather than as something the bus starts and
-# forgets. The same sentence as `system/rikka-cast/rikka-portal-cast.service.in`: a
-# backend the session cannot stop is one the next session inherits, drawing its dialog
-# on a screen that is no longer there.
+# The file chooser backend runs as a unit so the session can stop it, like
+# `system/rikka-cast/rikka-portal-cast.service.in`. A backend the session cannot
+# stop is inherited by the next one and draws its dialog on a screen that is gone.
 
 [Unit]
 Description=Portal service (Rikka file chooser)

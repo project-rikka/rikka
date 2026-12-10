@@ -294,5 +294,5 @@ when a frame is lost.
 | 2 | `decoding_us`, the client's recent average time to decode and show one frame, saturating at 65535 (0 while unknown) |
 
 Consecutive feedbacks cover consecutive ranges. A lost frame is reported in three
-consecutive feedbacks. The server ignores frame reports about another stream than the
+consecutive feedbacks. The server ignores frame reports about any stream other than the
 one it sends.

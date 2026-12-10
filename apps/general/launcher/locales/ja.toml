@@ -48,7 +48,7 @@ subtitle = "Minecraft {minecraft} · Fabric Loader {loader}"
 new = "新しいインスタンス"
 new-body = "インスタンスごとに Mod、リソースパック、ワールド、設定が分かれます。"
 name = "インスタンス名"
-empty = "インスタンスを作成して遊び始めましょう。"
+empty = "インスタンスを作成するとプレイできます。"
 delete-running = "このインスタンスを削除する前にゲームを停止してください。"
 
 [launcher.instance]
@@ -70,7 +70,7 @@ options = "オプション"
 preparing = "準備中…"
 playing = "プレイ中"
 failed = "ゲームを起動できませんでした: {reason}"
-crashed = "ゲームが終了コード {code} で停止しました。ログタブで詳細を確認できます。"
+crashed = "ゲームが終了コード {code} で停止しました。ログは「ログ」タブにあります。"
 migrated = "{count} 件のコンテンツは新しい Minecraft に対応するバージョンがないため無効にしました。"
 
 [launcher.run.stage]

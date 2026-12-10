@@ -1,7 +1,7 @@
-# avutil manifest - libavutil 60.25.100 (FFmpeg 8)
-# No bitfields encountered in any transcribed struct. No blockers.
-# AVChannelCustom, AVBuffer, AVBufferPool, AVClass, AVDictionary
-# left opaque per instructions (only ever referenced through pointers).
+# avutil manifest: libavutil 60.25.100 (FFmpeg 8)
+# No transcribed struct has bitfields.
+# AVChannelCustom, AVBuffer, AVBufferPool, AVClass, AVDictionary are opaque
+# (only ever referenced through pointers).
 
 SIZEOF avutil AVRational
 OFFSET avutil AVRational num

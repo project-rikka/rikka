@@ -37,7 +37,7 @@ models = "モデル"
 motions = "モーション"
 cameras = "カメラ"
 stages = "ステージ"
-accessories = "アクセサリー"
+accessories = "アクセサリ"
 music = "音楽"
 
 [animator.library.size]

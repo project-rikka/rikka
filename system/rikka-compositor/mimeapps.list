@@ -96,8 +96,8 @@ application/xhtml+xml=rikka-browser.desktop
 x-scheme-handler/http=rikka-browser.desktop
 x-scheme-handler/https=rikka-browser.desktop
 
-# Everything an application can open, whether or not it is what opens it by
-# default -- what a person is offered under "open with".
+# Everything an application can open, by default or not: what a person is
+# offered under "open with".
 [Added Associations]
 text/html=rikka-browser.desktop;rikka-viewer.desktop;
 application/xhtml+xml=rikka-browser.desktop

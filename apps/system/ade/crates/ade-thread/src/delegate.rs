@@ -150,7 +150,7 @@ fn dispatch_report(report: &DispatchReport) -> String {
         }
         out.write_str(
             "\n</agents_running>\nEach report arrives as a notice when that agent finishes. Carry on \
-             with your own work, or finish your turn — you will be brought back.",
+             with your own work, or finish your turn; you will be brought back.",
         )
     })
     .to_string()

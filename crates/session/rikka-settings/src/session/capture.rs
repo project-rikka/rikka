@@ -56,7 +56,7 @@ pub const AV1: &str = "av1";
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("What the desktop does with a picture of the screen, and with a recording of it")
+        .summary("How the desktop saves screenshots and screen recordings")
         .key(
             Key::string(PICTURE_FORMAT, PICTURE_FORMAT_DEFAULT)
                 .summary("What a screenshot is written as")
@@ -64,7 +64,7 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::int(PICTURE_QUALITY, PICTURE_QUALITY_DEFAULT)
-                .summary("How good a screenshot looks where the format is a lossy one")
+                .summary("How good a screenshot looks in a lossy format")
                 .range(QUALITY),
         )
         .key(
@@ -94,12 +94,12 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::string(VIDEO_ENCODER, VIDEO_ENCODER_DEFAULT)
-                .summary("Which encoder does it; automatic is the GPU's own where there is one")
+                .summary("The encoder; automatic uses the GPU's own where there is one")
                 .choices(ENCODERS),
         )
         .key(
             Key::int(VIDEO_QUALITY, VIDEO_QUALITY_DEFAULT)
-                .summary("How good a recording looks — a constant quality, so a still screen costs almost nothing")
+                .summary("How good a recording looks; the quality is constant, so a still screen costs almost nothing")
                 .range(QUALITY),
         )
         .key(
@@ -114,12 +114,12 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::string(VIDEO_AUDIO, VIDEO_AUDIO_DEFAULT)
-                .summary("What a recording records the sound of")
+                .summary("Which sound a recording captures")
                 .choices(AUDIO),
         )
         .key(
             Key::string(VIDEO_AUDIO_DEVICE, UNSET)
-                .summary("The capture device to record the sound of; empty for the usual one"),
+                .summary("The device to record sound from; empty for the default one"),
         )
         .key(
             Key::bool(VIDEO_CURSOR, VIDEO_CURSOR_DEFAULT)

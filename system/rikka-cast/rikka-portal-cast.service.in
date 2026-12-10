@@ -1,10 +1,9 @@
-# The screen cast backend, as a unit rather than as something the bus starts and forgets.
+# The screen cast backend runs as a unit so that it can be stopped with the session.
 #
-# A portal backend that outlives the session it answered for is one that answers the
-# next session out of a Wayland connection to a compositor that is gone. `PartOf=` is
-# what stops it with the session; the bus reaches it through this unit rather than
-# directly because of the `SystemdService=` line in its D-Bus service file, which is
-# what puts a name the bus activates under something that can be stopped at all.
+# A portal backend that outlived its session would answer the next one through a Wayland
+# connection to a compositor that is gone. `PartOf=` stops it with the session. The bus
+# starts it through this unit, not directly, because of the `SystemdService=` line in its
+# D-Bus service file; that line puts a bus-activated name under a unit that can be stopped.
 
 [Unit]
 Description=Portal service (Rikka screen cast)

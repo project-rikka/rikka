@@ -288,7 +288,7 @@ preview = "预览"
 [paint.session.refusal]
 no_layer = "请选择要更改的图层。"
 not_pixels = "只能更改像素图层。请选择一个像素图层。"
-hidden = "此图层已隐藏。请先显示它再进行更改。"
+hidden = "此图层已隐藏。请先显示它再更改。"
 
 [paint.unit]
 pixels = "像素"
@@ -401,7 +401,7 @@ bold = "粗体"
 italic = "斜体"
 
 [paint.draw.refusal]
-session = "请先应用或取消打开的对话框，再进行绘制。"
+session = "请先应用或取消打开的对话框，再绘制。"
 busy = "图片仍在更改中，请稍后再绘制。"
 opaque = "此图层不能透明。请选择颜色模式或其他图层。"
 

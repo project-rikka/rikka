@@ -337,8 +337,8 @@ impl Shortcut {
             Self::StopDesktop => (
                 "stop-desktop",
                 "Ctrl+Alt+R",
-                "Stops the desktop — the wallpaper, the taskbar and the launcher — and \
-                 leaves every window where it is",
+                "Stops the desktop (the wallpaper, taskbar and launcher) and leaves every \
+                 window where it is",
             ),
             Self::SpawnTerminal => ("spawn-terminal", "Super+Return", "Starts $TERMINAL"),
             Self::CloseWindow => (
@@ -349,12 +349,12 @@ impl Shortcut {
             Self::ToggleFullscreen => (
                 "toggle-fullscreen",
                 "Super+F",
-                "Puts the focused window full screen, or takes it back",
+                "Makes the focused window full screen, or restores it",
             ),
             Self::ToggleMaximize => (
                 "toggle-maximize",
                 "Super+M",
-                "Maximizes the focused window, or takes it back",
+                "Maximizes the focused window, or restores it",
             ),
             Self::ToggleFloating => (
                 "toggle-floating",
@@ -424,22 +424,22 @@ impl Shortcut {
             Self::ResizeWider => (
                 "resize-wider",
                 "Super+Shift+Right",
-                "Makes the focused tile or column wider, again and again while held",
+                "Makes the focused tile or column wider, repeating while held",
             ),
             Self::ResizeNarrower => (
                 "resize-narrower",
                 "Super+Shift+Left",
-                "Makes the focused tile or column narrower, again and again while held",
+                "Makes the focused tile or column narrower, repeating while held",
             ),
             Self::ResizeTaller => (
                 "resize-taller",
                 "Super+Shift+Down",
-                "Makes the focused tile taller, again and again while held",
+                "Makes the focused tile taller, repeating while held",
             ),
             Self::ResizeShorter => (
                 "resize-shorter",
                 "Super+Shift+Up",
-                "Makes the focused tile shorter, again and again while held",
+                "Makes the focused tile shorter, repeating while held",
             ),
             Self::ToggleSplit => (
                 "toggle-split",
@@ -455,24 +455,22 @@ impl Shortcut {
             Self::PreselectLeft => (
                 "preselect-left",
                 "Super+Alt+Left",
-                "Opens the next window to the left of the focused tile; pressed again, \
-                 forgets it",
+                "Opens the next window to the left of the focused tile; press again to cancel",
             ),
             Self::PreselectRight => (
                 "preselect-right",
                 "Super+Alt+Right",
-                "Opens the next window to the right of the focused tile; pressed again, \
-                 forgets it",
+                "Opens the next window to the right of the focused tile; press again to cancel",
             ),
             Self::PreselectUp => (
                 "preselect-up",
                 "Super+Alt+Up",
-                "Opens the next window above the focused tile; pressed again, forgets it",
+                "Opens the next window above the focused tile; press again to cancel",
             ),
             Self::PreselectDown => (
                 "preselect-down",
                 "Super+Alt+Down",
-                "Opens the next window below the focused tile; pressed again, forgets it",
+                "Opens the next window below the focused tile; press again to cancel",
             ),
             Self::MoveToRoot => (
                 "move-to-root",
@@ -506,32 +504,28 @@ impl Shortcut {
             Self::ToggleOverview => (
                 "toggle-overview",
                 "Super+Tab",
-                "Shows every window and workspace at once, or takes it back",
+                "Shows or hides every window and workspace at once",
             ),
             Self::EditDesk => (
                 "edit-desk",
                 "Super+W",
-                "Shows the desktop's widgets and wallpapers to arrange, or takes them back",
+                "Shows or hides the editor for the desktop's widgets and wallpapers",
             ),
-            Self::ToggleLauncher => (
-                "toggle-launcher",
-                "Super+P",
-                "Shows the desktop's launcher, or takes it back",
-            ),
+            Self::ToggleLauncher => ("toggle-launcher", "Super+P", "Shows or hides the launcher"),
             Self::ToggleKeyboard => (
                 "toggle-keyboard",
                 "Super+K",
-                "Shows the desktop's on-screen keyboard, or takes it back",
+                "Shows or hides the on-screen keyboard",
             ),
             Self::ClipboardHistory => (
                 "clipboard-history",
                 "Super+V",
-                "Shows what has been on the clipboard, to put one of them back",
+                "Shows the clipboard history to paste an earlier copy",
             ),
             Self::EmojiPicker => (
                 "emoji-picker",
                 "Super+.",
-                "Shows the desktop's emoji picker, to put one where the typing is",
+                "Shows the emoji picker to type an emoji at the caret",
             ),
             Self::ScreenshotScreen => (
                 "screenshot-screen",
@@ -556,18 +550,18 @@ impl Shortcut {
             Self::SaveReplay => (
                 "save-replay",
                 "Super+Alt+G",
-                "Saves what the instant replay kept of what is in front: the focused window or \
-                 the display it is on",
+                "Saves the instant replay of what is in front: the focused window or the \
+                 display it is on",
             ),
             Self::ChooseReplay => (
                 "choose-replay",
                 "Super+G",
-                "Shows what the instant replay kept, to cut a part of it and save it",
+                "Shows what the instant replay kept, to cut and save a part",
             ),
             Self::ToggleTranslate => (
                 "toggle-translate",
                 "Super+T",
-                "Shows the desktop's translation window, or takes it back",
+                "Shows or hides the translation window",
             ),
             Self::TranslateRegion => (
                 "translate-region",
@@ -643,12 +637,12 @@ impl Shortcut {
             Self::SeekForward => (
                 "seek-forward",
                 "FastForward",
-                "Skips ahead in what the media player in use is playing",
+                "Seeks forward in the media player in use",
             ),
             Self::SeekBackward => (
                 "seek-backward",
                 "Rewind",
-                "Skips back in what the media player in use is playing",
+                "Seeks back in the media player in use",
             ),
             Self::RaiseBrightness => (
                 "raise-brightness",

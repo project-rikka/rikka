@@ -11,7 +11,7 @@ pub const UNSET: &str = "";
 #[must_use]
 pub fn schema() -> Schema {
     Schema::new(DOMAIN)
-        .summary("What language the desktop speaks")
+        .summary("The desktop's display language")
         .key(
             Key::string(LANGUAGE, UNSET)
                 .summary("A BCP 47 language tag, or nothing to follow the system's own language"),

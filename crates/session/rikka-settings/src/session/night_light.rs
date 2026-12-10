@@ -141,7 +141,9 @@ pub fn schema() -> Schema {
         ))
         .key(
             Key::string(LOCATION, "")
-                .summary("Where the sun was last seen setting from (`latitude,longitude`)")
+                .summary(
+                    "The last known location, for sunset and sunrise times (`latitude,longitude`)",
+                )
                 .role(Role::State)
                 .checked_with(|value| match value {
                     Value::String(text) if text.is_empty() || Place::parse(text).is_some() => {

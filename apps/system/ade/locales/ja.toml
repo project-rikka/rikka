@@ -108,11 +108,11 @@ unreadable = "表示できる変更はありません"
 
 changes = "変更"
 history = "履歴"
-remote = "{branch} (リモート)"
-held = "{branch} (別のワークツリーで使用中)"
+remote = "{branch}（リモート）"
+held = "{branch}（別のワークツリーで使用中）"
 recalling = "履歴を読み込んでいます…"
 uncommitted = "コミットはまだありません"
-unsaid = "(メッセージなし)"
+unsaid = "（メッセージなし）"
 nothing-shown = "表示するものがありません"
 
 [ade.git.state]

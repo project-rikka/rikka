@@ -81,7 +81,7 @@ add = "追加"
 edit = "編集"
 
 [llm-settings.model]
-id-placeholder = "モデル ID(例: llama3.2:3b)"
+id-placeholder = "モデル ID（例: llama3.2:3b）"
 add = "追加"
 unlisted = "このサーバーはモデル一覧を返しません。提供しているモデルの ID を入力してください。"
 name = "表示名"

@@ -77,7 +77,7 @@ title = "自发光泛光"
 summary = "只让自身发光的部分产生泛光。"
 [animator.effect.composite.exposure]
 title = "曝光"
-summary = "以多亮的程度拍摄场景：自动、按档位或像相机一样。"
+summary = "场景拍得多亮：自动、按档位，或像相机一样设定。"
 [animator.effect.composite.film_grain]
 title = "胶片颗粒"
 summary = "在画面上加入细密的颗粒。"

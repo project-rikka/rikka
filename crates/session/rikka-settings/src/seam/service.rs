@@ -229,7 +229,7 @@ impl<H> Service<H> for SettingsService {
             .method(MethodInfo::new(protocol::DOMAINS).summary("Every domain that is declared"))
             .method(
                 MethodInfo::new(protocol::DESCRIBE)
-                    .summary("The schema of `domain` — its settings, their types and their bounds"),
+                    .summary("The schema of `domain`: its settings, their types and their bounds"),
             )
             .method(
                 MethodInfo::new(protocol::DECLARE)
@@ -239,12 +239,12 @@ impl<H> Service<H> for SettingsService {
             .method(MethodInfo::new(protocol::GET).summary("What `domain`'s `key` currently is"))
             .method(
                 MethodInfo::new(protocol::USER_VALUES)
-                    .summary("Everything the user has said in `domain`, as the writer holds it"),
+                    .summary("The user's own values in `domain`, as the writer holds them"),
             )
             .method(MethodInfo::new(protocol::SET).summary("Writes `domain`'s `key` to `value`"))
             .method(
                 MethodInfo::new(protocol::RESET)
-                    .summary("Takes back whatever the user said about `domain`'s `key`"),
+                    .summary("Removes the user's value for `domain`'s `key`"),
             )
             .method(
                 MethodInfo::new(protocol::SOURCE)
@@ -259,7 +259,7 @@ impl<H> Service<H> for SettingsService {
             ))
             .event(
                 EventInfo::new(protocol::CHANGED).summary(
-                    "A write moved something, with everything it moved and everything held",
+                    "A write changed `domain`, with every changed key and the user's values",
                 ),
             )
     }

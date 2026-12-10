@@ -37,7 +37,7 @@ models = "模型"
 motions = "动作"
 cameras = "镜头"
 stages = "舞台"
-accessories = "配饰"
+accessories = "配件"
 music = "音乐"
 
 [animator.library.size]

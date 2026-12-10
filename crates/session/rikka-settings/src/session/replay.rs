@@ -107,7 +107,7 @@ pub fn schema() -> Schema {
              each on its own, also behind others and on other workspaces",
         ))
         .key(Key::list(APPS, []).summary(
-            "The application ids whose windows are kept when only chosen applications are",
+            "The application ids whose windows are kept when the subject is `apps`",
         ))
         .key(
             Key::int(LENGTH, LENGTH_DEFAULT)
@@ -128,7 +128,7 @@ pub fn schema() -> Schema {
         )
         .key(
             Key::int(QUALITY, QUALITY_DEFAULT)
-                .summary("How good the replay looks — a constant quality")
+                .summary("How good the replay looks, at a constant quality")
                 .range(QUALITIES),
         )
         .key(Key::choice::<Codec>(CODEC).summary(

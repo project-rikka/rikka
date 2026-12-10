@@ -70,7 +70,7 @@ impl Agent {
             .description(description)
             .string(
                 "task",
-                "What this agent should do, in full — it sees nothing else",
+                "What this agent should do, in full; it sees nothing else",
             )
             .build()
             .map_err(|error| Error::Model(error.into()))

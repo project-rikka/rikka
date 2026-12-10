@@ -32,7 +32,7 @@ title = "なめらか"
 summary = "輪郭はくっきり残したまま、ノイズや質感をなめらかにします。"
 [animator.effect.composite.bleach_bypass]
 title = "ブリーチバイパス"
-summary = "強いコントラストと沈んだ色。銀残し風の映画の色です。"
+summary = "銀残しのフィルムのような、強いコントラストと沈んだ色。"
 [animator.effect.composite.bokeh_blur]
 title = "玉ボケ"
 summary = "光が丸や多角形のボケになるレンズらしいぼかし。"
@@ -352,7 +352,7 @@ title = "ハイライト"
 summary = "それぞれの光が描く、くっきりしたハイライト。"
 [animator.effect.material.hologram]
 title = "ホログラム"
-summary = "流れる光の走査線でできたホログラム。"
+summary = "流れながら光る、投影機の走査線。"
 [animator.effect.material.iridescence]
 title = "玉虫色"
 summary = "見る角度で変わる虹色。"

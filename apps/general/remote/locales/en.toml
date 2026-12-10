@@ -35,7 +35,7 @@ unavailable = "The desktop cannot check passwords: {detail}"
 
 [remote.changed]
 heading = "This desktop's identity changed"
-body = "The desktop at {host} presents another certificate than before. If it was not reinstalled, someone may be intercepting the connection."
+body = "The desktop at {host} presents a different certificate than before. If it was not reinstalled, someone may be intercepting the connection."
 seen = "New fingerprint {fingerprint}"
 trust = "Trust the new identity"
 
