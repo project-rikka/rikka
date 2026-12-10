@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use animator_cloth::PhysicsMode;
 use animator_motion::GazeMode;
 use rikka_assist::{Error, Prepared, Result};
 use rikka_prompt::{Facts, Prompt};
@@ -373,11 +374,20 @@ fn schema(
                 .optional("feel", params.map("feel", Schema::number())?)
                 .optional("reset", params.boolean("reset")?);
             tool.param("figure", params.string("figure")?)
+                .param(
+                    "physics",
+                    Schema::string()
+                        .enumerate(PhysicsMode::ALL.map(PhysicsMode::id))
+                        .describe(params.description("physics")?),
+                )
+                .param("gravity", params.number("gravity")?)
                 .param("feel", params.map("whole", Schema::number())?)
                 .param(
                     "pieces",
                     Schema::array(piece).describe(params.description("pieces")?),
                 )
+                .optional("physics")
+                .optional("gravity")
                 .optional("feel")
                 .optional("pieces")
         }

@@ -18,7 +18,6 @@ mod readback;
 mod recorded;
 mod step;
 mod trace;
-mod wind;
 
 pub use builder::ClothBuilder;
 pub use capture::{Capture, PendingCapture};

@@ -16,6 +16,7 @@ use animator_cast::Grip;
 use animator_cast::Tuning;
 use animator_cloth::Field;
 use animator_cloth::Knob;
+use animator_cloth::PhysicsMode;
 use animator_cloth::Reading;
 use animator_edit::Channel;
 use animator_fluid::Aim;
@@ -64,6 +65,8 @@ pub trait ClothEditing {
     fn reset_piece(&mut self, key: PieceKey);
     fn save_cloth(&mut self);
     fn set_cloth_quality(&mut self, quality: Quality);
+    fn set_physics_mode(&mut self, mode: PhysicsMode);
+    fn set_bone_gravity(&mut self, gravity: f32);
     fn set_field(&mut self, key: PieceKey, field: Field, reading: Reading);
     fn set_figure_knob(&mut self, knob: Knob, value: f32);
     fn set_knob(&mut self, key: PieceKey, knob: Knob, value: f32);

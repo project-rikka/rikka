@@ -73,6 +73,7 @@ rikka_test(
     ],
     deps = [
         ":animator-assistant",
+        "//apps/general/animator/crates/animator-cloth",
         "//apps/general/animator/crates/animator-look",
         "//crates/ai/rikka-tool",
         "//crates/graphics/rikka-shader-graph",

@@ -28,7 +28,7 @@ impl Render {
                 self.outputs.cloth_snapshot = Some(Arc::new(cloth_snapshot));
             }
             Ok(None) => {}
-            Err(error) => self.fail(StageError::Cloth(error)),
+            Err(error) => self.fail(StageError::Physics(error)),
         }
     }
 

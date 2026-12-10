@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use animator_body::{Body, Faces, MorphWeights};
 use animator_cast::{FigureId, Poser, Skeleton, TakePlayback, settle};
+use animator_cloth::FigurePhysics;
 use animator_fluid::{Emitter, Shape};
 use animator_wind::{Wind, WindMotion};
 use rikka_model::humanoid::Anatomy;
@@ -11,6 +12,7 @@ use rikka_model_gpu::HeadRest;
 use rikka_physics::{
     EmitterState, FigureKey, FigureMotion, FluidBuilder, Layout, LiquidEmitter, Mix, Region,
 };
+use rikka_physics_bones::BoneRig;
 use rikka_physics_tailor::Grab;
 use rikka_renderer_3d::FluidMaterial;
 
@@ -35,6 +37,8 @@ pub(crate) struct CastMember {
     pub head: Option<HeadRest>,
     pub pinches: Pinches,
     pub playback: Option<Arc<TakePlayback>>,
+    pub rig: Arc<BoneRig>,
+    pub physics: FigurePhysics,
 }
 
 impl CastMember {

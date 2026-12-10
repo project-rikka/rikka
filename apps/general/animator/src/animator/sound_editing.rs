@@ -260,7 +260,7 @@ impl Animator {
                             );
                         }
                     }
-                    Edit::Keys(_) | Edit::Cloth(_) => {}
+                    Edit::Keys(_) | Edit::Cloth(_) | Edit::Physics(_) => {}
                 }
             }
         }

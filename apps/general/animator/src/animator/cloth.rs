@@ -3,7 +3,7 @@ use std::sync::Arc;
 use animator_cast::{
     AnalysisResult, BodyFit, Figure, FigureId, Garment, Subject, Survey, Surveyed, fit_physique,
 };
-use animator_cloth::{Field, Knob, Reading};
+use animator_cloth::{Field, FigurePhysics, Knob, PhysicsMode, Reading};
 use animator_fit::Physique;
 use animator_inspector::{ClothEditing, Dial, Pane};
 use rikka_app::prelude::*;
@@ -19,7 +19,41 @@ const CLOTH_ANALYSIS_THREAD: &str = "rikka-animator-analysis";
 
 impl Animator {
     pub(crate) fn paints_cloth(&self) -> bool {
-        self.controls.pane == Pane::Physics && self.controls.painting
+        self.controls.pane == Pane::Physics
+            && self.controls.painting
+            && ClothEditing::chosen_figure(self)
+                .is_some_and(|figure| figure.physics.mode == PhysicsMode::Mesh)
+    }
+
+    pub(crate) fn edit_figure_physics(
+        &mut self,
+        id: FigureId,
+        change: impl FnOnce(FigurePhysics) -> FigurePhysics,
+    ) {
+        let Some(figure) = self.cast.figure(id) else {
+            return;
+        };
+        let pair = Pair::new(figure.physics, change(figure.physics));
+        if pair.is_empty() {
+            return;
+        }
+        self.apply_figure_physics(id, *pair.toward(true));
+        self.record(Subject::Figure(id), Edit::Physics(pair));
+    }
+
+    pub(super) fn apply_figure_physics(&mut self, id: FigureId, physics: FigurePhysics) {
+        let Some(figure) = self.cast.figure_mut(id) else {
+            return;
+        };
+        figure.physics = physics;
+        self.stage.lock().set_figure_physics(id, physics);
+        self.fit_cloth();
+    }
+
+    fn edit_chosen_physics(&mut self, change: impl FnOnce(FigurePhysics) -> FigurePhysics) {
+        if let Some(Subject::Figure(id)) = self.subject {
+            self.edit_figure_physics(id, change);
+        }
     }
 
     pub(super) fn fit_cloth(&self) {
@@ -264,6 +298,13 @@ impl ClothEditing for Animator {
     fn set_cloth_quality(&mut self, quality: Quality) {
         self.preferences.keep_cloth_quality(quality);
         self.stage.lock().set_cloth_quality(quality);
+    }
+    fn set_physics_mode(&mut self, mode: PhysicsMode) {
+        self.edit_chosen_physics(|physics| FigurePhysics { mode, ..physics });
+    }
+    fn set_bone_gravity(&mut self, gravity: f32) {
+        self.controls.cloth_draft = None;
+        self.edit_chosen_physics(|physics| physics.with_gravity(gravity));
     }
     fn set_field(&mut self, key: PieceKey, field: Field, reading: Reading) {
         self.edit_piece_settings(key, |settings, piece| {

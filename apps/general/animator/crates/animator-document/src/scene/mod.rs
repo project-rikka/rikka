@@ -5,6 +5,7 @@ mod references;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use animator_cloth::FigurePhysics;
 use animator_fluid::{Emitter, FluidSettings};
 use animator_look::Look;
 use animator_motion::{CameraMotion, Take};
@@ -34,6 +35,7 @@ pub struct FigureRecord {
     pub member: Option<String>,
     pub take: Take,
     pub cloth: ClothSettings,
+    pub physics: FigurePhysics,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -206,6 +206,17 @@ reset = "Reset"
 whole = "Whole figure"
 painting = "Paint pieces"
 
+[animator.physics.mode]
+title = "Simulation"
+mesh = "Mesh"
+bones = "Bones"
+
+[animator.physics.bones]
+empty = "No swinging bones set up"
+gravity = "Gravity"
+gravity_least = "Floaty"
+gravity_most = "Heavy"
+
 [animator.cloth]
 save = "Save"
 redetect = "Re-detect"

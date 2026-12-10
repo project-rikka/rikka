@@ -1,5 +1,7 @@
 use rikka_file_format::{Codec, Reader, Writer};
 
+use rikka_physics_rigid::Axis;
+
 use crate::call::Call;
 use crate::{Error, Result};
 
@@ -103,6 +105,13 @@ impl Codec for Call {
                 out.put(character);
                 out.put(position);
             }
+            Call::JointMotor(joint, axis, velocity, effort) => {
+                out.tag(24);
+                out.put(joint);
+                out.tag(*axis as u8);
+                out.put(velocity);
+                out.put(effort);
+            }
         }
     }
 
@@ -132,7 +141,20 @@ impl Codec for Call {
             21 => Call::MoveCharacter(input.get()?, input.get()?, input.get()?),
             22 => Call::DestroyCharacter(input.get()?),
             23 => Call::CharacterPosition(input.get()?, input.get()?),
+            24 => Call::JointMotor(
+                input.get()?,
+                axis_of(input.tag()?)?,
+                input.get()?,
+                input.get()?,
+            ),
             _ => return Err(Error::MalformedRecording("unknown call")),
         })
     }
+}
+
+fn axis_of(tag: u8) -> Result<Axis> {
+    Axis::ALL
+        .get(usize::from(tag))
+        .copied()
+        .ok_or(Error::MalformedRecording("unknown joint axis"))
 }

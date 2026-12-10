@@ -1,7 +1,7 @@
 use std::fmt;
 
 use animator_body::{Dof, EYES, Expression, HandPreset, HumanBone, Side, muscles, muscles_of};
-use animator_cloth::{Knob, preset_id};
+use animator_cloth::{Knob, PhysicsMode, preset_id};
 use animator_edit::{CurvePreset, EasingPreset};
 use animator_motion::{Part, Tag};
 use animator_sound::{FadeShape, SoundSetting};
@@ -136,6 +136,10 @@ pub(crate) fn presets() -> String {
 
 pub(crate) fn knobs() -> String {
     listed(Knob::ALL.into_iter().map(Knob::id))
+}
+
+pub(crate) fn physics_modes() -> String {
+    listed(PhysicsMode::ALL.into_iter().map(PhysicsMode::id))
 }
 
 pub(crate) fn sound_settings() -> String {

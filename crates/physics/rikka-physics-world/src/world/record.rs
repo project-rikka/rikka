@@ -63,6 +63,9 @@ impl World {
             Call::CharacterPosition(character, position) => {
                 self.set_character_position(*character, *position)?
             }
+            Call::JointMotor(joint, axis, velocity, effort) => {
+                self.set_joint_motor(*joint, *axis, *velocity, *effort)?
+            }
         }
         Ok(())
     }

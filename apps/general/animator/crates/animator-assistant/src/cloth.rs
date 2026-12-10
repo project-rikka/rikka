@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
-use animator_cloth::{Knob, preset_named};
+use animator_cloth::{FigurePhysics, Knob, PhysicsMode, preset_named};
 use serde::Deserialize;
 use serde_json::Value as Json;
 
 use crate::argument_error::ArgumentError;
 use crate::parse::{Parsed, read, unknown, within};
 use crate::request::{PieceRequest, ToolRequest};
-use crate::vocabulary::{knobs, presets};
+use crate::vocabulary::{knobs, physics_modes, presets};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +26,10 @@ pub(crate) fn cloth(input: Json) -> Parsed<ToolRequest> {
 #[serde(deny_unknown_fields)]
 struct SetClothArgs {
     figure: String,
+    #[serde(default)]
+    physics: Option<String>,
+    #[serde(default)]
+    gravity: Option<f32>,
     #[serde(default)]
     feel: BTreeMap<String, f32>,
     #[serde(default)]
@@ -48,10 +52,27 @@ struct PieceArgs {
 
 pub(crate) fn set_cloth(input: Json) -> Parsed<ToolRequest> {
     let args: SetClothArgs = read(input)?;
+    let physics = args
+        .physics
+        .map(|name| {
+            PhysicsMode::named(&name).ok_or_else(|| {
+                unknown(
+                    "physics",
+                    &name,
+                    format!("the modes are {}", physics_modes()),
+                )
+            })
+        })
+        .transpose()?;
+    let gravities = FigurePhysics::GRAVITIES;
+    let gravity = args
+        .gravity
+        .map(|gravity| within(gravity, *gravities.start(), *gravities.end(), "gravity"))
+        .transpose()?;
     let feel = feels(&args.feel)?;
-    if feel.is_empty() && args.pieces.is_empty() {
+    if physics.is_none() && gravity.is_none() && feel.is_empty() && args.pieces.is_empty() {
         return Err(ArgumentError::Empty {
-            expected: "the whole figure's feel or at least one piece",
+            expected: "a physics mode, a gravity, the whole figure's feel or at least one piece",
         });
     }
     let pieces = args
@@ -61,6 +82,8 @@ pub(crate) fn set_cloth(input: Json) -> Parsed<ToolRequest> {
         .collect::<Parsed<Vec<PieceRequest>>>()?;
     Ok(ToolRequest::SetCloth {
         figure: args.figure,
+        physics,
+        gravity,
         feel,
         pieces,
     })

@@ -2,13 +2,13 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use rikka_model_core::Instance;
-use rikka_physics::{LiveCloth, LiveInputs, LivePose, Pace, Step};
-use rikka_physics_cloth::{Cloth, READBACK_LAG};
+use rikka_physics::{LiveCloth, LiveInputs, LivePose, MOST_TICKS, Pace, Step, Tick, Ticker};
+use rikka_physics_cloth::Cloth;
 use rikka_test_property::{Property, Source, StateMachine};
 
 const RATE: f32 = 60.0;
 const INTERVAL: f64 = 1.0 / RATE as f64;
-const MOST_STEPS: usize = READBACK_LAG as usize;
+const MOST_STEPS: usize = MOST_TICKS;
 const POSED_WITHIN: f64 = 2.0e-4;
 
 struct Recording<'a> {
@@ -17,8 +17,8 @@ struct Recording<'a> {
 }
 
 impl LivePose for Recording<'_> {
-    fn pose(&mut self, time: f32) -> LiveInputs<'_> {
-        self.asked.push(time);
+    fn pose(&mut self, tick: Tick) -> LiveInputs<'_> {
+        self.asked.push(tick.time);
         LiveInputs::new().figure(0, self.instance)
     }
 }
@@ -36,6 +36,7 @@ enum Operation {
 
 struct Timeline<'a> {
     live: &'a RefCell<LiveCloth>,
+    ticker: Ticker,
     pose: &'a RefCell<Recording<'a>>,
     followed: Option<f32>,
     owed: f64,
@@ -114,7 +115,7 @@ impl StateMachine for Timeline<'_> {
         let operation = *operation;
         let (time, pace) = match operation {
             Operation::Restart => {
-                self.live.borrow_mut().restart();
+                self.ticker.restart();
                 self.followed = None;
                 self.posed = None;
                 return;
@@ -131,9 +132,10 @@ impl StateMachine for Timeline<'_> {
         };
         let expected = self.expected(operation, time, pace);
         let mut live = self.live.borrow_mut();
-        let step = live
-            .follow(time, pace, &mut *self.pose.borrow_mut())
+        let ticks = self.ticker.follow(time, pace);
+        live.run(&ticks, &mut *self.pose.borrow_mut())
             .expect("a followed frame");
+        let step = ticks.step();
         let asked = std::mem::take(&mut self.pose.borrow_mut().asked);
         let ticks = match expected {
             None => {
@@ -163,7 +165,7 @@ impl StateMachine for Timeline<'_> {
         if let Some(last) = asked.last() {
             self.posed = Some(*last);
         }
-        assert_eq!(live.posed(), self.posed, "{operation:?}");
+        assert_eq!(self.ticker.posed(), self.posed, "{operation:?}");
         self.followed = Some(time);
     }
 }
@@ -182,17 +184,18 @@ fn live_cloth_poses_every_fixed_step_once_and_seeks_on_jumps() {
         instance: &instance,
         asked: Vec::new(),
     });
-    Property::new().cases(12).steps(1..=24).check_machine(|| {
-        live.borrow_mut().restart();
-        Timeline {
+    Property::new()
+        .cases(12)
+        .steps(1..=24)
+        .check_machine(|| Timeline {
             live: &live,
+            ticker: Ticker::new(RATE),
             pose: &pose,
             followed: None,
             owed: 0.0,
             steps: 0,
             posed: None,
-        }
-    });
+        });
     let mut live = live.into_inner();
     assert!(live.has_figure(0) && !live.has_figure(1));
     live.remove_figure(0).expect("curtain cloth removed");

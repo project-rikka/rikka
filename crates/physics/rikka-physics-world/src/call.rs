@@ -1,6 +1,6 @@
 use rikka_physics_collision::{Filter, Material};
 use rikka_physics_math::{Transform, Vec3};
-use rikka_physics_rigid::{BodyId, JointId, ShapeId};
+use rikka_physics_rigid::{Axis, BodyId, JointId, ShapeId};
 
 use crate::CharacterId;
 
@@ -30,4 +30,5 @@ pub(crate) enum Call {
     MoveCharacter(CharacterId, Vec3, f32),
     DestroyCharacter(CharacterId),
     CharacterPosition(CharacterId, Vec3),
+    JointMotor(JointId, Axis, f32, f32),
 }

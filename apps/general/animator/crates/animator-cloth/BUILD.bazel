@@ -9,6 +9,7 @@ rikka_library(
         "//crates/model/rikka-model-core",
         "//crates/physics/rikka-physics-tailor",
         "@crates//:rustc-hash",
+        "@crates//:serde",
     ],
 )
 

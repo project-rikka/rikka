@@ -33,6 +33,11 @@ impl D6 {
     pub fn target(&self) -> Transform {
         self.axes.target()
     }
+
+    pub fn set_motor(&mut self, axis: Axis, velocity: f32, max_effort: f32) {
+        self.axes.set_velocity(axis, velocity);
+        self.axes.set_motor(axis, max_effort.max(f32::MIN_POSITIVE));
+    }
 }
 
 impl Joint<D6> {

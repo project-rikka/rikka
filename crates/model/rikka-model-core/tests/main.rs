@@ -1,5 +1,6 @@
 mod animation;
 mod bake;
+mod driven;
 mod geometry;
 mod humanoid;
 mod parents;

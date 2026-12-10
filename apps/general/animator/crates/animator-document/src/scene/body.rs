@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use animator_cloth::FigurePhysics;
 use animator_fluid::{EmitterFile, EmitterId, FluidSettings, Gravity, Wetness};
 use animator_look::{LookFile, shared_library};
 use animator_motion::{CameraFile, TakeFile};
@@ -29,6 +30,8 @@ struct FigureBody {
     member: Option<String>,
     take: TakeFile,
     cloth: ClothSettings,
+    #[serde(default, skip_serializing_if = "FigurePhysics::is_default")]
+    physics: FigurePhysics,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -93,6 +96,7 @@ impl SceneBody {
                     member: figure.member.clone(),
                     take: TakeFile::from_take(&figure.take),
                     cloth: figure.cloth.clone(),
+                    physics: figure.physics,
                 })
                 .collect(),
             camera: scene.camera.as_ref().map(CameraFile::from_motion),
@@ -122,6 +126,7 @@ impl SceneBody {
                         model: figure.model,
                         member: figure.member,
                         cloth: figure.cloth,
+                        physics: figure.physics,
                     })
                 })
                 .collect::<Result<_>>()?,

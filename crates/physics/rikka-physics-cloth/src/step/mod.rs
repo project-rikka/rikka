@@ -19,7 +19,6 @@ use crate::inputs::{Inputs, Joint, Posture};
 use crate::layout::{ColliderRecord, FigureRecord, JobRecord, PieceRecord};
 use crate::readback::{Movement, STATS_WORDS};
 use crate::recorded::Recorded;
-use crate::wind::blowing;
 
 pub(crate) use rest::Rest;
 pub(crate) use round::Environment;
@@ -61,11 +60,11 @@ impl Cloth {
     ) -> Result<Recorded> {
         self.validate(time, inputs)?;
         let (rounds, last) = self.plan(batch, inputs)?;
-        let (wind, turbulence) = blowing(&inputs.wind, time);
+        let airflow = inputs.wind.airflow_at(time);
         let environment = Environment {
             time: time.rem_euclid(TIME_PERIOD) as f32,
-            wind,
-            turbulence,
+            wind: airflow.velocity,
+            turbulence: airflow.turbulence,
         };
         self.reserve(&rounds, &last)?;
         let mut cursors = (0, 0);

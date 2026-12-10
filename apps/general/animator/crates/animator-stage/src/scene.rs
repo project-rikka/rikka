@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use animator_cast::{FigureId, PropId, PropRole, Shot, frame_of};
+use animator_cloth::PhysicsMode;
 use animator_fluid::{Emitter, EmitterId, EmitterState};
 use animator_look::Look;
 use animator_motion::CameraMotion;
@@ -133,9 +134,15 @@ impl Scene {
     }
 
     pub(super) fn has_enabled_cloth(&self, figure: FigureId) -> bool {
-        self.figure_cloth
-            .get(&figure)
-            .and_then(|figure_cloth| figure_cloth.analysis.as_ref())
-            .is_some_and(|analysis| analysis.pieces().iter().any(|piece| piece.enabled))
+        let meshed = self
+            .members
+            .iter()
+            .any(|member| member.id == figure && member.physics.mode == PhysicsMode::Mesh);
+        meshed
+            && self
+                .figure_cloth
+                .get(&figure)
+                .and_then(|figure_cloth| figure_cloth.analysis.as_ref())
+                .is_some_and(|analysis| analysis.pieces().iter().any(|piece| piece.enabled))
     }
 }

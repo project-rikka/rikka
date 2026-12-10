@@ -7,7 +7,7 @@ use rikka_model::humanoid::Anatomy;
 use rikka_physics_tailor::{Budget, ClothAnalysis, ClothAsset, ClothSettings, Style};
 use rustc_hash::FxHashMap;
 
-use super::ClothError;
+use super::PhysicsError;
 
 const CLOTH_ASSET_THREAD: &str = "rikka-animator-tailor";
 
@@ -48,7 +48,7 @@ struct FitResult {
     figure: FigureId,
     revision: u64,
     budget: Budget,
-    outcome: Result<(FigureAsset, Fit), ClothError>,
+    outcome: Result<(FigureAsset, Fit), PhysicsError>,
 }
 
 struct Worker {
@@ -57,13 +57,13 @@ struct Worker {
 }
 
 impl Worker {
-    fn spawn() -> Result<Self, ClothError> {
+    fn spawn() -> Result<Self, PhysicsError> {
         let (requests, request_receiver) = mpsc::channel();
         let (handed, fitted) = mpsc::channel();
         std::thread::Builder::new()
             .name(CLOTH_ASSET_THREAD.to_owned())
             .spawn(move || run_worker(&request_receiver, &handed))
-            .map_err(ClothError::Worker)?;
+            .map_err(PhysicsError::Worker)?;
         Ok(Self { requests, fitted })
     }
 }
@@ -73,7 +73,7 @@ pub(super) struct ClothAssets {
     current: FxHashMap<FigureId, FigureAsset>,
     requested: FxHashMap<FigureId, (u64, Budget)>,
     refused: FxHashMap<FigureId, (u64, Budget)>,
-    ready: Vec<(FigureId, Result<Fit, ClothError>)>,
+    ready: Vec<(FigureId, Result<Fit, PhysicsError>)>,
     worker: Option<Worker>,
 }
 
@@ -87,7 +87,7 @@ pub(crate) struct Wanted<'a> {
 }
 
 impl ClothAssets {
-    pub(super) fn want(&mut self, wanted: Wanted<'_>, budget: Budget) -> Result<(), ClothError> {
+    pub(super) fn want(&mut self, wanted: Wanted<'_>, budget: Budget) -> Result<(), PhysicsError> {
         let Wanted {
             figure,
             model,
@@ -121,19 +121,19 @@ impl ClothAssets {
         self.worker()?
             .requests
             .send(request)
-            .map_err(|_| ClothError::WorkerStopped)?;
+            .map_err(|_| PhysicsError::WorkerStopped)?;
         self.requested.insert(figure, (revision, budget));
         Ok(())
     }
 
-    fn worker(&mut self) -> Result<&Worker, ClothError> {
+    fn worker(&mut self) -> Result<&Worker, PhysicsError> {
         match &mut self.worker {
             Some(worker) => Ok(worker),
             slot @ None => Ok(slot.insert(Worker::spawn()?)),
         }
     }
 
-    pub(super) fn collect(&mut self) -> Vec<(FigureId, Result<Fit, ClothError>)> {
+    pub(super) fn collect(&mut self) -> Vec<(FigureId, Result<Fit, PhysicsError>)> {
         let mut loaded = std::mem::take(&mut self.ready);
         while let Some(worker) = &self.worker {
             match worker.fitted.try_recv() {
@@ -158,15 +158,15 @@ impl ClothAssets {
         self.ready = ready;
     }
 
-    fn stop(&mut self, loaded: &mut Vec<(FigureId, Result<Fit, ClothError>)>) {
+    fn stop(&mut self, loaded: &mut Vec<(FigureId, Result<Fit, PhysicsError>)>) {
         for figure in self.requested.keys() {
-            loaded.push((*figure, Err(ClothError::WorkerStopped)));
+            loaded.push((*figure, Err(PhysicsError::WorkerStopped)));
         }
         self.requested.clear();
         self.worker = None;
     }
 
-    fn take(&mut self, fitted: FitResult, loaded: &mut Vec<(FigureId, Result<Fit, ClothError>)>) {
+    fn take(&mut self, fitted: FitResult, loaded: &mut Vec<(FigureId, Result<Fit, PhysicsError>)>) {
         if self.requested.get(&fitted.figure) != Some(&(fitted.revision, fitted.budget)) {
             return;
         }
@@ -252,7 +252,7 @@ fn run_worker(requests: &Receiver<FitRequest>, fitted: &Sender<FitResult>) {
     }
 }
 
-pub(super) fn fit(request: &FitRequest) -> Result<(FigureAsset, Fit), ClothError> {
+pub(super) fn fit(request: &FitRequest) -> Result<(FigureAsset, Fit), PhysicsError> {
     let restyled = request
         .current
         .as_ref()

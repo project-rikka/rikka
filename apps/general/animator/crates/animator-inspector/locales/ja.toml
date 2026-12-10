@@ -206,6 +206,17 @@ reset = "リセット"
 whole = "モデル全体"
 painting = "パーツの塗り分け"
 
+[animator.physics.mode]
+title = "演算方式"
+mesh = "メッシュ"
+bones = "ボーン"
+
+[animator.physics.bones]
+empty = "揺れる骨の設定がありません"
+gravity = "重力"
+gravity_least = "ふんわり"
+gravity_most = "重い"
+
 [animator.cloth]
 save = "保存"
 redetect = "再検出"

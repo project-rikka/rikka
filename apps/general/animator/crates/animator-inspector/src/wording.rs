@@ -1,6 +1,6 @@
 use animator_body::{Expression, HandPreset, Panel, Side};
 use animator_cast::Tuning;
-use animator_cloth::{Field, Knob, Tool, preset_id};
+use animator_cloth::{Field, Knob, PhysicsMode, Tool, preset_id};
 use animator_edit::Channel;
 use animator_fluid::{Aim, Preset, Property, Shape};
 use animator_motion::{GazeMode, Tag};
@@ -169,6 +169,10 @@ pub(crate) fn style_section(section: animator_cloth::FieldSection) -> Label {
 
 pub(crate) fn garment(preset: rikka_physics_tailor::Preset) -> Label {
     tr!(&format!("animator.cloth.preset.{}", preset_id(preset)))
+}
+
+pub(crate) fn physics_mode(mode: PhysicsMode) -> Label {
+    tr!(&format!("animator.physics.mode.{}", mode.id()))
 }
 
 pub(crate) fn quality(quality: Quality) -> Label {

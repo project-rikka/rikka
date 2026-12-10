@@ -87,6 +87,7 @@ rikka_application(
         "//crates/graphics/rikka-shader-graph",
         "//crates/model/rikka-model",
         "//crates/model/rikka-model-gpu",
+        "//crates/physics/rikka-physics-bones",
         "//crates/physics/rikka-physics-tailor",
         "//crates/ui/rikka-app",
         "//crates/ui/rikka-timeline",

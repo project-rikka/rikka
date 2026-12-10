@@ -1,8 +1,10 @@
 use rikka_model_core::Instance;
 use rikka_physics_tailor::{Grab, Wind};
 
+use crate::ticker::Tick;
+
 pub trait LivePose {
-    fn pose(&mut self, time: f32) -> LiveInputs<'_>;
+    fn pose(&mut self, tick: Tick) -> LiveInputs<'_>;
 }
 
 #[must_use]

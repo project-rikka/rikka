@@ -45,4 +45,4 @@ pub use preset::Preset;
 pub use style::{CURVE_SAMPLES, Curve, Flutter, Inertia, Style};
 pub use tuning::ClothTuning;
 pub use wearer::{Garment, GarmentVertex, Wearer};
-pub use wind::Wind;
+pub use wind::{Airflow, Wind};

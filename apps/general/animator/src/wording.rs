@@ -102,7 +102,7 @@ pub(crate) fn error(error: &StageError) -> Label {
             tr!("animator.refused.drawing", reason = reason)
         }
         StageError::Liquid(_) => tr!("animator.refused.liquid", reason = reason),
-        StageError::Cloth(_) => tr!("animator.refused.physics", reason = reason),
+        StageError::Physics(_) => tr!("animator.refused.physics", reason = reason),
         StageError::Look(reason) => tr!("animator.refused.look", reason = reason.as_str()),
     }
 }

@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use animator_body::{Body, Faces, MappingError};
+use animator_cloth::FigurePhysics;
 use animator_fit::Physique;
 use animator_fluid::{Emitter, EmitterId};
 use animator_look::Look;
@@ -13,6 +14,7 @@ use rikka_model::humanoid::{Anatomy, face_forward};
 use rikka_model::mmd::Pmx;
 use rikka_model::{Import, Model, ModelFile, registry};
 use rikka_model_gpu::{HeadRest, Prepared, UploadOptions};
+use rikka_physics_bones::BoneRig;
 use rikka_physics_tailor::ClothSettings;
 use rikka_renderer::Uploads;
 
@@ -85,6 +87,8 @@ pub struct Figure {
     pub playback: Option<Arc<TakePlayback>>,
     pub sheet: Arc<Sheet>,
     pub cloth: Cloth,
+    pub rig: Arc<BoneRig>,
+    pub physics: FigurePhysics,
 }
 
 #[derive(Debug)]
@@ -110,6 +114,10 @@ impl Figure {
             let faces = scope.spawn(|| Faces::from_model(&model));
             let cloth = scope.spawn(|| Cloth::new(&model, model_file, cloth_settings));
             let anatomy = Arc::new(Anatomy::recognize(&model));
+            let rig = {
+                let (model, anatomy) = (Arc::clone(&model), Arc::clone(&anatomy));
+                scope.spawn(move || BoneRig::from_model(&model, &anatomy))
+            };
             let pmx = model.extensions.contains::<Pmx>();
             let (body, mapping_error) = match Body::from_anatomy(&model, &anatomy) {
                 Ok(body) => (Some(Arc::new(body)), None),
@@ -132,6 +140,8 @@ impl Figure {
                 playback: None,
                 sheet: Arc::default(),
                 cloth: joined(cloth),
+                rig: Arc::new(joined(rig)),
+                physics: FigurePhysics::default(),
             };
             LoadedFigure {
                 figure,

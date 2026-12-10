@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use animator_cloth::FigurePhysics;
 use animator_edit::{Change, Undoable};
 use animator_sound::Arrangement;
 use rikka_physics_tailor::ClothSettings;
@@ -36,6 +37,7 @@ pub(crate) enum Edit {
     Keys(Change),
     Replaced(Pair<Option<SubjectMotion>>),
     Cloth(Pair<Arc<ClothSettings>>),
+    Physics(Pair<FigurePhysics>),
     Sound(Pair<Arc<Arrangement>>),
 }
 
@@ -55,6 +57,7 @@ impl Undoable for Edit {
             Self::Keys(change) => change.is_empty(),
             Self::Replaced(pair) => pair.is_empty(),
             Self::Cloth(pair) => pair.is_empty(),
+            Self::Physics(pair) => pair.is_empty(),
             Self::Sound(pair) => pair.is_empty(),
         }
     }
