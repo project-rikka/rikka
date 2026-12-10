@@ -41,6 +41,7 @@ pub(crate) enum Ownership {
 }
 
 pub struct VulkanInstance {
+    app_name: String,
     entry: ash::Entry,
     instance: ash::Instance,
     debug: Option<DebugMessenger>,
@@ -123,9 +124,9 @@ impl VulkanInstance {
 
         let settings = validation_settings();
         let mut settings_info = vk::LayerSettingsCreateInfoEXT::default().settings(&settings);
-        let app_name = CString::new(app_name).unwrap_or_else(|_| c"rikka".to_owned());
+        let application = CString::new(app_name).unwrap_or_else(|_| c"rikka".to_owned());
         let app_info = vk::ApplicationInfo::default()
-            .application_name(&app_name)
+            .application_name(&application)
             .engine_name(c"rikka-renderer")
             .api_version(vk::API_VERSION_1_3);
         let mut create_info = vk::InstanceCreateInfo::default()
@@ -166,6 +167,7 @@ impl VulkanInstance {
         };
 
         Ok(Self {
+            app_name: app_name.to_owned(),
             entry,
             instance,
             debug,
@@ -177,6 +179,7 @@ impl VulkanInstance {
     }
 
     pub(crate) unsafe fn adopt(
+        app_name: &str,
         get_instance_proc_addr: vk::PFN_vkGetInstanceProcAddr,
         instance: vk::Instance,
         api_version: u32,
@@ -196,6 +199,7 @@ impl VulkanInstance {
         };
         let instance = unsafe { ash::Instance::load(entry.static_fn(), instance) };
         Ok(Self {
+            app_name: app_name.to_owned(),
             entry,
             instance,
             debug: None,
@@ -204,6 +208,10 @@ impl VulkanInstance {
             _drivers: None,
             ownership: Ownership::Borrowed,
         })
+    }
+
+    pub(crate) fn app_name(&self) -> &str {
+        &self.app_name
     }
 
     pub(crate) fn extensions(&self) -> &[CString] {

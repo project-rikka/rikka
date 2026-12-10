@@ -1,3 +1,4 @@
+mod blink;
 mod commands;
 mod components;
 mod diff_paint;

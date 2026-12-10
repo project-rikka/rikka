@@ -5,8 +5,10 @@ use rikka_types::{Color, Rect};
 
 const HEADER_SIZE: usize = 32;
 
+const APP: &str = "rikka-pipeline-cache-test";
+
 fn draw_and_save() {
-    let mut renderer = rikka_test_renderer::renderer("rikka-pipeline-cache-test")
+    let mut renderer = rikka_test_renderer::renderer(APP)
         .expect("a Vulkan 1.3 device is required for these tests");
     let mut target = renderer.create_target(64, 64).expect("an offscreen target");
     let mut scene = Scene::new();
@@ -42,7 +44,7 @@ fn pipeline_cache_persists_across_renderers() {
     let home = std::env::temp_dir().join(format!("rikka-pipeline-cache-{}", std::process::id()));
     std::fs::create_dir_all(&home).expect("a scratch cache home");
     unsafe { std::env::set_var("XDG_CACHE_HOME", &home) };
-    let directory = home.join("rikka").join("renderer");
+    let directory = home.join("rikka").join("renderer").join(APP);
 
     draw_and_save();
     let [cache] = saved_caches(&directory)

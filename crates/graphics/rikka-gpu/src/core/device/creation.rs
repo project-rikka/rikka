@@ -122,7 +122,8 @@ impl RenderDevice {
         )?;
         let physical_properties =
             unsafe { instance.handle().get_physical_device_properties(physical) };
-        let pipeline_cache = PipelineCache::open(&device, &physical_properties)?;
+        let pipeline_cache =
+            PipelineCache::open(&device, &physical_properties, instance.app_name())?;
 
         let properties = DeviceProperties::query(instance.handle(), physical, wants);
         let debug = instance

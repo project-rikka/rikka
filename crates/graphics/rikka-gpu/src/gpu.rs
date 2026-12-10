@@ -110,7 +110,7 @@ impl GpuBuilder {
 
     pub fn build(self) -> Result<Gpu> {
         let device = match self.external {
-            Some(external) => RenderDevice::adopt(external, self.request)?,
+            Some(external) => RenderDevice::adopt(&self.app_name, external, self.request)?,
             None => RenderDevice::new(
                 VulkanInstance::new(&self.app_name, self.validation)?,
                 self.request,

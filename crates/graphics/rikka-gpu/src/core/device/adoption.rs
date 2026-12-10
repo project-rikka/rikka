@@ -18,7 +18,7 @@ use super::selection::device_extensions;
 use super::{Interop, RenderDevice};
 
 impl RenderDevice {
-    pub fn adopt(external: ExternalDevice, request: DeviceRequest) -> Result<Self> {
+    pub fn adopt(app_name: &str, external: ExternalDevice, request: DeviceRequest) -> Result<Self> {
         refuse_beside_external(request)?;
         let ExternalDevice {
             handles,
@@ -29,6 +29,7 @@ impl RenderDevice {
         } = external;
         let instance = unsafe {
             VulkanInstance::adopt(
+                app_name,
                 handles.get_instance_proc_addr,
                 handles.instance,
                 handles.api_version,

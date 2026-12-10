@@ -43,16 +43,22 @@ impl Database {
 
     fn assemble(dirs: Vec<PathBuf>, builtin: bool) -> Self {
         let mut globs = Globs::default();
-        let mut magic = Magic::default();
         let mut graph = Graph::default();
+        let mut glob_sources: Vec<String> = Vec::new();
+        let mut magic_sources: Vec<Vec<u8>> = Vec::new();
 
         for dir in &dirs {
             let mime = dir.join("mime");
-            if let Ok(text) = std::fs::read_to_string(mime.join("globs2")) {
+            if let Ok(text) = std::fs::read_to_string(mime.join("globs2"))
+                && !glob_sources.contains(&text)
+            {
                 globs.extend_from(&text);
+                glob_sources.push(text);
             }
-            if let Ok(bytes) = std::fs::read(mime.join("magic")) {
-                magic.extend_from(&bytes);
+            if let Ok(bytes) = std::fs::read(mime.join("magic"))
+                && !magic_sources.contains(&bytes)
+            {
+                magic_sources.push(bytes);
             }
             if let Ok(text) = std::fs::read_to_string(mime.join("aliases")) {
                 graph.extend_aliases(&text);
@@ -63,14 +69,14 @@ impl Database {
         }
         if builtin {
             globs.extend_from(builtin::GLOBS);
-            magic.extend_from(&builtin::magic());
+            magic_sources.push(builtin::magic());
             graph.extend_aliases(builtin::ALIASES);
             graph.extend_subclasses(builtin::SUBCLASSES);
         }
 
         Self {
             globs,
-            magic,
+            magic: Magic::parse(magic_sources.iter().map(Vec::as_slice)),
             graph,
             dirs,
             reading: RwLock::new(Reading::new(String::new())),

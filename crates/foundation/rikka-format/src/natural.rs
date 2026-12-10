@@ -41,14 +41,27 @@ impl Run<'_> {
                     .then_with(|| digits.cmp(theirs));
                 (decided, zeros.cmp(their_zeros))
             }
-            (Self::Text(text), Self::Text(theirs)) => {
-                let folded = fold(text).cmp(fold(theirs));
-                (folded, text.cmp(theirs))
-            }
+            (Self::Text(text), Self::Text(theirs)) => (cmp_folded(text, theirs), text.cmp(theirs)),
             (Self::Number { .. }, Self::Text(_)) => (Ordering::Less, Ordering::Equal),
             (Self::Text(_), Self::Number { .. }) => (Ordering::Greater, Ordering::Equal),
         }
     }
+}
+
+fn cmp_folded(text: &str, theirs: &str) -> Ordering {
+    let shared = text
+        .bytes()
+        .zip(theirs.bytes())
+        .take_while(|(one, other)| one.is_ascii() && other.is_ascii());
+    let mut same = 0;
+    for (one, other) in shared {
+        let decided = one.to_ascii_lowercase().cmp(&other.to_ascii_lowercase());
+        if decided != Ordering::Equal {
+            return decided;
+        }
+        same += 1;
+    }
+    fold(&text[same..]).cmp(fold(&theirs[same..]))
 }
 
 fn fold(text: &str) -> impl Iterator<Item = char> + '_ {

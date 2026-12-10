@@ -6,6 +6,10 @@ use crate::paint::PaintCtx;
 
 const PERIOD: Duration = Duration::from_millis(1060);
 
+const BLINKS: u32 = 10;
+
+const SHOWN: f32 = 1.0;
+
 const STOPS: [(f32, f32); 5] = [
     (0.0, 1.0),
     (0.45, 1.0),
@@ -28,6 +32,9 @@ impl Blink {
         let now = ctx.now();
         let since = *self.since.get_or_insert(now);
         let elapsed = now.saturating_duration_since(since);
+        if elapsed >= PERIOD * BLINKS {
+            return SHOWN;
+        }
         match steady_remaining(elapsed) {
             Some(until) => ctx.wake_at(since + until),
             None => ctx.request_frame(),
@@ -49,7 +56,7 @@ fn alpha(elapsed: Duration) -> f32 {
                 start + (end - start) * eased
             })
         })
-        .unwrap_or(1.0)
+        .unwrap_or(SHOWN)
 }
 
 fn steady_remaining(elapsed: Duration) -> Option<Duration> {

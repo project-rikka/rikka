@@ -1,8 +1,9 @@
 use std::fmt;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MimeType {
-    essence: String,
+    essence: Arc<str>,
     slash: usize,
 }
 
@@ -21,7 +22,10 @@ impl MimeType {
             return None;
         }
         Some(Self {
-            essence: essence.to_ascii_lowercase(),
+            essence: match essence.bytes().any(|byte| byte.is_ascii_uppercase()) {
+                true => Arc::from(essence.to_ascii_lowercase()),
+                false => Arc::from(essence),
+            },
             slash: kind.len(),
         })
     }
@@ -48,7 +52,7 @@ impl MimeType {
 
     #[must_use]
     pub fn is_directory(&self) -> bool {
-        self.essence == Self::DIRECTORY
+        &*self.essence == Self::DIRECTORY
     }
 }
 

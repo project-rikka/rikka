@@ -158,3 +158,181 @@ fn builtin_types_files_without_shared_mime_info() {
         assert!(videos.contains(&glob.to_owned()), "{videos:?}");
     }
 }
+
+fn rule(indent: usize, offset: usize, value: &[u8], mask: Option<&[u8]>, range: usize) -> Vec<u8> {
+    let mut line = Vec::new();
+    if indent > 0 {
+        line.extend_from_slice(indent.to_string().as_bytes());
+    }
+    line.extend_from_slice(format!(">{offset}=").as_bytes());
+    line.extend_from_slice(
+        &u16::try_from(value.len())
+            .expect("a short value")
+            .to_be_bytes(),
+    );
+    line.extend_from_slice(value);
+    if let Some(mask) = mask {
+        line.push(b'&');
+        line.extend_from_slice(mask);
+    }
+    if range > 1 {
+        line.extend_from_slice(format!("+{range}").as_bytes());
+    }
+    line.push(b'\n');
+    line
+}
+
+fn ruled_database(root: &Path) -> Database {
+    let mime = root.join("mime");
+    std::fs::create_dir_all(&mime).expect("the mime folder");
+    let sections: [(&str, Vec<Vec<u8>>); 6] = [
+        (
+            "[40:application/x-weak]\n",
+            vec![rule(0, 0, b"ST", None, 1)],
+        ),
+        (
+            "[50:application/x-masked]\n",
+            vec![rule(0, 0, b"\xab\xc0", Some(b"\xff\xf0"), 1)],
+        ),
+        (
+            "[50:application/x-loose]\n",
+            vec![rule(0, 1, b"\x40", Some(b"\xf0"), 3)],
+        ),
+        (
+            "[60:application/x-ranged]\n",
+            vec![rule(0, 2, b"needle", None, 5)],
+        ),
+        (
+            "[70:application/x-child]\n",
+            vec![
+                rule(0, 0, b"ab", None, 1),
+                rule(1, 4, b"X", None, 2),
+                rule(1, 8, b"Z", None, 1),
+            ],
+        ),
+        (
+            "[90:application/x-strong]\n",
+            vec![rule(0, 0, b"STRONG", None, 1)],
+        ),
+    ];
+    let mut magic = b"MIME-Magic\0\n".to_vec();
+    for (header, rules) in sections {
+        magic.extend_from_slice(header.as_bytes());
+        magic.extend(rules.into_iter().flatten());
+    }
+    std::fs::write(mime.join("magic"), magic).expect("magic");
+    Database::from_dirs(vec![root.to_path_buf()])
+}
+
+#[test]
+fn magic_rules_match_at_every_allowed_place() {
+    let root = tempfile::tempdir().expect("a folder");
+    let database = ruled_database(root.path());
+    let cases: [(&str, &[u8], &str); 16] = [
+        (
+            "a range starts at its offset",
+            b"..needle",
+            "application/x-ranged",
+        ),
+        (
+            "a range ends at its last start",
+            b"......needle",
+            "application/x-ranged",
+        ),
+        ("past the range", b".......needle", MimeType::TEXT),
+        ("before the offset", b".needle", MimeType::TEXT),
+        ("a value cut short", b"......needl", MimeType::TEXT),
+        (
+            "masked bits are ignored",
+            b"\xab\xc5",
+            "application/x-masked",
+        ),
+        ("unmasked bits decide", b"\xab\xd5\x00", MimeType::UNKNOWN),
+        (
+            "a masked range reaches its end",
+            b"\x00\x00\x00\x4f",
+            "application/x-loose",
+        ),
+        (
+            "a masked range starts at its offset",
+            b"\x00\x41\x00",
+            "application/x-loose",
+        ),
+        (
+            "past a masked range",
+            b"\x00\x00\x00\x00\x4f",
+            MimeType::UNKNOWN,
+        ),
+        ("a child in its range", b"ab..X", "application/x-child"),
+        (
+            "a child at the end of its range",
+            b"ab...X",
+            "application/x-child",
+        ),
+        ("another child", b"ab......Z", "application/x-child"),
+        ("a parent without a child", b"ab......", MimeType::TEXT),
+        (
+            "the stronger section wins",
+            b"STRONG",
+            "application/x-strong",
+        ),
+        ("a weaker section alone", b"STRUTS", "application/x-weak"),
+    ];
+    for (case, head, expected) in cases {
+        assert_eq!(database.for_content(head, &[]).as_str(), expected, "{case}");
+    }
+}
+
+#[test]
+fn named_candidates_meet_content() {
+    let root = tempfile::tempdir().expect("a folder");
+    let database = ruled_database(root.path());
+    let named = |essence: &str| vec![MimeType::parse(essence).expect("a type")];
+    let cases: [(&str, &[u8], &str, &str); 4] = [
+        (
+            "a matching candidate beats stronger content",
+            b"STRONG",
+            "application/x-weak",
+            "application/x-weak",
+        ),
+        (
+            "strong content overrules another name",
+            b"STRONG",
+            "text/x-other",
+            "application/x-strong",
+        ),
+        (
+            "weak content yields to the name",
+            b"STRUTS",
+            "text/x-other",
+            "text/x-other",
+        ),
+        (
+            "no content keeps the name",
+            b"plain words",
+            "text/x-other",
+            "text/x-other",
+        ),
+    ];
+    for (case, head, candidate, expected) in cases {
+        assert_eq!(
+            database.for_content(head, &named(candidate)).as_str(),
+            expected,
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn repeated_data_folders_count_once() {
+    let root = tempfile::tempdir().expect("a folder");
+    shared_mime_info(root.path());
+    let database = Database::from_dirs(vec![root.path().to_path_buf(), root.path().to_path_buf()]);
+    let tied: Vec<String> = database
+        .for_name(Path::new("stream.ts"))
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(tied, ["video/mp2t", "text/vnd.trolltech.linguist"]);
+    assert_eq!(database.for_content(PNG_HEAD, &[]).as_str(), "image/png");
+}

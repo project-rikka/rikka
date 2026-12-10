@@ -1,5 +1,9 @@
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::ffi::c_void;
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::ptr::NonNull;
 use std::sync::{Arc, Weak};
 
 use ash::vk;
@@ -11,6 +15,7 @@ const HEADER_SIZE: usize = 32;
 
 const LARGEST_READ: u64 = 512 * 1024 * 1024;
 const CACHE_FOLDER: &str = "renderer";
+const UNNAMED: &str = "rikka";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Identity {
@@ -66,22 +71,20 @@ impl PipelineCache {
     pub(crate) fn open(
         device: &ash::Device,
         properties: &vk::PhysicalDeviceProperties,
+        app_name: &str,
     ) -> Result<Self> {
         let identity = Identity::from_properties(properties);
-        let path = cache_directory().map(|directory| directory.join(identity.file_name()));
-        let initial = path
-            .as_deref()
-            .and_then(read_bounded)
-            .filter(|data| {
-                let accepted = identity.accepts(data);
-                if !accepted {
-                    tracing::debug!("ignoring pipeline cache from another driver");
-                }
-                accepted
-            })
-            .unwrap_or_default();
+        let path = cache_directory(app_name).map(|directory| directory.join(identity.file_name()));
+        let saved = path.as_deref().and_then(Saved::read).filter(|saved| {
+            let accepted = identity.accepts(saved.bytes());
+            if !accepted {
+                tracing::debug!("ignoring pipeline cache from another driver");
+            }
+            accepted
+        });
+        let initial = saved.as_ref().map_or(&[][..], Saved::bytes);
 
-        let info = vk::PipelineCacheCreateInfo::default().initial_data(&initial);
+        let info = vk::PipelineCacheCreateInfo::default().initial_data(initial);
         let handle = match unsafe { device.create_pipeline_cache(&info, None) } {
             Ok(handle) => handle,
             Err(err) if !initial.is_empty() => {
@@ -170,15 +173,61 @@ impl PersistentCache {
     }
 }
 
-fn cache_directory() -> Option<PathBuf> {
+fn cache_directory(app_name: &str) -> Option<PathBuf> {
     let paths = rikka_dirs::Paths::resolve().ok()?;
-    Some(paths.cache_dir().join(CACHE_FOLDER))
+    Some(
+        paths
+            .cache_dir()
+            .join(CACHE_FOLDER)
+            .join(folder_name(app_name)),
+    )
 }
 
-fn read_bounded(path: &Path) -> Option<Vec<u8>> {
-    let length = std::fs::metadata(path).ok()?.len();
-    if length > LARGEST_READ {
-        return None;
+fn folder_name(app_name: &str) -> String {
+    let name: String = app_name
+        .chars()
+        .map(|letter| match letter {
+            letter if letter.is_ascii_alphanumeric() => letter,
+            '-' | '_' => letter,
+            _ => '_',
+        })
+        .collect();
+    match name.is_empty() {
+        true => UNNAMED.to_owned(),
+        false => name,
     }
-    std::fs::read(path).ok()
+}
+
+struct Saved {
+    start: NonNull<u8>,
+    layout: Layout,
+}
+
+impl Saved {
+    fn read(path: &Path) -> Option<Saved> {
+        let mut file = File::open(path).ok()?;
+        let length = file.metadata().ok()?.len();
+        if length == 0 || length > LARGEST_READ {
+            return None;
+        }
+        let layout = Layout::array::<u8>(usize::try_from(length).ok()?).ok()?;
+        let start = NonNull::new(unsafe { System.alloc_zeroed(layout) })?;
+        let mut saved = Saved { start, layout };
+        file.read_exact(saved.bytes_mut()).ok()?;
+        Some(saved)
+    }
+
+    fn bytes(&self) -> &[u8] {
+        unsafe { std::slice::from_raw_parts(self.start.as_ptr(), self.layout.size()) }
+    }
+
+    fn bytes_mut(&mut self) -> &mut [u8] {
+        unsafe { std::slice::from_raw_parts_mut(self.start.as_ptr(), self.layout.size()) }
+    }
+}
+
+impl Drop for Saved {
+    fn drop(&mut self) {
+        unsafe { System.dealloc(self.start.as_ptr(), self.layout) };
+    }
 }

@@ -72,6 +72,50 @@ fn natural_cmp_orders_numbers() {
 }
 
 #[test]
+fn natural_cmp_folds_case_of_every_script() {
+    let names = [
+        "",
+        "a",
+        "A",
+        "ab",
+        "AB",
+        "aB",
+        "abc",
+        "ABD",
+        "k",
+        "\u{212a}",
+        "strasse",
+        "Straße",
+        "STRASSE",
+        "école",
+        "ÉCOLE",
+        "eCole",
+        "İstanbul",
+        "istanbul",
+        "readme",
+        "README",
+        "ReadMe.md",
+        "readme.MD",
+        "写真",
+        "写真A",
+        "写真a",
+        "aé",
+        "AÉ",
+        "az",
+    ];
+    let folded = |name: &'static str| name.chars().flat_map(char::to_lowercase);
+    for one in names {
+        for other in names {
+            assert_eq!(
+                natural_cmp(one, other),
+                folded(one).cmp(folded(other)).then(one.cmp(other)),
+                "{one:?} against {other:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn natural_cmp_is_total_order() {
     for one in CORPUS {
         for other in CORPUS {
