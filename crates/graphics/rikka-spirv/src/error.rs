@@ -13,6 +13,8 @@ pub enum Error {
     UnsizedPushMember(u32),
     UnlocatedInterface,
     NonNumericInterface,
+    Pack(String),
+    Unpack(String),
 }
 
 impl std::fmt::Display for Error {
@@ -38,6 +40,8 @@ impl std::fmt::Display for Error {
             }
             Self::UnlocatedInterface => f.write_str("stage interface variable has no location"),
             Self::NonNumericInterface => f.write_str("stage interface variable is not numeric"),
+            Self::Pack(reason) => write!(f, "failed to pack SPIR-V: {reason}"),
+            Self::Unpack(reason) => write!(f, "failed to unpack SPIR-V: {reason}"),
         }
     }
 }

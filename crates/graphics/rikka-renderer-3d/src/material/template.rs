@@ -164,7 +164,7 @@ impl MaterialTemplate {
         let shaders = artifact
             .variants
             .iter()
-            .map(|shader| MaterialShader::builtin(*shader))
+            .map(|shader| MaterialShader::from_packed(*shader))
             .collect();
         Self::from_program(
             name,

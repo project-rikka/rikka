@@ -2,14 +2,14 @@ use crate::graph::{FrameGraph, ImageId};
 use crate::record::stage::SkyImages;
 use crate::sky::images::{AERIAL_CELLS, MULTISCATTER_SIZE, SKY_VIEW_SIZE, TRANSMITTANCE_SIZE};
 use crate::sky::kernel::{KernelPush, covering};
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 fn declare_table(
     graph: &mut FrameGraph<'_>,
     name: &'static str,
     target: ImageId,
     reads: &[ImageId],
-    kernel: Shader,
+    kernel: PackedShader,
     groups: (u32, u32),
 ) {
     graph

@@ -21,7 +21,7 @@ use crate::record::{Chain, Record, SceneImages};
 use rikka_gpu::core::barrier::MemoryAccess;
 use rikka_gpu::core::compute::{groups as compute_groups, rows, widest_row};
 use rikka_gpu::core::frame_ctx::GpuFrameCtx;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 use denoise::{FORMAT, Signal, TILE, denoise, upsample};
 
@@ -29,7 +29,7 @@ pub(crate) use scene::{RayFrame, RayScene};
 
 const HOOK_GROUP: u32 = 64;
 
-pub(crate) const KERNELS: [Shader; 6] = [
+pub(crate) const KERNELS: [PackedShader; 6] = [
     shaders_3d::RAY_SHADOW_COMP,
     shaders_3d::RAY_OCCLUSION_COMP,
     shaders_3d::RAY_BOUNCE_COMP,
@@ -38,7 +38,7 @@ pub(crate) const KERNELS: [Shader; 6] = [
     shaders_3d::RAY_REFLECT_COMP,
 ];
 
-pub(crate) const SCREEN_KERNELS: [Shader; 6] = [
+pub(crate) const SCREEN_KERNELS: [PackedShader; 6] = [
     shaders_3d::RAY_GUIDE_COMP,
     shaders_3d::SCREEN_BOUNCE_COMP,
     shaders_3d::DENOISE_TEMPORAL_COMP,

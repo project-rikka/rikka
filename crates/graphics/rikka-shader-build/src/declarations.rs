@@ -2,11 +2,11 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
-use rikka_spirv::Facts;
+use rikka_spirv::{Encoding, Facts};
 
 use crate::constant::constant;
 use crate::error::{Error, Result};
-use crate::{SPIRV_EXTENSION, read, source_entry_points, write};
+use crate::{read, source_entry_points, write};
 
 const LIBRARY: &str = "SLANG_LIBRARY";
 
@@ -29,23 +29,17 @@ pub struct Module {
 }
 
 pub fn declarations(objects: &[Objects], library: &[Module]) -> Result<String> {
-    let mut named: BTreeMap<String, (PathBuf, String)> = BTreeMap::new();
+    let mut named: BTreeMap<String, (Object, String)> = BTreeMap::new();
     for set in objects {
         for object in compiled(&set.directory)? {
-            let file = object
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let stem = file
-                .strip_suffix(&format!(".{SPIRV_EXTENSION}"))
-                .unwrap_or(&file);
-            let name = constant(stem);
-            let included = format!("{}/{file}", set.included);
-            if let Some((first, _)) = named.insert(name.clone(), (object.clone(), included)) {
+            let name = constant(&object.stem);
+            let included = format!("{}/{}", set.included, object.file);
+            let path = object.path.clone();
+            if let Some((first, _)) = named.insert(name.clone(), (object, included)) {
                 return Err(Error::ConstantCollision {
                     constant: name,
-                    first,
-                    second: object,
+                    first: first.path,
+                    second: path,
                 });
             }
         }
@@ -59,8 +53,9 @@ pub fn declarations(objects: &[Objects], library: &[Module]) -> Result<String> {
     for (name, (object, included)) in &named {
         writeln!(
             text,
-            "pub static {name}: rikka_spirv::Shader = {};",
-            facts(object)?.declaration(included)
+            "pub static {name}: {} = {};",
+            object.encoding.shader_type(),
+            object.facts()?.declaration(object.encoding, included)
         )
         .expect("writing to a String");
     }
@@ -76,18 +71,41 @@ pub fn write_declarations(output: &Path, objects: &[Objects], library: &[Module]
     write(output, declarations(objects, library)?)
 }
 
-fn facts(object: &Path) -> Result<Facts> {
-    let spirv = std::fs::read(object).map_err(|source| Error::Read {
-        path: object.to_owned(),
-        source,
-    })?;
-    Facts::of(&spirv).map_err(|source| Error::Spirv {
-        path: object.to_owned(),
-        source,
-    })
+#[derive(Debug)]
+struct Object {
+    path: PathBuf,
+    file: String,
+    stem: String,
+    encoding: Encoding,
 }
 
-fn compiled(directory: &Path) -> Result<Vec<PathBuf>> {
+impl Object {
+    fn of(path: PathBuf) -> Option<Self> {
+        let file = path.file_name()?.to_string_lossy().into_owned();
+        let (stem, encoding) = Encoding::of_file(&file)?;
+        Some(Self {
+            stem: stem.to_owned(),
+            path,
+            file,
+            encoding,
+        })
+    }
+
+    fn facts(&self) -> Result<Facts> {
+        let spirv_error = |source| Error::Spirv {
+            path: self.path.clone(),
+            source,
+        };
+        let bytes = std::fs::read(&self.path).map_err(|source| Error::Read {
+            path: self.path.clone(),
+            source,
+        })?;
+        let spirv = self.encoding.decode(bytes).map_err(spirv_error)?;
+        Facts::of(&spirv).map_err(spirv_error)
+    }
+}
+
+fn compiled(directory: &Path) -> Result<Vec<Object>> {
     let entries = std::fs::read_dir(directory).map_err(|source| Error::Read {
         path: directory.to_owned(),
         source,
@@ -100,14 +118,9 @@ fn compiled(directory: &Path) -> Result<Vec<PathBuf>> {
                 source,
             })?
             .path();
-        if path
-            .extension()
-            .is_some_and(|extension| extension == SPIRV_EXTENSION)
-        {
-            found.push(path);
-        }
+        found.extend(Object::of(path));
     }
-    found.sort();
+    found.sort_by(|left, right| left.path.cmp(&right.path));
     Ok(found)
 }
 

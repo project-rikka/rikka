@@ -17,7 +17,7 @@ use crate::state::Builtin;
 use crate::viewport::COLOR_FORMAT;
 use rikka_gpu::core::pipeline::Blend;
 use rikka_gpu::texture::OUTPUT_FORMAT;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 pub(crate) use finish::GpuGrade;
 pub(crate) use glow::{GlowInputs, GpuGlow};
@@ -70,7 +70,7 @@ impl PostState {
                 shaders_3d::COMPOSITE_LAYER_FRAG,
                 shaders_3d::COMPOSITE_PRESENT_FRAG,
             ]
-            .map(MaterialShader::builtin),
+            .map(MaterialShader::from_packed),
         }
     }
 
@@ -111,7 +111,7 @@ impl Exposed {
     }
 }
 
-pub(crate) const KERNELS: [Shader; 15] = [
+pub(crate) const KERNELS: [PackedShader; 15] = [
     shaders_3d::POST_EXPOSURE_COMP,
     shaders_3d::POST_EXPOSE_COMP,
     shaders_3d::POST_MOTION_TILES_COMP,

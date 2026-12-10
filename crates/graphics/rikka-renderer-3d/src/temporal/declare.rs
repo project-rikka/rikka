@@ -8,9 +8,9 @@ use crate::graph::{FrameGraph, ImageId, ImageSpec, Size, groups};
 use crate::record::{Chain, PostSurface, Record, SceneImages, Stage, Written};
 use crate::temporal::TemporalFrame;
 use crate::viewport::COLOR_FORMAT;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
-pub(crate) const KERNELS: [Shader; 2] = [
+pub(crate) const KERNELS: [PackedShader; 2] = [
     shaders_3d::TEMPORAL_RESOLVE_COMP,
     shaders_3d::TEMPORAL_SHARPEN_COMP,
 ];

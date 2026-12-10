@@ -14,7 +14,7 @@ use rikka_gpu::core::pipeline::{
     Blend, Compiling, blend_state, create_stage_modules, destroy_stage_modules,
 };
 use rikka_gpu::error::Result;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 const SPEC_MASKED: u32 = 0;
 const SPEC_FEATURES: u32 = 1;
@@ -270,7 +270,7 @@ impl Compute {
         Self::Pick,
     ];
 
-    fn shader(self) -> Shader {
+    fn shader(self) -> PackedShader {
         match self {
             Self::Cull => shaders_3d::CULL_COMP,
             Self::Cluster => shaders_3d::CLUSTER_COMP,
@@ -326,7 +326,11 @@ impl MeshPipelines {
                 Compiling::start(&device, move |device| {
                     Ok(OwnedPipeline {
                         device: device.clone(),
-                        pipeline: create_compute_pipeline(device, compute.shader().spirv, layout)?,
+                        pipeline: create_compute_pipeline(
+                            device,
+                            &compute.shader().spirv(),
+                            layout,
+                        )?,
                     })
                 })
             })
@@ -372,31 +376,31 @@ impl MeshPipelines {
         Ok(self.compiling(recipe).get()?.pipeline)
     }
 
-    pub(crate) fn prepare_kernel(&mut self, shader: Shader) {
+    pub(crate) fn prepare_kernel(&mut self, shader: PackedShader) {
         self.compiling_kernel(shader);
     }
 
     pub(crate) fn when_kernel_ready(
         &mut self,
-        shader: Shader,
+        shader: PackedShader,
         notify: impl FnOnce() + Send + 'static,
     ) {
         self.compiling_kernel(shader).when_ready(notify);
     }
 
-    fn compiling_kernel(&mut self, shader: Shader) -> &mut Compiling<OwnedPipeline> {
+    fn compiling_kernel(&mut self, shader: PackedShader) -> &mut Compiling<OwnedPipeline> {
         let layout = self.layout;
         self.kernels.entry(shader.hash).or_insert_with(|| {
             Compiling::start(&self.device, move |device| {
                 Ok(OwnedPipeline {
                     device: device.clone(),
-                    pipeline: create_compute_pipeline(device, shader.spirv, layout)?,
+                    pipeline: create_compute_pipeline(device, &shader.spirv(), layout)?,
                 })
             })
         })
     }
 
-    pub(crate) fn kernel(&mut self, shader: Shader) -> Result<vk::Pipeline> {
+    pub(crate) fn kernel(&mut self, shader: PackedShader) -> Result<vk::Pipeline> {
         Ok(self.compiling_kernel(shader).get()?.pipeline)
     }
 
@@ -421,7 +425,7 @@ impl MeshPipelines {
                 Compiling::start(&self.device, move |device| {
                     Ok(OwnedPipeline {
                         device: device.clone(),
-                        pipeline: create_compute_pipeline(device, shader.spirv(), layout)?,
+                        pipeline: create_compute_pipeline(device, &shader.spirv(), layout)?,
                     })
                 })
             })
@@ -455,11 +459,10 @@ fn build_graphics(
     layout: vk::PipelineLayout,
     recipe: &Recipe,
 ) -> Result<OwnedPipeline> {
-    let (vertex, fragment) = create_stage_modules(
-        device,
-        recipe.vertex.spirv(),
-        recipe.fragment.as_ref().map(MaterialShader::spirv),
-    )?;
+    let vertex_spirv = recipe.vertex.spirv();
+    let fragment_spirv = recipe.fragment.as_ref().map(MaterialShader::spirv);
+    let (vertex, fragment) =
+        create_stage_modules(device, &vertex_spirv, fragment_spirv.as_deref())?;
     let pipeline = assemble(device, layout, &recipe.key, vertex, fragment);
     unsafe { destroy_stage_modules(device, vertex, fragment) };
     Ok(OwnedPipeline {

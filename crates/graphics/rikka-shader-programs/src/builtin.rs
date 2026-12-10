@@ -1,5 +1,5 @@
 use rikka_slang::ParameterSchema;
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 use serde::{Deserialize, Serialize};
 
 use crate::effect::EffectLayout;
@@ -65,7 +65,7 @@ pub struct TemplateManifest {
 #[derive(Debug)]
 pub struct TemplateArtifact {
     pub manifest: &'static str,
-    pub variants: [Shader; Variant::COUNT],
+    pub variants: [PackedShader; Variant::COUNT],
 }
 
 impl TemplateArtifact {
@@ -79,7 +79,7 @@ impl TemplateArtifact {
 pub struct EffectArtifact {
     pub program: &'static str,
     pub entry: &'static str,
-    pub spirv: Shader,
+    pub shader: PackedShader,
     pub layout: &'static str,
 }
 

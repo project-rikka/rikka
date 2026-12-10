@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::pipeline::{MeshPipelines, Recipe};
-use rikka_spirv::Shader;
+use rikka_spirv::PackedShader;
 
 #[derive(Default)]
 pub(crate) struct Warmup {
@@ -17,7 +17,7 @@ impl Warmup {
     pub(crate) fn start(
         &mut self,
         pipelines: &mut MeshPipelines,
-        kernels: &[Shader],
+        kernels: &[PackedShader],
         recipes: &[Recipe],
     ) {
         if self.is_started() {

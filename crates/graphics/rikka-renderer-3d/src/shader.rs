@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use rikka_spirv::{Descriptor, ENTRY_POINT, Model, Reflection, Shader};
+use rikka_spirv::{Descriptor, ENTRY_POINT, Model, PackedShader, Reflection, Shader};
 
 use crate::error::{Error, Result};
 use crate::state::PUSH_SIZE;
@@ -13,9 +13,15 @@ pub(crate) struct MaterialShader {
 
 #[derive(Debug)]
 struct ShaderInner {
-    spirv: Cow<'static, [u8]>,
+    code: Code,
     hash: u64,
     storage_images: bool,
+}
+
+#[derive(Debug)]
+enum Code {
+    Packed(PackedShader),
+    Spirv(Cow<'static, [u8]>),
 }
 
 const TABLE_SET: u32 = 0;
@@ -50,30 +56,42 @@ impl MaterialShader {
         check_stage(&reflection)?;
         check_table_bindings(&reflection, tracing)?;
         let hash = rikka_spirv::content_hash(&spirv);
-        let shader = Self::build(Cow::Owned(spirv), hash, reflection.uses_storage_images());
+        let storage_images = reflection.uses_storage_images();
+        let shader = Self::build(Code::Spirv(Cow::Owned(spirv)), hash, storage_images);
         Ok((shader, reflection))
     }
 
-    pub(crate) fn builtin(shader: Shader) -> Self {
+    pub(crate) fn from_packed(shader: PackedShader) -> Self {
         Self::build(
-            Cow::Borrowed(shader.spirv),
+            Code::Packed(shader),
             shader.hash,
             shader.uses_storage_images,
         )
     }
 
-    fn build(spirv: Cow<'static, [u8]>, hash: u64, storage_images: bool) -> Self {
+    pub(crate) fn from_shader(shader: Shader) -> Self {
+        Self::build(
+            Code::Spirv(Cow::Borrowed(shader.spirv)),
+            shader.hash,
+            shader.uses_storage_images,
+        )
+    }
+
+    fn build(code: Code, hash: u64, storage_images: bool) -> Self {
         Self {
             inner: Arc::new(ShaderInner {
-                spirv,
+                code,
                 hash,
                 storage_images,
             }),
         }
     }
 
-    pub(crate) fn spirv(&self) -> &[u8] {
-        &self.inner.spirv
+    pub(crate) fn spirv(&self) -> Cow<'_, [u8]> {
+        match &self.inner.code {
+            Code::Packed(shader) => Cow::Owned(shader.spirv()),
+            Code::Spirv(spirv) => Cow::Borrowed(spirv),
+        }
     }
 
     pub(crate) fn hash(&self) -> u64 {

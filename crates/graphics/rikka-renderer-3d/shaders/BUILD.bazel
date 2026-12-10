@@ -8,6 +8,7 @@ rikka_shaders(
     compile_data = [":programs_data"],
     crate_root = "src/lib.rs",
     exclude = ["effects/**"],
+    packed = True,
     precise_floating_point = True,
     visibility = [
         "//benchmarks:__subpackages__",
@@ -48,7 +49,5 @@ rikka_binary(
     deps = [
         "//crates/graphics/rikka-shader-programs",
         "//crates/graphics/rikka-slang",
-        "//crates/graphics/rikka-spirv",
-        "@crates//:serde_json",
     ],
 )

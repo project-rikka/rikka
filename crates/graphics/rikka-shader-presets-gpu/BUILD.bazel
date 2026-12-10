@@ -67,8 +67,6 @@ rikka_binary(
         "//crates/graphics/rikka-shader-presets",
         "//crates/graphics/rikka-shader-programs",
         "//crates/graphics/rikka-slang",
-        "//crates/graphics/rikka-spirv",
-        "@crates//:serde_json",
     ],
 )
 
