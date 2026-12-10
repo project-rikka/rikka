@@ -1,10 +1,17 @@
+mod folder_views;
+
+pub use folder_views::{Error, FolderView, FolderViews};
+
 use files_convert::{Codec, Compression, Quality, Scale};
-use rikka_settings::seam::Preferences;
+use futures_util::Stream;
+use rikka_settings::seam::{Announcement, Preferences};
 use rikka_settings::{Key, Schema};
 use rikka_types::Choice;
 
 const DOMAIN: &str = "rikka.files";
 const AUTOMOUNT: &str = "automount";
+const SHOW_HIDDEN: &str = "show-hidden";
+const SEARCH_CONTENTS: &str = "search-contents";
 const COMPRESS_CODEC: &str = "compress-codec";
 const COMPRESS_QUALITY: &str = "compress-quality";
 const COMPRESS_SIZE: &str = "compress-size";
@@ -26,6 +33,11 @@ impl Config {
         Schema::new(DOMAIN)
             .summary("Files")
             .key(Key::bool(AUTOMOUNT, true).summary("Mount disks automatically when plugged in"))
+            .key(Key::bool(SHOW_HIDDEN, false).summary("Show hidden files and folders"))
+            .key(
+                Key::bool(SEARCH_CONTENTS, false)
+                    .summary("Search inside files as well as their names"),
+            )
             .key(Key::choice::<Codec>(COMPRESS_CODEC).summary("Video codec for compressed videos"))
             .key(
                 Key::string(COMPRESS_QUALITY, chosen.quality.slug())
@@ -40,13 +52,49 @@ impl Config {
             .key(Key::bool(COMPRESS_SOUND, chosen.sound).summary("Keep sound in compressed videos"))
     }
 
-    pub fn automount(&mut self) -> bool {
-        self.0.refresh();
+    #[must_use]
+    pub fn shows_hidden(&self) -> bool {
+        self.0.get(SHOW_HIDDEN)
+    }
+
+    pub fn show_hidden(&mut self, shown: bool) {
+        if self.shows_hidden() != shown {
+            self.0.set(SHOW_HIDDEN, shown);
+        }
+    }
+
+    #[must_use]
+    pub fn searches_contents(&self) -> bool {
+        self.0.get(SEARCH_CONTENTS)
+    }
+
+    pub fn search_contents(&mut self, searched: bool) {
+        if self.searches_contents() != searched {
+            self.0.set(SEARCH_CONTENTS, searched);
+        }
+    }
+
+    #[must_use]
+    pub fn changes(&self) -> Option<impl Stream<Item = Announcement> + Send + 'static> {
+        self.0.changes()
+    }
+
+    pub fn apply(&mut self, announcement: &Announcement) {
+        match announcement {
+            Announcement::Changed(changed) => {
+                self.0.apply_change(changed);
+            }
+            Announcement::Lagged => self.0.refresh(),
+        }
+    }
+
+    #[must_use]
+    pub fn automount(&self) -> bool {
         self.0.get(AUTOMOUNT)
     }
 
-    pub fn compression(&mut self) -> Compression {
-        self.0.refresh();
+    #[must_use]
+    pub fn compression(&self) -> Compression {
         let size: i64 = self.0.get(COMPRESS_SIZE);
         Compression {
             codec: self.0.choice(COMPRESS_CODEC),

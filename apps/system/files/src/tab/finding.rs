@@ -4,11 +4,16 @@ use rikka_ui::TextDocument;
 
 const BATCH: usize = 32;
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Scope {
+    pub(crate) hidden: bool,
+    pub(crate) contents: bool,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Finding {
     text: TextDocument,
     searched: u64,
-    contents: bool,
     walk: Option<Search>,
     pending: Vec<Location>,
     running: bool,
@@ -19,12 +24,8 @@ impl Finding {
         &self.text
     }
 
-    pub(crate) fn searches_contents(&self) -> bool {
-        self.contents
-    }
-
-    pub(crate) fn toggle_contents(&mut self) {
-        self.contents = !self.contents;
+    pub(crate) fn has_query(&self) -> bool {
+        !self.text.text().trim().is_empty()
     }
 
     pub(crate) fn query_revision(&self) -> u64 {
@@ -41,19 +42,19 @@ impl Finding {
     pub(crate) fn start(
         &mut self,
         at: &Location,
-        show_hidden: bool,
+        scope: Scope,
         sink: Sink,
         over: Finished,
     ) -> bool {
         let typed = self.text.text();
         let query = Query {
             name: typed.clone(),
-            contents: match self.contents {
+            contents: match scope.contents {
                 true => typed,
                 false => String::new(),
             },
             options: Options {
-                hidden: show_hidden,
+                hidden: scope.hidden,
                 ..Options::default()
             },
         };

@@ -12,7 +12,7 @@ use rikka_ui::State;
 
 use crate::devices::{self, Devices};
 use crate::rename::RenameOutcome;
-use crate::services::Services;
+use crate::services::{Services, ViewOption};
 use crate::tab::{ChangeSet, Listed, Tab};
 use crate::{frame, listing, wording};
 
@@ -70,6 +70,8 @@ impl Dialog {
     }
 
     pub(crate) fn start(&mut self) {
+        self.services
+            .follow_options(&self.sender, Dialog::option_changed);
         self.enter_folder();
         self.devices.look();
     }
@@ -87,12 +89,7 @@ impl Dialog {
 
     fn read(&mut self) {
         self.tab.start_loading();
-        listing::read(
-            &self.services,
-            self.tab.at(),
-            self.tab.shows_hidden(),
-            Dialog::listed,
-        );
+        listing::read(&self.services, self.tab.at(), Dialog::listed);
     }
 
     pub(crate) fn refresh(&mut self) {
@@ -217,7 +214,7 @@ impl Dialog {
     }
 
     pub(crate) fn sort(&mut self, key: SortKey) {
-        self.tab.sort_by(key);
+        self.tab.sort_by(key, &self.services);
         self.rebuild();
     }
 
@@ -305,8 +302,14 @@ impl Dialog {
     }
 
     pub(crate) fn toggle_hidden(&mut self) {
-        self.tab.toggle_hidden();
-        self.refresh();
+        self.services.toggle(ViewOption::Hidden);
+    }
+
+    fn option_changed(&mut self, option: ViewOption) {
+        match option {
+            ViewOption::Hidden => self.refresh(),
+            ViewOption::SearchContents => skip_view(),
+        }
     }
 
     pub(crate) fn overwrite(&mut self) {

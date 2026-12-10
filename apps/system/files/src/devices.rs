@@ -2,7 +2,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use files_config::Config;
 use files_core::Location;
 use files_drives::{
     DiskId, DriveKind, Drives, Error, FormatRequest, Survey, Target, Volume, VolumeId,
@@ -109,7 +108,7 @@ pub(crate) struct Devices {
     #[untracked]
     places: Rc<SharedServices>,
     #[untracked]
-    automount: Option<Config>,
+    automount: bool,
     #[untracked]
     finished: Handler<(Outcome,)>,
 }
@@ -122,7 +121,7 @@ impl Devices {
         let on_finished = on_finished.into_handler();
         Self {
             places: services.shared(),
-            automount: None,
+            automount: false,
             finished: Handler::relaying(move |reach, (outcome,)| {
                 let outcome = reach.get::<Devices>()?.finished(outcome);
                 on_finished.call(reach, (outcome,))
@@ -132,7 +131,7 @@ impl Devices {
 
     #[must_use]
     pub(crate) fn automounting(mut self) -> Self {
-        self.automount = Some(Config::load());
+        self.automount = true;
         self
     }
 
@@ -161,7 +160,7 @@ impl Devices {
     fn surveyed(&mut self, survey: Survey) {
         let arrived = automountable(&survey.volumes);
         self.places.adopt(survey);
-        if !self.automount.as_mut().is_some_and(Config::automount) {
+        if !(self.automount && self.places.automount()) {
             return;
         }
         for id in self.places.claim_automount(arrived) {
@@ -182,7 +181,7 @@ impl Devices {
 impl std::fmt::Debug for Devices {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Devices")
-            .field("automount", &self.automount.is_some())
+            .field("automount", &self.automount)
             .finish_non_exhaustive()
     }
 }

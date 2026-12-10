@@ -22,7 +22,6 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 
-use files_config::Config;
 use files_core::{Entry, Location, SortKey, ViewMode};
 use files_vfs::Change;
 use rikka_app::prelude::*;
@@ -30,7 +29,7 @@ use rikka_format::format_bytes;
 
 use crate::devices::Devices;
 use crate::manager::Windows;
-use crate::services::Services;
+use crate::services::{Services, ViewOption};
 use crate::tab::{ChangeSet, Listed, Tab};
 use crate::tabs::Tabs;
 use crate::{frame, listing, wording};
@@ -54,7 +53,6 @@ pub(crate) struct WindowState {
     #[state]
     devices: Devices,
     pub(crate) dialog: frame::Shown<Dialog>,
-    config: Option<Config>,
     seeking: bool,
     sender: Sender<WindowState>,
     windows: Windows,
@@ -92,7 +90,6 @@ impl WindowState {
             menus: Menus::default(),
             devices,
             dialog: frame::Shown::default(),
-            config: None,
             seeking: false,
             sender,
             windows,
@@ -100,6 +97,8 @@ impl WindowState {
     }
 
     pub(crate) fn start(&mut self) {
+        self.services
+            .follow_options(&self.sender, WindowState::option_changed);
         let here = self.tabs.active_id();
         self.enter_folder(here);
         self.devices.look();
@@ -113,7 +112,6 @@ impl WindowState {
         listing::read(
             &self.services,
             tab.at(),
-            tab.shows_hidden(),
             move |window: &mut WindowState, listed: Listed| window.listed(id, listed),
         );
     }
@@ -338,18 +336,32 @@ impl WindowState {
     }
 
     pub(crate) fn sort_listing(&mut self, key: SortKey) {
-        self.tabs.active_mut().sort_by(key);
+        self.tabs.active_mut().sort_by(key, &self.services);
         self.rebuild(self.tabs.active_id());
     }
 
     pub(crate) fn view_as(&mut self, mode: ViewMode) {
-        self.tabs.active_mut().view(mode);
+        self.tabs.active_mut().view(mode, &self.services);
         self.thumbnails();
     }
 
     pub(crate) fn toggle_hidden(&mut self) {
-        self.tabs.active_mut().toggle_hidden();
-        self.refresh_active();
+        self.services.toggle(ViewOption::Hidden);
+    }
+
+    fn option_changed(&mut self, option: ViewOption) {
+        let ids: Vec<u64> = self.tabs.iter().map(Tab::id).collect();
+        for id in ids {
+            let searching = self
+                .tabs
+                .by_id(id)
+                .is_some_and(|tab| tab.finding().has_query());
+            match (option, searching) {
+                (_, true) => self.start_search(id),
+                (ViewOption::Hidden, false) => self.read(id),
+                (ViewOption::SearchContents, false) => {}
+            }
+        }
     }
 
     pub(crate) fn select_all(&mut self) {

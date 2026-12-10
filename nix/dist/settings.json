@@ -1450,6 +1450,16 @@
           "summary": "Mount disks automatically when plugged in"
         },
         {
+          "name": "show-hidden",
+          "default": false,
+          "summary": "Show hidden files and folders"
+        },
+        {
+          "name": "search-contents",
+          "default": false,
+          "summary": "Search inside files as well as their names"
+        },
+        {
           "name": "compress-codec",
           "default": "h264",
           "summary": "Video codec for compressed videos",

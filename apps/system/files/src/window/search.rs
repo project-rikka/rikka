@@ -6,29 +6,35 @@ use rikka_app::prelude::*;
 use rikka_file_operations::Store;
 use rikka_ui::spawn_blocking;
 
+use crate::services::ViewOption;
+use crate::tab::Scope;
 use crate::window::WindowState;
 
 impl WindowState {
     pub(crate) fn search(&mut self) {
         if self.tabs.active_mut().finding_mut().query_changed() {
-            self.start_search();
+            self.start_search(self.tabs.active_id());
         }
     }
 
     pub(super) fn toggle_search_contents(&mut self) {
-        self.tabs.active_mut().finding_mut().toggle_contents();
-        self.start_search();
+        self.services.toggle(ViewOption::SearchContents);
     }
 
-    fn start_search(&mut self) {
-        let id = self.tabs.active_id();
+    pub(super) fn start_search(&mut self, id: u64) {
+        let scope = Scope {
+            hidden: self.services.is_on(ViewOption::Hidden),
+            contents: self.services.is_on(ViewOption::SearchContents),
+        };
         let sender = self.sender.clone();
         let over = self.sender.clone();
-        let tab = self.tabs.active_mut();
-        let (at, show_hidden) = (tab.at().clone(), tab.shows_hidden());
+        let Some(tab) = self.tabs.by_id_mut(id) else {
+            return;
+        };
+        let at = tab.at().clone();
         let running = tab.finding_mut().start(
             &at,
-            show_hidden,
+            scope,
             Arc::new(move |hit: Hit| {
                 sender
                     .send(move |window: &mut WindowState| window.found(id, hit))
@@ -39,12 +45,12 @@ impl WindowState {
                     .ok();
             }),
         );
-        if !running {
+        if running {
+            tab.clear();
+            self.rebuild(id);
+        } else {
             self.read(id);
-            return;
         }
-        self.tabs.active_mut().clear();
-        self.rebuild(id);
     }
 
     fn found(&mut self, id: u64, hit: Hit) {

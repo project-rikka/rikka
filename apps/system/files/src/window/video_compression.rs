@@ -1,4 +1,3 @@
-use files_config::Config;
 use files_convert::{Codec, Compress, Compression, Quality};
 use rikka_app::prelude::*;
 
@@ -21,7 +20,7 @@ impl WindowState {
         if !self.video_compressible() {
             return;
         }
-        let compression = self.config().compression();
+        let compression = self.services.compression();
         self.dialog.show(Dialog::CompressVideo(VideoCompression {
             sources: self.tabs.active().selection(),
             compression,
@@ -59,7 +58,7 @@ impl WindowState {
         let Some(sources) = local(&sources) else {
             return;
         };
-        self.config().set_compression(compression);
+        self.services.keep_compression(compression);
         let order = Compress {
             sources,
             compression,
@@ -74,9 +73,5 @@ impl WindowState {
         if let Some(Dialog::CompressVideo(sheet)) = self.dialog.showing_mut() {
             edit(&mut sheet.compression);
         }
-    }
-
-    fn config(&mut self) -> &mut Config {
-        self.config.get_or_insert_with(Config::load)
     }
 }

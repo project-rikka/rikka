@@ -12,6 +12,7 @@ rikka_library(
         "//crates/desktop/rikka-mime",
         "//crates/desktop/rikka-open",
         "//crates/foundation/rikka-format",
+        "@crates//:serde",
     ],
 )
 

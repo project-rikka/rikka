@@ -10,6 +10,7 @@ use rikka_widgets::column;
 use crate::chooser::dialog::Dialog;
 use crate::frame;
 use crate::places::Places;
+use crate::services::ViewOption;
 use crate::tab::Tab;
 use crate::window::keys;
 
@@ -94,7 +95,8 @@ fn bar(dialog: &Dialog) -> impl View {
             .into(),
         );
     }
-    let hidden = match tab.shows_hidden() {
+    let shows_hidden = dialog.services.is_on(ViewOption::Hidden);
+    let hidden = match shows_hidden {
         true => MaterialSymbol::VISIBILITY,
         false => MaterialSymbol::VISIBILITY_OFF,
     };
@@ -106,7 +108,7 @@ fn bar(dialog: &Dialog) -> impl View {
         )
         .overflow([menu_item(tr!("files.menu.hidden"))
             .icon(hidden)
-            .selected(tab.shows_hidden())
+            .selected(shows_hidden)
             .on_press(Dialog::toggle_hidden)]),
     );
     toolbar()

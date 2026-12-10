@@ -7,7 +7,7 @@ use rikka_app::prelude::*;
 use rikka_file_operations::Store;
 use rikka_ui::{IntoHandler, State, spawn_blocking};
 
-use crate::services::Services;
+use crate::services::{Services, ViewOption};
 use crate::tab::{Listed, Tab};
 use crate::wording;
 
@@ -30,13 +30,13 @@ pub(crate) fn typed(services: &Services, text: &str) -> Result<Location, String>
 pub(crate) fn read<M>(
     services: &Services,
     at: &Location,
-    show_hidden: bool,
     done: impl IntoHandler<(Listed,), (), M>,
 ) {
     let vfs = Arc::clone(&services.vfs);
+    let views = Arc::clone(&services.folder_views);
     let at = at.clone();
     let options = ListOptions {
-        show_hidden,
+        show_hidden: services.is_on(ViewOption::Hidden),
         ..ListOptions::default()
     };
     let named = services.folder_kind(&at);
@@ -51,12 +51,14 @@ pub(crate) fn read<M>(
                 }
             };
             let kind = named.unwrap_or_else(|| FolderKind::detect(&entries));
+            let remembered = views.recall(&at);
             Listed {
                 at,
                 entries,
                 failure,
                 denied,
                 kind,
+                remembered,
             }
         },
         done,

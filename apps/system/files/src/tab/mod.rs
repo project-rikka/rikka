@@ -9,6 +9,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use files_config::FolderView;
 use files_core::{Entry, FolderKind, Location, SCHEME_TRASH, SortKey, Sorting, ViewMode};
 use files_thumbs::Thumbnail;
 use files_vfs::{Capabilities, Change, Vfs, Watch};
@@ -21,9 +22,9 @@ use crate::browser::{Band, Browser, Row};
 use crate::clipboard::CutFiles;
 use crate::listing;
 use crate::rename::{self, RenameOutcome, Renaming};
-use crate::services::Services;
+use crate::services::{Services, ViewOption};
 
-pub(crate) use finding::Finding;
+pub(crate) use finding::{Finding, Scope};
 pub(crate) use history::History;
 pub(crate) use pending_changes::ChangeSet;
 use pending_changes::PendingChanges;
@@ -37,6 +38,7 @@ pub(crate) struct Listed {
     pub(crate) failure: Option<String>,
     pub(crate) denied: bool,
     pub(crate) kind: FolderKind,
+    pub(crate) remembered: FolderView,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,12 +49,6 @@ enum Loading {
     Settled,
     Quiet(LoadTicket),
     Announced,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct Preferred {
-    view: Option<ViewMode>,
-    sorting: Option<Sorting>,
 }
 
 #[derive(Debug)]
@@ -72,7 +68,6 @@ pub(crate) struct Tab {
     mode: ViewMode,
     sorting: Sorting,
     ordering: u64,
-    show_hidden: bool,
     loading: Loading,
     loads: u64,
     has_listing: bool,
@@ -85,7 +80,7 @@ pub(crate) struct Tab {
     pub(crate) failure: Option<String>,
     visible: Range<usize>,
     pending_selection: Vec<Location>,
-    preferred: Preferred,
+    preferred: Option<FolderView>,
     watch: Option<Watch>,
     pending_changes: PendingChanges,
     admin: Option<Arc<Admin>>,
@@ -111,7 +106,6 @@ impl Tab {
             mode: ViewMode::default(),
             sorting: Sorting::new(),
             ordering: 0,
-            show_hidden: false,
             loading: Loading::Quiet(LoadTicket(0)),
             loads: 0,
             has_listing: false,
@@ -124,7 +118,7 @@ impl Tab {
             failure: None,
             visible: 0..FIRST_SCREEN,
             pending_selection: Vec::new(),
-            preferred: Preferred::default(),
+            preferred: None,
             watch: None,
             pending_changes: PendingChanges::default(),
             admin: None,
@@ -170,10 +164,6 @@ impl Tab {
 
     pub(crate) fn sorting(&self) -> Sorting {
         self.sorting
-    }
-
-    pub(crate) fn shows_hidden(&self) -> bool {
-        self.show_hidden
     }
 
     pub(crate) fn announces_loading(&self) -> bool {
@@ -246,6 +236,7 @@ impl Tab {
         self.editing_path = false;
         self.renaming.end();
         self.finding.clear();
+        self.preferred = None;
         self.scroll.top();
         self.visible = 0..FIRST_SCREEN;
         self.pending_changes = PendingChanges::default();
@@ -316,10 +307,6 @@ impl Tab {
         self.loading = Loading::Settled;
     }
 
-    pub(crate) fn toggle_hidden(&mut self) {
-        self.show_hidden = !self.show_hidden;
-    }
-
     pub(crate) fn edit_path(&mut self, editing: bool) {
         self.editing_path = editing;
         if editing {
@@ -365,11 +352,13 @@ impl Tab {
         if listed.failure.is_some() {
             self.failure = listed.failure;
         }
-        self.mode = self.preferred.view.unwrap_or_else(|| listed.kind.view());
-        self.sorting = self
-            .preferred
-            .sorting
-            .unwrap_or_else(|| listed.kind.sorting());
+        let remembered = listed.remembered;
+        let preferred = self.preferred.get_or_insert_default();
+        preferred.view = preferred.view.or(remembered.view);
+        preferred.sorting = preferred.sorting.or(remembered.sorting);
+        let preferred = *preferred;
+        self.mode = preferred.view.unwrap_or_else(|| listed.kind.view());
+        self.sorting = preferred.sorting.unwrap_or_else(|| listed.kind.sorting());
         self.loading = Loading::Settled;
         self.has_listing = true;
     }
@@ -393,7 +382,7 @@ impl Tab {
     pub(crate) fn rebuild(&mut self, services: &Services) {
         self.ordering = hash_of((
             self.sorting,
-            self.show_hidden,
+            services.is_on(ViewOption::Hidden),
             self.finding.query_revision(),
         ));
         services
@@ -568,14 +557,16 @@ impl Tab {
         self.renaming.begin(at.clone(), &at.name(), folder);
     }
 
-    pub(crate) fn view(&mut self, mode: ViewMode) {
+    pub(crate) fn view(&mut self, mode: ViewMode, services: &Services) {
         self.mode = mode;
-        self.preferred.view = Some(mode);
+        self.preferred.get_or_insert_default().view = Some(mode);
+        services.remember_view(&self.at, mode);
     }
 
-    pub(crate) fn sort_by(&mut self, key: SortKey) {
+    pub(crate) fn sort_by(&mut self, key: SortKey, services: &Services) {
         self.sorting = self.sorting.toggled(key);
-        self.preferred.sorting = Some(self.sorting);
+        self.preferred.get_or_insert_default().sorting = Some(self.sorting);
+        services.remember_sorting(&self.at, self.sorting);
     }
 
     pub(crate) fn browser(&self, cut: &Arc<CutFiles>) -> Browser {

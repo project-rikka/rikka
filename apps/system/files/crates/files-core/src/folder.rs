@@ -1,8 +1,11 @@
+use serde::{Deserialize, Serialize};
+
 use crate::entry::Entry;
 use crate::family::Family;
 use crate::sort::{SortKey, Sorting};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum ViewMode {
     Icons,
     #[default]

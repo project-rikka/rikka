@@ -7,6 +7,7 @@ use rikka_ui::Command as Standard;
 use crate::devices::{Command, Devices};
 use crate::media::Start;
 use crate::places::Device;
+use crate::services::ViewOption;
 use crate::tabs::Tabs;
 use crate::window::menus::{Menu, Rows};
 use crate::window::{WindowState, keys};
@@ -257,13 +258,13 @@ impl WindowState {
         rows.toggle(
             tr!("files.menu.hidden"),
             MaterialSymbol::VISIBILITY,
-            tab.shows_hidden(),
+            self.services.is_on(ViewOption::Hidden),
             WindowState::toggle_hidden,
         );
         rows.toggle(
             tr!("files.menu.search-contents"),
             MaterialSymbol::SEARCH,
-            tab.finding().searches_contents(),
+            self.services.is_on(ViewOption::SearchContents),
             WindowState::toggle_search_contents,
         );
         rows.rule();

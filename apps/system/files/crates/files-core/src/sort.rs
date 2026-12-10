@@ -1,10 +1,12 @@
 use std::cmp::Ordering;
 
 use rikka_format::natural_cmp;
+use serde::{Deserialize, Serialize};
 
 use crate::entry::Entry;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum SortKey {
     #[default]
     Name,
@@ -13,7 +15,8 @@ pub enum SortKey {
     Size,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum SortOrder {
     #[default]
     Ascending,
@@ -37,7 +40,8 @@ impl SortOrder {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Sorting {
     pub key: SortKey,
     pub order: SortOrder,

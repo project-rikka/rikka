@@ -6,7 +6,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use files_archive::ArchiveBackend;
-use files_core::{FolderKind, Location};
+use files_config::{Config, FolderViews};
+use files_convert::Compression;
+use files_core::{FolderKind, Location, Sorting, ViewMode};
 use files_drives::{Disk, DiskId, Drives, Survey, Volume, VolumeId};
 use files_open::Applications;
 use files_places::Sidebar;
@@ -16,7 +18,7 @@ use files_vfs::Vfs;
 use rikka_app::Sender;
 use rikka_mime::Database;
 use rikka_thumbnails::Cache;
-use rikka_ui::{Observers, State};
+use rikka_ui::{Observers, State, skip_view, spawn_blocking, stream_keyed};
 
 use crate::clipboard::CutFiles;
 use crate::places;
@@ -24,6 +26,18 @@ use crate::programs::Programs;
 
 thread_local! {
     static SHARED: OnceCell<Rc<SharedServices>> = const { OnceCell::new() };
+}
+
+const OPTIONS_FOLLOW: &str = "rikka.files.options";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ViewOption {
+    Hidden,
+    SearchContents,
+}
+
+impl ViewOption {
+    const ALL: [ViewOption; 2] = [ViewOption::Hidden, ViewOption::SearchContents];
 }
 
 pub(crate) struct Services {
@@ -63,12 +77,39 @@ impl Services {
                     .send_to(move |target: &mut D| changed(target))
                     .ok();
             }),
+            option_changed: None,
         });
         Services { shared, window }
     }
 
     pub(crate) fn shared(&self) -> Rc<SharedServices> {
         Rc::clone(&self.shared)
+    }
+
+    pub(crate) fn follow_options<S: State>(
+        &self,
+        sender: &Sender<S>,
+        changed: impl Fn(&mut S, ViewOption) + Send + Sync + 'static,
+    ) {
+        let sender = sender.clone();
+        let changed = Arc::new(changed);
+        self.shared.listeners.follow_options(
+            self.window,
+            Box::new(move |option| {
+                let changed = Arc::clone(&changed);
+                sender
+                    .send(move |state: &mut S| changed(state, option))
+                    .ok();
+            }),
+        );
+        let Some(announcements) = self.shared.config.borrow().changes() else {
+            return;
+        };
+        let shared = Rc::clone(&self.shared);
+        stream_keyed(OPTIONS_FOLLOW, announcements, move |announcement| {
+            shared.reconfigure(|config| config.apply(&announcement));
+            skip_view();
+        });
     }
 
     pub(crate) fn showing(&self, visible: HashSet<Location>) {
@@ -121,6 +162,8 @@ pub(crate) struct SharedServices {
     listeners: Arc<Listeners>,
     next: Cell<u64>,
     pub(crate) history: RefCell<History>,
+    config: RefCell<Config>,
+    pub(crate) folder_views: Arc<FolderViews>,
 }
 
 impl SharedServices {
@@ -153,7 +196,71 @@ impl SharedServices {
             listeners,
             next: Cell::new(0),
             history: RefCell::new(History::default()),
+            config: RefCell::new(Config::load()),
+            folder_views: Arc::new(FolderViews::open()),
         })
+    }
+
+    pub(crate) fn is_on(&self, option: ViewOption) -> bool {
+        let config = self.config.borrow();
+        match option {
+            ViewOption::Hidden => config.shows_hidden(),
+            ViewOption::SearchContents => config.searches_contents(),
+        }
+    }
+
+    pub(crate) fn toggle(&self, option: ViewOption) {
+        let on = !self.is_on(option);
+        self.reconfigure(|config| match option {
+            ViewOption::Hidden => config.show_hidden(on),
+            ViewOption::SearchContents => config.search_contents(on),
+        });
+    }
+
+    fn reconfigure(&self, change: impl FnOnce(&mut Config)) {
+        let before = ViewOption::ALL.map(|option| self.is_on(option));
+        change(&mut self.config.borrow_mut());
+        for (option, was_on) in ViewOption::ALL.into_iter().zip(before) {
+            if self.is_on(option) != was_on {
+                self.listeners.option_changed(option);
+            }
+        }
+    }
+
+    pub(crate) fn automount(&self) -> bool {
+        self.config.borrow().automount()
+    }
+
+    pub(crate) fn compression(&self) -> Compression {
+        self.config.borrow().compression()
+    }
+
+    pub(crate) fn keep_compression(&self, compression: Compression) {
+        self.config.borrow_mut().set_compression(compression);
+    }
+
+    pub(crate) fn remember_view(&self, folder: &Location, view: ViewMode) {
+        if self.folder_views.choose_view(folder, view) {
+            self.save_folder_views();
+        }
+    }
+
+    pub(crate) fn remember_sorting(&self, folder: &Location, sorting: Sorting) {
+        if self.folder_views.choose_sorting(folder, sorting) {
+            self.save_folder_views();
+        }
+    }
+
+    fn save_folder_views(&self) {
+        let views = Arc::clone(&self.folder_views);
+        spawn_blocking(
+            move || {
+                if let Err(error) = views.save() {
+                    tracing::warn!("failed to save folder views: {error}");
+                }
+            },
+            |(): ()| skip_view(),
+        );
     }
 
     pub(crate) fn preload_applications(&self) {
@@ -378,6 +485,26 @@ impl Listeners {
         }
     }
 
+    fn follow_options(&self, window: WindowKey, changed: Box<dyn Fn(ViewOption) + Send>) {
+        if let Some(listener) = self
+            .lock()
+            .iter_mut()
+            .find(|listener| listener.window == window)
+        {
+            listener.option_changed = Some(changed);
+        }
+    }
+
+    fn option_changed(&self, option: ViewOption) {
+        for changed in self
+            .lock()
+            .iter()
+            .filter_map(|listener| listener.option_changed.as_ref())
+        {
+            changed(option);
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, Vec<Listener>> {
         self.0.lock()
     }
@@ -387,4 +514,5 @@ struct Listener {
     window: WindowKey,
     thumbnail: Box<dyn Fn(Location) + Send>,
     disks_changed: Box<dyn Fn() + Send>,
+    option_changed: Option<Box<dyn Fn(ViewOption) + Send>>,
 }

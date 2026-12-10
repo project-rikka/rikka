@@ -1,4 +1,4 @@
-load("//bazel/rust:defs.bzl", "rikka_library")
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
 load("//bazel/settings:defs.bzl", "rikka_settings_catalog")
 
 rikka_library(
@@ -9,8 +9,26 @@ rikka_library(
     ],
     deps = [
         "//apps/system/files/crates/files-convert",
+        "//apps/system/files/crates/files-core",
+        "//crates/foundation/rikka-dirs",
+        "//crates/foundation/rikka-file-format",
+        "//crates/foundation/rikka-sync",
+        "//crates/foundation/rikka-text-file",
         "//crates/foundation/rikka-types",
         "//crates/session/rikka-settings",
+        "@crates//:futures-util",
+        "@crates//:serde",
+        "@crates//:thiserror",
+        "@crates//:tracing",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":files-config",
+        "//apps/system/files/crates/files-core",
+        "@crates//:tempfile",
     ],
 )
 
