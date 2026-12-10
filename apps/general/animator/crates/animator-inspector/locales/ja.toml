@@ -204,6 +204,7 @@ tint = "色味"
 title = "物理演算"
 reset = "リセット"
 whole = "モデル全体"
+reset_tuning = "リセット"
 painting = "パーツの塗り分け"
 
 [animator.physics.mode]

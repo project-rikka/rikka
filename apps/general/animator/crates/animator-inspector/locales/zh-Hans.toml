@@ -204,6 +204,7 @@ tint = "色调"
 title = "物理模拟"
 reset = "重置"
 whole = "整个模型"
+reset_tuning = "重置"
 painting = "部件绘制"
 
 [animator.physics.mode]

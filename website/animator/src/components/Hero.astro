@@ -1,0 +1,38 @@
+---
+import { Picture } from "astro:assets";
+import ProductHero from "@kit/blocks/ProductHero.astro";
+import { srcWidths } from "@kit/blocks/shots";
+import { product, release } from "../data/product";
+import { shot } from "../data/shots";
+
+const hero = shot("hero");
+---
+
+<ProductHero name={product.name} tagline={product.tagline} release={release}>
+  <div class="screen">
+    <Picture
+      src={hero.image}
+      alt="Animator playing a dance on MANUKA over calm water, with the library, dope sheet and Effects tab around the viewport."
+      widths={srcWidths(hero.image, [960, 1440])}
+      sizes="(min-width: 1200px) 1120px, 92vw"
+      formats={["avif", "webp"]}
+      fallbackFormat="webp"
+      loading="eager"
+      fetchpriority="high"
+    />
+  </div>
+</ProductHero>
+
+<style>
+  .screen {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--corner-panel);
+    background: var(--surface);
+    box-shadow: var(--shadow-screen);
+  }
+
+  .screen :global(img) {
+    width: 100%;
+  }
+</style>

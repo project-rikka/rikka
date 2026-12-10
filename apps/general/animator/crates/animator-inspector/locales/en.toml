@@ -204,6 +204,7 @@ tint = "Tint"
 title = "Physics"
 reset = "Reset"
 whole = "Whole figure"
+reset_tuning = "Reset"
 painting = "Paint pieces"
 
 [animator.physics.mode]

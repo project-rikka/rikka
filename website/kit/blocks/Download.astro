@@ -1,7 +1,13 @@
 ---
-import GitHubIcon from "@kit/icons/GitHubIcon.astro";
-import { project, sites } from "@kit/project";
-import { release } from "../data/client";
+import GitHubIcon from "../icons/GitHubIcon.astro";
+import { project, sites } from "../project";
+import type { ComponentRelease } from "../release";
+
+interface Props {
+  release: ComponentRelease;
+}
+
+const { release } = Astro.props;
 
 const appsGuide = `${sites.docs}/configuration/apps/`;
 ---

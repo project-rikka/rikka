@@ -1,0 +1,69 @@
+---
+import Flake from "../brand/Flake.astro";
+import type { ComponentRelease } from "../release";
+import Download from "./Download.astro";
+
+interface Props {
+  name: string;
+  tagline: string;
+  release: ComponentRelease;
+}
+
+const { name, tagline, release } = Astro.props;
+---
+
+<section class="hero">
+  <Flake />
+  <div class="container stack">
+    <div class="copy">
+      <h1 translate="no">{name}</h1>
+      <p class="lead">{tagline}</p>
+      <Download release={release} />
+    </div>
+    <slot />
+  </div>
+</section>
+
+<style>
+  .hero {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+  }
+
+  .hero :global(.flake) {
+    top: -8%;
+    right: -6%;
+    width: min(900px, 90vw);
+  }
+
+  .stack {
+    display: grid;
+    gap: clamp(40px, 6vw, 64px);
+    padding-block: clamp(64px, 10vw, 128px) 0;
+  }
+
+  .copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 20px;
+  }
+
+  .copy :global(.download) {
+    margin-top: 12px;
+  }
+
+  h1 {
+    font-size: clamp(56px, 9vw, 120px);
+    line-height: 0.92;
+    letter-spacing: -0.05em;
+  }
+
+  .lead {
+    max-width: 560px;
+    color: var(--subtext);
+    font-size: clamp(18px, 1.8vw, 22px);
+    line-height: 1.4;
+  }
+</style>

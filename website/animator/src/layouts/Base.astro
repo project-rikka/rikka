@@ -1,0 +1,35 @@
+---
+import Document from "@kit/layout/Document.astro";
+import Footer from "@kit/layout/Footer.astro";
+import { project, sites } from "@kit/project";
+import { bodies } from "../data/bodies";
+import { product } from "../data/product";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+
+const links = [
+  { label: project.name, href: `${sites.home}/` },
+  { label: "Docs", href: project.docs },
+  { label: "GitHub", href: project.repository },
+  { label: "Discord", href: project.discord },
+];
+
+const modelCredits = bodies
+  .map((body) => `${body.model} by ${body.author}`)
+  .join(", ");
+---
+
+<Document siteName={product.name} title={title} description={description}>
+  <slot />
+  <Footer slot="footer" brand={product.name} links={links}>
+    <p>
+      Models: {modelCredits}. Hatsune Miku © Crypton Future Media, INC.
+      <a href="https://piapro.net">www.piapro.net</a>
+    </p>
+  </Footer>
+</Document>

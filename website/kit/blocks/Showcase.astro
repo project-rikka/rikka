@@ -1,0 +1,200 @@
+---
+import { Picture } from "astro:assets";
+import type { ImageMetadata } from "astro";
+import { srcWidths } from "./shots";
+
+export interface ShowcaseItem {
+  readonly id: string;
+  readonly label: string;
+  readonly image: ImageMetadata;
+  readonly alt: string;
+  readonly marker?: string;
+}
+
+interface Props {
+  name: string;
+  legend: string;
+  items: readonly ShowcaseItem[];
+}
+
+const { name, legend, items } = Astro.props;
+
+const WIDTHS = [640, 960, 1280, 1920, 2240];
+const SIZES = "(min-width: 1200px) 1120px, 92vw";
+---
+
+<div class="showcase" data-showcase style={`--count: ${items.length}`}>
+  <div class="screen">
+    {items.map((item, index) => (
+      <div class="shot" data-shot aria-hidden={index === 0 ? "false" : "true"}>
+        <Picture
+          src={item.image}
+          alt={item.alt}
+          widths={srcWidths(item.image, WIDTHS)}
+          sizes={SIZES}
+          formats={["avif", "webp"]}
+          fallbackFormat="webp"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+    ))}
+  </div>
+  <fieldset class="choices">
+    <legend class="visually-hidden">{legend}</legend>
+    <div class="track">
+      {items.map((item, index) => (
+        <label class="choice">
+          <input
+            class="visually-hidden"
+            type="radio"
+            name={name}
+            value={item.id}
+            checked={index === 0}
+          />
+          {item.marker !== undefined && (
+            <span
+              class="marker"
+              style={`--marker: ${item.marker}`}
+              aria-hidden="true"
+            />
+          )}
+          {item.label}
+        </label>
+      ))}
+    </div>
+  </fieldset>
+</div>
+
+<script>
+  for (const showcase of document.querySelectorAll<HTMLElement>(
+    "[data-showcase]",
+  )) {
+    const choices = [
+      ...showcase.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+    ];
+    const shots = [...showcase.querySelectorAll<HTMLElement>("[data-shot]")];
+
+    const show = () => {
+      const chosen = Math.max(
+        0,
+        choices.findIndex((choice) => choice.checked),
+      );
+      showcase.style.setProperty("--index", String(chosen));
+      shots.forEach((shot, index) => {
+        shot.setAttribute("aria-hidden", String(index !== chosen));
+      });
+    };
+
+    for (const choice of choices) {
+      choice.addEventListener("change", show);
+    }
+    show();
+  }
+</script>
+
+<style>
+  .showcase {
+    --index: 0;
+
+    display: grid;
+    gap: 20px;
+  }
+
+  .screen {
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--corner-panel);
+    background: var(--surface);
+    box-shadow: var(--shadow-frame);
+  }
+
+  .shot {
+    grid-area: 1 / 1;
+    opacity: 1;
+    transition: opacity var(--slow) var(--ease);
+  }
+
+  .shot[aria-hidden="true"] {
+    opacity: 0;
+  }
+
+  .shot :global(img) {
+    width: 100%;
+  }
+
+  .choices {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .track {
+    --pad: 4px;
+    --gap: 2px;
+
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+    gap: var(--gap);
+    width: max-content;
+    margin-inline: auto;
+    padding: var(--pad);
+    border: 1px solid var(--hairline);
+    border-radius: calc(var(--corner-control) + var(--pad));
+    background: var(--surface);
+  }
+
+  .track::before {
+    content: "";
+    position: absolute;
+    top: var(--pad);
+    bottom: var(--pad);
+    left: var(--pad);
+    width: calc(
+      (100% - 2 * var(--pad) - (var(--count) - 1) * var(--gap)) / var(--count)
+    );
+    border-radius: var(--corner-control);
+    background: var(--base);
+    box-shadow: 0 0 0 1px var(--hairline);
+    translate: calc(var(--index) * (100% + var(--gap))) 0;
+    transition: translate var(--slow) var(--ease);
+  }
+
+  .choice {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 36px;
+    padding-inline: 16px;
+    border-radius: var(--corner-control);
+    color: var(--subtext);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--quick) var(--ease);
+  }
+
+  .choice:hover,
+  .choice:has(:checked) {
+    color: var(--text);
+  }
+
+  .choice:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .marker {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--marker);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklab, var(--text) 18%, transparent);
+  }
+</style>

@@ -1,76 +1,53 @@
-import { join } from "node:path";
 import type { ImageMetadata } from "astro";
 import ayuDark from "virtual:rikka-palette/ayu-dark";
 import gruvboxLight from "virtual:rikka-palette/gruvbox-light";
 import nord from "virtual:rikka-palette/nord";
 import rikkaLight from "virtual:rikka-palette/rikka-light";
+import type { Feature } from "@kit/blocks/FeatureGrid.astro";
+import type { ShowcaseItem } from "@kit/blocks/Showcase.astro";
+import { shelf } from "@kit/blocks/shots";
 import type { Palette } from "@kit/plugins/theme/palette";
 
-const SHOTS = "src/assets/desktop";
+const shot = shelf({
+  folder: "src/assets/desktop",
+  modules: import.meta.glob<ImageMetadata>("/src/assets/desktop/**/*.webp", {
+    eager: true,
+    import: "default",
+  }),
+});
 
-const shotModules = import.meta.glob<ImageMetadata>(
-  "../assets/desktop/**/*.webp",
-  { eager: true, import: "default" },
-);
+type Background = "solid" | "glass";
 
-export interface Shot {
-  readonly image: ImageMetadata;
-  readonly file: string;
+function swatch(palette: Palette, background: Background): string {
+  const { base, accent } = palette.colors;
+  return background === "glass"
+    ? `linear-gradient(135deg, color-mix(in oklab, ${base} 35%, transparent) 50%, color-mix(in oklab, ${accent} 55%, transparent) 50%)`
+    : `linear-gradient(135deg, ${base} 50%, ${accent} 50%)`;
 }
 
-function shot(name: string): Shot {
-  const image = shotModules[`../assets/desktop/${name}.webp`];
-  if (!image) {
-    throw new Error(`desktop: no screenshot named ${name}`);
-  }
-  return { image, file: join(process.cwd(), SHOTS, `${name}.webp`) };
-}
-
-export type Background = "solid" | "glass";
-
-export interface Look {
-  readonly id: string;
-  readonly label: string;
-  readonly palette: Palette;
-  readonly background: Background;
-  readonly shot: Shot;
-  readonly alt: string;
-}
-
-function look(palette: Palette, background: Background = "solid"): Look {
+function look(
+  palette: Palette,
+  background: Background = "solid",
+): ShowcaseItem {
   const glass = background === "glass";
   const id = glass ? `${palette.slug}-glass` : palette.slug;
   const wearing = glass ? `${palette.name} with glass` : palette.name;
   return {
     id,
     label: glass ? "Glass" : palette.name,
-    palette,
-    background,
-    shot: shot(`themes/${id}`),
+    image: shot(`themes/${id}`).image,
     alt: `Files and Task Manager in ${wearing}.`,
+    marker: swatch(palette, background),
   };
 }
 
-export const looks: readonly Look[] = [
+export const looks: readonly ShowcaseItem[] = [
   look(rikkaLight, "glass"),
   look(rikkaLight),
   look(gruvboxLight),
   look(ayuDark),
   look(nord),
 ];
-
-export type Framing = "screen" | "popup";
-
-export type Span = "wide" | "half" | "narrow";
-
-export interface Feature {
-  readonly title: string;
-  readonly summary: string;
-  readonly shot: Shot;
-  readonly alt: string;
-  readonly framing: Framing;
-  readonly span: Span;
-}
 
 export const features: readonly Feature[] = [
   {

@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        site: [home, docs, minecraft]
+        site: [home, docs, minecraft, animator]
     concurrency:
       group: website-${{ matrix.site }}
       cancel-in-progress: false

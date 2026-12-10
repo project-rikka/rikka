@@ -13,6 +13,13 @@
   --press: color-mix(in oklab, var(--text) 11%, transparent);
   --hairline: color-mix(in oklab, var(--border) 70%, transparent);
 
+  --shadow-frame:
+    0 1px 2px color-mix(in oklab, var(--crust) 40%, transparent),
+    0 24px 64px -24px color-mix(in oklab, var(--accent) 35%, transparent);
+  --shadow-screen:
+    0 1px 2px color-mix(in oklab, var(--crust) 40%, transparent),
+    0 32px 80px -32px color-mix(in oklab, var(--accent) 45%, transparent);
+
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --quick: 160ms;
   --slow: 360ms;

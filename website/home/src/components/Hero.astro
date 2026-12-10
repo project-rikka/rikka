@@ -1,5 +1,6 @@
 ---
 import { Picture } from "astro:assets";
+import { srcWidths } from "@kit/blocks/shots";
 import Flake from "@kit/brand/Flake.astro";
 import mascotImage from "@kit/brand/rikka.webp";
 import { mascot, project } from "@kit/project";
@@ -56,7 +57,7 @@ import GitHubIcon from "@kit/icons/GitHubIcon.astro";
       src={mascotImage}
       alt={mascot.alt}
       width={800}
-      widths={[400, 600, 800, mascotImage.width]}
+      widths={srcWidths(mascotImage, [400, 600, 800])}
       sizes="(min-width: 960px) 560px, 90vw"
       formats={["avif", "webp"]}
       fallbackFormat="webp"

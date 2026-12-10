@@ -1,0 +1,14 @@
+---
+import FeatureGrid from "@kit/blocks/FeatureGrid.astro";
+import { features } from "../data/features";
+---
+
+<section class="section" id="features" aria-labelledby="features-title">
+  <div class="container">
+    <div class="section-head">
+      <h2 id="features-title">Features</h2>
+      <p>All in the app, no plugins to collect.</p>
+    </div>
+    <FeatureGrid features={features} />
+  </div>
+</section>

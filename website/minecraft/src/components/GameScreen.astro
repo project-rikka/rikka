@@ -1,5 +1,6 @@
 ---
 import { Picture } from "astro:assets";
+import { srcWidths } from "@kit/blocks/shots";
 import world from "../assets/world.webp";
 import Icon from "./Icon.astro";
 import ModMenu from "./menu/ModMenu.astro";
@@ -11,7 +12,7 @@ import { labels } from "../data/menu";
     pictureAttributes={{ class: "backdrop" }}
     src={world}
     alt=""
-    widths={[960, 1440, world.width]}
+    widths={srcWidths(world, [960, 1440])}
     sizes="(min-width: 1200px) 1120px, 100vw"
     formats={["avif", "webp"]}
     fallbackFormat="webp"
@@ -46,9 +47,7 @@ import { labels } from "../data/menu";
     border: 1px solid var(--border);
     border-radius: var(--corner-panel);
     background: var(--surface);
-    box-shadow:
-      0 1px 2px color-mix(in oklab, var(--crust) 40%, transparent),
-      0 32px 80px -32px color-mix(in oklab, var(--accent) 45%, transparent);
+    box-shadow: var(--shadow-screen);
   }
 
   .reopen {

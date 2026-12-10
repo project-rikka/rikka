@@ -29,6 +29,11 @@ SITES = {
         THEMES + "rikka.toml",
         THEMES + "rikka-light.toml",
     ],
+    "animator": [
+        "//:nix/dist/release.json",
+        THEMES + "rikka.toml",
+        THEMES + "rikka-light.toml",
+    ],
     "minecraft": [
         "//:nix/dist/release.json",
         "//crates/graphics/rikka-theme:themes",

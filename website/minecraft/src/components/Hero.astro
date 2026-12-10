@@ -1,70 +1,20 @@
 ---
-import Flake from "@kit/brand/Flake.astro";
-import Download from "./Download.astro";
+import ProductHero from "@kit/blocks/ProductHero.astro";
 import GameScreen from "./GameScreen.astro";
+import { release } from "../data/client";
 import { product, tagline } from "../data/product";
 ---
 
-<section class="hero">
-  <Flake />
-  <div class="container stack">
-    <div class="copy">
-      <h1 translate="no">{product.name}</h1>
-      <p class="lead">{tagline}</p>
-      <Download />
-    </div>
-    <figure class="demo">
-      <GameScreen />
-      <figcaption>
-        Click around, it's the real menu. In game, Right Shift opens it.
-      </figcaption>
-    </figure>
-  </div>
-</section>
+<ProductHero name={product.name} tagline={tagline} release={release}>
+  <figure class="demo">
+    <GameScreen />
+    <figcaption>
+      Click around, it's the real menu. In game, Right Shift opens it.
+    </figcaption>
+  </figure>
+</ProductHero>
 
 <style>
-  .hero {
-    position: relative;
-    isolation: isolate;
-    overflow: clip;
-  }
-
-  .hero :global(.flake) {
-    top: -8%;
-    right: -6%;
-    width: min(900px, 90vw);
-  }
-
-  .stack {
-    display: grid;
-    gap: clamp(40px, 6vw, 64px);
-    padding-block: clamp(64px, 10vw, 128px) 0;
-  }
-
-  .copy {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
-    gap: 20px;
-  }
-
-  .copy :global(.download) {
-    margin-top: 12px;
-  }
-
-  h1 {
-    font-size: clamp(56px, 9vw, 120px);
-    line-height: 0.92;
-    letter-spacing: -0.05em;
-  }
-
-  .lead {
-    max-width: 540px;
-    color: var(--subtext);
-    font-size: clamp(18px, 1.8vw, 22px);
-    line-height: 1.4;
-  }
-
   .demo {
     display: grid;
     gap: 14px;

@@ -1,0 +1,161 @@
+---
+import { Picture } from "astro:assets";
+import { srcWidths } from "@kit/blocks/shots";
+import { bodies, formats } from "../data/bodies";
+---
+
+<section class="section" id="motion" aria-labelledby="motion-title">
+  <div class="container layout">
+    <div class="text">
+      <div class="section-head">
+        <h2 id="motion-title">Any model, any motion</h2>
+        <p>
+          Animator reads PMX, VRM, FBX, glTF and Blender files, even straight
+          out of a Unity package.
+        </p>
+        <p>
+          Motions play on whichever character you pick, fitted to its bones and
+          proportions. A dance made for Miku works on your VRChat avatar.
+        </p>
+      </div>
+      <dl class="formats">
+        {formats.map((row) => (
+          <div class="row">
+            <dt>{row.kind}</dt>
+            <dd>{row.formats}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+    <figure class="demo">
+      <div class="pair">
+        {bodies.map((body) => (
+          <div class="body">
+            <Picture
+              src={body.shot.image}
+              alt={body.alt}
+              widths={srcWidths(body.shot.image, [400])}
+              sizes="(min-width: 1200px) 288px, (min-width: 900px) 25vw, 46vw"
+              formats={["avif", "webp"]}
+              fallbackFormat="webp"
+              loading="lazy"
+              decoding="async"
+            />
+            <span class="tag">
+              <span class="format">{body.format}</span>
+              <span translate="no">{body.model}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <figcaption>
+        One VMD file at the same frame, on two different rigs.
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: center;
+    gap: clamp(32px, 5vw, 64px);
+  }
+
+  .text {
+    display: grid;
+    gap: 28px;
+  }
+
+  .section-head {
+    margin-bottom: 0;
+  }
+
+  .formats {
+    display: grid;
+    margin: 0;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 16px;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 14px;
+  }
+
+  dt {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--subtext);
+  }
+
+  .demo {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--corner-panel);
+    background: var(--border);
+    box-shadow: var(--shadow-frame);
+  }
+
+  .body {
+    position: relative;
+  }
+
+  .body :global(img) {
+    width: 100%;
+  }
+
+  .tag {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding-inline: 6px 12px;
+    border-radius: 15px;
+    background: rgb(0 0 0 / 0.42);
+    backdrop-filter: blur(12px);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .format {
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: rgb(255 255 255 / 0.18);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  figcaption {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  @media (max-width: 899px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
