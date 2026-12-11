@@ -108,6 +108,12 @@ impl dyn Workshop + '_ {
         self.select(Selection::of([Item::Node(node_key(id))]));
     }
 
+    pub fn inspect(&mut self, at: GraphRef, id: NodeId) {
+        self.shader_mut().show(at);
+        self.show_scope(&Scope::Main);
+        self.select_node(id);
+    }
+
     pub(crate) fn point_at(&mut self, id: NodeId) {
         self.show_scope(&Scope::Main);
         let shader = self.shader_mut();

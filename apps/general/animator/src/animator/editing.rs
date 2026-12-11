@@ -20,6 +20,9 @@ use crate::animator::subject_motion::SubjectMotion;
 
 impl Animator {
     pub(crate) fn aim(&self) -> Aim {
+        if let Some(aim) = self.surface_aim() {
+            return Aim::Surface(aim);
+        }
         match self.subject {
             Some(Subject::Figure(id)) if self.paints_cloth() => Aim::Cloth(ClothAim {
                 id,
@@ -43,7 +46,7 @@ impl Animator {
             Some(Subject::Camera) => Aim::Camera,
             Some(Subject::Wind) => Aim::Wind,
             Some(Subject::Stage) => Aim::Prop(PropRole::Stage),
-            Some(Subject::Accessory(id)) => Aim::Prop(PropRole::Accessory(id)),
+            Some(Subject::Item(id)) => Aim::Prop(PropRole::Item(id)),
             Some(Subject::Sound(id)) => match self
                 .cast
                 .sound_track(id)
@@ -250,11 +253,14 @@ impl Animator {
                 let frame = self.transport.frame();
                 self.chosen_bone().is_some()
                     || self.chosen_morph().is_some()
-                    || matches!(self.timeline.chosen_lane(), Some(Lane::OutsideParent(_)))
+                    || matches!(
+                        self.timeline.chosen_lane(),
+                        Some(Lane::OutsideParent(_) | Lane::Outfit(_))
+                    )
                     || self.stage.lock().pending_at(id, frame).is_some()
             }
             Some(Subject::Sound(id)) => self.cast.sound_track(id).is_some(),
-            Some(subject @ (Subject::Stage | Subject::Accessory(_))) => {
+            Some(subject @ (Subject::Stage | Subject::Item(_))) => {
                 self.cast.prop(subject).is_some()
             }
             None => false,
@@ -276,16 +282,23 @@ impl Animator {
                 Some(Subject::Emitter(id)) => animator.register_settings(id, frame),
                 Some(Subject::Wind) => animator.register_settings(Blowing, frame),
                 Some(Subject::Stage) => animator.register_prop(PropRole::Stage, frame),
-                Some(Subject::Accessory(id)) => {
-                    animator.register_prop(PropRole::Accessory(id), frame);
+                Some(Subject::Item(id)) => {
+                    animator.register_prop(PropRole::Item(id), frame);
                 }
                 Some(Subject::Sound(id)) => animator.register_settings(id, frame),
                 None => {}
             }
-            if let (Some(Subject::Figure(id)), Some(Lane::OutsideParent(subject))) =
-                (animator.subject, lane)
-            {
-                animator.key_outside_parent(id, subject);
+            match (animator.subject, lane) {
+                (Some(Subject::Figure(id)), Some(Lane::OutsideParent(subject))) => {
+                    animator.key_outside_parent(id, subject);
+                }
+                (
+                    Some(wearer @ (Subject::Figure(_) | Subject::Stage | Subject::Item(_))),
+                    Some(Lane::Outfit(material)),
+                ) => {
+                    animator.key_outfit(wearer, material);
+                }
+                _ => {}
             }
         });
     }
@@ -299,6 +312,9 @@ impl Animator {
             .map_or(self.fresh_curves().camera(), |frame| frame.interpolation);
         let mut keys = vec![Key::Camera(shot.keyed(frame, curves))];
         keys.extend(self.follow_key(frame));
+        if matches!(self.timeline.chosen_lane(), Some(Lane::Cut)) {
+            keys.push(self.cut_key(frame));
+        }
         self.lay(Subject::Camera, keys);
     }
 
@@ -362,7 +378,7 @@ impl Animator {
             Some(Subject::Emitter(id)) => self.has_unkeyed(id),
             Some(Subject::Wind) => self.has_unkeyed(Blowing),
             Some(Subject::Stage) => self.has_unkeyed(PropRole::Stage),
-            Some(Subject::Accessory(id)) => self.has_unkeyed(PropRole::Accessory(id)),
+            Some(Subject::Item(id)) => self.has_unkeyed(PropRole::Item(id)),
             Some(Subject::Sound(id)) => self.has_unkeyed(id),
             Some(Subject::Figure(_)) => {
                 self.chosen_bone().is_some() || self.chosen_morph().is_some()
@@ -397,7 +413,7 @@ impl Animator {
             Some(Subject::Sound(_)) => {
                 self.stage.lock().drafts_mut().sound.discard();
             }
-            Some(Subject::Stage | Subject::Accessory(_)) => {
+            Some(Subject::Stage | Subject::Item(_)) => {
                 self.stage.lock().drafts_mut().props.discard();
             }
             Some(Subject::Look) | None => {}

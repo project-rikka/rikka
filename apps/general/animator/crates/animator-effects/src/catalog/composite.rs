@@ -25,7 +25,7 @@ fn family(id: &str) -> Family {
         | "panini"
         | "anamorphic"
         | "heat_distortion" => Family::Lens,
-        "film_grain" | "gate_weave" | "letterbox" => Family::Film,
+        "film_grain" | "gate_weave" | "letterbox" | "frame_overlay" => Family::Film,
         "sharpen" | "unsharp_mask" | "median" | "dilate_erode" | "edge_detect" => Family::Detail,
         "trails" | "frame_blend" | "datamosh" => Family::Motion,
         _ => Family::Stylize,
@@ -56,6 +56,7 @@ fn primary(id: &str) -> Option<&'static [&'static str]> {
         "film_grain" => &["amount", "size", "color"],
         "gate_weave" => &["weave", "flicker"],
         "letterbox" => &["aspect", "color", "softness"],
+        "frame_overlay" => &["picture", "fit", "opacity"],
         "halftone" => &["pattern", "cell", "ink", "paper"],
         "screentone" => &["pattern", "cell", "ink"],
         "sketch" => &["strokes.spacing", "darkness", "pencil", "paper"],

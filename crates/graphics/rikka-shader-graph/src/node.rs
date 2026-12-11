@@ -387,6 +387,21 @@ pub enum PortDefault {
     Empty,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PortRole {
+    #[default]
+    Shader,
+    HostRead,
+    HostWritten,
+}
+
+impl PortRole {
+    pub fn is_shader(&self) -> bool {
+        *self == Self::Shader
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Hint {
@@ -451,6 +466,8 @@ pub struct Port {
     pub default: PortDefault,
     pub hint: Hint,
     pub many: bool,
+    #[serde(skip_serializing_if = "PortRole::is_shader")]
+    pub role: PortRole,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -476,6 +493,7 @@ pub struct PortSpec {
     pub default: PortDefault,
     pub hint: Hint,
     pub many: bool,
+    pub role: PortRole,
 }
 
 impl PortSpec {
@@ -486,6 +504,7 @@ impl PortSpec {
             default,
             hint: Hint::None,
             many: false,
+            role: PortRole::Shader,
         }
     }
 
@@ -567,6 +586,16 @@ impl PortSpec {
         self
     }
 
+    pub const fn host_read(mut self) -> Self {
+        self.role = PortRole::HostRead;
+        self
+    }
+
+    pub const fn host_written(mut self) -> Self {
+        self.role = PortRole::HostWritten;
+        self
+    }
+
     pub fn port(&self) -> Port {
         Port {
             name: self.name.to_owned(),
@@ -574,6 +603,7 @@ impl PortSpec {
             default: self.default,
             hint: self.hint,
             many: self.many,
+            role: self.role,
         }
     }
 }

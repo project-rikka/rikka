@@ -1,4 +1,6 @@
-use animator_prop::{Anchor, AnchorKey, Error, PropFile, PropKey, PropMotion, PropSetting, Result};
+use animator_prop::{
+    Anchor, AnchorKey, Error, Holder, PropFile, PropKey, PropMotion, PropSetting, Result,
+};
 use rikka_mmd::VmdCurve;
 
 use crate::key;
@@ -7,10 +9,10 @@ fn placed() -> PropMotion {
     let mut motion = PropMotion::default();
     motion.levels.z = -3.0;
     motion.levels.scale = 1.5;
-    motion.anchor = Some(Anchor {
+    motion.anchor = Some(Holder::Figure(Anchor {
         figure: "Miku".to_owned(),
         bone: "Right wrist".to_owned(),
-    });
+    }));
     motion.tracks_mut().insert(key(PropSetting::Yaw, 0, -45.0));
     motion.tracks_mut().insert(PropKey {
         curve: VmdCurve {
@@ -26,6 +28,15 @@ fn placed() -> PropMotion {
         frame: 30,
         anchor: None,
     });
+    motion.anchors_mut().insert(AnchorKey {
+        frame: 40,
+        anchor: Some(Holder::item("Phone", Some("Screen".to_owned()))),
+    });
+    motion.anchors_mut().insert(AnchorKey {
+        frame: 50,
+        anchor: Some(Holder::item("Table", None)),
+    });
+    motion.levels.fov = 45.0;
     motion
 }
 
@@ -41,6 +52,10 @@ fn prop_file_round_trip() {
     let motion = placed();
     let text = serde_json::to_string(&PropFile::from_motion(&motion)).expect("a prop writes");
     assert!(text.contains(r#""scale":1.5"#), "{text}");
+    assert!(
+        text.contains(r#"{"frame":50,"anchor":{"item":"Table"}}"#),
+        "an item holder without a bone names only the item: {text}"
+    );
     let back: PropFile = serde_json::from_str(&text).expect("reads back");
     assert_eq!(back.motion().expect("into a prop motion"), motion);
     let still = PropFile::from_motion(&PropMotion::default());
@@ -67,4 +82,8 @@ fn rejects_invalid_settings_and_attachments() {
         text["anchors"].as_array_mut().expect("anchors").push(first);
     });
     assert!(matches!(again, Err(Error::DuplicateAnchor(30))));
+    let boneless = edited(|text| text["anchors"][1]["anchor"]["bone"] = " ".into());
+    assert!(matches!(boneless, Err(Error::InvalidAnchor(40))));
+    let lens = edited(|text| text["levels"]["fov"] = 180.0.into());
+    assert!(matches!(lens, Err(Error::OutOfRange(id)) if id == "fov"));
 }

@@ -125,6 +125,8 @@ delete = "Delete"
 display = "Display"
 ground = "Ground"
 register = "Register"
+item = "Item: {name}"
+whole_item = "Whole item"
 
 [animator.mmd.view]
 front = "Front"

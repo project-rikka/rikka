@@ -6,6 +6,7 @@ use animator_motion::Part;
 use animator_prop::PropSetting;
 use animator_solve::Handle;
 use animator_sound::SoundSetting;
+use animator_wardrobe::Slot;
 use animator_wind::WindSetting;
 use rikka_i18n::{Label, tr};
 use rikka_model::mmd::FRAMES_PER_SECOND;
@@ -130,6 +131,29 @@ pub fn root_label() -> Label {
 
 pub fn follow_label() -> Label {
     tr!("animator.outside.follow")
+}
+
+pub fn cut_label() -> Label {
+    tr!("animator.cut.track")
+}
+
+pub fn outfit_label() -> Label {
+    tr!("animator.wardrobe.outfit")
+}
+
+pub fn slot_label(slot: Slot) -> Label {
+    match slot {
+        Slot::Top => tr!("animator.wardrobe.slot.top"),
+        Slot::Bottom => tr!("animator.wardrobe.slot.bottom"),
+        Slot::InnerTop => tr!("animator.wardrobe.slot.inner_top"),
+        Slot::InnerBottom => tr!("animator.wardrobe.slot.inner_bottom"),
+        Slot::Gloves => tr!("animator.wardrobe.slot.gloves"),
+        Slot::Legwear => tr!("animator.wardrobe.slot.legwear"),
+        Slot::Shoes => tr!("animator.wardrobe.slot.shoes"),
+        Slot::Accessories => tr!("animator.wardrobe.slot.accessories"),
+        Slot::Body => tr!("animator.wardrobe.slot.body"),
+        Slot::Other => tr!("animator.wardrobe.slot.other"),
+    }
 }
 
 pub fn holding_hand_label(side: Side) -> Label {

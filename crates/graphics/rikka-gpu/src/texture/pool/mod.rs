@@ -100,6 +100,7 @@ impl TexturePool {
     pub fn mark_imported_dirty(&mut self, id: TextureId) -> bool {
         match self.textures.get_mut(&id) {
             Some(entry) if entry.source.is_imported() => {
+                entry.content += 1;
                 if !entry.committed {
                     entry.committed = true;
                     self.committed.push(id);
@@ -111,9 +112,10 @@ impl TexturePool {
     }
 
     pub fn update_computed(&mut self, id: TextureId, offset: [u32; 2], copy: ComputedCopy) {
-        if !self.textures.contains_key(&id) {
+        let Some(entry) = self.textures.get_mut(&id) else {
             return;
-        }
+        };
+        entry.content += 1;
         let upload = PendingUpload {
             id,
             offset,
@@ -144,9 +146,10 @@ impl TexturePool {
     }
 
     fn queue(&mut self, upload: PendingUpload) {
-        if !self.textures.contains_key(&upload.id) {
+        let Some(entry) = self.textures.get_mut(&upload.id) else {
             return;
-        }
+        };
+        entry.content += 1;
         self.pending
             .retain(|pending| pending.id != upload.id || !upload.covers(pending));
         self.pending.push(upload);
@@ -196,6 +199,10 @@ impl TexturePool {
 
     pub fn slot(&self, id: TextureId) -> Option<u32> {
         self.textures.get(&id).map(|entry| entry.tex)
+    }
+
+    pub fn content(&self, id: TextureId) -> u64 {
+        self.textures.get(&id).map_or(0, |entry| entry.content)
     }
 
     pub fn image(&self, id: TextureId) -> Option<&GpuImage> {
@@ -285,6 +292,7 @@ impl TexturePool {
                 components: vk::ComponentMapping::default(),
                 shared_by: None,
                 arrival: 0,
+                content: 0,
             },
         );
         if committed {

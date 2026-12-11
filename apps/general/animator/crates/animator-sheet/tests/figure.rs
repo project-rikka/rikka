@@ -1,6 +1,7 @@
 use animator_body::{Faces, Panel};
 use animator_motion::{HumanMotion, MorphKey, Morphs, Take};
 use animator_sheet::{BoneDisplay, GroupKind, Listing, Sheet};
+use animator_wardrobe::ShownKey;
 use rikka_mmd::{
     Pmx, PmxBone, PmxDisplayFrame, PmxDisplayTarget, PmxMorph, PmxOffsets, PmxPanel, VmdBoneFrame,
     VmdCurve, VmdInterpolation, VmdPropertyFrame,
@@ -177,4 +178,21 @@ fn sheet_groups_by_display_frame_and_panel() {
     assert_eq!(sheet.previous_key(15), Some(12));
     assert_eq!(sheet.previous_key(0), None);
     assert_eq!(sheet.last_key(), Some(40));
+}
+
+#[test]
+fn keyed_materials_list_under_the_outfit() {
+    let mut dressed = take();
+    dressed.outfit.rest("靴", false);
+    let undressed = Sheet::of_take(Listing::Parts, &faces(), &dressed);
+    assert!(!kinds(&undressed).contains(&GroupKind::Outfit));
+    dressed.outfit.keys.insert(ShownKey {
+        material: "上着".into(),
+        frame: 20,
+        shown: false,
+    });
+    let sheet = undressed.retaken(Listing::Parts, &faces(), &take(), &dressed);
+    assert_eq!(kinds(&sheet)[..2], [GroupKind::Parts, GroupKind::Outfit]);
+    assert_eq!(names(&sheet, 1), ["上着"]);
+    assert_eq!(sheet.groups()[1].keys, [20]);
 }

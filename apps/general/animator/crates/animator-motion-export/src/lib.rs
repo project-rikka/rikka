@@ -92,7 +92,11 @@ pub fn bake(piece: &Piece, format: MotionFormat, options: Options) -> Result<Bak
                 )),
             }
         }
-        Piece::Prop { prop, figures } => baked_prop(prop, figures, format, options),
+        Piece::Prop {
+            prop,
+            figures,
+            items,
+        } => baked_prop(prop, items, figures, format, options),
         Piece::Look { look, figures } => {
             let frames = light::frames(look, figures);
             let followed = look
@@ -126,6 +130,7 @@ pub fn bake(piece: &Piece, format: MotionFormat, options: Options) -> Result<Bak
 
 fn baked_prop(
     prop: &PropSource,
+    items: &[PropSource],
     figures: &[FigureSource],
     format: MotionFormat,
     options: Options,
@@ -133,11 +138,11 @@ fn baked_prop(
     if !prop::is_moving(prop) {
         return Err(Error::NoMotion);
     }
-    let frames = prop::frames(prop, figures);
-    let anchored = prop::anchor_figures(prop);
+    let frames = prop::frames(prop, items, figures);
+    let anchored = prop::anchor_figures(prop, items);
     let company = Company::of(figures, frames, |figure| anchored.contains(&figure.name));
     let performance = Performance::of(&Actor::prop(prop), frames);
-    let placements = Placements::of(prop, &company, &performance, frames);
+    let placements = Placements::of(prop, items, &company, &performance, frames);
     match format {
         MotionFormat::Vmd => {
             let pmx = prop

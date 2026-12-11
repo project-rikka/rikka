@@ -1,4 +1,4 @@
-use animator_prop::Anchor;
+use animator_prop::Holder;
 use rikka_model::glam::Mat4;
 use rikka_model::{Animation, Model, Node, NodeId, Transform, Warning};
 
@@ -11,13 +11,14 @@ use crate::source::{FigureSource, PropSource};
 pub(crate) struct Placements {
     pub(crate) worlds: Vec<Mat4>,
     pub(crate) locals: Vec<Transform>,
-    pub(crate) anchors: Vec<Option<Anchor>>,
+    pub(crate) anchors: Vec<Option<Holder>>,
     pub(crate) visible: Vec<bool>,
 }
 
 impl Placements {
     pub(crate) fn of(
         prop: &PropSource,
+        items: &[PropSource],
         company: &Company<'_>,
         performance: &Performance,
         frames: usize,
@@ -38,7 +39,7 @@ impl Placements {
                 .flatten();
             let parent = anchor
                 .as_ref()
-                .and_then(|anchor| company.locate(&anchor.figure, &anchor.bone, frame))
+                .and_then(|anchor| holder_world(anchor, items, company, frame, items.len()))
                 .unwrap_or(Mat4::IDENTITY);
             let local = levels.transform();
             placements.worlds.push(parent * local);
@@ -57,7 +58,7 @@ impl Placements {
             .collect()
     }
 
-    pub(crate) fn held_anchor(&self) -> Option<&Anchor> {
+    pub(crate) fn held_anchor(&self) -> Option<&Holder> {
         let first = self.anchors.first()?.as_ref()?;
         self.anchors
             .iter()
@@ -66,26 +67,83 @@ impl Placements {
     }
 }
 
-pub(crate) fn anchor_figures(prop: &PropSource) -> Vec<String> {
-    let mut names: Vec<String> = prop
-        .motion
-        .anchor
-        .iter()
-        .chain(
-            prop.motion
-                .anchors()
-                .keys(&())
+fn holder_world(
+    holder: &Holder,
+    items: &[PropSource],
+    company: &Company<'_>,
+    frame: usize,
+    depth: usize,
+) -> Option<Mat4> {
+    match holder {
+        Holder::Figure(anchor) => company.locate(&anchor.figure, &anchor.bone, frame),
+        Holder::Item(anchor) => {
+            let item = items
                 .iter()
-                .filter_map(|key| key.anchor.as_ref()),
-        )
-        .map(|anchor| anchor.figure.clone())
+                .find(|item| item.kind.attaches() && item.name == anchor.item)?;
+            let at = frame as f32;
+            let parent = item
+                .motion
+                .anchor_at(at)
+                .filter(|_| depth > 0)
+                .and_then(|held| holder_world(held, items, company, frame, depth - 1))
+                .unwrap_or(Mat4::IDENTITY);
+            let world = parent * item.motion.levels_at(at).transform();
+            let bone = anchor
+                .bone
+                .as_deref()
+                .and_then(|bone| item.model.find_node(bone))
+                .map_or(Mat4::IDENTITY, |node| {
+                    item.model.world_transforms()[node.index()]
+                });
+            Some(world * bone)
+        }
+    }
+}
+
+fn holders(prop: &PropSource) -> impl Iterator<Item = &Holder> {
+    prop.motion.anchor.iter().chain(
+        prop.motion
+            .anchors()
+            .keys(&())
+            .iter()
+            .filter_map(|key| key.anchor.as_ref()),
+    )
+}
+
+fn lineage<'a>(prop: &'a PropSource, items: &'a [PropSource]) -> Vec<&'a PropSource> {
+    let mut reached = vec![prop];
+    let mut at = 0;
+    while let Some(held) = reached.get(at).copied() {
+        for name in holders(held).filter_map(Holder::item_name) {
+            let found = items
+                .iter()
+                .find(|item| item.kind.attaches() && item.name == name);
+            if let Some(item) =
+                found.filter(|item| !reached.iter().any(|seen| std::ptr::eq(*seen, *item)))
+            {
+                reached.push(item);
+            }
+        }
+        at += 1;
+    }
+    reached
+}
+
+pub(crate) fn anchor_figures(prop: &PropSource, items: &[PropSource]) -> Vec<String> {
+    if !prop.kind.attaches() {
+        return Vec::new();
+    }
+    let mut names: Vec<String> = lineage(prop, items)
+        .into_iter()
+        .flat_map(holders)
+        .filter_map(|holder| match holder {
+            Holder::Figure(anchor) => Some(anchor.figure.clone()),
+            Holder::Item(_) => None,
+        })
         .collect();
     names.sort();
     names.dedup();
-    match prop.kind.attaches() {
-        true => names,
-        false => Vec::new(),
-    }
+    names
 }
 
 pub(crate) fn is_moving(prop: &PropSource) -> bool {
@@ -157,7 +215,12 @@ pub(crate) fn rooted(prop: &PropSource, performance: &Performance, worlds: &[Mat
     Baked { model, warnings }
 }
 
-pub(crate) fn frames(prop: &PropSource, figures: &[FigureSource]) -> usize {
-    let figure_end = last_anchored_frame(figures, &anchor_figures(prop));
-    prop.last_frame().max(figure_end) as usize + 1
+pub(crate) fn frames(prop: &PropSource, items: &[PropSource], figures: &[FigureSource]) -> usize {
+    let figure_end = last_anchored_frame(figures, &anchor_figures(prop, items));
+    let item_end = lineage(prop, items)
+        .into_iter()
+        .map(PropSource::last_frame)
+        .max()
+        .unwrap_or(0);
+    item_end.max(figure_end) as usize + 1
 }

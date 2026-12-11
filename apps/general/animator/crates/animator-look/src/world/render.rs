@@ -1,7 +1,8 @@
 use std::time::Duration;
 
+use animator_prop::Holder;
 use rikka_gpu::TextureId;
-use rikka_renderer_3d::glam::{Vec2, Vec3, Vec4};
+use rikka_renderer_3d::glam::{Mat4, Vec2, Vec3, Vec4};
 use rikka_renderer_3d::{
     Antialiasing, Background, Characters, Composite, DEFAULT_LIGHT_CHANNELS, Environment,
     EnvironmentImage, FACE_LAYER, Figure, Fog, HAIR_LAYER, Head, Illumination, KeyLight, Light,
@@ -14,9 +15,9 @@ use crate::asset::Asset;
 use crate::error::Error;
 use crate::world::World;
 use crate::world::emitter::EmitterLook;
-use crate::world::light::{LightKind, LightLook, LightUnit};
+use crate::world::light::{LightFrame, LightKind, LightLook, LightUnit};
 use crate::world::scene::{
-    AntialiasingMode, Backdrop, Floor, Override, OverrideValue, PanoramaLook, Rig,
+    AntialiasingMode, Backdrop, BackdropVideo, Floor, Override, OverrideValue, PanoramaLook, Rig,
 };
 
 const LIGHTING_GAIN: f32 = 1.5 * std::f32::consts::PI;
@@ -103,7 +104,15 @@ impl World {
             Some(Backdrop::Panorama(panorama)) => {
                 panorama_image(panorama, resolver).map_or(Environment::None, Environment::Image)
             }
-            Some(Backdrop::Color(_)) | None => Environment::None,
+            Some(Backdrop::Plain(_)) | None => Environment::None,
+        }
+    }
+
+    #[must_use]
+    pub fn backdrop_video(&self) -> Option<&BackdropVideo> {
+        match &self.backdrop {
+            Some(Backdrop::Plain(plain)) => plain.video.as_ref(),
+            _ => None,
         }
     }
 
@@ -115,7 +124,7 @@ impl World {
     #[must_use]
     pub fn background(&self) -> Background {
         match &self.backdrop {
-            Some(Backdrop::Color(color)) => Background::Color(*color),
+            Some(Backdrop::Plain(plain)) => Background::Color(plain.color),
             Some(Backdrop::Sky(_) | Backdrop::Panorama(_)) => Background::Sky,
             None => Background::Color(Vec3::ZERO),
         }
@@ -170,6 +179,7 @@ impl World {
         focus: Vec3,
         eye: Vec3,
         figures: &[Linked<'_>],
+        holders: &dyn Fn(&Holder) -> Option<Mat4>,
         resolver: &mut impl Resolver,
     ) -> Vec<Result<Light, Error>> {
         let mut lights = Vec::new();
@@ -204,14 +214,19 @@ impl World {
                 .profile
                 .as_ref()
                 .and_then(|path| resolver.profile(path));
+            let parent = light.parent(holders);
+            let orientation = light.profile_orientation(parent);
             lights.push(
                 light
-                    .light(focus, eye)
+                    .light_at(light.frame_in(parent, focus, eye))
                     .map(|built| {
                         let built = built.channels(channels);
-                        match profile {
-                            Some(profile) => built.profile(profile),
-                            None => built,
+                        match (profile, orientation) {
+                            (Some(profile), Some(orientation)) => {
+                                built.oriented_profile(profile, orientation)
+                            }
+                            (Some(profile), None) => built.profile(profile),
+                            (None, _) => built,
                         }
                     })
                     .map_err(|error| Error::Light {
@@ -273,8 +288,9 @@ impl World {
     }
 
     pub fn assets(&self) -> impl Iterator<Item = &Asset> {
-        let panorama = match &self.backdrop {
+        let backdrop = match &self.backdrop {
             Some(Backdrop::Panorama(panorama)) => panorama.image.as_ref(),
+            Some(Backdrop::Plain(plain)) => plain.video.as_ref().map(|video| &video.file),
             _ => None,
         };
         let textures = self
@@ -284,7 +300,7 @@ impl World {
                 OverrideValue::Texture(path) => Some(path),
                 OverrideValue::Number(_) => None,
             });
-        panorama
+        backdrop
             .into_iter()
             .chain(
                 self.lights
@@ -298,10 +314,15 @@ impl World {
 
 impl LightLook {
     pub fn light(&self, focus: Vec3, eye: Vec3) -> rikka_renderer_3d::Result<Light> {
-        let offset = self.offset(focus, eye);
-        let position = focus + offset * self.distance;
-        let toward = -offset;
-        let across = Vec3::Y.cross(toward).normalize_or(Vec3::X);
+        self.light_at(self.frame(focus, eye))
+    }
+
+    pub fn light_at(&self, frame: LightFrame) -> rikka_renderer_3d::Result<Light> {
+        let LightFrame {
+            position,
+            toward,
+            across,
+        } = frame;
         let light = match self.kind {
             LightKind::Directional => Light::directional(toward),
             LightKind::Point => Light::point(position, self.range),

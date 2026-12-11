@@ -45,8 +45,8 @@ pub(super) fn read(path: &Path) -> Probed<Details> {
             document: Some(DocumentKind::Stage),
             ..MotionDetails::default()
         },
-        Motion::Accessory(_) => MotionDetails {
-            document: Some(DocumentKind::Accessory),
+        Motion::Item(_) => MotionDetails {
+            document: Some(DocumentKind::Item),
             ..MotionDetails::default()
         },
         Motion::Sound(track) => MotionDetails {

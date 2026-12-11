@@ -2,6 +2,8 @@ use rikka_model_core::glam::{EulerRot, Mat4, Quat, Vec3};
 
 use crate::setting::PropSetting;
 
+const RESTING_FOV_DEGREES: f32 = 30.0;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PropLevels {
     pub x: f32,
@@ -12,6 +14,7 @@ pub struct PropLevels {
     pub roll: f32,
     pub scale: f32,
     pub visible: bool,
+    pub fov: f32,
 }
 
 impl Default for PropLevels {
@@ -25,6 +28,7 @@ impl Default for PropLevels {
             roll: 0.0,
             scale: 1.0,
             visible: true,
+            fov: RESTING_FOV_DEGREES,
         }
     }
 }
@@ -41,6 +45,7 @@ impl PropLevels {
             PropSetting::Roll => self.roll,
             PropSetting::Scale => self.scale,
             PropSetting::Visible => f32::from(u8::from(self.visible)),
+            PropSetting::Fov => self.fov,
         }
     }
 
@@ -53,6 +58,7 @@ impl PropLevels {
             PropSetting::Yaw => &mut self.yaw,
             PropSetting::Roll => &mut self.roll,
             PropSetting::Scale => &mut self.scale,
+            PropSetting::Fov => &mut self.fov,
             PropSetting::Visible => {
                 self.visible = value >= 0.5;
                 return;
@@ -74,6 +80,26 @@ impl PropLevels {
             self.pitch.to_radians(),
             self.roll.to_radians(),
         )
+    }
+
+    #[must_use]
+    pub fn placed_at(self, placement: Mat4) -> Self {
+        let (_, rotation, at) = placement.to_scale_rotation_translation();
+        let (yaw, pitch, roll) = rotation.to_euler(EulerRot::YXZ);
+        Self {
+            x: at.x,
+            y: at.y,
+            z: at.z,
+            pitch: pitch.to_degrees(),
+            yaw: yaw.to_degrees(),
+            roll: roll.to_degrees(),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn placement(&self) -> Mat4 {
+        Mat4::from_rotation_translation(self.rotation(), self.position())
     }
 
     #[must_use]

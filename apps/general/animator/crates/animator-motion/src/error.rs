@@ -8,6 +8,8 @@ pub enum Error {
     UnknownTag(String),
     #[error(transparent)]
     Hold(#[from] animator_hold::Error),
+    #[error(transparent)]
+    Outfit(#[from] animator_wardrobe::Error),
     #[error("unknown gaze mode `{0}`")]
     UnknownGaze(String),
     #[error("{} key at frame {frame} holds values of another part", part.name())]

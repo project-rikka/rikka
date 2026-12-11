@@ -1,5 +1,9 @@
+use std::time::Duration;
+
+use animator_screen::Timing;
+use rikka_mmd::FRAMES_PER_SECOND;
 use rikka_renderer_3d::glam::Vec3;
-use rikka_renderer_3d::{FloorParams, ShadowQuality, Sky, WaterParams};
+use rikka_renderer_3d::{FloorParams, PictureFit, ShadowQuality, Sky, WaterParams};
 use rikka_shader_graph::Constant;
 
 use crate::asset::Asset;
@@ -10,7 +14,47 @@ use crate::world::choice::choices;
 pub enum Backdrop {
     Sky(Sky),
     Panorama(PanoramaLook),
-    Color(Vec3),
+    Plain(PlainBackdrop),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlainBackdrop {
+    pub color: Vec3,
+    pub video: Option<BackdropVideo>,
+}
+
+choices!(PictureFit, [
+    PictureFit::Fill => "fill",
+    PictureFit::Fit => "fit",
+    PictureFit::Stretch => "stretch",
+]);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BackdropVideo {
+    pub file: Asset,
+    pub fit: PictureFit,
+    pub start: f32,
+    pub speed: f32,
+    pub looped: bool,
+}
+
+impl BackdropVideo {
+    pub const SPEEDS: (f32, f32) = (0.0, 4.0);
+
+    #[must_use]
+    pub fn time_at(&self, seconds: f32, duration: Option<Duration>) -> Option<Duration> {
+        let (low, high) = Self::SPEEDS;
+        let timing = Timing {
+            start: self.start / FRAMES_PER_SECOND,
+            speed: self.speed.clamp(low, high),
+            looping: self.looped,
+            ..Timing::default()
+        };
+        timing
+            .local(seconds, duration.map(|duration| duration.as_secs_f32()))
+            .filter(|local| local.is_finite() && *local >= 0.0)
+            .map(Duration::from_secs_f32)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

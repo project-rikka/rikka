@@ -1,5 +1,7 @@
 use rikka_model::{Animation, Channel, Curve, Model, Node, NodeId, Track};
 
+use animator_prop::Holder;
+
 use crate::camera;
 use crate::channels::{ANIMATION, time_of, visibility_channel};
 use crate::company::Company;
@@ -53,8 +55,11 @@ pub(crate) fn scene(source: &SceneSource, format: MotionFormat, options: Options
 
     for prop in &source.props {
         let performance = Performance::of(&Actor::prop(prop), frames);
-        let placements = Placements::of(prop, &company, &performance, frames);
-        let bone = placements.held_anchor().and_then(|anchor| {
+        let placements = Placements::of(prop, &source.props, &company, &performance, frames);
+        let bone = placements.held_anchor().and_then(|holder| {
+            let Holder::Figure(anchor) = holder else {
+                return None;
+            };
             let held = placed
                 .iter()
                 .find(|held| held.figure.name == anchor.figure)?;

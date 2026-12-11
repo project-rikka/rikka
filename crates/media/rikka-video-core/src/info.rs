@@ -11,6 +11,7 @@ pub struct VideoInfo {
     pub height: u32,
     pub duration: Option<Duration>,
     pub frame_rate: f64,
+    pub has_audio: bool,
 }
 
 impl VideoInfo {
@@ -29,6 +30,7 @@ impl VideoInfo {
                 .duration_us()
                 .map(|us| Duration::from_micros(us as u64)),
             frame_rate: demuxer.frame_rate(),
+            has_audio: demuxer.has_audio(),
         })
     }
 }

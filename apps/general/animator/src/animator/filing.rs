@@ -618,7 +618,7 @@ impl Animator {
         let props = self
             .cast
             .props()
-            .filter_map(|track| Some((track.prop.model_file.as_ref()?, &track.prop.model)));
+            .filter_map(|track| Some((track.prop.model_file()?, &track.prop.model)));
         figures
             .chain(props)
             .filter(|(file, _)| file.member().is_none())

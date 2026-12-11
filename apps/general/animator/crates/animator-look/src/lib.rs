@@ -9,6 +9,8 @@ mod look;
 mod material;
 mod name;
 mod plans;
+mod rename;
+pub mod screen;
 mod setting;
 mod slots;
 mod value;
@@ -27,6 +29,10 @@ pub use look::{Look, LookEdit};
 pub use material::MaterialValue;
 pub use name::Name;
 pub use plans::{Evaluated, Plans};
+pub use screen::{
+    MIRROR_MATERIAL, SCREEN_MATERIAL, SCREEN_NODE, ScreenNode, ScreenUse, mirror_material,
+    screen_material, screen_nodes, screen_sockets,
+};
 pub use slots::{Slot, SlotEdit, Slots};
 pub use value::{LookValue, Texture, kind_name};
 pub use world::{

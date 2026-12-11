@@ -1,0 +1,19 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-screen",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "@crates//:glam",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    deps = [
+        ":animator-screen",
+        "@crates//:glam",
+    ],
+)

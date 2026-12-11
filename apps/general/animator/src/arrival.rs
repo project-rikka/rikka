@@ -12,7 +12,7 @@ use animator_fluid::{Emitter, EmitterId};
 use animator_library::Format;
 use animator_look::{Look, shared_library};
 use animator_motion::{CameraMotion, Clip, Incoming, Merge, Take, Target};
-use animator_prop::PropKind;
+use animator_prop::{PropKind, PropSource};
 use animator_sound::SoundTrack;
 use animator_wind::WindMotion;
 use rikka_model::mmd::{Pmx, Vmd};
@@ -33,6 +33,7 @@ enum FileKind {
     Motion,
     RikkaMotion,
     Sound,
+    Media,
     Unknown,
 }
 
@@ -54,6 +55,7 @@ fn classify(path: &Path) -> FileKind {
         Some(Format::Vmd) => FileKind::Motion,
         Some(Format::Motion) => FileKind::RikkaMotion,
         Some(Format::Sound(_)) => FileKind::Sound,
+        Some(Format::Video(_) | Format::Image(_)) => FileKind::Media,
         None => FileKind::Unknown,
     }
 }
@@ -250,6 +252,51 @@ pub(crate) enum ReadError {
     Look(#[from] animator_look::Error),
     #[error("cannot read the sound")]
     Sound(#[from] animator_transport::Error),
+    #[error("cannot take the garment from its model")]
+    Garment(#[from] animator_garment::Error),
+    #[error("cannot read the video")]
+    Video(#[from] rikka_video::Error),
+    #[error("cannot read the picture")]
+    Picture(#[from] rikka_image::Error),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum MediaKind {
+    Video { sound: Option<f64> },
+    Picture,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Media {
+    pub(crate) path: PathBuf,
+    pub(crate) kind: MediaKind,
+    pub(crate) aspect: f32,
+}
+
+pub(crate) fn probe_media(path: &Path) -> Result<Media, ReadError> {
+    let aspect = |width: u32, height: u32| width as f32 / height.max(1) as f32;
+    match Format::from_path(path) {
+        Some(Format::Image(_)) => {
+            let (width, height) = rikka_image::read(path).probe()?.dimensions();
+            Ok(Media {
+                path: path.to_path_buf(),
+                kind: MediaKind::Picture,
+                aspect: aspect(width, height),
+            })
+        }
+        _ => {
+            let info = rikka_video::probe(path)?;
+            let sound = match info.has_audio {
+                true => Some(animator_transport::probe(path)?.length),
+                false => None,
+            };
+            Ok(Media {
+                path: path.to_path_buf(),
+                kind: MediaKind::Video { sound },
+                aspect: aspect(info.width, info.height),
+            })
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -261,7 +308,7 @@ pub(crate) enum Rejection {
     NeedsFigure,
     NeedsCamera,
     NeedsStage,
-    NeedsAccessory,
+    NeedsItem,
     NoSkeleton,
     BodyMismatch,
     Unmatched,
@@ -299,6 +346,7 @@ pub(crate) enum Arrival {
         path: PathBuf,
         length: f64,
     },
+    Media(Media),
     SoundTrack(Box<SoundTrack>),
     Look(Arc<Look>),
     Emitter {
@@ -327,6 +375,7 @@ struct Loader {
     posed: Option<Incoming<Take>>,
     filmed: Option<Incoming<CameraMotion>>,
     sounds: Vec<PathBuf>,
+    media: Vec<PathBuf>,
     uploads: Option<Uploads>,
 }
 
@@ -339,6 +388,7 @@ pub(crate) fn load(order: LoadRequest) -> Vec<Arrival> {
         posed: None,
         filmed: None,
         sounds: Vec::new(),
+        media: Vec::new(),
         uploads: order.uploads,
     };
     match order.arriving {
@@ -399,6 +449,7 @@ impl Loader {
                 Err(rejection) => self.reject(&path, rejection),
             },
             FileKind::Sound => self.sounds.push(path),
+            FileKind::Media => self.media.push(path),
             FileKind::Unknown => self.reject(&path, Rejection::Unsupported),
         }
     }
@@ -458,8 +509,13 @@ impl Loader {
             return self.reject_model(file, Rejection::NoModel);
         }
         let name = model_name(&model, file);
-        let LoadedProp { prop, prepared } =
-            Prop::load(kind, name, model, Some(file.clone()), self.uploads.as_ref());
+        let LoadedProp { prop, prepared } = Prop::load(
+            kind,
+            name,
+            model,
+            Some(PropSource::File(file.clone())),
+            self.uploads.as_ref(),
+        );
         self.target = LoadTarget::Prop(PropTarget::from_prop(&prop));
         self.posed = None;
         self.arrivals.push(Arrival::Prop { prop, prepared });
@@ -573,7 +629,7 @@ impl Loader {
                 kind: PropKind::Stage,
                 record,
             }),
-            Motion::Accessory(record) => self.arrivals.push(Arrival::Placed {
+            Motion::Item(record) => self.arrivals.push(Arrival::Placed {
                 file: file_name(path),
                 kind: PropKind::Accessory,
                 record,
@@ -653,6 +709,15 @@ impl Loader {
                 Err(error) => Arrival::Rejected {
                     file: file_name(&path),
                     rejection: Rejection::Unreadable(error.into()),
+                },
+            });
+        }
+        for path in self.media {
+            self.arrivals.push(match probe_media(&path) {
+                Ok(media) => Arrival::Media(media),
+                Err(error) => Arrival::Rejected {
+                    file: file_name(&path),
+                    rejection: Rejection::Unreadable(error),
                 },
             });
         }

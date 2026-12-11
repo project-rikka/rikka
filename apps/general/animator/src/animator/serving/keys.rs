@@ -3,8 +3,8 @@ use std::sync::Arc;
 use animator_assistant::{KeysAction, KeysRequest, KeysSubject};
 use animator_cast::Subject;
 use animator_edit::{Change, Channel, Key, KeyId};
-use animator_motion::{FollowKey, OutsideParent, Part};
-use animator_prop::Anchor;
+use animator_motion::{CutKey, FollowKey, OutsideParent, Part};
+use animator_prop::{Anchor, Holder};
 use rikka_tool::Reply;
 use rustc_hash::FxHashSet;
 use serde_json::{Value as Json, json};
@@ -83,6 +83,7 @@ impl Animator {
                     .copied()
                     .map(Key::Camera)
                     .chain(film.follows().all_keys().cloned().map(Key::Follow))
+                    .chain(film.cuts().all_keys().cloned().map(Key::Cut))
                     .collect();
                 (Subject::Camera, SubjectMotion::Camera(film), keys)
             }
@@ -118,6 +119,11 @@ fn key_entry(look: &Animator, key: &Key) -> Json {
             "lane": FollowKey::TRACK,
             "frame": key.frame,
             "bone": key.anchor.as_ref().map(anchor_json),
+        }),
+        Key::Cut(key) => json!({
+            "lane": CutKey::TRACK,
+            "frame": key.frame,
+            "camera": key.cut.item(),
         }),
         Key::OutsideParent(key) => json!({
             "lane": "outsideParent",
@@ -161,7 +167,7 @@ fn key_entry(look: &Animator, key: &Key) -> Json {
         Key::Anchor(key) => json!({
             "lane": "anchor",
             "frame": key.frame,
-            "attachedTo": key.anchor.as_ref().map(anchor_json),
+            "attachedTo": key.anchor.as_ref().map(holder_json),
         }),
         Key::Switch(frame) => json!({
             "lane": "switches",
@@ -175,9 +181,22 @@ fn key_entry(look: &Animator, key: &Key) -> Json {
         }),
         Key::Bone(frame) => json!({ "lane": frame.bone, "frame": frame.frame }),
         Key::Morph(frame) => json!({ "lane": frame.morph, "frame": frame.frame }),
+        Key::Outfit(key) => json!({
+            "lane": "outfit",
+            "material": key.material,
+            "frame": key.frame,
+            "shown": key.shown,
+        }),
     }
 }
 
 fn anchor_json(anchor: &Anchor) -> Json {
     json!({ "figure": anchor.figure, "bone": anchor.bone })
+}
+
+pub(super) fn holder_json(holder: &Holder) -> Json {
+    match holder {
+        Holder::Figure(anchor) => anchor_json(anchor),
+        Holder::Item(anchor) => json!({ "item": anchor.item, "bone": anchor.bone }),
+    }
 }

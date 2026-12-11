@@ -31,6 +31,8 @@ struct SlotFile {
     material: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     graph: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    under: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     values: BTreeMap<Name, LookValue>,
 }
@@ -61,6 +63,7 @@ impl LookFile {
                     figure,
                     material,
                     graph: slot.material.clone(),
+                    under: slot.under.clone(),
                     values: slot.values.clone(),
                 })
                 .collect(),
@@ -122,6 +125,7 @@ impl LookFile {
                 material: file.material,
                 slot: Some(Slot {
                     material: file.graph.clone(),
+                    under: file.under.clone(),
                     values: file.values.clone(),
                 }),
             });

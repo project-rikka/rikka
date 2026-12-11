@@ -6,6 +6,7 @@ rikka_library(
         "//apps/general/animator:__subpackages__",
     ],
     deps = [
+        "//apps/general/animator/crates/animator-garment",
         "//apps/general/animator/crates/animator-track",
         "//crates/foundation/rikka-keyframe",
         "//crates/model/rikka-mmd",

@@ -8,6 +8,13 @@ pub enum Wipe {
     Right,
 }
 
+impl Wipe {
+    #[must_use]
+    pub fn revealed(self, bounds: Rect, progress: f32) -> Rect {
+        revealed(self, bounds, progress)
+    }
+}
+
 pub(crate) fn revealed(direction: Wipe, bounds: Rect, progress: f32) -> Rect {
     let progress = progress.clamp(0.0, 1.0);
     let (width, height) = (bounds.width(), bounds.height());

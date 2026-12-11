@@ -136,6 +136,32 @@ front = "正面"
 [animator.placement]
 world = "无 (世界)"
 bone = "骨骼"
+item = "物品: {name}"
+whole_item = "整个物品"
+name = "名称"
+
+[animator.board]
+width = "宽度 (m)"
+height = "高度 (m)"
+
+[animator.camera_item]
+look_through = "从此相机观看"
+
+[animator.device]
+screen = "屏幕表面"
+choose_screen = "在模型上选择…"
+own_camera = "自带相机（{camera}）"
+lens = "相机镜头"
+add_camera = "在此添加相机…"
+use_screen = "在此材质上显示内容"
+use_lens = "在此材质上放置相机"
+hold = "手持"
+hold_in_hand = "拿在手中"
+cancel = "取消"
+
+[animator.cut]
+shows = "显示"
+scene = "场景相机"
 
 [animator.liquid]
 emitter = "发射器"
@@ -321,3 +347,49 @@ relative = "对象骨骼的相对位置与角度（自动计算）"
 position = "位置"
 rotation = "旋转"
 frame = "注册帧"
+
+[animator.wardrobe]
+title = "衣橱"
+keyed_tip = "在播放位置打关键帧"
+resting_tip = "切换没有关键帧时的显示"
+
+[animator.garment]
+take_off = "脱下放置"
+place_copy = "保持穿着并放置副本"
+hang_on = "挂到"
+no_items = "场景中没有物品"
+lay_on = "放到"
+floor = "地面"
+drop = "丢在原地"
+title = "衣物"
+copy_title = "衣物副本"
+hang_point = "挂点"
+hang_point_auto = "自动"
+hang_point_set = "已指定"
+set_hang_point = "指定…"
+automatic = "恢复自动"
+lay_here = "放到…"
+cancel = "取消"
+settle = "重新垂放"
+settling = "正在垂放…"
+grip = "挂起宽度"
+put_back = "重新穿上"
+put_back_keep = "重新穿上并保留此物品"
+
+[animator.garment.mode]
+hang = "挂着"
+lay = "平放"
+drop = "掉落"
+
+[animator.screen_row]
+title = "屏幕"
+title_of = "屏幕：{surface}"
+stop = "停止显示"
+source = "显示内容"
+camera = "摄像机"
+file = "文件"
+start_here = "从播放头开始"
+loop = "循环"
+speed = "速度"
+fit = "适配"
+brightness = "亮度"

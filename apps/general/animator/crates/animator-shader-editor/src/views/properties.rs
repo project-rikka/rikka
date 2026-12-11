@@ -1,11 +1,11 @@
 use animator_look::{GraphRef, SocketKey, Target};
 use animator_ui::{glyph, heading, labelled};
 use rikka_app::prelude::*;
-use rikka_shader_graph::{Graph, NodeId, PortRef, Scope, SocketRef};
+use rikka_shader_graph::{Graph, NodeId, PortRef, Scope, SocketRef, SocketValue};
 use rikka_widgets::node_canvas::{FrameKey, Selection};
 
 use crate::canvas_data::{FrameId, frame_id};
-use crate::sockets::{Fallback, Field, SocketRow, SocketState, socket_rows};
+use crate::sockets::{Fallback, Field, SocketRow, SocketState, applicable, socket_rows};
 use crate::traits::Desk;
 use crate::views::rows::{ValueRow, value_row};
 use crate::views::{functions, instances, parameters, payload};
@@ -96,7 +96,9 @@ fn node_section(
     parts.extend(payload::kind_editor(
         desk, graph, library, scope, id, &node.kind,
     ));
-    let rows = socket_rows(graph, library, scope, id);
+    let rows = applicable(&node.kind, socket_rows(graph, library, scope, id), |row| {
+        current_value(desk, at, scope, id, row)
+    });
     if !rows.is_empty() {
         parts.push(rule().any());
         parts.push(heading(tr!("animator.shader.inputs")));
@@ -121,6 +123,25 @@ fn node_section(
             .any(),
     );
     column_of(parts).gap(Space::SNUG).fill_width().any()
+}
+
+pub(crate) fn current_value(
+    desk: Desk<'_>,
+    at: &GraphRef,
+    scope: &Scope,
+    id: NodeId,
+    row: &SocketRow,
+) -> Option<SocketValue> {
+    let key = Target::Socket(SocketKey::new(
+        at.clone(),
+        SocketRef::new(scope.clone(), id, row.port.clone()),
+    ));
+    desk.value(&key)
+        .or_else(|| match &row.state {
+            SocketState::Set(value) => Some(value.clone()),
+            _ => None,
+        })
+        .or_else(|| row.fallback_value())
 }
 
 pub(crate) fn socket(

@@ -7,4 +7,5 @@ mod poster;
 mod reader;
 mod stills;
 mod support;
+mod texture;
 mod trim;

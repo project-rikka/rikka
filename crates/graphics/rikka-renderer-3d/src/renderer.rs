@@ -60,7 +60,10 @@ impl Extension for Renderer3dState {
                 let after = gpu.next_value();
                 self.destroy_material(id, after);
             }
-            Reclaimed::Viewport(parts) => parts.release(&mut gpu.recycler(), textures),
+            Reclaimed::Viewport(parts) => {
+                self.outputs.forget(parts.output);
+                parts.release(&mut gpu.recycler(), textures);
+            }
         }
     }
 }

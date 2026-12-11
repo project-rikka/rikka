@@ -1,0 +1,33 @@
+load("//bazel/rust:defs.bzl", "rikka_library", "rikka_test")
+
+rikka_library(
+    name = "animator-garment",
+    visibility = [
+        "//apps/general/animator:__subpackages__",
+    ],
+    deps = [
+        "//apps/general/animator/crates/animator-geometry",
+        "//apps/general/animator/crates/animator-wardrobe",
+        "//crates/model/rikka-humanoid",
+        "//crates/model/rikka-model-core",
+        "//crates/physics/rikka-physics-tailor",
+        "@crates//:base64",
+        "@crates//:serde",
+        "@crates//:thiserror",
+    ],
+)
+
+rikka_test(
+    name = "main",
+    compile_data = [
+        "//crates/model/rikka-mmd:assets/mmd/miku.pmx",
+    ],
+    deps = [
+        ":animator-garment",
+        "//apps/general/animator/crates/animator-wardrobe",
+        "//crates/model/rikka-mmd",
+        "//crates/model/rikka-model-core",
+        "//crates/physics/rikka-physics-tailor",
+        "@crates//:serde_json",
+    ],
+)

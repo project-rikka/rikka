@@ -1,3 +1,4 @@
+mod camera_view;
 mod cast;
 mod clock;
 mod cloth;
@@ -8,6 +9,7 @@ mod mmd_axis;
 mod mode;
 mod outside;
 mod physique;
+mod picking;
 mod playback;
 mod prop;
 mod resolution;
@@ -17,6 +19,7 @@ mod sound;
 mod survey;
 mod tuning;
 
+pub use camera_view::CameraView;
 pub use cast::{
     CameraTrack, Cast, EmitterTrack, Figure, FigureId, LoadedFigure, LookTrack, MotionSheet,
     Sheets, Subject, WindTrack, read_model,
@@ -29,6 +32,7 @@ pub use mmd_axis::{MmdAxis, MmdPlace};
 pub use mode::{BoneTool, Mode};
 pub use outside::{Poser, carried_world, frame_in, settle};
 pub use physique::{BodyFit, BodyFitError, fit_physique};
+pub use picking::SurfacePurpose;
 pub use playback::{
     Eye, Performer, Posed, TakePlayback, close_hands, gaze, release, rest as rest_pose,
 };

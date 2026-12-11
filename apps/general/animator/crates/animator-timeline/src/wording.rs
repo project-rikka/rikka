@@ -84,6 +84,8 @@ impl Names {
             outside_parents: animator_ui::outside_parent_label(),
             root: animator_ui::root_label(),
             follow: animator_ui::follow_label(),
+            cut: animator_ui::cut_label(),
+            outfit: animator_ui::outfit_label(),
             automation: tr!("animator.track.automation"),
             sounds: animator_sound::SoundSetting::ALL
                 .iter()

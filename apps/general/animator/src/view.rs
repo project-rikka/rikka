@@ -1,4 +1,5 @@
 use animator_inspector::HoldEditing;
+use animator_inspector::SurfacePicking;
 use animator_inspector::{CARDS_CORNER, Desk, Reach, cards, inspector};
 use animator_preferences::Layout;
 use animator_stage::Blowing;
@@ -113,6 +114,8 @@ fn stage(animator: &Animator) -> impl View {
                     animator.apply_cloth_settings(figure, cloth_settings)
                 }
                 Gesture::Place(node, by) => animator.place(node, by),
+                Gesture::PlaceLight { node, from, to } => animator.place_light(node, from, to),
+                Gesture::ChooseLight(node) => animator.choose_light(node),
                 Gesture::Arrange { role, settings } => animator.arrange(role, &settings),
                 Gesture::DraftSound { track, levels } => {
                     animator.draft_sound_levels(track, &levels)
@@ -122,11 +125,14 @@ fn stage(animator: &Animator) -> impl View {
                     animator.revert_sound_levels(track, &levels)
                 }
                 Gesture::ChooseTrack(track) => animator.choose_track(track),
+                Gesture::Surface(purpose, hit) => animator.surface_picked(purpose, hit),
+                Gesture::CancelSurface => animator.cancel_surface_pick(),
             },
         )
         .framed(animator.output().resolution())
         .marking(animator.marked())
-        .speakers(animator.speaker_marks()),
+        .speakers(animator.speaker_marks())
+        .tracing(animator.tracing()),
     )
     .grow(1.0);
     let corner = spacer()

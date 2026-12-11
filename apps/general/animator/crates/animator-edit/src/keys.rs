@@ -1,10 +1,11 @@
 use animator_fluid::EmitterKey;
 use animator_look::LookKey;
-use animator_motion::{FollowKey, MorphKey, OutsideParentKey, PartKey};
+use animator_motion::{CutKey, FollowKey, MorphKey, OutsideParentKey, PartKey};
 use animator_prop::{AnchorKey, PropKey};
 use animator_sheet::Lane;
 use animator_sound::SoundKey;
 use animator_track::Keyframe;
+use animator_wardrobe::ShownKey;
 use animator_wind::WindKey;
 use rikka_keyframe::Framed;
 use rikka_mmd::{VmdBoneFrame, VmdCameraFrame, VmdPropertyFrame};
@@ -37,7 +38,9 @@ pub enum KeyKind {
     Sound,
     OutsideParent,
     Follow,
+    Cut,
     Switch,
+    Outfit,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,7 +57,9 @@ pub enum Key {
     Sound(SoundKey),
     OutsideParent(OutsideParentKey),
     Follow(FollowKey),
+    Cut(CutKey),
     Switch(VmdPropertyFrame),
+    Outfit(ShownKey),
 }
 
 macro_rules! each_key {
@@ -72,7 +77,9 @@ macro_rules! each_key {
             $crate::keys::Key::Sound($bound) => $body,
             $crate::keys::Key::OutsideParent($bound) => $body,
             $crate::keys::Key::Follow($bound) => $body,
+            $crate::keys::Key::Cut($bound) => $body,
             $crate::keys::Key::Switch($bound) => $body,
+            $crate::keys::Key::Outfit($bound) => $body,
         }
     };
 }
@@ -92,7 +99,9 @@ macro_rules! map_key {
             $crate::keys::Key::Sound($bound) => $crate::keys::Key::Sound($body),
             $crate::keys::Key::OutsideParent($bound) => $crate::keys::Key::OutsideParent($body),
             $crate::keys::Key::Follow($bound) => $crate::keys::Key::Follow($body),
+            $crate::keys::Key::Cut($bound) => $crate::keys::Key::Cut($body),
             $crate::keys::Key::Switch($bound) => $crate::keys::Key::Switch($body),
+            $crate::keys::Key::Outfit($bound) => $crate::keys::Key::Outfit($body),
         }
     };
 }
@@ -147,6 +156,7 @@ laned! {
     PropKey => Prop;
     SoundKey => Sound;
     OutsideParentKey => OutsideParent;
+    ShownKey => Outfit;
 }
 
 impl Laned for VmdCameraFrame {
@@ -233,6 +243,27 @@ impl Laned for FollowKey {
     }
 }
 
+impl Laned for CutKey {
+    fn id_in(lane: &Lane) -> Option<&()> {
+        matches!(lane, Lane::Cut).then_some(&())
+    }
+
+    fn lane((): &()) -> Lane {
+        Lane::Cut
+    }
+
+    fn into_key(self) -> Key {
+        Key::Cut(self)
+    }
+
+    fn from_key(key: &Key) -> Option<&Self> {
+        match key {
+            Key::Cut(key) => Some(key),
+            _ => None,
+        }
+    }
+}
+
 fn lane_of<K: Laned>(key: &K) -> Lane {
     K::lane(key.id())
 }
@@ -268,7 +299,9 @@ impl Key {
             Self::Sound(_) => KeyKind::Sound,
             Self::OutsideParent(_) => KeyKind::OutsideParent,
             Self::Follow(_) => KeyKind::Follow,
+            Self::Cut(_) => KeyKind::Cut,
             Self::Switch(_) => KeyKind::Switch,
+            Self::Outfit(_) => KeyKind::Outfit,
         }
     }
 }

@@ -5,7 +5,7 @@ use glam::Mat4;
 use rustc_hash::FxHasher;
 
 use crate::build::BuiltFrame;
-use crate::draw::Frame;
+use crate::draw::{Background, Frame};
 use crate::error::Result;
 use crate::frame_data::FrameAddresses;
 use crate::graph::{Attachment, Buffer, BufferUse, FrameGraph, ImageSpec, Size};
@@ -73,9 +73,11 @@ impl Record<'_> {
             (false, Some(now), Some(before)) => before - now,
             _ => 0.0,
         };
-        gpu_look.scene.previous_sky_view_projection = match turn == 0.0 {
-            true => previous_view_projection,
-            false => previous_view_projection * Mat4::from_rotation_y(turn),
+        let screen_fixed = matches!(frame.background, Background::Picture(_));
+        gpu_look.scene.previous_sky_view_projection = match (screen_fixed, turn == 0.0) {
+            (true, _) => view_projection,
+            (false, true) => previous_view_projection,
+            (false, false) => previous_view_projection * Mat4::from_rotation_y(turn),
         }
         .to_cols_array();
         gpu_look.scene.previous_time = previous_time;

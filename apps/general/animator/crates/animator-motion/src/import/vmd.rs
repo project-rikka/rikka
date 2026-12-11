@@ -76,6 +76,7 @@ pub(crate) fn details(target: Target<'_>, vmd: &Vmd) -> Take {
         outside_parents: Tracks::default(),
         morphs,
         holds: animator_hold::Holds::default(),
+        outfit: animator_wardrobe::Outfit::default(),
     }
 }
 

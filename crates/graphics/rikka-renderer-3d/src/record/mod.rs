@@ -24,7 +24,7 @@ use rustc_hash::FxHasher;
 use crate::build::{self, BuiltFrame};
 use crate::composite::{CompositePlan, NodeOutput};
 use crate::compute_inputs::ComputeInputs;
-use crate::draw::Frame;
+use crate::draw::{Background, Frame};
 use crate::error::{Error, Result};
 use crate::frame_data::{FrameAddresses, FrameWrite, cluster_stride};
 use crate::gpu::{CLUSTER_SLICES, CLUSTER_TILE, GpuView, NONE_INDEX};
@@ -36,6 +36,7 @@ use crate::look::resolve::Resolved;
 use crate::look::tier::{Mode, Tiers};
 use crate::overlay::OverlayFrame;
 use crate::ray;
+use crate::screen::ScreenTable;
 use crate::shader::Tracing;
 use crate::shadow::{Allocators, DEFAULT_SHADOW_DISTANCE, Plan, PlanInput, ShadowAtlas, Traced};
 use crate::space::EmitterFrame;
@@ -82,6 +83,7 @@ pub(crate) struct FrameScratch {
     resolved: Resolved,
     plan: Plan,
     overlays: OverlayFrame,
+    screens: ScreenTable,
 }
 
 pub(crate) struct Record<'a> {
@@ -169,12 +171,14 @@ impl<'a> Record<'a> {
             resolved,
             plan,
             overlays,
+            screens,
         } = scratch;
         let tiers = match look {
             Some(look) => look.tiers(self.mesh.rays.is_some())?,
             None => Tiers::NONE,
         };
         composite.resolve(frame, look, &self.mesh.effects, self.textures)?;
+        screens.resolve(&frame.screens, viewport.output, self.textures)?;
         emitters.resolve(look, frame.camera.position(), frame.time, self.textures)?;
         overlays.resolve(&frame.overlays, &self.mesh.overlays)?;
         let overlay_batches = self
@@ -280,7 +284,12 @@ impl<'a> Record<'a> {
             built,
             frame,
             &gpu_look,
-            [self.mesh.materials.revision(), self.mesh.meshes.revision()],
+            [
+                self.mesh.materials.revision(),
+                self.mesh.meshes.revision(),
+                screens.signature(&self.mesh.outputs),
+                sampled_contents(frame, look, screens, self.textures),
+            ],
             emitters,
         );
         let extent = viewport.extent();
@@ -288,6 +297,12 @@ impl<'a> Record<'a> {
             .temporal
             .as_mut()
             .and_then(|state| state.advance(extent, content, frame.cut));
+        self.mesh.outputs.record(
+            viewport.output,
+            content,
+            temporal.is_none_or(|temporal| temporal.settled),
+            viewport.history.frames,
+        );
         if let Some(temporal) = temporal {
             jitter_view(&mut view, frame, temporal, viewport.history.frames);
             view.cut = u32::from(temporal.reset);
@@ -378,6 +393,7 @@ impl<'a> Record<'a> {
                     .previous_transforms(&built.instances, !frame.cut),
                 overlay_view: overlay_view.as_ref(),
                 editor: editor.as_ref().map(|editor| &editor.gpu),
+                screens: screens.entries(),
             },
         )?;
         let addresses = FrameAddresses {
@@ -669,7 +685,7 @@ fn content_signature(
     built: &BuiltFrame,
     frame: &Frame,
     look: &GpuLook,
-    revisions: [u64; 2],
+    revisions: [u64; 4],
     emitters: &EmitterFrame,
 ) -> u64 {
     let mut hasher = FxHasher::default();
@@ -704,6 +720,30 @@ fn content_signature(
         .chain(frame.fluids.iter().map(|layer| layer.ready.value));
     for value in tickets {
         hasher.write_u64(value);
+    }
+    hasher.finish()
+}
+
+fn sampled_contents(
+    frame: &Frame,
+    look: Option<&Look>,
+    screens: &ScreenTable,
+    textures: &TexturePool,
+) -> u64 {
+    let background = match frame.background {
+        Background::Picture(picture) => Some(picture.texture),
+        Background::Transparent | Background::Color(_) | Background::Sky => None,
+    };
+    let environment = look
+        .and_then(|look| look.environment.image())
+        .map(|image| image.texture);
+    let mut hasher = FxHasher::default();
+    for texture in background
+        .into_iter()
+        .chain(environment)
+        .chain(screens.sources())
+    {
+        hasher.write_u64(textures.content(texture));
     }
     hasher.finish()
 }

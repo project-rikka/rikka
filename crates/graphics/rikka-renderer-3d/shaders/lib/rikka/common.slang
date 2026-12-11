@@ -510,6 +510,9 @@ struct RikkaFrame {
     RikkaLtcRef ltc;
     RikkaProfileRef profiles;
     uint64_t editor;
+    uint64_t screens;
+    uint screen_count;
+    uint screen_pad;
 };
 
 typealias RikkaFrameRef = RikkaFrame*;

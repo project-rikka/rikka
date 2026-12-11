@@ -22,6 +22,7 @@ mod step_rate;
 mod ticker;
 
 pub use bake::{Bake, BakeBuilder, BakeView, Progress, ProgressCallback};
+pub use draping::DrapedVertex;
 pub use emitter::{EmitterShape, EmitterState, Launch};
 pub use error::{Error, Result};
 pub use follow::{Follow, Pace, Step};

@@ -7,8 +7,10 @@ use animator_fit::Physique;
 use animator_fluid::{Emitter, EmitterId};
 use animator_look::Look;
 use animator_motion::{CameraMotion, GazeMode, Part, PartValues, Take};
+use animator_prop::{Family, Holder, PropKind};
 use animator_sheet::{Listing, Sheet};
 use animator_sound::{Arrangement, SoundTrack, TrackId};
+use animator_wardrobe::Wardrobe;
 use animator_wind::WindMotion;
 use rikka_model::humanoid::{Anatomy, face_forward};
 use rikka_model::mmd::Pmx;
@@ -64,7 +66,7 @@ impl FigureId {
 pub enum Subject {
     Figure(FigureId),
     Stage,
-    Accessory(PropId),
+    Item(PropId),
     Emitter(EmitterId),
     Camera,
     Look,
@@ -81,6 +83,7 @@ pub struct Figure {
     pub skeleton: Arc<Skeleton>,
     pub body: Option<Arc<Body>>,
     pub faces: Arc<Faces>,
+    pub wardrobe: Arc<Wardrobe>,
     pub head: Option<HeadRest>,
     pub physique: Option<Arc<Physique>>,
     pub take: Arc<Take>,
@@ -130,6 +133,7 @@ impl Figure {
                 id: FigureId::fresh(),
                 name,
                 faces: Arc::new(joined(faces)),
+                wardrobe: Arc::new(Wardrobe::from_model(&model)),
                 head,
                 model: Arc::clone(&model),
                 anatomy,
@@ -285,7 +289,7 @@ pub struct Cast {
     look: LookTrack,
     wind: WindTrack,
     stage: Option<PropTrack>,
-    accessories: Vec<PropTrack>,
+    items: Vec<PropTrack>,
     sound: Score,
 }
 
@@ -357,49 +361,78 @@ impl Cast {
         };
     }
 
-    pub fn accessories(&self) -> &[PropTrack] {
-        &self.accessories
+    pub fn items(&self) -> &[PropTrack] {
+        &self.items
     }
 
-    pub fn accessory(&self, id: PropId) -> Option<&PropTrack> {
-        self.accessories.iter().find(|track| track.prop.id == id)
+    pub fn items_of(&self, kind: PropKind) -> impl Iterator<Item = &PropTrack> {
+        self.items
+            .iter()
+            .filter(move |track| track.prop.kind == kind)
     }
 
-    pub fn place_accessory(&mut self, prop: Arc<Prop>) {
-        match self
-            .accessories
-            .iter_mut()
-            .find(|track| track.prop.id == prop.id)
-        {
+    pub fn item(&self, id: PropId) -> Option<&PropTrack> {
+        self.items.iter().find(|track| track.prop.id == id)
+    }
+
+    pub fn item_named(&self, name: &str) -> Option<&PropTrack> {
+        self.items.iter().find(|track| track.prop.name == name)
+    }
+
+    pub fn place_item(&mut self, prop: Arc<Prop>) {
+        match self.items.iter_mut().find(|track| track.prop.id == prop.id) {
             Some(track) => *track = track.revised(prop),
-            None => self.accessories.push(PropTrack::new(prop)),
+            None => self.items.push(PropTrack::new(prop)),
         }
     }
 
-    pub fn drop_accessory(&mut self, id: PropId) -> Option<Subject> {
-        let at = self
-            .accessories
-            .iter()
-            .position(|track| track.prop.id == id)?;
-        self.accessories.remove(at);
+    pub fn drop_item(&mut self, id: PropId) -> Option<Subject> {
+        let at = self.items.iter().position(|track| track.prop.id == id)?;
+        self.items.remove(at);
         let neighbour = self
-            .accessories
+            .items
             .get(at)
-            .or_else(|| self.accessories.last())
-            .map(|track| Subject::Accessory(track.prop.id));
+            .or_else(|| self.items.last())
+            .map(|track| Subject::Item(track.prop.id));
         Some(neighbour.unwrap_or_else(|| self.fallback()))
+    }
+
+    pub fn unique_item_name(&self, wanted: &str) -> String {
+        let taken = |name: &str| self.items.iter().any(|track| track.prop.name == name);
+        if !taken(wanted) {
+            return wanted.to_owned();
+        }
+        (2..)
+            .map(|number| format!("{wanted} {number}"))
+            .find(|name| !taken(name))
+            .expect("some numbered name is free")
+    }
+
+    pub fn family(&self) -> Family<'_> {
+        Family::new(
+            self.items
+                .iter()
+                .map(|track| (track.prop.name.as_str(), &track.prop.motion)),
+        )
+    }
+
+    pub fn admits(&self, item: PropId, holder: &Holder) -> animator_prop::Result<()> {
+        match self.item(item) {
+            Some(track) => self.family().admits(&track.prop.name, holder),
+            None => Ok(()),
+        }
     }
 
     pub fn prop(&self, subject: Subject) -> Option<&PropTrack> {
         match subject {
             Subject::Stage => self.stage.as_ref(),
-            Subject::Accessory(id) => self.accessory(id),
+            Subject::Item(id) => self.item(id),
             _ => None,
         }
     }
 
     pub fn props(&self) -> impl Iterator<Item = &PropTrack> {
-        self.stage.iter().chain(&self.accessories)
+        self.stage.iter().chain(&self.items)
     }
 
     pub fn fallback(&self) -> Subject {
@@ -458,11 +491,7 @@ impl Cast {
             .iter()
             .map(|figure| Subject::Figure(figure.id))
             .chain(self.stage.iter().map(|_| Subject::Stage))
-            .chain(
-                self.accessories
-                    .iter()
-                    .map(|track| Subject::Accessory(track.prop.id)),
-            )
+            .chain(self.items.iter().map(|track| Subject::Item(track.prop.id)))
             .chain(
                 self.emitters
                     .iter()
@@ -495,7 +524,7 @@ impl Cast {
             ),
             Subject::Look => Arc::clone(&self.look.sheet),
             Subject::Wind => Arc::clone(&self.wind.sheet),
-            Subject::Stage | Subject::Accessory(_) => self
+            Subject::Stage | Subject::Item(_) => self
                 .prop(subject)
                 .map_or_else(Arc::default, |track| Arc::clone(&track.sheet)),
             Subject::Sound(id) => self.sound.sheet(id).map_or_else(Arc::default, Arc::clone),

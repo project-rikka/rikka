@@ -1,6 +1,8 @@
 use glam::camera::rh::view::look_at_mat4;
 use glam::{Mat4, Vec3, Vec4};
 
+const DEGENERATE: f32 = 1e-6;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Camera {
     pub view: Mat4,
@@ -16,12 +18,83 @@ impl Default for Camera {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CameraWindow {
+    pub center: Vec3,
+    pub half_right: Vec3,
+    pub half_up: Vec3,
+}
+
+impl CameraWindow {
+    pub fn new(center: Vec3, half_right: Vec3, half_up: Vec3) -> Self {
+        Self {
+            center,
+            half_right,
+            half_up,
+        }
+    }
+
+    pub fn corners(&self) -> [Vec3; 4] {
+        let Self {
+            center,
+            half_right,
+            half_up,
+        } = *self;
+        [
+            center - half_right - half_up,
+            center + half_right - half_up,
+            center + half_right + half_up,
+            center - half_right + half_up,
+        ]
+    }
+}
+
 impl Camera {
     pub fn look_at(eye: Vec3, target: Vec3, up: Vec3, fov_y: f32, aspect: f32, near: f32) -> Self {
         Self {
             view: look_at_mat4(eye, target, up),
             projection: perspective_reversed_infinite(fov_y, aspect, near),
         }
+    }
+
+    pub fn through_window(eye: Vec3, window: &CameraWindow) -> Option<Self> {
+        let half_width = window.half_right.length();
+        if half_width < DEGENERATE {
+            return None;
+        }
+        let right = window.half_right / half_width;
+        let upright = window.half_up - right * window.half_up.dot(right);
+        let half_height = upright.length();
+        if half_height < DEGENERATE {
+            return None;
+        }
+        let up = upright / half_height;
+        let facing = right.cross(up);
+        let to_eye = facing.dot(eye - window.center);
+        if to_eye.abs() < DEGENERATE {
+            return None;
+        }
+        let (right, backward) = match to_eye > 0.0 {
+            true => (right, facing),
+            false => (-right, -facing),
+        };
+        let offset = window.center - eye;
+        let across = right.dot(offset);
+        let above = up.dot(offset);
+        let view = Mat4::from_cols(
+            Vec4::new(right.x, up.x, backward.x, 0.0),
+            Vec4::new(right.y, up.y, backward.y, 0.0),
+            Vec4::new(right.z, up.z, backward.z, 0.0),
+            Vec4::new(-right.dot(eye), -up.dot(eye), -backward.dot(eye), 1.0),
+        );
+        let projection = frustum_reversed_infinite(
+            across - half_width,
+            across + half_width,
+            above - half_height,
+            above + half_height,
+            to_eye.abs(),
+        );
+        Some(Self { view, projection })
     }
 
     pub fn view(mut self, view: Mat4) -> Self {
@@ -86,6 +159,17 @@ pub fn perspective_reversed_infinite(fov_y: f32, aspect: f32, near: f32) -> Mat4
         Vec4::new(focal / aspect.max(1e-6), 0.0, 0.0, 0.0),
         Vec4::new(0.0, -focal, 0.0, 0.0),
         Vec4::new(0.0, 0.0, 0.0, -1.0),
+        Vec4::new(0.0, 0.0, near, 0.0),
+    )
+}
+
+pub fn frustum_reversed_infinite(left: f32, right: f32, bottom: f32, top: f32, near: f32) -> Mat4 {
+    let width = (right - left).max(DEGENERATE);
+    let height = (top - bottom).max(DEGENERATE);
+    Mat4::from_cols(
+        Vec4::new(2.0 * near / width, 0.0, 0.0, 0.0),
+        Vec4::new(0.0, -2.0 * near / height, 0.0, 0.0),
+        Vec4::new((right + left) / width, -(top + bottom) / height, 0.0, -1.0),
         Vec4::new(0.0, 0.0, near, 0.0),
     )
 }

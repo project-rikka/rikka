@@ -1,5 +1,9 @@
+mod backdrop;
 mod emitters;
 mod file;
 mod keys;
+mod lights;
+mod rename;
+mod screens;
 mod support;
 mod world;

@@ -33,7 +33,9 @@ pub use poster::{Poster, poster};
 #[cfg(unix)]
 pub use preview::Previewer;
 pub use read::{VideoInfo, first_frame, probe};
-pub use reader::{DecodedFrame, FrameReader};
+pub use reader::{
+    DecodedFrame, Footage, FrameReader, FrameState, Pace, TextureFrame, VideoTexture,
+};
 pub use rikka_coded::{Coded, Sample};
 #[cfg(unix)]
 pub use rikka_dmabuf_convert::Preview;

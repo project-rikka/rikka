@@ -24,7 +24,7 @@ const ROUNDS: usize = 16;
 const SETTLED_REACH: f32 = 0.02;
 const FAR: f32 = 1.0;
 
-fn clear(pieces: &mut [Piece], body: &Body) {
+pub(crate) fn clear(pieces: &mut [Piece], body: &Body) {
     let tree = TriangleTree::new(
         body.surfaces()
             .map(|corners| corners.map(|corner| body.vertices[corner as usize].rest))
@@ -151,6 +151,7 @@ impl ClothAsset {
             body_normals: &skin.normals,
             body_triangles: &skin.body.triangles,
             root: model.roots.first().copied().unwrap_or(NodeId(0)),
+            pins_loose_parts: true,
         };
         let mut pieces = Vec::new();
         let mut overrides = Vec::new();
@@ -199,10 +200,14 @@ impl ClothAsset {
         let solid: Vec<bool> = roles
             .iter()
             .zip(analysis.details())
-            .map(|(role, detail)| match role {
-                Role::Body => true,
-                Role::Skinned => !detail,
-                Role::Free | Role::Pinned => false,
+            .zip(figure.drawn())
+            .map(|((role, detail), drawn)| {
+                drawn
+                    && match role {
+                        Role::Body => true,
+                        Role::Skinned => !detail,
+                        Role::Free | Role::Pinned => false,
+                    }
             })
             .collect();
         let mut body = skin.body;

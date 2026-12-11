@@ -4,6 +4,7 @@ use animator_body::{Body, Faces, MorphWeights};
 use animator_cast::{FigureId, Poser, Skeleton, TakePlayback, settle};
 use animator_cloth::FigurePhysics;
 use animator_fluid::{Emitter, Shape};
+use animator_wardrobe::Wardrobe;
 use animator_wind::{Wind, WindMotion};
 use rikka_model::humanoid::Anatomy;
 use rikka_model::mmd::FRAMES_PER_SECOND;
@@ -34,6 +35,7 @@ pub(crate) struct CastMember {
     pub skeleton: Arc<Skeleton>,
     pub body: Option<Arc<Body>>,
     pub faces: Arc<Faces>,
+    pub wardrobe: Arc<Wardrobe>,
     pub head: Option<HeadRest>,
     pub pinches: Pinches,
     pub playback: Option<Arc<TakePlayback>>,

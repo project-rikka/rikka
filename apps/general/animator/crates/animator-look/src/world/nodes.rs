@@ -2,8 +2,8 @@ use std::sync::OnceLock;
 
 use rikka_renderer_3d::glam::Vec3;
 use rikka_renderer_3d::{
-    Denoise, Fog, Illumination, Lines, Occlusion, Particles, Reflections, ScreenShadows,
-    ShadowQuality, Shadows, Sky, TextureKind,
+    Denoise, Fog, Illumination, Lines, Occlusion, Particles, PictureFit, Reflections,
+    ScreenShadows, ShadowQuality, Shadows, Sky, TextureKind,
 };
 use rikka_shader_graph::{
     Behavior, Category, Hint, Hosts, Library, NodeSpec, PortSpec, Symbol, ValueType,
@@ -12,8 +12,13 @@ use rikka_shader_graph::{
 use crate::error::Error;
 use crate::world::choice::options;
 use crate::world::emitter::nodes::{EMITTER, emitter_nodes};
-use crate::world::light::LightLook;
-use crate::world::scene::{CharacterPasses, Floor, PanoramaLook, Rig, Sampling, StageLight};
+use crate::world::light::{
+    LIGHT_ANCHOR, LIGHT_BONE, LIGHT_FOLLOWS, LIGHT_HOLDER, LIGHT_KIND, LIGHT_PITCH, LIGHT_POSITION,
+    LIGHT_YAW, LightFollow, LightLook,
+};
+use crate::world::scene::{
+    BackdropVideo, CharacterPasses, Floor, PanoramaLook, Rig, Sampling, StageLight,
+};
 
 pub(crate) const ENVIRONMENT: &str = "environment";
 pub(crate) const STAGE_LIGHT: &str = "stage_light";
@@ -38,7 +43,7 @@ pub(crate) const SKY: &str = "world.sky";
 pub(crate) const PANORAMA: &str = "world.panorama";
 pub(crate) const BACKDROP: &str = "world.backdrop";
 pub(crate) const STAGE_LIGHT_NODE: &str = "world.stage_light";
-pub(crate) const LIGHT_NODE: &str = "world.light";
+pub const LIGHT_NODE: &str = "world.light";
 pub(crate) const FOG_NODE: &str = "world.fog";
 pub(crate) const SHADOWS_NODE: &str = "world.shadows";
 pub(crate) const OCCLUSION_NODE: &str = "world.occlusion";
@@ -55,6 +60,8 @@ pub(crate) const OVERRIDE_NODE: &str = "world.override";
 pub(crate) const RIG_NODE: &str = "world.rig";
 
 const PANORAMA_FILES: &[&str] = &["hdr", "exr"];
+pub const VIDEO_FILES: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "gif"];
+pub const BACKDROP_VIDEO: &str = "video";
 const PROFILE_FILES: &[&str] = &["ies"];
 
 pub(crate) fn record_type(name: &'static str) -> ValueType {
@@ -188,9 +195,21 @@ fn environment_nodes() -> Vec<NodeSpec> {
             BACKDROP,
             "Backdrop",
             Category::Environment,
-            "A flat background colour behind the stage, as in MMD. With no environment wired the background is black.",
+            "A flat background behind the stage, as in MMD: a colour, or a video playing with the timeline from frame start at speed (looping when loop is on, else holding its last frame), shown by fit to fill, fit inside or stretch over the frame with the colour around it. Before start only the colour shows. With no environment wired the background is black.",
             ENVIRONMENT,
-            vec![color("color", Vec3::ONE)],
+            vec![
+                color("color", Vec3::ONE),
+                file(BACKDROP_VIDEO, VIDEO_FILES),
+                options("fit", PictureFit::Fill),
+                PortSpec::number("start", 0.0).hint(Hint::Integer),
+                ranged(
+                    "speed",
+                    1.0,
+                    BackdropVideo::SPEEDS.0,
+                    BackdropVideo::SPEEDS.1,
+                ),
+                PortSpec::toggle("loop", true),
+            ],
         ),
     ]
 }
@@ -215,18 +234,24 @@ fn light_nodes() -> Vec<NodeSpec> {
             LIGHT_NODE,
             "Light",
             Category::Light,
-            "A light placed by azimuth, elevation and distance around the focused figure, turning with the camera when anchored to it. intensity is in unit: lux for directional, candela for point and spot, nits for area lights, lumens for any local light, relative for any; a unit that does not measure the kind counts as relative. figures lists the figure names it lights, separated by commas; empty lights everyone.",
+            "A light placed by azimuth, elevation and distance around the focused figure, turning with the camera when anchor is camera, or, when anchor is placed, standing at position (metres) and aimed by yaw and pitch (yaw 0 and pitch 0 shine along -z, pitch below 0 aims down), in the world or, when follows is figure or item, in the frame of the figure bone or item (and optional item bone) named by holder and bone, moving with it; a placed IES profile turns with the aim. Spot, directional and area lights shine along their aim; point and sphere lights shine all around. intensity is in unit: lux for directional, candela for point and spot, nits for area lights, lumens for any local light, relative for any; a unit that does not measure the kind counts as relative. figures lists the figure names it lights, separated by commas; empty lights everyone.",
             "light",
             vec![
                 PortSpec::toggle("enabled", light.enabled),
-                options("kind", light.kind),
+                options(LIGHT_KIND, light.kind),
                 color("color", light.color),
                 soft("intensity", light.intensity, 0.0, 20.0),
                 options("unit", light.unit),
-                options("anchor", light.anchor),
+                options(LIGHT_ANCHOR, light.anchor),
                 angle("azimuth", light.azimuth),
                 angle("elevation", light.elevation),
                 soft("distance", light.distance, 0.1, 50.0),
+                vector(LIGHT_POSITION, light.position),
+                angle(LIGHT_YAW, light.yaw),
+                angle(LIGHT_PITCH, light.pitch),
+                options(LIGHT_FOLLOWS, LightFollow::World),
+                text(LIGHT_HOLDER),
+                text(LIGHT_BONE),
                 soft("range", light.range, 0.1, 100.0),
                 angle("inner", light.inner),
                 angle("outer", light.outer),
@@ -500,6 +525,7 @@ pub fn library() -> Result<Library, Error> {
     let mut library =
         rikka_shader_compile::library().map_err(|error| Error::Library(Box::new(error)))?;
     library.extend(world_nodes());
+    library.insert(crate::screen::screen_node());
     Ok(library.with_world(world_outputs()))
 }
 

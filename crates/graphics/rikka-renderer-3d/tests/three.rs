@@ -7,6 +7,7 @@ mod materials;
 mod mesh;
 mod overlay;
 mod passes;
+mod screens;
 mod temporal;
 mod wetness;
 mod workbench;

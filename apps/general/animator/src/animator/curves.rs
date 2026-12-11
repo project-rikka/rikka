@@ -40,7 +40,9 @@ impl Curves {
             | KeyKind::Anchor
             | KeyKind::OutsideParent
             | KeyKind::Follow
-            | KeyKind::Switch => VmdCurve::default(),
+            | KeyKind::Cut
+            | KeyKind::Switch
+            | KeyKind::Outfit => VmdCurve::default(),
         }
     }
 
@@ -58,7 +60,9 @@ impl Curves {
             | KeyKind::Anchor
             | KeyKind::OutsideParent
             | KeyKind::Follow
-            | KeyKind::Switch => {}
+            | KeyKind::Cut
+            | KeyKind::Switch
+            | KeyKind::Outfit => {}
         }
     }
 }

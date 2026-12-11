@@ -2,11 +2,20 @@ use crate::take::Take;
 
 pub trait Merge: Clone {
     fn merge_into(&mut self, other: Self);
+
+    #[must_use]
+    fn replacing(&self, _standing: &Self) -> Self {
+        self.clone()
+    }
 }
 
 impl Merge for Take {
     fn merge_into(&mut self, other: Self) {
         self.merge(other);
+    }
+
+    fn replacing(&self, standing: &Self) -> Self {
+        Take::replacing(self, standing)
     }
 }
 
@@ -43,7 +52,7 @@ impl<M: Merge> Incoming<M> {
     #[must_use]
     pub fn onto(&self, standing: &M) -> M {
         if self.replaces {
-            return self.motion.clone();
+            return self.motion.replacing(standing);
         }
         let mut landed = standing.clone();
         landed.merge_into(self.motion.clone());

@@ -10,7 +10,9 @@ rikka_library(
         "//apps/general/animator/crates/animator-cast",
         "//apps/general/animator/crates/animator-cloth",
         "//apps/general/animator/crates/animator-fluid",
+        "//apps/general/animator/crates/animator-geometry",
         "//apps/general/animator/crates/animator-hold",
+        "//apps/general/animator/crates/animator-look",
         "//apps/general/animator/crates/animator-motion",
         "//apps/general/animator/crates/animator-prop",
         "//apps/general/animator/crates/animator-sheet",
@@ -31,5 +33,6 @@ rikka_library(
         "//crates/ui/rikka-ui",
         "//crates/ui/rikka-viewport",
         "@crates//:rustc-hash",
+        "@crates//:tokio",
     ],
 )

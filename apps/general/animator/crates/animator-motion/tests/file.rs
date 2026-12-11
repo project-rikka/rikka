@@ -1,9 +1,10 @@
 use animator_body::{LEFT_ARM, Side};
 use animator_hold::{Hold, HoldTarget, Holder, Holds};
 use animator_motion::{
-    Automation, CameraFile, CameraMotion, Error, Gaze, GazeMode, Goal, HumanMotion, Intensity,
-    MorphKey, Part, PartKey, PartValues, Slope, Slopes, Tag, Take, TakeFile,
+    Automation, CameraFile, CameraMotion, Error, Gaze, GazeMode, Goal, HumanMotion, Incoming,
+    Intensity, MorphKey, Part, PartKey, PartValues, Slope, Slopes, Tag, Take, TakeFile,
 };
+use animator_wardrobe::{Outfit, ShownKey, Slot};
 use rikka_mmd::{
     VmdBoneFrame, VmdCameraFrame, VmdCameraInterpolation, VmdCurve, VmdInterpolation,
     VmdPropertyFrame,
@@ -131,7 +132,20 @@ fn figure() -> Take {
         .into_iter()
         .collect(),
         holds: sample_holds(),
+        outfit: sample_outfit(),
     }
+}
+
+fn sample_outfit() -> Outfit {
+    let mut outfit = Outfit::default();
+    outfit.keys.insert(ShownKey {
+        material: "上着".into(),
+        frame: 20,
+        shown: false,
+    });
+    outfit.rest("帽子", false);
+    outfit.assign("リボン", Some(Slot::Top));
+    outfit
 }
 
 fn sample_holds() -> Holds {
@@ -191,6 +205,22 @@ fn figure_motion_round_trip() {
     ] {
         assert_eq!(read(saved(&take)).ok(), Some(take));
     }
+}
+
+#[test]
+fn replacing_motion_keeps_the_figure_dressed() {
+    let standing = figure();
+    let arriving = Take {
+        bones: figure().bones,
+        ..Take::default()
+    };
+    let landed = Incoming::replacing(arriving.clone()).onto(&standing);
+    assert_eq!(landed.bones, arriving.bones);
+    assert!(landed.outfit.keys.is_empty());
+    assert!(!landed.outfit.rests_shown("帽子"));
+    assert_eq!(landed.outfit.assigned("リボン"), Some(Slot::Top));
+    let dressed = Incoming::replacing(figure()).onto(&Take::default());
+    assert_eq!(dressed.outfit, sample_outfit());
 }
 
 #[test]

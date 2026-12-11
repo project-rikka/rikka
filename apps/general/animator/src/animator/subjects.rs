@@ -16,7 +16,7 @@ impl Animator {
             Subject::Look => SubjectMotion::Look(Arc::clone(&self.cast.look().motion)),
             Subject::Emitter(id) => SubjectMotion::Emitter(Arc::clone(self.cast.emitter(id)?)),
             Subject::Wind => SubjectMotion::Wind(Arc::clone(&self.cast.wind().motion)),
-            Subject::Stage | Subject::Accessory(_) => {
+            Subject::Stage | Subject::Item(_) => {
                 SubjectMotion::Prop(Arc::clone(&self.cast.prop(subject)?.prop))
             }
             Subject::Sound(id) => SubjectMotion::Sound(Arc::clone(self.cast.sound_track(id)?)),
@@ -65,11 +65,11 @@ impl Animator {
                     self.subject = Some(self.cast.fallback());
                 }
             }
-            (Subject::Accessory(_), Some(SubjectMotion::Prop(prop))) => {
-                self.cast.place_accessory(prop);
+            (Subject::Item(_), Some(SubjectMotion::Prop(prop))) => {
+                self.cast.place_item(prop);
             }
-            (Subject::Accessory(id), None) => {
-                let next = self.cast.drop_accessory(id);
+            (Subject::Item(id), None) => {
+                let next = self.cast.drop_item(id);
                 if self.subject == Some(subject) {
                     self.subject = next;
                 }
@@ -143,6 +143,7 @@ impl Animator {
                 }
             }
             Edit::Sound(pair) => self.restore_sound(Arc::clone(pair.toward(forward))),
+            Edit::Reference(pair) => self.restore_reference(pair.toward(forward).clone()),
         }
     }
 
@@ -154,7 +155,7 @@ impl Animator {
             Subject::Look => KeyKind::Look,
             Subject::Emitter(_) => KeyKind::Fluid,
             Subject::Wind => KeyKind::Wind,
-            Subject::Stage | Subject::Accessory(_) => KeyKind::Prop,
+            Subject::Stage | Subject::Item(_) => KeyKind::Prop,
             Subject::Sound(_) => KeyKind::Sound,
         })
     }

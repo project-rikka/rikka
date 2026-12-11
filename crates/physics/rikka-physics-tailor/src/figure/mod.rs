@@ -287,6 +287,14 @@ impl<'m> Figure<'m> {
         self.extent * 0.001
     }
 
+    pub(crate) fn drawn(&self) -> Vec<bool> {
+        let mut drawn = vec![false; self.vertices.len()];
+        for corner in self.triangles.iter().flat_map(|triangle| triangle.corners) {
+            drawn[corner as usize] = true;
+        }
+        drawn
+    }
+
     pub(crate) fn weld(&self, members: &[u32], radius: f32) -> (Vec<u32>, usize) {
         let position = |at: usize| self.vertices[members[at] as usize].position;
         let grid = PointGrid::new(

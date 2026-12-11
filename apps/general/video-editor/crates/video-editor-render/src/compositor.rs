@@ -340,7 +340,7 @@ fn layered(
     let stack = Stack::sample(clip, frame, request.changes());
     Ok(match &shot.visual {
         Visual::Footage { treatment, picture } => {
-            match inputs.frames.get(&id).and_then(FrameState::picture) {
+            match inputs.frames.get(&id).and_then(FrameState::shown) {
                 Some(frame) => layering.footage(
                     shot,
                     id,

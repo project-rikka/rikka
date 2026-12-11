@@ -200,7 +200,7 @@ fn sources(cast: &Cast) -> Vec<(Source, Label)> {
     if let Some(stage) = cast.stage() {
         options.push((Source::Stage, wording::stage_source(&stage.prop.name)));
     }
-    for accessory in cast.accessories() {
+    for accessory in cast.items() {
         options.push((
             Source::Accessory {
                 name: accessory.prop.name.clone(),

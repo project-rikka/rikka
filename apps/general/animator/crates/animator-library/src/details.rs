@@ -80,7 +80,7 @@ pub enum DocumentKind {
     Fluid,
     Wind,
     Stage,
-    Accessory,
+    Item,
     Sound,
 }
 

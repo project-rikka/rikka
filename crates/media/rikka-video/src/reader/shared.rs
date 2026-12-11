@@ -1,7 +1,7 @@
 use rikka_sync::{Condvar, Mutex, MutexGuard};
 use std::sync::Arc;
 
-use super::cache::{Cache, Window};
+use super::cache::{Cache, Keep, Window};
 use crate::read::VideoInfo;
 
 pub(super) type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -17,6 +17,7 @@ pub(super) struct State<T> {
     pub(super) window: Option<Window>,
     pub(super) bounds: Option<(u32, u32)>,
     pub(super) fit: u64,
+    pub(super) keep: Keep,
     pub(super) cache: Cache<T>,
     pub(super) ready: Option<Wake>,
     pub(super) closed: bool,
@@ -38,6 +39,7 @@ impl<T> Shared<T> {
                 window: None,
                 bounds: None,
                 fit: 0,
+                keep: Keep::default(),
                 cache: Cache::new(),
                 ready: None,
                 closed: false,

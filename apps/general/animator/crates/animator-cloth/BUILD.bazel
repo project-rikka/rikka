@@ -6,6 +6,7 @@ rikka_library(
         "//apps/general/animator:__subpackages__",
     ],
     deps = [
+        "//apps/general/animator/crates/animator-geometry",
         "//crates/model/rikka-model-core",
         "//crates/physics/rikka-physics-tailor",
         "@crates//:rustc-hash",

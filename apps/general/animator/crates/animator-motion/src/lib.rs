@@ -2,6 +2,7 @@ mod blink;
 mod camera;
 mod change;
 mod curve;
+mod cut;
 mod detail_playback;
 mod error;
 mod evaluate;
@@ -26,6 +27,7 @@ const PARALLEL: rikka_parallel::Parallel = rikka_parallel::Parallel::new("rikka-
 
 pub use blink::blink_keys;
 pub use camera::CameraMotion;
+pub use cut::{Cut, CutKey};
 pub use detail_playback::DetailPlayback;
 pub use error::{Error, Result};
 pub use evaluate::Evaluator;

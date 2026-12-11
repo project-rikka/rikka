@@ -17,6 +17,8 @@ pub enum Format {
     Bvh,
     Motion,
     Sound(&'static str),
+    Video(&'static str),
+    Image(&'static str),
 }
 
 impl Format {
@@ -36,9 +38,12 @@ impl Format {
             "bvh" => Format::Bvh,
             extension if extension == Motion::EXTENSION => Format::Motion,
             _ => {
-                let sound = rikka_media_format::Format::from_path(path)
-                    .filter(|format| format.kind() == Kind::Sound)?;
-                Format::Sound(sound.name())
+                let media = rikka_media_format::Format::from_path(path)?;
+                match media.kind() {
+                    Kind::Sound => Format::Sound(media.name()),
+                    Kind::Movie => Format::Video(media.name()),
+                    Kind::Picture => Format::Image(media.name()),
+                }
             }
         };
         Some(format)
@@ -58,8 +63,13 @@ impl Format {
             Format::Vrma => "VRMA",
             Format::Bvh => "BVH",
             Format::Motion => "Rikka Motion",
-            Format::Sound(name) => name,
+            Format::Sound(name) | Format::Video(name) | Format::Image(name) => name,
         }
+    }
+
+    #[must_use]
+    pub const fn is_listed(self) -> bool {
+        !matches!(self, Format::Video(_) | Format::Image(_))
     }
 
     #[must_use]
@@ -78,7 +88,13 @@ impl Format {
 
     pub(crate) const fn cost(self) -> Cost {
         match self {
-            Format::Pmx | Format::Vmd | Format::Bvh | Format::Stl | Format::Blend => Cost::Header,
+            Format::Pmx
+            | Format::Vmd
+            | Format::Bvh
+            | Format::Stl
+            | Format::Blend
+            | Format::Video(_)
+            | Format::Image(_) => Cost::Header,
             Format::Vrm
             | Format::Vrma
             | Format::Gltf

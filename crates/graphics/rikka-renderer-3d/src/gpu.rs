@@ -237,6 +237,9 @@ pub(crate) struct GpuFrameRefs {
     pub ltc: u64,
     pub profiles: u64,
     pub editor: u64,
+    pub screens: u64,
+    pub screen_count: u32,
+    pub screen_pad: u32,
 }
 
 #[repr(C)]
@@ -275,6 +278,7 @@ const _: () = {
     assert!(size_of::<GpuCluster>() == 4);
     assert!(size_of::<GpuBucket>() == 8);
     assert!(size_of::<GpuDrawCommand>() == 20);
-    assert!(size_of::<GpuFrameRefs>() == 184);
+    assert!(size_of::<GpuFrameRefs>() == 200);
+    assert!(size_of::<crate::screen::GpuScreen>() == 96);
     assert!(size_of::<GpuPassPush>() == 16);
 };

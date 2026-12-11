@@ -136,6 +136,32 @@ front = "正面"
 [animator.placement]
 world = "なし (ワールド)"
 bone = "ボーン"
+item = "アイテム: {name}"
+whole_item = "アイテム全体"
+name = "名前"
+
+[animator.board]
+width = "幅 (m)"
+height = "高さ (m)"
+
+[animator.camera_item]
+look_through = "このカメラから見る"
+
+[animator.device]
+screen = "画面にする面"
+choose_screen = "モデル上で選ぶ…"
+own_camera = "自分のカメラ（{camera}）"
+lens = "カメラのレンズ"
+add_camera = "カメラを付ける…"
+use_screen = "このマテリアルに映す"
+use_lens = "このマテリアルにカメラを付ける"
+hold = "持たせる"
+hold_in_hand = "手に持たせる"
+cancel = "キャンセル"
+
+[animator.cut]
+shows = "映すカメラ"
+scene = "シーンのカメラ"
 
 [animator.liquid]
 emitter = "エミッター"
@@ -321,3 +347,49 @@ relative = "対象ボーンの相対位置角度(自動計算)"
 position = "位置"
 rotation = "回転"
 frame = "フレーム登録"
+
+[animator.wardrobe]
+title = "衣装"
+keyed_tip = "再生位置にキーを打つ"
+resting_tip = "キーがないときの表示を切り替える"
+
+[animator.garment]
+take_off = "脱いで置く"
+place_copy = "着たままコピーを置く"
+hang_on = "掛ける"
+no_items = "シーンにアイテムがありません"
+lay_on = "上に置く"
+floor = "床"
+drop = "その場に落とす"
+title = "衣服"
+copy_title = "衣服のコピー"
+hang_point = "掛ける位置"
+hang_point_auto = "自動"
+hang_point_set = "指定済み"
+set_hang_point = "指定…"
+automatic = "自動に戻す"
+lay_here = "置く場所…"
+cancel = "キャンセル"
+settle = "なじませる"
+settling = "なじませています…"
+grip = "掛ける幅"
+put_back = "着せ直す"
+put_back_keep = "着せ直してこのアイテムも残す"
+
+[animator.garment.mode]
+hang = "掛けてある"
+lay = "置いてある"
+drop = "落としてある"
+
+[animator.screen_row]
+title = "スクリーン"
+title_of = "スクリーン: {surface}"
+stop = "映すのをやめる"
+source = "映すもの"
+camera = "カメラ"
+file = "ファイル"
+start_here = "再生位置から開始"
+loop = "ループ"
+speed = "速さ"
+fit = "合わせ方"
+brightness = "明るさ"

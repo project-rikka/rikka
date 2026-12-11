@@ -10,6 +10,7 @@ use crate::graph::ImageId;
 use crate::graph::{Attachment, Buffer, BufferUse, FrameGraph, Load, SHADER_STAGES};
 use crate::material::{Cull, MaterialPass};
 use crate::pbr;
+use crate::picture::BackgroundPicture;
 use crate::pipeline::DrawState;
 use crate::ray;
 use crate::recipes::{self, ViewFormats};
@@ -17,9 +18,12 @@ use crate::record::cull::draws_read;
 use crate::record::direct::DirectPass;
 use crate::record::stage::{SceneImages, Stage};
 use crate::record::{Chain, PASS_MASKED, Record};
+use crate::screen::{encoding_of, is_sampleable};
 use crate::shader::Tracing;
 use crate::space::{particles_drawn, particles_read};
 use crate::viewport::COLOR_FORMAT;
+use glam::Vec2;
+use rikka_gpu::Filtering;
 use rikka_gpu::core::frame_ctx::GpuFrameCtx;
 use rikka_gpu::core::pipeline::Blend;
 
@@ -36,6 +40,18 @@ struct GridPush {
     reach: f32,
     vertical_axis: u32,
     _pad: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct PicturePush {
+    frame: u64,
+    image: u32,
+    sampler: u32,
+    scale: [f32; 2],
+    encoding: u32,
+    pad: u32,
+    color: [f32; 4],
 }
 
 #[repr(C)]
@@ -126,7 +142,9 @@ impl Record<'_> {
         let frame = stage.frame;
         let clear = match frame.background {
             Background::Transparent | Background::Sky => [0.0, 0.0, 0.0, 0.0],
-            Background::Color(color) => [color.x, color.y, color.z, 1.0],
+            Background::Color(color) | Background::Picture(BackgroundPicture { color, .. }) => {
+                [color.x, color.y, color.z, 1.0]
+            }
         };
         let load = match segment.restore {
             true => Load::Discard,
@@ -209,6 +227,9 @@ impl Record<'_> {
         addresses: &FrameAddresses,
     ) -> Result<()> {
         let view = stage.view.formats;
+        if let Background::Picture(picture) = stage.frame.background {
+            return self.shade_picture(ctx, stage, addresses, picture);
+        }
         let panorama = stage.look.and_then(|look| look.environment.image());
         let recipe = match (panorama, stage.frame.background) {
             (Some(image), Background::Sky | Background::Color(_)) if image.background > 0.0 => self
@@ -230,6 +251,42 @@ impl Record<'_> {
                 flags: 0,
             }),
         )
+    }
+
+    fn shade_picture(
+        &mut self,
+        ctx: &mut GpuFrameCtx<'_>,
+        stage: Stage<'_>,
+        addresses: &FrameAddresses,
+        picture: BackgroundPicture,
+    ) -> Result<()> {
+        let shown = self.textures.slot(picture.texture).and_then(|slot| {
+            let image = self
+                .textures
+                .image(picture.texture)
+                .filter(|image| is_sampleable(image))?;
+            Some((slot, image.format(), image.extent()))
+        });
+        let Some((image, format, extent)) = shown else {
+            return Ok(());
+        };
+        let frame = stage.view.extent;
+        let scale = picture.fit.scale(
+            Vec2::new(extent.width as f32, extent.height as f32),
+            Vec2::new(frame.width as f32, frame.height as f32),
+        );
+        let recipe = recipes::sky_picture(&self.mesh.builtin, stage.view.formats);
+        let behind = DrawState::depth_tested(Cull::None, vk::CompareOp::GREATER_OR_EQUAL, false);
+        let push = PicturePush {
+            frame: addresses.refs,
+            image,
+            sampler: Filtering::LinearClamp.slot(),
+            scale: scale.to_array(),
+            encoding: encoding_of(format),
+            pad: 0,
+            color: picture.color.extend(1.0).to_array(),
+        };
+        self.fullscreen(ctx, &recipe, behind, bytemuck::bytes_of(&push))
     }
 
     fn shade_clip_bounds(

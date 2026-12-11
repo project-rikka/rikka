@@ -24,7 +24,7 @@ pub enum Motion {
     Fluid(Box<Emitter>),
     Wind(Box<WindMotion>),
     Stage(Box<PropRecord>),
-    Accessory(Box<PropRecord>),
+    Item(Box<PropRecord>),
     Sound(Box<SoundTrack>),
 }
 
@@ -68,7 +68,7 @@ enum Body {
     Fluid(EmitterFile),
     Wind(WindFile),
     Stage(PropBody),
-    Accessory(PropBody),
+    Item(PropBody),
     Sound(TrackFile),
 }
 
@@ -81,7 +81,7 @@ impl Body {
             Motion::Fluid(emitter) => Self::Fluid(EmitterFile::from_emitter(emitter)),
             Motion::Wind(wind) => Self::Wind(WindFile::from_motion(wind)),
             Motion::Stage(record) => Self::Stage(PropBody::from_record(record)),
-            Motion::Accessory(record) => Self::Accessory(PropBody::from_record(record)),
+            Motion::Item(record) => Self::Item(PropBody::from_record(record)),
             Motion::Sound(track) => Self::Sound(TrackFile::from_track(track)),
         }
     }
@@ -94,7 +94,7 @@ impl Body {
             Self::Fluid(file) => Motion::Fluid(Box::new(file.emitter(EmitterId(0))?)),
             Self::Wind(file) => Motion::Wind(Box::new(file.motion()?)),
             Self::Stage(body) => Motion::Stage(Box::new(body.record()?)),
-            Self::Accessory(body) => Motion::Accessory(Box::new(body.record()?)),
+            Self::Item(body) => Motion::Item(Box::new(body.record()?)),
             Self::Sound(file) => Motion::Sound(Box::new(file.track()?)),
         })
     }

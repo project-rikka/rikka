@@ -73,6 +73,24 @@ parent = "Outside parent"
 root = "Root"
 follow = "Follow bone"
 
+[animator.cut]
+track = "Camera switching"
+
+[animator.wardrobe]
+outfit = "Outfit"
+
+[animator.wardrobe.slot]
+top = "Top"
+bottom = "Bottom"
+inner_top = "Inner top"
+inner_bottom = "Inner bottom"
+gloves = "Gloves"
+legwear = "Legwear"
+shoes = "Shoes"
+accessories = "Accessories"
+body = "Body"
+other = "Other"
+
 [animator.sound.setting]
 volume = "Volume (dB)"
 pan = "Pan"
@@ -90,6 +108,7 @@ yaw = "Rotation Y (°)"
 roll = "Rotation Z (°)"
 scale = "Scale"
 visible = "Visible"
+fov = "Field of view (°)"
 
 [animator.liquid.setting]
 rate = "Flow (L/s)"
@@ -100,3 +119,22 @@ speed = "Speed (m/s)"
 arc = "Arc height (m)"
 width = "Width (m)"
 spread = "Spread (°)"
+
+[animator.screen.source]
+off = "Off"
+camera = "Camera"
+video = "Video"
+image = "Picture"
+mirror = "Mirror"
+
+[animator.screen.fit]
+fill = "Fill"
+fit = "Fit"
+stretch = "Stretch"
+
+[animator.screen.pick]
+camera = "Camera"
+no_cameras = "No camera items yet"
+video = "Video…"
+image = "Picture…"
+mirror = "Mirror"

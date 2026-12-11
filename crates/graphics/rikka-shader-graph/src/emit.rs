@@ -6,7 +6,7 @@ use crate::context::{Site, expand, input_code};
 use crate::flat::{Flat, FlatNode, Path, Slot, Source};
 use crate::graph::{Scope, SocketRef};
 use crate::library::Behavior;
-use crate::node::{BlendMode, Hint, Interpolation, NodeKind, Noise};
+use crate::node::{BlendMode, Hint, Interpolation, NodeKind, Noise, PortRole};
 use crate::parameter::float;
 use crate::ports::swizzle;
 use crate::types::{Coercion, Constant, ValueType};
@@ -528,6 +528,7 @@ impl<'a, 'g> Emitter<'a, 'g> {
                 let arguments: BTreeMap<&str, String> = spec
                     .inputs
                     .iter()
+                    .filter(|port| port.role != PortRole::HostRead)
                     .map(|port| (port.name, self.text(node, port.name)))
                     .collect();
                 let code = expand(function.code, self.site, &|name| {

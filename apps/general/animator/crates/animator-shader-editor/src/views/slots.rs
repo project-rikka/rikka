@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use animator_ui::{glyph, glyph_menu};
+use animator_ui::{glyph, glyph_menu, screen_picks};
 use rikka_app::prelude::*;
 
 use crate::actions::{Starter, users};
@@ -53,7 +53,7 @@ pub(crate) fn slots(desk: Desk<'_>, figure: SlotFigure) -> Element {
         .fill_width();
     column_of([
         header(desk, &figure, &chosen),
-        actions(desk, &chosen),
+        actions(desk, &figure, &chosen),
         rule().any(),
         scrollable(list).grow(1.0).fill_width().any(),
     ])
@@ -119,16 +119,34 @@ fn header(desk: Desk<'_>, figure: &SlotFigure, chosen: &[u32]) -> Element {
         .any()
 }
 
-fn actions(desk: Desk<'_>, chosen: &[u32]) -> Element {
+fn actions(desk: Desk<'_>, figure: &SlotFigure, chosen: &[u32]) -> Element {
     let any = !chosen.is_empty();
     let items = match any {
         true => assign_items(desk),
         false => Vec::new(),
     };
+    let cameras = desk.camera_names();
+    let reach = desk.reach();
+    let (name, surfaces) = (figure.name, chosen.to_vec());
     let parts = vec![
         menu_button(text(tr!("animator.shader.assign")).caption(), move || {
             items.clone()
         })
+        .small()
+        .focusless()
+        .enabled(any)
+        .any(),
+        menu_button(
+            text(tr!("animator.shader.show_on_surface")).caption(),
+            move || {
+                screen_picks(&cameras, |label, pick| {
+                    let surfaces = surfaces.clone();
+                    menu_item(label).on_press(reach.act(move |studio| {
+                        studio.show_on_surface(name, surfaces.clone(), pick.clone());
+                    }))
+                })
+            },
+        )
         .small()
         .focusless()
         .enabled(any)

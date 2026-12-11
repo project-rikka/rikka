@@ -177,8 +177,8 @@ impl Animator {
             Kind::Camera => Subject::Camera,
             Kind::Light => Subject::Look,
             Kind::Accessory => match self.subject {
-                Some(subject @ (Subject::Stage | Subject::Accessory(_))) => subject,
-                _ => match self.cast.accessories().first() {
+                Some(subject @ (Subject::Stage | Subject::Item(_))) => subject,
+                _ => match self.cast.items().first() {
                     Some(track) => track.prop.role().subject(),
                     None => return,
                 },
@@ -190,7 +190,10 @@ impl Animator {
         let keep = |lane: &Lane| match kind {
             Kind::Bones => matches!(lane, Lane::Bone(_)),
             Kind::Morphs => matches!(lane, Lane::Morph(_)),
-            Kind::Switches => matches!(lane, Lane::Switches | Lane::OutsideParent(_)),
+            Kind::Switches => matches!(
+                lane,
+                Lane::Switches | Lane::OutsideParent(_) | Lane::Outfit(_)
+            ),
             Kind::Camera | Kind::Light | Kind::Accessory => true,
         };
         let ids = lane_ids(&self.cast.sheet(subject), keep, |_| true);
@@ -205,7 +208,7 @@ impl Animator {
         let keep = |lane: &Lane| match lane {
             Lane::Bone(_) | Lane::Part(_) if figure => scaling.bones,
             Lane::Morph(_) if figure => scaling.morphs,
-            Lane::Switches | Lane::OutsideParent(_) if figure => scaling.switches,
+            Lane::Switches | Lane::OutsideParent(_) | Lane::Outfit(_) if figure => scaling.switches,
             _ => !figure,
         };
         self.rework(subject, keep, |keys| {

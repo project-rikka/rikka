@@ -96,7 +96,7 @@ impl SubjectMotion {
                 });
                 match prop.kind {
                     PropKind::Stage => Motion::Stage(record),
-                    PropKind::Accessory => Motion::Accessory(record),
+                    PropKind::Accessory | PropKind::Camera => Motion::Item(record),
                 }
             }
             Self::Sound(track) => Motion::Sound(Box::new((**track).clone())),
@@ -105,13 +105,18 @@ impl SubjectMotion {
 
     pub(crate) fn accepts(&self, kind: KeyKind, human: bool) -> bool {
         match (self, kind) {
-            (Self::Take(_), KeyKind::Bone | KeyKind::Morph | KeyKind::OutsideParent) => true,
+            (
+                Self::Take(_),
+                KeyKind::Bone | KeyKind::Morph | KeyKind::OutsideParent | KeyKind::Outfit,
+            ) => true,
             (Self::Take(_), KeyKind::Part) => human,
-            (Self::Camera(_), KeyKind::Camera | KeyKind::Follow) => true,
+            (Self::Camera(_), KeyKind::Camera | KeyKind::Follow | KeyKind::Cut) => true,
             (Self::Look(_), KeyKind::Look) => true,
             (Self::Emitter(_), KeyKind::Fluid) => true,
             (Self::Wind(_), KeyKind::Wind) => true,
-            (Self::Prop(_), KeyKind::Prop | KeyKind::Bone | KeyKind::Morph) => true,
+            (Self::Prop(_), KeyKind::Prop | KeyKind::Bone | KeyKind::Morph | KeyKind::Outfit) => {
+                true
+            }
             (Self::Prop(prop), KeyKind::Anchor) => prop.kind.attaches(),
             (Self::Sound(_), KeyKind::Sound) => true,
             _ => false,

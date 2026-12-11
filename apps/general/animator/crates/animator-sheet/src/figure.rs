@@ -42,13 +42,16 @@ impl Sheet {
             Listing::Bones { display, shown } => bones(display, take, shown),
             Listing::Morphs => Vec::new(),
         };
+        let after = groups
+            .iter()
+            .take_while(|group| matches!(group.kind, GroupKind::Switches | GroupKind::Parts))
+            .count();
+        if let Some(outfit) = outfit(take) {
+            groups.insert(after, outfit);
+        }
         if !matches!(listing, Listing::Morphs)
             && let Some(parents) = outside_parents(take)
         {
-            let after = groups
-                .iter()
-                .take_while(|group| matches!(group.kind, GroupKind::Switches | GroupKind::Parts))
-                .count();
             groups.insert(after, parents);
         }
         morphs::place(&mut groups, faces, &take.morphs);
@@ -61,7 +64,8 @@ impl Sheet {
 
     #[must_use]
     pub fn retaken(&self, listing: Listing<'_>, faces: &Faces, before: &Take, take: &Take) -> Self {
-        if take.outside_parents != before.outside_parents {
+        if take.outside_parents != before.outside_parents || take.outfit.keys != before.outfit.keys
+        {
             return Self::of_take(listing, faces, take);
         }
         let mut sheet = self.clone();
@@ -172,6 +176,21 @@ fn outside_parents(take: &Take) -> Option<Group> {
         })
         .collect();
     (!tracks.is_empty()).then(|| Group::new(GroupKind::OutsideParents, tracks))
+}
+
+fn outfit(take: &Take) -> Option<Group> {
+    let tracks: Vec<Track> = take
+        .outfit
+        .keys
+        .tracks()
+        .map(|(material, keyed)| {
+            Track::plain(
+                Lane::Outfit(material.clone()),
+                keyed.iter().map(|key| key.frame).collect(),
+            )
+        })
+        .collect();
+    (!tracks.is_empty()).then(|| Group::new(GroupKind::Outfit, tracks))
 }
 
 fn bones(display: &BoneDisplay, take: &Take, shown: &dyn Fn(&str) -> bool) -> Vec<Group> {

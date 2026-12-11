@@ -14,6 +14,7 @@ use crate::gpu::{
 use crate::look::gpu::{GpuFigure, GpuLook};
 use crate::overlay::{ImmediateBases, OverlayFrame, Overlays};
 use crate::pool::traced_input;
+use crate::screen::GpuScreen;
 use crate::space::{EmitterFrame, PARTICLE_BYTES};
 use crate::vertex::{GpuAttribute, GpuPosition};
 use rikka_gpu::core::buffer::GpuBuffer;
@@ -182,6 +183,7 @@ struct HostSlot {
     overlay_colors: FrameBuffer,
     overlay_indices: FrameBuffer,
     overlay_batches: FrameBuffer,
+    screens: FrameBuffer,
 }
 
 impl HostSlot {
@@ -213,6 +215,7 @@ impl HostSlot {
             overlay_colors: host("rikka.three.overlay_colors", 1024)?,
             overlay_indices: host("rikka.three.overlay_indices", 1024)?,
             overlay_batches: host("rikka.three.overlay_batches", 4 * 1024)?,
+            screens: host("rikka.three.screens", 1024)?,
         })
     }
 }
@@ -299,6 +302,7 @@ pub(crate) struct FrameWrite<'a> {
     pub previous_transforms: &'a [[f32; 16]],
     pub overlay_view: Option<&'a GpuView>,
     pub editor: Option<&'a GpuEditor>,
+    pub screens: &'a [GpuScreen],
 }
 
 pub(crate) struct FluidWrite<'a> {
@@ -503,6 +507,10 @@ impl FrameData {
             Some(editor) => slot.editor.write(ctx, std::slice::from_ref(editor))?,
             None => 0,
         };
+        let screens = match write.screens.is_empty() {
+            true => 0,
+            false => slot.screens.write(ctx, write.screens)?,
+        };
 
         let counters_address = scratch.counters.address();
         let refs = GpuFrameRefs {
@@ -529,6 +537,9 @@ impl FrameData {
             ltc: ltc.device_address(),
             profiles: write.profiles,
             editor,
+            screens,
+            screen_count: write.screens.len() as u32,
+            screen_pad: 0,
         };
         let refs_address = slot.refs.write(ctx, std::slice::from_ref(&refs))?;
         let overlay_refs = match write.overlay_view {

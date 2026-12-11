@@ -1,10 +1,10 @@
 use std::error::Error;
 use std::path::Path;
 
-use animator_cast::{Cast, Subject};
+use animator_cast::{Cast, Prop, Subject};
 use animator_document::FileKind;
 use animator_fluid::EmitterId;
-use animator_prop::PropKind;
+use animator_prop::{BuiltinModel, PropKind};
 use animator_stage::StageError;
 use rikka_format::{format_bytes, group_digits};
 use rikka_i18n::tr;
@@ -26,7 +26,7 @@ pub(crate) fn rejection(file: &str, rejection: &Rejection) -> Label {
         Rejection::NeedsFigure => tr!("animator.refused.needs_figure", file = file),
         Rejection::NeedsCamera => tr!("animator.refused.needs_camera", file = file),
         Rejection::NeedsStage => tr!("animator.refused.needs_stage", file = file),
-        Rejection::NeedsAccessory => tr!("animator.refused.needs_accessory", file = file),
+        Rejection::NeedsItem => tr!("animator.refused.needs_item", file = file),
         Rejection::NoSkeleton => tr!("animator.refused.no_skeleton", file = file),
         Rejection::BodyMismatch => tr!("animator.refused.body_mismatch", file = file),
         Rejection::Unmatched => tr!("animator.refused.unmatched", file = file),
@@ -105,7 +105,20 @@ pub(crate) fn error(error: &StageError) -> Label {
         StageError::Liquid(_) => tr!("animator.refused.liquid", reason = reason),
         StageError::Physics(_) => tr!("animator.refused.physics", reason = reason),
         StageError::Look(reason) => tr!("animator.refused.look", reason = reason.as_str()),
+        StageError::Picker(_) => tr!("animator.refused.picker", reason = reason),
     }
+}
+
+pub(crate) fn nothing_picked() -> Label {
+    tr!("animator.refused.nothing_picked")
+}
+
+pub(crate) fn no_material() -> Label {
+    tr!("animator.refused.no_material")
+}
+
+pub(crate) fn no_hand(figure: &str) -> Label {
+    tr!("animator.refused.no_hand", figure = figure)
 }
 
 pub(crate) fn physics(on: bool) -> Label {
@@ -161,11 +174,9 @@ pub(crate) fn subject(cast: &Cast, subject: Subject) -> Label {
         Subject::Sound(id) => cast
             .sound_track(id)
             .map_or_else(Label::default, |track| Label::from(track.name())),
-        Subject::Stage | Subject::Accessory(_) => {
-            cast.prop(subject).map_or_else(Label::default, |track| {
-                prop_subject(track.prop.kind, &track.prop.name)
-            })
-        }
+        Subject::Stage | Subject::Item(_) => cast
+            .prop(subject)
+            .map_or_else(Label::default, |track| prop_subject(&track.prop)),
     }
 }
 
@@ -197,11 +208,72 @@ pub(crate) fn no_blink() -> Label {
     tr!("animator.mmd.notice.no_blink")
 }
 
-pub(crate) fn prop_subject(kind: PropKind, name: &str) -> Label {
-    match kind {
-        PropKind::Stage => tr!("animator.subject.stage", name = name),
-        PropKind::Accessory => tr!("animator.subject.accessory", name = name),
+pub(crate) fn prop_subject(prop: &Prop) -> Label {
+    let name = prop.name.as_str();
+    match (prop.kind, prop.builtin_model()) {
+        (PropKind::Stage, _) => tr!("animator.subject.stage", name = name),
+        (PropKind::Accessory, Some(BuiltinModel::Board(_))) => {
+            tr!("animator.subject.board", name = name)
+        }
+        (PropKind::Accessory, None) if prop.garment_source().is_some() => {
+            tr!("animator.subject.garment", name = name)
+        }
+        (PropKind::Accessory, None) => tr!("animator.subject.accessory", name = name),
+        (PropKind::Camera, _) => tr!("animator.subject.camera_item", name = name),
     }
+}
+
+pub(crate) fn item_name_taken(name: &str) -> Label {
+    tr!("animator.refused.item_name_taken", name = name)
+}
+
+pub(crate) fn holder_refused(error: &animator_prop::Error) -> Label {
+    match error {
+        animator_prop::Error::Cycle { item, holder } => tr!(
+            "animator.refused.holder_cycle",
+            item = item.as_str(),
+            holder = holder.as_str()
+        ),
+        other => Label::from(other.to_string()),
+    }
+}
+
+pub(crate) fn camera_name() -> String {
+    tr!("animator.item.camera").to_string()
+}
+
+pub(crate) fn board_name() -> String {
+    tr!("animator.item.board").to_string()
+}
+
+pub(crate) fn screen_name() -> String {
+    tr!("animator.item.screen").to_string()
+}
+
+pub(crate) fn mirror_name() -> String {
+    tr!("animator.item.mirror").to_string()
+}
+
+pub(crate) fn device_camera_name(item: &str) -> String {
+    tr!("animator.item.device_camera", item = item).to_string()
+}
+
+pub(crate) fn garment_name(
+    figure: &str,
+    slot: animator_wardrobe::Slot,
+    origin: animator_garment::Origin,
+) -> String {
+    let part = animator_ui::slot_label(slot);
+    let part = part.as_str();
+    match origin {
+        animator_garment::Origin::TakenOff => {
+            tr!("animator.item.garment", figure = figure, part = part)
+        }
+        animator_garment::Origin::Copied => {
+            tr!("animator.item.garment_copy", figure = figure, part = part)
+        }
+    }
+    .to_string()
 }
 
 pub(crate) fn copy_name(name: &str) -> String {
@@ -248,5 +320,6 @@ pub(crate) fn file_kind(kind: FileKind) -> Label {
         FileKind::Prop => tr!("animator.relink.kind_prop"),
         FileKind::Sound => tr!("animator.relink.kind_sound"),
         FileKind::LookAsset => tr!("animator.relink.kind_look"),
+        FileKind::Video => tr!("animator.relink.kind_video"),
     }
 }

@@ -78,6 +78,14 @@ impl Demuxer {
         unsafe { &**(*self.ctx.as_ptr()).streams.add(index) }
     }
 
+    pub fn has_audio(&self) -> bool {
+        (0..self.stream_count()).any(|index| {
+            let parameters = self.stream_at(index).codecpar;
+            !parameters.is_null()
+                && unsafe { (*parameters).codec_type } == avutil::AVMEDIA_TYPE_AUDIO
+        })
+    }
+
     pub fn read_only_video(&mut self) {
         for index in 0..self.stream_count() {
             if index as i32 != self.stream_index {

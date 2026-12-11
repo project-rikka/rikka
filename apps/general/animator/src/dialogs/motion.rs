@@ -80,8 +80,7 @@ pub(super) fn sheet(animator: &Animator, exporting: &MotionExporting) -> Element
 fn carries_meshes(target: Target) -> bool {
     matches!(
         target,
-        Target::Scene
-            | Target::Subject(Subject::Figure(_) | Subject::Stage | Subject::Accessory(_))
+        Target::Scene | Target::Subject(Subject::Figure(_) | Subject::Stage | Subject::Item(_))
     )
 }
 

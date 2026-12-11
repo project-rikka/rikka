@@ -1,12 +1,13 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
-use animator_cast::{Prop, PropId, PropRole, Subject};
+use animator_cast::{LoadedProp, Prop, PropId, PropRole, Subject};
 use animator_document::PropRecord;
 use animator_edit::{Change, Key, KeyId, KeyKind};
 use animator_inspector::PropEditing;
-use animator_motion::{Incoming, Take};
-use animator_prop::{Anchor, AnchorKey, PropKey, PropKind, PropMotion, PropSetting};
+use animator_motion::{CameraMotion, Incoming, Take};
+use animator_prop::{
+    AnchorKey, Board, BuiltinModel, Holder, PropKey, PropKind, PropLevels, PropMotion, PropSetting,
+};
 use animator_sheet::Lane;
 use animator_stage::{Drafts, Unkeyed};
 use animator_track::Tracks;
@@ -47,8 +48,8 @@ impl SettingSubject for PropRole {
         motion.motion.levels.set(setting, value);
     }
 
-    fn rows(_: &Prop) -> Vec<PropSetting> {
-        PropSetting::ALL.to_vec()
+    fn rows(motion: &Prop) -> Vec<PropSetting> {
+        motion.kind.settings().to_vec()
     }
 
     fn lane_setting(lane: &Lane) -> Option<PropSetting> {
@@ -81,41 +82,54 @@ impl SettingSubject for PropRole {
 }
 
 impl Animator {
-    pub(crate) fn place_stage(&mut self, path: PathBuf) {
-        self.queue(Arriving::Files(vec![path]), Placement::Stage);
-    }
-
-    pub(crate) fn add_accessory(&mut self, path: PathBuf) {
-        self.queue(Arriving::Files(vec![path]), Placement::Accessory);
-    }
-
     pub(crate) fn choose_stage(&self) {
-        self.choose_props(PropKind::Stage);
+        self.choose_placed(tr!("animator.add.stage_title"), Placement::Stage);
     }
 
     pub(crate) fn choose_accessories(&self) {
-        self.choose_props(PropKind::Accessory);
+        self.choose_placed(tr!("animator.add.accessory_title"), Placement::Accessory);
     }
 
-    fn choose_props(&self, kind: PropKind) {
-        let (title, multiple) = match kind {
-            PropKind::Stage => (tr!("animator.add.stage_title"), false),
-            PropKind::Accessory => (tr!("animator.add.accessory_title"), true),
-        };
-        let models = model_filter();
+    pub(crate) fn choose_placed(&self, title: Label, placement: Placement) {
         let chooser = Chooser::open(title.to_string())
             .parent(window_identifier())
             .accept_label(tr!("animator.add.accept").to_string())
-            .multiple(multiple)
-            .filter(models);
+            .multiple(placement != Placement::Stage)
+            .filter(model_filter());
         self.run_chooser(chooser, move |animator, paths| {
-            for path in paths {
-                match kind {
-                    PropKind::Stage => animator.place_stage(path),
-                    PropKind::Accessory => animator.add_accessory(path),
-                }
-            }
+            animator.queue(Arriving::Files(paths), placement);
         });
+    }
+
+    pub(crate) fn add_camera(&mut self) {
+        let view = self.stage.lock().view_placement();
+        let fov = PropSetting::Fov.range();
+        let mut camera = Prop::camera(self.cast.unique_item_name(&wording::camera_name()));
+        camera.motion.levels = PropLevels {
+            fov: view.fov().to_degrees().clamp(*fov.start(), *fov.end()),
+            ..PropLevels::default()
+        }
+        .placed_at(view.placement());
+        self.arrive_item(camera);
+    }
+
+    pub(crate) fn add_board(&mut self) {
+        let uploads = self.stage.lock().uploads();
+        let LoadedProp { prop, prepared } = Prop::builtin(
+            self.cast.unique_item_name(&wording::board_name()),
+            BuiltinModel::Board(Board::default()),
+            uploads.as_ref(),
+        );
+        self.stage.lock().supply_prop(prop.id, prepared);
+        self.arrive_item(prop);
+    }
+
+    pub(super) fn arrive_item(&mut self, prop: Prop) {
+        let subject = Subject::Item(prop.id);
+        self.replace(subject, Some(SubjectMotion::Prop(Arc::new(prop))));
+        self.subject = Some(subject);
+        self.timeline.pick(FxHashSet::default());
+        self.refresh();
     }
 
     pub(super) fn queue(&mut self, arriving: Arriving, placement: Placement) {
@@ -137,6 +151,7 @@ impl Animator {
                 .cast
                 .props()
                 .map(|track| &track.prop)
+                .filter(|prop| prop.kind.is_drawn())
                 .filter(|prop| stage.lacks_prop(prop.id) && !self.preparing.contains(&prop.id))
                 .map(|prop| (prop.id, Arc::clone(&prop.model)))
                 .collect();
@@ -145,22 +160,35 @@ impl Animator {
         for (id, model) in lacking {
             self.preparing.insert(id);
             let uploads = uploads.clone();
+            let prepared_model = Arc::clone(&model);
             spawn_blocking(
                 move || Prepared::with_uploads(model, &UploadOptions::default(), uploads.as_ref()),
-                move |animator: &mut Animator, prepared| animator.on_prop_prepared(id, prepared),
+                move |animator: &mut Animator, prepared| {
+                    animator.on_prop_prepared(id, &prepared_model, prepared);
+                },
             );
         }
     }
 
-    fn on_prop_prepared(&mut self, id: PropId, prepared: Prepared) {
+    fn on_prop_prepared(&mut self, id: PropId, model: &Arc<Model>, prepared: Prepared) {
         self.preparing.remove(&id);
-        if self.cast.props().any(|track| track.prop.id == id) {
-            self.stage.lock().supply_prop(id, prepared);
+        let current = self
+            .cast
+            .props()
+            .find(|track| track.prop.id == id)
+            .map(|track| Arc::ptr_eq(&track.prop.model, model));
+        match current {
+            Some(true) => self.stage.lock().supply_prop(id, prepared),
+            Some(false) => self.sync_props(),
+            None => {}
         }
         skip_view();
     }
 
-    pub(super) fn accept_prop(&mut self, prop: Prop, prepared: Prepared) {
+    pub(super) fn accept_prop(&mut self, mut prop: Prop, prepared: Prepared) {
+        if prop.kind.attaches() {
+            prop.name = self.cast.unique_item_name(&prop.name);
+        }
         let subject = prop.role().subject();
         self.stage.lock().supply_prop(prop.id, prepared);
         self.replace(subject, Some(SubjectMotion::Prop(Arc::new(prop))));
@@ -190,15 +218,15 @@ impl Animator {
     pub(super) fn land_placement(&mut self, file: &str, kind: PropKind, record: PropRecord) {
         let subject = match kind {
             PropKind::Stage => self.cast.stage().map(|_| Subject::Stage),
-            PropKind::Accessory => self
+            PropKind::Accessory | PropKind::Camera => self
                 .subject
-                .filter(|subject| matches!(subject, Subject::Accessory(_)))
+                .filter(|subject| matches!(subject, Subject::Item(_)))
                 .filter(|subject| self.cast.prop(*subject).is_some()),
         };
         let Some(subject) = subject else {
             let rejection = match kind {
                 PropKind::Stage => Rejection::NeedsStage,
-                PropKind::Accessory => Rejection::NeedsAccessory,
+                PropKind::Accessory | PropKind::Camera => Rejection::NeedsItem,
             };
             self.notice = Some(wording::rejection(file, &rejection));
             return;
@@ -220,7 +248,7 @@ impl Animator {
         });
     }
 
-    fn lay_anchor(&mut self, role: PropRole, anchor: Option<Anchor>) {
+    fn lay_anchor(&mut self, role: PropRole, anchor: Option<Holder>) {
         let frame = self.transport.frame();
         self.lay(
             role.subject(),
@@ -246,6 +274,87 @@ impl Animator {
             }
         });
     }
+
+    pub(crate) fn chosen_camera_item(&self) -> Option<PropId> {
+        let Some(Subject::Item(id)) = self.subject else {
+            return None;
+        };
+        self.cast
+            .item(id)
+            .filter(|track| track.prop.kind == PropKind::Camera)
+            .map(|_| id)
+    }
+
+    pub(crate) fn can_look_through(&self) -> bool {
+        self.chosen_camera_item().is_some() || self.stage.lock().looking_through().is_some()
+    }
+
+    pub(crate) fn toggle_look_through(&mut self) {
+        let looking = self.stage.lock().looking_through();
+        let wanted = match looking {
+            Some(_) => None,
+            None => self.chosen_camera_item(),
+        };
+        self.look_through(wanted);
+    }
+}
+
+#[derive(Debug, Default)]
+pub(super) struct ItemNaming {
+    document: TextDocument,
+    named: Option<(PropId, String)>,
+}
+
+impl Animator {
+    pub(super) fn sync_item_naming(&mut self) {
+        let chosen = match self.subject {
+            Some(Subject::Item(id)) => self
+                .cast
+                .item(id)
+                .map(|track| (id, track.prop.name.clone())),
+            _ => None,
+        };
+        let naming = &mut self.item_naming;
+        if naming.named != chosen {
+            if let Some((_, name)) = &chosen {
+                naming.document.set_text(name);
+            }
+            naming.named = chosen;
+        }
+    }
+
+    fn forget_item_naming(&mut self) {
+        self.item_naming.named = None;
+        self.sync_item_naming();
+    }
+
+    fn rename_references(&mut self, from: &str, to: &str) {
+        let holding: Vec<Subject> = self
+            .cast
+            .items()
+            .iter()
+            .filter(|track| track.prop.motion.item_holders().any(|item| item == from))
+            .map(|track| track.prop.role().subject())
+            .collect();
+        for subject in holding {
+            self.update::<Prop>(subject, |prop| {
+                prop.motion.rename_item(from, to);
+            });
+        }
+        self.update::<CameraMotion>(Subject::Camera, |camera| {
+            camera.rename_item(from, to);
+        });
+        let renamed =
+            self.change_look(None, |look, library| look.rename_subject(library, from, to));
+        if let Err(error) = renamed {
+            self.look_failed(error);
+        }
+        let mut arrangement = (**self.cast.sound()).clone();
+        if arrangement.rename_accessory(from, to) {
+            let subject = self.subject.unwrap_or(Subject::Camera);
+            self.commit_sound(subject, arrangement, None);
+        }
+    }
 }
 
 impl PropEditing for Animator {
@@ -253,6 +362,33 @@ impl PropEditing for Animator {
         self.cast
             .prop(role.subject())
             .map(|track| Arc::clone(&track.prop))
+    }
+
+    fn item_naming(&self) -> &TextDocument {
+        &self.item_naming.document
+    }
+
+    fn rename_item(&mut self, role: PropRole) {
+        let Some(prop) = self.prop_of(role).filter(|_| role != PropRole::Stage) else {
+            return;
+        };
+        let typed = self.item_naming.document.text();
+        let name = typed.trim().to_owned();
+        if name.is_empty() || name == prop.name {
+            self.forget_item_naming();
+            return;
+        }
+        if self.cast.item_named(&name).is_some() {
+            self.notice = Some(wording::item_name_taken(&name));
+            self.forget_item_naming();
+            return;
+        }
+        let from = prop.name.clone();
+        self.history.seal();
+        self.in_undo_group(|animator| {
+            animator.update::<Prop>(role.subject(), |prop| prop.name.clone_from(&name));
+            animator.rename_references(&from, &name);
+        });
     }
 
     fn prop_value(&self, role: PropRole, prop: &Prop, setting: PropSetting) -> f32 {
@@ -271,10 +407,16 @@ impl PropEditing for Animator {
         self.clear_settings(role, settings);
     }
 
-    fn attach_prop(&mut self, role: PropRole, anchor: Option<Anchor>) {
+    fn attach_prop(&mut self, role: PropRole, anchor: Option<Holder>) {
         let Some(prop) = self.prop_of(role) else {
             return;
         };
+        if let (PropRole::Item(id), Some(holder)) = (role, &anchor)
+            && let Err(refusal) = self.cast.admits(id, holder)
+        {
+            self.notice = Some(wording::holder_refused(&refusal));
+            return;
+        }
         match prop.motion.anchors().is_empty() {
             true => self.update::<Prop>(role.subject(), |prop| prop.motion.anchor = anchor),
             false => self.lay_anchor(role, anchor),
@@ -302,5 +444,25 @@ impl PropEditing for Animator {
             .map(|key| KeyId::new(Lane::Anchor, key.frame))
             .collect();
         self.commit(role.subject(), Change::deleting(&prop, &ids));
+    }
+
+    fn resize_board(&mut self, role: PropRole, board: Board) {
+        let builtin = BuiltinModel::Board(board);
+        if builtin.validate().is_err() {
+            return;
+        }
+        self.update::<Prop>(role.subject(), |prop| {
+            if prop.builtin_model() != Some(&builtin) {
+                *prop = prop.rebuilt(builtin);
+            }
+        });
+    }
+
+    fn looking_through(&self) -> Option<PropId> {
+        self.stage.lock().looking_through()
+    }
+
+    fn look_through(&mut self, camera: Option<PropId>) {
+        self.stage.lock().look_through(camera);
     }
 }

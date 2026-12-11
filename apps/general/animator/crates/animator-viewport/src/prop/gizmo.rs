@@ -5,8 +5,17 @@ use rikka_app::prelude::*;
 use rikka_model::glam::{EulerRot, Quat, Vec3};
 
 use crate::Gesture;
-use crate::prop::rig::{Part, Rig, Slide};
+use crate::rig::{Part, Rig, Slide};
 use crate::ring_drag::RingDrag;
+
+pub(super) fn rig(frame: &PropFrame, rect: Rect) -> Rig {
+    Rig::at(
+        frame.view_projection,
+        frame.parent,
+        frame.levels.position(),
+        rect,
+    )
+}
 
 #[derive(Clone, Copy, Debug)]
 enum Motion {
@@ -36,7 +45,7 @@ impl PropGizmo {
     }
 
     pub(crate) fn press(&mut self, frame: &PropFrame, rect: Rect, at: Point) -> bool {
-        let rig = Rig::new(frame, rect);
+        let rig = rig(frame, rect);
         let (Some(part), Some(centre)) = (rig.hit(at), rig.lens.project(rig.origin)) else {
             return false;
         };
@@ -126,7 +135,7 @@ impl PropGizmo {
     ) -> bool {
         let lit = frame
             .zip(at)
-            .and_then(|(frame, at)| Rig::new(frame, rect).hit(at));
+            .and_then(|(frame, at)| rig(frame, rect).hit(at));
         std::mem::replace(&mut self.lit, lit) != lit
     }
 }

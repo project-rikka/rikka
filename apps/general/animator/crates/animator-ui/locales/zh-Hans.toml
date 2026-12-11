@@ -73,6 +73,24 @@ parent = "外部父级"
 root = "根"
 follow = "跟随骨骼"
 
+[animator.cut]
+track = "镜头切换"
+
+[animator.wardrobe]
+outfit = "服装"
+
+[animator.wardrobe.slot]
+top = "上衣"
+bottom = "下装"
+inner_top = "内衣（上）"
+inner_bottom = "内衣（下）"
+gloves = "手套"
+legwear = "袜子"
+shoes = "鞋子"
+accessories = "饰品"
+body = "身体"
+other = "其他"
+
 [animator.sound.setting]
 volume = "音量 (dB)"
 pan = "声像"
@@ -90,6 +108,7 @@ yaw = "旋转 Y (°)"
 roll = "旋转 Z (°)"
 scale = "缩放"
 visible = "显示"
+fov = "视野角 (°)"
 
 [animator.liquid.setting]
 rate = "流量 (L/s)"
@@ -100,3 +119,22 @@ speed = "速度 (m/s)"
 arc = "弧高 (m)"
 width = "粗细 (m)"
 spread = "扩散 (°)"
+
+[animator.screen.source]
+off = "关闭"
+camera = "摄像机"
+video = "视频"
+image = "图片"
+mirror = "镜子"
+
+[animator.screen.fit]
+fill = "填满"
+fit = "适应"
+stretch = "拉伸"
+
+[animator.screen.pick]
+camera = "摄像机"
+no_cameras = "还没有摄像机道具"
+video = "视频…"
+image = "图片…"
+mirror = "镜子"

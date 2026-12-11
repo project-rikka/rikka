@@ -1,31 +1,44 @@
 mod assets;
 mod materials;
 mod passes;
+pub(crate) mod screens;
 pub(crate) mod wake;
 
+use std::borrow::Cow;
+
+use std::path::Path;
+use std::sync::Arc;
+
 use animator_cast::{FigureId, PropId};
+use animator_look::world::{BackdropVideo, rigid};
 use animator_look::{Evaluated, GraphRef, Linked, Look, Name, Plans, Resolver, shared_library};
 use animator_motion::MotionBake;
+use animator_prop::Holder;
 use animator_shader::{Listener, SharedCompiler, SharedShaders};
-use rikka_gpu::TextureId;
-use rikka_model::glam::Vec3;
+use rikka_gpu::{TextureFormat, TextureId};
+use rikka_model::glam::{Mat4, Vec3};
 use rikka_model::mmd::FRAMES_PER_SECOND;
 use rikka_model::{Instance, MaterialId};
 use rikka_model_gpu::GpuModel;
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::{
-    BuiltinEffect, Camera, Composite, EffectId, FigureId as DrawnFigure, Frame, Grid, Head,
-    LightProfileId, PanoramaSun, ParameterSpec, TextureBinding, TextureKind,
+    Background, BackgroundPicture, BuiltinEffect, Camera, Composite, EffectId,
+    FigureId as DrawnFigure, Frame, Grid, Head, LightProfileId, PanoramaSun, ParameterSpec,
+    TextureBinding, TextureKind,
 };
 use rikka_shader_compile::{Resolve, composite};
 use rikka_shader_graph::{PixelStep, SocketRef, SocketValue};
+use rikka_video::Pace;
 use rustc_hash::FxHashMap;
 
 use crate::floor::Floors;
-use crate::marks::EmitterMark;
+use crate::marks::{EmitterMark, LightDraft, LightMark};
+use crate::videos::Videos;
 use assets::Assets;
 use materials::{Dressed, Sources};
 use passes::Passes;
+pub(crate) use screens::ScreenScene;
+use screens::{Dressee, Placed, Screens, Surfaced};
 use wake::Wake;
 
 pub use assets::is_color_lookup;
@@ -46,19 +59,38 @@ pub(super) struct Player<'a> {
     pub(super) channel: u32,
 }
 
+pub(super) type Holders<'a> = &'a dyn Fn(&Holder) -> Option<Mat4>;
+
 pub(super) struct Moment<'a, 'p> {
     pub(super) camera: &'a Camera,
     pub(super) time: f32,
+    pub(super) playing: bool,
     pub(super) players: &'a [Player<'p>],
+    pub(super) holders: Holders<'a>,
+    pub(super) light: Option<LightDraft>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Lit {
+    pub(super) eye: Vec3,
+    pub(super) focus: Vec3,
+    pub(super) marks: Vec<LightMark>,
 }
 
 pub(super) struct Staged {
     pub(super) figures: FxHashMap<FigureId, DrawnFigure>,
 }
 
+pub(super) struct DressedProp<'a> {
+    pub(super) id: PropId,
+    pub(super) look_name: Name,
+    pub(super) instance: &'a Instance,
+}
+
 pub(super) struct Dressees<'a, 'p> {
-    pub(super) props: &'a [(PropId, Name)],
+    pub(super) props: &'a [DressedProp<'a>],
     pub(super) gpus: &'p mut FxHashMap<PropId, GpuModel>,
+    pub(super) screens: Option<ScreenScene<'a>>,
 }
 
 pub struct Dressing {
@@ -67,13 +99,17 @@ pub struct Dressing {
     assets: Assets,
     floors: Floors,
     plans: Plans,
+    videos: Videos,
+    screens: Screens,
     dressed: FxHashMap<FigureId, Dressed>,
     dressed_props: FxHashMap<PropId, Dressed>,
     marks: Vec<EmitterMark>,
+    lit: Lit,
     wake: Wake,
     listener: Option<Listener>,
     failures: Vec<String>,
     reported: Option<String>,
+    reported_video: Option<String>,
 }
 
 impl std::fmt::Debug for Dressing {
@@ -87,19 +123,28 @@ impl std::fmt::Debug for Dressing {
 
 impl Dressing {
     pub fn new(shaders: SharedShaders, compiler: SharedCompiler) -> Self {
+        let wake = Wake::default();
+        let mut videos = Videos::new(TextureFormat::Rgba8Srgb);
+        videos.wake_with(wake.listener());
+        let mut screens = Screens::default();
+        screens.wake_with(wake.listener());
         Self {
             shaders,
             passes: Passes::new(compiler),
             assets: Assets::default(),
             floors: Floors::default(),
             plans: Plans::default(),
+            videos,
+            screens,
             dressed: FxHashMap::default(),
             dressed_props: FxHashMap::default(),
             marks: Vec::new(),
-            wake: Wake::default(),
+            lit: Lit::default(),
+            wake,
             listener: None,
             failures: Vec::new(),
             reported: None,
+            reported_video: None,
         }
     }
 
@@ -111,6 +156,8 @@ impl Dressing {
         self.wake.notify_with(notify);
         let listener = self.wake.listener();
         self.shaders.lock().watch(&listener);
+        self.videos.wake_with(Arc::clone(&listener));
+        self.screens.wake_with(Arc::clone(&listener));
         self.listener = Some(listener);
     }
 
@@ -143,6 +190,14 @@ impl Dressing {
         &self.marks
     }
 
+    pub(super) fn lit(&self) -> &Lit {
+        &self.lit
+    }
+
+    pub(super) fn show_screens(&mut self, renderer: &mut Renderer, frame: &mut Frame) {
+        self.screens.show(renderer, frame, &mut self.failures);
+    }
+
     pub(super) fn take_failure(&mut self) -> Option<String> {
         (!self.failures.is_empty()).then(|| std::mem::take(&mut self.failures).join("; "))
     }
@@ -159,6 +214,7 @@ impl Dressing {
         let dressees = Dressees {
             props: &[],
             gpus: &mut none,
+            screens: None,
         };
         self.stage_with(renderer, frame, look, moment, gpus, dressees)
     }
@@ -175,11 +231,16 @@ impl Dressing {
         let Moment {
             camera,
             time,
+            playing,
             players,
+            holders,
+            light,
         } = moment;
         self.wake.begin_frame();
         self.passes.begin();
+        self.videos.begin();
         self.marks.clear();
+        self.lit.marks.clear();
         let library = shared_library();
         let mut evaluated = match self
             .plans
@@ -195,6 +256,7 @@ impl Dressing {
                     self.failures.push(reason.clone());
                     self.reported = Some(reason);
                 }
+                self.videos.end();
                 return Staged {
                     figures: players
                         .iter()
@@ -208,7 +270,32 @@ impl Dressing {
         if let Some(focus) = focus {
             evaluated.autofocus(focus.distance(eye).max(NEAREST_FOCUS));
         }
-        let world = &evaluated.world;
+        let world = match light {
+            Some(draft) => {
+                let mut drafted = evaluated.world.clone();
+                match drafted.place_light(&[draft.node], draft.placement) {
+                    true => Cow::Owned(drafted),
+                    false => Cow::Borrowed(&evaluated.world),
+                }
+            }
+            None => Cow::Borrowed(&evaluated.world),
+        };
+        let world = world.as_ref();
+        let lit_focus = focus.unwrap_or(Vec3::ZERO);
+        self.lit.eye = eye;
+        self.lit.focus = lit_focus;
+        self.lit.marks.extend(world.lights.iter().map(|look| {
+            let holder = look.holder.as_ref().and_then(holders).map(rigid);
+            LightMark {
+                look: look.clone(),
+                frame: look.frame_in(look.parent(holders), lit_focus, eye),
+                holder,
+            }
+        }));
+        let background = match world.backdrop_video() {
+            Some(video) => self.backdrop(renderer, video, time, playing, world.background()),
+            None => world.background(),
+        };
         let figures: FxHashMap<FigureId, DrawnFigure> = {
             let mut resolving = Resolving {
                 renderer: &mut *renderer,
@@ -243,7 +330,7 @@ impl Dressing {
             frame
                 .look(built)
                 .ambient(world.ambient())
-                .background(world.background());
+                .background(background);
             let linked: Vec<Linked<'_>> = players
                 .iter()
                 .map(|player| Linked {
@@ -251,7 +338,7 @@ impl Dressing {
                     channel: player.channel,
                 })
                 .collect();
-            for light in world.lights(focus.unwrap_or(Vec3::ZERO), eye, &linked, &mut resolving) {
+            for light in world.lights(lit_focus, eye, &linked, holders, &mut resolving) {
                 match light {
                     Ok(light) => {
                         frame.light(light);
@@ -280,6 +367,40 @@ impl Dressing {
             reach: GRID_REACH,
             vertical_axis: false,
         });
+        let placed = match &dressees.screens {
+            Some(scene) => {
+                let surfaces: Vec<Surfaced<'_>> = players
+                    .iter()
+                    .map(|player| Surfaced {
+                        dressee: Dressee::Figure(player.id),
+                        name: player.look_name,
+                        instance: player.instance,
+                    })
+                    .chain(dressees.props.iter().map(|prop| Surfaced {
+                        dressee: Dressee::Prop(prop.id),
+                        name: prop.look_name,
+                        instance: prop.instance,
+                    }))
+                    .collect();
+                self.screens.plan(
+                    renderer,
+                    &evaluated,
+                    &surfaces,
+                    scene,
+                    screens::Moment {
+                        camera,
+                        time,
+                        playing,
+                    },
+                    screens::Sources {
+                        assets: &mut self.assets,
+                        wake: &self.wake,
+                        failures: &mut self.failures,
+                    },
+                )
+            }
+            None => Placed::default(),
+        };
         let mut sources = Sources {
             shaders: &self.shaders,
             assets: &mut self.assets,
@@ -291,17 +412,72 @@ impl Dressing {
                 continue;
             };
             let dressed = self.dressed.entry(player.id).or_default();
-            dressed.dress(renderer, gpu, player.look_name, &evaluated, &mut sources);
+            let fed = placed.of(Dressee::Figure(player.id));
+            dressed.dress(
+                renderer,
+                gpu,
+                player.look_name,
+                &evaluated,
+                &mut sources,
+                fed,
+            );
         }
-        for (id, look_name) in dressees.props {
-            let Some(gpu) = dressees.gpus.get_mut(id) else {
+        for prop in dressees.props {
+            let Some(gpu) = dressees.gpus.get_mut(&prop.id) else {
                 continue;
             };
-            let dressed = self.dressed_props.entry(*id).or_default();
-            dressed.dress(renderer, gpu, *look_name, &evaluated, &mut sources);
+            let dressed = self.dressed_props.entry(prop.id).or_default();
+            let fed = placed.of(Dressee::Prop(prop.id));
+            dressed.dress(renderer, gpu, prop.look_name, &evaluated, &mut sources, fed);
         }
         self.passes.sweep(renderer);
+        self.videos.end();
         Staged { figures }
+    }
+
+    fn backdrop(
+        &mut self,
+        renderer: &Renderer,
+        video: &BackdropVideo,
+        time: f32,
+        playing: bool,
+        plain: Background,
+    ) -> Background {
+        let path = Path::new(video.file.as_str());
+        if let Some(reason) = self.videos.failure(path) {
+            let reason = format!("backdrop video: {reason}");
+            if self.reported_video.as_ref() != Some(&reason) {
+                self.failures.push(reason.clone());
+                self.reported_video = Some(reason);
+            }
+            self.videos.hold(path);
+            return plain;
+        }
+        self.reported_video = None;
+        let duration = self.videos.info(path).and_then(|info| info.duration);
+        let Some(at) = video.time_at(time, duration) else {
+            return plain;
+        };
+        let pace = match playing {
+            true => Pace::Playing,
+            false => Pace::Still,
+        };
+        let state = self.videos.frame(&renderer.uploads(), path, at, pace, None);
+        if !state.is_final() {
+            self.wake.wait();
+        }
+        let color = match plain {
+            Background::Color(color) => color,
+            _ => Vec3::ZERO,
+        };
+        match state.shown() {
+            Some(shown) => Background::Picture(BackgroundPicture {
+                texture: shown.texture,
+                color,
+                fit: video.fit,
+            }),
+            None => plain,
+        }
     }
 }
 

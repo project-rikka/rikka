@@ -13,19 +13,26 @@ pub use emitter::{
     EmitterSource, Facing, ForcesLook, GroundLook, Placement, PresetEmitter, ShapeKind, ShapeLook,
     Spread, SpriteLook, Timing,
 };
-pub use light::{LightAnchor, LightKind, LightLook, LightUnit};
-pub use nodes::{library, shared_library, world_nodes, world_outputs};
+pub use light::{
+    LIGHT_ANCHOR, LIGHT_BONE, LIGHT_FOLLOWS, LIGHT_HOLDER, LIGHT_KIND, LIGHT_PITCH, LIGHT_POSITION,
+    LIGHT_YAW, LightAim, LightAnchor, LightFollow, LightFrame, LightKind, LightLook,
+    LightPlacement, LightUnit, rigid,
+};
+pub use nodes::{
+    BACKDROP_VIDEO, LIGHT_NODE, VIDEO_FILES, library, shared_library, world_nodes, world_outputs,
+};
 pub use render::{Linked, Resolver, Sunlight};
 pub use scene::{
-    AntialiasingMode, Backdrop, CharacterPasses, Floor, FloorKind, Override, OverrideValue,
-    PanoramaLook, Rig, Sampling, StageLight,
+    AntialiasingMode, Backdrop, BackdropVideo, CharacterPasses, Floor, FloorKind, Override,
+    OverrideValue, PanoramaLook, PlainBackdrop, Rig, Sampling, StageLight,
 };
 
+use animator_prop::{Anchor, Holder};
 use rikka_renderer_3d::{
     Denoise, Fog, Illumination, Lines, Occlusion, Particles, Reflections, ScreenShadows,
     ShadowQuality, Shadows, Sky,
 };
-use rikka_shader_graph::Record;
+use rikka_shader_graph::{NodeId, Record};
 
 use crate::error::Error;
 use crate::world::nodes::{
@@ -96,6 +103,14 @@ fn optional<T>(
 }
 
 impl World {
+    pub fn place_light(&mut self, node: &[NodeId], placement: LightPlacement) -> bool {
+        let Some(light) = self.lights.iter_mut().find(|light| light.node == node) else {
+            return false;
+        };
+        light.place(placement);
+        true
+    }
+
     pub fn from_record(world: &Record) -> Result<Self, Error> {
         let base = Self::default();
         Ok(Self {
@@ -173,7 +188,21 @@ fn backdrop(record: &Record) -> Result<Backdrop, Error> {
             sun_threshold: read.float("sun_threshold")?,
             sun_shadow: read.choice("sun_shadow")?,
         }),
-        BACKDROP => Backdrop::Color(read.vec3("color")?),
+        BACKDROP => Backdrop::Plain(PlainBackdrop {
+            color: read.vec3("color")?,
+            video: read
+                .asset(BACKDROP_VIDEO)?
+                .map(|file| -> Result<BackdropVideo, Error> {
+                    Ok(BackdropVideo {
+                        file,
+                        fit: read.choice("fit")?,
+                        start: read.float("start")?,
+                        speed: read.float("speed")?,
+                        looped: read.toggle("loop")?,
+                    })
+                })
+                .transpose()?,
+        }),
         other => {
             return Err(Error::Record {
                 node: other.to_owned(),
@@ -197,14 +226,17 @@ fn light(record: &Record) -> Result<LightLook, Error> {
     Ok(LightLook {
         node: record.path.clone(),
         enabled: read.toggle("enabled")?,
-        kind: read.choice("kind")?,
+        kind: read.choice(LIGHT_KIND)?,
         color: read.vec3("color")?,
         intensity: read.float("intensity")?,
         unit: read.choice("unit")?,
-        anchor: read.choice("anchor")?,
+        anchor: read.choice(LIGHT_ANCHOR)?,
         azimuth: read.float("azimuth")?,
         elevation: read.float("elevation")?,
         distance: read.float("distance")?,
+        position: read.vec3(LIGHT_POSITION)?,
+        yaw: read.float(LIGHT_YAW)?,
+        pitch: read.float(LIGHT_PITCH)?,
         range: read.float("range")?,
         inner: read.float("inner")?,
         outer: read.float("outer")?,
@@ -217,6 +249,22 @@ fn light(record: &Record) -> Result<LightLook, Error> {
         source_size: read.float("source_size")?,
         profile: read.asset("profile")?,
         figures: read.names("figures")?,
+        holder: holder(&read)?,
+    })
+}
+
+fn holder(read: &Read<'_>) -> Result<Option<Holder>, Error> {
+    let name = read.text(LIGHT_HOLDER)?;
+    let bone = read.text(LIGHT_BONE)?;
+    Ok(match (read.choice(LIGHT_FOLLOWS)?, name) {
+        (LightFollow::World, _) | (_, None) => None,
+        (LightFollow::Figure, Some(figure)) => bone.map(|bone| {
+            Holder::Figure(Anchor {
+                figure: figure.to_owned(),
+                bone: bone.to_owned(),
+            })
+        }),
+        (LightFollow::Item, Some(item)) => Some(Holder::item(item, bone.map(str::to_owned))),
     })
 }
 

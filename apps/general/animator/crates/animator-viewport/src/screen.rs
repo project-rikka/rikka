@@ -20,14 +20,18 @@ use rikka_viewport::Viewport3d;
 
 use crate::Gesture;
 use crate::bone_gizmo::{self, BoneGizmo, Bones};
+use crate::cameras::{self, Cameras, Chip};
 use crate::cloth::{self, ClothOverlay, Stroke};
 use crate::easy::{self, CancelOutcome, DragUpdate, PressOutcome, Scene};
 use crate::emitter::EmitterGizmo;
 use crate::fluid::{self, Gizmo};
 use crate::handles::{self, Handle, Layout, Offer, Target};
+use crate::light::{LightGizmo, Lights, Press};
 use crate::overlay::{self, Lettering};
 use crate::prop::{self, PropGizmo};
 use crate::speaker::{SpeakerGizmo, SpeakerMark, Speakers};
+use crate::surface::{self, Picker, SurfaceAim};
+use crate::tracing::Tracing;
 use crate::wind::{self, Grip};
 
 #[derive(Clone, Debug)]
@@ -74,6 +78,7 @@ pub struct ClothAim {
 pub struct Marked {
     pub node: NodeId,
     pub movable: bool,
+    pub turnable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -86,6 +91,7 @@ pub enum Aim {
     Wind,
     Prop(PropRole),
     Speaker(TrackId),
+    Surface(SurfaceAim),
 }
 
 pub struct Screen {
@@ -97,6 +103,7 @@ pub struct Screen {
     marked: Option<Marked>,
     speakers: Vec<SpeakerMark>,
     resolution: Resolution,
+    tracing: Option<Tracing>,
     lettering: Lettering,
     on_gesture: Handler<(Gesture,)>,
 }
@@ -110,6 +117,7 @@ pub struct ScreenState {
     easy: easy::EasyDragState,
     gizmo: Gizmo,
     emitter: EmitterGizmo,
+    light: LightGizmo,
     prop: PropGizmo,
     speaker: SpeakerGizmo,
     grip: Grip,
@@ -118,6 +126,9 @@ pub struct ScreenState {
     clicked: Option<Point>,
     bones: BoneGizmo,
     boxing: Option<Boxing>,
+    chip: Chip,
+    refused: bool,
+    picker: Picker,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -146,6 +157,7 @@ enum Grab {
     Easy,
     Gizmo,
     Emitter,
+    Light,
     Prop,
     Speaker,
     Vane,
@@ -178,6 +190,7 @@ impl Screen {
             marked: None,
             speakers: Vec::new(),
             resolution: Resolution::default(),
+            tracing: None,
             lettering: Lettering {
                 global: tr!("animator.handles.global"),
                 local: tr!("animator.handles.local"),
@@ -198,6 +211,11 @@ impl Screen {
 
     pub fn speakers(mut self, speakers: Vec<SpeakerMark>) -> Self {
         self.speakers = speakers;
+        self
+    }
+
+    pub fn tracing(mut self, tracing: Tracing) -> Self {
+        self.tracing = Some(tracing);
         self
     }
 
@@ -230,8 +248,37 @@ impl Screen {
         self.stage.lock()
     }
 
+    fn lights_on<'a>(&self, stage: &'a Stage, rect: Rect) -> Option<Lights<'a>> {
+        if self.transport.is_playing() {
+            return None;
+        }
+        Some(Lights {
+            marks: stage.light_marks()?,
+            chosen: self.marked,
+            rect,
+        })
+    }
+
     fn is_easy(&self) -> bool {
         matches!(&self.aim, Aim::Figure(figure_aim) if figure_aim.body.is_some())
+    }
+
+    fn surface_aim(&self) -> Option<SurfaceAim> {
+        match self.aim {
+            Aim::Surface(aim) => Some(aim),
+            _ => None,
+        }
+    }
+
+    fn pick(&self, aim: SurfaceAim, frame: Rect, position: Point, ctx: &mut EventCtx<'_>) {
+        let reply = {
+            let mut stage = self.stage();
+            let Some(ray) = surface::ray_at(&stage, frame, position) else {
+                return;
+            };
+            stage.pick(ray, aim.filter)
+        };
+        surface::deliver(&self.on_gesture, aim.purpose, reply, ctx);
     }
 
     pub(super) fn scene(&self, frame: Rect) -> Option<Scene> {
@@ -329,7 +376,8 @@ impl Screen {
             | Aim::Camera
             | Aim::Wind
             | Aim::Prop(_)
-            | Aim::Speaker(_) => Offer {
+            | Aim::Speaker(_)
+            | Aim::Surface(_) => Offer {
                 target: None,
                 turns: false,
                 slides: false,
@@ -349,9 +397,29 @@ impl Screen {
             position,
             hold(PointerButton::Primary, modifiers),
         ));
+        if self.surface_aim().is_some() {
+            return viewing;
+        }
+        let pressed = {
+            let stage = self.stage();
+            self.lights_on(&stage, frame)
+                .and_then(|lights| state.light.press(&lights, position))
+        };
+        match pressed {
+            Some(Press::Grabbed) => {
+                ctx.request_focus();
+                return Some(Grab::Light);
+            }
+            Some(Press::Chose(node)) => {
+                ctx.call(&self.on_gesture, (Gesture::ChooseLight(node),));
+                return None;
+            }
+            None => {}
+        }
         if let Some(Marked {
             node,
             movable: true,
+            ..
         }) = self.marked
             && !self.transport.is_playing()
             && self
@@ -597,7 +665,8 @@ impl Screen {
                 | Aim::Emitter(_)
                 | Aim::Wind
                 | Aim::Prop(_)
-                | Aim::Speaker(_),
+                | Aim::Speaker(_)
+                | Aim::Surface(_),
             )
             | (Handle::Space, _) => {}
         }
@@ -645,12 +714,24 @@ impl Screen {
         position: Option<Point>,
         ctx: &mut EventCtx<'_>,
     ) {
+        if let Some(aim) = self.surface_aim() {
+            state.picker.hover(&mut self.stage(), &aim, frame, position);
+            return;
+        }
         if state.emitter.hover(
             self.stage().emitter_marks(),
             self.movable(),
             frame,
             position,
         ) {
+            ctx.request_paint();
+        }
+        let lit = {
+            let stage = self.stage();
+            let lights = self.lights_on(&stage, frame);
+            state.light.hover(lights.as_ref(), position)
+        };
+        if lit {
             ctx.request_paint();
         }
         if let Aim::Prop(role) = self.aim {
@@ -822,6 +903,7 @@ impl Screen {
         ctx.request_paint();
         if state.stroke.take().is_some()
             || state.emitter.cancel()
+            || state.light.cancel(&mut self.stage())
             || state.prop.cancel(&mut self.stage())
             || state
                 .bones
@@ -881,6 +963,10 @@ impl Widget for Screen {
         ctx.draw_quad(Quad::new(frame).fill(backdrop));
         let width = (frame.width() * scale).round() as u32;
         let height = (frame.height() * scale).round() as u32;
+        let picking = self.surface_aim();
+        state
+            .picker
+            .poll(&mut self.stage(), picking.as_ref(), frame);
         let stage = self.stage();
         if let Some(due) = stage.next_draw(Instant::now(), PixelSize::new(width, height)) {
             ctx.wake_at(due);
@@ -889,10 +975,20 @@ impl Widget for Screen {
         if let Some(texture) = self.viewport.drawn_at(frame, width, height) {
             ctx.draw_image(frame, (texture, Size::new(width as f32, height as f32)));
         }
+        if let Some(tracing) = &self.tracing {
+            tracing.paint(ctx, frame, PixelSize::new(width, height));
+        }
+        state.picker.paint_hint(ctx, frame, picking.as_ref());
+        if picking.is_some() {
+            return;
+        }
         if let Some(marked) = self.marked
             && let Some(marks) = stage.emitter_marks()
         {
             state.emitter.paint(ctx, marks, marked, frame);
+        }
+        if let Some(lights) = self.lights_on(&stage, frame) {
+            state.light.paint(ctx, &lights);
         }
         if let Aim::Prop(role) = self.aim
             && !playing
@@ -900,6 +996,19 @@ impl Widget for Screen {
         {
             prop::paint(ctx, placed, frame, &state.prop);
         }
+        let cameras = Cameras {
+            marks: stage.camera_marks(),
+            chosen: match self.aim {
+                Aim::Prop(PropRole::Item(id)) => Some(id),
+                _ => None,
+            },
+            aspect: self.resolution.width() as f32 / self.resolution.height().max(1) as f32,
+            rect: frame,
+            outlined: !playing,
+            refused: state.refused,
+        };
+        cameras::paint(ctx, &cameras);
+        state.chip.paint(ctx, &cameras);
         state.speaker.paint(ctx, &self.speakers_on(&stage, frame));
         if let Aim::Figure(figure_aim) = &self.aim
             && figure_aim.body.is_none()
@@ -986,6 +1095,7 @@ impl Widget for Screen {
                         Grab::Easy
                             | Grab::Gizmo
                             | Grab::Emitter
+                            | Grab::Light
                             | Grab::Prop
                             | Grab::Speaker
                             | Grab::Vane
@@ -998,6 +1108,9 @@ impl Widget for Screen {
                     return;
                 }
                 state.clicked = None;
+                if self.surface_aim().is_some() {
+                    state.picker.press(position, button);
+                }
                 let grab = match button {
                     PointerButton::Primary => self.press(state, frame, position, modifiers, ctx),
                     PointerButton::Secondary => Some(Grab::View(position, Hold::Turn)),
@@ -1015,6 +1128,7 @@ impl Widget for Screen {
                     | Grab::Easy
                     | Grab::Gizmo
                     | Grab::Emitter
+                    | Grab::Light
                     | Grab::Prop
                     | Grab::Speaker
                     | Grab::Vane
@@ -1034,12 +1148,15 @@ impl Widget for Screen {
                     {
                         state.clicked = None;
                     }
+                    state.picker.travel(position);
                     state.grab = Some(Grab::View(position, hold));
                     let (x, y) = (position.x - before.x, position.y - before.y);
                     let mut stage = self.stage();
-                    match hold {
-                        Hold::Turn => stage.turn(x, y),
-                        Hold::Slide => stage.pan(x, y, frame.height()),
+                    state.refused = stage.shot_by_cut().is_some();
+                    match (state.refused, hold) {
+                        (true, _) => {}
+                        (false, Hold::Turn) => stage.turn(x, y),
+                        (false, Hold::Slide) => stage.pan(x, y, frame.height()),
                     }
                     drop(stage);
                     ctx.request_paint();
@@ -1047,6 +1164,11 @@ impl Widget for Screen {
                 Some(Grab::Easy) => self.travel(state, frame, position, ctx),
                 Some(Grab::Gizmo) => self.pour(state, frame, position, ctx),
                 Some(Grab::Emitter) => self.place(state, frame, position, ctx),
+                Some(Grab::Light) => {
+                    let at = self.transport.frame();
+                    state.light.travel(&mut self.stage(), at, position);
+                    ctx.request_paint();
+                }
                 Some(Grab::Prop) => {
                     let at = self.transport.frame();
                     state.prop.travel(&mut self.stage(), at, position);
@@ -1079,6 +1201,15 @@ impl Widget for Screen {
                 None => self.light(state, frame, Some(position), ctx),
             },
             Event::PointerReleased { position, .. } => {
+                if let Some(aim) = self.surface_aim() {
+                    match state.picker.release() {
+                        Some(PointerButton::Primary) => self.pick(aim, frame, position, ctx),
+                        Some(PointerButton::Secondary) => {
+                            ctx.call(&self.on_gesture, (Gesture::CancelSurface,));
+                        }
+                        _ => {}
+                    }
+                }
                 if state.clicked.take().is_some() {
                     ctx.call(&self.on_gesture, (Gesture::Focus(None),));
                 }
@@ -1087,6 +1218,11 @@ impl Widget for Screen {
                     Some(Grab::Gizmo) => self.release_gizmo(state, frame, position, ctx),
                     Some(Grab::Emitter) => {
                         if let Some(gesture) = state.emitter.release() {
+                            ctx.call(&self.on_gesture, (gesture,));
+                        }
+                    }
+                    Some(Grab::Light) => {
+                        if let Some(gesture) = state.light.release() {
                             ctx.call(&self.on_gesture, (gesture,));
                         }
                     }
@@ -1118,15 +1254,36 @@ impl Widget for Screen {
                     ctx.release_pointer();
                     ctx.request_paint();
                 }
+                state.refused = false;
                 self.light(state, frame, Some(position), ctx);
             }
             Event::PointerTravelled(travel) => {
                 if let Some(Grab::Handle(handle, modifiers)) = state.grab {
-                    self.drag_handle(handle, travel, modifiers, state.space);
+                    state.refused =
+                        matches!(self.aim, Aim::Camera) && self.stage().shot_by_cut().is_some();
+                    if !state.refused {
+                        self.drag_handle(handle, travel, modifiers, state.space);
+                    }
                     ctx.request_paint();
                 }
             }
-            Event::PointerExited => self.light(state, frame, None, ctx),
+            Event::PointerExited => {
+                state.refused = false;
+                self.light(state, frame, None, ctx);
+            }
+            Event::KeyPressed {
+                key: Key::Escape, ..
+            } if state
+                .grab
+                .is_some_and(|grab| !matches!(grab, Grab::View(..))) =>
+            {
+                self.cancel(state, frame, ctx);
+            }
+            Event::KeyPressed {
+                key: Key::Escape, ..
+            } if self.surface_aim().is_some() => {
+                ctx.call(&self.on_gesture, (Gesture::CancelSurface,));
+            }
             Event::KeyPressed {
                 key: Key::ShiftLeft | Key::ShiftRight,
                 ..
@@ -1139,7 +1296,11 @@ impl Widget for Screen {
             Event::Scroll { delta, .. } => {
                 let widened = state.grab == Some(Grab::Easy) && state.easy.widen(delta.up());
                 if !widened {
-                    self.stage().dolly(delta.zoom());
+                    let mut stage = self.stage();
+                    state.refused = stage.shot_by_cut().is_some();
+                    if !state.refused {
+                        stage.dolly(delta.zoom());
+                    }
                 }
                 ctx.request_paint();
             }
@@ -1156,6 +1317,7 @@ impl Widget for Screen {
             && self.marked == other.marked
             && self.speakers == other.speakers
             && self.resolution == other.resolution
+            && self.tracing == other.tracing
             && self.lettering.global == other.lettering.global
             && self.lettering.local == other.lettering.local
     }
@@ -1165,6 +1327,10 @@ impl Widget for Screen {
             | Behavior::TRACKS_HOVER
             | Behavior::FOCUSABLE
             | Behavior::NO_TAB_STOP
+    }
+
+    fn cursor(&self, _state: &ScreenState, _bounds: Rect, _point: Point) -> Option<CursorShape> {
+        self.surface_aim().map(|_| CursorShape::Crosshair)
     }
 
     fn tooltip_at(

@@ -127,12 +127,10 @@ impl Animator {
         {
             return Ok(Subject::Figure(id));
         }
-        let accessory = self
+        let item = self
             .cast
-            .accessories()
-            .iter()
-            .find(|track| track.prop.name == name)
-            .map(|track| Subject::Accessory(track.prop.id));
+            .item_named(name)
+            .map(|track| Subject::Item(track.prop.id));
         let emitter = self
             .cast
             .emitters()
@@ -146,8 +144,7 @@ impl Animator {
             .iter()
             .find(|track| track.name() == name)
             .map(|track| Subject::Sound(track.id()));
-        accessory
-            .or(emitter)
+        item.or(emitter)
             .or(sound)
             .ok_or_else(|| ServeError::UnknownSubject {
                 name: name.to_owned(),
@@ -172,7 +169,7 @@ impl Animator {
                 .into_iter()
                 .find(|(_, held)| *held == id)
                 .map(|(handle, _)| handle),
-            Subject::Accessory(_) => self.cast.prop(subject).map(|track| track.prop.name.clone()),
+            Subject::Item(_) => self.cast.prop(subject).map(|track| track.prop.name.clone()),
             Subject::Emitter(id) => self.cast.emitter(id).map(|emitter| emitter.name.clone()),
             Subject::Sound(id) => self
                 .cast

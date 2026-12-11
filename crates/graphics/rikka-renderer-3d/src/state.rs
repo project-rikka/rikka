@@ -27,6 +27,7 @@ use crate::pool::MeshPool;
 use crate::ray::{self, RayScene};
 use crate::recipes::{self, ViewFormats};
 use crate::record::{FrameScratch, surface_formats};
+use crate::screen::OutputRevisions;
 use crate::shader::{MaterialShader, Tracing};
 use crate::shadow::{self, ShadowAtlas};
 use crate::temporal::TemporalState;
@@ -54,6 +55,7 @@ pub(crate) struct Builtin {
     pub depth_frag: MaterialShader,
     pub fullscreen_vert: MaterialShader,
     pub sky_frag: MaterialShader,
+    pub sky_picture_frag: MaterialShader,
     pub clip_bounds_frag: MaterialShader,
     pub grid_frag: MaterialShader,
     pub outline_frag: MaterialShader,
@@ -86,6 +88,7 @@ pub(crate) struct Renderer3dState {
     pub(crate) effects: EffectPool,
     pub(crate) frame_scratch: FrameScratch,
     pub(crate) graph_scratch: GraphScratch,
+    pub(crate) outputs: OutputRevisions,
     warned_cluster_overflow: bool,
     views: Vec<ViewFormats>,
     warmed_look: Warmup,
@@ -117,6 +120,7 @@ impl Renderer3dState {
             effects: EffectPool::default(),
             frame_scratch: FrameScratch::default(),
             graph_scratch: GraphScratch::default(),
+            outputs: OutputRevisions::default(),
             warned_cluster_overflow: false,
             views: Vec::new(),
             warmed_look: Warmup::default(),
@@ -136,6 +140,7 @@ impl Renderer3dState {
                 depth_frag: MaterialShader::from_packed(shaders_3d::DEPTH_FRAG),
                 fullscreen_vert: MaterialShader::from_shader(shaders_gpu::FULLSCREEN_VERT),
                 sky_frag: MaterialShader::from_packed(shaders_3d::SKY_FRAG),
+                sky_picture_frag: MaterialShader::from_packed(shaders_3d::SKY_PICTURE_FRAG),
                 clip_bounds_frag: MaterialShader::from_packed(shaders_3d::CLIP_BOUNDS_FRAG),
                 grid_frag: MaterialShader::from_packed(shaders_3d::GRID_FRAG),
                 outline_frag: MaterialShader::from_packed(shaders_3d::OUTLINE_FRAG),

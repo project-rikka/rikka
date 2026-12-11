@@ -8,6 +8,7 @@ rikka_library(
     deps = [
         "//apps/general/animator/crates/animator-effects",
         "//apps/general/animator/crates/animator-look",
+        "//apps/general/animator/crates/animator-screen",
         "//apps/general/animator/crates/animator-shader",
         "//apps/general/animator/crates/animator-ui",
         "//crates/foundation/rikka-fuzzy",

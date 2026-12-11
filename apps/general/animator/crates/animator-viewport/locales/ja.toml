@@ -12,6 +12,9 @@ space = "グローバル/ローカル軸"
 [animator.hold]
 grasp = "{hand}でつかむ"
 
+[animator.cameras]
+cut_hint = "カットがこのカメラアイテムを映しています：動かすにはアイテムを選択"
+
 [animator.marker]
 eyes = "目"
 mouth = "口"
@@ -20,3 +23,10 @@ mouth = "口"
 view = "画面に沿って回す"
 free = "自由に回す"
 turned = "{axis} {angle}"
+
+[animator.surface]
+screen = "画面にする面をクリック"
+lens = "カメラのレンズの位置をクリック"
+hang_point = "衣装を掛ける位置をクリック"
+lay = "衣装を置く場所をクリック"
+cancel = "Escでキャンセル"

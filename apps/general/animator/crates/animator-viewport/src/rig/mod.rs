@@ -1,9 +1,13 @@
-use animator_stage::{Lens, PropFrame};
+mod paint;
+
+use animator_stage::Lens;
 use rikka_app::prelude::*;
 use rikka_model::glam::{Mat4, Quat, Vec3};
 
 use crate::easy::Follow;
 use crate::strokes::{RING_POINTS, basis, on_circle, to_segment};
+
+pub(crate) use paint::{Handles, paint_rig};
 
 pub(crate) const ARM: f32 = 72.0;
 pub(crate) const RING: f32 = 96.0;
@@ -32,15 +36,6 @@ pub(crate) struct Rig {
 }
 
 impl Rig {
-    pub(crate) fn new(frame: &PropFrame, rect: Rect) -> Self {
-        Self::at(
-            frame.view_projection,
-            frame.parent,
-            frame.levels.position(),
-            rect,
-        )
-    }
-
     pub(crate) fn with_axes(lens: Lens, origin: Vec3, axes: [Vec3; 3]) -> Self {
         let (_, _, pixel) = lens.sideways(origin);
         Self {
@@ -141,34 +136,39 @@ impl Rig {
         if let Some(normal) = plane {
             return Some(Part::Plane(normal));
         }
-        let near = |points: &[Vec3]| -> f32 {
-            let projected: Vec<Point> = points
-                .iter()
-                .filter_map(|point| self.lens.project(*point))
-                .collect();
-            projected
-                .windows(2)
-                .map(|pair| to_segment(at, pair[0], pair[1]))
-                .fold(f32::INFINITY, f32::min)
-        };
-        let nearest = |parts: [(Part, f32); 3]| {
-            parts
-                .into_iter()
-                .filter(|(_, away)| *away <= REACH)
-                .min_by(|one, two| one.1.total_cmp(&two.1))
-                .map(|(part, _)| part)
-        };
-        let axes = [0, 1, 2].map(|axis| {
+        let arm = nearest((0..3).map(|axis| {
             let start = self.origin + self.axes[axis] * (ARM * ARM_START * self.pixel);
-            (Part::Axis(axis), near(&[start, self.arm(axis)]))
-        });
-        nearest(axes).or_else(|| {
-            nearest([0, 1, 2].map(|axis| {
-                let ring: Vec<Vec3> = self.ring(axis).collect();
-                (Part::Ring(axis), near(&ring))
-            }))
-        })
+            (axis, self.away(at, [start, self.arm(axis)]))
+        }));
+        arm.map(Part::Axis)
+            .or_else(|| self.hit_ring(at, [true; 3]).map(Part::Ring))
     }
+
+    pub(crate) fn hit_ring(&self, at: Point, shown: [bool; 3]) -> Option<usize> {
+        nearest(
+            (0..3)
+                .filter(|axis| shown[*axis])
+                .map(|axis| (axis, self.away(at, self.ring(axis)))),
+        )
+    }
+
+    fn away(&self, at: Point, points: impl IntoIterator<Item = Vec3>) -> f32 {
+        let projected: Vec<Point> = points
+            .into_iter()
+            .filter_map(|point| self.lens.project(point))
+            .collect();
+        projected
+            .windows(2)
+            .map(|pair| to_segment(at, pair[0], pair[1]))
+            .fold(f32::INFINITY, f32::min)
+    }
+}
+
+fn nearest(candidates: impl Iterator<Item = (usize, f32)>) -> Option<usize> {
+    candidates
+        .filter(|(_, away)| *away <= REACH)
+        .min_by(|one, two| one.1.total_cmp(&two.1))
+        .map(|(axis, _)| axis)
 }
 
 #[derive(Clone, Copy, Debug)]
