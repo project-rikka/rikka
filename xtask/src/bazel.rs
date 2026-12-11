@@ -13,6 +13,8 @@ const WORKSPACE: &str = "BUILD_WORKSPACE_DIRECTORY";
 
 const WORKING_DIRECTORY: &str = "BUILD_WORKING_DIRECTORY";
 
+const MODE: &str = "RIKKA_BAZEL";
+
 const REALISE: &str = "--config=realise";
 
 const DOWNLOAD: &str = "--remote_download_toplevel";
@@ -20,9 +22,30 @@ const DOWNLOAD: &str = "--remote_download_toplevel";
 const VERSION_SETTING: &str = "--//bazel/version:version";
 
 const OUTPUTS: &str = "--starlark:expr=json.encode({\
-    'target': target.label.package + ':' + target.label.name, \
-    'executable': target.files_to_run.executable.path if target.files_to_run.executable else None, \
-    'files': [file.path for file in target.files.to_list()]})";
+    'label': str(target.label), \
+    'files': [{'name': file.short_path, 'path': file.path} for file in target.files.to_list()]})";
+
+const FETCH_OUTPUTS: &str = "--fetch_outputs=true";
+
+const OUTPUTS_MANIFEST: &str = "--outputs_manifest";
+
+const FETCH_ARTIFACTS: &str = "--fetch_artifacts=true";
+
+const OUTPUT_DIR: &str = "--output_dir";
+
+const RUNNER_ARTIFACTS: &str = "$BUILDBUDDY_ARTIFACTS_DIRECTORY";
+
+const FETCHED_ARTIFACTS: &str = "artifacts";
+
+const MANIFEST: &str = "outputs.json";
+
+const QUERY_RESULT: &str = "query";
+
+const SCRATCH: &str = ".bazel/xtask";
+
+const REALISER: &str = "rikka-realise";
+
+const EXECUTABLE_SUFFIX: &str = ".exe";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Profile {
@@ -52,59 +75,136 @@ impl Profile {
     }
 }
 
+/// Where the shell's `bazel` runs Bazel: here, or on BuildBuddy's remote runners, which hand
+/// back the outputs asked for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Mode {
+    Local,
+    Remote,
+}
+
+impl Mode {
+    fn current() -> Result<Self> {
+        match std::env::var(MODE).as_deref() {
+            Ok("local") => Ok(Self::Local),
+            Ok("remote") => Ok(Self::Remote),
+            _ => bail!("{MODE} names no Bazel; run inside `nix develop`"),
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
-struct Outputs {
-    target: String,
-    executable: Option<PathBuf>,
-    files: Vec<PathBuf>,
+pub(crate) struct Output {
+    /// The file's path in the source tree or under the output tree's configuration folder.
+    pub(crate) name: PathBuf,
+    pub(crate) path: PathBuf,
+}
+
+#[derive(Debug, Deserialize)]
+struct Built {
+    label: String,
+    files: Vec<Output>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Manifest {
+    targets: Vec<Built>,
 }
 
 #[derive(Debug)]
 pub(crate) struct BuildOutput {
-    executables: BTreeMap<String, PathBuf>,
-    files: BTreeMap<String, Vec<PathBuf>>,
-    root: PathBuf,
+    files: BTreeMap<String, Vec<Output>>,
 }
 
-fn key(target: &str) -> &str {
-    target.trim_start_matches("//")
+fn key(label: &str) -> String {
+    let label = label.trim_start_matches('@').trim_start_matches("//");
+    match label.split_once(':') {
+        Some(_) => label.to_owned(),
+        None => format!("{label}:{}", label.rsplit('/').next().unwrap_or(label)),
+    }
+}
+
+fn package_and_name(label: &str) -> (String, String) {
+    let label = key(label);
+    let (package, name) = label.split_once(':').expect("keys name their target");
+    (package.to_owned(), name.to_owned())
 }
 
 impl BuildOutput {
     pub(crate) fn program(&self, program: &Program) -> Result<&Path> {
-        self.executables
-            .get(key(program.target))
-            .map(PathBuf::as_path)
+        let (_, name) = package_and_name(program.target);
+        let windows = format!("{name}{EXECUTABLE_SUFFIX}");
+        self.files(program.target)?
+            .iter()
+            .find(|output| {
+                output
+                    .name
+                    .file_name()
+                    .is_some_and(|file| file == name.as_str() || file == windows.as_str())
+            })
+            .map(|output| output.path.as_path())
             .with_context(|| format!("bazel built no executable for {}", program.target))
     }
 
-    pub(crate) fn files(&self, target: &str) -> Result<&[PathBuf]> {
+    pub(crate) fn files(&self, target: &str) -> Result<&[Output]> {
         self.files
-            .get(key(target))
+            .get(&key(target))
             .map(Vec::as_slice)
             .with_context(|| format!("bazel built nothing for {target}"))
     }
 
     pub(crate) fn only(&self, target: &str) -> Result<&Path> {
         match self.files(target)? {
-            [file] => Ok(file),
+            [output] => Ok(&output.path),
             _ => bail!("bazel did not build exactly one file for {target}"),
         }
     }
 
+    /// The folder named after the target in its package's output folder, which holds its files.
+    pub(crate) fn folder(&self, target: &str) -> Result<PathBuf> {
+        let (package, name) = package_and_name(target);
+        let folder = Path::new(&package).join(name);
+        let output = self
+            .files(target)?
+            .first()
+            .with_context(|| format!("bazel built nothing for {target}"))?;
+        let within = output.name.strip_prefix(&folder).with_context(|| {
+            format!(
+                "{} lies outside {}",
+                output.name.display(),
+                folder.display()
+            )
+        })?;
+        output
+            .path
+            .ancestors()
+            .nth(within.components().count())
+            .map(Path::to_owned)
+            .with_context(|| format!("{} has no folder", output.path.display()))
+    }
+
     pub(crate) fn within_package(&self, target: &str) -> Result<Vec<(&Path, &Path)>> {
-        let package = key(target)
-            .split_once(':')
-            .map_or(key(target), |(package, _)| package);
-        let base = self.root.join(package);
+        let (package, _) = package_and_name(target);
         self.files(target)?
             .iter()
-            .map(|file| {
-                file.strip_prefix(&base)
-                    .map(|relative| (file.as_path(), relative))
-                    .with_context(|| format!("{} lies outside {package}", file.display()))
+            .map(|output| {
+                output
+                    .name
+                    .strip_prefix(&package)
+                    .map(|relative| (output.path.as_path(), relative))
+                    .with_context(|| format!("{} lies outside {package}", output.name.display()))
             })
             .collect()
+    }
+}
+
+/// The labels among a query's libraries that its targets depend on.
+#[derive(Debug)]
+pub(crate) struct Reached(BTreeSet<String>);
+
+impl Reached {
+    pub(crate) fn contains(&self, label: &str) -> bool {
+        self.0.contains(&key(label))
     }
 }
 
@@ -145,69 +245,156 @@ pub(crate) fn build_with<'t>(
 ) -> Result<BuildOutput> {
     let targets: BTreeSet<&str> = targets.into_iter().collect();
     let targets: Vec<&str> = targets.into_iter().collect();
+    let built = match Mode::current()? {
+        Mode::Local => build_here(workspace, profile, settings, &targets)?,
+        Mode::Remote => build_remotely(workspace, profile, settings, &targets)?,
+    };
+    Ok(BuildOutput {
+        files: built
+            .into_iter()
+            .map(|built| (key(&built.label), built.files))
+            .collect(),
+    })
+}
 
-    host::run(
-        bazel(workspace, "build")?
+fn build_here(
+    workspace: &Path,
+    profile: Profile,
+    settings: &[String],
+    targets: &[&str],
+) -> Result<Vec<Built>> {
+    let command = |subcommand: &str| -> Result<Command> {
+        let mut command = bazel(workspace)?;
+        command
+            .args([subcommand, REALISE])
             .args(profile.flags())
-            .args(settings)
-            .arg(DOWNLOAD)
-            .args(&targets),
-    )?;
-
-    let root = PathBuf::from(
-        host::output(
-            bazel(workspace, "info")?
-                .args(profile.flags())
-                .args(settings)
-                .arg("execution_root"),
-        )?
-        .trim(),
-    );
+            .args(settings);
+        Ok(command)
+    };
+    host::run(command("build")?.arg(DOWNLOAD).args(targets))?;
+    let root = PathBuf::from(host::output(command("info")?.arg("execution_root"))?.trim());
     let printed = host::output(
-        bazel(workspace, "cquery")?
-            .args(profile.flags())
-            .args(settings)
+        command("cquery")?
             .args(["--output=starlark", OUTPUTS])
             .arg(targets.join(" + ")),
     )?;
-    let mut built = BuildOutput {
-        executables: BTreeMap::new(),
-        files: BTreeMap::new(),
-        root: root.clone(),
-    };
-    for line in printed.lines().filter(|line| !line.trim().is_empty()) {
-        let outputs: Outputs = serde_json::from_str(line)
-            .with_context(|| format!("bazel cquery printed an unexpected line: {line}"))?;
-        if let Some(executable) = outputs.executable {
-            built
-                .executables
-                .insert(outputs.target.clone(), root.join(executable));
-        }
-        let files = outputs.files.iter().map(|file| root.join(file)).collect();
-        built.files.insert(outputs.target, files);
-    }
-    Ok(built)
+    printed
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let mut built: Built = serde_json::from_str(line)
+                .with_context(|| format!("bazel cquery printed an unexpected line: {line}"))?;
+            for output in &mut built.files {
+                output.path = root.join(&output.path);
+            }
+            Ok(built)
+        })
+        .collect()
 }
 
-pub(crate) fn depends_on<'t>(
+fn build_remotely(
     workspace: &Path,
-    targets: impl IntoIterator<Item = &'t str>,
-    library: &str,
-) -> Result<bool> {
-    let targets: Vec<&str> = targets.into_iter().collect();
-    if targets.is_empty() {
-        return Ok(false);
-    }
-    let printed = host::output(
-        bazel(workspace, "query")?
-            .arg("--output=label")
-            .arg(format!("somepath(set({}), {library})", targets.join(" "))),
+    profile: Profile,
+    settings: &[String],
+    targets: &[&str],
+) -> Result<Vec<Built>> {
+    let scratch = Scratch::new(workspace)?;
+    let manifest = scratch.0.join(MANIFEST);
+    host::run(
+        bazel(workspace)?
+            .arg(FETCH_OUTPUTS)
+            .arg(format!("{OUTPUTS_MANIFEST}={}", manifest.display()))
+            .arg("build")
+            .args(profile.flags())
+            .args(settings)
+            .args(targets),
     )?;
-    Ok(printed.lines().any(|line| !line.trim().is_empty()))
+    let manifest: Manifest = serde_json::from_str(&host::read(&manifest)?)
+        .with_context(|| format!("failed to parse {}", manifest.display()))?;
+    scratch.remove()?;
+    realise(
+        workspace,
+        manifest
+            .targets
+            .iter()
+            .flat_map(|built| &built.files)
+            .map(|output| output.path.as_path()),
+    )?;
+    Ok(manifest.targets)
 }
 
-fn bazel(workspace: &Path, subcommand: &str) -> Result<Command> {
+/// Asks which of `libraries` the `targets` depend on.
+pub(crate) fn reached<'l>(
+    workspace: &Path,
+    targets: &[&str],
+    libraries: impl IntoIterator<Item = &'l str>,
+) -> Result<Reached> {
+    let libraries: Vec<&str> = libraries.into_iter().collect();
+    if targets.is_empty() || libraries.is_empty() {
+        return Ok(Reached(BTreeSet::new()));
+    }
+    let expression = format!(
+        "set({}) intersect deps(set({}))",
+        libraries.join(" "),
+        targets.join(" ")
+    );
+    let printed = query(workspace, &["--output=label", &expression])?;
+    Ok(Reached(
+        printed
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(key)
+            .collect(),
+    ))
+}
+
+fn query(workspace: &Path, arguments: &[&str]) -> Result<String> {
+    match Mode::current()? {
+        Mode::Local => host::output(bazel(workspace)?.args(["query", REALISE]).args(arguments)),
+        Mode::Remote => {
+            let scratch = Scratch::new(workspace)?;
+            host::run(
+                bazel(workspace)?
+                    .arg(FETCH_ARTIFACTS)
+                    .arg(format!("{OUTPUT_DIR}={}", scratch.0.display()))
+                    .arg("query")
+                    .arg(format!("--output_file={RUNNER_ARTIFACTS}/{QUERY_RESULT}"))
+                    .args(arguments),
+            )?;
+            let printed = host::read(&scratch.0.join(FETCHED_ARTIFACTS).join(QUERY_RESULT))?;
+            scratch.remove()?;
+            Ok(printed)
+        }
+    }
+}
+
+fn realise<'p>(workspace: &Path, paths: impl IntoIterator<Item = &'p Path>) -> Result<()> {
+    host::run(
+        Command::new(host::require(REALISER)?)
+            .current_dir(workspace)
+            .env(WORKSPACE, workspace)
+            .args(paths),
+    )
+}
+
+/// This process's own folder for what a remote command hands back.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(workspace: &Path) -> Result<Self> {
+        let folder = workspace.join(SCRATCH).join(std::process::id().to_string());
+        host::reset_dir(&folder)?;
+        Ok(Self(folder))
+    }
+
+    fn remove(self) -> Result<()> {
+        host::remove(&self.0)
+    }
+}
+
+fn bazel(workspace: &Path) -> Result<Command> {
     let mut command = Command::new(host::require("bazel")?);
-    command.current_dir(workspace).args([subcommand, REALISE]);
+    command.current_dir(workspace);
     Ok(command)
 }

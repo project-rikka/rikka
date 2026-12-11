@@ -45,7 +45,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - uses: ./.github/actions/nix
-      - run: nix develop --command bazel run //xtask -- release-stage packages --bump "$BUMP" --work "$RUNNER_TEMP/release"
+      - run: nix develop .#bazel --command bazel run //xtask -- release-stage packages --bump "$BUMP" --work "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v4
         with:
           name: plan
@@ -63,7 +63,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - uses: ./.github/actions/nix
-      - run: nix develop --command bazel run //xtask -- release-stage assets --bump "$BUMP" --work "$RUNNER_TEMP/release"
+      - run: nix develop .#bazel --command bazel run //xtask -- release-stage assets --bump "$BUMP" --work "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v4
         with:
           name: assets
@@ -87,7 +87,7 @@ jobs:
         with:
           name: plan
           path: ${{ runner.temp }}/release
-      - run: nix develop --command bazel run //xtask -- release-stage verify --work "$RUNNER_TEMP/release"
+      - run: nix develop .#bazel --command bazel run //xtask -- release-stage verify --work "$RUNNER_TEMP/release"
 
   live:
     name: RikkaOS live medium
@@ -103,7 +103,7 @@ jobs:
         with:
           name: plan
           path: ${{ runner.temp }}/release
-      - run: nix develop --command bazel run //xtask -- release-stage live --work "$RUNNER_TEMP/release"
+      - run: nix develop .#bazel --command bazel run //xtask -- release-stage live --work "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v4
         with:
           name: live
@@ -133,7 +133,7 @@ jobs:
         with:
           name: live
           path: ${{ runner.temp }}/release/live
-      - run: nix develop --command bazel run //xtask -- release-stage publish --work "$RUNNER_TEMP/release" ${{ inputs.dry-run && '--dry-run' || '' }}
+      - run: nix develop .#bazel --command bazel run //xtask -- release-stage publish --work "$RUNNER_TEMP/release" ${{ inputs.dry-run && '--dry-run' || '' }}
       - name: Point the websites' downloads at the new release
         if: ${{ !inputs.dry-run }}
         run: gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main

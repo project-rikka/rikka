@@ -86,7 +86,7 @@ def _gecko_launcher_impl(ctx):
         is_executable = True,
     )
     return [DefaultInfo(
-        files = depset([launcher]),
+        files = depset([launcher, engine]),
         runfiles = ctx.runfiles(files = [launcher, engine]),
     )]
 

@@ -4,11 +4,12 @@ A Linux-only operating system built around its own Wayland compositor. This file
 
 ## Build
 
-- Bazel owns every build, test, lint and install; run it inside `nix develop`. Bazel evaluates the flake for the toolchain, native libraries and pinned assets (`@nix//:paths.bzl`) and realises a Nix bundle on this machine only when a target run here needs it. Built code never names a store path: programs find shipped files through `rikka-shipped`.
-- Remote execution is the default, authenticated by `BUILDBUDDY_API_KEY` in the main checkout's `.env`. Never build or test on this machine while BuildBuddy is reachable; only when it is down, or without a key, pass `--config=cache` (remote cache, local actions) or `--config=local`, or put `common --config=local` in `user.bazelrc`, which xtask's own builds read too.
+- Bazel owns every build, test, lint and install. Bazel evaluates the flake for the toolchain, native libraries and pinned assets (`@nix//:paths.bzl`). Built code never names a store path: programs find shipped files through `rikka-shipped`.
+- Bazel never runs on this machine. The `bazel` of `nix develop` is Remote Bazel through the project's patched `bb` (`nix/packages/bb`), authenticated by `BUILDBUDDY_API_KEY` in the main checkout's `.env`: it mirrors the checkout, committed or not, onto a BuildBuddy runner whose Bazel executes remotely. Outputs stay remote; `bazel --fetch_outputs=true build <targets>` fetches them into `.bazel/remote/`. `bazel run` builds remotely, fetches the program and its runfiles, realises the Nix store paths they name and runs it here. Changes a command makes to source files (lockfiles, repins) come back as a three-way patch.
+- While BuildBuddy is usable, never build or test on this machine on your own initiative. If it was usable and stops being usable, stop and report; never fall back to a local build. Build locally only when the person asks: `nix develop .#bazel --command bazel <command> --config=local`, or `common --config=local` in `user.bazelrc`, which xtask's own builds read too. GitHub Actions also uses `nix develop .#bazel`, Bazel itself with remote execution.
 - Changing `nix/`, the flake, the toolchain or `third_party/rust/Cargo.lock` changes the executor images: push and wait for `rbe-image.yml` instead of building locally. Keep the `core` bundle lean; paths only programs run here need go in their own bundle or in `shipped` in `nix/bazel.nix`. Run `nix flake check --no-build` after shell or flake changes.
 - Rust targets use `rikka_library`, `rikka_proc_macro`, `rikka_binary` and `rikka_test` from `//bazel/rust:defs.bzl`, never `rust_*`. Name `srcs`, `crate_root` or `data` only when they differ from the default layout, and list exactly the crates a target's own sources use.
-- Third-party crates are declared once in `third_party/rust/crates.MODULE.bazel` and used as `@crates//:<name>`. After changing one, repin with `CARGO_BAZEL_REPIN=1 bazel build --nobuild //...`.
+- Third-party crates are declared once in `third_party/rust/crates.MODULE.bazel` and used as `@crates//:<name>`. After changing one, repin with `bazel build --nobuild --repo_env=CARGO_BAZEL_REPIN=1 //...`.
 - Other code uses the project's macros: `//bazel/cc`, `//bazel/{go,csharp,java,python}`, `rikka_shaders` from `//bazel/slang` (in `<crate>/shaders/`), and small `rikka_binary` tools through `run_binary` for generated code.
 
 ## Layout
@@ -42,7 +43,7 @@ A Linux-only operating system built around its own Wayland compositor. This file
 | Check (build, clippy, format, tests) | `bazel test --config=check <targets>` |
 | Heavy (`large`) tests too | `bazel test --config=full <targets>` |
 | Build and lint for Windows | `bazel build --config=windows --config=check <targets>` |
-| GPU suites on this machine's GPU (debugging only) | `bazel test --config=gpu <targets>` |
+| A GPU suite on this machine's GPU (debugging only) | `RIKKA_TEST_GPU=system bazel run <test target> -- <test>` |
 | Format edited files | `rustfmt --edition 2024 <files>` |
 | Run the compositor and shell in a window | `bazel run //xtask -- compositor` |
 | Run an app | `bazel run //xtask -- app <program>` |

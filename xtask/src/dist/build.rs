@@ -10,7 +10,7 @@ use crate::dist::about;
 use crate::dist::release::{Asset, Entry, Fragment, Link, write_json};
 use crate::dist::store::{self, Stored};
 use crate::release::Version;
-use crate::shipped::{Component, Contents, PORTALS, Provision, SHARED, Shared};
+use crate::shipped::{Component, Contents, PORTALS, Provision, Shared};
 use crate::{host, nix, tree};
 
 const PREFIX: &str = "@out@";
@@ -278,13 +278,7 @@ fn used(workspace: &Path, component: &Component) -> Result<Vec<&'static Shared>>
                 .chain(contents.libraries.iter().map(|library| library.target))
         })
         .collect();
-    let mut used = Vec::new();
-    for shared in SHARED {
-        if bazel::depends_on(workspace, targets.iter().copied(), shared.library)? {
-            used.push(shared);
-        }
-    }
-    Ok(used)
+    tree::shared_reached(workspace, &targets)
 }
 
 fn relative(root: &Path, files: &[PathBuf]) -> Result<Vec<String>> {

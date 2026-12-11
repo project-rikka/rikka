@@ -1,0 +1,149 @@
+From d6e0196150bcfea6689fd05afbd336f5db255787 Mon Sep 17 00:00:00 2001
+From: EldoDebug <75922660+EldoDebug@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 18:47:51 +0900
+Subject: [PATCH 5/5] remotebazel: keep the run when its log cannot be shown
+
+The server fails to read a log chunk holding a line longer than its line
+scanner allows, and bb then failed the remote run and started it again.
+The log only shows the run: skip the chunk the server cannot read, and
+when the log cannot be shown at all, still wait for the run's result.
+---
+ cli/remotebazel/remotebazel.go      | 48 ++++++++++++++++++++++++++---
+ cli/remotebazel/remotebazel_test.go | 23 ++++++++++++++
+ 2 files changed, 66 insertions(+), 5 deletions(-)
+
+diff --git a/cli/remotebazel/remotebazel.go b/cli/remotebazel/remotebazel.go
+index 0a76055..f25a7d7 100644
+--- a/cli/remotebazel/remotebazel.go
++++ b/cli/remotebazel/remotebazel.go
+@@ -9,6 +9,7 @@ import (
+ 	"fmt"
+ 	"io"
+ 	"io/fs"
++	"math"
+ 	"net/url"
+ 	"os"
+ 	"os/exec"
+@@ -656,6 +657,29 @@ type logStream struct {
+ 	// TODO: this could be simplified if the server returned a chunk ID
+ 	// with each response.
+ 	chunkID string
++	// Chunks skipped in a row because the server could not read them.
++	skipped int
++}
++
++// maxSkippedLogChunks bounds how many chunks in a row a log stream skips
++// before it stops showing the log.
++const maxSkippedLogChunks = 16
++
++// skipUnreadable moves the stream past the chunk the server failed to read,
++// such as one holding a line longer than the server's line scanner allows, so
++// that chunk is the only part of the log lost. The server reports such
++// failures as Unknown errors. It reports whether the stream resumed.
++func (s *logStream) skipUnreadable(err error) bool {
++	if !status.IsUnknownError(err) || s.chunkID == "" || s.skipped >= maxSkippedLogChunks {
++		return false
++	}
++	index, err := strconv.ParseUint(s.chunkID, 16, 16)
++	if err != nil || index+1 >= math.MaxUint16 {
++		return false
++	}
++	s.chunkID = fmt.Sprintf("%04x", index+1)
++	s.skipped++
++	return s.connect() == nil
+ }
+ 
+ func openLogStream(ctx context.Context, client bbspb.BuildBuddyServiceClient, invocationID string) (*logStream, error) {
+@@ -708,6 +732,7 @@ func (s *logStream) Recv() (string, *elpb.GetEventLogChunkResponse, error) {
+ 	if err != nil {
+ 		return "", nil, err
+ 	}
++	s.skipped = 0
+ 	chunkID := s.chunkID
+ 	if l.GetNextChunkId() != "" {
+ 		s.chunkID = l.GetNextChunkId()
+@@ -794,6 +819,12 @@ func streamLogs(ctx context.Context, bbClient bbspb.BuildBuddyServiceClient, inv
+ 			break
+ 		}
+ 		if err != nil {
++			if stream.skipUnreadable(err) {
++				liveChunkID = ""
++				liveLines = nil
++				log.Warnf("Part of the remote log could not be read: %s", err)
++				continue
++			}
+ 			return status.WrapError(err, "read log stream")
+ 		}
+ 
+@@ -839,6 +870,10 @@ func printLogs(ctx context.Context, bbClient bbspb.BuildBuddyServiceClient, invo
+ 			return nil
+ 		}
+ 		if err != nil {
++			if stream.skipUnreadable(err) {
++				log.Warnf("Part of the remote log could not be read: %s", err)
++				continue
++			}
+ 			return status.WrapError(err, "read log stream")
+ 		}
+ 		// Live chunks are still subject to change; only print each chunk once
+@@ -1601,15 +1636,18 @@ func attemptRun(ctx context.Context, bbClient bbspb.BuildBuddyServiceClient, exe
+ 		}
+ 	}()
+ 
++	// The log only shows the run, so failing to show it neither fails nor
++	// repeats the run: its result is awaited below either way.
+ 	interactive := terminal.IsTTY(os.Stdin) && terminal.IsTTY(os.Stderr)
++	show := printLogs
+ 	if interactive {
+-		if err := streamLogs(ctx, bbClient, iid); err != nil {
+-			return nil, nil, status.WrapError(err, "streaming logs")
+-		}
+-	} else {
+-		if err := printLogs(ctx, bbClient, iid); err != nil {
++		show = streamLogs
++	}
++	if err := show(ctx, bbClient, iid); err != nil {
++		if ctx.Err() != nil {
+ 			return nil, nil, status.WrapError(err, "streaming logs")
+ 		}
++		log.Warnf("The rest of the remote log cannot be shown here: %s", err)
+ 	}
+ 	isInvocationRunning = false
+ 
+diff --git a/cli/remotebazel/remotebazel_test.go b/cli/remotebazel/remotebazel_test.go
+index 7530d8c..9220e74 100644
+--- a/cli/remotebazel/remotebazel_test.go
++++ b/cli/remotebazel/remotebazel_test.go
+@@ -605,6 +605,29 @@ func TestPrintLogs_ReturnsStreamError(t *testing.T) {
+ 	require.Equal(t, "Analyzing: 1\n", out)
+ }
+ 
++func TestPrintLogs_SkipsUnreadableChunk(t *testing.T) {
++	client := &scriptedBuildBuddyClient{
++		script: []scriptedRecv{
++			{rsp: &elpb.GetEventLogChunkResponse{
++				Buffer:      []byte("Analyzing: 1\n"),
++				NextChunkId: "0001",
++			}},
++			// The server fails to read chunk 0001, as when a line in it is
++			// longer than its line scanner allows.
++			{err: status.UnknownError("bufio.Scanner: token too long")},
++			{rsp: &elpb.GetEventLogChunkResponse{
++				Buffer: []byte("Done.\n"),
++			}},
++		},
++	}
++
++	out, err := runPrintLogsWithCapturedStdout(t, client)
++
++	require.NoError(t, err)
++	require.Equal(t, []string{"", "0002"}, client.requestedChunkIDs)
++	require.Equal(t, "Analyzing: 1\nDone.\n", out)
++}
++
+ func TestGitConfig_BranchAndSha(t *testing.T) {
+ 	// Setup the "remote" repo
+ 	remoteRepoPath, originalMasterHeadCommit := testgit.MakeTempRepo(t, map[string]string{"hello.txt": "exit 0"})
+-- 
+2.56.1
+

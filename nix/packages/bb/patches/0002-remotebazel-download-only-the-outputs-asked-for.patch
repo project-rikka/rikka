@@ -1,0 +1,379 @@
+From 697b5e98ab139931cd23e624af95fcc643975a3c Mon Sep 17 00:00:00 2001
+From: Rikka <rikka@localhost>
+Date: Fri, 11 Dec 2026 17:18:22 +0900
+Subject: [PATCH 2/5] remotebazel: download only the outputs asked for
+
+---
+ cli/remotebazel/remotebazel.go      | 183 +++++++++++++++++++++++++---
+ cli/remotebazel/remotebazel_test.go |  31 ++++-
+ 2 files changed, 193 insertions(+), 21 deletions(-)
+
+diff --git a/cli/remotebazel/remotebazel.go b/cli/remotebazel/remotebazel.go
+index b3a8718..c5855ff 100644
+--- a/cli/remotebazel/remotebazel.go
++++ b/cli/remotebazel/remotebazel.go
+@@ -4,9 +4,11 @@ import (
+ 	"bytes"
+ 	"context"
+ 	"encoding/json"
++	"errors"
+ 	"flag"
+ 	"fmt"
+ 	"io"
++	"io/fs"
+ 	"net/url"
+ 	"os"
+ 	"os/exec"
+@@ -107,6 +109,9 @@ var (
+ 	// pass github-related fields.
+ 	skipAutomaticCheckout = RemoteFlagset.Bool("skip_auto_checkout", false, "Whether to skip the automatic GitHub checkout steps on the remote runner.")
+ 	invocationIDFile      = RemoteFlagset.String("invocation_id_file", "", "If set, write the remote invocation ID to the file specified here.")
++	fetchBuildOutputs     = RemoteFlagset.Bool("fetch_outputs", false, "For `build` commands, whether to download the top-level outputs. Otherwise they stay in the remote cache and nothing is downloaded.")
++	outputDir             = RemoteFlagset.String("output_dir", BuildBuddyArtifactDir, "The directory fetched outputs are written to, relative to the workspace root unless absolute.")
++	outputsManifest       = RemoteFlagset.String("outputs_manifest", "", "If set, write a JSON manifest of the fetched top-level outputs of each target to this path.")
+ )
+ 
+ func consoleCursorMoveUp(y int) {
+@@ -566,7 +571,7 @@ func generatePatches(baseCommit string) ([][]byte, error) {
+ 	untrackedFiles = strings.Trim(untrackedFiles, "\n")
+ 	if untrackedFiles != "" {
+ 		for uf := range strings.SplitSeq(untrackedFiles, "\n") {
+-			if strings.HasPrefix(uf, BuildBuddyArtifactDir+"/") {
++			if !filepath.IsAbs(*outputDir) && strings.HasPrefix(uf, filepath.ToSlash(filepath.Clean(*outputDir))+"/") {
+ 				continue
+ 			}
+ 			patch, err := diffUntrackedFile(uf)
+@@ -841,14 +846,46 @@ func printLogs(ctx context.Context, bbClient bbspb.BuildBuddyServiceClient, invo
+ 	}
+ }
+ 
++// artifactRoot is the directory fetched outputs are written to.
++func artifactRoot(workspaceDir string) string {
++	if filepath.IsAbs(*outputDir) {
++		return *outputDir
++	}
++	return filepath.Join(workspaceDir, *outputDir)
++}
++
++// outputPath is where a fetched output lands under root.
++func outputPath(root string, f *bespb.File) string {
++	out := root
++	for _, p := range f.GetPathPrefix() {
++		out = filepath.Join(out, p)
++	}
++	return filepath.Join(out, f.GetName())
++}
++
++// downloadFile writes the blob to outFile unless outFile already holds it, so
++// repeated fetches only transfer what changed. The blob lands in a temporary
++// file that replaces outFile, so a program running from outFile keeps its
++// executable.
+ func downloadFile(ctx context.Context, bsClient bspb.ByteStreamClient, resourceName *digest.CASResourceName, outFile string, mode os.FileMode) error {
++	holds, err := fileHolds(outFile, resourceName)
++	if err != nil {
++		return err
++	}
++	if holds {
++		if err := os.Chmod(outFile, mode); err != nil {
++			return fmt.Errorf("set permissions on output file %q: %w", outFile, err)
++		}
++		return nil
++	}
+ 	if err := os.MkdirAll(filepath.Dir(outFile), 0755); err != nil {
+ 		return fmt.Errorf("create output dir for %q: %w", outFile, err)
+ 	}
+-	out, err := os.Create(outFile)
++	out, err := os.CreateTemp(filepath.Dir(outFile), "."+filepath.Base(outFile)+".*")
+ 	if err != nil {
+-		return fmt.Errorf("create output file %q: %w", outFile, err)
++		return fmt.Errorf("create output file for %q: %w", outFile, err)
+ 	}
++	defer os.Remove(out.Name())
+ 	defer out.Close()
+ 	if err := cachetools.GetBlob(ctx, bsClient, resourceName, out); err != nil {
+ 		return status.WrapError(err, "download blob")
+@@ -856,11 +893,111 @@ func downloadFile(ctx context.Context, bsClient bspb.ByteStreamClient, resourceN
+ 	if err := out.Chmod(mode); err != nil {
+ 		return fmt.Errorf("set permissions on output file %q: %w", outFile, err)
+ 	}
++	if err := out.Close(); err != nil {
++		return fmt.Errorf("write output file %q: %w", outFile, err)
++	}
++	if err := os.Rename(out.Name(), outFile); err != nil {
++		return fmt.Errorf("replace output file %q: %w", outFile, err)
++	}
+ 	return nil
+ }
+ 
+-func lookupBazelInvocationOutputs(ctx context.Context, bbClient bbspb.BuildBuddyServiceClient, invocationID string) ([]*bespb.File, error) {
+-	var outputs []*bespb.File
++// programMagics begin the files a fetched output runs as: ELF executables and
++// shared objects, and scripts.
++var programMagics = [][]byte{[]byte("\x7fELF"), []byte("#!")}
++
++// markProgram makes a fetched main output executable when it is a program.
++// The build event protocol records executability only for runfiles, so the
++// file's own header decides, as the kernel's exec does.
++func markProgram(path string) error {
++	f, err := os.Open(path)
++	if err != nil {
++		return fmt.Errorf("open output file %q: %w", path, err)
++	}
++	defer f.Close()
++	header := make([]byte, 4)
++	n, err := io.ReadFull(f, header)
++	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
++		return fmt.Errorf("read output file %q: %w", path, err)
++	}
++	for _, magic := range programMagics {
++		if bytes.HasPrefix(header[:n], magic) {
++			if err := os.Chmod(path, 0755); err != nil {
++				return fmt.Errorf("set permissions on output file %q: %w", path, err)
++			}
++			return nil
++		}
++	}
++	return nil
++}
++
++// fileHolds reports whether path is a regular file with the blob's digest.
++func fileHolds(path string, resourceName *digest.CASResourceName) (bool, error) {
++	f, err := os.Open(path)
++	if errors.Is(err, fs.ErrNotExist) {
++		return false, nil
++	}
++	if err != nil {
++		return false, fmt.Errorf("open output file %q: %w", path, err)
++	}
++	defer f.Close()
++	info, err := f.Stat()
++	if err != nil {
++		return false, fmt.Errorf("stat output file %q: %w", path, err)
++	}
++	wanted := resourceName.GetDigest()
++	if !info.Mode().IsRegular() || info.Size() != wanted.GetSizeBytes() {
++		return false, nil
++	}
++	have, err := digest.Compute(f, resourceName.GetDigestFunction())
++	if err != nil {
++		return false, fmt.Errorf("digest output file %q: %w", path, err)
++	}
++	return have.GetHash() == wanted.GetHash(), nil
++}
++
++// targetOutputs are the top-level output files of one target.
++type targetOutputs struct {
++	Label string
++	Files []*bespb.File
++}
++
++type manifestFile struct {
++	Name string `json:"name"`
++	Path string `json:"path"`
++}
++
++type manifestTarget struct {
++	Label string         `json:"label"`
++	Files []manifestFile `json:"files"`
++}
++
++type outputsManifestContents struct {
++	Targets []manifestTarget `json:"targets"`
++}
++
++// writeOutputsManifest records where each target's fetched outputs landed.
++func writeOutputsManifest(path, root string, targets []targetOutputs) error {
++	contents := outputsManifestContents{Targets: make([]manifestTarget, 0, len(targets))}
++	for _, t := range targets {
++		entry := manifestTarget{Label: t.Label, Files: make([]manifestFile, 0, len(t.Files))}
++		for _, f := range t.Files {
++			entry.Files = append(entry.Files, manifestFile{Name: f.GetName(), Path: outputPath(root, f)})
++		}
++		contents.Targets = append(contents.Targets, entry)
++	}
++	encoded, err := json.MarshalIndent(contents, "", "  ")
++	if err != nil {
++		return fmt.Errorf("encode outputs manifest: %w", err)
++	}
++	if err := os.WriteFile(path, append(encoded, '\n'), 0644); err != nil {
++		return fmt.Errorf("write outputs manifest %q: %w", path, err)
++	}
++	return nil
++}
++
++func lookupBazelInvocationOutputs(ctx context.Context, bbClient bbspb.BuildBuddyServiceClient, invocationID string) ([]targetOutputs, error) {
++	var outputs []targetOutputs
+ 	pageToken := ""
+ 	for {
+ 		rsp, err := bbClient.GetTarget(ctx, &trpb.GetTargetRequest{
+@@ -878,7 +1015,7 @@ func lookupBazelInvocationOutputs(ctx context.Context, bbClient bbspb.BuildBuddy
+ 		}
+ 		g := rsp.GetTargetGroups()[0]
+ 		for _, t := range g.GetTargets() {
+-			outputs = append(outputs, t.GetFiles()...)
++			outputs = append(outputs, targetOutputs{Label: t.GetMetadata().GetLabel(), Files: t.GetFiles()})
+ 		}
+ 		// An invocation still being finalized can return an empty page with a
+ 		// token pointing back at the same offset.
+@@ -918,11 +1055,7 @@ func downloadOutputs(ctx context.Context, env environment.Env, mainOutputs []*be
+ 		if err != nil {
+ 			return "", fmt.Errorf("resolve output uri for %q: %w", f.GetName(), err)
+ 		}
+-		outFile := filepath.Join(outputBaseDir, BuildBuddyArtifactDir)
+-		for _, p := range f.GetPathPrefix() {
+-			outFile = filepath.Join(outFile, p)
+-		}
+-		outFile = filepath.Join(outFile, f.GetName())
++		outFile := outputPath(artifactRoot(outputBaseDir), f)
+ 		log.Debugf("Downloading output %q to %q with mode %s", f.GetName(), outFile, mode)
+ 		if err := downloadFile(ctx, bsClient, r, outFile, mode); err != nil {
+ 			return "", fmt.Errorf("download output %q: %w", f.GetName(), err)
+@@ -935,6 +1068,9 @@ func downloadOutputs(ctx context.Context, env environment.Env, mainOutputs []*be
+ 		if err != nil {
+ 			return nil, fmt.Errorf("download main output %q: %w", f.GetName(), err)
+ 		}
++		if err := markProgram(outFile); err != nil {
++			return nil, err
++		}
+ 		mainLocalArtifacts = append(mainLocalArtifacts, outFile)
+ 	}
+ 	// Runfiles are downloaded but not displayed to the user.
+@@ -956,7 +1092,7 @@ func downloadOutputs(ctx context.Context, env environment.Env, mainOutputs []*be
+ 		if err := cachetools.GetBlobAsProto(ctx, bsClient, rn, tree); err != nil {
+ 			return nil, fmt.Errorf("download supporting output dir metadata %q: %w", d.GetName(), err)
+ 		}
+-		outDir := filepath.Join(outputBaseDir, BuildBuddyArtifactDir, d.GetName())
++		outDir := filepath.Join(artifactRoot(outputBaseDir), d.GetName())
+ 		if err := os.MkdirAll(outDir, 0755); err != nil {
+ 			return nil, fmt.Errorf("create supporting output dir %q: %w", outDir, err)
+ 		}
+@@ -984,7 +1120,7 @@ func downloadedExecutablePath(downloadedFiles map[string]struct{}, outputBaseDir
+ 	if executablePath == "" {
+ 		return "", fmt.Errorf("run executable path is empty")
+ 	}
+-	binPath := filepath.Join(outputBaseDir, BuildBuddyArtifactDir, executablePath)
++	binPath := filepath.Join(artifactRoot(outputBaseDir), executablePath)
+ 	if _, ok := downloadedFiles[filepath.Clean(binPath)]; !ok {
+ 		return "", fmt.Errorf("run executable %q was not downloaded", executablePath)
+ 	}
+@@ -1327,18 +1463,27 @@ func Run(ctx context.Context, opts RunOpts, repoConfig *RepoConfig) (int, error)
+ 			// by the ci_runner in the runfiles entries, so doesn't need to be explicitly downloaded as a
+ 			// `mainOutput`. (Even though the executable's path is not
+ 			// within the runfiles directory, we do this to ensure it is always uploaded to the cache).
++			var targets []targetOutputs
+ 			var mainOutputs []*bespb.File
+ 			if !opts.RunOutputLocally {
+-				mainOutputs, err = lookupBazelInvocationOutputs(ctx, bbClient, childIID)
++				targets, err = lookupBazelInvocationOutputs(ctx, bbClient, childIID)
+ 				if err != nil {
+ 					return 1, fmt.Errorf("lookup invocation outputs for %q: %w", childIID, err)
+ 				}
++				for _, t := range targets {
++					mainOutputs = append(mainOutputs, t.Files...)
++				}
+ 			}
+ 			outputsBaseDir := opts.AbsLocalWorkspaceDir
+ 			downloadedFiles, err := downloadOutputs(ctx, env, mainOutputs, runfiles, runfileDirectories, outputsBaseDir)
+ 			if err != nil {
+ 				return 1, fmt.Errorf("download invocation outputs for %q: %w", childIID, err)
+ 			}
++			if *outputsManifest != "" {
++				if err := writeOutputsManifest(*outputsManifest, artifactRoot(outputsBaseDir), targets); err != nil {
++					return 1, err
++				}
++			}
+ 			if opts.RunOutputLocally {
+ 				binPath, err := downloadedExecutablePath(downloadedFiles, outputsBaseDir, executablePath)
+ 				if err != nil {
+@@ -1359,7 +1504,7 @@ func Run(ctx context.Context, opts RunOpts, repoConfig *RepoConfig) (int, error)
+ 				runfilesWorkDir := opts.AbsLocalWorkingDirectory
+ 				runfilesDir := ""
+ 				if runfilesRoot != "" && hasSupportingRunfiles(runfiles, runfileDirectories, executablePath) {
+-					runfilesWorkDir, err = filepath.Abs(filepath.Join(outputsBaseDir, BuildBuddyArtifactDir, runfilesRoot))
++					runfilesWorkDir, err = filepath.Abs(filepath.Join(artifactRoot(outputsBaseDir), runfilesRoot))
+ 					if err != nil {
+ 						return 1, fmt.Errorf("compute absolute runfiles working directory: %w", err)
+ 					}
+@@ -1584,7 +1729,7 @@ func HandleRemoteBazel(commandLineArgs []string) (int, error) {
+ 		apiKey = arg.Get(bazelArgs, "remote_header=x-buildbuddy-api-key")
+ 
+ 		bazelCmd, _ := bazel_command.GetCommandAndIndex(bazelArgs)
+-		if bazelCmd == "build" || (bazelCmd == "run" && !*runRemotely) {
++		if (bazelCmd == "build" && *fetchBuildOutputs) || (bazelCmd == "run" && !*runRemotely) {
+ 			fetchOutputs = true
+ 			if bazelCmd == "run" {
+ 				runOutputLocally = true
+@@ -1656,10 +1801,12 @@ func parseArgs(commandLineArgs []string) ([]string, []string, error) {
+ 	}
+ 	var requiredArgs []string
+ 
+-	// If the CLI needs to fetch build outputs, make sure the remote runner uploads them.
+-	if (!*runRemotely && bazelCmd == "run") || bazelCmd == "build" {
++	// If the CLI needs to fetch build outputs, make sure the remote runner uploads
++	// them, including the source files and locally built files the outputs name.
++	if (!*runRemotely && bazelCmd == "run") || (bazelCmd == "build" && *fetchBuildOutputs) {
+ 		requiredArgs = append(requiredArgs,
+ 			"--remote_upload_local_results",
++			"--remote_build_event_upload=all",
+ 		)
+ 	}
+ 	// To support building the target on the remote runner and running it locally,
+diff --git a/cli/remotebazel/remotebazel_test.go b/cli/remotebazel/remotebazel_test.go
+index d40a21b..7530d8c 100644
+--- a/cli/remotebazel/remotebazel_test.go
++++ b/cli/remotebazel/remotebazel_test.go
+@@ -987,7 +987,7 @@ func TestParseArgs_RunAddsRemoteArgsBeforeExecutableArgs(t *testing.T) {
+ 		"buildbuddy_remote_cache",
+ 	}, arg.GetMulti(forwardedBazelArgs, "config"))
+ 	require.Contains(t, forwardedBazelArgs, "--remote_upload_local_results")
+-	require.Equal(t, "minimal", arg.Get(forwardedBazelArgs, "remote_build_event_upload"))
++	require.Equal(t, "all", arg.Get(forwardedBazelArgs, "remote_build_event_upload"))
+ 	require.Equal(t,
+ 		"$BUILDBUDDY_CI_RUNNER_ROOT_DIR/bazel-run-scripts/run.sh",
+ 		arg.Get(forwardedBazelArgs, "script_path"),
+@@ -1042,6 +1042,29 @@ func TestEnvForLocalRun_NoRunfiles(t *testing.T) {
+ 	}, envForLocalRun(env, "", "/new/workspace", "/new/working-directory"))
+ }
+ 
++func TestMarkProgram(t *testing.T) {
++	for _, tc := range []struct {
++		name       string
++		contents   string
++		executable bool
++	}{
++		{name: "elf", contents: "\x7fELF\x02\x01", executable: true},
++		{name: "script", contents: "#!/bin/sh\necho\n", executable: true},
++		{name: "data", contents: "{\"key\": 1}\n", executable: false},
++		{name: "short", contents: "#", executable: false},
++		{name: "empty", contents: "", executable: false},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			path := filepath.Join(t.TempDir(), tc.name)
++			require.NoError(t, os.WriteFile(path, []byte(tc.contents), 0644))
++			require.NoError(t, markProgram(path))
++			info, err := os.Stat(path)
++			require.NoError(t, err)
++			require.Equal(t, tc.executable, info.Mode().Perm()&0111 != 0)
++		})
++	}
++}
++
+ func TestHasSupportingRunfiles(t *testing.T) {
+ 	executablePath := "bazel-out/k8-fastbuild/bin/main.sh"
+ 	executable := &bespb.Runfile{File: &bespb.File{Name: executablePath}}
+@@ -1284,8 +1307,10 @@ func TestLookupBazelInvocationOutputs_FetchesEveryPage(t *testing.T) {
+ 	require.NoError(t, err)
+ 
+ 	require.Len(t, outputs, 2)
+-	assert.Equal(t, "a", outputs[0].GetName())
+-	assert.Equal(t, "b", outputs[1].GetName())
++	require.Len(t, outputs[0].Files, 1)
++	require.Len(t, outputs[1].Files, 1)
++	assert.Equal(t, "a", outputs[0].Files[0].GetName())
++	assert.Equal(t, "b", outputs[1].Files[0].GetName())
+ 	require.Len(t, client.requests, 3)
+ 	for _, req := range client.requests {
+ 		require.Equal(t, cmnpb.Status_STATUS_UNSPECIFIED, req.GetStatus())
+-- 
+2.56.1
+

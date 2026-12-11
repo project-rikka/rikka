@@ -80,13 +80,11 @@ rec {
 
   rustRelease = rust-bin.nightly.${lib.removePrefix "nightly-" rustPinned.channel};
 
-  rustAggregate =
-    extensions:
-    (rust-bin.fromRustupToolchainFile ../rust-toolchain.toml).override {
-      extensions = rustPinned.components ++ extensions;
+  toolchain = callPackage ./packages/rust-toolchain.nix {
+    aggregate = (rust-bin.fromRustupToolchainFile ../rust-toolchain.toml).override {
+      extensions = rustPinned.components;
     };
-
-  toolchain = callPackage ./packages/rust-toolchain.nix { aggregate = rustAggregate [ ]; };
+  };
 
   crossToolchain = symlinkJoin {
     name = "rikka-rust-cross-${toolchain.version}";
@@ -95,11 +93,6 @@ rec {
       rustRelease._components.${windowsTarget}.rust-std
     ];
   };
-
-  analyzerToolchain = rustAggregate [
-    "rust-analyzer"
-    "rust-src"
-  ];
 
   rustBindings = callPackage ./packages/pipewire-bindings.nix { };
 

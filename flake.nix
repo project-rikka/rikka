@@ -50,7 +50,7 @@
         }
       );
 
-      devShells.${system}.default = pkgs.callPackage ./nix/shell.nix { };
+      devShells.${system} = pkgs.callPackages ./nix/shell.nix { };
 
       packages.${system} = distribution.packages // {
         client-natives = distribution.clientNatives;

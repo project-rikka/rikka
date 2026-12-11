@@ -9,16 +9,12 @@ common --platforms=//bazel/platforms:linux
 common --nobuild_runfile_links
 common --experimental_output_paths=strip
 common --symlink_prefix=.bazel/
-common --disk_cache=~/.cache/bazel/disk
-common --experimental_disk_cache_gc_max_size=64G
-common --experimental_disk_cache_gc_max_age=14d
 
 common --@rules_rust//rust/settings:toolchain_generated_sysroot=false
 common --@rules_rust//rust/settings:pipelined_compilation=true
 common --@rules_rust//rust/settings:clippy_flag=-Dwarnings
 
 common --config=remote
-run --config=realise
 
 common:realise --repo_env=RIKKA_NIX_REALISE=1
 
@@ -40,11 +36,6 @@ common:remote --remote_timeout=10m
 common:remote --remote_max_connections=400
 common:remote --jobs=240
 
-common:cache --remote_executor=
-common:cache --extra_execution_platforms=
-common:cache --jobs=auto
-common:cache --config=realise
-
 common:local --remote_executor=
 common:local --remote_cache=
 common:local --bes_backend=
@@ -52,6 +43,9 @@ common:local --experimental_remote_downloader=
 common:local --extra_execution_platforms=
 common:local --jobs=auto
 common:local --config=realise
+common:local --disk_cache=~/.cache/bazel/disk
+common:local --experimental_disk_cache_gc_max_size=64G
+common:local --experimental_disk_cache_gc_max_age=14d
 
 test --test_output=errors
 test --test_tag_filters=-wrapped
@@ -60,17 +54,6 @@ test --test_env=RIKKA_BLESS_GOLDEN
 test --test_env=RIKKA_PROPERTY_REPLAY
 
 test:full --test_size_filters=small,medium,large,enormous
-
-test:gpu --config=realise
-test:gpu --test_tag_filters=gpu
-test:gpu --test_size_filters=small,medium,large,enormous
-test:gpu --strategy=TestRunner=sandboxed
-test:gpu --local_test_jobs=2
-test:gpu --test_env=RIKKA_TEST_GPU=system
-test:gpu --test_env=VK_ICD_FILENAMES
-test:gpu --test_env=VK_DRIVER_FILES
-test:gpu --test_env=__NV_PRIME_RENDER_OFFLOAD
-test:gpu --test_env=DRI_PRIME
 
 common:release -c opt
 common:release --@rules_rust//rust/settings:lto=fat
@@ -84,7 +67,6 @@ common:dist --@rules_rust//rust/settings:extra_rustc_flag=-Ztranslate-remapped-p
 common:windows --platforms=//bazel/platforms:windows
 common:windows --experimental_platform_in_output_dir
 
-common:bench --config=realise
 common:bench -c opt
 common:bench --@rules_rust//rust/settings:lto=fat
 common:bench --@rules_rust//rust/settings:codegen_units=1

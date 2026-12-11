@@ -125,7 +125,8 @@ pub(crate) fn client(
             .args(["--set-rpath", "$ORIGIN"])
             .arg(&library),
     )?;
-    for file in built.files(NOTICES)? {
+    for output in built.files(NOTICES)? {
+        let file = &output.path;
         let entry = file
             .to_str()
             .and_then(|path| path.split_once(NOTICES_FOLDER))

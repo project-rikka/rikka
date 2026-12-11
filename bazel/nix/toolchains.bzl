@@ -9,7 +9,7 @@ realises only the bundles of the toolchains it selects.
 load("@rules_cc//cc/private/toolchain:unix_cc_toolchain_config.bzl", "cc_toolchain_config")
 load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
 load("@rules_rust//cargo:cargo_toolchain.bzl", "cargo_toolchain")
-load("@rules_rust//rust:toolchain.bzl", "rust_analyzer_toolchain", "rust_stdlib_filegroup", "rust_toolchain", "rustfmt_toolchain")
+load("@rules_rust//rust:toolchain.bzl", "rust_stdlib_filegroup", "rust_toolchain", "rustfmt_toolchain")
 load("@rules_shell//shell/toolchains:sh_toolchain.bzl", "sh_toolchain")
 load("//bazel/nix:defs.bzl", "REALISED")
 
@@ -237,23 +237,6 @@ def nix_toolchains(nix):
         exec_compatible_with = _LINUX,
         toolchain = ":rustfmt_toolchain",
         toolchain_type = "@rules_rust//rust/rustfmt:toolchain_type",
-    )
-
-    native.filegroup(name = "rust_src", srcs = ["rust/src", REALISED.analyzer])
-    rust_analyzer_toolchain(
-        name = "rust_analyzer_toolchain",
-        proc_macro_srv = "rust/bin/rust-analyzer-proc-macro-srv",
-        rust_analyzer = "rust/bin/rust-analyzer",
-        rustc = "rust/bin/rustc",
-        rustc_srcs = ":rust_src",
-        rustc_srcs_path = "rust/src/library",
-    )
-    native.toolchain(
-        name = "rust_analyzer",
-        exec_compatible_with = _LINUX,
-        target_compatible_with = _LINUX,
-        toolchain = ":rust_analyzer_toolchain",
-        toolchain_type = "@rules_rust//rust/rust_analyzer:toolchain_type",
     )
 
     sh_toolchain(name = "sh_toolchain", path = nix["bash"])

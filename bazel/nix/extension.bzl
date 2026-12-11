@@ -8,7 +8,7 @@ repository `@nix_<bundle>` builds or substitutes the bundle the first time a tar
 
 _REALISE = "RIKKA_NIX_REALISE"
 
-_BUNDLES = ["core", "cross", "languages", "graphics", "gecko", "analyzer", "minecraft"]
+_BUNDLES = ["core", "cross", "languages", "graphics", "gecko", "minecraft"]
 
 _FLAKE_FILES = [
     "flake.nix",
@@ -84,7 +84,6 @@ def _nix_repository_impl(rctx):
     nix = json.decode(_nix(rctx, ["eval", "--json", flake + "#bazel.description"]))
     _build(rctx, flake, "bundles.host")
     bash = nix["bash"]
-    analyzer = nix["rust_analyzer"]
 
     for tool in _COMPILERS:
         target = "{}/bin/{}".format(nix["rust"], tool)
@@ -92,15 +91,6 @@ def _nix_repository_impl(rctx):
         _wrap(rctx, _COMPILER_WRAPPER, bash, "rust_cross/bin/" + tool, target, "--sysroot=" + nix["rust_cross"])
     for tool in _TOOLS:
         _wrap(rctx, _WRAPPER, bash, "rust/bin/" + tool, "{}/bin/{}".format(nix["rust"], tool))
-    _wrap(rctx, _WRAPPER, bash, "rust/bin/rust-analyzer", "{}/bin/rust-analyzer".format(analyzer))
-    _wrap(
-        rctx,
-        _WRAPPER,
-        bash,
-        "rust/bin/rust-analyzer-proc-macro-srv",
-        "{}/libexec/rust-analyzer-proc-macro-srv".format(analyzer),
-    )
-    rctx.symlink("{}/lib/rustlib/src/rust".format(analyzer), "rust/src")
     rctx.file("rust/host_tools", "")
 
     rctx.file("paths.bzl", "NIX = {}\n".format(json.encode_indent(nix, indent = "    ")))

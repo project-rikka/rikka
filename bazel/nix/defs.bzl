@@ -11,7 +11,6 @@ REALISED = struct(
     languages = Label("@nix_languages//:realised"),
     graphics = Label("@nix_graphics//:realised"),
     gecko = Label("@nix_gecko//:realised"),
-    analyzer = Label("@nix_analyzer//:realised"),
     minecraft = Label("@nix_minecraft//:realised"),
 )
 

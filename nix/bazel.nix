@@ -279,7 +279,6 @@ in
     // minecraftDescription
     // graphicsDescription
     // {
-      rust_analyzer = "${env.analyzerToolchain}";
       inherit (env.shipped) hrtf;
       gecko_toolchain = "${gecko}";
       gecko_python = gecko.python;
@@ -308,7 +307,6 @@ in
       graphics
       gecko
       ;
-    analyzer = env.analyzerToolchain;
   };
 
   shipped = lib.mapAttrs pointer (env.shipped // { gecko-runtime = geckoRuntime.json; });

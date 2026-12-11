@@ -1,0 +1,158 @@
+From bfde8d9e1323b7475a86bbf03e3c89eb3f896e6f Mon Sep 17 00:00:00 2001
+From: Rikka <rikka@localhost>
+Date: Fri, 11 Dec 2026 17:17:08 +0900
+Subject: [PATCH 1/5] remotebazel: forward arguments without a local Bazel
+
+---
+ cli/remotebazel/remotebazel.go      | 82 +++++++++++++++++------------
+ cli/remotebazel/remotebazel_test.go | 18 ++++---
+ 2 files changed, 58 insertions(+), 42 deletions(-)
+
+diff --git a/cli/remotebazel/remotebazel.go b/cli/remotebazel/remotebazel.go
+index 1359ba0..b3a8718 100644
+--- a/cli/remotebazel/remotebazel.go
++++ b/cli/remotebazel/remotebazel.go
+@@ -1630,31 +1630,24 @@ func HandleRemoteBazel(commandLineArgs []string) (int, error) {
+ 	return exitCode, err
+ }
+ 
++// parseArgs splits the command line into the Bazel arguments forwarded to the
++// remote runner and the arguments of a locally run executable.
++//
++// The arguments are forwarded as written: interpreting them would need Bazel's
++// flag definitions, which only a local Bazel can print, and Remote Bazel must
++// not start or download Bazel on this machine. The remote Bazel resolves every
++// --config and --bazelrc itself, including those the runner defines.
+ func parseArgs(commandLineArgs []string) ([]string, []string, error) {
+ 	bazelArgs, execArgs := arg.SplitExecutableArgs(commandLineArgs)
+ 
+-	var err error
+-	bazelArgs, err = parser.CanonicalizeArgs(bazelArgs)
+-	if err != nil {
+-		return nil, nil, fmt.Errorf("canonicalize bazel args: %w", err)
+-	}
+-
+-	// Because Remote Bazel just forwards the command to a remote runner, it
+-	// doesn't need to expand --config and --bazelrc flags for an internal view of resolved flags.
+-	// (Attempting to use the parser would actually fail, because we add --config flags that
+-	// are only defined on the remote runners.)
+-	bazelArgsStruct, err := arg.NewBazelArgsNoResolve(bazelArgs)
+-	if err != nil {
+-		return nil, nil, fmt.Errorf("parse bazel args: %w", err)
+-	}
+-	// Ensure all bazel remote runs use the remote cache.
+-	// The goal is to keep remote workloads close to our servers, so use the same
+-	// app backend as the remote runner.
+-	if _, err := bazelArgsStruct.Pop("bes_backend"); err != nil {
+-		return nil, nil, fmt.Errorf("remove BES backend: %w", err)
++	bazelCmd, commandIndex := bazel_command.GetCommandAndIndex(bazelArgs)
++	if commandIndex == -1 {
++		return nil, nil, status.InvalidArgumentErrorf("no bazel command in %q", bazelArgs)
+ 	}
+-	if _, err := bazelArgsStruct.Pop("remote_cache"); err != nil {
+-		return nil, nil, fmt.Errorf("remove remote cache: %w", err)
++	if bazelCmd == "run" {
++		var residue []string
++		bazelArgs, residue = splitRunResidue(bazelArgs, commandIndex)
++		execArgs = append(residue, execArgs...)
+ 	}
+ 	extraArgs := []string{
+ 		"--config=buildbuddy_bes_backend",
+@@ -1664,7 +1657,6 @@ func parseArgs(commandLineArgs []string) ([]string, []string, error) {
+ 	var requiredArgs []string
+ 
+ 	// If the CLI needs to fetch build outputs, make sure the remote runner uploads them.
+-	bazelCmd := bazelArgsStruct.GetCommand()
+ 	if (!*runRemotely && bazelCmd == "run") || bazelCmd == "build" {
+ 		requiredArgs = append(requiredArgs,
+ 			"--remote_upload_local_results",
+@@ -1676,20 +1668,40 @@ func parseArgs(commandLineArgs []string) ([]string, []string, error) {
+ 	if !*runRemotely && bazelCmd == "run" {
+ 		requiredArgs = append(requiredArgs, runScriptPathFlag)
+ 	}
+-	for _, extraArg := range extraArgs {
+-		if err := bazelArgsStruct.Prepend(extraArg); err != nil {
+-			return nil, nil, fmt.Errorf("add remote bazel arg: %w", err)
+-		}
+-	}
+-	// These flags are required for fetching or locally running outputs, so append
+-	// them after user flags and config expansions to ensure they take precedence.
+-	for _, requiredArg := range requiredArgs {
+-		if err := bazelArgsStruct.Append(requiredArg); err != nil {
+-			return nil, nil, fmt.Errorf("add required remote bazel arg: %w", err)
+-		}
+-	}
++	// The runner's configs come right after the command, so the user's own
++	// flags override them. The flags required for fetching or locally running
++	// outputs come last, so they take precedence over everything.
++	forwarded := make([]string, 0, len(bazelArgs)+len(extraArgs)+len(requiredArgs))
++	forwarded = append(forwarded, bazelArgs[:commandIndex+1]...)
++	forwarded = append(forwarded, extraArgs...)
++	forwarded = append(forwarded, bazelArgs[commandIndex+1:]...)
++	forwarded = append(forwarded, requiredArgs...)
++	return forwarded, execArgs, nil
++}
+ 
+-	return bazelArgsStruct.Forwarded(), execArgs, nil
++// splitRunResidue separates the positional arguments that follow a `run`
++// command's target, which Bazel passes to the executable. Flags stay with
++// Bazel wherever they appear. Without Bazel's flag definitions a flag's value
++// is only recognised in the --flag=value form, and after -c.
++func splitRunResidue(bazelArgs []string, commandIndex int) (args, residue []string) {
++	args = append(args, bazelArgs[:commandIndex+1]...)
++	sawTarget := false
++	for i := commandIndex + 1; i < len(bazelArgs); i++ {
++		a := bazelArgs[i]
++		switch {
++		case a == "-c" && i+1 < len(bazelArgs):
++			args = append(args, a, bazelArgs[i+1])
++			i++
++		case strings.HasPrefix(a, "-"):
++			args = append(args, a)
++		case !sawTarget:
++			args = append(args, a)
++			sawTarget = true
++		default:
++			residue = append(residue, a)
++		}
++	}
++	return args, residue
+ }
+ 
+ // quoteRemoteBazelArgs quotes Bazel args for the remote shell so that the command will be correctly parsed by the shell
+diff --git a/cli/remotebazel/remotebazel_test.go b/cli/remotebazel/remotebazel_test.go
+index 944e1ca..d40a21b 100644
+--- a/cli/remotebazel/remotebazel_test.go
++++ b/cli/remotebazel/remotebazel_test.go
+@@ -933,17 +933,21 @@ func TestParseArgs(t *testing.T) {
+ 
+ 	require.NoError(t, err)
+ 	require.Equal(t, []string{
+-		// Startup flags should be preserved.
+-		"--output_base=/tmp/output_base",
++		// Startup flags should be preserved as written.
++		"--output_base", "/tmp/output_base",
+ 		"test",
+-		// Remote configs should be added immediately after the Bazel command.
+-		"--config=buildbuddy_remote_cache",
+-		"--config=buildbuddy_bes_results_url",
++		// Remote configs should be added immediately after the Bazel command,
++		// so the user's own flags override them.
+ 		"--config=buildbuddy_bes_backend",
+-		// Bazel flags should be canonicalized.
+-		"--compilation_mode=opt",
++		"--config=buildbuddy_bes_results_url",
++		"--config=buildbuddy_remote_cache",
++		// Bazel flags should be forwarded as written, since interpreting them
++		// would need a local Bazel.
++		"-c", "opt",
+ 		// Config flags should not be expanded and passed through to the remote runner as is.
+ 		"--config=remote_only",
++		"--bes_backend=grpc://user-bes",
++		"--remote_cache=grpc://user-cache",
+ 		// Remote headers should be preserved.
+ 		"--remote_header=x-custom=1",
+ 		"//foo",
+-- 
+2.56.1
+

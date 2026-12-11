@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Rikka's Bazel launcher. Bazel's own wrapper and Bazelisk run it in place of Bazel, naming the
+# Bazel they found in BAZEL_REAL.
+#
+# - In Rikka's Bazel shell (`nix develop .#bazel`, RIKKA_BAZEL=local) that Bazel runs as it is.
+# - On a BuildBuddy remote runner Bazel runs in that shell: Nix is installed once per runner, and
+#   the shell's environment is kept until the Nix files it comes from change.
+# - Anywhere else Bazel does not run: this machine's `bazel` sends every command to BuildBuddy.
+set -euo pipefail
+
+if [ "${RIKKA_BAZEL:-}" = local ]; then
+    exec "$BAZEL_REAL" "$@"
+fi
+
+if [ -z "${BUILDBUDDY_CI_RUNNER_ROOT_DIR:-}" ]; then
+    echo "bazel: Bazel runs only on BuildBuddy here; use the \`bazel\` of \`nix develop\`, or \`nix develop .#bazel\` for an explicit local build" >&2
+    exit 2
+fi
+
+nix_version=2.36.0
+nix_installer_sha256=8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353
+
+workspace="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+state="$HOME/.cache/rikka-runner"
+profile="$HOME/.nix-profile/etc/profile.d/nix.sh"
+
+# The flake's own nixConfig names Rikka's binary cache.
+export NIX_CONFIG="experimental-features = nix-command flakes
+accept-flake-config = true"
+
+if [ ! -r "$profile" ]; then
+    sudo install -d -m 0755 -o "$(id -u)" -g "$(id -g)" /nix
+    installer="$(mktemp)"
+    curl -fsSL "https://releases.nixos.org/nix/nix-$nix_version/install" -o "$installer"
+    echo "$nix_installer_sha256  $installer" | sha256sum --check --quiet
+    sh "$installer" --no-daemon --no-channel-add --no-modify-profile
+    rm -f "$installer"
+fi
+set +u
+# shellcheck source=/dev/null
+. "$profile"
+set -u
+
+# The runner applies local changes as patches, which leaves new files untracked and so out of the
+# flake; marking them keeps the flake the workspace's.
+git -C "$workspace" add --intent-to-add --all
+
+inputs="$(cd "$workspace" && find flake.nix flake.lock rust-toolchain.toml nix -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-32)"
+environment="$state/bazel-shell-$inputs.sh"
+if [ ! -s "$environment" ]; then
+    mkdir -p "$state"
+    rm -f "$state"/bazel-shell-*.sh
+    nix print-dev-env "$workspace#bazel" >"$environment.partial"
+    mv "$environment.partial" "$environment"
+fi
+set +u
+# shellcheck source=/dev/null
+. "$environment"
+set -u
+# The environment makes a build folder each time it is read; nothing here builds in it.
+if [ -n "${NIX_BUILD_TOP:-}" ] && [ "${TMPDIR:-}" != "$NIX_BUILD_TOP" ]; then
+    rm -rf -- "$NIX_BUILD_TOP"
+    unset NIX_BUILD_TOP
+fi
+
+# The shell's Bazel runs this launcher again, which now finds RIKKA_BAZEL=local.
+exec bazel "$@"

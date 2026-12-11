@@ -40,7 +40,7 @@ pub(crate) fn installer(workspace: &Path, profile: Profile) -> Result<()> {
         .flat_map(|contents| contents.programs)
         .map(|program| program.target)
         .collect();
-    let used = shared_reached(workspace, &programs)?;
+    let used = tree::shared_reached(workspace, &programs)?;
     let arguments: Vec<String> = INSTALLER_DEMO
         .iter()
         .map(|argument| (*argument).to_owned())
@@ -125,16 +125,6 @@ fn nest(
     )
 }
 
-fn shared_reached(workspace: &Path, targets: &[&str]) -> Result<Vec<&'static Shared>> {
-    let mut used = Vec::new();
-    for shared in SHARED {
-        if bazel::depends_on(workspace, targets.iter().copied(), shared.library)? {
-            used.push(shared);
-        }
-    }
-    Ok(used)
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DisplayMode {
     Window,
@@ -184,13 +174,22 @@ pub(crate) fn app(
             names.join(", ")
         );
     };
-    let used = shared_reached(workspace, &[application.target])?;
-    let mut downloaded = Vec::new();
-    for stand_in in DOWNLOADED {
-        if bazel::depends_on(workspace, [application.target], stand_in.library)? {
-            downloaded.push(stand_in);
-        }
-    }
+    let reached = bazel::reached(
+        workspace,
+        &[application.target],
+        SHARED
+            .iter()
+            .map(|shared| shared.library)
+            .chain(DOWNLOADED.iter().map(|stand_in| stand_in.library)),
+    )?;
+    let used: Vec<&Shared> = SHARED
+        .iter()
+        .filter(|shared| reached.contains(shared.library))
+        .collect();
+    let downloaded: Vec<&Downloaded> = DOWNLOADED
+        .iter()
+        .filter(|stand_in| reached.contains(stand_in.library))
+        .collect();
     let shared = used
         .iter()
         .flat_map(|shared| tree::development_targets(shared));
@@ -222,8 +221,13 @@ fn downloaded_folder(stand_in: &Downloaded, built: &bazel::BuildOutput) -> Resul
     built
         .files(stand_in.development)?
         .iter()
-        .find(|file| file.file_name().is_some_and(|name| name == stand_in.record))
-        .and_then(|record| record.parent())
+        .find(|output| {
+            output
+                .name
+                .file_name()
+                .is_some_and(|name| name == stand_in.record)
+        })
+        .and_then(|record| record.path.parent())
         .map(Path::to_owned)
         .with_context(|| format!("{} holds no {}", stand_in.development, stand_in.record))
 }

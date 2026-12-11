@@ -1,0 +1,30 @@
+name: runner
+
+# Keeps main's Remote Bazel runner snapshot warm (Nix, the Bazel shell, repositories, the Bazel
+# server) through the developers' own `bazel`, whose runner properties key that snapshot.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/nix
+
+      - name: Load and analyse every target on the runner
+        run: nix develop --command bazel build --nobuild //...

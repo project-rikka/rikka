@@ -2,9 +2,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::bazel::BuildOutput;
+use crate::bazel::{self, BuildOutput};
 use crate::shipped::{
-    Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SYMBOLIC_ICON_DIRECTORY, Shared, Supplied,
+    Contents, MATERIAL_FONT, MATERIAL_LISTING, Provision, SHARED, SYMBOLIC_ICON_DIRECTORY, Shared,
+    Supplied,
 };
 use crate::{host, nix};
 
@@ -57,6 +58,19 @@ pub(crate) fn targets(parts: &[Contents]) -> impl Iterator<Item = &'static str> 
     programs.chain(completions).chain(libraries).chain(packages)
 }
 
+/// The shared trees whose libraries the targets depend on.
+pub(crate) fn shared_reached(workspace: &Path, targets: &[&str]) -> Result<Vec<&'static Shared>> {
+    let reached = bazel::reached(
+        workspace,
+        targets,
+        SHARED.iter().map(|shared| shared.library),
+    )?;
+    Ok(SHARED
+        .iter()
+        .filter(|shared| reached.contains(shared.library))
+        .collect())
+}
+
 pub(crate) fn development_targets(shared: &Shared) -> Vec<&'static str> {
     match shared.provision {
         Provision::Flake | Provision::Asset => Vec::new(),
@@ -89,13 +103,7 @@ pub(crate) fn development_paths<'s>(
                 Provision::Flake | Provision::Asset => trees
                     .remove(shared.name)
                     .context("every supplied tree was realised")?,
-                Provision::Built { development, .. } => {
-                    let launcher = built.only(development)?;
-                    launcher
-                        .parent()
-                        .map(Path::to_owned)
-                        .with_context(|| format!("{} has no folder", launcher.display()))?
-                }
+                Provision::Built { development, .. } => built.folder(development)?,
             };
             Ok((shared, path))
         })

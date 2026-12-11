@@ -1,0 +1,248 @@
+From 893eb88a174c0000de6560b707bdc5d24da3e345 Mon Sep 17 00:00:00 2001
+From: Rikka <rikka@localhost>
+Date: Fri, 11 Dec 2026 17:20:31 +0900
+Subject: [PATCH 3/5] remotebazel: bring the remote run's artifacts and source
+ changes back
+
+---
+ cli/remotebazel/remotebazel.go | 184 +++++++++++++++++++++++++++++++--
+ 1 file changed, 176 insertions(+), 8 deletions(-)
+
+diff --git a/cli/remotebazel/remotebazel.go b/cli/remotebazel/remotebazel.go
+index c5855ff..2ab8254 100644
+--- a/cli/remotebazel/remotebazel.go
++++ b/cli/remotebazel/remotebazel.go
+@@ -47,6 +47,7 @@ import (
+ 	"golang.org/x/sys/unix"
+ 	"google.golang.org/grpc/metadata"
+ 
++	apipb "github.com/buildbuddy-io/buildbuddy/proto/api/v1"
+ 	cmnpb "github.com/buildbuddy-io/buildbuddy/proto/api/v1/common"
+ 	bespb "github.com/buildbuddy-io/buildbuddy/proto/build_event_stream"
+ 	bbspb "github.com/buildbuddy-io/buildbuddy/proto/buildbuddy_service"
+@@ -112,6 +113,8 @@ var (
+ 	fetchBuildOutputs     = RemoteFlagset.Bool("fetch_outputs", false, "For `build` commands, whether to download the top-level outputs. Otherwise they stay in the remote cache and nothing is downloaded.")
+ 	outputDir             = RemoteFlagset.String("output_dir", BuildBuddyArtifactDir, "The directory fetched outputs are written to, relative to the workspace root unless absolute.")
+ 	outputsManifest       = RemoteFlagset.String("outputs_manifest", "", "If set, write a JSON manifest of the fetched top-level outputs of each target to this path.")
++	syncBack              = RemoteFlagset.Bool("sync_back", false, "Whether to apply the changes the remote command makes to the repository's files to the local workspace, as `git apply --3way` would.")
++	fetchArtifacts        = RemoteFlagset.Bool("fetch_artifacts", false, "Whether to download the files the remote command writes to $BUILDBUDDY_ARTIFACTS_DIRECTORY into the `artifacts` folder of --output_dir. Bazel arguments may name $BUILDBUDDY_ARTIFACTS_DIRECTORY, which the runner expands.")
+ )
+ 
+ func consoleCursorMoveUp(y int) {
+@@ -1450,15 +1453,33 @@ func Run(ctx context.Context, opts RunOpts, repoConfig *RepoConfig) (int, error)
+ 	}
+ 
+ 	exitCode := int(executeResponse.GetResult().GetExitCode())
+-	if opts.FetchOutputs && exitCode == 0 {
+-		if childIID != "" {
+-			conn, err := grpc_client.DialSimple(opts.Server)
++	var recorded []recordedArtifact
++	if *syncBack || *fetchArtifacts || (opts.FetchOutputs && exitCode == 0) {
++		conn, err := grpc_client.DialSimple(opts.Server)
++		if err != nil {
++			return 1, fmt.Errorf("dial sidecar: %w", err)
++		}
++		env.SetByteStreamClient(bspb.NewByteStreamClient(conn))
++		env.SetContentAddressableStorageClient(repb.NewContentAddressableStorageClient(conn))
++		if *syncBack || *fetchArtifacts {
++			recorded, err = recordedArtifacts(ctx, apipb.NewApiServiceClient(conn), inRsp.GetInvocation()[0].GetInvocationId())
+ 			if err != nil {
+-				return 1, fmt.Errorf("dial sidecar: %w", err)
++				return 1, err
+ 			}
+-			env.SetByteStreamClient(bspb.NewByteStreamClient(conn))
+-			env.SetContentAddressableStorageClient(repb.NewContentAddressableStorageClient(conn))
+-
++		}
++	}
++	if *syncBack {
++		if err := applySourceChanges(ctx, env, recorded, opts.AbsLocalWorkspaceDir, exitCode); err != nil {
++			return 1, err
++		}
++	}
++	if *fetchArtifacts {
++		if err := downloadArtifacts(ctx, env, recorded, filepath.Join(artifactRoot(opts.AbsLocalWorkspaceDir), artifactsDirName)); err != nil {
++			return 1, err
++		}
++	}
++	if opts.FetchOutputs && exitCode == 0 {
++		if childIID != "" {
+ 			// For build-remotely run-locally, the main output is the executable and will be included
+ 			// by the ci_runner in the runfiles entries, so doesn't need to be explicitly downloaded as a
+ 			// `mainOutput`. (Even though the executable's path is not
+@@ -1651,6 +1672,140 @@ func attemptRun(ctx context.Context, bbClient bbspb.BuildBuddyServiceClient, exe
+ 	return inRsp, execRsp, nil
+ }
+ 
++// sourceChangesArtifact is the artifact a --sync_back run records its changes
++// to the repository's files in.
++const sourceChangesArtifact = "source-changes.patch"
++
++// withSourceChanges wraps command so the runner records the changes it makes to
++// the files git tracks or would track as the sourceChangesArtifact. The changes
++// are relative to the workspace the command started in, local patches applied,
++// and a private index leaves the repository's own index alone.
++func withSourceChanges(command string) string {
++	return strings.Join([]string{
++		`bb_index="$(mktemp)"`,
++		`cp "$(git rev-parse --git-path index)" "$bb_index"`,
++		`bb_before="$(GIT_INDEX_FILE="$bb_index" git add -A && GIT_INDEX_FILE="$bb_index" git write-tree)"`,
++		command + ` && bb_status=0 || bb_status=$?`,
++		`GIT_INDEX_FILE="$bb_index" git add -A && GIT_INDEX_FILE="$bb_index" git diff --cached --binary "$bb_before" > "$BUILDBUDDY_ARTIFACTS_DIRECTORY/` + sourceChangesArtifact + `" || { echo "failed to record the changes to the repository's files" >&2; bb_status=1; }`,
++		`rm -f "$bb_index"`,
++		`exit "$bb_status"`,
++	}, "\n")
++}
++
++// artifactsDirName is the folder of --output_dir that --fetch_artifacts fills.
++const artifactsDirName = "artifacts"
++
++// artifactsDirVar names the runner's artifacts folder in remote arguments.
++const artifactsDirVar = "$BUILDBUDDY_ARTIFACTS_DIRECTORY"
++
++// recordedArtifact is a file the runner uploaded from the command's artifacts
++// folder, at its path in that folder.
++type recordedArtifact struct {
++	Path string
++	URI  string
++}
++
++// recordedArtifacts lists the files the runner uploaded from the command's
++// artifacts folder, as `bb download` does.
++func recordedArtifacts(ctx context.Context, apiClient apipb.ApiServiceClient, invocationID string) ([]recordedArtifact, error) {
++	rsp, err := apiClient.GetInvocation(ctx, &apipb.GetInvocationRequest{
++		Selector:         &apipb.InvocationSelector{InvocationId: invocationID},
++		IncludeArtifacts: true,
++	})
++	if err != nil {
++		return nil, status.WrapErrorf(err, "list the artifacts of invocation %q", invocationID)
++	}
++	if len(rsp.GetInvocation()) == 0 {
++		return nil, fmt.Errorf("invocation %q not found", invocationID)
++	}
++	var recorded []recordedArtifact
++	for _, a := range rsp.GetInvocation()[0].GetArtifacts() {
++		if !filepath.IsLocal(a.GetName()) {
++			return nil, fmt.Errorf("artifact %q lies outside the artifacts folder", a.GetName())
++		}
++		recorded = append(recorded, recordedArtifact{Path: a.GetName(), URI: a.GetUri()})
++	}
++	return recorded, nil
++}
++
++// downloadArtifacts replaces dir with the recorded artifacts.
++func downloadArtifacts(ctx context.Context, env environment.Env, recorded []recordedArtifact, dir string) error {
++	if err := os.RemoveAll(dir); err != nil {
++		return fmt.Errorf("clear %s: %w", dir, err)
++	}
++	if err := os.MkdirAll(dir, 0755); err != nil {
++		return fmt.Errorf("create %s: %w", dir, err)
++	}
++	for _, a := range recorded {
++		r, err := bytestreamURIToResourceName(a.URI)
++		if err != nil {
++			return fmt.Errorf("resolve artifact %q: %w", a.Path, err)
++		}
++		if err := downloadFile(ctx, env.GetByteStreamClient(), r, filepath.Join(dir, a.Path), 0644); err != nil {
++			return fmt.Errorf("download artifact %q: %w", a.Path, err)
++		}
++	}
++	return nil
++}
++
++// applySourceChanges applies the changes a --sync_back run recorded to the
++// local workspace. A patch that does not apply is kept beside the fetched
++// outputs, so nothing the run produced is lost.
++func applySourceChanges(ctx context.Context, env environment.Env, artifacts []recordedArtifact, workspaceDir string, exitCode int) error {
++	recorded := ""
++	for _, a := range artifacts {
++		if a.Path == sourceChangesArtifact {
++			recorded = a.URI
++		}
++	}
++	if recorded == "" {
++		if exitCode == 0 {
++			return fmt.Errorf("the remote run recorded no %s", sourceChangesArtifact)
++		}
++		log.Warnf("The remote run stopped before recording its changes to the repository's files.")
++		return nil
++	}
++	r, err := bytestreamURIToResourceName(recorded)
++	if err != nil {
++		return fmt.Errorf("resolve %s: %w", sourceChangesArtifact, err)
++	}
++	if r.GetDigest().GetSizeBytes() == 0 {
++		return nil
++	}
++	patch := bytes.Buffer{}
++	if err := cachetools.GetBlob(ctx, env.GetByteStreamClient(), r, &patch); err != nil {
++		return fmt.Errorf("download %s: %w", sourceChangesArtifact, err)
++	}
++	kept := filepath.Join(artifactRoot(workspaceDir), sourceChangesArtifact)
++	if err := os.MkdirAll(filepath.Dir(kept), 0755); err != nil {
++		return fmt.Errorf("create %s: %w", filepath.Dir(kept), err)
++	}
++	if err := os.WriteFile(kept, patch.Bytes(), 0644); err != nil {
++		return fmt.Errorf("write %s: %w", kept, err)
++	}
++	git := func(args ...string) (string, error) {
++		cmd := exec.CommandContext(ctx, "git", args...)
++		cmd.Dir = workspaceDir
++		output, err := cmd.CombinedOutput()
++		return string(output), err
++	}
++	summary, err := git("apply", "--stat", kept)
++	if err != nil {
++		return fmt.Errorf("read the remote run's changes in %s: %s", kept, summary)
++	}
++	log.Printf("Applying the remote run's changes to the repository's files:\n%s", summary)
++	// A plain apply touches only the working tree. Only changes that collide
++	// with local edits take the three-way merge, which records the conflicts
++	// in the index.
++	if _, err := git("apply", "--whitespace=nowarn", kept); err == nil {
++		return os.Remove(kept)
++	}
++	if output, err := git("apply", "--3way", "--whitespace=nowarn", kept); err != nil {
++		return fmt.Errorf("apply the remote run's changes (kept in %s): %s", kept, output)
++	}
++	return os.Remove(kept)
++}
++
+ func normalizeGRPCTarget(target string) string {
+ 	if strings.HasPrefix(target, "grpc://") || strings.HasPrefix(target, "grpcs://") {
+ 		return target
+@@ -1744,10 +1899,14 @@ func HandleRemoteBazel(commandLineArgs []string) (int, error) {
+ 			cmd = fmt.Sprintf("bazel %s", quoteRemoteBazelArgs(bazelArgs))
+ 			localExecArgs = execArgs
+ 		} else {
+-			cmd = fmt.Sprintf("bazel %s", shlex.Quote(arg.JoinExecutableArgs(bazelArgs, execArgs)...))
++			cmd = fmt.Sprintf("bazel %s", quoteRemoteBazelArgs(arg.JoinExecutableArgs(bazelArgs, execArgs)))
+ 		}
+ 	}
+ 
++	if *syncBack {
++		cmd = withSourceChanges(cmd)
++	}
++
+ 	// If an API key was not set in the command line, attempt to read from config.
+ 	if apiKey == "" {
+ 		apiKey, err = login.GetAPIKey()
+@@ -1865,6 +2024,15 @@ func quoteRemoteBazelArgs(args []string) string {
+ 				continue
+ 			}
+ 		}
++		// The artifacts folder is the runner's too, so the runner expands it.
++		if strings.Contains(arg, artifactsDirVar) {
++			parts := strings.Split(arg, artifactsDirVar)
++			for i, part := range parts {
++				parts[i] = shlex.Quote(part)
++			}
++			quoted = append(quoted, strings.Join(parts, `"`+artifactsDirVar+`"`))
++			continue
++		}
+ 		quoted = append(quoted, shlex.Quote(arg))
+ 	}
+ 	return strings.Join(quoted, " ")
+-- 
+2.56.1
+

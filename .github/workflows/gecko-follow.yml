@@ -28,7 +28,7 @@ jobs:
       - name: Carry the patches
         id: follow
         run: |
-          nix develop --command bazel run --config=local //xtask -- gecko follow --work "$RUNNER_TEMP/gecko" > "$RUNNER_TEMP/unresolved"
+          nix develop .#bazel --command bazel run --config=local //xtask -- gecko follow --work "$RUNNER_TEMP/gecko" > "$RUNNER_TEMP/unresolved"
           if git diff --quiet -- engine/gecko/upstream.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0

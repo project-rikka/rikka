@@ -57,10 +57,10 @@ USB メモリは UEFI で起動するコンピューターでのみ起動しま�
 ## インストールせずに試す
 
 リポジトリのチェックアウトから、USB メモリと同じ見た目のインストーラーを、
-何も書き込まない架空のマシンで動かせます。1 行目は、プロジェクトのビルドサーバーではなく
-このコンピューターでビルドするための設定です。
+何も書き込まない架空のマシンで動かせます。次のコマンドは、プロジェクトのビルドサーバーではなく
+このコンピューターでビルドします。
 
 ```sh
 echo 'common --config=local' >> user.bazelrc
-nix develop --command bazel run //xtask -- installer
+nix develop .#bazel --command bazel run //xtask -- installer
 ```

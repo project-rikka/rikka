@@ -1,0 +1,37 @@
+From 7fb0bc919fa279aba64b5c2c1e82819e0df90ced Mon Sep 17 00:00:00 2001
+From: Rikka <rikka@localhost>
+Date: Fri, 11 Dec 2026 17:25:07 +0900
+Subject: [PATCH 4/5] remotebazel: run fetched executables under a wrapper
+
+---
+ cli/remotebazel/remotebazel.go | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/cli/remotebazel/remotebazel.go b/cli/remotebazel/remotebazel.go
+index 2ab8254..0a76055 100644
+--- a/cli/remotebazel/remotebazel.go
++++ b/cli/remotebazel/remotebazel.go
+@@ -114,6 +114,7 @@ var (
+ 	outputDir             = RemoteFlagset.String("output_dir", BuildBuddyArtifactDir, "The directory fetched outputs are written to, relative to the workspace root unless absolute.")
+ 	outputsManifest       = RemoteFlagset.String("outputs_manifest", "", "If set, write a JSON manifest of the fetched top-level outputs of each target to this path.")
+ 	syncBack              = RemoteFlagset.Bool("sync_back", false, "Whether to apply the changes the remote command makes to the repository's files to the local workspace, as `git apply --3way` would.")
++	localRunUnder         = RemoteFlagset.String("local_run_under", "", "For `run` commands whose target runs locally, a program to run it under: it receives the downloaded executable and its arguments, as with Bazel's --run_under.")
+ 	fetchArtifacts        = RemoteFlagset.Bool("fetch_artifacts", false, "Whether to download the files the remote command writes to $BUILDBUDDY_ARTIFACTS_DIRECTORY into the `artifacts` folder of --output_dir. Bazel arguments may name $BUILDBUDDY_ARTIFACTS_DIRECTORY, which the runner expands.")
+ )
+ 
+@@ -1548,7 +1549,11 @@ func Run(ctx context.Context, opts RunOpts, repoConfig *RepoConfig) (int, error)
+ 				// Pass through extra arguments (-- --foo=bar) from the command line.
+ 				execArgs = append(execArgs, opts.ExecArgs...)
+ 				log.Printf("Running downloaded executable %q locally (working directory %q)", absBinPath, runfilesWorkDir)
+-				cmd := exec.CommandContext(ctx, absBinPath, execArgs...)
++				program, programArgs := absBinPath, execArgs
++				if *localRunUnder != "" {
++					program, programArgs = *localRunUnder, append([]string{absBinPath}, execArgs...)
++				}
++				cmd := exec.CommandContext(ctx, program, programArgs...)
+ 				cmd.Dir = runfilesWorkDir
+ 				cmd.Env = envForLocalRun(os.Environ(), runfilesDir, opts.AbsLocalWorkspaceDir, opts.AbsLocalWorkingDirectory)
+ 				cmd.Stdout = os.Stdout
+-- 
+2.56.1
+

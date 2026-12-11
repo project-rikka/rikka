@@ -10,7 +10,6 @@ nix = use_extension("//bazel/nix:extension.bzl", "nix")
 use_repo(
     nix,
     "nix",
-    "nix_analyzer",
     "nix_core",
     "nix_cross",
     "nix_gecko",
