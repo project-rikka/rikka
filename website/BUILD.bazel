@@ -13,6 +13,7 @@ THEMES = "//crates/graphics/rikka-theme:themes/"
 
 SITES = {
     "home": [
+        "//:nix/dist/release.json",
         THEMES + "ayu-dark.toml",
         THEMES + "gruvbox-light.toml",
         THEMES + "nord.toml",
@@ -26,6 +27,7 @@ SITES = {
         "//sdk/examples/python:counter.py",
     ],
     "docs": [
+        "//:nix/dist/release.json",
         THEMES + "rikka.toml",
         THEMES + "rikka-light.toml",
     ],

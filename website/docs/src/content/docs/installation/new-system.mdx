@@ -4,6 +4,7 @@ description: Write the RikkaOS image to a USB drive, start from it and install w
 ---
 
 import { Steps } from "@astrojs/starlight/components";
+import LiveFile from "../../../components/LiveFile.astro";
 
 RikkaOS is NixOS with Rikka, installed from its own USB image. The installer
 partitions your disk, writes `/etc/nixos` and installs everything in one go. If
@@ -12,9 +13,9 @@ NixOS is already installed on the machine,
 
 <Steps>
 
-1. Download `rikkaos-<version>-x86_64.iso` and its `.sha256` from the
-   [latest release](https://github.com/project-rikka/rikka/releases/latest), and
-   check it:
+1. Download the latest image, <LiveFile file="image" />, and its checksum,
+
+   <LiveFile file="checksum" />, into one folder and check the image:
 
    ```sh
    sha256sum --check rikkaos-*-x86_64.iso.sha256

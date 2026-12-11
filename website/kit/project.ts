@@ -11,7 +11,6 @@ export const project = {
     "Wayland compositor and desktop on NixOS, built for clean UI and usability.",
   repository: "https://github.com/project-rikka/rikka",
   discord: "https://discord.gg/m39vzmyg5J",
-  download: "https://github.com/project-rikka/rikka/releases/latest",
   docs: `${sites.docs}/`,
   newSystem: `${sites.docs}/installation/new-system/`,
   existingNixos: `${sites.docs}/installation/existing-nixos/`,

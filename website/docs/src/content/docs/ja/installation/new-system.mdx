@@ -4,6 +4,7 @@ description: RikkaOS のイメージを USB メモリに書き込み、そこか
 ---
 
 import { Steps } from "@astrojs/starlight/components";
+import LiveFile from "../../../../components/LiveFile.astro";
 
 RikkaOS は Rikka を組み込んだ NixOS で、専用の USB イメージからインストールします。
 インストーラーは、ディスクのパーティション分割、`/etc/nixos` の生成、インストールを
@@ -12,8 +13,10 @@ RikkaOS は Rikka を組み込んだ NixOS で、専用の USB イメージか�
 
 <Steps>
 
-1. [最新のリリース](https://github.com/project-rikka/rikka/releases/latest)から
-   `rikkaos-<バージョン>-x86_64.iso` と `.sha256` をダウンロードし、確認します。
+1. 最新のイメージ <LiveFile file="image" /> とチェックサム
+
+   <LiveFile file="checksum" />
+   を同じフォルダーにダウンロードし、イメージを確認します。
 
    ```sh
    sha256sum --check rikkaos-*-x86_64.iso.sha256

@@ -4,9 +4,12 @@ import { srcWidths } from "@kit/blocks/shots";
 import Flake from "@kit/brand/Flake.astro";
 import mascotImage from "@kit/brand/rikka.webp";
 import { mascot, project } from "@kit/project";
+import { liveRelease } from "@kit/release";
 import DiscordIcon from "@kit/icons/DiscordIcon.astro";
 import DocsIcon from "@kit/icons/DocsIcon.astro";
 import GitHubIcon from "@kit/icons/GitHubIcon.astro";
+
+const live = liveRelease();
 ---
 
 <section class="hero">
@@ -15,7 +18,7 @@ import GitHubIcon from "@kit/icons/GitHubIcon.astro";
     <h1 translate="no">{project.name}</h1>
     <p class="lead">{project.description}</p>
     <div class="setup">
-      <a class="button primary download" href={project.download}>
+      <a class="button primary download" href={live.image.url}>
         <svg
           width="18"
           height="18"
@@ -32,7 +35,8 @@ import GitHubIcon from "@kit/icons/GitHubIcon.astro";
         Download RikkaOS
       </a>
       <p class="note">
-        A USB image for x86_64 PCs that start with UEFI.
+        The v{live.version} USB image for x86_64 PCs that start with UEFI, with
+        its <a href={live.checksum.url}>SHA-256 checksum</a>.
         <a href={project.newSystem}>How to install</a>. Already on NixOS?
         <a href={project.existingNixos}>Add Rikka to your configuration</a>.
       </p>

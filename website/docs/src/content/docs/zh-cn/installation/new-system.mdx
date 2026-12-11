@@ -4,6 +4,7 @@ description: 将 RikkaOS 镜像写入 U 盘，从 U 盘启动，并使用 Rikka 
 ---
 
 import { Steps } from "@astrojs/starlight/components";
+import LiveFile from "../../../../components/LiveFile.astro";
 
 RikkaOS 是集成了 Rikka 的 NixOS，通过专用的 U 盘镜像安装。安装程序会一次完成
 磁盘分区、生成 `/etc/nixos` 和安装。如果计算机上已经装有 NixOS，请改为
@@ -11,8 +12,9 @@ RikkaOS 是集成了 Rikka 的 NixOS，通过专用的 U 盘镜像安装。安�
 
 <Steps>
 
-1. 从[最新发布](https://github.com/project-rikka/rikka/releases/latest)下载
-   `rikkaos-<版本>-x86_64.iso` 及其 `.sha256`，并校验：
+1. 将最新镜像 <LiveFile file="image" /> 及其校验和
+
+   <LiveFile file="checksum" /> 下载到同一文件夹，并校验镜像：
 
    ```sh
    sha256sum --check rikkaos-*-x86_64.iso.sha256

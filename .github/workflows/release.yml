@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: release
@@ -133,3 +134,6 @@ jobs:
           name: live
           path: ${{ runner.temp }}/release/live
       - run: nix develop --command bazel run //xtask -- release-stage publish --work "$RUNNER_TEMP/release" ${{ inputs.dry-run && '--dry-run' || '' }}
+      - name: Point the websites' downloads at the new release
+        if: ${{ !inputs.dry-run }}
+        run: gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main

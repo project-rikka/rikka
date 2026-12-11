@@ -1,0 +1,14 @@
+---
+import { liveRelease, type LiveRelease } from "@kit/release";
+
+interface Props {
+  file: keyof Omit<LiveRelease, "version">;
+}
+
+const { file } = Astro.props;
+const { name, url } = liveRelease()[file];
+---
+
+<a href={url}>
+  <code>{name}</code>
+</a>
