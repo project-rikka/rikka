@@ -2,34 +2,62 @@ use rikka_theme::Variant;
 use rikka_theme::winui::{self, AccentPalette, SystemColors};
 use rikka_types::Color;
 
+struct Expected {
+    background: &'static str,
+    surface: &'static str,
+    surface_variant: &'static str,
+    text: &'static str,
+    accent: &'static str,
+    on_accent: &'static str,
+    danger: &'static str,
+}
+
 #[test]
 fn default_accent_maps_to_published_winui_roles() {
-    for (variant, background, text, accent, on_accent, danger) in [
+    for (variant, expected) in [
         (
             Variant::Light,
-            "#f3f3f3",
-            "#1a1a1a",
-            "#0067c0",
-            "#ffffff",
-            "#c42b1c",
+            Expected {
+                background: "#f3f3f3",
+                surface: "#fbfbfb",
+                surface_variant: "#eaeaea",
+                text: "#1a1a1a",
+                accent: "#0067c0",
+                on_accent: "#ffffff",
+                danger: "#c42b1c",
+            },
         ),
         (
             Variant::Dark,
-            "#202020",
-            "#ffffff",
-            "#4cc2ff",
-            "#000000",
-            "#ff99a4",
+            Expected {
+                background: "#202020",
+                surface: "#2b2b2b",
+                surface_variant: "#2d2d2d",
+                text: "#ffffff",
+                accent: "#4cc2ff",
+                on_accent: "#000000",
+                danger: "#ff99a4",
+            },
         ),
     ] {
         let theme = winui::theme(variant, &AccentPalette::WINDOWS_DEFAULT);
         let palette = theme.palette();
         assert_eq!(theme.is_dark(), variant == Variant::Dark);
-        assert_eq!(palette.background.to_hex(), background, "{variant:?}");
-        assert_eq!(palette.text.to_hex(), text, "{variant:?}");
-        assert_eq!(palette.accent.to_hex(), accent, "{variant:?}");
-        assert_eq!(palette.on_accent.to_hex(), on_accent, "{variant:?}");
-        assert_eq!(palette.danger.to_hex(), danger, "{variant:?}");
+        for (role, actual, expected) in [
+            ("background", palette.background, expected.background),
+            ("surface", palette.surface, expected.surface),
+            (
+                "surface_variant",
+                palette.surface_variant,
+                expected.surface_variant,
+            ),
+            ("text", palette.text, expected.text),
+            ("accent", palette.accent, expected.accent),
+            ("on_accent", palette.on_accent, expected.on_accent),
+            ("danger", palette.danger, expected.danger),
+        ] {
+            assert_eq!(actual.to_hex(), expected, "{variant:?} {role}");
+        }
     }
 }
 

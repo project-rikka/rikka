@@ -36,7 +36,7 @@ pub fn theme(variant: Variant, accent: &AccentPalette) -> Theme {
     let opaque_palette = Palette {
         background,
         surface: flat(tokens.card_background_fill_default),
-        surface_variant: flat(tokens.control_alt_fill_quarternary),
+        surface_variant: flat(tokens.subtle_fill_secondary),
         text,
         text_muted: muted,
         accent: fill,

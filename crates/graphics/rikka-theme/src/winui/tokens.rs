@@ -5,7 +5,7 @@ use crate::variant::Variant;
 pub(super) struct Tokens {
     pub(super) solid_background_fill_base: Color,
     pub(super) card_background_fill_default: Color,
-    pub(super) control_alt_fill_quarternary: Color,
+    pub(super) subtle_fill_secondary: Color,
     pub(super) text_fill_primary: Color,
     pub(super) text_fill_secondary: Color,
     pub(super) text_fill_tertiary: Color,
@@ -19,7 +19,7 @@ pub(super) struct Tokens {
 const LIGHT: Tokens = Tokens {
     solid_background_fill_base: argb(0xFFF3F3F3),
     card_background_fill_default: argb(0xB3FFFFFF),
-    control_alt_fill_quarternary: argb(0x18000000),
+    subtle_fill_secondary: argb(0x09000000),
     text_fill_primary: argb(0xE4000000),
     text_fill_secondary: argb(0x9E000000),
     text_fill_tertiary: argb(0x72000000),
@@ -33,7 +33,7 @@ const LIGHT: Tokens = Tokens {
 const DARK: Tokens = Tokens {
     solid_background_fill_base: argb(0xFF202020),
     card_background_fill_default: argb(0x0DFFFFFF),
-    control_alt_fill_quarternary: argb(0x12FFFFFF),
+    subtle_fill_secondary: argb(0x0FFFFFFF),
     text_fill_primary: argb(0xFFFFFFFF),
     text_fill_secondary: argb(0xC5FFFFFF),
     text_fill_tertiary: argb(0x87FFFFFF),
