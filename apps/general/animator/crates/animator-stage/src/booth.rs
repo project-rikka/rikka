@@ -108,7 +108,10 @@ impl Studio {
             Moment {
                 camera: &camera,
                 time: 0.0,
+                playing: false,
                 players: &players,
+                holders: &|_| None,
+                light: None,
             },
             &mut self.gpus,
         );

@@ -12,4 +12,5 @@ pub(super) struct TextureEntry {
     pub(super) components: vk::ComponentMapping,
     pub(super) shared_by: Option<[u32; 2]>,
     pub(super) arrival: u64,
+    pub(super) content: u64,
 }

@@ -1,3 +1,4 @@
+use rikka_model_core::Bounds;
 use rikka_model_core::glam::Vec3;
 
 const GRAZING: f32 = 1e-6;
@@ -42,5 +43,38 @@ impl Ray {
     #[must_use]
     pub fn at(&self, along: f32) -> Vec3 {
         self.origin + self.direction * along
+    }
+
+    #[must_use]
+    pub fn meets(&self, bounds: &Bounds) -> Option<f32> {
+        let mut near = 0.0_f32;
+        let mut far = f32::INFINITY;
+        for axis in 0..3 {
+            let (origin, direction) = (self.origin[axis], self.direction[axis]);
+            let (low, high) = (bounds.min[axis], bounds.max[axis]);
+            if direction.abs() <= f32::EPSILON {
+                if origin < low || origin > high {
+                    return None;
+                }
+                continue;
+            }
+            let (one, two) = ((low - origin) / direction, (high - origin) / direction);
+            near = near.max(one.min(two));
+            far = far.min(one.max(two));
+            if near > far {
+                return None;
+            }
+        }
+        Some(near)
+    }
+
+    #[must_use]
+    pub fn onto_level(&self, height: f32) -> Option<f32> {
+        let rise = self.direction.y;
+        if rise.abs() <= f32::EPSILON {
+            return None;
+        }
+        let along = (height - self.origin.y) / rise;
+        (along > 0.0).then_some(along)
     }
 }

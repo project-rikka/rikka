@@ -73,6 +73,24 @@ parent = "外部親"
 root = "ルート"
 follow = "ボーン追従"
 
+[animator.cut]
+track = "カメラ切替"
+
+[animator.wardrobe]
+outfit = "衣装"
+
+[animator.wardrobe.slot]
+top = "トップス"
+bottom = "ボトムス"
+inner_top = "インナー上"
+inner_bottom = "インナー下"
+gloves = "手袋"
+legwear = "靴下・タイツ"
+shoes = "靴"
+accessories = "アクセサリー"
+body = "体"
+other = "その他"
+
 [animator.sound.setting]
 volume = "音量 (dB)"
 pan = "パン"
@@ -90,6 +108,7 @@ yaw = "回転 Y (°)"
 roll = "回転 Z (°)"
 scale = "拡大率"
 visible = "表示"
+fov = "視野角 (°)"
 
 [animator.liquid.setting]
 rate = "流量 (L/s)"
@@ -100,3 +119,22 @@ speed = "速さ (m/s)"
 arc = "弧の高さ (m)"
 width = "太さ (m)"
 spread = "広がり (°)"
+
+[animator.screen.source]
+off = "オフ"
+camera = "カメラ"
+video = "動画"
+image = "画像"
+mirror = "鏡"
+
+[animator.screen.fit]
+fill = "全体を埋める"
+fit = "全体を収める"
+stretch = "引き伸ばす"
+
+[animator.screen.pick]
+camera = "カメラ"
+no_cameras = "カメラアイテムがまだありません"
+video = "動画…"
+image = "画像…"
+mirror = "鏡"

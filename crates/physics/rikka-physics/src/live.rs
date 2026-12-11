@@ -8,7 +8,7 @@ use rikka_physics_tailor::{ClothAsset, Style};
 use rikka_renderer_3d::Frame;
 
 use crate::cloth_figures::ClothFigures;
-use crate::draping;
+use crate::draping::{self, DrapedVertex};
 use crate::error::Result;
 use crate::live_inputs::LivePose;
 use crate::ticker::{MOST_TICKS, Ticks};
@@ -117,6 +117,13 @@ impl LiveCloth {
             return Vec::new();
         };
         draping::to_frame(frame, &drapes)
+    }
+
+    pub fn read_drapes(&self, figure: usize) -> Result<Vec<(NodeId, Vec<DrapedVertex>)>> {
+        let Some(id) = self.figures.id(figure) else {
+            return Ok(Vec::new());
+        };
+        draping::read(&self.compute, &self.cloth.drapes(id)?)
     }
 
     pub fn positions(&self, figures: &[usize]) -> Result<Vec<Option<Vec<Vec3>>>> {

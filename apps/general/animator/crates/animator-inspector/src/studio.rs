@@ -7,12 +7,15 @@ use animator_transport::Transport;
 use animator_wind::{WindMotion, WindSetting};
 
 use crate::controls::Controls;
+use crate::garment_editing::GarmentEditing;
 use crate::outside_editing::OutsideEditing;
-use crate::prop_editing::PropEditing;
+use crate::prop_editing::{CutEditing, PropEditing};
+use crate::screen_editing::{ScreenEditing, SurfacePicking};
 use crate::traits::{
     CardFocus, ClothEditing, CurveEditing, EmitterNaming, EmitterShaping, HoldEditing,
     LiquidSettings, MorphEditing, PoseEditing, PourTiming,
 };
+use crate::wardrobe_editing::WardrobeEditing;
 
 pub trait StudioCore {
     fn cast(&self) -> &Cast;
@@ -54,6 +57,7 @@ pub trait Studio:
     + CardFocus
     + ClothEditing
     + CurveEditing
+    + CutEditing
     + EmitterNaming
     + EmitterShaping
     + HoldEditing
@@ -63,6 +67,10 @@ pub trait Studio:
     + PoseEditing
     + PourTiming
     + PropEditing
+    + ScreenEditing
+    + SurfacePicking
+    + WardrobeEditing
+    + GarmentEditing
 {
 }
 
@@ -72,6 +80,7 @@ impl<T> Studio for T where
         + CardFocus
         + ClothEditing
         + CurveEditing
+        + CutEditing
         + EmitterNaming
         + EmitterShaping
         + HoldEditing
@@ -81,6 +90,10 @@ impl<T> Studio for T where
         + PoseEditing
         + PourTiming
         + PropEditing
+        + ScreenEditing
+        + SurfacePicking
+        + WardrobeEditing
+        + GarmentEditing
 {
 }
 

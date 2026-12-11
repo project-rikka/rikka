@@ -25,6 +25,7 @@ pub struct ModelDrawing<'a> {
     restyle: Option<&'a Restyle>,
     light_channels: u32,
     selected: &'a [MaterialId],
+    hidden: &'a [MaterialId],
 }
 
 impl<'a> ModelDrawing<'a> {
@@ -64,6 +65,11 @@ impl<'a> ModelDrawing<'a> {
         self
     }
 
+    pub fn hidden(mut self, materials: &'a [MaterialId]) -> Self {
+        self.hidden = materials;
+        self
+    }
+
     pub fn draw_into(self, frame: &mut Frame) {
         let Self {
             gpu,
@@ -75,6 +81,7 @@ impl<'a> ModelDrawing<'a> {
             restyle,
             light_channels,
             selected,
+            hidden,
         } = self;
         for (index, node) in gpu.model().nodes.iter().enumerate() {
             let Some(mesh) = node.mesh else {
@@ -102,6 +109,12 @@ impl<'a> ModelDrawing<'a> {
                 .map(|(wetness, first)| wetness.with_first_vertex(first));
 
             for (submesh, described) in gpu.model().mesh(mesh).submeshes.iter().enumerate() {
+                if described
+                    .material
+                    .is_some_and(|material| hidden.contains(&material))
+                {
+                    continue;
+                }
                 let outline = gpu.outline(described.material);
                 let material = restyle
                     .and_then(|restyle| restyle.material(described.material))
@@ -164,6 +177,7 @@ impl GpuModel {
             restyle: None,
             light_channels: DEFAULT_LIGHT_CHANNELS,
             selected: &[],
+            hidden: &[],
         }
     }
 

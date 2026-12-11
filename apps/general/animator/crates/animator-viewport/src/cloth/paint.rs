@@ -63,7 +63,9 @@ pub(crate) fn paint(ctx: &mut PaintCtx<'_>, shown: &ClothOverlay<'_>, frame: Rec
         .unwrap_or_default();
     ctx.clipped(frame, |ctx| {
         for (_, index, at) in nearest.values() {
-            let key = surface.keys()[*index];
+            let Some(key) = surface.key(*index) else {
+                continue;
+            };
             let paint = shown.cloth_settings.paint_at(key);
             if chosen.is_some_and(|piece| piece.contains(key)) {
                 ctx.draw_quad(disc(*at, CHOSEN_DOT / 2.0).fill(CHOSEN));

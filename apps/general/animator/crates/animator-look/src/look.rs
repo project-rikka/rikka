@@ -100,7 +100,7 @@ impl Look {
         )
     }
 
-    fn graph_mut(&mut self, graph: &GraphRef) -> Result<&mut Arc<Graph>, Error> {
+    pub(crate) fn graph_mut(&mut self, graph: &GraphRef) -> Result<&mut Arc<Graph>, Error> {
         match graph {
             GraphRef::World => Ok(&mut self.world),
             GraphRef::Composite => Ok(&mut self.composite),

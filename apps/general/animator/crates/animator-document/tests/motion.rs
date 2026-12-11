@@ -2,7 +2,7 @@ use animator_document::{Error, Motion, PropRecord};
 use animator_fluid::{Emitter, EmitterId, EmitterKey, Preset, Shape};
 use animator_look::{GraphRef, Look, SocketKey, shared_library};
 use animator_motion::{MorphKey, Take};
-use animator_prop::{Anchor, PropKey, PropMotion, PropSetting};
+use animator_prop::{Anchor, Holder, PropKey, PropMotion, PropSetting};
 use animator_wind::{WindKey, WindMotion};
 use rikka_mmd::{VmdCameraFrame, VmdCameraInterpolation, VmdCurve};
 use rikka_model_core::glam::Vec3;
@@ -111,10 +111,10 @@ fn every_kind_round_trips() {
     let accessory = PropRecord {
         motion: {
             let mut motion = PropMotion::default();
-            motion.anchor = Some(Anchor {
+            motion.anchor = Some(Holder::Figure(Anchor {
                 figure: "Miku".into(),
                 bone: "Head".into(),
-            });
+            }));
             motion
         },
         take: match figure() {
@@ -129,7 +129,7 @@ fn every_kind_round_trips() {
         ("wind", Motion::Wind(Box::new(wind))),
         ("fluid", Motion::Fluid(Box::new(emitter))),
         ("stage", Motion::Stage(Box::new(stage))),
-        ("accessory", Motion::Accessory(Box::new(accessory))),
+        ("item", Motion::Item(Box::new(accessory))),
     ];
     for (kind, motion) in kinds {
         let text = json(&motion);

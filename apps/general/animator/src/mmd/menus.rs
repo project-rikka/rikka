@@ -1,5 +1,6 @@
 use animator_body::Panel;
 use animator_cast::Mode;
+use animator_inspector::PropEditing;
 use animator_library_browser::Shelving;
 use rikka_app::prelude::*;
 
@@ -117,6 +118,7 @@ pub(crate) fn menus(animator: &Animator) -> MenuBar {
             tr!("animator.mmd.menu.view"),
             [
                 entry(Command::OutputSize, tr!("animator.mmd.command.output_size")),
+                crate::caption::reference_menu(animator),
                 menu_separator(),
                 act(MmdAction::Grid, tr!("animator.mmd.command.axes"))
                     .selected(animator.grid_shown()),
@@ -133,6 +135,8 @@ pub(crate) fn menus(animator: &Animator) -> MenuBar {
                 menu_separator(),
                 entry(Command::FrameEveryone, tr!("animator.command.frame_all")),
                 entry(Command::RestView, tr!("animator.command.rest_view")),
+                entry(Command::LookThrough, tr!("animator.command.look_through"))
+                    .selected(animator.looking_through().is_some()),
             ],
         )
         .menu(
@@ -143,6 +147,10 @@ pub(crate) fn menus(animator: &Animator) -> MenuBar {
                     tr!("animator.mmd.command.add_accessory"),
                 ),
                 entry(Command::AddStage, tr!("animator.mmd.command.add_stage")),
+                entry(Command::AddBoard, tr!("animator.mmd.command.add_board")),
+                crate::caption::screen_menu(animator, tr!("animator.mmd.command.add_screen")),
+                entry(Command::AddMirror, tr!("animator.mmd.command.add_mirror")),
+                entry(Command::AddCamera, tr!("animator.mmd.command.add_camera")),
             ],
         )
         .menu(
@@ -235,6 +243,10 @@ pub(crate) fn menus(animator: &Animator) -> MenuBar {
                 menu_separator(),
                 entry(Command::AddLiquid, tr!("animator.command.add_liquid")),
                 entry(Command::AddTrack, tr!("animator.command.add_track")),
+                entry(
+                    Command::AddBackdropSound,
+                    tr!("animator.command.add_backdrop_sound"),
+                ),
                 entry(Command::SaveCloth, tr!("animator.command.save_cloth")),
                 menu_separator(),
                 entry(

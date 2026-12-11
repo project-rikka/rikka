@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use animator_cloth::FigurePhysics;
+use animator_document::ReferenceVideo;
 use animator_edit::{Change, Undoable};
 use animator_sound::Arrangement;
 use rikka_physics_tailor::ClothSettings;
@@ -39,6 +40,7 @@ pub(crate) enum Edit {
     Cloth(Pair<Arc<ClothSettings>>),
     Physics(Pair<FigurePhysics>),
     Sound(Pair<Arc<Arrangement>>),
+    Reference(Pair<Option<ReferenceVideo>>),
 }
 
 impl Edit {
@@ -46,6 +48,7 @@ impl Edit {
         match (held, next) {
             (Self::Replaced(held), Self::Replaced(next)) => held.after = next.after,
             (Self::Sound(held), Self::Sound(next)) => held.after = next.after,
+            (Self::Reference(held), Self::Reference(next)) => held.after = next.after,
             _ => {}
         }
     }
@@ -59,6 +62,7 @@ impl Undoable for Edit {
             Self::Cloth(pair) => pair.is_empty(),
             Self::Physics(pair) => pair.is_empty(),
             Self::Sound(pair) => pair.is_empty(),
+            Self::Reference(pair) => pair.is_empty(),
         }
     }
 }

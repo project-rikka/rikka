@@ -1,12 +1,14 @@
 use animator_cast::Subject;
 use animator_edit::KeyKind;
 use animator_inspector::{ClothEditing, Pane};
+use animator_look::world::LightPlacement;
 use animator_look::{Look, LookEdit, Name, Target};
 use animator_shader::{Merge, SharedShaders, Workbench};
 use animator_shader_editor::{
     AssetFilter, KeyState, LookValues, MaterialGraphs, ShaderCompiling, ShaderEditing,
     ShaderEditor, SlotFigure, SlotMaterial,
 };
+use animator_ui::ScreenPick;
 use rikka_app::prelude::*;
 use rikka_dialog::{Chooser, ChooserResponse, Filter};
 use rikka_model::Model;
@@ -18,14 +20,14 @@ use crate::animator::{Animator, DockTab};
 const LOOKUPS: [&str; 2] = ["*.cube", "*.3dl"];
 
 impl Animator {
-    fn frame_curve(&self) -> (u32, rikka_model::mmd::VmdCurve) {
+    pub(super) fn frame_curve(&self) -> (u32, rikka_model::mmd::VmdCurve) {
         (
             self.transport.frame(),
             self.fresh_curves().value(KeyKind::Look),
         )
     }
 
-    fn look_failed(&mut self, error: animator_look::Error) {
+    pub(super) fn look_failed(&mut self, error: animator_look::Error) {
         self.notice = Some(Label::from(error.to_string()));
     }
 
@@ -94,6 +96,10 @@ impl ShaderEditing for Animator {
             self.show_dock(DockTab::Nodes);
         }
     }
+
+    fn fresh_light(&self) -> LightPlacement {
+        self.fresh_light_placement()
+    }
 }
 
 impl MaterialGraphs for Animator {
@@ -105,7 +111,7 @@ impl MaterialGraphs for Animator {
                     figure.material_class(index)
                 }))
             }
-            subject @ (Subject::Stage | Subject::Accessory(_)) => {
+            subject @ (Subject::Stage | Subject::Item(_)) => {
                 let prop = &self.cast.prop(subject)?.prop;
                 Some(slot_figure(&prop.name, &prop.model, |index| {
                     prop.material_class(index)
@@ -138,6 +144,14 @@ impl MaterialGraphs for Animator {
         {
             self.stage.lock().highlight_prop(id, materials);
         }
+    }
+
+    fn camera_names(&self) -> Vec<String> {
+        Animator::camera_names(self)
+    }
+
+    fn show_on_surface(&mut self, figure: Name, materials: Vec<u32>, pick: ScreenPick) {
+        Animator::show_on_surface(self, figure, materials, pick);
     }
 }
 
@@ -176,6 +190,10 @@ impl LookValues for Animator {
     }
 
     fn set_value(&mut self, target: Target, value: Option<SocketValue>, merge: Option<Merge>) {
+        if let Some((node, sockets)) = self.anchoring(&target, value.as_ref()) {
+            self.set_world_sockets(node, &sockets);
+            return;
+        }
         let (frame, curve) = self.frame_curve();
         let changed = self.change_look(merge, |look, library| {
             let value = match value {

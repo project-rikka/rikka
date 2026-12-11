@@ -6,6 +6,7 @@ mod dressing;
 mod error;
 mod floor;
 mod fluid;
+mod garments;
 mod holding;
 mod lens;
 mod listening;
@@ -14,13 +15,16 @@ mod marks;
 mod pacer;
 mod pending;
 mod physics;
+mod picking;
 mod pour;
 mod props;
 mod recorder;
+mod reference;
 mod render;
 mod scene;
 mod speaker;
 mod unkeyed;
+mod videos;
 mod wind;
 
 use std::sync::Arc;
@@ -28,7 +32,8 @@ use std::time::Instant;
 
 use animator_body::MorphWeights;
 use animator_cast::{
-    Figure, FigureId, LiquidCache, PropId, SharedClock, Shot, TakePlayback, frame_of, with_clock,
+    CameraView, Figure, FigureId, LiquidCache, PropId, SharedClock, Shot, TakePlayback, frame_of,
+    with_clock,
 };
 use animator_cloth::FigurePhysics;
 use animator_look::Look;
@@ -53,21 +58,26 @@ pub use cloth::PaintSurface;
 pub use dressing::{Dressing, is_color_lookup};
 pub use error::StageError;
 pub use fluid::{Aiming, Joint, Liquids, Placed, Placing};
+pub use garments::{SettleOrder, Settled, Start};
 use holding::Pinches;
 pub use holding::{ClothSnapshot, Spot};
 pub use lens::{Lens, project};
 pub use listening::Hearing;
-pub use marks::{EmitterMark, EmitterMarks};
+pub use marks::{EmitterMark, EmitterMarks, LightDraft, LightMark, LightMarks};
 pub use pending::{Local, Nudge, Pending, PendingPose, Posture, Space, nudged};
+use picking::Pick;
+pub use picking::{PickFilter, PickReply, PickSubject, PropTargets, SurfaceHit, SurfacePoint};
 use pour::CastMember;
 pub use pour::{bake, frame_at_step};
-pub use props::PropFrame;
+pub use props::{CameraItem, CameraMarks, PropFrame};
 pub use recorder::Recorder;
+pub use reference::{ReferenceOverlay, Traced};
 pub use render::Render;
 pub use rikka_physics::ProgressCallback as Notify;
 use scene::Scene;
 pub use speaker::SpeakerFrame;
 pub use unkeyed::{Drafts, Unkeyed};
+pub use videos::{VideoWake, Videos};
 pub use wind::{Blowing, Vane};
 
 pub type SharedStage = Arc<Mutex<Stage>>;
@@ -80,6 +90,7 @@ struct Outputs {
     projection: Option<Projection>,
     aiming: Option<Aiming>,
     emitters: Option<Arc<EmitterMarks>>,
+    lights: Option<Arc<LightMarks>>,
     vane: Option<Vane>,
     paint_surface: Option<Arc<PaintSurface>>,
     cloth_snapshot: Option<Arc<ClothSnapshot>>,
@@ -91,9 +102,12 @@ struct Outputs {
     bounds: FxHashMap<FigureId, Bounds>,
     prop_bounds: Vec<Bounds>,
     prop_frame: Option<PropFrame>,
+    camera_marks: Option<Arc<CameraMarks>>,
+    view_projection: Option<Mat4>,
     mount: Option<Mat4>,
     speaker_frames: Vec<SpeakerFrame>,
     progress: Option<Progress>,
+    settling: Vec<PropId>,
 }
 
 pub(crate) struct Input {
@@ -107,6 +121,8 @@ pub(crate) struct Input {
     captures: Vec<Capture>,
     resourced: Option<Option<u32>>,
     wants_snapshot: bool,
+    settles: Vec<SettleOrder>,
+    picks: Vec<Pick>,
 }
 
 pub(crate) struct Published {
@@ -114,6 +130,7 @@ pub(crate) struct Published {
     errors: Vec<StageError>,
     drew: bool,
     uploads: Uploads,
+    settled: Vec<Settled>,
 }
 
 pub struct Stage {
@@ -134,6 +151,9 @@ pub struct Stage {
     watchers: Watchers,
     uploads: Option<Uploads>,
     holding: Option<locator::Holding>,
+    settles: Vec<SettleOrder>,
+    settled: Vec<Settled>,
+    picks: Vec<Pick>,
 }
 
 impl Stage {
@@ -156,7 +176,23 @@ impl Stage {
             watchers: Watchers::new(),
             uploads: None,
             holding: None,
+            settles: Vec::new(),
+            settled: Vec::new(),
+            picks: Vec::new(),
         }
+    }
+
+    pub fn settle(&mut self, order: SettleOrder) {
+        self.settles.push(order);
+        self.touch();
+    }
+
+    pub fn take_settled(&mut self) -> Vec<Settled> {
+        std::mem::take(&mut self.settled)
+    }
+
+    pub fn is_settling(&self, item: PropId) -> bool {
+        self.outputs.settling.contains(&item) || self.settles.iter().any(|order| order.item == item)
     }
 
     fn change(&mut self) -> &mut Scene {
@@ -192,6 +228,7 @@ impl Stage {
             skeleton: Arc::clone(&figure.skeleton),
             body: figure.body.clone(),
             faces: Arc::clone(&figure.faces),
+            wardrobe: Arc::clone(&figure.wardrobe),
             head: figure.head,
             playback: None,
             rig: Arc::clone(&figure.rig),
@@ -297,6 +334,16 @@ impl Stage {
 
     pub fn emitter_marks(&self) -> Option<&EmitterMarks> {
         self.outputs.emitters.as_deref()
+    }
+
+    pub fn light_marks(&self) -> Option<&LightMarks> {
+        self.outputs.lights.as_deref()
+    }
+
+    pub fn draft_light(&mut self, draft: Option<LightDraft>) {
+        if self.scene.light_draft != draft {
+            self.change().light_draft = draft;
+        }
     }
 
     pub fn watchers(&self) -> &Watchers {
@@ -486,6 +533,19 @@ impl Stage {
         self.scene.shot(time, running)
     }
 
+    pub fn view_placement(&mut self) -> CameraView {
+        let through = self.camera_marks().and_then(|marks| {
+            let id = marks.through?;
+            marks.items.iter().find(|item| item.id == id)
+        });
+        if let Some(item) = through {
+            return item.view;
+        }
+        let mount = self.live_mount();
+        let shot = self.current_shot();
+        CameraView::new(shot.placement(mount), shot.fov().to_degrees())
+    }
+
     pub fn rest(&mut self) {
         *self.view_mut() = Shot::default();
     }
@@ -541,6 +601,7 @@ impl Stage {
     }
 
     fn view_mut(&mut self) -> &mut Shot {
+        self.leave_camera();
         let (time, running) = self.input_time();
         self.seat(time, running);
         &mut self.change_view().free
@@ -600,6 +661,13 @@ impl Stage {
         if self.scene.drafts.is_stale(running, frame) {
             self.change().drafts.discard_stale(running, frame);
         }
+        if self
+            .scene
+            .light_draft
+            .is_some_and(|draft| running || draft.frame != frame)
+        {
+            self.change().light_draft = None;
+        }
         Input {
             scene: self.scene.clone(),
             revision: self.revision,
@@ -611,6 +679,8 @@ impl Stage {
             captures: std::mem::take(&mut self.captures),
             resourced: self.resourced.take(),
             wants_snapshot: std::mem::take(&mut self.wants_snapshot),
+            settles: std::mem::take(&mut self.settles),
+            picks: std::mem::take(&mut self.picks),
         }
     }
 
@@ -624,10 +694,13 @@ impl Stage {
             errors,
             drew,
             uploads,
+            settled,
         } = published;
         let changed = self.outputs.revision != outputs.revision
             || self.outputs.restless != outputs.restless
+            || self.outputs.settling != outputs.settling
             || !errors.is_empty();
+        self.settled.extend(settled);
         self.outputs = outputs;
         self.uploads.get_or_insert(uploads);
         if let Some(error) = errors.into_iter().last() {
@@ -650,6 +723,8 @@ impl Stage {
             captures: Vec::new(),
             resourced: Some(Some(0)),
             wants_snapshot: false,
+            settles: Vec::new(),
+            picks: Vec::new(),
         }
     }
 }

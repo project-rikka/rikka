@@ -78,7 +78,7 @@ impl Content {
                         | DocumentKind::Fluid
                         | DocumentKind::Wind
                         | DocumentKind::Stage
-                        | DocumentKind::Accessory
+                        | DocumentKind::Item
                         | DocumentKind::Sound,
                     ) => {
                         content.unsupported = true;

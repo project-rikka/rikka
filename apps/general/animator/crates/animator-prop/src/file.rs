@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use rikka_mmd::VmdCurve;
 use serde::{Deserialize, Serialize};
 
-use crate::anchor::{Anchor, AnchorKey};
+use crate::anchor::{AnchorKey, Holder};
 use crate::error::{Error, Result};
 use crate::key::PropKey;
 use crate::motion::PropMotion;
@@ -20,14 +20,14 @@ struct KeyFile {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct AnchorFile {
     frame: u32,
-    anchor: Option<Anchor>,
+    anchor: Option<Holder>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PropFile {
     levels: BTreeMap<String, f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    anchor: Option<Anchor>,
+    anchor: Option<Holder>,
     keys: Vec<KeyFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     anchors: Vec<AnchorFile>,

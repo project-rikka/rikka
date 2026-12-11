@@ -119,6 +119,7 @@ pub enum Piece {
     Prop {
         prop: Box<PropSource>,
         figures: Vec<FigureSource>,
+        items: Vec<PropSource>,
     },
     Look {
         look: Box<LookSource>,

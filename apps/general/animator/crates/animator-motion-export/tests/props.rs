@@ -6,7 +6,9 @@ use animator_motion::CameraMotion;
 use animator_motion_export::{
     EmitterSource, FigureSource, LookSource, MotionFormat, Piece, SceneSource,
 };
-use animator_prop::{Anchor, PropKey, PropKind, PropMotion, PropSetting};
+use animator_prop::{
+    Anchor, Board, BuiltinModel, Holder, PropKey, PropKind, PropMotion, PropSetting,
+};
 use animator_wind::WindMotion;
 use rikka_model::glam::{Mat4, Vec3};
 use rikka_model::mmd::{FRAMES_PER_SECOND, VmdCameraFrame, VmdCameraInterpolation, VmdCurve};
@@ -23,10 +25,10 @@ fn worn() -> PropMotion {
     let mut motion = PropMotion::default();
     motion.levels.x = 0.1;
     motion.levels.yaw = 30.0;
-    motion.anchor = Some(Anchor {
+    motion.anchor = Some(Holder::Figure(Anchor {
         figure: "miku".into(),
         bone: WRIST.into(),
-    });
+    }));
     motion
 }
 
@@ -48,6 +50,7 @@ fn accessory_alone_bakes_its_moving_bone_into_world_space() {
     let piece = Piece::Prop {
         prop: Box::new(hat),
         figures: vec![FigureSource::of(&figure)],
+        items: Vec::new(),
     };
     let folder = tempfile::tempdir().unwrap();
     for format in [MotionFormat::Glb, MotionFormat::Fbx, MotionFormat::Bvh] {
@@ -68,6 +71,40 @@ fn accessory_alone_bakes_its_moving_bone_into_world_space() {
 }
 
 #[test]
+fn an_item_held_by_another_item_follows_its_holder() {
+    let figure = figure(true);
+    let hat = prop(HAT, PropKind::Accessory, hat_model(), worn());
+    let mut held = PropMotion::default();
+    held.levels.y = 0.25;
+    held.levels.pitch = 15.0;
+    held.anchor = Some(Holder::item(HAT, Some("crown".to_owned())));
+    let board = BuiltinModel::Board(Board::default()).model();
+    let badge = prop("Badge", PropKind::Accessory, board, held);
+    let crown =
+        hat.model.world_transforms()[hat.model.find_node("crown").expect("a crown").index()];
+    let expected_local = hat.motion.levels.transform() * crown * badge.motion.levels.transform();
+    let piece = Piece::Prop {
+        prop: Box::new(badge),
+        figures: vec![FigureSource::of(&figure)],
+        items: vec![hat],
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let reread = written(&piece, MotionFormat::Glb, folder.path(), "badge");
+    for frame in COMPARED_FRAMES {
+        let expected = bone_world(&figure, WRIST, frame) * expected_local;
+        let instance = playing(reread.clone(), frame);
+        let placed = world_of(&instance, "Badge");
+        let what = format!("badge at frame {frame}");
+        assert_near(expected.w_axis.truncate(), placed.w_axis.truncate(), &what);
+        assert_near(
+            expected.transform_vector3(Vec3::Z),
+            placed.transform_vector3(Vec3::Z),
+            &what,
+        );
+    }
+}
+
+#[test]
 fn prop_visibility_keys_reach_gltf_and_fbx() {
     let mut motion = PropMotion::default();
     for (frame, value) in [(0, 1.0), (10, 0.0)] {
@@ -82,6 +119,7 @@ fn prop_visibility_keys_reach_gltf_and_fbx() {
     let piece = Piece::Prop {
         prop: Box::new(set),
         figures: Vec::new(),
+        items: Vec::new(),
     };
     let folder = tempfile::tempdir().unwrap();
     for format in [MotionFormat::Glb, MotionFormat::Fbx] {

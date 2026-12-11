@@ -164,6 +164,38 @@ impl Preset {
     }
 }
 
+impl Style {
+    #[must_use]
+    pub fn loose() -> Style {
+        Style {
+            gravity: 1.0,
+            support: 0.0,
+            damping: Curve::flat(0.08),
+            drag: 0.6,
+            lift: 0.0,
+            compression: 0.3,
+            bend: 0.3,
+            restore: Curve::flat(0.0),
+            pull: Curve::flat(0.0),
+            max_distance: Curve::flat(f32::INFINITY),
+            backstop: None,
+            inertia: Inertia {
+                carried: 0.0,
+                carried_rise: 0.0,
+                carried_turn: 0.0,
+                depth_carried: 0.0,
+                centrifugal: 0.0,
+                speed_limit: f32::INFINITY,
+                turn_limit: f32::INFINITY,
+                smoothing: 0.0,
+            },
+            max_speed: 6.0,
+            friction: 0.6,
+            ..cloth()
+        }
+    }
+}
+
 fn cloth() -> Style {
     Style {
         gravity: 0.5,

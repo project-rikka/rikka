@@ -131,6 +131,14 @@ builtins! {
         build: letterbox,
         doc: "Masks the frame down to a wider aspect ratio with soft-edged bars.",
     },
+    FrameOverlay {
+        name: "frame_overlay",
+        title: "Frame overlay",
+        family: Stylize,
+        referred: Display,
+        build: frame_overlay,
+        doc: "Lays a picture with transparency over the whole frame, filling, fitting or stretched to its shape, like a photo frame.",
+    },
     ColorLookup {
         name: "color_lookup",
         title: "Colour lookup",

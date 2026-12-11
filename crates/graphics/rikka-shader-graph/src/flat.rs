@@ -5,7 +5,7 @@ use crate::context::{Site, Taint, code_available, code_taint, input_code, input_
 use crate::error::{At, GraphError, Problem};
 use crate::graph::{Body, Graph, NodeId, PortRef, Scope, SocketRef};
 use crate::library::{Behavior, Library, NodeSpec};
-use crate::node::{Input, NodeKind, PortDefault};
+use crate::node::{Input, NodeKind, PortDefault, PortRole};
 use crate::ops::Needs;
 use crate::types::{Constant, SocketValue, ValueType};
 
@@ -331,6 +331,7 @@ impl<'g> Flattener<'g, '_> {
                         .ports
                         .inputs
                         .iter()
+                        .filter(|port| port.role != PortRole::HostRead)
                         .map(|port| (port.name.clone(), source(&port.name)))
                         .collect();
                     self.flat.nodes.insert(
@@ -403,6 +404,11 @@ fn source(
     let node = body.node(id).expect("a flattened node exists");
     if let Some(held) = node.inputs.get(port) {
         return Source::Socket(SocketRef::new(scope.clone(), id, port), held.clone());
+    }
+    if let Some(declared) = declared.filter(|declared| declared.role == PortRole::HostWritten)
+        && let PortDefault::Value(constant) = declared.default
+    {
+        return Source::Socket(SocketRef::new(scope.clone(), id, port), constant.into());
     }
     match declared.map(|declared| declared.default) {
         Some(PortDefault::Value(constant)) => Source::Constant(constant),

@@ -76,6 +76,10 @@ impl Effect {
         single(BuiltinEffect::Letterbox, "matte", |step| step)
     }
 
+    pub(crate) fn frame_overlay() -> Self {
+        single(BuiltinEffect::FrameOverlay, "cover", |step| step)
+    }
+
     pub(crate) fn gate_weave() -> Self {
         effect(BuiltinEffect::GateWeave)
             .target("motion", target(EffectFormat::Rgba16Float, SINGLE_TEXEL))

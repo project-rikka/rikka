@@ -1,18 +1,23 @@
 mod cache;
+mod footage;
 mod serve;
 mod shared;
+mod texture;
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use self::cache::Window;
+use self::cache::{Keep, Window};
 use self::shared::Shared;
 use crate::error::Result;
 use crate::read::VideoInfo;
 use rikka_video_core::init;
 use rikka_video_core::reaper::{self, Reaped};
 use rikka_worker::Stop;
+
+pub use footage::{Footage, FrameState};
+pub use texture::{Pace, TextureFrame, VideoTexture};
 
 const SLACK: Duration = Duration::from_micros(100);
 
@@ -99,6 +104,15 @@ impl<T: Clone + Send + 'static> FrameReader<T> {
                 state.bounds = size;
                 state.fit += 1;
             }
+            changed
+        });
+    }
+
+    pub fn keep(&self, behind: usize, beyond: usize) {
+        self.shared.change(|state| {
+            let keep = Keep { behind, beyond };
+            let changed = state.keep != keep;
+            state.keep = keep;
             changed
         });
     }

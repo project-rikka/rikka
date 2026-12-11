@@ -6,7 +6,7 @@ use rikka_model::glam::Vec3;
 use rikka_ui::motion;
 
 use crate::Gesture;
-use crate::prop::{Part, Rig, Slide};
+use crate::rig::{Part, Rig, Slide};
 use crate::strokes::{AXIS_TINTS, line, polyline, ring};
 
 const IDLE: f32 = 0.7;

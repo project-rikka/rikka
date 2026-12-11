@@ -28,6 +28,7 @@ rikka_test(
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
         "//crates/model/rikka-vrm",
+        "@crates//:glam",
         "@crates//:tempfile",
     ],
 )

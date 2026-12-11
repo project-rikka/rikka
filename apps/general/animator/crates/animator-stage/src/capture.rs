@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
-use animator_cast::{Shot, time_of};
+use animator_cast::{CameraView, Shot, time_of};
 use rikka_renderer::Renderer;
-use rikka_renderer_3d::{OffscreenViewport, Three, ViewportConfig};
+use rikka_renderer_3d::{Camera, OffscreenViewport, Three, ViewportConfig};
 use rikka_types::PixelSize;
 use tokio::sync::oneshot;
 
@@ -123,6 +123,36 @@ impl Render {
         renders: usize,
     ) -> Result<f32, StageError> {
         let shown = self.pose_at(renderer, scene, time);
+        self.place_props(scene, time);
+        let camera = match self.still_camera(scene, time, view) {
+            Some(camera) => camera.camera(offscreen.aspect()),
+            None => self.shot_camera(scene, time, view, offscreen.aspect()),
+        };
+        let size = offscreen.size();
+        for _ in 0..renders {
+            let composed = self.compose(renderer, scene, camera, time, false, size);
+            renderer
+                .three()
+                .render(offscreen.viewport_mut(), &composed)?;
+        }
+        Ok(shown)
+    }
+
+    pub(super) fn still_camera(
+        &self,
+        scene: &Scene,
+        time: f32,
+        view: CaptureView,
+    ) -> Option<CameraView> {
+        match view {
+            CaptureView::CameraMotion => self.cut_camera(scene, time),
+            CaptureView::Free => self.through_camera(scene, time),
+            CaptureView::Shot(_) => None,
+        }
+        .map(|(_, view)| view)
+    }
+
+    fn shot_camera(&self, scene: &Scene, time: f32, view: CaptureView, aspect: f32) -> Camera {
         let (shot, follow) = match view {
             CaptureView::CameraMotion => (
                 scene
@@ -135,13 +165,6 @@ impl Render {
             CaptureView::Free => (scene.free, scene.follow_at(time, false)),
             CaptureView::Shot(shot) => (shot, None),
         };
-        let camera = shot.camera(offscreen.aspect(), self.mount(follow));
-        for _ in 0..renders {
-            let composed = self.compose(renderer, scene, camera, time);
-            renderer
-                .three()
-                .render(offscreen.viewport_mut(), &composed)?;
-        }
-        Ok(shown)
+        shot.camera(aspect, self.mount(follow))
     }
 }

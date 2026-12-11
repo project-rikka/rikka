@@ -11,3 +11,4 @@ __exported import rikka.material;
 __exported import rikka.stage;
 __exported import rikka.characters;
 __exported import rikka.effect;
+__exported import rikka.screen;

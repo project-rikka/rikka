@@ -4,7 +4,7 @@ use animator_stage::{Lens, Local, Nudge, Projection, Space, Stage, nudged};
 use rikka_app::prelude::*;
 use rikka_model::glam::{Quat, Vec3};
 
-use crate::prop::{Handles, Part, Rig, Slide, paint_rig};
+use crate::rig::{Handles, Part, Rig, Slide, paint_rig};
 use crate::ring_drag::RingDrag;
 
 const AXES: [MmdAxis; 3] = [MmdAxis::X, MmdAxis::Y, MmdAxis::Z];
@@ -37,8 +37,8 @@ impl Shown {
 
     fn handles(self) -> Handles {
         match self {
-            Self::Rings => Handles::Rings,
-            Self::Arrows => Handles::Arrows,
+            Self::Rings => Handles::RINGS,
+            Self::Arrows => Handles::ARROWS,
         }
     }
 }

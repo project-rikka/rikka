@@ -1,3 +1,6 @@
+use animator_look::screen::{self, SCREEN_NODE};
+use animator_look::world::{Choice, LIGHT_ANCHOR, LIGHT_KIND, LIGHT_NODE, LightAnchor, LightKind};
+use animator_screen::SourceKind;
 use rikka_renderer_3d::{Hint as SchemaHint, Literal, ParameterKind, TextureKind};
 use rikka_shader_graph::{
     Constant, Graph, Hint, Input, Library, NodeId, NodeKind, Port, PortDefault, PortRef, PortType,
@@ -178,6 +181,39 @@ pub(crate) fn socket_rows_checked(
                 state,
             }
         })
+        .collect()
+}
+
+pub(crate) fn applicable(
+    kind: &NodeKind,
+    rows: Vec<SocketRow>,
+    current: impl Fn(&SocketRow) -> Option<SocketValue>,
+) -> Vec<SocketRow> {
+    let picked = |port: &str| {
+        let row = rows
+            .iter()
+            .find(|row| row.port == port)
+            .filter(|row| !matches!(row.state, SocketState::Linked(_)))?;
+        Some(current(row)?.number()?.component(0))
+    };
+    if matches!(kind, NodeKind::Extern(id) if id == SCREEN_NODE) {
+        let source = picked(screen::SOURCE).map_or(SourceKind::Off, SourceKind::from_option);
+        return rows
+            .into_iter()
+            .filter(|row| screen::reads(source, &row.port))
+            .collect();
+    }
+    if !matches!(kind, NodeKind::Extern(id) if id == LIGHT_NODE) {
+        return rows;
+    }
+    let (Some(light), Some(anchor)) = (
+        picked(LIGHT_KIND).map(LightKind::picked),
+        picked(LIGHT_ANCHOR).map(LightAnchor::picked),
+    ) else {
+        return rows;
+    };
+    rows.into_iter()
+        .filter(|row| light.reads(anchor, &row.port))
         .collect()
 }
 

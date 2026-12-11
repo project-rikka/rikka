@@ -29,30 +29,41 @@ pub(crate) fn cascade_splits(near: f32, far: f32, lambda: f32) -> [f32; CASCADES
 
 struct Frustum {
     position: Vec3,
-    forward: Vec3,
-    tan_x: f32,
-    tan_y: f32,
+    axis: Vec3,
+    axis_length_squared: f32,
+    spread: f32,
+    skew: f32,
 }
 
 impl Frustum {
     fn from_camera(camera: &Camera) -> Self {
-        let projection = camera.projection.to_cols_array_2d();
+        let projection = camera.projection;
+        let guarded = |value: f32| value.signum() * value.abs().max(1e-6);
+        let scale = Vec2::new(guarded(projection.x_axis.x), guarded(projection.y_axis.y));
+        let shift = Vec2::new(projection.z_axis.x, projection.z_axis.y) / scale;
+        let half = scale.abs().recip();
         let inverse_view = camera.view.inverse();
+        let forward = -inverse_view.z_axis.truncate();
         Self {
             position: inverse_view.w_axis.truncate(),
-            forward: -inverse_view.z_axis.truncate(),
-            tan_x: 1.0 / projection[0][0].abs().max(1e-6),
-            tan_y: 1.0 / projection[1][1].abs().max(1e-6),
+            axis: forward
+                + inverse_view.x_axis.truncate() * shift.x
+                + inverse_view.y_axis.truncate() * shift.y,
+            axis_length_squared: 1.0 + shift.length_squared(),
+            spread: half.length_squared(),
+            skew: shift.abs().dot(half),
         }
     }
 
     fn bounding_sphere(&self, near: f32, far: f32) -> (Vec3, f32) {
-        let spread = self.tan_x * self.tan_x + self.tan_y * self.tan_y;
-        let along = ((far + near) * (1.0 + spread) * 0.5).min(far);
-        let radius = ((far - along).powi(2) + far * far * spread)
-            .max((along - near).powi(2) + near * near * spread)
-            .sqrt();
-        (self.position + self.forward * along, radius.max(1e-3))
+        let (spread, length) = (self.spread, self.axis_length_squared);
+        let along = ((far + near) * (1.0 + spread / length) * 0.5).min(far);
+        let reach = |depth: f32| {
+            let gap = (depth - along).abs();
+            gap * gap * length + depth * depth * spread + 2.0 * gap * depth * self.skew
+        };
+        let radius = reach(far).max(reach(near)).sqrt();
+        (self.position + self.axis * along, radius.max(1e-3))
     }
 }
 

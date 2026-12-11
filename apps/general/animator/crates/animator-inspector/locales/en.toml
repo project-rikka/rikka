@@ -136,6 +136,32 @@ front = "Front"
 [animator.placement]
 world = "Nothing (world)"
 bone = "Bone"
+item = "Item: {name}"
+whole_item = "Whole item"
+name = "Name"
+
+[animator.board]
+width = "Width (m)"
+height = "Height (m)"
+
+[animator.camera_item]
+look_through = "Look through this camera"
+
+[animator.device]
+screen = "Screen surface"
+choose_screen = "Choose on model…"
+own_camera = "Its own camera ({camera})"
+lens = "Camera lens"
+add_camera = "Add camera at…"
+use_screen = "Show something on this material"
+use_lens = "Put a camera on this material"
+hold = "Hold"
+hold_in_hand = "Hold in hand"
+cancel = "Cancel"
+
+[animator.cut]
+shows = "Shows"
+scene = "Scene camera"
 
 [animator.liquid]
 emitter = "Emitter"
@@ -321,3 +347,49 @@ relative = "Subject bone's relative place (calculated)"
 position = "Position"
 rotation = "Rotation"
 frame = "Register frame"
+
+[animator.wardrobe]
+title = "Wardrobe"
+keyed_tip = "Keys this at the playhead"
+resting_tip = "Shows or hides this while it has no keys"
+
+[animator.garment]
+take_off = "Take off"
+place_copy = "Place a copy (keep wearing)"
+hang_on = "Hang on"
+no_items = "No items in the scene"
+lay_on = "Lay on"
+floor = "Floor"
+drop = "Drop here"
+title = "Garment"
+copy_title = "Garment copy"
+hang_point = "Hang point"
+hang_point_auto = "Automatic"
+hang_point_set = "Chosen"
+set_hang_point = "Set…"
+automatic = "Reset"
+lay_here = "Lay on…"
+cancel = "Cancel"
+settle = "Settle"
+settling = "Settling…"
+grip = "Grip width"
+put_back = "Put back on"
+put_back_keep = "Put back on and keep this item"
+
+[animator.garment.mode]
+hang = "Hanging"
+lay = "Lying"
+drop = "Dropped"
+
+[animator.screen_row]
+title = "Screen"
+title_of = "Screen: {surface}"
+stop = "Stop showing"
+source = "Shows"
+camera = "Camera"
+file = "File"
+start_here = "Start at Playhead"
+loop = "Loop"
+speed = "Speed"
+fit = "Fit"
+brightness = "Brightness"

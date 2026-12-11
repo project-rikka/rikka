@@ -1,11 +1,16 @@
+mod cut;
+mod device;
 mod easy;
+mod garment;
 mod liquid;
 mod morphs;
 mod outside;
 mod physics;
 mod presets;
 mod prop;
+mod screen;
 mod style;
+mod wardrobe;
 mod wind;
 
 use animator_cast::{PropRole, Subject};
@@ -92,11 +97,15 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
         .and_then(PropRole::of)
         .and_then(|role| prop::prop(desk, role))
     {
+        let dressed = dressed(desk);
         return (
             "prop",
             column! {
                 placement;
                 rule();
+                if let Some(dressed) = dressed {
+                    dressed;
+                }
                 detail(desk);
             }
             .gap(Space::SNUG)
@@ -108,6 +117,7 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
         return (
             "camera",
             column! {
+                cut::cuts(desk);
                 outside::follow(desk);
                 rule();
                 detail(desk);
@@ -169,6 +179,7 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
         )
     });
     let parented = parented(desk);
+    let dressed = dressed(desk);
     (
         "detail",
         column! {
@@ -177,6 +188,9 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
             }
             if let Some(listed) = listed {
                 listed;
+            }
+            if let Some(dressed) = dressed {
+                dressed;
             }
             if let Some(parented) = parented {
                 parented;
@@ -187,6 +201,19 @@ fn layout(desk: Desk<'_>, sound: impl FnOnce() -> Option<Element>) -> (&'static 
         .fill_width()
         .any(),
     )
+}
+
+fn dressed(desk: Desk<'_>) -> Option<Element> {
+    let wardrobe = wardrobe::wardrobe(desk)?;
+    Some(motion::unfold(
+        "wardrobe",
+        column! {
+            wardrobe;
+            rule();
+        }
+        .gap(Space::SNUG)
+        .fill_width(),
+    ))
 }
 
 fn parented(desk: Desk<'_>) -> Option<Element> {

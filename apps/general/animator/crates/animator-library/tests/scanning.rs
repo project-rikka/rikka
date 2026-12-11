@@ -114,6 +114,12 @@ fn library_reads_shelves_through_aliases() {
     put(root.path(), "motion/Dances/walk.bvh", WALK);
     put(root.path(), "BackGround/hall.stl", &stl(2));
     put(root.path(), "Wave/song.wav", &wav(800));
+    put(root.path(), "Wave/clip.mp4", b"a video is no library entry");
+    put(
+        root.path(),
+        "Models/Miku/poster.webp",
+        b"a picture is no library entry",
+    );
     put(root.path(), "Camera/.hidden.vmd", &vmd(0, 0, 3, 90));
     put(root.path(), "loose.pmx", MIKU);
     put(root.path(), "Other/misc.pmx", MIKU);

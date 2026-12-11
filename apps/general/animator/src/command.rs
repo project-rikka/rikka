@@ -1,4 +1,5 @@
 use animator_inspector::ClothEditing;
+use animator_inspector::SurfacePicking;
 use animator_library_browser::Shelving;
 use animator_mmd_layout::{Shortcut, Viewpoint};
 use std::sync::LazyLock;
@@ -25,6 +26,11 @@ pub(crate) enum Command {
     Add,
     AddStage,
     AddAccessory,
+    AddCamera,
+    AddBoard,
+    AddMirror,
+    CancelPick,
+    LookThrough,
     AddLiquid,
     DuplicateLiquid,
     Close,
@@ -44,6 +50,10 @@ pub(crate) enum Command {
     FrameEveryone,
     RestView,
     OutputSize,
+    ChooseReference,
+    ShowReference,
+    StartReferenceHere,
+    ClearReference,
     ExportVideo,
     Physics(bool),
     ResetPhysics,
@@ -68,6 +78,7 @@ pub(crate) enum Command {
     SoundDock,
     SplitDock,
     AddTrack,
+    AddBackdropSound,
     SplitClips,
     Snapping,
     ResetLook(LookPart, Starter),
@@ -81,7 +92,7 @@ const SHIFT_CONTROL: Modifiers = Modifiers {
     ..Modifiers::NONE
 };
 
-const BINDINGS: [(Modifiers, Key, Command); 43] = [
+const BINDINGS: [(Modifiers, Key, Command); 45] = [
     (Modifiers::CONTROL, Key::Char('n'), Command::NewScene),
     (Modifiers::CONTROL, Key::Char('o'), Command::OpenScene),
     (Modifiers::CONTROL, Key::Char('s'), Command::SaveScene),
@@ -105,6 +116,7 @@ const BINDINGS: [(Modifiers, Key, Command); 43] = [
     (Modifiers::NONE, Key::Char('\\'), Command::ZoomToFit),
     (Modifiers::NONE, Key::Char('f'), Command::FrameEveryone),
     (SHIFT_CONTROL, Key::Char('e'), Command::ExportVideo),
+    (SHIFT_CONTROL, Key::Char('r'), Command::ShowReference),
     (Modifiers::CONTROL, Key::Char('z'), Command::Undo),
     (Modifiers::CONTROL, Key::Char('y'), Command::Redo),
     (SHIFT_CONTROL, Key::Char('z'), Command::Redo),
@@ -125,9 +137,10 @@ const BINDINGS: [(Modifiers, Key, Command); 43] = [
     (SHIFT_CONTROL, Key::Char('g'), Command::NodeDock),
     (SHIFT_CONTROL, Key::Char('u'), Command::SoundDock),
     (SHIFT_CONTROL, Key::Char('l'), Command::SwitchLayout),
+    (Modifiers::NONE, Key::Escape, Command::CancelPick),
 ];
 
-const MMD_BINDINGS: [(Modifiers, Key, Command); 45] = [
+const MMD_BINDINGS: [(Modifiers, Key, Command); 46] = [
     (Modifiers::CONTROL, Key::Char('n'), Command::NewScene),
     (Modifiers::CONTROL, Key::Char('o'), Command::OpenScene),
     (Modifiers::CONTROL, Key::Char('s'), Command::SaveScene),
@@ -257,6 +270,7 @@ const MMD_BINDINGS: [(Modifiers, Key, Command); 45] = [
     (Modifiers::CONTROL, Key::Char('l'), Command::Library),
     (Modifiers::CONTROL, Key::Char('e'), Command::SwitchMode),
     (SHIFT_CONTROL, Key::Char('l'), Command::SwitchLayout),
+    (Modifiers::NONE, Key::Escape, Command::CancelPick),
 ];
 
 fn keymap(bindings: &[(Modifiers, Key, Command)]) -> ActionMap<Command> {
@@ -336,6 +350,11 @@ impl Command {
             Self::Add => animator.add(),
             Self::AddStage => animator.choose_stage(),
             Self::AddAccessory => animator.choose_accessories(),
+            Self::AddCamera => animator.add_camera(),
+            Self::AddBoard => animator.add_board(),
+            Self::AddMirror => animator.add_mirror(),
+            Self::CancelPick => animator.cancel_surface_pick(),
+            Self::LookThrough => animator.toggle_look_through(),
             Self::AddLiquid => animator.add_liquid(),
             Self::DuplicateLiquid => animator.duplicate_liquid(),
             Self::Close => animator.ask_to_close(),
@@ -355,6 +374,10 @@ impl Command {
             Self::FrameEveryone => animator.frame_all(),
             Self::RestView => animator.rest_view(),
             Self::OutputSize => animator.output_mut().start_sizing(),
+            Self::ChooseReference => animator.choose_reference(),
+            Self::ShowReference => animator.toggle_reference(),
+            Self::StartReferenceHere => animator.start_reference_here(),
+            Self::ClearReference => animator.clear_reference(),
             Self::ExportVideo => animator.open_export(),
             Self::Physics(on) => animator.set_physics(on),
             Self::ResetPhysics => animator.reset_physics(),
@@ -379,6 +402,7 @@ impl Command {
             Self::SoundDock => animator.toggle_sound_dock(),
             Self::SplitDock => animator.split_dock(),
             Self::AddTrack => animator.add_track(),
+            Self::AddBackdropSound => animator.add_backdrop_sound(),
             Self::SplitClips => animator.split_sound(),
             Self::Snapping => animator.toggle_snapping(),
             Self::ResetLook(part, starter) => animator.reset_look(part, starter),
@@ -406,12 +430,18 @@ impl Command {
             Self::ExportMotion => animator.can_export_motion(),
             Self::SaveCloth => animator.can_save_cloth(),
             Self::ExportVideo => animator.can_export(),
+            Self::LookThrough => animator.can_look_through(),
+            Self::CancelPick => animator.picking_surface().is_some(),
+            Self::ShowReference | Self::StartReferenceHere | Self::ClearReference => {
+                animator.reference().video().is_some()
+            }
             Self::Undo => animator.can_undo(),
             Self::Redo => animator.can_redo(),
             Self::Cut | Self::Copy => animator.can_copy(),
             Self::Duplicate => animator.can_duplicate(),
             Self::DeleteKeys => animator.can_delete(),
             Self::SplitClips => animator.can_split_sound(),
+            Self::AddBackdropSound => animator.can_add_backdrop_sound(),
             Self::Snapping => animator.dock().shows_sound(),
             Self::Paste => animator.can_paste(),
             Self::Register => animator.can_register(),
@@ -423,6 +453,9 @@ impl Command {
             Self::Add
             | Self::AddStage
             | Self::AddAccessory
+            | Self::AddCamera
+            | Self::AddBoard
+            | Self::AddMirror
             | Self::AddLiquid
             | Self::Close
             | Self::ConnectAssistants
@@ -432,6 +465,7 @@ impl Command {
             | Self::ZoomToFit
             | Self::RestView
             | Self::OutputSize
+            | Self::ChooseReference
             | Self::Physics(_)
             | Self::Liquids(_)
             | Self::StepBack

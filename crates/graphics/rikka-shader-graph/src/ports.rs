@@ -3,7 +3,9 @@ use rikka_slang::TextureKind;
 use crate::error::Problem;
 use crate::graph::{Graph, GraphKind, Scope};
 use crate::library::Library;
-use crate::node::{Hint, Input, NodeKind, Port, PortDefault, PortSpec, Ports, context, out, value};
+use crate::node::{
+    Hint, Input, NodeKind, Port, PortDefault, PortRole, PortSpec, Ports, context, out, value,
+};
 use crate::ops::POSITION;
 use crate::types::{Constant, PortType, ValueType};
 
@@ -254,6 +256,7 @@ pub(crate) fn ports(
                         ),
                         hint: port.hint,
                         many: false,
+                        role: PortRole::Shader,
                     })
                     .collect(),
                 outputs: function
@@ -281,6 +284,7 @@ pub(crate) fn ports(
                         .map_or(PortDefault::Required, PortDefault::Value),
                     hint: Hint::None,
                     many: false,
+                    role: PortRole::Shader,
                 }],
                 outputs: Vec::new(),
             }
@@ -307,6 +311,7 @@ fn out_port(name: &str, ty: ValueType) -> Port {
         default: PortDefault::Required,
         hint: Hint::None,
         many: false,
+        role: PortRole::Shader,
     }
 }
 

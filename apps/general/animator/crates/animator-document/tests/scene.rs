@@ -4,17 +4,29 @@ use std::path::{Path, PathBuf};
 
 use animator_cloth::{FigurePhysics, PhysicsMode};
 use animator_document::{
-    Collect, Error, FigureRecord, FileKind, OutputSize, PlacedProp, PropRecord, Reference, Scene,
-    SceneSettings,
+    Collect, Error, FigureRecord, FileKind, OutputSize, PlacedCamera, PlacedProp, PropRecord,
+    Reference, ReferenceVideo, Scene, SceneSettings,
 };
 use animator_fluid::{Emitter, EmitterId, FluidSettings, Gravity, Shape, Wetness};
-use animator_motion::{MorphKey, Take};
-use animator_prop::{Anchor, PropSetting};
+use animator_motion::{CameraMotion, Cut, CutKey, MorphKey, Take};
+use animator_prop::{
+    Anchor, AnchorKey, Board, BuiltinModel, Holder, PropKey, PropSetting, PropSource,
+};
 use animator_sound::{Placement, Rendering, SoundClip, Source};
+use animator_wardrobe::{Outfit, ShownKey, Slot};
 use animator_wind::WindSetting;
 use rikka_mmd::{VmdCameraFrame, VmdCameraInterpolation, VmdCurve};
+use rikka_model_core::ModelFile;
 use rikka_model_core::glam::Vec3;
 use rikka_physics_tailor::ClothSettings;
+
+fn file(path: impl Into<PathBuf>) -> PropSource {
+    PropSource::File(ModelFile::new(path))
+}
+
+fn file_of(prop: &PlacedProp) -> Option<&Path> {
+    prop.source.file().map(ModelFile::path)
+}
 
 fn settings() -> SceneSettings {
     SceneSettings {
@@ -29,6 +41,18 @@ fn settings() -> SceneSettings {
             ..FluidSettings::default()
         },
     }
+}
+
+fn outfit() -> Outfit {
+    let mut outfit = Outfit::default();
+    outfit.keys.insert(ShownKey {
+        material: "上着".to_owned(),
+        frame: 24,
+        shown: false,
+    });
+    outfit.rest("靴下", false);
+    outfit.assign("リボン", Some(Slot::Accessories));
+    outfit
 }
 
 fn scene(folder: &Path) -> Scene {
@@ -46,6 +70,7 @@ fn scene(folder: &Path) -> Scene {
             }]
             .into_iter()
             .collect(),
+            outfit: outfit(),
             ..Take::default()
         },
         cloth: ClothSettings::new(),
@@ -54,19 +79,26 @@ fn scene(folder: &Path) -> Scene {
             gravity: 0.4,
         },
     });
-    scene.camera = Some(
-        [VmdCameraFrame {
-            frame: 30,
-            distance: -4.5,
-            target: Vec3::new(0.0, 1.2, 0.0),
-            rotation: Vec3::ZERO,
-            interpolation: VmdCameraInterpolation::default(),
-            angle: 30,
-            perspective: true,
-        }]
-        .into_iter()
-        .collect(),
-    );
+    let mut camera: CameraMotion = [VmdCameraFrame {
+        frame: 30,
+        distance: -4.5,
+        target: Vec3::new(0.0, 1.2, 0.0),
+        rotation: Vec3::ZERO,
+        interpolation: VmdCameraInterpolation::default(),
+        angle: 30,
+        perspective: true,
+    }]
+    .into_iter()
+    .collect();
+    camera.cuts_mut().insert(CutKey {
+        frame: 45,
+        cut: Cut::Item("Phone camera".to_owned()),
+    });
+    camera.cuts_mut().insert(CutKey {
+        frame: 90,
+        cut: Cut::Scene,
+    });
+    scene.camera = Some(camera);
     scene
         .emitters
         .push(Emitter::new(EmitterId(0), "hose", Shape::Shower));
@@ -75,15 +107,43 @@ fn scene(folder: &Path) -> Scene {
     stage.motion.levels.set(PropSetting::Z, -2.0);
     scene.stage = Some(PlacedProp {
         name: "Hall".to_owned(),
-        model: folder.join("props/hall.pmx"),
-        member: None,
+        source: file(folder.join("props/hall.pmx")),
         record: stage,
     });
     scene.accessories.push(PlacedProp {
         name: "Fan".to_owned(),
-        model: Path::new("/elsewhere/fan.pmx").to_path_buf(),
-        member: None,
+        source: file("/elsewhere/fan.pmx"),
         record: PropRecord::default(),
+    });
+    let mut screen = PropRecord::default();
+    screen.motion.anchor = Some(Holder::Figure(Anchor {
+        figure: "Miku".to_owned(),
+        bone: "右手首".to_owned(),
+    }));
+    scene.accessories.push(PlacedProp {
+        name: "Phone screen".to_owned(),
+        source: PropSource::Builtin(BuiltinModel::Board(Board {
+            width: 0.07,
+            height: 0.15,
+        })),
+        record: screen,
+    });
+    let mut lens = PropRecord::default();
+    lens.motion.anchor = Some(Holder::item("Phone screen", Some("Board".to_owned())));
+    lens.motion.levels.set(PropSetting::Fov, 70.0);
+    lens.motion.tracks_mut().insert(PropKey {
+        setting: PropSetting::Fov,
+        frame: 60,
+        value: 20.0,
+        curve: VmdCurve::LINEAR,
+    });
+    lens.motion.anchors_mut().insert(AnchorKey {
+        frame: 80,
+        anchor: None,
+    });
+    scene.cameras.push(PlacedCamera {
+        name: "Phone camera".to_owned(),
+        record: lens,
     });
     scene.sound.set_rendering(Rendering::Headphones);
     let track = scene.sound.add_track("Voice");
@@ -104,6 +164,11 @@ fn scene(folder: &Path) -> Scene {
             })),
         )
         .expect("places");
+    scene.reference = Some(ReferenceVideo {
+        start: 1.5,
+        opacity: 0.3125,
+        ..ReferenceVideo::new(folder.join("videos/dance.mp4"))
+    });
     scene
 }
 
@@ -128,6 +193,8 @@ fn scene_round_trips_with_relative_paths() {
         text.contains("\"relative\": \"models/miku/miku.pmx\""),
         "{text}"
     );
+    assert!(text.contains("\"shape\": \"board\""), "{text}");
+    assert!(text.contains("\"item\": \"Phone camera\""), "{text}");
     assert_eq!(Scene::load(&path).expect("loads"), scene);
     let kinds: Vec<FileKind> = scene
         .references()
@@ -141,7 +208,8 @@ fn scene_round_trips_with_relative_paths() {
             FileKind::Prop,
             FileKind::Model,
             FileKind::Prop,
-            FileKind::Sound
+            FileKind::Sound,
+            FileKind::Video
         ]
     );
 }
@@ -163,14 +231,18 @@ fn moved_scene_finds_files_beside_it() {
     let moved = fs::canonicalize(&moved).expect("exists");
     assert_eq!(loaded.figures[0].model, moved.join("models/miku/miku.pmx"));
     assert_eq!(
-        loaded.stage.as_ref().map(|stage| stage.model.clone()),
-        Some(moved.join("props/hall.pmx"))
+        loaded.stage.as_ref().and_then(file_of),
+        Some(moved.join("props/hall.pmx").as_path())
     );
     let media: Vec<&Path> = loaded.sound.media().into_iter().collect();
     assert_eq!(media, [moved.join("sounds/line.flac")]);
     assert_eq!(
-        loaded.accessories[0].model,
-        Path::new("/elsewhere/fan.pmx"),
+        loaded.reference.map(|reference| reference.path),
+        Some(moved.join("videos/dance.mp4"))
+    );
+    assert_eq!(
+        file_of(&loaded.accessories[0]),
+        Some(Path::new("/elsewhere/fan.pmx")),
         "a missing file keeps its recorded path"
     );
 }
@@ -178,15 +250,25 @@ fn moved_scene_finds_files_beside_it() {
 #[test]
 fn relinking_replaces_mapped_files() {
     let mut scene = scene(Path::new("/old"));
-    let links = BTreeMap::from([(
-        PathBuf::from("/old/sounds/line.flac"),
-        PathBuf::from("/new/line.wav"),
-    )]);
+    let links = BTreeMap::from([
+        (
+            PathBuf::from("/old/sounds/line.flac"),
+            PathBuf::from("/new/line.wav"),
+        ),
+        (
+            PathBuf::from("/old/videos/dance.mp4"),
+            PathBuf::from("/new/dance.mkv"),
+        ),
+    ]);
     scene.relink(&links).expect("relinks");
     let references = scene.references().expect("lists");
     assert!(references.contains(&Reference {
         path: PathBuf::from("/new/line.wav"),
         kind: FileKind::Sound,
+    }));
+    assert!(references.contains(&Reference {
+        path: PathBuf::from("/new/dance.mkv"),
+        kind: FileKind::Video,
     }));
     assert!(
         !references
@@ -211,7 +293,7 @@ fn collecting_names_files_without_collisions() {
             )
             .expect("the clip fits");
     }
-    scene.accessories[0].model = away.join("fan/fan.pmx");
+    scene.accessories[0].source = file(away.join("fan/fan.pmx"));
     for reference in scene.references().expect("lists") {
         touch(&reference.path, &reference.path.to_string_lossy());
     }
@@ -252,6 +334,7 @@ fn collecting_names_files_without_collisions() {
         (origin.join("models/miku/miku.pmx"), "models/miku/miku.pmx"),
         (origin.join("props/hall.pmx"), "props/hall.pmx"),
         (origin.join("sounds/line.flac"), "sounds/line.flac"),
+        (origin.join("videos/dance.mp4"), "videos/dance.mp4"),
         (away.join("one/song.flac"), "sounds/song 2.flac"),
         (away.join("two/song.flac"), "sounds/song 3.flac"),
         (away.join("fan/fan.pmx"), "props/fan/fan.pmx"),
@@ -286,7 +369,7 @@ fn collecting_names_files_without_collisions() {
 
 fn local_scene(folder: &Path) -> Scene {
     let mut scene = scene(folder);
-    scene.accessories[0].model = folder.join("props/fan.pmx");
+    scene.accessories[0].source = file(folder.join("props/fan.pmx"));
     for reference in scene.references().expect("lists") {
         touch(&reference.path, "original");
     }
@@ -346,6 +429,28 @@ fn collecting_into_the_scene_folder_rewrites_the_scene() {
 }
 
 #[test]
+fn built_in_items_name_no_file_and_refuse_a_second_source() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = scene_path(folder.path());
+    scene(folder.path()).save(&path).expect("saves");
+    let text = fs::read_to_string(&path).expect("reads");
+    let doubled = text.replacen(
+        "\"builtin\": {",
+        "\"model\": \"/props/phone.pmx\", \"builtin\": {",
+        1,
+    );
+    fs::write(&path, doubled).expect("writes");
+    let refused = Scene::load(&path);
+    assert!(
+        matches!(&refused, Err(Error::PropSource(name)) if name == "Phone screen"),
+        "{refused:?}"
+    );
+    let flat = text.replacen("\"height\": 0.15", "\"height\": 0.0", 1);
+    fs::write(&path, flat).expect("writes");
+    assert!(matches!(Scene::load(&path), Err(Error::Prop(_))));
+}
+
+#[test]
 fn rejects_invalid_scene_settings() {
     let folder = tempfile::tempdir().expect("a folder");
     let path = scene_path(folder.path());
@@ -354,6 +459,7 @@ fn rejects_invalid_scene_settings() {
     let cases = [
         ("\"width\": 1080", "\"width\": 0"),
         ("\"capacity\": 500000", "\"capacity\": 1"),
+        ("\"opacity\": 0.3125", "\"opacity\": 2.0"),
     ];
     for (from, to) in cases {
         assert!(text.contains(from), "{from} in {text}");
@@ -362,7 +468,9 @@ fn rejects_invalid_scene_settings() {
         assert!(
             matches!(
                 refused,
-                Err(Error::InvalidOutput { .. } | Error::InvalidLiquid("capacity"))
+                Err(Error::InvalidOutput { .. }
+                    | Error::InvalidLiquid("capacity")
+                    | Error::InvalidReference)
             ),
             "{to}: {refused:?}"
         );

@@ -80,7 +80,7 @@ impl Brush {
         });
         let mut painted = 0;
         for (index, weight) in affected.iter().chain(twins.iter().flatten()) {
-            let Some(key) = surface.keys().get(*index).copied() else {
+            let Some(key) = surface.key(*index) else {
                 continue;
             };
             match (self.tool.role(), dab.erase) {

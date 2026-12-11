@@ -271,6 +271,15 @@ pub(crate) fn sky(builtin: &Builtin, view: ViewFormats) -> Recipe {
     fullscreen(builtin, &builtin.sky_frag, Raster::FILL, view.shade())
 }
 
+pub(crate) fn sky_picture(builtin: &Builtin, view: ViewFormats) -> Recipe {
+    fullscreen(
+        builtin,
+        &builtin.sky_picture_frag,
+        Raster::FILL,
+        view.shade(),
+    )
+}
+
 pub(crate) fn clip_bounds(builtin: &Builtin, view: ViewFormats) -> Recipe {
     fullscreen(
         builtin,

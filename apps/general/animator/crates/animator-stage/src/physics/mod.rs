@@ -27,7 +27,7 @@ use posing::{Posing, performers};
 use stillness::Stillness;
 
 const GRAVITY: Vec3 = Vec3::new(0.0, -rikka_physics_bones::REFERENCE_GRAVITY, 0.0);
-const FLOOR: f32 = 0.0;
+pub(crate) const FLOOR: f32 = 0.0;
 const RATE: f32 = 60.0;
 const LEAP: f32 = 1.0;
 const LEAD_IN: f32 = 2.0;
@@ -138,7 +138,7 @@ impl Simulation {
         Budget::from(self.quality)
     }
 
-    fn cloth(&self) -> ClothBuilder {
+    pub(crate) fn cloth(&self) -> ClothBuilder {
         ClothBuilder::default()
             .gravity(GRAVITY)
             .floor(FLOOR)

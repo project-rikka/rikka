@@ -8,7 +8,7 @@ use crate::edit::ClipMove;
 use crate::error::{Error, Result};
 use crate::fade::Fade;
 use crate::id::{ClipId, TrackId};
-use crate::placement::{Placement, Rendering};
+use crate::placement::{Placement, Rendering, Source};
 use crate::track::SoundTrack;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -161,6 +161,26 @@ impl Arrangement {
         }
         self.track_mut(id)?.placement = placement;
         Ok(())
+    }
+
+    pub fn rename_accessory(&mut self, from: &str, to: &str) -> bool {
+        let mut changed = false;
+        for track in &mut self.tracks {
+            let Placement::Spatial(spatial) = &track.placement else {
+                continue;
+            };
+            if !matches!(&spatial.source, Source::Accessory { name } if name == from) {
+                continue;
+            }
+            let held = Arc::make_mut(track);
+            if let Placement::Spatial(spatial) = &mut held.placement {
+                spatial.source = Source::Accessory {
+                    name: to.to_owned(),
+                };
+                changed = true;
+            }
+        }
+        changed
     }
 
     pub fn automation_mut(&mut self, id: TrackId) -> Result<&mut SoundAutomation> {

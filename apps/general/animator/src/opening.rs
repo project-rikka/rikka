@@ -3,11 +3,12 @@ use std::sync::Arc;
 use animator_cast::{Figure, LoadedFigure, LoadedProp, Prop, read_model};
 use animator_document::{PlacedProp, Scene};
 use animator_motion::Take;
-use animator_prop::PropKind;
+use animator_prop::{PropKind, PropSource};
 use rikka_model::ModelFile;
 use rikka_model_gpu::Prepared;
 use rikka_renderer::Uploads;
 
+use crate::animator::read_garment;
 use crate::arrival::{ReadError, Rejection};
 
 #[derive(Debug)]
@@ -80,19 +81,19 @@ pub(crate) fn stage(scene: &Scene, uploads: Option<&Uploads>) -> Staged {
         for (record, handle) in scene.figures.iter().zip(figures) {
             match joined(handle) {
                 Ok(figure) => staged.figures.push(figure),
-                Err(error) => staged.refuse(&record.model_file(), error),
+                Err(error) => staged.refuse(record.model_file().file_name(), error),
             }
         }
         if let (Some(placed), Some(handle)) = (&scene.stage, stage) {
             match joined(handle) {
                 Ok(prop) => staged.stage = Some(prop),
-                Err(error) => staged.refuse(&placed.model_file(), error),
+                Err(error) => staged.refuse(source_name(placed), error),
             }
         }
         for (placed, handle) in scene.accessories.iter().zip(accessories) {
             match joined(handle) {
                 Ok(prop) => staged.accessories.push(prop),
-                Err(error) => staged.refuse(&placed.model_file(), error),
+                Err(error) => staged.refuse(source_name(placed), error),
             }
         }
         staged
@@ -106,12 +107,19 @@ fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
 }
 
 impl Staged {
-    fn refuse(&mut self, file: &ModelFile, error: ReadError) {
+    fn refuse(&mut self, file: String, error: ReadError) {
         self.refused.push(Refused {
-            file: file.file_name(),
+            file,
             rejection: Rejection::Unreadable(error),
         });
     }
+}
+
+fn source_name(placed: &PlacedProp) -> String {
+    placed
+        .source
+        .file()
+        .map_or_else(|| placed.name.clone(), ModelFile::file_name)
 }
 
 fn staged_prop(
@@ -119,10 +127,15 @@ fn staged_prop(
     kind: PropKind,
     uploads: Option<&Uploads>,
 ) -> Result<StagedProp, ReadError> {
-    let file = placed.model_file();
-    let model = read_model(&file)?;
-    let LoadedProp { mut prop, prepared } =
-        Prop::load(kind, placed.name.clone(), model, Some(file), uploads);
+    let name = placed.name.clone();
+    let source = Some(placed.source.clone());
+    let LoadedProp { mut prop, prepared } = match &placed.source {
+        PropSource::File(file) => Prop::load(kind, name, read_model(file)?, source, uploads),
+        PropSource::Builtin(builtin) => Prop::load(kind, name, builtin.model(), source, uploads),
+        PropSource::Garment(garment) => {
+            Prop::garment(name, garment.clone(), read_garment(garment)?, uploads)
+        }
+    };
     prop.motion = placed.record.motion.clone();
     prop.take = Arc::new(placed.record.take.clone());
     Ok(StagedProp { prop, prepared })

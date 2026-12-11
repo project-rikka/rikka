@@ -1,3 +1,4 @@
+mod drop;
 mod fold;
 mod grab;
 mod hang;

@@ -21,6 +21,16 @@ impl Sheet {
                     .map(|key| key.frame)
                     .collect(),
             ),
+            Group::keyed(
+                GroupKind::Cuts,
+                Some(Lane::Cut),
+                motion
+                    .cuts()
+                    .keys(&())
+                    .iter()
+                    .map(|key| key.frame)
+                    .collect(),
+            ),
         ])
     }
 }

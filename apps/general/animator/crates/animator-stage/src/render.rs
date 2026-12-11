@@ -2,9 +2,9 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Instant;
 
-use animator_cast::{FigureId, PropId};
+use animator_cast::{FigureId, PropId, frame_of};
 use animator_fluid::Wetness;
-use animator_prop::Anchor;
+use animator_prop::{Anchor, Holder};
 use animator_wind::WindMotion;
 use rikka_model::glam::Mat4;
 use rikka_model_gpu::{GpuModel, Prepared, UploadOptions};
@@ -17,13 +17,15 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::actor::Actor;
 use crate::capture::PendingCapture;
-use crate::dressing::{Dressees, Dressing, Moment, Player};
+use crate::dressing::{Dressees, Dressing, Moment, Player, ScreenScene};
+use crate::garments::Settling;
 use crate::pacer::Pacer;
 use crate::physics::{Simulation, StepInput, Wanted};
+use crate::picking::{Pick, PickSubject, Picker};
 use crate::pour::{CastMember, LiquidScene, step_of};
-use crate::props::PropActor;
+use crate::props::{PropActor, dressed_props, holder_world};
 use crate::scene::Scene;
-use crate::{Drafts, EmitterMarks, Hearing, Input, Outputs, Published, StageError};
+use crate::{Drafts, EmitterMarks, Hearing, Input, LightMarks, Outputs, Published, StageError};
 
 const LONGEST_STEP: f32 = 0.25;
 const FIGURE_CHANNELS: usize = 31;
@@ -68,6 +70,9 @@ pub struct Render {
     pub(super) prop_prepared: FxHashMap<PropId, Prepared>,
     pub(super) unloadable_props: FxHashSet<PropId>,
     pub(super) hearing: Option<Hearing>,
+    pub(super) settling: Settling,
+    pub(super) picks: Vec<Pick>,
+    pub(super) picker: Option<Picker>,
 }
 
 impl Render {
@@ -96,6 +101,9 @@ impl Render {
             prop_prepared: FxHashMap::default(),
             unloadable_props: FxHashSet::default(),
             hearing: None,
+            settling: Settling::default(),
+            picks: Vec::new(),
+            picker: None,
         }
     }
 
@@ -127,10 +135,12 @@ impl Render {
     }
 
     pub(super) fn sync(&mut self, input: &mut Input) {
+        self.settling.order(input.settles.drain(..));
         self.prepared.extend(input.prepared.drain(..));
         self.prop_prepared.extend(input.prop_prepared.drain(..));
         self.captures
             .extend(input.captures.drain(..).map(PendingCapture::new));
+        self.picks.append(&mut input.picks);
         let scene = &input.scene;
         if self.seen.revision == input.revision {
             return;
@@ -302,6 +312,7 @@ impl Render {
         if input.wants_snapshot {
             self.snapshot_cloth();
         }
+        self.answer_picks();
         let drew = frame.is_some();
         (frame, self.published(&input, now, drew, uploads))
     }
@@ -323,7 +334,9 @@ impl Render {
         if built {
             outputs.revision = input.revision;
         }
-        outputs.restless = self.simulation.is_restless() || !self.captures.is_empty();
+        outputs.restless =
+            self.simulation.is_restless() || !self.captures.is_empty() || self.settling.is_busy();
+        outputs.settling = self.settling.settling();
         outputs.posed_at = self.posed_at;
         outputs.size = self.size;
         outputs.due = Some(self.pacer.due(now));
@@ -342,6 +355,7 @@ impl Render {
                 projection: outputs.projection.clone(),
                 aiming: outputs.aiming.clone(),
                 emitters: outputs.emitters.clone(),
+                lights: outputs.lights.clone(),
                 vane: outputs.vane,
                 paint_surface: outputs.paint_surface.clone(),
                 cloth_snapshot: outputs.cloth_snapshot.clone(),
@@ -353,13 +367,17 @@ impl Render {
                 bounds: outputs.bounds.clone(),
                 prop_bounds: outputs.prop_bounds.clone(),
                 prop_frame: outputs.prop_frame,
+                camera_marks: outputs.camera_marks.clone(),
+                view_projection: outputs.view_projection,
                 mount: outputs.mount,
                 speaker_frames: outputs.speaker_frames.clone(),
                 progress: outputs.progress.clone(),
+                settling: outputs.settling.clone(),
             },
             errors: std::mem::take(&mut self.errors),
             drew,
             uploads,
+            settled: self.settling.take_settled(),
         }
     }
 
@@ -392,6 +410,11 @@ impl Render {
             self.posed_at = Some(time);
             self.dirty = true;
         }
+        let settling = !self.settling.is_idle();
+        if settling {
+            self.place_props(scene, time);
+            self.settle_garments(renderer, scene, time);
+        }
         let roused = self.dressing.take_roused();
         if !std::mem::take(&mut self.dirty) && !roused {
             return None;
@@ -400,7 +423,14 @@ impl Render {
         let shot = scene.shot(time, running);
         let mount = self.mount(scene.follow_at(time, running));
         self.outputs.mount = mount;
-        let camera = shot.camera(aspect, mount);
+        if !settling {
+            self.place_props(scene, time);
+        }
+        let through = self.through_camera(scene, time);
+        let camera = match through {
+            Some((_, view)) => view.camera(aspect),
+            None => shot.camera(aspect, mount),
+        };
         let mut projection = scene
             .focus
             .and_then(|focus| self.actors.iter().find(|actor| actor.id == focus))
@@ -415,8 +445,10 @@ impl Render {
         self.outputs.paint_surface =
             self.paint_surface_at(scene, camera.view_projection(), camera.position());
         let view_projection = camera.view_projection();
-        let mut frame = self.compose(renderer, scene, camera, time);
+        let mut frame = self.compose(renderer, scene, camera, time, running, size);
         self.outputs.prop_frame = self.project_prop(scene, view_projection);
+        self.outputs.camera_marks = self.mark_cameras(view_projection, through.map(|(id, _)| id));
+        self.outputs.view_projection = Some(view_projection);
         self.hear(scene, camera.view, time);
         self.outputs.speaker_frames = self.project_speakers(scene, view_projection, time);
         let marks = self.dressing.marks();
@@ -426,6 +458,13 @@ impl Render {
                 marks: marks.to_vec(),
             })
         });
+        let lit = self.dressing.lit();
+        self.outputs.lights = Some(Arc::new(LightMarks {
+            view_projection,
+            eye: lit.eye,
+            focus: lit.focus,
+            marks: lit.marks.clone(),
+        }));
         if self
             .drawn_at
             .is_some_and(|before| time < before || time - before > LONGEST_STEP)
@@ -471,6 +510,7 @@ impl Render {
             let Some(member) = scene.members.iter().find(|member| member.id == id) else {
                 continue;
             };
+            let absent = self.actors[at].absent();
             if let Err(error) = self.simulation.want(Wanted {
                 figure: id,
                 model: &member.model,
@@ -478,6 +518,7 @@ impl Render {
                 cloth_settings: &figure_cloth.cloth_settings,
                 analysis: figure_cloth.current_analysis(),
                 revision: figure_cloth.revision,
+                absent: &absent,
             }) {
                 self.fail(StageError::Physics(error));
             }
@@ -537,6 +578,8 @@ impl Render {
         scene: &Scene,
         camera: Camera,
         time: f32,
+        playing: bool,
+        size: PixelSize,
     ) -> Frame {
         let mut frame = Frame::new(camera);
         frame.time(time).outline(Outline {
@@ -544,8 +587,8 @@ impl Render {
             ..Outline::default()
         });
         let scene_frame = self.pour(renderer, time);
-        self.place_props(scene, time);
-        let dressed_props = self.dressed_props();
+        let cameras = self.camera_items();
+        let dressed_props = dressed_props(&self.props);
         let wets = matches!(scene.liquids.settings.wetness, Wetness::On { .. });
         let players: Vec<Player<'_>> = self
             .actors
@@ -566,6 +609,9 @@ impl Render {
                 })
             })
             .collect();
+        let everyone_placed = vec![true; self.props.len()];
+        let (actors, props) = (&self.actors, &self.props);
+        let holders = |holder: &Holder| holder_world(actors, props, holder, &everyone_placed);
         let staged = self.dressing.stage_with(
             renderer,
             &mut frame,
@@ -573,12 +619,21 @@ impl Render {
             Moment {
                 camera: &camera,
                 time,
+                playing,
                 players: &players,
+                holders: &holders,
+                light: scene
+                    .light_draft
+                    .filter(|draft| draft.frame == frame_of(time)),
             },
             &mut self.gpus,
             Dressees {
                 props: &dressed_props,
                 gpus: &mut self.prop_gpus,
+                screens: Some(ScreenScene {
+                    cameras: &cameras,
+                    size,
+                }),
             },
         );
         for (motion_bake, estimated) in self.actors.iter().filter_map(Actor::baking) {
@@ -607,10 +662,16 @@ impl Render {
                 Some(figure) => drawing.figure(figure),
                 None => drawing,
             };
-            let drawing = match &scene.highlight {
-                Some((figure, materials)) if *figure == player.id => drawing.selected(materials),
-                _ => drawing,
+            let drawing = match scene.highlighted(PickSubject::Figure(player.id)) {
+                Some(materials) => drawing.selected(materials),
+                None => drawing,
             };
+            let hidden = self
+                .actors
+                .iter()
+                .find(|actor| actor.id == player.id)
+                .map_or(&[][..], |actor| actor.hidden.as_slice());
+            let drawing = drawing.hidden(hidden);
             let drawing = drapes
                 .into_iter()
                 .fold(drawing, |drawing, (node, drape)| drawing.drape(node, drape));
@@ -636,6 +697,10 @@ impl Render {
         }
         if let Some(scene_frame) = &scene_frame {
             scene_frame.draw_fluid(&mut frame, self.liquid_scene.materials());
+        }
+        self.dressing.show_screens(renderer, &mut frame);
+        if let Some(reason) = self.dressing.take_failure() {
+            self.fail(StageError::Look(reason));
         }
         frame
     }

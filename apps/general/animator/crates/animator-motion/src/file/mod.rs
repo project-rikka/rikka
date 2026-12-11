@@ -1,16 +1,19 @@
 mod check;
+mod cut;
 mod detail;
 mod human;
 mod outside;
 
 use animator_hold::HoldFile;
 use animator_track::{Keyframe, Tracks};
+use animator_wardrobe::OutfitFile;
 use serde::{Deserialize, Serialize};
 
 use crate::camera::CameraMotion;
 use crate::error::{Error, Result};
 use crate::take::Take;
 
+use cut::CutFile;
 use detail::{CameraKeyFile, DetailFile, MorphFile};
 use human::HumanFile;
 use outside::{FollowFile, OutsideParentFile};
@@ -25,6 +28,8 @@ pub struct TakeFile {
     morphs: Vec<MorphFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     holds: Vec<HoldFile>,
+    #[serde(default, skip_serializing_if = "OutfitFile::is_empty")]
+    outfit: OutfitFile,
 }
 
 impl TakeFile {
@@ -40,6 +45,7 @@ impl TakeFile {
                 .collect(),
             morphs: take.morphs.all_keys().map(MorphFile::from_key).collect(),
             holds: HoldFile::from_holds(&take.holds),
+            outfit: OutfitFile::from_outfit(&take.outfit),
         }
     }
 
@@ -57,6 +63,7 @@ impl TakeFile {
                 key.morph.clone()
             })?,
             holds: HoldFile::holds(&self.holds)?,
+            outfit: self.outfit.outfit()?,
         })
     }
 }
@@ -82,6 +89,8 @@ pub struct CameraFile {
     cameras: Vec<CameraKeyFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     follows: Vec<FollowFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cuts: Vec<CutFile>,
 }
 
 impl CameraFile {
@@ -98,6 +107,7 @@ impl CameraFile {
                 .all_keys()
                 .map(FollowFile::from_key)
                 .collect(),
+            cuts: motion.cuts().all_keys().map(CutFile::from_key).collect(),
         }
     }
 
@@ -109,6 +119,7 @@ impl CameraFile {
         *motion.follows_mut() = tracks_of(self.follows.iter().map(FollowFile::key), |_| {
             FollowFile::track()
         })?;
+        *motion.cuts_mut() = tracks_of(self.cuts.iter().map(CutFile::key), |_| CutFile::track())?;
         Ok(motion)
     }
 }

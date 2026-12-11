@@ -56,9 +56,7 @@ impl Render {
             Source::Accessory { name } => self
                 .props
                 .iter()
-                .find(|actor| {
-                    actor.member.prop.kind == PropKind::Accessory && actor.member.prop.name == *name
-                })
+                .find(|actor| actor.member.prop.kind.attaches() && actor.member.prop.name == *name)
                 .map(|actor| actor.world()),
         }
     }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use animator_cast::FigureId;
-use animator_cloth::{Crossing, Ray};
+use animator_geometry::{Crossing, Ray};
 use rikka_model::glam::Vec3;
 use rikka_physics_tailor::{ClothAsset, Piece};
 use rikka_types::Point;

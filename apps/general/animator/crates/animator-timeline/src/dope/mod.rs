@@ -38,6 +38,8 @@ pub struct Names {
     pub outside_parents: Label,
     pub root: Label,
     pub follow: Label,
+    pub cut: Label,
+    pub outfit: Label,
     pub automation: Label,
     pub sounds: Vec<Label>,
     pub hands: [Label; 2],
@@ -73,6 +75,8 @@ impl Names {
             GroupKind::Sound => self.automation.as_str(),
             GroupKind::OutsideParents => self.outside_parents.as_str(),
             GroupKind::Follow => self.follow.as_str(),
+            GroupKind::Cuts => self.cut.as_str(),
+            GroupKind::Outfit => self.outfit.as_str(),
         })
     }
 
@@ -87,6 +91,7 @@ impl Names {
             Lane::Sound(setting) => label(&self.sounds, *setting as usize),
             Lane::OutsideParent(ParentSubject::Root) => self.root.as_str(),
             Lane::Follow => self.follow.as_str(),
+            Lane::Cut => self.cut.as_str(),
             _ => track.name(),
         }
     }

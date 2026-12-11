@@ -36,11 +36,31 @@ settings! {
     Roll: "roll", -360.0..=360.0;
     Scale: "scale", 0.01..=100.0;
     Visible: "visible", 0.0..=1.0;
+    Fov: "fov", 1.0..=179.0;
 }
 
 impl PropSetting {
     pub const POSITION: [PropSetting; 3] = [Self::X, Self::Y, Self::Z];
     pub const ROTATION: [PropSetting; 3] = [Self::Pitch, Self::Yaw, Self::Roll];
+    pub const MODEL: [PropSetting; 8] = [
+        Self::X,
+        Self::Y,
+        Self::Z,
+        Self::Pitch,
+        Self::Yaw,
+        Self::Roll,
+        Self::Scale,
+        Self::Visible,
+    ];
+    pub const CAMERA: [PropSetting; 7] = [
+        Self::X,
+        Self::Y,
+        Self::Z,
+        Self::Pitch,
+        Self::Yaw,
+        Self::Roll,
+        Self::Fov,
+    ];
 
     #[must_use]
     pub fn named(id: &str) -> Option<Self> {

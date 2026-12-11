@@ -25,6 +25,7 @@ mod offscreen;
 mod overlay;
 mod pbr;
 mod pick;
+mod picture;
 mod pipeline;
 mod pool;
 mod post;
@@ -35,6 +36,7 @@ mod recipes;
 mod reclaim;
 mod record;
 mod renderer;
+mod screen;
 mod shader;
 mod shadow;
 mod sky;
@@ -46,7 +48,10 @@ mod vertex;
 mod viewport;
 mod warmup;
 
-pub use crate::camera::{Camera, orthographic_reversed, perspective_reversed_infinite};
+pub use crate::camera::{
+    Camera, CameraWindow, frustum_reversed_infinite, orthographic_reversed,
+    perspective_reversed_infinite,
+};
 pub use crate::compiler::ShaderCompiler;
 pub use crate::composite::{
     AgxLook, Composite, CompositeInput, CompositeNode, DepthOfField, Exposure, Glow, Grade, Lens,
@@ -96,8 +101,10 @@ pub use crate::overlay::{
     OverlayUpdate, PointOutline, PointShape,
 };
 pub use crate::pick::{Pick, PickArea};
+pub use crate::picture::{BackgroundPicture, PictureFit};
 pub use crate::reclaim::Reclaim3d;
 pub use crate::renderer::{Renderer3d, Three};
+pub use crate::screen::{MAX_SCREENS, Screen, ScreenMapping, UvFrame};
 pub use crate::stage::{FloorParams, FloorPattern, WaterParams};
 pub use crate::temporal::{Antialiasing, DynamicScale, RenderScale, Upscale};
 pub use crate::viewport::{Viewport, ViewportConfig, Warming};

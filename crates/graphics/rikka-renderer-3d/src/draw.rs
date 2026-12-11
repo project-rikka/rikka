@@ -10,6 +10,8 @@ use crate::look::{Figure, FigureId, Look};
 use crate::material::MaterialId;
 use crate::mesh::MeshId;
 use crate::overlay::{OverlayBatch, OverlayData, OverlaySource, Overlays};
+use crate::picture::BackgroundPicture;
+use crate::screen::Screen;
 use rikka_gpu::compute::{ComputeBuffer, Ticket};
 
 pub const DEFAULT_LAYERS: u32 = 1;
@@ -164,6 +166,7 @@ pub enum Background {
     Transparent,
     Color(Vec3),
     Sky,
+    Picture(BackgroundPicture),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -213,7 +216,7 @@ impl Default for Outline {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct Frame {
     pub(crate) camera: Camera,
@@ -236,6 +239,7 @@ pub struct Frame {
     pub(crate) cut: bool,
     pub(crate) overlays: Overlays,
     pub(crate) editor: Editor,
+    pub(crate) screens: Vec<(u32, Screen)>,
 }
 
 impl Frame {
@@ -357,6 +361,16 @@ impl Frame {
             source: self.drapes.len() as u32 - 1,
             first: 0,
         }
+    }
+
+    pub fn screen(&mut self, slot: u32, screen: Screen) -> &mut Self {
+        self.screens.push((slot, screen));
+        self
+    }
+
+    pub fn camera(&mut self, camera: Camera) -> &mut Self {
+        self.camera = camera;
+        self
     }
 
     pub fn time(&mut self, time: f32) -> &mut Self {

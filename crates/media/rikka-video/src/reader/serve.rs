@@ -106,7 +106,8 @@ impl<T: Clone + Send + 'static> Server<T> {
                 return Action::Stop;
             }
             if let Some(window) = state.window {
-                let evicted = state.cache.evict(window);
+                let keep = state.keep;
+                let evicted = state.cache.evict(window, keep);
                 if !evicted.is_empty() {
                     drop(state);
                     drop(evicted);

@@ -39,6 +39,7 @@ impl Animator {
         stage.watchers().repaint();
         drop(stage);
         self.timeline.set_liquid(liquid);
+        self.adopt_settled();
         match error {
             Some(error) => self.notice = Some(wording::error(&error)),
             None => skip_view(),

@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
-use animator_cast::{Cast, FigureId, Resolution, Subject, WindTrack};
-use animator_document::{FigureRecord, OutputSize, PlacedProp, PropRecord, Scene, SceneSettings};
+use animator_cast::{Cast, FigureId, Prop, Resolution, Subject, WindTrack};
+use animator_document::{
+    FigureRecord, OutputSize, PlacedCamera, PlacedProp, PropRecord, Scene, SceneSettings,
+};
 use animator_edit::Position;
 use animator_motion::Automation;
+use animator_prop::PropKind;
 use animator_sound::Arrangement;
 use rikka_app::prelude::*;
 use rustc_hash::FxHashSet;
@@ -110,11 +113,19 @@ impl Animator {
             stage: self.cast.stage().and_then(|track| placed(&track.prop)),
             accessories: self
                 .cast
-                .accessories()
-                .iter()
+                .items_of(PropKind::Accessory)
                 .filter_map(|track| placed(&track.prop))
                 .collect(),
+            cameras: self
+                .cast
+                .items_of(PropKind::Camera)
+                .map(|track| PlacedCamera {
+                    name: track.prop.name.clone(),
+                    record: record_of(&track.prop),
+                })
+                .collect(),
             sound: self.arrangement().clone(),
+            reference: self.reference().video().cloned(),
             settings: self.scene_settings(),
         }
     }
@@ -142,6 +153,7 @@ impl Animator {
         self.timeline.pick(FxHashSet::default());
         self.film(None);
         self.install_look(Arc::default());
+        self.install_reference(None);
         self.history.clear();
         self.undo_group = None;
         self.go_to(0);
@@ -163,7 +175,9 @@ impl Animator {
             emitters,
             wind,
             sound,
+            reference,
             settings,
+            cameras,
             ..
         } = scene;
         self.film(camera.map(Arc::new));
@@ -179,7 +193,7 @@ impl Animator {
             self.cast.add_figure(figure);
             self.load_cloth(id);
             self.survey(id);
-            if !take.is_still() {
+            if !take.is_empty() {
                 self.set_take(id, Arc::new(take));
             }
         }
@@ -191,11 +205,20 @@ impl Animator {
                 staged
                     .accessories
                     .into_iter()
-                    .map(|prop| (Subject::Accessory(prop.prop.id), prop)),
+                    .map(|prop| (Subject::Item(prop.prop.id), prop)),
             );
         for (subject, StagedProp { prop, prepared }) in props {
             self.stage.lock().supply_prop(prop.id, prepared);
             self.put(subject, Some(SubjectMotion::Prop(Arc::new(prop))));
+        }
+        for PlacedCamera { name, record } in cameras {
+            let mut prop = Prop::camera(name);
+            prop.motion = record.motion;
+            prop.take = Arc::new(record.take);
+            self.put(
+                Subject::Item(prop.id),
+                Some(SubjectMotion::Prop(Arc::new(prop))),
+            );
         }
         for mut emitter in emitters {
             emitter.id = self.cast.fresh_emitter();
@@ -204,6 +227,7 @@ impl Animator {
         self.cast.set_wind(WindTrack::new(Arc::new(wind)));
         self.install_look(Arc::new(look));
         self.replace_arrangement(sound);
+        self.install_reference(reference);
         self.adopt_settings(settings);
         self.history.clear();
         self.subject = None;
@@ -218,15 +242,17 @@ impl Animator {
     }
 }
 
-fn placed(prop: &animator_cast::Prop) -> Option<PlacedProp> {
-    let file = prop.model_file.as_ref()?;
+fn placed(prop: &Prop) -> Option<PlacedProp> {
     Some(PlacedProp {
         name: prop.name.clone(),
-        model: file.path().to_path_buf(),
-        member: file.member().map(str::to_owned),
-        record: PropRecord {
-            motion: prop.motion.clone(),
-            take: (*prop.take).clone(),
-        },
+        source: prop.source.clone()?,
+        record: record_of(prop),
     })
+}
+
+fn record_of(prop: &Prop) -> PropRecord {
+    PropRecord {
+        motion: prop.motion.clone(),
+        take: (*prop.take).clone(),
+    }
 }

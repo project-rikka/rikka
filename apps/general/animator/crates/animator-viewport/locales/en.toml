@@ -12,6 +12,9 @@ space = "Global or Local Axes"
 [animator.hold]
 grasp = "{hand} grab"
 
+[animator.cameras]
+cut_hint = "The cut shows this camera item: choose it to move it"
+
 [animator.marker]
 eyes = "Eyes"
 mouth = "Mouth"
@@ -20,3 +23,10 @@ mouth = "Mouth"
 view = "Turn in view"
 free = "Turn freely"
 turned = "{axis} {angle}"
+
+[animator.surface]
+screen = "Click the surface to use as the screen"
+lens = "Click where the camera lens sits"
+hang_point = "Click where the garment hangs"
+lay = "Click where to lay the garment"
+cancel = "Esc to cancel"

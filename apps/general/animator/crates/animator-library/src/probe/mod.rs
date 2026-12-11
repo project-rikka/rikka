@@ -40,6 +40,7 @@ pub(crate) fn read(
         Format::Stl => stl::read(path),
         Format::Motion => document::read(path),
         Format::Sound(_) => sound::read(path),
+        Format::Video(_) | Format::Image(_) => Err(Fault::Foreign("library")),
     }
 }
 

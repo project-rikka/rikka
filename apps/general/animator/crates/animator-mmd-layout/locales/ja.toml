@@ -125,6 +125,8 @@ delete = "削除"
 display = "表示"
 ground = "地面"
 register = "登録"
+item = "アイテム: {name}"
+whole_item = "アイテム全体"
 
 [animator.mmd.view]
 front = "正面"

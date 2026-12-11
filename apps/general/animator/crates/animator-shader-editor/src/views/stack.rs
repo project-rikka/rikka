@@ -4,6 +4,7 @@ use animator_effects::{
     Card, Family, Form, MIX, PRESENCE, REACH, REACHES, Section, Stack, control_key, family_key,
     option_key,
 };
+use animator_look::world::LightKind;
 use animator_look::{GraphRef, SocketKey, Target};
 use animator_ui::{fold, folding, glyph_menu, heading};
 use rikka_app::prelude::*;
@@ -11,10 +12,10 @@ use rikka_shader_graph::{Graph, NodeId, Report, Scope, SocketRef};
 use rikka_widgets::node_canvas::Item;
 
 use crate::canvas_data::node_key;
-use crate::sockets::{Field, SocketRow, socket_rows_checked};
+use crate::sockets::{Field, SocketRow, applicable, socket_rows_checked};
 use crate::traits::Desk;
 use crate::views::picker::{ADD, picker};
-use crate::views::properties::{graph_section, socket};
+use crate::views::properties::{current_value, graph_section, socket};
 use crate::views::wording;
 
 const PADDING: f32 = 12.0;
@@ -55,6 +56,9 @@ pub(crate) fn stack(desk: Desk<'_>) -> Element {
         parts.push(figure_bar(desk));
     }
     parts.extend(sections(desk, &at, graph, &report, &stack));
+    if at == GraphRef::World {
+        parts.push(light_buttons(desk));
+    }
     parts.push(add_button(desk, &at));
     parts.push(details(desk, &at, graph));
     let mut layers = vec![motion::swap(
@@ -378,12 +382,18 @@ fn controls(
 ) -> Vec<Element> {
     let node = card.node;
     let known = card.recipe.is_some();
-    let rows: Vec<SocketRow> =
-        socket_rows_checked(graph, desk.library(), report, &Scope::Main, node)
-            .into_iter()
-            .filter(|row| row.field != Field::Link && row.port != PRESENCE)
-            .map(|row| translated(row, known))
-            .collect();
+    let rows = socket_rows_checked(graph, desk.library(), report, &Scope::Main, node);
+    let rows = match graph.body().node(node) {
+        Some(held) => applicable(&held.kind, rows, |row| {
+            current_value(desk, at, &Scope::Main, node, row)
+        }),
+        None => rows,
+    };
+    let rows: Vec<SocketRow> = rows
+        .into_iter()
+        .filter(|row| row.field != Field::Link && row.port != PRESENCE)
+        .map(|row| translated(row, known))
+        .collect();
     let primary: Vec<&str> = match card.recipe {
         Some(recipe) => std::iter::once(MIX)
             .chain(recipe.primary.iter().copied())
@@ -504,6 +514,42 @@ fn parts_chips(desk: Desk<'_>, card: &Card) -> Option<Element> {
         lines.push(row_of(line).gap(Space::TIGHT).any());
     }
     Some(column_of(lines).gap(Space::TIGHT).fill_width().any())
+}
+
+fn light_buttons(desk: Desk<'_>) -> Element {
+    let adding = |kind: LightKind, glyph: MaterialSymbol, label: Label| {
+        container(
+            button(
+                row_of([
+                    icon(glyph).extent(Length::px(18.0)).any(),
+                    text(label).no_wrap().any(),
+                ])
+                .gap(Space::TIGHT)
+                .align_items(Align::Center),
+            )
+            .secondary()
+            .focusless()
+            .on_press(desk.act(move |studio| studio.add_light(kind)))
+            .fill_width(),
+        )
+        .grow(1.0)
+        .any()
+    };
+    row_of([
+        adding(
+            LightKind::Point,
+            MaterialSymbol::LIGHTBULB,
+            tr!("animator.shader.add_point_light"),
+        ),
+        adding(
+            LightKind::Spot,
+            MaterialSymbol::HIGHLIGHT,
+            tr!("animator.shader.add_spot_light"),
+        ),
+    ])
+    .gap(Space::TIGHT)
+    .fill_width()
+    .any()
 }
 
 fn add_button(desk: Desk<'_>, at: &GraphRef) -> Element {

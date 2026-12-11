@@ -34,7 +34,7 @@ impl AccessoryWork for Animator {
             .map(|track| {
                 (
                     track.prop.role(),
-                    wording::prop_subject(track.prop.kind, &track.prop.name).to_string(),
+                    wording::prop_subject(&track.prop).to_string(),
                 )
             })
             .collect()
@@ -129,7 +129,7 @@ impl AccessoryWork for Animator {
             self.choose_accessory(role);
         }
         let frame = self.transport.frame();
-        if let Some(Subject::Stage | Subject::Accessory(_)) = self.subject {
+        if let Some(Subject::Stage | Subject::Item(_)) = self.subject {
             self.in_undo_group(|animator| animator.register_prop(role, frame));
         }
     }

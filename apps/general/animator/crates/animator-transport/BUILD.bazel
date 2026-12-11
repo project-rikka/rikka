@@ -30,6 +30,7 @@ rikka_test(
         ":animator-transport",
         "//apps/general/animator/crates/animator-sound",
         "//crates/media/rikka-audio-decode",
+        "//crates/media/rikka-video",
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
         "@crates//:tempfile",

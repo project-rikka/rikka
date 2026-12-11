@@ -1,4 +1,5 @@
 use animator_body::Side;
+use animator_cast::SurfacePurpose;
 use animator_solve::{Handle, JointAxis};
 use rikka_i18n::{Label, tr};
 
@@ -30,6 +31,19 @@ pub(crate) fn turned(axis: JointAxis, angle: f32) -> Label {
         axis = animator_ui::joint_axis_label(axis.handle(), axis.dof()).as_str(),
         angle = animator_ui::degrees(angle).as_str()
     )
+}
+
+pub(crate) fn surface_hint(purpose: SurfacePurpose) -> Label {
+    match purpose {
+        SurfacePurpose::Screen(_) => tr!("animator.surface.screen"),
+        SurfacePurpose::Lens(_) => tr!("animator.surface.lens"),
+        SurfacePurpose::HangPoint(_) => tr!("animator.surface.hang_point"),
+        SurfacePurpose::Lay(_) => tr!("animator.surface.lay"),
+    }
+}
+
+pub(crate) fn surface_cancel() -> Label {
+    tr!("animator.surface.cancel")
 }
 
 pub(crate) fn grasp(side: Side) -> Label {

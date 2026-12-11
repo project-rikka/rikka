@@ -32,6 +32,7 @@ pub(crate) struct ConstraintContext<'a> {
     pub(crate) body_normals: &'a [Vec3],
     pub(crate) body_triangles: &'a [[u32; 3]],
     pub(crate) root: NodeId,
+    pub(crate) pins_loose_parts: bool,
 }
 
 pub(crate) fn build_constraints(
@@ -47,13 +48,15 @@ pub(crate) fn build_constraints(
     let shortest = mean_length(&edges) * SHORTEST;
     let bends = bends(&proxy.positions, &proxy.triangles);
     let mut graph = structure(&proxy, &edges);
-    let seams = seams(&proxy, &graph);
-    if !seams.is_empty() {
-        edges.extend(seams);
-        edges.sort_unstable_by_key(|edge| edge.ends);
-        graph = structure(&proxy, &edges);
+    if context.pins_loose_parts {
+        let seams = seams(&proxy, &graph);
+        if !seams.is_empty() {
+            edges.extend(seams);
+            edges.sort_unstable_by_key(|edge| edge.ends);
+            graph = structure(&proxy, &edges);
+        }
+        pin_seams(&graph, &proxy.positions, &mut proxy.pinned, piece.kind);
     }
-    pin_seams(&graph, &proxy.positions, &mut proxy.pinned, piece.kind);
     let reached = graph.reach(
         (0..proxy.len() as u32).filter(|particle| proxy.pinned[*particle as usize]),
         f32::INFINITY,

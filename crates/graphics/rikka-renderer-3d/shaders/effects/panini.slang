@@ -41,15 +41,18 @@ void project(uint3 id: SV_DispatchThreadID) {
         return;
     }
     Parameters parameters = *push.parameters;
-    float4x4 projection = push.frame.view.projection;
+    RikkaViewRef frame_view = push.frame.view;
+    float4x4 projection = frame_view.projection;
     float2 extents = float2(1.0 / abs(projection[0][0]), 1.0 / abs(projection[1][1]));
+    bool perspective = projection[3][3] < 0.5;
+    float2 principal = perspective ? -(float2(projection[0][2], projection[1][2]) + frame_view.jitter) : float2(0.0);
     float d = clamp(parameters.distance, 0.0, 1.0);
     float2 cropped = panini_crop(extents, d);
     float fit = min(cropped.x / extents.x, cropped.y / extents.y);
     float scale = lerp(1.0, clamp(fit, 0.0, 1.0), clamp(parameters.crop, 0.0, 1.0));
     float2 uv = rikka_effect_uv(pixel, push.size);
-    float2 view = (uv * 2.0 - 1.0) * extents * scale;
-    float2 projected = panini_project(view, d) / extents;
+    float2 view = (uv * 2.0 - 1.0 - principal) * extents * scale;
+    float2 projected = panini_project(view, d) / extents + principal;
     float2 source = projected * 0.5 + 0.5;
     bool inside = all(source >= 0.0) && all(source <= 1.0);
     float4 color = inside ? rikka_effect_sample(push.source, source) : float4(0.0);

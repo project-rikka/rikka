@@ -109,6 +109,11 @@ impl ClothAnalysis {
                 strands[vertex as usize] = features.class[vertex as usize].is_hair();
             }
         }
+        for (role, drawn) in roles.iter_mut().zip(figure.drawn()) {
+            if !drawn && matches!(role, Role::Free | Role::Pinned) {
+                *role = Role::Skinned;
+            }
+        }
         let candidates = group(features, &mut roles, &strands);
         let mut pieces: Vec<AnalyzedPiece> = candidates
             .into_iter()

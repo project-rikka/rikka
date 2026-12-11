@@ -1,6 +1,6 @@
 use animator_track::Tracks;
 
-use crate::anchor::{Anchor, AnchorKey};
+use crate::anchor::{AnchorKey, Holder};
 use crate::key::PropKey;
 use crate::levels::PropLevels;
 use crate::setting::PropSetting;
@@ -8,7 +8,7 @@ use crate::setting::PropSetting;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PropMotion {
     pub levels: PropLevels,
-    pub anchor: Option<Anchor>,
+    pub anchor: Option<Holder>,
     tracks: Tracks<PropKey>,
     anchors: Tracks<AnchorKey>,
 }
@@ -67,7 +67,7 @@ impl PropMotion {
     }
 
     #[must_use]
-    pub fn anchor_at(&self, frame: f32) -> Option<&Anchor> {
+    pub fn anchor_at(&self, frame: f32) -> Option<&Holder> {
         let whole = frame.max(0.0).floor() as u32;
         match self.anchors.held_at(&(), whole) {
             Some(key) => key.anchor.as_ref(),
@@ -76,6 +76,37 @@ impl PropMotion {
                 None => self.anchor.as_ref(),
             },
         }
+    }
+
+    pub fn item_holders(&self) -> impl Iterator<Item = &str> {
+        self.anchor
+            .iter()
+            .chain(
+                self.anchors
+                    .all_keys()
+                    .filter_map(|key| key.anchor.as_ref()),
+            )
+            .filter_map(Holder::item_name)
+    }
+
+    pub fn rename_item(&mut self, from: &str, to: &str) -> bool {
+        let held = self
+            .anchor
+            .as_mut()
+            .is_some_and(|holder| holder.rename_item(from, to));
+        let renamed: Vec<AnchorKey> = self
+            .anchors
+            .all_keys()
+            .filter_map(|key| {
+                let mut key = key.clone();
+                key.anchor.as_mut()?.rename_item(from, to).then_some(key)
+            })
+            .collect();
+        let keyed = !renamed.is_empty();
+        for key in renamed {
+            self.anchors.insert(key);
+        }
+        held || keyed
     }
 
     #[must_use]

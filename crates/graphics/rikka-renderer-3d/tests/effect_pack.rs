@@ -434,3 +434,113 @@ fn color_lookup_identity_is_lossless_and_tables_map_exactly() {
         }
     }
 }
+
+const BANDS: [[u8; 4]; 4] = [
+    [255, 0, 0, 255],
+    [0, 255, 0, 255],
+    [0, 255, 0, 255],
+    [0, 0, 255, 255],
+];
+
+fn bands(stage: &Stage) -> TextureId {
+    stage
+        .renderer
+        .uploads()
+        .create(Pixels::rgba8(4, 1, BANDS.concat()))
+        .expect("a texture")
+}
+
+fn assert_near(found: [i32; 3], expected: [i32; 3]) {
+    assert!(
+        found.iter().zip(expected).all(|(f, e)| (f - e).abs() <= 2),
+        "{found:?} instead of {expected:?}"
+    );
+}
+
+fn dominant(pixel: [i32; 3]) -> usize {
+    (0..3)
+        .max_by_key(|channel| pixel[*channel])
+        .expect("three channels")
+}
+
+#[test]
+fn frame_overlay_fills_fits_or_stretches_over_the_frame() {
+    let mut stage = Stage::new();
+    let (overlay, placement) = stage.create(BuiltinEffect::FrameOverlay);
+    let picture = bands(&stage);
+    let plain = stage.shoot(&stage.frame(Vec::new(), 1, 0.0));
+    let covered = |stage: &mut Stage, fit: &str, opacity: f32| {
+        let instance = EffectInstance::new(overlay)
+            .set("picture", table(picture))
+            .set("fit", Value::Enum(fit.into()))
+            .set("opacity", opacity);
+        let shown = stage.frame(vec![(placement, instance)], 1, 0.0);
+        stage.shoot(&shown)
+    };
+    let middle = SIZE / 2;
+    let stretched = covered(&mut stage, "stretch", 1.0);
+    assert_near(rgb(&stretched, 8, 8), [255, 0, 0]);
+    assert_near(rgb(&stretched, middle, SIZE - 8), [0, 255, 0]);
+    assert_near(rgb(&stretched, SIZE - 8, middle), [0, 0, 255]);
+    let filled = covered(&mut stage, "fill", 1.0);
+    for x in [8, middle, SIZE - 8] {
+        assert_near(rgb(&filled, x, 8), [0, 255, 0]);
+    }
+    let fitted = covered(&mut stage, "fit", 1.0);
+    assert_near(rgb(&fitted, 8, middle), [255, 0, 0]);
+    assert_near(rgb(&fitted, SIZE - 8, middle), [0, 0, 255]);
+    for y in [8, SIZE - 8] {
+        assert_eq!(
+            rgb(&fitted, middle, y),
+            rgb(&plain, middle, y),
+            "bars show the frame"
+        );
+    }
+    let faint = covered(&mut stage, "stretch", 0.5);
+    let [r, g, b] = rgb(&faint, 8, 8);
+    let [under_r, under_g, under_b] = rgb(&plain, 8, 8);
+    assert!(
+        r > under_r && r < 255 && g <= under_g && b <= under_b,
+        "half covered: {:?} over {:?}",
+        [r, g, b],
+        [under_r, under_g, under_b]
+    );
+    let hidden = covered(&mut stage, "stretch", 0.0);
+    assert_eq!(hidden, plain);
+}
+
+#[test]
+fn background_picture_fills_behind_the_stage() {
+    let mut stage = Stage::new();
+    let picture = bands(&stage);
+    let mut frame = crate::support::ambient_frame(0.4);
+    frame.look(fixed_look(Vec::new()));
+    let shoot = |stage: &mut Stage, frame: &mut Frame, fit| {
+        frame.background(Background::Picture(rikka_renderer_3d::BackgroundPicture {
+            texture: picture,
+            color: Vec3::new(1.0, 1.0, 1.0),
+            fit,
+        }));
+        stage.shoot(frame)
+    };
+    let middle = SIZE / 2;
+    let stretched = shoot(
+        &mut stage,
+        &mut frame,
+        rikka_renderer_3d::PictureFit::Stretch,
+    );
+    assert_eq!(dominant(rgb(&stretched, 8, middle)), 0);
+    assert_eq!(dominant(rgb(&stretched, middle, middle)), 1);
+    assert_eq!(dominant(rgb(&stretched, SIZE - 8, middle)), 2);
+    let filled = shoot(&mut stage, &mut frame, rikka_renderer_3d::PictureFit::Fill);
+    assert_eq!(dominant(rgb(&filled, 8, middle)), 1);
+    assert_eq!(dominant(rgb(&filled, SIZE - 8, middle)), 1);
+    let fitted = shoot(&mut stage, &mut frame, rikka_renderer_3d::PictureFit::Fit);
+    let [r, g, b] = rgb(&fitted, middle, 8);
+    assert!(
+        (r - g).abs() <= 8 && (g - b).abs() <= 8 && r > 0,
+        "bars take the colour: {:?}",
+        [r, g, b]
+    );
+    assert_eq!(dominant(rgb(&fitted, middle, middle)), 1);
+}

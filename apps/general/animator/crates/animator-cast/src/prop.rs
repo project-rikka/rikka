@@ -3,9 +3,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use animator_body::Faces;
 use animator_edit::{Key, KeyId, Keyed};
+use animator_garment::{Dressed, Garment};
 use animator_motion::Take;
-use animator_prop::{PropKind, PropMotion};
+use animator_prop::{BuiltinModel, PropKind, PropMotion, PropSource};
 use animator_sheet::{BoneDisplay, Sheet};
+use animator_wardrobe::Wardrobe;
 use rikka_model::mmd::Pmx;
 use rikka_model::{Model, ModelFile};
 use rikka_model_gpu::{Prepared, UploadOptions};
@@ -29,14 +31,14 @@ impl PropId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PropRole {
     Stage,
-    Accessory(PropId),
+    Item(PropId),
 }
 
 impl PropRole {
     pub fn of(subject: Subject) -> Option<Self> {
         match subject {
             Subject::Stage => Some(Self::Stage),
-            Subject::Accessory(id) => Some(Self::Accessory(id)),
+            Subject::Item(id) => Some(Self::Item(id)),
             _ => None,
         }
     }
@@ -44,7 +46,7 @@ impl PropRole {
     pub fn subject(self) -> Subject {
         match self {
             Self::Stage => Subject::Stage,
-            Self::Accessory(id) => Subject::Accessory(id),
+            Self::Item(id) => Subject::Item(id),
         }
     }
 }
@@ -54,12 +56,14 @@ pub struct Prop {
     pub id: PropId,
     pub kind: PropKind,
     pub name: String,
-    pub model_file: Option<ModelFile>,
+    pub source: Option<PropSource>,
     pub model: Arc<Model>,
     pub faces: Arc<Faces>,
     pub display: Arc<BoneDisplay>,
     pub motion: PropMotion,
     pub take: Arc<Take>,
+    pub wardrobe: Arc<Wardrobe>,
+    pub rest: Option<Arc<Model>>,
 }
 
 #[derive(Debug)]
@@ -73,30 +77,111 @@ impl Prop {
         kind: PropKind,
         name: String,
         model: Model,
-        model_file: Option<ModelFile>,
+        source: Option<PropSource>,
         uploads: Option<&Uploads>,
     ) -> LoadedProp {
-        let model = Arc::new(model);
+        let prop = Self::new(kind, name, Arc::new(model), source);
+        LoadedProp {
+            prepared: Prepared::with_uploads(
+                Arc::clone(&prop.model),
+                &UploadOptions::default(),
+                uploads,
+            ),
+            prop,
+        }
+    }
+
+    pub fn builtin(name: String, builtin: BuiltinModel, uploads: Option<&Uploads>) -> LoadedProp {
+        Self::load(
+            PropKind::Accessory,
+            name,
+            builtin.model(),
+            Some(PropSource::Builtin(builtin)),
+            uploads,
+        )
+    }
+
+    pub fn camera(name: String) -> Self {
+        Self::new(PropKind::Camera, name, Arc::default(), None)
+    }
+
+    pub fn garment(
+        name: String,
+        garment: Garment,
+        dressed: Dressed,
+        uploads: Option<&Uploads>,
+    ) -> LoadedProp {
+        let Dressed { rest, shown } = dressed;
+        let mut loaded = Self::load(
+            PropKind::Accessory,
+            name,
+            shown,
+            Some(PropSource::Garment(garment)),
+            uploads,
+        );
+        loaded.prop.rest = Some(Arc::new(rest));
+        loaded
+    }
+
+    pub fn settled(&self, garment: Garment, shown: Model) -> Self {
+        let model = Arc::new(shown);
+        Self {
+            source: Some(PropSource::Garment(garment)),
+            model,
+            ..self.clone()
+        }
+    }
+
+    pub fn garment_source(&self) -> Option<&Garment> {
+        self.source.as_ref()?.garment()
+    }
+
+    fn new(kind: PropKind, name: String, model: Arc<Model>, source: Option<PropSource>) -> Self {
         let display = model
             .extensions
             .get::<Pmx>()
             .map(BoneDisplay::from_pmx)
             .unwrap_or_default();
-        let prop = Self {
+        Self {
             id: PropId::fresh(),
             kind,
             name,
-            model_file,
+            source,
             faces: Arc::new(Faces::from_model(&model)),
             display: Arc::new(display),
-            model: Arc::clone(&model),
+            wardrobe: Arc::new(Wardrobe::from_model(&model)),
+            model,
             motion: PropMotion::default(),
             take: Arc::default(),
-        };
-        LoadedProp {
-            prop,
-            prepared: Prepared::with_uploads(model, &UploadOptions::default(), uploads),
+            rest: None,
         }
+    }
+
+    pub fn rebuilt(&self, builtin: BuiltinModel) -> Self {
+        let model = Arc::new(builtin.model());
+        Self {
+            source: Some(PropSource::Builtin(builtin)),
+            faces: Arc::new(Faces::from_model(&model)),
+            wardrobe: Arc::new(Wardrobe::from_model(&model)),
+            model,
+            ..self.clone()
+        }
+    }
+
+    pub fn model_file(&self) -> Option<&ModelFile> {
+        self.source.as_ref()?.file()
+    }
+
+    pub fn builtin_model(&self) -> Option<&BuiltinModel> {
+        self.source.as_ref()?.builtin()
+    }
+
+    pub fn bone_names(&self) -> impl Iterator<Item = &str> {
+        let named = self.model.nodes.iter().filter(|node| !node.name.is_empty());
+        let several = named.clone().nth(1).is_some();
+        named
+            .filter(move |_| several)
+            .map(|node| node.name.as_str())
     }
 
     pub fn performer(&self) -> Performer<'_> {
@@ -118,7 +203,7 @@ impl Prop {
     pub fn role(&self) -> PropRole {
         match self.kind {
             PropKind::Stage => PropRole::Stage,
-            PropKind::Accessory => PropRole::Accessory(self.id),
+            PropKind::Accessory | PropKind::Camera => PropRole::Item(self.id),
         }
     }
 
@@ -132,7 +217,7 @@ impl PartialEq for Prop {
         self.id == other.id
             && self.kind == other.kind
             && self.name == other.name
-            && self.model_file == other.model_file
+            && self.source == other.source
             && Arc::ptr_eq(&self.model, &other.model)
             && self.motion == other.motion
             && self.take == other.take
@@ -161,7 +246,7 @@ impl Sheets for Prop {
     fn sheet(&self) -> Sheet {
         Sheet::prop_with_take(
             &self.motion,
-            self.kind.attaches(),
+            self.kind,
             &self.display,
             &self.faces,
             &self.take,

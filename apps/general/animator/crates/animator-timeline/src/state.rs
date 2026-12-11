@@ -390,7 +390,9 @@ impl Timeline {
             | Lane::Sound(_)
             | Lane::OutsideParent(_)
             | Lane::Follow
-            | Lane::Switches => None,
+            | Lane::Cut
+            | Lane::Switches
+            | Lane::Outfit(_) => None,
         }
     }
 

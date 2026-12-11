@@ -2,8 +2,21 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 pub(super) const MAX_AHEAD: usize = 64;
-const KEPT_BEHIND: usize = 8;
-const KEPT_BEYOND: usize = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Keep {
+    pub(super) behind: usize,
+    pub(super) beyond: usize,
+}
+
+impl Default for Keep {
+    fn default() -> Self {
+        Self {
+            behind: 8,
+            beyond: 4,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Window {
@@ -69,7 +82,7 @@ impl<T> Cache<T> {
         None
     }
 
-    pub(super) fn evict(&mut self, window: Window) -> Vec<Entry<T>> {
+    pub(super) fn evict(&mut self, window: Window, keep: Keep) -> Vec<Entry<T>> {
         let behind = self
             .entries
             .values()
@@ -84,13 +97,13 @@ impl<T> Cache<T> {
             .filter(|&(&from, entry)| {
                 if entry.end <= window.start {
                     seen_behind += 1;
-                    behind - seen_behind >= KEPT_BEHIND
+                    behind - seen_behind >= keep.behind
                 } else if window.overlaps(from, entry.end) {
                     within += 1;
                     within > MAX_AHEAD
                 } else {
                     beyond += 1;
-                    beyond > KEPT_BEYOND
+                    beyond > keep.beyond
                 }
             })
             .map(|(&from, _)| from)

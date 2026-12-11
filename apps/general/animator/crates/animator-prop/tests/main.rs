@@ -1,5 +1,7 @@
+mod builtin;
 mod file;
 mod motion;
+mod parenting;
 
 use animator_prop::{PropKey, PropSetting};
 use rikka_mmd::VmdCurve;

@@ -18,7 +18,7 @@ pub(crate) fn bar(animator: &Animator) -> impl View {
     let transport = animator.transport();
     let removable = match animator.subject() {
         Some(Subject::Figure(_) | Subject::Emitter(_)) => true,
-        Some(Subject::Stage | Subject::Accessory(_)) => true,
+        Some(Subject::Stage | Subject::Item(_)) => true,
         Some(Subject::Camera) => animator.has_camera(),
         Some(Subject::Look) => true,
         Some(Subject::Wind) => !animator.cast().wind().motion.is_empty(),
@@ -30,7 +30,7 @@ pub(crate) fn bar(animator: &Animator) -> impl View {
             .cast()
             .figure(id)
             .is_some_and(|figure| figure.has_motion()),
-        Some(subject @ (Subject::Stage | Subject::Accessory(_))) => animator
+        Some(subject @ (Subject::Stage | Subject::Item(_))) => animator
             .cast()
             .prop(subject)
             .is_some_and(|track| !track.prop.is_still()),

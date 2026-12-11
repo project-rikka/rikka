@@ -128,7 +128,10 @@ impl Walk<'_> {
         let files: Vec<(&PathBuf, &Metadata, Format)> = children
             .iter()
             .filter(|(_, metadata)| metadata.is_file())
-            .filter_map(|(path, metadata)| Some((path, metadata, Format::from_path(path)?)))
+            .filter_map(|(path, metadata)| {
+                let format = Format::from_path(path).filter(|format| format.is_listed())?;
+                Some((path, metadata, format))
+            })
             .collect();
         let models = files
             .iter()

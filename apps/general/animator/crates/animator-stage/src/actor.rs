@@ -8,9 +8,10 @@ use animator_cloth::{FigurePhysics, PhysicsMode};
 use animator_hold::Holds;
 use animator_look::Name;
 use animator_motion::MotionBake;
+use animator_wardrobe::Wardrobe;
 use rikka_model::glam::{Mat4, Quat, Vec3};
-use rikka_model::mmd::Puppet;
-use rikka_model::{HumanBone, Instance, NodeId, Transform};
+use rikka_model::mmd::{FRAMES_PER_SECOND, Puppet};
+use rikka_model::{HumanBone, Instance, MaterialId, NodeId, Transform};
 use rikka_model_gpu::HeadRest;
 use rikka_physics::FigureMotion;
 use rikka_physics_bones::BoneRig;
@@ -62,6 +63,8 @@ pub(super) struct Actor {
     pub(super) skeleton: Arc<Skeleton>,
     pub(super) body: Option<Arc<Body>>,
     faces: Arc<Faces>,
+    wardrobe: Arc<Wardrobe>,
+    pub(super) hidden: Vec<MaterialId>,
     pub(super) pinches: Pinches,
     pub(super) playback: Option<Arc<TakePlayback>>,
     pub(super) rig: Arc<BoneRig>,
@@ -85,6 +88,8 @@ impl Actor {
             skeleton: member.skeleton,
             body: member.body,
             faces: member.faces,
+            wardrobe: member.wardrobe,
+            hidden: Vec::new(),
             pinches: member.pinches,
             playback: member.playback,
             rig: member.rig,
@@ -146,6 +151,7 @@ impl Actor {
         self.human = performance.human;
         self.visible = performance.visible;
         self.estimated = performance.estimated;
+        self.dress(time);
         if performance.motion == FigureMotion::Resting {
             self.rested = self.holding == Holding::Nothing && self.morphs.is_empty();
         }
@@ -180,6 +186,23 @@ impl Actor {
             gaze(&mut self.instance, body, pose);
         }
         true
+    }
+
+    fn dress(&mut self, time: f32) {
+        match &self.playback {
+            Some(playback) => self.wardrobe.hidden_at(
+                &playback.take().outfit,
+                time * FRAMES_PER_SECOND,
+                &mut self.hidden,
+            ),
+            None => self.hidden.clear(),
+        }
+    }
+
+    pub(super) fn absent(&self) -> Vec<MaterialId> {
+        self.playback.as_ref().map_or_else(Vec::new, |playback| {
+            self.wardrobe.absent(&playback.take().outfit)
+        })
     }
 
     pub(super) fn hold(&mut self, pending: Option<&Pending>) -> bool {

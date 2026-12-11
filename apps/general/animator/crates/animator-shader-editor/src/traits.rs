@@ -1,5 +1,7 @@
+use animator_look::world::LightPlacement;
 use animator_look::{Look, LookEdit, Name, Target};
 use animator_shader::{Merge, SharedShaders, Workbench};
+use animator_ui::ScreenPick;
 use rikka_renderer_3d::TextureKind;
 use rikka_shader_graph::SocketValue;
 
@@ -58,11 +60,14 @@ pub trait ShaderEditing {
     fn can_redo(&self) -> bool;
     fn reveal_properties(&mut self);
     fn reveal_canvas(&mut self);
+    fn fresh_light(&self) -> LightPlacement;
 }
 
 pub trait MaterialGraphs {
     fn slot_figure(&self) -> Option<SlotFigure>;
     fn highlight_slots(&mut self, figure: Name, materials: &[u32]);
+    fn camera_names(&self) -> Vec<String>;
+    fn show_on_surface(&mut self, figure: Name, materials: Vec<u32>, pick: ScreenPick);
 }
 
 pub trait ShaderCompiling {

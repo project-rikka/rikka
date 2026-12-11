@@ -36,6 +36,7 @@ fn alone(prop: &PropSource) -> Piece {
     Piece::Prop {
         prop: Box::new(prop.clone()),
         figures: Vec::new(),
+        items: Vec::new(),
     }
 }
 

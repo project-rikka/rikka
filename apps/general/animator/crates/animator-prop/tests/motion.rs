@@ -1,11 +1,11 @@
-use animator_prop::{Anchor, AnchorKey, PropLevels, PropMotion};
+use animator_prop::{Anchor, AnchorKey, Holder, PropLevels, PropMotion};
 use rikka_model_core::glam::{Vec3, Vec4Swizzles};
 
-fn anchor(figure: &str, bone: &str) -> Option<Anchor> {
-    Some(Anchor {
+fn anchor(figure: &str, bone: &str) -> Option<Holder> {
+    Some(Holder::Figure(Anchor {
         figure: figure.to_owned(),
         bone: bone.to_owned(),
-    })
+    }))
 }
 
 #[test]

@@ -2,8 +2,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
 use animator_cast::FigureId;
-use rikka_model::Model;
+use animator_wardrobe::undressed;
 use rikka_model::humanoid::Anatomy;
+use rikka_model::{MaterialId, Model};
 use rikka_physics_tailor::{Budget, ClothAnalysis, ClothAsset, ClothSettings, Style};
 use rustc_hash::FxHashMap;
 
@@ -13,18 +14,24 @@ const CLOTH_ASSET_THREAD: &str = "rikka-animator-tailor";
 
 type Restyles = Vec<(usize, Style)>;
 
+#[derive(Clone, Debug, PartialEq)]
+struct Order {
+    revision: u64,
+    budget: Budget,
+    absent: Arc<[MaterialId]>,
+}
+
+impl Order {
+    fn is(&self, revision: u64, budget: Budget, absent: &[MaterialId]) -> bool {
+        self.revision == revision && self.budget == budget && *self.absent == *absent
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct FigureAsset {
     pub cloth_asset: Arc<ClothAsset>,
     cloth_settings: Arc<ClothSettings>,
-    revision: u64,
-    budget: Budget,
-}
-
-impl FigureAsset {
-    fn fits(&self, revision: u64, budget: Budget) -> bool {
-        self.revision == revision && self.budget == budget
-    }
+    order: Order,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,8 +42,7 @@ pub(super) enum Fit {
 
 pub(super) struct FitRequest {
     figure: FigureId,
-    revision: u64,
-    budget: Budget,
+    order: Order,
     model: Arc<Model>,
     anatomy: Arc<Anatomy>,
     cloth_settings: Arc<ClothSettings>,
@@ -44,10 +50,15 @@ pub(super) struct FitRequest {
     current: Option<FigureAsset>,
 }
 
+impl FitRequest {
+    fn worn_model(&self) -> Option<Model> {
+        (!self.order.absent.is_empty()).then(|| undressed(&self.model, &self.order.absent))
+    }
+}
+
 struct FitResult {
     figure: FigureId,
-    revision: u64,
-    budget: Budget,
+    order: Order,
     outcome: Result<(FigureAsset, Fit), PhysicsError>,
 }
 
@@ -71,8 +82,8 @@ impl Worker {
 #[derive(Default)]
 pub(super) struct ClothAssets {
     current: FxHashMap<FigureId, FigureAsset>,
-    requested: FxHashMap<FigureId, (u64, Budget)>,
-    refused: FxHashMap<FigureId, (u64, Budget)>,
+    requested: FxHashMap<FigureId, Order>,
+    refused: FxHashMap<FigureId, Order>,
     ready: Vec<(FigureId, Result<Fit, PhysicsError>)>,
     worker: Option<Worker>,
 }
@@ -84,6 +95,7 @@ pub(crate) struct Wanted<'a> {
     pub(crate) cloth_settings: &'a Arc<ClothSettings>,
     pub(crate) analysis: Option<&'a Arc<ClothAnalysis>>,
     pub(crate) revision: u64,
+    pub(crate) absent: &'a [MaterialId],
 }
 
 impl ClothAssets {
@@ -95,23 +107,31 @@ impl ClothAssets {
             cloth_settings,
             analysis,
             revision,
+            absent,
         } = wanted;
-        if let Some((requested, requested_budget)) = self.requested.get(&figure) {
-            if *requested == revision && *requested_budget == budget {
+        if let Some(requested) = self.requested.get(&figure) {
+            if requested.is(revision, budget, absent) {
                 return Ok(());
             }
         } else if self
             .current
             .get(&figure)
-            .is_some_and(|current| current.fits(revision, budget))
-            || self.refused.get(&figure) == Some(&(revision, budget))
+            .is_some_and(|current| current.order.is(revision, budget, absent))
+            || self
+                .refused
+                .get(&figure)
+                .is_some_and(|refused| refused.is(revision, budget, absent))
         {
             return Ok(());
         }
-        let request = FitRequest {
-            figure,
+        let order = Order {
             revision,
             budget,
+            absent: absent.into(),
+        };
+        let request = FitRequest {
+            figure,
+            order: order.clone(),
             model: Arc::clone(model),
             anatomy: Arc::clone(anatomy),
             cloth_settings: Arc::clone(cloth_settings),
@@ -122,7 +142,7 @@ impl ClothAssets {
             .requests
             .send(request)
             .map_err(|_| PhysicsError::WorkerStopped)?;
-        self.requested.insert(figure, (revision, budget));
+        self.requested.insert(figure, order);
         Ok(())
     }
 
@@ -167,7 +187,7 @@ impl ClothAssets {
     }
 
     fn take(&mut self, fitted: FitResult, loaded: &mut Vec<(FigureId, Result<Fit, PhysicsError>)>) {
-        if self.requested.get(&fitted.figure) != Some(&(fitted.revision, fitted.budget)) {
+        if self.requested.get(&fitted.figure) != Some(&fitted.order) {
             return;
         }
         self.requested.remove(&fitted.figure);
@@ -178,8 +198,7 @@ impl ClothAssets {
                 loaded.push((fitted.figure, Ok(fit)));
             }
             Err(error) => {
-                self.refused
-                    .insert(fitted.figure, (fitted.revision, fitted.budget));
+                self.refused.insert(fitted.figure, fitted.order);
                 loaded.push((fitted.figure, Err(error)));
             }
         }
@@ -241,8 +260,7 @@ fn run_worker(requests: &Receiver<FitRequest>, fitted: &Sender<FitResult>) {
         for request in latest {
             let handed = FitResult {
                 figure: request.figure,
-                revision: request.revision,
-                budget: request.budget,
+                order: request.order.clone(),
                 outcome: fit(&request),
             };
             if fitted.send(handed).is_err() {
@@ -253,31 +271,35 @@ fn run_worker(requests: &Receiver<FitRequest>, fitted: &Sender<FitResult>) {
 }
 
 pub(super) fn fit(request: &FitRequest) -> Result<(FigureAsset, Fit), PhysicsError> {
+    let worn = request.worn_model();
+    let model = worn.as_ref().unwrap_or(&request.model);
+    let analysis = request.analysis.as_ref().filter(|_| worn.is_none());
     let restyled = request
         .current
         .as_ref()
         .filter(|current| {
-            current.budget == request.budget
+            current.order.budget == request.order.budget
+                && current.order.absent == request.order.absent
                 && request
                     .cloth_settings
                     .same_topology(&current.cloth_settings)
         })
-        .and_then(|current| restyle(request, &current.cloth_asset));
+        .and_then(|current| restyle(request, model, analysis, &current.cloth_asset));
     let (cloth_asset, fit) = match restyled {
         Some((cloth_asset, changed)) => (cloth_asset, Fit::Restyled(changed)),
         None => {
-            let cloth_asset = match &request.analysis {
+            let cloth_asset = match analysis {
                 Some(analysis) => ClothAsset::from_analysis(
-                    &request.model,
+                    model,
                     &request.anatomy,
                     analysis,
-                    request.budget,
+                    request.order.budget,
                 )?,
                 None => ClothAsset::build(
-                    &request.model,
+                    model,
                     &request.anatomy,
                     &request.cloth_settings,
-                    request.budget,
+                    request.order.budget,
                 )?,
             };
             (Arc::new(cloth_asset), Fit::Cut)
@@ -287,19 +309,23 @@ pub(super) fn fit(request: &FitRequest) -> Result<(FigureAsset, Fit), PhysicsErr
         FigureAsset {
             cloth_asset,
             cloth_settings: Arc::clone(&request.cloth_settings),
-            revision: request.revision,
-            budget: request.budget,
+            order: request.order.clone(),
         },
         fit,
     ))
 }
 
-fn restyle(request: &FitRequest, cloth_asset: &ClothAsset) -> Option<(Arc<ClothAsset>, Restyles)> {
-    let analysis = match &request.analysis {
+fn restyle(
+    request: &FitRequest,
+    model: &Model,
+    analysis: Option<&Arc<ClothAnalysis>>,
+    cloth_asset: &ClothAsset,
+) -> Option<(Arc<ClothAsset>, Restyles)> {
+    let analysis = match analysis {
         Some(analysis) => Arc::clone(analysis),
-        None => Arc::new(
-            ClothAnalysis::new(&request.model, &request.anatomy, &request.cloth_settings).ok()?,
-        ),
+        None => {
+            Arc::new(ClothAnalysis::new(model, &request.anatomy, &request.cloth_settings).ok()?)
+        }
     };
     let mut restyled = cloth_asset.clone();
     let mut changed = Vec::new();

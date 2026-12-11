@@ -9,6 +9,7 @@ use animator_cloth::FigurePhysics;
 use animator_fluid::{Emitter, FluidSettings};
 use animator_look::Look;
 use animator_motion::{CameraMotion, Take};
+use animator_prop::PropSource;
 use animator_sound::Arrangement;
 use animator_wind::WindMotion;
 use rikka_file_format::JsonFormat;
@@ -41,8 +42,13 @@ pub struct FigureRecord {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlacedProp {
     pub name: String,
-    pub model: PathBuf,
-    pub member: Option<String>,
+    pub source: PropSource,
+    pub record: PropRecord,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedCamera {
+    pub name: String,
     pub record: PropRecord,
 }
 
@@ -53,17 +59,35 @@ impl FigureRecord {
     }
 }
 
-impl PlacedProp {
-    #[must_use]
-    pub fn model_file(&self) -> ModelFile {
-        ModelFile::from_parts(&self.model, self.member.as_deref())
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutputSize {
     pub width: u32,
     pub height: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReferenceVideo {
+    pub path: PathBuf,
+    pub start: f64,
+    pub opacity: f32,
+}
+
+impl ReferenceVideo {
+    pub const OPACITY: f32 = 0.5;
+
+    #[must_use]
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            start: 0.0,
+            opacity: Self::OPACITY,
+        }
+    }
+
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.start.is_finite() && (0.0..=1.0).contains(&self.opacity)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,7 +106,9 @@ pub struct Scene {
     pub wind: WindMotion,
     pub stage: Option<PlacedProp>,
     pub accessories: Vec<PlacedProp>,
+    pub cameras: Vec<PlacedCamera>,
     pub sound: Arrangement,
+    pub reference: Option<ReferenceVideo>,
     pub settings: SceneSettings,
 }
 
@@ -100,7 +126,9 @@ impl Scene {
             wind: WindMotion::default(),
             stage: None,
             accessories: Vec::new(),
+            cameras: Vec::new(),
             sound: Arrangement::default(),
+            reference: None,
             settings,
         }
     }

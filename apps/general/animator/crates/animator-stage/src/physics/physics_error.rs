@@ -12,4 +12,6 @@ pub enum PhysicsError {
     Worker(#[source] std::io::Error),
     #[error("the cloth fitting worker stopped")]
     WorkerStopped,
+    #[error("cannot drape the garment")]
+    Garment(#[from] animator_garment::Error),
 }

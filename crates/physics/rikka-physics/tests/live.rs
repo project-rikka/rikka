@@ -201,3 +201,42 @@ fn live_cloth_poses_every_fixed_step_once_and_seeks_on_jumps() {
     live.remove_figure(0).expect("curtain cloth removed");
     assert!(live.is_empty());
 }
+
+#[test]
+fn read_drapes_give_the_drawn_vertices() {
+    let compute = crate::support::compute();
+    let curtain = crate::support::curtain(6, 6, 0.04, 0.6);
+    let instance = Instance::new(Arc::clone(&curtain.model));
+    let mut live = LiveCloth::new(&compute, Cloth::builder().rate(RATE)).expect("a live cloth");
+    live.add_figure(0, Arc::clone(&curtain.asset))
+        .expect("curtain has cloth");
+    let mut ticker = Ticker::new(RATE);
+    let mut pose = Recording {
+        instance: &instance,
+        asked: Vec::new(),
+    };
+    for frame in 0..30 {
+        let ticks = ticker.follow(frame as f32 / RATE, Pace::Playing);
+        live.run(&ticks, &mut pose).expect("a step");
+    }
+    let drapes = live.read_drapes(0).expect("drapes");
+    assert!(live.read_drapes(1).expect("no figure").is_empty());
+    let positions = live
+        .positions(&[0])
+        .expect("positions")
+        .remove(0)
+        .expect("particles");
+    let expected = curtain.asset.pieces[0].drape(&positions);
+    assert_eq!(drapes.len(), 1);
+    let (node, vertices) = &drapes[0];
+    assert_eq!(*node, curtain.model.roots[0]);
+    assert_eq!(vertices.len(), expected.len());
+    for (read, cpu) in vertices.iter().zip(&expected) {
+        assert_eq!(read.blend, 1.0);
+        assert!(
+            read.position.distance(cpu.position) < 1.0e-4,
+            "{read:?} differs from {cpu:?}"
+        );
+        assert!(read.normal.distance(cpu.normal) < 1.0e-3);
+    }
+}

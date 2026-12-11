@@ -39,7 +39,7 @@ pub use crate::library::{
 pub use crate::material::MaterialSource;
 pub use crate::node::{
     BlendMode, Curve, DirectionSpace, Hint, Input, Interpolation, Layer, NodeKind, Noise, Port,
-    PortDefault, PortSpec, Ports, PositionSpace, Ramp, Stop, ViewSpace,
+    PortDefault, PortRole, PortSpec, Ports, PositionSpace, Ramp, Stop, ViewSpace,
 };
 pub use crate::ops::{Category, Op};
 pub use crate::parameter::ParameterDecl;

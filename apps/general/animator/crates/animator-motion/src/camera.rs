@@ -2,6 +2,7 @@ use animator_prop::Anchor;
 use animator_track::Tracks;
 use rikka_mmd::{FRAMES_PER_SECOND, VmdCameraFrame, VmdCameraPose};
 
+use crate::cut::{Cut, CutKey};
 use crate::incoming::Merge;
 use crate::outside::{FollowKey, whole_frame};
 
@@ -9,6 +10,7 @@ use crate::outside::{FollowKey, whole_frame};
 pub struct CameraMotion {
     tracks: Tracks<VmdCameraFrame>,
     follows: Tracks<FollowKey>,
+    cuts: Tracks<CutKey>,
 }
 
 impl CameraMotion {
@@ -31,13 +33,22 @@ impl CameraMotion {
     }
 
     #[must_use]
+    pub fn cuts(&self) -> &Tracks<CutKey> {
+        &self.cuts
+    }
+
+    pub fn cuts_mut(&mut self) -> &mut Tracks<CutKey> {
+        &mut self.cuts
+    }
+
+    #[must_use]
     pub fn keys(&self) -> &[VmdCameraFrame] {
         self.tracks.keys(&())
     }
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.tracks.is_empty() && self.follows.is_empty()
+        self.tracks.is_empty() && self.follows.is_empty() && self.cuts.is_empty()
     }
 
     #[must_use]
@@ -46,6 +57,7 @@ impl CameraMotion {
             .last_frame()
             .into_iter()
             .chain(self.follows.last_frame())
+            .chain(self.cuts.last_frame())
             .max()
             .unwrap_or(0)
     }
@@ -69,6 +81,30 @@ impl CameraMotion {
             .all_keys()
             .any(|follow| follow.anchor.is_some())
     }
+
+    pub fn rename_item(&mut self, from: &str, to: &str) -> bool {
+        let renamed: Vec<CutKey> = self
+            .cuts
+            .all_keys()
+            .filter(|key| key.cut.item() == Some(from))
+            .map(|key| CutKey {
+                frame: key.frame,
+                cut: Cut::Item(to.to_owned()),
+            })
+            .collect();
+        let changed = !renamed.is_empty();
+        for key in renamed {
+            self.cuts.insert(key);
+        }
+        changed
+    }
+
+    #[must_use]
+    pub fn cut_at(&self, seconds: f32) -> &Cut {
+        self.cuts
+            .at_or_before(&(), whole_frame(seconds * FRAMES_PER_SECOND))
+            .map_or(Cut::SCENE, |key| &key.cut)
+    }
 }
 
 impl FromIterator<VmdCameraFrame> for CameraMotion {
@@ -76,6 +112,7 @@ impl FromIterator<VmdCameraFrame> for CameraMotion {
         Self {
             tracks: frames.into_iter().collect(),
             follows: Tracks::default(),
+            cuts: Tracks::default(),
         }
     }
 }
@@ -84,5 +121,6 @@ impl Merge for CameraMotion {
     fn merge_into(&mut self, other: Self) {
         self.tracks.merge(other.tracks);
         self.follows.merge(other.follows);
+        self.cuts.merge(other.cuts);
     }
 }

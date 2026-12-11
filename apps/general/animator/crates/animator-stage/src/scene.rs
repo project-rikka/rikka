@@ -16,7 +16,9 @@ use rustc_hash::FxHashMap;
 
 use crate::cloth::FigureCloth;
 use crate::fluid::Liquids;
+use crate::marks::LightDraft;
 use crate::pending::Pending;
+use crate::picking::PickSubject;
 use crate::pour::CastMember;
 use crate::props::PropMember;
 use crate::unkeyed::Drafts;
@@ -36,13 +38,16 @@ pub(super) struct Scene {
     pub(super) look: Arc<Look>,
     pub(super) highlight: Option<(FigureId, Arc<[MaterialId]>)>,
     pub(super) prop_highlight: Option<(PropId, Arc<[MaterialId]>)>,
+    pub(super) hovered: Option<(PickSubject, Arc<[MaterialId]>)>,
     pub(super) chosen_prop: Option<PropRole>,
+    pub(super) looking: Option<PropId>,
     pub(super) speakers: Vec<Arc<SoundTrack>>,
     pub(super) liquids: Arc<Liquids>,
     pub(super) pouring: Option<EmitterId>,
     pub(super) wind: Arc<WindMotion>,
     pub(super) blowing: bool,
     pub(super) drafts: Drafts,
+    pub(super) light_draft: Option<LightDraft>,
     pub(super) pending: Option<Pending>,
     pub(super) focus: Option<FigureId>,
     pub(super) figure_cloth: FxHashMap<FigureId, FigureCloth>,
@@ -67,13 +72,16 @@ impl Scene {
             look: Arc::default(),
             highlight: None,
             prop_highlight: None,
+            hovered: None,
             chosen_prop: None,
+            looking: None,
             speakers: Vec::new(),
             liquids: Arc::default(),
             pouring: None,
             wind: Arc::default(),
             blowing: false,
             drafts: Drafts::default(),
+            light_draft: None,
             pending: None,
             focus: None,
             figure_cloth: FxHashMap::default(),

@@ -6,7 +6,9 @@ use animator_fluid::{FluidSettings, Property};
 use animator_hold::HoldId;
 use animator_motion::{OutsideParent, ParentSubject, Tag};
 use animator_solve::Handle;
+use animator_wardrobe::Slot;
 use rikka_physics_tailor::PieceKey;
+use std::collections::BTreeSet;
 
 use crate::card::Card;
 use crate::outside_editing::{OutsideDraft, OutsidePick};
@@ -56,6 +58,8 @@ pub struct Controls {
     pub piece: Option<PieceKey>,
     pub cloth_draft: Option<(Dial, f32)>,
     pub hold_draft: Option<(HoldId, HoldDial, f32)>,
+    pub wardrobe_open: bool,
+    pub open_slots: BTreeSet<Slot>,
     pub(crate) outside_pick: Option<OutsidePick>,
     pub(crate) outside_draft: Option<OutsideDraft>,
 }
@@ -81,6 +85,8 @@ impl Default for Controls {
             piece: None,
             cloth_draft: None,
             hold_draft: None,
+            wardrobe_open: true,
+            open_slots: BTreeSet::new(),
             outside_pick: None,
             outside_draft: None,
         }

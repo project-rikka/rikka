@@ -12,6 +12,9 @@ space = "全局或局部坐标轴"
 [animator.hold]
 grasp = "用{hand}抓取"
 
+[animator.cameras]
+cut_hint = "当前镜头来自此相机物品：选中它即可移动"
+
 [animator.marker]
 eyes = "眼睛"
 mouth = "嘴"
@@ -20,3 +23,10 @@ mouth = "嘴"
 view = "沿屏幕旋转"
 free = "自由旋转"
 turned = "{axis} {angle}"
+
+[animator.surface]
+screen = "点击要用作屏幕的表面"
+lens = "点击相机镜头所在的位置"
+hang_point = "点击挂衣服的位置"
+lay = "点击放置衣服的位置"
+cancel = "按 Esc 取消"

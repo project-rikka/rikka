@@ -189,6 +189,7 @@ impl Animator {
         let Ok(evaluated) = evaluated else {
             return;
         };
+        self.backdrop_video = evaluated.world.backdrop_video().cloned();
         if evaluated.world.sampling == self.sampling {
             return;
         }

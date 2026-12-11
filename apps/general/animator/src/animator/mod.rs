@@ -3,11 +3,13 @@ mod booth;
 mod clipboard;
 mod cloth;
 mod curves;
+mod cuts;
 mod edit;
 mod editing;
 mod exporting;
 mod filing;
 mod focusing;
+mod garments;
 mod holding;
 mod importing;
 mod library;
@@ -17,13 +19,16 @@ mod mmd;
 mod morphing;
 mod motion_export;
 mod parenting;
+mod picking;
 mod placing;
 mod posing;
 mod pouring;
 mod props;
 mod recovery;
+mod reference;
 mod relinking;
 mod scene;
+mod screens;
 mod serving;
 mod settings;
 mod shaping;
@@ -32,6 +37,7 @@ mod sound_editing;
 mod subject_motion;
 mod subjects;
 mod timing;
+mod wardrobe;
 mod wind;
 mod workshop;
 
@@ -47,12 +53,14 @@ use subject_motion::SubjectMotion;
 
 pub(crate) use clipboard::Picking;
 pub(crate) use filing::is_scene;
+pub(crate) use garments::read_garment;
 pub(crate) use look::{LookPart, Starter};
 pub(crate) use mmd::{
     Affine, Column, Correction, Kind, MmdDialog, Numeric, Reach, Scaling, console,
 };
 pub(crate) use motion_export::{Exported, MotionExporting, Offer, Target};
 pub(crate) use recovery::Stale;
+pub(crate) use reference::OPACITY_STEP as REFERENCE_OPACITY_STEP;
 pub(crate) use relinking::{Busy as RelinkBusy, Relinking};
 pub(crate) use serving::ServeError;
 pub(crate) use sound_editing::sound_editing;
@@ -112,6 +120,9 @@ const SOUNDS: [&str; 9] = [
     "audio/aac",
 ];
 const FIGURES: [&str; 2] = ["model/x.pmx", "model/vrm"];
+pub(super) const VIDEO_MIME: &str = "video/*";
+pub(super) const IMAGE_MIME: &str = "image/*";
+const SCREEN_MEDIA: [&str; 2] = [VIDEO_MIME, IMAGE_MIME];
 const MOTIONS: [&str; 3] = ["model/x.vmd", "model/x.vrma", "model/x.bvh"];
 const SCENES: [&str; 3] = ["model/x.fbx", "model/gltf-binary", "model/gltf+json"];
 
@@ -242,22 +253,27 @@ pub(crate) struct Animator {
     undo_groups: u64,
     job: Option<Job>,
     pouring: Pouring,
+    item_naming: props::ItemNaming,
     preferences: Preferences,
     morphing: Morphing,
     workbench: Workbench,
     shaders: SharedShaders,
     compiler: SharedCompiler,
     look_plans: Plans,
+    backdrop_video: Option<animator_look::world::BackdropVideo>,
     sampling: Sampling,
     shader: ShaderEditor,
     dock: Dock,
     sound_board: SoundBoard,
     preparing: FxHashSet<PropId>,
+    garments: garments::Garments,
+    surface_pick: Option<picking::SurfacePick>,
     shelves: Shelves,
     filing: Filing,
     motion_export: Option<MotionExporting>,
     layout: Layout,
     mmd: mmd::Mmd,
+    reference: reference::Referencing,
 }
 
 impl Animator {
@@ -299,6 +315,7 @@ impl Animator {
         let drawing = Arc::clone(&render);
         viewport.set_scene(move |ctx| animator_stage::draw(&render_stage, &drawing, ctx));
         let (shelves, problems) = Shelves::open(&preferences, &sender);
+        let reference = reference::Referencing::new(transport.clock(), &sender);
         Self {
             cast: Cast::default(),
             subject: None,
@@ -335,14 +352,17 @@ impl Animator {
                 naming: TextDocument::default(),
                 named: None,
             },
+            item_naming: props::ItemNaming::default(),
             layout: preferences.layout(),
             mmd: mmd::Mmd::default(),
+            reference,
             preferences,
             morphing: Morphing::default(),
             workbench: Workbench::new(Arc::new(shared_library().clone())),
             shaders,
             compiler,
             look_plans: Plans::default(),
+            backdrop_video: None,
             sampling,
             shader: ShaderEditor::default(),
             dock: Dock {
@@ -353,6 +373,8 @@ impl Animator {
             },
             sound_board: SoundBoard::default(),
             preparing: FxHashSet::default(),
+            garments: garments::Garments::default(),
+            surface_pick: None,
             shelves,
             filing: Filing::default(),
             motion_export: None,
@@ -554,11 +576,16 @@ impl Animator {
                 .chain(FIGURES)
                 .chain(SCENES)
                 .chain(MOTIONS)
+                .chain(SCREEN_MEDIA)
                 .chain([Motion::MIME, Scene::MIME])
                 .fold(
                     Filter::named(tr!("animator.add.everything").to_string()),
                     Filter::mime_type,
                 ),
+        );
+        let media = SCREEN_MEDIA.into_iter().fold(
+            Filter::named(tr!("animator.add.screen_files").to_string()),
+            Filter::mime_type,
         );
         let figures = model_filter();
         let motions = MOTIONS.into_iter().chain(SCENES).fold(
@@ -577,7 +604,8 @@ impl Animator {
                     .mime_type(Motion::MIME),
             )
             .filter(Filter::named(tr!("animator.scene.files").to_string()).mime_type(Scene::MIME))
-            .filter(sounds);
+            .filter(sounds)
+            .filter(media);
         self.run_chooser(chooser, Animator::load);
     }
 
@@ -638,7 +666,7 @@ impl Animator {
                     LoadTarget::Figure(FigureTarget::from_figure(figure))
                 })
             }
-            Some(subject @ (Subject::Stage | Subject::Accessory(_))) => {
+            Some(subject @ (Subject::Stage | Subject::Item(_))) => {
                 self.cast.prop(subject).map_or(LoadTarget::Camera, |track| {
                     LoadTarget::Prop(PropTarget::from_prop(&track.prop))
                 })
@@ -700,6 +728,7 @@ impl Animator {
                 self.replace(Subject::Camera, Some(SubjectMotion::Camera(after)));
             }
             Arrival::Sound { path, length } => self.add_sound_clip(path, length, None),
+            Arrival::Media(media) => self.land_media(media),
             Arrival::SoundTrack(track) => self.land_sound_track(*track),
             Arrival::Look(look) => self.replace(Subject::Look, Some(SubjectMotion::Look(look))),
             Arrival::Emitter { emitter, replacing } => self.add_loaded_emitter(*emitter, replacing),
@@ -776,7 +805,7 @@ impl Animator {
             Some(Subject::Figure(id)) => Some(id),
             Some(
                 Subject::Stage
-                | Subject::Accessory(_)
+                | Subject::Item(_)
                 | Subject::Emitter(_)
                 | Subject::Camera
                 | Subject::Look
@@ -794,6 +823,7 @@ impl Animator {
         self.fit_cloth();
         self.pour_liquids();
         self.sync_naming();
+        self.sync_item_naming();
         if let Some(seat) = &self.seat {
             seat.set_title(self.seat_title());
         }
@@ -820,7 +850,7 @@ impl Animator {
         };
         match self.subject.replace(subject) {
             Some(Subject::Figure(left)) => self.stage.lock().highlight(left, &[]),
-            Some(left @ (Subject::Stage | Subject::Accessory(_))) => {
+            Some(left @ (Subject::Stage | Subject::Item(_))) => {
                 if let Some(track) = self.cast.prop(left) {
                     self.stage.lock().highlight_prop(track.prop.id, &[]);
                 }
@@ -835,7 +865,7 @@ impl Animator {
         let Some(subject) = self.subject else {
             return;
         };
-        if let Subject::Emitter(_) | Subject::Stage | Subject::Accessory(_) = subject {
+        if let Subject::Emitter(_) | Subject::Stage | Subject::Item(_) = subject {
             self.replace(subject, None);
             return;
         }
@@ -877,6 +907,7 @@ impl Animator {
         let Some(figure) = self.cast.figure_mut(id) else {
             return;
         };
+        let dressing = figure.take.outfit.dressing();
         figure.take = Arc::default();
         figure.playback = None;
         figure.resheet(self.mode);
@@ -885,6 +916,15 @@ impl Animator {
             let mut stage = self.stage.lock();
             stage.pose(id, None, Some(0));
             stage.reset_physics();
+        }
+        if !dressing.is_undressed() {
+            self.set_take(
+                id,
+                Arc::new(Take {
+                    outfit: dressing,
+                    ..Take::default()
+                }),
+            );
         }
         self.refresh();
     }
@@ -920,14 +960,7 @@ impl Animator {
     }
 
     pub(crate) fn choose_models(&self) {
-        let chooser = Chooser::open(tr!("animator.add.figure_title").to_string())
-            .parent(window_identifier())
-            .accept_label(tr!("animator.add.accept").to_string())
-            .multiple(true)
-            .filter(model_filter());
-        self.run_chooser(chooser, |animator, paths| {
-            animator.queue(Arriving::Files(paths), Placement::Figure);
-        });
+        self.choose_placed(tr!("animator.add.figure_title"), Placement::Figure);
     }
 
     pub(crate) fn go_to_end(&mut self) {

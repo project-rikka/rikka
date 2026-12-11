@@ -1,17 +1,21 @@
 mod anchor;
+mod builtin;
 mod error;
 mod file;
 mod key;
 mod kind;
 mod levels;
 mod motion;
+mod parenting;
 mod setting;
 
-pub use anchor::{Anchor, AnchorKey};
+pub use anchor::{Anchor, AnchorKey, Holder, ItemAnchor};
+pub use builtin::{Board, BuiltinModel, PropSource};
 pub use error::{Error, Result};
 pub use file::PropFile;
 pub use key::PropKey;
 pub use kind::PropKind;
 pub use levels::PropLevels;
 pub use motion::PropMotion;
+pub use parenting::Family;
 pub use setting::PropSetting;

@@ -33,6 +33,8 @@ fn every_world_socket_reaches_the_typed_world() {
     for spec in world_nodes() {
         let baseline: Vec<(&str, SocketValue)> = match spec.id {
             "world.override" => vec![("parameter", "day".into())],
+            "world.backdrop" => vec![("video", "clip.mp4".into())],
+            "world.light" => vec![("follows", 2.0.into()), ("holder", "lamp".into())],
             _ => Vec::new(),
         };
         let before = world_of(&wired(&[(spec.id, baseline.clone())]));

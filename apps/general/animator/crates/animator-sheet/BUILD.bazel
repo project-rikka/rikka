@@ -27,6 +27,7 @@ rikka_test(
         "//apps/general/animator/crates/animator-body",
         "//apps/general/animator/crates/animator-motion",
         "//apps/general/animator/crates/animator-sound",
+        "//apps/general/animator/crates/animator-wardrobe",
         "//crates/model/rikka-mmd",
         "//crates/model/rikka-model-core",
     ],

@@ -31,6 +31,7 @@ struct SkyInputs {
 #[derive(Clone, Copy, PartialEq)]
 struct Capture {
     texture: TextureId,
+    content: u64,
     scale: Vec3,
     clamp: Option<f32>,
 }
@@ -159,6 +160,7 @@ impl Record<'_> {
         let state = &mut self.mesh.look_state.sky;
         let capture = Capture {
             texture: image.texture,
+            content: self.textures.content(image.texture),
             scale: image.radiance_scale(),
             clamp: image.sun_clamp,
         };

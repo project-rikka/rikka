@@ -3,13 +3,14 @@ use rikka_model::glam::{EulerRot, Mat4, Quat, Vec3};
 use rikka_model::mmd::{MMD_UNIT_SCALE, VmdCameraFrame, VmdCameraInterpolation, VmdCameraPose};
 use rikka_renderer_3d::{Camera, orthographic_reversed, perspective_reversed_infinite};
 
+use crate::camera_view::CameraView;
 use crate::mmd_axis::MmdAxis;
 
 const RESTING_HEIGHT: f32 = 10.0 * MMD_UNIT_SCALE;
 const RESTING_DISTANCE: f32 = 45.0 * MMD_UNIT_SCALE;
 const DISMOUNTED_DISTANCE: f32 = 20.0 * MMD_UNIT_SCALE;
 const RESTING_FOV_DEGREES: f32 = 30.0;
-const NEAREST: f32 = 0.02;
+pub(crate) const NEAREST: f32 = 0.02;
 const FARTHEST: f32 = 500.0;
 const CLOSEST: f32 = 0.05;
 const TURN_PER_PIXEL: f32 = 0.006;
@@ -119,6 +120,20 @@ impl Shot {
             roll: 0.0,
             distance: DISMOUNTED_DISTANCE,
             ..*self
+        }
+    }
+
+    pub fn seen_through(view: &CameraView) -> Self {
+        let (_, rotation, eye) = view.placement().to_scale_rotation_translation();
+        let (yaw, pitch, roll) = rotation.to_euler(EulerRot::YXZ);
+        Self {
+            target: eye - rotation * Vec3::new(0.0, 0.0, DISMOUNTED_DISTANCE),
+            yaw,
+            pitch,
+            roll,
+            distance: DISMOUNTED_DISTANCE,
+            fov: view.fov(),
+            perspective: true,
         }
     }
 

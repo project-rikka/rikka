@@ -1,6 +1,7 @@
 use animator_body::{HumanPose, MorphWeights};
 use animator_hold::Holds;
 use animator_track::Tracks;
+use animator_wardrobe::Outfit;
 use rikka_mmd::{VmdBoneFrame, VmdPropertyFrame};
 
 use crate::morphs::Morphs;
@@ -17,6 +18,7 @@ pub struct Take {
     pub outside_parents: Tracks<OutsideParentKey>,
     pub morphs: Morphs,
     pub holds: Holds,
+    pub outfit: Outfit,
 }
 
 impl Take {
@@ -28,6 +30,7 @@ impl Take {
             self.switches.last_frame(),
             self.outside_parents.last_frame(),
             self.morphs.last_frame(),
+            self.outfit.last_frame(),
         ]
         .into_iter()
         .flatten()
@@ -42,6 +45,23 @@ impl Take {
             && self.outside_parents.is_empty()
             && self.morphs.is_empty()
             && self.holds.is_empty()
+            && self.outfit.keys.is_empty()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.is_still() && self.outfit.is_undressed()
+    }
+
+    #[must_use]
+    pub fn replacing(&self, standing: &Take) -> Take {
+        match self.outfit.is_empty() {
+            true => Take {
+                outfit: standing.outfit.dressing(),
+                ..self.clone()
+            },
+            false => self.clone(),
+        }
     }
 
     pub fn physics_off_at(&self, frame: u32) -> impl Iterator<Item = &str> {
@@ -96,6 +116,7 @@ impl Take {
         self.switches.merge(other.switches);
         self.outside_parents.merge(other.outside_parents);
         self.morphs.merge(other.morphs);
+        self.outfit.merge(other.outfit);
         for hold in other.holds.iter() {
             self.holds.lay(hold.clone());
         }

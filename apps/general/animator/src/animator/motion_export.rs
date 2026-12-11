@@ -194,7 +194,7 @@ impl Animator {
                     pmx: figure.model.extensions.contains::<Pmx>(),
                 }
             }
-            Subject::Stage | Subject::Accessory(_) => {
+            Subject::Stage | Subject::Item(_) => {
                 let model = &self.cast.prop(subject)?.prop.model;
                 PieceKind::Prop {
                     humanoid: is_humanoid(model),
@@ -210,26 +210,7 @@ impl Animator {
     }
 
     pub(crate) fn subject_label(&self, subject: Subject) -> Label {
-        let cast = &self.cast;
-        match subject {
-            Subject::Figure(id) => cast
-                .figure(id)
-                .map_or_else(Label::default, |figure| Label::from(figure.name.as_str())),
-            Subject::Emitter(id) => cast
-                .emitter(id)
-                .map_or_else(Label::default, |emitter| Label::from(emitter.name.as_str())),
-            Subject::Camera => tr!("animator.subject.camera"),
-            Subject::Look => tr!("animator.subject.look"),
-            Subject::Wind => tr!("animator.subject.wind"),
-            Subject::Stage | Subject::Accessory(_) => {
-                cast.prop(subject).map_or_else(Label::default, |track| {
-                    wording::prop_subject(track.prop.kind, &track.prop.name)
-                })
-            }
-            Subject::Sound(id) => cast
-                .sound_track(id)
-                .map_or_else(Label::default, |track| Label::from(track.name())),
-        }
+        wording::subject(&self.cast, subject)
     }
 
     pub(crate) fn target_label(&self, target: Target) -> Label {
@@ -421,9 +402,10 @@ impl Animator {
                 camera: self.camera_motion()?,
                 figures: self.figure_sources(),
             },
-            Subject::Stage | Subject::Accessory(_) => Piece::Prop {
+            Subject::Stage | Subject::Item(_) => Piece::Prop {
                 prop: Box::new(PropSource::of(self.cast.prop(subject)?)),
                 figures: self.figure_sources(),
+                items: self.cast.items().iter().map(PropSource::of).collect(),
             },
             Subject::Look => Piece::Look {
                 look: Box::new(self.look_source()),

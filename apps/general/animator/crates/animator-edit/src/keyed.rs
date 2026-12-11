@@ -75,12 +75,14 @@ impl Keyed for CameraMotion {
         let mut keys = Vec::new();
         gather(self.tracks(), ids, &mut keys);
         gather(self.follows(), ids, &mut keys);
+        gather(self.cuts(), ids, &mut keys);
         keys
     }
 
     fn remove_keys(&mut self, ids: &FxHashSet<KeyId>) {
         remove(self.tracks_mut(), ids);
         remove(self.follows_mut(), ids);
+        remove(self.cuts_mut(), ids);
     }
 
     fn insert_keys(&mut self, keys: &[Key]) {
@@ -89,6 +91,9 @@ impl Keyed for CameraMotion {
         }
         for key in laid(keys) {
             self.follows_mut().insert(key);
+        }
+        for key in laid(keys) {
+            self.cuts_mut().insert(key);
         }
     }
 }
@@ -137,6 +142,7 @@ impl Keyed for Take {
         gather(&self.switches, ids, &mut keys);
         gather(&self.outside_parents, ids, &mut keys);
         gather(&self.morphs, ids, &mut keys);
+        gather(&self.outfit.keys, ids, &mut keys);
         if let Some(human) = &self.human {
             gather(human.parts(), ids, &mut keys);
         }
@@ -148,6 +154,7 @@ impl Keyed for Take {
         remove(&mut self.switches, ids);
         remove(&mut self.outside_parents, ids);
         remove(&mut self.morphs, ids);
+        remove(&mut self.outfit.keys, ids);
         if let Some(human) = &mut self.human {
             for id in ids {
                 if let Some(part) = PartKey::id_in(&id.lane) {
@@ -169,6 +176,9 @@ impl Keyed for Take {
         }
         for key in laid(keys) {
             self.morphs.insert(key);
+        }
+        for key in laid(keys) {
+            self.outfit.keys.insert(key);
         }
         for key in laid::<PartKey>(keys) {
             self.human.get_or_insert_default().insert(key);

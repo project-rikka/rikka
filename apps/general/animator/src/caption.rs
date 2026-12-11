@@ -1,9 +1,11 @@
 use animator_cast::Mode;
+use animator_document::ReferenceVideo;
+use animator_inspector::PropEditing;
 use animator_library_browser::Shelving;
 use rikka_app::prelude::*;
 use rikka_widgets::row;
 
-use crate::animator::{Animator, LookPart, Starter};
+use crate::animator::{Animator, LookPart, REFERENCE_OPACITY_STEP, Starter};
 use crate::command::Command;
 use crate::wording;
 
@@ -51,6 +53,68 @@ fn scene_title(animator: &Animator) -> impl View {
     motion::swap(label.to_string(), text(label).caption().muted().no_wrap())
 }
 
+pub(crate) fn reference_menu(animator: &Animator) -> MenuItem {
+    let entry = |command: Command, label: Label| command.entry(label, animator);
+    let reference = animator.reference();
+    let chosen = reference.video().is_some();
+    let opacity = reference
+        .video()
+        .map_or(ReferenceVideo::OPACITY, |video| video.opacity);
+    let start = animator.reference_start_frame().unwrap_or(0.0);
+    let reach = animator.reference_reach();
+    menu_item(tr!("animator.reference.menu")).items([
+        entry(
+            Command::ChooseReference,
+            tr!("animator.command.choose_reference"),
+        ),
+        entry(
+            Command::ShowReference,
+            tr!("animator.command.show_reference"),
+        )
+        .selected(reference.is_shown()),
+        menu_separator(),
+        menu_slider(
+            tr!(
+                "animator.reference.opacity",
+                percent = (opacity * 100.0).round() as i64
+            ),
+            opacity,
+            0.0..=1.0,
+        )
+        .step(REFERENCE_OPACITY_STEP)
+        .enabled(chosen)
+        .on_change(|animator: &mut Animator, opacity: f32| {
+            animator.set_reference_opacity(opacity);
+        }),
+        menu_slider(
+            tr!("animator.reference.start", frame = start as i64),
+            start,
+            -reach..=reach,
+        )
+        .step(1.0)
+        .enabled(chosen)
+        .on_change(|animator: &mut Animator, frame: f32| {
+            animator.set_reference_start(frame);
+        }),
+        entry(
+            Command::StartReferenceHere,
+            tr!("animator.command.start_reference_here"),
+        ),
+        menu_separator(),
+        entry(
+            Command::ClearReference,
+            tr!("animator.command.clear_reference"),
+        ),
+    ])
+}
+
+pub(crate) fn screen_menu(animator: &Animator, label: Label) -> MenuItem {
+    let picks = animator_ui::screen_picks(&animator.camera_names(), |label, pick| {
+        menu_item(label).on_press(move |animator: &mut Animator| animator.add_screen(pick.clone()))
+    });
+    menu_item(label).submenu(true).items(picks)
+}
+
 fn menus(animator: &Animator) -> MenuBar {
     let transport = animator.transport();
     let play = match transport.is_playing() {
@@ -74,6 +138,10 @@ fn menus(animator: &Animator) -> MenuBar {
                 menu_separator(),
                 entry(Command::AddStage, tr!("animator.command.add_stage")),
                 entry(Command::AddAccessory, tr!("animator.command.add_accessory")),
+                entry(Command::AddBoard, tr!("animator.command.add_board")),
+                screen_menu(animator, tr!("animator.command.add_screen")),
+                entry(Command::AddMirror, tr!("animator.command.add_mirror")),
+                entry(Command::AddCamera, tr!("animator.command.add_camera")),
                 menu_separator(),
                 entry(Command::SaveCloth, tr!("animator.command.save_cloth")),
                 entry(Command::ExportMotion, tr!("animator.command.export_motion")),
@@ -105,6 +173,10 @@ fn menus(animator: &Animator) -> MenuBar {
                 entry(Command::ReleaseHold, tr!("animator.command.release_hold")),
                 menu_separator(),
                 entry(Command::AddTrack, tr!("animator.command.add_track")),
+                entry(
+                    Command::AddBackdropSound,
+                    tr!("animator.command.add_backdrop_sound"),
+                ),
                 entry(Command::SplitClips, tr!("animator.command.split_clips")),
                 menu_separator(),
                 entry(Command::AddLiquid, tr!("animator.command.add_liquid")),
@@ -122,8 +194,11 @@ fn menus(animator: &Animator) -> MenuBar {
             [
                 entry(Command::FrameEveryone, tr!("animator.command.frame_all")),
                 entry(Command::RestView, tr!("animator.command.rest_view")),
+                entry(Command::LookThrough, tr!("animator.command.look_through"))
+                    .selected(animator.looking_through().is_some()),
                 menu_separator(),
                 entry(Command::OutputSize, tr!("animator.command.output_size")),
+                reference_menu(animator),
                 menu_separator(),
                 entry(Command::Library, tr!("animator.command.library"))
                     .selected(animator.is_library_open()),

@@ -14,6 +14,8 @@ pub enum StageError {
     Physics(#[source] PhysicsError),
     #[error("cannot apply the look: {0}")]
     Look(String),
+    #[error("cannot start the surface picker")]
+    Picker(#[source] std::io::Error),
 }
 
 impl From<rikka_renderer_3d::Error> for StageError {

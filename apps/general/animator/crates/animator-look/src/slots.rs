@@ -6,6 +6,7 @@ use crate::value::LookValue;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Slot {
     pub material: Option<String>,
+    pub under: Option<String>,
     pub values: BTreeMap<Name, LookValue>,
 }
 
@@ -133,12 +134,23 @@ impl Slots {
             .filter(|(_, _, slot)| slot.material.as_deref() == Some(from))
             .map(|(figure, index, _)| (figure, index))
             .collect();
-        let inverse: Vec<SlotEdit> = using
+        let under: Vec<(Name, u32)> = self
+            .iter()
+            .filter(|(_, _, slot)| slot.under.as_deref() == Some(from))
+            .map(|(figure, index, _)| (figure, index))
+            .collect();
+        let mut inverse: Vec<SlotEdit> = using
             .into_iter()
             .map(|(figure, index)| {
                 self.change(figure, index, |slot| slot.material = to.map(str::to_owned))
             })
             .collect();
+        for (figure, index) in under {
+            inverse.push(self.change(figure, index, |slot| {
+                slot.under = to.map(str::to_owned);
+            }));
+        }
+        inverse.reverse();
         SlotEdit::Batch(inverse)
     }
 

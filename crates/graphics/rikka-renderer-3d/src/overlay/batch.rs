@@ -309,7 +309,7 @@ pub(crate) struct ImmediateSpan {
     pub indices: u32,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Overlays {
     pub batches: Vec<OverlayBatch>,
     pub positions: Vec<[f32; 3]>,

@@ -8,8 +8,10 @@ use rikka_model_gpu::{GpuModel, MaterialStyle, class_preset};
 use rikka_renderer::Renderer;
 use rikka_renderer_3d::{MaterialTemplate, TemplateReadiness, Value};
 use rikka_shader_compile::Material;
+use rikka_shader_graph::Socket;
 
 use crate::dressing::assets::Assets;
+use crate::dressing::screens::Fed;
 use crate::dressing::wake::Wake;
 
 #[derive(Debug)]
@@ -25,6 +27,7 @@ struct SlotRef<'a> {
     figure: Name,
     index: u32,
     key: &'a str,
+    fed: &'a [Fed],
 }
 
 #[derive(Debug, Default)]
@@ -47,6 +50,7 @@ impl Dressed {
         figure: Name,
         evaluated: &Evaluated<'_>,
         sources: &mut Sources<'_>,
+        fed: &[Fed],
     ) {
         let count = gpu.model().materials.len() as u32;
         let look = evaluated.look();
@@ -85,6 +89,7 @@ impl Dressed {
                 figure,
                 index,
                 key: &key,
+                fed,
             };
             self.apply(renderer, gpu, slot, &compiled, evaluated, sources);
         }
@@ -99,7 +104,12 @@ impl Dressed {
         evaluated: &Evaluated<'_>,
         sources: &mut Sources<'_>,
     ) {
-        let SlotRef { figure, index, key } = slot;
+        let SlotRef {
+            figure,
+            index,
+            key,
+            fed,
+        } = slot;
         let template = compiled.template();
         let outlined = compiled.source().outlined;
         let failure = match template.watch(sources.wake.rouse()) {
@@ -138,6 +148,7 @@ impl Dressed {
             };
             values.push((name, value));
         }
+        feed_screens(&mut values, compiled.sockets(), index, fed);
         let current = self
             .slots
             .get(&index)
@@ -208,5 +219,18 @@ impl Dressed {
                 failed: failure.is_some(),
             },
         );
+    }
+}
+
+fn feed_screens(values: &mut Vec<(String, Value)>, sockets: &[Socket], material: u32, fed: &[Fed]) {
+    for fed in fed.iter().filter(|fed| fed.material == material) {
+        let Some(socket) = sockets.iter().find(|socket| socket.at == fed.socket) else {
+            continue;
+        };
+        let slot = Value::Float(fed.slot as f32);
+        match values.iter_mut().find(|(name, _)| *name == socket.name) {
+            Some((_, held)) => *held = slot,
+            None => values.push((socket.name.clone(), slot)),
+        }
     }
 }

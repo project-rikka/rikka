@@ -1,15 +1,20 @@
 use std::collections::BTreeSet;
 
 use animator_effects::{Card, Recipe};
+use animator_look::world::{
+    Choice, LIGHT_ANCHOR, LIGHT_KIND, LIGHT_PITCH, LIGHT_POSITION, LIGHT_YAW, LightAnchor,
+    LightKind,
+};
 use animator_look::{GraphRef, Look, LookEdit, LookValue, Name, Slot, SlotEdit, material_key_text};
 use rikka_app::prelude::*;
-use rikka_shader_graph::{Graph, Library, NodeId, Scope};
+use rikka_shader_graph::{Graph, GraphKind, Library, NodeId, Scope, SocketValue};
 
 use crate::actions::slots::{assigning, users};
 use crate::state::Adding;
 use crate::traits::Workshop;
 
 const STACK_BASE: &str = "Look";
+const LIGHT_RECIPE: &str = "light";
 
 pub(crate) fn class_of(class: Option<&'static str>) -> &'static str {
     class.unwrap_or("other")
@@ -94,6 +99,40 @@ impl dyn Workshop + '_ {
             self.change_stack(|graph, library| animator_effects::add(graph, library, recipe))
         {
             self.point_at(node);
+        }
+    }
+
+    pub(crate) fn add_light(&mut self, kind: LightKind) {
+        let Some(recipe) = animator_effects::recipe(GraphKind::World, LIGHT_RECIPE) else {
+            return;
+        };
+        let placement = self.fresh_light();
+        self.close_adding();
+        self.shader_mut().show(GraphRef::World);
+        let sockets = [
+            (LIGHT_KIND, SocketValue::from(kind.index() as f32)),
+            (
+                LIGHT_ANCHOR,
+                SocketValue::from(LightAnchor::Placed.index() as f32),
+            ),
+            (
+                LIGHT_POSITION,
+                SocketValue::from(placement.position.to_array()),
+            ),
+            (LIGHT_YAW, SocketValue::from(placement.aim.yaw)),
+            (LIGHT_PITCH, SocketValue::from(placement.aim.pitch)),
+        ];
+        let added = self.change_stack(|graph, library| {
+            let node = animator_effects::add(graph, library, recipe)?;
+            for (port, value) in sockets {
+                graph
+                    .edit(library, Scope::Main)
+                    .set_input(node, port, Some(value))?;
+            }
+            Ok(node)
+        });
+        if let Some(node) = added {
+            self.select_node(node);
         }
     }
 

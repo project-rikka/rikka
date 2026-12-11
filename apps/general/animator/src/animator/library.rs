@@ -175,7 +175,7 @@ impl Animator {
 
     fn perform(&mut self, path: PathBuf) {
         let target = match self.subject {
-            Some(subject @ (Subject::Figure(_) | Subject::Stage | Subject::Accessory(_))) => {
+            Some(subject @ (Subject::Figure(_) | Subject::Stage | Subject::Item(_))) => {
                 Some(subject)
             }
             _ => self

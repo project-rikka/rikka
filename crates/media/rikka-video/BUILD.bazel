@@ -33,6 +33,7 @@ rikka_test(
     deps = [
         ":rikka-video",
         "//crates/foundation/rikka-types",
+        "//crates/graphics/rikka-gpu",
         "//crates/graphics/rikka-renderer",
         "//crates/graphics/rikka-test-renderer",
         "//crates/media/rikka-audio-decode",
